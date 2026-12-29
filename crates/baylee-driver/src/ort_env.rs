@@ -13,6 +13,8 @@ use ort::session::builder::{
 
 use crate::hardware::{AcceleratorKind, HardwareConfig};
 
+#[cfg(all(feature = "coreml", unix))]
+mod coreml;
 mod placement;
 
 fn ort_error(err: impl std::fmt::Display) -> anyhow::Error {
@@ -44,6 +46,20 @@ fn dispatch_policy(ep: ExecutionProviderDispatch, strict: bool) -> ExecutionProv
     }
 }
 
+#[derive(Default)]
+struct Providers {
+    entries: Vec<ExecutionProviderDispatch>,
+    // Keep the cache exclusively held until ORT finishes compiling the graph.
+    #[cfg(all(feature = "coreml", unix))]
+    cache: Option<coreml::Cache>,
+}
+
+impl Providers {
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
 #[allow(
     unused_variables,
     unused_mut,
@@ -54,9 +70,10 @@ fn dispatch_policy(ep: ExecutionProviderDispatch, strict: bool) -> ExecutionProv
 fn build_execution_providers(
     hw: &HardwareConfig,
     accel: AcceleratorKind,
-) -> anyhow::Result<Vec<ExecutionProviderDispatch>> {
+) -> anyhow::Result<Providers> {
     let strict = !hw.graceful_cpu_fallback;
-    let mut eps = Vec::new();
+    let mut providers = Providers::default();
+    let eps = &mut providers.entries;
     match accel {
         AcceleratorKind::OpenVino => {
             #[cfg(feature = "openvino")]
@@ -84,11 +101,17 @@ fn build_execution_providers(
                     let units = match device {
                         Device::Npu => ComputeUnits::CPUAndNeuralEngine,
                         Device::Gpu => ComputeUnits::CPUAndGPU,
-                        _ => anyhow::bail!("invalid CoreML device"),
+                        Device::Accelerator => ComputeUnits::All,
+                        Device::Cpu => anyhow::bail!("invalid CoreML device"),
                     };
                     ep = ep
                         .with_model_format(ModelFormat::MLProgram)
                         .with_compute_units(units);
+                }
+                #[cfg(unix)]
+                if let Some(cache) = coreml::Cache::open(hw)? {
+                    ep = ep.with_model_cache_dir(cache.path());
+                    providers.cache = Some(cache);
                 }
                 eps.push(dispatch_policy(ep.build(), strict));
             }
@@ -253,7 +276,7 @@ fn build_execution_providers(
         }
         AcceleratorKind::Auto | AcceleratorKind::Cpu => {}
     }
-    Ok(eps)
+    Ok(providers)
 }
 
 // error_on_failure covers registration only. ORT checks for CPU-assigned
@@ -298,7 +321,7 @@ pub fn build_session_with(
     let accel = hw.effective_accelerator();
     let strict_migraphx = accel == AcceleratorKind::MiGraphX && !hw.graceful_cpu_fallback;
     let eps = build_execution_providers(hw, accel)?;
-    let provider = eps.first().map(ExecutionProviderDispatch::name);
+    let provider = eps.entries.first().map(ExecutionProviderDispatch::name);
     let intra_threads = hw.recommended_intra_threads(worker_slots);
     // ORT otherwise registers another EP by default (notably CoreML on macOS).
     // PreferCPU here suppresses that automatic choice. Manual registration
@@ -308,7 +331,9 @@ pub fn build_session_with(
         .with_auto_device(AutoDevicePolicy::PreferCPU)
         .map_err(ort_error)?;
     if !eps.is_empty() {
-        let registration = builder.with_execution_providers(eps).map_err(ort_error);
+        let registration = builder
+            .with_execution_providers(eps.entries)
+            .map_err(ort_error);
         builder = if strict_migraphx {
             registration
                 .context("registering MIGraphX with ONNX Runtime (CPU fallback disabled)")?
@@ -340,10 +365,10 @@ pub fn build_session_with(
                 )
             });
     }
-    if hw
+    let probe = hw
         .device
-        .is_some_and(|d| d != crate::selection::Device::Cpu)
-    {
+        .is_some_and(|d| d != crate::selection::Device::Cpu);
+    if probe {
         // Shape operations often need the host even on accelerated graphs.
         // Verify the actual assignment of matrix operations on both lanes.
         anyhow::ensure!(
@@ -355,15 +380,18 @@ pub fn build_session_with(
             .map_err(ort_error)?
             .with_config_entry("session.record_ep_graph_assignment_info", "1")
             .map_err(ort_error)?;
-        let session = builder
-            .commit_from_file(path)
-            .with_context(|| format!("loading {}", path.display()))?;
-        placement::check(&session, provider.context("missing requested G3 provider")?)?;
-        return Ok(session);
     }
-    builder
+    let session = builder
         .commit_from_file(path)
-        .with_context(|| format!("loading {}", path.display()))
+        .with_context(|| format!("loading {}", path.display()))?;
+    if probe {
+        placement::check(&session, provider.context("missing requested G3 provider")?)?;
+    }
+    #[cfg(all(feature = "coreml", unix))]
+    if let Some(cache) = eps.cache {
+        cache.publish()?;
+    }
+    Ok(session)
 }
 
 #[cfg(test)]

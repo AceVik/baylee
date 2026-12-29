@@ -198,6 +198,10 @@ pub struct HardwareConfig {
     /// session builders and explicitly configured installations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::selection::Device>,
+    /// Digest of the verified graph, fixed dimensions and runtime contract.
+    /// Only meaningful for a private, explicitly enabled Core ML cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coreml_cache_key: Option<String>,
     /// Graph precision policy (`Auto`, `Fp16`, or `Fp32`).
     pub precision: GraphPrecision,
     /// `OpenVINO` device string when `OpenVino` is active (e.g. `"NPU"`, `"GPU"`, `"AUTO:NPU,GPU,CPU"`).
@@ -221,6 +225,7 @@ impl Default for HardwareConfig {
         Self {
             accelerator,
             device: None,
+            coreml_cache_key: None,
             precision: GraphPrecision::Auto,
             openvino_device: "AUTO:NPU,GPU,CPU".to_owned(),
             intra_threads: 0,

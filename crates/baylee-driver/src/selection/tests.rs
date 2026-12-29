@@ -46,6 +46,23 @@ fn fastest_native_wins_with_one_model_resident() -> anyhow::Result<()> {
 }
 
 #[test]
+fn apple_can_assign_one_graph_across_compute_units() -> anyhow::Result<()> {
+    let winner = select_from(
+        &base(),
+        &targets([Ep::CoreMl, Ep::CoreMl, Ep::WebGpu, Ep::Cpu]),
+        |hw| {
+            assert_eq!(hw.accelerator, Ep::CoreMl);
+            assert!(!hw.graceful_cpu_fallback);
+            Ok(hw.device.unwrap())
+        },
+        |device| timed(if *device == Device::Accelerator { 3 } else { 6 }),
+    )?;
+    assert_eq!(winner.target.device, Device::Accelerator);
+    assert_eq!(winner.measured.len(), 3);
+    Ok(())
+}
+
+#[test]
 fn gpu_can_beat_npu_and_cold_start_does_not_count() -> anyhow::Result<()> {
     let mut gpu_calls = 0;
     let result = select_from(

@@ -28,7 +28,7 @@ onnx = [
 # Hardware Execution Provider features for client (desktop/laptop/mobile) and server (the laptop/the build PC):
 cuda = ["onnx", "ort/cuda"]
 tensorrt = ["onnx", "ort/tensorrt"]
-coreml = ["onnx", "ort/coreml"]
+coreml = ["onnx", "ort/coreml", "rustix/process", "rustix/system"]
 directml = ["onnx", "ort/directml"]
 openvino = ["onnx", "ort/openvino"]
 rocm = ["onnx", "ort/rocm"]

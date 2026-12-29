@@ -83,7 +83,8 @@ pub fn targets(providers: impl IntoIterator<Item = Ep>) -> Vec<Target> {
     for provider in providers {
         let devices: &[Device] = match provider {
             Ep::Auto => &[],
-            Ep::OpenVino | Ep::CoreMl | Ep::DirectMl => &[Device::Npu, Device::Gpu],
+            Ep::CoreMl => &[Device::Npu, Device::Accelerator, Device::Gpu],
+            Ep::OpenVino | Ep::DirectMl => &[Device::Npu, Device::Gpu],
             Ep::Qnn | Ep::VitisAi => &[Device::Npu],
             Ep::NnApi => &[Device::Accelerator],
             Ep::Cpu | Ep::OneDnn | Ep::Xnnpack => &[Device::Cpu],
