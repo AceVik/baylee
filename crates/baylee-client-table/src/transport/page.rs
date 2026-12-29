@@ -4,6 +4,10 @@
 /// nothing, so silence on a socket means nothing there.
 pub const HEARS_PINGS: bool = false;
 
+/// Whether a socket can be dialled with a header of ours. A browser sends its own
+/// and no other, so what lets a page in goes in the socket's first message.
+pub const CARRIES_HEADERS: bool = false;
+
 /// A request whose answer is of no use past `limit` bytes. The browser holds
 /// what it receives and hands it over whole, so a longer one is dropped here
 /// before anything is made of it.
@@ -55,4 +59,17 @@ pub fn ws_connect(
 ) -> Result<(WsSender, ewebsock::WsReceiver), String> {
     let (sender, receiver) = ewebsock::connect(url, options)?;
     Ok((WsSender::new(sender), receiver))
+}
+
+/// As the installed client dials with a bearer, which no page can
+/// ([`CARRIES_HEADERS`]).
+///
+/// # Errors
+/// Always.
+pub fn ws_connect_with_bearer(
+    _: impl Into<String>,
+    _: zeroize::Zeroizing<String>,
+    _: ewebsock::Options,
+) -> Result<(WsSender, ewebsock::WsReceiver), String> {
+    Err("a browser sends no header with a socket".to_owned())
 }

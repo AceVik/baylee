@@ -1,6 +1,6 @@
 use super::{Account, Error, gateway_refusal};
 use crate::{TowerHttp, TowerPlay};
-use baylee_tower_api::{Host, Location, Phase, Request, Response};
+use baylee_tower_api::{Location, Request, Response};
 use uuid::Uuid;
 
 impl Account {
@@ -64,21 +64,29 @@ impl Account {
         }
         let before = locate(tower, run)?;
         let selected = before.host.ok_or(Error::Conflict)?;
-        let (gateway, token) = self.gateway_token(&selected.origin)?;
+        let (admission, seat) = self.tower_seat(&selected.origin, run)?;
+        let after = locate(tower, run)?;
+        TowerPlay::confirmed(run, &selected, admission, seat, &after)
+    }
+
+    /// The gateway's part of [`Self::play_tower`]: its login and the seat in `run`.
+    /// A page's game asks the Tower where to go by the page's own socket, before
+    /// this and again after it ([`TowerPlay::confirmed`]).
+    /// # Errors
+    /// A gateway Central does not vouch for, terms or transport refusal.
+    pub fn tower_seat(
+        &self,
+        origin: &str,
+        run: Uuid,
+    ) -> Result<(crate::Admission, crate::TowerSeat), Error> {
+        let (gateway, token) = self.gateway_token(origin)?;
         let admission = gateway
             .admit(&token)
             .map_err(|turned| gateway_refusal(turned.error))?;
         let seat = gateway
             .tower_play(&admission.token, run)
             .map_err(gateway_refusal)?;
-        let after = locate(tower, run)?;
-        let host = confirmed(&selected, &after, seat.game_id)?;
-        Ok(TowerPlay {
-            run,
-            host,
-            admission,
-            seat,
-        })
+        Ok((admission, seat))
     }
 }
 
@@ -87,52 +95,4 @@ fn locate(tower: &TowerHttp, run: Uuid) -> Result<Location, Error> {
         return Err(Error::Rejected);
     };
     Ok(location)
-}
-
-fn confirmed(selected: &Host, location: &Location, game: Uuid) -> Result<Host, Error> {
-    let host = location.host.as_ref().ok_or(Error::Conflict)?;
-    if location.phase != Phase::Playing
-        || location.game != Some(game)
-        || host.id != selected.id
-        || host.origin != selected.origin
-    {
-        return Err(Error::Conflict);
-    }
-    Ok(host.clone())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_gateway_seat_cannot_outlive_or_redirect_the_fresh_authority_assignment() {
-        let host = Host {
-            id: Uuid::now_v7(),
-            name: "Approved".into(),
-            origin: "https://approved.invalid".into(),
-        };
-        let game = Uuid::now_v7();
-        let valid = Location {
-            run: Uuid::now_v7(),
-            revision: 4,
-            phase: Phase::Playing,
-            host: Some(host.clone()),
-            game: Some(game),
-        };
-        assert_eq!(confirmed(&host, &valid, game).unwrap(), host);
-        assert!(confirmed(&host, &valid, Uuid::now_v7()).is_err());
-        let mut changed = valid.clone();
-        changed.host.as_mut().unwrap().id = Uuid::now_v7();
-        assert!(confirmed(&host, &changed, game).is_err());
-        changed = valid.clone();
-        changed.host.as_mut().unwrap().origin = "https://different.invalid".into();
-        assert!(confirmed(&host, &changed, game).is_err());
-        changed = valid.clone();
-        changed.phase = Phase::Verifying;
-        assert!(confirmed(&host, &changed, game).is_err());
-        changed = valid;
-        changed.host = None;
-        assert!(confirmed(&host, &changed, game).is_err());
-    }
 }

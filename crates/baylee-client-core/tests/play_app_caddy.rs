@@ -31,6 +31,11 @@ fn the_page_reaches_named_addresses_only() {
         format!("https{central}"),
         format!("https{central}/"),
         format!("wss{central}/"),
+        // Its page's socket and nothing else of the Tower's.
+        format!(
+            "wss://tower.baylee.app{}",
+            baylee_tower_api::socket::PAGE_PATH
+        ),
         GATEWAYS.to_owned(),
         SCRYFALL_CDN.to_owned(),
         SCRYFALL_BACKS_CDN.to_owned(),

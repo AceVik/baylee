@@ -67,6 +67,9 @@ pub(super) struct Own {
     /// The website.
     #[arg(long, default_value = "http://127.0.0.1:28794")]
     site: String,
+    /// The Tower.
+    #[arg(long, default_value = "http://127.0.0.1:28795")]
+    tower: String,
     /// The gateways the page may reach.
     #[arg(long, value_delimiter = ',', default_value = "http://127.0.0.1:28766")]
     gateways: Vec<String>,
@@ -85,6 +88,10 @@ impl Own {
                 "https://central.baylee.app/v1/page https://central.baylee.app/v1/page/ \
                  wss://central.baylee.app/v1/page/",
                 &both(&self.listener),
+            )
+            .replace(
+                "wss://tower.baylee.app/",
+                &format!("{}/", self.tower.replacen("http", "ws", 1)),
             )
             .replace(super::site::GATEWAYS, &gateways.join(" "))
     }

@@ -5,7 +5,7 @@
 //! What is put away here is a secret. `clerk::far::Served` hands it to a keeper
 //! that seals it, and forgets it with the answer or the sign-out.
 use super::{Account, PairedSession, format_profile_handle};
-use crate::{CentralHttp, Endpoint, Error, TicketedSocket, machine::now};
+use crate::{CentralHttp, Endpoint, Error, TicketedSocket, TowerSocket, machine::now};
 use central_api::{Token, page::PageSocket};
 use central_client::{
     Session,
@@ -94,6 +94,22 @@ impl Account {
             url: self.http.endpoint().page_socket_url(),
             ticket: given.ticket.hex(),
         })
+    }
+
+    /// A way into the Tower's socket for a page. The Tower gets a token of its own
+    /// for the ticket: the page never sees one.
+    ///
+    /// # Errors
+    /// As [`Self::push_socket`]; `Unavailable` where Central knows no Tower.
+    pub fn tower_socket(&self) -> Result<TowerSocket, Error> {
+        let given = self.session.socket_ticket(&self.http, PageSocket::Tower)?;
+        let opens = i64::try_from(seconds(now())).unwrap_or(i64::MAX);
+        TowerSocket::by_ticket(
+            self.http.endpoint(),
+            &given.origin,
+            given.ticket.hex(),
+            opens,
+        )
     }
 
     /// The session, for after a reload, and `until` when it lives without

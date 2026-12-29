@@ -24,14 +24,45 @@ pub struct TowerHttp {
 pub struct TowerSocket {
     /// Canonical versioned WebSocket URL; contains no credential.
     pub url: String,
-    /// Header value, moved into the client's existing strict TLS transport.
-    pub authorization: Zeroizing<String>,
+    /// What the socket shows to be let in: a header's value, moved into the
+    /// client's existing strict TLS transport.
+    pub shown: Zeroizing<String>,
+    /// Whether that is the socket's first message instead, a page's ticket.
+    pub first: bool,
     /// Scope expiry in Unix seconds; renew through the account worker.
     pub expires_at: i64,
     pub(crate) development: bool,
 }
 
 impl TowerSocket {
+    /// A page's socket at the Tower Central names, opened by `ticket` at `now`.
+    #[cfg(feature = "client")]
+    pub(crate) fn by_ticket(
+        central: &Endpoint,
+        origin: &str,
+        ticket: Zeroizing<String>,
+        now: i64,
+    ) -> Result<Self, Error> {
+        /// How long Central lets a Tower token live, and with it the socket.
+        const LASTS: i64 = 300;
+        let development = central.legacy_origin().is_none();
+        central_api::gateway::validate_origin(origin, development)?;
+        if origin == central.origin() {
+            return Err(Error::Rejected);
+        }
+        Ok(Self {
+            url: format!(
+                "{}{}",
+                origin.replacen("http", "ws", 1),
+                api::socket::PAGE_PATH
+            ),
+            shown: ticket,
+            first: true,
+            expires_at: now.saturating_add(LASTS),
+            development,
+        })
+    }
+
     /// Apply the HTTP adapter's exact response/destination checks to a socket reply.
     /// # Errors
     /// Wrong reply kind, foreign selection or invalid host destination.
@@ -39,6 +70,14 @@ impl TowerSocket {
         validate_response(request, response, self.development)
     }
 }
+
+wire::record!(TowerSocket {
+    url: String,
+    shown: Zeroizing<String>,
+    first: bool,
+    expires_at: i64,
+    development: bool,
+});
 
 impl TowerHttp {
     pub(crate) fn fields(&self) -> TowerWire {
@@ -55,7 +94,8 @@ impl TowerHttp {
         let socket = self.origin().replacen("http", "ws", 1);
         TowerSocket {
             url: format!("{socket}{}", api::socket::PATH),
-            authorization: self.grant.token.bearer(),
+            shown: self.grant.token.bearer(),
+            first: false,
             expires_at: self.grant.expires_at,
             development: self.development,
         }
@@ -220,6 +260,41 @@ pub struct TowerPlay {
     pub seat: crate::TowerSeat,
 }
 
+impl TowerPlay {
+    /// The seat a gateway gave, once the Tower says that the game is still where
+    /// it was `selected`.
+    ///
+    /// # Errors
+    /// `Conflict` when it is not.
+    pub fn confirmed(
+        run: Uuid,
+        selected: &Host,
+        admission: crate::Admission,
+        seat: crate::TowerSeat,
+        after: &api::Location,
+    ) -> Result<Self, Error> {
+        let host = still_there(selected, after, seat.game_id)?;
+        Ok(Self {
+            run,
+            host,
+            admission,
+            seat,
+        })
+    }
+}
+
+fn still_there(selected: &Host, location: &api::Location, game: Uuid) -> Result<Host, Error> {
+    let host = location.host.as_ref().ok_or(Error::Conflict)?;
+    if location.phase != api::Phase::Playing
+        || location.game != Some(game)
+        || host.id != selected.id
+        || host.origin != selected.origin
+    {
+        return Err(Error::Conflict);
+    }
+    Ok(host.clone())
+}
+
 /// The human capability returned by a hosted Tower execution. Never Debug-printed.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -243,4 +318,39 @@ wire::record!(TowerSeat {
     tower: Option<[u8; 16]>,
 });
 
-impl TowerSeat {}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_tower_api::{Location, Phase};
+
+    #[test]
+    fn a_gateway_seat_cannot_outlive_or_redirect_the_fresh_authority_assignment() {
+        let host = Host {
+            id: Uuid::now_v7(),
+            name: "Approved".into(),
+            origin: "https://approved.invalid".into(),
+        };
+        let game = Uuid::now_v7();
+        let valid = Location {
+            run: Uuid::now_v7(),
+            revision: 4,
+            phase: Phase::Playing,
+            host: Some(host.clone()),
+            game: Some(game),
+        };
+        assert_eq!(still_there(&host, &valid, game).unwrap(), host);
+        assert!(still_there(&host, &valid, Uuid::now_v7()).is_err());
+        let mut changed = valid.clone();
+        changed.host.as_mut().unwrap().id = Uuid::now_v7();
+        assert!(still_there(&host, &changed, game).is_err());
+        changed = valid.clone();
+        changed.host.as_mut().unwrap().origin = "https://different.invalid".into();
+        assert!(still_there(&host, &changed, game).is_err());
+        changed = valid.clone();
+        changed.phase = Phase::Verifying;
+        assert!(still_there(&host, &changed, game).is_err());
+        changed = valid;
+        changed.host = None;
+        assert!(still_there(&host, &changed, game).is_err());
+    }
+}

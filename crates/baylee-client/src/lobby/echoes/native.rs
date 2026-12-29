@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
+mod seating;
 mod socket;
 #[cfg(test)]
 mod tests;
@@ -394,6 +395,26 @@ pub(super) fn submit(state: &mut LobbyState, work: Work) {
 }
 
 fn admit(state: &mut LobbyState, mut finished: Finished) {
+    if !crate::transport::CARRIES_HEADERS
+        && let Some(run) = finished.work.play()
+    {
+        let worker = &state.echoes.worker;
+        let refused = worker.socket.lock().ok().and_then(|mut live| {
+            live.seat(
+                finished,
+                run,
+                state.echoes.session.as_ref(),
+                &worker.connection,
+            )
+            .err()
+        });
+        if let Some(refused) = refused
+            && let Ok(mut inbox) = worker.inbox.lock()
+        {
+            *inbox = Some(refused);
+        }
+        return;
+    }
     let work = finished.work.clone();
     let retry = work.clone();
     let inbox = Arc::clone(&state.echoes.worker.inbox);
@@ -477,9 +498,15 @@ fn reach(state: &mut ResMut<LobbyState>) {
     let answer = Arc::clone(&state.echoes.reach.answer);
     let connection = Arc::clone(&state.echoes.worker.connection);
     let asked = handle.submit(async move |account| {
-        let live = match account.tower().await {
+        let asked = if crate::transport::CARRIES_HEADERS {
+            account.tower().await.map(Some)
+        } else {
+            account.tower_socket().await.map(|_| None)
+        };
+        let live = match asked {
             Ok(http) => {
-                if let Ok(mut slot) = connection.lock()
+                if let Some(http) = http
+                    && let Ok(mut slot) = connection.lock()
                     && slot.is_none()
                 {
                     *slot = Some(Arc::new(http));
@@ -758,7 +785,7 @@ fn socket_updates(state: &mut ResMut<'_, LobbyState>, showing: bool) {
             if done.failure == Some(Error::TermsRequired) {
                 super::super::central::require_terms(state);
             }
-            if done.failure.is_none() && done.work.play().is_some() {
+            if done.failure.is_none() && done.seat.is_none() && done.work.play().is_some() {
                 admit(state, done);
             } else if let Ok(mut inbox) = state.echoes.worker.inbox.lock() {
                 *inbox = Some(done);

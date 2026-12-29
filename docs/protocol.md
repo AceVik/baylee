@@ -8742,6 +8742,16 @@ ordinary `request`; `reply` echoes the serial and carries the ordinary response 
 a closed, value-free refusal. The serial is not the mutation's durable request ID.
 An uncertain mutation must keep its original request and revision on retry.
 
+`GET /v2/player/page/ws/8` is the same socket for Baylee's own page, which can send no
+header with one. It takes the `Origin` `https://play.baylee.app` and no other, no
+query and no Authorization; the cookies a browser adds are not read. The first
+message is a text of 64 digits, a one-use ticket of Central's
+(`page::PageSocket::Tower`), within five seconds. The service exchanges it for a
+Tower token of its own, which the page never sees, and goes on as above, `ready`
+first. Until then the socket is one of 64 unproven ones and takes no installed
+client's place. The HTTP routes take no page: the page asks for a game's place by
+this socket, before and after its gateway has given the seat.
+
 The connection retains up to four selected reads (run, ranking, hosts and cohorts).
 `changed` carries a freshly authorized snapshot. Migration 015 emits transactional
 PostgreSQL invalidation hints, consumed by one listener per authority process;

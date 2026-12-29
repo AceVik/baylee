@@ -65,7 +65,7 @@ play.baylee.app {
 	# `no-referrer` holds for everything but the way to the website's consent
 	# page, whose link asks for `origin` itself (`baylee_account_page::leave`).
 	header {
-		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://central.baylee.app/v1/page https://central.baylee.app/v1/page/ wss://central.baylee.app/v1/page/ {file./etc/caddy/baylee-page-gateways} https://cards.scryfall.io https://backs.scryfall.io https://api.scryfall.com https://raw.githubusercontent.com/AceVik/baylee/media-v1/; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://central.baylee.app/v1/page https://central.baylee.app/v1/page/ wss://central.baylee.app/v1/page/ wss://tower.baylee.app/v2/player/page/ws/8 {file./etc/caddy/baylee-page-gateways} https://cards.scryfall.io https://backs.scryfall.io https://api.scryfall.com https://raw.githubusercontent.com/AceVik/baylee/media-v1/; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer

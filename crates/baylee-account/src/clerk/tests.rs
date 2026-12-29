@@ -588,10 +588,7 @@ fn what_holds_a_connection_crosses_without_it_and_stays_bound() {
     let back = cross(Arc::clone(&tower)).unwrap();
     assert_eq!(back.origin(), tower.origin());
     assert_eq!(back.expires_at(), 77);
-    assert_eq!(
-        back.websocket().authorization,
-        tower.websocket().authorization
-    );
+    assert_eq!(back.websocket().shown, tower.websocket().shown);
     assert!(back.belongs_to(&central, central::OWN));
 
     // An address the account would not take is not taken from a message either.

@@ -13,8 +13,8 @@ use crate::{Account, Administration, ListedGateway, SignedToken};
 use crate::{
     Admission, ChallengeSeat, CreatedInvite, Error, FriendInvites, GatewayDeckImport, NewInvite,
     Own, Polled, RankedConsent, RankedDeck, RankedHost, RankedHostDocuments, RankedPlay,
-    RankedTableDecks, SeatRefusal, Sent, Started, TicketedSocket, TowerHttp, TowerPlay, Turned,
-    advent, assistant, challenges, chat,
+    RankedTableDecks, SeatRefusal, Sent, Started, TicketedSocket, TowerHttp, TowerPlay, TowerSeat,
+    TowerSocket, Turned, advent, assistant, challenges, chat,
     decks::{DeckDraft, DeckSave, DeckSnapshot, DeckSummary, ImportedDeck},
     ranked::{self, replica},
     social, terms,
@@ -521,6 +521,11 @@ questions! {
         /// [`Account::play_tower`].
         PlayTower: play_tower(tower: Arc<TowerHttp>, run: Uuid) -> Result<TowerPlay, Error>
             = |account| account.play_tower(&tower, run);
+        /// [`Account::tower_socket`].
+        TowerSocket: tower_socket() -> Result<TowerSocket, Error> = |account| account.tower_socket();
+        /// [`Account::tower_seat`].
+        TowerSeat: tower_seat(origin: String, run: Uuid) -> Result<(Admission, TowerSeat), Error>
+            = |account| account.tower_seat(&origin, run);
         /// [`Account::tower_award_progress`].
         TowerAwards: tower_award_progress() -> Result<tower_awards::Progress, Error>
             = |account| account.tower_award_progress();

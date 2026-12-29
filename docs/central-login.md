@@ -227,6 +227,12 @@ handover is deliberately not printable. Its optional Tower recovery context must
 match the requested run; unrelated fields and Daily/Weekly context are refused.
 The native Echoes lobby uses this path for both entry and resumption.
 
+A page has no bearer to show and no way to the Tower but its socket
+(`Account::tower_socket`, `docs/protocol.md` §"Native live Tower transport"). There the
+game asks the Tower itself where the run is, before and after the account has done the
+gateway's part (`Account::tower_seat`), and the same comparison decides
+(`TowerPlay::confirmed`).
+
 A session of a Central account never asks Central anything once it is open: not
 on a request, not on a socket, not before a frame (§"Sessions"). Nobody's load
 reaches Central, so nobody's load can cost another account its session.
@@ -1292,6 +1298,10 @@ development page need it. It stays so in 0.5.5, and this is what follows:
   page's memory and its worker's, and are sent in a header or in a socket's first
   message, never in an address.
 - The console and administration refuse every request a browser marks as a page's.
+
+**The Tower answers one page.** Its socket for a page takes this page's `Origin` and
+nobody else's, and only with a ticket Central gave the page's session, good once. Its
+token stays with the service. Another page that asks gets no socket at all.
 
 ## The official gateway's aliases
 
