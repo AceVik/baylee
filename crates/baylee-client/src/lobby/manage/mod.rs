@@ -16,7 +16,7 @@ use super::front::door::CommunityRow;
 use super::header::RetainedHeader;
 use super::shell::{LobbyRoot, RankedDesk};
 use crate::DuelPhase;
-use crate::net::{PendingTicket, Tickets, Unseen};
+use crate::net::{Administrators, PendingTicket, Tickets, Unseen};
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
 use crate::ui_button::{Clicks, UiButton};
 use crate::wallclock;
@@ -44,6 +44,7 @@ pub(crate) mod stops;
 mod table;
 #[cfg(test)]
 mod tests;
+pub(super) mod watched;
 mod worker;
 
 use worker::{Ask, AtGateway, Said, Worker};
@@ -217,7 +218,12 @@ impl Page {
 /// The game `game`, followed unseen: the first dial takes the ticket already
 /// bought, every later one asks for another, with Central's word of that
 /// moment. Holding it keeps the administrator's session.
-fn followed(game: &str, first: Following, asks: mpsc::SyncSender<Ask>) -> Unseen {
+fn followed(
+    game: &str,
+    first: Following,
+    asks: mpsc::SyncSender<Ask>,
+    session: Administrators,
+) -> Unseen {
     let withheld = match &first {
         first if first.everything => None,
         first if first.switched_off() => Some(Withheld::SwitchedOff),
@@ -248,6 +254,7 @@ fn followed(game: &str, first: Following, asks: mpsc::SyncSender<Ask>) -> Unseen
     Unseen {
         game: game.to_owned(),
         tickets,
+        session,
         withheld,
     }
 }
@@ -266,6 +273,8 @@ struct Right {
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Page>()
         .init_resource::<Right>()
+        .init_resource::<watched::Watched>()
+        .add_systems(Update, watched::learn)
         .add_systems(PreUpdate, |mut page: ResMut<Page>| {
             if page.just_closed {
                 page.just_closed = false;
@@ -632,11 +641,15 @@ fn sit_unseen(
     game: &str,
     following: Following,
 ) {
-    let (Some(state), Some(asks)) = (state, page.worker.as_ref().map(Worker::acts)) else {
+    let worker = page.worker.as_ref();
+    let (Some(state), Some((asks, session))) = (
+        state,
+        worker.map(|worker| (worker.acts(), worker.session())),
+    ) else {
         return;
     };
     if state.lobby.watch_table(game) {
-        state.unseen = Some(followed(game, following, asks));
+        state.unseen = Some(followed(game, following, asks, session));
     } else {
         fails(page, Trouble::Busy, state.lobby.lang(), now);
     }

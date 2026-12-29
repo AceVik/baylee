@@ -6,7 +6,7 @@
 #[path = "manage/pages.rs"]
 mod pages;
 
-use super::{Admission, Error, GatewayHttp, Turned};
+use super::{Admission, Error, Eyes, GatewayHttp, Turned};
 use crate::SignedToken;
 use central_client as sdk;
 use std::io::Read as _;
@@ -182,6 +182,12 @@ impl Administration {
         } else {
             Err(Error::Unavailable.into())
         }
+    }
+
+    /// What reads what a followed table wears: the gateway, and this session.
+    #[must_use]
+    pub fn eyes(&self) -> (&GatewayHttp, Eyes<'_>) {
+        (&self.http, Eyes::Administrator(self.bearer.as_str()))
     }
 
     /// Ends the session at the gateway, whose sockets go with it.

@@ -8,9 +8,13 @@ use super::{
     central,
     ranked::native::RankedSocket,
 };
-use crate::{DuelPhase, event_cosmetics::MatchLooks, net::SeatTicket};
+use crate::{
+    DuelPhase,
+    event_cosmetics::MatchLooks,
+    net::{Administrators, SeatTicket},
+};
 use baylee_account::{
-    Error, GatewayHttp,
+    Error, Eyes, GatewayHttp,
     advent::{self, AssetMeta, AssetScope, Equipment, Id, Kind, SeatLooks},
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
@@ -58,13 +62,37 @@ pub(super) fn load_asset(
     )
 }
 
+/// What opens the table's looks at its gateway.
+#[derive(Clone)]
+enum Pass {
+    /// The seat of whoever plays there.
+    Seat(Arc<GatewayHttp>, Zeroizing<String>),
+    /// The session of an administrator who follows the game, renewed meanwhile.
+    Follows(Administrators),
+}
+
+impl Pass {
+    fn read<T>(
+        &self,
+        ask: impl FnOnce(&GatewayHttp, Eyes<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        match self {
+            Self::Seat(http, bearer) => ask(http, Eyes::Seat(bearer.as_str())),
+            Self::Follows(session) => {
+                let session = session().ok_or(Error::Unavailable)?;
+                let (http, eyes) = session.eyes();
+                ask(http, eyes)
+            }
+        }
+    }
+}
+
 #[derive(Resource)]
 pub(super) struct HomeSeat {
-    http: Arc<GatewayHttp>,
+    pass: Pass,
     origin: String,
     epoch: u64,
     game: Uuid,
-    bearer: Zeroizing<String>,
 }
 
 impl HomeSeat {
@@ -72,8 +100,31 @@ impl HomeSeat {
         self.origin == origin
             && self.epoch == epoch
             && self.game == game
-            && self.bearer.as_str() == bearer
+            && matches!(&self.pass, Pass::Seat(_, held) if held.as_str() == bearer)
     }
+
+    /// Whether an administrator follows `game` with it.
+    fn follows(&self, origin: &str, epoch: u64, game: Uuid) -> bool {
+        self.origin == origin
+            && self.epoch == epoch
+            && self.game == game
+            && matches!(&self.pass, Pass::Follows(_))
+    }
+
+    /// The looks of the table of `ticket`, which an administrator follows.
+    pub(super) fn followed(
+        ticket: &SeatTicket,
+        epoch: u64,
+        session: Administrators,
+    ) -> Option<Self> {
+        Some(Self {
+            pass: Pass::Follows(session),
+            origin: ticket.gateway.clone(),
+            epoch,
+            game: Uuid::parse_str(&ticket.game_id).ok()?,
+        })
+    }
+
     pub(super) fn from_ticket(ticket: &SeatTicket, epoch: u64) -> Option<Self> {
         let game = Uuid::parse_str(&ticket.game_id).ok()?;
         if ticket.watch
@@ -97,8 +148,7 @@ impl HomeSeat {
             origin: ticket.gateway.clone(),
             epoch,
             game,
-            http: Arc::new(http),
-            bearer: Zeroizing::new(ticket.seat_token.clone()),
+            pass: Pass::Seat(Arc::new(http), Zeroizing::new(ticket.seat_token.clone())),
         })
     }
 }
@@ -131,11 +181,10 @@ enum Reply {
 type Answer = Result<Reply, Error>;
 
 fn home_art(
-    http: &GatewayHttp,
+    pass: &Pass,
     origin: &str,
     cache: &cache::Cache,
     game: Uuid,
-    token: &str,
     slot @ (seat, kind, asset): Slot,
     active: &AtomicBool,
 ) -> Answer {
@@ -149,7 +198,8 @@ fn home_art(
         return Err(Error::Conflict);
     }
     let rendition = if prefer_hevc()
-        && let Some((primary, variant)) = http.advent_table_variants(game, token, (seat, kind))?
+        && let Some((primary, variant)) =
+            pass.read(|http, eyes| http.advent_table_variants(game, eyes, (seat, kind)))?
     {
         cache::select(&asset, primary, variant)?
     } else {
@@ -161,18 +211,14 @@ fn home_art(
         return Ok(Reply::Unapproved(Box::new(slot)));
     }
     let bytes = cache.home(origin, &rendition, current, |cached| {
-        if rendition == asset {
-            http.advent_table_asset_if_changed(game, token, (seat, kind), &asset, cached, current)
-        } else {
-            http.advent_table_variant_if_changed(
-                game,
-                token,
-                (seat, kind),
-                &rendition,
-                cached,
-                current,
-            )
-        }
+        pass.read(|http, eyes| {
+            let slot = (seat, kind);
+            if rendition == asset {
+                http.advent_table_asset_if_changed(game, eyes, slot, &asset, cached, current)
+            } else {
+                http.advent_table_variant_if_changed(game, eyes, slot, &rendition, cached, current)
+            }
+        })
     })?;
     Ok(Reply::File {
         selection: Box::new((slot, rendition)),
@@ -340,14 +386,13 @@ impl Bridge {
             }
             Scope::Home(..) => {
                 let Some(home) = home else { return };
-                let http = home.http.clone();
+                let pass = home.pass.clone();
                 let origin = home.origin.clone();
                 let cache = self
                     .account
                     .as_ref()
                     .map_or_default(|a| a.cosmetics.clone());
                 let game = home.game;
-                let token = home.bearer.clone();
                 let active = self.active.clone();
                 let slot = if metadata {
                     None
@@ -358,16 +403,13 @@ impl Bridge {
                     .name("event-table-art".into())
                     .spawn(move || {
                         let result = match slot {
-                            None => {
-                                http.advent_table_looks(game, &token)
-                                    .map(|seats| Reply::Looks {
-                                        seats: Box::new(seats),
-                                        presented: false,
-                                    })
-                            }
-                            Some(slot) => {
-                                home_art(&http, &origin, &cache, game, &token, slot, &active)
-                            }
+                            None => pass
+                                .read(|http, eyes| http.advent_table_looks(game, eyes))
+                                .map(|seats| Reply::Looks {
+                                    seats: Box::new(seats),
+                                    presented: false,
+                                }),
+                            Some(slot) => home_art(&pass, &origin, &cache, game, slot, &active),
                         };
                         let _ = send.send(result);
                     })
@@ -387,21 +429,32 @@ fn poll(
     phase: Res<State<DuelPhase>>,
     ranked: Option<Res<RankedSocket>>,
     home: Option<Res<HomeSeat>>,
+    watched: Option<Res<super::manage::watched::Watched>>,
     mut bridge: ResMut<Bridge>,
     mut out: Outputs,
 ) {
     let playing = matches!(*phase.get(), DuelPhase::Opening | DuelPhase::Playing);
     let account = state.central_handle().filter(central::Handle::is_active);
     let scope = if playing {
-        if let Some(r) = ranked.as_deref() {
-            account
-                .as_ref()
-                .map(|_| Scope::Ranked(r.match_id, r.generation))
+        // Its two players see the looks of a ranked match, and an administrator
+        // who follows it.
+        let shown = ranked
+            .as_deref()
+            .map(|r| (r.match_id, r.generation))
+            .or_else(|| Some((watched.as_deref()?.ranked()?.id, 0)));
+        if let Some((id, generation)) = shown {
+            account.as_ref().map(|_| Scope::Ranked(id, generation))
         } else {
-            home.as_deref().filter(|h|
-                matches!(state.lobby.screen(),baylee_client_core::lobby::Screen::Seated(s)
-                    if !s.local && !s.watching() && Uuid::try_parse(&s.game_id).is_ok_and(|g|h.matches(&state.gateway,state.gateway_epoch,g,&s.seat_token))))
-                .map(|h|Scope::Home(*h.game.as_bytes(),h.epoch))
+            home.as_deref()
+                .filter(|h| {
+                    matches!(state.lobby.screen(),baylee_client_core::lobby::Screen::Seated(s)
+                    if !s.local && Uuid::try_parse(&s.game_id).is_ok_and(|g| if s.watching() {
+                        h.follows(&state.gateway, state.gateway_epoch, g)
+                    } else {
+                        h.matches(&state.gateway, state.gateway_epoch, g, &s.seat_token)
+                    }))
+                })
+                .map(|h| Scope::Home(*h.game.as_bytes(), h.epoch))
         }
     } else {
         None
@@ -475,5 +528,27 @@ mod tests {
         t.watch = false;
         t.gateway = "http://foreign.invalid".into();
         assert!(HomeSeat::from_ticket(&t, 4).is_none());
+    }
+
+    /// A followed table is dressed with the administrator's session, which no
+    /// seat's secret stands in for, and only while there is one.
+    #[test]
+    fn a_followed_table_is_dressed_with_the_administrators_session() {
+        let game = Uuid::now_v7();
+        let ticket = SeatTicket {
+            gateway: "http://127.0.0.1:49134".into(),
+            game_id: game.to_string(),
+            seat: PlayerId::new(0),
+            seat_token: String::new(),
+            watch: true,
+        };
+        let home = HomeSeat::followed(&ticket, 4, Arc::new(|| None)).unwrap();
+        assert!(home.follows(&ticket.gateway, 4, game));
+        assert!(!home.follows("http://127.0.0.1:49135", 4, game));
+        assert!(!home.follows(&ticket.gateway, 5, game));
+        assert!(!home.follows(&ticket.gateway, 4, Uuid::now_v7()));
+        assert!(!home.matches(&ticket.gateway, 4, game, ""));
+        let read = home.pass.read(|_, _| Ok(()));
+        assert!(matches!(read, Err(Error::Unavailable)), "no session yet");
     }
 }

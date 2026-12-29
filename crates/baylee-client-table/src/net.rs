@@ -248,6 +248,11 @@ pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> Pend
 /// later.
 pub type Tickets = Arc<dyn Fn() -> PendingTicket + Send + Sync>;
 
+/// An administrator's session at the gateway as it stands, for what else a
+/// followed table asks there: what its seats wear.
+pub type Administrators =
+    Arc<dyn Fn() -> Option<Arc<baylee_account::Administration>> + Send + Sync>;
+
 /// A game an administrator follows without anybody at the table being told
 /// (`docs/client-lobby.md` §"Administration"), while its table stands.
 pub struct Unseen {
@@ -255,6 +260,8 @@ pub struct Unseen {
     pub game: String,
     /// Who buys its sockets' tickets.
     pub tickets: Tickets,
+    /// The session behind them.
+    pub session: Administrators,
     /// Why this game shows them what a spectator sees and no more; `None` where
     /// it shows them everything (`docs/protocol.md` §"What the administrator
     /// sees").

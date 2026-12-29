@@ -1253,10 +1253,21 @@ administrator sees"):
 - **The mark** at the top says "Administrator's view", with the switch *As a
   spectator sees it* (`I`). It is this client's own and nobody is told; with it
   thrown, nothing hidden is drawn anywhere.
-- Where the gateway's operator has not switched it on
-  (`BAYLEE_ADMIN_WATCH_EVERYTHING`), and for a game that cannot send it (it began
-  before the update), it is a spectator's table, and a line beside the mark says
-  which of the two it is.
+- **Who plays, and what they wear** (owner, 28.12.2026), as the players see it:
+  names, both ratings with their ranks and frames, portraits and avatars, sleeves
+  and playmats, and a ranked match's own backdrop. In a ranked game the two names,
+  ratings and decks come from Central, asked once for the followed game
+  (`lobby/manage/watched.rs`); at any other table the names are the table's own
+  and the ratings those of the public profiles, so a player whose profile is
+  private has none there. Sleeves and playmats are read with the administrator's
+  session (`advent_table::HomeSeat::followed`), those of a ranked match from
+  Central. The switch takes all of it away with the hidden cards
+  (`Duel::sees_as_administrator`).
+- Where the gateway's operator has not switched the hidden cards on
+  (`BAYLEE_ADMIN_WATCH_EVERYTHING`), and for a game that cannot send them (it
+  began before the update), none are shown, and a line beside the mark says which
+  of the two it is. Names, ranks and looks stand there all the same, and there is
+  no switch.
 
 The hidden cards never enter `Duel::view`; what draws one asks
 `Duel::hidden_card`. A picture of one is fetched when it is looked at and not

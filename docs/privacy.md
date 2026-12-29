@@ -734,7 +734,11 @@ at Central on any other.
   (`BAYLEE_ADMIN_WATCH=off`). They see the open table and, only where the
   operator switched that on (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`), what it hides:
   every hand, every library in its order, the sideboards, what lies face down,
-  and which player is being asked and for how long (owner, 25.12.2026). No chat.
+  and which player is being asked and for how long (owner, 25.12.2026). They see
+  the table as its players do: names, ratings and ranks, portraits and avatars,
+  sleeves and playmats (owner, 28.12.2026); in a ranked match Baylee Central tells
+  these to its own administrators, and to nobody who administers the gateway
+  alone. No chat.
   Not a game they play in or one of their own draft, nor a match of two gateways,
   a Tower run, an
   Adventure or a challenge. Nobody at the table is shown that they do, and

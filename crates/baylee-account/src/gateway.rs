@@ -23,6 +23,8 @@ pub use ranked::{RankedDeck, RankedSeat};
 #[path = "gateway/manage.rs"]
 mod manage;
 #[cfg(feature = "client")]
+pub use event_art::Eyes;
+#[cfg(feature = "client")]
 pub(crate) use manage::listed;
 #[cfg(feature = "client")]
 pub use manage::{Administration, Following, ListedGateway, Reading, Refusal};

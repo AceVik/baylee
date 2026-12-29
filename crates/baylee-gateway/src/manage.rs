@@ -61,6 +61,7 @@ mod cards;
 mod connections;
 mod decks;
 mod games;
+mod looks;
 mod modes;
 mod notices;
 mod orders;
@@ -105,6 +106,10 @@ const MAX_FAILURES: usize = 10;
 const MAX_REQUESTS: usize = 240;
 /// Games one session may end, and games it may begin to follow, a minute.
 const MAX_ACTS: usize = 10;
+/// How many pages of the pictures a followed table wears a session may read in a
+/// minute, counted beside [`MAX_REQUESTS`]: one picture is up to 86 of them, and
+/// three at once are fetched from Central for the whole gateway.
+const MAX_ART_PAGES: usize = 900;
 /// `admin` tokens remembered as used. Central gives one session about seven an
 /// hour and one more for each act.
 const MAX_SPENT: usize = 4096;
@@ -136,6 +141,8 @@ pub(crate) struct Limits {
     failures: auth::RateLimiter,
     requests: auth::RateLimiter,
     acts: auth::RateLimiter,
+    /// Pages of the pictures of a followed table, by session.
+    pictures: auth::RateLimiter,
     /// The tokens for an act that were used here, each held until it could no
     /// longer verify.
     spent: parking_lot::Mutex<ReplayCache>,
@@ -234,6 +241,7 @@ impl Limits {
             failures: auth::RateLimiter::new(FAILURE_WINDOW, MAX_FAILURES),
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
+            pictures: auth::RateLimiter::new(minute, MAX_ART_PAGES),
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
             sums: Sums::default(),
             turns: Turns::new(connections),
@@ -274,6 +282,7 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(games::routes())
         .merge(players::routes())
         .merge(decks::routes())
+        .merge(looks::routes())
         .merge(cards::routes())
         .merge(notices::routes())
         .merge(tables::routes())
@@ -356,7 +365,12 @@ async fn guard(
         return refused();
     };
     // Before the database is asked: a player's session may knock here too.
-    if !state.manage.requests.allow(&auth::hex_lower(live.key())) {
+    let counted = if request.uri().path().ends_with("/look-art") {
+        &state.manage.pictures
+    } else {
+        &state.manage.requests
+    };
+    if !counted.allow(&auth::hex_lower(live.key())) {
         return too_many(60);
     }
     let admin = match crate::central::administrator(&state, live).await {

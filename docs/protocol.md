@@ -4328,6 +4328,15 @@ administrator sees"). They see no chat, and nothing they send is read.
   it is 15 minutes old. A frame waits five seconds for a watcher who does not
   read, so they do not outlast it either. Every dial takes a new ticket, and with
   it Central's word of that moment.
+- **Dressed as its players see it** (owner, 28.12.2026).
+  `GET /manage/games/{id}/looks` and `POST /manage/games/{id}/look-art` tell the
+  administrator's session what the seat routes tell a seat, for as long as they
+  may follow the game: a sleeve and a playmat are on the open table and hang on
+  no switch for the hidden cards. A gateway from before them answers `404`, and
+  the table shows its plain backs. In a ranked match the gateway knows neither
+  the names nor the looks; Baylee Central tells both to its own administrators
+  (`Ask::Seated`, and `TableLooks` with `AssetScope::Equipped`), whom the client
+  asks there. Who administers the gateway alone sees the pseudonyms.
 - Watching this way is not logged, as no reading by an administrator is
   (owner, 18.12.2026).
 
@@ -5387,6 +5396,8 @@ above, the same bounds, the same headers.
 | `GET /manage/statistics/modes?days=` | each kind of game a person sat in: begun, won, lost, given up, left |
 | `GET /manage/games?kind=&format=&player=&name=&day=&before=` | the finished games, the newest first, 25 a page; `next` is the next page's `before`. A chair says who sat there: a handle, or which level of the house AI or which model (`mind`), and with which `colours` and `commander`. `player` is an account's id, `name` a part of a display name, `#tag` or both |
 | `GET /manage/games/{id}/decks` | every chair's commanders, deck and sideboard, a line for each name (`4 Forest`), out of the game's record: `404` where that is gone. `409` while the game is played: its decks are hidden cards, which only a followed table shows (§"What the administrator sees"). Without `BAYLEE_ADMIN_WATCH_EVERYTHING=on` it is `{"switched_off": true, "decks": []}` |
+| `GET /manage/games/{id}/looks` | what the seats of a game the caller may follow wear, by seat: the answer of `GET /games/{id}/cosmetics`. `404` for any other game (§"Watching as an administrator") |
+| `POST /manage/games/{id}/look-art` | a picture one of them wears: the question and the answers of `POST /games/{id}/event-art`. Its pages have a budget of their own, 900 a minute for a session |
 | `GET /manage/players?q=&offset=` | the accounts, guests among them, 50 a page: `Name#Tag`, since when, the UTC day they were here last, games, the ban in force. Searched by a part of the display name, `#tag` or both; a sign-in name is neither shown nor searched |
 | `GET /manage/players/{id}` | one of them: beside that how many decks, the latest ten games and the latest twenty bans |
 | `GET /manage/players/{id}/decks` | the decks it keeps at this gateway, those saved last first, at most 200, in the same lines. Decks an account keeps at Central are encrypted there and are read by nobody but their player. `switched_off` as above |

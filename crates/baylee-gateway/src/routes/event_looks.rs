@@ -24,7 +24,7 @@ type Failure = (StatusCode, Json<ErrorBody>);
 pub(super) const PRIVATE: [(axum::http::HeaderName, &str); 1] =
     [(axum::http::header::CACHE_CONTROL, "private, no-store")];
 
-pub(super) fn accepts_framing(headers: &HeaderMap) -> bool {
+pub(crate) fn accepts_framing(headers: &HeaderMap) -> bool {
     let mut values = headers.get_all(advent::framing::CAPABILITY_HEADER).iter();
     matches!((values.next(), values.next()), (Some(value), None) if value.as_bytes() == b"1")
 }
@@ -339,13 +339,32 @@ pub(crate) async fn art(
     Json(body): Json<EventArt>,
 ) -> Result<impl axum::response::IntoResponse, Failure> {
     let viewer = Viewer::read(&state, &id, &headers).await?;
+    read_art(&state, &id, &headers, &body, |game| viewer.seated(game)).await
+}
+
+/// One page of what a seat of the game `id` wears, or what there is to read of
+/// it, for whoever `may_see` it: asked before the picture is fetched and again
+/// before it is given.
+pub(crate) async fn read_art(
+    state: &Shared,
+    id: &str,
+    headers: &HeaderMap,
+    body: &EventArt,
+    may_see: impl Fn(&LobbyGame) -> bool,
+) -> Result<
+    (
+        [(axum::http::HeaderName, &'static str); 1],
+        Json<advent::Response>,
+    ),
+    Failure,
+> {
     let worn_seat = usize::from(body.seat);
     let proof = {
         let lobby = state.lobby.lock();
         let table = lobby
             .games
-            .get(&id)
-            .filter(|g| viewer.seated(g))
+            .get(id)
+            .filter(|game| may_see(game))
             .ok_or_else(denied)?;
         table
             .event_looks
@@ -355,7 +374,7 @@ pub(crate) async fn art(
             .clone()
     };
     let digest = proof.digest();
-    let game = Uuid::parse_str(&id).map_err(|_| denied())?.into_bytes();
+    let game = Uuid::parse_str(id).map_err(|_| denied())?.into_bytes();
     let _slot = capacity()?;
     let bridge = state.central.get().ok_or_else(denied)?;
     let answer = bridge
@@ -366,8 +385,8 @@ pub(crate) async fn art(
     let lobby = state.lobby.lock();
     let table = lobby
         .games
-        .get(&id)
-        .filter(|g| viewer.seated(g))
+        .get(id)
+        .filter(|game| may_see(game))
         .ok_or_else(denied)?;
     if table
         .event_looks
@@ -376,7 +395,7 @@ pub(crate) async fn art(
     {
         return Err(denied());
     }
-    if !accepts_framing(&headers) {
+    if !accepts_framing(headers) {
         response.omit_framing();
     }
     Ok((PRIVATE, Json(response)))
