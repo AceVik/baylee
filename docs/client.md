@@ -15081,16 +15081,19 @@ cursor and is not beneath a sheet), and the page's `touchend` gives the focus at
 once when the finger lifts off one. The field with the caret is filled before
 that, so what is typed before the next frame is not lost; if the game does not
 take the field within half a second, the focus goes again. A tap beside every
-field puts the keyboard away, one on a control does not: "Send" and the
-suggestions keep it. Enter and Tab lead on to the next field with the keyboard
-up, and to a control without it. A caret that comes to a field by itself, as a
-new screen gives one, raises no keyboard and puts one that is up away; a sheet
-over a field of the lobby does the same (only there the game tells the page
-which field has the caret; any other field is followed by its place and width).
-A finger that rests on a field for half a second pastes. While the keyboard
-covers the page, the canvas is moved up by what the tapped field lacks, read
-from the `visualViewport`; winit's coordinates are the canvas's own and do not
-notice. Every one of the fields does it, the lobby's too.
+field puts the keyboard away. One on a control does so in the lobby, where the
+ring leaves the field with it; in a chat and in a game it does not: "Send" and
+the suggestions keep it. Enter and Tab lead on to the next field with the
+keyboard up, and to a control without it. A caret that comes to a field by
+itself, as a new screen gives one, raises no keyboard and puts one that is up
+away; a sheet over a field of the lobby does the same (only there the game tells
+the page which field has the caret; any other field is followed by its place and
+width). A finger that rests on a field for half a second pastes. While the
+keyboard covers the page, the canvas is moved up by what the tapped field lacks,
+read from the `visualViewport`; winit's coordinates are the canvas's own and do
+not notice. It stands still while a finger is on it, and a keyboard closed by a
+press goes when the finger lifts: otherwise the control would slide away from
+under the finger. Every one of the fields does it, the lobby's too.
 
 `cargo tools web type` holds this against Chromium with a finger, composed text
 and a keyboard that covers half of 844 × 390 (`docs/dev-tools.md`).

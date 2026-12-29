@@ -121,6 +121,8 @@ struct Heard {
     beside: Option<Vec2>,
     /// Where and when the finger came down.
     down: Option<(f64, f64, f64)>,
+    /// The owner closed the input under a finger: it goes when that lifts.
+    leaving: bool,
     /// What the clipboard gave for a finger that rested on a field.
     paste: Option<String>,
 }
@@ -461,6 +463,7 @@ impl Page {
                 .target()
                 .is_some_and(|target| target.has_type::<HtmlCanvasElement>())
             {
+                heard.borrow_mut().down = None;
                 return;
             }
             let tapped = heard.borrow_mut().tapped(x, y, event.time_stamp());
@@ -485,6 +488,15 @@ impl Page {
                 fetch(&heard);
             }
         });
+        let heard = Rc::clone(&self.heard);
+        self.on(
+            &window,
+            &["touchcancel", "pointercancel"],
+            true,
+            move |_| {
+                heard.borrow_mut().down = None;
+            },
+        );
         let coarse = window.match_media("(pointer: coarse)").ok().flatten();
         self.heard.borrow_mut().finger = coarse.is_some_and(|query| query.matches());
     }
@@ -527,8 +539,22 @@ impl Page {
 
     /// Moves the page so that the tapped field stands above the keyboard, and
     /// puts the keyboard away once the field is out of sight.
+    ///
+    /// Nothing moves under a finger, or it would lift beside what it pressed.
     fn lift(&self) {
         let mut heard = self.heard.borrow_mut();
+        if heard.is_touched() {
+            return;
+        }
+        // A finger that lifted off a field wants the keys to stay.
+        if std::mem::take(&mut heard.leaving)
+            && heard.asked == 0
+            && matches!(heard.session, Session::Nobody)
+        {
+            drop(heard);
+            self.leave();
+            heard = self.heard.borrow_mut();
+        }
         let owned = matches!(heard.session, Session::Owner);
         let caret = heard.caret.filter(|_| owned);
         heard.known = owned && (caret.is_some() || heard.known);
@@ -650,6 +676,11 @@ impl Heard {
         self.quiet = 0;
         self.queue.push(strokes(&self.held, &holds, lines));
         self.held = holds;
+    }
+
+    /// Whether a finger is on the page.
+    fn is_touched(&self) -> bool {
+        self.finger && self.down.is_some()
     }
 
     /// A finger lifted at `x`, `y`: on a field, or beside all of them.
@@ -895,6 +926,10 @@ impl Inner {
             };
             heard.session = Session::Nobody;
             heard.at = None;
+            heard.leaving = heard.is_touched();
+            if heard.leaving {
+                return;
+            }
         }
         page.leave();
     }
