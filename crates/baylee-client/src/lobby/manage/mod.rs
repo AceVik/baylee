@@ -119,6 +119,11 @@ impl Page {
         self.open
     }
 
+    /// Whether the page stands and asks the administrator something.
+    pub(crate) fn asks_something(&self) -> bool {
+        self.open && self.desk.asked().is_some()
+    }
+
     /// Whether the page has the keys: while it stands, and the frame it
     /// closed in.
     pub(crate) fn holds_keys(&self) -> bool {

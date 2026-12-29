@@ -152,11 +152,12 @@ impl Plugin for LobbyPlugin {
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
         app.add_message::<crate::memory::LetGo>();
+        app.add_systems(Update, front::waiting::hear.after(poll).before(ui));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
             links::follow
-                .after(poll)
+                .after(front::waiting::hear)
                 .before(ui)
                 .run_if(in_state(LobbyShown)),
         );

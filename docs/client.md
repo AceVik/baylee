@@ -14465,20 +14465,31 @@ named by its program and settings folder, and ends if a client took it.
 are read; the latest waits (`links::Arrived`) and the window comes
 forward, never in a passive dev-control run. The lobby follows it only
 at rest: not in a game or replay (the lobby's systems do not run there),
-not over another question, the terms or About, not while a request or an
-address check is under way. `open` does nothing more. `signin` opens
+not over another question (the report form's and the administration's
+included), the terms or About, not while a request or an address check is
+under way. `open` does nothing more. `signin` opens
 Central's sign-in when nobody is signed in anywhere, with `‹` back to the
 device's gateways, and no gateway is entered after it: the account's list
 is shown. A gateway link:
 
 - signed in at Central: asks at once, and the gateway joins the account's
   list (`sync_gateways`, `Account::save`; refused when it holds 128);
-- signed out: opens Central's sign-in first and keeps the link; after the
-  sign-in (and Central's terms) it asks for the account's list; back with
-  `‹` instead, it asks for this device's list;
-- signed in at a gateway with its own accounts, or offline: asks for this
-  device's list;
+- signed out: opens Central's sign-in, unless it stands already (the form a
+  launch opens), and keeps the link; after the sign-in (and Central's terms)
+  it asks for the account's list;
+- past that form without an account, back from it with `‹`, playing offline,
+  or signed in at a gateway with its own accounts: asks for this device's
+  list. Offline play leaves Central's form open behind it; the gateway joins
+  the device's list all the same (`gateway_answered`);
 - already in that list: says so and asks nothing.
+
+**The link on the sign-in form** (`lobby/front/waiting.rs`). While a gateway's
+link, an invite's or a challenge's waits, Central's form names it in one line
+under the sign-in: "Sign in, and Baylee asks whether to add
+https://gateway.example.org to your account." The cross beside it ("Not now")
+drops the link. The line is no status: a refused sign-in leaves it standing.
+Each link is asked about once; a newer link replaces the one that waits. The
+line never carries an invite's code, and neither does `/state`.
 
 The question (`confirm::Destructive::AddGateway`) shows the address in
 full as it would be saved, says that gateways are run by other people and
@@ -14614,10 +14625,12 @@ to Central and nowhere else, and neither the log nor `/state` names it.
 - Accepted: Central makes the two friends (`RedeemFriendInvite`, never
   linking an address), and "You and Mara#002a are friends now." The
   contacts follow from Central's push as any new friend does.
-- Signed out: Central's sign-in comes first (with `‹` back), as for a
-  challenge's link, and the question after it. A guest, a gateway's own
-  account or offline play: "Sign in with your Baylee account to accept a
-  friend invite", and the link is dropped.
+- Signed out: Central's sign-in comes first and names what waits, as for a
+  gateway's or a challenge's link, and the question comes after it. Past that
+  form, for a guest, with a gateway's own account or offline: "Sign in with
+  your Baylee account to accept a friend invite", said once and not again to
+  a player who read it on the form. The link waits on, and the question comes
+  after the next sign-in at Central.
 
 ## Where a packaged desktop build finds its fonts
 

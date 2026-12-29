@@ -45,6 +45,7 @@ pub(crate) mod keys;
 pub(crate) mod links;
 pub(crate) mod progress;
 pub(crate) mod terms;
+pub(crate) mod waiting;
 
 use super::keyboard::choose_gateway;
 use super::press::Cx;
@@ -1384,6 +1385,8 @@ pub(crate) enum FrontPress {
     WithoutAccount,
     /// From the device's own gateways back to Central's sign-in.
     BackToCentral,
+    /// The link behind the sign-in is let go (`waiting`).
+    DropLink,
     AddGateway,
     /// Off to baylee.app, where the browser client's player signs in
     /// (`websign`).
@@ -1497,6 +1500,7 @@ impl FrontPress {
                 #[cfg(not(target_arch = "wasm32"))]
                 super::central::back_to_sign_in(state);
             }
+            FrontPress::DropLink => state.link_waits.dropped = true,
             #[cfg(target_arch = "wasm32")]
             FrontPress::WebSignIn => super::websign::leave(state),
             #[cfg(target_arch = "wasm32")]
