@@ -21,6 +21,7 @@ WebDecks = Decks, die du hier speicherst, bleiben bei diesem Gateway. Die Decks 
 WebNotHere = Ranked, Freunde, den Chat, den Turm, die Herausforderungen und den Adventskalender gibt es nur in der Desktop-App.
 
 WebDesktopOnly = Nur in der Desktop-App
+WebNoAdministration = Verwalten lässt sich ein Gateway nur in der Desktop-App.
 
 WebTermsChanged = Dieses Gateway hat neue Nutzungsbedingungen. Melde dich auf baylee.app neu an, um sie zu lesen und anzunehmen.
 

@@ -38,6 +38,10 @@ WebNotHere = Ranked, friends, chat, the Tower, challenges and the Advent calenda
 # A short mark on what a browser leaves out.
 WebDesktopOnly = Only in the desktop app
 
+# In the menu of the gateway a page plays on, where an administrator's
+# client opens their page.
+WebNoAdministration = A gateway can only be administered from the desktop app.
+
 # The account has not accepted the terms in force; that happens on the website.
 WebTermsChanged = This gateway has new terms of use. Sign in again at baylee.app to read and accept them.
 

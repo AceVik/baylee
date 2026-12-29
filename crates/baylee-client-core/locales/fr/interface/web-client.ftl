@@ -21,6 +21,7 @@ WebDecks = Les decks enregistrés ici restent sur ce gateway. Ceux de votre comp
 WebNotHere = Le mode classé, les amis, le chat, la Tour, les défis et le calendrier de l’Avent sont réservés à l’application de bureau.
 
 WebDesktopOnly = Seulement dans l’application de bureau
+WebNoAdministration = Un gateway ne s’administre que depuis l’application de bureau.
 
 WebTermsChanged = Ce gateway a de nouvelles conditions d’utilisation. Reconnectez-vous sur baylee.app pour les lire et les accepter.
 

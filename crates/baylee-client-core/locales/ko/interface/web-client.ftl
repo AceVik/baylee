@@ -21,6 +21,7 @@ WebDecks = 여기서 저장한 덱은 이 Gateway에 남습니다. 계정의 덱
 WebNotHere = 랭크전, 친구, 채팅, 탑, 도전, 대림절 달력은 데스크톱 앱에서만 이용할 수 있습니다.
 
 WebDesktopOnly = 데스크톱 앱 전용
+WebNoAdministration = Gateway 관리는 데스크톱 앱에서만 할 수 있습니다.
 
 WebTermsChanged = 이 Gateway의 이용 약관이 새로 바뀌었습니다. baylee.app에서 다시 로그인해 읽고 동의하세요.
 

@@ -21,6 +21,7 @@ WebDecks = 在這裡儲存的牌組留在此 Gateway。你帳戶中的牌組已�
 WebNotHere = 排位賽、好友、聊天、高塔、挑戰和降臨節日曆僅在桌面應用程式中提供。
 
 WebDesktopOnly = 僅限桌面應用程式
+WebNoAdministration = 只能在桌面應用程式中管理 Gateway。
 
 WebTermsChanged = 此 Gateway 有新的使用條款。請在 baylee.app 重新登入，閱讀並接受。
 

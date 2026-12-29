@@ -104,6 +104,9 @@ pub(crate) fn here() -> bool {
     HERE.with(Option::is_some)
 }
 
+/// Whether a gateway is administered from here: never from a page.
+pub(crate) const ADMINISTERS: bool = false;
+
 /// Where the sign-in stands.
 #[derive(Default)]
 pub(super) struct Door {

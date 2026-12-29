@@ -21,6 +21,7 @@ WebDecks = Los mazos que guardas aquí se quedan en este gateway. Los de tu cuen
 WebNotHere = Las partidas clasificatorias, los amigos, el chat, la Torre, los desafíos y el calendario de Adviento solo están en la aplicación de escritorio.
 
 WebDesktopOnly = Solo en la aplicación de escritorio
+WebNoAdministration = Un gateway solo se administra desde la aplicación de escritorio.
 
 WebTermsChanged = Este gateway tiene nuevas condiciones de uso. Vuelve a iniciar sesión en baylee.app para leerlas y aceptarlas.
 

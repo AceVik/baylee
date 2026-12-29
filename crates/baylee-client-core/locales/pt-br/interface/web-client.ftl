@@ -21,6 +21,7 @@ WebDecks = Os decks salvos aqui ficam neste gateway. Os da sua conta são cripto
 WebNotHere = Ranqueadas, amigos, chat, a Torre, os desafios e o calendário do Advento estão só no aplicativo para desktop.
 
 WebDesktopOnly = Só no aplicativo para desktop
+WebNoAdministration = Só dá para administrar um gateway no aplicativo para desktop.
 
 WebTermsChanged = Este gateway tem novos termos de uso. Entre de novo em baylee.app para lê-los e aceitá-los.
 

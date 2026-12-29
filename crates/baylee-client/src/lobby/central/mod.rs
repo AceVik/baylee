@@ -28,7 +28,7 @@ mod program;
 use line::Line;
 pub(crate) use line::Seen;
 pub(super) use program::*;
-pub(crate) use program::{errands, here};
+pub(crate) use program::{ADMINISTERS, errands, here};
 #[cfg(not(target_arch = "wasm32"))] // A `baylee:` link opens an installed client.
 pub(crate) mod pairing;
 

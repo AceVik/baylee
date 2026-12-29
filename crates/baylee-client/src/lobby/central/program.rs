@@ -30,6 +30,9 @@ pub(crate) const fn here() -> bool {
     true
 }
 
+/// Whether a gateway is administered from here, by those who may.
+pub(crate) const ADMINISTERS: bool = true;
+
 pub(super) fn door() -> Door {
     endpoint()
 }

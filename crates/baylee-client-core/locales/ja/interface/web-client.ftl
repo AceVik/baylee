@@ -21,6 +21,7 @@ WebDecks = ここで保存したデッキはこのGatewayに残ります。ア�
 WebNotHere = ランク戦、フレンド、チャット、塔、チャレンジ、アドベントカレンダーはデスクトップアプリ専用です。
 
 WebDesktopOnly = デスクトップアプリ専用
+WebNoAdministration = Gatewayの管理はデスクトップアプリでのみ行えます。
 
 WebTermsChanged = このGatewayの利用規約が新しくなりました。baylee.app でもう一度ログインし、読んで同意してください。
 

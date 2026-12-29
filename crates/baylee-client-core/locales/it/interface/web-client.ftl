@@ -21,6 +21,7 @@ WebDecks = I mazzi salvati qui restano su questo gateway. Quelli del tuo account
 WebNotHere = Classificate, amici, chat, la Torre, le sfide e il calendario dell'Avvento sono solo nell'app desktop.
 
 WebDesktopOnly = Solo nell'app desktop
+WebNoAdministration = Un gateway si amministra solo dall'app desktop.
 
 WebTermsChanged = Questo gateway ha nuove condizioni d'uso. Accedi di nuovo su baylee.app per leggerle e accettarle.
 

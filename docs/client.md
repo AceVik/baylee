@@ -5834,6 +5834,8 @@ tables and running games. The narrow layout keeps the online count. Its
 popover separates gateway totals from seats on the current page. Unknown
 counts stay distinct from zero. For an administrator of the gateway the
 pill opens their page instead (`docs/client-lobby.md` §"Administration").
+In a page it never does, and the popover says that a gateway is administered from
+the desktop app.
 The other controls are the settings gear, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
@@ -14929,7 +14931,7 @@ has no route under `/play` and a test keeps it so
   script of the page's origin can read it. Sockets open with tickets bought
   over `POST /ws-ticket` (#294), because a browser cannot put a header on a
   WebSocket.
-- **What a browser leaves out**, and says so where it would stand: Ranked,
+- **What a gateway's page leaves out**, and says so where it would stand: Ranked,
   friends, chat, the account's own deck collection (encrypted under a key that
   never reaches the page), the Tower, Daily and Weekly, Advent, Adventure, the
   assistant, language-model seats, updates. The table's chat is left out too
@@ -15022,6 +15024,30 @@ has no route under `/play` and a test keeps it so
   the game is followed by the views its socket brings the page. An error in the
   console, a file the build does not hold, a refusal at the table or the clock
   (`--seconds`) fails it, with a picture of where it stood.
+
+### Baylee's own page
+
+`https://play.baylee.app` is the same build, served by a site block of its own
+(`scripts/server/play-app.caddy`). `boot.js` tells by its address that no gateway
+stands behind it, and the client is then the desktop's: an account of Baylee Central,
+the gateways Central lists, friends and chat, invitations, the account's own decks,
+Ranked and the Tower. What protects the account, and against what, stands in
+`docs/central-login.md` §"Baylee's own page"; here is how it is put together.
+
+- **The account is not in the game.** `baylee-account-worker` is a second, small
+  program in a worker beside the game. It alone holds the session and the master key.
+  The game asks it by messages (`baylee-account`, `ToAccount`), and what the lobby
+  calls is one interface: a direct call on a desktop, a message in a page. The game's
+  own module does not link the code that could hold a key: a test of the gate reads
+  what each of the two links (`platform/page_tests.rs` in baylee-tools).
+- **Signing in** happens on baylee.app, as in a gateway's page. The code comes back
+  behind the `#`, `boot.js` takes it out before anything loads, and the worker trades
+  it for a session of twelve hours at most. A reload stays signed in.
+- **A link** (`baylee://…`) opens the page as `#baylee://…` and waits in the tab until
+  the player is signed in.
+- **What it leaves out**, and says so where it would stand: administration (in the
+  gateway's popover, for a page never asks who administers), Adventure,
+  language-model seats and updates.
 
 ## On a phone
 
