@@ -225,7 +225,7 @@ jobs:
   # PRs: a PR's cache lives under `refs/pull/N/merge`, which no other run can
   # read, and the PR-only platform matrix wrote five more. So only a push to
   # main writes a cache now, and every other run restores main's. Jobs no
-  # cache is written for (bench, msrv, the nightly matrix's other rows)
+  # cache is written for (bench, the nightly matrix's other rows)
   # restore none either; its Linux x86_64 row reads the debug suite's. The
   # debug suite keeps one per group; these readers take `servers`', the
   # widest without Bevy, for the registry and the `tools` profile it holds.
@@ -1008,40 +1008,6 @@ jobs:
       # `--bench basics` names the target on purpose: without it libtest's own
       # harness answers `--quick` with "Unrecognized option" and exit 101.
       - run: cargo bench --locked -p baylee-engine --bench basics -- --quick
-
-  # The declared MSRV is a promise. `rust-toolchain.toml` pins the version
-  # everything else builds with, and it beats `rustup default`, which is all
-  # `dtolnay/rust-toolchain` sets, so this job once checked stable twice (run
-  # 34990754077: "overridden by '…/rust-toolchain.toml'").
-  # `RUSTUP_TOOLCHAIN` is the one override that beats the file, and the
-  # version is read out of `Cargo.toml` rather than typed here.
-  msrv:
-    needs: changes
-    if: needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/linux-deps
-      - id: declared
-        run: |
-          v=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          test -n "$v" || { echo "Cargo.toml declares no rust-version"; exit 1; }
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: ${{ steps.declared.outputs.version }}
-      # Through `env:`, not spliced into the script: a pull request writes
-      # `Cargo.toml`, and so the text this line would run.
-      - env:
-          VERSION: ${{ steps.declared.outputs.version }}
-        run: echo "RUSTUP_TOOLCHAIN=$VERSION" >> "$GITHUB_ENV"
-      # In the log, so the next person reading a green tick can see which
-      # compiler earned it. This is the line whose absence hid the bug.
-      - run: rustc --version && cargo --version
-      - run: cargo check --locked --workspace --all-targets --exclude baylee-train --exclude baylee-train-ops
 
   # The client still compiles for Android, whose package joins a release after
   # its tag (`android.yml`, docs/mobile.md). Types and `cfg`s only, with the

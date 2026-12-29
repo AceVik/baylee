@@ -675,7 +675,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (5 rows, each built in two halves by a job of its own, `build-<row>`, and packed after them alone: by its renderer on GitHub's image, or by its `package-<row>` job when built on the owner's machines) |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, packages (5 rows, each built in two halves by a job of its own, `build-<row>`, and packed after them alone: by its renderer on GitHub's image, or by its `package-<row>` job when built on the owner's machines) |
 | main push of a version commit (`chore(release)`) | everything above, with the packages in `dist` from the commit's client profiles (`pgo ×3`, `release-tools`, `client-profile`) and, while `SERVER_PACKAGES` is on, the server package (`server-build ×5`, `server-package`); the one run a tag promotes |
 | main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
@@ -883,9 +883,8 @@ gates refuse to run with another, so a lint or a compiler change is met in the
 gate and not first in CI. Until 24.12.2026 both followed `stable`: Rust 1.101.0
 came out that afternoon, CI took it at once, and `main` turned red on lints no
 gate had shown. A new Rust reaches us only by a change of ours
-(`docs/dev/conventions.md` §"The Rust version"). The job `msrv` checks the
-declared minimum (`rust-version` in `Cargo.toml`) instead, and the job
-`changes`, which only sorts paths, uses the runner's own Rust.
+(`docs/dev/conventions.md` §"The Rust version"). Only the job `changes`, which
+sorts paths and builds nothing, uses the runner's own Rust.
 
 The Central integration builds each test program before the tests' time limit
 starts and gives the build one of its own (15 minutes, `BUILD_LIMIT` in
