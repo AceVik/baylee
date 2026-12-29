@@ -225,6 +225,6 @@ pub(crate) fn expire(state: &mut GameState) {
         .collect();
     if !ended.is_empty() {
         let until = state.journal.last_seq();
-        state.end_effects(until, |fx| ended.contains(&fx.id));
+        state.end_effects(Some(until), |fx| ended.contains(&fx.id));
     }
 }

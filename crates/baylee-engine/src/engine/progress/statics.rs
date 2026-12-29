@@ -7,12 +7,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Register current permanent rules through the shared state synchronizer.
     pub(crate) fn sync_static_effects(&mut self) {
         self.state.sync_board_rules(&self.lookup);
+        // Not while a resolution is held: the instruction it is in goes on, and
+        // what it moves next leaves together with what it has moved.
+        if self.resolution.is_none() {
+            self.state.close_ended_grants();
+        }
     }
 }
 
 impl crate::state::GameState {
     /// Keeps the effect table in sync with the battlefield: registers
     /// static abilities of permanents, drops effects whose source left.
+    ///
+    /// It can run between two moves of one instruction, when the first of them
+    /// put something onto the battlefield (`Self::capture_entry_history`), so it
+    /// does not say that an event is over.
     #[allow(clippy::too_many_lines)] // Phasing, lapsed rules and provenance-aware registration form one sync pass.
     pub(crate) fn sync_board_rules(&mut self, lookup: &impl CardLookup) {
         use baylee_cards_dsl::Duration;
@@ -325,7 +334,6 @@ impl crate::state::GameState {
         crate::effects::sync_granted_statics(self);
         crate::effects::sync_granted_activated(self, lookup);
         self.sync_replacement_rules(lookup);
-        self.close_ended_grants();
         #[cfg(any(test, feature = "test-support"))]
         crate::ability_log::note_sources(self, lookup);
     }

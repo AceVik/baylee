@@ -131,17 +131,22 @@ impl GameState {
     }
 
     /// Ends every effect `ends` names and keeps the abilities they granted for
-    /// the events up to `until`.
-    pub(crate) fn end_effects(&mut self, until: u64, ends: impl Fn(&ContinuousEffect) -> bool) {
+    /// the events up to `until`, or for all of the event that is not over yet.
+    pub(crate) fn end_effects(
+        &mut self,
+        until: Option<u64>,
+        ends: impl Fn(&ContinuousEffect) -> bool,
+    ) {
         self.keep_ended_grants(until, &ends);
         self.effects.remove_where(ends);
     }
 
     /// Keeps the abilities that the effects `ends` names granted, for the events
-    /// up to `until`. What was kept as its source left is kept already.
+    /// up to `until`, as [`Self::end_effects`] does. What was kept as its source
+    /// left is kept already.
     pub(crate) fn keep_ended_grants(
         &mut self,
-        until: u64,
+        until: Option<u64>,
         ends: impl Fn(&ContinuousEffect) -> bool,
     ) {
         if self.rules_revision < REVISION || !self.may_grant_or_repeat_triggers() {
@@ -157,17 +162,17 @@ impl GameState {
             {
                 self.ltb_trigger_grants.push(EndedGrant {
                     effect: fx.clone(),
-                    until: Some(until),
+                    until,
                 });
             }
         }
     }
 
     /// The last event that a grant stood for which is found to be over. Where a
-    /// permanent left since it was last asked, that ended it, and it stood for all
-    /// of that event. An ability lost or a condition gone with nobody leaving
-    /// ended before it.
-    pub(crate) fn last_event_before_a_lapse(&self) -> u64 {
+    /// permanent left since it was last asked, that ended it, and it stands for
+    /// all of that event, which may not be over: `None`. An ability lost or a
+    /// condition gone with nobody leaving ended before it.
+    pub(crate) fn last_event_before_a_lapse(&self) -> Option<u64> {
         let entries = self.journal.entries();
         let since = entries.partition_point(|entry| entry.seq <= self.grants_held_at);
         let left = |entry: &JournalEntry| {
@@ -179,11 +184,7 @@ impl GameState {
                 }
             )
         };
-        if entries[since..].iter().any(left) {
-            self.journal.last_seq()
-        } else {
-            self.grants_held_at
-        }
+        (!entries[since..].iter().any(left)).then_some(self.grants_held_at)
     }
 
     /// Keeps the grants whose effect ends with its source as `id` leaves the

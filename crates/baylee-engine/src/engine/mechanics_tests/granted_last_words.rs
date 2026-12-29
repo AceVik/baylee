@@ -4,9 +4,10 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    Amount, Condition, CopyCleanup, CounterKind, Duration, FaceDownSpec, Filter, Modifier,
-    PlayerRel, RemoveCounterCount, RemoveCounterSubject, StateSubject, StateTransition, StaticRule,
-    TargetSlot, TargetSpec, TokenDef, Trigger, cost, static_ability, triggered,
+    Amount, Condition, CopyCleanup, CounterKind, DamagedByScope, Duration, FaceDownSpec, Filter,
+    GraveyardExileRider, Modifier, PlayerRel, RemoveCounterCount, RemoveCounterSubject,
+    ReplacementRule, StateSubject, StateTransition, StaticRule, TargetSlot, TargetSpec, TokenDef,
+    Trigger, ZoneRef, cost, static_ability, triggered,
 };
 use baylee_core::generated::subtypes::{artifact::EQUIPMENT, creature::CLERIC, enchantment::AURA};
 use baylee_core::preset::RULES_REVISION;
@@ -27,6 +28,7 @@ const MIMIC: u32 = 99_852;
 const HEIR: u32 = 99_853;
 const SHROUD: u32 = 99_854;
 const MARTYR: u32 = 99_855;
+const TRAITOR: u32 = 99_856;
 
 const CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
 const TARGET: Option<TargetReq> = Some(TargetReq::one(CREATURE));
@@ -341,6 +343,22 @@ static MARTYRED: &[AbilityDef] = &[paid(
     }],
     None,
 )];
+/// "If an Usher or a Cleric an opponent controls would die, exile it instead and
+/// create a Spirit."
+static TURNS: &[AbilityDef] = &[AbilityDef::Replacement(
+    ReplacementRule::ExileInsteadOfGraveyardWithRider {
+        filter: &Filter::Or(&[Filter::Named("Usher"), Filter::HasSubtype(CLERIC)]),
+        origin: Some(ZoneRef::Battlefield),
+        owner: None,
+        controller_lki: Some(PlayerRel::Opponent),
+        damaged_by: DamagedByScope::Any,
+        link_to_source: false,
+        rider: GraveyardExileRider::CreateToken {
+            token: &SPIRIT,
+            count: 1,
+        },
+    },
+)];
 /// "Whenever a creature dies, create a token that's a copy of it."
 static INHERITS: &[AbilityDef] = &[triggered!(
     Trigger::Dies(&Filter::CREATURE),
@@ -393,6 +411,7 @@ fn board_against(revision: u16, mine: &[u32], theirs: &[u32]) -> Bench {
             MIMICS,
         ),
         artifact(HEIR, "Heir", &[], INHERITS),
+        artifact(TRAITOR, "Traitor", &[], TURNS),
         artifact(CHAPEL, "Chapel", &[], PIOUS),
         artifact(MARSHAL, "Marshal", &[], COUNTED),
         artifact(STAFF, "Staff", &[EQUIPMENT], WORN),
@@ -713,6 +732,29 @@ fn who_dies_after_the_giver_has_nothing_of_it() {
     };
     assert_eq!(borrowed(DESTROY_EVERYTHING, None), 1);
     assert_eq!(borrowed(DESTROY_THEN_ALL, Some(GIVER)), 0);
+}
+
+/// One instruction destroys them all, and between its first move and its second a
+/// token enters: the board is brought up to date in the middle of an event. Who
+/// leaves after that leaves together with who left before.
+#[test]
+fn a_token_that_enters_in_the_middle_of_a_mass_death_ends_nothing() {
+    let theirs = |revision, board: &[u32]| {
+        let mut engine = board_against(revision, &[TRAITOR], board);
+        does(&mut engine, HAND, DESTROY_ALL, None);
+        assert!(engine.state().object(the_token(&engine)).is_some());
+        life(&engine, them()) - 20
+    };
+    // The Usher's own, the Bear's and the Priest's, whoever is moved first.
+    for board in [[USHER, BEAR, PRIEST], [BEAR, PRIEST, USHER]] {
+        assert_eq!(theirs(RULES_REVISION, &board), 3, "{board:?}");
+        assert_eq!(theirs(7, &board), 3, "{board:?}");
+    }
+    // The last Cleric is exiled, and the Bear dies with it.
+    for board in [[RELIC, PRIEST, BEAR], [RELIC, BEAR, PRIEST]] {
+        assert_eq!(theirs(RULES_REVISION, &board), 1, "{board:?}");
+        assert_eq!(theirs(7, &board), 0, "{board:?}");
+    }
 }
 
 /// What ends with nothing in the journal to show for it, an ability that is lost
