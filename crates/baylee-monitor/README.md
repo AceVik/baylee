@@ -34,4 +34,4 @@ for name, text in files.items():
 
 Build inside `pulse-source` with the command above. Cargo may prune unused
 workspace dependencies from the lockfile. The service never reads source files
-or arbitrary paths at runtime. Copyright Viktor Machnik; AGPL-3.0-only.
+or arbitrary paths at runtime. Copyright the Baylee maintainers; AGPL-3.0-only.
