@@ -599,6 +599,36 @@ fn auth_stage(name: &str) -> Option<crate::lobby::front::progress::AuthDemo> {
     })
 }
 
+/// Holds the layout to a finger's or a mouse's, or lets it follow the hand.
+fn input_knob(commands: &mut Commands, body: &str) -> Option<String> {
+    use crate::shellkit::{InputClass, size::PinnedInput};
+    let input = field(body, "input")?;
+    match input {
+        "touch" => commands.insert_resource(PinnedInput(InputClass::Touch)),
+        "pointer" => commands.insert_resource(PinnedInput(InputClass::Pointer)),
+        "auto" => commands.remove_resource::<PinnedInput>(),
+        _ => return None,
+    }
+    Some(format!("\"input\":{}", quoted(input)))
+}
+
+/// A phone's keyboard over the window's foot, so many points high: the chat's
+/// open box or the form's has it.
+fn keyboard_knob(
+    body: &str,
+    soft: Option<&mut crate::softkeys::SoftKeyboard>,
+    chat: Option<&mut crate::social::ChatUi>,
+    window: Option<&Window>,
+) -> Option<String> {
+    let points = field(body, "keyboard")?.parse::<f32>().ok()?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a height
+    soft?.pretend((points.max(0.0) * window?.scale_factor()) as u32);
+    if let Some(chat) = chat {
+        chat.keyboard = (points > 0.0 && chat.typing).then_some(chat.field);
+    }
+    Some(format!("\"keyboard\":{points}"))
+}
+
 /// `/shell {"text_size":"xl","lang":"de","input":"touch","gallery":"true","update_ready":"9.9.9"}`:
 /// the shell's knobs, for its checks (every field optional).
 ///
@@ -653,29 +683,13 @@ fn shell_knobs(
             }
             said.push(format!("\"lang\":{}", quoted(code)));
         }
-        if let Some(input @ ("touch" | "pointer" | "auto")) = field(body, "input") {
-            use crate::shellkit::{InputClass, size::PinnedInput};
-            match input {
-                "touch" => commands.insert_resource(PinnedInput(InputClass::Touch)),
-                "pointer" => commands.insert_resource(PinnedInput(InputClass::Pointer)),
-                _ => commands.remove_resource::<PinnedInput>(),
-            }
-            said.push(format!("\"input\":{}", quoted(input)));
-        }
-        // A phone's keyboard over the window's foot, so many points high: the
-        // chat's open box or the form's has it.
-        if let (Some(points), Some(soft), Some(window)) = (
-            field(body, "keyboard").and_then(|points| points.parse::<f32>().ok()),
+        said.extend(input_knob(&mut commands, body));
+        said.extend(keyboard_knob(
+            body,
             soft.as_deref_mut(),
+            chat.as_deref_mut(),
             windows.iter().next(),
-        ) {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a height
-            soft.pretend((points.max(0.0) * window.scale_factor()) as u32);
-            if let Some(chat) = chat.as_deref_mut() {
-                chat.keyboard = (points > 0.0 && chat.typing).then_some(chat.field);
-            }
-            said.push(format!("\"keyboard\":{points}"));
-        }
+        ));
         if let Some(filming) = filming.as_deref_mut() {
             said.extend(filming.told(field(body, "filming")));
         }

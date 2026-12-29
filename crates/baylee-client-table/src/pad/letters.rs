@@ -45,7 +45,8 @@ const ACROSS: f32 = 14.0 * (SIDE + GAP) + 12.0;
 const ABOVE: f32 = 132.0;
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Update, (draw, write));
+    app.add_message::<crate::ui_button::ButtonClick>()
+        .add_systems(Update, (draw, write));
 }
 
 fn draw(
