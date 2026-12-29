@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::ai_results::{AiKind, AiResults};
-use super::answers::Kind;
+use super::answers::{Cap, Kind, Overview};
 use super::asks::{Order, Question, Sought};
 use super::balance::Balance;
 use super::card_use::{CardList, CardUse};
@@ -419,6 +419,23 @@ fn the_servers_columns_are_as_long_as_its_time() {
     }
     assert_eq!(told.engines.iter().filter(|build| build.current).count(), 1);
     assert!(told.backup.is_some() && told.disk.is_some());
+}
+
+/// A gateway from before the operator's cap says nothing of it, and one after
+/// this client may have a word it does not know: neither offers more than the
+/// orders about play.
+#[test]
+fn a_gateway_that_does_not_say_what_may_be_ordered_offers_what_it_always_did() {
+    for (said, cap) in [
+        ("", Cap::Play),
+        (r#""orders": "all","#, Cap::All),
+        (r#""orders": "play","#, Cap::Play),
+        (r#""orders": "off","#, Cap::Off),
+        (r#""orders": "some","#, Cap::Play),
+    ] {
+        let overview: Overview = read(&format!(r#"{{"role": "gateway", {said} "stats": {{}}}}"#));
+        assert_eq!(overview.orders, cap, "{said}");
+    }
 }
 
 /// Every answer of Central's, and what is worth a check in each.
