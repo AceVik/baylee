@@ -14,11 +14,14 @@ use jni::{
 };
 use std::sync::mpsc::{self, Receiver, Sender};
 
+mod memory;
+
 pub(crate) fn install(app: &mut App) {
     let (send, receive) = mpsc::channel();
     app.init_resource::<SafeEdges>()
         .insert_non_send(Measurements { send, receive })
-        .add_systems(PreUpdate, refresh.before(follow_the_window));
+        .add_systems(PreUpdate, refresh.before(follow_the_window))
+        .add_systems(PreUpdate, memory::watch.before(crate::memory::hear));
 }
 
 struct Measurements {

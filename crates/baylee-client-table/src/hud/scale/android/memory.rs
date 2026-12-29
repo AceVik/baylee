@@ -1,7 +1,7 @@
 //! Since Android 14 the system warns only an app that is off the screen. One
 //! that is being played has to ask, so this asks every ten seconds.
 
-use crate::hud::scale::android::on_ui;
+use super::on_ui;
 use bevy::prelude::*;
 use jni::{
     Env,
@@ -23,7 +23,7 @@ pub(super) fn watch(time: Res<Time<Real>>, mut next: Local<Duration>) {
     *next = now + EVERY;
     on_ui(|env, activity| {
         if short(env, activity)? {
-            super::warned();
+            crate::memory::warned();
         }
         Ok(())
     });
