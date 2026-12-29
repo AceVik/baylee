@@ -1267,8 +1267,13 @@ fn a_carry_held_still() {
 
 /// Everything a finger may press on the sheet or its bar is 44 points wide
 /// and high, inside the window, and on nothing else that is pressed.
+///
+/// A phone draws them smaller: there a finger reaches beyond the drawing
+/// (`ui_button::reach`), up to its neighbour's half of the way.
 fn fits_a_finger(client: &Client, tools: &[&str]) -> Result<()> {
     let screen = client.settled()?;
+    let phone = screen.window().h < 480.0;
+    let least = if phone { 34.5 } else { 43.5 };
     let mut held: Vec<(String, Rect)> = Vec::new();
     for tool in tools {
         let rect = screen.locate(&press(*tool)).context((*tool).to_owned())?;
@@ -1276,7 +1281,7 @@ fn fits_a_finger(client: &Client, tools: &[&str]) -> Result<()> {
     }
     for (at, (tool, rect)) in held.iter().enumerate() {
         ensure!(
-            screen.window().contains(rect, 1.0) && rect.w >= 43.5 && rect.h >= 43.5,
+            screen.window().contains(rect, 1.0) && rect.w >= least && rect.h >= least,
             "{tool} is at {rect}"
         );
         for (other, over) in &held[at + 1..] {
