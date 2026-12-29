@@ -703,7 +703,8 @@ that one, never past the limit of what it is for. Only a `content:` address is
 opened, so no answer can point at one of the client's own files. The document
 is read on a thread of its own, because its app may have to download it. If
 Android ends the client while the picker is open, the answer finds no question
-and is dropped.
+and is dropped, and so is one that comes after the import or the page it was
+asked from was left, on every platform (`filepick.rs`, `Desk::leave`).
 
 **Nothing is saved as a file yet.** Android has no folder an app may simply
 write to, and its dialog for a new document (`ACTION_CREATE_DOCUMENT`) is not

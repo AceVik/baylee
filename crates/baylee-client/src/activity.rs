@@ -25,10 +25,6 @@ use jni::{
 };
 use std::time::Duration;
 
-/// `Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`: the player came back from
-/// the list of recent apps, and the intent is the one of last time.
-const FROM_HISTORY: jint = 0x0010_0000;
-
 /// `ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN`: the client left the screen,
 /// which it knows by itself and which says nothing about memory.
 const UI_HIDDEN: jint = 20;
@@ -185,9 +181,6 @@ fn follow(env: &mut Env<'_>, intent: &JObject<'_>) -> Result<()> {
     let flags = env
         .call_method(intent, jni_str!("getFlags"), jni_sig!("()I"), &[])?
         .i()?;
-    if flags & FROM_HISTORY != 0 {
-        return Ok(());
-    }
     let link = env
         .call_method(
             intent,
@@ -200,19 +193,11 @@ fn follow(env: &mut Env<'_>, intent: &JObject<'_>) -> Result<()> {
         return Ok(());
     }
     let link = env.cast_local::<JString>(link)?;
-    // A link is ASCII, so its length in Java is its length here. A longer
-    // text is not even copied.
     let length = env
         .call_method(&link, jni_str!("length"), jni_sig!("()I"), &[])?
         .i()?;
-    if usize::try_from(length).is_ok_and(|length| length <= deeplink::MAX_LEN) {
-        let link = link.try_to_string(env)?;
-        if link
-            .strip_prefix(deeplink::SCHEME)
-            .is_some_and(|rest| rest.starts_with(':'))
-        {
-            crate::links::arrived(link);
-        }
+    if let Some(link) = deeplink::of_intent(flags, length, || link.try_to_string(env))? {
+        crate::links::arrived(link);
     }
     Ok(())
 }
