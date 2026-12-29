@@ -420,7 +420,7 @@ pub(crate) async fn supervise(
 
 /// What became of the release that was given up for this one, where there is
 /// one: the page says it from the start.
-fn given_up(setup: &Setup, record: &Record) -> Option<String> {
+pub(crate) fn given_up(setup: &Setup, record: &Record) -> Option<String> {
     let bad = record.bad.last()?;
     let newer = Version::parse(bad).is_ok_and(|bad| bad > setup.version);
     newer.then(|| {

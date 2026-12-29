@@ -7,7 +7,7 @@ use crate::launch::NEEDS_A_PROGRAM;
 use crate::parts::PACKAGE_PROGRAMS;
 use crate::record::Record;
 use crate::store::{Held, Signed, Store};
-use crate::supervisor::{Pace, Setup};
+use crate::supervisor::{Pace, Setup, given_up};
 use crate::wire::{Choice, Mode};
 use baylee_package::Refused;
 use baylee_update::check::{CheckError, Checker};
@@ -186,8 +186,10 @@ impl Errands {
                         CheckError::RateLimited(secs) => Duration::from_secs(*secs).max(retry),
                         _ => retry,
                     };
-                    self.say(None, false, format!("GitHub could not be asked: {why}"))
-                        .await;
+                    // One that was given up here stays so while nobody answers.
+                    let bad = given_up(&setup, &Record::read(&self.state)).is_some();
+                    let said = format!("GitHub could not be asked: {why}");
+                    self.tell(None, false, said, bad).await;
                     retry = (retry * 2).min(pace.look);
                     self.pause(wait, &choice, &mut now).await;
                     continue;

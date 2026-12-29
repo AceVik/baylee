@@ -475,6 +475,21 @@ mod tests {
     }
 
     #[test]
+    fn a_choice_of_updates_that_cannot_be_read_wants_somebody() {
+        let of = |remedy: Option<&str>| {
+            rules(&Facts {
+                update: Some(Update {
+                    remedy: remedy.map(Into::into),
+                    ..Update::default()
+                }),
+                ..Facts::default()
+            })
+        };
+        assert_eq!(of(Some("choose again")), [(Rule::Update, false)]);
+        assert_eq!(of(None), []);
+    }
+
+    #[test]
     fn many_errors_are_too_many_where_few_are_usual() {
         let of = |errors, usual| {
             rules(&Facts {

@@ -555,7 +555,9 @@ async fn a_release_that_does_not_come_up_gives_way_to_the_old_one_for_good() {
             (Some(OLD), vec![NEW.to_owned()]),
             "{fault}"
         );
-        let said = world.told().update.result.unwrap();
+        let update = world.told().update;
+        assert!(update.trouble, "{fault}: a notice comes of it");
+        let said = update.result.unwrap();
         assert!(
             said.contains("did not come up here") && said.contains("not tried again"),
             "{said}"
@@ -935,6 +937,7 @@ async fn a_release_the_operator_s_program_cannot_check_is_left_alone() {
     // Many a look later.
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(says_so(&world), "{:?}", world.told().update.result);
+    assert!(!world.told().update.trouble, "nothing went wrong");
     assert_eq!(world.count("gateway"), 3, "nobody was stopped for it");
     assert_eq!(world.fetched(LAST), 0);
     assert_eq!(world.record().trial.unwrap().version, NEW);
@@ -1412,6 +1415,10 @@ async fn a_release_that_was_cut_off_twice_while_it_came_up_is_given_up() {
     let record = world.record();
     assert_eq!(record.bad, [NEW]);
     assert!(record.why_bad(NEW).contains("2 times in a row"));
+    // Before anybody looks for a release, and after.
+    world
+        .until("the page is told", |w| w.told().update.trouble)
+        .await;
     going.stop().await;
 }
 

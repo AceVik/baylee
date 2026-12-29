@@ -208,9 +208,20 @@ impl MadeUp {
             Wanted::Metrics => Answered::Metrics(read(self.metrics())?),
             Wanted::Directory => Answered::Directory(self.directory()),
             Wanted::Gateway(_) if self.older => return Err(Trouble::Missing),
-            Wanted::Gateway(question) => question
-                .answered(of_gateway(question).as_bytes())
-                .ok_or(Trouble::Unfit)?,
+            Wanted::Gateway(question) => {
+                let answered = question.answered(of_gateway(question).as_bytes());
+                let mut answered = answered.ok_or(Trouble::Unfit)?;
+                if let (Question::Log { level, text, .. }, Answered::Log(log)) =
+                    (question, &mut answered)
+                {
+                    let sought = text.to_lowercase();
+                    let has = |of: &str| of.to_lowercase().contains(&sought);
+                    log.lines.retain(|line| {
+                        line.level as u8 <= *level as u8 && (has(&line.said) || has(&line.part))
+                    });
+                }
+                answered
+            }
             Wanted::Central(_) if !self.central => return Err(Trouble::Missing),
             Wanted::Central(asked) => Answered::Central(Box::new(of_central(asked)?)),
         })

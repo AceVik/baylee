@@ -136,7 +136,26 @@ pub(super) fn cores(commands: &mut Commands, kit: Kit, cores: &Cores) -> Entity 
         ..Tile::new(&cores.label, &cores.value)
     };
     let plate = one_tile(commands, kit, &head);
-    let apart = if cores.shares.len() > 32 { 1.0 } else { 5.0 };
+    if let Some(strip) = strip(commands, kit, &cores.shares) {
+        commands.entity(plate).add_child(strip);
+    }
+    if let Some(note) = &cores.note {
+        commands.entity(plate).with_child((
+            Text::new(note),
+            figures(tf(kit.fonts, kit.m.small)),
+            TextColor(kit.look().muted),
+            Pickable::IGNORE,
+        ));
+    }
+    plate
+}
+
+/// A column for each core; none where nobody counted them.
+fn strip(commands: &mut Commands, kit: Kit, shares: &[f32]) -> Option<Entity> {
+    if shares.is_empty() {
+        return None;
+    }
+    let apart = if shares.len() > 32 { 1.0 } else { 5.0 };
     let strip = commands
         .spawn((
             Node {
@@ -150,7 +169,7 @@ pub(super) fn cores(commands: &mut Commands, kit: Kit, cores: &Cores) -> Entity 
             Pickable::IGNORE,
         ))
         .with_children(|strip| {
-            for share in &cores.shares {
+            for share in shares {
                 let tone = if *share >= BUSY {
                     Tone::Warn
                 } else {
@@ -183,14 +202,5 @@ pub(super) fn cores(commands: &mut Commands, kit: Kit, cores: &Cores) -> Entity 
             }
         })
         .id();
-    commands.entity(plate).add_child(strip);
-    if let Some(note) = &cores.note {
-        commands.entity(plate).with_child((
-            Text::new(note),
-            figures(tf(kit.fonts, kit.m.small)),
-            TextColor(kit.look().muted),
-            Pickable::IGNORE,
-        ));
-    }
-    plate
+    Some(strip)
 }
