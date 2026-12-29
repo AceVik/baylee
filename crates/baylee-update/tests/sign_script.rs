@@ -277,7 +277,7 @@ fn the_release_workflow_signs_before_it_publishes() {
     assert!(!notes.contains("if: github.ref_type == 'tag'"), "{notes}");
     let publish = job("publish");
     assert!(
-        publish.contains("needs: [version, build, sign, notes]"),
+        publish.contains("needs: [version, build, sign, notes, central]"),
         "{publish}"
     );
     // Tags only, and not the implicit success(): a skipped job above `notes`

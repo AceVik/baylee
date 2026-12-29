@@ -49,6 +49,9 @@
 # `v*` tag may enter), and `publish-server` publishes it at once under a
 # pre-release of its own, `server/<tag>`, while the client rows may still
 # build. A server package that fails holds no client back.
+#
+# Neither goes out before the live Baylee Central has the revision this
+# release links (`central`; docs/releasing.md §"Central first").
 name: release
 
 on:
@@ -254,6 +257,29 @@ jobs:
           path: profile-build-source/
           if-no-files-found: error
           retention-days: 3
+
+  # Central installs its own signed releases, and a gateway or client that
+  # links a newer one than is live would ask it what it does not know. So
+  # both publishing jobs wait here, beside everything else, until the live
+  # Central has the linked revision (docs/releasing.md §"Central first").
+  # After five hours it fails; once Central is updated, re-run the failed jobs.
+  central:
+    needs: version
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: 1.101.0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: cargo tools release central-await 300
 
   # The five rows, promoted from `ci-run`: for a tag the version commit's
   # release packages with their engine components, each verified, and each
@@ -560,7 +586,7 @@ jobs:
   # above `notes` was skipped (run 50279877441; published by hand from its
   # artifacts).
   publish:
-    needs: [version, build, sign, notes]
+    needs: [version, build, sign, notes, central]
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -619,7 +645,7 @@ jobs:
   # again, `docs/deploy-hooks.md` §"Release packages"). The write
   # token, and nothing that compiles or was compiled here.
   publish-server:
-    needs: [version, server-package, server-sign]
+    needs: [version, server-package, server-sign, central]
     if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 30

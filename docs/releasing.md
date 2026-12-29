@@ -191,6 +191,30 @@ the gate nor CI runs it, and no release goes out while it fails.
    `chore(release): <version>`, alone or followed by a space or a comma;
    until then nothing changes.
 
+### Central first
+
+Baylee links one revision of Baylee Central (`central-api` and `central-client`
+in the root `Cargo.toml`), and the live Central must have it before a gateway
+or a client goes out that asks it something new. Central installs its own signed
+releases (its `docs/operations.md`, "Updates from signed packages"); so when this
+release links a revision no release of Central has yet, **tag Central first** and
+approve its signature.
+
+The tag's job `central` waits for it: `cargo tools release central-await` asks
+`https://central.baylee.app/health/release` once a minute which commit runs, and
+GitHub whether that commit contains the linked one. `publish` and `publish-server`
+need the job, and everything else goes on meanwhile. A Central that waits for a
+ranked match to end keeps it waiting too. After five hours the job fails with
+nothing published: see what Central waits for, then re-run the failed jobs. A
+Central that was compiled on its server does not answer that question; it takes its
+first package by hand (its runbook, "The first installation"), and only then can a
+tag here publish.
+
+The deploy hook on the server checks the same revision once more before the
+gateway is replaced (`docs/deploy-hooks.md`).
+
+### After the tag
+
 The packages a tag promotes are kept for 14 days: a tag more than 14 days
 after its version commit needs that run re-run first.
 
@@ -1578,7 +1602,8 @@ deploy. The seed is read from the environment, never printed and never
 written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
 wiring.
 
-**Publishing.** `publish-server` runs as soon as `server-sign` has, whatever
+**Publishing.** `publish-server` runs as soon as `server-sign` has and the live
+Central is new enough (§"Central first"), whatever
 the client rows are doing, and creates `server/<tag>` with the three files
 (`gh release create` uploads to a draft and then publishes it whole); a
 re-run takes the manifest away first and puts it back last, so a

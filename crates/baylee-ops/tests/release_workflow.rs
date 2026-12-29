@@ -188,9 +188,9 @@ fn the_tag_takes_the_package_from_its_version_commits_run_and_checks_it_against_
 fn the_package_is_published_under_its_own_release_without_waiting_for_the_clients() {
     let workflow = workflow();
     let publish = job(&workflow, "publish-server");
-    // Signed is enough: no client row, no `publish`.
+    // Signed, and Central has what it links: no client row, no `publish`.
     assert!(
-        publish.contains("needs: [version, server-package, server-sign]"),
+        publish.contains("needs: [version, server-package, server-sign, central]"),
         "{publish}"
     );
     assert!(
@@ -223,6 +223,29 @@ fn the_package_is_published_under_its_own_release_without_waiting_for_the_client
     assert!(!client.contains("server"), "{client}");
     for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
         assert!(!publish.contains(compiles), "{compiles} in publish-server");
+    }
+}
+
+/// Central installs its own releases: neither the server package nor the
+/// client goes out before the live one has the revision this release links.
+#[test]
+fn nothing_is_published_before_central_has_what_it_links() {
+    let workflow = workflow();
+    let central = job(&workflow, "central");
+    assert!(
+        central.contains("run: cargo tools release central-await 300"),
+        "{central}"
+    );
+    assert!(
+        central.contains("if: github.ref_type == 'tag'"),
+        "{central}"
+    );
+    // It compiles, so it may write nothing and holds no secret.
+    assert!(!central.contains("secrets.") && !central.contains("write"));
+    for publishes in ["publish", "publish-server"] {
+        let needs = job(&workflow, publishes);
+        let needs = needs.lines().find(|line| line.contains("needs:")).unwrap();
+        assert!(needs.contains("central]"), "{publishes}: {needs}");
     }
 }
 
