@@ -44,6 +44,11 @@ const ASKED: &[(&str, Old)] = &[
         "m20261227_000046_ranked_opening",
         Old::From("0.5.5-beta.o1"),
     ),
+    // New tables.
+    (
+        "m20261229_000048_administration_desk",
+        Old::From("0.5.5-beta.o1"),
+    ),
 ];
 
 fn schema() -> Schema {
