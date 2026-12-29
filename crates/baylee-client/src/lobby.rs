@@ -300,6 +300,8 @@ pub struct LobbyState {
     /// The bell's line about a newer version, once there is something to do
     /// about it.
     pub(crate) update_notice: Option<header::Notice>,
+    /// How far this client's own update is ([`versions`]).
+    pub(crate) updating: baylee_client_core::updating::Updating,
     /// The match the ranked search found while the player sat elsewhere, for
     /// the lane of notices; `None` again once it is over or called off.
     pub(crate) ranked_found: Option<uuid::Uuid>,
@@ -435,9 +437,35 @@ pub(crate) struct SettingsView {
     /// (`table_settings`): only the sections `Section::at_table` admits are
     /// offered. Set while the table plays, and put down with it.
     pub(crate) over_table: bool,
+    /// The rules for sorting triggers the game under the screen keeps.
+    pub(crate) game_rules: GameRules,
     /// The card cache's block.
     pub(crate) fill: card_fill::FillView,
 }
+/// The rules for sorting triggers a game keeps, as the settings over its
+/// table show them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum GameRules {
+    /// No game stands under the screen.
+    #[default]
+    NoGame,
+    /// So many.
+    Kept(usize),
+    /// They are to be forgotten, which only the table can do.
+    Forgets,
+}
+
+impl GameRules {
+    /// How many there are to show.
+    #[must_use]
+    pub(crate) const fn count(self) -> usize {
+        match self {
+            Self::Kept(count) => count,
+            Self::NoGame | Self::Forgets => 0,
+        }
+    }
+}
+
 /// The settings overlay's state.
 ///
 /// Not a `Screen`: the lobby's state machine is about what the *gateway* has
@@ -825,6 +853,7 @@ impl LobbyState {
             room_chat: None,
             social_notices: Vec::new(),
             update_notice: None,
+            updating: baylee_client_core::updating::Updating::default(),
             ranked_found: None,
             shell_asks: Vec::new(),
             chat_header: None,
@@ -1572,3 +1601,4 @@ pub(crate) mod over;
 mod parts;
 mod play;
 pub(crate) mod profilebook;
+mod versions;

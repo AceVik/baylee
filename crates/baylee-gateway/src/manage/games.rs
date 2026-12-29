@@ -31,16 +31,10 @@ pub(super) fn routes() -> Router<Shared> {
     Router::new().route("/manage/games", get(games))
 }
 
-/// The games that are being played now, which are not finished.
-pub(crate) fn running(state: &Shared) -> Vec<String> {
-    let lobby = state.lobby.lock();
-    lobby.running().map(|game| game.id.clone()).collect()
-}
-
-/// The games whose record may still lack its end: those being played, and
-/// those that ended a moment ago. A record without an end is a game that was
-/// cut off unless it is one of these.
-pub(super) fn unsettled(state: &Shared) -> Vec<String> {
+/// The games whose record may still lack its end or a part of it: those being
+/// played, and those that ended a moment ago. A record without an end is a game
+/// that was cut off unless it is one of these.
+pub(crate) fn unsettled(state: &Shared) -> Vec<String> {
     let lobby = state.lobby.lock();
     lobby
         .unsettled(crate::auth::now_secs())

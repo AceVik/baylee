@@ -509,9 +509,10 @@ fn pick_deck(state: &mut LobbyState, i: usize) {
         return;
     };
     let (tx, rx) = mpsc::channel();
-    if handle.submit(move |account| {
+    if handle.submit(async move |account| {
         let reply = account
             .deck_version(id, revision)
+            .await
             .and_then(|v| {
                 if v.id != id || v.revision != revision {
                     return Err(baylee_account::Error::Rejected);

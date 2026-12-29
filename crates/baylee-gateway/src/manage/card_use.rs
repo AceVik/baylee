@@ -18,7 +18,7 @@ use baylee_db::manage::tallies;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use super::games::running;
+use super::games::unsettled;
 use super::period::period;
 use crate::admin::{Refusal, db_failed};
 use crate::blocks::iso;
@@ -363,7 +363,7 @@ async fn cards(
             (card, row.name, sets::coverage(card))
         });
         let (coverage, rows, never) = tabled(pool, &cards);
-        let waiting = tallies::waiting(&state.db, now, &running(&state))
+        let waiting = tallies::waiting(&state.db, now, &unsettled(&state))
             .await
             .map_err(failed)?;
         let since = async |what| tallies::since(&state.db, what).await.map_err(failed);

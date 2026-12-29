@@ -219,8 +219,8 @@ fn fetch_central(state: &LobbyState, lang: Lang, mailbox: &Mailbox) {
     };
     let epoch = state.gateway_epoch;
     let target = mailbox.clone();
-    let asked = handle.submit(move |account| {
-        let reply = match account.central_terms() {
+    let asked = handle.submit(async move |account| {
+        let reply = match account.central_terms().await {
             Ok(Some(document)) => {
                 localized(&document, lang).map_or(TermsReply::FetchFailed, |doc| TermsReply::Doc {
                     asked: lang,
@@ -347,11 +347,11 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
     let epoch = state.gateway_epoch;
     let target = mailbox.clone();
     let version = version.to_string();
-    let asked = handle.submit(move |account| {
-        let replies = match account.accept_terms(subject, &accepted) {
+    let asked = handle.submit(async move |account| {
+        let replies = match account.accept_terms(subject, accepted).await {
             // A gateway account's move that waited for Central's own terms
             // goes on now (nothing when none waits).
-            Ok(()) if central && account.finish_migration().is_err() => {
+            Ok(()) if central && account.finish_migration().await.is_err() => {
                 vec![TermsReply::MigrationFailed]
             }
             Ok(()) => vec![TermsReply::Accepted(version), TermsReply::Readmit],

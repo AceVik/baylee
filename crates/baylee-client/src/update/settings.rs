@@ -399,6 +399,13 @@ pub(super) fn show_settings(
                     status_text(&notice, lang).unwrap_or_default(),
                     checked.as_deref(),
                 ),
+                // The gateway is newer, and this client's own package is not
+                // published yet.
+                None | Some(Asked::UpToDate) if notice.expecting.is_some() => with_checked(
+                    Phrase::UpdateExpecting
+                        .fill(lang, &[notice.expecting.as_deref().unwrap_or_default()]),
+                    checked.as_deref(),
+                ),
                 None => checked.clone().unwrap_or_default(),
                 Some(Asked::UpToDate) => with_checked(
                     Phrase::UpdateUpToDate.text(lang).to_owned(),

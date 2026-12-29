@@ -113,3 +113,11 @@ GuestSwitchGatewayHint = Questo ospite esiste solo su questo gateway e non può 
 NeedDisplayName = inserisci un nome visualizzato
 BannedUntil = Questo account è bandito fino a { $until }. Motivo: { $reason }
 BannedForGood = Questo account è bandito. Motivo: { $reason }
+
+HomeUpdateComing = Aggiornamento in arrivo
+HomeUpdateReady = Riavvia per aggiornare
+NewerGatewayAwaited = Questo gateway usa una versione più recente. La tua è in preparazione e arriverà da sola.
+NewerGatewayArriving = Questo gateway usa una versione più recente. La tua è in download.
+NewerGatewayReady = Questo gateway usa una versione più recente. La tua è pronta: riavvia Baylee.
+UpdateExpecting = La versione { $version } è in preparazione e arriverà da sola
+PageReload = Ricarica

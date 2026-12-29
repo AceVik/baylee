@@ -73,7 +73,20 @@ pub(crate) fn open_asked(duel: Option<ResMut<crate::Duel>>, mut state: ResMut<Lo
     };
     duel.settings_asked = false;
     duel.game_menu = false;
+    state.settings_view.game_rules = super::GameRules::Kept(crate::triggersheet::rules_here(&duel));
     stand_over_table(&mut state);
+}
+
+/// The settings over the table asked for this game's rules to be forgotten,
+/// which the table keeps.
+pub(crate) fn forget_game_rules(duel: Option<ResMut<crate::Duel>>, mut state: ResMut<LobbyState>) {
+    if state.settings_view.game_rules != super::GameRules::Forgets {
+        return;
+    }
+    state.settings_view.game_rules = super::GameRules::Kept(0);
+    if let Some(mut duel) = duel {
+        crate::triggersheet::forget_here(&mut duel);
+    }
 }
 
 /// Opens the settings on one section, from a control elsewhere.
@@ -149,6 +162,8 @@ pub(crate) fn close(state: &mut LobbyState) {
     if state.settings.is_open() {
         state.settings = SettingsPane::Closed;
     }
+    // A game's rules are its own table's to show.
+    state.settings_view.game_rules = super::GameRules::NoGame;
 }
 
 /// The table is put down (it finished, or the player left it): settings

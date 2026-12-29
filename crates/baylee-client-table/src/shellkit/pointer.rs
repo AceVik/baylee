@@ -1,5 +1,6 @@
 //! The pointer's shape (owner, 09.10.2026): a hand over everything a click
-//! acts on, a text bar over a field, the arrow everywhere else.
+//! acts on, a text bar over a field, an open hand over what can be carried
+//! and a closed one while it is, the arrow everywhere else.
 //!
 //! The words of it live here, below the table and the lobby alike: the
 //! [`Shape`]s and the [`Clickable`] mark for what carries none of the
@@ -13,7 +14,14 @@ use bevy::window::{CursorIcon, SystemCursorIcon};
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Clickable;
 
-/// The three shapes the pointer takes.
+/// Something the pointer takes hold of and carries.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Grabbable {
+    /// It is in the player's hand now, wherever the pointer has got to.
+    pub held: bool,
+}
+
+/// The shapes the pointer takes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
     /// Nothing to click.
@@ -22,6 +30,10 @@ pub enum Shape {
     Hand,
     /// A text field.
     Text,
+    /// Something to take hold of.
+    Grab,
+    /// Something held.
+    Grabbing,
 }
 
 impl Shape {
@@ -32,6 +44,8 @@ impl Shape {
             Self::Arrow => SystemCursorIcon::Default,
             Self::Hand => SystemCursorIcon::Pointer,
             Self::Text => SystemCursorIcon::Text,
+            Self::Grab => SystemCursorIcon::Grab,
+            Self::Grabbing => SystemCursorIcon::Grabbing,
         })
     }
 }

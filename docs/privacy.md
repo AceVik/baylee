@@ -1307,7 +1307,8 @@ hashes, which stay in the file only.
     when scenery or event art is used. That request does not name any
     private design, account or table. This runs independently of the
     app updater. The host sees the IP address and time of the request.
-  - **Updates (#326, desktop only):** at start and every six hours the
+  - **Updates (#326, desktop only):** at start, every hour, and up to every
+    few minutes while a new version is expected (for a day at most) the
     client asks `api.github.com` for the list of releases, without an
     account or any identifier of the player: the request carries
     `User-Agent: Baylee/<version>` and the `ETag` of GitHub's previous
@@ -1328,7 +1329,7 @@ hashes, which stay in the file only.
     Interrupted recovery keeps its records and required files until it can
     finish. The original package stays untouched. None of this local state
     is uploaded. An Android build makes the same request for the list of
-    releases at start and every six hours and downloads nothing; a browser or
+    releases at the same times and downloads nothing; a browser or
     iOS build makes no updater request.
 - **No tracking:** the gateway sets only the sign-in cookie described above. No analytics or
   telemetry library is linked, and the CORS policy allows no credentials.

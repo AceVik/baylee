@@ -3,6 +3,8 @@
 #[derive(Default)]
 pub(super) struct Clock {
     best: Option<(u64, f64)>,
+    /// The last answer's round trip.
+    last: u64,
 }
 
 impl Clock {
@@ -11,6 +13,7 @@ impl Clock {
             return;
         }
         let rtt = received - sent;
+        self.last = rtt;
         if self.best.is_none_or(|(best, _)| rtt < best) {
             self.best = Some((rtt, server as f64 - (sent as f64 + rtt as f64 * 0.5)));
         }
@@ -18,6 +21,13 @@ impl Clock {
 
     pub(super) fn ready(&self) -> bool {
         self.best.is_some()
+    }
+
+    /// How much longer the last answer took than the quickest, in
+    /// milliseconds.
+    pub(super) fn late(&self) -> u64 {
+        self.best
+            .map_or(0, |(best, _)| self.last.saturating_sub(best))
     }
 
     pub(super) fn until(&self, local: u64, server: u64) -> Option<f64> {
@@ -38,7 +48,9 @@ mod tests {
         b.sample(8100, 8180, 10_040);
         assert_eq!(a.until(600, 11_500), Some(1.0));
         assert_eq!(b.until(8600, 11_500), Some(1.0));
+        assert_eq!(a.late(), 0);
         a.sample(200, 1200, 10_220);
+        assert_eq!(a.late(), 960);
         assert_eq!(a.until(600, 11_500), Some(1.0));
     }
 

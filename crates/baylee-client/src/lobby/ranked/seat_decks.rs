@@ -79,8 +79,8 @@ impl Read {
         let (send, receive) = mpsc::sync_channel(1);
         self.attempts += 1;
         self.due = None;
-        if self.owner.submit(move |account| {
-            let _ = send.send(account.ranked_table_decks(id, title));
+        if self.owner.submit(async move |account| {
+            let _ = send.send(account.ranked_table_decks(id, title).await);
         }) {
             self.pending = Some(receive);
         } else {

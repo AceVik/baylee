@@ -298,6 +298,20 @@ fn deal_the_dev_life(preset: &mut GamePreset) {
     }
 }
 
+/// What each of this seat's questions is given to answer it, in
+/// milliseconds: `BAYLEE_DEV_CLOCK="42"` in seconds. A local table is
+/// untimed, so its clock is only drawn, and nothing ends when it does.
+#[cfg(feature = "dev-control")]
+#[must_use]
+pub fn dev_clock() -> Option<u32> {
+    let seconds: u32 = std::env::var("BAYLEE_DEV_CLOCK")
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(seconds.saturating_mul(1_000))
+}
+
 /// The acceptance deck file, wherever this build can find it.
 ///
 /// Looked for beside the working directory first and then beside the source

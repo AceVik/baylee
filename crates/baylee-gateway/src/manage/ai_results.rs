@@ -12,7 +12,7 @@ use baylee_db::manage::tallies;
 use serde::Serialize;
 use time::OffsetDateTime;
 
-use super::games::running;
+use super::games::unsettled;
 use super::period::{Kept, PeriodAsked, period};
 use crate::Shared;
 use crate::admin::{Refusal, db_failed};
@@ -163,7 +163,7 @@ async fn ais(
         Ok(ManageAiResults {
             at: iso(at),
             days,
-            waiting: tallies::waiting(&state.db, at, &running(&state))
+            waiting: tallies::waiting(&state.db, at, &unsettled(&state))
                 .await
                 .map_err(failed)?,
             ais: rows(both),

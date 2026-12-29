@@ -740,3 +740,21 @@ fn paused_cancelled_and_no_space_outcomes_reach_the_notice() {
         })
     ));
 }
+
+/// Gentle during a game, still while its connection suffers and for a few
+/// seconds after, and free again the moment it is over.
+#[test]
+fn a_download_minds_the_game_and_its_connection() {
+    let mut suffered = None;
+    let mut at = |playing, suffers, secs| {
+        manners(playing, suffers, Duration::from_secs(secs), &mut suffered)
+    };
+    assert_eq!(at(false, false, 0), Manners::Free);
+    assert_eq!(at(true, false, 1), Manners::Quiet);
+    assert_eq!(at(true, true, 2), Manners::Yield);
+    assert_eq!(at(true, false, 6), Manners::Yield, "not well for long");
+    assert_eq!(at(true, false, 7), Manners::Quiet);
+    assert_eq!(at(true, true, 8), Manners::Yield);
+    assert_eq!(at(false, true, 9), Manners::Free);
+    assert_eq!(at(true, false, 10), Manners::Quiet, "another game");
+}

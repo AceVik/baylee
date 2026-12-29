@@ -176,8 +176,8 @@ pub(super) fn own(book: &mut Book, now: f64) {
         book.games = Games::of(mine);
     }
     let news = book.games.run(now, |after, tx| {
-        owner.submit(move |account| {
-            let _ = tx.send(account.own_games(after));
+        owner.submit(async move |account| {
+            let _ = tx.send(account.own_games(after).await);
         })
     });
     if news {

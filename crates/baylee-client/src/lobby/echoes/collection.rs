@@ -80,8 +80,8 @@ pub(super) fn poll(
     state.echoes.collection.next_read = now + 30.0;
     let inbox = Arc::clone(&state.echoes.collection.inbox);
     if !state.echoes.session.as_ref().is_some_and(|handle| {
-        handle.submit(move |account| {
-            let reply = account.tower_award_progress();
+        handle.submit(async move |account| {
+            let reply = account.tower_award_progress().await;
             if let Ok(mut inbox) = inbox.lock() {
                 *inbox = Some(reply);
             }

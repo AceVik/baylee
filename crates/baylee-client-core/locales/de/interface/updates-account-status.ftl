@@ -113,3 +113,11 @@ GuestSwitchGatewayHint = Diesen Gast gibt es nur auf diesem Gateway, und er kann
 NeedDisplayName = Bitte gib einen Anzeigenamen ein.
 BannedUntil = Dieser Account ist bis { $until } gesperrt. Grund: { $reason }
 BannedForGood = Dieser Account ist gesperrt. Grund: { $reason }
+
+HomeUpdateComing = Update kommt
+HomeUpdateReady = Neustart zum Update
+NewerGatewayAwaited = Dieses Gateway läuft mit einer neueren Version. Deine wird vorbereitet und kommt von selbst.
+NewerGatewayArriving = Dieses Gateway läuft mit einer neueren Version. Deine wird gerade heruntergeladen.
+NewerGatewayReady = Dieses Gateway läuft mit einer neueren Version. Deine ist bereit: Starte Baylee neu.
+UpdateExpecting = Version { $version } wird vorbereitet und kommt von selbst
+PageReload = Neu laden

@@ -8,7 +8,7 @@ use super::{
     Field, LeftCentral, Lobby, LobbyEvent, LobbyState, Mailbox, Registration, Reply,
     advent_table::cache::Cache as Cosmetics, http,
 };
-use baylee_account::{Account, Endpoint, Error};
+use baylee_account::{Account, Endpoint, Error, clerk::Clerk};
 use baylee_client_core::refusal::{UPDATES_ITSELF, update_required};
 use baylee_client_core::{
     Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences, social::presence,
@@ -23,7 +23,16 @@ mod challenge_session;
 pub(super) mod decks;
 pub(crate) mod pairing;
 
-pub(crate) type Job = Box<dyn FnOnce(&mut Account) + Send>;
+/// A piece of account work. It asks through the [`Clerk`] and runs on the
+/// account's thread, one at a time and to its end.
+pub(crate) type Job = Box<dyn for<'a> FnOnce(&'a mut Clerk) -> Working<'a> + Send>;
+/// A job under way.
+type Working<'a> = std::pin::Pin<Box<dyn Future<Output = ()> + 'a>>;
+
+fn job(operation: impl AsyncFnOnce(&mut Clerk) + Send + 'static) -> Job {
+    Box::new(move |clerk| Box::pin(operation(clerk)))
+}
+
 type SaveResult = Arc<Mutex<Option<Result<(), Error>>>>;
 
 /// How often the account worker renews its Central session: well inside the
@@ -284,19 +293,19 @@ impl Handle {
         self.stays.store(true, Ordering::Release);
     }
     /// Enqueue bounded account work without exposing SDK keys or tokens to the UI.
-    pub(crate) fn submit(&self, operation: impl FnOnce(&mut Account) + Send + 'static) -> bool {
-        self.active.load(Ordering::Acquire) && self.send.try_send(Box::new(operation)).is_ok()
+    pub(crate) fn submit(&self, operation: impl AsyncFnOnce(&mut Clerk) + Send + 'static) -> bool {
+        self.active.load(Ordering::Acquire) && self.send.try_send(job(operation)).is_ok()
     }
 
     pub(crate) fn chat_identity(&self) -> Result<baylee_account::chat::DeviceKey, Error> {
-        self.call(|account| account.chat_identity())
+        self.call(async |account| account.chat_identity().await)
     }
 
     pub(crate) fn chat_history(
         &self,
         device: baylee_account::chat::ChatDevice,
     ) -> Result<std::collections::BTreeMap<String, Vec<u8>>, Error> {
-        self.call(move |account| account.read_chat_history(&device))
+        self.call(async move |account| account.read_chat_history(device).await)
     }
     /// Blocking adapter for an existing background job; never called by a render system.
     /// The live gateway's records are filed under the address its keys are
@@ -306,37 +315,23 @@ impl Handle {
         gateway: String,
         tag: String,
     ) -> Result<Vec<baylee_account::chat::ChatDevice>, Error> {
-        self.call(move |account| {
-            let (origin, alias) = gateway_list::chat_origins(&gateway);
-            let mut records = account.chat_devices(origin, &tag)?;
-            // Read the alias from the same authenticated document generation.
-            if let Some(alias) = alias {
-                records.extend(
-                    account
-                        .data()
-                        .chat
-                        .devices
-                        .iter()
-                        .filter(|entry| entry.gateway == alias && entry.tag == tag)
-                        .cloned(),
-                );
-            }
-            Ok(records)
-        })
+        let (origin, alias) = gateway_list::chat_origins(&gateway);
+        let (origin, alias) = (origin.to_owned(), alias.map(str::to_owned));
+        self.call(async move |account| account.chat_devices(origin, alias, tag).await)
     }
 
     pub(crate) fn archive_chat_device(
         &self,
         device: baylee_account::chat::ChatDevice,
     ) -> Result<(), Error> {
-        self.call(move |account| account.archive_chat_device(&device))
+        self.call(async move |account| account.archive_chat_device(device).await)
     }
 
     pub(crate) fn retire_chat_device(
         &self,
         device: baylee_account::chat::ChatDevice,
     ) -> Result<(), Error> {
-        self.call(move |account| account.retire_chat_device(&device))
+        self.call(async move |account| account.retire_chat_device(device).await)
     }
 
     pub(crate) fn remember_chat_installation(
@@ -344,7 +339,11 @@ impl Handle {
         device: baylee_account::chat::ChatDevice,
         installation: String,
     ) -> Result<(), Error> {
-        self.call(move |account| account.remember_chat_installation(&device, installation))
+        self.call(async move |account| {
+            account
+                .remember_chat_installation(device, installation)
+                .await
+        })
     }
 
     pub(crate) fn upload_chat_history(
@@ -352,26 +351,26 @@ impl Handle {
         device: baylee_account::chat::ChatDevice,
         files: std::collections::BTreeMap<String, Vec<u8>>,
     ) -> Result<(), Error> {
-        self.call(move |account| account.upload_chat_history(&device, &files))
+        self.call(async move |account| account.upload_chat_history(device, files).await)
     }
 
     pub(super) fn call<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(&mut Account) -> Result<T, Error> + Send + 'static,
+        operation: impl AsyncFnOnce(&mut Clerk) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
         let (send, receive) = mpsc::sync_channel(1);
         if !self.active.load(Ordering::Acquire) {
             return Err(Error::Rejected);
         }
         self.send
-            .try_send(Box::new(move |account| {
-                let _ = send.send(operation(account));
+            .try_send(job(async move |account| {
+                let _ = send.send(operation(account).await);
             }))
             .map_err(|_| Error::Busy)?;
         receive.recv().map_err(|_| Error::Unavailable)?
     }
 
-    fn start(mut account: Account) -> Result<Self, Error> {
+    fn start(account: Account) -> Result<Self, Error> {
         let public_id = account.public_id();
         let draft_store = crate::buildui::draft::private::Private::for_account(&account)?;
         let (send, receive) = mpsc::sync_channel::<Job>(64);
@@ -392,6 +391,7 @@ impl Handle {
         std::thread::Builder::new()
             .name("central-account".into())
             .spawn(move || {
+                let mut clerk = Clerk::new(account);
                 let fallback_interval = std::time::Duration::from_secs(10);
                 let mut redial = Redial::default();
                 let mut checked = std::time::Instant::now();
@@ -400,7 +400,7 @@ impl Handle {
                 let mut next_dial = std::time::Instant::now();
                 loop {
                     if ws.is_none() && std::time::Instant::now() >= next_dial {
-                        ws = dial_central_ws(&account);
+                        ws = dial_central_ws(clerk.account());
                         if ws.is_none() {
                             next_dial = redial.next_dial(std::time::Instant::now());
                         }
@@ -432,14 +432,14 @@ impl Handle {
                     if !worker_ws_live.load(Ordering::Acquire)
                         && checked.elapsed() >= fallback_interval
                     {
-                        if matches!(account.check_active(), Err(Error::Rejected)) {
+                        if matches!(clerk.account().check_active(), Err(Error::Rejected)) {
                             worker_active.store(false, Ordering::Release);
                             break;
                         }
                         checked = std::time::Instant::now();
                     }
                     if std::time::Instant::now() >= renew_at {
-                        let next = if account.renew().is_ok() {
+                        let next = if clerk.account().renew().is_ok() {
                             RENEW_EVERY
                         } else {
                             RENEW_RETRY
@@ -447,7 +447,7 @@ impl Handle {
                         renew_at = std::time::Instant::now() + next;
                     }
                     match receive.recv_timeout(std::time::Duration::from_millis(50)) {
-                        Ok(job) => job(&mut account),
+                        Ok(job) => bevy::tasks::block_on(job(&mut clerk)),
                         Err(mpsc::RecvTimeoutError::Timeout) => {}
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     }
@@ -455,7 +455,7 @@ impl Handle {
                 worker_ws_live.store(false, Ordering::Release);
                 drop(ws);
                 if !worker_stays.load(Ordering::Acquire) {
-                    let _ = account.logout();
+                    let _ = clerk.into_account().logout();
                 }
             })
             .map_err(|_| Error::Unavailable)?;
@@ -472,8 +472,8 @@ impl Handle {
             return false;
         }
         self.send
-            .try_send(Box::new(move |account| {
-                done(account.save(preferences, gateways));
+            .try_send(job(async move |account| {
+                done(account.save(preferences, gateways).await);
             }))
             .is_ok()
     }
@@ -1051,8 +1051,9 @@ pub(super) fn admit(state: &mut LobbyState, mailbox: &Mailbox) {
     state.lobby.tell(Phrase::GatewayConnecting, &[]);
     let asked = handle
         .send
-        .try_send(Box::new(move |account| {
-            admission_answered(account.admit_saying(&gateway), lang, epoch, &target);
+        .try_send(job(async move |account| {
+            let admission = account.admit_saying(gateway).await;
+            admission_answered(admission, lang, epoch, &target);
         }))
         .is_ok();
     if !asked {
@@ -1157,8 +1158,8 @@ pub(super) fn refresh_gateway(state: &LobbyState, mailbox: &Mailbox) {
     let epoch = state.gateway_epoch;
     let target = mailbox.clone();
     let lang = state.lobby.lang();
-    let _ = handle.send.try_send(Box::new(move |account| {
-        match account.refresh_gateway(&gateway) {
+    let _ = handle.send.try_send(job(async move |account| {
+        match account.refresh_gateway(gateway.clone()).await {
             Ok(mut fresh) => {
                 let stale = fresh.terms_stale;
                 let renewed = LobbyEvent::BearerRenewed {
@@ -1173,7 +1174,7 @@ pub(super) fn refresh_gateway(state: &LobbyState, mailbox: &Mailbox) {
                     }
                 }
             }
-            Err(Error::Rejected) => match account.admit_saying(&gateway) {
+            Err(Error::Rejected) => match account.admit_saying(gateway).await {
                 // Central or the gateway said no: only a failure to ask leaves
                 // the session standing.
                 Err(turned)

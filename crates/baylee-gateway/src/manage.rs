@@ -71,7 +71,7 @@ mod statistics;
 mod tables;
 pub(crate) mod updates;
 
-pub(crate) use games::running;
+pub(crate) use games::unsettled;
 
 use period::Counts;
 

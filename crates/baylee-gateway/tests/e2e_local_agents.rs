@@ -47,6 +47,11 @@ async fn the_lobby_says_whether_an_agent_is_there_and_says_it_again_when_that_ch
         body.contains("\"agents_available\":false"),
         "no agent, no game: {body}"
     );
+    // Pushed with every page as well: a client older than it looks for its
+    // update. No newer release is known, so none is named.
+    let said: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(said["version"], baylee_build::VERSION, "{body}");
+    assert!(said.get("release").is_none(), "{body}");
 
     let url = common::lobby_url(port, &watcher, "");
     let (mut feed, _) = tokio_tungstenite::connect_async(&url)

@@ -620,8 +620,8 @@ fn tick(
     {
         let (tx, rx) = mpsc::sync_channel(1);
         let call = request.clone();
-        if owner.submit(move |account| {
-            let _ = tx.send(account.advent(call));
+        if owner.submit(async move |account| {
+            let _ = tx.send(account.advent(call).await);
         }) {
             b.pending = Some(ResponseJob {
                 request,

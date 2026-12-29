@@ -1,8 +1,8 @@
 //! Asking GitHub for a newer release, and staging it.
 //!
 //! One request per check to the releases API, unauthenticated: 60 an hour
-//! per address is GitHub's limit, and a client checks at start and every six
-//! hours. The answer's `ETag` is sent back as `If-None-Match`, so an
+//! per address is GitHub's limit, and a client keeps far below it
+//! ([`crate::pace`]). The answer's `ETag` is sent back as `If-None-Match`, so an
 //! unchanged list costs a `304` that GitHub does not count against it. When
 //! GitHub says the limit is spent (`403`/`429` with `x-ratelimit-remaining:
 //! 0`, or a `retry-after`), no request is made before the time it names.
@@ -26,7 +26,7 @@
 
 use crate::apply::{self, Install, Staged, Unplaceable};
 use crate::archive::{self, Format};
-use crate::download::{self, Control, Failed, Job, Tuning};
+use crate::download::{self, Control, Failed, Job, Manners, Tuning};
 use crate::plan::NEW;
 use crate::progress::Stage;
 use crate::release::{self, Files, Offer, Release};
@@ -48,6 +48,10 @@ const SMALL_FILE: u64 = 4096;
 /// once updates come in parts, a few dozen assets each.
 const RELEASES_LIMIT: u64 = 8 * 1024 * 1024;
 
+/// The longest a spent limit is waited out: GitHub's lasts an hour, and an
+/// answer that names a year is not one to believe.
+const LONGEST_WAIT: Duration = Duration::from_hours(24);
+
 /// Where a check's [`Stage`]s go, in order. It answers whether anybody
 /// still listens: `false`, and a download in progress stops.
 pub type Sink<'a> = &'a mut dyn FnMut(Stage) -> bool;
@@ -60,6 +64,12 @@ const NOBODY_LISTENS: &str = "stopped: nobody is waiting for it any more";
 pub enum Outcome {
     /// No release is newer than this build.
     UpToDate,
+    /// A newer release exists, and this platform's package has not joined it
+    /// yet: nothing to offer, and a reason to look again soon.
+    Preparing {
+        /// Its version.
+        version: String,
+    },
     /// A newer release is unpacked, verified, and installs when the client
     /// closes.
     Staged {
@@ -272,6 +282,12 @@ impl Checker {
         Arc::clone(&self.control)
     }
 
+    /// How long GitHub asked for no request at all, if it still does.
+    #[must_use]
+    pub fn held(&self) -> Option<Duration> {
+        self.not_before?.duration_since(SystemTime::now()).ok()
+    }
+
     /// How many requests this checker has made, every one counted: what
     /// "no request at all" is measured by. A download shared between
     /// connections counts as one.
@@ -373,6 +389,12 @@ impl Checker {
         let Some(offer) = release::newest(&releases, &context.current, &context.target) else {
             return Outcome::UpToDate;
         };
+        // A development build is told about any release, whatever it holds.
+        if offer.files.is_none() && context.installs != Err(Manual::DevBuild) {
+            return Outcome::Preparing {
+                version: offer.version.to_string(),
+            };
+        }
         let _ = report(Stage::Offered(offer.details(&context.target)));
         let available = |why| Outcome::Available {
             version: offer.version.to_string(),
@@ -561,6 +583,8 @@ impl Checker {
             &stage.join(NEW),
             install,
             expected_root,
+            // One core's work at most beside a game.
+            (self.control.manners() != Manners::Free).then_some(1),
         );
         let _ = fs::remove_file(&archive_path);
         let _ = fs::remove_dir_all(&unpacked);
@@ -697,10 +721,14 @@ fn unpack_into_new(
     new: &Path,
     install: &Install,
     expected_root: &str,
+    threads: Option<usize>,
 ) -> io::Result<()> {
     let _ = fs::remove_dir_all(unpacked);
     fs::create_dir_all(unpacked)?;
-    archive::unpack(archive, format, unpacked)?;
+    match threads {
+        Some(threads) => archive::unpack_over(archive, format, unpacked, threads)?,
+        None => archive::unpack(archive, format, unpacked)?,
+    }
     let mut tops = fs::read_dir(unpacked)?
         .filter_map(Result::ok)
         .filter(|e| !e.file_name().to_string_lossy().starts_with("__MACOSX"))
@@ -732,14 +760,14 @@ fn limit_wait(
     now: SystemTime,
 ) -> Option<Duration> {
     if let Some(secs) = retry_after.and_then(|v| v.trim().parse::<u64>().ok()) {
-        return Some(Duration::from_secs(secs));
+        return Some(Duration::from_secs(secs).min(LONGEST_WAIT));
     }
     if remaining.map(str::trim) == Some("0") {
         let now = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let reset = reset
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(now + 3600);
-        return Some(Duration::from_secs(reset.saturating_sub(now).max(60)));
+        return Some(Duration::from_secs(reset.saturating_sub(now).max(60)).min(LONGEST_WAIT));
     }
     None
 }

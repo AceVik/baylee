@@ -154,8 +154,8 @@ fn tick(
     moved |= mirror_told(lobby, settings.as_mut());
     if let Some(handle) = lobby.central_handle().filter(Handle::is_active) {
         for job in std::mem::take(&mut lobby.assist.dropping) {
-            let _ = handle.submit(move |account| {
-                let _ = account.assistant_cancel(job);
+            let _ = handle.submit(async move |account| {
+                let _ = account.assistant_cancel(job).await;
             });
         }
         moved |= offer(lobby, &handle, wanted, now);
@@ -219,8 +219,8 @@ fn offer(state: &mut LobbyState, handle: &Handle, wanted: bool, now: f64) -> boo
         return false;
     }
     let (send, receive) = mpsc::sync_channel(1);
-    if handle.submit(move |account| {
-        let _ = send.send(account.assistant_offer());
+    if handle.submit(async move |account| {
+        let _ = send.send(account.assistant_offer().await);
     }) {
         io.offering = Some(Mutex::new(receive));
         io.offered_at = Some(now);
@@ -276,8 +276,8 @@ fn ask(state: &mut LobbyState, handle: &Handle) {
     let language = core::language(state.lobby.lang());
     let ask = job.ask.clone();
     let (send, receive) = mpsc::sync_channel(1);
-    if handle.submit(move |account| {
-        let _ = send.send(account.assistant_ask(tier, language, ask));
+    if handle.submit(async move |account| {
+        let _ = send.send(account.assistant_ask(tier, language, ask).await);
     }) {
         state.assist.io.asking = Some(Mutex::new(receive));
     } else {
@@ -331,8 +331,8 @@ fn poll(state: &mut LobbyState, handle: &Handle, now: f64) {
         return;
     };
     let (send, receive) = mpsc::sync_channel(1);
-    if handle.submit(move |account| {
-        let _ = send.send((job, account.assistant_poll(job, &ask)));
+    if handle.submit(async move |account| {
+        let _ = send.send((job, account.assistant_poll(job, ask).await));
     }) {
         state.assist.io.polling = Some(Mutex::new(receive));
         state.assist.io.polled_at = now;

@@ -157,7 +157,7 @@ impl AtGateway {
         let (gateway, named) = (self.gateway.clone(), game.to_owned());
         let token = self
             .central
-            .call(move |account| account.act_token(&gateway, act, &named))
+            .call(async move |account| account.act_token(gateway, act, named).await)
             .map_err(opening)?;
         done(session, &token).map_err(|turned| acting(turned.error))
     }
@@ -169,7 +169,7 @@ impl Door for AtGateway {
             let gateway = self.gateway.clone();
             let token = self
                 .central
-                .call(move |account| account.administrator_token(&gateway))
+                .call(async move |account| account.administrator_token(gateway).await)
                 .map_err(opening)?;
             match session.renew(&token) {
                 Ok(()) => return Ok(()),
@@ -180,9 +180,12 @@ impl Door for AtGateway {
             }
         }
         let gateway = self.gateway.clone();
-        let opened = self
-            .central
-            .call(move |account| account.administer(&gateway).map_err(|turned| turned.error));
+        let opened = self.central.call(async move |account| {
+            account
+                .administer(gateway)
+                .await
+                .map_err(|turned| turned.error)
+        });
         self.session = Some(opened.map_err(opening)?);
         Ok(())
     }
@@ -197,17 +200,18 @@ impl Door for AtGateway {
     }
 
     fn gateways(&self) -> Result<Vec<ListedGateway>, Error> {
-        self.central.call(|account| account.listed_gateways())
+        self.central
+            .call(async |account| account.listed_gateways().await)
     }
 
     fn central(&self, ask: client::Ask) -> Result<serde_json::Value, Error> {
         self.central
-            .call(move |account| account.administration(ask))
+            .call(async move |account| account.administration(ask).await)
     }
 
     fn change(&self, change: client::Change) -> Result<bool, Error> {
         self.central
-            .call(move |account| account.change_at_central(change))
+            .call(async move |account| account.change_at_central(change).await)
     }
 
     fn order(&self, order: &Order) -> Result<(), Trouble> {
@@ -222,7 +226,7 @@ impl Door for AtGateway {
         let gateway = self.gateway.clone();
         let token = self
             .central
-            .call(move |account| account.order_token(&gateway, asked))
+            .call(async move |account| account.order_token(gateway, asked).await)
             .map_err(|error| match error {
                 // A Central from before orders says no more than this, and the
                 // right to read stands as it did.

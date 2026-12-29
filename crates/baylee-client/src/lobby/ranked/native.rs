@@ -9,7 +9,8 @@ use crate::{
     net::{NetworkHost, SeatTicket, replica::Table},
 };
 use baylee_account::{
-    Account, Error, RankedConsent, RankedHost, RankedPlay, SeatRefusal,
+    Error, RankedConsent, RankedHost, RankedPlay, SeatRefusal,
+    clerk::Clerk,
     ranked::{Format, Id, QueueState, Request, Response, ai::AiOpponents},
 };
 use baylee_client_core::lobby::Screen;
@@ -537,14 +538,17 @@ impl Worker {
         }
     }
 
-    fn submit(&mut self, operation: impl FnOnce(&mut Account) -> Reply + Send + 'static) -> bool {
+    fn submit(
+        &mut self,
+        operation: impl AsyncFnOnce(&mut Clerk) -> Reply + Send + 'static,
+    ) -> bool {
         let Some(handle) = self.session.as_ref() else {
             return false;
         };
         let inbox: Inbox = Arc::default();
         let writer = Arc::clone(&inbox);
-        if handle.submit(move |account| {
-            let reply = operation(account);
+        if handle.submit(async move |account| {
+            let reply = operation(account).await;
             if let Ok(mut slot) = writer.lock() {
                 *slot = Some(reply);
             }
@@ -1175,7 +1179,7 @@ fn dispatch(
 ) {
     if let Some(presence) = worker.table.take_presence(Instant::now()) {
         let documents = worker.documents.clone();
-        worker.submit(move |account| {
+        worker.submit(async move |account| {
             Reply::Authority(
                 Request::Status,
                 replication::read(
@@ -1184,7 +1188,8 @@ fn dispatch(
                     AiOpponents::None,
                     Some(presence),
                     documents,
-                ),
+                )
+                .await,
             )
         });
         return;
@@ -1204,10 +1209,12 @@ fn dispatch(
     {
         let key = *key;
         let assignment = assignment.clone();
-        worker.submit(move |account| {
+        worker.submit(async move |account| {
             Reply::Renewed(
                 authority.fence,
-                account.renew_ranked_replica(key, &assignment, authority.fence),
+                account
+                    .renew_ranked_replica(key, assignment, authority.fence)
+                    .await,
             )
         });
         return;
@@ -1217,7 +1224,9 @@ fn dispatch(
     {
         let origin = host_documents::canonical_origin(consent.origin());
         let token = host_documents::version_token(&consent.document().version);
-        if worker.submit(move |account| Reply::Accepted(consent.accept(account))) {
+        if worker
+            .submit(async move |account| Reply::Accepted(account.accept_consent(consent).await))
+        {
             worker.accepting = false;
             worker.pending_accepted_terms = vec![(origin, token)];
         }
@@ -1227,16 +1236,20 @@ fn dispatch(
     // the seat is taken: the desk names the opponent by its handle, and an
     // AI by its handle with its badge beside it.
     if let Some((match_id, seat)) = worker.unnamed_match() {
-        if worker.submit(move |account| {
-            Reply::Opponent(match_id, replication::opponent(account, match_id, seat))
+        if worker.submit(async move |account| {
+            Reply::Opponent(
+                match_id,
+                replication::opponent(account, match_id, seat).await,
+            )
         }) {
             worker.asked_opponent = Some(match_id);
         }
         return;
     }
     if let Some((epoch, format, source)) = worker.selecting {
-        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, home)))
-        {
+        if worker.submit(async move |account| {
+            Reply::Frozen(epoch, source.freeze(account, format, home).await)
+        }) {
             worker.selecting = None;
         }
         return;
@@ -1256,13 +1269,15 @@ fn dispatch(
     {
         let key = *key;
         let frozen = worker.frozen.clone();
-        let mut host = worker.host.take();
-        worker.submit(move |account| {
-            let snapshot = frozen.as_ref().map(|(_, f)| (f.digest, &f.deck));
-            let play = account.play_ranked_replica(key, &authority, snapshot, &mut host);
+        let host = worker.host.take();
+        worker.submit(async move |account| {
+            let snapshot = frozen.as_ref().map(|(_, f)| (f.digest, f.deck.clone()));
+            let (host, play) = account
+                .play_ranked_replica(key, authority, snapshot, host)
+                .await;
             let refused = match (&play, &frozen) {
                 (Err(SeatRefusal::Deck), Some((_, frozen))) => {
-                    Some(deck::after_the_host(account, &frozen.deck))
+                    Some(deck::after_the_host(account, &frozen.deck).await)
                 }
                 _ => None,
             };
@@ -1284,10 +1299,10 @@ fn dispatch(
             .map_or(AiOpponents::None, |(_, ai)| ai),
         _ => AiOpponents::None,
     };
-    worker.submit(move |account| {
+    worker.submit(async move |account| {
         Reply::Authority(
             request.clone(),
-            replication::read(account, request, ai, None, documents),
+            replication::read(account, request, ai, None, documents).await,
         )
     });
 }

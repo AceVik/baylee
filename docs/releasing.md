@@ -1937,6 +1937,16 @@ path for the reboot's tests only). That service also brings a deploy hook,
 snapshot in `before-switch`: with it installed, a deploy does not switch
 without one.
 
+### Clients between the gateway and their own update
+
+The gateway may be live before the client's packages are published. Its
+clients learn the new version as they connect again and look for theirs until
+it is there, within ten minutes for the first two hours and half an hour
+after that (`docs/client.md` §"Updating"). So nothing has to be announced or
+pressed, and the order stays free. A platform whose package joins the release
+later (Android's) is waited for in the same way. A release that takes longer
+than a day is found by the hourly look.
+
 ### Where the gateway listens
 
 The gateway binds `127.0.0.1:28766` unless `/etc/baylee/gateway.env` names
