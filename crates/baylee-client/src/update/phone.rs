@@ -2,7 +2,7 @@
 //!
 //! Android replaces an app only when its player installs the new package, so
 //! nothing is downloaded here. The same thread as a desktop's
-//! (`baylee_update::service`) asks GitHub at start and every six hours and
+//! (`baylee_update::service`) asks GitHub at the same times and
 //! answers the newest release that has an Android package: that one is
 //! signed by hand and joins its release later than the rest
 //! (`docs/mobile.md` §"The Android package of a release"), so a release
@@ -11,8 +11,9 @@
 use super::{Offered, Shown, UpdateNotice, UpdatePlugin, UpdatePrefs, UpdateRequest, Why};
 use baylee_update::apply::Unplaceable;
 use baylee_update::check::{Context, GITHUB_RELEASES, Manual, Outcome};
+use baylee_update::pace::Pace;
 use baylee_update::progress::Stage;
-use baylee_update::service::{self, Command, Report, Service, Settings};
+use baylee_update::service::{Command, Report, Service, Settings};
 use baylee_update::{Version, release};
 use bevy::prelude::*;
 use std::sync::Mutex;
@@ -58,7 +59,7 @@ fn start(prefs: UpdatePrefs) -> std::io::Result<Checks> {
         installs: Err(Manual::Off),
     };
     let api = GITHUB_RELEASES.to_owned();
-    Service::start(api, context, settings(prefs), false, service::EVERY)
+    Service::start(api, context, settings(prefs), false, Pace::default())
         .map(|service| Checks(Mutex::new(service)))
 }
 
@@ -67,6 +68,10 @@ fn forward(mut requests: MessageReader<UpdateRequest>, checks: Res<Checks>) {
         let command = match request {
             UpdateRequest::CheckNow => Command::CheckNow,
             UpdateRequest::Prefs(prefs) => Command::Settings(settings(*prefs)),
+            UpdateRequest::Hint(version) => match Version::parse(version) {
+                Ok(version) => Command::Hint(version),
+                Err(_) => continue,
+            },
             _ => continue,
         };
         if let Ok(service) = checks.0.lock() {
@@ -94,6 +99,7 @@ fn take(notice: &mut UpdateNotice, report: Report) {
                 target: details.target,
             });
         }
+        Report::Expecting(version) => notice.expecting = version,
         Report::Done(outcome) => {
             notice.checked = Some(std::time::SystemTime::now());
             match outcome {

@@ -290,3 +290,57 @@ fn the_switch_is_quoted() {
     let value = line.split_once(':').unwrap().1.trim();
     assert!(value == "'on'" || value == "'off'", "{line}");
 }
+
+/// The gateway's image (`deploy/gateway/`): only a tag makes it, out of the
+/// archive that was signed, with nothing compiled and no key in reach; and it
+/// carries what a gateway brings along, no more.
+#[test]
+fn the_image_holds_the_signed_programs_and_only_a_tag_makes_it() {
+    let image = job(&workflow(), "server-image");
+    assert!(image.contains("if: github.ref_type == 'tag'"), "{image}");
+    assert!(
+        image.contains("needs: [version, server-package, server-sign, publish-server]"),
+        "{image}"
+    );
+    assert!(image.contains("sha256sum --check --strict"), "{image}");
+    assert!(
+        image.contains("for program in baylee-gateway baylee-agent baylee-engine-server baylee-engine-standard-loops; do"),
+        "{image}"
+    );
+    for not_here in ["cargo ", "rust-toolchain", "secrets.", "contents: write"] {
+        assert!(!image.contains(not_here), "{not_here} in {image}");
+    }
+    // The token goes in by standard input, never as an argument.
+    assert!(image.contains("--password-stdin"), "{image}");
+    // Nothing else may push one.
+    assert_eq!(workflow().matches("packages: write").count(), 1);
+
+    let dockerfile = read("deploy/gateway/Dockerfile");
+    assert!(dockerfile.contains("ARG BASE=debian:trixie-slim@sha256:"));
+    assert!(dockerfile.contains("USER baylee"));
+}
+
+/// What an operator is told to start: the database is reached by nobody else,
+/// the gateway from this machine alone, and stopping leaves time for the
+/// games to be stored.
+#[test]
+fn the_compose_file_opens_no_more_than_the_gateway_on_loopback() {
+    let compose: Vec<String> = read("deploy/gateway/compose.yaml")
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    let text = compose.join("\n");
+    assert!(text.starts_with("name: baylee-gateway"), "{text}");
+    let ports: Vec<_> = compose
+        .iter()
+        .zip(&compose[1..])
+        .filter(|(line, _)| line.trim() == "ports:")
+        .map(|(_, port)| port.trim())
+        .collect();
+    assert_eq!(ports, ["- \"127.0.0.1:28766:28766\""]);
+    assert!(text.contains("\"listen_addresses=\""), "{text}");
+    assert_eq!(text.matches("stop_grace_period: 60s").count(), 2);
+    assert!(text.contains("init: true") && text.contains("read_only: true"));
+    assert!(text.contains("- state:/var/lib/baylee"), "{text}");
+}

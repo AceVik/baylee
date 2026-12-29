@@ -1,0 +1,25 @@
+[package]
+name = "baylee-package"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The signed server package of a release: its manifest, its Ed25519 signature and its archive, packed by the pipeline and checked by a deploy and by a player's own gateway"
+publish = false
+
+[lints]
+workspace = true
+
+# Small on purpose: a deploy that builds, builds this with it.
+[dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
+flate2.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

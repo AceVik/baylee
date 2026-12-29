@@ -28,6 +28,88 @@ pub struct Server {
     pub backup: Option<Backup>,
     /// The card table; none from a gateway older than this figure.
     pub card_table: Option<CardTable>,
+    /// The parts of the gateway; none from one older than this list.
+    pub parts: Vec<Part>,
+    /// How its updates stand; none where its operator installs the programs.
+    pub updates: Option<Updates>,
+}
+
+/// One part of a gateway.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Part {
+    /// Which: a word of the gateway's.
+    pub part: String,
+    /// What it is doing: a word of the gateway's.
+    pub state: String,
+    /// Where it comes from, in the gateway's own words.
+    pub source: String,
+    /// What to do about it, in the gateway's own words.
+    pub say: Option<String>,
+}
+
+/// What happens to a newer version of a gateway.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateMode {
+    /// It is installed by itself.
+    #[default]
+    Install,
+    /// It is only named.
+    Tell,
+    /// Nobody looks.
+    Off,
+}
+
+impl UpdateMode {
+    /// All of them, in the order they are offered.
+    pub const ALL: [Self; 3] = [Self::Install, Self::Tell, Self::Off];
+
+    /// Its word at the gateway.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Install => "install",
+            Self::Tell => "tell",
+            Self::Off => "off",
+        }
+    }
+}
+
+/// How far a newer version is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateStage {
+    /// It is fetched and waits for running games.
+    Ready,
+    /// It waits for an administrator's yes.
+    Asks,
+    /// It is only known, or on its way.
+    #[default]
+    #[serde(other)]
+    Idle,
+}
+
+/// How a gateway's updates stand.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    /// What happens to a newer version.
+    pub mode: UpdateMode,
+    /// The server's environment decides that.
+    pub locked: bool,
+    /// Whether it can be installed by itself at all.
+    pub package: bool,
+    /// The version running.
+    pub installed: String,
+    /// A newer one.
+    pub available: Option<String>,
+    /// How far that one is.
+    pub stage: UpdateStage,
+    /// When somebody last looked, RFC 3339.
+    pub looked_at: Option<String>,
+    /// What came of it, in the gateway's own words.
+    pub result: Option<String>,
 }
 
 /// The table a gateway checks decks against.

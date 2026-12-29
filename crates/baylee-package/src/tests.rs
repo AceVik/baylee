@@ -871,3 +871,62 @@ fn the_package_release_is_neither_a_version_nor_a_plain_segment() {
     assert_eq!(tag, "server/v0.4.2-beta.o1");
     assert!(tag.contains('/') && !tag.starts_with('v'));
 }
+
+/// What a player's gateway takes of a package: it knows no commit, so the
+/// signed one is taken over; it needs four programs, and writes only them,
+/// while every other byte is still held to the manifest.
+#[test]
+fn a_gateway_takes_the_signed_commit_and_only_the_programs_it_needs() {
+    const NEEDS: [&str; 2] = ["baylee-agent", "baylee-engine-server"];
+    let fixture = Fixture::new();
+    let archive = fixture.out.join(&fixture.names.archive);
+    let signature = sign(&key(1), &fixture.manifest);
+    let read = |tag: &str, signature: &str, needs: &[&str]| {
+        signed_manifest(
+            &fixture.manifest,
+            signature.as_bytes(),
+            &[key(1).verifying_key()],
+            tag,
+            None,
+            needs,
+        )
+    };
+    let manifest = read(TAG, &signature, &NEEDS).unwrap();
+    assert_eq!(manifest.commit, COMMIT);
+    assert_eq!(
+        read(TAG, &sign(&key(2), &fixture.manifest), &NEEDS),
+        Err(Refused::BadSignature)
+    );
+    assert!(matches!(
+        read("v0.4.3", &signature, &NEEDS),
+        Err(Refused::Field { field: "tag", .. })
+    ));
+    assert_eq!(
+        read(TAG, &signature, &["baylee-moon"]),
+        Err(Refused::Missing("baylee-moon".into()))
+    );
+
+    let dest = fixture.dir.path().join("kept");
+    unpack_only(&archive, &manifest, &dest, Some(&NEEDS)).unwrap();
+    let mut written: Vec<_> = fs::read_dir(&dest)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    written.sort();
+    assert_eq!(written, NEEDS);
+
+    // A program nobody keeps is still held to what was signed.
+    let mut other = manifest.clone();
+    let left = other
+        .programs
+        .iter_mut()
+        .find(|p| p.name == "baylee-realm")
+        .unwrap();
+    left.sha256 = "0".repeat(64);
+    let dest = fixture.dir.path().join("refused");
+    assert_eq!(
+        unpack_only(&archive, &other, &dest, Some(&NEEDS)),
+        Err(Refused::ProgramDigest("baylee-realm".into()))
+    );
+    assert!(!dest.exists());
+}

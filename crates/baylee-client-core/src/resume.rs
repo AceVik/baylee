@@ -267,122 +267,11 @@ pub fn section_of(number: u8) -> Option<Section> {
     Section::ALL.get(usize::from(number)).copied()
 }
 
-/// When the "update ready — restart" offer may appear at a table.
-///
-/// Never in the middle of a decision of this player's: a panel appearing
-/// beside the question being read draws the eye away from it. An update
-/// that becomes ready while the player owes an answer is held until that
-/// question is answered, and appears then — between that answer and
-/// whatever comes next — or at once while nothing is asked. Once it stands
-/// it stays (it is a panel, not a question, and the choice is the
-/// player's) until "Later" (`put_off`) or there is nothing ready.
-///
-/// Against the house the player is asked almost every frame (each priority
-/// is theirs), so "only while not asked" would never show it at all; the
-/// moment after an answer is the one moment that interrupts nothing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RestartOffer {
-    /// The question it arrived during, by the view's `seq`.
-    held_at: Option<u64>,
-    /// It stands.
-    standing: bool,
-}
-
-impl RestartOffer {
-    /// One frame: whether the offer stands now. `asked` is the `seq` of the
-    /// question this player owes now, `None` while nothing is asked of them.
-    pub fn step(&mut self, ready: bool, put_off: bool, asked: Option<u64>) -> bool {
-        if !ready || put_off {
-            *self = Self::default();
-            return false;
-        }
-        if !self.standing {
-            match (asked, self.held_at) {
-                (None, _) => self.standing = true,
-                (Some(question), None) => self.held_at = Some(question),
-                (Some(question), Some(held)) if question != held => self.standing = true,
-                (Some(_), Some(_)) => {}
-            }
-        }
-        self.standing
-    }
-}
-
-/// Whether restarting into the update `ready` brings this client back to the
-/// networked table it sits at. The table goes on on the engine build that
-/// began it, and speaks that build's protocol to the end
-/// (`docs/proposals/games-survive-restarts.md`), so a client that comes back
-/// speaking another is refused at its own table. An update does not say its
-/// protocol, but a gateway that runs that very release does: the restart
-/// keeps the seat only then, and only while that is still this client's
-/// protocol. Otherwise the offer waits until the game is over. A house game
-/// in this client resumes from its record and is not asked.
-#[must_use]
-pub fn restart_keeps_a_networked_seat(
-    ready: &str,
-    gateway: Option<&crate::lobby::gateway_info::GatewayInfo>,
-    ours: u32,
-) -> bool {
-    gateway.is_some_and(|info| {
-        info.protocol_version == ours
-            && !release_of(ready).is_empty()
-            && release_of(&info.version) == release_of(ready)
-    })
-}
-
-/// A build's release, as a version names it: without a leading `v`, the
-/// `+build.…` part and the commit in brackets (`baylee_build::short`).
-fn release_of(version: &str) -> &str {
-    let version = version.trim();
-    let version = version.strip_prefix('v').unwrap_or(version);
-    version.split([' ', '+']).next().unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const NOW: u64 = 1_760_000_000_000;
-
-    /// A restart at a networked table waits unless its gateway already runs
-    /// the update and still speaks this client's protocol.
-    #[test]
-    fn a_restart_keeps_a_networked_seat_only_on_a_gateway_of_that_release() {
-        use crate::lobby::gateway_info::GatewayInfo;
-        let ours = baylee_protocol::PROTOCOL_VERSION;
-        let gateway = |version: &str, protocol: u32| GatewayInfo {
-            version: version.into(),
-            protocol_version: protocol,
-            ..GatewayInfo::default()
-        };
-        let there = gateway("0.2.1-beta.o1+build.7 (abcdef0123)", ours);
-        assert!(restart_keeps_a_networked_seat(
-            "0.2.1-beta.o1",
-            Some(&there),
-            ours
-        ));
-        assert!(restart_keeps_a_networked_seat(
-            "v0.2.1-beta.o1",
-            Some(&there),
-            ours
-        ));
-        let older = gateway("0.2.0-beta.o1+build.6 (0123abcdef)", ours);
-        assert!(
-            !restart_keeps_a_networked_seat("0.2.1-beta.o1", Some(&older), ours),
-            "the update may speak another protocol: wait for the end"
-        );
-        let moved_on = gateway("0.2.1-beta.o1+build.7 (abcdef0123)", ours + 1);
-        assert!(
-            !restart_keeps_a_networked_seat("0.2.1-beta.o1", Some(&moved_on), ours),
-            "the table stays on this client's protocol to its end"
-        );
-        assert!(!restart_keeps_a_networked_seat("0.2.1-beta.o1", None, ours));
-        assert!(!restart_keeps_a_networked_seat(
-            "",
-            Some(&gateway("", ours)),
-            ours
-        ));
-    }
 
     fn written() -> ResumeState {
         ResumeState {
@@ -502,36 +391,6 @@ mod tests {
         assert_eq!(
             accept(&serde_json::to_string(&path).unwrap(), Some(&ok), NOW),
             Err(Refused::Malformed)
-        );
-    }
-
-    /// The offer never appears during my question: it waits for my answer
-    /// and appears with what comes next, or at once while I am asked
-    /// nothing; then it stays until I put it off.
-    #[test]
-    fn the_restart_offer_never_appears_during_my_question() {
-        let mut offer = RestartOffer::default();
-        assert!(
-            !offer.step(true, false, Some(5)),
-            "ready while I decide: held"
-        );
-        assert!(!offer.step(true, false, Some(5)), "still the same question");
-        assert!(offer.step(true, false, Some(6)), "answered: it appears now");
-        assert!(
-            offer.step(true, false, Some(7)),
-            "and stays, a panel and no question"
-        );
-        assert!(!offer.step(true, true, Some(7)), "put off for the session");
-
-        let mut offer = RestartOffer::default();
-        assert!(offer.step(true, false, None), "nothing asked: at once");
-        assert!(
-            !offer.step(false, false, None),
-            "nothing ready, nothing shown"
-        );
-        assert!(
-            !offer.step(true, false, Some(9)),
-            "ready again during a question"
         );
     }
 

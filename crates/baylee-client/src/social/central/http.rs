@@ -1,5 +1,5 @@
 //! Translate the machine's personal operations to the account-owned API.
-use baylee_account::{Account, Error, chat_api as chat, groups, social as api};
+use baylee_account::{Error, chat_api as chat, clerk::Clerk, groups, social as api};
 use baylee_client_core::social::{HttpTag, Method};
 use baylee_protocol::social as wire;
 use serde_json::{Value, json};
@@ -36,8 +36,8 @@ fn field(body: Option<&Value>, key: &str) -> Result<String, Error> {
         .ok_or(Error::Rejected)
 }
 
-pub(super) fn run(
-    account: &Account,
+pub(super) async fn run(
+    account: &mut Clerk,
     own: &str,
     purpose: &HttpTag,
     method: Method,
@@ -48,14 +48,14 @@ pub(super) fn run(
         HttpTag::RegisterDevice => {
             let device = serde_json::from_value(body.cloned().ok_or(Error::Rejected)?)
                 .map_err(|_| Error::Rejected)?;
-            match chat(account, chat::ChatRequest::Register { device })? {
+            match chat(account, chat::ChatRequest::Register { device }).await? {
                 chat::ChatResponse::Registered { id } => Ok((201, json!({ "id": id }))),
                 _ => Err(Error::Rejected),
             }
         }
-        HttpTag::Keys(tags) => Ok((200, json!({ "keys": keys(account, tags)? }))),
+        HttpTag::Keys(tags) => Ok((200, json!({ "keys": keys(account, tags).await? }))),
         HttpTag::OwnDevices => {
-            let keys = keys(account, &[own.to_owned()])?;
+            let keys = keys(account, &[own.to_owned()]).await?;
             let devices: Vec<_> = keys
                 .into_iter()
                 .flat_map(|account| account.devices)
@@ -72,12 +72,12 @@ pub(super) fn run(
         // keeps what it holds, and this device has its own place in it.
         HttpTag::CheckInbox => {
             let device = field(body, "device")?;
-            match chat(account, chat::ChatRequest::Inbox { device, after: 0 })? {
+            match chat(account, chat::ChatRequest::Inbox { device, after: 0 }).await? {
                 chat::ChatResponse::Inbox { .. } => Ok((200, json!({}))),
                 _ => Err(Error::Rejected),
             }
         }
-        HttpTag::Lookup(handle) => lookup(account, handle),
+        HttpTag::Lookup(handle) => lookup(account, handle).await,
         HttpTag::AddFriend(handle) => {
             done(
                 account,
@@ -85,7 +85,8 @@ pub(super) fn run(
                     tag: tag(handle)?,
                     change: api::ContactAction::Request,
                 },
-            )?;
+            )
+            .await?;
             Ok((201, json!({ "state": "pending" })))
         }
         HttpTag::Friendship(target) => {
@@ -108,12 +109,16 @@ pub(super) fn run(
                     tag: tag(target)?,
                     change,
                 },
-            )?;
+            )
+            .await?;
             Ok((204, json!({})))
         }
         HttpTag::Group => {
             let request = group(method, path, body)?;
-            match account.social(api::SocialRequest::Group { request })? {
+            match account
+                .social(api::SocialRequest::Group { request })
+                .await?
+            {
                 api::SocialResponse::Group {
                     response: groups::GroupResponse::Created { id },
                 } => Ok((201, json!({ "id": id }))),
@@ -128,15 +133,17 @@ pub(super) fn run(
 }
 
 /// Who a tag is, and how this account stands with them.
-fn lookup(account: &Account, handle: &str) -> Result<(u16, Value), Error> {
+async fn lookup(account: &mut Clerk, handle: &str) -> Result<(u16, Value), Error> {
     let wanted = tag(handle)?;
     let api::SocialResponse::Person {
         person: Some(person),
-    } = account.social(api::SocialRequest::Lookup { tag: wanted })?
+    } = account
+        .social(api::SocialRequest::Lookup { tag: wanted })
+        .await?
     else {
         return Ok((404, json!({})));
     };
-    let relations = contacts(account)?;
+    let relations = contacts(account).await?;
     let relation = relations
         .iter()
         .find(|row| row.person.tag == wanted)
@@ -156,28 +163,31 @@ fn lookup(account: &Account, handle: &str) -> Result<(u16, Value), Error> {
     ))
 }
 
-fn done(account: &Account, request: api::SocialRequest) -> Result<(), Error> {
-    match account.social(request)? {
+async fn done(account: &mut Clerk, request: api::SocialRequest) -> Result<(), Error> {
+    match account.social(request).await? {
         api::SocialResponse::Done => Ok(()),
         _ => Err(Error::Rejected),
     }
 }
-pub(super) fn contacts(account: &Account) -> Result<Vec<api::Contact>, Error> {
-    match account.social(api::SocialRequest::Contacts)? {
+pub(super) async fn contacts(account: &mut Clerk) -> Result<Vec<api::Contact>, Error> {
+    match account.social(api::SocialRequest::Contacts).await? {
         api::SocialResponse::Contacts { contacts } => Ok(contacts),
         _ => Err(Error::Rejected),
     }
 }
-pub(super) fn chat(
-    account: &Account,
+pub(super) async fn chat(
+    account: &mut Clerk,
     request: chat::ChatRequest,
 ) -> Result<chat::ChatResponse, Error> {
-    match account.social(api::SocialRequest::Chat { request })? {
+    match account.social(api::SocialRequest::Chat { request }).await? {
         api::SocialResponse::Chat { response } => Ok(response),
         _ => Err(Error::Rejected),
     }
 }
-pub(super) fn keys(account: &Account, tags: &[String]) -> Result<Vec<wire::AccountKeys>, Error> {
+pub(super) async fn keys(
+    account: &mut Clerk,
+    tags: &[String],
+) -> Result<Vec<wire::AccountKeys>, Error> {
     let tags = tags
         .iter()
         .filter_map(|value| tag(value).ok())
@@ -185,7 +195,7 @@ pub(super) fn keys(account: &Account, tags: &[String]) -> Result<Vec<wire::Accou
     if tags.is_empty() {
         return Ok(Vec::new());
     }
-    match chat(account, chat::ChatRequest::Keys { tags })? {
+    match chat(account, chat::ChatRequest::Keys { tags }).await? {
         chat::ChatResponse::Keys { keys } => keys
             .into_iter()
             .map(|key| {

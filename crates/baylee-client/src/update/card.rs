@@ -18,9 +18,8 @@
 //! Every card but the ready one has a close mark, which hides it for the
 //! session ("Later" does that for the ready one); news brings it back
 //! ([`UpdateNotice::show`]). Nothing here makes a sound, takes the keyboard
-//! or covers the screen, and at a table only the ready card stands, at the
-//! top, never in the middle of the player's own question ([`RestartOffer`]);
-//! the menu's line says the rest there.
+//! or covers the screen, and during a game no card stands at all: the menu's
+//! line says it there. The ready one stands once the game is over.
 //!
 //! The card is rebuilt only when what it says changes: its state, the
 //! place, the language, the text step. A download's readings write the
@@ -43,7 +42,6 @@ use crate::ui_button::UiButton;
 use crate::{DuelPhase, lobby};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::notices::Kind;
-use baylee_client_core::resume::RestartOffer;
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
@@ -159,13 +157,11 @@ pub(crate) fn metrics(
 }
 
 /// Keeps the card in step with the notice: in the lobby's corner while there
-/// is something to say and it was not hidden, and once hidden gone. At a
-/// table only a ready update's restart offer stands, at the top, and never
-/// appears in the middle of a question of this player's ([`RestartOffer`]):
-/// it waits for the answer and appears after it, and then stays. At a
-/// networked table it waits for the game's end unless the restart would bring
-/// the seat back (`resume::restart_keeps_a_networked_seat`). The menu's line
-/// says the rest there.
+/// is something to say and it was not hidden, and once hidden gone. During a
+/// game none stands, whatever became of the update: the menu's line says it
+/// there. Once the game is over a ready update's restart offer stands at the
+/// top, over the result; while a networked game still goes on for this player
+/// it is offered nowhere.
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -177,12 +173,7 @@ pub(super) fn show_toast(
     destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     place: Res<UpdatePlace>,
     phase: Option<Res<State<DuelPhase>>>,
-    duel: Option<Res<crate::Duel>>,
-    (host, lobby, prefs): (
-        Option<Res<crate::InstalledHost>>,
-        Option<Res<crate::LobbyState>>,
-        Option<Res<crate::prefs::Prefs>>,
-    ),
+    prefs: Option<Res<crate::prefs::Prefs>>,
     fonts: Option<Res<UiFonts>>,
     settings: Option<Res<ClientSettings>>,
     input: Option<Res<InputClass>>,
@@ -190,29 +181,17 @@ pub(super) fn show_toast(
     windows: Query<&Window>,
     mut parts: draw::Parts,
     mut drawn: Local<Option<Drawn>>,
-    mut offer: Local<RestartOffer>,
 ) {
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
-    let in_lobby = phase.is_none_or(|p| *p.get() == DuelPhase::Closed);
+    let in_lobby = phase.as_ref().is_none_or(|p| *p.get() == DuelPhase::Closed);
     // Switched off in Settings › Notifications: the bell and Updates say it.
     let wanted = prefs.is_none_or(|p| p.all().chat.notices.of(Kind::Updates).shows());
-    let ready = wanted
-        && match &notice.shown {
-            Some(Shown::Ready { version, .. }) => {
-                restart_keeps_the_seat(version, host.as_deref(), lobby.as_deref())
-            }
-            _ => false,
-        };
-    let at_table = if in_lobby {
-        *offer = RestartOffer::default();
-        false
-    } else {
-        offer.step(
-            ready,
-            notice.hidden,
-            duel.as_deref().and_then(crate::notices::asked),
-        )
-    };
+    // No restart is offered while a networked game waits for this version.
+    let wanted = wanted && !notice.waits;
+    let at_table = phase.is_some_and(|p| *p.get() == DuelPhase::Finished)
+        && wanted
+        && !notice.hidden
+        && matches!(notice.shown, Some(Shown::Ready { .. }));
     let in_corner = in_lobby
         && wanted
         && !crate::lobby::destination::away(destination)
@@ -644,36 +623,6 @@ pub(super) fn scroll_toasts(
     }
 }
 
-/// Whether restarting into `ready` keeps this client at its table: always at
-/// a game it hosts itself, which resumes from its record; at a networked one
-/// only when the gateway already runs that release in this client's protocol
-/// (`resume::restart_keeps_a_networked_seat`), and never at a LAN party.
-fn restart_keeps_the_seat(
-    ready: &str,
-    host: Option<&crate::InstalledHost>,
-    lobby: Option<&crate::LobbyState>,
-) -> bool {
-    use baylee_client_core::lobby::gateway_info::Probe;
-    if lobby.is_some_and(crate::lobby::lan::at_a_party) {
-        return false;
-    }
-    if host.is_none_or(|host| matches!(host.0.link(), crate::host::LinkState::Local)) {
-        return true;
-    }
-    if host.is_some_and(|host| host.0.at_a_party()) {
-        return false;
-    }
-    let gateway = lobby.and_then(|lobby| match lobby.probes.get(&lobby.gateway) {
-        Some(Probe::Known(info)) => Some(info),
-        _ => None,
-    });
-    baylee_client_core::resume::restart_keeps_a_networked_seat(
-        ready,
-        gateway,
-        baylee_protocol::PROTOCOL_VERSION,
-    )
-}
-
 /// The notice in one line of the table's menu: the headline and, while it
 /// downloads, how far.
 pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
@@ -691,8 +640,7 @@ pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
             shown.headline(lang),
             words::percent_text(lang, progress)
         ),
-        (Some(shown), _) => shown.headline(lang),
-        (None, _) => String::new(),
+        _ => notice.headline(lang).unwrap_or_default(),
     }
 }
 

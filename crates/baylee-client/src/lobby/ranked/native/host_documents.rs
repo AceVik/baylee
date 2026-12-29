@@ -1,7 +1,8 @@
 //! Read and accept the exact game-specific set of operators through Central.
 use super::{Reply, Worker, consent::localized};
 use baylee_account::{
-    Account, Error, RankedConsent, RankedHostDocuments,
+    Error, RankedConsent, RankedHostDocuments,
+    clerk::Clerk,
     ranked::replica::{Fence, Role, SeatRequest, SeatResponse},
     terms::TermsVersion,
 };
@@ -122,8 +123,8 @@ pub(super) fn can_auto_approve_single(
     accepted_in_settings(origin, &consent.document().version, account_key, settings)
 }
 
-pub(super) fn read(
-    account: &Account,
+pub(super) async fn read(
+    account: &mut Clerk,
     fence: Fence,
     cached: Option<Arc<RankedHostDocuments>>,
 ) -> Result<Arc<RankedHostDocuments>, Error> {
@@ -131,9 +132,11 @@ pub(super) fn read(
         let SeatResponse::Hosts {
             fence: latest,
             hosts,
-        } = account.replica(SeatRequest::Hosts {
-            match_id: fence.match_id,
-        })?
+        } = account
+            .replica(SeatRequest::Hosts {
+                match_id: fence.match_id,
+            })
+            .await?
         else {
             return Err(Error::Rejected);
         };
@@ -141,7 +144,7 @@ pub(super) fn read(
             return Ok(cached);
         }
     }
-    let documents = account.ranked_host_documents(fence.match_id)?;
+    let documents = account.ranked_host_documents(fence.match_id).await?;
     if documents.fence != fence || documents.hosts.is_empty() || documents.hosts.len() > 2 {
         return Err(Error::Conflict);
     }
@@ -213,12 +216,8 @@ pub(super) fn answer(worker: &mut Worker) -> bool {
     } else {
         Vec::new()
     };
-    if worker.submit(move |account| {
-        Reply::Accepted(if approve {
-            documents.accept(account)
-        } else {
-            documents.decline(account)
-        })
+    if worker.submit(async move |account| {
+        Reply::Accepted(account.answer_hosts(documents, approve).await)
     }) {
         worker.host_choice = None;
         worker.pending_accepted_terms = tokens;

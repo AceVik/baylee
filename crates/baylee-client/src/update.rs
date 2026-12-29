@@ -55,7 +55,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdatePrefs {
-    /// Ask GitHub at start and every six hours. Off: no request at all.
+    /// Ask GitHub at start, every hour, and whenever a gateway names a newer
+    /// version. Off: no request at all.
     pub check: bool,
     /// Download, verify and install a newer release by itself.
     pub install: bool,
@@ -466,9 +467,10 @@ pub struct Folds {
 }
 
 impl Shown {
-    /// The notice in one line: the table menu's, the settings' status.
+    /// The notice in one line, a waiting game apart
+    /// ([`UpdateNotice::headline`]).
     #[must_use]
-    pub fn headline(&self, lang: Lang) -> String {
+    fn headline(&self, lang: Lang) -> String {
         match self {
             Self::Fetching { version, stage, .. } => match stage {
                 Fetch::Downloading => Phrase::UpdateDownloadingLine,
@@ -533,6 +535,7 @@ pub enum Asked {
 
 /// Everything the updater's face shows. Inserted only on a desktop build.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // independent facts the face shows
 pub struct UpdateNotice {
     /// The notice, if there is one.
     pub shown: Option<Shown>,
@@ -553,6 +556,15 @@ pub struct UpdateNotice {
     pub last: Option<Progress>,
     /// What the last check said about the newer release.
     pub offered: Option<Offered>,
+    /// The release that is awaited: a gateway named it, or it is published
+    /// without this platform's package.
+    pub expecting: Option<String>,
+    /// Whether an update installs itself here: the player lets it, and this
+    /// installation can be replaced. Only then is one promised.
+    pub installs: bool,
+    /// The ready update waits: this player still has a seat at a networked
+    /// game that the new version might not be let into.
+    pub waits: bool,
     /// When the last check ended.
     pub checked: Option<web_time::SystemTime>,
     /// The version running now.
@@ -564,6 +576,19 @@ pub struct UpdateNotice {
 }
 
 impl UpdateNotice {
+    /// Whether bytes of an update are arriving, or would if nothing held them
+    /// back.
+    #[must_use]
+    pub fn downloads(&self) -> bool {
+        matches!(
+            &self.shown,
+            Some(Shown::Fetching {
+                stage: Fetch::Downloading,
+                ..
+            })
+        )
+    }
+
     fn clear_transfer(&mut self) {
         self.progress = None;
         self.last = None;
@@ -669,6 +694,17 @@ impl UpdateNotice {
         }
     }
 
+    /// The notice in one line: the table menu's, the settings' and the bell's.
+    #[must_use]
+    pub fn headline(&self, lang: Lang) -> Option<String> {
+        self.shown.as_ref().map(|shown| match shown {
+            Shown::Ready { version, .. } if self.waits => {
+                Phrase::UpdateReadyAfterGame.fill(lang, &[version])
+            }
+            shown => shown.headline(lang),
+        })
+    }
+
     /// The version a details panel says is running: what `native` set, or
     /// this build's.
     #[must_use]
@@ -689,7 +725,7 @@ impl UpdateNotice {
 }
 
 /// What the face asks of the updater's thread. `native` forwards it.
-#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Message, Clone, Debug, PartialEq, Eq)]
 pub enum UpdateRequest {
     /// "Check for updates" was pressed.
     CheckNow,
@@ -705,6 +741,8 @@ pub enum UpdateRequest {
     /// and the client starts again where the player is
     /// (`docs/client.md` §"Restarting into an update").
     RestartNow,
+    /// The gateway named this version ([`crate::lobby`]): a reason to look.
+    Hint(String),
     /// "Pause": stop the download, keeping what has arrived.
     Pause,
     /// "Resume" (or "Download" after a cancel): fetch it now.

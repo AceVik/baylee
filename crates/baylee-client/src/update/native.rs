@@ -3,8 +3,9 @@
 //! At start, before anything else reads the installation, an update a crash
 //! interrupted is finished or undone, and one that finished last time is
 //! announced once ("Updated to X"). Then a thread (`baylee_update::service`)
-//! asks GitHub at start and every six hours, unless the player switched that
-//! off, and downloads, verifies and unpacks a newer release beside the
+//! asks GitHub at start, every hour, and soon and often while a gateway says
+//! that a release is coming ([`UpdateRequest::Hint`]), unless the player
+//! switched that off, and downloads, verifies and unpacks a newer release beside the
 //! installation. When the program ends (the `Drop` of its resource), a
 //! staged update replaces it. `docs/client.md` §"Updating" is the whole story.
 //!
@@ -21,6 +22,7 @@
 
 #[cfg(feature = "dev-control")]
 mod dev;
+pub(crate) mod games;
 #[cfg(feature = "dev-control")]
 pub(crate) use dev::feed as dev_feed;
 
@@ -31,19 +33,22 @@ use super::{
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_update::apply::{self, Install, Recovery, Unplaceable};
 use baylee_update::check::{Context, GITHUB_RELEASES, Interrupt, Manual, Outcome};
+use baylee_update::download::Manners;
 use baylee_update::launch::{self, Blocked};
+use baylee_update::pace::Pace;
 use baylee_update::plan::Os;
 use baylee_update::progress::Stage;
 use baylee_update::relaunch;
 use baylee_update::relocate::{self, Destination, Moved, SystemTrash, Trash};
-use baylee_update::service::{self, Command, Report, Service, Settings};
+use baylee_update::service::{Command, Report, Service, Settings};
 use baylee_update::{VerifyingKey, Version, sign};
 use bevy::prelude::*;
+use games::Games;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Whether this build may replace itself: built by the release workflow,
 /// with optimisations, from a clean commit.
@@ -117,6 +122,30 @@ impl Build {
             notes.warn("updates: also trusting a test key (BAYLEE_UPDATE_KEY)".into());
             self.keys.push(key);
         }
+    }
+
+    /// `BAYLEE_UPDATE_INTO` names an empty folder a harness build downloads
+    /// and unpacks an update into, as a release build would beside its own
+    /// installation: a development build otherwise stops at the offer.
+    #[cfg(feature = "dev-control")]
+    fn stage_into(&mut self, notes: &mut Notes) {
+        let Some(base) = std::env::var_os("BAYLEE_UPDATE_INTO").map(PathBuf::from) else {
+            return;
+        };
+        let Some(os) = Os::of_target(baylee_build::TARGET) else {
+            return;
+        };
+        notes.warn(format!(
+            "updates: staging into {} (BAYLEE_UPDATE_INTO)",
+            base.display()
+        ));
+        self.dev = false;
+        self.install = Ok(Install {
+            state: None,
+            os,
+            base,
+            program: "baylee-client".into(),
+        });
     }
 
     #[cfg(not(feature = "dev-control"))]
@@ -203,6 +232,15 @@ struct Updater {
     allowed: AtomicBool,
     /// "Remind me later": keep a staged update, skip installing on this quit.
     deferred: AtomicBool,
+    /// The networked games this player still has a seat at.
+    games: Games,
+}
+
+impl Updater {
+    /// Whether an update installs itself when this client quits.
+    fn installs(&self) -> bool {
+        self.install.is_some() && !self.dev && self.allowed.load(Ordering::Relaxed)
+    }
 }
 
 /// What the updater says before Bevy's logger exists: [`begin`] runs before
@@ -320,6 +358,8 @@ fn begun() -> Begun {
             std::process::exit(1);
         }
     };
+    #[cfg(feature = "dev-control")]
+    build.stage_into(&mut notes);
     let exe = std::env::current_exe().ok();
     let running = exe.as_deref().and_then(relocate::bundle_of);
     let seen = lease.as_ref().map(Seen::of);
@@ -354,6 +394,7 @@ fn begun() -> Begun {
         notes.info(format!("updates: begun {ms} ms after the process started"));
     }
     let updater = Updater {
+        games: Games::beside(build.install.as_ref().ok()),
         service: Mutex::new(service),
         install: build.install.ok(),
         version: build.version.to_string(),
@@ -388,12 +429,13 @@ impl Plugin for NativeUpdatePlugin {
         let Some(running) = begun.running else {
             return;
         };
-        app.insert_resource(running.place)
+        app.insert_resource(running.updater.games.clone())
+            .insert_resource(running.place)
             .insert_resource(running.mover)
             .insert_resource(running.notice)
             .insert_resource(running.updater)
             .add_systems(Update, relocate_on_request)
-            .add_systems(Update, (forward, receive).chain());
+            .add_systems(Update, (forward, mind_the_game, receive).chain());
         #[cfg(feature = "dev-control")]
         app.add_systems(Update, dev::apply_direct);
     }
@@ -474,7 +516,7 @@ fn start(build: &Build, prefs: UpdatePrefs, notes: &mut Notes) -> Option<Service
         context,
         settings(prefs),
         build.dev,
-        service::EVERY,
+        Pace::default(),
     ) {
         Ok(service) => Some(service),
         Err(err) => {
@@ -519,6 +561,10 @@ fn forward(mut requests: MessageReader<UpdateRequest>, updater: Res<Updater>) {
             UpdateRequest::Prefs(prefs) => Command::Settings(settings(*prefs)),
             UpdateRequest::Pause => Command::Pause,
             UpdateRequest::Resume => Command::Resume,
+            UpdateRequest::Hint(version) => match Version::parse(version) {
+                Ok(version) => Command::Hint(version),
+                Err(_) => continue,
+            },
             UpdateRequest::Cancel => Command::Cancel,
             // `relocate` or the exit answers these; the thread has no part in them.
             UpdateRequest::Move(_)
@@ -527,6 +573,70 @@ fn forward(mut requests: MessageReader<UpdateRequest>, updater: Res<Updater>) {
             | UpdateRequest::RestartNow
             | UpdateRequest::Defer => continue,
         });
+    }
+}
+
+/// How much later than its quickest a table's answer may come before a
+/// download is taken to be in its way, in milliseconds.
+const LATE_MS: u64 = 250;
+/// How long the table's connection has to be well before a download reads
+/// again.
+const WELL: Duration = Duration::from_secs(5);
+
+/// How a download behaves `now`, given whether a game is on and how `late` the
+/// answers over its connection are (`None` while that is being found out).
+/// `suffered` keeps when they last were too late.
+fn manners(
+    playing: bool,
+    late: Option<u64>,
+    now: Duration,
+    suffered: &mut Option<Duration>,
+) -> Manners {
+    if !playing {
+        *suffered = None;
+        return Manners::Free;
+    }
+    let Some(late) = late else {
+        return Manners::Hold;
+    };
+    if late > LATE_MS {
+        *suffered = Some(now);
+    }
+    if suffered.is_some_and(|at| now.saturating_sub(at) < WELL) {
+        Manners::Yield
+    } else {
+        Manners::Quiet
+    }
+}
+
+/// Keeps a download out of the way of a game: gentle while one is on, still
+/// while the game's own connection suffers, at full speed again once it is
+/// over. In the world too, which is played over the same line.
+fn mind_the_game(
+    updater: Res<Updater>,
+    phase: Option<Res<State<crate::DuelPhase>>>,
+    destination: Option<Res<State<crate::lobby::destination::Destination>>>,
+    host: Option<ResMut<crate::InstalledHost>>,
+    notice: Res<UpdateNotice>,
+    time: Res<Time<Real>>,
+    mut suffered: Local<Option<Duration>>,
+) {
+    use crate::DuelPhase::{Opening, Playing};
+    let at_table = phase.is_some_and(|phase| matches!(phase.get(), Opening | Playing));
+    // Measured only while there is something to hold back. A line that is down
+    // is no crowded one: the gateway may be restarting into the very version
+    // that is being fetched.
+    let late = host.map_or(Some(0), |mut host| {
+        let host = &mut host.bypass_change_detection().0;
+        host.measure(at_table && notice.downloads());
+        host.late_ms()
+    });
+    let playing = at_table || crate::lobby::destination::away(destination);
+    let manners = manners(playing, late, time.elapsed(), &mut suffered);
+    if let Ok(service) = updater.service.lock()
+        && let Some(service) = service.as_ref()
+    {
+        service.behave(manners);
     }
 }
 
@@ -542,6 +652,10 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
     }
     #[cfg(feature = "dev-control")]
     reports.extend(dev::fed());
+    let installs = updater.installs();
+    if notice.installs != installs {
+        notice.installs = installs;
+    }
     for report in reports {
         if let Report::Checking { at } = &report
             && !*timed
@@ -561,6 +675,13 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
 pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
     match report {
         Report::Checking { .. } => {}
+        Report::Expecting(version) => {
+            // Once for the wait, whatever a gateway names while it lasts.
+            if let Some(version) = version.as_ref().filter(|_| notice.expecting.is_none()) {
+                info!("updates: {version} is on its way");
+            }
+            notice.expecting = version;
+        }
         Report::Stage(Stage::Offered(details)) => {
             notice.offered = Some(Offered {
                 version: details.version,
@@ -692,7 +813,8 @@ pub(crate) fn finish(notice: &mut UpdateNotice, outcome: Outcome) {
     let asked = notice.asked == Some(Asked::Checking);
     let mut paused = None;
     let found = match outcome {
-        Outcome::UpToDate => return no_offer(notice, Asked::UpToDate),
+        // Not there for this platform yet: awaited, and nothing to offer.
+        Outcome::UpToDate | Outcome::Preparing { .. } => return no_offer(notice, Asked::UpToDate),
         Outcome::Unknown(why) => {
             info!("updates: could not check: {why}");
             return no_offer(notice, Asked::Failed);
@@ -816,26 +938,36 @@ impl Drop for Updater {
             // A crash installs nothing; the next exit will.
             return;
         }
-        if let Ok(mut service) = self.service.lock() {
-            // Dropping the door ends the thread at its next wake-up; a
-            // download it is in the middle of holds the stage's claim, and
-            // `apply` then answers `Busy` and leaves it for the next exit.
-            service.take();
+        if let Ok(mut service) = self.service.lock()
+            && let Some(service) = service.take()
+        {
+            service.quit();
         }
         let Some(install) = &self.install else {
             return;
         };
         let allowed =
             self.allowed.load(Ordering::Relaxed) && !self.deferred.load(Ordering::Relaxed);
-        if let Some(outcome) = exit_with(install, &self.version, allowed, self.dev) {
+        let waits = self.games.at_exit();
+        if let Some(outcome) = exit_with(install, &self.version, allowed, self.dev, waits) {
             info!("updates: {outcome}");
         }
     }
 }
 
-/// What the exit does, apart from Bevy: installs what is staged, if it may.
-/// Returns what to log, `None` when nothing was staged.
-pub(crate) fn exit_with(install: &Install, from: &str, allowed: bool, dev: bool) -> Option<String> {
+/// How long an exit waits for the folder of a download that was told to stop.
+const LETS_GO: Duration = Duration::from_millis(1500);
+
+/// What the exit does, apart from Bevy: installs what is staged, if it may and
+/// no game `waits` for this version to come back. Returns what to log, `None`
+/// when nothing was staged.
+pub(crate) fn exit_with(
+    install: &Install,
+    from: &str,
+    allowed: bool,
+    dev: bool,
+    waits: bool,
+) -> Option<String> {
     let staged = apply::staged(install)?;
     if dev {
         return Some(format!(
@@ -849,7 +981,25 @@ pub(crate) fn exit_with(install: &Install, from: &str, allowed: bool, dev: bool)
             staged.version
         ));
     }
-    Some(match launch::activate(install, from) {
+    if waits {
+        return Some(format!(
+            "{} is staged; it waits for a game that still runs",
+            staged.version
+        ));
+    }
+    // A download of a still newer one was just told to stop. What does not let
+    // go of the folder by then (an unpacking) leaves it for the next exit.
+    let until = Instant::now() + LETS_GO;
+    let mut installed = launch::activate(install, from);
+    while Instant::now() < until
+        && installed
+            .as_ref()
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::WouldBlock)
+    {
+        std::thread::sleep(Duration::from_millis(50));
+        installed = launch::activate(install, from);
+    }
+    Some(match installed {
         Ok(version) => format!("installed {version}; it starts next time"),
         Err(err) => format!("did not install {}: {err}", staged.version),
     })
@@ -1045,6 +1195,7 @@ fn relocate_on_request(
             | UpdateRequest::Pause
             | UpdateRequest::Resume
             | UpdateRequest::Cancel
+            | UpdateRequest::Hint(_)
             | UpdateRequest::Defer => {}
         }
     }

@@ -3,7 +3,7 @@
 use crate::{
     client::{Client, Launch},
     devctl::Devctl,
-    screen::press,
+    screen::{Screen, press},
 };
 use anyhow::Result;
 use serde_json::json;
@@ -57,6 +57,18 @@ impl Client {
         self.reach_the_lobby()?;
         self.open_the_tables()?;
         Ok(())
+    }
+
+    /// From there to the opening hand of a game against the house that the
+    /// gateway hosts. A new guest has no deck and takes one of the house's.
+    pub fn play_the_house_as_a_guest(&self) -> Result<Screen> {
+        self.click(press("Play(House)"))?;
+        let offered = |s: &Screen| s.control("Decks(AddAndUse(1))").is_some();
+        self.wait_until("the house's decks", offered)?;
+        self.settled()?;
+        self.click(press("Decks(AddAndUse(1))"))?;
+        self.wait_until("the chosen deck", |s| s.at_rest() && !offered(s))?;
+        self.sit_down_with_the_house()
     }
 
     /// From the front door of a client that was started again back to the

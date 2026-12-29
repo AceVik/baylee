@@ -81,9 +81,10 @@ impl Reader {
 
     fn start(&mut self, handle: &Handle, id: Id) {
         let (send, recv) = mpsc::sync_channel(1);
-        if handle.submit(move |account| {
+        if handle.submit(async move |account| {
             let result = account
                 .replica(SeatRequest::Participants { match_id: id })
+                .await
                 .and_then(|answer| match answer {
                     SeatResponse::Participants {
                         match_id,

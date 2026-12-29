@@ -199,8 +199,8 @@ pub(crate) async fn info(State(state): State<Shared>) -> Json<Info> {
         source: state.source_url.clone(),
         impressum: state.impressum_url.clone(),
         registration: state.registration,
-        guests: state.auth_mode.current().guests(),
-        auth_mode: state.auth_mode.current(),
+        guests: state.auth_mode().guests(),
+        auth_mode: state.auth_mode(),
         hosted_llm: state.seathost_token.is_some() && !state.seathosts.lock().hosts.is_empty(),
         social: state.social.info(),
         replays: state.replay_jobs.on().then_some(Replays {
@@ -416,6 +416,9 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
         kept: games_kept,
         bridged: games_bridged,
         engine_revisions,
+        running: _,
+        alone: _,
+        waits: _,
     } = crate::keep::Restart::of(&state.lobby.lock());
 
     let code = if database {
@@ -557,7 +560,7 @@ pub(crate) struct Games {
 /// @tag Accounts
 /// @security none
 pub(crate) async fn auth_config(State(state): State<Shared>) -> Json<AuthConfig> {
-    let mode = state.auth_mode.current();
+    let mode = state.auth_mode();
     Json(AuthConfig {
         // Nobody signs up here: accounts are Baylee Central's.
         registration_enabled: false,

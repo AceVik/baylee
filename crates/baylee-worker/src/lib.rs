@@ -16,6 +16,10 @@ pub use watch::watch;
 
 /// Set by the process owner, never by a player or gateway command.
 pub const REPORT_ENV: &str = "BAYLEE_WORK_REPORT";
+/// Set by a gateway's supervisor for each child it starts: its standard input
+/// is the supervisor's pipe, and the end of that pipe is the order to stop
+/// (`baylee-companions`). No other signal is.
+pub const SUPERVISED_ENV: &str = "BAYLEE_SUPERVISED";
 /// One complete outer operation is starting.
 pub const BUSY: u8 = 1;
 /// Initialization or one complete outer operation has finished.

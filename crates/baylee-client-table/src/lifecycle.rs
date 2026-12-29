@@ -83,5 +83,6 @@ impl Duel {
         self.searches.let_go();
         self.trigger_answer = None;
         self.trigger_sheet = None;
+        self.triggers.lit = crate::triggersheet::Lit::default();
     }
 }

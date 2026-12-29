@@ -1,17 +1,20 @@
 //! The machine: what it carried over the last hours, its engines, its backup.
 
 use super::super::moments::seconds;
+use super::super::orders::{Intent, update_mode};
 use super::super::wanted::Wanted;
 use super::super::{Answered, Question};
 use super::now::{BYTES, engines as engines_busy, full, used};
 use super::{
-    Block, Cell, Column, Control, Cx, Hue, Page, Phrase, Plot, Row, Scale, Series, Shape, State,
-    Table, Tile, Tone, halves,
+    Act, Block, Cell, Column, Control, Cx, Hue, Page, Phrase, Plot, Row, Scale, Series, Shape,
+    State, Table, Tile, Tone, Weight, halves,
 };
 use crate::manage::answers::{Agent, Metrics};
 use crate::manage::history::Column as Measured;
 use crate::manage::say;
-use crate::manage::server::{CardTable, Server, ServerHistory};
+use crate::manage::server::{
+    CardTable, Part, Server, ServerHistory, UpdateMode, UpdateStage, Updates,
+};
 
 /// How many places the last hour is drawn in where the gateway keeps only
 /// that.
@@ -50,6 +53,12 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         let mut tiles = tiles(cx, metrics, Some(server));
         tiles.push(engines_busy(cx, agents));
         page.push(Block::Tiles(tiles));
+    }
+    if let Some(updates) = &server.updates {
+        update_controls(cx, updates, controls);
+    }
+    if !server.parts.is_empty() {
+        page.push(Block::Table(parts(cx, &server.parts)));
     }
     page.extend(over_time(cx, server));
     page.push(halves(
@@ -134,6 +143,7 @@ fn tiles(cx: &Cx<'_>, metrics: &Metrics, server: Option<&Server>) -> Vec<Tile> {
             .meant(worst),
         );
         tiles.extend(server.card_table.map(|table| card_table(cx, table)));
+        tiles.extend(server.updates.as_ref().map(|of| updates(cx, of)));
         let backup = server.backup.as_ref().and_then(|b| seconds(&b.at));
         tiles.push(backup.map_or_else(
             || {
@@ -183,6 +193,111 @@ fn card_table(cx: &Cx<'_>, table: CardTable) -> Tile {
     match table.age_secs {
         Some(age) => tile.noted(Phrase::ManageAgo.fill(lang, &[&say::duration(lang, age)])),
         None => tile,
+    }
+}
+
+/// What becomes of a newer version, and whether there is one.
+fn updates(cx: &Cx<'_>, updates: &Updates) -> Tile {
+    let lang = cx.lang;
+    let tile = Tile::new(
+        cx.text(Phrase::ManageUpdates),
+        cx.text(update_mode(updates.mode)),
+    );
+    if let Some(version) = &updates.available {
+        let (said, tone) = match updates.stage {
+            UpdateStage::Asks => (Phrase::ManageUpdateAsks, Tone::Warn),
+            UpdateStage::Ready => (Phrase::ManageUpdateReady, Tone::Plain),
+            UpdateStage::Idle => (Phrase::ManageUpdateOut, Tone::Plain),
+        };
+        return tile.noted(said.fill(lang, &[version])).meant(tone);
+    }
+    if updates.mode == UpdateMode::Install && !updates.package {
+        return tile.noted(cx.text(Phrase::ManageUpdatesOwnBuild));
+    }
+    match updates.looked_at.as_deref().and_then(seconds) {
+        Some(at) => {
+            tile.noted(Phrase::ManageAgo.fill(lang, &[&say::duration(lang, cx.clock.since(at))]))
+        }
+        None => tile.noted(updates.installed.clone()),
+    }
+}
+
+/// The switch, and the yes where a version waits for one.
+fn update_controls(cx: &Cx<'_>, updates: &Updates, controls: &mut Vec<Control>) {
+    if updates.stage == UpdateStage::Asks
+        && let Some(version) = &updates.available
+    {
+        controls.push(
+            Control::press(
+                Phrase::ManageUpdateAsks.fill(cx.lang, &[version]),
+                Act::Ask(Intent::UpdateYes {
+                    version: version.clone(),
+                }),
+            )
+            .weighing(Weight::First),
+        );
+    }
+    controls.push(
+        Control::press(
+            cx.text(Phrase::ManageUpdates),
+            Act::Ask(Intent::Updates { mode: updates.mode }),
+        )
+        .unless(updates.locked.then(|| cx.text(Phrase::ManageUpdatesLocked))),
+    );
+}
+
+/// The gateway's parts, each with where it comes from and what to do about it.
+/// Those two are the gateway's own sentences, as its log has them; a part or
+/// a state this client has no word for is shown by the gateway's.
+fn parts(cx: &Cx<'_>, parts: &[Part]) -> Table {
+    let rows = parts
+        .iter()
+        .map(|part| {
+            let name = match part.part.as_str() {
+                "agent" => cx.text(Phrase::ManagePartAgent),
+                "card-table" => cx.text(Phrase::ManageCardTable),
+                "ranked" => cx.text(Phrase::ManagePartRanked),
+                "central" => cx.text(Phrase::ManagePartCentral),
+                "address" => cx.text(Phrase::ManagePartAddress),
+                "who-comes-in" => cx.text(Phrase::ManagePartDoor),
+                other => other.to_owned(),
+            };
+            let (state, tone) = match part.state.as_str() {
+                "starting" => (cx.text(Phrase::ManagePartStarting), Tone::Warn),
+                "running" => (cx.text(Phrase::ManagePartRunning), Tone::Good),
+                "missing" => (cx.text(Phrase::ManagePartMissing), Tone::Bad),
+                "off" => (cx.text(Phrase::ManagePartOff), Tone::Quiet),
+                "yours" => (cx.text(Phrase::ManagePartYours), Tone::Plain),
+                other => (other.to_owned(), Tone::Plain),
+            };
+            let more = [Some(&part.source), part.say.as_ref()]
+                .into_iter()
+                .flatten()
+                .filter(|text| !text.is_empty())
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(" · ");
+            Row::new(
+                part.part.clone(),
+                vec![
+                    Cell::text(name),
+                    Cell::text(state).meant(tone),
+                    Cell::text(more),
+                ],
+            )
+        })
+        .collect();
+    Table {
+        id: "parts",
+        title: Some(cx.text(Phrase::ManageParts)),
+        columns: vec![
+            Column::text(cx.text(Phrase::ManagePart), 8.0),
+            Column::text(cx.text(Phrase::ManageState), 5.0),
+            Column::text(cx.text(Phrase::ManagePartFrom), 16.0).growing(3.0),
+        ],
+        rows,
+        per_page: 12,
+        ..Table::default()
     }
 }
 

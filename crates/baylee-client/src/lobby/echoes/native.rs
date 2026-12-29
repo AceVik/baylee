@@ -3,7 +3,7 @@ use super::{
     Action, Confirmation, Hub, Lobby, LobbyEvent, LobbyState, Page, Read, Screen, Ui, Work, api,
     central,
 };
-use baylee_account::{Account, Error, TowerHttp, TowerPlay};
+use baylee_account::{Error, TowerHttp, TowerPlay, clerk::Clerk};
 use bevy::prelude::*;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -12,9 +12,12 @@ mod socket;
 #[cfg(test)]
 mod tests;
 
+/// The Tower access an account last got, for as long as its session lasts.
+type Connection = Arc<Mutex<Option<Arc<TowerHttp>>>>;
+
 #[derive(Default)]
 pub(super) struct Worker {
-    connection: Arc<Mutex<Option<TowerHttp>>>,
+    connection: Connection,
     inbox: Arc<Mutex<Option<Finished>>>,
     socket: Mutex<socket::Live>,
 }
@@ -396,8 +399,8 @@ fn admit(state: &mut LobbyState, mut finished: Finished) {
     let inbox = Arc::clone(&state.echoes.worker.inbox);
     let connection = Arc::clone(&state.echoes.worker.connection);
     if !state.echoes.session.as_ref().is_some_and(|handle| {
-        handle.submit(move |account| {
-            finished.failure = execute(account, &connection, &mut finished).err();
+        handle.submit(async move |account| {
+            finished.failure = execute(account, &connection, &mut finished).await.err();
             if let Ok(mut slot) = inbox.lock() {
                 *slot = Some(finished);
             }
@@ -408,31 +411,35 @@ fn admit(state: &mut LobbyState, mut finished: Finished) {
     }
 }
 
-fn execute(
-    account: &Account,
-    connection: &Mutex<Option<TowerHttp>>,
+// Only jobs lock the connection, and they run one at a time, each to its end.
+#[allow(clippy::await_holding_lock)]
+async fn execute(
+    account: &mut Clerk,
+    connection: &Mutex<Option<Arc<TowerHttp>>>,
     done: &mut Finished,
 ) -> Result<(), Error> {
     let mut connection = connection.lock().map_err(|_| Error::Unavailable)?;
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
-    if connection
-        .as_ref()
-        .is_none_or(|http| http.expires_at() <= now.saturating_add(60))
-    {
-        *connection = Some(account.tower()?);
-    }
-    let http = connection.as_ref().ok_or(Error::Unavailable)?;
-    let result = (|| {
-        if let Some(run) = done.work.play() {
-            done.seat = Some(account.play_tower(http, run)?);
+    let http = match &*connection {
+        Some(http) if http.expires_at() > now.saturating_add(60) => Arc::clone(http),
+        _ => Arc::clone(connection.insert(Arc::new(account.tower().await?))),
+    };
+    let Some(run) = done.work.play() else {
+        return Ok(());
+    };
+    match account.play_tower(http, run).await {
+        Ok(seat) => {
+            done.seat = Some(seat);
+            Ok(())
         }
-        Ok(())
-    })();
-    // Refresh only on the next explicit operation; never replay a choice here.
-    if result == Err(Error::Rejected) {
-        *connection = None;
+        Err(error) => {
+            // Refresh only on the next explicit operation; never replay a choice here.
+            if error == Error::Rejected {
+                *connection = None;
+            }
+            Err(error)
+        }
     }
-    result
 }
 
 /// Asks Central once per account whether it delegates a Tower at all (owner,
@@ -469,13 +476,13 @@ fn reach(state: &mut ResMut<LobbyState>) {
     };
     let answer = Arc::clone(&state.echoes.reach.answer);
     let connection = Arc::clone(&state.echoes.worker.connection);
-    let asked = handle.submit(move |account| {
-        let live = match account.tower() {
+    let asked = handle.submit(async move |account| {
+        let live = match account.tower().await {
             Ok(http) => {
                 if let Ok(mut slot) = connection.lock()
                     && slot.is_none()
                 {
-                    *slot = Some(http);
+                    *slot = Some(Arc::new(http));
                 }
                 true
             }

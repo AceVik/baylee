@@ -14,7 +14,7 @@ use super::{AccountPress, Site};
 use crate::filepick::{self, Answer, Kind};
 use crate::lobby::LobbyState;
 use baylee_account::owner::SessionKind;
-use baylee_account::{Account, Error, Own, Part, PictureRefusal, Sent};
+use baylee_account::{Error, Own, Part, PictureRefusal, Sent, clerk::Clerk};
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::Field;
 use baylee_client_core::picture::{Crop, MAX_ZOOM};
@@ -90,8 +90,8 @@ pub(crate) enum Refusal {
 impl Refusal {
     /// `Rejected` is Central's answer to what it does not allow and to a
     /// session that has ended; only asking tells them apart.
-    fn of(account: &Account, error: Error) -> Self {
-        if error == Error::Rejected && account.check_active() == Err(Error::Rejected) {
+    async fn of(account: &mut Clerk, error: Error) -> Self {
+        if error == Error::Rejected && account.check_active().await == Err(Error::Rejected) {
             Self::Ended
         } else {
             Self::By(error)
@@ -157,14 +157,14 @@ impl Change {
         }
     }
 
-    fn ask(&self, account: &Account) -> Result<(), Error> {
+    async fn ask(&self, account: &mut Clerk) -> Result<(), Error> {
         match self {
-            Self::Name(name) => account.set_display_name(name),
-            Self::PublicPage(shown) => account.show_public_page(*shown),
-            Self::NoPicture => account.remove_picture(),
-            Self::Website => account.end_browser_session(),
-            Self::Browser(id) => account.end_play_session(*id),
-            Self::Others => account.end_others(),
+            Self::Name(name) => account.set_display_name(name.clone()).await,
+            Self::PublicPage(shown) => account.show_public_page(*shown).await,
+            Self::NoPicture => account.remove_picture().await,
+            Self::Website => account.end_browser_session().await,
+            Self::Browser(id) => account.end_play_session(*id).await,
+            Self::Others => account.end_others().await,
         }
     }
 
@@ -399,11 +399,11 @@ impl Desk {
 fn submit(
     state: &LobbyState,
     lost: Reply,
-    question: impl FnOnce(&mut Account) -> Reply + Send + 'static,
+    question: impl AsyncFnOnce(&mut Clerk) -> Reply + Send + 'static,
 ) {
     let owed = state.account.owed(lost);
     if let Some(handle) = state.central_handle() {
-        handle.submit(move |account| owed.pay(question(account)));
+        handle.submit(async move |account| owed.pay(question(account).await));
     }
 }
 
@@ -412,7 +412,7 @@ fn ask(
     state: &mut LobbyState,
     (what, about): (Work, Row),
     lost: Reply,
-    question: impl FnOnce(&mut Account) -> Reply + Send + 'static,
+    question: impl AsyncFnOnce(&mut Clerk) -> Reply + Send + 'static,
 ) {
     state.account.about = about;
     state.account.work = Some(what);
@@ -426,12 +426,18 @@ const LOST: Refusal = Refusal::By(Error::Unavailable);
 /// Has Central change something.
 fn change(state: &mut LobbyState, change: Change) {
     let lost = Reply::Changed(change.clone(), Err(LOST));
-    ask(state, (Work::Asking, change.row()), lost, move |account| {
-        let done = change
-            .ask(account)
-            .map_err(|error| Refusal::of(account, error));
-        Reply::Changed(change, done)
-    });
+    ask(
+        state,
+        (Work::Asking, change.row()),
+        lost,
+        async move |account| {
+            let done = match change.ask(account).await {
+                Ok(()) => Ok(()),
+                Err(error) => Err(Refusal::of(account, error).await),
+            };
+            Reply::Changed(change, done)
+        },
+    );
 }
 
 fn say(state: &mut LobbyState, phrase: Phrase, wrong: bool) {
@@ -470,17 +476,23 @@ pub(super) fn press(press: AccountPress, state: &mut LobbyState) {
             if let Some(photo) = &state.account.photo {
                 let (pixels, crop) = (Arc::clone(&photo.pixels), photo.crop);
                 let lost = Reply::Sent(Err(LOST), None);
-                ask(state, (Work::Sending, Row::Picture), lost, move |account| {
-                    let png = match photo::cut(&pixels, &crop) {
-                        Ok(png) => png,
-                        Err(why) => return Reply::Picture(Err(why)),
-                    };
-                    let sent = account
-                        .send_picture(&png)
-                        .map_err(|error| Refusal::of(account, error));
-                    let square = photo::read(&png).ok();
-                    Reply::Sent(sent, square)
-                });
+                ask(
+                    state,
+                    (Work::Sending, Row::Picture),
+                    lost,
+                    async move |account| {
+                        let png = match photo::cut(&pixels, &crop) {
+                            Ok(png) => png,
+                            Err(why) => return Reply::Picture(Err(why)),
+                        };
+                        let sent = match account.send_picture(png.clone()).await {
+                            Ok(sent) => Ok(sent),
+                            Err(error) => Err(Refusal::of(account, error).await),
+                        };
+                        let square = photo::read(&png).ok();
+                        Reply::Sent(sent, square)
+                    },
+                );
             }
         }
         AccountPress::Cancel => {
@@ -509,12 +521,17 @@ pub(super) fn press(press: AccountPress, state: &mut LobbyState) {
         }
         AccountPress::Export => {
             let lost = Reply::Exported(Err(LOST));
-            ask(state, (Work::Asking, Row::DataExport), lost, |account| {
-                Reply::Exported(match account.export_file() {
-                    Ok(text) => Ok(downloads().and_then(|dir| keep(&dir, &text))),
-                    Err(error) => Err(Refusal::of(account, error)),
-                })
-            });
+            ask(
+                state,
+                (Work::Asking, Row::DataExport),
+                lost,
+                async |account| {
+                    Reply::Exported(match account.export_file().await {
+                        Ok(text) => Ok(downloads().and_then(|dir| keep(&dir, &text))),
+                        Err(error) => Err(Refusal::of(account, error).await),
+                    })
+                },
+            );
         }
     }
 }
@@ -605,7 +622,9 @@ fn tend(
     if here && state.account.page == Page::Due {
         state.account.page = Page::Asked;
         let lost = Reply::Page(Box::new(Err(Error::Unavailable)));
-        submit(&state, lost, |account| Reply::Page(Box::new(account.own())));
+        submit(&state, lost, async |account| {
+            Reply::Page(Box::new(account.own().await))
+        });
     } else if !open(&state) && state.account.shows() {
         state.account.leave();
     }

@@ -1,5 +1,5 @@
 //! Actual SIGTERM must reap the engines started by the agent executable.
-#![cfg(target_os = "linux")]
+#![cfg(unix)]
 #![allow(clippy::missing_docs_in_private_items)]
 
 use baylee_protocol::v1::{self, Envelope};
@@ -23,19 +23,47 @@ impl Drop for OwnedGroup {
     }
 }
 
+/// Whether a process is there, by `kill -0`.
+fn lives(id: u32) -> bool {
+    std::process::Command::new("/bin/kill")
+        .args(["-0", &id.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
 #[tokio::test]
 async fn sigterm_reaps_the_actual_agents_owned_engine() {
+    stops_with_its_engine(false).await;
+}
+
+/// systemd signals a whole service at once: under a gateway's supervisor
+/// neither the agent nor its engine hears it, and the end of the pipe stops
+/// both.
+#[tokio::test]
+async fn a_supervised_agent_stops_by_its_pipe_alone() {
+    stops_with_its_engine(true).await;
+}
+
+#[allow(clippy::too_many_lines)] // one process followed from start to end
+async fn stops_with_its_engine(supervised: bool) {
     let temp = tempfile::tempdir().unwrap();
     let fake = support::executable(temp.path());
     let pidfile = temp.path().join("engine.pid");
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let mut agent = tokio::process::Command::new(env!("CARGO_BIN_EXE_baylee-agent"))
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_baylee-agent"));
+    if supervised {
+        command.env("BAYLEE_SUPERVISED", "1");
+    }
+    let mut agent = command
         .env("BAYLEE_AGENT_TOKEN", "test-placeholder")
         .env("BAYLEE_GATEWAY", format!("http://{address}"))
         .env("BAYLEE_ENGINE_BIN", &fake)
         .env_remove("BAYLEE_ENGINE_BINS")
         .env("BAYLEE_TEST_CHILD_PID", &pidfile)
+        .stdin(std::process::Stdio::piped())
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
@@ -73,21 +101,33 @@ async fn sigterm_reaps_the_actual_agents_owned_engine() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let child: u32 = std::fs::read_to_string(&pidfile)?.parse()?;
-        if !std::path::Path::new(&format!("/proc/{child}")).exists() {
+        if !lives(child) {
             return Err("fake engine did not start".into());
         }
+        let whom = if supervised {
+            format!("-{pid}")
+        } else {
+            pid.to_string()
+        };
         let signal = tokio::process::Command::new("/bin/kill")
-            .args(["-TERM", &pid.to_string()])
+            .args(["-TERM", "--", &whom])
             .status()
             .await?;
         if !signal.success() {
             return Err("SIGTERM failed".into());
         }
+        if supervised {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if agent.try_wait()?.is_some() || !lives(child) {
+                return Err("a supervised process heard the signal".into());
+            }
+            drop(agent.stdin.take());
+        }
         let exit = agent.wait().await?;
         if !exit.success() {
             return Err("agent did not shut down successfully".into());
         }
-        if std::path::Path::new(&format!("/proc/{child}")).exists() {
+        if lives(child) {
             return Err("engine was not reaped before agent exit".into());
         }
         // Agent success plus disappearance of its only engine proves cleanup.

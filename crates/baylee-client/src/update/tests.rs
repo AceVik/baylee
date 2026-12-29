@@ -130,7 +130,7 @@ fn no_notice_draws_nothing() {
 }
 
 #[test]
-fn a_staged_update_is_announced_in_the_lobby_and_offered_at_a_table() {
+fn a_staged_update_is_announced_in_the_lobby_and_after_a_game() {
     let mut app = headless();
     app.world_mut().resource_mut::<UpdateNotice>().shown = Some(ready());
     app.update();
@@ -145,7 +145,10 @@ fn a_staged_update_is_announced_in_the_lobby_and_offered_at_a_table() {
 
     phase(&mut app, DuelPhase::Playing);
     app.update();
-    assert_eq!(toasts(&mut app), 1, "at a table, the restart is offered");
+    assert_eq!(toasts(&mut app), 0, "nothing stands over a game");
+    phase(&mut app, DuelPhase::Finished);
+    app.update();
+    assert_eq!(toasts(&mut app), 1, "over, and the restart is offered");
     assert!(
         texts(&mut app)
             .iter()
@@ -194,53 +197,37 @@ fn a_link_is_not_shown_over_a_table() {
     assert_eq!(toasts(&mut app), 0);
 }
 
-/// The table, with this seat owing the answer to question `seq`, or owing
-/// nothing.
-fn table(app: &mut App, asked: Option<u64>) {
-    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
-    view.awaiting = Some(if asked.is_some() {
-        view.seat
-    } else {
-        baylee_core::ids::PlayerId::new(1)
-    });
-    view.seq = asked.unwrap_or(view.seq);
-    app.world_mut()
-        .get_resource_or_insert_with(crate::Duel::default)
-        .view = Some(view);
-    app.update();
-}
-
-/// The restart offer never appears in the middle of a question of mine: an
-/// update that is ready while I decide waits for my answer and appears
-/// with what comes next, and then stays, a panel and no question. "Restart
-/// now" asks for the restart; "Later" puts the offer away for the session.
+/// An update that becomes ready while its player plays says nothing at the
+/// table but in its menu. The game over, "Restart now" asks for the restart
+/// and "Later" puts the offer away for the session.
 #[test]
-fn the_restart_offer_never_interrupts_my_pending_decision() {
+fn an_update_ready_during_a_game_waits_for_its_end() {
     let mut app = headless();
     phase(&mut app, DuelPhase::Playing);
-    table(&mut app, Some(5));
+    let slot = app.world_mut().spawn(crate::hud::UpdateSlot).id();
+    app.world_mut().resource_mut::<UpdateNotice>().shown = Some(fetching(Fetch::Downloading));
+    app.update();
     app.world_mut().resource_mut::<UpdateNotice>().shown = Some(ready());
     app.update();
-    assert_eq!(toasts(&mut app), 0, "I am deciding: no offer beside it");
-    table(&mut app, Some(5));
-    assert_eq!(toasts(&mut app), 0, "still the same question");
-    assert!(requests(&mut app).is_empty());
+    app.update();
+    assert_eq!(toasts(&mut app), 0, "no card over the game");
+    assert_eq!(
+        text_of(&app, slot),
+        "Update 0.1.0-beta.3 ready – installs when you quit"
+    );
+    assert!(requests(&mut app).is_empty(), "and nothing restarts");
 
-    table(&mut app, Some(6));
-    assert_eq!(toasts(&mut app), 1, "answered: the offer appears now");
-    table(&mut app, None);
-    assert_eq!(toasts(&mut app), 1, "and stays");
+    phase(&mut app, DuelPhase::Finished);
+    app.update();
+    assert_eq!(toasts(&mut app), 1);
     let restart = button(&mut app, &UpdateButton::RestartNow);
     click(&mut app, restart);
     assert_eq!(requests(&mut app), [UpdateRequest::RestartNow]);
-
     let later = button(&mut app, &UpdateButton::Later);
     click(&mut app, later);
     app.update();
-    assert_eq!(toasts(&mut app), 0, "put off");
+    assert_eq!(toasts(&mut app), 0, "put off for the session");
     assert!(requests(&mut app).is_empty(), "later asks for nothing");
-    table(&mut app, None);
-    assert_eq!(toasts(&mut app), 0, "for the session");
 }
 
 #[test]
@@ -775,7 +762,7 @@ fn a_download_at_rest_writes_nothing() {
 fn a_download_stays_off_the_table_and_the_menu_follows_it() {
     let mut app = headless();
     phase(&mut app, DuelPhase::Playing);
-    table(&mut app, None);
+    app.update();
     {
         let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
         notice.shown = Some(fetching(Fetch::Downloading));
@@ -985,7 +972,7 @@ impl NoticeLayout {
         if footer.is_none() {
             app.world_mut()
                 .resource_mut::<NextState<DuelPhase>>()
-                .set(DuelPhase::Playing);
+                .set(DuelPhase::Finished);
         }
         Self {
             app,
@@ -1403,70 +1390,6 @@ fn the_card_stands_symmetrically_in_the_bottom_right_corner() {
     );
 }
 
-/// At a networked table the restart waits for the game's end unless the
-/// gateway already runs that release in this client's protocol: the table
-/// goes on on the build that began it, and a client back in another
-/// protocol would be refused at its own seat.
-#[test]
-fn at_a_networked_table_the_restart_waits_unless_the_gateway_runs_that_release() {
-    use crate::host::{DuelHost, HostMessage, LinkState};
-    use baylee_client_core::lobby::gateway_info::{GatewayInfo, Probe};
-    struct Seated {
-        at_a_party: bool,
-    }
-    impl DuelHost for Seated {
-        fn poll(&mut self) -> Vec<HostMessage> {
-            Vec::new()
-        }
-        fn submit(&mut self, _: baylee_engine::choice::PlayerAction) {}
-        fn ready(&mut self) {}
-        fn seat(&self) -> baylee_core::ids::PlayerId {
-            baylee_core::ids::PlayerId::new(0)
-        }
-        fn link(&self) -> LinkState {
-            LinkState::Up
-        }
-        fn at_a_party(&self) -> bool {
-            self.at_a_party
-        }
-    }
-    let mut app = headless();
-    app.insert_resource(crate::InstalledHost(Box::new(Seated { at_a_party: false })));
-    let mut lobby = crate::LobbyState::default();
-    let gateway = lobby.gateway.clone();
-    let runs = |version: &str| {
-        Probe::Known(GatewayInfo {
-            version: version.into(),
-            protocol_version: baylee_protocol::PROTOCOL_VERSION,
-            ..GatewayInfo::default()
-        })
-    };
-    lobby
-        .probes
-        .insert(gateway.clone(), runs("0.1.0-beta.2+build.4 (0123456789)"));
-    app.insert_resource(lobby);
-    app.world_mut().resource_mut::<UpdateNotice>().shown = Some(ready());
-    phase(&mut app, DuelPhase::Playing);
-    app.update();
-    assert_eq!(
-        toasts(&mut app),
-        0,
-        "the gateway runs another release: the restart waits"
-    );
-
-    app.world_mut()
-        .resource_mut::<crate::LobbyState>()
-        .probes
-        .insert(gateway, runs("0.1.0-beta.3+build.5 (abcdef0123)"));
-    app.update();
-    assert_eq!(toasts(&mut app), 1, "it runs this one: the seat comes back");
-
-    // At a LAN party the gateway knows nothing of the seat, whatever it runs.
-    app.insert_resource(crate::InstalledHost(Box::new(Seated { at_a_party: true })));
-    app.update();
-    assert_eq!(toasts(&mut app), 0, "the party would lose this player");
-}
-
 /// The speed graph's bars and statistics line update in place as readings
 /// and retry notices arrive, without rebuilding the card.
 #[test]
@@ -1592,6 +1515,32 @@ fn pause_resume_cancel_and_remind_later_buttons_act() {
     assert_eq!(toasts(&mut app), 0);
 }
 
+/// While a networked game still waits for this version no restart is offered,
+/// in the lobby or over a result, and the line says when it installs.
+#[test]
+fn a_ready_update_that_waits_for_a_game_is_one_true_line() {
+    let mut app = headless();
+    let line = |app: &App| card::menu_text(app.world().resource::<UpdateNotice>(), Lang::En);
+    let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+    notice.shown = Some(ready());
+    notice.waits = true;
+    for at in [DuelPhase::Closed, DuelPhase::Playing, DuelPhase::Finished] {
+        phase(&mut app, at);
+        assert_eq!(toasts(&mut app), 0, "{at:?}");
+        assert_eq!(
+            line(&app),
+            Phrase::UpdateReadyAfterGame.fill(Lang::En, &["0.1.0-beta.3"])
+        );
+    }
+    app.world_mut().resource_mut::<UpdateNotice>().waits = false;
+    phase(&mut app, DuelPhase::Closed);
+    assert_eq!(toasts(&mut app), 1);
+    assert_eq!(
+        line(&app),
+        Phrase::UpdateReady.fill(Lang::En, &["0.1.0-beta.3"])
+    );
+}
+
 /// Collapsible What's new and Details folds toggle cleanly, and Copy
 /// details copies diagnostics to the clipboard on a failed card.
 #[test]
@@ -1685,6 +1634,33 @@ fn folds_expand_and_copy_details_writes_to_clipboard() {
     assert!(pasted.contains("Version: 0.2.4 -> 0.2.5"), "{pasted}");
     assert!(pasted.contains("not enough space"), "{pasted}");
     assert!(!pasted.contains("http"), "no URL in diagnostics: {pasted}");
+}
+
+/// Between a gateway's word and the release, the status says what is awaited
+/// and that it comes by itself where it does.
+#[test]
+fn the_settings_status_names_the_release_that_is_awaited() {
+    let mut app = headless();
+    let status = app
+        .world_mut()
+        .spawn((Text::default(), settings::Readout::Status))
+        .id();
+    let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+    notice.expecting = Some("0.1.0-beta.3".into());
+    notice.checked = Some(web_time::SystemTime::now());
+    app.update();
+    let said = text_of(&app, status);
+    assert!(
+        said.starts_with("Version 0.1.0-beta.3 is being prepared · "),
+        "{said}"
+    );
+    app.world_mut().resource_mut::<UpdateNotice>().installs = true;
+    app.update();
+    let said = text_of(&app, status);
+    assert!(
+        said.starts_with("Version 0.1.0-beta.3 is being prepared and comes by itself · "),
+        "{said}"
+    );
 }
 
 /// Settings status shows "Last checked …" once a check has finished.

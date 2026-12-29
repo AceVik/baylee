@@ -115,5 +115,17 @@
   ],
   "errors": {"last_5m": 0, "last_hour": 2, "last_24h": 117},
   "backup": {"at": "2026-12-24T03:15:20Z"},
-  "card_table": {"cards": 31204, "age_secs": 25200, "kept": true, "trouble": null, "retry_secs": null}
+  "card_table": {"cards": 31204, "age_secs": 25200, "kept": true, "trouble": null, "retry_secs": null},
+  "parts": [
+    {"part": "agent", "state": "running", "source": "release 0.5.4", "say": null},
+    {"part": "card-table", "state": "running", "source": "Scryfall", "say": null},
+    {"part": "ranked", "state": "running", "source": "engine 0.5.4", "say": null},
+    {"part": "central", "state": "running", "source": "a gateway token", "say": null},
+    {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null},
+    {"part": "who-comes-in", "state": "running", "source": "nobody chose", "say": "Baylee accounts"}
+  ],
+  "updates": {
+    "mode": "install", "locked": false, "package": true, "installed": "0.5.4", "available": null,
+    "stage": "idle", "looked_at": "2026-12-27T14:40:00Z", "result": "0.5.4 is the newest version"
+  }
 }

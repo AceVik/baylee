@@ -26,6 +26,49 @@ pub async fn bind(
     )).await?.is_some())
 }
 
+/// The table this host's engine was given when the match began here, for an
+/// engine that takes the match up again. It goes with the binding.
+///
+/// # Errors
+/// Storage failure.
+pub async fn opening(
+    db: &impl ConnectionTrait,
+    match_id: Uuid,
+    game: Uuid,
+) -> Result<Option<Vec<u8>>, DbErr> {
+    let row = db
+        .query_one_raw(statement(
+            db,
+            "SELECT opening FROM ranked_run WHERE match_id=$1 AND game=$2 AND generation IS NOT NULL",
+            vec![match_id.into(), game.into()],
+        ))
+        .await?;
+    row.map_or(Ok(None), |row| row.try_get("", "opening"))
+}
+
+/// Keeps `opening` for a bound match ([`bind`]): the first one stays, and
+/// `false` says that another is there or that the match is not bound.
+///
+/// # Errors
+/// Storage failure.
+pub async fn keep_opening(
+    db: &impl ConnectionTrait,
+    match_id: Uuid,
+    game: Uuid,
+    opening: &[u8],
+) -> Result<bool, DbErr> {
+    Ok(db
+        .execute_raw(statement(
+            db,
+            "UPDATE ranked_run SET opening=$3 WHERE match_id=$1 AND game=$2
+             AND generation IS NOT NULL AND (opening IS NULL OR opening=$3)",
+            vec![match_id.into(), game.into(), opening.to_vec().into()],
+        ))
+        .await?
+        .rows_affected()
+        == 1)
+}
+
 /// A gateway can restart after Central settled the game but before deleting its
 /// local binding. Remove at most 32 such rows per complete assigned-work list.
 /// A full day since the last local placement also outlasts Central's 12h lease.

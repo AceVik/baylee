@@ -130,8 +130,8 @@ pub(super) fn tick(host: &mut SocialHost, now: u64) {
         && let Some((choice, was)) = status.wanted
     {
         let (send, answer) = mpsc::sync_channel(1);
-        if bridge.handle.submit(move |account| {
-            let _ = send.send(account.set_presence(choice));
+        if bridge.handle.submit(async move |account| {
+            let _ = send.send(account.set_presence(choice).await);
         }) {
             status.wanted = None;
             status.asked = Some(Asked {
@@ -142,10 +142,10 @@ pub(super) fn tick(host: &mut SocialHost, now: u64) {
     }
     if !status.read && status.reading.is_none() && !status.choosing() && now >= status.read_at {
         let (send, answer) = mpsc::sync_channel(1);
-        if bridge.handle.submit(move |account| {
-            let _ = send.send(kept_at_central(account.presence_choice(), || {
-                account.check_active().is_ok()
-            }));
+        if bridge.handle.submit(async move |account| {
+            let read = account.presence_choice().await;
+            let stands = read == Err(Error::Rejected) && account.check_active().await.is_ok();
+            let _ = send.send(kept_at_central(read, || stands));
         }) {
             status.reading = Some(Mutex::new(answer));
         }
@@ -162,8 +162,8 @@ pub(super) fn tick(host: &mut SocialHost, now: u64) {
         let (doing, idle, table) = report.clone();
         // Nothing waits for the answer: Central answers alike whether it
         // heard the report or not, and the next change says it again.
-        if bridge.handle.submit(move |account| {
-            let _ = account.report_presence(doing, idle, table);
+        if bridge.handle.submit(async move |account| {
+            let _ = account.report_presence(doing, idle, table).await;
         }) {
             status.said = Some(report);
             status.said_at = now;

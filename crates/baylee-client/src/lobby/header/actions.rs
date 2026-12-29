@@ -95,6 +95,7 @@ impl HeaderPress {
                     RoomPress::LeaveTable(index).handle(cx);
                 }
             }
+            HeaderPress::LoadPage => crate::settings::store::load_the_page_again(),
             HeaderPress::RetryNow => {
                 cx.state.retry_feed = true;
                 HubPress::Refresh.handle(cx);

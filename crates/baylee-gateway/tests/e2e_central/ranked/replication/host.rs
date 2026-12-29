@@ -1,38 +1,52 @@
 //! Real installed agent and per-match engine processes, each with a private gateway store.
-use super::{Registered, common};
+use super::{Id, Registered, common};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-pub(super) struct Host {
-    agent: Agent,
-    pub(super) registered: Registered,
+/// A folder with `baylee-gateway`, `baylee-agent` and `baylee-engine-server`
+/// of another clean build (`cargo dev central integration --next`). With it a
+/// host comes back updated to that build and keeps this build's engine for the
+/// matches that began on it.
+const NEXT: &str = "BAYLEE_E2E_NEXT";
+
+pub(in super::super) struct Host {
+    agent: Option<Agent>,
+    pub(in super::super) registered: Registered,
+}
+
+/// The program `name` this test was built with.
+fn own(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_BIN_EXE_baylee-gateway"))
+        .with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+}
+
+/// `host_id`'s advertised build, while it offers one.
+fn offered(rt: &Runtime, db: &DatabaseConnection, host: &Registered) -> Option<Vec<u8>> {
+    let query = Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "SELECT compatibility FROM central_identity.ranked_hosts WHERE host_id=$1",
+        [Uuid::from_bytes(host.id).into()],
+    );
+    rt.block_on(db.query_one_raw(query))
+        .unwrap()?
+        .try_get("", "compatibility")
+        .unwrap()
 }
 
 impl Host {
-    pub(super) fn start(rt: &Runtime, db: &DatabaseConnection, registered: Registered) -> Self {
+    pub(in super::super) fn start(
+        rt: &Runtime,
+        db: &DatabaseConnection,
+        registered: Registered,
+    ) -> Self {
         rt.block_on(common::ranked::seed(&registered.gateway));
-        let gateway_bin = Path::new(env!("CARGO_BIN_EXE_baylee-gateway"));
-        let sibling =
-            |name| gateway_bin.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-        let mut cmd = Command::new(sibling("baylee-agent"));
-        cmd.env_clear()
-            .env("BAYLEE_GATEWAY", &registered.origin)
-            .env("BAYLEE_AGENT_TOKEN", &registered.gateway.agent_token)
-            .env("BAYLEE_AGENT_NAME", "replication-e2e-agent")
-            .env("BAYLEE_AGENT_CAPACITY", "1")
-            .env("BAYLEE_ENGINE_BIN", sibling("baylee-engine-server"))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-        let mut agent = Agent(cmd.spawn().expect("start the compiled production agent"));
+        let mut agent = Agent::start(&registered, own, None);
         let id = Uuid::from_bytes(registered.id);
         let until = Instant::now() + Duration::from_secs(65);
         loop {
@@ -56,16 +70,134 @@ impl Host {
             );
             std::thread::sleep(Duration::from_millis(250));
         }
-        Self { agent, registered }
+        Self {
+            agent: Some(agent),
+            registered,
+        }
+    }
+
+    /// Stops the gateway as an update does and starts it again at its address:
+    /// with another build's programs where the run was given some ([`NEXT`]),
+    /// else with the same, and then its agent stays and dials again.
+    ///
+    /// An updated host has to offer its new build while it still plays on the
+    /// old one, whose engine its agent keeps.
+    pub(in super::super) fn comes_back(&mut self, rt: &Runtime, db: &DatabaseConnection) {
+        let next = std::env::var_os(NEXT).map(PathBuf::from);
+        let before = offered(rt, db, &self.registered);
+        assert!(before.is_some(), "the host offered no build");
+        let next = next.map(|folder| {
+            move |name: &str| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+        });
+        let gateway = &mut self.registered.gateway;
+        let port = gateway.port;
+        assert!(gateway.stop());
+        gateway.env.push(("PORT".into(), port.to_string()));
+        if let Some(next) = &next {
+            self.agent = None;
+            gateway.program = next("baylee-gateway");
+        }
+        gateway.restart();
+        assert_eq!(gateway.port, port);
+        common::central_ready(port);
+        let Some(next) = next else { return };
+        self.agent = Some(Agent::start(
+            &self.registered,
+            next,
+            Some(own("baylee-engine-server")),
+        ));
+        let until = Instant::now() + Duration::from_secs(65);
+        while offered(rt, db, &self.registered).is_none_or(|now| Some(now) == before) {
+            assert!(
+                Instant::now() < until,
+                "the updated host never offered its new build"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
+    /// Takes away what this host's engine was given when `match_id` began, as
+    /// if an older gateway had not stored it.
+    pub(super) fn forgets_opening(&self, match_id: Id) -> String {
+        let gateway = &self.registered.gateway;
+        let id = Uuid::from_bytes(match_id);
+        let opening = self.opening(match_id);
+        assert!(!opening.is_empty(), "the host stored the opening");
+        gateway.sql(&format!(
+            "UPDATE ranked_run SET opening=NULL WHERE match_id='{id}'"
+        ));
+        opening
+    }
+
+    pub(super) fn opening(&self, match_id: Id) -> String {
+        let id = Uuid::from_bytes(match_id);
+        self.registered.gateway.text(&format!(
+            "SELECT coalesce((SELECT encode(opening,'hex') FROM ranked_run WHERE match_id='{id}'),'')"
+        ))
+    }
+
+    pub(super) fn is_given_opening(&self, match_id: Id, opening: &str) {
+        let id = Uuid::from_bytes(match_id);
+        self.registered.gateway.sql(&format!(
+            "UPDATE ranked_run SET opening=decode('{opening}','hex') WHERE match_id='{id}'"
+        ));
+    }
+
+    /// Whether the host offers the build the mirrored match is played on.
+    /// Central writes none down for a match on one host.
+    pub(super) fn offers_build_of(
+        &self,
+        rt: &Runtime,
+        db: &DatabaseConnection,
+        match_id: Id,
+    ) -> bool {
+        let query = Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT compatibility FROM central_identity.ranked_replicas WHERE match_id=$1",
+            [Uuid::from_bytes(match_id).into()],
+        );
+        let row = rt.block_on(db.query_one_raw(query)).unwrap().unwrap();
+        let played: Option<Vec<u8>> = row.try_get("", "compatibility").unwrap();
+        assert!(played.is_some(), "a pair is given one build");
+        offered(rt, db, &self.registered) == played
+    }
+
+    /// Whether [`Self::comes_back`] brings another build.
+    pub(super) fn updates() -> bool {
+        std::env::var_os(NEXT).is_some()
     }
 
     pub(super) fn crash_gateway(&mut self) {
-        assert!(self.agent.0.try_wait().unwrap().is_none());
+        let agent = self.agent.as_mut().expect("a host has its agent");
+        assert!(agent.0.try_wait().unwrap().is_none());
         self.registered.gateway.crash();
     }
 }
 
 struct Agent(Child);
+
+impl Agent {
+    /// `program`'s agent with its engine, and `older`'s for the matches that
+    /// began before an update.
+    fn start(host: &Registered, program: impl Fn(&str) -> PathBuf, older: Option<PathBuf>) -> Self {
+        let mut cmd = Command::new(program("baylee-agent"));
+        cmd.env_clear()
+            .env("BAYLEE_GATEWAY", &host.origin)
+            .env("BAYLEE_AGENT_TOKEN", &host.gateway.agent_token)
+            .env("BAYLEE_AGENT_NAME", "replication-e2e-agent")
+            .env("BAYLEE_AGENT_CAPACITY", "1")
+            .env("BAYLEE_ENGINE_BIN", program("baylee-engine-server"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Some(older) = older {
+            cmd.env("BAYLEE_ENGINE_BINS", older);
+        }
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+        Self(cmd.spawn().expect("start the compiled production agent"))
+    }
+}
 
 impl Drop for Agent {
     fn drop(&mut self) {

@@ -44,13 +44,54 @@ discards remote diagnostics. Passwords and central sessions are never forwarded
 to arbitrary saved gateways. OPAQUE and authenticated client encryption are in
 the reusable Central libraries, not a client-defined password hash scheme.
 
+What the game asks of the account is data. A job of the client's
+(`central::Handle::submit`) holds a `baylee_account::clerk::Clerk` and never the
+`Account`: each of its `async` methods hands over one `Ask` and gives back one
+`Said`, and neither holds a closure, a lock or a channel, so the account may
+live in another program than the game. On the desktop the `central-account`
+thread owns the clerk and runs one job at a time to its end, every question in
+it answered at once. A new question is one entry in the list in
+`crates/baylee-account/src/clerk.rs`.
+
+### The account in another program
+
+`clerk::far` lets the account live elsewhere, which the browser needs: there it
+is to run in a worker of its own. The game holds a `Far`, whose clerk puts the
+same questions, and the account's program holds a `Served`, which answers them,
+renews the session and asks every ten seconds whether it still lives. Between
+them pass bytes; how those travel is the caller's.
+
+- **One job at a time.** `Far::work` runs a job to its end. Whoever drives it
+  takes the next job only then, as the desktop's thread does.
+- **An account that is gone stays gone.** Signed out, revoked, or a message that
+  does not read: the job under way is dropped, and no later one starts.
+- **What may cross is named type by type** (`clerk::wire`). An answer that holds
+  a credential gets no public `Serialize` by it. What holds a connection crosses
+  without it, and the other side makes a new one.
+- **The network and the clock are one module** (`baylee_account::machine`), with
+  one half for a desktop or a phone and one for a page. In a page each request is
+  one blocking `XMLHttpRequest`, which only a worker may make. A redirect cannot
+  be refused there before the browser has followed it, only afterwards.
+- **Nine questions stay in the account's own program** and are refused from
+  elsewhere: the eight of the administration page, which no gateway opens to a
+  browser, and `finish_migration`, which only a sign-in with a password needs.
+- **What crosses to the game, for now.** The master key and the Central session
+  never do. The chat identity (`chat_identity`, the keys in `chat_devices`), the
+  keys of the local vaults (`local_vault_key`) and the tokens of gateways, Ranked
+  hosts and the Tower do, because the game uses them itself. So whoever reads the
+  game's memory has the chats for good, and can ask for everything else the
+  account answers for as long as it runs. They cannot take the key or the session
+  away with them.
+
 ## Who a gateway lets in
 
 Each gateway's operator chooses (owner's decision of 30.10.2026): its auth
 mode is `guests` (guests only), `central` (Baylee Central's accounts only)
-or `mixed` (both), and with nobody's choice it is `central`, the official
-gateway included. The mode holds whether or not the gateway is connected to
-Central: the connection (a token pasted into the console, §"Linking a
+or `mixed` (both). With nobody's choice it follows the link: `central` on a
+gateway linked to Central, the official one included, and `guests` on one
+that is not, where nobody else could come in. Linking or unlinking changes
+that at once, without a restart. A chosen mode holds whether or not the
+gateway is connected to Central: the connection (a token pasted into the console, §"Linking a
 gateway with a token", or the operator's `BAYLEE_CENTRAL_CONFIG_FILE`) is
 how a Central sign-in reaches the gateway today, and how it is listed, and
 says nothing about guests.
@@ -150,7 +191,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 26.12.2026 Baylee pins Central `b25eb082cfbcd3bdb7ce518da926c3d39ef0041b`
+On 28.12.2026 Baylee pins Central `e9c9ad83bc5d28af776754f0bf156205ed9cdda0`
+(its main branch, with #207, #208 and #209) for hosts that come back on another
+build and keep their running ranked matches (`docs/protocol.md` §"An update and
+the ranked matches that run"). The crates the client and the gateway use are
+unchanged from the pin below, the central-crypto tree and the migrations among
+them; only the server the tests start is another. Central's own lock file moved
+with #209, its Ristretto packages did not.
+
+On 26.12.2026 Baylee pinned Central `b25eb082cfbcd3bdb7ce518da926c3d39ef0041b`
 (Central's branch `claude/admin-suite` on top of #205) for the order tokens of a
 gateway's administrators (`GatewayOrderToken`), for whether an account is one of
 them (`GatewayAdministrator`) and for what Central's own administrators ask from
@@ -1202,6 +1251,12 @@ Central as its digest. An admin pastes it into the gateway's console
 - `BAYLEE_CENTRAL_CONFIG_FILE` takes precedence: the console shows a link
   from it and cannot change it (`409`). The official gateway keeps its
   bridge file.
+- `BAYLEE_CENTRAL_TOKEN_FILE` names a file with the token instead, for a
+  gateway that is set up without its console. Only its owner may read the
+  file (mode `0600`). It is looked at every ten seconds, so no restart is
+  needed, and what the console did later than the file was written stands. A
+  gateway that starts its programs itself also looks for `central-token` in
+  its state directory.
 - Removing the token unlinks at once: nobody signs in through Central
   there, those who did are signed out at their next check, and the entry
   goes offline. The token stays valid at Central until it is revoked on the
@@ -1316,23 +1371,37 @@ play, recovery and evaluation pipeline. The runner sets the test-process-only
 `BAYLEE_CENTRAL_CHALLENGES_ONLY=1`; neither production server reads it. The default
 integration mode still runs every existing scenario.
 
-`cargo dev central integration --ranked-only` runs three synthetic Standard
-duels against separate PostgreSQL databases. One has a single verified host.
-In the second, two AI accounts play each other on a single verified host,
-each through a ranked runner with a house mind (`docs/llm-seat.md` §"The
-ranked runner"); `--ai-players-only` runs that one alone. The third
-uses independently operated gateways running actual `baylee-agent` and
+`cargo dev central integration --ranked-only` runs five scenarios of synthetic
+Standard duels against separate PostgreSQL databases. One has a single verified
+host. In another the single host goes away in the middle of the match and comes
+back, and the match goes on at the same decision. In the third, two AI accounts
+play each other on a single verified host, each through a ranked runner with a
+house mind (`docs/llm-seat.md` §"The ranked runner"), and in the fourth such an
+account fills a person's search; `--ai-players-only` runs these two alone. The
+fifth uses independently operated gateways running actual `baylee-agent` and
 `baylee-engine-server` processes. Run this check on a clean Git commit with
 build stamping enabled so the agents advertise the same identifiable rules build.
 
 Each player approves the named recipients and their published terms. The
-replicated scenario commits a mulligan, kills its primary gateway, waits for
-the real lease to expire and compares both players' recovered hands. A third
-verified operator receives private replay data after both participants approve
+replicated scenario commits a mulligan, restarts first one gateway and then the
+other while the match goes on, kills its primary gateway, waits for the real
+lease to expire and compares both players' recovered hands. A third verified
+operator receives private replay data after both participants approve
 it. On Linux the clients use two distinct loopback addresses so the test can
 check which addresses Central and the serving gateway see on real sockets.
-Both scenarios verify the original lobby sessions, player and deck results,
-and public standings. The default integration run includes both.
+The first scenario and this one verify the original lobby sessions, player and
+deck results, and public standings. The default integration run includes all
+five.
+
+`--next <folder>` updates those hosts instead of only restarting them: they come
+back as the `baylee-gateway`, `baylee-agent` and `baylee-engine-server` in the
+folder, a clean build of another commit, whose agent still has this build's
+engine (the runner names the folder to the test process in
+`BAYLEE_E2E_NEXT`). The hosts then offer the new build to Central while their matches go on
+on the old one. It needs a Central that keeps a running match when its host's
+build changes. To make the folder, build the three programs in a clone of this
+repository with one more commit; two builds in one target folder overwrite each
+other, so copy the first build's programs out before the second.
 
 For an explicitly requested interactive demo, set `BAYLEE_CENTRAL_DEMO=1`
 with `--challenges-only`, an owned `BAYLEE_CENTRAL_UI_READY` path and

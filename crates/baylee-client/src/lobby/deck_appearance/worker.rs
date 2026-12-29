@@ -1,8 +1,9 @@
 //! The account worker applies one cosmetic slot to the exact private deck.
 use super::central::{Handle, decks};
 use baylee_account::{
-    Account, Error,
+    Error,
     advent::{AssetMeta, AssetScope, Equipment, Id, Kind, Request, Response},
+    clerk::Clerk,
 };
 use std::sync::mpsc::{self, Receiver};
 use uuid::Uuid;
@@ -58,8 +59,8 @@ pub(super) fn replace(
     Ok(true)
 }
 
-fn apply(
-    account: &mut Account,
+async fn apply(
+    account: &mut Clerk,
     owner: &Handle,
     deck: Uuid,
     kind: Kind,
@@ -69,16 +70,19 @@ fn apply(
     // The already verified digest keeps this a tiny authenticated ownership
     // read. Even a stale local inventory cannot equip a revoked item.
     if let Some((item, asset)) = selected {
-        match account.advent(Request::Asset {
-            scope: AssetScope::Owned { item },
-            offset: 0,
-            cached: Some(asset.digest),
-        })? {
+        match account
+            .advent(Request::Asset {
+                scope: AssetScope::Owned { item },
+                offset: 0,
+                cached: Some(asset.digest),
+            })
+            .await?
+        {
             Response::Cached { asset: confirmed } if confirmed == asset => {}
             _ => return Err(Error::Conflict),
         }
     }
-    let current = account.load_deck(deck)?;
+    let current = account.load_deck(deck).await?;
     let mut draft = current.draft;
     let changed = replace(&mut draft.look, kind, previous, selected.map(|s| s.0))?;
     let result = Deck {
@@ -87,9 +91,11 @@ fn apply(
         look: draft.look,
     };
     if changed {
-        let saved = account.save_deck(Some(deck), Some(current.revision), draft)?;
+        let saved = account
+            .save_deck(Some(deck), Some(current.revision), draft)
+            .await?;
         owner.appearance_saved(deck, current.revision, saved.revision);
-        decks::portraits::appearance_saved(account, deck, current.revision, saved.revision);
+        decks::portraits::appearance_saved(account, deck, current.revision, saved.revision).await;
     }
     Ok(Reply::Saved(result))
 }
@@ -97,12 +103,13 @@ fn apply(
 pub(super) fn submit(owner: &Handle, job: Job) -> Result<Receiver<Result<Reply, Error>>, Error> {
     let (send, recv) = mpsc::sync_channel(1);
     let handle = owner.clone();
-    let accepted = owner.submit(move |account| {
+    let accepted = owner.submit(async move |account| {
         let result = match job {
-            Job::List => account
-                .list_decks()
-                .map(|rows| Reply::Decks(decks::summaries(account, rows))),
-            Job::Read(id) => account.load_deck(id).map(|s| {
+            Job::List => match account.list_decks().await {
+                Ok(rows) => Ok(Reply::Decks(decks::summaries(account, rows).await)),
+                Err(error) => Err(error),
+            },
+            Job::Read(id) => account.load_deck(id).await.map(|s| {
                 Reply::Loaded(Deck {
                     id,
                     name: s.draft.name,
@@ -114,14 +121,17 @@ pub(super) fn submit(owner: &Handle, job: Job) -> Result<Receiver<Result<Reply, 
                 kind,
                 previous,
                 selected,
-            } => apply(
-                account,
-                &handle,
-                deck,
-                kind,
-                previous,
-                selected.map(|picked| *picked),
-            ),
+            } => {
+                apply(
+                    account,
+                    &handle,
+                    deck,
+                    kind,
+                    previous,
+                    selected.map(|picked| *picked),
+                )
+                .await
+            }
         };
         let _ = send.send(result);
     });

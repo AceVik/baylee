@@ -11,17 +11,14 @@ const MAX_RESUMED_BYTES: u64 = 256 * 1024 * 1024;
 /// The session a stored record holds, for a game whose server restarted
 /// (`docs/proposals/games-survive-restarts.md`): unpacked within
 /// [`MAX_RESUMED_BYTES`], played again by [`Session::resume_for_execution`]
-/// on exactly the artifact that played it, and still going. A ranked duel
-/// resumes through Central's journal, never here.
+/// on exactly the artifact that played it, and still going. A ranked duel of
+/// one host is resumed like any other; one mirrored on two hosts is played
+/// again from Central's journal and never comes here (`ranked`).
 fn resumed<D: LoopDetection, R: SessionRegistry>(
     packed: &[u8],
     identity: &baylee_protocol::execution::Identity,
-    preset: &GamePreset,
 ) -> Result<Session<D, R>, &'static str> {
     use std::io::Read as _;
-    if preset.house_rules.ranked_duel {
-        return Err("a ranked duel is not resumed from its record");
-    }
     let mut record = Vec::new();
     flate2::read::MultiGzDecoder::new(packed)
         .take(MAX_RESUMED_BYTES + 1)
@@ -66,7 +63,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         };
         let resuming = !setup.resume_record.is_empty();
         let built = if resuming {
-            resumed::<D, R>(&setup.resume_record, &identity, &preset)
+            resumed::<D, R>(&setup.resume_record, &identity)
         } else {
             Session::recorded_for_execution(&preset, &identity)
                 .ok_or("the preset does not make a game")

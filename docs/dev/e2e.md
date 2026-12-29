@@ -48,6 +48,7 @@ ranked loopback harness. It never queues a match.
 | `the_ring_tempts`, `a_dungeon_is_walked` | The Ring tempts four times by the house's table: the circle on the plate and the chip, its level, the plate's sheet and the bearer's preview (`/state.journeys.ring`); and the Lost Mine is walked on its map with the mouse, the keys and a finger, on a desktop's window and a phone's (`/state.journeys.map`). |
 | `mana_choices` | Switch Dismember's two Phyrexian symbols to life on the pay row and with `Q`, then strike Gut Shot's only Mountain: Pay sends nothing until the symbol is switched. Click a Forest under three Great Divide Guides and a Chromatic Lantern: five colours and nothing else, and one line in its preview. Photographed at three window sizes. |
 | `protection_borders` | Deal Mirran Crusader, Tolarian Terror and Sword of Fire and Ice, equip the Sword, and check the layers and colours of the borders drawn on the table and in the preview (`/state.cards[].border`, `/state.preview_border`). |
+| `trigger_dialog` | Photograph the sheet that orders a player's triggers at 844 × 390, 1280 × 800, 1920 × 1080 and 3840 × 2160: two, three with a choice, twins, twenty, sixty, an order that wins and one that loses, folded to its bar, its counts, a rule and the note of its answer, the list of what is remembered, tables of four and eight, the smallest and largest writing, other languages, and a finger on a phone. Whether it looks right is for the eye. |
 | `trigger_run` | Two Allies enter beside two Tuktuk Scrappers and a Hagra Diabolist: aim the six triggers together with a counted number of presses, remember an answer and see it given again; and the same run under a thumb on a phone. |
 | `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
 | `site_scenes` | The website's moving pictures, filmed only when `BAYLEE_SITE_FILM` names a directory ([media](media.md) §"Film a scene for the website"). |
@@ -98,6 +99,21 @@ client started again and the strip of a phone, one game each.
 
 ```bash
 BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e way_back
+```
+
+### An update beside a game
+
+`tests/crowded_line.rs` needs the same stack. The client plays a game the
+gateway hosts and downloads an update meanwhile, both over one line that the
+test makes narrow and wide again (`wire::Line`). The download has to keep to
+its rate while there is room, stand still when the game's frames come late, and
+be as fast as before some minutes after the line is. It takes up to twelve
+minutes and prints what the line carried in every second. The release is made
+of zeros, is never finished and never installed; up to 1.2 GB of it lies in the
+temporary folder until the test ends.
+
+```bash
+BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e crowded_line
 ```
 
 ### Booster drafts
