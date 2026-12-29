@@ -5,18 +5,19 @@
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::super::central::{Answer, DayCount, GameDay, Statistics};
+use super::super::central::{Answer, DayCount, GameDay, Id, Seated, Statistics};
 use super::super::desk::moments::Clock;
 use super::super::desk::section::{Rights, Section};
 use super::super::desk::sheet::Block;
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
-    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAMES, MODES, PEOPLE,
-    PLAYER, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
+    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAME_DECKS, GAMES,
+    MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
 };
 use crate::i18n::Lang;
-use crate::manage::asks::Question;
+use crate::manage::asks::{Question, Sought};
+use crate::manage::games::Played;
 
 /// The moment the made-up answers belong to, in Unix seconds: the evening of
 /// 24 December 2026.
@@ -143,6 +144,12 @@ fn details() -> Vec<(&'static str, Detail)> {
         },
         _ => None,
     };
+    let over = |kind| match MadeUp::default()
+        .answer(&Wanted::Gateway(Question::Games(Sought::default())))
+    {
+        Ok(Answered::Games(page)) => page.games.into_iter().find(|game| game.kind == kind),
+        _ => None,
+    };
     let account = first(AtCentral::Accounts {
         text: String::new(),
         before: None,
@@ -154,6 +161,7 @@ fn details() -> Vec<(&'static str, Detail)> {
     });
     let mut details = vec![
         ("one-game", Detail::Table("game-0".into())),
+        ("one-ranked-game", Detail::Table(game_id(1))),
         ("one-table", Detail::Table("room-0".into())),
         (
             "one-player",
@@ -161,6 +169,19 @@ fn details() -> Vec<(&'static str, Detail)> {
         ),
         ("one-set", Detail::Set("arn".into())),
     ];
+    for (name, kind) in [
+        ("one-finished-game", Played::Room),
+        ("one-finished-ranked-game", Played::Ranked),
+    ] {
+        details.extend(over(kind).map(|game| (name, Detail::Game(Box::new(game)))));
+    }
+    details.push((
+        "one-deck",
+        Detail::Deck {
+            player: "019a0000-0000-7000-8000-000000000001".into(),
+            deck: "01a2b000-0000-700c-800c-000000000001".into(),
+        },
+    ));
     details.extend(account.map(|id| ("one-account", Detail::Account(id))));
     details.extend(first(AtCentral::AiPlayers).map(|id| ("one-ai-player", Detail::Ai(id))));
     details.extend(report.map(|id| ("one-report", Detail::Report(id))));
@@ -214,19 +235,25 @@ impl MadeUp {
         let games = players / 3;
         let people: Vec<_> = (0..players)
             .map(|n| {
-                let at = (n < games * 2).then(|| format!("game-{}", n / 2));
+                let at = (n < games * 2).then(|| game_id(n / 2));
+                // A ranked player is here under a pseudonym.
+                let ranked = at.is_some() && kind_of(n / 2) == "ranked";
+                let (id, handle) = if ranked {
+                    (format!("ranked/{}/{}", n / 2, n % 2), None)
+                } else {
+                    (format!("player-{n}"), Some(handle(n)))
+                };
                 json!({
-                    "id": format!("player-{n}"), "handle": handle(n), "guest": n % 7 == 3,
+                    "id": id, "handle": handle, "guest": n % 7 == 3,
                     "in_lobby": at.is_none(), "playing": at, "waiting": null,
                     "watching": if at.is_none() && n % 4 == 0 { json!(["game-0"]) } else { json!([]) },
                     "since": format!("2026-12-24T{:02}:{:02}:00Z", 9 + n % 9, n * 7 % 60),
                 })
             })
             .collect();
-        let kinds = ["room", "ranked", "room", "adventure", "room", "tower"];
         let tables: Vec<_> = (0..games)
             .map(|n| {
-                let kind = kinds[n % kinds.len()];
+                let kind = kind_of(n);
                 let seat = |s: usize| {
                     if kind == "ranked" {
                         json!({"kind": "human", "account_id": format!("ranked/{n}/{s}")})
@@ -242,7 +269,7 @@ impl MadeUp {
                     json!([seat(0), seat(1)])
                 };
                 json!({
-                    "id": format!("game-{n}"), "name": TABLE_NAMES[n % TABLE_NAMES.len()], "state": "playing",
+                    "id": game_id(n), "name": TABLE_NAMES[n % TABLE_NAMES.len()], "state": "playing",
                     "kind": kind, "created_at": "", "spectators": u32::from(n == 0),
                     "started_at": format!("2026-12-24T{:02}:{:02}:00Z", 15 + n % 3, n * 11 % 60),
                     "seats": seats,
@@ -303,7 +330,7 @@ impl MadeUp {
                     _ if matches!(n % 6, 3 | 5) => json!("own_rules"),
                     _ => json!(null),
                 };
-                json!({"id": format!("game-{n}"), "watch": watch, "close": close})
+                json!({"id": game_id(n), "watch": watch, "close": close})
             })
             .collect();
         let bars: Vec<_> = bars
@@ -329,7 +356,7 @@ impl MadeUp {
             "role": if self.central { "central" } else { "gateway" },
             "stats": {
                 "gateway": {"name": "Baylee Test Gateway",
-                            "build": {"version": "0.4.3", "commit": ""}, "uptime_secs": 273_000},
+                            "version": "0.4.3", "commit": "", "build": "9001", "uptime_secs": 273_000},
                 "accounts": {"registered": 1284, "created": {"today_utc": 7, "last_7d": 61}},
                 "guests": {"live": 19},
                 "online": {"players": players, "in_lobby": players - games * 2, "seated": games * 2},
@@ -355,13 +382,13 @@ impl MadeUp {
             |low: f64, high: f64| -> Vec<f64> { (0..720).map(|at| wave(at, low, high)).collect() };
         let used: Vec<_> = (0..games)
             .map(|n| {
-                json!({"game_id": format!("game-{n}"), "pid": n, "cpu": wave(n * 50, 0.01, 0.4),
+                json!({"game_id": game_id(n), "pid": n, "cpu": wave(n * 50, 0.01, 0.4),
                        "rss": 90_000_000 + n * 7_300_000})
             })
             .collect();
         let passed: Vec<_> = (0..games)
             .map(|n| {
-                json!({"game_id": format!("game-{n}"), "frames": 2.0, "bytes": 900.0,
+                json!({"game_id": game_id(n), "frames": 2.0, "bytes": 900.0,
                        "answer_ms": wave(n * 70, 2.0, 60.0)})
             })
             .collect();
@@ -408,6 +435,33 @@ fn handle(n: usize) -> String {
     format!("{}#{:04}", NAMES[n % NAMES.len()], 1000 + n)
 }
 
+/// What sort of table the made-up game `n` is.
+const fn kind_of(n: usize) -> &'static str {
+    ["room", "ranked", "room", "adventure", "room", "tower"][n % 6]
+}
+
+/// Its id. Central is asked for ranked games by theirs, so those have a real
+/// one.
+fn game_id(n: usize) -> String {
+    if kind_of(n) == "ranked" {
+        format!("019b0000-0000-7000-8000-{n:012x}")
+    } else {
+        format!("game-{n}")
+    }
+}
+
+/// Who sits in the ranked games `asked` about: two people, or a person and an
+/// AI player.
+fn seated(asked: &[Id], games: &mut Vec<Seated>) {
+    let made_up = std::mem::take(games);
+    for (id, game) in asked.iter().zip(made_up.iter().cycle()) {
+        games.push(Seated {
+            game: *id,
+            ..game.clone()
+        });
+    }
+}
+
 const fn of_gateway(question: &Question) -> &'static str {
     match question {
         Question::Statistics { .. } => STATISTICS,
@@ -419,7 +473,9 @@ const fn of_gateway(question: &Question) -> &'static str {
         Question::Modes { .. } => MODES,
         Question::Games(_) => GAMES,
         Question::Players { .. } => PLAYERS,
+        Question::GameDecks { .. } => GAME_DECKS,
         Question::Player { .. } => PLAYER,
+        Question::PlayerDecks { .. } => PLAYER_DECKS,
         Question::Cards { .. } => CARDS,
         Question::Blocks { .. } => BLOCKS,
         Question::Sets => SETS,
@@ -436,6 +492,7 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
         AtCentral::Statistics(_) => central::STATISTICS,
         AtCentral::Countries => central::COUNTRIES,
         AtCentral::Games { .. } | AtCentral::AccountGames { .. } => central::GAMES,
+        AtCentral::Seated(_) => central::SEATED,
         AtCentral::Accounts { .. } => central::ACCOUNTS,
         AtCentral::Account(_) => central::ACCOUNT,
         AtCentral::AiPlayers => central::AI_PLAYERS,
@@ -452,6 +509,9 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
     let mut answer: Answer = serde_json::from_str(text).map_err(|_| Trouble::Unfit)?;
     if let (AtCentral::Statistics(days), Answer::Statistics { statistics }) = (asked, &mut answer) {
         reach_back(statistics, i64::from(*days));
+    }
+    if let (AtCentral::Seated(asked), Answer::Seated { games, .. }) = (asked, &mut answer) {
+        seated(asked, games);
     }
     Ok(answer)
 }

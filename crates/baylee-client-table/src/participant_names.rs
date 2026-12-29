@@ -81,6 +81,12 @@ impl Names {
         self.display = Some(shown);
     }
 
+    /// Whoever looks sees the names from now on, or no more.
+    pub(super) fn look_again(&mut self) {
+        self.told_for = None;
+        self.revision = self.revision.wrapping_add(1);
+    }
+
     fn forget_display(&mut self) {
         if self.display.take().is_some() {
             self.revision = self.revision.wrapping_add(1);
@@ -151,12 +157,17 @@ impl Duel {
         }
     }
 
+    /// Whether who sits here is told as Central says it: to the players, and to
+    /// an administrator who follows the game.
+    fn told_who_sits(&self) -> bool {
+        self.replay.is_none() && (!self.watching || self.sees_as_administrator())
+    }
+
     /// Game state used solely for local presentation. An unbound or watching
     /// session sees the original host roster, including on replay.
     pub fn display_statics(&self) -> Option<&GameStatic> {
         let raw = self.statics.as_ref()?;
-        if !self.watching
-            && self.replay.is_none()
+        if self.told_who_sits()
             && let Some(shown) = self
                 .participant_names
                 .display
@@ -172,7 +183,7 @@ impl Duel {
     /// the reader's own table; none for a person, a watcher or a replay.
     pub fn ai_badge(&self, player: PlayerId) -> Option<&AiBadge> {
         let raw = self.statics.as_ref()?;
-        if self.watching || self.replay.is_some() {
+        if !self.told_who_sits() {
             return None;
         }
         self.participant_names.display.as_ref()?;
@@ -290,15 +301,14 @@ impl Duel {
         self.participant_names.revision
     }
 
-    /// The handles of the ranked game's participants, where the roster is for this game and nobody is watching or replaying.
+    /// The handles of the ranked game's participants, where the roster is for this game and is told to whoever looks.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn central_ranked_handles(&self) -> impl Iterator<Item = &str> {
         self.participant_names
             .source
             .as_ref()
             .filter(|roster| {
-                !self.watching
-                    && self.replay.is_none()
+                self.told_who_sits()
                     && self
                         .statics
                         .as_ref()
@@ -434,6 +444,37 @@ mod tests {
         duel.watching = false;
         duel.statics.as_mut().unwrap().game_id = "two".into();
         assert_eq!(seat(&duel, 4), "Seat 4");
+    }
+
+    /// An administrator who follows a ranked game reads the names its players do,
+    /// whether or not the gateway shows them the hidden cards, and none at the
+    /// table as a spectator sees it. A plain spectator reads none at all.
+    #[test]
+    fn a_followed_table_is_named_until_it_is_looked_at_as_a_spectator() {
+        use crate::hud::administrator::tests::{told, watched};
+        use baylee_client_core::administrator::{Told, Withheld};
+        let shown = |duel: &Duel| {
+            let name = duel.display_statics().unwrap().seat_name(PlayerId::new(0));
+            (name.to_owned(), duel.central_ranked_handles().count())
+        };
+        let mut duel = watched(2);
+        let game = duel.statics.as_ref().unwrap().game_id.clone();
+        let plain = shown(&duel).0;
+        assert_ne!(plain, "Laurel#1234");
+        duel.participant_labels(Some(named(&game)));
+        assert_eq!(shown(&duel), (plain.clone(), 0));
+
+        duel.hear_hidden(Told::Unavailable(Withheld::SwitchedOff), 0.0);
+        assert_eq!(shown(&duel), ("Laurel#1234".to_owned(), 1));
+
+        duel.hear_hidden(told(2, 3, 3), 0.0);
+        assert_eq!(shown(&duel), ("Laurel#1234".to_owned(), 1));
+        let before = duel.participant_names.revision;
+        assert!(duel.see_as_a_spectator());
+        assert_eq!(shown(&duel), (plain, 0));
+        assert_ne!(duel.participant_names.revision, before);
+        assert!(duel.see_as_a_spectator());
+        assert_eq!(shown(&duel), ("Laurel#1234".to_owned(), 1));
     }
 
     #[test]

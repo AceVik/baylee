@@ -228,6 +228,17 @@ fn write_port_file(path: &std::path::Path, port: u16) -> std::io::Result<()> {
     std::fs::rename(&partial, path)
 }
 
+/// How many connections lead to the store (`BAYLEE_DB_POOL`). Small by default
+/// and settable, because the number that binds is at the other end: a stock
+/// PostgreSQL allows 100 connections in total, and a test suite that spawns
+/// three dozen gateways has to fit inside that.
+fn store_pool() -> u32 {
+    std::env::var("BAYLEE_DB_POOL")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(baylee_db::DEFAULT_POOL)
+}
+
 /// Open the one connection pool the gateway has, and take over a store file
 /// if this is the first start against an empty database.
 ///
@@ -255,14 +266,7 @@ async fn open_database(
                  export DATABASE_URL=postgres://baylee:baylee@127.0.0.1:5432/baylee"
             )
         });
-    // Small by default and settable, because the number that binds is at the
-    // other end: a stock PostgreSQL allows 100 connections in total, and a
-    // test suite that spawns three dozen gateways has to fit inside that.
-    let pool = std::env::var("BAYLEE_DB_POOL")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(baylee_db::DEFAULT_POOL);
-
+    let pool = store_pool();
     // Neither end speaks against the release that starts here, which may be on
     // trial (`baylee_companions::launch`).
     let without = |why: String| -> ! {

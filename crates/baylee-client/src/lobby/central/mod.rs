@@ -26,6 +26,7 @@ use std::sync::{
 };
 
 mod challenge_session;
+pub(crate) use challenge_session::Whose;
 pub(super) mod decks;
 pub(crate) mod pairing;
 

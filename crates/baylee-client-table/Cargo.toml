@@ -256,6 +256,12 @@ web-sys = { workspace = true, features = [
     "MediaQueryList",
     "Screen",
     "VideoFrame",
+    # The browser decodes its two paintings (`src/vista/loops/still.rs`).
+    "BlobPropertyBag",
+    "ColorSpaceConversion",
+    "ImageBitmap",
+    "ImageBitmapOptions",
+    "PremultiplyAlpha",
     # Whole files the page keeps (`src/files/page.rs`).
     "Blob",
     "DomException",

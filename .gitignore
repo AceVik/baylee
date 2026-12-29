@@ -1,6 +1,7 @@
 /target
-# The independent API workspace also supports direct Cargo invocations.
+# The independent workspaces under tools/ also support direct Cargo invocations.
 /tools/api-docs/target/
+/tools/docs-check/target/
 **/*.rs.bk
 .DS_Store
 

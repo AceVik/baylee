@@ -792,6 +792,41 @@ mod seats {
         assert_eq!(ask(body(7, 0)).err(), Some(Error::Rejected));
     }
 
+    /// An administrator reads the same of a game they follow at an address of
+    /// their own, and a gateway from before it is an error like any other.
+    #[test]
+    fn an_administrator_asks_for_the_looks_of_a_followed_table_with_their_session() {
+        let game = Uuid::now_v7();
+        let worn = serde_json::json!({"0": {"event_sleeve": meta(9)}}).to_string();
+        let page = serde_json::json!({"asset": meta(9), "hevc": null});
+        let server = Server::new(vec![
+            Reply::json(200, worn),
+            Reply::json(200, serde_json::json!({ "Variants": page }).to_string()),
+            Reply::json(404, r#"{"error":"no such route"}"#.to_owned()),
+        ]);
+        let gateway = server.gateway();
+        let eyes = crate::Eyes::Administrator("the session");
+        let looks = gateway.advent_table_looks(game, eyes).unwrap();
+        assert!(looks[0].sleeve.is_some());
+        let _ = gateway.advent_table_variants(game, eyes, (0, Kind::Sleeve));
+        assert!(gateway.advent_table_looks(game, eyes).is_err());
+        let refused = gateway.advent_table_looks(Uuid::nil(), eyes);
+        assert_eq!(refused.err(), Some(Error::Rejected));
+        let seen = server.seen();
+        let lines: Vec<_> = seen.iter().map(Seen::line).collect();
+        assert_eq!(
+            lines,
+            [
+                format!("GET /manage/games/{game}/looks HTTP/1.1"),
+                format!("POST /manage/games/{game}/look-art HTTP/1.1"),
+                format!("GET /manage/games/{game}/looks HTTP/1.1"),
+            ]
+        );
+        for asked in &seen {
+            assert_eq!(asked.header("Authorization"), Some("Bearer the session"));
+        }
+    }
+
     /// A picture no compression makes smaller than one page, and its meta.
     fn picture() -> (AssetMeta, Vec<u8>) {
         use sha2::{Digest as _, Sha256};

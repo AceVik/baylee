@@ -19,10 +19,11 @@ subset the client renders (`crates/baylee-client-core/src/terms.rs`, see
 
 ## Personal details
 
-The operator's name appears in the published text, but in no file of this
-repository: it stands here as `[NAME]`, and whoever publishes a version fills
-it in. The contact address is the project's own, `mail@baylee.app` (owner,
-10.12.2026), and stands in the text. Nothing else in these files is
+The text names the operator as `AceVik` and refers to the legal notice
+(`https://baylee.app/impressum`, kept from crawlers) for name and address
+(owner, 29.12.2026). Neither stands in a file of this repository or in the
+published text. The contact address is the project's own, `mail@baylee.app`
+(owner, 10.12.2026), and stands in the text. Nothing else in these files is
 personal.
 
 ## How a version is published

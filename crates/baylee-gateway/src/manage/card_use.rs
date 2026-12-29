@@ -6,21 +6,22 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use axum::response::Json;
+use axum::response::{IntoResponse as _, Json, Response};
 use axum::routing::get;
 use baylee_db::manage::balance::SHARE_FROM;
 use baylee_db::manage::card_use::{self as store, Uses};
-use baylee_db::manage::statistics::LISTED_FROM;
 use baylee_db::manage::tallies;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use super::games::unsettled;
 use super::period::period;
-use crate::admin::{Refusal, db_failed};
+use crate::admin::db_failed;
 use crate::blocks::iso;
 use crate::{Shared, err, sets};
 
@@ -45,8 +46,7 @@ struct CardUseAsked {
     /// first, `won` and `lost` those with the highest and the lowest share of
     /// wins that have one, `cast` those cast most often, `faults` those in the
     /// most stopped or reported games, `never` those no counted deck ever held,
-    /// by name. All but `never` list only what at least five decks had in the
-    /// period.
+    /// by name. All but `never` list what a deck had in the period.
     #[serde(default)]
     list: List,
     /// @description Only those this gateway plays so far.
@@ -281,8 +281,9 @@ fn tabled(
 }
 
 impl Table {
-    /// The rows of `list` with `coverage`, in its order.
-    fn listed(&self, list: List, coverage: Option<&str>) -> Vec<&CardUseRow> {
+    /// The rows of `list` with `coverage`, in its order, of the cards that were in
+    /// `from` decks or more.
+    fn listed(&self, list: List, coverage: Option<&str>, from: i64) -> Vec<&CardUseRow> {
         let rows = if list == List::Never {
             &self.never
         } else {
@@ -291,7 +292,7 @@ impl Table {
         let mut rows: Vec<&CardUseRow> = rows
             .iter()
             .filter(|row| coverage.is_none_or(|coverage| row.coverage == coverage))
-            .filter(|row| list == List::Never || row.now.decks >= LISTED_FROM)
+            .filter(|row| list == List::Never || row.now.decks >= from)
             .filter(|row| match list {
                 List::Played | List::Never => true,
                 List::Won | List::Lost => row.now.won.is_some(),
@@ -335,38 +336,40 @@ impl Table {
 /// or 365 UTC days: how many decks, how many of them won, how often a card was
 /// cast and used, and how many of its games stopped or were reported, for each
 /// card and for all of one coverage together, beside the same of as many days
-/// before. A card that fewer than five decks had in the period is in the sums and
-/// not listed. Added up from the finished games one by one in the background; no
+/// before. Added up from the finished games one by one in the background; no
 /// deck and no player is in it. Counted at most once a minute for each period,
 /// of 90 days or more every ten minutes. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @query-params `$CardUseAsked`
 /// @return 400: `$ErrorBody` "Another number of days, or no such coverage"
+/// @return 500: `$ErrorBody` "It could not be counted"
+/// @return 503: `$ErrorBody` "It is still being counted: ask again after `Retry-After` seconds"
 /// @insert `ManageRefusals`
 async fn cards(
     State(state): State<Shared>,
     Query(asked): Query<CardUseAsked>,
-) -> Result<Json<ManageCardUse>, Refusal> {
+) -> Result<Json<ManageCardUse>, Response> {
     let days = period(asked.days)?;
     if let Some(coverage) = &asked.coverage
         && !COVERAGES.contains(&coverage.as_str())
     {
-        return Err(err(StatusCode::BAD_REQUEST, "not a coverage"));
+        return Err(err(StatusCode::BAD_REQUEST, "not a coverage").into_response());
     }
-    let make = async {
+    let counting = Arc::clone(&state);
+    let make = async move {
         let now = OffsetDateTime::now_utc();
         let failed = |e: sea_orm::DbErr| db_failed(&e);
-        let cards = store::of(&state.db, now, days).await.map_err(failed)?;
+        let cards = store::of(&counting.db, now, days).await.map_err(failed)?;
         let pool = baylee_cards_index::ROWS.iter().map(|row| {
             let card = row.index.get();
             (card, row.name, sets::coverage(card))
         });
         let (coverage, rows, never) = tabled(pool, &cards);
-        let waiting = tallies::waiting(&state.db, now, &unsettled(&state))
+        let waiting = tallies::waiting(&counting.db, now, &unsettled(&counting))
             .await
             .map_err(failed)?;
-        let since = async |what| tallies::since(&state.db, what).await.map_err(failed);
+        let since = async |what| tallies::since(&counting.db, what).await.map_err(failed);
         Ok(Table {
             at: iso(now),
             waiting,
@@ -377,8 +380,17 @@ async fn cards(
             never,
         })
     };
-    let table = state.manage.sums.cards.or(&state, days, days, make).await?;
-    let listed = table.listed(asked.list, asked.coverage.as_deref());
+    let table = state
+        .manage
+        .sums
+        .cards
+        .or(&state.manage.turns, days, days, make)
+        .await?;
+    let listed = table.listed(
+        asked.list,
+        asked.coverage.as_deref(),
+        state.manage.listed_from(),
+    );
     let offset = usize::try_from(asked.offset).unwrap_or(usize::MAX);
     Ok(Json(ManageCardUse {
         at: table.at.clone(),
@@ -425,7 +437,7 @@ mod tests {
         ];
         let mut broken = uses(3, 5, 0, 0);
         (broken.cut_off, broken.reported) = (2, 1);
-        // Four decks are too few to be listed, whatever is asked for.
+        // Four decks are listed like any other, and are too few for a share.
         let mut few = uses(7, 4, 4, 4);
         few.reported = 4;
         let cards = store::Cards {
@@ -455,17 +467,38 @@ mod tests {
     fn each_list_has_its_cards_in_its_order() {
         let table = table();
         let names = |list, coverage| -> Vec<&str> {
-            let rows = table.listed(list, coverage);
+            let rows = table.listed(list, coverage, 1);
             rows.iter().map(|row| row.name).collect()
         };
-        assert_eq!(names(List::Played, None), ["Bear", "Ant", "Cat"]);
+        assert_eq!(names(List::Played, None), ["Bear", "Ant", "Cat", "Gnu"]);
         assert_eq!(names(List::Won, None), ["Ant", "Bear"]);
         assert_eq!(names(List::Lost, None), ["Bear", "Ant"]);
-        assert_eq!(names(List::Cast, None), ["Cat", "Ant", "Bear"]);
-        assert_eq!(names(List::Faults, None), ["Cat"]);
+        assert_eq!(names(List::Cast, None), ["Gnu", "Cat", "Ant", "Bear"]);
+        assert_eq!(names(List::Faults, None), ["Gnu", "Cat"]);
         assert_eq!(names(List::Never, None), ["Eel"]);
         assert_eq!(names(List::Played, Some("generated")), ["Ant", "Cat"]);
         assert_eq!(names(List::Never, Some("generated")), [""; 0]);
+        // Where the operator shows no cards, a list says nothing of a few decks,
+        // whatever it is sorted by.
+        for list in [
+            List::Played,
+            List::Won,
+            List::Lost,
+            List::Cast,
+            List::Faults,
+        ] {
+            for row in table.listed(list, None, 5) {
+                assert!(row.now.decks >= 5, "{list:?}: {}", row.name);
+            }
+        }
+        assert!(
+            table.listed(List::Played, None, 5).len() < table.listed(List::Played, None, 1).len()
+        );
+        assert_eq!(
+            table.listed(List::Never, None, 5).len(),
+            1,
+            "that is no deck's"
+        );
     }
 
     #[test]

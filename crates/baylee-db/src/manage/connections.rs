@@ -3,7 +3,7 @@
 use sea_orm::{DatabaseConnection, DbErr, FromQueryResult};
 use time::OffsetDateTime;
 
-use super::period::{Period, Reading};
+use super::period::Reading;
 use super::{END, tallies};
 
 /// Both periods.
@@ -64,41 +64,38 @@ pub async fn of(
     days: u16,
 ) -> Result<Connections, DbErr> {
     let reading = Reading::begin(db, now, days, &[]).await?;
-    let connections = Connections {
-        now: losses(reading.now()).await?,
-        answers: answers(reading.now()).await?,
-        before: losses(reading.before()).await?,
-        answers_before: answers(reading.before()).await?,
-        answers_since: tallies::since(reading.read(), "answers").await?,
-    };
-    reading.finish().await?;
-    Ok(connections)
-}
-
-async fn losses(period: Period<'_>) -> Result<Losses, DbErr> {
-    period
-        .one(&format!(
-            "SELECT count(DISTINCT p.game_id) AS games, \
-                count(DISTINCT p.game_id) FILTER (WHERE s.lost > 0) AS games_with_a_loss, \
-                coalesce(sum(s.lost), 0)::bigint AS lost, \
-                coalesce(sum(s.back), 0)::bigint AS back, \
-                coalesce(sum(s.sat_down), 0)::bigint AS sat_down, \
-                count(*) FILTER (WHERE s.away AND {END} IN ('won', 'given_up') \
-                    AND s.seat <> ALL(p.winners)) AS games_lost, \
-                coalesce(sum(s.clocks), 0)::bigint AS clocks, \
-                count(DISTINCT p.game_id) FILTER (WHERE s.clocks > 0) AS games_with_a_clock \
-             FROM game_record p JOIN game_tally_seat s ON s.game_id = p.game_id \
-             WHERE p.started_at >= $1 AND p.started_at < $2 AND s.who = 'person'"
+    // Each game once, and then the games: no chair is counted for another.
+    let [now, before] = reading
+        .halves::<Losses>(&format!(
+            "WITH game AS (SELECT p.started_at >= $2 AS now, sum(s.lost) AS lost, \
+                    sum(s.back) AS back, sum(s.sat_down) AS sat_down, sum(s.clocks) AS clocks, \
+                    count(*) FILTER (WHERE s.away AND {END} IN ('won', 'given_up') \
+                        AND s.seat <> ALL(p.winners)) AS games_lost \
+                FROM game_record p JOIN game_tally_seat s ON s.game_id = p.game_id \
+                WHERE p.started_at >= $1 AND p.started_at < $3 AND s.who = 'person' \
+                GROUP BY p.game_id) \
+             SELECT now, count(*) AS games, \
+                count(*) FILTER (WHERE lost > 0) AS games_with_a_loss, sum(lost)::bigint AS lost, \
+                sum(back)::bigint AS back, sum(sat_down)::bigint AS sat_down, \
+                sum(games_lost)::bigint AS games_lost, sum(clocks)::bigint AS clocks, \
+                count(*) FILTER (WHERE clocks > 0) AS games_with_a_clock \
+             FROM game GROUP BY now"
         ))
-        .await
-}
-
-async fn answers(period: Period<'_>) -> Result<Vec<Step>, DbErr> {
-    period
-        .all(
-            "SELECT extract(hour FROM hour AT TIME ZONE 'UTC')::integer AS hour, step, \
-                sum(answers)::bigint AS answers \
-             FROM answer_hour WHERE hour >= $1 AND hour < $2 GROUP BY 1, 2 ORDER BY 1, 2",
+        .await?;
+    let [answers, answers_before] = reading
+        .halves(
+            "SELECT hour >= $2 AS now, extract(hour FROM hour AT TIME ZONE 'UTC')::integer AS hour, \
+                step, sum(answers)::bigint AS answers \
+             FROM answer_hour WHERE hour >= $1 AND hour < $3 GROUP BY 1, 2, 3 ORDER BY 2, 3",
         )
-        .await
+        .await?;
+    let answers_since = tallies::since(reading.read(), "answers").await?;
+    reading.finish().await?;
+    Ok(Connections {
+        now: now.first().copied().unwrap_or_default(),
+        answers,
+        before: before.first().copied().unwrap_or_default(),
+        answers_before,
+        answers_since,
+    })
 }

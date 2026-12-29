@@ -24,10 +24,14 @@ pub const AI_RESULTS: &str = include_str!("made_up/ai_results.json");
 pub const MODES: &str = include_str!("made_up/modes.json");
 /// `GET /manage/games`.
 pub const GAMES: &str = include_str!("made_up/games.json");
+/// `GET /manage/games/{id}/decks`.
+pub const GAME_DECKS: &str = include_str!("made_up/game_decks.json");
 /// `GET /manage/players`.
 pub const PLAYERS: &str = include_str!("made_up/players.json");
 /// `GET /manage/players/{id}`.
 pub const PLAYER: &str = include_str!("made_up/player.json");
+/// `GET /manage/players/{id}/decks`.
+pub const PLAYER_DECKS: &str = include_str!("made_up/player_decks.json");
 /// `GET /manage/cards?q=shah`.
 pub const CARDS: &str = include_str!("made_up/cards.json");
 /// `GET /manage/cards/blocks`.
@@ -61,6 +65,8 @@ pub mod central {
     pub const CHAT_HEALTH: &str = include_str!("made_up/central/chat_health.json");
     /// `Ask::Games` and `Ask::AccountGames`.
     pub const GAMES: &str = include_str!("made_up/central/games.json");
+    /// `Ask::Seated`.
+    pub const SEATED: &str = include_str!("made_up/central/seated.json");
     /// `Ask::Accounts`.
     pub const ACCOUNTS: &str = include_str!("made_up/central/accounts.json");
     /// `Ask::Account`.
