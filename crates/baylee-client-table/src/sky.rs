@@ -438,7 +438,7 @@ mod shader_tests {
                 "
 struct VertexOutput { @builtin(position) position: vec4<f32>, };
 struct Globals { time: f32 };
-struct View { viewport: vec4<f32> };
+struct View { main_pass_viewport: vec4<f32> };
 @group(0) @binding(11) var<uniform> globals: Globals;
 @group(0) @binding(0) var<uniform> view: View;
 ",

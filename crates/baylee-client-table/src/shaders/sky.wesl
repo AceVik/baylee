@@ -184,10 +184,12 @@ fn adventure_sky(
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Framebuffer position over the viewport's size: screen space, whatever
-    // the quad is and however the camera is pointed. `view.viewport` is
-    // `(x, y, w, h)`.
-    let size = max(view.viewport.zw, vec2<f32>(1.0, 1.0));
-    let uv = (in.position.xy - view.viewport.xy) / size;
+    // the quad is and however the camera is pointed. The **main pass's**
+    // viewport, `(x, y, w, h)`: it is the one this fragment is drawn in, and
+    // smaller than `view.viewport` where a phone draws the table at an inner
+    // resolution of its own (`MainPassResolutionOverride`).
+    let size = max(view.main_pass_viewport.zw, vec2<f32>(1.0, 1.0));
+    let uv = (in.position.xy - view.main_pass_viewport.xy) / size;
     let aspect = size.x / size.y;
     // Aspect-corrected, and measured from whichever side the body is on so
     // that the sun and the moon keep their distance from *their* corner on a
