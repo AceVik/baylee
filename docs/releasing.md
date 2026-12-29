@@ -1683,8 +1683,16 @@ update switch, the supervisor killed during a switch, and root in a container.
 a word as argument runs only the scenarios whose name holds it. A failed
 scenario leaves its folder under `<dir>/r` with the gateway's log. It starts a
 gateway with its test-only variables (`BAYLEE_TEST_PACKAGES`), which only a
-build with `test-packages` reads. The compose file and the image, and the
-ranked points with Central, are not covered.
+build with `test-packages` reads. The waits of hours it shortens with
+`BAYLEE_TEST_PACE`. The compose file and the image are not covered.
+
+`cargo dev central integration --across` is the ranked part, against a real
+Central and its PostgreSQL: two players at home on different gateways, the
+match on two further ones, a standby and a leader killed, Central away, a
+player dropping while the leader restarts, and a host of the release before
+(`BAYLEE_E2E_OLD` names its programs, its loop-rules engine among them). A
+`--next` folder for the other ranked scenarios needs the loop-rules engine as
+`baylee-engine-server`.
 
 ### Who else takes it: every gateway that runs itself
 
