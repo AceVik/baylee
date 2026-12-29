@@ -1967,8 +1967,6 @@ ReportCatSettingsHint
 ReportCatScreenshot
 ReportCatScreenshotHint
 ReportCatNothing
-ReportCatNoShotOnWeb
-ReportCatScreenshotHintWeb
 ReportShotSize
 ReportCrashesBox
 ReportPreviewShow
