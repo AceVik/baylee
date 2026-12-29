@@ -47,8 +47,8 @@ The numbers are those in the picture.
    real and which have ended. For a ranked match, Central pairs the players,
    chooses the gateways that host it, and writes the ratings afterwards.
 
-When the game ends, the engine hands the gateway the game's *record*: how it
-was set up, and every answer. A replay is that record played again.
+While a game runs, its engine writes a *record*: how the game was set up, and
+every answer. The gateway stores it. A replay is that record played again.
 
 ## Four rules that hold everywhere
 
