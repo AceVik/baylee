@@ -7,9 +7,35 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// [`digest`] of `wgpu-hal` 30.0.2 as crates.io publishes it, without its
-/// `Cargo.lock` and Cargo's own `.cargo-ok`.
-const PUBLISHED: &str = "07ada4d1a4d366357adebc993485195f0221240d73a4517f1fbda0a147ac4473";
+/// One patched copy.
+struct Copy {
+    name: &'static str,
+    version: &'static str,
+    /// The change beside it, and the folders in front of the crate's own in
+    /// the paths it names.
+    change: &'static str,
+    strip: &'static str,
+    /// [`digest`] of the crate as crates.io publishes it, without its
+    /// `Cargo.lock` and Cargo's own `.cargo-ok`.
+    published: &'static str,
+}
+
+const COPIES: [Copy; 2] = [
+    Copy {
+        name: "opus-decoder",
+        version: "0.1.1",
+        change: "opus-decoder-ecb22cf6.patch",
+        strip: "-p3",
+        published: "97e50668dccfcf9d8d892e0048f1282d30e0504ddea2ef83b0d732ed9b76d712",
+    },
+    Copy {
+        name: "wgpu-hal",
+        version: "30.0.2",
+        change: "wgpu-hal-10264.patch",
+        strip: "-p2",
+        published: "07ada4d1a4d366357adebc993485195f0221240d73a4517f1fbda0a147ac4473",
+    },
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -51,43 +77,53 @@ fn digest(dir: &Path) -> String {
 /// and then takes the published crate: the client would die on Mali phones
 /// again and no test would say so.
 #[test]
-fn the_lock_file_takes_the_patched_wgpu_hal_and_no_other() {
+fn the_lock_file_takes_the_patched_copies_and_no_others() {
     let lock = fs::read_to_string(root().join("Cargo.lock")).unwrap();
-    let copies: Vec<&str> = lock
-        .split("[[package]]")
-        .filter(|package| package.contains("\nname = \"wgpu-hal\"\n"))
-        .collect();
-    assert_eq!(copies.len(), 1, "one wgpu-hal: {copies:?}");
-    assert!(copies[0].contains("\nversion = \"30.0.2\"\n"));
-    assert!(
-        !copies[0].contains("\nsource = "),
-        "the published crate is locked, not `vendor/wgpu-hal`"
-    );
+    for Copy { name, version, .. } in COPIES {
+        let locked: Vec<&str> = lock
+            .split("[[package]]")
+            .filter(|package| package.contains(&format!("\nname = \"{name}\"\n")))
+            .collect();
+        assert_eq!(locked.len(), 1, "one {name}: {locked:?}");
+        assert!(locked[0].contains(&format!("\nversion = \"{version}\"\n")));
+        assert!(
+            !locked[0].contains("\nsource = "),
+            "the published crate is locked, not `vendor/{name}`"
+        );
+    }
 }
 
 #[test]
-fn the_patched_wgpu_hal_is_the_published_one_with_the_named_change_alone() {
+fn a_patched_copy_is_the_published_crate_with_the_named_change_alone() {
     let vendor = root().join("vendor");
-    let temp = tempfile::tempdir().unwrap();
-    let mut all = BTreeMap::new();
-    files(&vendor.join("wgpu-hal"), "", &mut all);
-    for (name, text) in all {
-        let path = temp.path().join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
+    for copy in COPIES {
+        let temp = tempfile::tempdir().unwrap();
+        let mut all = BTreeMap::new();
+        files(&vendor.join(copy.name), "", &mut all);
+        for (name, text) in all {
+            let path = temp.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        assert_ne!(
+            digest(temp.path()),
+            copy.published,
+            "the change is missing in {}",
+            copy.name
+        );
+        let undone = Command::new("git")
+            .current_dir(temp.path())
+            .args(["apply", "--reverse", copy.strip])
+            .arg(vendor.join(copy.change).canonicalize().unwrap())
+            .status()
+            .unwrap();
+        assert!(
+            undone.success(),
+            "the change is not in {} as it is upstream",
+            copy.name
+        );
+        assert_eq!(digest(temp.path()), copy.published, "{}", copy.name);
     }
-    assert_ne!(digest(temp.path()), PUBLISHED, "the change is missing");
-    let undone = Command::new("git")
-        .current_dir(temp.path())
-        .args(["apply", "--reverse", "-p2"])
-        .arg(vendor.join("wgpu-hal-10264.patch").canonicalize().unwrap())
-        .status()
-        .unwrap();
-    assert!(
-        undone.success(),
-        "the change is not in the copy as it is upstream"
-    );
-    assert_eq!(digest(temp.path()), PUBLISHED);
 }
 
 /// CI's test jobs keep the crates of this repository in a cache of their own,
@@ -102,6 +138,7 @@ fn ci_keeps_the_build_of_every_copy() {
             continue;
         }
         let name = entry.file_name().into_string().unwrap();
+        assert!(COPIES.iter().any(|copy| copy.name == name), "{name}");
         assert!(
             crate::ci_cache::is_ours(&name),
             "{name} is not ours to `ci_cache`"

@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use super::older::{FIRST, hear, rig, sit};
 use super::pane::Rig;
 use crate::lobby::LobbyState;
-use crate::notices::{self, NoticePress, Notices};
+use crate::notices::{self, NoticePress, Notices, What};
 use crate::social::{SocialHost, UiAsk, waiting};
 use crate::ui_button::testing;
 use crate::{Duel, DuelPhase};
@@ -232,6 +232,34 @@ fn a_game_found_comes_through_a_decision() {
         rig.app.world().resource::<Notices>().lane.is_empty(),
         "called off, it goes with its match"
     );
+}
+
+/// A ranked match that goes on with one of its two hosts says so at its table,
+/// once, and takes it back when there are two again.
+#[test]
+fn a_match_on_one_host_says_so_at_its_table() {
+    let id = uuid::Uuid::from_u128(5);
+    let on_one_host = |rig: &mut Rig, alone| {
+        let mut lobby = rig.app.world_mut().resource_mut::<LobbyState>();
+        lobby.ranked_net.in_a_match(id, alone);
+        rig.frames(3);
+        let lane = &rig.app.world().resource::<Notices>().lane;
+        lane.up(true)
+            .filter(|item| item.what == What::OneHost)
+            .count()
+    };
+    let mut rig = with_the_lane(true);
+    ask(&mut rig, true);
+    assert_eq!(on_one_host(&mut rig, false), 0);
+    assert_eq!(on_one_host(&mut rig, true), 1);
+    rig.frames(60 * 15);
+    assert_eq!(on_one_host(&mut rig, true), 0, "said once");
+    assert_eq!(on_one_host(&mut rig, false), 0);
+    assert_eq!(on_one_host(&mut rig, true), 1);
+    assert_eq!(on_one_host(&mut rig, false), 0, "two again");
+
+    let mut lobby = with_the_lane(false);
+    assert_eq!(on_one_host(&mut lobby, true), 0, "not at its table");
 }
 
 #[test]

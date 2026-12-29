@@ -399,7 +399,11 @@ similar_names = "allow"
 # dies at every table on a Mali phone, and Bevy 0.20 takes no newer wgpu.
 # Goes with the first Bevy on wgpu 31, or with a 30.x that has the change
 # (`vendor/README.md`).
+# opus-decoder is held at a patched 0.1.1 (29.12.2026): the published one took
+# half a processor core for the music. Goes with its next release, which has
+# the change.
 [patch.crates-io]
+opus-decoder = { path = "vendor/opus-decoder" }
 wgpu-hal = { path = "vendor/wgpu-hal" }
 
 [profile.release]

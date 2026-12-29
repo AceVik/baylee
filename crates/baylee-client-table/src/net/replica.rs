@@ -41,6 +41,10 @@ struct Proposal {
     expected: Head,
     body: CommandBytes,
     retry: Instant,
+    /// The generation it was last sent in.
+    sent: Option<Fence>,
+    /// It was refused there. The next status says whether it can be sent again.
+    refused: bool,
 }
 
 impl Table {
@@ -75,6 +79,7 @@ impl Table {
         j.reachable = true;
         j.sampled = j.sampled.wrapping_add(1);
         j.status = Some(status);
+        j.settle_refusal();
         changed
     }
 
@@ -168,28 +173,35 @@ impl Table {
             && j.status.as_ref().is_some_and(|s| {
                 s.phase == Phase::Playing && s.clock.is_some() && s.consent == ConsentState::Ready
             })
-            && j.pending.as_ref().is_some_and(|p| now >= p.retry)
+            && j.pending
+                .as_ref()
+                .is_some_and(|p| !p.refused && now >= p.retry)
     }
 
     /// The pending command as a request to submit at `now`, if one is due.
     pub fn submission(&self, now: Instant) -> Option<SeatRequest> {
-        let j = self.lock();
+        let mut j = self.lock();
+        let j = &mut *j;
         let status = j.status.as_ref()?;
-        let proposal = j.pending.as_ref()?;
+        let proposal = j.pending.as_mut()?;
         (j.reachable
             && status.phase == Phase::Playing
             && status.clock.is_some()
             && status.consent == ConsentState::Ready
+            && !proposal.refused
             && now >= proposal.retry)
-            .then(|| SeatRequest::Submit {
-                fence: status.fence,
-                expected: proposal.expected,
-                command_id: proposal.id,
-                body: proposal.body.clone(),
+            .then(|| {
+                proposal.sent = Some(status.fence);
+                SeatRequest::Submit {
+                    fence: status.fence,
+                    expected: proposal.expected,
+                    command_id: proposal.id,
+                    body: proposal.body.clone(),
+                }
             })
     }
 
-    /// Takes the host's answer to the command `id`: an acknowledged command is done, a busy or unavailable answer is retried in two seconds, and any other answer asks for a fresh snapshot.
+    /// Takes the host's answer to the command `id`: an acknowledged command is done, a busy or unavailable answer is retried in two seconds, a conflict waits for the next status, and any other answer asks for a fresh snapshot.
     pub fn answered(&self, id: Id, result: Result<u64, Error>, now: Instant) {
         let mut j = self.lock();
         let Some(proposal) = j.pending.as_mut().filter(|p| p.id == id) else {
@@ -203,6 +215,10 @@ impl Table {
                 proposal.retry = now + Duration::from_secs(2);
                 return;
             }
+            Err(Error::Conflict) => {
+                proposal.refused = true;
+                return;
+            }
             // A stale choice is never re-authored against a later view. A
             // fresh full snapshot restores the engine's current question.
             Err(_) | Ok(_) => j.installed = None,
@@ -212,6 +228,29 @@ impl Table {
 }
 
 impl Journal {
+    /// A refused choice is sent again where only the generation was out of
+    /// date: at the same head the engine asks the same question with the same
+    /// answers, and the same command counts once, whichever generation took it.
+    /// Otherwise it is gone, and a fresh snapshot asks what there is to ask now.
+    fn settle_refusal(&mut self) {
+        let (Some(status), Some(proposal)) = (&self.status, &mut self.pending) else {
+            return;
+        };
+        if !proposal.refused {
+            return;
+        }
+        let outdated = proposal
+            .sent
+            .is_some_and(|fence| fence.generation < status.fence.generation);
+        if outdated && status.head == proposal.expected {
+            proposal.refused = false;
+        } else {
+            self.pending = None;
+            self.installed = None;
+            self.connected = false;
+        }
+    }
+
     fn presence(&self, now: Instant) -> Option<(Fence, bool)> {
         let status = self.status.as_ref()?;
         if !self.reachable
@@ -364,6 +403,8 @@ impl Binding {
                 expected,
                 body,
                 retry: Instant::now(),
+                sent: None,
+                refused: false,
             });
         }
     }

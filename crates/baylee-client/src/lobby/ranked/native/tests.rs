@@ -28,6 +28,14 @@ fn frozen() -> deck::Frozen {
     }
 }
 
+pub(super) fn assigned_match(id: Uuid) -> QueueState {
+    let mut queue = assigned(*Uuid::now_v7().as_bytes());
+    if let QueueState::Assigned { assignment, .. } = &mut queue {
+        assignment.match_id = id.into_bytes();
+    }
+    queue
+}
+
 fn assigned(key: Id) -> QueueState {
     QueueState::Assigned {
         key,

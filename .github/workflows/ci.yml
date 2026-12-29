@@ -354,6 +354,7 @@ jobs:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
+            target/gate/build/opus-decoder
             target/gate/build/wgpu-hal
             target/ci-ws/tests-debug-${{ matrix.group }}
           key: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
@@ -403,6 +404,7 @@ jobs:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
+            target/gate/build/opus-decoder
             target/gate/build/wgpu-hal
             target/ci-ws/tests-debug-${{ matrix.group }}
           key: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
@@ -497,6 +499,7 @@ jobs:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
+            target/ci-release/build/opus-decoder
             target/ci-release/build/wgpu-hal
             target/ci-ws/tests-optimized-${{ matrix.group }}
           key: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
@@ -516,6 +519,7 @@ jobs:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
+            target/ci-release/build/opus-decoder
             target/ci-release/build/wgpu-hal
             target/ci-ws/tests-optimized-${{ matrix.group }}
           key: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}

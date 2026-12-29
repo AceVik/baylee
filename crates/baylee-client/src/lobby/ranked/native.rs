@@ -46,7 +46,7 @@ enum Reply {
         baylee_account::ranked::replica::Fence,
         Result<Instant, Error>,
     ),
-    Authority(Request, Result<replication::Route, Error>),
+    Authority(Request, Result<Box<replication::Route>, Error>),
     Submitted(Id, Result<replication::Submission, Error>),
     Opponent(Id, Result<Opponent, Error>),
 }
@@ -223,6 +223,8 @@ pub(crate) struct Worker {
     /// Central's list of participants names it, and the match last asked.
     opponent: Option<Opponent>,
     asked_opponent: Option<Id>,
+    /// Whether the match goes on with one of its two hosts.
+    hosting: replication::Hosting,
 }
 
 /// A match as the games an update waits for name it.
@@ -306,6 +308,7 @@ impl Default for Worker {
             since: None,
             opponent: None,
             asked_opponent: None,
+            hosting: replication::Hosting::default(),
         }
     }
 }
@@ -621,6 +624,21 @@ impl Worker {
         }
     }
 
+    /// The running match, while it goes on with one of its two hosts.
+    pub(crate) fn one_host(&self) -> Option<Uuid> {
+        let alone = self.hosting.alone()?;
+        matches!(&self.queue, QueueState::Assigned { assignment, .. }
+            if assignment.match_id == alone)
+        .then(|| Uuid::from_bytes(alone))
+    }
+
+    /// Puts this worker in the match `id`, on one of its hosts or on both.
+    #[cfg(test)]
+    pub(crate) fn in_a_match(&mut self, id: Uuid, alone: bool) {
+        self.queue = tests::assigned_match(id);
+        self.hosting = replication::Hosting::of_test(id.into_bytes(), alone);
+    }
+
     fn observe(&mut self, queue: QueueState) {
         self.heard = true;
         // A switch ends where the new search stands; Idle is the way between
@@ -769,6 +787,7 @@ impl Worker {
             self.since = None;
             self.opponent = None;
             self.asked_opponent = None;
+            self.hosting = replication::Hosting::default();
             self.delay = POLL;
             self.next = self.session.is_some().then(Instant::now);
             self.changed();
@@ -1214,6 +1233,7 @@ fn dispatch(
     playing: bool,
     home: Option<Arc<baylee_client_core::cardquery::PoolFacts>>,
 ) {
+    let hosting = worker.hosting;
     if let Some(presence) = worker.table.take_presence(Instant::now()) {
         let documents = worker.documents.clone();
         worker.submit(async move |account| {
@@ -1225,6 +1245,7 @@ fn dispatch(
                     AiOpponents::None,
                     Some(presence),
                     documents,
+                    hosting,
                 )
                 .await,
             )
@@ -1339,7 +1360,7 @@ fn dispatch(
     worker.submit(async move |account| {
         Reply::Authority(
             request.clone(),
-            replication::read(account, request, ai, None, documents).await,
+            replication::read(account, request, ai, None, documents, hosting).await,
         )
     });
 }
@@ -1354,9 +1375,10 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
             worker.next = Some(now);
         }
         Reply::Authority(request, result) => {
-            let queue = result.map(|route| replication::observe(worker, route));
+            let queue = result.map(|route| replication::observe(worker, *route));
             if queue.is_err() {
                 worker.table.unavailable();
+                worker.hosting.doubt();
             }
             return finish(worker, epoch, Reply::Queue(request, queue));
         }
