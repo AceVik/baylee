@@ -6671,3 +6671,7 @@ TriggerStatsGame
 TriggerStatsAll
 TriggerStatsOrders
 TriggerRuleList
+UpdateReadyAfterGame
+UpdateWaitsForGame
+UpdatePreparing
+NewerGatewayPreparing

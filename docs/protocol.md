@@ -2730,7 +2730,10 @@ and adds no knowledge after the fact.
 
 A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
-allowance closes the socket with code 1008. The lobby, spectator and chat
+allowance closes the socket with code 1008. A client that downloads an update
+beside a game sends its seat's socket a WebSocket ping a second, which counts
+as any frame and which the gateway, or behind Central's relay the gateway
+behind it, answers by itself. The lobby, spectator and chat
 sockets count their frames the same way. Beneath the frames, every socket a
 player opens is read at a pace, in whatever pieces a message comes: a seat's
 at 512 KiB a second at most, after 4 MiB at once; the chat's at 256 KiB, after

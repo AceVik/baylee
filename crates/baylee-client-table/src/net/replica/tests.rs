@@ -340,3 +340,76 @@ fn central_receives_the_single_use_ticket_in_the_first_binary_frame_in_both_mode
         assert_eq!(host.seat_token(), None);
     }
 }
+
+/// While something is downloaded beside a ranked game, the socket's own ping
+/// says how the line is: Central relays it and the gateway answers, where two
+/// engines that mirror the game would answer no clock probe.
+#[test]
+fn a_ranked_tables_line_is_measured_by_the_sockets_own_ping() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let mut socket = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+        // The ticket first, whatever is measured. Then every read answers the
+        // ping before it.
+        assert!(socket.read().unwrap().is_binary());
+        while socket.read().is_ok() {
+            let _ = socket.flush();
+        }
+    });
+    let table = Table::default();
+    let status = status(1);
+    table.observe(status.clone());
+    let mut host = NetworkHost::ranked(
+        SeatTicket {
+            gateway: origin,
+            game_id: "public-test-game".into(),
+            seat: PlayerId::new(1),
+            seat_token: "ac".repeat(32),
+            watch: false,
+        },
+        table.attach(&status).unwrap(),
+    )
+    .unwrap();
+    host.measure(true);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !host.connection.open {
+        host.poll();
+        assert!(Instant::now() < deadline, "no connection");
+        thread::sleep(Duration::from_millis(2));
+    }
+    host.poll();
+    assert_eq!(
+        host.late_ms(),
+        Some(0),
+        "nothing before the seat is attached"
+    );
+    let now = host.now_ms();
+    host.heartbeat.view(now);
+    // A second later the next ping leaves, and its answer is read `ms` after.
+    let beat = |host: &mut NetworkHost, ms: u64| {
+        host.clock_origin -= Duration::from_secs(1);
+        host.poll();
+        host.clock_origin -= Duration::from_millis(ms);
+        while host.pulse.waits() {
+            assert!(Instant::now() < deadline, "no answer");
+            thread::sleep(Duration::from_millis(2));
+            host.poll();
+        }
+    };
+    beat(&mut host, 0);
+    assert_eq!(host.late_ms(), None, "one answer is no measure");
+    beat(&mut host, 0);
+    assert!(host.late_ms().is_some_and(|late| late < 300));
+    beat(&mut host, 500);
+    beat(&mut host, 500);
+    assert!(host.late_ms().is_some_and(|late| late >= 400));
+    beat(&mut host, 0);
+    assert!(host.late_ms().is_some_and(|late| late < 300), "well again");
+    assert!(host.outbox.is_empty(), "the engines are asked nothing");
+    host.measure(false);
+    host.poll();
+    assert_eq!(host.late_ms(), Some(0));
+    drop(host);
+    server.join().unwrap();
+}

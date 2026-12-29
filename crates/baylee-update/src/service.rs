@@ -24,7 +24,9 @@
 //! read) and keeps what has arrived; [`Command::Cancel`] stops it and throws
 //! that away. Either holds the thread: no check of its own starts until
 //! [`Command::Resume`] (or [`Command::CheckNow`]) releases it, and a resumed
-//! download continues where it stopped.
+//! download continues where it stopped. A switch set during a download is
+//! heard at once as well: checking or installing switched off stops it, one
+//! connection instead of several lets the others end with what they fetch.
 
 use crate::apply::Install;
 use crate::check::{self, Checker, Context, Manual, Outcome};
@@ -32,8 +34,8 @@ use crate::download::{Control, Manners};
 use crate::pace::{self, Look, Pace, Schedule};
 use crate::progress::Stage;
 use semver::Version;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// What the player chose, per device.
@@ -116,6 +118,8 @@ impl Report {
 pub struct Service {
     commands: Sender<Command>,
     control: Arc<Control>,
+    /// The switches as last set, to see which of them is switched.
+    settings: Mutex<Settings>,
     /// Everything the thread says, in order.
     pub reports: Receiver<Report>,
 }
@@ -173,6 +177,7 @@ impl Service {
                     settings,
                     dev,
                     held: None,
+                    asked: false,
                     heard: None,
                     said: None,
                     answers: &answers,
@@ -182,21 +187,36 @@ impl Service {
         Ok(Self {
             commands,
             control,
+            settings: Mutex::new(settings),
             reports,
         })
     }
 
-    /// Tells the thread something. Ignored once it has stopped. A pause or
-    /// a cancel reaches a download under way at once, before the thread
-    /// reads its commands.
+    /// Tells the thread something. Ignored once it has stopped. A pause, a
+    /// cancel and a switch reach a download under way at once, before the
+    /// thread reads its commands.
     pub fn send(&self, command: Command) {
         match command {
             Command::Pause => self.control.pause(),
             Command::Cancel => self.control.cancel(),
             Command::Resume | Command::CheckNow => self.control.run(),
-            Command::Settings(_) | Command::Hint(_) => {}
+            Command::Settings(next) => self.switch(next),
+            Command::Hint(_) => {}
         }
         let _ = self.commands.send(command);
+    }
+
+    /// What a switch means for a download under way. One the player asked for
+    /// with checking off goes on until something is switched off again.
+    fn switch(&self, next: Settings) {
+        let mut settings = self.settings.lock().unwrap_or_else(PoisonError::into_inner);
+        let was = std::mem::replace(&mut *settings, next);
+        self.control.share(next.parallel);
+        if (was.check && !next.check) || (was.install && !next.install) {
+            self.control.switch(true);
+        } else if next.check && next.install {
+            self.control.switch(false);
+        }
     }
 
     /// How a download behaves towards a game that is on: at once, one under
@@ -205,6 +225,13 @@ impl Service {
         if self.control.manners() != manners {
             self.control.behave(manners);
         }
+    }
+
+    /// Ends the thread, for a client that quits. A download under way stops
+    /// within a moment, as if paused: what arrived stays, and the folder is
+    /// free for the exit to install an older package that lies there.
+    pub fn quit(self) {
+        self.control.pause();
     }
 }
 
@@ -235,6 +262,8 @@ struct Worker<'a> {
     dev: bool,
     schedule: Schedule,
     held: Option<Held>,
+    /// The next look is the player's own.
+    asked: bool,
     /// The last version a gateway named, for when checking is switched on.
     heard: Option<Version>,
     /// What was last said to be awaited.
@@ -263,6 +292,7 @@ impl Worker<'_> {
             match inbox.recv_timeout(wait) {
                 Ok(Command::CheckNow | Command::Resume) => {
                     self.held = None;
+                    self.asked = true;
                     control.run();
                     due = Some(Instant::now());
                 }
@@ -311,6 +341,7 @@ impl Worker<'_> {
     /// One check, begun and ended. `None` once nobody listens.
     fn look(&mut self) -> Option<()> {
         self.context.installs = installs(self.settings, self.dev);
+        self.checker.insist(std::mem::take(&mut self.asked));
         let begun = Report::Checking { at: Instant::now() };
         self.answers.send(begun).ok()?;
         // A client that has gone stops a download in the middle.
@@ -342,9 +373,12 @@ impl Worker<'_> {
             .is_some_and(|version| self.schedule.hint(version, Instant::now()))
     }
 
-    /// Now, or as soon as GitHub takes a request again.
+    /// Now, or as soon as GitHub takes a request again and this client has not
+    /// made its share of them.
     fn at_once(&self) -> Instant {
-        Instant::now() + self.checker.held().unwrap_or_default()
+        let now = Instant::now();
+        let held = self.checker.held().unwrap_or_default();
+        now + held.max(self.schedule.spared(now))
     }
 
     fn next(&mut self) -> Instant {
@@ -362,13 +396,13 @@ impl Worker<'_> {
     }
 }
 
-/// What a check's end means for the next one.
+/// What a check's end means for the next one. A refused archive and one there
+/// was no room for are the checker's to remember: looking costs no download.
 fn look_of(outcome: &Outcome) -> Look<'_> {
     match outcome {
         Outcome::UpToDate | Outcome::Preparing { .. } | Outcome::Unknown(_) => Look::Nothing,
         Outcome::Available { version, why, .. } => match why {
             Manual::Download(_) => Look::Broken(version),
-            Manual::NotOurs(_) => Look::Refused(version),
             _ => Look::Found(version),
         },
         Outcome::Staged { version, .. }

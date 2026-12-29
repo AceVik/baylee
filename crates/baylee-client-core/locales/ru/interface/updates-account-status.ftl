@@ -127,3 +127,7 @@ NewerGatewayArriving = На этом шлюзе более новая верси
 NewerGatewayReady = На этом шлюзе более новая версия. Ваша готова: перезапустите Baylee.
 UpdateExpecting = Версия { $version } готовится и придёт сама
 PageReload = Обновить страницу
+UpdateReadyAfterGame = Обновление { $version } готово – установится при выходе после вашей игры
+UpdateWaitsForGame = Ваше обновление готово. Оно ждёт конца текущей игры и установится, когда вы выйдете после неё.
+UpdatePreparing = Версия { $version } готовится
+NewerGatewayPreparing = На этом шлюзе более новая версия. Ваша готовится.
