@@ -4,7 +4,7 @@
 //! host stays away"). Every scenario says what it saw and when, in seconds
 //! from the loss.
 use super::super::super::Scenario;
-use super::across::{Match, begin, begin_on, entries, offer, under};
+use super::across::{Match, anew, begin, begin_on, entries, offer, under};
 use super::{
     AccountStore, DatabaseConnection, Fixture, Outcome, Runtime, SeatStatus, Served, authority,
     receipts, witnesses,
@@ -55,7 +55,7 @@ fn stretches(table: &Match, f: &Fixture<'_>) -> Vec<Stretch> {
         DbBackend::Postgres,
         "SELECT generation::int8 AS generation, host_id, from_position::int8 AS begun,
              until_position::int8 AS ended, extract(epoch FROM began_at)::float8 AS began
-         FROM central_identity.ranked_alone WHERE match_id=$1 ORDER BY generation",
+         FROM central_identity.ranked_alone WHERE match_id=$1 ORDER BY began_at",
         [uuid::Uuid::from_bytes(table.id()).into()],
     );
     f.rt.block_on(f.db.query_all_raw(query))
@@ -74,7 +74,34 @@ fn stretches(table: &Match, f: &Fixture<'_>) -> Vec<Stretch> {
         .collect()
 }
 
+/// The stops Central wrote down, each host's: whose, and whether for both.
+fn stops(table: &Match, f: &Fixture<'_>) -> Vec<([u8; 16], bool)> {
+    let query = Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "SELECT host_id, shared FROM central_identity.ranked_stops
+         WHERE match_id=$1 ORDER BY stopped_at",
+        [uuid::Uuid::from_bytes(table.id()).into()],
+    );
+    f.rt.block_on(f.db.query_all_raw(query))
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row.try_get::<uuid::Uuid>("", "host_id")
+                    .unwrap()
+                    .into_bytes(),
+                row.try_get("", "shared").unwrap(),
+            )
+        })
+        .collect()
+}
+
 fn said_stretches(table: &Match, f: &Fixture<'_>, loss: Loss) {
+    let written: Vec<_> = stops(table, f)
+        .into_iter()
+        .map(|(host, shared)| (name(table, host), shared))
+        .collect();
+    saw(&format!("record: stops (host, for both) {written:?}"));
     for s in stretches(table, f) {
         saw(&format!(
             "record: one host ({}) from position {} until {:?}, generation {}, begun at t+{:.0} s",
@@ -446,10 +473,10 @@ fn waits_out(table: &Match, f: &Fixture<'_>, route: &SeatStatus, loss: Loss) {
     saw(&format!("void at t+{:.0} s, no receipts", loss.after()));
 }
 
-/// **The review's first rule, written before the head that has it.** The host
-/// that would be left belongs to one of the two players: nothing goes on with
-/// it alone. (The official gateway, which counts as nobody's, is not covered.)
-fn players_host_left(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+/// The leader belongs to one of the two players and the other host is lost:
+/// nothing goes on with a player's own host alone. (The official gateway, which
+/// counts as nobody's, is not covered.)
+fn players_leader(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
     let f = Fixture {
         rt,
         served,
@@ -458,11 +485,15 @@ fn players_host_left(rt: &Runtime, served: &Served, store: &AccountStore, db: &D
     };
     let entered = entries(&f);
     let _neutral = f.register("across_host_two");
-    let (mut table, route, live) = begin_on(&f, entered, ["across_one", "across_host_two"]);
+    let (mut table, route, live) =
+        begin_on(&f, entered, ["across_one", "across_host_two"], Some(1));
     drop(live);
+    assert_eq!(table.primary, 0, "the player's host has the lead");
+    saw("the leader's gateway is one player's own");
     let loss = Loss::now();
     killed(&mut table, 1);
     waits_out(&table, &f, &route, loss);
+    said_stretches(&table, &f, loss);
 }
 
 fn signal(pids: &[u32], name: &str) {
@@ -475,8 +506,7 @@ fn signal(pids: &[u32], name: &str) {
     }
 }
 
-/// **The review's second rule, written before the head that has it.** The
-/// standby's gateway lives and pulses, but its engine says nothing. Central
+/// A move that nobody certifies has a bound. The standby's gateway lives and pulses, but its engine says nothing. Central
 /// may pause after 45 s and have both hosts vote afresh, or the gateway may
 /// give the engine up and vote in the same term: whichever, the move is carried
 /// out exactly once, the match goes on, the mover's clock stands still and it
@@ -529,6 +559,121 @@ fn silent_standby(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
     ends(table, &f, after);
 }
 
+/// Waits until the leader confirms by itself.
+fn until_alone(table: &Match, f: &Fixture<'_>, loss: Loss) -> SeatStatus {
+    timeline(table, loss, Duration::from_secs(300), |status| {
+        status.phase == Phase::Playing && stretches(table, f).iter().any(|s| s.until.is_none())
+    })
+}
+
+/// One host is lost three times. Twice it is taken back; with the third its
+/// part in the match is over, and the match goes on with the other.
+fn three_stops(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+    let f = Fixture {
+        rt,
+        served,
+        store,
+        db,
+    };
+    let (mut table, mut route, live) = begin(&f);
+    drop(live);
+    let lost = 1 - table.primary;
+    let pair = [table.hosts[0].registered.id, table.hosts[1].registered.id];
+    let loss = Loss::now();
+    for stop in 1..=3 {
+        saw(&format!(
+            "t+{:.0} s: stop {stop} of the standby",
+            loss.after()
+        ));
+        killed(&mut table, lost);
+        route = until_alone(&table, &f, loss);
+        route = passes(&mut table, &f, &route);
+        table.hosts[lost].restarts_gateway();
+        saw(&format!("t+{:.0} s: it is back", loss.after()));
+        if stop < 3 {
+            table.two_again(&f);
+            route = authority::status(&table.players[0], table.id());
+            route = passes(&mut table, &f, &route);
+            witnesses::quorum(rt, db, &route, pair);
+            saw("both voted the same for the next move");
+        }
+    }
+    let votes = witnesses::votes(rt, db, table.id(), pair[lost]);
+    std::thread::sleep(Duration::from_secs(90));
+    assert!(
+        stretches(&table, &f).iter().any(|s| s.until.is_none()),
+        "after the third stop it does not make two again"
+    );
+    saw(&format!(
+        "90 s after its third return: still one host; its votes {votes} -> {}",
+        witnesses::votes(rt, db, table.id(), pair[lost])
+    ));
+    let written = stops(&table, &f);
+    assert_eq!(written.len(), 3, "{}", written.len());
+    assert!(
+        written
+            .iter()
+            .all(|(host, shared)| *host == pair[lost] && !shared)
+    );
+    let route = authority::status(&table.players[0], table.id());
+    let route = passes(&mut table, &f, &route);
+    said_stretches(&table, &f, loss);
+    ends(table, &f, route);
+}
+
+/// Central is restarted three times, each longer than a lease: neither host
+/// loses its part for it.
+fn central_thrice(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+    let f = Fixture {
+        rt,
+        served,
+        store,
+        db,
+    };
+    let (mut table, mut route, live) = begin(&f);
+    drop(live);
+    let pair = [table.hosts[0].registered.id, table.hosts[1].registered.id];
+    let loss = Loss::now();
+    for restart in 1..=3 {
+        clocks(&table, "before Central goes");
+        saw(&format!(
+            "t+{:.0} s: restart {restart}, Central away for 60 s",
+            loss.after()
+        ));
+        served
+            .restart
+            .send(rt.block_on(anew("central_goes_on_j_test", Duration::from_secs(60))))
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(64));
+        for home in &table.homes {
+            super::common::central_ready(home.gateway.port);
+        }
+        route = timeline(&table, loss, Duration::from_secs(240), |status| {
+            status.phase == Phase::Playing
+        });
+        table.two_again(&f);
+        route = passes(
+            &mut table,
+            &f,
+            &authority::status(&table.players[0], table.id()),
+        );
+        witnesses::quorum(rt, db, &route, pair);
+        saw("both hosts voted the same for the next move");
+        clocks(&table, "after the move");
+    }
+    said_stretches(&table, &f, loss);
+    assert!(stretches(&table, &f).iter().all(|s| s.until.is_some()));
+    assert!(stops(&table, &f).iter().all(|(_, shared)| *shared));
+    let named = table.players[0]
+        .account
+        .ranked_host_documents(table.id())
+        .map(|d| d.hosts.len())
+        .map_err(baylee_account::Error::from);
+    assert!(matches!(named, Ok(2)), "{named:?}");
+    saw("after three restarts both hosts have their part");
+    ends(table, &f, route);
+}
+
 /// Neither home gateway hosts the match; one goes and its player plays on.
 fn home_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
     let f = Fixture {
@@ -572,6 +717,8 @@ scenarios! {
     a_match_that_loses_both_hosts_is_void, "central_goes_on_d_test", both_gone;
     a_home_gateway_that_is_not_a_host_is_not_missed, "central_goes_on_e_test", home_gone;
     a_leader_cut_off_alive_comes_back_as_the_second, "central_goes_on_f_test", leader_cut_off;
-    of_the_review_a_players_host_left_alone_ends_void, "central_goes_on_g_test", players_host_left;
-    of_the_review_a_silent_standby_does_not_stop_the_match, "central_goes_on_h_test", silent_standby;
+    a_players_own_host_left_alone_ends_void, "central_goes_on_g_test", players_leader;
+    a_silent_standby_does_not_stop_the_match, "central_goes_on_h_test", silent_standby;
+    a_host_that_stops_three_times_has_its_part_no_more, "central_goes_on_i_test", three_stops;
+    central_restarted_three_times_costs_no_host_its_part, "central_goes_on_j_test", central_thrice;
 }
