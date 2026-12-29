@@ -2626,7 +2626,16 @@ Several of a seat's triggers going on the stack at once ask their order
 own in the zone dialog's place (`hud::tray::triggers`), the first to resolve at
 the top. `triggersheet::keep_up`
 lays the suggestion out as the question arrives, so a player who agrees only
-presses Enter, and Esc goes back to the suggestion, not to the offer.
+presses Enter, and Esc goes back to the suggestion, not to the offer. A sheet
+belongs to one question (`sheet::Question`: the turn, the stack under it, and each
+trigger with its handle, ability, twin, source and what it is about). The same
+question comes again with every view, and the next one may give out the same handles.
+
+The triggers may be another player's, whom this one decides for
+(`Sheet::for_another`: a controlled turn, or the captain of two heads). They are read
+from that player's chair, the head says for whom, and nothing of the asked player's
+own answers, learns or counts. Where that player is an opponent the sheet suggests
+nothing and warns of nothing.
 
 The suggestion is `client-core::triggerorder`'s, from what is public and in the
 same order every time, by three kinds of knowledge, a heavier one never undone by
@@ -2657,7 +2666,9 @@ by ability* does the same for all triggers of one ability, whatever each is abou
 **The sheet.** Head and foot stand still and the rows between them scroll, by
 whole rows: the list comes to rest with a row at its top and is held to the rows
 seen whole there (`drag::stops`; rows differ in height, the sheet's own height does
-not change), and a fade and the scrollbar say that more follow. The row the keyboard
+not change), and a fade and the scrollbar say that more follow. The caption over them
+says that the first resolves first, and once that is out of sight how many stand
+further up (`lines::TriggerEdge`). The row the keyboard
 goes to, or that was just moved, is brought into sight. The head says why the order stands as
 it does, with a mark before it: that every order comes out the same
 (`Sheet::is_indifferent`), that none is clearly better, that the player ordered it so
@@ -2691,38 +2702,59 @@ sum, the clock once it is short, the way back, and the button that sends. While
 folded each source carries the places of its triggers, beside the card and on no card's picture where
 there is any room,
 and while the sheet asks each seat's plate says what its total would come to
-(`triggers::ghosts`). The clock's answer is the offer, so `ledge::clock_answer` names
-Confirm only while the rows stand as offered. The player's text step scales the whole
+(`triggers::ghosts`). The player's text step scales the whole
 sheet (`triggers::Size`), not below 0.9, and no window draws it smaller than a
 phone does; a low window gets a size of its own that is
 read at arm's length, over the whole width and below the corner's controls, with its
 head in one line.
 
+**The clock.** A table whose clock runs out takes the triggers as they came. So the
+order on show is sent `BEFORE_ZERO` earlier, unless it gives something away, which
+only the player may do; it is kept nowhere and counted nowhere. In the last minute
+the sheet says beside the clock which of the two will happen
+(`triggersheet::at_zero`).
+
 **The button says what it does** (`Sheet::pressing`). It sends, and is one word where
 the answer reaches as far as it always does; otherwise the reach stands behind it.
+A reach that lays a rule is always named, also where it is what the player always
+does.
 Where the order shown gives the game away for certain, Enter and the button take the
 suggestion instead, and *Confirm anyway* (a click, or Shift+Enter) sends it; such an
 order is never kept. Where that is not certain the head warns and Enter sends. Where
 every order loses there is nothing to suggest, and nothing changes.
 
 **The forecast** (`triggerorder::forecast`) runs the order over life, poison and
-draws by the same arithmetic as `outcome`, and says only what is certain, beside each
-row and as the sum in the foot. A row about which something is still to be decided is
-marked open and moves nothing, and nothing is said of what a trigger sets off that is
-not one of these.
+draws by the same arithmetic as `outcome`, and says only what is known, beside each
+row and as the sum in the foot. A row about which something is still to be decided
+moves nothing: it says that the choice is open where the player will make one, and
+that it is open where only the resolving shows it. Nothing is said of what a trigger
+sets off that is not one of these.
+
+What else in play has a word in it is read by `triggerorder::doubt`: who cannot lose
+or win, life that cannot change, damage that is doubled, prevented or moved, draws
+that are replaced, two heads with one life, lifelink and infect on the source. A row
+whose numbers it touches is open. An emblem, and a spent card or an ability that
+leaves such a change behind, is not told by the view, so beside one nothing is
+certain either. Unless everything is certain (`Sheet::is_certain`) no line says
+"loses" or "wins", only that it may. A test walks the pool so that a new change of
+life, damage, draws or of who may lose cannot go unread.
 
 **How far an answer reaches** (`triggerorder::rule::Reach`) is chosen beside
 Confirm: only this time (nothing is kept), remember (the pairs above, as before and
 the default), this whole game, or always. The last two lay down a rule: the order
 of a set of abilities, however many copies of each wait, and a question of exactly
 that set is answered by it without asking, once (`Triggers::sent`): nothing is
-drawn while the answer is on its way, and a refusal leaves the sheet to the player. A rule of the game is kept in this
+drawn while the answer is on its way, and a refusal, or a question that still stands
+`ANSWER_SECS` later, leaves the sheet to the player. With the connection gone it
+waits until that is back. A rule of the game is kept in this
 device's book under the game's name, so a restart keeps it, and ends with the game;
 one for always is an entry of `TriggerMemory::rules` and rides with the account.
 There is no rule over a trigger without a key, for an order that parts copies of
 one ability, or for more than `MAX_KEYS` abilities; the control then says why. **A
-rule never gives the game away**: where `outcome` proves that its order loses, or
-misses a win that another has, the sheet opens and says so. After the third time a
+rule never risks the game**: it answers only where nobody can fall whatever the order,
+or where everything is certain and no order is better, and never where the player's
+side may lose life that nobody can count (`doubt`). Else the sheet opens and says
+why. The same holds for going on without asking. After the third time a
 player confirmed one combination by hand in a game, the head says once which reach
 would spare the question, and that reach glows (`Sheet::offers_a_rule`).
 
@@ -2732,8 +2764,10 @@ Gameplay. It answers only where `Sheet::makes_no_difference`: every order proved
 come to the same, nothing open, no choice, no target, no "you may", and nobody out.
 
 What was answered without the player is told in a note over the table
-(`hud::recallnote`), one for all of a turn, with the marks of what answered; it asks
-again (the rule ends and its order stays a suggestion) or opens the list. The
+(`hud::recallnote`), one for all of a turn, with the marks of what answered and the
+cards in their order; it asks again (the rule ends and its order stays a suggestion)
+or opens the list. There each rule names its cards, and says in words what can be done
+with it; one of two is turned round in place, a longer one is sorted on the sheet. The
 settings switch the note off and choose the reach a sheet begins with.
 
 **The counts** behind the head's chart icon (how often this combination came up,
