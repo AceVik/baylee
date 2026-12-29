@@ -79,7 +79,7 @@ fn time_one(
 ) -> Result<()> {
     let mut stands: Vec<Stand> = Vec::new();
     for (name, root, library) in libraries {
-        let (wgsl, module) = library.module(scene.shader)?;
+        let (wgsl, module) = library.module(scene.shader, &scene.constants)?;
         let stand = card
             .stand(root, scene, &wgsl, &module, asked.view(), false)
             .with_context(|| format!("{} in {name}", scene.name))?;
@@ -141,10 +141,17 @@ fn draw_one(
 ) -> Result<RgbaImage> {
     let size = asked.view().size(scene);
     let mut last = None;
-    let mut first = None;
+    let mut first = match &asked.against {
+        Some(folder) => {
+            let path = folder.join(format!("{}-now.png", scene.name));
+            let before = image::open(&path).with_context(|| format!("{}", path.display()))?;
+            Some(before.to_rgba8())
+        }
+        None => None,
+    };
     {
         for (name, root, library) in libraries {
-            let (wgsl, module) = library.module(scene.shader)?;
+            let (wgsl, module) = library.module(scene.shader, &scene.constants)?;
             let stand = |see_through| {
                 card.stand(root, scene, &wgsl, &module, asked.view(), see_through)
                     .with_context(|| format!("{} in {name}", scene.name))

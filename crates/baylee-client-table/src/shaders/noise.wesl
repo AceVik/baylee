@@ -51,10 +51,8 @@ fn hash2(p: vec2<f32>) -> f32 {
 ///
 /// The same bits as `hash2(vec2<f32>(c))` for every cell: a lattice point's
 /// place is zero, so `hash2`'s place term multiplies out to nothing, and what
-/// is left is this. It skips the float split and the select a general point
-/// needs, which is a third of the work of a noise lookup, four times a
-/// lookup, on every pixel of the front door's sky and the table's cloth
-/// (`docs/perf-client.md`).
+/// is left is this, without the float split and the select a general point
+/// needs. A noise lookup asks for four at once ([`hash_corners`]).
 fn hash_cell(c: vec2<i32>) -> f32 {
     let cell = bitcast<vec2<u32>>(c);
     var h = (cell.x * 0x27d4eb2du) ^ (cell.y * 0x165667b1u);
@@ -66,32 +64,45 @@ fn hash_cell(c: vec2<i32>) -> f32 {
     return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 
+/// `hash_cell` at a cell and its three neighbours to the right, below and
+/// below right, 2^24 times too large: the same bits, for a quarter of the
+/// first round's multiplications (one cell on is one constant more) and one
+/// scaling after the four are mixed instead of four before.
+fn hash_corners(c: vec2<i32>) -> vec4<f32> {
+    let cell = bitcast<vec2<u32>>(c) * vec2<u32>(0x27d4eb2du, 0x165667b1u);
+    var h = (cell.xxxx + vec4<u32>(0u, 0x27d4eb2du, 0u, 0x27d4eb2du))
+        ^ (cell.yyyy + vec4<u32>(0u, 0u, 0x165667b1u, 0x165667b1u));
+    h = h ^ (h >> vec4<u32>(15u));
+    h = h * 0x2c1b3c6du;
+    h = h ^ (h >> vec4<u32>(12u));
+    h = h * 0x29745c65u;
+    h = h ^ (h >> vec4<u32>(15u));
+    return vec4<f32>(h >> vec4<u32>(8u));
+}
+
+/// The field between a cell's corners, `u` of the way across it.
+fn between_corners(c: vec2<i32>, u: vec2<f32>) -> f32 {
+    let corners = hash_corners(c);
+    let sides = mix(corners.xz, corners.yw, u.x);
+    return mix(sides.x, sides.y, u.y) * (1.0 / 16777216.0);
+}
+
 /// Cubic value noise shared by the sky and felt. Keep this separate from
 /// `noise2`: its quintic interpolation produces a different surface.
 fn vnoise(p: vec2<f32>) -> f32 {
     let i = floor(p);
-    let f = fract(p);
+    let f = p - i;
     let u = f * f * (3.0 - 2.0 * f);
-    let c0 = vec2<i32>(i);
-    let a = hash_cell(c0);
-    let b = hash_cell(c0 + vec2<i32>(1, 0));
-    let c = hash_cell(c0 + vec2<i32>(0, 1));
-    let d = hash_cell(c0 + vec2<i32>(1, 1));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    return between_corners(vec2<i32>(i), u);
 }
 
 /// Value noise, smoothed with the usual quintic so the derivative is
 /// continuous and the field has no visible cell edges.
 fn noise2(p: vec2<f32>) -> f32 {
     let i = floor(p);
-    let f = fract(p);
+    let f = p - i;
     let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    let c0 = vec2<i32>(i);
-    let a = hash_cell(c0);
-    let b = hash_cell(c0 + vec2<i32>(1, 0));
-    let c = hash_cell(c0 + vec2<i32>(0, 1));
-    let d = hash_cell(c0 + vec2<i32>(1, 1));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    return between_corners(vec2<i32>(i), u);
 }
 
 /// Four octaves. A fifth is not visible at these amplitudes and costs a

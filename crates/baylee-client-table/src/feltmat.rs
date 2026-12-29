@@ -4,9 +4,13 @@
 
 use baylee_client_core::tabletop;
 use bevy::asset::embedded_asset;
+use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, ShaderType};
-use bevy::shader::ShaderRef;
+use bevy::render::render_resource::{
+    AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+};
+use bevy::shader::{ShaderDefVal, ShaderRef};
 
 /// Everything the felt shader needs.
 #[derive(Clone, Copy, ShaderType, Debug, Default)]
@@ -274,17 +278,29 @@ impl Default for TablePattern {
 /// over the felt and stops at the cardboard.
 pub const WASH_GAIN: f32 = 1.80;
 
+/// Which dressing a slab's pipeline is built for: the kind of [`TableTheme`],
+/// as `felt.wesl` numbers them (`TABLE_THEME`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Dressing(u32);
+
+impl From<&FeltMaterial> for Dressing {
+    fn from(material: &FeltMaterial) -> Self {
+        Self(material.params.theme.x as u32)
+    }
+}
+
 /// The slab.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(Dressing)]
 pub struct FeltMaterial {
     /// Everything the shader computes from. The cloth itself is arithmetic
     /// (see the module header); the one texture below is a table of numbers
     /// the arithmetic would otherwise redo on every pixel.
     #[uniform(0)]
     pub params: FeltParams,
-    /// Every vein cell's point, computed once per cut
-    /// (`baylee_client_core::feltveins`, [`vein_points`]).
-    #[texture(1)]
+    /// The points every part of every vein cell is near, worked out once per
+    /// cut (`baylee_client_core::feltveins`, [`vein_points`]).
+    #[texture(1, sample_type = "u_int")]
     pub veins: Handle<Image>,
     /// The cloth's slow fields — the warp, the heat, the silt — baked once
     /// per cut off the main thread ([`BakeWarp`]); a one-texel stand-in
@@ -386,27 +402,23 @@ pub fn install_the_warp(
 /// [`FeltParams::veins`].
 ///
 /// `RENDER_WORLD` only: nothing on the CPU reads it again, so its bytes leave
-/// the main world once uploaded. A duel's table is a few kilobytes.
+/// the main world once uploaded. A duel's table is under half a megabyte.
 #[must_use]
 pub fn vein_points(span: Vec2, pattern: Vec4) -> (Image, Vec4) {
     use bevy::asset::RenderAssetUsages;
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     let table =
         baylee_client_core::feltveins::VeinTable::for_table(span.to_array(), pattern.to_array());
-    let (width, height, texels) = if table.texels.is_empty() {
-        (1, 1, vec![0, 0])
-    } else {
-        (table.width, table.height, table.texels)
-    };
+    let texels = table.texels.as_flattened();
     let image = Image::new(
         Extent3d {
-            width,
-            height,
+            width: table.width,
+            height: table.height,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        texels,
-        TextureFormat::Rg8Unorm,
+        texels.iter().flat_map(|word| word.to_le_bytes()).collect(),
+        TextureFormat::Rgba32Uint,
         RenderAssetUsages::RENDER_WORLD,
     );
     #[allow(clippy::cast_precision_loss)]
@@ -434,6 +446,24 @@ impl Material for FeltMaterial {
     /// because there is no table there, not because the table is see-through.
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Opaque
+    }
+
+    /// One pipeline a dressing. The theme is chosen before the table is cut
+    /// and holds for the game, so a game builds one of them, under the
+    /// table's cover.
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(fragment) = &mut descriptor.fragment {
+            let Dressing(theme) = key.bind_group_data;
+            fragment
+                .shader_defs
+                .push(ShaderDefVal::UInt("TABLE_THEME".into(), theme));
+        }
+        Ok(())
     }
 }
 

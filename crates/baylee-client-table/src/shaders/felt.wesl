@@ -6,9 +6,9 @@
 // would want some four thousand texels — and measured in a debug build,
 // generating 2048 already costs 1.6 seconds every time the table is re-cut.
 // Arithmetic has no resolution. The one texture it reads is not a picture
-// but a table of numbers: every vein cell's point, which the arithmetic
-// would otherwise work out again nine times per field on every pixel
-// (`vein_points`, `baylee_client_core::feltveins`).
+// but a table of numbers: the points every part of a vein cell is near,
+// which the arithmetic would otherwise look for among nine cells per field
+// on every pixel (`vein_points`, `baylee_client_core::feltveins`).
 //
 // `baylee_client_core::tabletop::felt` remains the base-cloth reference. The
 // shader adds the machined frame and its light; the CPU bounds the cloth's
@@ -85,7 +85,7 @@ struct FeltParams {
     /// caustics (effects `Low`); 0 is the carved table.
     flat: f32,
     pattern: vec4<f32>,
-    /// The texel offset of each cellular field's cells in `vein_points`:
+    /// The texel offset of each cellular field's parts in `vein_points`:
     /// trunk in `xy`, capillary in `zw`.
     veins: vec4<f32>,
     /// The two hands, as table-space vectors (`baylee_client_core::dial`):
@@ -130,6 +130,15 @@ struct FeltParams {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: FeltParams;
+
+/// Which dressing this pipeline draws (`FeltMaterial::specialize`), the same
+/// number as `params.theme.x`. A constant and not that uniform: a table wears
+/// one dressing for a whole game, and what the other three would need made
+/// every pixel of it a tenth dearer.
+const THEME: u32 = constants::TABLE_THEME;
+const ADVENT: u32 = 1u;
+const RANKED: u32 = 2u;
+const ADVENTURE: u32 = 3u;
 
 // The molten seam's colours, display-referred: emitted, never lit — white
 // hot at contact, through orange, to a dark red that goes out.
@@ -306,11 +315,10 @@ fn void_floor(uv: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(lit, 1.0);
 }
 
-/// Every vein cell's point, as `vein_distance` used to compute it with two
-/// value noises per cell (`baylee_client_core::feltveins`, which computes it
-/// once per cut with this file's own `vnoise`). Read with `textureLoad`: one
-/// texel is one cell, never filtered.
-@group(constants::MATERIAL_BIND_GROUP) @binding(1) var vein_points: texture_2d<f32>;
+/// For every part of every vein cell the points it is near
+/// (`baylee_client_core::feltveins`, which computes them once per cut with
+/// this file's own `vnoise`). Read with `textureLoad`, never filtered.
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var vein_points: texture_2d<u32>;
 
 // The baize, and the rail around it. Display-referred, like every colour this
 // project writes down, and therefore run through `to_linear` before use.
@@ -488,26 +496,38 @@ fn hairline(distance: f32, width: f32, pixel: f32) -> f32 {
 // below: bounded noise work, no refraction buffer and no additional
 // full-screen pass.
 //
-// Distance to a cellular seam. Two scales form connected trunks and finer
-// capillaries; domain warping removes the straight polygon edges. Fixed loops
-// and scalar noise keep the network in the existing opaque material pass.
+// Distance to a cellular seam: half of how much farther the second nearest
+// of the cells' points is than the nearest. Two scales form connected trunks
+// and finer capillaries; domain warping removes the straight polygon edges.
+//
+// One read: a cell is parted four by four, and the texel of a part holds the
+// points that are nearest or second nearest anywhere in it, at most six, in
+// 255ths of a cell from the cell before (`feltveins::pack`).
 fn vein_distance(p: vec2<f32>, texel_offset: vec2<f32>, last: vec2<i32>) -> f32 {
     let cell = floor(p);
-    let local = fract(p);
-    var nearest = 8.0;
-    var second = 8.0;
-    let base = vec2<i32>(cell + texel_offset);
-    for (var y = -1; y <= 1; y += 1) {
-        for (var x = -1; x <= 1; x += 1) {
-            let offset = vec2<f32>(f32(x), f32(y));
-            let texel = clamp(base + vec2<i32>(x, y), vec2<i32>(0), last);
-            let point = textureLoad(vein_points, texel, 0).xy;
-            let delta = offset + point - local;
-            let d = dot(delta, delta);
-            second = min(second, max(nearest, d));
-            nearest = min(nearest, d);
-        }
-    }
+    let local = p - cell;
+    let part = vec2<i32>(cell * 4.0 + floor(local * 4.0) + texel_offset);
+    let near = textureLoad(vein_points, clamp(part, vec2<i32>(0), last), 0);
+    let shift = vec3<u32>(0u, 10u, 20u);
+    let mask = vec3<u32>(1023u);
+    let here = local + 1.0;
+    let ax = vec3<f32>((near.xxx >> shift) & mask) * (1.0 / 255.0) - here.x;
+    let ay = vec3<f32>((near.yyy >> shift) & mask) * (1.0 / 255.0) - here.y;
+    let bx = vec3<f32>((near.zzz >> shift) & mask) * (1.0 / 255.0) - here.x;
+    let by = vec3<f32>((near.www >> shift) & mask) * (1.0 / 255.0) - here.y;
+    let a = ax * ax + ay * ay;
+    let b = bx * bx + by * by;
+    // The nearest is the least of all; the second is the next of the three
+    // lesser ones, or the least of the three they were less than.
+    let lesser = min(a, b);
+    let other = max(a, b);
+    let low = min(lesser.x, lesser.y);
+    let high = max(lesser.x, lesser.y);
+    let nearest = min(low, lesser.z);
+    let second = min(
+        max(low, min(high, lesser.z)),
+        min(other.x, min(other.y, other.z)),
+    );
     return (sqrt(second) - sqrt(nearest)) * 0.5;
 }
 
@@ -519,6 +539,8 @@ const CUT_DEPTH: f32 = 0.11;
 const CUT_BED: f32 = 0.42;
 /// Where its bank meets the slab's top.
 const CUT_BANK: f32 = 1.30;
+/// How far from a channel's middle its light still lies on the stone.
+const CUT_SPILL: f32 = CUT_BANK + 1.9;
 /// How full a channel stands: the fluid's surface, as a share of the depth.
 const CUT_FILL: f32 = 0.64;
 /// The painted light every bank is shaded by, in (table x, table y, up):
@@ -603,19 +625,27 @@ fn veins_at(p: vec2<f32>) -> Veins {
     return Veins(warp, cut, hot, silt, bed * (1.0 - hot), bed * hot);
 }
 
-/// How a value that changes across the table changes per table unit, from
-/// how it and the table point change across the screen. Called before the
-/// fragment's first return, where derivatives are still defined.
-fn table_gradient(table: vec2<f32>, value: f32) -> vec2<f32> {
-    let px = dpdx(table);
-    let py = dpdy(table);
-    let vx = dpdx(value);
-    let vy = dpdy(value);
+/// How the table point and the channel distance change from one pixel to the
+/// next, across the screen and down it. Taken before the fragment's first
+/// return, where derivatives are still defined, and used where a channel is.
+struct Pace {
+    table_x: vec2<f32>,
+    table_y: vec2<f32>,
+    cut: vec2<f32>,
+}
+
+/// How the channel distance changes per table unit.
+fn table_gradient(pace: Pace) -> vec2<f32> {
+    let px = pace.table_x;
+    let py = pace.table_y;
     let det = px.x * py.y - px.y * py.x;
     if (abs(det) < 1e-12) {
         return vec2<f32>(0.0);
     }
-    return vec2<f32>(vx * py.y - px.y * vy, px.x * vy - vx * py.x) / det;
+    return vec2<f32>(
+        pace.cut.x * py.y - px.y * pace.cut.y,
+        px.x * pace.cut.y - pace.cut.x * py.x,
+    ) / det;
 }
 
 /// How deep the slab is cut `cut` channel widths from a channel's middle,
@@ -733,19 +763,28 @@ fn cut_glow(hot: f32) -> vec3<f32> {
 //
 // The depth is real to the eye and costs no second pass: `slope` is how the
 // channel distance changes across the table (`table_gradient`) and `slant`
-// how far the eye's ray travels across it for each unit it goes down, so
-// the ray is marched through the cut's own profile (`cut_hit`) in plain
-// arithmetic. A bank facing the eye is seen, one facing away is hidden by
-// its own lip, the banks are shaded by one painted light and lit from below
-// by what runs in the bed, and the glass over all of it reflects more the
-// flatter it is looked along. `pixel` is a pixel's size in table units.
-fn glass_at(field: Veins, slope: vec2<f32>, slant: vec2<f32>, pixel: f32, sheen: f32) -> vec3<f32> {
-    let t = globals.time * params.motion;
+// how far the eye's ray travels across it for each unit it goes down (out of
+// `to_eye`, a unit vector), so the ray is marched through the cut's own
+// profile (`cut_hit`) in plain arithmetic. A bank facing the eye is seen, one
+// facing away is hidden by its own lip, the banks are shaded by one painted
+// light and lit from below by what runs in the bed, and the glass over all of
+// it reflects more the flatter it is looked along. `pixel` is a pixel's size
+// in table units.
+fn glass_at(field: Veins, pace: Pace, to_eye: vec3<f32>, pixel: f32, sheen: f32) -> vec3<f32> {
+    // The broad reflection belongs to the glass above everything, and so
+    // does the sky in it: more of both the flatter the glass is seen.
+    let glass = vec3<f32>(0.035, 0.052, 0.06) * sheen;
     let stone = stone_at(field.silt);
+    // Most of the table is away from the channels, and there the slab is its
+    // polished top and nothing else (`docs/perf-client.md`).
+    if (field.cut >= CUT_SPILL) {
+        return stone + glass;
+    }
+    let slope = table_gradient(pace);
     let glow = cut_glow(field.hot);
     // The light of a channel lies on the top beside it too: a breath of it,
     // gone within a channel's width.
-    let spill = 1.0 - smoothstep(CUT_BANK * 0.7, CUT_BANK + 1.9, field.cut);
+    let spill = 1.0 - smoothstep(CUT_BANK * 0.7, CUT_SPILL, field.cut);
     var colour = stone + glow * spill * spill * 0.085;
     // How fast the channel distance changes per table unit, and the way
     // out of the channel. A pixel on the middle line has no slope worth
@@ -759,10 +798,12 @@ fn glass_at(field: Veins, slope: vec2<f32>, slant: vec2<f32>, pixel: f32, sheen:
     let lip = 1.0 - smoothstep(0.0, 0.34, abs(field.cut - CUT_BANK * 0.96));
     colour += CUT_RIM * (0.085 * lip * max(facing, 0.0));
 
-    // Everything below is drawn only where a cut shows: away from the
-    // channels the slab is its top, and most of the table is away from them
-    // (`docs/perf-client.md`).
+    // Everything below is drawn only where a cut shows.
     if (field.cut < CUT_BANK) {
+        let t = globals.time * params.motion;
+        // How far the eye's ray travels across the table for each unit it
+        // goes down, held short where the glass is looked along almost flat.
+        let slant = vec2<f32>(-to_eye.x, to_eye.z) / max(to_eye.y, 0.35);
         // The flat table (`params.flat`, effects `Low`) is the cut seen
         // from straight above: where a ray that does not lean ends, which
         // needs no march, and without the water's caustics.
@@ -823,15 +864,15 @@ fn glass_at(field: Veins, slope: vec2<f32>, slant: vec2<f32>, pixel: f32, sheen:
         // Smoked glass takes a little of whatever lies deeper under it.
         colour *= 1.0 - 0.16 * hit.x;
     }
-    // The broad reflection belongs to the glass above everything, and so
-    // does the sky in it: more of both the flatter the glass is seen.
-    return colour + vec3<f32>(0.035, 0.052, 0.06) * sheen;
+    return colour + glass;
 }
 
 // Five enamel stones set into the compass. Mana still controls their light,
 // but their silhouettes belong to the table. No layered noise, flame erosion,
 // or screen-facing billboards in this small ornament.
 const FLAME_REACH: f32 = 1.6;
+/// How far out the dial is cut into the cloth, a league's collar included.
+const DIAL_CUT: f32 = FLAME_REACH + 0.25;
 const STILL_AT: f32 = 2.3;
 
 fn inlay_stone(i: u32) -> vec3<f32> {
@@ -1395,6 +1436,13 @@ fn ranked_filigree(
         return base;
     }
     let idx = ranked_idx(tier);
+    // Past the border only the high tiers have anything left to draw: the
+    // meridian from Gold on, the aura round the dial for the last two.
+    let on_spine = idx >= 5 && idx <= 10 && abs(table.y) < 0.18;
+    let in_aura = (idx == 9 || idx == 10) && dot(table, table) < 5.4 * 5.4;
+    if (inset > 1.30 && !on_spine && !in_aura) {
+        return base;
+    }
     let metal = ranked_metal(tier);
     let gem = ranked_gem(tier);
     let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
@@ -1756,14 +1804,18 @@ fn ranked_atmosphere(
     }
     let metal = to_linear(ranked_metal(tier));
     let gem = to_linear(ranked_gem(tier));
-    let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
     var emit = vec3<f32>(0.0);
 
     // Animated prism / arcane / sovereign shimmer along the rail & inner filigree band.
-    let rail_band = exp(-abs(inset + 0.10) * 5.2);
-    let sweep = pow(0.5 + 0.5 * sin(around * TAU * select(4.0, 6.0, idx >= 7) - t * select(0.45, 0.90, idx >= 7)), 3.0);
-    let rail_strength = select(0.018, select(0.036, 0.056, idx >= 9), idx >= 7);
-    emit += mix(metal, gem, 0.58) * rail_band * (0.35 + 0.65 * sweep) * rail_strength;
+    // Two units in nothing is left of it (a millionth).
+    if (inset < 2.0) {
+        let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
+        let rail_band = exp(-abs(inset + 0.10) * 5.2);
+        let wave = 0.5 + 0.5 * sin(around * TAU * select(4.0, 6.0, idx >= 7) - t * select(0.45, 0.90, idx >= 7));
+        let sweep = wave * wave * wave;
+        let rail_strength = select(0.018, select(0.036, 0.056, idx >= 9), idx >= 7);
+        emit += mix(metal, gem, 0.58) * rail_band * (0.35 + 0.65 * sweep) * rail_strength;
+    }
 
     // Corner crest soft radiance.
     let corner_anchor = max(half - vec2<f32>(params.corner + params.rail * 0.65), vec2<f32>(0.5));
@@ -1789,7 +1841,7 @@ fn apron_lit(table: vec2<f32>, drop: f32, faces: f32) -> vec3<f32> {
     let shade = mix(1.15, 0.42, drop) * mix(0.78, 1.0, faces);
     let trim = 1.0 - smoothstep(0.025, 0.09, abs(drop - 0.28));
     var surface = APRON * shade + vec3<f32>((grain - 0.5) * 0.012) + ENGRAVING * trim * 0.22;
-    if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+    if (THEME == RANKED) {
         let idx = ranked_idx(params.theme.z);
         let metal = ranked_metal(params.theme.z);
         let gem = ranked_gem(params.theme.z);
@@ -1902,7 +1954,7 @@ const ADVENT_SNOW: vec3<f32> = vec3<f32>(0.93, 0.97, 1.00);
 const ADVENT_FROST: vec3<f32> = vec3<f32>(0.68, 0.84, 0.90);
 
 fn advent_strength() -> f32 {
-    if (params.theme.x > 0.5 && params.theme.x < 1.5) {
+    if (THEME == ADVENT) {
         return clamp(params.theme.y, 0.0, 1.0);
     }
     return 0.0;
@@ -1960,29 +2012,32 @@ fn advent_felt_colour(
     let roll_sheen = (1.0 - smoothstep(0.0, 1.05, inset)) * 0.022;
     velvet += vec3<f32>(0.018, 0.042, 0.032) * roll_sheen * 12.0;
 
-    // Rich crimson velvet inner border ribbon hugging the burnished-gold rail.
-    let ribbon = smoothstep(0.0, 0.06, inset) * (1.0 - smoothstep(0.40, 0.54, inset));
-    let ribbon_nap = 0.92 + 0.12 * weave_b;
-    velvet = mix(velvet, ADVENT_CRIMSON_LIP * 0.86 * ribbon_nap, ribbon * 0.82);
+    // The border lies within two thirds of a unit of the rail.
+    if (inset < 0.62 + pixel) {
+        // Rich crimson velvet inner border ribbon hugging the burnished-gold rail.
+        let ribbon = smoothstep(0.0, 0.06, inset) * (1.0 - smoothstep(0.40, 0.54, inset));
+        let ribbon_nap = 0.92 + 0.12 * weave_b;
+        velvet = mix(velvet, ADVENT_CRIMSON_LIP * 0.86 * ribbon_nap, ribbon * 0.82);
 
-    // Warm burnished-gold stitched double borders framing the crimson velvet ribbon.
-    let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
-    let perim = around * (half.x + half.y) * 4.0;
-    let outer_gold = hairline(inset - 0.08, 0.016, pixel);
-    let inner_gold = hairline(inset - 0.50, 0.018, pixel);
-    let stitch_dash = smoothstep(0.16, 0.28, fract(perim * 2.2)) * (1.0 - smoothstep(0.68, 0.80, fract(perim * 2.2)));
-    let stitch_line = hairline(inset - 0.60, 0.010, pixel) * stitch_dash;
-    velvet = mix(velvet, ADVENT_GOLD * 0.96, outer_gold * 0.72);
-    velvet = mix(velvet, ADVENT_GOLD * 1.04, inner_gold * 0.80);
-    velvet = mix(velvet, ADVENT_GOLD * 0.88, stitch_line * 0.58);
+        // Warm burnished-gold stitched double borders framing the crimson velvet ribbon.
+        let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
+        let perim = around * (half.x + half.y) * 4.0;
+        let outer_gold = hairline(inset - 0.08, 0.016, pixel);
+        let inner_gold = hairline(inset - 0.50, 0.018, pixel);
+        let stitch_dash = smoothstep(0.16, 0.28, fract(perim * 2.2)) * (1.0 - smoothstep(0.68, 0.80, fract(perim * 2.2)));
+        let stitch_line = hairline(inset - 0.60, 0.010, pixel) * stitch_dash;
+        velvet = mix(velvet, ADVENT_GOLD * 0.96, outer_gold * 0.72);
+        velvet = mix(velvet, ADVENT_GOLD * 1.04, inner_gold * 0.80);
+        velvet = mix(velvet, ADVENT_GOLD * 0.88, stitch_line * 0.58);
 
-    // Delicate holly-gold herringbone weave running quietly inside the crimson ribbon.
-    let rib_mid = smoothstep(0.16, 0.22, inset) * (1.0 - smoothstep(0.36, 0.42, inset));
-    if (rib_mid > 0.001) {
-        let holly_x = (fract(around * 64.0) - 0.5) * 2.0;
-        let holly_y = (inset - 0.29) / 0.11;
-        let sprig = 1.0 - smoothstep(0.12, 0.26, abs(abs(holly_x) + abs(holly_y) - 0.68));
-        velvet = mix(velvet, ADVENT_GOLD * 0.92, sprig * rib_mid * 0.42);
+        // Delicate holly-gold herringbone weave running quietly inside the crimson ribbon.
+        let rib_mid = smoothstep(0.16, 0.22, inset) * (1.0 - smoothstep(0.36, 0.42, inset));
+        if (rib_mid > 0.001) {
+            let holly_x = (fract(around * 64.0) - 0.5) * 2.0;
+            let holly_y = (inset - 0.29) / 0.11;
+            let sprig = 1.0 - smoothstep(0.12, 0.26, abs(abs(holly_x) + abs(holly_y) - 0.68));
+            velvet = mix(velvet, ADVENT_GOLD * 0.92, sprig * rib_mid * 0.42);
+        }
     }
 
     // Delicate frost-and-gold 6-point snowflake rosettes in the 4 outer corners (outside cards).
@@ -2115,6 +2170,38 @@ fn advent_atmosphere(
     return emit * strength;
 }
 
+/// The lamp at a point of the rail. It enters at the active seat's own edge
+/// and runs round the rail, so combat begins on the attacker's side of the
+/// table and reaches the defender — the seam between the two is the moment
+/// itself, not an ornament that is always there.
+fn lamp_at(table: vec2<f32>) -> vec3<f32> {
+    let along = dot(table - params.source.xy, params.source.zw) / max(params.span.y, 1.0);
+    let near_bank = 1.0 - smoothstep(-0.15, 0.85, along);
+    let reach = mix(0.40, 1.0, near_bank);
+
+    // Energy to the fourth, and that is what lets combat bloom while a main
+    // phase stays a quiet amber line. `phase_light` grades its lamps the way
+    // a colour is graded — by eye, on a screen — so the step from a main
+    // phase (0.16) to combat damage (1.0) is a factor of six in a
+    // display-referred number and nearer forty in light. Squaring alone was
+    // tried and does the loud end but not the quiet one: untap grades at 0.45,
+    // which squares to 0.20, and at 0.20 the table was the brightest thing on
+    // itself in the step where nothing whatever happens.
+    let e2 = params.wash.a * params.wash.a;
+    let energy = max(e2 * e2, RESTING);
+    let tint = smoothstep(0.02, 0.30, energy);
+    let lamp = to_linear(mix(RAIL_LIGHT, params.wash.rgb, tint));
+
+    // A slow pulse travelling round the rail, so the table is alive without
+    // ever being a thing that moves while a card is being read.
+    let turn = atan2(table.y, table.x) / TAU;
+    let pulse = 0.5 + 0.5 * sin(
+        turn * TAU * PULSE_TURNS - globals.time * params.motion * PULSE_SPEED
+    );
+
+    return lamp * energy * params.gain * reach * (0.62 + 0.38 * pulse);
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Table space out of the world position, rather than the mesh's own uv.
@@ -2137,11 +2224,18 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Derivatives precede every return: a return under a per-pixel condition
     // (the piece's uv below) leaves the rest in non-uniform control flow,
     // where WebGPU refuses `fwidth` and the whole pipeline with it.
-    let footprint = fwidth(table);
-    // The channels' field and its slope across the table, here for the same
-    // reason: the slope is a derivative, and the banks are shaded by it.
-    let veins = veins_at(table);
-    let cut_slope = table_gradient(table, veins.cut);
+    let table_x = dpdx(table);
+    let table_y = dpdy(table);
+    let footprint = abs(table_x) + abs(table_y);
+    // The channels' field and how it changes from pixel to pixel, here for
+    // the same reason: the banks are shaded by its slope. A table all in
+    // Advent's velvet has none.
+    let advent = advent_strength();
+    var veins = Veins(table, 1e3, 0.0, 0.0, 0.0, 0.0);
+    if (advent < 1.0) {
+        veins = veins_at(table);
+    }
+    let pace = Pace(table_x, table_y, vec2<f32>(dpdx(veins.cut), dpdy(veins.cut)));
     let piece = params.rift.w > 0.5 && params.rift.w < 1.5;
     if (piece && in.uv.x > 1.5) {
         if (in.uv.x > 5.5) {
@@ -2157,8 +2251,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
     let pixel = max(length(footprint), 0.001);
     let half = params.span * 0.5;
-
-    let advent = advent_strength();
 
     // The apron: the wall of the slab. Told apart by its normal, which is the
     // only face that does not point up.
@@ -2191,17 +2283,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // shadow the middle of a big table falls into — that is the lamp
         // below — and no longer a ring painted round the play area.
         let crest = 1.0 - smoothstep(0.0, ROLL, inset);
-        // The eye's ray, for what lies under the glass: how far it travels
-        // across the table for each unit it goes down, held short where the
-        // glass is looked along almost flat.
-        let to_eye = normalize(view.world_position - in.world_position.xyz);
-        let slant = vec2<f32>(-to_eye.x, to_eye.z) / max(to_eye.y, 0.35);
-        // The glass's own reflection: one broad band, and more of the sky
-        // the flatter the glass is seen, which is the far side of the table.
-        let band = (table.y + table.x * 0.28 + 2.5) * 0.23;
-        let sheen = exp(-band * band) + 0.9 * pow(1.0 - clamp(to_eye.y, 0.0, 1.0), 1.5);
-        colour = glass_at(veins, cut_slope, slant, pixel, sheen) + vec3<f32>(crest * ROLL_LIGHT);
-        if (params.theme.x > 2.5) {
+        if (advent < 1.0) {
+            let to_eye = normalize(view.world_position - in.world_position.xyz);
+            // The glass's own reflection: one broad band, and more of the sky
+            // the flatter the glass is seen, which is the far side of the
+            // table (the power of one and a half).
+            let band = (table.y + table.x * 0.28 + 2.5) * 0.23;
+            let flat_on = 1.0 - clamp(to_eye.y, 0.0, 1.0);
+            let sheen = exp(-band * band) + 0.9 * flat_on * sqrt(flat_on);
+            colour = glass_at(veins, pace, to_eye, pixel, sheen) + vec3<f32>(crest * ROLL_LIGHT);
+        }
+        if (THEME == ADVENTURE) {
             colour = adventure_felt(colour, veins, table, pixel, params.theme.z);
         } else if (advent > 0.001) {
             colour = advent_felt_colour(colour, table, half, inset, pixel, advent);
@@ -2226,7 +2318,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let bevel = hairline(-outer - 0.09, 0.018, pixel);
         let inner_bevel = hairline(inset + 0.07, 0.012, pixel);
         colour += ENGRAVING * (bevel * 0.45 + inner_bevel * 0.25);
-        if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+        if (THEME == RANKED) {
             colour = ranked_rail(
                 colour,
                 table,
@@ -2250,9 +2342,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Ranked games replace these with machined league filigree, corner brackets
     // and midfield escutcheons; Advent gilds them in winter gold & crimson;
     // Standard (`theme.x <= 0.5`) stays untouched.
-    if (params.theme.x > 2.5) {
+    if (THEME == ADVENTURE) {
         colour = adventure_border(colour, table, half, inset, pixel, params.theme.z);
-    } else if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+    } else if (THEME == RANKED) {
         colour = ranked_filigree(
             colour,
             table,
@@ -2262,7 +2354,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             params.theme.z,
             globals.time * params.motion,
         );
-    } else if (advent <= 0.001) {
+    } else if (advent <= 0.001 && abs(inset - 0.255) < 0.085 + pixel) {
+        // Only the band the two circuits and the etching between them lie
+        // in; the rest of the table has no bearing to work out.
         let circuit = hairline(inset - 0.19, 0.012, pixel);
         let outer_circuit = hairline(inset - 0.32, 0.008, pixel);
         let around = atan2(table.y / half.y, table.x / half.x) / TAU + 0.5;
@@ -2283,62 +2377,27 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let dial_r = radius / scale;
     let dial_p = table / scale;
     let dial_px = pixel / scale;
-    // The bezel, cut into the cloth: low contrast and static — a spinning
-    // bezel under two hands is a clock with a loose dial (DESIGN-v7 §3.2).
-    if dial_r < BEZEL_R + 0.05 && inset > 0.0 {
-        colour = bezel(colour, dial_p, dial_r, dial_px);
+    if (dial_r < DIAL_CUT && inset > 0.0) {
+        // The bezel, cut into the cloth: low contrast and static — a spinning
+        // bezel under two hands is a clock with a loose dial (DESIGN-v7 §3.2).
+        if dial_r < BEZEL_R + 0.05 {
+            colour = bezel(colour, dial_p, dial_r, dial_px);
+        }
+        if (THEME == RANKED) {
+            colour = ranked_dial_collar(colour, dial_p, dial_r, dial_px, params.theme.z, globals.time * params.motion);
+        } else if (advent > 0.001) {
+            colour = advent_dial_collar(colour, dial_p, dial_r, dial_px, advent);
+        }
+        // The wheel's ring, in worn gold: a hairline in the cloth, sharper
+        // than the quad it once was and **underneath** the stones, because a
+        // ring blended over one etches it. Its wear is only worked out where
+        // the ring is.
+        let ring = hairline(dial_r - 1.03, 0.017, dial_px);
+        if (ring > 0.0) {
+            colour = mix(colour, GILT * (0.80 + 0.20 * vnoise(dial_p * 6.0)), ring * 0.85);
+        }
     }
-    if (params.theme.x > 1.5 && params.theme.x < 2.5 && inset > 0.0) {
-        colour = ranked_dial_collar(colour, dial_p, dial_r, dial_px, params.theme.z, globals.time * params.motion);
-    } else if (advent > 0.001 && inset > 0.0) {
-        colour = advent_dial_collar(colour, dial_p, dial_r, dial_px, advent);
-    }
 
-    // The wheel's own two rings, in worn gold. They were a 512-texel quad
-    // inlaid over the felt and are hairlines in the cloth now: sharper (that
-    // texture was 2.4 texels to a physical pixel at this camera) and, more
-    // to the point, **underneath**. A ring blended over a flame etches it;
-    // three of the five cross the outer ring, and a flame standing in front
-    // of the rim is the picture.
-    //
-    // The inner ring came in from 0.33 to 0.26 when the flames arrived: the
-    // black and red flames rise toward the middle and their inner flank
-    // passes about 0.30, so at 0.33 two of them would have cut it.
-    // Ring wear is only evaluated in its small footprint.
-    var tarnish = 0.9;
-    if dial_r < FLAME_REACH { tarnish = 0.80 + 0.20 * vnoise(dial_p * 6.0); }
-    let rings = clamp(hairline(dial_r - 1.03, 0.017, dial_px) * 0.85, 0.0, 1.0);
-    colour = mix(colour, GILT * tarnish, rings);
-
-    // The lamp. It enters at the active seat's own edge and runs round the
-    // rail, so combat begins on the attacker's side of the table and reaches
-    // the defender — the seam between the two is the moment itself, not an
-    // ornament that is always there.
-    let along = dot(table - params.source.xy, params.source.zw) / max(params.span.y, 1.0);
-    let near_bank = 1.0 - smoothstep(-0.15, 0.85, along);
-    let reach = mix(0.40, 1.0, near_bank);
-
-    // Energy to the fourth, and that is what lets combat bloom while a main
-    // phase stays a quiet amber line. `phase_light` grades its lamps the way
-    // a colour is graded — by eye, on a screen — so the step from a main
-    // phase (0.16) to combat damage (1.0) is a factor of six in a
-    // display-referred number and nearer forty in light. Squaring alone was
-    // tried and does the loud end but not the quiet one: untap grades at 0.45,
-    // which squares to 0.20, and at 0.20 the table was the brightest thing on
-    // itself in the step where nothing whatever happens.
-    let e2 = params.wash.a * params.wash.a;
-    let energy = max(e2 * e2, RESTING);
-    let tint = smoothstep(0.02, 0.30, energy);
-    let lamp = to_linear(mix(RAIL_LIGHT, params.wash.rgb, tint));
-
-    // A slow pulse travelling round the rail, so the table is alive without
-    // ever being a thing that moves while a card is being read.
-    let turn = atan2(table.y, table.x) / TAU;
-    let pulse = 0.5 + 0.5 * sin(
-        turn * TAU * PULSE_TURNS - globals.time * params.motion * PULSE_SPEED
-    );
-
-    let glow = lamp * energy * params.gain * reach * lamp_here * (0.62 + 0.38 * pulse);
     // The lamp reaches the table's own colour and stops there: the phase
     // light is something the table *emits*, and a step that dimmed towards
     // the ends of the slab would be saying something untrue about the turn.
@@ -2368,9 +2427,14 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if (advent > 0.001) {
         let t_adv = mix(STILL_AT, globals.time, params.motion);
         festive = advent_atmosphere(table, half, inset, t_adv, params.theme.z, advent);
-    } else if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+    } else if (THEME == RANKED) {
         let t_rk = mix(STILL_AT, globals.time, params.motion);
         festive = ranked_atmosphere(table, half, inset, dial_r, params.theme.z, t_rk);
     }
-    return vec4<f32>(lit + glow + festive, 1.0);
+    // The lamp burns on the rail and the cloth's rolled edge; the slab inside
+    // them has none of it.
+    if (lamp_here > 0.0) {
+        lit += lamp_at(table) * lamp_here;
+    }
+    return vec4<f32>(lit + festive, 1.0);
 }

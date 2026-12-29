@@ -28,6 +28,7 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
         tints.extend(tint);
     }
     Scene::new(name, "baylee_client_table/shaders/felt.wesl", [3840, 2160])
+        .constant("TABLE_THEME", theme[0] as u32)
         .on(Shape::Slab(span))
         .blend(Blend::Opaque)
         .with("params.wash", &[0.95, 0.62, 0.30, 0.62])
@@ -55,8 +56,13 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
             "vein_points",
             Picture::Numbers {
                 size: [veins.width, veins.height],
-                format: wgpu::TextureFormat::Rg8Unorm,
-                bytes: veins.texels,
+                format: wgpu::TextureFormat::Rgba32Uint,
+                bytes: veins
+                    .texels
+                    .as_flattened()
+                    .iter()
+                    .flat_map(|word| word.to_le_bytes())
+                    .collect(),
             },
         )
         .picture(

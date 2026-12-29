@@ -4,18 +4,20 @@
 //! shader-lab cost   [--tree NAME=CHECKOUT]...
 //! shader-lab budget
 //! shader-lab time   [--tree ...]... [--scene PART]... [--card NAME] [--screen WxH] [--rounds N]
-//! shader-lab draw   --out FOLDER [the same] [--at SECONDS]
+//! shader-lab draw   --out FOLDER [the same] [--at SECONDS] [--against FOLDER]
 //! ```
 //!
 //! `budget` writes every shader's ceiling anew. Two or more trees are drawn
 //! beside each other: `draw` then says how far the first one's pictures are
-//! from the others', `time` how the times stand. Both need the feature
-//! `card`.
+//! from the others', `time` how the times stand. `--against` holds the
+//! pictures to those an earlier `draw` left in a folder instead, for a change
+//! that gives a shader other uniforms or pictures than its forerunner had.
+//! Both need the feature `card`.
 
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use baylee_shader_lab::compose::Library;
+use baylee_shader_lab::compose::{Library, pipelines};
 use baylee_shader_lab::{budget, cost};
 
 #[cfg(feature = "card")]
@@ -31,6 +33,7 @@ struct Asked {
     time: Option<f32>,
     rounds: usize,
     out: Option<PathBuf>,
+    against: Option<PathBuf>,
 }
 
 fn asked(arguments: &[String]) -> Result<Asked> {
@@ -42,6 +45,7 @@ fn asked(arguments: &[String]) -> Result<Asked> {
         time: None,
         rounds: 15,
         out: None,
+        against: None,
     };
     let mut rest = arguments.iter();
     while let Some(flag) = rest.next() {
@@ -62,6 +66,7 @@ fn asked(arguments: &[String]) -> Result<Asked> {
             "--at" => asked.time = Some(value.parse()?),
             "--rounds" => asked.rounds = value.parse()?,
             "--out" => asked.out = Some(value.into()),
+            "--against" => asked.against = Some(value.into()),
             _ => bail!("unknown option {flag}"),
         }
     }
@@ -92,19 +97,19 @@ fn counted(asked: &Asked) -> Result<()> {
         }
         let mut rows = Vec::new();
         for entry in library.entries() {
-            match library.module(entry) {
-                Ok((_, module)) => rows.push((entry, cost::of_fragment(&module))),
-                Err(error) => println!("{entry}: {error}"),
+            for (mark, constants) in pipelines(entry) {
+                let name = format!("{}{mark}", entry.trim_end_matches(".wesl"));
+                match library.module(entry, constants) {
+                    Ok((_, module)) => rows.push((name, cost::of_fragment(&module))),
+                    Err(error) => println!("{name}: {error}"),
+                }
             }
         }
         rows.sort_by(|a, b| b.1.work.total_cmp(&a.1.work));
-        for (entry, cost) in rows {
+        for (name, cost) in rows {
             println!(
-                "{:<55} {:>8.0} {:>8.0} {:>6.0}",
-                entry.trim_end_matches(".wesl"),
-                cost.work,
-                cost.steady,
-                cost.reads
+                "{name:<55} {:>8.0} {:>8.0} {:>6.0}",
+                cost.work, cost.steady, cost.reads
             );
         }
     }
