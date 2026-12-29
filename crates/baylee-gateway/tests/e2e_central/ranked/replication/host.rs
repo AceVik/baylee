@@ -204,6 +204,24 @@ impl Host {
         self.registered.gateway.pid()
     }
 
+    /// The engines its agent runs now.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn engines(&self) -> Vec<u32> {
+        let agent = self.agent.as_ref().expect("a host has its agent").0.id();
+        let tasks = std::fs::read_dir(format!("/proc/{agent}/task")).unwrap();
+        tasks
+            .filter_map(|task| {
+                std::fs::read_to_string(task.ok()?.path().join("children")).ok()
+            })
+            .flat_map(|children| {
+                children
+                    .split_whitespace()
+                    .map(|pid| pid.parse().unwrap())
+                    .collect::<Vec<u32>>()
+            })
+            .collect()
+    }
+
     pub(super) fn crash_gateway(&mut self) {
         let agent = self.agent.as_mut().expect("a host has its agent");
         assert!(agent.0.try_wait().unwrap().is_none());

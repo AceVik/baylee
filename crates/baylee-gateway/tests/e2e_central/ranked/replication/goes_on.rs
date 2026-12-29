@@ -4,7 +4,7 @@
 //! host stays away"). Every scenario says what it saw and when, in seconds
 //! from the loss.
 use super::super::super::Scenario;
-use super::across::{Match, begin, offer, under};
+use super::across::{Match, begin, begin_on, entries, offer, under};
 use super::{
     AccountStore, DatabaseConnection, Fixture, Outcome, Runtime, SeatStatus, Served, authority,
     receipts, witnesses,
@@ -236,8 +236,10 @@ fn one_is_lost(
 
 /// One more pass, by the one host left, for whoever is asked.
 fn passes(table: &mut Match, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
+    let first = table.primary;
     table.primary = lead(table, route);
     let next = table.pass(f, route);
+    table.primary = first;
     saw(&format!(
         "a further move certified at position {}, once",
         next.head.position
@@ -293,9 +295,7 @@ fn returns(
     loss: Loss,
     bring_back: impl FnOnce(&mut Match, usize),
 ) {
-    let first = table.primary;
     let route = passes(&mut table, f, route);
-    table.primary = first;
     let lost_id = table.hosts[lost].registered.id;
     let votes = witnesses::votes(f.rt, f.db, table.id(), lost_id);
     bring_back(&mut table, lost);
@@ -310,6 +310,7 @@ fn returns(
         loss.after(),
         witnesses::votes(f.rt, f.db, table.id(), lost_id)
     ));
+    clocks(&table, "with two hosts again");
     assert_eq!(back.head, route.head, "the returning host changes nothing");
     assert_ne!(lead(&table, &back), lost, "it does not lead again");
     said_stretches(&table, f, loss);
@@ -383,12 +384,25 @@ fn both_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseC
         loss.after(),
         offer(&table.players[passer], &pass).1
     ));
+    let just = clocks(&table, "just after the move");
     let mut paused = None;
     timeline(&table, loss, Duration::from_secs(480), |status| {
         if status.phase == Phase::Paused && paused.is_none() {
             paused = Some(loss.after());
         }
         assert_eq!(status.head.position, route.head.position);
+        if status.phase == Phase::Paused && status.clock.is_some() && paused.is_some() {
+            assert_eq!(
+                just,
+                table
+                    .players
+                    .each_ref()
+                    .map(|p| authority::status(p, table.id())
+                        .clock
+                        .map(|c| c.decision_secs)),
+                "no decision time runs in the pause"
+            );
+        }
         status.phase == Phase::Void
     });
     saw(&format!(
@@ -416,6 +430,92 @@ fn both_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseC
         saw(&format!("a player's queue now: {state:?}"));
     }
     saw("no result, no receipts");
+}
+
+/// Waits out a match that nothing may carry on: paused, then void, unrated.
+fn waits_out(table: &Match, f: &Fixture<'_>, route: &SeatStatus, loss: Loss) {
+    timeline(table, loss, Duration::from_secs(480), |status| {
+        assert_eq!(status.head.position, route.head.position);
+        status.phase == Phase::Void
+    });
+    assert!(stretches(table, f).is_empty(), "no stretch on one host");
+    witnesses::receipts(f.rt, f.db, table.id(), 0);
+    saw(&format!("void at t+{:.0} s, no receipts", loss.after()));
+}
+
+/// **The review's first rule, written before the head that has it.** The host
+/// that would be left belongs to one of the two players: nothing goes on with
+/// it alone. (The official gateway, which counts as nobody's, is not covered.)
+fn players_host_left(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+    let f = Fixture {
+        rt,
+        served,
+        store,
+        db,
+    };
+    let entered = entries(&f);
+    let _neutral = f.register("across_host_two");
+    let (mut table, route, live) = begin_on(&f, entered, ["across_one", "across_host_two"]);
+    drop(live);
+    let loss = Loss::now();
+    killed(&mut table, 1);
+    waits_out(&table, &f, &route, loss);
+}
+
+fn signal(pids: &[u32], name: &str) {
+    for pid in pids {
+        let sent = std::process::Command::new("kill")
+            .args([name, &pid.to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+    }
+}
+
+/// **The review's second rule, written before the head that has it.** The
+/// standby's gateway lives and pulses, but its engine says nothing: the move
+/// pauses the match after 45 s, the silent host counts as gone, and the leader
+/// certifies the move alone.
+fn silent_standby(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+    let f = Fixture {
+        rt,
+        served,
+        store,
+        db,
+    };
+    let (mut table, route, live) = begin(&f);
+    drop(live);
+    let (live, views) = table.sit(&f, &route);
+    let passer = Match::asked_seat(&views);
+    let engines = table.hosts[1 - table.primary].engines();
+    assert!(!engines.is_empty(), "the standby runs an engine");
+    let loss = Loss::now();
+    signal(&engines, "-STOP");
+    saw("t+0 s: the standby's engine frozen, its gateway as before");
+    let request = authority::intent(&route, &PlayerAction::PassPriority);
+    saw(&format!(
+        "t+0 s: move offered: {}",
+        offer(&table.players[passer], &request).1
+    ));
+    let first = clocks(&table, "just after the move");
+    let next = route.head.position + 1;
+    let mut paused = None;
+    let after = timeline(&table, loss, Duration::from_secs(300), |status| {
+        if status.phase == Phase::Paused && paused.is_none() {
+            paused = Some(loss.after());
+        }
+        status.head.position == next
+    });
+    signal(&engines, "-CONT");
+    drop(live);
+    let paused = paused.expect("the uncertified move paused the match");
+    assert!((40.0..70.0).contains(&paused), "paused at t+{paused:.0} s");
+    assert_eq!(after.host_id, route.host_id);
+    assert_eq!(table.rows(&f, &request), 1);
+    said_stretches(&table, &f, loss);
+    saw(&format!("clocks then: {first:?}"));
+    table.passed_once(&f, &after, passer);
+    ends(table, &f, after);
 }
 
 /// Neither home gateway hosts the match; one goes and its player plays on.
@@ -461,4 +561,6 @@ scenarios! {
     a_match_that_loses_both_hosts_is_void, "central_goes_on_d_test", both_gone;
     a_home_gateway_that_is_not_a_host_is_not_missed, "central_goes_on_e_test", home_gone;
     a_leader_cut_off_alive_comes_back_as_the_second, "central_goes_on_f_test", leader_cut_off;
+    of_the_review_a_players_host_left_alone_ends_void, "central_goes_on_g_test", players_host_left;
+    of_the_review_a_silent_standby_counts_as_gone, "central_goes_on_h_test", silent_standby;
 }

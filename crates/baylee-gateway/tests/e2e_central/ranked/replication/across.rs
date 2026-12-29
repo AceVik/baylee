@@ -42,7 +42,7 @@ pub(super) struct Match {
 }
 
 /// The accounts, the homes and the two hosts, and both entries in the queue.
-fn entries(f: &Fixture<'_>) -> ([super::Registered; 2], [Player; 2]) {
+pub(super) fn entries(f: &Fixture<'_>) -> ([super::Registered; 2], [Player; 2]) {
     let first = fresh::register_as(
         f.rt,
         &f.served.service,
@@ -67,10 +67,19 @@ fn entries(f: &Fixture<'_>) -> ([super::Registered; 2], [Player; 2]) {
 }
 
 pub(super) fn begin(f: &Fixture<'_>) -> (Match, SeatStatus, Connected) {
-    let (homes, players) = entries(f);
+    let entered = entries(f);
     let _one = f.register("across_host_one");
     let _two = f.register("across_host_two");
-    let hosts = [f.host("across_host_one"), f.host("across_host_two")];
+    begin_on(f, entered, ["across_host_one", "across_host_two"])
+}
+
+/// The match on two hosts of `owners`, who have their accounts already.
+pub(super) fn begin_on(
+    f: &Fixture<'_>,
+    (homes, players): ([super::Registered; 2], [Player; 2]),
+    owners: [&str; 2],
+) -> (Match, SeatStatus, Connected) {
+    let hosts = owners.map(|owner| f.host(owner));
     let assignments = authority::join(&players);
     let match_id = assignments[0].match_id;
     assert_eq!(assignments[1].match_id, match_id);
