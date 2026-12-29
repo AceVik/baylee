@@ -1,5 +1,5 @@
 //! Resolve the selected private Central deck exactly once before queue admission.
-use super::{Account, Error, Format, LobbyState};
+use super::{Clerk, Error, Format, LobbyState};
 use baylee_account::RankedDeck;
 use baylee_account::decks::DeckSnapshot;
 use baylee_cardtext::RankedCheck;
@@ -91,11 +91,11 @@ impl Rejection {
 /// where it gives none does the home table count, for what it knows to be
 /// broken. A deck nobody could check is queued: a host that does not take it
 /// says so before a game exists, and nothing is rated ([`Rejection::AtHost`]).
-pub(super) fn admitted(
+pub(super) async fn admitted(
     format: Format,
     deck: &baylee_cards::decks::LoadedDeck,
     home: Option<&PoolFacts>,
-    ask: impl FnOnce() -> Option<RankedCheck>,
+    ask: impl AsyncFnOnce() -> Option<RankedCheck>,
 ) -> Result<(), Rejection> {
     use baylee_cardtext::Problem;
     let problems = |facts: Option<&PoolFacts>| {
@@ -126,7 +126,7 @@ pub(super) fn admitted(
     if let Some(card) = baylee_cards::ranked::incomplete(deck) {
         return Err(Rejection::Incomplete(card.get()));
     }
-    if let Some(said) = ask() {
+    if let Some(said) = ask().await {
         return told(format, said).map_or(Ok(()), Err);
     }
     refuse(problems(home.filter(|facts| !facts.is_empty())))
@@ -149,10 +149,10 @@ fn told(format: Format, said: RankedCheck) -> Option<Rejection> {
 }
 
 /// The official gateway's word on `deck`; `None` where it has none to give.
-fn official(account: &Account, deck: &RankedDeck) -> Option<RankedCheck> {
-    let origin = account.official_gateway()?;
+async fn official(account: &mut Clerk, deck: &RankedDeck) -> Option<RankedCheck> {
     let said = account
-        .check_ranked_deck::<serde_json::Value>(&origin, deck)
+        .check_ranked_deck(deck.clone())
+        .await?
         .inspect_err(|error| bevy::log::debug!(?error, "nobody checked the ranked deck"))
         .ok()?;
     read(said)
@@ -171,10 +171,9 @@ fn read(mut said: serde_json::Value) -> Option<RankedCheck> {
 
 /// Why the host of a match may have refused `deck`: the official gateway is
 /// asked once more, because Central hands on that a host refused and not why.
-pub(super) fn after_the_host(account: &Account, deck: &RankedDeck) -> Rejection {
-    Rejection::AtHost(
-        official(account, deck).and_then(|said| told(deck.format, said).map(Box::new)),
-    )
+pub(super) async fn after_the_host(account: &mut Clerk, deck: &RankedDeck) -> Rejection {
+    let said = official(account, deck).await;
+    Rejection::AtHost(said.and_then(|said| told(deck.format, said).map(Box::new)))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -214,13 +213,13 @@ impl Source {
         Ok(Self::at_revision(id, revision))
     }
 
-    pub(super) fn freeze(
+    pub(super) async fn freeze(
         self,
-        account: &mut Account,
+        account: &mut Clerk,
         format: Format,
         home: Option<Arc<PoolFacts>>,
     ) -> Result<Frozen, FreezeError> {
-        let version = account.deck_version(self.id, self.revision)?;
+        let version = account.deck_version(self.id, self.revision).await?;
         let draft = &version.draft;
         let mut summary = DeckSummary {
             id: self.id.to_string(),
@@ -239,9 +238,13 @@ impl Source {
         );
         portrait.apply(&mut summary);
         let snapshot = self.project(version, format)?;
-        admitted(format, &snapshot.registration.deck, home.as_deref(), || {
-            official(account, &snapshot.deck)
-        })
+        admitted(
+            format,
+            &snapshot.registration.deck,
+            home.as_deref(),
+            async || official(account, &snapshot.deck).await,
+        )
+        .await
         .map_err(FreezeError::InvalidDeck)?;
         summary.name = snapshot.name;
         Ok(Frozen {
@@ -262,8 +265,8 @@ impl Source {
         (self.id, self.revision)
     }
 
-    pub(super) fn read(self, account: &mut Account, format: Format) -> Result<Snapshot, Error> {
-        let snapshot = account.deck_version(self.id, self.revision)?;
+    pub(super) async fn read(self, account: &mut Clerk, format: Format) -> Result<Snapshot, Error> {
+        let snapshot = account.deck_version(self.id, self.revision).await?;
         self.project(snapshot, format)
     }
 
@@ -306,6 +309,7 @@ impl Source {
 mod tests {
     use super::*;
     use baylee_account::{advent::Equipment, decks::DeckDraft};
+    use bevy::tasks::block_on;
 
     #[test]
     fn registered_rows_and_ranked_elo_stay_identical_when_only_private_equipment_changes() {
@@ -397,7 +401,8 @@ mod tests {
     fn a_home_gateway_without_a_card_table_keeps_no_legal_deck_from_the_queue() {
         for (format, key, cards, leaders) in LEGAL {
             let deck = registered(format, cards, &[], leaders);
-            let check = |home: Option<&PoolFacts>| admitted(format, &deck, home, || None);
+            let check =
+                |home: Option<&PoolFacts>| block_on(admitted(format, &deck, home, async || None));
             assert_eq!(check(None), Ok(()));
             assert_eq!(check(Some(&PoolFacts::default())), Ok(()));
             // A table that says nothing about the format, and one that does.
@@ -410,8 +415,9 @@ mod tests {
     fn a_deck_known_to_be_broken_is_still_refused_before_the_queue() {
         for (format, key, cards, leaders) in LEGAL {
             let deck = registered(format, cards, &[], leaders);
+            let banned = catalog(key, "banned");
             let rejected =
-                admitted(format, &deck, Some(&catalog(key, "banned")), || None).unwrap_err();
+                block_on(admitted(format, &deck, Some(&banned), async || None)).unwrap_err();
             assert!(matches!(rejected, Rejection::Format(_, _)));
             let said = rejected.message(baylee_client_core::i18n::Lang::De);
             let card = leaders.first().unwrap_or(&"Forest");
@@ -420,7 +426,9 @@ mod tests {
         // Too small: no table is needed to know it, and nobody is asked.
         let short = registered(Format::Standard, "59 Forest", &[], &[]);
         assert!(matches!(
-            admitted(Format::Standard, &short, None, || panic!("asked")),
+            block_on(admitted(Format::Standard, &short, None, async || {
+                panic!("asked")
+            })),
             Err(Rejection::Format(_, _))
         ));
     }
@@ -431,7 +439,9 @@ mod tests {
         let forest = baylee_cards::decks::by_name("Forest").unwrap().get();
         let check = |home: &str, said: RankedCheck| {
             let home = catalog("standard", home);
-            admitted(Format::Standard, &deck, Some(&home), || Some(said))
+            block_on(admitted(Format::Standard, &deck, Some(&home), async || {
+                Some(said)
+            }))
         };
         let taken = RankedCheck {
             legal: true,

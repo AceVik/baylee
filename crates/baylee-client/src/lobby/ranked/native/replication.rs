@@ -2,7 +2,8 @@
 //! a playing origin. A host socket cannot nominate its own successor.
 use super::{NetworkHost, RankedSocket, Reply, Worker, ticket};
 use baylee_account::{
-    Account, Error, RankedHostDocuments, RankedPlay,
+    Error, RankedHostDocuments, RankedPlay,
+    clerk::Clerk,
     ranked::{
         QueueState, Request, Response,
         replica::{ConsentState, Fence, Phase, SeatRequest, SeatResponse, SeatStatus},
@@ -40,8 +41,8 @@ pub(super) fn answered(
 
 /// One account read. A join carries `ai`, whom its key was minted to accept
 /// (the person's explicit choice, people only when they made none).
-pub(super) fn read(
-    account: &mut Account,
+pub(super) async fn read(
+    account: &mut Clerk,
     request: Request,
     ai: baylee_account::ranked::ai::AiOpponents,
     presence: Option<(Fence, bool)>,
@@ -49,17 +50,20 @@ pub(super) fn read(
 ) -> Result<Route, Error> {
     let queue = match request {
         Request::Join { key, format, deck } => {
-            match account.replica(SeatRequest::Join {
-                key,
-                format,
-                deck,
-                ai,
-            })? {
+            match account
+                .replica(SeatRequest::Join {
+                    key,
+                    format,
+                    deck,
+                    ai,
+                })
+                .await?
+            {
                 SeatResponse::Queue { state } => state,
                 _ => return Err(Error::Rejected),
             }
         }
-        other => match account.ranked(other)? {
+        other => match account.ranked(other).await? {
             Response::Queue { state } => state,
             _ => return Err(Error::Rejected),
         },
@@ -75,10 +79,14 @@ pub(super) fn read(
         };
         // A stale presence heartbeat is expected on a host transition. Learn
         // the current fence immediately instead of retrying a revoked one.
-        let result = match account.replica(ask) {
-            Err(Error::Conflict) => account.replica(SeatRequest::Status {
-                match_id: assignment.match_id,
-            }),
+        let result = match account.replica(ask).await {
+            Err(Error::Conflict) => {
+                account
+                    .replica(SeatRequest::Status {
+                        match_id: assignment.match_id,
+                    })
+                    .await
+            }
             reply => reply,
         }?;
         let SeatResponse::Status { status } = result else {
@@ -97,7 +105,7 @@ pub(super) fn read(
     let documents = if let Some(status) = &authority
         && status.consent == ConsentState::Needed
     {
-        Some(super::host_documents::read(account, status.fence, cached)?)
+        Some(super::host_documents::read(account, status.fence, cached).await?)
     } else {
         None
     };
@@ -172,12 +180,15 @@ pub(super) fn connect(
 /// Who match `match_id` is against, from Central's list of participants:
 /// the other seat's published handle (a malformed one is dropped) and its AI
 /// badge. This player's seat is `seat`.
-pub(super) fn opponent(
-    account: &mut Account,
+pub(super) async fn opponent(
+    account: &mut Clerk,
     match_id: baylee_account::ranked::Id,
     seat: u8,
 ) -> Result<super::Opponent, Error> {
-    match account.replica(SeatRequest::Participants { match_id })? {
+    match account
+        .replica(SeatRequest::Participants { match_id })
+        .await?
+    {
         SeatResponse::Participants {
             match_id: answered,
             seats,
@@ -218,15 +229,18 @@ pub(super) fn send_pending(worker: &mut Worker) -> bool {
     else {
         return false;
     };
-    worker.submit(move |account| {
-        let receipt = account.replica(request).and_then(|reply| match reply {
-            SeatResponse::Receipt {
-                command_id: acknowledged,
-                position,
-            } if acknowledged == command_id => Ok(Submission::Receipt(position)),
-            SeatResponse::Status { status } => Ok(Submission::Status(status)),
-            _ => Err(Error::Rejected),
-        });
+    worker.submit(async move |account| {
+        let receipt = account
+            .replica(request)
+            .await
+            .and_then(|reply| match reply {
+                SeatResponse::Receipt {
+                    command_id: acknowledged,
+                    position,
+                } if acknowledged == command_id => Ok(Submission::Receipt(position)),
+                SeatResponse::Status { status } => Ok(Submission::Status(status)),
+                _ => Err(Error::Rejected),
+            });
         Reply::Submitted(command_id, receipt)
     });
     true
