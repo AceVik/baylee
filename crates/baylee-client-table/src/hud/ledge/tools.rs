@@ -35,6 +35,28 @@ pub(super) fn reserved(buttons: usize, controls: Controls) -> f32 {
     EDGE + buttons as f32 * controls.icon() + gaps * icons::ICON_GAP
 }
 
+/// The one that stands beside a phone's hand: the order it is in, and the
+/// next one by a press.
+pub(super) fn one(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    controls: Controls,
+    current: HandOrder,
+) -> Entity {
+    let look = Look::lit(false);
+    let button = icons::icon_button(commands, fonts, controls, mark(current), look);
+    let next = current.next();
+    let says = Phrase::SortHandNext.fill(lang, &[next.label(lang)]);
+    commands.entity(button).insert((
+        MenuButton {
+            action: MenuAction::SortHand(next),
+        },
+        icons::tip(lang, name(current).text(lang), None, &says),
+    ));
+    button
+}
+
 /// The row of them.
 pub(super) fn spawn(
     commands: &mut Commands,

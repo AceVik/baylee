@@ -256,6 +256,8 @@ pub enum Row {
     FollowTurn,
     /// Whether the table follows the player this seat decides for (CR 724.5).
     FollowControl,
+    /// A finger's tap on a land plays it at once.
+    OneTapLands,
     /// The arrangement remembered per seat count (DESIGN-v8 §2.6, D24).
     ArrangementBySeats,
     // Graphics (account)
@@ -506,6 +508,13 @@ pub const ROWS: &[RowDef] = &[
         D,
         P::RowFollowControl,
         P::HelpFollowControl,
+    ),
+    def(
+        Row::OneTapLands,
+        S::Graphics,
+        D,
+        P::RowOneTapLands,
+        P::HelpOneTapLands,
     ),
     def(
         Row::ArrangementBySeats,
@@ -1073,6 +1082,7 @@ mod tests {
             Row::Arrangement,
             Row::FollowTurn,
             Row::FollowControl,
+            Row::OneTapLands,
             Row::ArrangementBySeats,
             Row::PriorityCue,
         ] {

@@ -148,6 +148,12 @@ impl Inner {
         self.element.as_deref()
     }
 
+    /// The page is not told how much of it a keyboard covers.
+    #[allow(clippy::unused_self)] // the other back ends know
+    pub(super) fn covered(&self) -> u32 {
+        0
+    }
+
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
         // Autofill only works when the browser is told what the field is for,
         // and the keyboard layout follows the same hint.

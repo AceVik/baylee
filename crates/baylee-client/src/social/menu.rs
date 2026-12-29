@@ -328,10 +328,8 @@ fn lineage<T: Component + Clone>(
 
 /// Route a stationary hold through the same action as right-click. Wait
 /// for the accepted release so a swipe or second finger can still cancel.
-pub(super) fn held(click: &PointerClick) -> bool {
-    click.pointer.id.is_touch()
-        && click.button == PointerButton::Primary
-        && click.duration >= crate::ui_button::TOUCH_HOLD
+pub(super) fn held(click: &PointerClick, help: Option<&TouchHelp>) -> bool {
+    click.button == PointerButton::Primary && crate::ui_button::held_long(click, help)
 }
 
 /// A right-press on a line opens its menu; a press on a name writes to
@@ -347,6 +345,7 @@ fn clicks_on_lines(
     mut at: ResMut<MenuAt>,
     menus: Query<&RelativeCursorPosition, With<RowMenu>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
+    help: Option<Res<TouchHelp>>,
 ) {
     if ui.row_menu.is_some()
         && mouse.is_some_and(|m| m.just_pressed(MouseButton::Left))
@@ -355,7 +354,7 @@ fn clicks_on_lines(
         ui.row_menu = None;
     }
     for click in clicks.read() {
-        let button = if held(click) {
+        let button = if held(click, help.as_deref()) {
             PointerButton::Secondary
         } else {
             click.button

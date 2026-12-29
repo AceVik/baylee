@@ -822,6 +822,7 @@ mod rigid_tests {
             is_local: false,
             scale: 1.0,
             parked: false,
+            rows: [1.0; 3],
         };
         let (a, b) = (slot(3.0, 9.0, 1.2), slot(-4.0, 12.0, std::f32::consts::PI));
         for (from, to) in [(a, b), (b, a)] {

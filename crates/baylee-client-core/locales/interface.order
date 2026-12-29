@@ -6674,3 +6674,10 @@ UpdateReadyAfterGame
 UpdateWaitsForGame
 UpdatePreparing
 NewerGatewayPreparing
+SkipHoldHint
+StepYourTurn
+EchoesRunEquipmentTouch
+EchoesRunTableTouch
+RowOneTapLands
+HelpOneTapLands
+WholePile

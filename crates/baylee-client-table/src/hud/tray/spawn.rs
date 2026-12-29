@@ -26,7 +26,7 @@ pub(super) fn spawn_tray(
     mut cards: Option<&mut UiCards<'_>>,
     place: Placement,
     maximised: bool,
-    (mode, syntax_open): (ViewMode, bool),
+    (mode, syntax_open, (top, bottom)): (ViewMode, bool, (f32, f32)),
     scroll_y: f32,
     lit: &[(ObjectId, crate::Reach)],
     facts: Option<&baylee_client_core::cardquery::PoolFacts>,
@@ -144,8 +144,8 @@ pub(super) fn spawn_tray(
                 position_type: PositionType::Absolute,
                 left: px(0),
                 right: px(0),
-                top: px(TOP_CLEAR),
-                bottom: px(HAND_ZONE_H),
+                top: px(top),
+                bottom: px(bottom),
                 ..default()
             },
             ZIndex(Z_SHEET),
@@ -233,7 +233,7 @@ pub(super) fn spawn_tray(
                     column_gap: px(TRAY_GAP),
                     // At least a line, and as many as the tabs wrap onto:
                     // the list below takes what is left of the sheet.
-                    min_height: px(TRAY_TITLE_H),
+                    min_height: px(tall(TRAY_TITLE_H)),
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -314,7 +314,7 @@ pub(super) fn spawn_tray(
                     column_gap: px(TRAY_SEAT_GAP),
                     row_gap: px(4),
                     align_items: AlignItems::Center,
-                    min_height: px(TRAY_TAB_H),
+                    min_height: px(tall(TRAY_TAB_H)),
                     flex_grow: 1.0,
                     flex_basis: px(0),
                     min_width: px(0),
@@ -376,7 +376,7 @@ pub(super) fn spawn_tray(
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
                         column_gap: px(4),
-                        height: px(TRAY_TAB_H),
+                        height: px(tall(TRAY_TAB_H)),
                         flex_shrink: 0.0,
                         ..default()
                     },
@@ -442,7 +442,7 @@ pub(super) fn spawn_tray(
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     column_gap: px(TRAY_GAP),
-                    height: px(TRAY_CTRL_H),
+                    height: px(tall(TRAY_CTRL_H)),
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -513,8 +513,8 @@ pub(super) fn spawn_tray(
                 UiButton,
                 crate::hud::Hint(Phrase::BuildSyntaxTitle.text(lang).to_string()),
                 Node {
-                    width: px(TRAY_CTRL_H - 8.0),
-                    height: px(TRAY_CTRL_H - 8.0),
+                    width: px(tall(TRAY_CTRL_H - 8.0)),
+                    height: px(tall(TRAY_CTRL_H - 8.0)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     flex_shrink: 0.0,
@@ -558,8 +558,8 @@ pub(super) fn spawn_tray(
                 TrayGear,
                 UiButton,
                 Node {
-                    width: px(TRAY_CTRL_H - 8.0),
-                    height: px(TRAY_CTRL_H - 8.0),
+                    width: px(tall(TRAY_CTRL_H - 8.0)),
+                    height: px(tall(TRAY_CTRL_H - 8.0)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     flex_shrink: 0.0,

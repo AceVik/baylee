@@ -264,7 +264,13 @@ fn a_stack_swipe_spends_only_the_remaining_distance_on_the_list() {
     touch(&mut app, card, TouchPhase::Moved, 150.);
     assert!(app.world().resource::<Duel>().hovered.is_some());
     assert!((offset(&app, body) - 16.).abs() < 0.01);
+    // Slid upwards it shows the card's words, until it is let go.
+    assert!(app.world().resource::<Touched>().reading.text());
+    touch(&mut app, card, TouchPhase::Moved, 200.);
+    assert!(!app.world().resource::<Touched>().reading.text());
+    touch(&mut app, card, TouchPhase::Moved, 150.);
     release(&mut app, card, HOLD);
+    assert!(!app.world().resource::<Touched>().reading.text());
     untouched(&app);
 }
 

@@ -63,6 +63,10 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::PreviewPop>()
         .init_resource::<hud::TrayReveal>()
         .init_resource::<hud::MenuRevision>()
+        .init_resource::<hud::SkipHold>()
+        .init_resource::<input::answer_guard::AnswerGuard>()
+        .init_resource::<hud::StepRevision>()
+        .init_resource::<hud::HandToolsRevision>()
         .init_resource::<hud::LogRevision>()
         .init_resource::<hud::logpanel::focus::Focus>()
         .init_resource::<hud::log_search::LogSearch>()
@@ -307,7 +311,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::sync_menu
                         .after(hud::sync_ledge)
                         .after(crate::outside::TellTheTable),
-                    (hud::grow_the_menu, hud::hang_pictures).after(hud::sync_menu),
+                    (hud::grow_the_menu, hud::hang_pictures, hud::roomy_rows).after(hud::sync_menu),
                     // The game log's panel, in the same nest for the same
                     // reason, and after the shelf because it stands on the
                     // strip that hangs off it. `follow_the_log` reads where
@@ -372,9 +376,14 @@ pub(super) fn add_present_systems(app: &mut App) {
                 (
                     // The standing orders beside the doors are kept when the
                     // doors are redrawn, so they come after them.
-                    (hud::sync_tray_strip, hud::sync_switches)
+                    (
+                        hud::sync_tray_strip,
+                        hud::sync_switches,
+                        hud::doors_clear_the_bar,
+                    )
                         .chain()
                         .after(hud::sync_ledge),
+                    (hud::sync_steps, hud::sync_hand_tools).after(hud::sync_ledge),
                     hud::sync_players.after(hud::sync_ledge),
                     hud::glow_the_players.after(hud::sync_players),
                     hud::show_the_tags.after(hud::sync_players),
@@ -488,7 +497,11 @@ pub(super) fn add_input_systems(app: &mut App) {
             // click it turns into arrive on the same frame, so a
             // finger put down *after* its own tap had been answered
             // would leave the card pressed with nothing to lift it.
-            touch::watch_the_finger.before(input::pointer),
+            (
+                touch::watch_the_finger,
+                input::answer_guard::watch_the_question,
+            )
+                .before(input::pointer),
             // Before `pointer`, and on the *press* rather than the
             // click it becomes: a click on another card has to close
             // this sheet and then open that one, which is two things

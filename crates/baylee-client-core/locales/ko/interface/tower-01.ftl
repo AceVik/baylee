@@ -32,6 +32,7 @@ EchoesRunLibrary = 서고
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = 탐험 아이템
 EchoesRunTableHint = 가리켜 상세 정보를 보세요. 사용 가능한 아이템을 클릭해 능력을 선택하세요. 내 물약 재고만 표시됩니다.
+EchoesRunTableTouch = 아이템을 길게 눌러 상세 정보를 보세요. 사용 가능한 아이템을 탭해 능력을 선택하세요. 내 물약 재고만 표시됩니다.
 EchoesRunOpponent = 상대
 EchoesRunNoEquipment = 장비 없음
 TowerRuleUpkeepLife = 내 유지단 시작에 생명 1점을 얻는다.

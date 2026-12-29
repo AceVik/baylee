@@ -1114,7 +1114,7 @@ fn a_phone_s_home_holds_the_dial_s_hub() {
     use baylee_client_core::dial;
     use baylee_client_core::tableview::{Arrangement, TableFrame};
     for window in [Vec2::new(844.0, 390.0), Vec2::new(932.0, 430.0)] {
-        let canvas = Canvas::for_table(window, Arrangement::Ring).with_drawer(false);
+        let canvas = Canvas::for_table(window, Arrangement::Ring).with_drawer(false, 0.0);
         for n in 3..=8u8 {
             let roster: Vec<Seat> = seats(n).into_iter().map(Seat::alone).collect();
             let frame = TableFrame::of(window.x, window.y);

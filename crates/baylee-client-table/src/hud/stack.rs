@@ -491,7 +491,8 @@ impl PanelRoom {
 pub(super) fn panel_room(window: Vec2, shown: f32, strip_right: f32) -> PanelRoom {
     use baylee_client_core::tableview::TableFrame;
     if TableFrame::of(window.x, window.y) == TableFrame::Phone {
-        let zone_top = window.y - hand::HAND_ZONE_H + super::hand_drawer::drop_at(shown);
+        let zone_top = window.y - hand::HAND_ZONE_H
+            + super::hand_drawer::drop_at(shown, super::hand_drawer::PEEK);
         let right = STACK_PHONE_RIGHT;
         let wide = STACK_PANEL_W.min(window.x - right - EDGE).max(0.0);
         let beside = window.x - right - strip_right - 2.0 * STACK_PHONE_GAP;

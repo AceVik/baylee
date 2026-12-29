@@ -200,6 +200,8 @@ impl Default for MenuZoom {
 // not do.
 #[allow(clippy::struct_excessive_bools)]
 pub struct MenuRevision {
+    /// Whether a finger or a mouse presses its rows, and a phone's bar.
+    controls: super::Controls,
     guidance: Option<priority::Page>,
     /// The list of everything remembered, while it is open.
     remembered: Option<remembered::Page>,
@@ -266,6 +268,63 @@ pub(in crate::hud) fn root_node() -> Node {
     }
 }
 
+/// The panel's frame for what presses it. On a phone it is two columns of
+/// rows between the window's top and the bar with the question, beside the
+/// doors, so that the button that opened it stays free to close it; what does
+/// not fit there scrolls.
+fn frame(controls: super::Controls, right: f32, page: bool) -> Node {
+    if !controls.phone {
+        return Node {
+            right: px(right),
+            ..root_node()
+        };
+    }
+    Node {
+        top: px(EDGE),
+        bottom: px(super::PHONE_FLOOR + EDGE),
+        right: px(2.0 * EDGE + controls.hit),
+        width: px(if page { MENU_W * 1.4 } else { MENU_W * 1.7 }),
+        height: Val::Auto,
+        display: if page { Display::Flex } else { Display::Grid },
+        grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+        grid_auto_rows: GridTrack::auto(),
+        align_content: AlignContent::Start,
+        column_gap: px(8),
+        overflow: Overflow::scroll_y(),
+        ..root_node()
+    }
+}
+
+/// Gives every control of the panel a finger's height as it is drawn.
+pub fn roomy_rows(
+    revision: Res<MenuRevision>,
+    panels: Query<(), With<MenuPanel>>,
+    parents: Query<&ChildOf>,
+    mut drawn: Query<
+        (Entity, &mut Node),
+        Or<(
+            Added<crate::ui_button::UiButton>,
+            Added<MenuButton>,
+            Added<Feel>,
+        )>,
+    >,
+) {
+    if !revision.controls.gestures {
+        return;
+    }
+    let hit = revision.controls.hit;
+    for (button, mut node) in &mut drawn {
+        if parents.iter_ancestors(button).any(|e| panels.contains(e)) {
+            node.height = Val::Auto;
+            node.min_height = px(hit);
+            node.min_width = px(hit);
+            node.flex_shrink = 0.0;
+            node.align_items = AlignItems::Center;
+            node.justify_content = JustifyContent::Center;
+        }
+    }
+}
+
 /// Spawns the panel, once, beside the shelf.
 ///
 /// It is **pickable**, which is the one place it differs from both strips and
@@ -285,6 +344,8 @@ pub(in crate::hud) fn spawn_menu_panel(commands: &mut Commands) -> Entity {
             palette::elevation_upward(),
             ZIndex(Z_MENU),
             Visibility::Hidden,
+            crate::hud::Scrolls,
+            ScrollPosition::default(),
         ))
         .id()
 }
@@ -309,15 +370,10 @@ pub(super) fn burger(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
-    revision: &super::LedgeRevision,
+    built: Controls,
+    open: bool,
 ) -> Entity {
-    let button = icons::icon_button(
-        commands,
-        fonts,
-        revision.doors.built,
-        glyph::BARS,
-        Look::door(revision.menu_open),
-    );
+    let button = icons::icon_button(commands, fonts, built, glyph::BARS, Look::door(open));
     commands.entity(button).insert((
         MenuButton {
             action: MenuAction::ToggleGameMenu,
@@ -350,7 +406,12 @@ pub fn sync_menu(
     host: Option<Res<crate::InstalledHost>>,
     behind: Option<Res<crate::outside::Behind>>,
     pointers: Option<Res<bevy::picking::events::PointerState>>,
-    (parents, windows, ui): (Query<&ChildOf>, Query<&Window>, Option<Res<UiScale>>),
+    (parents, windows, ui, input): (
+        Query<&ChildOf>,
+        Query<&Window>,
+        Option<Res<UiScale>>,
+        Option<Res<crate::shellkit::InputClass>>,
+    ),
 ) {
     let Ok((panel, standing, seen, mut fold)) = panel.single_mut() else {
         // No panel yet: the overlay has not built its root. The gate is left
@@ -370,6 +431,7 @@ pub fn sync_menu(
     }
     let listed = duel.recall.list.is_some() && duel.game_menu && priority::available(&duel);
     let next = MenuRevision {
+        controls: super::Controls::of(&duel, input.as_deref(), ui.as_deref()),
         beside: listed
             && windows
                 .iter()
@@ -467,12 +529,11 @@ pub fn sync_menu(
                 BorderColor::all(palette::DIALOG_LINE),
             )
         })
-        .entry::<Node>()
-        .and_modify(move |mut node| {
-            if node.right != px(right) {
-                node.right = px(right);
-            }
-        });
+        .insert(frame(
+            next.controls,
+            right,
+            next.remembered.is_some() || next.guidance.is_some(),
+        ));
     if let Some(page) = &next.remembered {
         remembered::show(&mut commands, panel, &fonts, lang, page, texts.as_deref());
         return;

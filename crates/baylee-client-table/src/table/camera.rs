@@ -203,7 +203,7 @@ impl CameraRig {
         } else {
             0.0
         };
-        let (tilt, air) = if class == Frame::Phone && ring {
+        let (tilt, air) = if class == Frame::Phone {
             (PHONE_LEAN, ring_air(class))
         } else if ring {
             let mut margin = ring_air(class);
@@ -237,13 +237,14 @@ impl CameraRig {
             // its centre on the canvas's top edge, and a grown dial's hub
             // and number off the screen.
             let (lo, hi) = pod_box(local, air);
+            let lo = lo + Vec2::Y * (air - 0.15);
             let reach = dial_reach(layout);
             let lo = lo.min(Vec2::new(-reach, -reach));
             let hub = baylee_client_core::dial::HUB_R * baylee_client_core::dial::scale_for(layout)
                 + 0.25;
             let shot_to = |top: f32| {
                 let hi = hi.max(Vec2::new(reach, top));
-                let fit = fit(lo, hi, &box_corners(lo, hi), tilt, canvas);
+                let (fit, tilt) = phone_fit(lo, hi, &box_corners(lo, hi), canvas);
                 (fit.rig(0.0, tilt, |p| p), fit.binds)
             };
             // Unless that turns another seat's place under the report
@@ -257,7 +258,18 @@ impl CameraRig {
         }
         let (min, max) = (min - Vec2::splat(air), max + Vec2::splat(air));
         let corners = layout.corners(air);
-        let framed = fit(min, max, &corners, tilt, canvas);
+        // A phone's bar runs from edge to edge, and the near mat's printed
+        // border may lie under it.
+        let min = if class == Frame::Phone {
+            min + Vec2::Y * (air - 0.15)
+        } else {
+            min
+        };
+        let (framed, tilt) = if class == Frame::Phone {
+            phone_fit(min, max, &corners, canvas)
+        } else {
+            (fit(min, max, &corners, tilt, canvas), tilt)
+        };
         let rig = framed.rig(0.0, tilt, |p| p);
         // A table whose depth binds stands its far edge at the top of the
         // window, where the arrangement pill and the report button are: a
@@ -550,9 +562,28 @@ pub(super) const RING_AIR: f32 = 1.0;
 const SMALL_RING_AIR: f32 = 0.78;
 const _: () = assert!(SMALL_RING_AIR > ZONE_MARGIN);
 
-/// The lean a phone's ring takes: a steeper shot foreshortens a 266-px band
-/// too far (DESIGN-v7 §1.4).
-pub(super) const PHONE_LEAN: f32 = 0.50;
+/// The lean a phone's table takes, 45° off vertical: the rows cost less of a
+/// short window's height than they give the cards in width, and the far half
+/// costs less than one's own.
+pub(super) const PHONE_LEAN: f32 = 1.0;
+
+/// The least a phone's table leans.
+const PHONE_LEAST_LEAN: f32 = 0.45;
+
+/// A phone's shot of a box, and the lean it took: the full one, unless the
+/// table is as wide as the window lets it be. Then a lean only presses the
+/// cards flat and leaves the height empty, so it is given up until the height
+/// is used.
+fn phone_fit(min: Vec2, max: Vec2, corners: &[Vec2], canvas: Canvas) -> (Fit, f32) {
+    let mut tilt = PHONE_LEAN;
+    loop {
+        let shot = fit(min, max, corners, tilt, canvas);
+        if !matches!(shot.binds, Binds::Wide) || tilt <= PHONE_LEAST_LEAN {
+            return (shot, tilt);
+        }
+        tilt -= 0.05;
+    }
+}
 
 /// The pods' lean (DESIGN-v8 §1 row 5): a hair off straight down, so the
 /// edge and the shadow that say a card lies on the felt survive.
@@ -973,15 +1004,16 @@ impl Canvas {
         self
     }
 
-    /// With the hand's drawer shut on a phone (DESIGN-v8 WA11): only the
-    /// actions bar covers the bottom, and the table takes the cards' height.
+    /// With a phone's drawer (DESIGN-v8 WA11): the actions bar covers the
+    /// bottom, and `keeps` of the hand under it. A hand that peeks lies over
+    /// the table while it is open, so opening it moves no card on the felt.
     #[must_use]
-    pub fn with_drawer(self, open: bool) -> Self {
-        if open || self.class() != Frame::Phone {
+    pub fn with_drawer(self, open: bool, keeps: f32) -> Self {
+        if (open && keeps <= 0.0) || self.class() != Frame::Phone {
             return self;
         }
         Self {
-            bottom: crate::hud::LEDGE_H,
+            bottom: crate::hud::LEDGE_H + keeps,
             ..self
         }
     }
@@ -1016,7 +1048,7 @@ impl Canvas {
     /// next draw. Folded phone, spectator and replay controls really do
     /// change the available viewport, for both layout and camera.
     fn with_hand(self, duel: &Duel) -> Self {
-        self.with_drawer(duel.hand_drawn_open)
+        self.with_drawer(duel.hand_drawn_open, duel.hand_keeps)
             .with_spectator(duel.spectator_layout() && !duel.hand_drawn_open)
             .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
     }

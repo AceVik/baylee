@@ -676,9 +676,23 @@ pub const HAND_STRIP_INSET: f32 = 10.0;
 /// the exile pile. The reservation outlived the thing it was reserving for,
 /// which is why the hand of a commander deck was laid out around a hole
 /// nothing has occupied for some time.
+///
+/// `beside` is what stands to the right of a phone's hand
+/// ([`hand_beside`]).
 #[must_use]
-pub fn hand_available(window_w: f32) -> f32 {
-    (window_w - 2.0 * HAND_BAR_PAD).max(0.0)
+pub fn hand_available(window_w: f32, beside: f32) -> f32 {
+    (window_w - 2.0 * HAND_BAR_PAD - beside).max(0.0)
+}
+
+/// What the hand leaves free at its right end: the column of a phone's hand
+/// that peeks.
+#[must_use]
+pub fn hand_beside(duel: &Duel) -> f32 {
+    if duel.hand_keeps > 0.0 {
+        PHONE_DOORS
+    } else {
+        0.0
+    }
 }
 
 /// How the hand zone lays out `count` cards of `card_w` width in
@@ -1424,6 +1438,19 @@ pub const CORNER_BUTTON: f32 = ledge::BUTTON_H;
 /// nothing up.
 pub const TOP_CLEAR: f32 = EDGE + CORNER_BUTTON + 8.0;
 
+/// What the sheets keep free over and under them: the corner buttons and the
+/// hand. On a phone, where nothing stands in the corner a sheet would hide
+/// for good and the hand peeks, a sheet has the whole height over the bar.
+#[must_use]
+pub fn sheet_edges(window: Vec2) -> (f32, f32) {
+    use baylee_client_core::tableview::TableFrame;
+    if TableFrame::of(window.x, window.y) == TableFrame::Phone {
+        (EDGE, PHONE_FLOOR)
+    } else {
+        (TOP_CLEAR, HAND_ZONE_H)
+    }
+}
+
 /// Where the report button stands in a window `window` logical pixels big,
 /// for the tests that hold every panel clear of it, and for the ring's home
 /// shot, which keeps below it (`camera::reaches_the_top`).
@@ -1654,6 +1681,9 @@ pub struct OverlayTree<'w, 's> {
     /// standing reason — six things survive the sweep for six arguments, and
     /// a reader should have to see each one.
     pub tray: Query<'w, 's, Entity, With<ledge::tray::TrayStrip>>,
+    /// The step of the turn on a phone's bar, its sheet, and what stands
+    /// beside the hand.
+    pub steps: Query<'w, 's, Entity, Or<(With<StepChip>, With<StepSheet>, With<HandTools>)>>,
     /// The players' strip (#264), on the tray's argument: its buttons hold
     /// the pointer's warmth and three movements each, and a sweep on every
     /// pointer move would start all of them again.
@@ -1843,6 +1873,7 @@ pub use ledge::drawer::{
     DrawerReading, DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer,
     zoom_the_drawer,
 };
+pub use ledge::handtools::{HandTools, HandToolsRevision, sync_hand_tools};
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
 pub use ledge::log as logpanel;
@@ -1853,7 +1884,7 @@ pub use ledge::log::{
 };
 pub use ledge::menu::{
     MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_sizes,
-    remembered::hang_pictures, show_priority_switch, sync_menu,
+    remembered::hang_pictures, roomy_rows, show_priority_switch, sync_menu,
 };
 pub use ledge::players::PlayersStrip;
 pub use ledge::players::STRIPS_H;
@@ -1862,11 +1893,16 @@ pub use ledge::players::{
     TagKind, control_badge, glow_the_players, show_the_control_badges, show_the_tags, sync_players,
 };
 pub use ledge::replay_bar;
+pub use ledge::skip::{SkipControl, SkipHold, hold_to_skip, next_phase};
+pub use ledge::stands_as_a_phone;
+pub use ledge::steps::{StepChip, StepRevision, StepSheet, sync_steps};
 pub use ledge::switches::{Resting, ShelfSwitch, press_switches, sync_switches};
-pub use ledge::tray::{StripRevision, TrayZones, sync_tray_strip};
+pub use ledge::tray::{StripRevision, TrayZones, doors_clear_the_bar, sync_tray_strip};
+pub use ledge::whole::take_the_whole_pile;
 pub use ledge::{
     DecisionClockLabel, LedgeLayout, LedgeRevision, LedgeShelf, count_down_the_decision, sync_ledge,
 };
+pub(crate) use ledge::{PHONE_DOORS, PHONE_FLOOR};
 pub use ledge::{Weight as ButtonWeight, answer_sized};
 pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
 pub use overlay::answer_button;

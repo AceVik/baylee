@@ -346,6 +346,19 @@ impl Composer {
         self.after_edit();
     }
 
+    /// The whole text as a system's own keyboard holds it, with its caret and
+    /// selection in bytes. Cleaned and held to the limit as [`Self::typed`]
+    /// is.
+    pub fn written(&mut self, text: &str, cursor: usize, anchor: Option<usize>) {
+        let clean: String = text
+            .chars()
+            .filter(|c| !c.is_control() && !super::text::is_hidden(*c))
+            .take(COMPOSE_LIMIT)
+            .collect();
+        self.buffer.set(&clean, cursor, anchor);
+        self.after_edit();
+    }
+
     /// Answers a key.
     pub fn key(&mut self, key: ComposerKey, ctx: &ComposeContext) -> ComposerOutcome {
         if !matches!(key, ComposerKey::Tab | ComposerKey::ShiftTab) {

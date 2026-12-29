@@ -1706,7 +1706,7 @@ fn spawn_phase_caption(
 }
 
 mod pool;
-pub use pool::PoolMount;
+pub use pool::{PoolMount, Strip as PoolStrip};
 
 /// Tags a phase tile with its seat and rail row, so hovering it can name the step.
 #[derive(Component)]

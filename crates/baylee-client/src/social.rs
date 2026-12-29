@@ -47,6 +47,7 @@ pub(crate) mod menu;
 pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
+pub(crate) mod soft;
 mod standing;
 pub(crate) use sheet::check::summary as check_summary;
 mod transport;
@@ -368,6 +369,10 @@ pub struct ChatUi {
     pub last_view: Option<ChatView>,
     /// The composer has the caret: every key is the chat's (state 3).
     pub typing: bool,
+    /// A finger was put into the composer: the system's keyboard may come up.
+    pub(crate) asked: bool,
+    /// The box the system's keyboard writes into.
+    pub(crate) keyboard: Option<Field>,
     /// The frame the composer let go of the keys: they are swallowed so the
     /// `Esc` or `Enter` that closed it does not reach the table.
     pub swallow: bool,
@@ -439,6 +444,8 @@ impl Default for ChatUi {
             view: ChatView::Fixed(ChatTab::Global),
             last_view: None,
             typing: false,
+            asked: false,
+            keyboard: None,
             swallow: false,
             walking: false,
             minimised: false,
@@ -1022,25 +1029,27 @@ fn follow_the_zoom(
     >,
 ) {
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
-    let now = if at_table {
-        zoom::Shell::at_table()
-    } else {
-        let step = settings.as_ref().map_or_default(|s| s.text_size);
-        windows.single().map_or_else(
-            |_| zoom::Shell::at_table(),
-            |w| {
-                let space = crate::hud::scale::desktop_space(w, ui.as_deref());
-                zoom::Shell(crate::shellkit::ShellMetrics::of(
-                    crate::shellkit::Viewport {
-                        platform: crate::shellkit::Platform::current(),
-                        input: input.as_deref().copied().unwrap_or_default(),
-                        ..crate::shellkit::Viewport::desktop(space.x, space.y)
-                    },
-                    step,
-                ))
-            },
-        )
-    };
+    let step = settings
+        .as_ref()
+        .filter(|_| !at_table)
+        .map_or_default(|s| s.text_size);
+    // A phone has one chat, in the lobby and at a table: under a finger.
+    let now = windows
+        .single()
+        .ok()
+        .map(|w| {
+            let space = crate::hud::scale::desktop_space(w, ui.as_deref());
+            crate::shellkit::ShellMetrics::of(
+                crate::shellkit::Viewport {
+                    platform: crate::shellkit::Platform::current(),
+                    input: input.as_deref().copied().unwrap_or_default(),
+                    ..crate::shellkit::Viewport::desktop(space.x, space.y)
+                },
+                step,
+            )
+        })
+        .filter(|sizes| !at_table || sizes.on_a_phones_glass())
+        .map_or_else(zoom::Shell::at_table, zoom::Shell);
     // The kit's factor makes the zoom: the window's big-screen step times the
     // text step in the lobby, 1 at a table.
     if *shell != now {

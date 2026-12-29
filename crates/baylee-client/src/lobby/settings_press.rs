@@ -122,6 +122,8 @@ pub(crate) enum SettingsPress {
     FollowTurn,
     /// Graphics: *Dem gesteuerten Spieler folgen* (CR 723.5).
     FollowControl,
+    /// Graphics: a finger's tap on a land in the hand plays it at once.
+    OneTapLands,
     /// Graphics: the arrangement remembered for a seat count, stepped by
     /// one through *Default* and the eight (DESIGN-v8 §2.6).
     ArrangementForSeats(u8, i8),
@@ -279,6 +281,10 @@ impl SettingsPress {
             }),
             SettingsPress::FollowControl => device(settings, |s| {
                 s.table.follow_control = !s.table.follow_control;
+                true
+            }),
+            SettingsPress::OneTapLands => device(settings, |s| {
+                s.table.one_tap_lands = !s.table.one_tap_lands;
                 true
             }),
             SettingsPress::ArrangementForSeats(seats, step) => device(settings, |s| {
@@ -580,6 +586,7 @@ impl SettingsPress {
             | SettingsPress::Arrangement(_)
             | SettingsPress::FollowTurn
             | SettingsPress::FollowControl
+            | SettingsPress::OneTapLands
             | SettingsPress::ArrangementForSeats(..)
             | SettingsPress::TextSize(_)
             | SettingsPress::PreviewSize(_)

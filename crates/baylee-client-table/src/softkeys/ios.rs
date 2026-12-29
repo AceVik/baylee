@@ -40,11 +40,6 @@ struct Editor {
 }
 
 impl SoftKeyboard {
-    /// Physical pixels covered by a docked keyboard.
-    pub fn covered_height(&self) -> u32 {
-        self.inner.covered
-    }
-
     /// The punctuation layout includes digits, a colon and a Done key.
     pub fn open_number(&mut self, value: &str, _time: bool) {
         self.inner.begin(None, value);
@@ -52,6 +47,11 @@ impl SoftKeyboard {
 }
 
 impl Inner {
+    /// Only a docked keyboard covers anything.
+    pub(super) fn covered(&self) -> u32 {
+        self.covered
+    }
+
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
         self.begin(Some(kind), value);
     }

@@ -40,6 +40,7 @@ use crate::cardplate::PlateRoom;
 
 mod arrangement;
 mod frame;
+pub mod phone;
 #[cfg(test)]
 use arrangement::upright_apart as arrangement_upright_apart;
 pub use arrangement::{Arrangement, IN_VIEW, free, peeks, rail_window, transition};
@@ -415,6 +416,10 @@ pub struct SeatSlot {
     /// passes over it. Its `center` stands far out along its ring bearing,
     /// so the dial's jewel for it still points the way the ring would seat it.
     pub parked: bool,
+    /// The share of a full row each lane stands in, in the order of
+    /// [`LaneKind::ALL`]: a whole one each, except where a phone folds a row
+    /// that holds nothing ([`phone`]).
+    pub rows: [f32; 3],
 }
 
 impl SeatSlot {
@@ -477,7 +482,7 @@ impl SeatSlot {
     #[must_use]
     pub fn lane_height(&self) -> f32 {
         (self.reach().y * 2.0 - crate::tabletop::MAT_LEDGE - STAGE_STEP)
-            / LaneKind::ALL.len() as f32
+            / self.rows.iter().sum::<f32>().max(1.0)
             * self.scale
     }
 
@@ -507,7 +512,8 @@ impl SeatSlot {
         let index = LaneKind::ALL
             .iter()
             .position(|l| *l == lane)
-            .unwrap_or_default() as f32;
+            .unwrap_or_default();
+        let before = self.rows[..index].iter().sum::<f32>() + self.rows[index] * 0.5;
         let h = self.lane_height() / self.scale.max(1e-3);
         // Lane 0 (creatures) sits towards the table centre and lands at the
         // back, at every seat and whichever edge the shelf is on: where a
@@ -520,7 +526,7 @@ impl SeatSlot {
         } else {
             crate::tabletop::MAT_LEDGE
         };
-        let offset_from_front = front + STAGE_STEP + (index + 0.5) * h - self.reach().y;
+        let offset_from_front = front + STAGE_STEP + before * h - self.reach().y;
         let away = Vec2::new(self.facing.sin(), self.facing.cos());
         self.center - away * (offset_from_front * self.scale)
     }
@@ -535,8 +541,9 @@ impl SeatSlot {
     pub fn lane_at(&self, point: Vec2) -> Option<LaneKind> {
         let along = Vec2::new(self.facing.cos(), -self.facing.sin());
         let forward = self.forward();
-        let h = self.lane_height() * 0.5;
-        LaneKind::ALL.iter().copied().find(|&lane| {
+        let rows = LaneKind::ALL.iter().copied().zip(self.rows);
+        let mut rows = rows.map(|(lane, share)| (lane, self.lane_height() * share * 0.5));
+        rows.find(|&(lane, h)| {
             let off = point - self.lane_center(lane);
             let depth = off.dot(forward);
             let front = if lane == LaneKind::Creatures {
@@ -546,6 +553,7 @@ impl SeatSlot {
             };
             off.dot(along).abs() <= self.half_extent.x && depth >= -h && depth <= front
         })
+        .map(|(lane, _)| lane)
     }
 
     /// The direction this seat's cards advance in: out of the rows and
@@ -630,6 +638,14 @@ impl SeatSlot {
         // right, which for a seat facing up the table is the world's `+x`.
         let side = Vec2::new(self.facing.cos(), -self.facing.sin());
         let out = pile.side() * (self.half_extent.x + PILE_REACH * self.scale);
+        if self.rows != [1.0; 3] {
+            // A pile needs its card's depth whatever its row holds, so beside
+            // folded rows the three places are spread over the whole board.
+            let at = LaneKind::ALL.iter().position(|l| *l == pile.row());
+            let back = at.unwrap_or_default() as f32 - 1.0;
+            let step = self.mat_depth() / 3.0;
+            return self.center - self.forward() * (back * step) + side * out;
+        }
         self.lane_center(pile.row()) + side * out
     }
 
@@ -1589,6 +1605,7 @@ impl TableLayout {
                     is_local: i == 0,
                     scale: 1.0,
                     parked: false,
+                    rows: [1.0; 3],
                 });
             }
         }

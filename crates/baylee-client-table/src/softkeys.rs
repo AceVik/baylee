@@ -58,6 +58,8 @@ pub enum SoftKey {
 #[derive(Resource, Default)]
 pub struct SoftKeyboard {
     inner: Inner,
+    /// A keyboard's height the test harness pretends, in physical pixels.
+    pretended: u32,
 }
 
 impl SoftKeyboard {
@@ -83,6 +85,19 @@ impl SoftKeyboard {
     /// Dismisses the keyboard.
     pub fn close(&mut self) {
         self.inner.close();
+    }
+
+    /// Physical pixels a keyboard covers at the foot of the game: what stands
+    /// there has to move up. Zero where the system makes room by itself.
+    #[must_use]
+    pub fn covered_height(&self) -> u32 {
+        self.inner.covered().max(self.pretended)
+    }
+
+    /// Lets the harness see a form over a keyboard no desktop has.
+    #[cfg(feature = "dev-control")]
+    pub fn pretend(&mut self, height: u32) {
+        self.pretended = height;
     }
 
     /// What the player has done since the last frame.

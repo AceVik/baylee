@@ -56,7 +56,8 @@ pub enum Detail {
 /// text step the interface's faces are set at.
 #[derive(Resource, Default)]
 pub struct FaceMode {
-    /// True while Cmd or Alt is down.
+    /// True while Cmd or Alt is down, or a finger that reads a card has slid
+    /// upwards.
     pub held: bool,
     /// The interface's text step (WP6): the overlay's faces multiply their
     /// clamps by it, the table's ignore it. The setting that chooses it is
@@ -88,13 +89,19 @@ impl FaceMode {
 /// Cmd *and* Alt, because the two platforms disagree about which one is the
 /// harmless one to hold: Cmd is natural on macOS and Alt everywhere else, and
 /// a browser may swallow either depending on the page.
-pub fn track_modifier(keys: Res<ButtonInput<KeyCode>>, mut mode: ResMut<FaceMode>) {
-    let held = keys.any_pressed([
-        KeyCode::SuperLeft,
-        KeyCode::SuperRight,
-        KeyCode::AltLeft,
-        KeyCode::AltRight,
-    ]);
+pub fn track_modifier(
+    keys: Res<ButtonInput<KeyCode>>,
+    touched: Option<Res<crate::touch::Touched>>,
+    mut mode: ResMut<FaceMode>,
+) {
+    let slid = touched.is_some_and(|touched| touched.reading.text());
+    let held = slid
+        || keys.any_pressed([
+            KeyCode::SuperLeft,
+            KeyCode::SuperRight,
+            KeyCode::AltLeft,
+            KeyCode::AltRight,
+        ]);
     if mode.held != held {
         mode.held = held;
     }

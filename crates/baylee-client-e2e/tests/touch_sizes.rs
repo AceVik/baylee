@@ -24,6 +24,13 @@ const LETTERS: f32 = 11.0;
 #[derive(Default)]
 struct Found(String);
 
+/// Taps the step of the turn, which only a phone's bar has.
+fn step(client: &mut Client) -> Result<()> {
+    client.resize(PHONES[0])?;
+    client.tap(text("Dein Zug"))?;
+    Ok(())
+}
+
 impl Found {
     /// A picture of the place at every size, and what is too small on it.
     /// Only a phone is held to the sizes; the others are for the eye.
@@ -438,12 +445,36 @@ fn table_places() {
         })?;
         client.settled()?;
         found.look(client, "priority")?;
-        go(client, "ToggleGameMenu")?;
+        step(client)?;
+        client.settled()?;
+        found.look_at(client, "steps", &PHONES)?;
+        step(client)?;
+        client.settled()?;
+        client.press("G")?;
+        client.settled()?;
+        found.look_at(client, "piles", &PHONES)?;
+        // The first leaves the search, the second the sheet.
+        client.press("Escape")?;
+        client.press("Escape")?;
+        client.settled()?;
+        client.resize(PHONES[0])?;
+        client.tap(press("ToggleLog"))?;
+        client.settled()?;
+        found.look_at(client, "log", &PHONES)?;
+        client.resize(PHONES[0])?;
+        client.tap(press("ToggleLog"))?;
+        client.settled()?;
+        client.tap(press("ToggleGameMenu"))?;
+        client.settled()?;
         found.look(client, "menu")?;
         client.press("Escape")?;
         client.settled()?;
         client.press("Escape")?;
         client.settled()?;
+        // The hand peeks: the first tap opens it, the next arms the card.
+        client.tap(in_hand("Lightning Bolt"))?;
+        client.settled()?;
+        found.look(client, "hand")?;
         client.tap(in_hand("Lightning Bolt"))?;
         client.settled()?;
         found.look(client, "bolt")?;
@@ -457,6 +488,71 @@ fn table_places() {
         go(client, "ToggleGameMenu")?;
         go(client, "Report")?;
         found.look(client, "report-over-table")?;
+        found.told(client)
+    });
+}
+
+/// The table that breaks first: four players with twenty permanents each, on
+/// a phone. Every state a turn goes through has its picture.
+#[test]
+#[ignore = "photographs and measures a full table of four"]
+fn full_table_of_four() {
+    let lands = ["Forest", "Island", "Mountain", "Swamp"];
+    let others = [
+        "Llanowar Elves",
+        "Wirewood Symbiote",
+        "Grizzly Bears",
+        "Serra Angel",
+        "Shivan Dragon",
+        "Birds of Paradise",
+        "Air Elemental",
+        "Hill Giant",
+        "Sol Ring",
+        "Mind Stone",
+        "Glorious Anthem",
+        "Pearl Medallion",
+    ];
+    let mut board = Vec::new();
+    for seat in 0..4 {
+        for land in lands {
+            board.push(format!("{seat}:{land}"));
+            board.push(format!("{seat}:{land}"));
+        }
+        for other in others {
+            board.push(format!("{seat}:{other}"));
+        }
+    }
+    let hand = "0:Dismember;0:Sprouting Thrinax;0:Lightning Bolt;0:Unsummon;0:Brainstorm;\
+                0:Island;0:Forest";
+    let launch = launch()
+        .env("BAYLEE_DEV_SEED", "4242")
+        .env("BAYLEE_DEV_SEAT_BOARD", &board.join(";"))
+        .env("BAYLEE_DEV_SEAT_HAND", hand);
+    e2e::run_with(launch, |client| {
+        let mut found = Found::default();
+        hands(client)?;
+        client.play_local_table(4)?;
+        client.wait_for("the first question", Duration::from_secs(90), |s| {
+            s.at_rest() && !s.at("/interaction/pending/Priority").is_null()
+        })?;
+        client.settled()?;
+        found.look_at(client, "four-priority", &PHONES)?;
+        step(client)?;
+        client.settled()?;
+        found.look_at(client, "four-steps", &PHONES)?;
+        step(client)?;
+        client.settled()?;
+        client.tap(press("ToggleGameMenu"))?;
+        client.settled()?;
+        found.look_at(client, "four-menu", &PHONES)?;
+        client.tap(press("ToggleGameMenu"))?;
+        client.settled()?;
+        client.tap(in_hand("Lightning Bolt"))?;
+        client.settled()?;
+        found.look_at(client, "four-hand", &PHONES)?;
+        client.tap(in_hand("Lightning Bolt"))?;
+        client.settled()?;
+        found.look_at(client, "four-bolt", &PHONES)?;
         found.told(client)
     });
 }

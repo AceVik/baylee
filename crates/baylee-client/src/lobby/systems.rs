@@ -789,8 +789,18 @@ pub(super) fn softkeys(
     #[cfg(any(target_os = "android", target_os = "ios"))] mouse: Res<ButtonInput<MouseButton>>,
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
+    chat: Option<Res<crate::social::ChatUi>>,
 ) {
     if !SoftKeyboard::owns_typing() {
+        return;
+    }
+    // The chat's box has the keyboard, and what it writes. A field tapped
+    // meanwhile asks again once the chat has let go.
+    if chat.is_some_and(|chat| chat.keyboard.is_some()) {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            *owner = None;
+        }
         return;
     }
     // Focus also moves on arrival, on rebuild and when the navigation

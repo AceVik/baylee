@@ -218,6 +218,9 @@ fn nav(commands: &mut Commands, view: &View, kit: Kit, side: bool) -> Entity {
     let offered: Vec<Section> = Section::ALL
         .into_iter()
         .filter(|s| s.offered(view.builds) && state.settings_offered(*s))
+        // Keys mean nothing to a finger. The page stays while it is read, so
+        // that a tap on it does not take it away.
+        .filter(|s| *s != Section::Controls || !kit.m.touch() || shown == *s)
         .collect();
     let mut previous_group = None;
     for (i, section) in offered.iter().enumerate() {

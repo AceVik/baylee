@@ -227,6 +227,8 @@ pub(crate) struct Drawn {
     /// The root it drew into.
     root: Option<Entity>,
     head: Option<Entity>,
+    /// The head is put away: a system's keyboard stands under the window.
+    headless: bool,
     sub: Option<Entity>,
     note: Option<Entity>,
     list: Option<Entity>,

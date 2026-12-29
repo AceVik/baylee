@@ -15,7 +15,8 @@ use bevy::ui_widgets::Button;
 
 mod help;
 mod redrawn;
-pub use help::{OwnTouch, TOUCH_HOLD, TOUCH_SLOP, TouchHelp};
+pub(crate) use help::let_go;
+pub use help::{OwnTouch, TOUCH_HOLD, TOUCH_SLOP, TapReads, TouchHelp, held_long};
 pub use redrawn::{Clicked, Deed, know};
 
 /// A UI button, initially released. `Hovered` includes its descendants;

@@ -72,6 +72,26 @@ pub(super) fn stand(duel: &Duel) -> bool {
         && !duel.my_seat_eliminated()
 }
 
+/// How the two stand: in the doors' row, and on a phone in their column.
+fn root_node(controls: Controls) -> Node {
+    let row = Node {
+        flex_direction: FlexDirection::Row,
+        column_gap: px(icons::ICON_GAP),
+        // The row's own gap makes up the rest of the wider one.
+        margin: UiRect::right(px(PAIR_GAP - icons::ICON_GAP)),
+        ..default()
+    };
+    if !controls.phone {
+        return row;
+    }
+    Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(tray::TRAY_GAP),
+        margin: UiRect::ZERO,
+        ..row
+    }
+}
+
 /// What the two take of the row, with the gap that parts them from the doors.
 pub(super) fn width(controls: Controls) -> f32 {
     2.0 * controls.icon() + icons::ICON_GAP + PAIR_GAP
@@ -188,17 +208,7 @@ pub fn sync_switches(
                 commands.entity(pair).try_despawn();
             }
             let pair = commands
-                .spawn((
-                    next,
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: px(icons::ICON_GAP),
-                        // The row's own gap makes up the rest of the wider one.
-                        margin: UiRect::right(px(PAIR_GAP - icons::ICON_GAP)),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
+                .spawn((next, root_node(next.controls), Pickable::IGNORE))
                 .id();
             for rule in SWITCHES {
                 let (on, words) = said(rule);
@@ -206,8 +216,13 @@ pub fn sync_switches(
                 commands.entity(button).insert(words);
                 commands.entity(pair).add_child(button);
             }
-            // Left of whatever doors stand already.
-            commands.entity(strip).insert_children(0, &[pair]);
+            if next.controls.phone {
+                // Under the doors, in their column.
+                commands.entity(strip).add_child(pair);
+            } else {
+                // Left of whatever doors stand already.
+                commands.entity(strip).insert_children(0, &[pair]);
+            }
         }
     }
 }

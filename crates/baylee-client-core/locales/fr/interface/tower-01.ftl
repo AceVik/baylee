@@ -32,6 +32,7 @@ EchoesRunLibrary = Bibliothèque
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = Objets d’expédition
 EchoesRunTableHint = Survolez pour les détails. Cliquez sur un objet disponible pour choisir sa capacité. Seul votre propre stock de potions est visible.
+EchoesRunTableTouch = Maintenez un objet pour les détails. Touchez un objet disponible pour choisir sa capacité. Seul votre propre stock de potions est visible.
 EchoesRunOpponent = Adversaire
 EchoesRunNoEquipment = Aucun équipement
 TowerRuleUpkeepLife = Au début de votre entretien, vous gagnez 1 point de vie.

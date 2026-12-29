@@ -162,7 +162,7 @@ fn spawn_row(
         commands,
         fonts,
         &types,
-        TRAY_TYPE_SIZE,
+        super::letters(TRAY_TYPE_SIZE),
         palette::DIALOG_SOFT,
     );
     let (width, column) = if beside {
@@ -320,7 +320,7 @@ fn spawn_run_head(
             crate::hud::ButtonWeight::Secondary,
             None,
             crate::hud::CORNER_BUTTON,
-            TRAY_TYPE_SIZE,
+            super::letters(TRAY_TYPE_SIZE),
         );
         commands.entity(forget).insert(crate::hud::MenuButton {
             action: crate::hud::MenuAction::Remembered,
@@ -460,7 +460,7 @@ fn spawn_tile(
             commands,
             ctx.fonts,
             &words,
-            TRAY_BADGE_SIZE,
+            super::letters(TRAY_BADGE_SIZE),
             palette::DIALOG_SOFT,
         );
         let tag = commands
@@ -598,9 +598,9 @@ fn spawn_badge(
         .filter(|_| !row.token)
         .map(|(color, _)| baylee_client_core::manapip::of_color(color));
     let (size, ink) = if symbol.is_some() {
-        (TRAY_TYPE_SIZE, palette::DIALOG_INK)
+        (super::letters(TRAY_TYPE_SIZE), palette::DIALOG_INK)
     } else {
-        (TRAY_BADGE_SIZE, palette::DIALOG_SOFT)
+        (super::letters(TRAY_BADGE_SIZE), palette::DIALOG_SOFT)
     };
     let text = dialog_text(commands, fonts, &words, size, ink);
     let badge = commands
@@ -623,7 +623,7 @@ fn spawn_badge(
         .id();
     commands.entity(badge).add_child(text);
     if let Some(symbol) = symbol {
-        let pip = crate::manaui::spawn_pip(commands, fonts, symbol, TRAY_TYPE_SIZE);
+        let pip = crate::manaui::spawn_pip(commands, fonts, symbol, super::letters(TRAY_TYPE_SIZE));
         commands.entity(badge).add_child(pip);
     }
     badge

@@ -335,6 +335,11 @@ fn hovers(
         }
     }
     for over in overs.read() {
+        // A finger rests on nothing: it presses, and its `Over` is followed
+        // by no `Out`, so the card would stand over the page it opened.
+        if over.pointer.id.is_touch() {
+            continue;
+        }
         if let Some((entity, subject)) = subject_of(over.entity, &links, &names, &parents) {
             hover.enter(entity, subject, over.pointer.position);
         }

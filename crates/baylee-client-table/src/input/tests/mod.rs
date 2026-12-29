@@ -593,7 +593,7 @@ fn duel_in_main_phase() -> (crate::Duel, crate::host::LocalHost) {
 /// Synthetic rather than dealt, because what is under test is the click
 /// path and a real deck cannot be relied on to hold a castable spell and a
 /// modal double-faced land in the same opening hand.
-fn window_with(lands: Vec<ObjectId>, castable: Vec<ObjectId>) -> crate::Duel {
+pub(crate) fn window_with(lands: Vec<ObjectId>, castable: Vec<ObjectId>) -> crate::Duel {
     crate::Duel {
         interaction: Some(Interaction::new(
             Pending::Priority {

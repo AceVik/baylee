@@ -87,6 +87,7 @@ EchoesPlanLife = Gewinne Leben und halte länger durch
 EchoesPlanStorm = Verkette Zauber und nutze jeden Manafunken
 EchoesPlanLegends = Vereine legendäre Verbündete unter einem Banner
 EchoesRunEquipmentHint = Rechtsklick zum Ausrüsten oder Einlagern. Zum Tauschen auf einen Platz ziehen.
+EchoesRunEquipmentTouch = Tippen wählt aus, die Pfeile rüsten aus oder lagern ein. Zum Tauschen auf einen Platz ziehen.
 EchoesRunBagEmpty = Dein Inventar ist leer. Gekaufte Gegenstände erscheinen hier.
 EchoesRunNewest = Neueste
 EchoesRunFamily = Gegenstandsfamilie

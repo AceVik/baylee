@@ -8,6 +8,9 @@ pub(super) struct Inner;
 impl Inner {
     pub(super) fn open(&mut self, _kind: FieldKind, _value: &str) {}
     pub(super) fn close(&mut self) {}
+    pub(super) fn covered(&self) -> u32 {
+        0
+    }
     pub(super) fn drain(&mut self) -> Vec<SoftKey> {
         Vec::new()
     }

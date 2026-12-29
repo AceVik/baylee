@@ -149,11 +149,6 @@ struct Sample {
 }
 
 impl SoftKeyboard {
-    /// Physical pixels covered at the foot of the game.
-    pub fn covered_height(&self) -> u32 {
-        self.inner.session.as_ref().map_or(0, |s| s.height)
-    }
-
     /// Integer keypad for life and mulligans, time keypad with a colon for clocks.
     pub fn open_number(&mut self, value: &str, time: bool) {
         self.inner.start(if time { 0x24 } else { 2 }, value);
@@ -161,6 +156,10 @@ impl SoftKeyboard {
 }
 
 impl Inner {
+    pub(super) fn covered(&self) -> u32 {
+        self.session.as_ref().map_or(0, |s| s.height)
+    }
+
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
         let input = match kind {
             FieldKind::Password | FieldKind::NewPassword | FieldKind::Secret => 0x81,

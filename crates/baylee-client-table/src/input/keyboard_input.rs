@@ -277,6 +277,8 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
         duel.reveals.dismiss();
     } else if duel.tower_inventory {
         duel.tower_inventory = false;
+    } else if duel.steps_open {
+        duel.steps_open = false;
     } else if duel.game_menu {
         duel.game_menu = false;
     } else if duel.log_open && !duel.chat_panel {
@@ -378,12 +380,9 @@ pub(super) fn look_around(
     if fired.has(Action::RailDown) {
         prefs.rail_cursor().move_selection(1);
     }
-    if let Some((phase, step)) = duel.view.as_ref().map(|v| (v.phase, v.step)) {
+    if duel.view.is_some() {
         if fired.has(Action::NextPhase) {
-            duel.autopilot = Some(AutoPilot::ToNextPhase {
-                from: phase,
-                row: baylee_client_core::automation::RailRow::current(phase, step),
-            });
+            crate::hud::next_phase(duel);
         }
         if fired.has(Action::NextTurn) {
             duel.skip_turn();

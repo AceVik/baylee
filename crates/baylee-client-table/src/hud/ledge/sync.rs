@@ -82,6 +82,12 @@ pub fn sync_ledge(
                 .interaction
                 .as_ref()
                 .and_then(baylee_client_core::Interaction::decision_id),
+            whole: super::whole::pile(&duel).filter(|_| controls.gestures),
+            can_undo: controls.phone
+                && duel
+                    .interaction
+                    .as_ref()
+                    .is_some_and(baylee_client_core::Interaction::can_undo),
             hand_order: duel.hand_order,
             seq: duel.board.as_ref().map(|b| b.seq),
             over,
@@ -162,24 +168,34 @@ pub fn sync_ledge(
     }
 
     let orders = tools::orders(&duel, window_w, controls);
-    let hand = tools::spawn(
-        &mut commands,
-        &fonts,
-        lang,
-        controls,
-        &orders,
-        duel.hand_order,
-    );
-    crate::hud::add_child_if_alive(&mut commands, shelf, hand);
+    // A phone's stands beside the hand itself.
+    if !controls.phone {
+        let hand = tools::spawn(
+            &mut commands,
+            &fonts,
+            lang,
+            controls,
+            &orders,
+            duel.hand_order,
+        );
+        crate::hud::add_child_if_alive(&mut commands, shelf, hand);
+    }
 
     // The middle is built first because it is the only one that knows how
     // wide it is, and how wide it is decides the arrangement of all three.
-    let answers = answers_in(
+    let mut answers = answers_in(
         &duel,
         lang,
         (over, waiting, elsewhere),
         Some((&texts, &prefs.all().recall)),
     );
+    // Under a finger on a phone one control skips, by how long it is held.
+    let skips = controls.phone && {
+        let before = answers.len();
+        answers.retain(|(says, _)| *says != Says::Answer(PromptAction::SkipTurn));
+        answers.len() < before
+    };
+    let answers = answers;
     // A payment being drafted — an armed deed that taps for its mana, or an
     // open window — is answered on one row of its own, whoever it is for
     // (`ledge/payrow.rs`), in place of the armed row and the window's
@@ -304,14 +320,16 @@ pub fn sync_ledge(
     // a `Node`'s padding is bevy_ui's to lay out and would be a frame stale by
     // the time anything read it back.
     layout.window_w = window_w;
-    layout.controls = if !answers.is_empty() || pay.is_some() || armed.is_some() {
+    layout.controls = if controls.phone || !answers.is_empty() || pay.is_some() || armed.is_some() {
         controls
     } else {
         Controls::default()
     };
     let sheet = super::drawer::sheet_asked(&duel);
     let room = controls::Room::between(left, right, window);
-    layout.mid_x = if layout.controls.gestures {
+    layout.mid_x = if controls.phone {
+        window / 2.
+    } else if layout.controls.gestures {
         room.middle(if sheet { controls.panel_width() } else { 0. })
     } else {
         arrangement.mid_x
@@ -327,11 +345,18 @@ pub fn sync_ledge(
     .map(|node| commands.spawn(node).id());
     crate::hud::add_children_if_alive(&mut commands, shelf, &columns);
 
-    ways_out(&mut commands, &fonts, lang, columns[1], &revision);
+    if !controls.phone {
+        ways_out(&mut commands, &fonts, lang, columns[1], &revision);
+    }
 
     let middle = layout
         .controls
         .middle(&mut commands, columns[0], room, sheet);
+    let rail = controls.phone.then(|| {
+        let step = super::steps::STEP_W + 10.0;
+        super::rail::Rail::spawn(&mut commands, middle, step)
+    });
+    let asks = rail.map_or(middle, |rail| rail.question);
 
     // Left of the sentence, because a clock is read before the words it is
     // about. It is built here and written by `count_down_the_decision`, which
@@ -362,7 +387,7 @@ pub fn sync_ledge(
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(middle).add_child(cell);
+        commands.entity(asks).add_child(cell);
     }
 
     let shows_sentence = arrangement.density.shows_sentence()
@@ -379,27 +404,47 @@ pub fn sync_ledge(
             palette::DIALOG_INK
         };
         let size = two_lines.map_or(layout.controls.size(SENTENCE_PT), |_| TWO_LINE_PT);
-        let line = self::sentence(&mut commands, &fonts, &text, size, ink);
-        layout.controls.hold_sentence(&mut commands, line, &text);
+        let whole = text;
+        let text = rail.map_or(whole.as_str(), |rail| {
+            rail.asks(&mut commands, &fonts, controls, &whole)
+        });
+        let line = self::sentence(&mut commands, &fonts, text, size, ink);
+        layout.controls.hold_sentence(&mut commands, line, text);
         if let Some(over) = two_lines {
-            let room = super::text_width(&text, SENTENCE_PT, false) + over;
+            let room = super::text_width(text, SENTENCE_PT, false) + over;
             self::on_two_lines(&mut commands, line, room);
         }
-        commands.entity(middle).add_child(line);
+        commands.entity(asks).insert_children(0, &[line]);
     }
 
-    let row = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: px(baylee_client_core::ledge::BUTTON_GAP),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(middle).add_child(row);
+    let row = rail.map_or_else(
+        || {
+            let row = commands
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: px(baylee_client_core::ledge::BUTTON_GAP),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(middle).add_child(row);
+            row
+        },
+        |rail| rail.send,
+    );
+    // Where what declines or takes back stands: a phone's other thumb.
+    let back = rail.map_or(row, |rail| rail.back);
+    if let Some(pile) = revision.whole {
+        let all = super::whole::button(&mut commands, &fonts, lang, controls, pile);
+        commands.entity(row).add_child(all);
+    }
+    if controls.phone && revision.can_undo {
+        let undo = super::rail::undo(&mut commands, &fonts, lang, controls, revision.decision_id);
+        commands.entity(back).add_child(undo);
+    }
 
     if let Some(pay) = pay.as_ref() {
         let keycaps = !controls.gestures && arrangement.density.shows_keycaps();
@@ -408,7 +453,7 @@ pub fn sync_ledge(
             &mut commands,
             &fonts,
             lang,
-            row,
+            (row, back),
             pay,
             [cap(0), cap(1)],
             narrow,
@@ -420,9 +465,26 @@ pub fn sync_ledge(
     } else if let Some(words) = armed {
         // The armed card replaces the answers rather than joining them: the
         // first button *is* the answer, and the second is the way back.
-        armed_row(&mut commands, &fonts, lang, &prefs, row, &words, controls);
+        let rows = (row, back);
+        armed_row(&mut commands, &fonts, lang, &prefs, rows, &words, controls);
     } else {
-        for (i, (says, label)) in answers.iter().enumerate() {
+        // What sends comes first and stands at a phone's right thumb.
+        let ordered: Vec<usize> = if controls.phone {
+            (0..answers.len()).rev().collect()
+        } else {
+            (0..answers.len()).collect()
+        };
+        for i in ordered {
+            let (says, label) = &answers[i];
+            if skips && i == 0 {
+                let skip = super::skip::spawn(&mut commands, &fonts, lang, controls);
+                commands.entity(row).add_child(skip);
+            }
+            let row = if super::rail::goes_back(*says) {
+                back
+            } else {
+                row
+            };
             let cap = if !controls.gestures && arrangement.density.shows_keycaps() {
                 caps[i].as_deref()
             } else {

@@ -88,6 +88,7 @@ use crate::ui_button::UiButton;
 use baylee_client_core::aiplayers::AiKind;
 use baylee_client_core::board::SeatRole;
 use baylee_client_core::seatplate::{Detail, SeatPlate};
+use baylee_client_core::tableview::TableFrame;
 use baylee_view::SeatView;
 
 /// A chip's two lines, at step L: the name and life, then the details.
@@ -815,15 +816,22 @@ pub fn sync_players(
     };
     let lang = Lang::of(&settings.lang);
     let controls = layout.as_deref().map_or_default(|s| s.controls);
-    let step = settings
-        .text_size
-        .factor()
-        .max((controls.hit / CHIP_H).min(1.6));
+    // On a phone the chips stand in a column down the window's left edge:
+    // the bar under the table is the question's, end to end.
+    let column = window.is_some_and(|w| TableFrame::of(w.x, w.y) == TableFrame::Phone);
+    let hit = if column {
+        controls
+            .hit
+            .max(crate::shellkit::tokens::HIT / ui.as_deref().map_or(1., |s| s.0.max(0.5)))
+    } else {
+        controls.hit
+    };
+    let step = settings.text_size.factor().max((hit / CHIP_H).min(1.6));
     let seats = roster(&duel, lang);
     // Two plates fit beside the sheet over a finger's tray and stay down. On
     // a phone the tray itself can be wider than that sheet (a payment with a
     // sentence before it), and the plates stood on its first word.
-    let margin = px(if seats.len() <= 2 && !controls.roomy() {
+    let margin = px(if column || seats.len() <= 2 && !controls.roomy() {
         0.
     } else {
         controls.rise()
@@ -844,7 +852,11 @@ pub fn sync_players(
         window_w
     };
     let next = PlayersRevision {
-        tier: (!seats.is_empty()).then(|| Tier::fitting(fitting, &seats, sides.len(), step, lang)),
+        tier: (!seats.is_empty()).then(|| match column {
+            true if seats.len() > IN_A_COLUMN => Tier::Pip,
+            true => Tier::Compact,
+            false => Tier::fitting(fitting, &seats, sides.len(), step, lang),
+        }),
         seats,
         lang: Some(lang),
         step: Some(step_key(step)),
@@ -866,17 +878,23 @@ pub fn sync_players(
     if *seen != want_seen {
         *seen = want_seen;
     }
-    let tall = px(PLAYERS_STRIP_H * step);
-    if node.height != tall {
-        node.height = tall;
-    }
+    let place = column.then(|| {
+        let floor = window.map_or(0., |w| w.y) - controls::PHONE_FLOOR;
+        (COLUMN_TOP, (floor - COLUMN_TOP - COLUMN_AIR).max(hit))
+    });
+    stand(&mut node, place, PLAYERS_STRIP_H * step);
     // Never past the owed strip's room: a row the narrowest tier cannot fit
     // (eight busy seats on a phone at the largest text step) is cut at the
     // window rather than run off it; every seat is still on the table.
     let widest = px((window_w - 2.0 * EDGE - owed_reserve(window_w)).max(0.0));
-    if node.max_width != widest {
+    let overflow = if column {
+        Overflow::scroll_y()
+    } else {
+        Overflow::scroll_x()
+    };
+    if node.max_width != widest || node.overflow != overflow {
         node.max_width = widest;
-        node.overflow = Overflow::scroll_x();
+        node.overflow = overflow;
     }
     let tier = next.tier.unwrap_or(Tier::Full);
     let still = prefs.all().reduce_motion;
@@ -932,7 +950,7 @@ pub fn sync_players(
             .iter()
             .enumerate()
             .map(|(at, facts)| {
-                let gap = if at == 0 {
+                let gap = if at == 0 || column {
                     0.0
                 } else if facts.team.is_none() || facts.team != last_side {
                     GAP_TEAMS
@@ -949,6 +967,45 @@ pub fn sync_players(
         crate::hud::replace_children_if_alive(&mut commands, strip, &row);
     }
     *revision = next;
+}
+
+/// How many chips a phone's column holds with a name on each.
+const IN_A_COLUMN: usize = 5;
+
+/// Where a phone's column of chips starts: the window's upper sixteen points
+/// are the system's.
+pub(super) const COLUMN_TOP: f32 = 20.0;
+
+/// The air between the column's foot and the bar under it.
+const COLUMN_AIR: f32 = 8.0;
+
+/// Stands the strip as the shelf's row, `tall`, or down the window's left
+/// edge from `column`'s top and no taller than it says.
+fn stand(node: &mut Mut<Node>, column: Option<(f32, f32)>, tall: f32) {
+    let mut want = Node {
+        height: px(tall),
+        margin: node.margin,
+        max_width: node.max_width,
+        overflow: node.overflow,
+        ..strip_node(StripSide::Left)
+    };
+    if let Some((top, most)) = column {
+        want = Node {
+            top: px(top),
+            bottom: Val::Auto,
+            height: Val::Auto,
+            max_height: px(most),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Stretch,
+            row_gap: px(GAP_IN_TEAM),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(STRIP_R)),
+            ..want
+        };
+    }
+    if **node != want {
+        **node = want;
+    }
 }
 
 /// The ground a seat's chip rests on: fainter for a chair that is away.

@@ -362,7 +362,7 @@ pub(in crate::hud) fn spawn_pay_row(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
-    row: Entity,
+    (row, back): (Entity, Entity),
     pay: &PayRow,
     caps: [Option<&str>; 2],
     narrow: bool,
@@ -387,7 +387,13 @@ pub(in crate::hud) fn spawn_pay_row(
         commands,
         fonts,
         pay.out.1.as_deref().filter(|_| !narrow).unwrap_or(""),
-        Weight::Ghost,
+        // Alone at a phone's left thumb it is a button of its own, not the
+        // quiet end of a row.
+        if controls.phone {
+            Weight::Secondary
+        } else {
+            Weight::Ghost
+        },
         caps[1].filter(|_| !narrow),
     );
     let close = icon(
@@ -402,7 +408,7 @@ pub(in crate::hud) fn spawn_pay_row(
         .entity(out)
         .insert(crate::hud::Hint(pay.out_hint.clone()));
     tag(commands, out, pay.out.0);
-    commands.entity(row).add_child(out);
+    commands.entity(back).add_child(out);
 
     let capsule = spawn_capsule(commands, fonts, lang, pay, narrow, controls);
     commands.entity(row).add_child(capsule);

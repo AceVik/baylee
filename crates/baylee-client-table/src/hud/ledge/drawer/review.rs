@@ -103,8 +103,12 @@ impl Review {
         } else if let Some(content) = content {
             commands.entity(body).add_child(content);
         }
-        let undo = self.undo_button(commands, fonts, revision);
-        commands.entity(frame).add_children(&[body, undo]);
+        commands.entity(frame).add_child(body);
+        // A phone has it on the bar, at the left thumb ([`super::super::rail`]).
+        if !revision.controls.phone {
+            let undo = self.undo_button(commands, fonts, revision);
+            commands.entity(frame).add_child(undo);
+        }
         frame
     }
 

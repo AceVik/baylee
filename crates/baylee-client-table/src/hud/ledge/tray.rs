@@ -94,7 +94,7 @@ use baylee_client_core::prefs::Action;
 
 /// The gap between two buttons in the row, and between the row and the
 /// burger to its right.
-const TRAY_GAP: f32 = icons::ICON_GAP;
+pub(super) const TRAY_GAP: f32 = icons::ICON_GAP;
 
 /// What stands in the row beside the log and the zones, which always do: it
 /// decides how much of the shelf the right end takes.
@@ -143,7 +143,7 @@ impl Doors {
             },
             ..self
         };
-        if !controls.gestures {
+        if !controls.gestures || controls.phone {
             return Self {
                 built: controls,
                 ..self
@@ -220,6 +220,9 @@ pub struct StripRevision {
     pub(in crate::hud) built: Controls,
     /// Whether a finger plays: it is told of no keys.
     finger: bool,
+    /// The game menu's button where it stands with the doors, on a phone,
+    /// and whether the menu is open.
+    menu: Option<bool>,
     /// Active UI language for door tooltips.
     lang: Option<Lang>,
 }
@@ -229,7 +232,21 @@ pub struct StripRevision {
 ///
 /// Its own function so a test can read it without an app, which is what
 /// [`super::drawer::root_node`] has for the same reason.
+///
+/// On a phone it is a column down the window's right edge, over against the
+/// players' chips, with the menu at its head: the bar under the table is the
+/// question's.
 pub(in crate::hud) fn root_node(controls: Controls) -> Node {
+    if controls.phone {
+        return Node {
+            position_type: PositionType::Absolute,
+            top: px(players::COLUMN_TOP),
+            right: px(EDGE),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(TRAY_GAP),
+            ..default()
+        };
+    }
     Node {
         position_type: PositionType::Absolute,
         // The shelf's own row: its bottom padding up from the shelf's
@@ -270,6 +287,13 @@ pub(in crate::hud) fn root_node(controls: Controls) -> Node {
 /// a movement *aims*, not where anything is drawn, so a short window costs a
 /// slightly crooked flight and nothing else.
 pub(in crate::hud) fn zones_button_centre(band: (f32, f32), controls: Controls) -> Vec2 {
+    if controls.phone {
+        // Second in the column, under the menu.
+        return Vec2::new(
+            band.0 - EDGE - controls.hit / 2.0,
+            players::COLUMN_TOP - EDGE + 1.5 * controls.hit + TRAY_GAP,
+        );
+    }
     Vec2::new(
         band.0 - EDGE - TRAY_GAP - 1.5 * controls.icon(),
         band.1 + LEDGE_PAD_Y + BUTTON_H / 2.0,
@@ -347,6 +371,7 @@ pub fn sync_tray_strip(
         held_at: duel.board.as_ref().filter(|_| !free).map(|board| board.seq),
         built,
         finger: controls.gestures,
+        menu: (built.phone && duel.ending().is_none()).then_some(duel.game_menu),
         lang: Some(lang),
     };
     // The counter alone is not enough, and the reason is the same one
@@ -368,7 +393,12 @@ pub fn sync_tray_strip(
     commands
         .entity(strip)
         .entry::<Node>()
-        .and_modify(move |mut node| node.right = root_node(built).right);
+        .and_modify(move |mut node| {
+            let want = root_node(built);
+            if *node != want {
+                *node = want;
+            }
+        });
     *revision = next;
     for door in doors() {
         commands.entity(*door).try_despawn();
@@ -377,7 +407,7 @@ pub fn sync_tray_strip(
     // sheet is put away into that button, and `zones_button_centre` counts
     // it from the right margin. The AI log's door, when it stands, goes
     // left of the scroll.
-    let mut doors = Vec::with_capacity(5);
+    let mut doors = Vec::with_capacity(6);
     if next.ai_heard {
         doors.push(ai_log_button(&mut commands, &fonts, next, lang));
     }
@@ -424,7 +454,23 @@ pub fn sync_tray_strip(
         lang,
         keys.zones.as_deref(),
     ));
-    crate::hud::add_children_if_alive(&mut commands, strip, &doors);
+    if let Some(open) = next.menu {
+        doors.push(super::menu::burger(
+            &mut commands,
+            &fonts,
+            lang,
+            built,
+            open,
+        ));
+        // From the head down: the menu, the zones, the log and the rest.
+        doors.reverse();
+    }
+    if built.phone {
+        // Over the standing orders, which stand on through this.
+        commands.entity(strip).insert_children(0, &doors);
+    } else {
+        crate::hud::add_children_if_alive(&mut commands, strip, &doors);
+    }
 }
 
 /// The keys of the doors that have one, as the player bound them.
@@ -643,6 +689,44 @@ fn zone_button(
             .insert((TrayZones, icons::tip(lang, name, key, says)));
     }
     button
+}
+
+/// On a phone the open hand lifts the bar over the lowest of the doors, and
+/// the sender stands there: a door the bar reaches is put away until the hand
+/// sinks.
+pub fn doors_clear_the_bar(
+    duel: Res<Duel>,
+    (input, ui): (
+        Option<Res<crate::shellkit::InputClass>>,
+        Option<Res<UiScale>>,
+    ),
+    windows: Query<&Window>,
+    strip: Query<Entity, With<TrayStrip>>,
+    inside: Query<&Children>,
+    mut doors: Query<
+        (&ComputedNode, &UiGlobalTransform, &mut Visibility),
+        With<crate::ui_button::UiButton>,
+    >,
+) {
+    let phone = Controls::of(&duel, input.as_deref(), ui.as_deref()).phone;
+    let Some(space) = crate::hud::scale::window_space(&windows, ui.as_deref()) else {
+        return;
+    };
+    let line = crate::hud::hand_drawer::bar_top(space.y, &duel);
+    for door in strip
+        .iter()
+        .flat_map(|strip| inside.iter_descendants(strip))
+    {
+        let Ok((node, place, mut shown)) = doors.get_mut(door) else {
+            continue;
+        };
+        let low = (place.translation.y + node.size().y * 0.5) * node.inverse_scale_factor;
+        shown.set_if_neq(if phone && low > line + 1.0 {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
 }
 
 #[cfg(test)]

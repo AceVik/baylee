@@ -114,7 +114,10 @@ pub fn in_effect(
 /// the same frame are one rebuild apart, not two frames.
 pub fn choose(
     windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (ui, input): (
+        Option<Res<UiScale>>,
+        Option<Res<crate::shellkit::InputClass>>,
+    ),
     settings: Option<Res<crate::settings::ClientSettings>>,
     time: Res<Time>,
     mut duel: ResMut<Duel>,
@@ -147,6 +150,11 @@ pub fn choose(
         if !table.follow {
             duel.follow_pending = None;
         }
+    }
+    let finger = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
+    let two = finger && !table.one_tap_lands;
+    if duel.lands_take_two != two {
+        duel.lands_take_two = two;
     }
     if duel.control_follow_off == table.follow_control {
         duel.control_follow_off = !table.follow_control;

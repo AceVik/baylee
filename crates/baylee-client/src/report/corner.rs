@@ -16,9 +16,10 @@ use crate::ui_button::UiButton;
 use bevy::prelude::*;
 
 use super::ReportDesk;
-use crate::DuelPhase;
 use crate::ambience::Feel;
-use crate::hud::{CORNER_BUTTON, EDGE, UiFonts, btn_radius, icon_tf, palette};
+use crate::hud::{CORNER_BUTTON, EDGE, UiFonts, btn_radius, icon_tf, palette, stands_as_a_phone};
+use crate::shellkit::InputClass;
+use crate::{Duel, DuelPhase};
 
 /// The button's root rung: over every root the table and the lobby draw
 /// (the end screen at 1, the loading veil at 400, the arrival at 500) and
@@ -43,9 +44,15 @@ pub(super) fn keep_the_corner(
     phase: Option<Res<State<DuelPhase>>>,
     fonts: Option<Res<UiFonts>>,
     standing: Query<Entity, With<ReportCorner>>,
+    (duel, input): (Option<Res<Duel>>, Option<Res<InputClass>>),
 ) {
-    let wanted =
-        phase.is_some_and(|phase| matches!(phase.get(), DuelPhase::Playing | DuelPhase::Finished));
+    // On a phone the menu stands in that corner, and it has the report's row.
+    let menu = duel.is_some_and(|duel| stands_as_a_phone(&duel, input.as_deref()));
+    let wanted = phase.is_some_and(|phase| match phase.get() {
+        DuelPhase::Playing => !menu,
+        DuelPhase::Finished => true,
+        _ => false,
+    });
     match (wanted, standing.iter().next()) {
         (true, None) => {
             if let Some(fonts) = fonts {

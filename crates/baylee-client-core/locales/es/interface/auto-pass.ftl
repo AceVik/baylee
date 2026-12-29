@@ -4,3 +4,6 @@ AutoPassTurnsSwitch = Pasar turnos automáticamente
 AutoPassStackSwitch = Pasar la pila automáticamente
 AutoPassTurnsHint = Pasa la prioridad por ti en los turnos de los demás; cada decisión sigue siendo tuya.
 AutoPassStackHint = Pasa la prioridad por ti mientras haya algo en la pila; cada decisión sigue siendo tuya.
+SkipHoldHint = Toca para la siguiente fase. Mantén pulsado para el siguiente turno.
+StepYourTurn = Tu turno
+WholePile = Las { $count }

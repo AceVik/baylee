@@ -4,3 +4,6 @@ AutoPassTurnsSwitch = 自动让过回合
 AutoPassStackSwitch = 自动让过堆叠
 AutoPassTurnsHint = 在其他玩家的回合中替你让过优先权；每个决定仍由你来做。
 AutoPassStackHint = 堆叠上有东西时替你让过优先权；每个决定仍由你来做。
+SkipHoldHint = 轻触进入下一阶段，长按进入下一回合。
+StepYourTurn = 你的回合
+WholePile = 全部{ $count }张

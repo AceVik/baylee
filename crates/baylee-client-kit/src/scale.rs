@@ -63,12 +63,16 @@ pub fn is_phone(window: Vec2, input: InputClass) -> bool {
 }
 
 /// The scale the shell draws at in a window: a phone's canvas on a phone,
-/// else [`fit_scale`]. `usable` is what the camera's cutout leaves of
+/// a point for a unit on any larger glass a finger works, so 44 units are 44
+/// points there too, else [`fit_scale`]. `usable` is what the camera's cutout leaves of
 /// `window`.
 #[must_use]
 pub fn shell_scale(window: Vec2, usable: Vec2, platform: Platform, input: InputClass) -> f32 {
     if is_phone(window, input) && usable.is_finite() && usable.min_element() > 0.0 {
         return (usable.y / PHONE_CANVAS).clamp(PHONE_UNIT, 1.0);
+    }
+    if input == InputClass::Touch {
+        return 1.0;
     }
     fit_scale(usable, platform)
 }

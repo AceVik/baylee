@@ -452,9 +452,12 @@ pub fn place_seat_bars(
         &mut Node,
         &mut UiTransform,
         Option<&attached::Panel>,
+        Option<&attached::PoolStrip>,
     )>,
     mut pools: Query<(&attached::PoolMount, &mut Node), Without<SeatBar>>,
+    input: Option<Res<crate::shellkit::InputClass>>,
 ) {
+    let phone = crate::hud::stands_as_a_phone(&duel, input.as_deref());
     let designated = duel.view.as_ref().is_some_and(|v| v.day_night.is_some());
     let step = settings.text_size.factor();
     let lens = shown.rig().zip(windows.single().ok()).map(|(rig, window)| {
@@ -465,8 +468,22 @@ pub fn place_seat_bars(
             mount.orient(layout, lens, &mut node);
         }
     }
-    for (mut bar, mut node, mut turn, panel) in &mut bars {
+    for (mut bar, mut node, mut turn, panel, pool) in &mut bars {
         if let Some(panel) = panel {
+            // On a phone the chips down the edge say who everybody is and the
+            // bar says the step; both are too small to be read out here. The
+            // plate stands only while mana floats beside it.
+            let said = match panel {
+                attached::Panel::Phases => true,
+                attached::Panel::Identity => pool.is_none_or(|pool| pool.matches(&[])),
+                _ => false,
+            };
+            if phone && said {
+                if node.display != Display::None {
+                    node.display = Display::None;
+                }
+                continue;
+            }
             attached::place(
                 &duel,
                 lens.as_ref(),

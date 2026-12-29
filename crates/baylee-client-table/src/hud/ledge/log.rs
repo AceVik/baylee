@@ -475,6 +475,14 @@ pub fn sync_log(
     }
     let mut bottom = hand::HAND_ZONE_H - STRIP_LIP + STRIP_H;
     let mut height = height;
+    // On a phone it stands beside the doors, over the bar and up to the top.
+    let (top, floor) = crate::hud::sheet_edges(window);
+    if floor < hand::HAND_ZONE_H {
+        right = right.max(super::PHONE_DOORS);
+        width = width.min(window.x - right - EDGE);
+        bottom = hand::HAND_ZONE_H + EDGE;
+        height = window.y - top - floor - EDGE;
+    }
     if let Some(place) = fold.manual {
         let visible = place.fit(window);
         right = visible.inset.x;

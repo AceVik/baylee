@@ -902,6 +902,14 @@ pub fn sync_tray(
     let window =
         super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
     let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
+    LEAST.set(if touch {
+        (
+            crate::shellkit::tokens::HIT / ui,
+            11.0 / (ui * super::UI_SCALE),
+        )
+    } else {
+        (0.0, 0.0)
+    });
     let size = triggers::Size::of(window * ui, ui, mode.step.factor());
     let (place, maximised) = tray_placement(
         duel.trigger_sheet.is_some().then_some(size),
@@ -914,8 +922,8 @@ pub fn sync_tray(
             // In the band's coordinates, which start under the corner buttons.
             super::stack::placed_panel(&duel, settings.stack_panel_at, window).map(|panel| {
                 Rect::from_corners(
-                    panel.min - Vec2::Y * super::TOP_CLEAR,
-                    panel.max - Vec2::Y * super::TOP_CLEAR,
+                    panel.min - Vec2::Y * super::sheet_edges(window).0,
+                    panel.max - Vec2::Y * super::sheet_edges(window).0,
                 )
             }),
         ),
@@ -945,7 +953,7 @@ pub fn sync_tray(
         cards.as_mut(),
         place,
         maximised,
-        (settings.zone_view, syntax_open),
+        (settings.zone_view, syntax_open, super::sheet_edges(window)),
         scroll_y,
         &lit,
         duel.pool_facts.as_deref(),
@@ -1158,9 +1166,16 @@ pub fn band_of(windows: &Query<&Window>, ui: Option<&UiScale>) -> (f32, f32) {
 
 /// [`band_of`] for a window of this size.
 pub fn band_in(window: Vec2) -> (f32, f32) {
+    let (top, bottom) = super::sheet_edges(window);
+    // Beside a phone's doors, which stay in reach.
+    let doors = if bottom < HAND_ZONE_H {
+        super::PHONE_DOORS
+    } else {
+        0.0
+    };
     (
-        window.x,
-        (window.y - TOP_CLEAR - HAND_ZONE_H).max(Placement::MIN_H),
+        window.x - doors,
+        (window.y - top - bottom).max(Placement::MIN_H),
     )
 }
 
@@ -1518,8 +1533,8 @@ fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
         .spawn((
             UiButton,
             Node {
-                width: px(HEAD_BTN),
-                height: px(HEAD_BTN),
+                width: px(tall(HEAD_BTN)),
+                height: px(tall(HEAD_BTN)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px(1)),
@@ -1575,7 +1590,8 @@ fn tray_placement(
             interaction.map_or(0, |choice| choice.selectable().len()),
         )
     } else {
-        browser.placement(band, stored)
+        // A phone has no room to stand beside a sheet: it takes all there is.
+        browser.placement(band, stored.filter(|_| full_band.1 >= SHEET_FILLS))
     };
     let maximised = place.is_maximised(band);
     place.left += left;
@@ -1586,6 +1602,25 @@ fn tray_placement(
     }
     (place, maximised)
 }
+
+thread_local! {
+    /// What a finger needs of the sheet being drawn: a control's least side
+    /// and the least letters, in the canvas's units. Nothing under a mouse.
+    static LEAST: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
+/// A control's side in the sheet: `side`, or as much as a finger needs.
+fn tall(side: f32) -> f32 {
+    LEAST.with(|least| side.max(least.get().0))
+}
+
+/// The size of the sheet's small letters, never under eleven points on glass.
+fn letters(size: f32) -> f32 {
+    LEAST.with(|least| size.max(least.get().1))
+}
+
+/// A band lower than this is a phone's, and a sheet of piles fills it.
+const SHEET_FILLS: f32 = 330.0;
 
 /// The gap a question's sheet keeps from a stack panel it steps aside from,
 /// and from the window's edges while it does.

@@ -178,6 +178,12 @@ pub struct TableView {
     /// 04.11.2026); a file without the field reads as on.
     #[serde(deserialize_with = "lenient_on")]
     pub follow_control: bool,
+    /// *Lands with one tap*: a finger's tap on a land in the hand plays it at
+    /// once. Off by default, so that the first tap only chooses it and a
+    /// second plays it; a mouse plays it with one click either way. A file
+    /// without the field, or with something else in it, reads as off.
+    #[serde(deserialize_with = "crate::graphics::lenient")]
+    pub one_tap_lands: bool,
     /// The ring's lean.
     #[serde(deserialize_with = "crate::graphics::lenient")]
     pub lean: RingLean,
@@ -199,6 +205,7 @@ impl Default for TableView {
             arrangement_by_seats: BySeats::default(),
             follow: true,
             follow_control: true,
+            one_tap_lands: false,
             lean: RingLean::default(),
             visit: VisitCamera::default(),
             free: crate::layout::free::FreeBoards::default(),
@@ -751,6 +758,7 @@ mod tests {
         assert_eq!(read.arrangement, Arrangement::Turntable);
         assert_eq!(read.arrangement_by_seats.get(4), Some(Arrangement::Pods));
         assert!(!read.follow);
+        assert!(!read.one_tap_lands, "older than the setting: two taps");
         assert_eq!(read.lean, RingLean::Gentle);
         assert_eq!(read.visit, VisitCamera::Across);
         assert_eq!(read.free, FreeBoards::default());

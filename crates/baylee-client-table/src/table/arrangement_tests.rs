@@ -77,7 +77,7 @@ pub(super) fn seen(arrangement: Arrangement, n: u8, window: Vec2) -> Vec<(Player
     let frame = TableFrame::of(window.x, window.y);
     let arrangement = arrangement.effective(usize::from(n), frame);
     // A phone's hand drawer shut, as it stands by default (WA11).
-    let canvas = Canvas::for_table(window, arrangement).with_drawer(false);
+    let canvas = Canvas::for_table(window, arrangement).with_drawer(false, 0.0);
     let seats = roster(n);
     let shot = Shot {
         arrangement,
@@ -862,7 +862,7 @@ fn print_the_packing() {
                 if arrangement != wanted {
                     continue;
                 }
-                let canvas = Canvas::for_table(window, arrangement).with_drawer(false);
+                let canvas = Canvas::for_table(window, arrangement).with_drawer(false, 0.0);
                 let shot = Shot {
                     arrangement,
                     ..Shot::default()
