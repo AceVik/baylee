@@ -16,8 +16,6 @@ pub const T2: &str = "0.5.5-t2";
 /// `cargo dev`'s fixture image (`fixture.rs`), present wherever it ran.
 const IMAGE: &str = "ghcr.io/acevik/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
 
-const ADMIN: &str = "joint-admin-token-of-this-machine";
-
 const OLD_PROGRAMS: [&str; 4] = [
     "baylee-gateway",
     "baylee-agent",
@@ -68,8 +66,6 @@ pub struct World {
     pub server: Server,
     seed: String,
     pub port: u16,
-    /// The administration's own listener.
-    pub admin_port: u16,
     account: uuid::Uuid,
     pub token: String,
     child: Option<Child>,
@@ -97,11 +93,10 @@ impl World {
         }
         let database = format!("joint_{tag}");
         sql(&admin, &format!("CREATE DATABASE {database}")).await;
-        // Both held until both are chosen, so that they differ.
-        let [port, admin_port] = [(); 2]
-            .map(|()| std::net::TcpListener::bind("127.0.0.1:0").expect("a port"))
-            .each_ref()
-            .map(|held| held.local_addr().expect("an address").port());
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|l| l.local_addr())
+            .expect("a port")
+            .port();
         Self {
             name,
             dir,
@@ -110,7 +105,6 @@ impl World {
             server: Server::start(),
             seed: STANDARD.encode(random()),
             port,
-            admin_port,
             account: uuid::Uuid::now_v7(),
             token: String::new(),
             child: None,
@@ -528,6 +522,14 @@ impl World {
         self.token = token;
     }
 
+    /// A second player, for a table beside the one the first still sits at.
+    pub async fn another_player(&mut self) {
+        let account = uuid::Uuid::now_v7();
+        let (token, insert) = common::session_sql(account, "joint-too", "Joint Too");
+        sql(&self.url(), &insert).await;
+        self.token = token;
+    }
+
     /// Opens a casual table against the house and keeps the hand.
     pub async fn a_table(&self) -> Table {
         let (status, body) = http(
@@ -623,14 +625,6 @@ impl World {
         self.all_gone().await;
     }
 
-    /// The administration's figures, the parts' rows among them.
-    pub fn admin_stats(&self) -> String {
-        let (status, body) = http(self.admin_port, "GET", "/admin/stats", Some(ADMIN), "");
-        assert_eq!(status, 200, "{body}");
-        let stats: serde_json::Value = serde_json::from_str(&body).expect("json");
-        stats["parts"].to_string()
-    }
-
     /// Opens a lab table whose one chair a seat bridge takes, and starts it:
     /// a game a restart would end. The start's status and words, and the
     /// bridge's socket, which holds the game.
@@ -649,7 +643,7 @@ impl World {
         let (status, answer) = http(self.port, "POST", &format!("{chair}/ticket"), host, "{}");
         assert_eq!(status, 200, "{answer}");
         let ticket = json_field(&answer, "ticket").to_owned();
-        let redeem = serde_json::json!({"display_name": "bridge",
+        let redeem = serde_json::json!({"display_name": "LLM-joint",
             "deck": {"name": "swamps", "cards": ["60 Swamp"]}});
         let (status, answer) = http(
             self.port,

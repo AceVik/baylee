@@ -90,7 +90,7 @@ async fn an_update_leaves_a_running_table_on_its_engine() {
     expected(
         "the casual table goes on on t1's engine with the question it had; a new one starts on t2",
     );
-    let world = first("update", "tell").await;
+    let mut world = first("update", "tell").await;
     let mut table = world.a_table().await;
     table.answer(4).await;
     assert!(of(&world.engines(), T1), "{:?}", world.engines());
@@ -113,6 +113,7 @@ async fn an_update_leaves_a_running_table_on_its_engine() {
     saw(&format!("after the switch the engines are {engines:?}"));
     assert!(of(&engines, T1), "the kept table is played on t1's engine");
     table.answer(4).await;
+    world.another_player().await;
     let mut new = world.a_table().await;
     let engines = world.engines();
     saw(&format!("with a new table they are {engines:?}"));
@@ -155,6 +156,7 @@ async fn a_table_begun_on_the_release_before_goes_on_under_the_new_gateway() {
     );
     saw("the old table runs on the engine left beside the gateway");
     table.answer(4).await;
+    world.another_player().await;
     let mut new = world.a_table().await;
     assert!(of(&world.engines(), T1), "{:?}", world.engines());
     new.answer(2).await;
@@ -348,16 +350,11 @@ async fn a_version_that_does_not_come_up_is_taken_back_and_not_tried_again() {
     let record = std::fs::read_to_string(world.dir.join("state/install.json")).expect("a record");
     saw(&format!("install.json: {record}"));
     assert!(record.contains(T2), "t2 is marked bad");
-    let from = look_again(&world).await;
-    let line = world
-        .wait("the second look", 120, || {
-            world.log()[from..]
-                .lines()
-                .find(|line| line.contains("not tried again"))
-                .map(str::to_owned)
-        })
-        .await;
-    saw(&line);
+    let asked = archives(&world, T2);
+    look_again(&world).await;
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_eq!(archives(&world, T2), asked, "not fetched again");
+    saw("asked to look again: the bad release is not fetched and not installed");
     assert_eq!(world.log().matches("takes the place of").count(), 1);
     world.leave().await;
 }
@@ -570,12 +567,18 @@ async fn a_release_that_dies_three_times_goes_back_and_the_page_says_so() {
     let record = std::fs::read_to_string(world.dir.join("state/install.json")).expect("a record");
     saw(&format!("install.json: {record}"));
     assert!(record.contains("3 times"));
-    let rows = world.admin_stats();
-    saw(&format!("parts on /admin/stats: {rows}"));
-    assert!(
-        rows.contains("3 times") && rows.contains(T2),
-        "the updates row says so"
-    );
+    // The page's row is a Central administrator's; an unlinked gateway says
+    // it in its log.
+    let line = world
+        .wait("the gateway saying why", 120, || {
+            world
+                .log()
+                .lines()
+                .find(|line| line.contains("updates: ") && line.contains("not tried again"))
+                .map(str::to_owned)
+        })
+        .await;
+    saw(&line);
     table.again(world.port).await;
     table.answer(2).await;
     world.leave().await;
@@ -606,9 +609,18 @@ async fn a_release_cut_off_twice_while_it_comes_up_is_given_up() {
     let record = std::fs::read_to_string(world.dir.join("state/install.json")).expect("a record");
     saw(&format!("install.json: {record}"));
     assert!(record.contains("2 times in a row"));
-    let rows = world.admin_stats();
-    saw(&format!("parts on /admin/stats: {rows}"));
-    assert!(rows.contains(T2), "the updates row says so");
+    // The page's row is a Central administrator's; an unlinked gateway says
+    // it in its log.
+    let line = world
+        .wait("the gateway saying why", 120, || {
+            world
+                .log()
+                .lines()
+                .find(|line| line.contains("updates: ") && line.contains("not tried again"))
+                .map(str::to_owned)
+        })
+        .await;
+    saw(&line);
     world.leave().await;
 }
 
@@ -700,6 +712,7 @@ async fn a_game_that_holds_an_update_up_is_given_two_hours_and_a_day() {
     let (status, answer, _) = world.a_bridged_table().await;
     saw(&format!("a new model's table 40 s in: {status} {answer}"));
     assert!(status != 200 && answer.contains("installs an update soon"));
+    world.another_player().await;
     let mut casual = world.a_table().await;
     casual.answer(2).await;
     saw("a casual table still opens and plays");
