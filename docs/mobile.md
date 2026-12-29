@@ -646,30 +646,55 @@ between its two ends; at most 100 ms of such a frame count
 ### The table on a phone
 
 A window lower than 500 points under a finger is drawn on a canvas 480
-units high, so a control of 44 points is about 54 units there. Every control
-has 44 points or more, the answer that sends 56, and letters have 11.
+units high, so 44 points are about 54 units there. What is drawn and what is
+touched are two sizes: a control is drawn about 35 points high, a text field
+33, a row of a list 36, and a finger beside it still presses it as long as it
+is within the 44 points around its middle and nearer to it than to any other
+(56 for the answer that sends; `ui_button/reach.rs`). Letters have 11 points.
+All these sizes stand in one file, `baylee-client-kit/src/phone.rs`, and only
+a window that is a phone's glass takes them: a desk and a tablet have their
+own and are not moved by a change there.
 
 - **The bar** runs from end to end. The turn and its step stand at its left
   end, then what goes back (Cancel, Undo, None, Mulligan), the question in
   the middle, and at the right end the skip and the answer that sends. A
   question longer than its first sentence has a mark that reads the rest.
-  Nothing lies over the bar in any state.
+  Nothing lies over the bar in any state. A question the table itself
+  answers (attackers, blockers, targets on the battlefield) keeps its sheet
+  folded to a small button in the bar, so that no card it asks for is
+  covered; a tap opens the sheet (`decisionfold`, `hud/ledge/drawer`).
 - **The step** is written in words. A tap shows every step of both turns,
-  which is also where stops are set (`hud/ledge/steps.rs`). The letters on
-  the players' plates are left out.
+  which is also where stops are set (`hud/ledge/steps.rs`). The current step
+  is marked, and one line says what the colours mean. The letters on the
+  players' plates are left out.
 - **Skip**: a tap skips the phase, a hold the turn (`hud/ledge/skip.rs`).
-- **The hand peeks**: the upper half of its cards stands over the window's
-  edge and what can be played a little higher. A tap or a swipe up opens it,
+- **The hand peeks**: about 45 points of its cards stand over the window's
+  edge and what can be played a little higher. Each carries its name and its
+  cost in letters of a readable size (`hud/hand_drawer/title.rs`). A tap or a
+  swipe up opens it,
   a swipe down, the arrow beside it or playing a card lets it sink. It is
   open while the engine asks for cards of the hand.
 - **Playing a card**: two taps, the second on the armed card, or drag it out
   of the open hand past the bar. Lands take two taps as well; *Settings →
   Gameplay* has the switch for one.
-- **The players** stand in a column down the left edge; a tap shows that
-  player's board, a tap on oneself brings one's own back. A table of three
-  and more shows one board at a time.
-- **The doors** (menu, zones, log, chat, stack) stand in a column down the
-  right edge. What they open stands beside them, so the same door closes it.
+- **The players** stand in a column of small plates down the left edge: life,
+  hand, whose turn it is. A tap shows that player's board, a second tap or
+  one on oneself brings one's own back, a hold reads the details. When a
+  question could mean that player or a card on their board, the first tap
+  shows the board and the second chooses the player.
+- **One board at a time** from three players on (`boards.rs`,
+  `client-core::tableview::boards`). A swipe sideways goes to the next. A
+  fight is laid as the duel of the two it is between. A question whose cards
+  lie on another board goes there by itself, a line says whose it is, and the
+  view comes back when it is answered.
+- **Cards** take the room there is: they grow while a board is nearly empty
+  and shrink as it fills, two places at a time, so one new card does not
+  move the rest (`layout/phone.rs`). Power, toughness and counters have
+  letters of 11 points on the smallest card (`phonemarks`).
+- **The doors** stand in a column down the right edge: the menu, the zones,
+  and skip while there is something to skip. Log, chat and the rest are in
+  the menu, whose door shows a dot when something in it is new. What they
+  open stands beside them, so the same door closes it.
   A tap outside closes a menu, the steps and a card's abilities.
 - **Reading**: hold a card. Slide sideways to turn it, upwards for its words
   as text.
@@ -680,8 +705,8 @@ has 44 points or more, the answer that sends 56, and letters have 11.
 
 For a reproducible offline check, run the `mobile_touch` end-to-end tests
 with a dev-control client. `touch_sizes` photographs every place at two
-phones, a tablet and a desktop and measures its controls and letters. They inject native contacts into Bevy at
-844 × 390. The development hook is excluded from release builds.
+phones, a tablet and a desktop and measures its controls and letters. They
+inject native contacts into Bevy at 844 × 390. The development hook is excluded from release builds.
 
 ## Android landscape layout and typing
 

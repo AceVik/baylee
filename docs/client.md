@@ -1538,8 +1538,8 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
 - **The hand as a drawer on a phone** (WA11, the owner's of 07.10.2026;
   `client-core::handdrawer`, `hud/hand_drawer.rs`): on a phone held
   sideways the hand zone took 202 of 386 px. Since 0.5.5 it is never quite
-  shut: it **peeks**, the upper half of its cards over the window's edge,
-  and those that can be played now a little higher (`PEEK`). The actions bar
+  shut: it **peeks**, about 45 points of its cards over the window's edge,
+  and those that can be played now a little higher. The actions bar
   and every panel of the HUD's standing on the zone's top
   (`hand_drawer::rides`, read off the node) stand as much lower, and the
   table's canvas reaches down to the bar (`Canvas::with_drawer` against
