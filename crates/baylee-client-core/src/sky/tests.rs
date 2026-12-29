@@ -134,6 +134,8 @@ fn a_passage_goes_through_the_dusk() {
     }
     assert!(dusk > 80, "{dusk} of 360 frames show a dusk");
     assert!(evening > 100, "a sky that darkens goes through an evening");
+    // One frame more: 360 sixtieths of a second add up to a hair under six.
+    sky.toward(night, 6.0, 1.0 / 60.0);
     assert_eq!(sky.shown(), night);
     assert!(!sky.toward(night, 6.0, 0.1), "and then nothing changes");
 }

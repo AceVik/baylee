@@ -278,7 +278,7 @@ fn air(p: vec2<f32>, aspect: f32, pixel: f32, t: f32) -> vec3<f32> {
         // Stars drown in the haze above the hills and in the moon's light.
         let clear = (1.0 - smoothstep(0.45, 0.92, down)) * (1.0 - 0.7 * exp(-moon_d * 9.0));
         let dark = params.zenith.w * clear;
-        sky = sky + mix(vec3<f32>(0.064, 0.092, 0.180), vec3<f32>(0.205, 0.185, 0.235), way) * way * dark;
+        sky = sky + mix(vec3<f32>(0.028, 0.042, 0.096), vec3<f32>(0.118, 0.104, 0.146), way) * way * dark;
         // The brightest are out first, while the air is still blue.
         sky = sky + stars(p, 40.0, 0.44, pixel, t) * pow(params.zenith.w, 0.6) * clear;
         // The band is made of stars: there are more of them in it than the
@@ -300,7 +300,7 @@ fn air(p: vec2<f32>, aspect: f32, pixel: f32, t: f32) -> vec3<f32> {
 
     if (params.moon.z > 0.0) {
         // Light in the air round it, close and wide; then the body.
-        let halo = 0.150 * exp(-max(moon_d - MOON_R, 0.0) * 22.0) + 0.070 * exp(-moon_d * 5.0);
+        let halo = 0.130 * exp(-max(moon_d - MOON_R, 0.0) * 24.0) + 0.026 * exp(-moon_d * 6.0);
         sky = sky + vec3<f32>(0.80, 0.90, 1.00) * halo * params.moon.z;
         if (moon_d < MOON_R + pixel * 2.0) {
             let face = moon_face(from_moon / MOON_R, pixel);
@@ -345,7 +345,7 @@ fn clouds(
     @if(!SIMPLE) {
         // The high deck: long, thin, slow.
         let ice = field(vec2<f32>(at.x * 0.44 + at.y * 0.21, at.y * 1.60 - at.x * 0.30) + vec2<f32>(t * (5.0 / HOUR), 0.3), span * 1.4);
-        let wisp = smoothstep(0.46, 0.86, ice.r) * (0.55 + 0.45 * ice.b) * (0.16 + 0.26 * params.middle.w) * clear;
+        let wisp = smoothstep(0.46, 0.86, ice.r) * (0.55 + 0.45 * ice.b) * (0.09 + 0.33 * params.middle.w) * clear;
         out = mix(sky, mix(params.shade.rgb, params.lit.rgb, 0.72 + 0.28 * close), wisp);
     }
 

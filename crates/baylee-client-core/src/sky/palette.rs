@@ -68,7 +68,7 @@ struct Moment {
 const NIGHT: Moment = Moment {
     sun: -0.75,
     zenith: [0.026, 0.044, 0.102],
-    middle: [0.044, 0.076, 0.150],
+    middle: [0.038, 0.066, 0.136],
     horizon: [0.092, 0.145, 0.215],
     lit: [0.245, 0.310, 0.420],
     shade: [0.046, 0.074, 0.132],
