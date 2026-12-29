@@ -4,6 +4,7 @@
 // 8-bit planes (`vista::loops`), or in a browser as the RGB picture it made of them.
 // All textures are original; live effects never sample card art.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import baylee_client_table::shaders::colour::to_linear;
 
 struct VistaParams {
     panel: vec4<f32>, home: vec4<f32>, view: vec4<f32>, hour: vec4<f32>,
@@ -38,9 +39,7 @@ fn linear_of(y: f32, u: f32, v: f32) -> vec3<f32> {
         vec3<f32>(1.0),
     );
     // The still is an sRGB texture, so the loop is read by the same curve.
-    let low = encoded / 12.92;
-    let high = pow((encoded + 0.055) / 1.055, vec3<f32>(2.4));
-    return select(high, low, encoded <= vec3<f32>(0.04045));
+    return to_linear(encoded);
 }
 
 // One pixel of a frame, whichever way it came: an RGB picture is an sRGB
@@ -52,25 +51,39 @@ fn frame_of(y: vec4<f32>, u: f32, v: f32) -> vec3<f32> {
     return linear_of(y.r, u, v);
 }
 
+// The loop's running frame.
+fn running(uv: vec2<f32>) -> vec3<f32> {
+    return frame_of(
+        textureSample(loop_y, sanctuary_sampler, uv),
+        textureSample(loop_u, sanctuary_sampler, uv).r,
+        textureSample(loop_v, sanctuary_sampler, uv).r,
+    );
+}
+
 // The moving picture over its still. Where the running frame agrees with the
 // loop's first frame nothing is moving, and the still's own detail (the still
 // less that first frame, which is the still at the loop's size) is drawn over
 // it: the scene stays as sharp as its 3840 × 2160 painting wherever it holds
 // still, and is the loop only where the loop moves.
-fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
-    if params.moving.x <= 0.0 {
-        return still;
-    }
+//
+// Every picture is read only where it is needed, which the uniforms decide for
+// the whole window: this covers all of it, on every frame of the menus.
+fn moving(uv: vec2<f32>) -> vec3<f32> {
     // Set in, the still under it is the larger picture's: the film is drawn
     // whole and fades in by its alpha.
     let shown = select(clamp(params.moving.x, 0.0, 1.0), 1.0, params.inset.z > 0.5);
-    let now = frame_of(
-        textureSample(loop_y, sanctuary_sampler, uv),
-        textureSample(loop_u, sanctuary_sampler, uv).r,
-        textureSample(loop_v, sanctuary_sampler, uv).r,
-    );
-    // At native film resolution the three reference planes are unnecessary.
-    if params.moving.y >= 1.0 {
+    // At native film resolution the loop's first frame is unnecessary, and
+    // under the whole film so is the still.
+    let native = params.moving.y >= 1.0;
+    if native && shown >= 1.0 && params.moving.x > 0.0 {
+        return running(uv);
+    }
+    let still = textureSample(sanctuary, sanctuary_sampler, uv).rgb;
+    if params.moving.x <= 0.0 {
+        return still;
+    }
+    let now = running(uv);
+    if native {
         return mix(still, now, shown);
     }
     let first = frame_of(
@@ -98,7 +111,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let zoom = 1.0 + nearer * (1.0 - set_in);
     let uv = vec2<f32>(0.5) + (in.uv - 0.5) * cover / zoom;
     let sample_uv = clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999));
-    var rgb = moving(textureSample(sanctuary, sanctuary_sampler, sample_uv).rgb, sample_uv);
+    var rgb = moving(sample_uv);
 
     // Soft reading contrast & passage haze on the front door login form:
     let p = in.uv * vec2<f32>(aspect, 1.0);

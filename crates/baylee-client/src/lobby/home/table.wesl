@@ -7,7 +7,7 @@
 // picture, and nothing is seen when the one takes over from the other.
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::lobby::home::painting::{MASTER, ATLAS, ROOM, BRASS, GLEAM, DUST_LIGHT, waves, falls, dust, brightness, kept_on, taken_down, on_the_ribbon, ribbon_uv, dyed};
+import baylee_client::lobby::home::painting::{MASTER, ATLAS, ROOM, BRASS, GLEAM, DUST_LIGHT, waves, falls, burns, dust, brightness, kept_on, taken_down, on_the_ribbon, ribbon_uv, dyed, read_at};
 
 const LIGHTS: i32 = 10;
 const PLATES: i32 = 3;
@@ -50,7 +50,8 @@ struct TableParams {
     // Presence, whether anything may move by itself, how much of the words
     // is there, and whether dust hangs over the table.
     look: vec4<f32>,
-    // The lights, as the painting below has them.
+    // The lights, as the painting below has them, and in the last of `since`
+    // how many burn.
     shapes: array<vec4<f32>, 10>,
     powers: array<vec4<f32>, 10>,
     since: vec4<f32>,
@@ -86,8 +87,9 @@ const WIDTH: f32 = 38.0;
 const LINE_OFF: f32 = 3.0;
 const LINE: vec3<f32> = vec3<f32>(1.0, 0.922, 0.689);
 
+// As the painting below is read, so that both are equally sharp.
 fn picture(t: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
-    return textureSampleLevel(t, picture_sampler, uv, 0.0);
+    return read_at(t, picture_sampler, uv, params.strip.z);
 }
 
 // Where a point of the master lies in the atlas, seen as this layer's; the
@@ -275,23 +277,10 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     }
     let now = waves(globals.time, params.look.y, params.since.x);
     var dark = 1.0;
-    for (var i = 0; i < LIGHTS; i = i + 1) {
-        dark = dark * (1.0 - falls(params.shapes[i], params.powers[i], now, at / MASTER));
+    for (var i = 0; i < min(i32(params.since.w), LIGHTS); i = i + 1) {
+        dark = dark * (1.0 - falls(params.shapes[i], at / MASTER) * burns(params.powers[i], now));
     }
-    let shown = 1.0 - dark;
-    var found: vec4<f32>;
-    if params.strip.z > 1.25 {
-        // As the painting below is read, so that both are equally sharp.
-        let q = params.strip.z * 0.25;
-        found = 0.25 * (
-            moved(at + vec2<f32>(-q, -q), shown)
-            + moved(at + vec2<f32>(q, -q), shown)
-            + moved(at + vec2<f32>(-q, q), shown)
-            + moved(at + vec2<f32>(q, q), shown)
-        );
-    } else {
-        found = moved(at, shown);
-    }
+    let found = moved(at, 1.0 - dark);
     if found.a <= 0.001 {
         return vec4<f32>(0.0);
     }

@@ -89,6 +89,8 @@ pub struct Scene {
     pub name: &'static str,
     /// The shader, as `Library` files it.
     pub shader: &'static str,
+    /// The constants its pipeline is built with.
+    pub constants: Vec<(&'static str, u32)>,
     /// How large it stands on a 3840 × 2160 screen.
     pub size: [u32; 2],
     /// How many of them are on the screen in a full moment.
@@ -113,6 +115,7 @@ impl Scene {
         Self {
             name,
             shader,
+            constants: Vec::new(),
             size,
             fills: size == [3840, 2160],
             shape: Shape::Panel,
@@ -122,6 +125,11 @@ impl Scene {
             values: Vec::new(),
             pictures: Vec::new(),
         }
+    }
+
+    fn constant(mut self, name: &'static str, value: u32) -> Self {
+        self.constants.push((name, value));
+        self
     }
 
     fn on(mut self, shape: Shape) -> Self {

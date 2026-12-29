@@ -33,15 +33,25 @@ fn sample_alpha(uv: vec2<f32>) -> f32 {
     return textureSampleLevel(painting, paint_sampler, clamped, 0.0).a * in_x * in_y;
 }
 
-fn ring_blur(center: vec2<f32>, radius: f32, rot: f32) -> f32 {
-    var acc = 0.0;
-    for (var i = 0; i < 8; i += 1) {
-        let ang = f32(i) * (TAU / 8.0) + rot;
-        let offset = vec2<f32>(cos(ang), sin(ang)) * radius;
-        acc += sample_alpha(center + offset);
-    }
-    return acc * 0.125;
+// The mean of eight points on a ring. `ways` are two directions an eighth of
+// a turn apart, and the other six are these two in quarter turns.
+fn ring_blur(center: vec2<f32>, radius: f32, ways: vec4<f32>) -> f32 {
+    let a = ways.xy * radius;
+    let b = ways.zw * radius;
+    let a_turned = vec2<f32>(-a.y, a.x);
+    let b_turned = vec2<f32>(-b.y, b.x);
+    return (sample_alpha(center + a) + sample_alpha(center + b)
+        + sample_alpha(center + a_turned) + sample_alpha(center + b_turned)
+        + sample_alpha(center - a) + sample_alpha(center - b)
+        + sample_alpha(center - a_turned) + sample_alpha(center - b_turned)) * 0.125;
 }
+
+// Each ring stands a little turned against the others, so that no contour
+// repeats: by nothing, a sixteenth, a thirty-second and a 25th of a turn.
+const NEAR_WAYS: vec4<f32> = vec4<f32>(1.0, 0.0, 0.707107, 0.707107);
+const MID_WAYS: vec4<f32> = vec4<f32>(0.923879, 0.382684, 0.382682, 0.92388);
+const FAR_WAYS: vec4<f32> = vec4<f32>(0.980795, 0.195042, 0.555612, 0.831442);
+const SHADOW_WAYS: vec4<f32> = vec4<f32>(0.968912, 0.247404, 0.510184, 0.860065);
 
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
@@ -77,12 +87,12 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
 
     if has_tex {
         core_a = sample_alpha(euv);
-        near_a = ring_blur(euv, 0.048, 0.0);
-        mid_a = ring_blur(euv, 0.115, 0.3927);
-        far_a = ring_blur(euv, 0.205, 0.1963);
+        near_a = ring_blur(euv, 0.048, NEAR_WAYS);
+        mid_a = ring_blur(euv, 0.115, MID_WAYS);
+        far_a = ring_blur(euv, 0.205, FAR_WAYS);
         // Sculpted downward contact shadow in UI coordinates (+y is down).
         let suv = euv - vec2<f32>(0.0, 0.052);
-        shadow_a = (sample_alpha(suv) * 0.45 + ring_blur(suv, 0.065, 0.25) * 0.55);
+        shadow_a = (sample_alpha(suv) * 0.45 + ring_blur(suv, 0.065, SHADOW_WAYS) * 0.55);
     } else {
         // Fallback soft heraldic diamond/shield glow for unranked or missing art.
         let r = length(p * inv_scale);

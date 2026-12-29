@@ -929,9 +929,19 @@ struct Globals { time: f32 };
 struct View { world_position: vec3<f32> };
 @group(0) @binding(0) var<uniform> view: View;
 ";
-    // `check_wgsl` strips `import` lines: the shared hash goes back by hand.
-    let prelude = format!("{prelude}{}", include_str!("../shaders/noise.wesl"));
-    crate::cardmat::tests::check_wgsl(include_str!("../shaders/felt.wesl"), &prelude);
+    // `check_wgsl` strips `import` lines: what they name goes back by hand.
+    let prelude = [
+        prelude,
+        include_str!("../shaders/noise.wesl"),
+        include_str!("../shaders/tile_noise.wesl"),
+        include_str!("../shaders/colour.wesl"),
+    ]
+    .concat();
+    // One pipeline a dressing (`feltmat::Dressing`).
+    for theme in ["0u", "1u", "2u", "3u"] {
+        let felt = include_str!("../shaders/felt.wesl").replace("constants::TABLE_THEME", theme);
+        crate::cardmat::tests::check_wgsl(&felt, &prelude);
+    }
 }
 
 /// `PILE_REACH` is chosen in the model crate, which cannot see the mat's

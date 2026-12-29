@@ -18,7 +18,7 @@ use naga::proc::TypeResolution;
 use naga::valid::FunctionInfo;
 use naga::{
     BinaryOperator, Block, Expression, Function, Handle, Literal, MathFunction, Module, Statement,
-    TypeInner,
+    TypeInner, UnaryOperator,
 };
 
 /// How often a value can change: never once compiled, never within a draw,
@@ -297,6 +297,22 @@ impl<'a> Counter<'a> {
                         return (so_far, true);
                     }
                 }
+                // What this pipeline can never come to costs it nothing.
+                Statement::If {
+                    condition,
+                    accept,
+                    reject,
+                } if settled(self.module, frame.function, &block[..number], *condition)
+                    .is_some() =>
+                {
+                    let taken = settled(self.module, frame.function, &block[..number], *condition)
+                        == Some(true);
+                    let (cost, left) = self.block(frame, if taken { accept } else { reject });
+                    so_far = so_far.then(cost);
+                    if left {
+                        return (so_far, true);
+                    }
+                }
                 Statement::If { accept, reject, .. } => {
                     let (yes, yes_left) = self.block(frame, accept);
                     let (no, no_left) = self.block(frame, reject);
@@ -450,6 +466,77 @@ fn number(module: &Module, function: &Function, at: Handle<Expression>) -> Optio
     }
 }
 
+/// The answer to a question the pipeline's own constants have answered
+/// already: a dressing this one does not draw. `before` is the block up to
+/// where it is asked.
+fn settled(
+    module: &Module,
+    function: &Function,
+    before: &[Statement],
+    at: Handle<Expression>,
+) -> Option<bool> {
+    let settled = |at| settled(module, function, before, at);
+    match function.expressions[at] {
+        Expression::Literal(Literal::Bool(answer)) => Some(answer),
+        Expression::Constant(constant) => {
+            let init = module.constants[constant].init;
+            match module.global_expressions[init] {
+                Expression::Literal(Literal::Bool(answer)) => Some(answer),
+                _ => None,
+            }
+        }
+        Expression::Unary {
+            op: UnaryOperator::LogicalNot,
+            expr,
+        } => settled(expr).map(|answer| !answer),
+        Expression::Binary {
+            op: op @ (BinaryOperator::Equal | BinaryOperator::NotEqual),
+            left,
+            right,
+        } => {
+            let left = number(module, function, left)?;
+            let same = (left - number(module, function, right)?).abs() < f64::EPSILON;
+            Some(same == (op == BinaryOperator::Equal))
+        }
+        // `a && b` and `a || b` reach the module as a nameless variable that
+        // an `if` on `a` sets, to `b` or to what `a` alone decides.
+        Expression::Load { pointer } => {
+            let Expression::LocalVariable(answer) = function.expressions[pointer] else {
+                return None;
+            };
+            if function.local_variables[answer].name.is_some() {
+                return None;
+            }
+            before.iter().rev().find_map(|statement| {
+                let Statement::If {
+                    condition,
+                    accept,
+                    reject,
+                } = statement
+                else {
+                    return None;
+                };
+                let written = |block: &Block| match block.last() {
+                    Some(Statement::Store { pointer, value })
+                        if matches!(function.expressions[*pointer],
+                            Expression::LocalVariable(to) if to == answer) =>
+                    {
+                        Some(*value)
+                    }
+                    _ => None,
+                };
+                let (yes, no) = (written(accept)?, written(reject)?);
+                match settled(*condition) {
+                    Some(true) => settled(yes),
+                    Some(false) => settled(no),
+                    None => settled(yes).filter(|answer| settled(no) == Some(*answer)),
+                }
+            })
+        }
+        _ => None,
+    }
+}
+
 /// How often a counting loop runs, out of `var i = a; i < b; i += c`.
 fn rounds(
     module: &Module,
@@ -508,4 +595,41 @@ fn rounds(
         })
         .unwrap_or(1.0);
     ((to - from) / step).abs().ceil().max(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn work(source: &str) -> f64 {
+        let module = naga::front::wgsl::parse_str(source).expect("a shader");
+        of_fragment(&module).work
+    }
+
+    /// A branch the pipeline's constants close costs nothing, on either side
+    /// of it, and one that a uniform decides costs its dearer side.
+    #[test]
+    fn a_branch_this_pipeline_never_takes_is_free() {
+        let shader = |theme: &str, asked: &str| {
+            format!(
+                "@group(0) @binding(0) var<uniform> live: u32;
+                const THEME: u32 = {theme};
+                @fragment fn fragment(@location(0) x: f32) -> @location(0) vec4<f32> {{
+                    if ({asked}) {{ return vec4<f32>(sin(cos(tan(x)))); }}
+                    return vec4<f32>(x);
+                }}"
+            )
+        };
+        // An `&&` costs the store of its answer and no more.
+        for asked in [
+            "THEME == 1u",
+            "THEME == 1u && x > 0.0",
+            "x > 0.0 && THEME == 1u",
+        ] {
+            assert!(work(&shader("2u", asked)) < 3.0, "{asked}");
+            assert!(work(&shader("1u", asked)) > 6.0, "{asked}");
+        }
+        assert!(work(&shader("2u", "THEME != 1u || x > 0.0")) > 6.0);
+        assert!(work(&shader("2u", "live == 1u")) > 6.0);
+    }
 }
