@@ -693,21 +693,19 @@ pub(super) fn poll(
         .unseen
         .as_ref()
         .filter(|followed| watch && followed.game == ticket.game_id)
-        .map(|followed| {
-            let session = followed.session.clone();
-            (followed.tickets.clone(), followed.withheld, session)
-        });
+        .map(|followed| (followed.tickets.clone(), followed.withheld));
     // Official challenge and Tower seats carry their own purpose-bound grant.
     #[cfg(not(target_arch = "wasm32"))]
-    let event_seat = if let Some((.., session)) = &followed {
-        super::advent_table::HomeSeat::followed(&ticket, state.gateway_epoch, session.clone())
+    let event_seat = if followed.is_some() {
+        super::advent_table::HomeSeat::follow(&mut commands, &ticket, state.gateway_epoch);
+        None
     } else {
         (state.challenges.playing.is_none() && state.echoes.playing.is_none())
             .then(|| super::advent_table::HomeSeat::from_ticket(&ticket, state.gateway_epoch))
             .flatten()
     };
     let host = match followed {
-        Some((tickets, withheld, _)) => Ok(NetworkHost::followed(ticket, tickets, withheld)),
+        Some((tickets, withheld)) => Ok(NetworkHost::followed(ticket, tickets, withheld)),
         None => NetworkHost::connect(ticket),
     };
     match host {

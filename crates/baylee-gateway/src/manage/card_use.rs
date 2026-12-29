@@ -15,7 +15,6 @@ use axum::response::{IntoResponse as _, Json, Response};
 use axum::routing::get;
 use baylee_db::manage::balance::SHARE_FROM;
 use baylee_db::manage::card_use::{self as store, Uses};
-use baylee_db::manage::statistics::LISTED_FROM;
 use baylee_db::manage::tallies;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -282,8 +281,9 @@ fn tabled(
 }
 
 impl Table {
-    /// The rows of `list` with `coverage`, in its order.
-    fn listed(&self, list: List, coverage: Option<&str>) -> Vec<&CardUseRow> {
+    /// The rows of `list` with `coverage`, in its order, of the cards that were in
+    /// `from` decks or more.
+    fn listed(&self, list: List, coverage: Option<&str>, from: i64) -> Vec<&CardUseRow> {
         let rows = if list == List::Never {
             &self.never
         } else {
@@ -292,7 +292,7 @@ impl Table {
         let mut rows: Vec<&CardUseRow> = rows
             .iter()
             .filter(|row| coverage.is_none_or(|coverage| row.coverage == coverage))
-            .filter(|row| list == List::Never || row.now.decks >= LISTED_FROM)
+            .filter(|row| list == List::Never || row.now.decks >= from)
             .filter(|row| match list {
                 List::Played | List::Never => true,
                 List::Won | List::Lost => row.now.won.is_some(),
@@ -386,7 +386,11 @@ async fn cards(
         .cards
         .or(&state.manage.turns, days, days, make)
         .await?;
-    let listed = table.listed(asked.list, asked.coverage.as_deref());
+    let listed = table.listed(
+        asked.list,
+        asked.coverage.as_deref(),
+        state.manage.listed_from(),
+    );
     let offset = usize::try_from(asked.offset).unwrap_or(usize::MAX);
     Ok(Json(ManageCardUse {
         at: table.at.clone(),
@@ -463,7 +467,7 @@ mod tests {
     fn each_list_has_its_cards_in_its_order() {
         let table = table();
         let names = |list, coverage| -> Vec<&str> {
-            let rows = table.listed(list, coverage);
+            let rows = table.listed(list, coverage, 1);
             rows.iter().map(|row| row.name).collect()
         };
         assert_eq!(names(List::Played, None), ["Bear", "Ant", "Cat", "Gnu"]);
@@ -474,6 +478,27 @@ mod tests {
         assert_eq!(names(List::Never, None), ["Eel"]);
         assert_eq!(names(List::Played, Some("generated")), ["Ant", "Cat"]);
         assert_eq!(names(List::Never, Some("generated")), [""; 0]);
+        // Where the operator shows no cards, a list says nothing of a few decks,
+        // whatever it is sorted by.
+        for list in [
+            List::Played,
+            List::Won,
+            List::Lost,
+            List::Cast,
+            List::Faults,
+        ] {
+            for row in table.listed(list, None, 5) {
+                assert!(row.now.decks >= 5, "{list:?}: {}", row.name);
+            }
+        }
+        assert!(
+            table.listed(List::Played, None, 5).len() < table.listed(List::Played, None, 1).len()
+        );
+        assert_eq!(
+            table.listed(List::Never, None, 5).len(),
+            1,
+            "that is no deck's"
+        );
     }
 
     #[test]

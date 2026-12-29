@@ -10,7 +10,7 @@ use axum::Router;
 use axum::extract::{Query, State};
 use axum::response::{Json, Response};
 use axum::routing::get;
-use baylee_db::manage::statistics::{self as store, Counted, LISTED_FROM};
+use baylee_db::manage::statistics::{self as store, Counted};
 use serde::Serialize;
 use time::OffsetDateTime;
 
@@ -363,7 +363,12 @@ fn said_from(counts: &store::Statistics, first: time::Date) -> bool {
 }
 
 /// The counts as they are shown.
-fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageStatistics {
+fn shown(
+    at: OffsetDateTime,
+    days: u16,
+    counts: &store::Statistics,
+    listed_from: i64,
+) -> ManageStatistics {
     let length = usize::from(days);
     let first = counts.first.unwrap_or_else(|| at.date());
     ManageStatistics {
@@ -417,7 +422,7 @@ fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageSta
                 decks: of.n,
             })
             .collect(),
-        listed_from: LISTED_FROM,
+        listed_from,
         before: before(first, days, counts),
     }
 }
@@ -451,10 +456,11 @@ async fn statistics(
     let counting = Arc::clone(&state);
     let make = async move {
         let now = OffsetDateTime::now_utc();
-        let counts = store::of(&counting.db, now, days, &unsettled(&counting))
+        let listed_from = counting.manage.listed_from();
+        let counts = store::of(&counting.db, now, days, &unsettled(&counting), listed_from)
             .await
             .map_err(|e| db_failed(&e))?;
-        Ok(shown(now, days, &counts))
+        Ok(shown(now, days, &counts, listed_from))
     };
     let counts = &state.manage.sums.statistics;
     Ok(Json(Kept(
@@ -521,11 +527,11 @@ mod tests {
             }],
             ..store::Statistics::default()
         };
-        let given_up = |since, n| shown(at, 7, &counts(since, n)).ends.given_up;
+        let given_up = |since, n| shown(at, 7, &counts(since, n), 1).ends.given_up;
         assert_eq!(given_up("2027-01-12T08:00:00Z", 0), None);
         assert_eq!(given_up("2027-01-12T08:00:00Z", 2), Some(2));
         assert_eq!(given_up("2027-01-01T08:00:00Z", 0), Some(0));
-        let shown = shown(at, 7, &counts("2027-01-01T08:00:00Z", 0));
+        let shown = shown(at, 7, &counts("2027-01-01T08:00:00Z", 0), 1);
         assert_eq!(shown.daily.day.len(), 7);
         assert_eq!(
             shown.daily.day.last().map(String::as_str),

@@ -6,13 +6,10 @@ use super::{
     LobbyState,
     advent::{DecodeCasual, ForgetMatch, LoadScoped},
     central,
+    manage::Administrators,
     ranked::native::RankedSocket,
 };
-use crate::{
-    DuelPhase,
-    event_cosmetics::MatchLooks,
-    net::{Administrators, SeatTicket},
-};
+use crate::{DuelPhase, event_cosmetics::MatchLooks, net::SeatTicket};
 use baylee_account::{
     Error, Eyes, GatewayHttp,
     advent::{self, AssetMeta, AssetScope, Equipment, Id, Kind, SeatLooks},
@@ -79,7 +76,7 @@ impl Pass {
         match self {
             Self::Seat(http, bearer) => ask(http, Eyes::Seat(bearer.as_str())),
             Self::Follows(session) => {
-                let session = session().ok_or(Error::Unavailable)?;
+                let session = (session.0)().ok_or(Error::Unavailable)?;
                 let (http, eyes) = session.eyes();
                 ask(http, eyes)
             }
@@ -112,17 +109,25 @@ impl HomeSeat {
     }
 
     /// The looks of the table of `ticket`, which an administrator follows.
-    pub(super) fn followed(
-        ticket: &SeatTicket,
-        epoch: u64,
-        session: Administrators,
-    ) -> Option<Self> {
+    fn followed(ticket: &SeatTicket, epoch: u64, session: Administrators) -> Option<Self> {
         Some(Self {
             pass: Pass::Follows(session),
             origin: ticket.gateway.clone(),
             epoch,
             game: Uuid::parse_str(&ticket.game_id).ok()?,
         })
+    }
+
+    /// The same once the session behind the followed game is at hand: the
+    /// administration leaves it as a resource ([`Administrators`]).
+    pub(super) fn follow(commands: &mut Commands, ticket: &SeatTicket, epoch: u64) {
+        let ticket = ticket.clone();
+        commands.queue(move |world: &mut World| {
+            let session = world.get_resource::<Administrators>().cloned();
+            if let Some(home) = session.and_then(|of| Self::followed(&ticket, epoch, of)) {
+                world.insert_resource(home);
+            }
+        });
     }
 
     pub(super) fn from_ticket(ticket: &SeatTicket, epoch: u64) -> Option<Self> {
@@ -162,6 +167,16 @@ impl Scope {
     const fn id(self) -> Id {
         match self {
             Self::Ranked(id, _) | Self::Home(id, _) => id,
+        }
+    }
+
+    /// How many refusals say that a follower is told nothing here. A gateway may
+    /// refuse once because the administrator's session was just renewed; at Central
+    /// each one counts against the address the client asks from.
+    const fn noes(self) -> u8 {
+        match self {
+            Self::Ranked(..) => 1,
+            Self::Home(..) => 3,
         }
     }
 }
@@ -237,7 +252,16 @@ struct Bridge {
     known: Vec<Slot>,
     queue: VecDeque<Slot>,
     delivered: Vec<Slot>,
+    /// How often in a row the answer was a no.
+    refused: u8,
 }
+
+/// How soon the looks are asked for again.
+const AGAIN: Duration = Duration::from_secs(5);
+/// How soon for a table that is followed, once its server said no
+/// [`Scope::noes`] times: one from before the question knows it no better in five
+/// seconds, whatever it answers.
+const LATER: Duration = Duration::from_secs(600);
 
 #[derive(SystemParam)]
 struct Outputs<'w> {
@@ -269,7 +293,14 @@ impl Bridge {
         };
     }
 
-    fn apply(&mut self, scope: Scope, answer: Answer, out: &mut Outputs, now: Instant) {
+    fn apply(
+        &mut self,
+        scope: Scope,
+        answer: Answer,
+        followed: bool,
+        out: &mut Outputs,
+        now: Instant,
+    ) {
         let table = scope.id();
         match answer {
             Ok(Reply::Looks { seats, presented }) => {
@@ -312,7 +343,8 @@ impl Bridge {
                         Scope::Home(..) => {}
                     }
                 }
-                self.next = Some(now + Duration::from_secs(5));
+                self.refused = 0;
+                self.next = Some(now + AGAIN);
             }
             Ok(Reply::File { selection, bytes }) if self.known.contains(&selection.0) => {
                 let ((seat, kind, asset), rendition) = *selection;
@@ -334,10 +366,25 @@ impl Bridge {
                     self.delivered.push(*slot);
                 }
             }
-            Err(_) => {
+            // The pictures of whoever plays go first: what is here stays.
+            Err(Error::Busy) if followed => self.next = Some(now + AGAIN),
+            Err(error) => {
                 self.forget(out);
-                self.next = Some(now + Duration::from_secs(5));
+                self.next = Some(now + self.pause(scope, followed, error));
             }
+        }
+    }
+
+    /// How long the looks are left alone after `error`.
+    fn pause(&mut self, scope: Scope, followed: bool, error: Error) -> Duration {
+        self.refused = match error {
+            Error::Unavailable | Error::Busy => 0,
+            _ => self.refused.saturating_add(1),
+        };
+        if followed && self.refused >= scope.noes() {
+            LATER
+        } else {
+            AGAIN
         }
     }
 
@@ -481,7 +528,12 @@ fn poll(
             _ => Err(Error::Unavailable),
         };
         bridge.inbox = None;
-        bridge.apply(scope, result, &mut out, now);
+        // A seat has the socket of its ranked match, or its own secret.
+        let followed = ranked.is_none()
+            && home
+                .as_ref()
+                .is_none_or(|home| matches!(home.pass, Pass::Follows(_)));
+        bridge.apply(scope, result, followed, &mut out, now);
     }
     bridge.dispatch(
         scope,
@@ -500,6 +552,7 @@ pub(super) fn install(app: &mut App) {
 }
 fn clear_home(mut commands: Commands) {
     commands.remove_resource::<HomeSeat>();
+    commands.remove_resource::<Administrators>();
 }
 
 #[cfg(test)]
@@ -530,6 +583,59 @@ mod tests {
         assert!(HomeSeat::from_ticket(&t, 4).is_none());
     }
 
+    /// A gateway from before followed tables were dressed is asked thrice and then
+    /// left alone; the seat of a player asks on, as it always did.
+    #[test]
+    fn a_server_that_says_no_to_a_follower_is_asked_later() {
+        let mut bridge = Bridge::default();
+        let home = Scope::Home([7; 16], 1);
+        let mut pause = |followed, error| bridge.pause(home, followed, error);
+        assert_eq!(pause(true, Error::Rejected), AGAIN);
+        assert_eq!(pause(true, Error::Unavailable), AGAIN, "that is no answer");
+        assert_eq!(pause(true, Error::Rejected), AGAIN);
+        assert_eq!(pause(true, Error::Conflict), AGAIN);
+        assert_eq!(pause(true, Error::Rejected), LATER);
+        assert_eq!(pause(true, Error::Rejected), LATER);
+        assert_eq!(pause(false, Error::Rejected), AGAIN);
+    }
+
+    /// What Central refuses to a follower of a ranked match is not asked for again
+    /// within ten minutes; its player asks on.
+    #[test]
+    fn a_refused_question_of_a_follower_is_not_repeated_within_the_pause() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        let mut app = App::new();
+        app.init_resource::<Bridge>()
+            .init_resource::<MatchLooks>()
+            .add_message::<ForgetMatch>()
+            .add_message::<LoadScoped>()
+            .add_message::<DecodeCasual>();
+        let (owner, jobs) = central::Handle::queued_for_test();
+        let jobs = Mutex::new(jobs);
+        let start = Instant::now();
+        let at = move |secs| start + Duration::from_secs(secs);
+        app.world_mut()
+            .run_system_once(move |mut bridge: ResMut<Bridge>, mut out: Outputs| {
+                let scope = Scope::Ranked([7; 16], 0);
+                bridge.reset(Some(scope), Some(owner.clone()), &mut out);
+                let asked = |bridge: &mut Bridge, secs| {
+                    bridge.dispatch(scope, None, None, at(secs));
+                    bridge.inbox = None;
+                    jobs.lock().unwrap().try_iter().count()
+                };
+                assert_eq!(asked(&mut bridge, 0), 1);
+                bridge.apply(scope, Err(Error::Rejected), true, &mut out, at(0));
+                for secs in [1, 5, 60, 599] {
+                    assert_eq!(asked(&mut bridge, secs), 0, "after {secs} s");
+                }
+                assert_eq!(asked(&mut bridge, 600), 1);
+                bridge.apply(scope, Err(Error::Rejected), false, &mut out, at(600));
+                assert_eq!(asked(&mut bridge, 604), 0);
+                assert_eq!(asked(&mut bridge, 605), 1);
+            })
+            .unwrap();
+    }
+
     /// A followed table is dressed with the administrator's session, which no
     /// seat's secret stands in for, and only while there is one.
     #[test]
@@ -542,7 +648,14 @@ mod tests {
             seat_token: String::new(),
             watch: true,
         };
-        let home = HomeSeat::followed(&ticket, 4, Arc::new(|| None)).unwrap();
+        let mut world = World::new();
+        HomeSeat::follow(&mut world.commands(), &ticket, 4);
+        world.flush();
+        assert!(!world.contains_resource::<HomeSeat>(), "nobody administers");
+        world.insert_resource(Administrators(Arc::new(|| None)));
+        HomeSeat::follow(&mut world.commands(), &ticket, 4);
+        world.flush();
+        let home = world.resource::<HomeSeat>();
         assert!(home.follows(&ticket.gateway, 4, game));
         assert!(!home.follows("http://127.0.0.1:49135", 4, game));
         assert!(!home.follows(&ticket.gateway, 5, game));

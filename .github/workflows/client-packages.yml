@@ -183,23 +183,17 @@ jobs:
         with:
           toolchain: 1.101.0
           targets: ${{ matrix.target }}
-      # One cache a row, written by the half that holds most of it; the
-      # engine half reads it. The VM is not GitHub's image (another macOS,
-      # another SDK), so it keeps a cache of its own. An unprofiled release
-      # row (`dist`) keeps one of its own too (`-release`), which its own
-      # renderer writes and its engine half reads: a key is written once, and
-      # a version commit's `dist` dependencies under the `package-check` key
-      # would leave every main push after it cold. A profiled row builds its
-      # renderer in a directory of its own, emptied first (`pgo client
-      # ship`), so it saves nothing, and its halves read main's
-      # `package-check` cache, which still holds `cargo tools` and the
-      # `check-client` build they run.
-      - if: env.HALF != 'none'
+      # `ci.yml`'s `package-check` rows only: a release row, and one
+      # `release.yml` builds for a dry run, which is signed too, restores no
+      # cache and saves none. One cache a row, written by the half that holds
+      # most of it; the engine half reads it. The VM is not GitHub's image
+      # (another macOS, another SDK), so it keeps a cache of its own.
+      - if: env.HALF != 'none' && !inputs.release && inputs.version == ''
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}${{ inputs.release && !matrix.profile && '-release' || '' }}
+          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}
           cache-on-failure: true
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' && !(inputs.release && matrix.profile) }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' }}
       # A release row builds its renderer with the key of the engine it pairs
       # with (`BAYLEE_RELEASE_ENGINE_KEY`, compiled into both: the local
       # pipe's handshake). The key names the machine the engine is built on
@@ -290,8 +284,7 @@ jobs:
       # rows) builds the renderer's two largest crates at three codegen units,
       # the most the owner allows for what ships (30.10.2026), instead of
       # `dist`'s one. Only those two crates: the engine, its key, the
-      # dependencies (and the cache they come from) and the profiled rows stay
-      # as `dist` makes them. Not for a Mac row: measured on the Intel Mac's
+      # dependencies and the profiled rows stay as `dist` makes them. Not for a Mac row: measured on the Intel Mac's
       # (19.12.2026), the two crates' code generation took 5 minutes less and
       # the single-threaded `dsymutil` 6 minutes more (docs/releasing.md
       # §"Build reuse and caches").
@@ -412,7 +405,7 @@ jobs:
         if: (env.PACK == 'true' || inputs.source-run != '') && inputs.release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          name: engine-component-${{ env.PACKAGE_NAME }}
           path: target/engine-component/*.zip
           if-no-files-found: error
           overwrite: true
@@ -618,7 +611,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.source-run }}
-          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          name: engine-component-${{ env.PACKAGE_NAME }}
           path: target/engine-component
       - if: inputs.source-run != '' && inputs.release
         shell: bash
@@ -636,8 +629,8 @@ jobs:
           targets: ${{ matrix.target }}
       # Main's `package-check` cache, which every main push writes on
       # GitHub's image: `cargo tools` and `check-client`, what this job
-      # compiles. No release build writes a key this job could read.
-      - if: env.PACK == 'true'
+      # compiles. A release's package restores none, as its build does.
+      - if: env.PACK == 'true' && !inputs.release && inputs.version == ''
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}

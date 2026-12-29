@@ -6,6 +6,7 @@ PictureRemove = 사진 삭제
 PictureRemoveQuestion = 프로필 사진을 삭제할까요?
 PictureRemoveHint = 더 이상 아무에게도 보이지 않습니다. 대신 이니셜이 표시됩니다.
 PictureDropHint = PNG, JPEG, WebP. 이 창에 파일을 끌어다 놓을 수도 있습니다.
+PictureKinds = PNG, JPEG, WebP.
 PictureDragHint = 사진을 끌어서 옮기거나 화살표 키를 사용하세요.
 PictureZoom = 확대
 PictureTurn = 회전

@@ -1967,8 +1967,6 @@ ReportCatSettingsHint
 ReportCatScreenshot
 ReportCatScreenshotHint
 ReportCatNothing
-ReportCatNoShotOnWeb
-ReportCatScreenshotHintWeb
 ReportShotSize
 ReportCrashesBox
 ReportPreviewShow
@@ -5550,6 +5548,7 @@ PictureRemove
 PictureRemoveQuestion
 PictureRemoveHint
 PictureDropHint
+PictureKinds
 PictureDragHint
 PictureZoom
 PictureTurn
@@ -6322,8 +6321,11 @@ ManageCutOff
 ManageOtherEnd
 ManageFindFinished
 ManageRankedNoNames
+ManageRankedNamesOff
 ManageNoChat
 ManageNoDecksKept
+ManageStillPlayed
+ManageDecksSeated
 ManageDeckElo
 ManageHereNow
 ManageIsBanned

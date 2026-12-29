@@ -226,6 +226,15 @@ impl Wanted {
         )
     }
 
+    /// Whether it is what happens now, which a page asks for every few seconds.
+    #[must_use]
+    pub const fn is_of_this_moment(&self) -> bool {
+        matches!(
+            self,
+            Self::Live | Self::Metrics | Self::Gateway(Question::Tables)
+        )
+    }
+
     /// Whose right it needs. The directory is anybody's to read, and shown to
     /// Central's administrators.
     #[must_use]
@@ -239,7 +248,7 @@ impl Wanted {
     /// How often it is asked for while a page shows it, in seconds.
     fn every(&self) -> f64 {
         match self {
-            Self::Live | Self::Metrics | Self::Gateway(Question::Tables) => 5.0,
+            _ if self.is_of_this_moment() => 5.0,
             Self::Overview => 30.0,
             Self::Directory
             | Self::Gateway(Question::Announcements | Question::Server { .. })
@@ -363,6 +372,8 @@ pub enum Trouble {
     Refused,
     /// The thing is no longer as the order took it: a game over, a ban lifted.
     NotNow,
+    /// The game is still being played, and its decks are read once it is over.
+    StillPlayed,
     /// No place left to follow a game.
     Full,
     /// The server is still counting what was asked for.
@@ -388,6 +399,17 @@ impl Trouble {
         matches!(self, Self::RightEnded | Self::WhileRanked)
     }
 
+    /// How soon after it the same is asked for again, in seconds.
+    const fn again(self) -> f64 {
+        match self {
+            // A server from before the question learns it with its next version,
+            // whichever way it says that it does not know it.
+            Self::Missing | Self::Unfit => 600.0,
+            Self::StillPlayed => 60.0,
+            _ => AGAIN,
+        }
+    }
+
     /// What it says.
     #[must_use]
     pub const fn phrase(self) -> Phrase {
@@ -397,6 +419,7 @@ impl Trouble {
             Self::Busy => Phrase::ManageBusy,
             Self::Refused => Phrase::ManageRefused,
             Self::NotNow => Phrase::ManageNotNow,
+            Self::StillPlayed => Phrase::ManageStillPlayed,
             Self::Full => Phrase::ManageFull,
             Self::Counting => Phrase::ManageCounting,
             Self::Failed => Phrase::ManageFailed,
@@ -412,8 +435,9 @@ impl Trouble {
 const AT_ONCE: f64 = f64::NEG_INFINITY;
 /// How soon after a failure something is asked for again, in seconds.
 const AGAIN: f64 = 5.0;
-/// How soon after an answer that says there is none.
-const MISSING_AGAIN: f64 = 600.0;
+/// How soon Central is asked again who plays a ranked game, once it said that it
+/// names nobody.
+const KEPT_BACK: f64 = 600.0;
 /// An answer younger than this is shown again without asking.
 const YOUNG: f64 = 60.0;
 /// How many answers are kept.
@@ -483,11 +507,31 @@ impl Answers {
     pub fn seated(&self, game: Id) -> Option<&Seated> {
         self.slots.iter().find_map(|slot| match slot.answer()? {
             Answered::Central(answer) => match &**answer {
-                Answer::Seated { games } => games.iter().find(|seated| seated.game == game),
+                Answer::Seated { games, .. } => games.iter().find(|seated| seated.game == game),
                 _ => None,
             },
             _ => None,
         })
+    }
+
+    /// Whether Central's operator keeps from its administrators who sits in a
+    /// ranked game: it said so, and has named nobody since.
+    pub(super) fn seated_kept_back(&self) -> bool {
+        let mut kept_back = false;
+        for slot in &self.slots {
+            if let Some(Answered::Central(answer)) = slot.answer()
+                && let Answer::Seated {
+                    games,
+                    switched_off,
+                } = &**answer
+            {
+                if !games.is_empty() {
+                    return false;
+                }
+                kept_back |= switched_off;
+            }
+        }
+        kept_back
     }
 
     fn slot(&mut self, wanted: &Wanted) -> &mut Slot {
@@ -515,9 +559,10 @@ impl Answers {
     /// at `opened`. Say with [`Answers::sent`] that it was.
     pub fn due(&mut self, wanted: &Wanted, now: f64, opened: f64) -> bool {
         let every = wanted.every();
+        let settled = self.names_nobody(wanted, now);
         let slot = self.slot(wanted);
         slot.used = now;
-        if slot.asked || now < slot.not_before {
+        if settled || slot.asked || now < slot.not_before {
             return false;
         }
         slot.trouble.is_some()
@@ -525,6 +570,24 @@ impl Answers {
             || slot
                 .came
                 .is_none_or(|came| now >= came + every || came < opened - YOUNG)
+    }
+
+    /// Whether `wanted` asks who plays some ranked games and Central just said for
+    /// others that it tells nobody, or that it does not know the question: each
+    /// page shows other games, and none of them is asked for to hear it again.
+    fn names_nobody(&self, wanted: &Wanted, now: f64) -> bool {
+        let of_seats = |wanted: &Wanted| matches!(wanted, Wanted::Central(AtCentral::Seated(_)));
+        of_seats(wanted)
+            && self.slots.iter().any(|slot| {
+                let unknown = slot.trouble == Some(Trouble::Missing) && now < slot.not_before;
+                let kept_back = || {
+                    slot.came.is_some_and(|came| now < came + KEPT_BACK)
+                        && !slot.outdated
+                        && matches!(&slot.answer, Some(Answered::Central(answer))
+                            if matches!(**answer, Answer::Seated { switched_off: true, .. }))
+                };
+                of_seats(&slot.wanted) && (unknown || kept_back())
+            })
     }
 
     /// `wanted` was asked for.
@@ -549,12 +612,7 @@ impl Answers {
             }
             Err(trouble) => {
                 slot.trouble = Some(trouble);
-                slot.not_before = now
-                    + if trouble == Trouble::Missing {
-                        MISSING_AGAIN
-                    } else {
-                        AGAIN
-                    };
+                slot.not_before = now + trouble.again();
                 if trouble == Trouble::Missing {
                     slot.answer = None;
                     slot.came = None;
@@ -658,6 +716,59 @@ mod tests {
         assert!(answers.of(&wanted).expect("known").answer().is_none());
         assert!(!answers.due(&wanted, 500.0, 499.0));
         assert!(answers.due(&wanted, 620.0, 499.0));
+    }
+
+    /// Each page shows other ranked games. A Central that names nobody, or is from
+    /// before the question, is not asked about each of them.
+    #[test]
+    fn a_central_that_names_nobody_is_not_asked_for_every_game() {
+        let of = |game: u8| Wanted::Central(AtCentral::Seated(vec![[game; 16]]));
+        let nobody = |switched_off| {
+            Answered::Central(Box::new(Answer::Seated {
+                games: Vec::new(),
+                switched_off,
+            }))
+        };
+        for (answer, again) in [
+            (Err(Trouble::Missing), false),
+            (Ok(nobody(true)), false),
+            (Ok(nobody(false)), true),
+            (Err(Trouble::Unreachable), true),
+        ] {
+            let mut answers = Answers::default();
+            assert!(answers.due(&of(1), 10.0, 10.0));
+            answers.sent(&of(1));
+            answers.take(&of(1), 11.0, answer.clone());
+            assert_eq!(answers.due(&of(2), 12.0, 10.0), again, "{answer:?}");
+            assert_eq!(answers.due(&of(2), 600.0, 10.0), again, "{answer:?}");
+            assert!(answers.due(&of(2), 612.0, 10.0), "{answer:?}");
+            assert!(answers.due(&Wanted::Live, 12.0, 10.0));
+        }
+        let mut answers = Answers::default();
+        answers.take(&of(1), 11.0, Err(Trouble::Missing));
+        answers.outdated(Side::Central);
+        assert!(
+            answers.due(&of(2), 12.0, 10.0),
+            "an order asks for all anew"
+        );
+    }
+
+    /// Whatever a server from before a question answers, it is asked again after
+    /// ten minutes; a game's decks once a minute until it is over.
+    #[test]
+    fn a_question_that_is_not_known_or_not_yet_answered_waits() {
+        for (trouble, waits) in [
+            (Trouble::Missing, 600.0),
+            (Trouble::Unfit, 600.0),
+            (Trouble::StillPlayed, 60.0),
+            (Trouble::Unreachable, 5.0),
+        ] {
+            let mut answers = Answers::default();
+            let decks = Wanted::Gateway(Question::GameDecks { game: "g".into() });
+            answers.take(&decks, 1.0, Err(trouble));
+            assert!(!answers.due(&decks, waits, 0.0), "{trouble:?}");
+            assert!(answers.due(&decks, 2.0 + waits, 0.0), "{trouble:?}");
+        }
     }
 
     #[test]

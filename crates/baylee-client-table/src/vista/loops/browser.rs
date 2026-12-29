@@ -227,7 +227,7 @@ fn rest_when_hidden(lp: Weak<Loop>, keep: Duration) {
         }
         let (page, lp) = (page.clone(), Weak::clone(&lp));
         wasm_bindgen_futures::spawn_local(async move {
-            after(keep).await;
+            crate::beside::after(keep).await;
             // Back again meanwhile, or only for a moment: nothing to do.
             if page.hidden()
                 && let Some(lp) = lp.upgrade()
@@ -243,17 +243,6 @@ fn rest_when_hidden(lp: Weak<Loop>, keep: Duration) {
     {
         hidden.forget();
     }
-}
-
-/// Comes back after `time`.
-async fn after(time: Duration) {
-    let time = i32::try_from(time.as_millis()).unwrap_or(i32::MAX);
-    let passed = Promise::new(&mut |done, _| {
-        if let Some(window) = web_sys::window() {
-            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&done, time);
-        }
-    });
-    let _ = JsFuture::from(passed).await;
 }
 
 /// Two whole pictures for a loop of `size`: the running frame, and the first.
@@ -445,9 +434,6 @@ fn draw_four_pixels(device: &Device) -> Result<(), JsValue> {
 }
 
 /// What the visitor's browser or system says against a film.
-///
-// PLATFORM-TODO(browser): the still that stands then is the desktop's painting of 9 MB. A small
-// picture file would do for whoever saves data, and make every first visit shorter.
 fn asked_not_to() -> Option<Still> {
     if matches_media("(prefers-reduced-motion: reduce)") {
         return Some(Still::LessMotion);

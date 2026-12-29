@@ -298,6 +298,21 @@ pub struct SceneIndex {
     pub(super) wells: Vec<Handle<StandardMaterial>>,
 }
 
+/// The system is short of memory (`crate::memory`): a card's material goes
+/// with the last card that wore it, and its picture with the material.
+pub(crate) fn let_go(
+    mut asked: MessageReader<crate::memory::LetGo>,
+    mut index: ResMut<SceneIndex>,
+) {
+    if asked.read().count() > 0 {
+        let index = &mut *index;
+        index.materials.retain(|_, held| crate::memory::shown(held));
+        index
+            .face_materials
+            .retain(|_, held| crate::memory::shown(held));
+    }
+}
+
 /// One seat's zone on the table.
 pub(super) struct Zone {
     /// The place this zone was built for.

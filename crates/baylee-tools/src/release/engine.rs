@@ -309,16 +309,15 @@ pub(super) fn component_from_prepared(
 }
 
 /// `verify-component DIR TARGET PACKAGES VERSION`: what a tag promotes from
-/// the version commit's run (`client-engine-component-<target>`) is one
+/// the version commit's run (`engine-component-<target>`) is one
 /// component of this target, named by the key its descriptor names, holding
 /// the descriptor and one engine and nothing else, and that engine is the
 /// one the row's promoted package (`PACKAGES`, at `VERSION`) ships: the same
 /// bytes on Linux and Windows; on macOS, where packing re-signs the engine
 /// ad hoc (`package.rs`, `mac_bundle`) and so changes its bytes, both carry
 /// the component's key, which the build compiles into the engine
-/// (`baylee-local-link`'s `RELEASE_ENGINE_KEY`). It is signed afterwards
-/// with the packages, and a later release reuses it only on an exact key
-/// match (`reuse`).
+/// (`baylee-local-link`'s `RELEASE_ENGINE_KEY`). It stays with the run: a
+/// tag neither signs nor publishes it.
 pub(super) fn verify_component(
     dir: &Path,
     target: &str,

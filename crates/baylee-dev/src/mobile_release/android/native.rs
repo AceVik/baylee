@@ -1,6 +1,6 @@
 //! Validate the ELF files independently of the APK's ZIP alignment. Both
 //! the LOAD segments and the ZIP offsets must suit a 16 KiB page device.
-use super::{ABI, MIN_API, Package, Sdk, checked};
+use super::{ABI, MIN_API, Sdk, checked, dex};
 use anyhow::{Context, Result, ensure};
 use std::{
     fs,
@@ -10,9 +10,9 @@ use std::{
 const CXX: &str = "libc++_shared.so";
 const JNI: &str = "libbaylee_client_android.so";
 
-pub(super) fn stage(sdk: &Sdk, input: &Package<'_>) -> Result<PathBuf> {
+pub(super) fn stage(sdk: &Sdk, work: &Path, binary: &Path) -> Result<PathBuf> {
     let relative = Path::new("lib").join(ABI);
-    let dir = input.work.join(&relative);
+    let dir = work.join(&relative);
     fs::create_dir_all(&dir)?;
     let client = dir.join(JNI);
     // Keep the original with its debug information for symbolication.
@@ -20,7 +20,7 @@ pub(super) fn stage(sdk: &Sdk, input: &Package<'_>) -> Result<PathBuf> {
         sdk.command(sdk.llvm.join("bin/llvm-strip"))
             .args(["--strip-debug", "-o"])
             .arg(&client)
-            .arg(input.binary),
+            .arg(binary),
     )?;
     let sysroot = sdk.llvm.join("sysroot/usr/lib/aarch64-linux-android");
     if inspect(sdk, &client, &sysroot)? {
@@ -41,18 +41,30 @@ fn inspect(sdk: &Sdk, path: &Path, sysroot: &Path) -> Result<bool> {
             .arg(path),
     )?;
     if path.ends_with(JNI) {
+        let missing = missing(&report);
         ensure!(
-            report
-                .lines()
-                .any(|line| line.split_whitespace().next_back()
-                    == Some("ANativeActivity_onCreate")
-                    && !line.contains(" UND ")),
-            "the Android client lacks its NativeActivity entry point"
+            missing.is_empty(),
+            "the Android client lacks what Android calls in it: {missing:?}"
         );
     }
     let platform = sysroot.join(MIN_API);
     needs_cxx(&report, |lib| platform.join(lib).is_file())
         .with_context(|| format!("checking {}", path.display()))
+}
+
+/// The functions Android looks for in the library and does not find: where
+/// `NativeActivity` begins, and what its class here leaves to native code.
+/// Without one of the latter the app would end the moment Android calls it.
+fn missing(report: &str) -> Vec<String> {
+    let class = dex::CLASS.replace('.', "_");
+    std::iter::once("ANativeActivity_onCreate".to_owned())
+        .chain(dex::NATIVE.map(|method| format!("Java_{class}_{method}")))
+        .filter(|name| {
+            !report.lines().any(|line| {
+                line.split_whitespace().next_back() == Some(name) && !line.contains(" UND ")
+            })
+        })
+        .collect()
 }
 
 fn needs_cxx(report: &str, is_platform: impl Fn(&str) -> bool) -> Result<bool> {
@@ -109,6 +121,27 @@ mod tests {
     use super::*;
 
     const ELF: &str = "Type: DYN (Shared object file)\nMachine: AArch64\n  LOAD 0x0 R E 0x4000\n 0x1 (NEEDED) Shared library: [liblog.so]\n";
+
+    #[test]
+    fn every_function_android_calls_has_to_be_in_the_library() {
+        let symbols = [
+            "ANativeActivity_onCreate",
+            "Java_app_baylee_client_BayleeActivity_onActivityResult",
+            "Java_app_baylee_client_BayleeActivity_onCreate",
+            "Java_app_baylee_client_BayleeActivity_onDestroy",
+            "Java_app_baylee_client_BayleeActivity_onNewIntent",
+            "Java_app_baylee_client_BayleeActivity_onTrimMemory",
+        ];
+        let line =
+            |name: &str, place: &str| format!("  7: 0 4 FUNC GLOBAL DEFAULT {place} {name}\n");
+        let whole: String = symbols.iter().map(|name| line(name, "14")).collect();
+        assert!(missing(&whole).is_empty());
+        for name in symbols {
+            assert_eq!(missing(&whole.replace(&line(name, "14"), "")), [name]);
+            let asked_for = whole.replace(&line(name, "14"), &line(name, "UND"));
+            assert_eq!(missing(&asked_for), [name]);
+        }
+    }
 
     #[test]
     fn only_a_needed_ndk_runtime_is_added() {

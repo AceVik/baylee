@@ -170,7 +170,7 @@ pub enum CastModeKind {
     /// than once (`CR 700.2d`): nibble `i` (`(packed >> (4 * i)) & 0xF`, `i < 8`)
     /// holds the multiplicity of mode `i`, carried out in printed order (`CR 608.2c`).
     RepeatedModes(u32),
-    /// Cast paying this face's non-kicker [`baylee_cards_dsl::FaceDef::optional_cost`]
+    /// Cast paying this face's non-kicker [`baylee_cards_dsl::FaceRare::optional_cost`]
     /// (`"As an additional cost to cast this spell, you may [cost]"`, CR 118.8b).
     /// Sets `Rider::OptionalCostPaid` / `Condition::OptionalCostPaid` without
     /// kicking the spell.

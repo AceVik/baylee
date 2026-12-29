@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult, Statement};
+use sea_orm::{
+    AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult,
+    Statement, TransactionTrait,
+};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -47,6 +50,17 @@ pub(super) fn of_name(name: &str, tag: &str) -> String {
         "({name} = '' OR strpos(lower(a.display_name), lower({name})) > 0) \
          AND ({tag}::int4 IS NULL OR a.tag = {tag})"
     )
+}
+
+/// What a search is read in: no part of it takes longer than three seconds, for one
+/// by a part of a name reads every name there is.
+pub(super) async fn searching(db: &DatabaseConnection) -> Result<DatabaseTransaction, DbErr> {
+    let read = db
+        .begin_with_config(None, Some(AccessMode::ReadOnly))
+        .await?;
+    read.execute_unprepared("SET LOCAL statement_timeout = '3s'")
+        .await?;
+    Ok(read)
 }
 
 /// One account.
@@ -138,11 +152,12 @@ fn player(row: &QueryResult) -> Result<Player, DbErr> {
 ///
 /// When a query fails.
 pub async fn search(
-    db: &impl ConnectionTrait,
+    db: &DatabaseConnection,
     sought: &Sought,
     now: OffsetDateTime,
     offset: u32,
 ) -> Result<(Vec<Player>, i64), DbErr> {
+    let db = searching(db).await?;
     let filter = of_name("$2", "$3");
     let values = || -> Vec<sea_orm::Value> {
         vec![now.into(), sought.name.clone().into(), sought.tag.into()]
@@ -169,6 +184,7 @@ pub async fn search(
             values(),
         ))
         .await?;
+    db.commit().await?;
     Ok((rows.iter().map(player).collect::<Result<_, _>>()?, total))
 }
 

@@ -69,6 +69,14 @@ impl House {
         self.gw.port
     }
 
+    /// The bearer `key` plays with, of the account they may administer with
+    /// already: [`linked`] would make the key a new account.
+    pub(crate) fn plays(&self, key: u8) -> String {
+        let (status, answer) = self.stub.sign_in(self.port(), key);
+        assert_eq!(status, 200, "{answer}");
+        json_field(&answer, "token").to_owned()
+    }
+
     pub(crate) fn admin(&self) -> String {
         self.stub.sign_in_admin(self.port(), ADMIN, 0)
     }
@@ -655,25 +663,13 @@ async fn a_followed_table_is_dressed_as_its_players_see_it() {
     let nobodys = "/manage/games/01890000-0000-7000-8000-000000000000/looks";
     assert_eq!(house.get(Some(&admin), nobodys).0, 404);
 
-    // Not of a game they play in, which they do not follow either.
-    let playing = linked(&house.gw, &house.stub, ADMIN);
-    let (own, seat) = house.game(&playing, "");
+    // Not of a game they play in, which they do not follow either; a colleague may.
+    let (own, seat) = house.game(&house.plays(ADMIN), "");
     let _own = common::dial_seat(port, &own, &seat).await;
-    // `linked` gave the stub another account for them, so they sign in anew.
-    let admin = house.admin();
-    let live = house.read(&admin, "/manage/live");
-    let acts = live["acts"].as_array().expect("a list");
-    let mine = acts
-        .iter()
-        .find(|act| act["id"] == own)
-        .expect("their game");
-    assert_eq!(mine["watch"], "seated");
-    assert_eq!(
-        house
-            .get(Some(&admin), &format!("/manage/games/{own}/looks"))
-            .0,
-        404
-    );
+    let looks = format!("/manage/games/{own}/looks");
+    let colleague = house.stub.sign_in_admin(port, COLLEAGUE, 0);
+    assert_eq!(house.get(Some(&colleague), &looks).0, 200);
+    assert_eq!(house.get(Some(&admin), &looks).0, 404);
     drop(house);
     let _ = std::fs::remove_dir_all(images);
 }

@@ -13,7 +13,7 @@ use bevy::ui::ComputedUiRenderTargetInfo;
 
 // PLATFORM(android): the camera cutout and the tick under a finger, asked of the system.
 #[cfg(target_os = "android")]
-pub(crate) mod android;
+pub mod android;
 
 /// Maximum inset on each axis, in physical pixels.
 /// The scene, picking and the projection keep the entire window.

@@ -268,6 +268,10 @@ async fn games(
     Query(asked): Query<GamesAsked>,
 ) -> Result<Json<ManageGames>, Refusal> {
     let sought = asked.sought()?;
+    let _turn = match sought.named {
+        Some(_) => Some(state.manage.searches.turn().await?),
+        None => None,
+    };
     let mut games = store::finished(&state.db, &sought, &unsettled(&state), PAGE + 1)
         .await
         .map_err(|e| db_failed(&e))?;

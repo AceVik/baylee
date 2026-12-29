@@ -3074,7 +3074,6 @@ fn whoever_follows_a_game_unseen_is_at_no_table() {
     lobby.unseen = Some(crate::net::Unseen {
         game: "g1".into(),
         tickets: std::sync::Arc::new(|| crate::net::PendingTicket::promised().0),
-        session: std::sync::Arc::new(|| None),
         withheld: None,
     });
     assert!(super::context_of(&lobby, None, true).is_none());

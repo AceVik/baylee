@@ -2,7 +2,7 @@
 //! website"): how they reach this client, and the window coming forward.
 //! What the lobby makes of one is `lobby::links`.
 //!
-//! A link comes in one of three ways, and all three end in [`arrived`]:
+//! A link comes in one of four ways, and all four end in [`arrived`]:
 //!
 //! - **As an argument**, at a cold start on Windows and Linux: the system
 //!   starts the launcher with the link, and the launcher passes its
@@ -12,6 +12,8 @@
 //!   hands the link over and ends, so no second window opens.
 //! - **As an Apple Event** on macOS, which sends it to the running app on a
 //!   cold start as much as later (`links/macos.rs`).
+//! - **As an intent** on Android, which starts the activity with it or hands
+//!   it to the one that runs (`activity.rs`).
 //!
 //! Every link is a stranger's words: [`intake`] reads it strictly
 //! ([`deeplink::read`]), at most ten a minute, and keeps the latest for the
@@ -30,9 +32,7 @@ mod macos;
 
 // PLATFORM(browser, mobile): only a desktop can have a second client started beside this one.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-mod door;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-pub use door::start;
+pub mod door;
 
 /// Links handed over and not yet read, oldest first. A static, because the
 /// door's thread and macOS's Apple Event come from outside the world.
@@ -48,11 +48,9 @@ const ORIGINS: Origins = if cfg!(feature = "dev-control") {
 
 /// A link handed to this client, from whichever way it came. One the full
 /// inbox has no room for is wiped: it may be a pairing link's secret.
-// PLATFORM-TODO(android): the package registers no `baylee:` link yet, so none arrives.
-#[cfg(any(
-    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")),
-    test
-))]
+// PLATFORM(browser): a page is no program a link could open.
+// PLATFORM-TODO(ios): the bundle registers no `baylee:` link yet.
+#[cfg(any(not(any(target_arch = "wasm32", target_os = "ios")), test))]
 pub(crate) fn arrived(text: String) {
     /// How many links wait to be read at most; more are dropped. A page
     /// firing links in a loop is slowed again by [`Pace`].

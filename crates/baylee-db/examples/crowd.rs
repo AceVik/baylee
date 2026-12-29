@@ -80,7 +80,7 @@ async fn timed<T>(what: &str, asked: impl Future<Output = Result<T, DbErr>>) {
 async fn tell(db: &DatabaseConnection, now: OffsetDateTime) -> Result<(), DbErr> {
     for days in [7, 30, 90, 365] {
         println!("== {days} days");
-        println!("{:#?}", statistics::of(db, now, days, &[]).await?);
+        println!("{:#?}", statistics::of(db, now, days, &[], 1).await?);
         println!("{:#?}", card_use::of(db, now, days).await?);
         for among_people in [false, true] {
             println!("{:#?}", balance::of(db, now, days, among_people).await?);
@@ -97,7 +97,7 @@ async fn measure(db: &DatabaseConnection) {
     let now = OffsetDateTime::now_utc();
     for days in [7, 30, 90, 365] {
         println!("{days} days");
-        timed("statistics", statistics::of(db, now, days, &[])).await;
+        timed("statistics", statistics::of(db, now, days, &[], 1)).await;
         timed("cards", card_use::of(db, now, days)).await;
         timed("balance", balance::of(db, now, days, false)).await;
         timed("balance of people", balance::of(db, now, days, true)).await;

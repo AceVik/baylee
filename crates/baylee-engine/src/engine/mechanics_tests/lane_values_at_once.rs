@@ -193,7 +193,10 @@ fn the_creature_turned_face_up_is_that_creature() {
         let hidden = card(
             HIDDEN,
             FaceDef {
-                morph: Some(baylee_core::mana::ManaCost::parse("{G}")),
+                rare: rare(FaceRare {
+                    morph: Some(baylee_core::mana::ManaCost::parse("{G}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Hidden Ox", "{3}{G}", 4, 4)
             },
             KeywordSet::EMPTY,

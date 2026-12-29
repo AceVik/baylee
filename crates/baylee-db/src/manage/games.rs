@@ -1,6 +1,6 @@
 //! The finished games, and the Tower's fights as they end.
 
-use sea_orm::{ConnectionTrait, DbErr, QueryResult, Statement};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult, Statement};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -101,12 +101,13 @@ fn game(row: &QueryResult) -> Result<Game, DbErr> {
 ///
 /// When the query fails.
 pub async fn finished(
-    db: &impl ConnectionTrait,
+    db: &DatabaseConnection,
     sought: &Sought,
     unsettled: &[String],
     limit: u32,
 ) -> Result<Vec<Game>, DbErr> {
     let limit = i64::from(limit.clamp(1, MAX_PAGE));
+    let db = super::players::searching(db).await?;
     let rows = db
         .query_all_raw(Statement::from_sql_and_values(
             db.get_database_backend(),
@@ -154,6 +155,7 @@ pub async fn finished(
             ],
         ))
         .await?;
+    db.commit().await?;
     rows.iter().map(game).collect()
 }
 

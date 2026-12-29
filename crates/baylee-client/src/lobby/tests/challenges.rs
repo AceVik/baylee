@@ -944,7 +944,7 @@ fn a_reread_of_a_standing_task_page_rebuilds_only_for_news() {
                 progress: model.personal.clone().unwrap(),
             },
         ];
-        crate::lobby::challenges::answer_for_test(state, work, answers);
+        crate::lobby::challenges::native::answer_for_test(state, work, answers);
     };
     for _ in 0..3 {
         app.update();

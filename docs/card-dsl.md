@@ -191,6 +191,22 @@ to read the literal as the card's printed face. Adding a field to `FaceDef`
 then costs one line in `baylee-cards-dsl` instead of one line in ~200 card
 files.
 
+**What few cards print stands beside the face.** A cost is 112 bytes, and a
+face can print some thirty of them besides its mana cost: flashback, morph,
+foretell, squad. Those fields, and the few others as wide, are in `FaceRare`
+(`baylee_cards_dsl::rare`), which a face holds by reference; a face that
+prints none shares one empty `FaceRare`. A card file does not see it:
+`face!(flashback = …)` sorts the field where it belongs, and
+`face.flashback` reads it there. Only a face written out as a struct
+literal, which is a test's way, says
+`rare: &FaceRare { flashback: …, ..FaceRare::NONE }`. Before this a face
+took 3.7 kB, nearly all zeros, and the pool 160 MB in every engine process
+and every browser. So a new field goes into `FaceDef` when it is narrow (a
+flag, a number, a slice) and into `FaceRare`, with an arm in `__face!`, when
+it is a cost or as wide as one; `a_face_stays_small` says when the choice
+was wrong. In both cases the trainer's card tree has to be told its place
+(`FACE_FIELDS` in `crates/baylee-train/build.rs`).
+
 Two defaults are the *pessimistic* value rather than the common one, and
 both are load-bearing:
 

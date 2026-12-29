@@ -6,7 +6,7 @@ use baylee_db::manage::fill;
 use baylee_db::manage::games::{Sought, TowerGame, finished, tower_ended};
 use baylee_db::manage::notices::{self, NewAnnouncement};
 use baylee_db::manage::players::{self, Sought as Named};
-use baylee_db::manage::statistics::{self, CardSum, Counted, LISTED_FROM, Sum};
+use baylee_db::manage::statistics::{self, CardSum, Counted, Sum};
 use baylee_db::manage::{decks, modes, tallies};
 use baylee_db::migration::Migrator;
 use baylee_db::records;
@@ -546,6 +546,34 @@ async fn an_accounts_decks_are_told_with_their_cards() {
     sandbox.close().await;
 }
 
+/// The decks of a game are read from a record that is whole: one that still grows
+/// is of a game somebody may be playing.
+#[tokio::test]
+async fn a_game_s_decks_are_on_record_once_its_record_is_whole() {
+    let sandbox = Sandbox::open("administration_recorded").await;
+    let db = &sandbox.db;
+    account(db, ADA, "ada", "2026-10-01T00:00:00Z").await;
+    let ada = format!("'{ADA}', 'person', 'WG', NULL");
+    let begun = "'room', NULL, '2027-01-15T07:00:00Z', NULL, NULL, NULL, NULL";
+    game(db, "g", begun, &[&ada, "NULL, 'house', NULL, NULL"]).await;
+    let told = async || decks::recorded(db, "g").await.expect("asked");
+    run(
+        db,
+        "UPDATE game_record SET complete = false WHERE game_id = 'g'",
+    )
+    .await;
+    assert_eq!(told().await, None);
+    run(
+        db,
+        "UPDATE game_record SET complete = true WHERE game_id = 'g'",
+    )
+    .await;
+    let recorded = told().await.expect("whole");
+    assert_eq!((recorded.bytes, recorded.sat), (0, vec![id(ADA)]));
+    assert_eq!(decks::recorded(db, "none").await.expect("asked"), None);
+    sandbox.close().await;
+}
+
 /// A record says when its game ended and only then who won
 /// (`baylee_db::manage`, `settled`): what is asked between the two statements
 /// waits for the second, and adds nothing up from half an end.
@@ -562,7 +590,9 @@ async fn a_game_is_over_once_it_is_on_record_who_won() {
         let games = finished(db, &Sought::default(), unsettled, 10).await;
         let next = tallies::next(db, now(), unsettled).await.expect("asked");
         let waiting = tallies::waiting(db, now(), unsettled).await;
-        let sums = statistics::of(db, now(), 7, unsettled).await.expect("sums");
+        let sums = statistics::of(db, now(), 7, unsettled, 1)
+            .await
+            .expect("sums");
         let [modes, _] = modes::of(db, now(), 7, unsettled).await.expect("modes");
         (
             games
@@ -646,7 +676,7 @@ async fn a_period_is_counted_and_names_nothing_a_few_had() {
     game(db, "runs", &rest("2027-01-14", none), &[&ada, house]).await;
 
     let running = ["runs".to_owned()];
-    let told = statistics::of(db, now(), 7, &running)
+    let told = statistics::of(db, now(), 7, &running, 1)
         .await
         .expect("counted");
     assert_eq!(
@@ -719,15 +749,23 @@ async fn a_period_is_counted_and_names_nothing_a_few_had() {
     assert_eq!((before.accounts, before.lengths[0].games), (1, 1));
     Account::delete_by_id(id(BEN)).exec(db).await.expect("gone");
     run(db, "DELETE FROM game_record WHERE game_id = 'first'").await;
-    let told = statistics::of(db, now(), 7, &running)
+    let told = statistics::of(db, now(), 7, &running, 1)
         .await
         .expect("counted");
     assert_eq!(
         told.commanders,
-        [CardSum { card: 7, n: 6 }, CardSum { card: 9, n: 4 }],
-        "listed from {LISTED_FROM} on"
+        [CardSum { card: 7, n: 6 }, CardSum { card: 9, n: 4 }]
     );
-    let year = statistics::of(db, now(), 365, &[]).await.expect("counted");
+    // Where an administrator reads no deck, what a few decks had is left out.
+    let few = statistics::of(db, now(), 7, &running, 5)
+        .await
+        .expect("counted");
+    assert_eq!(few.commanders, [CardSum { card: 7, n: 6 }]);
+    assert!(few.colours.iter().all(|of| of.n >= 5), "{:?}", few.colours);
+    assert!(told.colours.iter().any(|of| of.n < 5), "{:?}", told.colours);
+    let year = statistics::of(db, now(), 365, &[], 1)
+        .await
+        .expect("counted");
     assert_eq!(year.kinds.iter().map(|of| of.n).sum::<i64>(), 8);
     sandbox.close().await;
 }

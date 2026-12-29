@@ -511,10 +511,11 @@ fn the_two_halves_build_what_build_client_builds() {
 }
 
 /// What the package workflow uploads besides a row's packages is no
-/// `client-*` artifact, the pattern `release.yml` downloads and signs: the
-/// halves hand on `handoff-<part>-<target>` and the key `engine-key-<target>`.
+/// `client-*` artifact, the pattern `release.yml` downloads, signs and
+/// publishes from: the halves hand on `handoff-<part>-<target>` and the key
+/// `engine-key-<target>`, and the engine component stays with its run.
 #[test]
-fn only_packages_and_engine_components_are_client_artifacts() {
+fn only_packages_are_client_artifacts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
     let names: BTreeSet<&str> = workflow
@@ -531,13 +532,13 @@ fn only_packages_and_engine_components_are_client_artifacts() {
         client,
         BTreeSet::from([
             "client-${{ env.PACKAGE_NAME }}",
-            "client-engine-component-${{ env.PACKAGE_NAME }}",
             "client-legacy-${{ env.PACKAGE_NAME }}",
         ])
     );
     for name in [
         "handoff-${{ env.HALF }}-${{ matrix.target }}",
         "engine-key-${{ matrix.target }}",
+        "engine-component-${{ env.PACKAGE_NAME }}",
     ] {
         assert!(names.contains(name), "{name}");
     }
@@ -1373,6 +1374,7 @@ fn the_assets_are_the_packages_their_checksums_signatures_and_profiles() {
         "Baylee-0.2.3-beta.o1-x86_64.AppImage",
         "baylee_0.2.3-beta.o1_amd64.deb",
         "aarch64-apple-darwin.manifest.json",
+        "x86_64-unknown-linux-gnu-v2.manifest.json",
     ] {
         fs::write(out.join(file), b"x").unwrap();
     }
@@ -1481,8 +1483,7 @@ fn release_jobs() -> Vec<Value> {
 fn release_artifacts() -> Vec<Value> {
     let mut artifacts = artifacts();
     for (target, _) in TARGETS {
-        artifacts
-            .push(json!({"name": format!("client-engine-component-{target}"), "expired": false}));
+        artifacts.push(json!({"name": format!("engine-component-{target}"), "expired": false}));
     }
     for target in PROFILED_TARGETS {
         artifacts.push(json!({"name": format!("profile-build-{target}"), "expired": false}));
@@ -1987,7 +1988,10 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
     );
     assert!(!jobs.contains("\n  legacy-archives:\n") && !jobs.contains("\n  server-build:\n"));
     let sign = code(jobs, "sign");
-    assert!(sign.contains("needs: [version, build, signer]\n"), "{sign}");
+    assert!(
+        sign.contains("needs: [version, build, client-profile, signer]\n"),
+        "{sign}"
+    );
 
     // The profiles are copied without a write token, from the run proven
     // there once more; no job of a tag but `publish` and `publish-server`
@@ -2027,7 +2031,7 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
     for line in [
         "cargo tools release verify-run --release \"$SOURCE_RUN\"",
         "cargo tools release verify out \"$PACKAGE_VERSION\" \"$PACKAGE_NAME\" \"$SOURCE_RUN\" \"$PACKAGE_PROFILE\"",
-        "name: client-engine-component-${{ env.PACKAGE_NAME }}\n          path: target/engine-component\n",
+        "name: engine-component-${{ env.PACKAGE_NAME }}\n          path: target/engine-component\n",
         "cargo tools release verify-component target/engine-component \"$PACKAGE_NAME\"",
     ] {
         assert!(package.contains(line), "{line}");
@@ -2213,13 +2217,11 @@ fn after_a_rerun_the_newest_artifact_of_a_name_counts() {
     assert!(verify_as(profiled, &release_jobs(), &artifacts).is_err());
 }
 
-/// Every package cache a leg reads has a writer. An unprofiled release row's
-/// `-release` key is written by its own renderer (or `all`) leg on a version
-/// commit and read by its engine half; a profiled row saves none and reads
-/// main's `package-check` key, as `package` always does, which every main
-/// push writes and which holds the `cargo tools` and `check-client` builds
-/// those legs run. A release key read where none is written would leave the
-/// packing and engine legs of the profiled and away rows cold.
+/// Every package cache a leg reads has a writer: main's `package-check` key
+/// is written by the row's own renderer (or `all`) leg on a main push and
+/// read by its engine half and by `package`. A key read where none is
+/// written would leave those legs cold. A release row reads and writes none
+/// (`baylee-ops`'s `signing_jobs` test).
 #[test]
 fn every_package_cache_read_has_a_writer() {
     let packages = fs::read_to_string(
@@ -2242,13 +2244,13 @@ fn every_package_cache_read_has_a_writer() {
     assert_eq!(
         keys(build),
         [
-            "desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}${{ inputs.release && !matrix.profile && '-release' || '' }}"
+            "desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}"
         ]
     );
     assert_eq!(
         saves(build),
         [
-            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' && !(inputs.release && matrix.profile) }}"
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' }}"
         ]
     );
     assert_eq!(

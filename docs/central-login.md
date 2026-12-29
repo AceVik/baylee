@@ -191,19 +191,20 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `6d04da8c4d5c03c1221a3b76a8cf753179169918`
-(Central's branch `claude/admin-orders`, on top of `claude/admin-names`) for the
-orders about a gateway itself: their words in `central_api::gateway_order`, the
-same words in the claim `central_crypto::jwt::OrderClaim`, and `ProveAgain` for
-the client. In the central-crypto tree only `jwt` changed, in what a claim may
-say; no signature, no key and no dependency did, and Central's lock file is that
-of the pin below.
+On 29.12.2026 Baylee pins Central `c153bd4d383781dacbbab45355c3642313e14f06`
+(Central's branch `claude/admin-orders`, on top of the pin below) for the orders
+about a gateway itself: their words in `central_api::gateway_order`, the same
+words in the claim `central_crypto::jwt::OrderClaim`, and `ProveAgain` for the
+client. In the central-crypto tree only `jwt` changed, in what a claim may say;
+no signature, no key and no dependency did, and Central's lock file is that of
+the pin below.
 
-On 29.12.2026 Baylee pinned Central `0bfc552a8ff739b80dafae987e312b23b46ae4d0`
-(Central's branch `claude/admin-names` on top of the pin below) for what its own
-administrators are told of a ranked game: who sits in it (`Ask::Seated`) and what
-the two players wear. Central's locked dependencies are unchanged from the pin
-below, and its `SeatedGame` is read by the client alone.
+On 29.12.2026 Baylee pinned Central `cf42da7e0bc654b139ae264191d3d719dda6ff83`
+(its main branch, with #211 and #212) for what its own administrators are told of
+a ranked game once its operator allows it (`admin_ranked_players`): who sits in it
+(`Ask::Seated`) and what the two players wear. The versions Central locks are those
+of the pin below; what #211 adds are Central's own release tools, which nothing
+here uses. Its `SeatedGame` is read by the client alone.
 
 On 28.12.2026 Baylee pinned Central `e9c9ad83bc5d28af776754f0bf156205ed9cdda0`
 (its main branch, with #207, #208 and #209) for hosts that come back on another

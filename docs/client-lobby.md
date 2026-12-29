@@ -1227,11 +1227,14 @@ A page names what it wants to know while it is said (`desk/wanted.rs`), so
 nothing is asked that nobody looks at. Tables, people and the machine are read
 every five seconds, the counts every thirty, sums every five minutes, each a
 question of the worker's own threads, never of a frame, and none while the page
-is closed. The worker has four queues (`lobby/manage/worker.rs`): orders and
-tickets, what the gateway answers at once, sums over a period, and Central. So a
-sum over a year holds up neither a table nor an order, and a Central that does
-not answer holds up nothing of the gateway's. All of them use one session, which
-is renewed once, whoever finds it old. A part that says the same stays the entity it was: nothing flickers,
+is closed. The worker has five queues (`lobby/manage/worker.rs`): orders and
+tickets, what is of this moment (tables, people, the machine), what else the
+gateway answers at once, sums over a period, and Central. So a sum over a year
+holds up neither a table nor an order, and a Central that does not answer holds
+up nothing of the gateway's. All of them use one session, which is renewed once,
+whoever finds it old. A question that a server from before it does not know is
+asked again after ten minutes, whichever way the server says so; the decks of a
+game that is still played after one. A part that says the same stays the entity it was: nothing flickers,
 the wheel keeps its place and a button keeps its focus. The page is measured in
 the lobby's canvas (`hud::scale::desktop_space`), not in the window; on a small
 window its words are the largest step, because the canvas is drawn smaller.
@@ -1303,8 +1306,15 @@ Everything the page shows carries `Name#Tag` (owner, 28.12.2026):
   an administrator of Central, and puts the name, the rating and the rank in: on
   the tables, on a table's page with each player's deck, among the players here,
   in the finished games and on a person's page. A Central from before the
-  question leaves the pseudonym "Ranked player" and no error; who administers
-  the gateway alone is told below the list why.
+  question leaves the pseudonym "Ranked player" and no error. Below the list
+  stands why there are no names (`Cx::why_nameless`): to who administers the
+  gateway alone, and where Central's operator has not switched them on
+  (`switched_off`, Central's `admin_ranked_players`, off by default). Such a
+  Central is asked for no other ranked game in the next ten minutes, neither by
+  the page (`desk/wanted.rs`) nor by a table that is followed
+  (`lobby/manage/watched.rs`), and never for the looks of a match: the client
+  knows a match by the id that comes with the names. Each refusal would count
+  against the address the administrator plays from.
 - **AI chairs** say which level of the house AI or which model sat there, once
   the game's record is added up.
 - **A finished game** opens (`Detail::Game`): how it ended, who sat there with

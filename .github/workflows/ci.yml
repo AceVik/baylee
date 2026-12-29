@@ -203,11 +203,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The commit before, for the documentation check's list below.
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           components: rustfmt
       - run: cargo fmt --all -- --check
+      # Every page and section that a document or a comment names exists
+      # (`cargo tools docs check`). Here, because this job alone runs for every
+      # change, one to a document included. The list of known faults may not
+      # be longer than the commit before had it, on a pull request main's.
+      - run: cargo run --locked -q --release --manifest-path tools/docs-check/Cargo.toml -- . check --strict --since HEAD^1
+      - run: cargo test --locked -q --release --manifest-path tools/docs-check/Cargo.toml
 
   # Caches. The repository had 10 GB of Actions cache (25 GB since 29.10.2026,
   # when the package caches had pushed `tests-optimized` out twice) and each
@@ -583,6 +591,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -591,6 +601,9 @@ jobs:
         with:
           toolchain: 1.101.0
       - run: cargo build --locked -q -p baylee-tools --profile tools
+      - id: hash
+        shell: bash
+        run: sha256sum target/tools/baylee-tools | sed 's/ .*//; s/^/sha256=/' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tools
@@ -606,7 +619,8 @@ jobs:
   # hand and uploaded to the draft `client-profiles`, waited for here
   # (`release profiles-await`, at most 5 h 40 min; a re-run of the failed
   # jobs waits again). The draft is visible only with write access, so this
-  # job holds `contents: write`, checks nothing out and compiles nothing.
+  # job holds `contents: write`, checks nothing out and compiles nothing, and
+  # runs its tool only as the file `release-tools` built.
   client-profile:
     needs: [changes, pgo, release-tools]
     if: ${{ !cancelled() && needs.changes.outputs.client-profile != '' && needs.pgo.result == 'success' && needs.release-tools.result == 'success' }}
@@ -625,13 +639,20 @@ jobs:
           pattern: client-profile-*
           path: client-profile
           merge-multiple: true
+      - name: The tool is the one its job built
+        shell: bash
+        env:
+          SHA256: ${{ needs.release-tools.outputs.sha256 }}
+        run: |
+          [[ $SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the job that built it named no SHA-256"; exit 1; }
+          echo "$SHA256  $RUNNER_TEMP/tools/baylee-tools" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/tools/baylee-tools"
       - name: Take the profiles, waiting for those trained by hand
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          chmod +x "$RUNNER_TEMP/tools/baylee-tools"
           "$RUNNER_TEMP/tools/baylee-tools" --root "$GITHUB_WORKSPACE" release profiles-await client-profile "$GITHUB_SHA"
       # Fourteen days, as the packages: the tag publishes it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -728,6 +749,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+          # Nothing that ships is built from a cache.
+          package-manager-cache: false
       # The browser client's bundler, the version the server built with
       # (docs/releasing.md §"What the server builds with").
       - if: matrix.part == 'trees'

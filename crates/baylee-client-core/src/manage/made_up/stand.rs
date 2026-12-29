@@ -511,7 +511,7 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
     if let (AtCentral::Statistics(days), Answer::Statistics { statistics }) = (asked, &mut answer) {
         reach_back(statistics, i64::from(*days));
     }
-    if let (AtCentral::Seated(asked), Answer::Seated { games }) = (asked, &mut answer) {
+    if let (AtCentral::Seated(asked), Answer::Seated { games, .. }) = (asked, &mut answer) {
         seated(asked, games);
     }
     Ok(answer)

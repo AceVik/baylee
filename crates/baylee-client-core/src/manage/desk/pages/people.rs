@@ -195,6 +195,9 @@ fn here(cx: &Cx<'_>) -> Page {
             Tone::Warn,
         ));
     }
+    if ranked.clone().next().is_some() {
+        blocks.extend(cx.why_nameless());
+    }
     Ok(blocks)
 }
 
@@ -375,6 +378,8 @@ fn decks(cx: &Cx<'_>, player: &str) -> Result<Block, State> {
     let lang = cx.lang;
     let none = if kept.switched_off {
         Phrase::AdminSwitchedOff
+    } else if kept.seated {
+        Phrase::ManageDecksSeated
     } else {
         Phrase::ManageNothingYet
     };

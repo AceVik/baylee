@@ -24,6 +24,9 @@ use crate::routes::event_looks::{EventArt, accepts_framing, read_art};
 use crate::routes::watch::unseen::barred;
 use crate::{Shared, err};
 
+/// The exchanges with Central that are left to the players' own pictures.
+const LEFT_TO_PLAYERS: u32 = 1;
+
 pub(super) fn routes() -> Router<Shared> {
     Router::new()
         .route("/manage/games/{id}/looks", get(looks))
@@ -93,7 +96,7 @@ async fn art(
     headers: HeaderMap,
     Json(body): Json<EventArt>,
 ) -> Result<impl IntoResponse, Refusal> {
-    read_art(&state, &id, &headers, &body, |game| {
+    read_art(&state, &id, &headers, &body, LEFT_TO_PLAYERS, |game| {
         may_see(&state, &admin, game)
     })
     .await

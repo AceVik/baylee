@@ -7,9 +7,7 @@ pub(super) mod draw;
 mod keys;
 pub(super) use draw::draw;
 #[cfg(not(target_arch = "wasm32"))]
-mod native;
-#[cfg(all(test, not(target_arch = "wasm32")))]
-pub(super) use native::answer_for_test;
+pub(super) mod native;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use native::{ask, returned, seated};
 #[cfg(feature = "dev-control")]
@@ -44,14 +42,11 @@ pub(super) fn install(app: &mut App) {
             .after(poll)
             .before(ui)
             .run_if(in_state(super::destination::LobbyShown)),
-    );
-    #[cfg(not(target_arch = "wasm32"))]
-    app.add_systems(
+    )
+    .add_systems(
         OnEnter(DuelPhase::Closed),
         returned.after(super::systems::came_back),
     );
-    #[cfg(target_arch = "wasm32")]
-    let _ = app;
 }
 
 /// The listing switch slides for a press only. Another task's page, and the

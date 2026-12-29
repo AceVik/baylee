@@ -220,6 +220,25 @@ fn the_policy_lets_the_page_reach_its_gateway_and_scryfall() {
     }
 }
 
+/// Newer signed artwork comes from one folder of a host that serves everybody's
+/// files, so the policy names the folder and not the host.
+#[test]
+fn the_policy_names_the_one_folder_newer_artwork_is_published_in() {
+    let media = std::fs::read_to_string(repo().join("crates/baylee-client-table/src/media.rs"))
+        .expect("media.rs");
+    let origin = media
+        .lines()
+        .find_map(|line| line.strip_prefix("const ORIGIN: &str = \""))
+        .and_then(|rest| rest.strip_suffix("\";"))
+        .expect("the folder's address");
+    let folder = format!("{origin}/");
+    let named: Vec<String> = sources("connect-src")
+        .into_iter()
+        .filter(|s| s.contains("github"))
+        .collect();
+    assert_eq!(named, [folder]);
+}
+
 #[test]
 fn the_policy_compiles_webassembly_and_evaluates_no_javascript() {
     let script = sources("script-src");

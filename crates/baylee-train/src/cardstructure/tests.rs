@@ -7,116 +7,61 @@ use baylee_core::types::TypeSet;
 /// that print them; one that prints either says so in one more child.
 #[test]
 fn a_face_without_buyback_or_multikicker_keeps_the_tree_it_had() {
-    use baylee_cards_dsl::{Cost, FaceDef};
+    use baylee_cards_dsl::{Cost, FaceDef, face};
     use baylee_core::mana::ManaCost;
     let children = |f: &Forest, id: u32| f.nodes[id as usize].children.len();
     let mut f = Forest::new();
     let plain = FaceDef::DEFAULT.tree(&mut f);
-    let bought = FaceDef {
-        buyback: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    let kicked = FaceDef {
-        multikicker: Some(ManaCost::parse("{1}")),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let bought = face!(buyback = Some(Cost::TAP)).tree(&mut f);
+    let kicked = face!(multikicker = Some(ManaCost::parse("{1}"))).tree(&mut f);
     assert_eq!(children(&f, bought), children(&f, plain) + 1);
     assert_eq!(children(&f, kicked), children(&f, plain) + 1);
-    let mad = FaceDef {
-        madness: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let mad = face!(madness = Some(Cost::TAP)).tree(&mut f);
     assert_eq!(children(&f, mad), children(&f, plain) + 1);
-    let squadded = FaceDef {
-        squad: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let squadded = face!(squad = Some(Cost::TAP)).tree(&mut f);
     assert_eq!(children(&f, squadded), children(&f, plain) + 1);
-    let offspring = FaceDef {
-        offspring: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let offspring = face!(offspring = Some(Cost::TAP)).tree(&mut f);
     assert_eq!(children(&f, offspring), children(&f, plain) + 1);
-    let plotted = FaceDef {
-        plot: Some(ManaCost::parse("{1}{R}")),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let plotted = face!(plot = Some(ManaCost::parse("{1}{R}"))).tree(&mut f);
     assert_eq!(children(&f, plotted), children(&f, plain) + 1);
-    let casualty = FaceDef {
-        casualty: Some(2),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let casualty = face!(casualty = Some(2)).tree(&mut f);
     assert_eq!(children(&f, casualty), children(&f, plain) + 1);
-    let impending = FaceDef {
-        impending: Some((3, ManaCost::parse("{1}{W}"))),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let impending = face!(impending = Some((3, ManaCost::parse("{1}{W}")))).tree(&mut f);
     assert_eq!(children(&f, impending), children(&f, plain) + 1);
-    let gifted = FaceDef {
-        gift: Some(baylee_cards_dsl::GiftKind::Card),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let gifted = face!(gift = Some(baylee_cards_dsl::GiftKind::Card)).tree(&mut f);
     assert_eq!(children(&f, gifted), children(&f, plain) + 1);
-    let warped = FaceDef {
-        warp: Some(Cost {
+    let warped = face!(
+        warp = Some(Cost {
             mana: ManaCost::parse("{1}{U}"),
             parts: &[],
         }),
-        ..FaceDef::DEFAULT
-    }
+    )
     .tree(&mut f);
     assert_eq!(children(&f, warped), children(&f, plain) + 1);
-    let optional = FaceDef {
-        optional_cost: Some(Cost {
+    let optional = face!(
+        optional_cost = Some(Cost {
             mana: ManaCost::parse("{2}"),
             parts: &[],
         }),
-        ..FaceDef::DEFAULT
-    }
+    )
     .tree(&mut f);
     assert_eq!(children(&f, optional), children(&f, plain) + 1);
-    let optional_flash = FaceDef {
-        optional_cost_grants_flash: true,
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let optional_flash = face!(optional_cost_grants_flash = true).tree(&mut f);
     assert_eq!(children(&f, optional_flash), children(&f, plain) + 1);
-    let mayhem = FaceDef {
-        mayhem: Some(ManaCost::parse("{1}{B}")),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
+    let mayhem = face!(mayhem = Some(ManaCost::parse("{1}{B}"))).tree(&mut f);
     assert_eq!(children(&f, mayhem), children(&f, plain) + 1);
 }
 
 #[test]
 fn flip_omen_and_meld_partner_appear_only_when_set() {
-    use baylee_cards_dsl::FaceDef;
+    use baylee_cards_dsl::{FaceDef, face};
     let mut f = Forest::new();
     let plain = FaceDef::DEFAULT.tree(&mut f);
     let children = |f: &Forest, id: u32| f.nodes[id as usize].children.len();
     for face in [
-        FaceDef {
-            flip: true,
-            ..FaceDef::DEFAULT
-        },
-        FaceDef {
-            omen: true,
-            ..FaceDef::DEFAULT
-        },
-        FaceDef {
-            meld_partner: Some("Partner"),
-            ..FaceDef::DEFAULT
-        },
+        face!(flip = true),
+        face!(omen = true),
+        face!(meld_partner = Some("Partner")),
     ] {
         let id = face.tree(&mut f);
         assert_eq!(children(&f, id), children(&f, plain) + 1);

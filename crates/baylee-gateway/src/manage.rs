@@ -79,7 +79,7 @@ pub(crate) mod updates;
 pub(crate) use games::unsettled;
 
 use orders::Cap;
-use period::{Counts, Turns};
+use period::{Counts, Searches, Turns};
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -156,6 +156,8 @@ pub(crate) struct Limits {
     sums: Sums,
     /// Who may count one.
     turns: Turns,
+    /// Who may search the accounts by name.
+    searches: Searches,
     /// Held by whoever writes the choice about updates.
     choosing: tokio::sync::Mutex<()>,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
@@ -256,6 +258,7 @@ impl Limits {
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
             sums: Sums::default(),
             turns: Turns::new(connections),
+            searches: Searches::default(),
             choosing: tokio::sync::Mutex::default(),
             live: Held::new(),
             metrics: Held::new(),
@@ -265,6 +268,14 @@ impl Limits {
     /// Whether whoever follows a game unseen may be shown what its table hides.
     pub(crate) const fn shows_everything(&self) -> bool {
         self.everything
+    }
+
+    /// How many decks must have had a card, a commander or a colour identity for a
+    /// sum to list it. A sum of one deck tells what is in it, and of two sums the
+    /// difference does: so one is enough only where an administrator may read the
+    /// decks themselves.
+    pub(crate) const fn listed_from(&self) -> i64 {
+        if self.everything { 1 } else { 5 }
     }
 
     /// Takes a token Central signed for an act, once: `false` when it was taken

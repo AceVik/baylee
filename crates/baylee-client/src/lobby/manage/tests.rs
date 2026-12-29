@@ -467,15 +467,10 @@ fn a_followed_game_spends_its_first_ticket_then_asks_for_others() {
         ("before_update", Withheld::OtherVersion),
         ("some_later_reason", Withheld::OtherVersion),
     ] {
-        let kept = followed(
-            "g",
-            first(false, Some(said)),
-            asks.clone(),
-            Arc::new(|| None),
-        );
+        let kept = followed("g", first(false, Some(said)), asks.clone());
         assert_eq!(kept.withheld, Some(withheld), "{said}");
     }
-    let followed = followed("g", first(true, None), asks, Arc::new(|| None));
+    let followed = followed("g", first(true, None), asks);
     assert_eq!(followed.withheld, None);
     let dial = || (followed.tickets)();
     assert_eq!(dial().take(), Some(TicketAnswer::Ticket("first".into())));

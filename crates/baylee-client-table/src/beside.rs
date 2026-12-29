@@ -78,6 +78,20 @@ impl Breath {
     }
 }
 
+/// Comes back after `time`, when the browser has had its turn: with no time
+/// at all, once a frame that was due is drawn.
+// PLATFORM(browser): a thread sleeps.
+#[cfg(target_arch = "wasm32")]
+pub async fn after(time: Duration) {
+    let time = i32::try_from(time.as_millis()).unwrap_or(i32::MAX);
+    let passed = web_sys::js_sys::Promise::new(&mut |done, _| {
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&done, time);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(passed).await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

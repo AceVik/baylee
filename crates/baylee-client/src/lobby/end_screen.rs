@@ -101,7 +101,7 @@ pub(super) fn spawn_leave_button(
         && matches!(state.lobby.screen(), Screen::Seated(handover)
             if !handover.local && !handover.watching());
     // Watch replay: a game this client hosted, or a hosted one this player
-    // sat in; never one only watched (desktop only). A LAN party's record is
+    // sat in; never one only watched. A LAN party's record is
     // its host's, whose replays have it once the game is over.
     let replayable = super::replays::SHOWN
         && !super::lan::at_a_party(&state)

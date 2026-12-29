@@ -410,6 +410,7 @@ pub fn print(changed: Option<&[String]>) -> Result<i32> {
     Ok(0)
 }
 
+// docs-check: examples from here on
 #[cfg(test)]
 mod tests {
     use super::*;

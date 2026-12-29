@@ -7,9 +7,12 @@
 //!
 //! Who does want to read a loaded picture's pixels does it as the picture
 //! arrives, in a system before [`HandOver`] that reads the same event.
+//!
+//! A picture the client makes itself says at its making which side it is for. The letters start on
+//! both, because the next one is drawn beside them; [`letters`] sees to the rest.
 
-// PLATFORM-TODO(browser): the letters' atlases and the pictures the decks page paints itself come
-// from no file and still lie on both sides; a page's memory never shrinks again.
+mod letters;
+pub use letters::ReadsLetters;
 
 use bevy::asset::{AssetEventSystems, RenderAssetUsages};
 use bevy::prelude::*;
@@ -41,8 +44,9 @@ fn hand_over(
     }
 }
 
-/// Installs the hand-over.
+/// Installs the hand-over, and what tidies the letters.
 pub fn install(app: &mut App) {
+    letters::install(app);
     app.configure_sets(PostUpdate, HandOver.after(AssetEventSystems))
         .add_systems(PostUpdate, hand_over.in_set(HandOver));
 }

@@ -1,0 +1,3 @@
+# Where pages and sections went. A move adds its rule here in the same commit;
+# `cargo tools docs fix` then rewrites everything that names the old place. The
+# words used here: central:docs/docs-check.md §"When something moves".

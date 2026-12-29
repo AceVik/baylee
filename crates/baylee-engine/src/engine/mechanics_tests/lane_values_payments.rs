@@ -121,7 +121,10 @@ fn board(revision: u16, seed: u64, mine: &[u32], hand: &[u32]) -> Bench {
         card(
             HIDDEN,
             FaceDef {
-                morph: Some(ManaCost::parse("{1}")),
+                rare: rare(FaceRare {
+                    morph: Some(ManaCost::parse("{1}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Hidden", "{4}", 3, 3)
             },
             none,
@@ -130,8 +133,11 @@ fn board(revision: u16, seed: u64, mine: &[u32], hand: &[u32]) -> Bench {
         card(
             HOLLOW,
             FaceDef {
-                morph: Some(ManaCost::parse("{1}")),
                 morph_parts: TWO_LIFE,
+                rare: rare(FaceRare {
+                    morph: Some(ManaCost::parse("{1}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Hollow", "{4}", 3, 3)
             },
             none,
@@ -140,7 +146,10 @@ fn board(revision: u16, seed: u64, mine: &[u32], hand: &[u32]) -> Bench {
         card(
             OMEN,
             FaceDef {
-                foretell: Some(ManaCost::parse("{1}")),
+                rare: rare(FaceRare {
+                    foretell: Some(ManaCost::parse("{1}")),
+                    ..FaceRare::NONE
+                }),
                 ..face("Omen", "{4}", TypeSet::SORCERY)
             },
             none,

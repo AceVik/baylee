@@ -275,12 +275,7 @@ pub(super) fn finished(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         searched: true,
         ..table(cx, "games", &games)
     })];
-    if cx.desk.rights.central != Some(true) {
-        blocks.push(Block::Note(
-            cx.text(Phrase::ManageRankedNoNames),
-            Tone::Quiet,
-        ));
-    }
+    blocks.extend(cx.why_nameless());
     blocks.push(Block::Note(cx.text(Phrase::ManageNoChat), Tone::Quiet));
     Ok(blocks)
 }
@@ -335,12 +330,19 @@ pub(super) fn game(cx: &Cx<'_>, game: &Game) -> Vec<Block> {
         Block::Facts(facts),
         Block::Table(chairs(cx, game)),
     ];
+    if game.kind == Played::Ranked {
+        blocks.extend(cx.why_nameless());
+    }
     let question = Question::GameDecks {
         game: game.id.clone(),
     };
     let decks = match cx.at_gateway(question) {
         Ok(Answered::GameDecks(decks)) if decks.switched_off => {
             blocks.push(Block::Note(cx.text(Phrase::AdminSwitchedOff), Tone::Quiet));
+            return blocks;
+        }
+        Ok(Answered::GameDecks(decks)) if decks.seated => {
+            blocks.push(Block::Note(cx.text(Phrase::ManageDecksSeated), Tone::Quiet));
             return blocks;
         }
         Ok(Answered::GameDecks(decks)) => &decks.decks,
