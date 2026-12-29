@@ -978,7 +978,7 @@ pub(crate) fn install(app: &mut App) {
     sheet::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     vault_ui::install(app);
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     crate::portraits::install(app);
 }
 

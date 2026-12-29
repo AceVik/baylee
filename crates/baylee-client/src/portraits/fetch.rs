@@ -7,7 +7,7 @@
 //!   ([`origin_ok`]). The path is Central's own (`picture_path`). No
 //!   redirect is followed, no proxy is used, no cookie or bearer is sent.
 //! - **How much.** A still at most [`MAX_STILL_BYTES`], a sequence at most
-//!   `Bounds::PICTURE.max_bytes`, both checked against `Content-Length`
+//!   [`helper::MAX_FILM_BYTES`], both checked against `Content-Length`
 //!   before the body and against the body as it is read; the answer must say
 //!   the type the file is.
 //! - **Kept.** The raw bytes go to the cache directory under the key
@@ -197,7 +197,7 @@ fn fetch(
 pub(super) fn limit(file: File) -> usize {
     match file {
         File::Still => MAX_STILL_BYTES,
-        File::Moving => baylee_avif::Bounds::PICTURE.max_bytes,
+        File::Moving => helper::MAX_FILM_BYTES,
     }
 }
 

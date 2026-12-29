@@ -12,17 +12,19 @@ fn record_names(record: &[u8], lang: Lang) -> Vec<String> {
 }
 
 /// The tape `source` names, what may be seen of it and what its place is
-/// called; else the name of what does not open.
+/// called; else the name of what does not open. `kept` is the kept record it
+/// names, when it names one.
 fn find_source(
     state: &LobbyState,
     source: &ReplayRef,
+    kept: Option<Vec<u8>>,
 ) -> Result<(crate::replay::ReplaySource, Perspectives, String), String> {
     let lang = state.lobby.lang();
     let gateway_name = state
         .gateway_name()
         .unwrap_or_else(|| state.gateway.clone());
     match source {
-        ReplayRef::Record(file) => crate::replay::local::read(file)
+        ReplayRef::Record(file) => kept
             .map(|bytes| {
                 let names = record_names(&bytes, lang);
                 (
@@ -98,9 +100,16 @@ pub(in crate::lobby) fn open_replay(
     if state.connected {
         return;
     }
+    let mut kept = None;
+    if let ReplayRef::Record(file) = &handover.source {
+        let std::task::Poll::Ready(record) = super::local::record(&mut state, file) else {
+            return;
+        };
+        kept = record;
+    }
     let lang = state.lobby.lang();
     let entry = state.replays.watching.clone();
-    match find_source(&state, &handover.source) {
+    match find_source(&state, &handover.source, kept) {
         Ok((source, offers, place)) => {
             let origin = crate::replay::Origin {
                 place,

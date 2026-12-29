@@ -34,6 +34,12 @@ use baylee_client_core::portrait::{KEPT_SIDE, MAX_FRAMES, SERVED_SIDE, Timing, h
 /// The flag that starts this executable as the decoder.
 pub const FLAG: &str = "--picture-frames";
 
+/// A desktop plays the pictures that move.
+pub const PLAYS: bool = true;
+
+/// The longest film downloaded.
+pub const MAX_FILM_BYTES: usize = Bounds::PICTURE.max_bytes;
+
 /// How long the child may take from its start to its exit: decoding 100
 /// frames of 256 px takes well under a second.
 pub const DEADLINE: Duration = Duration::from_secs(10);

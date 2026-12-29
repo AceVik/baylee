@@ -21,8 +21,8 @@ pub const WHEEL_LINE: f32 = 32.0;
 #[derive(Component, Clone, Copy, Default, Debug)]
 pub struct WheelScrolls;
 
-/// A list that scrolls itself and that [`scroll_lists`] leaves alone (the
-/// report desk's), even where it carries [`WheelScrolls`] for another reason.
+/// A list that answers the wheel itself, wherever the pointer is (the report
+/// desk's): [`scroll_lists`] moves it under a finger only.
 #[derive(Component, Clone, Copy, Default, Debug)]
 pub struct ScrollsItself;
 
@@ -56,7 +56,16 @@ pub fn scrolled(from: f32, by: f32, view: f32, content: f32, scale: f32) -> f32 
     (from + by).clamp(0.0, room)
 }
 
-type ListFilter = (With<WheelScrolls>, Without<ScrollsItself>);
+type Lists<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut ScrollPosition,
+        &'static ComputedNode,
+        Has<ScrollsItself>,
+    ),
+    With<WheelScrolls>,
+>;
 
 /// A drag starting on this control belongs to the item, not the scroll view.
 #[derive(Component)]
@@ -70,7 +79,7 @@ pub fn scroll_lists(
     mut drags: MessageReader<PointerDrag>,
     parents: Query<&ChildOf>,
     handles: Query<(), OwnsDrag>,
-    mut lists: Query<(&mut ScrollPosition, &ComputedNode), ListFilter>,
+    mut lists: Lists,
     mut moved: MessageWriter<ListScrolled>,
     (paused, ui): (Option<Res<ScrollPaused>>, Option<Res<UiScale>>),
 ) {
@@ -87,7 +96,7 @@ pub fn scroll_lists(
         };
         // A wheel pushed away from the reader moves the content up, which is
         // an *increase* in the scroll offset.
-        if let Some(event) = scroll_lineage(wheel.entity, -travel, &parents, &mut lists) {
+        if let Some(event) = scroll_lineage(wheel.entity, -travel, false, &parents, &mut lists) {
             moved.write(event);
         }
     }
@@ -96,7 +105,9 @@ pub fn scroll_lists(
             continue;
         }
         // A finger drags the content itself, so it goes the other way again.
-        if let Some(event) = scroll_lineage(drag.entity, -drag.delta.y / ui, &parents, &mut lists) {
+        let by = -drag.delta.y / ui;
+        let finger = drag.pointer.id.is_touch();
+        if let Some(event) = scroll_lineage(drag.entity, by, finger, &parents, &mut lists) {
             moved.write(event);
         }
     }
@@ -114,16 +125,20 @@ fn drag_claimed(entity: Entity, handles: &Query<(), OwnsDrag>, parents: &Query<&
 }
 
 /// Scrolls the nearest list at or above an entity, so a gesture over a row
-/// scrolls the list the row is in; answers which list moved and where to.
+/// scrolls the list the row is in; answers which list moved and where to. A
+/// list that [`ScrollsItself`] moves for a `finger` alone.
 fn scroll_lineage(
     entity: Entity,
     by: f32,
+    finger: bool,
     parents: &Query<&ChildOf>,
-    lists: &mut Query<(&mut ScrollPosition, &ComputedNode), ListFilter>,
+    lists: &mut Lists,
 ) -> Option<ListScrolled> {
     let mut current = Some(entity);
     while let Some(e) = current {
-        if let Ok((mut position, computed)) = lists.get_mut(e) {
+        if let Ok((mut position, computed, itself)) = lists.get_mut(e)
+            && (finger || !itself)
+        {
             let before = position.y;
             position.y = scrolled(
                 position.y,
@@ -282,18 +297,10 @@ mod tests {
                 ChildOf(form),
             ))
             .id();
-        let mut system = SystemState::<(
-            Query<&ChildOf>,
-            Query<(&mut ScrollPosition, &ComputedNode), ListFilter>,
-        )>::new(&mut world);
-        let scroll = |world: &mut World,
-                      system: &mut SystemState<(
-            Query<&ChildOf>,
-            Query<(&mut ScrollPosition, &ComputedNode), ListFilter>,
-        )>,
-                      by| {
+        let mut system = SystemState::<(Query<&ChildOf>, Lists)>::new(&mut world);
+        let scroll = |world: &mut World, system: &mut SystemState<(Query<&ChildOf>, Lists)>, by| {
             let (parents, mut lists) = system.get_mut(world).expect("scroll query");
-            scroll_lineage(inner, by, &parents, &mut lists)
+            scroll_lineage(inner, by, false, &parents, &mut lists)
         };
         let moved = scroll(&mut world, &mut system, 30.0);
         assert_eq!(
@@ -364,6 +371,25 @@ mod tests {
         app.world_mut().write_message(wheel(itself));
         app.update();
         assert!(y(&app, itself).abs() < f32::EPSILON);
+        let drag = |id| {
+            let mut pointer = wheel(itself).pointer;
+            pointer.id = id;
+            PointerDrag {
+                entity: itself,
+                pointer,
+                button: bevy::picking::pointer::PointerButton::Primary,
+                distance: Vec2::new(0.0, -50.0),
+                delta: Vec2::new(0.0, -50.0),
+            }
+        };
+        app.world_mut()
+            .write_message(drag(bevy::picking::pointer::PointerId::Mouse));
+        app.update();
+        assert!(y(&app, itself).abs() < f32::EPSILON, "a mouse has a wheel");
+        app.world_mut()
+            .write_message(drag(bevy::picking::pointer::PointerId::Touch(1)));
+        app.update();
+        assert!((y(&app, itself) - 50.0).abs() < f32::EPSILON);
         app.insert_resource(ScrollPaused(true));
         app.world_mut().write_message(wheel(list));
         app.update();

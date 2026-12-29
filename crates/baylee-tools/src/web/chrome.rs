@@ -77,6 +77,9 @@ impl Browser {
                 "--disable-background-networking",
                 "--disable-component-update",
                 "--mute-audio",
+                // Where newer artwork is published: what stands there today is no
+                // part of a check. The page asks, and hears that nobody is there.
+                "--host-resolver-rules=MAP raw.githubusercontent.com ~NOTFOUND",
                 // The page is not in front of anyone: without these a tab that
                 // is not the last one opened draws nothing.
                 "--disable-renderer-backgrounding",

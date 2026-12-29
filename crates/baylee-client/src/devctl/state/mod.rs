@@ -66,7 +66,6 @@ pub(super) struct ChatBelief<'w, 's> {
 }
 
 /// The pictures' part of what the client believes.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct PortraitBelief<'w, 's> {
     work: Option<Res<'w, crate::portraits::PictureWork>>,
@@ -166,7 +165,6 @@ pub(super) struct Believed<'w, 's> {
     chat: ChatBelief<'w, 's>,
     /// Profile pictures (`/state.portraits`): the lookup, and every
     /// person's disc with what it wears.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     portraits: PortraitBelief<'w, 's>,
     /// The builder's virtual lists: rows found visible before they were
     /// mounted, and rows mounted (§17 WP4: "0 placeholders").
@@ -1040,7 +1038,6 @@ fn report_json(believed: &Believed) -> String {
 /// person's disc drawn, with whether it wears a picture (`picture`: its face
 /// is the picture, not the letters), whether that moves, and which frame it
 /// shows (`frame`: `null` is the still).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn portraits_json(believed: &Believed) -> String {
     let PortraitBelief {
         work,
@@ -1059,12 +1056,6 @@ fn portraits_json(believed: &Believed) -> String {
         (avatar, visible.get(), worn)
     });
     crate::portraits::state_json(work.as_deref(), portraits.as_deref(), discs).to_string()
-}
-
-/// Phones draw no pictures yet.
-#[cfg(any(target_os = "android", target_os = "ios"))]
-fn portraits_json(_: &Believed) -> String {
-    "null".to_string()
 }
 
 /// The chat (the chat window design §13): what the machine and the window

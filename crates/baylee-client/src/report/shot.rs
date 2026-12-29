@@ -3,15 +3,21 @@
 //!
 //! PNG only, shrunk until it fits a budget well inside the 2 MB the gateway
 //! takes for the whole `client` object; a picture that will not fit even
-//! small is dropped rather than sent cut. Native only: a browser build has
-//! no encoder linked, and its form says there is no picture to send.
+//! small is dropped rather than sent cut. A page has its browser write the
+//! PNG, so nothing is linked for it.
 
 use bevy::prelude::*;
 
-/// Whether this build takes a picture of its window at all: the form says
-/// so at the screenshot box where it does not.
-// PLATFORM-TODO(browser): a page has no PNG encoder linked, so its report carries no picture.
-pub(super) const TAKES_PICTURES: bool = cfg!(not(target_arch = "wasm32"));
+// PLATFORM(browser): the browser scales the frame and writes the PNG, beside the page's thread.
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
+#[cfg(not(target_arch = "wasm32"))]
+use native::Frame;
+// PLATFORM(browser): the other half of the two lines above.
+#[cfg(target_arch = "wasm32")]
+mod page;
+#[cfg(target_arch = "wasm32")]
+use page::Frame;
 
 /// The renderer's request and a bounded wait for its readback.
 pub(super) struct Capture {
@@ -48,10 +54,7 @@ pub(super) fn awaiting_frame(commands: &mut Commands, desk: &mut super::ReportDe
 
 /// Asks for the current frame. Encoding can continue while the form is up;
 /// only the GPU readback must precede drawing it.
-// PLATFORM-TODO(browser): as `TAKES_PICTURES`.
-#[cfg(not(target_arch = "wasm32"))]
-#[allow(clippy::unnecessary_wraps)] // the browser implementation returns None
-pub(super) fn take(commands: &mut Commands, opening: u64) -> Option<Capture> {
+pub(super) fn take(commands: &mut Commands, opening: u64) -> Capture {
     use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
     let entity = commands
         .spawn(Screenshot::primary_window())
@@ -70,45 +73,33 @@ pub(super) fn take(commands: &mut Commands, opening: u64) -> Option<Capture> {
                 let image = captured.image.clone();
                 desk.shot_encoding = Some(
                     bevy::tasks::AsyncComputeTaskPool::get()
-                        .spawn(async move { (opening, encode(image)) }),
+                        .spawn(async move { (opening, encode(image).await) }),
                 );
             },
         )
         .id();
-    Some(Capture { entity, frames: 0 })
-}
-
-/// A browser build takes no picture.
-#[cfg(target_arch = "wasm32")]
-pub(super) fn take(_commands: &mut Commands, _opening: u64) -> Option<Capture> {
-    None
+    Capture { entity, frames: 0 }
 }
 
 /// The frame as a PNG light enough to send, or `None`.
-// PLATFORM-TODO(browser): as `TAKES_PICTURES`.
-#[cfg(not(target_arch = "wasm32"))]
-fn encode(image: Image) -> Option<baylee_client_core::bugreport::Screenshot> {
+async fn encode(image: Image) -> Option<baylee_client_core::bugreport::Screenshot> {
     /// The most the encoded picture may weigh, before base64.
     const BUDGET: usize = 900_000;
     /// The widths tried, widest first.
     const WIDTHS: [u32; 3] = [1280, 960, 640];
-    let frame = image.try_into_dynamic().ok()?.to_rgb8();
-    for width in WIDTHS {
-        let small = if frame.width() > width {
-            let height = frame.height() * width / frame.width().max(1);
-            image::imageops::thumbnail(&frame, width, height.max(1))
+    let frame = Frame::of(image)?;
+    let (wide, high) = frame.size();
+    for most in WIDTHS {
+        let (width, height) = if wide > most {
+            (most, (high * most / wide.max(1)).max(1))
         } else {
-            frame.clone()
+            (wide, high)
         };
-        let mut bytes = std::io::Cursor::new(Vec::new());
-        if small.write_to(&mut bytes, image::ImageFormat::Png).is_err() {
-            return None;
-        }
-        let bytes = bytes.into_inner();
+        let bytes = frame.png(width, height).await?;
         if bytes.len() <= BUDGET {
             return Some(baylee_client_core::bugreport::Screenshot {
-                width: small.width(),
-                height: small.height(),
+                width,
+                height,
                 png_base64: baylee_client_core::bugreport::base64_encode(&bytes),
             });
         }
@@ -116,7 +107,7 @@ fn encode(image: Image) -> Option<baylee_client_core::bugreport::Screenshot> {
     None
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use bevy::render::view::screenshot::ScreenshotCaptured;
@@ -126,7 +117,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<super::super::ReportDesk>();
-        let capture = take(&mut app.world_mut().commands(), 1).unwrap();
+        let capture = take(&mut app.world_mut().commands(), 1);
         let entity = capture.entity;
         {
             let mut desk = app.world_mut().resource_mut::<super::super::ReportDesk>();

@@ -643,7 +643,8 @@ pub(in crate::lobby) fn follow_the_session(
         *last = token.map(str::to_owned);
     }
     if !signed_in {
-        if state.terms.up() {
+        // A renewed token is the same session: whoever still reads goes on.
+        if token.is_none() && state.terms.up() {
             state.terms.close();
         }
         if state.terms_stale.is_some() {

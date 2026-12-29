@@ -86,7 +86,6 @@ fn end_the_session(
     // The online replays were this account's, and so were the tapes kept.
     state.replays.library.forget_online();
     state.replays.forget_visit();
-    #[cfg(not(target_arch = "wasm32"))]
     crate::replay::host::forget_tapes();
     prefs.detach();
     state.decks.filing = decks::organizer::Filing::default();

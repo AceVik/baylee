@@ -40,7 +40,7 @@ pub fn for_something_else() -> bool {
     }
     // Network AVIFs are decoded by this executable started again as a
     // child. Neither helper opens the client, the updater or a window.
-    if baylee_client::portraits::helper_if_asked()
+    if baylee_client::portraits::helper::helper_if_asked()
         || baylee_client::cosmetic_frames::helper_if_asked()
     {
         return true;
