@@ -1627,6 +1627,8 @@ cargo run -p baylee-shader-lab -- cost                                # counted;
 cargo run -p baylee-shader-lab --features card -- time                # every scene, milliseconds
 cargo run -p baylee-shader-lab --features card -- time --tree before=../main --tree after=. --scene felt
 cargo run -p baylee-shader-lab --features card -- draw --tree before=../main --tree after=. --out /tmp/pairs
+cargo run -p baylee-shader-lab --features card -- draw --scene felt --with params.ambient=0.38,0.58,1.05,0.38 --screen 844x390 --out /tmp/night
+cargo run -p baylee-shader-lab --features card -- sheet --out /tmp/sheet.png --title 'The felt' --pair 'By night=/tmp/old/felt-now.png,/tmp/night/felt-now.png'
 ```
 
 - **The shader is the renderer's**: composed by Bevy's own `ShaderCache` out of
@@ -1645,6 +1647,101 @@ cargo run -p baylee-shader-lab --features card -- draw --tree before=../main --t
   along each shader's dearest path and holds them to `budget.txt`. It takes a
   second, opens no graphics card and says what to do when it fails. A count
   ranks and guards; it does not predict milliseconds.
+
+- **A change of uniforms or pictures** gives a shader other scenes than its
+  forerunner had, and two trees no longer fit one lab. Draw the old pictures
+  with the old checkout's lab and hold the new ones to them with `--against`.
+- **Sheets** are for people: old and new side by side, and below each the place
+  where they differ most.
+
+### What each shader costs
+
+RTX 4070 Ti, 3840 × 2160, milliseconds a frame for everything of its kind a
+full table or page shows. The machine built other things at the same time (a
+load of 40 to 220 on 24 threads); the spread within a scene stayed below 1 %.
+Of the felt's time 0.047 is the card's own for filling so many pixels.
+
+| Shader, and how much of it | before | after | |
+| --- | --- | --- | --- |
+| Felt | 0.408 | 0.168 | −59 % |
+| … at effects Low | 0.390 | 0.146 | −63 % |
+| … eight seats | 0.410 | 0.172 | −58 % |
+| … Advent | 0.550 | 0.220 | −60 % |
+| … ranked: Paper, Silver, Champion | 0.397, 0.420, 0.506 | 0.192, 0.203, 0.271 | −52 to −46 % |
+| … Adventure: town, forest, vault | 0.441, 0.414, 0.431 | 0.202, 0.195, 0.206 | −54 to −52 % |
+| … its first moments, before its tables are there | 0.801 | 0.670 | −16 % |
+| Loading screen, to the table | 1.739 | 0.140 | −92 % |
+| … while it opens | 1.728 | 0.307 | −82 % |
+| … after signing in | 0.164 | 0.157 | −4 % |
+| 40 cards; foil; galaxy | 0.095; 0.122; 0.139 | 0.024; 0.043; 0.060 | −75; −65; −57 % |
+| 40 cards that sleep; as text | 0.095; 0.101 | 0.030; 0.088 | −68; −13 % |
+| A card in the interface; foil; a hand of 7 | 0.034; 0.044; 0.027 | 0.006; 0.014; 0.009 | −84; −69; −65 % |
+| 2 mats; on turn; with a picture | 0.105; 0.105; 0.130 | 0.071; 0.081; 0.105 | −33; −23; −19 % |
+| 2 arrows | 0.087 | 0.017 | −80 % |
+| The table's frontal | 0.046 | 0.036 | −22 % |
+| Home page; at 1920 × 1080 | 0.122; 0.059 | 0.086; 0.031 | −30; −48 % |
+| A page's landscape; under its film | 0.094; 0.055 | 0.095; 0.043 | +1; −22 % |
+| The glow round a rank | 0.058 | 0.036 | −38 % |
+| Advent: the calendar's snow; 24 doors shut; opened | 0.232; 0.394; 0.404 | 0.156; 0.283; 0.249 | −33; −28; −38 % |
+| The lobby's Christmas tree | 0.148 | 0.130 | −12 % |
+
+Phones are where it matters. A Pixel 6 Pro at a table with an opening hand
+spent 3.1 million cycles a frame on the felt, then 2.0 once its reads were
+three instead of nineteen (4 ms at the clock it held), before the last of the
+three steps below; `/hide` says so there. A software rasteriser
+(llvmpipe, 960 × 540, with a spread of a third) went from about 40 to 25 ms for
+the felt, and to 16 at effects Low, which used to cost it as much as High.
+
+What did it, dearest first:
+
+- **What stands still is worked out once.** The felt's slow fields and the
+  distance to the nearest channel are pictures now, painted beside the frame
+  when a table is cut (`feltwarp`, `feltcut`) and drawn from formulas until
+  they are there. The loading screen's motes are placed on the CPU, which also
+  says for each column and row of the picture which of them it can show, a bit
+  for each: until the dial opens nearly every pixel asks for none, and then for
+  about ten, where each asked for all 28.
+- **One picture of noise** (`tilenoise`) instead of four hashes a value.
+- **`select()` works out both sides.** A card worked out foil, sickness and
+  sweep for every pixel and threw them away. A branch on a uniform is free, and
+  one on what a pixel shows is worth it where a part is dear and small.
+- **A pipeline for each dressing** of the felt, so none carries another's work.
+- **A closed form instead of a loop**: the arrow's nearest point is Newton's in
+  three steps instead of the least of twenty pieces.
+- **Smaller copies of the paintings**, made once: the home page read its
+  painting four times a pixel wherever the window is smaller than it.
+- **Lists with what counts in front**: of the home page's lights only those
+  that burn are looked at.
+
+What the pictures say: cards, mats, frontal, glow, Advent and the login scene
+are the same to within one level. The felt is 1.6 levels off (RMSE) with 1.4 %
+of its pixels off by more than eight: the currents have another grain, and a
+crack as fine as a hair ends a little sooner; at the size of a phone the dots
+that sparkled in its channels are gone. The wood and the moss of Adventure have
+the same grain in other places. The arrow's curve is round, and its head has a
+point, smooth edges and its own glow.
+
+Measured and left alone:
+
+- **Snow in the lobby** (0.26 to 0.28, five weeks a year, off at effects Low):
+  four fifths are its flakes, about 0.04 for each depth. Nothing cheaper looked
+  the same.
+- **Fireworks** (0.17, one night) already find a spark instead of looking for it.
+- **The painting under the home page's film** is drawn although the film covers
+  most of it: 0.04 to save on a desktop, and phones do not show it.
+- **Mips for the felt's noise** moved no pixel by more than two levels at any
+  size and cost 2 %.
+- **sRGB by a polynomial** (`colour.wesl`) instead of a power costs this card
+  as much as it saves (−0.5 % for the felt, +1 % for a landscape). It is there
+  for the phones, which work a power out in their slowest unit.
+- Everything else takes less than 0.05 where it is largest: marks, badges,
+  plates, shells, chat glass, deck frames, auras, rank badges, insignia, item
+  and challenge art, reward, finale, donation, sheen, header. The elimination's
+  0.14 lasts one second.
+
+Not timed: the shaders of the Adventure world's three-dimensional scene, the
+dice, the memorial pages and the inlays on the backs of cards. The lab counts
+their work and holds them to their ceilings like all others.
 
 A desktop card hides what a phone feels: texture reads are nearly free on it,
 bandwidth is not the limit, and it draws no tiles. The order below is this

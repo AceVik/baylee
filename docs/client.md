@@ -173,9 +173,14 @@ and a secant), so a bank that faces the viewer is seen and one that faces
 away hides behind its lip; the banks are shaded by one painted light
 (`CUT_LIGHT`), lit from below by what runs in the bed, and the lip that faces
 the light carries one pale line. Away from a channel the slab is its top and
-none of this runs. At effects `Low` (`Effects::carved`, `FeltParams::flat`)
-the march and the water's caustics are left out and the channels are drawn as
-from straight above at every angle: `Low` is where a software rasteriser
+none of this runs. Where the channels are stands still for as long as the
+table keeps its shape, so it is worked out once beside the frame and read as a
+picture (`client-core::feltwarp`, `feltcut`); until it is there the shader
+works it out. What flows is grained by the client's one picture of noise
+(`tilenoise`). At effects `Low` (`Effects::carved`, `FeltParams::flat`)
+the march, the water's caustics and the finer half of every current are left
+out and the channels are drawn as from straight above at every angle: `Low` is
+where a software rasteriser
 starts, and `Medium` and `High` keep the carved table
 (`docs/perf-client.md` §"The flat path at effects Low").
 Water ripples and caustics travel faster than the molten
@@ -16084,7 +16089,9 @@ specified in `docs/protocol.md` under “The curtain”.
 
 The original `loading.wesl` draws a suspended brass instrument, etched rings,
 converging particles and three readiness lights. The shared portal accelerates
-into that centre and reveals the already rendered destination. The same UI
+into that centre and reveals the already rendered destination. The particles
+are placed once a frame on the CPU (`client-core::passage`), which also tells
+every column and row of the picture which of them it can show. The same UI
 material briefly covers the roster during its entrance and exit so every
 slot fades together. This needs no extra render target or blur.
 It stops drawing after entry. Reduced motion keeps the artwork still and uses

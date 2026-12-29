@@ -295,9 +295,15 @@ fn season() -> Vec<Scene> {
         .with("u.anim", &[37.0, 0.0, 0.0, 1.0])
         .with("u.flags", &[3.0, 1.0, 0.0, 6.0]),
         Scene::new(
-            "advent-light",
+            "advent-snow",
             "baylee_client/lobby/advent/light.wesl",
             [3840, 2160],
+        )
+        .with("params", &[37.0, 1.0, 0.0, 2.0]),
+        Scene::new(
+            "advent-plaque",
+            "baylee_client/lobby/advent/light.wesl",
+            [1100, 260],
         )
         .with("params", &[37.0, 1.0, 1.0, 1.0]),
     ]
