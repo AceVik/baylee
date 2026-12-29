@@ -6068,7 +6068,6 @@ ShelfTipMenu
 ShelfTipLog
 ShelfZones
 ShelfTipZones
-ShelfTipZonesHeld
 ShelfTipChat
 ShelfTipAiLog
 SortHandDraw
@@ -6726,3 +6725,11 @@ RowPadConfirms
 HelpPadConfirms
 PadConfirmsLower
 PadConfirmsRight
+GuardAnswerFirst
+GuardPutAside
+GuardNotOffered
+GuardBack
+GuardBy
+GuardAsideTip
+GuardNoneAgain
+GuardNoneSure

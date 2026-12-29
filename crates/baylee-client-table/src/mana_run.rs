@@ -373,8 +373,10 @@ pub fn advance_mana_run(duel: &mut Duel) {
     if finished {
         duel.mana_run = None;
     }
-    if let Some(action) = action {
-        duel.submit(action);
+    if let Some(action) = action
+        && !duel.submit(action)
+    {
+        duel.mana_run = None;
     }
 }
 
@@ -426,7 +428,9 @@ fn advance_cast_first(
             if let Some(run) = duel.mana_run.as_mut() {
                 run.cast_first = Some(CastFirst::Sent);
             }
-            duel.submit(PlayerAction::CastSpell { card });
+            if !duel.submit(PlayerAction::CastSpell { card }) {
+                duel.mana_run = None;
+            }
         } else {
             duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn));
             duel.mana_run = None;

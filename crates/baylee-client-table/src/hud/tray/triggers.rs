@@ -120,10 +120,7 @@ pub fn press(duel: &mut crate::Duel, control: TriggerPress) {
             sorting::group(duel);
         }
         TriggerPress::Fold => {
-            if let Some(sheet) = duel.trigger_sheet.as_mut() {
-                sheet.desk.folded = !sheet.desk.folded;
-                sheet.desk.page = Page::Rows;
-            }
+            duel.toggle_the_sheet();
         }
         TriggerPress::Counts | TriggerPress::Keys => {
             let page = if control == TriggerPress::Keys {

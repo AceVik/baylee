@@ -79,14 +79,13 @@
 //! state is unchanged and the vocabulary around it is not, which is why
 //! [`Browser::toggle_by_hand`] is one method and not two.
 //!
-//! The button is **held** while a question owns the sheet
-//! ([`Browser::may_be_put_away`]). A question opens this dialog because one of
-//! its answers is in a zone the table cannot show, so a tray button that put
-//! it away would leave the player holding a question with no way to answer it.
+//! A sheet a *question* opened is put aside by it and brought back by it
+//! ([`crate::Duel::toggle_the_sheet`]): the answer waits, a bar says so
+//! (`hud::tray::bar`), and the door's tooltip says which of the two a press
+//! does.
 //!
 //! [`Browser::close`]: baylee_client_core::browser::Browser::close
 //! [`Browser::toggle_by_hand`]: baylee_client_core::browser::Browser::toggle_by_hand
-//! [`Browser::may_be_put_away`]: baylee_client_core::browser::Browser::may_be_put_away
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
@@ -183,6 +182,38 @@ impl Doors {
 #[derive(Component)]
 pub struct TrayStrip;
 
+/// Whether a question's sheet stands behind the zones' door.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+enum Asked {
+    /// None: the sheet is the player's to open and to close.
+    #[default]
+    No,
+    /// It is up, and a press puts it aside.
+    Up,
+    /// It is put aside, and a press brings it back.
+    Aside,
+}
+
+impl Asked {
+    fn of(browser: &baylee_client_core::browser::Browser) -> Self {
+        if browser.is_put_aside() {
+            Self::Aside
+        } else if browser.answering() {
+            Self::Up
+        } else {
+            Self::No
+        }
+    }
+
+    const fn says(self) -> Phrase {
+        match self {
+            Self::No => Phrase::ShelfTipZones,
+            Self::Up => Phrase::GuardAsideTip,
+            Self::Aside => Phrase::GuardBack,
+        }
+    }
+}
+
 /// The button that puts the zone dialog up, or puts it away.
 #[derive(Component)]
 pub struct TrayZones;
@@ -198,8 +229,9 @@ pub struct TrayZones;
 pub struct StripRevision {
     /// Whether the sheet is up. The button says which way it points.
     open: bool,
-    /// Whether the button may be pressed at all.
-    free: bool,
+    /// What the zones' door does with a sheet a question opened, which its
+    /// tooltip says.
+    asked: Asked,
     /// Whether the game log's panel is up (#262). Its button says so the
     /// way the zones button does.
     log: bool,
@@ -214,9 +246,6 @@ pub struct StripRevision {
     /// session: lit while the panel stands on a chat tab, its unread count,
     /// and whether a whisper or a mention is among them.
     chat: Option<(bool, u32, bool)>,
-    /// The view while a question holds the zones' door, whose tooltip repeats
-    /// the question.
-    held_at: Option<u64>,
     /// Whose width the doors have ([`Doors::sized`]).
     pub(in crate::hud) built: Controls,
     /// Whether a finger plays: it is told of no keys.
@@ -340,7 +369,6 @@ pub fn sync_tray_strip(
     strip: Query<(Entity, Option<&Children>), With<TrayStrip>>,
     switches: Query<(), With<super::switches::SwitchPair>>,
     chat_news: Option<Res<crate::outside::ChatNews>>,
-    texts: Option<Res<crate::cardtext::CardTexts>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     (windows, ui, input, layout): (
         Query<&Window>,
@@ -367,16 +395,14 @@ pub fn sync_tray_strip(
     let built = Doors::of(&duel, chat_news.as_deref())
         .sized(controls, window_w)
         .built;
-    let free = duel.browser.may_be_put_away();
     let next = StripRevision {
         open: duel.browser.is_open(),
-        free,
+        asked: Asked::of(&duel.browser),
         log: duel.log_open,
         tower: crate::hud::tower::available(&duel).then_some(duel.tower_inventory),
         ai_heard: duel.ai_log_heard,
         ai_log: duel.ai_log_open,
         chat,
-        held_at: duel.board.as_ref().filter(|_| !free).map(|board| board.seq),
         built,
         finger: controls.gestures,
         menu: (built.phone && duel.ending().is_none()).then_some(duel.game_menu),
@@ -457,16 +483,11 @@ pub fn sync_tray_strip(
             MenuAction::ToggleLog,
         ));
     }
-    let held_by = (!next.free).then(|| {
-        let none = crate::cardtext::CardTexts::default();
-        duel.headline(lang, texts.as_deref().unwrap_or(&none))
-            .unwrap_or_default()
-    });
     doors.push(zone_button(
         &mut commands,
         &fonts,
         (built, next.open),
-        held_by.as_deref(),
+        next.asked,
         lang,
         keys.zones.as_deref(),
     ));
@@ -673,37 +694,22 @@ fn panel_button(
 /// graveyards, exile, the command zone, the stack — so the box is not a
 /// second-best: it is the more exact of the two.
 ///
-/// `open` turns it, a question that needs the dialog holds it. A held button
-/// loses its [`Feel`] and its `Button`, which is the same answer the unlit
-/// Confirm on the shelf gives: it is visibly there, visibly not now, and it
-/// does not light under the pointer to promise otherwise. Its tooltip says
-/// which question that is.
+/// `open` turns it, and its tooltip says what a press does: with a sheet the
+/// player opened, or with one a question opened (`asked`).
 fn zone_button(
     commands: &mut Commands,
     fonts: &UiFonts,
     (controls, open): (Controls, bool),
-    held_by: Option<&str>,
+    asked: Asked,
     lang: Lang,
     key: Option<&str>,
 ) -> Entity {
-    let look = if held_by.is_some() {
-        Look::Held
-    } else {
-        Look::door(open)
-    };
-    let button = icons::icon_button(commands, fonts, controls, glyph::ZONES, look);
+    let button = icons::icon_button(commands, fonts, controls, glyph::ZONES, Look::door(open));
     let name = Phrase::ShelfZones.text(lang);
-    if let Some(question) = held_by {
-        let says = Phrase::ShelfTipZonesHeld.fill(lang, &[question]);
-        let (hint, mut spoken) = icons::tip(lang, name, None, &says);
-        spoken.set_disabled();
-        commands.entity(button).insert((hint, spoken));
-    } else {
-        let says = Phrase::ShelfTipZones.text(lang);
-        commands
-            .entity(button)
-            .insert((TrayZones, icons::tip(lang, name, key, says)));
-    }
+    let says = asked.says().text(lang);
+    commands
+        .entity(button)
+        .insert((TrayZones, icons::tip(lang, name, key, says)));
     button
 }
 
@@ -813,32 +819,10 @@ mod tests {
         );
     }
 
-    /// A held button is quieter than a free one, in that direction.
-    ///
-    /// The bound is one-sided on purpose and the side is the whole point: two
-    /// inks that merely *differ* is what shipped, with the held one brighter.
-    /// Relative luminance rather than the sRGB triple, because that is what
-    /// "quieter" means to an eye and the three channels do not move together.
+    /// The door is never held: it puts a question's sheet aside and brings
+    /// it back, and says which of the two it does now.
     #[test]
-    fn a_held_button_is_quieter_than_one_that_can_be_pressed() {
-        fn luminance(color: Color) -> f32 {
-            let c = color.to_linear();
-            0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue
-        }
-        let free = luminance(Look::Quiet.ink());
-        let held = luminance(Look::Held.ink());
-        assert!(
-            held < free,
-            "the button a question is holding draws at {held} against {free} \
-             for one that can be pressed, so the dead control is the louder"
-        );
-    }
-
-    /// A question owning the sheet holds the button, and a held button is not
-    /// a `Button` at all — so a click cannot reach the handler that would
-    /// have to refuse it.
-    #[test]
-    fn a_held_button_is_not_a_control() {
+    fn the_door_says_what_it_does_with_a_questions_sheet() {
         let mut app = App::new();
         let fonts = UiFonts {
             text: Handle::default(),
@@ -853,60 +837,38 @@ mod tests {
             signs: Handle::default(),
         };
         let mut queue = bevy::ecs::world::CommandQueue::default();
-        let (held, free) = {
-            let mut commands = Commands::new(&mut queue, app.world());
-            (
+        for (asked, open, says) in [
+            (Asked::No, true, Phrase::ShelfTipZones),
+            (Asked::Up, true, Phrase::GuardAsideTip),
+            (Asked::Aside, false, Phrase::GuardBack),
+        ] {
+            let door = {
+                let mut commands = Commands::new(&mut queue, app.world());
                 zone_button(
                     &mut commands,
                     &fonts,
-                    (Controls::default(), true),
-                    Some("Choose a card"),
+                    (Controls::default(), open),
+                    asked,
                     Lang::En,
                     Some("G"),
-                ),
-                zone_button(
-                    &mut commands,
-                    &fonts,
-                    (Controls::default(), true),
-                    None,
-                    Lang::En,
-                    Some("G"),
-                ),
-            )
-        };
-        queue.apply(app.world_mut());
-        let says = |button| {
-            let hint = app.world().get::<crate::hud::Hint>(button);
-            hint.expect("every door says what it is").0.clone()
-        };
-        assert!(
-            says(held).contains("Choose a card"),
-            "a held door says which question holds it: {}",
-            says(held)
-        );
-        let first = |button| says(button).lines().next().map(str::to_owned);
-        assert_eq!(first(free).as_deref(), Some("Zones (G)"));
-        assert_eq!(
-            first(held).as_deref(),
-            Some("Zones"),
-            "a key that does nothing now is not named"
-        );
-        assert!(
-            app.world()
-                .get::<crate::ui_button::UiButton>(held)
-                .is_none(),
-            "a held tray button still answers the pointer"
-        );
-        assert!(
-            app.world()
-                .get::<crate::ui_button::UiButton>(free)
-                .is_some(),
-            "a free tray button answers nothing"
-        );
-        assert!(
-            app.world().get::<TrayZones>(held).is_none(),
-            "a held button carries the marker the click handler looks for"
-        );
+                )
+            };
+            queue.apply(app.world_mut());
+            let hint = app.world().get::<crate::hud::Hint>(door);
+            let hint = &hint.expect("every door says what it is").0;
+            assert_eq!(
+                hint.as_str(),
+                format!("Zones (G)\n{}", says.text(Lang::En)),
+                "{asked:?}"
+            );
+            assert!(
+                app.world()
+                    .get::<crate::ui_button::UiButton>(door)
+                    .is_some(),
+                "{asked:?}: the door answers nothing"
+            );
+            assert!(app.world().get::<TrayZones>(door).is_some(), "{asked:?}");
+        }
     }
 
     /// The log's scroll stands left of the zones (#262), so the zones stay

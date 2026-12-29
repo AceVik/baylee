@@ -20,10 +20,6 @@ ShelfZones = Zones
 # What the zone dialog shows
 ShelfTipZones = Graveyards, exile, the command zone and the stack, card by card.
 
-# The zone dialog's button while a question holds the dialog open
-# Arguments: question
-ShelfTipZonesHeld = Stays open for this question: { $question }
-
 # The chat's button
 ShelfTipChat = Write to the table, your team or a friend.
 

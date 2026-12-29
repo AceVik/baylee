@@ -773,10 +773,10 @@ pub fn take_the_chosen_life(duel: &mut Duel) {
                 .front()
                 .and_then(|&by_life| interaction.answer_yes_no(by_life));
             answers.out = answer.is_some();
-            match answer {
-                Some(answer) => duel.submit(answer),
-                // One more than was foreseen: the player's.
-                None => duel.life_answers = None,
+            if !answer.is_some_and(|answer| duel.submit_quietly(answer)) {
+                // One more than was foreseen, or not to be answered now: the
+                // player's.
+                duel.life_answers = None;
             }
         }
         _ => {}

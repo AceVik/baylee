@@ -24,6 +24,10 @@ pub struct TrayWidgets<'w, 's> {
     pub(super) trigger_drag: Option<Res<'w, crate::hud::tray::triggers::drag::TriggerDrag>>,
     pub(super) tabs: Query<'w, 's, &'static TrayTab>,
     pub(super) close: Query<'w, 's, &'static TrayMinimise>,
+    /// The bar a question leaves while it is put aside.
+    pub(super) bar: Query<'w, 's, &'static crate::hud::tray::WaitingBar>,
+    /// The sheet itself: a press beside it is a press on none of this.
+    pub(super) panel: Query<'w, 's, &'static crate::hud::TrayPanel>,
     /// The tray's own button, which is not on the sheet at all — it
     /// stands on the ledge whether the sheet is up or down. It is in
     /// this bundle rather than beside it because what it operates is

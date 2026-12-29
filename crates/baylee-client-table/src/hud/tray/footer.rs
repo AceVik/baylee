@@ -194,10 +194,16 @@ pub(super) fn spawn_footer(
         // The key that does the same, where there is one.
         let name = none.unwrap_or(Phrase::BrowseNone).text(lang);
         let said = match keys.none.as_deref().filter(|_| none.is_some()) {
+            _ if keys.none_asked => Phrase::GuardNoneSure.text(lang).to_string(),
             Some(key) => format!("{name} · {key}"),
             None => name.to_string(),
         };
-        let out = dialog_label(commands, fonts, &said, 13.0, palette::DIALOG_SOFT);
+        let ink = if keys.none_asked {
+            palette::DIALOG_INK
+        } else {
+            palette::DIALOG_SOFT
+        };
+        let out = dialog_label(commands, fonts, &said, 13.0, ink);
         let cancel = commands
             .spawn((
                 TrayNone,
@@ -214,7 +220,11 @@ pub(super) fn spawn_footer(
                     ..default()
                 },
                 BackgroundColor(Color::NONE),
-                BorderColor::all(palette::DIALOG_LINE),
+                BorderColor::all(if keys.none_asked {
+                    palette::CANDLE
+                } else {
+                    palette::DIALOG_LINE
+                }),
                 // A ghost button that fills in under the pointer rather than
                 // one that lightens: see the resize corner for why a rest of
                 // `Color::NONE` has to state its hot end.

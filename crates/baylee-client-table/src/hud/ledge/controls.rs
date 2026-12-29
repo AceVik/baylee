@@ -6,13 +6,13 @@ use crate::shellkit::{phone, tokens::HIT};
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::hud) struct Controls {
     pub(super) hit: f32,
-    pub(super) gestures: bool,
+    pub(in crate::hud) gestures: bool,
     /// The width of an icon button that has not its hand's own
     /// ([`tray::Doors::sized`]). What a press reaches below it stays.
     pub(super) face: Option<f32>,
     /// A phone's bar ([`rail`]): the question from end to end, and the doors
     /// in a column of their own.
-    pub(super) phone: bool,
+    pub(in crate::hud) phone: bool,
 }
 
 impl Controls {
@@ -50,7 +50,7 @@ impl Controls {
 
     /// The controls of this table: a finger's while a finger plays a live seat
     /// or watches one, a pointer's otherwise.
-    pub(super) fn of(
+    pub(in crate::hud) fn of(
         duel: &Duel,
         input: Option<&crate::shellkit::InputClass>,
         ui: Option<&UiScale>,
@@ -102,7 +102,7 @@ impl Controls {
 
     /// The hand keeps its resting position. Only the middle of the rail
     /// rises, taking the sheet above it along.
-    pub(super) fn rise(self) -> f32 {
+    pub(in crate::hud) fn rise(self) -> f32 {
         if self.phone {
             return phone::BAR - hand::LEDGE_H;
         }

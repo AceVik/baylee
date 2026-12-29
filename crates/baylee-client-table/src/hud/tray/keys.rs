@@ -30,6 +30,8 @@ pub struct SaidKeys {
     pub hint: Option<String>,
     /// What takes none of the cards ([`none_keys`]).
     pub none: Option<String>,
+    /// That button was pressed once, and asks whether it is meant.
+    pub none_asked: bool,
 }
 
 /// The key on the button that takes none of the cards. While the filter box

@@ -3,6 +3,7 @@
 
 use super::zone::{objects_in, zones_of};
 use super::{BrowseZone, Browser, Interaction, ObjectId, Opening, PlayerView, SortKey};
+use crate::guard::{InDialog, in_dialog};
 use std::collections::BTreeSet;
 
 impl Browser {
@@ -40,6 +41,12 @@ impl Browser {
         // the player could see the effect of and not the cause.
         let alive: BTreeSet<BrowseZone> = self.zones(view).into_iter().collect();
         self.tabs.retain(|zone| alive.contains(zone));
+        // The question the sheet already holds, asked again with a new view:
+        // it stands as the player left it, put aside or not, on the tab, in
+        // the order and behind the words they chose.
+        if self.answering() && interaction.is_some_and(|it| it.is_mine() && it.is_kept()) {
+            return;
+        }
         if let Some(it) = interaction.filter(|it| Self::wanted(view, it)) {
             self.open = Opening::ForChoice;
             // Cards to choose from read by name, not in the order they lie:
@@ -56,7 +63,7 @@ impl Browser {
             self.locked = Self::sole_zone(view, it);
             self.tabs = self.locked.into_iter().collect();
             self.search.field.clear();
-        } else if self.open == Opening::ForChoice {
+        } else if self.for_choice() {
             let ticked =
                 under_reveal.filter(|_| Self::asks_nothing_of_the_shown(view, interaction));
             if let Some(ticked) = ticked {
@@ -154,12 +161,12 @@ impl Browser {
                 // The reveal is over. A sheet that opened itself for it has
                 // nothing left to draw — `BrowseZone::Looking` is not even a
                 // tab any more — so it shuts, on the same edge it opened on.
-                if self.open == Opening::ForChoice {
+                if self.for_choice() {
                     self.close();
                 }
             } else {
                 self.under_reveal = (self.open == Opening::ByHand).then(|| self.tabs.clone());
-                self.open = Opening::ForChoice;
+                self.open = Opening::Shown;
                 // Alone, and not added to whatever the player had ticked: the
                 // cards being shown are the event, and a reveal landing inside
                 // a merge of two graveyards would be a reveal nobody could
@@ -172,28 +179,28 @@ impl Browser {
 
     /// Whether this choice needs the tray at all.
     ///
-    /// True when the engine offered an object that is neither on the
-    /// battlefield nor in this seat's hand — the two places a client can
-    /// already click. An ordering always wants it: the places are numbers
-    /// beside the cards, and the table has nowhere to draw a number that
-    /// says "third" without lying about the battlefield.
+    /// Which kinds of question can is [`in_dialog`]'s list; this reads the
+    /// moment. A choice of cards wants it where the engine offered an object
+    /// that is neither on the battlefield nor in this seat's hand — the two
+    /// places a client can already click.
     #[must_use]
     pub fn wanted(view: &PlayerView, interaction: &Interaction) -> bool {
         if !interaction.is_mine() {
             return false;
         }
-        if interaction.is_ordering() {
-            return true;
+        match in_dialog(interaction.pending()) {
+            InDialog::Never => false,
+            InDialog::Always => true,
+            InDialog::AboutShownCards => Self::about_the_shown(view, interaction),
+            InDialog::WhereItsCardsLie => {
+                Self::about_the_shown(view, interaction)
+                    || Self::offers_what_lies_under(view, interaction)
+                    || interaction.selectable().iter().any(|id| {
+                        !view.battlefield.iter().any(|o| o.id == *id)
+                            && !view.hand.iter().any(|h| h.id == *id)
+                    })
+            }
         }
-        if Self::private_cast_choice(interaction) || Self::about_the_shown(view, interaction) {
-            return true;
-        }
-        if Self::offers_what_lies_under(view, interaction) {
-            return true;
-        }
-        interaction.selectable().iter().any(|id| {
-            !view.battlefield.iter().any(|o| o.id == *id) && !view.hand.iter().any(|h| h.id == *id)
-        })
     }
 
     /// Whether a card question offers a permanent attached to another: an

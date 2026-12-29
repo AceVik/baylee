@@ -183,6 +183,10 @@ fn enter_leaves_the_filter_box_and_no_then_takes_none() {
         a_key(&mut app, window, KeyCode::Enter, Key::Enter, None);
         assert!(!app.world().resource::<crate::Duel>().browser.is_typing());
         no(&mut app);
+        let duel = app.world().resource::<crate::Duel>();
+        assert!(duel.outbox().is_empty(), "there was a card to take");
+        assert!(duel.none_is_asked(), "and nobody asked whether it is meant");
+        no(&mut app);
         assert_eq!(
             app.world().resource::<crate::Duel>().outbox(),
             &[PlayerAction::ChooseObjects { objects: vec![] }]

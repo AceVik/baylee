@@ -83,15 +83,35 @@ pub fn untargeted_trigger(duel: &Duel) -> bool {
             .is_some_and(|i| i.pick_count() == 0)
 }
 
+/// Whether a key was pressed that answers a question on the table.
+fn answers(fired: Fired) -> bool {
+    [
+        Action::Confirm,
+        Action::ConfirmTargetBatch,
+        Action::AnswerYes,
+        Action::AnswerNo,
+        Action::MulliganKeep,
+        Action::MulliganTake,
+        Action::Remember,
+        Action::NumberUp,
+        Action::NumberDown,
+    ]
+    .into_iter()
+    .any(|answer| fired.has(answer))
+}
+
 /// Takes none of the cards the question offers, whatever was picked: "no" to
 /// a question whose yes is a card ([`Interaction::nothing_answer`]). Returns
 /// whether that was the question.
 pub(super) fn take_none(duel: &mut Duel) -> bool {
-    let Some(i) = duel
+    let offered = duel
         .interaction
-        .as_mut()
-        .filter(|i| i.nothing_answer().is_some())
-    else {
+        .as_ref()
+        .is_some_and(|i| i.nothing_answer().is_some());
+    if offered && !duel.means_none() {
+        return true;
+    }
+    let Some(i) = duel.building().filter(|_| offered) else {
         return false;
     };
     i.cancel();
@@ -186,12 +206,49 @@ fn answer_the_run(fired: Fired, duel: &mut Duel, prefs: &crate::prefs::Prefs) ->
     false
 }
 
+/// Keep, or take a new hand. Whether one of the two went out.
+fn answer_the_mulligan(fired: Fired, duel: &mut Duel) -> bool {
+    for (action, answer) in [(Action::MulliganKeep, true), (Action::MulliganTake, false)] {
+        if fired.has(action)
+            && let Some(sent) = duel
+                .interaction
+                .as_ref()
+                .and_then(|i| i.answer_mulligan(answer))
+        {
+            duel.submit(sent);
+            return true;
+        }
+    }
+    false
+}
+
+/// "No" to a cost that is owed: the pay row's "Don't pay", which had no key
+/// at all, so an echo or a tax out of reach held a keyboard for good. A
+/// cast's window is left alone: its way out takes the cast back (`Esc`).
+///
+/// What not paying costs is the card's to say and may be the game (a Pact's
+/// upkeep), and nothing takes it back: the first press says so, and the
+/// second, with that sentence still on the table, declines.
+fn decline_what_is_owed(duel: &mut Duel) {
+    use baylee_client_core::i18n::{Phrase, Refusal};
+    let asked = Refusal::Said(Phrase::DeclineOwedAgain);
+    if duel.last_error.as_ref() == Some(&asked) {
+        crate::input::clicks::decline_payment(duel);
+    } else {
+        duel.last_error = Some(asked);
+    }
+}
+
 /// Every straight answer to a pending choice.
 ///
 /// Each goes through the interaction, which refuses it unless the engine
 /// actually asked — so a key bound to "yes" does nothing at all during
 /// combat, without this function knowing what combat is.
 pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut crate::prefs::Prefs) {
+    if duel.question_is_aside() && answers(fired) {
+        duel.say_held(baylee_client_core::guard::Held::PutAside);
+        return;
+    }
     if answer_the_run(fired, duel, prefs) {
         return;
     }
@@ -213,31 +270,11 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
         }
         say_why_held_back(duel);
     }
-    for (action, answer) in [(Action::MulliganKeep, true), (Action::MulliganTake, false)] {
-        if fired.has(action)
-            && let Some(sent) = duel
-                .interaction
-                .as_ref()
-                .and_then(|i| i.answer_mulligan(answer))
-        {
-            duel.submit(sent);
-            return;
-        }
+    if answer_the_mulligan(fired, duel) {
+        return;
     }
-    // "No" to a cost that is owed: the pay row's "Don't pay", which had no
-    // key at all, so an echo or a tax out of reach held a keyboard for good.
-    // A cast's window is left alone: its way out takes the cast back (`Esc`).
-    // What not paying costs is the card's to say and may be the game (a
-    // Pact's upkeep), and nothing takes it back: the first press says so, and
-    // the second, with that sentence still on the table, declines.
     if fired.has(Action::AnswerNo) && duel.paying() && duel.cancellable_cast().is_none() {
-        use baylee_client_core::i18n::{Phrase, Refusal};
-        let asked = Refusal::Said(Phrase::DeclineOwedAgain);
-        if duel.last_error.as_ref() == Some(&asked) {
-            crate::input::clicks::decline_payment(duel);
-        } else {
-            duel.last_error = Some(asked);
-        }
+        decline_what_is_owed(duel);
         return;
     }
     for (action, answer) in [(Action::AnswerYes, true), (Action::AnswerNo, false)] {
@@ -270,13 +307,6 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     // and is gone the moment the pointer moves, while the sheet stays until
     // it is put away. Its filter box comes earlier still, in `browser_keys` —
     // a box that has the keyboard answers Escape itself.
-    //
-    // It also has to be *puttable* away, and a sheet a question opened is
-    // not: this branch used to close one, `Browser::follow` re-opened it on
-    // the next frame, and Escape looked like a key nothing had wired. Now the
-    // branch is not taken and Escape falls through to the answer the question
-    // is holding — clearing a half-built selection, which is the thing a
-    // player pressing Escape in front of a question actually means.
     if fired.has(Action::Cancel) {
         if duel.recall.is_answering() {
             // Before anything else on the screen: it goes out in a moment.
@@ -308,8 +338,13 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             // up because the player put it there; the browser can have been
             // opened by a question, and that one is answered, not dismissed.
             duel.log_open = false;
-        } else if duel.browser.is_open() && duel.browser.may_be_put_away() {
-            duel.browser.close();
+        } else if !duel.question_is_aside() && duel.browser.is_open() {
+            // A card taken up is let go of first. Then the player's own
+            // sheet is closed, and a question's is put aside with everything
+            // chosen: `Esc` in front of a dialog never takes a choice back.
+            if !duel.let_go_of_the_held() {
+                duel.put_the_sheet_down();
+            }
         } else if prefs.orders().selected().is_some() {
             prefs.rail_cursor().clear_selection();
         } else if duel.drafting() && duel.unstage_all() {
@@ -320,15 +355,19 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
         } else if duel.permanent_fan.take().is_some() {
             crate::rebuild_board(duel);
         } else if (duel.visiting.is_some() || duel.inspection.adjusted())
-            && duel
-                .interaction
-                .as_ref()
-                .is_none_or(|i| i.selected().next().is_none() && i.assignments().is_empty())
+            && (duel.question_is_aside()
+                || duel
+                    .interaction
+                    .as_ref()
+                    .is_none_or(|i| i.selected().next().is_none() && i.assignments().is_empty()))
         {
             // Lowest of all: a visit is a view, and `Esc` is "back" once
             // nothing on the screen or in the answer is left to take back
             // (DESIGN-v7 §2.4).
             navigate_home(duel);
+        } else if duel.bring_the_question_back() {
+            // With nothing of the table's left to close, the question that
+            // was put aside to look at it comes back.
         } else if duel.cancellable_cast().is_some()
             && duel
                 .interaction
@@ -340,7 +379,7 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             // `Esc` in a cast's question or its payment window takes the
             // cast back (CR 734).
             duel.cancel_cast();
-        } else if let Some(i) = duel.interaction.as_mut() {
+        } else if let Some(i) = duel.building() {
             // Targets one at a time: a slip on the third of four is no
             // reason to lose the other two.
             if matches!(
@@ -362,7 +401,7 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
 /// holding a key stops at the boundary rather than producing something the
 /// engine would reject.
 pub(super) fn step_number(duel: &mut Duel, delta: i32) {
-    if let Some(i) = duel.interaction.as_mut() {
+    if let Some(i) = duel.building() {
         let next = if delta > 0 {
             i.number().saturating_add(1)
         } else {
@@ -374,7 +413,7 @@ pub(super) fn step_number(duel: &mut Duel, delta: i32) {
 
 /// Aims the next declaration at the next defender (or attacker).
 pub(super) fn cycle_combat_focus(duel: &mut Duel, delta: i32) {
-    if let Some(i) = duel.interaction.as_mut() {
+    if let Some(i) = duel.building() {
         i.cycle_focus(delta);
     }
 }
@@ -385,7 +424,7 @@ pub(super) fn cycle_combat_focus(duel: &mut Duel, delta: i32) {
 /// directly, so an empty declaration is validated exactly like a full one and
 /// the key does nothing at all outside combat.
 pub(super) fn declare_nothing(duel: &mut Duel) {
-    let Some(i) = duel.interaction.as_mut() else {
+    let Some(i) = duel.building() else {
         return;
     };
     if !i.is_combat() {

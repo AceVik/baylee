@@ -250,7 +250,7 @@ pub(super) fn move_the_cursor(fired: Fired, duel: &mut Duel) -> bool {
     // Over no card, the key acts on what `C` aimed at: a player has no card
     // for the cursor to stand on, and was out of the keyboard's reach.
     if fired.has(Action::ActivateCard)
-        && let Some(i) = duel.interaction.as_mut()
+        && let Some(i) = duel.building()
         && i.offers_seats()
         && i.toggle_focused() != SelectionOutcome::Rejected
     {
@@ -279,7 +279,7 @@ pub(super) fn arrange_keys(fired: Fired, duel: &mut Duel) -> bool {
     if !duel.browser.answers_here(duel.interaction.as_ref()) {
         return false;
     }
-    let Some(i) = duel.interaction.as_mut() else {
+    let Some(i) = duel.building() else {
         return false;
     };
     // The order of triggers is one column, so the keys up and down walk it,
@@ -406,7 +406,7 @@ pub(super) fn browser_answer_keys(fired: Fired, duel: &mut Duel) -> bool {
     // Consumes the frame even when the focus stands on nothing selectable:
     // the point is that this key does not reach `confirm` while the dialog
     // is up, and a `Rejected` that fell through would reach it.
-    if let Some(i) = duel.interaction.as_mut() {
+    if let Some(i) = duel.building() {
         i.toggle_focused();
     }
     true

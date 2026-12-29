@@ -4,6 +4,9 @@
 //! describes only the thing it is testing: a test about token grouping should
 //! not also be a test about how to spell a `PlayerView`.
 
+mod questions;
+pub use questions::{Asked, KINDS, every_question, kind_of};
+
 use baylee_core::color::ColorSet;
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId, PrintRef, SeatSet};
 use baylee_core::types::{SubtypeSet, SupertypeSet, TypeSet};

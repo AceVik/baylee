@@ -5,7 +5,6 @@ ShelfTipMenu = Настройки, отчёт, предложение ничье
 ShelfTipLog = Всё, что произошло в этой игре.
 ShelfZones = Зоны
 ShelfTipZones = Кладбища, изгнание, командная зона и стек, карта за картой.
-ShelfTipZonesHeld = Остаётся открытым для этого вопроса: { $question }
 ShelfTipChat = Напишите столу, своей команде или другу.
 ShelfTipAiLog = О чём думали игроки-ИИ.
 SortHandDraw = Рука в порядке взятия

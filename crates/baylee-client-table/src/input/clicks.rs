@@ -434,6 +434,39 @@ fn trigger_sheet_click(
             .is_some_and(|drag| drag.takes_the_click())
 }
 
+/// Out to the band, or back to where it was. It is a toggle over one
+/// question, `is_maximised`, rather than a remembered flag, because the
+/// window can be resized under a maximised sheet and a flag would then be
+/// saying something the rectangle does not.
+///
+/// `duel.tray_restore` is the other half and is *not* the store: what the
+/// sheet goes back to is the last rectangle the player arranged, and the
+/// store now holds the band. Nothing restores to a placement nobody chose,
+/// which is why an empty `tray_restore` restores to centred rather than to
+/// whatever `settings.zone_browser` last was.
+fn grow_or_restore(duel: &mut Duel, tray: &mut TrayWidgets) {
+    let band = crate::hud::band_of(&tray.windows, tray.ui.as_deref());
+    let now = tray
+        .settings
+        .zone_browser
+        .map_or_else(|| Placement::centred(band), |p| p.fit(band));
+    let next = if now.is_maximised(band) {
+        duel.tray_restore
+            .take()
+            .map_or_else(|| Placement::centred(band), |p| p.fit(band))
+    } else {
+        duel.tray_restore = Some(now);
+        Placement::maximised(band)
+    };
+    tray.settings.zone_browser = Some(next);
+    tray.settings.save();
+    *tray.glide = TrayGlide(Some(Flight {
+        from: now,
+        to: next,
+        t: 0.0,
+    }));
+}
+
 pub(super) fn browser_click(
     duel: &mut Duel,
     entity: Entity,
@@ -456,7 +489,7 @@ pub(super) fn browser_click(
     // that would work, so a refusal here is a sheet one frame behind the
     // model, and the next frame draws it right.
     if let Some(slot) = find_in_lineage(entity, &tray.slots, parents) {
-        if let Some(it) = duel.interaction.as_mut() {
+        if let Some(it) = duel.building() {
             it.place_held(slot.0);
         }
         return true;
@@ -476,47 +509,22 @@ pub(super) fn browser_click(
         return true;
     }
     if find_in_lineage(entity, &tray.close, parents).is_some() {
-        duel.browser.toggle_by_hand();
+        duel.put_the_sheet_down();
+        return true;
+    }
+    if find_in_lineage(entity, &tray.bar, parents).is_some() {
+        duel.bring_the_question_back();
         return true;
     }
     // The same call from the other end. The button on the ledge is the only
     // one of the two that is drawn while the sheet is *down*, which is what
     // makes "minimised" a true word for the state `close` writes.
     if find_in_lineage(entity, &tray.zones, parents).is_some() {
-        duel.browser.toggle_by_hand();
+        duel.toggle_the_sheet();
         return true;
     }
-    // Out to the band, or back to where it was. It is a toggle over one
-    // question — `is_maximised` — rather than a remembered flag, because the
-    // window can be resized under a maximised sheet and a flag would then be
-    // saying something the rectangle does not.
-    //
-    // `duel.tray_restore` is the other half and is *not* the store: what the
-    // sheet goes back to is the last rectangle the player arranged, and the
-    // store now holds the band. Nothing restores to a placement nobody chose,
-    // which is why an empty `tray_restore` restores to centred rather than to
-    // whatever `settings.zone_browser` last was.
     if find_in_lineage(entity, &tray.grow, parents).is_some() {
-        let band = crate::hud::band_of(&tray.windows, tray.ui.as_deref());
-        let now = tray
-            .settings
-            .zone_browser
-            .map_or_else(|| Placement::centred(band), |p| p.fit(band));
-        let next = if now.is_maximised(band) {
-            duel.tray_restore
-                .take()
-                .map_or_else(|| Placement::centred(band), |p| p.fit(band))
-        } else {
-            duel.tray_restore = Some(now);
-            Placement::maximised(band)
-        };
-        tray.settings.zone_browser = Some(next);
-        tray.settings.save();
-        *tray.glide = TrayGlide(Some(Flight {
-            from: now,
-            to: next,
-            t: 0.0,
-        }));
+        grow_or_restore(duel, tray);
         return true;
     }
     // The dialog's way out, which exists only when the question's minimum is
@@ -526,7 +534,10 @@ pub(super) fn browser_click(
     // confirmed after. There is no cancel on the wire; the two together are
     // the closest thing to one there is.
     if find_in_lineage(entity, &tray.cancel, parents).is_some() {
-        if let Some(it) = duel.interaction.as_mut() {
+        if !duel.means_none() {
+            return true;
+        }
+        if let Some(it) = duel.building() {
             it.cancel();
         }
         if let Some(action) = duel.interaction.as_ref().and_then(Interaction::confirm) {

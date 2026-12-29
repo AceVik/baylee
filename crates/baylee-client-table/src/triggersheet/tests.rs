@@ -623,6 +623,17 @@ fn runs_of(world: &mut World, frames: usize) {
     }
 }
 
+/// The host asks the same again, as it does with every later view.
+fn asked_again(world: &mut World) {
+    let mut duel = world.resource_mut::<Duel>();
+    let asked = duel.interaction.take().expect("a question");
+    duel.interaction = Some(Interaction::new_keeping(
+        asked.pending().clone(),
+        asked.subject(),
+        Some(&asked),
+    ));
+}
+
 fn sent(world: &World) -> usize {
     world.resource::<Duel>().outbox().len()
 }
@@ -645,6 +656,7 @@ fn the_same_question_in_a_later_view_is_answered_already() {
     for _ in 0..3 {
         let mut duel = world.resource_mut::<Duel>();
         duel.view.as_mut().expect("a view").seq += 1;
+        asked_again(&mut world);
         runs_of(&mut world, 2);
         assert_eq!((sent(&world), answered(&world)), (1, 1));
         assert!(world.resource::<Duel>().triggers.goes_unseen());
@@ -654,6 +666,7 @@ fn the_same_question_in_a_later_view_is_answered_already() {
     let view = duel.view.as_mut().expect("a view");
     view.seq += 1;
     view.trigger_order[0].about_object = Some(ObjectId::new(77, 0));
+    asked_again(&mut world);
     runs_of(&mut world, 2);
     assert_eq!((sent(&world), answered(&world)), (2, 2));
 }
@@ -678,6 +691,7 @@ fn a_question_that_stands_too_long_is_shown() {
         assert_eq!((sent(&world), answered(&world)), (1, 1));
     }
     // The player's own answer goes out, and the question is counted once.
+    asked_again(&mut world);
     answer(&mut world);
     runs_of(&mut world, 1);
     assert_eq!((sent(&world), answered(&world)), (2, 1));
@@ -813,9 +827,16 @@ fn the_clock_says_that_the_order_they_came_in_loses() {
 
 fn refused(world: &mut World) {
     use baylee_client_core::i18n::Phrase;
-    world.resource_mut::<Duel>().last_error = Some(baylee_client_core::i18n::Refusal::Said(
+    let mut duel = world.resource_mut::<Duel>();
+    duel.last_error = Some(baylee_client_core::i18n::Refusal::Said(
         Phrase::PlanLandGone,
     ));
+    // The host asks again, and the draft is the player's as it was
+    // (`Duel::take_back_the_answer`).
+    duel.interaction
+        .as_mut()
+        .expect("a question")
+        .take_back_sent();
 }
 
 /// An answer the table refused leaves the clock its turn: what the sheet says

@@ -623,7 +623,11 @@ fn the_source_is_every_file_of_the_dialog() {
             continue;
         }
         let text = std::fs::read_to_string(&path).expect("a source file");
-        assert!(SOURCE.contains(&text), "{} is not in SOURCE", path.display());
+        assert!(
+            SOURCE.contains(&text),
+            "{} is not in SOURCE",
+            path.display()
+        );
         read += 1;
     }
     assert!(read > 10, "only {read} files read");
@@ -1664,6 +1668,7 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
             &SaidKeys {
                 hint: keys_hint(&prefs, Lang::En),
                 none: None,
+                none_asked: false,
             },
         )
         .expect("a question has a footer");
@@ -1710,6 +1715,7 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
             &SaidKeys {
                 hint: keys_hint(&prefs, Lang::En),
                 none: None,
+                none_asked: false,
             },
         )
         .expect("an ordering has a footer");
@@ -1948,7 +1954,11 @@ fn none_button(it: &baylee_client_core::Interaction, none: Option<String>) -> Op
             Lang::En,
             Some(it),
             &ViewBuilder::new(2).build(),
-            &SaidKeys { hint: None, none },
+            &SaidKeys {
+                hint: None,
+                none,
+                none_asked: false,
+            },
         )
         .expect("a question has a footer");
     }

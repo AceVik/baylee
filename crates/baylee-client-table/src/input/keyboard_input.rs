@@ -297,8 +297,8 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
         duel.game_menu = false;
     } else if duel.log_open && !duel.chat_panel {
         duel.log_open = false;
-    } else if duel.browser.is_open() && duel.browser.may_be_put_away() {
-        duel.browser.close();
+    } else if duel.browser.is_open() {
+        duel.put_the_sheet_down();
     } else if duel.permanent_fan.take().is_some() {
         crate::rebuild_board(duel);
     } else if duel.visiting.is_some() || duel.inspection.adjusted() {
@@ -420,7 +420,7 @@ pub(super) fn look_around(
         // opens one: reading a graveyard is not a glance, and a held key is
         // not a gesture a phone has. The tab it was last left on is kept, so
         // a player checking their own yard twice does not re-pick it.
-        duel.browser.toggle_by_hand();
+        duel.toggle_the_sheet();
     }
     if fired.has(Action::ToggleLog) {
         // A latch for the browser's reason: a log is read, not glanced at.
@@ -472,7 +472,7 @@ fn number_keys(typed: &mut MessageReader<KeyboardInput>, duel: &mut Duel) -> boo
         if !event.state.is_pressed() {
             continue;
         }
-        let Some(i) = duel.interaction.as_mut() else {
+        let Some(i) = duel.building() else {
             continue;
         };
         match &event.logical_key {
@@ -495,7 +495,7 @@ fn number_keys(typed: &mut MessageReader<KeyboardInput>, duel: &mut Duel) -> boo
 
 /// Explicit resolving dialogs own cursor navigation; numeric editors own digits.
 pub(super) fn damage_keys(fired: Fired, duel: &mut Duel) -> bool {
-    let Some(i) = duel.interaction.as_mut().filter(|i| {
+    let Some(i) = duel.building().filter(|i| {
         matches!(
             i.decision_id(),
             Some(
@@ -543,8 +543,7 @@ pub(super) fn damage_keys(fired: Fired, duel: &mut Duel) -> bool {
 /// key ticks instead of sends (`browser_answer_keys`).
 pub(super) fn pile_keys(fired: Fired, duel: &mut Duel) -> bool {
     let Some(i) = duel
-        .interaction
-        .as_mut()
+        .building()
         .filter(|i| i.is_mine() && matches!(i.prompt(), Prompt::ChoosePile { .. }))
     else {
         return false;
@@ -700,7 +699,7 @@ fn subtype_keys(
         // away must not stay picked, or Confirm answers a type the player can
         // no longer see.
         if let Some(first) = rows.first().map(|row| row.index)
-            && let Some(i) = duel.interaction.as_mut()
+            && let Some(i) = duel.building()
         {
             crate::choices::pick(i, first);
         }
@@ -743,7 +742,7 @@ fn subtype_keys(
         let len = i32::try_from(rows.len()).unwrap_or(1);
         let next = usize::try_from((at + step).rem_euclid(len)).unwrap_or(0);
         if let Some(row) = rows.get(next)
-            && let Some(i) = duel.interaction.as_mut()
+            && let Some(i) = duel.building()
         {
             crate::choices::pick(i, row.index);
         }

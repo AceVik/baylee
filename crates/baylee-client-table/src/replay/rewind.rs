@@ -124,6 +124,13 @@ impl Duel {
             table_pattern: old.table_pattern,
             // Counts on: the first question after a jump is a new one too.
             question_number: old.question_number,
+            // ---- forgotten: a replay answers nothing, so nothing is put
+            // aside or half built in one.
+            kept_draft: None,
+            in_flight: None,
+            aside: Default::default(),
+            answered_for: Default::default(),
+            written: Default::default(),
             hand_order: old.hand_order,
             hand_groups: old.hand_groups,
             statics: old.statics,

@@ -33,8 +33,6 @@ pub(super) enum Look {
     /// ground, a ring twice the hairline, and the mark at full strength. The
     /// ring and the strength say it without the colour.
     On,
-    /// A door a question holds: there, and not now.
-    Held,
 }
 
 impl Look {
@@ -50,7 +48,7 @@ impl Look {
 
     pub(super) const fn ground(self) -> Color {
         match self {
-            Self::Quiet | Self::Held => palette::DIALOG,
+            Self::Quiet => palette::DIALOG,
             Self::Open | Self::On => palette::DIALOG_LIT,
         }
     }
@@ -69,14 +67,11 @@ impl Look {
         }
     }
 
-    /// The mark's ink. A held one is [`palette::LEDGE_DEAD`], held to 3 : 1:
-    /// present, and nothing to attend to. It was the ledge's own soft ink for
-    /// one build, which is brighter than a free button's.
+    /// The mark's ink.
     pub(super) const fn ink(self) -> Color {
         match self {
             Self::Quiet | Self::Open => palette::DIALOG_SOFT,
             Self::On => palette::CANDLE,
-            Self::Held => palette::LEDGE_DEAD,
         }
     }
 }
@@ -145,21 +140,15 @@ pub(super) fn icon_button(
         ))
         .id();
     commands.entity(button).add_child(ink);
-    if look == Look::Held {
-        commands
-            .entity(button)
-            .insert(crate::shellkit::surfaces::elevation_control_disabled());
-    } else {
-        commands.entity(button).insert((
-            crate::shellkit::surfaces::elevation_control(),
-            UiButton,
-            Feel::new(look.ground()),
-            crate::ambience::FeelShadow,
-        ));
-        if controls.gestures && !controls.phone {
-            let reach = reach(commands, controls);
-            commands.entity(button).add_children(&reach);
-        }
+    commands.entity(button).insert((
+        crate::shellkit::surfaces::elevation_control(),
+        UiButton,
+        Feel::new(look.ground()),
+        crate::ambience::FeelShadow,
+    ));
+    if controls.gestures && !controls.phone {
+        let reach = reach(commands, controls);
+        commands.entity(button).add_children(&reach);
     }
     button
 }

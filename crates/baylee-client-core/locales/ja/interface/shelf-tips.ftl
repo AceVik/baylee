@@ -5,7 +5,6 @@ ShelfTipMenu = 設定、報告、引き分けの提案、投了、ゲームか�
 ShelfTipLog = このゲームで起きたことのすべて。
 ShelfZones = 領域
 ShelfTipZones = 墓地、追放、統率領域、スタックをカードごとに表示します。
-ShelfTipZonesHeld = この質問のために開いたままです：{ $question }
 ShelfTipChat = テーブル、チーム、フレンドにメッセージを送ります。
 ShelfTipAiLog = AIプレイヤーが考えていたこと。
 SortHandDraw = 手札を引いた順に表示

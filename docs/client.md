@@ -10992,6 +10992,72 @@ row says too. Rows and levels are the same in every build.
 
 `POST /music` of the harness plays any scene by its name.
 
+## While a question waits
+
+The owner, 29.12.2026: what may not be closed may be minimised, and while it
+is, nothing is played but what the rules allow.
+
+**Two kinds of opening.** *Looking* round the piles is free: the game goes on
+beside the sheet and every door closes it. *Answering* is a question of the
+engine's (`client-core::guard::in_dialog` says which kinds open the dialog,
+arm by arm, without a catch-all): no door answers it, declines it or loses
+anything of it. `Esc`, `G`, the minimise button, the shelf's door, the
+controller's back button and a press beside the sheet all **put it aside**.
+Declining is a button of its own, there only where the rules let a player
+take nothing; where there was a card to take it asks back once
+(`Duel::means_none`), and a changed choice takes the asking back.
+
+**The bar** (`hud::tray::bar`) stands for a question put aside, at one place
+over every layer of the table: what is asked, by which card, how many are
+chosen, the clock, "back to the choice". A press on it, `Esc`, `G` or the
+shelf's door brings the dialog back as it was. Its rim breathes while the
+question waits and quicker in the last thirty seconds; with reduced motion, or
+with no clock at the table, it stands still. Ten seconds before the clock runs
+out the dialog opens by itself, once (`aside::reopen_in_time`): a player who
+puts it aside again means it. The order of triggers has its own bar and is
+under the same rule.
+
+**One door out.** Everything the client sends goes through `Duel::submit`,
+which asks `guard::admits(standing, action)`: the question standing, whose it
+is, whether a spell being cast may be taken back, whether a payment window is
+open, whether the question is put aside, and whether its answer has left. In a
+question only its own answer goes, as the engine's own check
+(`Pending::answer_fault`) knows it; in a payment window what pays; and at any
+time conceding and the settings. A click, a drag, a key, the controller and
+the client's standing orders all end there, so none needs a rule of its own.
+`Standing::at_rest` is the same judgement for what only *begins* something
+(arming a card, laying a plan, skipping the turn), which would otherwise stand
+there until it could be sent.
+
+**One door in.** What a press, a key or a gesture changes about an answer goes
+through `Duel::building`, which is shut while the question is aside: nobody
+changes a choice they do not see
+(`the_input_changes_an_answer_through_one_door`). What is refused is said in
+one sentence (`Held::sentence`), and the bar's rim flashes.
+
+**The choice is kept** over a new view, the same question sent again, a lost
+link, a resized window and a restart. A question is the same one when its
+seat, its kind, its whole contents and the card that asks are
+(`Interaction::is_draft_of`, `Duel::install_question`); the view's number is
+no part of it, because every chat line brings a new view. An answer the game
+refuses comes back as the choice it was (`Duel::take_back_the_answer`). Two
+questions one after another never share a choice, however alike they read: an
+answer that left takes its draft with it, and so does one the house gave for
+this seat, which its log says (`Duel::hear_who_answered` reads the line's
+number and how often it repeats).
+
+**Over a restart** a small document beside the settings holds the question,
+what was chosen, the words in the search box and whether it was put aside
+(`client-core::waiting`, `aside::restart`). It names cards by their number in
+the game and nothing else about them, is never sent, belongs to one game, and
+goes with the answer. What it holds is put together again by the edits a
+player makes, each held to what the question offers, and one that does not
+come out the same is dropped.
+
+`input::tests::guard` walks every kind of question that opens the dialog
+through every way out and back, everything a player might try meanwhile, a new
+view, a lost link and a refusal; `aside::restart::tests` through a restart.
+
 ## The zone browser is a dialog, which is a different material
 
 `docs/proposals/redesign-proposal.md` §1.3 draws the line and §6 applies it:
@@ -11225,27 +11291,11 @@ spends on breathing room around its own button row. Since #264 its two doors
 stand in the bar itself, left of the burger, and the mana pool has its strip
 (§"The players' strip, and the bar's right end (#264)").
 
-What changed to make "minimised" true is **nothing about the state**.
-`Browser::close` has always kept the ticks, the filter and the placement; the
-sheet has always come back exactly as it was left. What it never had was
-anything that said so. A window with an `✕` and no taskbar entry has been
-dismissed, and the same window with a button still standing on the shelf has
-been put down — so the button is the whole difference, and
-`Browser::toggle_by_hand` is one method rather than two because there is no
-third state to name.
-
-**Four doors, and two of them had been lying.** `G`, `Escape`, the button on
-the sheet's own head and now the tray's each decided for themselves whether
-the sheet could be put away, and the head's button and `Escape` decided it
-wrong: on a sheet a *question* opened they closed it, `Browser::follow`
-re-opened it on the very next frame, and both were indistinguishable from
-controls nobody had wired — which is what they had looked like for as long as
-they had existed. `Browser::may_be_put_away` is the one predicate now. The
-head's button is drawn only on a hand-opened sheet, exactly as the resize
-corner beside it already was; the tray's is drawn always and **held** on a
-question, because a button that is there and does nothing is worse than one
-that is visibly not now; and `Escape` falls through to clearing a half-built
-selection, which is what a player pressing it in front of a question means.
+A sheet the player opened is closed by this and comes back with its ticks, its
+filter and its place: the button standing on the shelf says so. A sheet a
+question opened is put aside (§"While a question waits"). Every door goes
+through one of two methods, `Duel::put_the_sheet_down` and
+`Duel::toggle_the_sheet`.
 
 **The strip is over the sheet, and that rung is a requirement.** A sheet is
 placed in a band that stops `EDGE` — twelve pixels — above the hand zone,

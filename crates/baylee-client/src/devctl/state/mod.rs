@@ -2079,7 +2079,7 @@ fn browser_json(duel: &Duel) -> serde_json::Value {
         "typing": duel.browser.is_typing(),
         "filter": duel.browser.filter(),
         "for_choice": duel.browser.for_choice(),
-        "dismissible": duel.browser.may_be_put_away(),
+        "put_aside": duel.question_is_aside(),
     })
 }
 

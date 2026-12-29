@@ -5,7 +5,6 @@ ShelfTipMenu = Einstellungen, eine Meldung, Remis anbieten, aufgeben und das Spi
 ShelfTipLog = Alles, was in diesem Spiel geschehen ist.
 ShelfZones = Zonen
 ShelfTipZones = Friedhöfe, Exil, die Kommandozone und der Stapel, Karte für Karte.
-ShelfTipZonesHeld = Bleibt für diese Frage offen: { $question }
 ShelfTipChat = Schreib dem Tisch, deinem Team oder einem Freund.
 ShelfTipAiLog = Was sich die KI-Spieler gedacht haben.
 SortHandDraw = Hand in Ziehreihenfolge

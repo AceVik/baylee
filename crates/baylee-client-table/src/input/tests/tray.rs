@@ -639,7 +639,7 @@ fn compact_target_duel() -> crate::Duel {
 }
 
 #[test]
-fn compact_target_keyboard_starts_on_the_offer_and_esc_clears_without_sending() {
+fn compact_target_keyboard_starts_on_the_offer_and_esc_puts_it_aside_as_it_is() {
     use bevy::prelude::*;
     let mut app = App::new();
     app.init_resource::<ButtonInput<KeyCode>>()
@@ -681,6 +681,10 @@ fn compact_target_keyboard_starts_on_the_offer_and_esc_clears_without_sending() 
     );
     assert!(app.world().resource::<crate::Duel>().outbox.is_empty());
     press(&mut app, KeyCode::Escape);
+    assert!(!app.world().resource::<crate::Duel>().browser.is_open());
+    press(&mut app, KeyCode::Enter);
+    assert!(app.world().resource::<crate::Duel>().outbox.is_empty());
+    press(&mut app, KeyCode::Escape);
     assert_eq!(
         app.world()
             .resource::<crate::Duel>()
@@ -689,10 +693,9 @@ fn compact_target_keyboard_starts_on_the_offer_and_esc_clears_without_sending() 
             .unwrap()
             .selected()
             .count(),
-        0
+        1
     );
     assert!(app.world().resource::<crate::Duel>().browser.is_open());
-    press(&mut app, KeyCode::Space);
     press(&mut app, KeyCode::Enter);
     assert!(
         matches!(app.world().resource::<crate::Duel>().outbox.as_slice(), [PlayerAction::ChooseObjects { objects }] if objects == &[obj(1)])

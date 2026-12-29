@@ -65,9 +65,9 @@ use crate::interaction::Interaction;
 /// picks a land, and the sheet has nothing left to say. A panel the player
 /// opened by hand is never closed by anything but their hand.
 ///
-/// Three states rather than two flags, and not only because clippy counts
-/// bools: "shut but opened for a choice" is not a state, and a pair of
-/// booleans is a type that can spell it.
+/// States rather than flags, and not only because clippy counts bools: "shut
+/// but opened for a choice" is not a state, and a pair of booleans is a type
+/// that can spell it.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 enum Opening {
     /// Not showing.
@@ -75,9 +75,16 @@ enum Opening {
     Shut,
     /// The player opened it and the player closes it.
     ByHand,
+    /// The client opened it for cards being shown, which ask nothing: the
+    /// player may put it away, and it goes with the cards.
+    Shown,
     /// The client opened it for a question, and takes it away with the
     /// question.
     ForChoice,
+    /// A question's sheet the player has put aside to look at the table: a
+    /// bar stands for it, the answer built so far waits, and nothing answers
+    /// until it is open again ([`crate::guard`]).
+    PutAside,
 }
 
 /// The panel's own state — what the player has said about it, nothing more.
@@ -161,7 +168,7 @@ impl Browser {
     /// Whether the panel is showing.
     #[must_use]
     pub fn is_open(&self) -> bool {
-        self.open != Opening::Shut
+        !matches!(self.open, Opening::Shut | Opening::PutAside)
     }
 
     /// The zones that are ticked. Empty is "Alle", and means every one.
@@ -210,7 +217,8 @@ impl Browser {
         self.locked
     }
 
-    /// Whether a *question* is what put the sheet on screen.
+    /// Whether a *question*, or cards being shown, put the sheet on screen
+    /// and not the player.
     ///
     /// It decides where the sheet stands ([`Self::placement`]) and whether it
     /// can be dragged at all — a sheet the player did not arrange is not
@@ -218,7 +226,30 @@ impl Browser {
     /// for why that is a narrower question than this one.
     #[must_use]
     pub fn for_choice(&self) -> bool {
-        self.open == Opening::ForChoice
+        self.open == Opening::Shown || self.answering()
+    }
+
+    /// Whether the sheet belongs to a question, open or put aside.
+    #[must_use]
+    pub fn answering(&self) -> bool {
+        matches!(self.open, Opening::ForChoice | Opening::PutAside)
+    }
+
+    /// Whether a question's sheet has been put aside. Nothing is answered
+    /// until it is open again.
+    #[must_use]
+    pub fn is_put_aside(&self) -> bool {
+        self.open == Opening::PutAside
+    }
+
+    /// Opens the question's sheet again exactly as it was put aside. Returns
+    /// whether there was one.
+    pub fn bring_back(&mut self) -> bool {
+        let aside = self.is_put_aside();
+        if aside {
+            self.open = Opening::ForChoice;
+        }
+        aside
     }
 
     /// Whether the table behind the sheet should go dark.
@@ -340,7 +371,7 @@ impl Browser {
     /// "show me that pile", and a pile quietly joining a merge the player
     /// built earlier would be answering a question nobody asked.
     pub fn open_at(&mut self, zone: BrowseZone) {
-        if self.open == Opening::ForChoice {
+        if self.for_choice() {
             return;
         }
         self.open = Opening::ByHand;
@@ -349,56 +380,36 @@ impl Browser {
 
     /// What the tray's own button does: puts the sheet up, or puts it away.
     ///
-    /// The sheet is **minimised**, not closed, and the two words name the
-    /// same state on purpose — there is no third one to remember. What makes
-    /// "minimised" the honest word is the button: it is on the ledge whether
-    /// or not the sheet is up, so a sheet that is down is a sheet one click
-    /// from being up again, with its ticks, its filter and its placement
-    /// where the player left them. That is what [`Self::close`] already kept
-    /// and what nothing until now advertised.
-    ///
-    /// It refuses while a **question** owns the sheet ([`Opening::ForChoice`])
-    /// and says so by answering `false`. A question opens this panel because
-    /// one of its answers is somewhere the table cannot show, so a tray
-    /// button that put it away would leave the player holding a question with
-    /// no way to answer it and no sign of where it went. The question's own
-    /// way out is its own — the sheet's corner, or answering it.
-    pub fn toggle_by_hand(&mut self) -> bool {
+    /// A sheet the player opened is put away and comes back as it was, with
+    /// its ticks, its filter and its placement. A question's sheet is put
+    /// **aside** and comes back by the same press: no way of leaving it is an
+    /// answer, and none of them loses what was chosen.
+    pub fn toggle_by_hand(&mut self) {
         match self.open {
-            Opening::ForChoice => false,
-            Opening::ByHand => {
-                self.close();
-                true
-            }
-            Opening::Shut => {
-                self.open();
-                true
+            Opening::Shut => self.open(),
+            Opening::PutAside => self.open = Opening::ForChoice,
+            Opening::ByHand | Opening::Shown | Opening::ForChoice => self.put_down(),
+        }
+    }
+
+    /// What `Escape`, the `✕`, the controller's back button and a press
+    /// beside the sheet do to it: its own sheet is closed, a question's is
+    /// put aside. The one door for all of them, so none can come to mean
+    /// something else.
+    pub fn put_down(&mut self) {
+        match self.open {
+            Opening::Shut | Opening::PutAside => {}
+            Opening::ByHand | Opening::Shown => self.close(),
+            Opening::ForChoice => {
+                self.typing = false;
+                self.open = Opening::PutAside;
             }
         }
     }
 
-    /// Whether the player may put this sheet away at all.
-    ///
-    /// The predicate behind [`Self::toggle_by_hand`], and the one the *other*
-    /// three doors ask as well: the tray's button, the minimise button on the
-    /// sheet's own head, and `Escape`. All four used to decide it for
-    /// themselves, and two of them decided it wrong — the head's button and
-    /// `Escape` both closed a question's sheet, which [`Self::follow`] then
-    /// re-opened on the very next frame. A control that lights, fires and
-    /// leaves the screen exactly as it was is indistinguishable from one that
-    /// is unwired, which is what that pair had looked like for as long as
-    /// they had existed.
-    ///
-    /// It is also what the tray's button is *drawn* from, because a button
-    /// that is there and does nothing is worse than one that is visibly held.
-    #[must_use]
-    pub fn may_be_put_away(&self) -> bool {
-        self.open != Opening::ForChoice
-    }
-
     /// Closes the panel, keeping the tab and filter for the next time.
     pub fn close(&mut self) {
-        let was_choice = self.open == Opening::ForChoice;
+        let was_choice = self.for_choice();
         self.open = Opening::Shut;
         self.typing = false;
         // The lock belongs to the question, and the question is over. Kept

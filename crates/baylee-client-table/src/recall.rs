@@ -411,6 +411,7 @@ pub fn answer_what_is_known(
             || matches!(given, Given::Target(_)) && !i.is_suggested()
             || duel.stack_stop_requested
             || duel.at_marked_stack_top()
+            || duel.question_is_aside()
         {
             duel.take_over();
             return;
@@ -449,7 +450,7 @@ impl Duel {
     /// Sends an answer the player did not give at this question.
     fn submit_unasked(&mut self, action: PlayerAction) {
         self.recall.by_itself = true;
-        self.submit(action);
+        self.submit_quietly(action);
         self.recall.by_itself = false;
     }
 
@@ -542,7 +543,7 @@ impl Duel {
 
     /// The player answers this one: the memory's answer stays picked and is
     /// not sent.
-    fn take_over(&mut self) {
+    pub(crate) fn take_over(&mut self) {
         if let Some(asked) = self.recall.asked.as_mut() {
             asked.due = None;
         }

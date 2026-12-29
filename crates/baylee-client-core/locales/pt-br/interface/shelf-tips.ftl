@@ -5,7 +5,6 @@ ShelfTipMenu = Configurações, um relato, proposta de empate, conceder e sair d
 ShelfTipLog = Tudo o que aconteceu neste jogo.
 ShelfZones = Zonas
 ShelfTipZones = Cemitérios, exílio, zona de comando e pilha, card por card.
-ShelfTipZonesHeld = Fica aberto para esta pergunta: { $question }
 ShelfTipChat = Escreva para a mesa, para sua equipe ou para um amigo.
 ShelfTipAiLog = O que os jogadores de IA estavam pensando.
 SortHandDraw = Mão na ordem de compra

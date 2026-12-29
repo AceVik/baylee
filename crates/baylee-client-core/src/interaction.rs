@@ -76,6 +76,7 @@ pub use library_end::{puts_second_from_the_top, second_from_the_top_line};
 mod mulligan;
 mod nothing;
 pub mod piles;
+mod saved;
 mod series;
 mod undo;
 pub use headline::{
@@ -84,6 +85,7 @@ pub use headline::{
 };
 pub use leftover::{left_to_graveyard, rest_to_graveyard};
 pub use mulligan::MulliganTally;
+pub use saved::Saved;
 pub use series::Series;
 pub use undo::UNDO;
 
@@ -655,6 +657,7 @@ pub enum Pick {
 }
 
 /// The interaction state for one pending choice.
+#[derive(Clone, Debug)]
 pub struct Interaction {
     pending: Pending,
     seat: PlayerId,
@@ -673,6 +676,8 @@ pub struct Interaction {
     marks: series::Marks,
     /// The answer built here went to the host ([`Self::mark_sent`]).
     sent: bool,
+    /// The question was asked again and this is its draft ([`Self::is_kept`]).
+    kept: bool,
     /// What the host says the question is about ([`Self::about`]).
     note: Option<Box<DecisionNote>>,
     /// What a price counted in mana symbols asks for
@@ -702,6 +707,7 @@ impl Interaction {
             history: undo::History::default(),
             marks: series::Marks::default(),
             sent: false,
+            kept: false,
             note: None,
             symbols: None,
             mode,
@@ -711,16 +717,26 @@ impl Interaction {
         }
     }
 
-    /// [`Self::new`], keeping a half-built arrangement when the question is
-    /// the same one asked again.
+    /// [`Self::new`], keeping what has been built when the question is the
+    /// same one asked again.
     ///
-    /// A choice is re-sent whole whenever the view is, and a print entry
-    /// earned in the middle of a scry is enough to cause one. For a set of
-    /// targets a fresh interaction loses a click; for an arrangement it
-    /// loses every move the player has made, so the same seat asked to put
-    /// the same cards into the same piles keeps what it built.
+    /// A question is re-sent whole whenever the view is: a chat line, a print
+    /// entry earned in the middle of a scry, a link that came back. The same
+    /// seat asked the same thing keeps its whole draft
+    /// ([`Self::is_draft_of`]). A question that changed only in part keeps
+    /// what still fits it, mode by mode, below.
     #[must_use]
     pub fn new_keeping(pending: Pending, seat: PlayerId, previous: Option<&Self>) -> Self {
+        // An answer that has left takes its draft with it: what is asked now
+        // is another question, however alike it reads.
+        let previous = previous.filter(|old| !old.sent);
+        if let Some(old) = previous.filter(|old| old.is_draft_of(&pending, seat)) {
+            return Self {
+                kept: true,
+                note: None,
+                ..old.clone()
+            };
+        }
         let mut next = Self::new(pending, seat);
         if let (Mode::Arrange(fresh), Some(Mode::Arrange(built))) = (
             &mut next.mode,
@@ -766,10 +782,8 @@ impl Interaction {
         // An attack declaration asked again keeps its pairs, its aim and
         // its lead. Built afresh it put the aim back on the first defender
         // with nothing said, and a creature pressed next went there: at a
-        // table of several opponents, a seat the player never chose. Only
-        // a draft still being built: one already sent is an answer, and the
-        // same question after it (a refusal, a second combat) starts over.
-        if let Some(old) = previous.filter(|old| old.seat == seat && !old.sent)
+        // table of several opponents, a seat the player never chose.
+        if let Some(old) = previous.filter(|old| old.seat == seat)
             && same_attack_question(&old.pending, &next.pending)
             && let (fresh @ Mode::Attackers { .. }, built @ Mode::Attackers { .. }) =
                 (&mut next.mode, &old.mode)
@@ -796,11 +810,50 @@ impl Interaction {
         self.note.as_deref()
     }
 
+    /// Whether this is an unsent draft of the very question `pending` asks
+    /// `seat`.
+    ///
+    /// Compared as the wire writes them, because a question carries engine
+    /// types with no equality of their own. A priority is no draft: it is
+    /// asked afresh every time, and its offers are read from the new one.
+    /// That the seat was not answered for in between is the caller's to know
+    /// (`Duel::answered_for`): the next question may read exactly alike.
+    #[must_use]
+    pub fn is_draft_of(&self, pending: &Pending, seat: PlayerId) -> bool {
+        !self.sent
+            && self.seat == seat
+            && self.is_mine()
+            && !matches!(pending, Pending::Priority { .. } | Pending::GameOver(_))
+            && std::mem::discriminant(&self.pending) == std::mem::discriminant(pending)
+            && matches!(
+                (serde_json::to_vec(&self.pending), serde_json::to_vec(pending)),
+                (Ok(built), Ok(asked)) if built == asked
+            )
+    }
+
+    /// Whether this is the draft of a question asked again
+    /// ([`Self::new_keeping`]), so nothing about it is new to the player.
+    #[must_use]
+    pub const fn is_kept(&self) -> bool {
+        self.kept
+    }
+
+    /// Whether the answer built here has left ([`Self::mark_sent`]).
+    #[must_use]
+    pub const fn is_sent(&self) -> bool {
+        self.sent
+    }
+
     /// The answer built here has gone to the host. The same question asked
     /// again is then a new one, and [`Self::new_keeping`] keeps none of
     /// this draft for it.
     pub const fn mark_sent(&mut self) {
         self.sent = true;
+    }
+
+    /// The host refused it: this is a draft again.
+    pub const fn take_back_sent(&mut self) {
+        self.sent = false;
     }
 
     fn mode_for(pending: &Pending, seat: PlayerId) -> Mode {

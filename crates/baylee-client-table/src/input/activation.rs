@@ -132,6 +132,24 @@ fn fire_foretell(
 /// is evidence and is honoured. `glide` snaps the transform onto its target
 /// once inside `SETTLED`, so the comparison is exact rather than a second
 /// threshold that could disagree with the first.
+/// A press on a card of the table while a question waits for this seat.
+fn press_in_a_question(duel: &mut Duel, object: ObjectId) -> Answer {
+    duel.cast_menu = None;
+    duel.ability_menu = None;
+    if answer_with(duel, object) || open_pile(duel, object) {
+        return Answer::Took;
+    }
+    if duel.browser.is_open() && duel.browser.answering() {
+        // A press beside the dialog puts it aside.
+        duel.put_the_sheet_down();
+        return Answer::Took;
+    }
+    if let Some(held) = duel.standing().at_rest() {
+        duel.say_held(held);
+    }
+    Answer::Refused
+}
+
 /// The one way a card becomes an action: play it when the engine offers
 /// that, otherwise select it for the pending choice. Clicks and the
 /// keyboard cursor both end here, so they can never disagree.
@@ -167,6 +185,12 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         return Answer::Took;
     }
     duel.armed = None;
+    // While a question waits a card is an answer to it, a pile is opened to
+    // look at, and nothing is played: no chooser opens and no plan is laid
+    // that would stand there until it could be sent.
+    if duel.standing().needs_an_answer() {
+        return press_in_a_question(duel, object);
+    }
     // A card with more than one way to be cast is asked about **first**, and
     // that ordering is the whole of AZ. Both branches under this one commit
     // to a way without saying so: the engine offers a card in `castable` only
@@ -216,26 +240,15 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         duel.last_error = None;
         duel.cast_answer = Some((object, mode.kind));
         duel.cast_price = Some(mode.cost);
-        arm(
-            duel,
-            object,
-            Deed::Run {
-                plan: mode.plan,
-                then: crate::RunEnd::Cast,
-            },
-        );
+        let then = crate::RunEnd::Cast;
+        let plan = mode.plan;
+        arm(duel, object, Deed::Run { plan, then });
         return Answer::Took;
     }
     if let Some(plan) = draft_to_cast(duel, object) {
         duel.last_error = None;
-        arm(
-            duel,
-            object,
-            Deed::Run {
-                plan,
-                then: crate::RunEnd::Cast,
-            },
-        );
+        let then = crate::RunEnd::Cast;
+        arm(duel, object, Deed::Run { plan, then });
         return Answer::Took;
     }
     if let Some(action) = duel.interaction.as_ref().and_then(|i| i.play_card(object)) {
@@ -327,8 +340,7 @@ fn draft_to_cast(duel: &Duel, object: ObjectId) -> Option<baylee_client_core::ma
 fn answer_with(duel: &mut Duel, object: ObjectId) -> bool {
     let members = members_of(duel, object);
     if duel
-        .interaction
-        .as_mut()
+        .building()
         .is_some_and(|i| i.toggle_group(&members) != SelectionOutcome::Rejected)
     {
         return true;
@@ -348,8 +360,7 @@ fn answer_with(duel: &mut Duel, object: ObjectId) -> bool {
         .collect();
     match under.as_slice() {
         [only] => duel
-            .interaction
-            .as_mut()
+            .building()
             .is_some_and(|i| i.toggle_group(only) != SelectionOutcome::Rejected),
         _ => false,
     }
@@ -395,7 +406,7 @@ pub fn activate(duel: &mut Duel, object: ObjectId, whole: bool) -> Answer {
         .and_then(|fan| fan.whole(duel.board.as_ref()?, object))
         .unwrap_or_else(|| members_of(duel, object));
     let answered = members.len() > 1
-        && duel.interaction.as_mut().is_some_and(|i| {
+        && duel.building().is_some_and(|i| {
             i.legal_actions().is_none() && i.toggle_all(&members) != SelectionOutcome::Rejected
         });
     if answered {
@@ -1246,7 +1257,9 @@ pub fn fire_armed(duel: &mut Duel) {
                 .as_ref()
                 .and_then(|i| i.play_card(armed.object))
             {
-                Some(action) => duel.submit(action),
+                Some(action) => {
+                    duel.submit(action);
+                }
                 None => duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn)),
             }
         }

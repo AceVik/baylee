@@ -53,6 +53,7 @@ pub(crate) type TableButtons = Or<(
     With<crate::hud::PlayerTab>,
     With<crate::hud::TrayTab>,
     With<crate::hud::TrayMinimise>,
+    With<crate::hud::WaitingBar>,
     With<crate::hud::TrayMaximise>,
     With<crate::hud::TraySort>,
     With<crate::hud::TrayView>,

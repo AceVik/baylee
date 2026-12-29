@@ -297,6 +297,7 @@ pub fn sync_overlay(
                 && !tree.drawer.contains(*child)
                 && !tree.veil.contains(*child)
                 && !tree.panel.contains(*child)
+                && !tree.bar.contains(*child)
                 && !tree.tray.contains(*child)
                 && !tree.steps.contains(*child)
                 && !tree.players.contains(*child)

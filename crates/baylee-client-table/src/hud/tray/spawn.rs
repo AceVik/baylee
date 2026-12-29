@@ -245,21 +245,18 @@ pub(super) fn spawn_tray(
         // The two ways the sheet changes size, in the order every window on this
         // player's desktop puts them: down into the tray, then out to full.
         //
-        // Drawn only on a sheet the player opened by hand, which is the corner's
-        // rule one control along and is there for the same measurement: on a
-        // sheet a *question* opened the minimise button fired, `Browser::follow`
-        // put the sheet straight back, and it was a control that lit under the
-        // pointer and left the screen exactly as it was. The maximise button
-        // inherits the rule for a different reason with the same shape — a sheet
-        // a question opened reads no stored rectangle, so there is nothing for it
-        // to write and nothing to come back to.
+        // The first is on every sheet: one a *question* opened is put aside by
+        // it, with everything chosen kept (`tray::bar`). The second only on a
+        // sheet the player opened by hand — a sheet a question opened reads no
+        // stored rectangle, so there is nothing for it to write and nothing to
+        // come back to.
         //
         // The owner asked for the pair on 19.09.2026: *"Der maximieren Button
         // wandert neben den minimieren Button"*. It used to be the resize
         // corner's second job, found by a click that travelled less than
         // `input::tray_drag`'s `TAP_SLOP` — which is a gesture nothing on the
         // sheet said was there.
-        let close = (!browser.for_choice()).then(|| {
+        let close = {
             let row = commands
                 .spawn((
                     Node {
@@ -279,23 +276,31 @@ pub(super) fn spawn_tray(
                 .id();
             let down = head_button(commands, fonts, glyph::MINIMISE);
             commands.entity(down).insert(TrayMinimise);
+            commands.entity(row).add_child(down);
+            if browser.answering() {
+                commands
+                    .entity(down)
+                    .insert(crate::hud::Hint(Phrase::GuardAsideTip.text(lang).into()));
+            }
             // Two marks, not one that means both: a button offering to maximise a
             // sheet that already fills the band is the same lie as a lit control
             // that refuses its gesture. `window-restore` is the pair's other half
             // in the shipped icon font and draws as two overlapping frames.
-            let out = head_button(
-                commands,
-                fonts,
-                if maximised {
-                    glyph::RESTORE
-                } else {
-                    glyph::MAXIMISE
-                },
-            );
-            commands.entity(out).insert(TrayMaximise);
-            commands.entity(row).add_children(&[down, out]);
+            if !browser.for_choice() {
+                let out = head_button(
+                    commands,
+                    fonts,
+                    if maximised {
+                        glyph::RESTORE
+                    } else {
+                        glyph::MAXIMISE
+                    },
+                );
+                commands.entity(out).insert(TrayMaximise);
+                commands.entity(row).add_child(out);
+            }
             row
-        });
+        };
         // ---- the zone tabs, "All" first, then a group for every seat ----
         //
         // They take the row's slack and the minimise button keeps its 22 px,
@@ -415,9 +420,7 @@ pub(super) fn spawn_tray(
         }
         commands.entity(tabs).add_children(&chips);
         commands.entity(title_row).add_child(tabs);
-        if let Some(close) = close {
-            commands.entity(title_row).add_child(close);
-        }
+        commands.entity(title_row).add_child(close);
 
         // ---- what is typed, how it is sorted, and how much is answered ----
         //
@@ -711,6 +714,22 @@ pub(super) fn spawn_tray(
     // window, and this is a mode of the field above it.
     if let Some((title, _)) = tools {
         commands.entity(head).add_child(title);
+    } else {
+        // A short offer has no title row, and is put aside all the same.
+        let down = head_button(commands, fonts, glyph::MINIMISE);
+        commands
+            .entity(down)
+            .insert((
+                TrayMinimise,
+                crate::hud::Hint(Phrase::GuardAsideTip.text(lang).into()),
+            ))
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.position_type = PositionType::Absolute;
+                node.top = px(6);
+                node.right = px(6);
+            });
+        commands.entity(head).add_child(down);
     }
     if let Some(answering) = answering {
         let mut context =

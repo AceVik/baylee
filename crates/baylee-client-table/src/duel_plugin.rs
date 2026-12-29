@@ -431,9 +431,16 @@ pub(super) fn add_present_systems(app: &mut App) {
                 ),
                 // After the dialog too: a veil it has just spawned is painted
                 // on the frame it appears rather than standing clear for one.
-                hud::dim_the_table
-                    .after(hud::sync_overlay)
-                    .after(hud::sync_tray),
+                (
+                    hud::dim_the_table
+                        .after(hud::sync_overlay)
+                        .after(hud::sync_tray),
+                    // The bar of a question put aside, and before it what
+                    // opens that question again in its last seconds.
+                    crate::aside::reopen_in_time.before(hud::sync_tray),
+                    hud::sync_the_bar.after(hud::sync_overlay),
+                    hud::breathe_the_bar.after(hud::sync_the_bar),
+                ),
                 // The end screen settles as that veil rises, off the very
                 // number `dim_the_table` has just written: one movement, one
                 // rate, one `reduce_motion`.
@@ -780,6 +787,7 @@ impl Plugin for DuelPlugin {
                     recall::answer_what_is_known,
                     searched::keep_searches,
                     standing_orders(),
+                    aside::restart::keep_the_question,
                     flush_outbox,
                     // After the answer went out, so a question answered by
                     // the standing orders this frame reads as answered, and

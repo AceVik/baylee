@@ -6,7 +6,7 @@ use bevy::ecs::message::Messages;
 fn the_snapshot_names_browser_rows_and_their_controls() {
     let (mut app, tx) = harness();
     let mut duel = Duel::default();
-    assert!(duel.browser.toggle_by_hand());
+    duel.browser.toggle_by_hand();
     app.insert_resource(duel);
     app.world_mut().spawn((
         crate::hud::TrayCard {

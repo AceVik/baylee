@@ -1405,6 +1405,11 @@ const _: () = assert!(
 /// The hover preview, which describes whatever is under the pointer and so has
 /// to stand over all of it — including a row of the dialog.
 pub const Z_PREVIEW: i32 = 10;
+/// The bar a question leaves while it is put aside: over everything of the
+/// table's, a preview too, because it is the one thing the game waits for.
+/// What stands over it hangs from roots of its own (the settings, the report
+/// sheet), and the game menu, which opens away from it.
+pub const Z_WAITING: i32 = Z_PREVIEW + 1;
 
 /// How far anything fixed to the edge of the window stands off it.
 ///
@@ -1679,6 +1684,10 @@ pub struct OverlayTree<'w, 's> {
     /// the veil — and the shelf is where the question the dialog is answering
     /// is written.
     pub panel: Query<'w, 's, Entity, With<TrayBand>>,
+    /// The bar of a question put aside, on the dialog's own terms: it stands
+    /// while the player looks round the table, which is one pointer move
+    /// after another.
+    pub bar: Query<'w, 's, Entity, With<tray::WaitingBar>>,
     /// The tray, kept for the drawer's argument exactly: it is spawned once
     /// beside the shelf and its whole job is to be there whether or not
     /// anything else is. A fifth query and not an `Or`, for this struct's
@@ -1947,6 +1956,7 @@ pub use stack::{
 pub use tray::band_of;
 pub use tray::dim_the_table;
 pub use tray::{TrayCarry, TrayReveal, TrayRevision, carry_the_rows, reveal_tray, sync_tray};
+pub use tray::{WaitingBar, breathe_the_bar, sync_the_bar};
 
 pub use seatbar::attached::describe_phase;
 pub use seatbar::attached::highlight_player;

@@ -58,6 +58,7 @@ use spawn::spawn_tray;
 pub(in crate::hud) use spawn::syntax_for_surface;
 
 mod arrange;
+pub mod bar;
 mod carry;
 mod footer;
 mod keys;
@@ -74,6 +75,7 @@ mod text;
 pub mod triggers;
 mod veil;
 
+pub use bar::{WaitingBar, breathe_the_bar, sync_the_bar};
 pub use carry::*;
 pub use keys::*;
 #[allow(clippy::wildcard_imports)] // the dialog's own parts
@@ -94,6 +96,7 @@ pub use veil::*;
 pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray.rs"),
     include_str!("tray/arrange.rs"),
+    include_str!("tray/bar.rs"),
     include_str!("tray/carry.rs"),
     include_str!("tray/footer.rs"),
     include_str!("tray/keys.rs"),

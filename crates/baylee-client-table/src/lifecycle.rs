@@ -74,7 +74,14 @@ impl Duel {
     pub(super) fn interrupt_answer(&mut self) {
         self.outbox.clear();
         self.seat_settings_outbox.clear();
-        self.interaction = None;
+        // What the player had chosen waits for the question to come back.
+        // An answer that had left may have arrived or not, so nothing of it
+        // is kept: the question asked next may be another.
+        self.kept_draft = self
+            .interaction
+            .take()
+            .filter(|i| i.is_mine() && !i.is_sent())
+            .or_else(|| self.kept_draft.take());
         self.armed = None;
         self.concede_armed = false;
         self.leave_armed = false;
@@ -98,7 +105,14 @@ impl Duel {
         self.recall.let_go();
         self.searches.let_go();
         self.trigger_answer = None;
-        self.trigger_sheet = None;
+        // The order of triggers is half on its sheet: kept with the draft.
+        if !self
+            .kept_draft
+            .as_ref()
+            .is_some_and(baylee_client_core::Interaction::orders_triggers)
+        {
+            self.trigger_sheet = None;
+        }
         self.triggers.lit = crate::triggersheet::Lit::default();
     }
 }

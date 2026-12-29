@@ -336,6 +336,28 @@ impl Arrangement {
         true
     }
 
+    /// Every pile and what is in none, for writing the arrangement down.
+    #[must_use]
+    pub fn placed(&self) -> (Vec<Vec<ObjectId>>, Vec<ObjectId>) {
+        (self.piles.clone(), self.unplaced.clone())
+    }
+
+    /// Lays the cards as [`Self::placed`] wrote them down. `false`, and
+    /// nothing changed, unless these are the same cards in the same number
+    /// of piles.
+    pub fn place_as(&mut self, piles: &[Vec<ObjectId>], unplaced: &[ObjectId]) -> bool {
+        let mut wanted: Vec<ObjectId> = piles.iter().flatten().chain(unplaced).copied().collect();
+        let mut dealt = self.dealt.clone();
+        wanted.sort_unstable();
+        dealt.sort_unstable();
+        if piles.len() != self.piles.len() || wanted != dealt {
+            return false;
+        }
+        self.piles = piles.to_vec();
+        self.unplaced = unplaced.to_vec();
+        true
+    }
+
     /// Stands a single pile in this order, whole. `false`, and nothing
     /// changed, when this is no such pile or `order` is not its cards.
     pub fn rearrange(&mut self, order: &[ObjectId]) -> bool {

@@ -45,6 +45,8 @@ pub struct TrayRevision {
     often: Vec<(ObjectId, u16)>,
     /// Which rows are ticked — and, in an ordering, their place numbers.
     selected: Vec<ObjectId>,
+    /// "None of them" was pressed once and is asked back.
+    none_asked: bool,
     /// Where the keyboard is standing, as `(position, count)`.
     ///
     /// [`baylee_client_core::Interaction::focus_position`] rather than `aim`
@@ -234,6 +236,7 @@ pub fn sync_tray(
         && revision.seq == seq
         && revision.hidden == hidden
         && revision.selected == selected
+        && revision.none_asked == duel.none_is_asked()
         && revision.aim == aim
         && revision.arrangement.as_ref() == arrangement
         && revision.trigger_sheet == duel.trigger_sheet
@@ -271,6 +274,7 @@ pub fn sync_tray(
     revision.hidden = hidden;
     revision.often = duel.browser.often().to_vec();
     revision.selected.clone_from(&selected);
+    revision.none_asked = duel.none_is_asked();
     revision.aim = aim;
     revision.arrangement = arrangement.cloned();
     revision.trigger_sheet.clone_from(&duel.trigger_sheet);
@@ -373,7 +377,8 @@ pub fn sync_tray(
         ),
         settings.zone_browser,
     );
-    let keys = prefs.as_deref().map_or_default(|prefs| SaidKeys {
+    let mut keys = prefs.as_deref().map_or_default(|prefs| SaidKeys {
+        none_asked: false,
         hint: keys_hint(prefs, lang),
         none: none_keys(
             prefs,
@@ -383,6 +388,7 @@ pub fn sync_tray(
                 .is_some_and(|it| it.pick_count() > 0),
         ),
     });
+    keys.none_asked = duel.none_is_asked();
     let tray = spawn_tray(
         &mut commands,
         lang,
