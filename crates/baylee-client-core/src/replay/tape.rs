@@ -150,13 +150,18 @@ pub struct Tape {
     over: Option<Raw>,
 }
 
-/// Builds a [`Tape`] line by line, the one way both doors share.
-struct Builder {
+/// Builds a [`Tape`] line by line, the one way both doors share, or moment by
+/// moment as a projection makes them.
+pub struct Builder {
     tape: Tape,
 }
 
 impl Builder {
-    fn new(header: Header) -> Result<Self, TapeRefusal> {
+    /// An empty tape under `header`.
+    ///
+    /// # Errors
+    /// The header is another version's.
+    pub fn new(header: Header) -> Result<Self, TapeRefusal> {
         if header.tape != wire::TAPE_VERSION {
             return Err(TapeRefusal::OtherTape(header.tape));
         }
@@ -178,6 +183,25 @@ impl Builder {
                 over: None,
             },
         })
+    }
+
+    /// Adds what the perspective was sent at `moment`.
+    ///
+    /// # Errors
+    /// A frame that is not what a tape holds.
+    pub fn moment(&mut self, moment: &TapeMoment) -> Result<(), TapeRefusal> {
+        lines_of(moment)?
+            .into_iter()
+            .try_for_each(|line| self.push(line))
+    }
+
+    /// The tape, which ended as `stop` says.
+    ///
+    /// # Errors
+    /// As [`Self::moment`].
+    pub fn stopped(mut self, stop: StopLine) -> Result<Tape, TapeRefusal> {
+        self.push(Line::Stop(stop))?;
+        Ok(self.finish())
     }
 
     fn push(&mut self, line: Line) -> Result<(), TapeRefusal> {
@@ -306,12 +330,9 @@ impl Tape {
     ) -> Result<Self, TapeRefusal> {
         let mut builder = Builder::new(header)?;
         for moment in moments {
-            for line in lines_of(&moment)? {
-                builder.push(line)?;
-            }
+            builder.moment(&moment)?;
         }
-        builder.push(Line::Stop(stop))?;
-        Ok(builder.finish())
+        builder.stopped(stop)
     }
 
     /// The tape as JSON Lines (not gzipped): what [`Tape::read_lines`]

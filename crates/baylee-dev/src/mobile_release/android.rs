@@ -1,13 +1,16 @@
-//! Build a `NativeActivity` APK from exactly the library compiled with the
-//! chosen PGO flags. The LAN/dev-control manifest belongs to cargo-apk.
+//! Every APK of Baylee is put together here, from a library cargo built: the
+//! release's, its training's, a trial's and the one `cargo dev android`
+//! drives over the cable. They differ in their [`Manifest`] and their key.
 
 #[cfg(any(all(test, unix), all(target_os = "macos", feature = "android-agent")))]
 pub mod agent;
+mod dex;
 mod native;
 mod signing;
 mod training;
 
 use super::{Kind, Options, Package, Platform, commit, output};
+use crate::mobile::ANDROID_API as MIN_API;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::{
@@ -17,10 +20,21 @@ use std::{
 };
 
 const RELEASE_ID: &str = "app.baylee.client";
-const MIN_API: &str = "26";
 const TARGET_API: &str = "35";
 const ABI: &str = "arm64-v8a";
-const ACTIVITY: &str = "android.app.NativeActivity";
+/// The class Android starts, and the only one in the package.
+pub const ACTIVITY: &str = dex::CLASS;
+/// What Android started up to 0.5.4. An icon on somebody's home screen names
+/// it, and goes when no package has it any more, so it stays as another name.
+const FIRST_ACTIVITY: &str = "android.app.NativeActivity";
+/// What may change while the client runs: everything Android knows. It ends
+/// and restarts the activity for a change that is not named here, and the
+/// game with it: an evening's dark mode, another language, a second SIM card.
+const CHANGES: &str = "colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|\
+                       keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|\
+                       orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode";
+/// Where Android looks for a package's classes.
+const DEX: &str = "classes.dex";
 /// The launcher icon, rendered from the painting (`cargo tools installers
 /// art`).
 const ICONS: &str = "scripts/installers/android/res";
@@ -62,7 +76,15 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
     } else {
         RELEASE_ID.to_owned()
     };
-    let aligned = assemble(&sdk, input, &id)?;
+    let manifest = Manifest {
+        id: &id,
+        build: input.build,
+        purpose: match input.kind {
+            Kind::Training => Purpose::Training,
+            Kind::Release | Kind::Trial => Purpose::Play,
+        },
+    };
+    let aligned = assemble(&sdk, input.work, input.binary, &manifest)?;
     let artifact = if input.kind == Kind::Release {
         aligned
     } else {
@@ -79,6 +101,74 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
     // Work and output share a filesystem. An atomic link refuses to replace
     // another run's output even if it appeared during a long training run.
     fs::hard_link(artifact, input.output).context("publishing Android output")
+}
+
+/// The APK `cargo dev android` installs, of `binary`, as `apk`: signed with
+/// the SDK's debug key, readable over the cable, allowed to dial a gateway
+/// without a certificate and started with `environment`.
+pub fn development(
+    id: &str,
+    binary: &Path,
+    environment: &[(String, String)],
+    apk: &Path,
+) -> Result<()> {
+    ensure!(
+        valid_id(id) && id != RELEASE_ID,
+        "a development client needs an application id of its own, not {id:?}"
+    );
+    let sdk = Sdk::load()?;
+    signing::preflight_debug(&sdk)?;
+    let folder = apk.parent().context("no folder for the APK")?;
+    fs::create_dir_all(folder)?;
+    let work = tempfile::Builder::new()
+        .prefix(".apk-")
+        .tempdir_in(folder)?;
+    let manifest = Manifest {
+        id,
+        build: super::build_number()?,
+        purpose: Purpose::Development,
+    };
+    if !environment.is_empty() {
+        let libs = work.path().join("lib").join(ABI);
+        fs::create_dir_all(&libs)?;
+        fs::write(libs.join("wrap.sh"), wrapper(environment)?)?;
+    }
+    let aligned = assemble(&sdk, work.path(), binary, &manifest)?;
+    let signed = work.path().join("signed.apk");
+    signing::sign(&sdk, &aligned, &signed, true, None)?;
+    check_alignment(&sdk, &signed)?;
+    fs::rename(signed, apk).context("publishing the development APK")
+}
+
+/// What starts the process of a debuggable app instead of Android itself: the
+/// one way an app gets an environment.
+fn wrapper(environment: &[(String, String)]) -> Result<String> {
+    use std::fmt::Write as _;
+    let mut script = String::from("#!/system/bin/sh\n");
+    for (name, value) in environment {
+        ensure!(
+            name.starts_with(|c: char| c.is_ascii_alphabetic())
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
+            "{name:?} is no name for an environment variable"
+        );
+        ensure!(
+            !value.contains(['\'', '\n', '\0']),
+            "the value of {name} cannot be quoted"
+        );
+        writeln!(script, "export {name}='{value}'")?;
+    }
+    script.push_str("exec \"$@\"\n");
+    Ok(script)
+}
+
+/// Android's rule for an application id: two or more names of letters,
+/// digits and `_`, each beginning with a letter.
+fn valid_id(id: &str) -> bool {
+    id.contains('.')
+        && id.split('.').all(|name| {
+            name.starts_with(|c: char| c.is_ascii_alphabetic())
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
 }
 
 fn check_alignment(sdk: &Sdk, apk: &Path) -> Result<()> {
@@ -333,8 +423,7 @@ fn checked(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8(result.stdout)?)
 }
 
-fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
-    let work = input.work;
+fn assemble(sdk: &Sdk, work: &Path, binary: &Path, app: &Manifest<'_>) -> Result<PathBuf> {
     let compiled = work.join("res.zip");
     checked(
         sdk.tool("aapt2")
@@ -347,10 +436,7 @@ fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
     let assets = work.join("assets");
     super::resources(&assets)?;
     let xml = work.join("AndroidManifest.xml");
-    fs::write(
-        &xml,
-        manifest(id, input.build, input.kind == Kind::Training),
-    )?;
+    fs::write(&xml, app.to_string())?;
     let apk = work.join("unsigned.apk");
     checked(
         sdk.tool("aapt2")
@@ -366,15 +452,19 @@ fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
             .arg(compiled),
     )?;
 
-    // Add only the verified libraries. Compressed, though Android would map
+    // Add only the one class and the verified libraries. Compressed, though Android would map
     // them straight from the package: nobody but the player's browser
     // carries this file, and the client is 510 MB plain and 145 MB packed.
     // The JDK is already needed by apksigner.
-    let libs = native::stage(sdk, input)?;
+    fs::write(work.join(DEX), dex::classes())?;
+    let libs = native::stage(sdk, work, binary)?;
     checked(
         sdk.command("jar")
             .args(["--update", "--no-manifest", "--file"])
             .arg(&apk)
+            .arg("-C")
+            .arg(work)
+            .arg(DEX)
             .arg("-C")
             .arg(work)
             .arg(libs),
@@ -389,41 +479,88 @@ fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
     Ok(aligned)
 }
 
-fn manifest(id: &str, build: u32, training: bool) -> String {
-    // The package of a later, finished version keeps the id and drops the word.
-    let label = if training {
-        "Baylee PGO"
-    } else {
-        "Baylee Test"
-    };
-    // The training duel is self-contained and requires no network access.
-    let internet = if training {
-        ""
-    } else {
-        r#"<uses-permission android:name="android.permission.INTERNET" />"#
-    };
-    let version = env!("CARGO_PKG_VERSION");
-    format!(
-        r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+/// What an APK is for, which its manifest follows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// The player's: the release and a trial of it.
+    Play,
+    /// The profile's training, which needs nobody and reaches nothing.
+    Training,
+    /// A developer's, driven over the cable (`cargo dev android`).
+    Development,
+}
+
+/// What Android is told about the package.
+struct Manifest<'a> {
+    id: &'a str,
+    build: u32,
+    purpose: Purpose,
+}
+
+impl std::fmt::Display for Manifest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { id, build, purpose } = self;
+        // The package of a later, finished version keeps the id and drops the word.
+        let label = match purpose {
+            Purpose::Play => "Baylee Test",
+            Purpose::Training => "Baylee PGO",
+            Purpose::Development => "Baylee Dev",
+        };
+        let training = *purpose == Purpose::Training;
+        let development = *purpose == Purpose::Development;
+        // `run-as` reads the profile and the harness's pictures out of the
+        // app's own folder, and that takes a debuggable package.
+        let debuggable = training || development;
+        let version = env!("CARGO_PKG_VERSION");
+        // The training duel is self-contained and requires no network access,
+        // and no link should meet it.
+        let internet = if training {
+            ""
+        } else {
+            r#"<uses-permission android:name="android.permission.INTERNET" />"#
+        };
+        let links = if training {
+            ""
+        } else {
+            r#"<intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="baylee" />
+            </intent-filter>"#
+        };
+        // `singleTask`: a link reaches the client that runs. A second activity
+        // would enter `android_main` again in the same process, which has its
+        // event loop already.
+        write!(
+            f,
+            r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="{id}" android:versionCode="{build}" android:versionName="{version}">
     <uses-sdk android:minSdkVersion="{MIN_API}" android:targetSdkVersion="{TARGET_API}" />
     {internet}
     <application android:label="{label}" android:icon="@mipmap/launcher"
-        android:hasCode="false" android:extractNativeLibs="true"
-        android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:testOnly="{training}" android:debuggable="{training}">
+        android:hasCode="true" android:extractNativeLibs="true"
+        android:allowBackup="false" android:usesCleartextTraffic="{development}"
+        android:testOnly="{training}" android:debuggable="{debuggable}">
         <activity android:name="{ACTIVITY}" android:exported="true"
+            android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density">
+            android:configChanges="{CHANGES}">
+            <meta-data android:name="android.app.lib_name" android:value="baylee_client_android" />
+            {links}
+        </activity>
+        <activity-alias android:name="{FIRST_ACTIVITY}" android:exported="true"
+            android:targetActivity="{ACTIVITY}">
             <meta-data android:name="android.app.lib_name" android:value="baylee_client_android" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
     </application>
 </manifest>"#
-    )
+        )
+    }
 }
 
 #[cfg(test)]
@@ -456,9 +593,20 @@ mod tests {
         assert!(look().is_err(), "another file");
     }
 
+    fn manifest(id: &str, purpose: Purpose) -> String {
+        Manifest {
+            id,
+            build: 402,
+            purpose,
+        }
+        .to_string()
+    }
+
+    /// What a player installs can be neither read over the cable nor sent
+    /// over an open line; what a developer drives is told apart by its id.
     #[test]
-    fn only_a_training_apk_can_be_debugged() {
-        let release = manifest(RELEASE_ID, 402, false);
+    fn a_players_apk_cannot_be_debugged() {
+        let release = manifest(RELEASE_ID, Purpose::Play);
         assert!(release.contains(r#"package="app.baylee.client" android:versionCode="402""#));
         assert!(release.contains(env!("CARGO_PKG_VERSION")));
         assert!(release.contains("android.permission.INTERNET"));
@@ -468,10 +616,73 @@ mod tests {
         assert!(release.contains(r#"android:allowBackup="false""#));
         assert!(release.contains(r#"android:usesCleartextTraffic="false""#));
         assert!(release.contains(r#"android:extractNativeLibs="true""#));
-        assert!(release.contains(r#"android:value="baylee_client_android""#));
-        let train = manifest("app.baylee.client.pgo.runabc", 402, true);
+        let train = manifest("app.baylee.client.pgo.runabc", Purpose::Training);
         assert!(!train.contains("android.permission.INTERNET"));
         assert!(train.contains(r#"android:debuggable="true""#));
         assert!(train.contains(r#"android:testOnly="true""#));
+        assert!(train.contains(r#"android:usesCleartextTraffic="false""#));
+        let develop = manifest("local.baylee.client", Purpose::Development);
+        assert!(develop.contains(r#"android:debuggable="true""#));
+        assert!(develop.contains(r#"android:testOnly="false""#));
+        assert!(develop.contains(r#"android:usesCleartextTraffic="true""#));
+    }
+
+    /// The class in the package is what starts, it takes the website's links
+    /// into the client that runs, and an icon placed before 0.5.5 still names
+    /// something that starts it.
+    #[test]
+    fn the_icon_and_a_link_both_start_the_one_activity() {
+        for purpose in [Purpose::Play, Purpose::Development, Purpose::Training] {
+            let xml = manifest("a.b", purpose);
+            let (activity, alias) = xml.split_once("<activity-alias").expect("both");
+            assert!(
+                activity.contains(r#"<activity android:name="app.baylee.client.BayleeActivity""#)
+            );
+            assert!(activity.contains(r#"android:launchMode="singleTask""#));
+            assert!(!activity.contains("category.LAUNCHER"), "one icon");
+            assert_eq!(
+                activity.contains(r#"<data android:scheme="baylee" />"#),
+                purpose != Purpose::Training
+            );
+            assert!(alias.contains(r#"android:name="android.app.NativeActivity""#));
+            assert!(alias.contains(r#"android:targetActivity="app.baylee.client.BayleeActivity""#));
+            assert!(alias.contains("category.LAUNCHER"));
+            // Android reads the library's name off whichever was started.
+            for part in [activity, alias] {
+                assert!(part.contains(r#"android:value="baylee_client_android""#));
+            }
+            assert!(xml.contains(r#"android:hasCode="true""#));
+        }
+    }
+
+    #[test]
+    fn a_development_client_never_takes_the_players_id() {
+        for id in [
+            "app.baylee.client",
+            "baylee",
+            "a..b",
+            "1.b",
+            "a.b c",
+            "a.b\"",
+            "",
+        ] {
+            assert!(
+                development(id, Path::new("none"), &[], Path::new("none")).is_err(),
+                "{id}"
+            );
+        }
+        assert!(valid_id("local.baylee.client") && valid_id("local.baylee.lane_2"));
+    }
+
+    #[test]
+    fn a_development_clients_environment_stays_words() {
+        let pair = |name: &str, value: &str| [(name.to_owned(), value.to_owned())];
+        assert_eq!(
+            wrapper(&pair("RUST_LOG", "a=b,$(c) \"d\"")).unwrap(),
+            "#!/system/bin/sh\nexport RUST_LOG='a=b,$(c) \"d\"'\nexec \"$@\"\n"
+        );
+        for (name, value) in [("A B", ""), ("1", ""), ("", ""), ("A", "'"), ("A", "\n")] {
+            assert!(wrapper(&pair(name, value)).is_err(), "{name:?} {value:?}");
+        }
     }
 }

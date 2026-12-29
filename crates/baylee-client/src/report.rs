@@ -525,7 +525,7 @@ fn open_when_asked(
         .and_then(|duel| duel.administrator.as_ref())
         .is_some_and(|administrator| administrator.shown().is_some());
     if !sees_all {
-        desk.capture = shot::take(&mut commands, opening);
+        desk.capture = Some(shot::take(&mut commands, opening));
     }
     desk.shooting = desk.capture.is_some();
 }

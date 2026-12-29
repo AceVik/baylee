@@ -238,14 +238,14 @@ from sync and normal history pruning and remain until removed locally.
 | Legacy import file | disk, `STORE_PATH` + `.imported` | indefinitely | nothing |
 | Client settings | the player's device | until the player removes them | the player; a guest's token at sign-out |
 | A report the player sends | leaves the device for the gateway (`POST /reports`), or, signed in nowhere, for the feedback service (`POST /client/reports`) | see [Reports](#reports-and-crash-reports-309-310-314) | — |
-| Record of a game the client hosted (against the house) | the player's device, `records/` beside the settings (native only) | the last 20 games, at most 64 MiB together | the client, oldest first; the player |
+| Record of a game the client hosted (against the house) | the player's device, `records/` beside the settings; in a browser, the page's private file system, which only pages of the same origin can read | the last 20 games, at most 64 MiB together | the client, oldest first; the player, in a browser also by clearing the site's data |
 | Anonymous offline count: one random value per offline game, nothing else (`POST /client/alive`) | leaves the device for the feedback service once a minute while a game it hosts runs; kept in the service's memory | 150 s after the last beat; a restart forgets it | switching "Send anonymous usage count" off (Settings › Privacy & Data; default on); no feedback service known sends nothing |
 | A message sent with the landing page's contact form (its text, the name and e-mail address only if given, the page's language, when) | the feedback service's Postgres, `feedback_contact` | 90 days after an admin marked it done, a year after it came at most | `contact::sweep` (before a message is taken and before the list is read); an admin's deletion. See [Contact messages](#contact-messages) |
 | Device id for direct reports (random) | the player's device, `client-settings.json` (`report_device`) | until the player removes it | the player |
 | Which terms version this device accepted at each gateway (a copy) | the player's device, `client-settings.json` (`terms`, by gateway address) | until the next acceptance there replaces it | the player |
 | Game record | Postgres, written by the gateway (#315) | without a time limit | nothing |
 | Crash file | the player's device, `crash-report.json` | until the next start sends or discards it | the client |
-| Public login and tavern loops, signed media inventory | native client, local `vista/` cache and GitHub's raw content host | local copies until removed, GitHub's own terms for requests | player can remove the directory while the client is closed |
+| Public login and tavern loops, signed media inventory | native client, local `vista/` cache and GitHub's raw content host; in a browser, the page's private file system for what is newer than the page | local copies until removed, in a browser until a newer catalog no longer names them; GitHub's own terms for requests | player can remove the directory while the client is closed, or clear the site's data |
 | Update check (#326) | leaves a desktop client for `api.github.com` and GitHub's download hosts | GitHub's own terms | switching "Check for updates automatically" off |
 | Update choice and payloads | the player's device: `update.json`; per-user updater state (paths below) | choices until changed; active and previous payload retained; older payloads removed on a safe next launch | the player; the launcher when no runtime is using them |
 | Where the player was, across "Restart to update" (no secret) | the player's device, `resume.json` beside the settings (desktop only) | until the next start reads it; ignored after ten minutes | the client, at the next start |
@@ -1296,7 +1296,7 @@ hashes, which stay in the file only.
     sends `Referrer-Policy: no-referrer`, so not which page asked;
   - a session is sent to the gateway it belongs to and to no other host
     (`artreader::authorization`, `cardtext::text_request`).
-  - **Animated scenery (native):** before sign-in, a missing or damaged
+  - **Animated scenery:** before sign-in, a missing or damaged
     loop can trigger a request to `raw.githubusercontent.com` for one
     public rendition of each scene. GitHub sees the IP address, time,
     content revision and filename (scene, size class and codec). The
@@ -1305,8 +1305,10 @@ hashes, which stay in the file only.
     stills ship with the client. A client with a media key also requests
     a common signed catalog from the same host at most once per launch
     when scenery or event art is used. That request does not name any
-    private design, account or table. This runs independently of the
-    app updater. The host sees the IP address and time of the request.
+    private design, account or table. The page at `/play/` brings its own
+    movies along; where it shows films it requests the catalog once a visit,
+    and a movie only when that catalog names a newer one. This runs independently
+    of the app updater. The host sees the IP address and time of the request.
   - **Updates (#326, desktop only):** at start, every hour, and up to
     eight times an hour while a new version is expected (for a day at most)
     the client asks `api.github.com` for the list of releases, without an

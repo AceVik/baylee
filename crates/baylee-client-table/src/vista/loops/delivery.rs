@@ -40,8 +40,8 @@ pub(super) struct Delivery {
 async fn deliver<A: Copy + Eq>(
     wanted: [bool; 2],
     local: &[[A; 2]],
-    refresh: impl FnOnce() -> [A; 2],
-    cached: impl Fn(A) -> Option<Arc<[u8]>>,
+    refresh: impl AsyncFnOnce() -> [A; 2],
+    cached: impl AsyncFn(A) -> Option<Arc<[u8]>>,
     load: impl AsyncFn(A) -> Option<Arc<[u8]>>,
     send: impl Fn(bool, Option<Arc<[u8]>>) -> bool,
 ) {
@@ -51,7 +51,7 @@ async fn deliver<A: Copy + Eq>(
             if wanted[slot]
                 && playing[slot].is_none()
                 && !local[..i].iter().any(|pair| pair[slot] == asset)
-                && let Some(bytes) = cached(asset)
+                && let Some(bytes) = cached(asset).await
             {
                 if !send(slot == 1, Some(bytes)) {
                     return;
@@ -63,7 +63,7 @@ async fn deliver<A: Copy + Eq>(
 
     // Missing movies come first, world before tavern. An already playing
     // scene may need new bytes for the next launch, never a second handoff.
-    let current = refresh();
+    let current = refresh().await;
     for (slot, asset) in current.into_iter().enumerate() {
         if wanted[slot] && playing[slot].is_none() && !send(slot == 1, load(asset).await) {
             return;
@@ -114,12 +114,12 @@ impl Delivery {
             debug!(?rendition, "Selected vista format");
             let _ = tx.send(News::Plays(rendition));
             let select = |catalog| download::scenes(catalog, rendition);
-            let local: Vec<_> = media::held().into_iter().map(select).collect();
+            let local: Vec<_> = media::held().await.into_iter().map(select).collect();
             deliver(
                 wanted,
                 &local,
-                || {
-                    media::refresh();
+                async || {
+                    media::refreshed().await;
                     select(media::catalog())
                 },
                 download::Asset::cached,
@@ -250,8 +250,8 @@ mod tests {
         block_on(deliver(
             [true, true],
             &[[false, true]],
-            || [false, true],
-            |_| None,
+            async || [false, true],
+            async |_| None,
             async |t| {
                 events.borrow_mut().push((t, "request"));
                 Some(Arc::from([1u8]))
@@ -279,8 +279,8 @@ mod tests {
         block_on(deliver(
             [true, true],
             &[[false, true]],
-            || [false, true],
-            |t| t.then(|| Arc::from([0u8])),
+            async || [false, true],
+            async |t| t.then(|| Arc::from([0u8])),
             async |t| {
                 assert!(!t);
                 assert_eq!(arrivals.borrow().len(), 1);
@@ -301,11 +301,11 @@ mod tests {
         block_on(deliver(
             [true, true],
             &[[1u8, 2], [3, 4]],
-            || {
+            async || {
                 assert_eq!(*arrivals.borrow(), [(false, 1), (true, 2)]);
                 [1, 5]
             },
-            |id| Some(Arc::from([id])),
+            async |id| Some(Arc::from([id])),
             async |id| {
                 loads.borrow_mut().push(id);
                 Some(Arc::from([id]))
@@ -327,11 +327,11 @@ mod tests {
         block_on(deliver(
             [true, true],
             &[[3u8, 4], [3, 4], [1, 2]],
-            || {
+            async || {
                 assert_eq!(*arrivals.borrow(), [(false, 1)]);
                 [5, 6]
             },
-            |id| {
+            async |id| {
                 hits.borrow_mut().push(id);
                 (id == 1).then(|| Arc::from([id]))
             },
@@ -354,8 +354,8 @@ mod tests {
         block_on(deliver(
             [false, true],
             &[[1u8, 2]],
-            || [3, 2],
-            |id| {
+            async || [3, 2],
+            async |id| {
                 assert_eq!(id, 2);
                 Some(Arc::from([id]))
             },

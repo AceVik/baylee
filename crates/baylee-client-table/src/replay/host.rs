@@ -7,12 +7,12 @@
 //! new step, its log told from the first line. The `seq` it sends is its
 //! own ever-increasing count, so only a `Jump` turns time back.
 //!
-//! The tape is made off the frame: a local record is projected on a worker
-//! thread, a hosted tape fetched and read on the transport's. `poll` never
-//! waits for either.
+//! The tape is made off the frame (`super::projection`): a local record is
+//! projected beside it, a hosted tape fetched and read on the transport's.
+//! `poll` never waits for either.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use baylee_client_core::replay::{
@@ -21,21 +21,15 @@ use baylee_client_core::replay::{
 use baylee_core::ids::PlayerId;
 use baylee_engine::choice::PlayerAction;
 
+use super::projection::{Answer, Work};
 use super::{Loading, Origin, ReplayAsk, ReplayStatus, SharedTimeline};
 use crate::host::{DuelHost, HostMessage};
 
 mod job;
 
-/// Internal seam for deterministic presentation tests and trusted embedders.
-pub type Projector = fn(
-    &[u8],
-    Vec<String>,
-    baylee_client_core::replay::Header,
-    Perspective,
-    Verify,
-    &AtomicU8,
-    &AtomicBool,
-) -> Result<Tape, String>;
+/// Plays a record again beside the frames and answers with its tape: a seam
+/// for tests of what is drawn and for trusted embedders.
+pub type Projector = fn(Work, Answer);
 
 /// Where a hosted tape is asked for.
 #[derive(Clone, PartialEq, Eq)]
@@ -209,11 +203,11 @@ impl ReplayHost {
             verify,
             offers,
             origin,
-            super::projection::contained,
+            super::projection::apart,
         )
     }
 
-    /// A host that replays `source` from `perspective` with an explicit `projector`, where [`Self::new`] uses the contained one.
+    /// A host that replays `source` from `perspective` with an explicit `projector`, where [`Self::new`] uses the platform's.
     pub fn with_projector(
         source: ReplaySource,
         perspective: Perspective,
@@ -596,12 +590,7 @@ pub fn forget_tapes() {
 /// Asks the gateway for a tape (`POST /replays/{game}/tape`), and hands
 /// `tx` the tape read, or why there is none. A `502` (an engine replaced
 /// under the job by a deploy) is asked once more.
-fn fetch_tape(
-    access: HostedAccess,
-    perspective: Perspective,
-    verify: Verify,
-    tx: mpsc::Sender<Result<Tape, String>>,
-) {
+fn fetch_tape(access: HostedAccess, perspective: Perspective, verify: Verify, tx: Answer) {
     let key = tape_key(&access, perspective, verify);
     let kept = TAPES.lock().ok().and_then(|tapes| {
         tapes
@@ -610,12 +599,7 @@ fn fetch_tape(
             .map(|(_, t)| Arc::clone(t))
     });
     if let Some(gzip) = kept {
-        std::thread::Builder::new()
-            .name("replay".into())
-            .spawn(move || {
-                let _ = tx.send(Tape::read(&gzip).map_err(|e| e.to_string()));
-            })
-            .ok();
+        super::projection::read(gzip, tx);
         return;
     }
     ask(access, perspective, verify, key, tx, true);
@@ -626,7 +610,7 @@ fn ask(
     perspective: Perspective,
     verify: Verify,
     key: TapeKey,
-    tx: mpsc::Sender<Result<Tape, String>>,
+    tx: Answer,
     again: bool,
 ) {
     let url = format!(
@@ -688,8 +672,9 @@ fn ask(
         // The game ended a moment ago and the gateway does not yet know
         // (`409`, still being played): once more, a second later.
         Ok(response) if response.status == 409 && again => {
-            std::thread::sleep(std::time::Duration::from_secs(1));
-            ask(access, perspective, verify, key, tx, false);
+            crate::transport::in_a_second(move || {
+                ask(access, perspective, verify, key, tx, false);
+            });
         }
         Ok(response) => {
             #[derive(serde::Deserialize)]
@@ -722,7 +707,7 @@ mod job_tests {
     #[test]
     fn a_dropped_job_tells_its_worker_to_stop() {
         let cancel = Arc::new(AtomicBool::new(false));
-        let (_tx, answer) = mpsc::channel();
+        let (_tx, answer) = std::sync::mpsc::channel();
         let job = Job {
             answer: Mutex::new(answer),
             progress: Arc::new(AtomicU8::new(0)),

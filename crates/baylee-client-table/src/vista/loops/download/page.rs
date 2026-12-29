@@ -1,28 +1,38 @@
-//! The browser's films: files beside the page, in the browser's own cache.
-//!
-// PLATFORM(browser): there is no disk to keep them on and the page's policy
-// allows no other host, so a page plays the films it was published with, and a
-// newer signed catalog reaches it with the next page.
+//! The browser's films: those the page was published with, beside it and in the
+//! browser's own cache, and newer signed ones in the browser's store.
 
 use std::sync::Arc;
 
 use super::Asset;
+use crate::media;
 
 impl Asset {
-    /// The browser keeps its own cache behind [`Self::load`].
-    #[allow(clippy::unused_self)] // the desktop looks this film up on its disk
-    pub(in super::super) fn cached(self) -> Option<Arc<[u8]>> {
-        None
+    /// The film without asking another host for it: a newer one from the store,
+    /// one of the page's own from beside it.
+    pub(in super::super) async fn cached(self) -> Option<Arc<[u8]>> {
+        if media::is_published(&self.scene) {
+            return self.load().await;
+        }
+        let kept = media::kept_film(&self.file(), self.length()?).await?;
+        self.approved(kept).await
     }
 
     pub(in super::super) async fn load(self) -> Option<Arc<[u8]>> {
-        let limit = self.length()?;
-        let url = format!(
-            "assets/loops/{}",
-            crate::media::file_name(&self.scene, self.name)
-        );
-        let bytes = crate::media::fetch(&url, limit).await?;
-        let digest = crate::media::digest(&bytes).await?;
+        let url = media::scene_url(&self.scene, self.name);
+        let bytes = media::fetch(&url, self.length()?).await?;
+        let film = self.approved(bytes).await?;
+        if !media::is_published(&self.scene) {
+            media::keep_film(&self.file(), &film).await;
+        }
+        Some(film)
+    }
+
+    fn file(self) -> String {
+        media::file_name(&self.scene, self.name)
+    }
+
+    async fn approved(self, bytes: Vec<u8>) -> Option<Arc<[u8]>> {
+        let digest = media::digest(&bytes).await?;
         if !self.approves(bytes.len(), &digest) {
             bevy::log::warn!("Failed integrity check for {}", self.name);
             return None;
