@@ -491,7 +491,7 @@ fn pair_line(
     (first, then): (TriggerKey, TriggerKey),
     texts: Option<&CardTexts>,
 ) {
-    let line = order_line(
+    order_line(
         commands,
         body,
         fonts,
@@ -499,12 +499,9 @@ fn pair_line(
         (Reach::Suggest, &[first, then]),
         texts,
     );
-    for (glyph, label, reverse) in [
-        ('\u{f338}', Phrase::GuideReverse, true),
-        ('\u{f1f8}', Phrase::SeatKeyForget, false),
-    ] {
-        let says = (glyph, label.text(lang).to_owned());
-        icon_chip(commands, line, fonts, says, false, move |on| {
+    let acts = row(commands, body);
+    for (label, reverse) in [(Phrase::GuideReverse, true), (Phrase::SeatKeyForget, false)] {
+        chip(commands, acts, fonts, label.text(lang), false, move |on| {
             let Some(prefs) = on.prefs else {
                 return;
             };
@@ -522,11 +519,8 @@ fn pair_line(
     }
 }
 
-/// The width of a card's picture in a rule, and where it holds many.
-const PICTURE: f32 = 34.0;
-const SMALL: f32 = 25.0;
-/// Pictures of the larger width a line has room for.
-const LARGE: usize = 3;
+/// The width of a card's picture in a rule.
+const PICTURE: f32 = 22.0;
 
 /// The place of a card's picture in a rule's line, until [`hang_pictures`]
 /// has filled it.
@@ -611,9 +605,9 @@ pub(in crate::hud) fn order_strip(
     strip
 }
 
-/// An order in one line: how far it reaches, and its cards as they resolve.
-/// What each does is said where the pictures are pointed at. The caller hangs
-/// its buttons behind them.
+/// An order: how far it reaches, and under it its cards as they resolve, each
+/// with its picture and its name. What each does is said where it is pointed
+/// at.
 fn order_line(
     commands: &mut Commands,
     body: Entity,
@@ -621,53 +615,72 @@ fn order_line(
     lang: Lang,
     (reach, keys): (Reach, &[TriggerKey]),
     texts: Option<&CardTexts>,
-) -> Entity {
+) {
     let (glyph, reaches, tip) = crate::hud::tray::triggers::foot::told(reach);
-    let line = commands
+    let flat = |gap: f32| Node {
+        align_items: AlignItems::Center,
+        column_gap: px(gap),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let head = commands
         .spawn((
             Node {
-                align_items: AlignItems::Center,
-                column_gap: px(4),
-                padding: UiRect::vertical(px(3)),
-                flex_shrink: 0.0,
-                ..default()
+                margin: UiRect::top(px(6)),
+                ..flat(6.0)
             },
-            Pickable::IGNORE,
+            Hint(tip.text(lang).to_owned()),
+            Pickable::default(),
             ChildOf(body),
         ))
         .id();
     commands.spawn((
         Text::new(glyph.to_string()),
-        crate::hud::icon_tf(fonts, 13.0),
+        crate::hud::icon_tf(fonts, 11.0),
         TextColor(SOFT),
-        Node {
-            width: px(24),
-            flex_shrink: 0.0,
-            ..default()
-        },
-        Hint(format!("{}\n{}", reaches.text(lang), tip.text(lang))),
-        Pickable::default(),
-        ChildOf(line),
+        Pickable::IGNORE,
+        ChildOf(head),
     ));
-    let width = if keys.len() > LARGE { SMALL } else { PICTURE };
-    let strip = order_strip(commands, fonts, keys, width, SOFT);
-    commands
-        .entity(strip)
-        .insert((Hint(sentences(keys, lang, texts)), Pickable::default()))
-        .entry::<Node>()
-        .and_modify(|mut node| {
-            node.flex_wrap = FlexWrap::Wrap;
-            node.row_gap = px(4);
-            node.flex_grow = 1.0;
-            node.flex_shrink = 1.0;
-            node.flex_basis = px(0);
-        });
-    commands.entity(line).add_child(strip);
-    line
+    words_in(commands, head, fonts, reaches.text(lang), 11.0, SOFT);
+    for (place, key) in keys.iter().enumerate() {
+        let (name, text) = describe(*key, lang, texts);
+        let line = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    ..flat(7.0)
+                },
+                Hint(format!("{name}\n{text}")),
+                Pickable::default(),
+                ChildOf(body),
+            ))
+            .id();
+        let number = (place + 1).to_string();
+        let number = words_in(commands, line, fonts, &number, 11.0, SOFT);
+        commands
+            .entity(number)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.width = px(12);
+                node.flex_shrink = 0.0;
+            });
+        let picture = order_strip(commands, fonts, &[*key], PICTURE, SOFT);
+        commands.entity(line).add_child(picture);
+        let name = words_in(commands, line, fonts, &name, 12.0, palette::DOCK_INK);
+        commands
+            .entity(name)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.flex_grow = 1.0;
+                node.flex_shrink = 1.0;
+                node.flex_basis = px(0);
+                node.min_width = px(0);
+            });
+    }
 }
 
-/// A rule: its line, and the ways to turn it round, to be asked again, and to
-/// forget it.
+/// A rule: its cards, and what can be done with it in words. Only a rule of
+/// two is turned round here; more are sorted where they are seen.
 fn rule_line(
     commands: &mut Commands,
     body: Entity,
@@ -676,43 +689,26 @@ fn rule_line(
     (reach, rule): (Reach, &Rule),
     texts: Option<&CardTexts>,
 ) {
-    let line = order_line(commands, body, fonts, lang, (reach, rule.keys()), texts);
-    let ask = format!(
-        "{}\n{}",
-        Phrase::TriggerRuleAsk.text(lang),
-        Phrase::TriggerRuleAskTip.text(lang)
-    );
-    for (glyph, hint, act) in [
-        (
-            '\u{f338}',
-            Phrase::GuideReverse.text(lang).to_owned(),
-            RuleAct::Turn,
-        ),
-        ('\u{f2ea}', ask, RuleAct::End),
-        (
-            '\u{f1f8}',
-            Phrase::SeatKeyForget.text(lang).to_owned(),
-            RuleAct::Forget,
-        ),
+    order_line(commands, body, fonts, lang, (reach, rule.keys()), texts);
+    let acts = row(commands, body);
+    for (label, act) in [
+        (Phrase::GuideReverse, RuleAct::Turn),
+        (Phrase::TriggerRuleAsk, RuleAct::End),
+        (Phrase::SeatKeyForget, RuleAct::Forget),
     ] {
+        if act == RuleAct::Turn && rule.keys().len() != 2 {
+            continue;
+        }
         let rule = rule.clone();
-        icon_chip(commands, line, fonts, (glyph, hint), false, move |on| {
+        let button = chip(commands, acts, fonts, label.text(lang), false, move |on| {
             change_rule(on, reach, &rule, act);
         });
+        if act == RuleAct::End {
+            commands
+                .entity(button)
+                .insert(Hint(Phrase::TriggerRuleAskTip.text(lang).to_owned()));
+        }
     }
-}
-
-/// What an order does, a paragraph for each of its cards.
-fn sentences(keys: &[TriggerKey], lang: Lang, texts: Option<&CardTexts>) -> String {
-    let said: Vec<String> = keys
-        .iter()
-        .enumerate()
-        .map(|(place, key)| {
-            let (name, text) = describe(*key, lang, texts);
-            format!("{}. {name}\n{text}", place + 1)
-        })
-        .collect();
-    said.join("\n")
 }
 
 /// What is done to a rule.
@@ -812,7 +808,7 @@ fn words_in(
     text: &str,
     size: f32,
     ink: Color,
-) {
+) -> Entity {
     let label = commands
         .spawn((
             Text::new(text),
@@ -826,6 +822,7 @@ fn words_in(
         ))
         .id();
     commands.entity(parent).add_child(label);
+    label
 }
 
 /// The name of the card or token an ability is on, and the ability's own

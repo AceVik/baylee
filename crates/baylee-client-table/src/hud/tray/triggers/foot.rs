@@ -30,40 +30,53 @@ pub(super) fn spawn_count(commands: &mut Commands, drawn: &Drawn<'_>, look: Look
 }
 
 /// The switch that spares the player this question where its order is all the
-/// same, offered while such a question stands.
-fn spawn_skip(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Option<Entity> {
-    drawn.sheet.makes_no_difference().then(|| {
-        let lang = drawn.lang;
-        let skip = key(
-            commands,
-            drawn.pen(look),
-            look,
-            '\u{f1f6}',
+/// same, offered while such a question stands: drawn as a switch, with its
+/// words where the line has room for them.
+fn spawn_skip(commands: &mut Commands, drawn: &Drawn<'_>, look: Look, room: f32) -> Option<Entity> {
+    /// The writing beside the switch.
+    const SIZE: f32 = 12.0;
+    /// The switch itself, and the air round both.
+    const SWITCH: f32 = 20.0;
+    const AIR: f32 = 6.0;
+    if !drawn.sheet.makes_no_difference() {
+        return None;
+    }
+    let lang = drawn.lang;
+    let pen = drawn.pen(look);
+    let on = drawn.sheet.desk.skips_same;
+    let name = Phrase::TriggerSkipSame.text(lang);
+    let ink = if on { Color::WHITE } else { SOFT };
+    let glyph = if on { '\u{f205}' } else { '\u{f204}' };
+    let glyph = mark(commands, pen, glyph, 15.0, ink);
+    let high = if look.touch { look.finger } else { 24.0 };
+    let skip = commands
+        .spawn((
             TriggerPress::SkipSame,
-            format!(
-                "{}\n{}",
-                Phrase::TriggerSkipSame.text(lang),
-                Phrase::TriggerSkipSameTip.text(lang)
-            ),
-            if drawn.sheet.desk.skips_same {
-                &Tells::On
-            } else {
-                &Tells::Ready
+            UiButton,
+            Node {
+                height: look.px(high),
+                min_width: look.px(high),
+                padding: UiRect::horizontal(look.px(AIR)),
+                // As high as the line it stands in.
+                margin: UiRect::vertical(look.px(if look.touch { 0.0 } else { -3.0 })),
+                column_gap: look.px(AIR),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: btn_radius(),
+                flex_shrink: 0.0,
+                ..default()
             },
-        );
-        if !look.touch {
-            // As high as the line it stands in.
-            commands
-                .entity(skip)
-                .entry::<Node>()
-                .and_modify(move |mut node| {
-                    node.width = look.px(24);
-                    node.height = look.px(24);
-                    node.margin = UiRect::vertical(look.px(-3));
-                });
-        }
-        skip
-    })
+            BackgroundColor(Color::NONE),
+            Feel::tinting_to(Color::NONE, KEY_LIT),
+            Hint(format!("{name}\n{}", Phrase::TriggerSkipSameTip.text(lang))),
+        ))
+        .add_child(glyph)
+        .id();
+    if outlook::wide(name, SIZE) + SWITCH + 3.0 * AIR <= room {
+        let words = say(commands, pen, name, (SIZE, ink), false, false);
+        commands.entity(skip).add_child(words);
+    }
+    Some(skip)
 }
 
 pub(super) fn spawn_foot(
@@ -103,7 +116,13 @@ pub(super) fn spawn_foot(
     let counted = line(commands, look, 6.0, JustifyContent::FlexStart);
     let count = spawn_count(commands, drawn, look);
     commands.entity(counted).add_child(count);
-    if let Some(skip) = spawn_skip(commands, drawn, look) {
+    // What the count and the end of it leave of the line.
+    let room = if look.short {
+        0.0
+    } else {
+        look.width - 2.0 * SIDE - 90.0 - outlook.total_width(drawn)
+    };
+    if let Some(skip) = spawn_skip(commands, drawn, look, room) {
         commands.entity(counted).add_child(skip);
     }
     let total = outlook::spawn_total(commands, drawn, look, outlook);
@@ -115,12 +134,16 @@ pub(super) fn spawn_foot(
         .and_modify(move |mut node| node.flex_grow = 1.0);
     let pressing = drawn.sheet.pressing(pile);
     let left = if matches!(pressing, Pressing::Takes(_)) {
-        spawn_anyway(commands, drawn, look, false)
+        Some(spawn_anyway(commands, drawn, look, false))
     } else {
-        spawn_reach(commands, drawn, look, pile)
+        // What another player's triggers do is nothing to keep.
+        (drawn.sheet.for_another().is_none()).then(|| spawn_reach(commands, drawn, look, pile))
     };
+    if let Some(left) = left {
+        commands.entity(acts).add_child(left);
+    }
     let confirm = spawn_confirm(commands, drawn, look, pile, false);
-    commands.entity(acts).add_children(&[left, confirm]);
+    commands.entity(acts).add_child(confirm);
     commands.entity(foot).add_children(&[sums, acts]);
     foot
 }
@@ -168,9 +191,21 @@ fn why_not(drawn: &Drawn<'_>, why: &NoRule) -> String {
     }
 }
 
-/// The height of what stands in the foot's line of buttons.
+/// The height of what stands in the foot's line of buttons. The four parts of
+/// the reach are held in a line of their own, and are a finger's inside it.
 const fn high(look: Look) -> f32 {
-    if look.touch { look.finger } else { 36.0 }
+    if look.touch {
+        look.finger + rim(look)
+    } else {
+        36.0
+    }
+}
+
+/// What the line round the reach takes of its height. However small the sheet
+/// is drawn, a line is no thinner than a pixel of the screen, and a finger is
+/// 44 of them.
+const fn rim(look: Look) -> f32 {
+    (look.finger / 22.0).max(2.0)
 }
 
 /// The side of one part of the reach.
@@ -178,8 +213,48 @@ const fn segment(look: Look) -> f32 {
     if look.touch { look.finger } else { 44.0 }
 }
 
-/// How far the answer reaches: four parts of one size, which never move. What
-/// the chosen one is called stands on the button that acts on it.
+/// The writing of a part, its mark with the gap after it, and the air round
+/// both.
+const PART_SIZE: f32 = 12.5;
+const PART_MARK: f32 = 23.0;
+const PART_AIR: f32 = 5.5;
+
+/// How wide the four parts are that say their names, where the line has room
+/// for them beside the button: all as wide as the widest, or each as wide as
+/// its own name where only that fits.
+fn worded(drawn: &Drawn<'_>, look: Look) -> Option<[f32; 4]> {
+    if look.short {
+        return None;
+    }
+    named(drawn.lang, look.width - 2.0 * SIDE - 2.0)
+}
+
+/// The same in a line this long.
+fn named(lang: Lang, line: f32) -> Option<[f32; 4]> {
+    let own = Reach::ALL.map(|reach| {
+        outlook::known(told(reach).1.text(lang), PART_SIZE) + PART_MARK + 2.0 * PART_AIR
+    });
+    // The button's longest words, and the air it keeps.
+    let button = [Reach::Game, Reach::Always]
+        .into_iter()
+        .map(|reach| outlook::known(&confirms(lang, reach), 14.0))
+        .fold(0.0, f32::max)
+        + 2.0 * 14.0;
+    let widest = own.into_iter().fold(0.0, f32::max);
+    let room = line - 2.0 - GAP - button;
+    [[widest; 4], own]
+        .into_iter()
+        .find(|parts| parts.iter().sum::<f32>() <= room)
+}
+
+/// The parts' widths, with their names or without.
+fn parts(drawn: &Drawn<'_>, look: Look) -> [f32; 4] {
+    worded(drawn, look).unwrap_or([segment(look); 4])
+}
+
+/// How far the answer reaches: four parts, which never move, each
+/// with its name where there is room. What the chosen one is called stands on
+/// the button that acts on it.
 fn spawn_reach(
     commands: &mut Commands,
     drawn: &Drawn<'_>,
@@ -192,6 +267,7 @@ fn spawn_reach(
     let kept = drawn.sheet.gives_away(pile).is_none();
     let now = crate::triggersheet::reach_of(drawn.sheet, pile);
     let offers = drawn.sheet.offers_a_rule();
+    let worded = worded(drawn, look).is_some();
     let control = commands
         .spawn((
             Node {
@@ -207,7 +283,7 @@ fn spawn_reach(
             Pickable::IGNORE,
         ))
         .id();
-    for reach in Reach::ALL {
+    for (reach, width) in Reach::ALL.into_iter().zip(parts(drawn, look)) {
         let (glyph, name, says) = told(reach);
         let chosen = reach == now;
         let dead = (reach.rules() && rule.is_err()) || (reach != Reach::Once && !kept);
@@ -232,7 +308,8 @@ fn spawn_reach(
             .spawn((
                 Node {
                     height: percent(100),
-                    width: look.px(segment(look)),
+                    width: look.px(width),
+                    column_gap: look.px(6),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border: UiRect::all(look.px(1.5)),
@@ -245,6 +322,17 @@ fn spawn_reach(
             ))
             .add_child(glyph)
             .id();
+        if worded {
+            let name = say(
+                commands,
+                pen,
+                name.text(lang),
+                (PART_SIZE, ink),
+                false,
+                false,
+            );
+            commands.entity(part).add_child(name);
+        }
         if offers && reach == Reach::Game && !chosen {
             commands.entity(part).insert(TriggerGlow);
         }
@@ -282,6 +370,8 @@ pub(super) fn spawn_anyway(
     } else {
         say(commands, pen, label, (13.0, RED), true, false)
     };
+    // As wide as the four parts without their names, and never the larger of
+    // the two buttons.
     let four = 4.0 * segment(look) + 2.0;
     commands
         .spawn((
@@ -314,6 +404,15 @@ pub(super) fn spawn_anyway(
         .id()
 }
 
+/// What the button says where it does more than send.
+fn confirms(lang: Lang, reach: Reach) -> String {
+    format!(
+        "{} \u{b7} {}",
+        Phrase::BrowseConfirm.text(lang),
+        told(reach).1.text(lang)
+    )
+}
+
 /// The one button in the accent's colour. On the bar it is as wide as its
 /// words.
 pub(super) fn spawn_confirm(
@@ -327,17 +426,19 @@ pub(super) fn spawn_confirm(
     let lang = drawn.lang;
     let takes = matches!(drawn.sheet.pressing(pile), Pressing::Takes(_));
     let reach = crate::triggersheet::reach_of(drawn.sheet, pile);
-    // The common case is one word: what the player always does is not said.
+    // The common case is one word: what the player always does is not said,
+    // unless it lays a rule. Nobody lays one without having read it. Where the
+    // reach has no words of its own the button has them.
+    let unsaid = !slim && drawn.sheet.for_another().is_none() && worded(drawn, look).is_none();
     let says = if takes {
         Phrase::TriggerSortTake.text(lang).to_owned()
-    } else if reach == Reach::Once || reach == drawn.sheet.usual_reach() {
-        Phrase::BrowseConfirm.text(lang).to_owned()
+    } else if reach.rules()
+        || unsaid
+        || (reach != Reach::Once && reach != drawn.sheet.usual_reach())
+    {
+        confirms(lang, reach)
     } else {
-        format!(
-            "{} \u{b7} {}",
-            Phrase::BrowseConfirm.text(lang),
-            told(reach).1.text(lang)
-        )
+        Phrase::BrowseConfirm.text(lang).to_owned()
     };
     let words = say(
         commands,
@@ -380,4 +481,19 @@ pub(super) fn spawn_confirm(
     }
     commands.entity(button).add_child(words);
     button
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On a desk the reaches say their names in every language.
+    #[test]
+    fn the_widest_sheet_has_room_for_every_reach_by_name() {
+        let line = super::super::WIDEST - 2.0 * SIDE - 2.0;
+        for lang in Lang::ALL {
+            assert!(named(lang, line).is_some(), "{lang:?}");
+            assert_eq!(named(lang, line / 2.0), None, "{lang:?}");
+        }
+    }
 }

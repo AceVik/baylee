@@ -33,10 +33,14 @@ fn reason(drawn: &Drawn<'_>, pile: &[ObjectId]) -> Why {
         ink: SOFT,
         warns: false,
     };
+    // Only what is known to the end is said for certain.
+    let certain = sheet.is_certain();
     if let Some(better) = sheet.gives_away(pile) {
-        let phrase = match better {
-            Reason::Wins => Phrase::TriggerSortMisses,
-            _ => Phrase::TriggerSortLoses,
+        let phrase = match (better, certain) {
+            (Reason::Wins, true) => Phrase::TriggerSortMisses,
+            (Reason::Wins, false) => Phrase::TriggerSortMayMiss,
+            (_, true) => Phrase::TriggerSortLoses,
+            (_, false) => Phrase::TriggerSortMayLose,
         };
         return Why {
             mark: Mark::Icon('\u{f071}'),
@@ -45,10 +49,18 @@ fn reason(drawn: &Drawn<'_>, pile: &[ObjectId]) -> Why {
             warns: true,
         };
     }
+    if let Some(who) = sheet.for_another() {
+        let who = outlook::name_of(drawn, who);
+        return calm(
+            Mark::Icon('\u{f007}'),
+            &Phrase::TriggerForAnother.fill(drawn.lang, &[&who]),
+        );
+    }
     if let Ruled::Held { reason, .. } = sheet.ruled() {
         let phrase = match reason {
-            Reason::Wins => Phrase::TriggerSortHeldWin,
-            _ => Phrase::TriggerSortHeldLoss,
+            Some(Reason::Wins) if certain => Phrase::TriggerSortHeldWin,
+            Some(_) if certain => Phrase::TriggerSortHeldLoss,
+            _ => Phrase::TriggerSortHeldDoubt,
         };
         return calm(Mark::Icon('\u{f06a}'), phrase.text(drawn.lang));
     }
@@ -71,7 +83,12 @@ fn reason(drawn: &Drawn<'_>, pile: &[ObjectId]) -> Why {
             &Phrase::TriggerSortQuoted.fill(drawn.lang, &[&times.to_string(), &of.to_string()]),
         );
     }
-    let says = sheet.reason().phrase().text(drawn.lang);
+    let says = match sheet.reason() {
+        Reason::Wins if !certain => Phrase::TriggerOrderMayWin,
+        Reason::Survives if !certain => Phrase::TriggerOrderMaySurvive,
+        reason => reason.phrase(),
+    };
+    let says = says.text(drawn.lang);
     match sheet.reason() {
         Reason::Wins => Why {
             ink: palette::CANDLE,
@@ -265,10 +282,38 @@ fn end(commands: &mut Commands, look: Look, justify: JustifyContent) -> Entity {
     end
 }
 
-fn clock(commands: &mut Commands, pen: Pen<'_>) -> Entity {
+/// The time left, and with it what happens once it has run out: beside it, or
+/// under it where it shares its line.
+fn clock(commands: &mut Commands, drawn: &Drawn<'_>, look: Look, under: bool) -> Entity {
+    let pen = drawn.pen(look);
     let cell = say(commands, pen, "", (15.0, palette::CANDLE), true, false);
     commands.entity(cell).insert(TriggerClock);
-    cell
+    let words = if under { 11.0 } else { 12.5 };
+    let then = say(commands, pen, "", (words, SOFT), false, false);
+    commands.entity(then).insert(TriggerAtZero(drawn.lang));
+    commands
+        .spawn((
+            if under {
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexEnd,
+                    margin: UiRect::right(look.px(6)),
+                    flex_shrink: 0.0,
+                    ..default()
+                }
+            } else {
+                Node {
+                    align_items: AlignItems::Baseline,
+                    column_gap: look.px(6),
+                    margin: UiRect::right(look.px(6)),
+                    flex_shrink: 0.0,
+                    ..default()
+                }
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[cell, then])
+        .id()
 }
 
 fn fold_key(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
@@ -315,7 +360,7 @@ pub(super) fn spawn_head(
     let fold = fold_key(commands, drawn, look);
     commands.entity(left).add_child(fold);
     let right = end(commands, look, JustifyContent::FlexEnd);
-    let clock = clock(commands, pen);
+    let clock = clock(commands, drawn, look, look.short || rows <= 1);
     let counts = key(
         commands,
         pen,
@@ -333,7 +378,7 @@ pub(super) fn spawn_head(
             &Tells::Ready
         },
     );
-    commands.entity(right).add_children(&[clock, counts]);
+    commands.entity(right).add_child(counts);
 
     let why = reason(drawn, pile);
     let warns = why.warns;
@@ -353,6 +398,7 @@ pub(super) fn spawn_head(
             node.flex_basis = px(0);
             node.justify_content = JustifyContent::FlexStart;
         });
+        commands.entity(right).insert_child(0, clock);
         commands.entity(top).add_children(&[left, why]);
         if let Some(tools) = tools {
             commands.entity(top).add_child(tools);
@@ -385,7 +431,16 @@ pub(super) fn spawn_head(
     commands.entity(top).add_children(&[left, middle, right]);
     commands.entity(head).add_child(top);
     if let Some(tools) = tools {
-        commands.entity(head).add_child(tools);
+        // The clock at the end of the tools' line: the one over it is the
+        // reason's, which may need its whole width.
+        let under = line(commands, look, GAP, JustifyContent::Center);
+        let before = end(commands, look, JustifyContent::FlexStart);
+        let after = end(commands, look, JustifyContent::FlexEnd);
+        commands.entity(after).add_child(clock);
+        commands.entity(under).add_children(&[before, tools, after]);
+        commands.entity(head).add_child(under);
+    } else {
+        commands.entity(right).insert_child(0, clock);
     }
     if warns {
         let tip = spawn_tool_tip(commands, pen, look);
@@ -576,9 +631,18 @@ pub(super) fn spawn_bar(
         .entity(left)
         .add_children(&[count, total])
         .entry::<Node>()
-        .and_modify(move |mut node| node.column_gap = look.px(16));
+        .and_modify(move |mut node| {
+            node.column_gap = look.px(16);
+            node.flex_basis = Val::Auto;
+        });
+    for whole in [left, count, total] {
+        commands
+            .entity(whole)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_shrink = 0.0);
+    }
     let right = line(commands, look, 8.0, JustifyContent::FlexEnd);
-    let clock = clock(commands, pen);
+    let clock = clock(commands, drawn, look, true);
     let back = key(
         commands,
         pen,

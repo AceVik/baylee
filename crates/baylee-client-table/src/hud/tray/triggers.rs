@@ -78,6 +78,10 @@ pub struct TriggerRow {
 #[derive(Component)]
 pub struct TriggerClock;
 
+/// What becomes of the question then, in this language.
+#[derive(Component)]
+pub struct TriggerAtZero(Lang);
+
 /// The part of the sheet between its head and its foot.
 #[derive(Component)]
 pub struct TriggerBody;
@@ -183,7 +187,7 @@ const SHORT: f32 = 560.0;
 /// head, the foot and the two ends of the rail together.
 const ROOMY: f32 = 112.0;
 const BARS: f32 = 236.0;
-/// The width of the bar the sheet folds to.
+/// The narrowest bar the sheet folds to.
 const FOLDED: f32 = 560.0;
 /// Below this width the forecast leaves out what is said elsewhere.
 const NARROW: f32 = 620.0;
@@ -550,23 +554,31 @@ pub(super) fn spawn_sheet(
             Pickable::IGNORE,
         ))
         .id();
-    let width = if folded {
-        (FOLDED * look.zoom).min(stand.place.width)
+    let whole = stand.place.width;
+    let place = if folded {
+        // In the middle, and as wide as what it says.
+        Node {
+            min_width: px((FOLDED * look.zoom).min(whole)),
+            max_width: px(whole),
+            align_self: AlignSelf::Center,
+            ..default()
+        }
     } else {
-        stand.place.width
+        Node {
+            width: px(whole),
+            margin: UiRect::left(px(stand.place.left)),
+            ..default()
+        }
     };
-    let left = stand.place.left + (stand.place.width - width) / 2.0;
     let panel = commands
         .spawn((
             TrayPanel,
             Node {
-                width: px(width),
                 max_height: percent(100),
-                margin: UiRect::left(px(left)),
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(look.px(1)),
                 border_radius: BorderRadius::all(look.px(RADIUS)),
-                ..default()
+                ..place
             },
             BackgroundColor(palette::DOCK_GROUND),
             crate::hud::ledge::log::log_glass_ground(),
@@ -655,11 +667,8 @@ pub(super) fn spawn_sheet(
     commands.entity(body).add_child(bar);
     lines::spawn_fades(commands, body, look);
     commands.entity(panel).add_child(head);
-    // On a low window the arrow on the rail says it alone.
-    if !look.short {
-        let first = lines::spawn_edge(commands, &drawn, look);
-        commands.entity(panel).add_child(first);
-    }
+    let first = lines::spawn_edge(commands, &drawn, look);
+    commands.entity(panel).add_child(first);
     let foot = foot::spawn_foot(commands, &drawn, look, pile, &outlook);
     commands.entity(panel).add_children(&[body, foot]);
     let page = match drawn.sheet.desk.page {
@@ -685,8 +694,25 @@ const RADIUS: f32 = 8.0;
 pub fn tell_the_time(
     duel: Res<crate::Duel>,
     mut cells: Query<(&mut Text, &mut TextColor), With<TriggerClock>>,
+    mut thens: Query<(&mut Text, &TriggerAtZero), Without<TriggerClock>>,
 ) {
+    use crate::triggersheet::{AtZero, at_zero};
     use baylee_client_core::decisionclock::{ClockText, Urgency};
+    let calm = duel
+        .clock
+        .urgency()
+        .is_none_or(|urgency| urgency == Urgency::Calm);
+    for (mut text, lang) in &mut thens {
+        let says = match at_zero(&duel) {
+            _ if calm => "",
+            None => "",
+            Some(AtZero::Shown) => Phrase::TriggerZeroShown.text(lang.0),
+            Some(AtZero::Offered) => Phrase::TriggerZeroOffered.text(lang.0),
+        };
+        if text.0 != says {
+            says.clone_into(&mut text.0);
+        }
+    }
     for (mut text, mut ink) in &mut cells {
         // Said once it matters: a calm clock is the shelf's.
         let left = duel

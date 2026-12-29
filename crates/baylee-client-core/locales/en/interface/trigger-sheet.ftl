@@ -166,11 +166,6 @@ TriggerStatsBrought = Brought this game
 
 # The note after a rule has answered.
 # Arguments: count
-TriggerRuleSorted =
-    { $count ->
-        [one] { $count } trigger ordered
-       *[other] { $count } triggers ordered
-    }
 
 # Lifts the rule: the player is asked from now on.
 TriggerRuleAsk = Ask again
@@ -235,3 +230,55 @@ TriggerStatsOrders = How you sorted them
 
 # Opens the list of rules.
 TriggerRuleList = Rules
+
+# Why a rule did not answer this time: it is not certain that it costs nothing.
+TriggerSortHeldDoubt = Your rule might cost you the game here, so you decide.
+
+# The order on show may lose; something is still open.
+TriggerSortMayLose = This order may lose. The suggestion is safer.
+
+# The order on show may give a win away; something is still open.
+TriggerSortMayMiss = This order may give a win away. The suggestion may win.
+
+# Why the suggestion stands as it does; something is still open.
+TriggerOrderMayWin = This order may win: your opponent would fall first.
+
+# Why the suggestion stands as it does; something is still open.
+TriggerOrderMaySurvive = This order may keep you from losing.
+
+# What the order leads to, as far as is known.
+TriggerForecastMayWin = You may win
+
+# What the order leads to, as far as is known.
+TriggerForecastMayLose = You may lose
+
+# What the order leads to, as far as is known.
+TriggerForecastMayDraw = A draw is possible
+
+# A line of a tooltip. A player may be out after this trigger.
+# Arguments: who
+TriggerForecastMayFall = { $who }: may be out of the game
+
+# Stands where a number would: the player still has a choice to make. Very short.
+TriggerForecastChoice = your choice
+
+# Why there is no number: something in play decides it, or only the resolving does.
+TriggerForecastUnknown = Only known once it resolves
+
+# Beside the clock: what happens when the time runs out.
+TriggerZeroShown = then this order
+
+# Beside the clock: what happens when the time runs out.
+TriggerZeroOffered = then as they came
+
+# Over the first row on show, once the list has been scrolled.
+# Arguments: count
+TriggerMoreAbove = Further up: { $count }
+
+# The head of the dialog while the player decides for somebody else.
+# Arguments: who
+TriggerForAnother = You decide for { $who }.
+
+# A note over the table: a rule has ordered these cards, the first to resolve first.
+# Arguments: order
+TriggerRuleOrdered = Ordered: { $order }

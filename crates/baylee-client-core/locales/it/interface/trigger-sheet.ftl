@@ -62,11 +62,6 @@ TriggerStatsNone = Attendono insieme per la prima volta.
 TriggerStatsMet = Queste insieme
 TriggerStatsRules = Ordinate da regole
 TriggerStatsBrought = Portato in questa partita
-TriggerRuleSorted =
-    { $count ->
-        [one] { $count } innescata ordinata
-       *[other] { $count } innescate ordinate
-    }
 TriggerRuleAsk = Chiedi di nuovo
 TriggerRuleAskTip = La regola finisce. Il suo ordine resta come suggerimento.
 TriggerSettingNote = Avvisa quando una regola ha ordinato
@@ -87,3 +82,19 @@ TriggerStatsGame = Partita
 TriggerStatsAll = Totale
 TriggerStatsOrders = Come le hai ordinate
 TriggerRuleList = Regole
+TriggerSortHeldDoubt = La tua regola potrebbe costarti qui la partita: decidi tu.
+TriggerSortMayLose = Questo ordine può perdere. Il suggerimento è più sicuro.
+TriggerSortMayMiss = Questo ordine può buttare via la vittoria. Il suggerimento può vincere.
+TriggerOrderMayWin = Quest’ordine può vincere: l’avversario cadrebbe per primo.
+TriggerOrderMaySurvive = Quest’ordine può impedirti di perdere.
+TriggerForecastMayWin = Puoi vincere
+TriggerForecastMayLose = Puoi perdere
+TriggerForecastMayDraw = Possibile pareggio
+TriggerForecastMayFall = { $who }: può essere eliminato
+TriggerForecastChoice = da scegliere
+TriggerForecastUnknown = Si saprà solo alla risoluzione
+TriggerZeroShown = poi quest’ordine
+TriggerZeroOffered = poi come sono arrivate
+TriggerMoreAbove = Più in alto: { $count }
+TriggerForAnother = Decidi per { $who }.
+TriggerRuleOrdered = Ordinate: { $order }

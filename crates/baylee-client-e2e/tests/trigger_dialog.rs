@@ -53,11 +53,53 @@ fn point_at_nothing(client: &Client) -> Result<()> {
     Ok(())
 }
 
+/// No word of the sheet, or of the bar it folds to, is written over another
+/// or past the edge.
+fn nothing_is_written_over(screen: &Screen) -> Result<()> {
+    let nodes = screen.nodes();
+    let Some(fold) = screen.control(FOLD).map(|fold| fold.rect) else {
+        return Ok(());
+    };
+    // Its mark, and from there up to what is not as wide as the window.
+    let mark = (0..nodes.len()).find(|at| {
+        let (x, y) = nodes[*at].rect.centre();
+        !nodes[*at].hidden && nodes[*at].text.is_some() && fold.holds(x, y)
+    });
+    let mut panel = mark.context("the fold key has no mark")?;
+    while let Some(over) = nodes[panel].parent
+        && nodes[over].rect.w < screen.window().w - 1.0
+    {
+        panel = over;
+    }
+    let words: Vec<(&str, Rect)> = (0..nodes.len())
+        .filter(|at| !nodes[*at].hidden && screen.is_within(*at, panel))
+        .filter(|at| !screen.scrolled_away(*at))
+        .filter_map(|at| Some((nodes[at].text.as_deref()?, nodes[at].rect)))
+        .filter(|(words, _)| !words.trim().is_empty())
+        .collect();
+    ensure!(words.len() > 3, "the sheet has {} words", words.len());
+    for (at, (one, rect)) in words.iter().enumerate() {
+        ensure!(
+            nodes[panel].rect.contains(rect, 1.0),
+            "{one:?} at {rect} leaves the sheet at {}",
+            nodes[panel].rect
+        );
+        for (other, over) in &words[at + 1..] {
+            let both = rect.overlap(over);
+            ensure!(
+                both.w <= 1.0 || both.h <= 2.0,
+                "{one:?} at {rect} is written over {other:?} at {over}"
+            );
+        }
+    }
+    Ok(())
+}
+
 fn picture(client: &mut Client, name: &str) -> Result<()> {
     point_at_nothing(client)?;
     let name = format!("{name}-{}", client.viewport().name);
     client.screenshot(&name)?;
-    Ok(())
+    nothing_is_written_over(&client.settled()?).context(name)
 }
 
 fn at_every_size(client: &mut Client, name: &str) -> Result<()> {
@@ -270,10 +312,11 @@ fn two_of_them_and_a_rule() {
     });
 }
 
-/// The last minute, on the sheet and on its bar.
+/// The last minute, on the sheet and on its bar. What happens once it is over
+/// is `time_runs_out_on_what_is_shown`'s.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
-fn the_clock_runs_out() {
+fn the_last_minute() {
     e2e::run_with(launch(&TWO, FREE).env("BAYLEE_DEV_CLOCK", "42"), |client| {
         a_duel(client)?;
         ask(client, "Ornithopter")?;
@@ -281,6 +324,70 @@ fn the_clock_runs_out() {
         client.click(press(FOLD))?;
         client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
         at_every_size(client, "clock-folded")
+    });
+}
+
+/// The cards on the stack, the first to resolve first.
+fn on_the_stack(screen: &Screen) -> Vec<String> {
+    let stack = screen.at("/view/stack");
+    let items = stack.as_array().into_iter().flatten().rev();
+    items
+        .filter_map(|item| item["name"].as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The cards of the rows, from the top.
+fn on_the_sheet(screen: &Screen) -> Vec<String> {
+    rows(screen).into_iter().map(|row| row.card).collect()
+}
+
+/// Nobody presses anything: the order on show goes just before zero, though
+/// it is not the suggestion. The next order on show loses: the sheet says
+/// that they will go as they came, and sends nothing itself. What a table
+/// does at zero is the host's; the local one lets the question stand.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn time_runs_out_on_what_is_shown() {
+    let cards = [
+        ("Ankh of Mishra", 1),
+        ("Tunneling Geopede", 1),
+        ("Exploration", 1),
+    ];
+    let launch = launch(&cards, "0:Plains;0:Plains;0:Plains")
+        .env("BAYLEE_DEV_CLOCK", "14")
+        .env("BAYLEE_DEV_SEAT_LIFE", "0:4;1:2");
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        for (says, name) in [
+            ("dann diese Reihenfolge", "zero-shown"),
+            ("dann wie sie kamen", "zero-offered"),
+        ] {
+            ask(client, "Plains")?;
+            client.press("R")?;
+            let screen = client.settled()?;
+            let shown = on_the_sheet(&screen);
+            ensure!(shown[0] == "Ankh of Mishra", "{shown:?}");
+            screen.expect_shows(says)?;
+            picture(client, name)?;
+            if name == "zero-offered" {
+                client.click(press(FOLD))?;
+                client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
+                picture(client, "zero-offered-folded")?;
+                client.click(press(FOLD))?;
+                std::thread::sleep(Duration::from_secs(16));
+                let screen = client.settled()?;
+                ensure!(on_the_sheet(&screen) == shown, "it was sent");
+                return Ok(());
+            }
+            let screen = client.wait_for("the time running out", LONG, |s| {
+                s.control(OPEN).is_none() && on_the_stack(s).len() == 2
+            })?;
+            let went = on_the_stack(&screen);
+            ensure!(went == shown, "{went:?} went, not {shown:?}");
+            resolve(client)?;
+        }
+        Ok(())
     });
 }
 
@@ -328,10 +435,85 @@ fn a_rule_that_would_lose() {
         ask(client, "Plains")?;
         put(client, "Ankh of Mishra", 1)?;
         client.click(press("Reach(Game)"))?;
+        client.wait_until("the rule on the button", |s| {
+            s.shows("Bestätigen · Ganze Partie")
+        })?;
         send_and_resolve(client)?;
+        // It asks, says why, and shows the order that wins.
         ask(client, "Plains")?;
+        let screen = client.settled()?;
+        ensure!(
+            screen.shows("Deine Regel würde hier einen Sieg verpassen"),
+            "there is no word of the rule"
+        );
+        let shown = on_the_sheet(&screen);
+        ensure!(shown[0] == "Tunneling Geopede", "{shown:?}");
         at_every_size(client, "held")
     });
+}
+
+/// A rule that nobody can say loses: at one life the Carrier ends the game
+/// unless the Attendant is asked first and accepted. It answers with two life
+/// left, and asks with one.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn a_rule_that_might_lose() {
+    let cards = [("Swamp", 3), ("Soul's Attendant", 1)];
+    let hand = "0:Maggot Carrier;0:Maggot Carrier;0:Maggot Carrier";
+    let launch = launch(&cards, hand).env("BAYLEE_DEV_SEAT_LIFE", "0:3;1:20");
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Maggot Carrier")?;
+        put(client, "Maggot Carrier", 1)?;
+        client.click(press("Reach(Game)"))?;
+        client.settled()?;
+        client.press("Enter")?;
+        decline_the_life(client)?;
+        play(client, "Maggot Carrier")?;
+        let screen = client.wait_for("the rule's answer on the stack", LONG, |s| {
+            s.at_rest() && on_the_stack(s).len() == 2
+        })?;
+        ensure!(
+            screen.control(OPEN).is_none(),
+            "it asked with two life left"
+        );
+        ensure!(
+            on_the_stack(&screen)[0] == "Maggot Carrier",
+            "another order"
+        );
+        decline_the_life(client)?;
+        ask(client, "Maggot Carrier")?;
+        let screen = client.settled()?;
+        ensure!(
+            screen.shows("Deine Regel könnte dich hier die Partie kosten"),
+            "there is no word of the rule"
+        );
+        at_every_size(client, "might-lose")
+    });
+}
+
+/// Passes until the stack is empty, and says no to the life on the way.
+fn decline_the_life(client: &Client) -> Result<()> {
+    client.wait_for("the triggers on the stack", LONG, |s| {
+        s.at_rest() && on_the_stack(s).len() == 2
+    })?;
+    for _ in 0..20 {
+        let screen = client.wait_for("a stop", LONG, |s| {
+            s.at_rest() && s.at("/view/awaiting") == s.at("/view/seat")
+        })?;
+        let asks = !screen.at("/interaction/pending/YesNo").is_null();
+        if !asks && on_the_stack(&screen).is_empty() {
+            return Ok(());
+        }
+        let seq = screen.at("/view/seq").as_u64();
+        if asks {
+            client.click(text("Nein"))?;
+        } else {
+            client.press("Space")?;
+        }
+        client.wait_for("the next one", LONG, |s| s.at("/view/seq").as_u64() != seq)?;
+    }
+    bail!("the stack never emptied")
 }
 
 /// Two rules answer in one turn, one for the game and one for always.
@@ -775,8 +957,18 @@ fn three_turns_with_it() {
         client.press("R")?;
         client.press("M")?;
         let screen = client.settled()?;
-        let order: Vec<String> = rows(&screen).into_iter().map(|row| row.card).collect();
-        send_and_resolve(client)?;
+        ensure!(
+            screen.shows("Ganze Partie"),
+            "the reach is not on the button"
+        );
+        let order = on_the_sheet(&screen);
+        client.press("Enter")?;
+        let screen = client.wait_for("the order on the stack", LONG, |s| {
+            s.at_rest() && s.control(OPEN).is_none() && on_the_stack(s).len() == 2
+        })?;
+        let went = on_the_stack(&screen);
+        ensure!(went == order, "{went:?} went, not {order:?}");
+        resolve(client)?;
         to_my_main_phase_after(client, turn(client)?)?;
 
         play(client, "Ornithopter")?;
@@ -784,8 +976,9 @@ fn three_turns_with_it() {
             s.at_rest() && s.at("/view/stack").as_array().is_some_and(|x| x.len() == 2)
         })?;
         ensure!(screen.control(OPEN).is_none(), "it asked");
+        let went = on_the_stack(&screen);
+        ensure!(went == order, "the rule sent {went:?}, not {order:?}");
         client.screenshot("third-turn")?;
-        println!("sorted as {order:?}");
         Ok(())
     });
 }
@@ -871,6 +1064,7 @@ fn whole_and_in_reach(cards: &[(&str, usize)]) {
                 })
                 .collect::<Result<_>>()?;
             for (at, (tool, rect)) in tools.iter().enumerate() {
+                // What a pointer needs; a finger's are looked at under one.
                 ensure!(
                     screen.window().contains(rect, 1.0) && rect.w >= 20.0 && rect.h >= 20.0,
                     "{name}: {tool} is at {rect}"
@@ -964,10 +1158,6 @@ fn walked(cards: &[(&str, usize)], sizes: &[Viewport], stride: usize) {
                     client.screenshot(&format!("end-{}", size.name))?;
                 }
             }
-            // A known fault of the client's pointing: a window that shrinks
-            // away from under the pointer leaves the row there hovered until
-            // the pointer is on another card.
-            point_at_nothing(client)?;
         }
         Ok(())
     });
@@ -984,6 +1174,24 @@ fn the_keyboard_walks_in_sight() {
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
 fn the_keyboard_walks_twenty_in_sight() {
     walked(&MIXED, &[Viewport::FULL_HD, Viewport::PHONE], 3);
+}
+
+/// A window that shrinks away from under a resting pointer leaves nothing
+/// hovered behind.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn nothing_stays_hovered_when_the_window_shrinks() {
+    e2e::run_with(launch(&TWO, FREE), |client| {
+        a_duel(client)?;
+        client.resize(Viewport::UHD)?;
+        ask(client, "Ornithopter")?;
+        let places = rows(&client.settled()?);
+        client.hover(at(places[1].x, places[1].y))?;
+        client.wait_until("a row under the pointer", |s| s.hovered().is_some())?;
+        client.resize(Viewport::PHONE)?;
+        client.wait_until("nothing hovered", |s| s.at_rest() && s.hovered().is_none())?;
+        Ok(())
+    });
 }
 
 /// A carry on film, from the hold to the landing.
@@ -1031,7 +1239,41 @@ fn a_carry_held_still() {
     filmed(true);
 }
 
-/// A finger on a phone: larger targets, and a row carried by its grip.
+/// Everything a finger may press on the sheet or its bar is 44 points wide
+/// and high, inside the window, and on nothing else that is pressed.
+fn fits_a_finger(client: &Client, tools: &[&str]) -> Result<()> {
+    let screen = client.settled()?;
+    let mut held: Vec<(String, Rect)> = Vec::new();
+    for tool in tools {
+        let rect = screen.locate(&press(*tool)).context((*tool).to_owned())?;
+        held.push(((*tool).to_owned(), rect));
+    }
+    for (at, (tool, rect)) in held.iter().enumerate() {
+        ensure!(
+            screen.window().contains(rect, 1.0) && rect.w >= 43.5 && rect.h >= 43.5,
+            "{tool} is at {rect}"
+        );
+        for (other, over) in &held[at + 1..] {
+            let both = rect.overlap(over);
+            ensure!(both.w <= 1.0 || both.h <= 1.0, "{tool} on {other}");
+        }
+    }
+    Ok(())
+}
+
+/// What the open sheet has for a finger, whatever it asks.
+const TOUCHED: [&str; 7] = [
+    "Counts",
+    "Fold",
+    "Way(Reverse)",
+    "Reach(Once)",
+    "Reach(Suggest)",
+    "Reach(Game)",
+    "Reach(Always)",
+];
+
+/// A finger on a phone: every target is as large as a finger, and a row is
+/// carried by it.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
 fn under_a_finger() {
@@ -1039,12 +1281,24 @@ fn under_a_finger() {
     e2e::run_with(launch, |client| {
         a_duel(client)?;
         ask(client, "Ornithopter")?;
-        let keys = client.locate(&press("Reach(Game)"))?;
+        point_at_nothing(client)?;
         client.tap(press("Reach(Game)"))?;
-        client.settled()?;
+        client.wait_until("the rule on the button", |s| {
+            s.shows("Bestätigen · Ganze Partie")
+        })?;
+        // Whatever the window: a tablet has a desk's size and a finger.
+        for size in EVERY {
+            client.resize(size)?;
+            fits_a_finger(client, &TOUCHED).context(size.name)?;
+            nothing_is_written_over(&client.settled()?).context(size.name)?;
+            if size.name == "desk" {
+                client.screenshot("finger-desk")?;
+            }
+        }
+        client.resize(Viewport::PHONE)?;
+        fits_a_finger(client, &TOUCHED)?;
         client.screenshot("finger-phone")?;
-        let row = client.locate(&press("Way(Reverse)")).context("the tools")?;
-        ensure!(keys.h > 0.0 && row.h > 0.0, "nothing to touch");
+        nothing_is_written_over(&client.settled()?)?;
         let places = rows(&client.screen()?);
         ensure!(places.len() == 2, "{} rows", places.len());
         let (x, first, second) = (places[0].x, places[0].y, places[1].y);
@@ -1060,6 +1314,97 @@ fn under_a_finger() {
         let after = rows(&client.settled()?);
         ensure!(after[1].label == places[0].label, "it did not land second");
         client.screenshot("finger-dropped-phone")?;
+        nothing_is_written_over(&client.settled()?)?;
+
+        // Folded, sent with a rule, answered by it, and the list of them.
+        client.tap(press(FOLD))?;
+        client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
+        fits_a_finger(client, &[FOLD])?;
+        client.screenshot("finger-folded-phone")?;
+        nothing_is_written_over(&client.settled()?)?;
+        client.tap(press(FOLD))?;
+        client.wait_until("the sheet again", |s| s.control(OPEN).is_some())?;
+        let order = on_the_sheet(&client.settled()?);
+        client.tap(press("Confirm"))?;
+        client.wait_for("the triggers on the stack", LONG, |s| {
+            s.at_rest() && s.control(OPEN).is_none() && on_the_stack(s).len() == 2
+        })?;
+        resolve(client)?;
+        play(client, "Ornithopter")?;
+        let screen = client.wait_for("the rule's answer on the stack", LONG, |s| {
+            s.at_rest() && on_the_stack(s).len() == 2
+        })?;
+        ensure!(
+            on_the_stack(&screen) == order,
+            "the rule sent another order"
+        );
+        client.tap(at(420.0, 230.0))?;
+        client.settled()?;
+        client.screenshot("finger-note-phone")?;
+        client.tap(press("Remembered"))?;
+        client.settled()?;
+        client.screenshot("finger-remembered-phone")?;
+        Ok(())
+    });
+}
+
+/// The warning under a finger, with both ways out of it large enough.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn a_losing_order_under_a_finger() {
+    let cards = [("Ankh of Mishra", 1), ("Tunneling Geopede", 1)];
+    let launch = launch(&cards, FREE)
+        .viewport(Viewport::PHONE)
+        .env("BAYLEE_DEV_SEAT_LIFE", "0:2;1:1");
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Plains")?;
+        point_at_nothing(client)?;
+        client.tap(press("Way(Reverse)"))?;
+        client.settled()?;
+        fits_a_finger(client, &["Counts", "Fold", "Way(Reverse)", "Confirm"])?;
+        client.screenshot("finger-loses-phone")?;
+        nothing_is_written_over(&client.settled()?)?;
+        client.tap(press(FOLD))?;
+        client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
+        client.settled()?;
+        client.screenshot("finger-loses-folded-phone")?;
+        nothing_is_written_over(&client.settled()?)?;
+        Ok(())
+    });
+}
+
+/// Twenty triggers under a finger, at the top and at the end of the list.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn twenty_under_a_finger() {
+    let launch = launch(&MIXED, FREE).viewport(Viewport::PHONE);
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        point_at_nothing(client)?;
+        client.tap(press("Reach(Suggest)"))?;
+        fits_a_finger(client, &TOUCHED)?;
+        ensure!(
+            client.screen()?.shows("Löst zuerst auf"),
+            "the direction is not said"
+        );
+        client.screenshot("finger-twenty-phone")?;
+        nothing_is_written_over(&client.settled()?)?;
+        let places = rows(&client.settled()?);
+        let (x, from) = (places[0].x, places[2].y);
+        client.touch_start(1, x, from)?;
+        for step in 1..=8_u8 {
+            client.touch_move(1, x, from - 14.0 * f32::from(step))?;
+        }
+        client.touch_end(1, x, from - 112.0)?;
+        let screen = client.settled()?;
+        ensure!(
+            screen.shows("Weiter oben: ") && !screen.shows("Löst zuerst auf"),
+            "another row is said to resolve first"
+        );
+        client.screenshot("finger-twenty-further-phone")?;
+        nothing_is_written_over(&client.settled()?)?;
         Ok(())
     });
 }

@@ -314,6 +314,21 @@ fn spawn_row(
         ))
         .add_child(number)
         .id();
+    if state.fatal {
+        let falls = if drawn.sheet.is_certain() {
+            Phrase::TriggerForecastFalls
+        } else {
+            Phrase::TriggerForecastMayFall
+        };
+        let who = outlook::name_of(drawn, drawn.sheet.table().me);
+        commands.entity(stop).insert((
+            Hint(falls.fill(drawn.lang, &[&who])),
+            Pickable {
+                should_block_lower: false,
+                is_hoverable: true,
+            },
+        ));
+    }
     commands.entity(rail).add_children(&[track, stop]);
     if last {
         // The rail runs on to what resolves last, and ends in its arrow.
