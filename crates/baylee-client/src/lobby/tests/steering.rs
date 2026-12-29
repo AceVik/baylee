@@ -182,6 +182,7 @@ fn pad_key(app: &mut App, code: KeyCode, logical: Key) {
     app.world_mut().write_message(down);
     app.world_mut()
         .write_message(PadSign::Used(PadFamily::Neutral));
+    app.world_mut().write_message(PadSign::Keys(1));
     app.update();
     app.world_mut().write_message(up);
     app.update();
@@ -219,17 +220,9 @@ fn a_controller_goes_on_from_the_last_row_of_a_deck() {
     settle(&mut app);
     let rows = place(&mut app, "deck", 0).expect("the deck's rows");
     ring(&mut app, rows);
-    let here = |app: &App| {
-        let focus = app.world().resource::<bevy::input_focus::InputFocus>();
-        let stop = focus.get().and_then(|at| app.world().get::<Stop>(at));
-        stop.map(|stop| stop.id)
-    };
+    let here = |app: &App| here(app).map(|stop| stop.id);
     assert_eq!(here(&app), Some("deck"));
-    let down = Way::Down;
-    app.world_mut().write_message(Steer {
-        way: down,
-        pad: true,
-    });
+    app.world_mut().write_message(Steer::Step(Way::Down));
     app.update();
     pad_key(&mut app, KeyCode::ArrowDown, Key::ArrowDown);
     settle(&mut app);
@@ -263,4 +256,109 @@ fn a_controller_passes_over_a_choice_and_accept_takes_it() {
     assert_eq!(template(&app), Some(Template::Commander), "nothing chosen");
     pad_key(&mut app, KeyCode::Enter, Key::Enter);
     assert_eq!(template(&app), Some(Template::Duel), "accept chose it");
+}
+
+/// What has the focus.
+fn here(app: &App) -> Option<Stop> {
+    let focus = app.world().resource::<bevy::input_focus::InputFocus>();
+    focus
+        .get()
+        .and_then(|at| app.world().get::<Stop>(at))
+        .copied()
+}
+
+/// Types a key as the window sends it, with others held.
+fn typed(app: &mut App, code: KeyCode, logical: Key, held: &[(KeyCode, Key)]) {
+    let state = bevy::input::ButtonState::Released;
+    let all = || held.iter().cloned().chain([(code, logical.clone())]);
+    for (code, key) in all() {
+        app.world_mut().write_message(pressed(code, key));
+    }
+    app.update();
+    for (code, key) in all() {
+        app.world_mut().write_message(KeyboardInput {
+            state,
+            ..pressed(code, key)
+        });
+    }
+    app.update();
+}
+
+/// Presses the arrows up and down on every control of a screen and says where
+/// the focus left for another control.
+fn led_astray(app: &mut App, screen: &str) -> Vec<String> {
+    settle(app);
+    let graph = app.world_mut().run_system_once(leads).expect("the steps");
+    assert!(graph.len() > 1, "{screen}: nothing was laid out");
+    let mut astray = Vec::new();
+    for (stop, _) in graph {
+        for (code, key) in [
+            (KeyCode::ArrowDown, Key::ArrowDown),
+            (KeyCode::ArrowUp, Key::ArrowUp),
+        ] {
+            let Some(at) = place(app, stop.id, stop.item) else {
+                continue;
+            };
+            ring(app, at);
+            typed(app, code, key, &[]);
+            let now = here(app).map(|stop| stop.id);
+            if now.is_some_and(|now| now != stop.id) {
+                astray.push(format!("{screen}: {code:?} {} -> {now:?}", stop.id));
+            }
+        }
+    }
+    astray
+}
+
+/// Only a controller walks by the side a control lies on. Whoever plays with a
+/// mouse and a keyboard notices nothing of it: an arrow key scrolls the terms,
+/// moves a slider and picks from a list, and the focus stays where it was, so
+/// that `Enter` presses what it pressed before.
+#[test]
+fn an_arrow_key_leads_the_focus_nowhere_new() {
+    let desk = (1280.0, 720.0, InputClass::Pointer);
+    let long = "A paragraph of the terms.\n\n".repeat(80);
+    let mut app = super::front_terms::stale_in(front_door(desk), false, &long);
+    let mut astray = led_astray(&mut app, "the terms");
+    typed(&mut app, KeyCode::Enter, Key::Enter, &[]);
+    let sheet = super::front_terms::sheet(&app);
+    assert!(
+        matches!(&sheet, baylee_client_core::terms::Sheet::Reading(r) if !r.sending),
+        "{sheet:?}"
+    );
+    let mut app = laid_out(desk);
+    app.insert_resource(crate::settings::ClientSettings::default());
+    typed(&mut app, KeyCode::F8, Key::F8, &[]);
+    super::report::form_is_up(&mut app);
+    astray.extend(led_astray(&mut app, "the report"));
+    let mut app = laid_out(desk);
+    press(&mut app, Press::Settings(SettingsPress::OpenSettings));
+    for section in Section::ALL {
+        press(&mut app, Press::Settings(SettingsPress::Section(section)));
+        astray.extend(led_astray(&mut app, &format!("settings {section:?}")));
+    }
+    assert!(astray.is_empty(), "{}", astray.join("\n"));
+}
+
+/// The settings are left by a controller's button and by no new key: `Alt+←`
+/// is the deck builder's.
+#[test]
+fn a_controller_leaves_the_settings_and_no_key_does() {
+    use crate::pad::PadAsks;
+    use baylee_client_core::padmap::Ask;
+    let mut app = laid_out((1280.0, 720.0, InputClass::Pointer));
+    app.insert_resource(PadAsks::default());
+    press(&mut app, Press::Settings(SettingsPress::OpenSettings));
+    let open = |app: &App| app.world().resource::<LobbyState>().settings_open();
+    settle(&mut app);
+    assert!(open(&app));
+    let alt = [(KeyCode::AltLeft, Key::Alt)];
+    typed(&mut app, KeyCode::ArrowLeft, Key::ArrowLeft, &alt);
+    settle(&mut app);
+    assert!(open(&app), "a key left them");
+    app.world_mut().resource_mut::<PadAsks>().shell = vec![Ask::Leave];
+    app.update();
+    app.world_mut().resource_mut::<PadAsks>().shell.clear();
+    settle(&mut app);
+    assert!(!open(&app), "the button did not");
 }

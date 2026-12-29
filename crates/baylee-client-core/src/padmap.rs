@@ -346,6 +346,9 @@ pub enum Ask {
     /// The lead action of what is on show, or this one where nothing drawn is
     /// marked as leading.
     Lead(Option<ShellAction>),
+    /// Out of the settings, where they are a screen of their own. No key does
+    /// that: whoever has a keyboard has the header beside it.
+    Leave,
 }
 
 /// Where the player is in the shell.
@@ -373,7 +376,10 @@ pub fn in_shell(door: Door, shifted: bool, at: InShell) -> Option<Ask> {
     Some(match door {
         Door::Accept if shifted && at.cards => Ask::Key(K::ShiftEnter),
         Door::Accept => Ask::Key(K::Enter),
-        Door::Back if at.bare && !at.modal => Ask::Act(ShellAction::Back),
+        Door::Back if at.bare && !at.modal => match at.screen {
+            Some(Context::Settings) => Ask::Leave,
+            _ => Ask::Act(ShellAction::Back),
+        },
         Door::Back => Ask::Key(K::Escape),
         Door::Third if at.cards => Ask::Key(K::Minus),
         Door::Third => Ask::Act(ShellAction::Search),

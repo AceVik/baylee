@@ -34,11 +34,6 @@ place, and `Esc` leaves its page for the home. An object that cannot be
 entered now keeps its stop, so that its reason can be read; one that is not
 offered has none.
 
-On every other screen an arrow does the same from a control that has no
-neighbours of its own name (`docs/input.md` §"The focus goes to a side"). A list,
-a row of tabs and a slider keep their arrows, and in a line of text they move
-the caret.
-
 On Play's step the focus starts on the deck box. `Tab` walks deck box, packs,
 bell, the list of open tables, "All tables" and then the beam. `←` `→` go
 between the three things, `↓` into the list and along it, `↑` back and up onto
@@ -706,8 +701,6 @@ The player's games are the book's Games chapter, `3` from the lobby
 goes to the chapter's search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
 On Ranked play and Tower Echoes, `Esc` dismisses any open inner drawer/popover
 first and then returns to the previous screen, matching their Back buttons.
-`Alt+←` (`⌘[` on macOS, `ShellAction::Back`) leaves the settings where they are a
-screen of their own, as it leaves the deck builder; `Esc` leaves neither.
 
 ## Rules
 

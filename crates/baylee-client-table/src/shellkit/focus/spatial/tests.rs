@@ -128,6 +128,7 @@ impl Bench {
         world
             .resource_mut::<InputFocus>()
             .set(found, FocusCause::Navigated);
+        world.resource_mut::<InputFocusVisible>().0 = true;
     }
 
     fn here(&self) -> (&'static str, u16) {
@@ -141,9 +142,13 @@ impl Bench {
     }
 
     fn step(&mut self, way: Way) -> (&'static str, u16) {
-        self.app.world_mut().write_message(Steer { way, pad: true });
+        self.app.world_mut().write_message(Steer::Step(way));
         self.app.update();
         self.here()
+    }
+
+    fn ring(&self) -> bool {
+        self.app.world().resource::<InputFocusVisible>().0
     }
 }
 
@@ -216,16 +221,77 @@ fn a_place_that_walks_itself_gets_the_arrow_first() {
     assert_eq!(bench.here(), ("side", 0), "there was none");
     bench.focus("walks", 0);
     assert_eq!(bench.step(Way::Left), ("foot", 0), "not its direction");
-    // A key of the keyboard has been there already.
-    bench.focus("walks", 0);
-    bench.app.world_mut().write_message(Steer {
-        way: Way::Up,
-        pad: false,
-    });
-    for _ in 0..5 {
-        bench.app.update();
+}
+
+/// A mouse and a keyboard notice nothing of all this: an arrow key goes along
+/// the stops of one name, as it always did, and from a stop that is alone it
+/// leads nowhere. The terms, the sliders and the report's list read it
+/// themselves.
+#[test]
+fn an_arrow_key_takes_no_step_aside() {
+    use bevy::input::ButtonState;
+    use bevy::input::keyboard::{Key, KeyCode, KeyboardInput};
+    let mut bench = Bench::new();
+    let arrows = [
+        (KeyCode::ArrowUp, Key::ArrowUp),
+        (KeyCode::ArrowDown, Key::ArrowDown),
+        (KeyCode::ArrowLeft, Key::ArrowLeft),
+        (KeyCode::ArrowRight, Key::ArrowRight),
+    ];
+    for (key_code, logical_key) in arrows {
+        for id in ["side", "foot", "walks"] {
+            bench.focus(id, 0);
+            bench.app.world_mut().write_message(KeyboardInput {
+                key_code,
+                logical_key: logical_key.clone(),
+                state: ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+            for _ in 0..5 {
+                bench.app.update();
+            }
+            assert_eq!(bench.here(), (id, 0), "{key_code:?}");
+        }
     }
-    assert_eq!(bench.here(), ("walks", 0));
+}
+
+/// After a mouse no ring says where the focus is. The first press of a
+/// controller shows it and does no more.
+#[test]
+fn the_first_press_shows_the_ring_and_no_more() {
+    let mut bench = Bench::new();
+    let hide = |bench: &mut Bench| {
+        bench.focus("row", 2);
+        bench.app.world_mut().resource_mut::<InputFocusVisible>().0 = false;
+    };
+    hide(&mut bench);
+    assert_eq!(bench.step(Way::Down), ("row", 2));
+    assert!(bench.ring());
+    assert_eq!(bench.step(Way::Down), ("row", 3));
+    hide(&mut bench);
+    bench.app.world_mut().write_message(Steer::Show);
+    bench.app.update();
+    assert_eq!((bench.here(), bench.ring()), (("row", 2), true));
+}
+
+/// Behind a sheet that has just opened still stands what had the focus. A step
+/// begins in the sheet and never behind it.
+#[test]
+fn a_step_from_behind_a_sheet_begins_in_it() {
+    let mut bench = Bench::new();
+    bench.focus("row", 2);
+    bench.app.update();
+    bench.stop(SHEET.name, "yes", 0, (100.0, 300.0));
+    bench.stop(SHEET.name, "no", 0, (180.0, 300.0));
+    bench.focus("row", 2);
+    assert_eq!(bench.step(Way::Down), ("yes", 0));
+    assert_eq!(bench.step(Way::Right), ("no", 0));
+    bench.focus("row", 2);
+    bench.app.world_mut().write_message(Steer::Show);
+    bench.app.update();
+    assert_eq!(bench.here(), ("yes", 0));
 }
 
 /// Rows under one stop are left once their screen says that the cursor stood at

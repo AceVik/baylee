@@ -46,8 +46,10 @@ pub struct Prompt {
 }
 
 /// The control that a controller's send button presses while it is the only
-/// one of its table: a screen's or a sheet's lead action. The kit puts it on
-/// every live primary button.
+/// one of its table: a screen's or a sheet's one answer. The kit puts it on a
+/// live button whose key is the answer's ([`on_pad`]), and a screen adds it to
+/// one that has no key. A primary button alone is none: a chip that is chosen
+/// and a version of a deck wear that weight too.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Lead;
 
@@ -56,9 +58,11 @@ pub struct Lead;
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Leads(pub Entity);
 
-/// Makes `control` a lead action, which `hint` belongs to.
-pub(crate) fn lead(commands: &mut Commands, control: Entity, hint: Option<Entity>) {
-    commands.entity(control).insert(Lead);
+/// Ties `hint` to `control`, which is a lead action if it `answers`.
+pub(crate) fn lead(commands: &mut Commands, control: Entity, hint: Option<Entity>, answers: bool) {
+    if answers {
+        commands.entity(control).insert(Lead);
+    }
     if let Some(hint) = hint {
         commands.entity(hint).insert(Leads(control));
     }
@@ -73,7 +77,7 @@ pub struct LeadStop(pub Option<Entity>);
 #[must_use]
 pub fn on_pad(keys: &str) -> Option<OnPad> {
     match keys {
-        "Enter" => Some(Door::Send.into()),
+        "Enter" | "Ctrl+Enter" | "Cmd+Enter" => Some(Door::Send.into()),
         "Esc" => Some(Door::Back.into()),
         "/" => Some(Door::Third.into()),
         _ => None,

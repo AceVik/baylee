@@ -165,7 +165,8 @@ fn back_and_accept_are_the_same_everywhere_in_the_shell() {
 }
 
 /// The deck builder and the settings are not left by `Escape`, so the button
-/// that goes back takes their own way out once nothing is open there.
+/// that goes back takes their own way out once nothing is open there. The
+/// settings have no key for it, and get none by this.
 #[test]
 fn back_leaves_what_escape_does_not() {
     let at = InShell {
@@ -177,6 +178,11 @@ fn back_leaves_what_escape_does_not() {
         in_shell(Door::Back, false, at),
         Some(Ask::Act(ShellAction::Back))
     );
+    let settings = InShell {
+        screen: Some(Context::Settings),
+        ..at
+    };
+    assert_eq!(in_shell(Door::Back, false, settings), Some(Ask::Leave));
     let sheet = InShell { modal: true, ..at };
     assert_eq!(
         in_shell(Door::Back, false, sheet),

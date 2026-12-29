@@ -1,9 +1,9 @@
 //! One step of the focus towards a side of the screen (`docs/input.md`).
 //!
 //! `Tab` follows a table a person wrote ([`TabOrder`](super::TabOrder)). A
-//! direction needs none: it goes to the drawn [`Stop`] that lies there. A
-//! controller walks by it, and so does an arrow on a stop nobody else reads
-//! arrows on.
+//! direction needs none: it goes to the drawn [`Stop`] that lies there. Only a
+//! controller walks by it. An arrow key does what the screen has it do, and
+//! many a sheet scrolls by it.
 //!
 //! - **What scrolls is a room.** A step looks inside the innermost list first
 //!   and leaves it only where nothing lies that way, so a row hidden under a
@@ -25,17 +25,16 @@ use super::{
     table_open, visible_stops,
 };
 use crate::shellkit::controls::Slider;
-use crate::shellkit::keys::ShellStack;
 use baylee_client_kit::scroll::ListScrolled;
 
-/// The focus is to go one step this way.
+/// What a controller asks of the focus.
 #[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Steer {
-    /// Where to.
-    pub way: Way,
-    /// A controller asks: a place that walks itself is sent the arrow. A key
-    /// has reached it already.
-    pub pad: bool,
+pub enum Steer {
+    /// One step this way. A place that walks itself is sent the arrow.
+    Step(Way),
+    /// To be seen: a button that acts on what has the focus was pressed where
+    /// no ring said what that is.
+    Show,
 }
 
 /// The directions a place reads the arrows for.
@@ -299,7 +298,6 @@ pub struct Around<'w> {
     yields: Res<'w, WalkerYields>,
     phase: Option<Res<'w, State<crate::DuelPhase>>>,
     outside: Option<Res<'w, crate::outside::OuterKeys>>,
-    shell: Option<Res<'w, ShellStack>>,
 }
 
 impl Around<'_> {
@@ -332,11 +330,6 @@ impl Around<'_> {
             })
             .collect()
     }
-
-    /// Whether a line is written in, whose arrows move its caret.
-    fn writing(&self) -> bool {
-        self.shell.as_deref().is_some_and(|shell| shell.stack.field)
-    }
 }
 
 /// Takes the steps that were asked for.
@@ -355,22 +348,28 @@ pub(super) fn steer(
     mut moved: MessageWriter<ListScrolled>,
     mut waiting: Local<Option<Waiting>>,
 ) {
-    let mut ways: Vec<Steer> = asked.read().copied().collect();
+    let mut asks: Vec<Steer> = asked.read().copied().collect();
     let at_end = stayed.read().count() > 0;
-    if ways.is_empty() && waiting.is_none() {
+    if asks.is_empty() && waiting.is_none() {
         return;
     }
     let drawn = visible_stops(&stops);
     let Some(order) = around.order(&drawn) else {
         *waiting = None;
-        for asked in ways.into_iter().filter(|asked| asked.pad) {
-            keys.press(ShellKey::Arrow(asked.way));
+        for asked in asks {
+            keys.press(match asked {
+                Steer::Step(way) => ShellKey::Arrow(way),
+                Steer::Show => ShellKey::Enter,
+            });
         }
         return;
     };
+    // Under a sheet that has just opened, what had the focus is behind it, and
+    // no step begins there.
     let here = focus
         .get()
-        .and_then(|f| drawn.iter().copied().find(|(entity, _)| *entity == f));
+        .and_then(|f| drawn.iter().copied().find(|(entity, _)| *entity == f))
+        .filter(|(_, stop)| !order.modal || stop.table == order.name);
     let mut past = false;
     if let Some(mut wait) = waiting.take()
         && here.is_some_and(|(_, stop)| stop == wait.from)
@@ -381,13 +380,12 @@ pub(super) fn steer(
             Keeps::Focus | Keeps::Value => wait.frames == 0,
         };
         if past {
-            let (way, pad) = (wait.way, true);
-            ways.insert(0, Steer { way, pad });
+            asks.insert(0, Steer::Step(wait.way));
         } else if wait.frames > 0 {
             *waiting = Some(wait);
         }
     }
-    for Steer { way, pad } in ways {
+    for ask in asks {
         let Some((entity, stop)) = here else {
             // Nothing has the focus yet: the place `Tab` begins at.
             let entries = entries(order, &drawn, &current);
@@ -400,23 +398,24 @@ pub(super) fn steer(
             }
             return;
         };
-        if !pad && around.writing() {
-            continue;
+        // The first press after a mouse shows where the focus is, and no more:
+        // a player who cannot see it would move or press they know not what.
+        if !visible.0 {
+            visible.0 = true;
+            return;
         }
+        let Steer::Step(way) = ask else { continue };
         let theirs = around.places.theirs(own.get(entity).ok(), stop, way);
         if let Some(keeps) = theirs
             && !past
         {
-            if pad {
-                keys.press(ShellKey::Arrow(way));
-                visible.0 = true;
-                *waiting = (keeps != Keeps::Value).then_some(Waiting {
-                    way,
-                    from: stop,
-                    frames: ANSWERS_IN,
-                    keeps,
-                });
-            }
+            keys.press(ShellKey::Arrow(way));
+            *waiting = (keeps != Keeps::Value).then_some(Waiting {
+                way,
+                from: stop,
+                frames: ANSWERS_IN,
+                keeps,
+            });
             continue;
         }
         let near = around.near(order, &drawn);
@@ -425,7 +424,6 @@ pub(super) fn steer(
             remembered.0 = near.iter().find(|(e, _)| *e == next).map(|(_, stop)| *stop);
             room.reveal(next, &mut moved);
         }
-        visible.0 = true;
         // One step a frame: the next is taken from where this one led.
         return;
     }

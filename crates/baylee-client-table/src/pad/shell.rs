@@ -14,7 +14,6 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use super::Pads;
 use crate::shellkit::hands::PadSign;
 
 /// The keys that are due in the next frame, and the ones to let go of.
@@ -69,12 +68,10 @@ fn strokes(key: ShellKey) -> Vec<(KeyCode, Key)> {
 
 /// Hands the keys over, and lets go of the ones of the frame before.
 ///
-/// They carry no text: none of them writes into a field. And the controller is
-/// said to be in hand in the same frame, or its own key would put a key cap
-/// where its button stands.
+/// They carry no text: none of them writes into a field. And they are said to
+/// be the controller's own, or they would put a key cap where its button stands.
 pub(super) fn deliver(
     mut keys: ResMut<PadKeys>,
-    pads: Res<Pads>,
     window: Query<Entity, With<PrimaryWindow>>,
     mut events: MessageWriter<KeyboardInput>,
     mut signs: MessageWriter<PadSign>,
@@ -102,7 +99,5 @@ pub(super) fn deliver(
         events.write(event(key.clone(), ButtonState::Pressed));
         keys.down.push(key);
     }
-    if let Some(family) = pads.family() {
-        signs.write(PadSign::Used(family));
-    }
+    signs.write(PadSign::Keys(keys.down.len()));
 }

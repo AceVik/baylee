@@ -109,6 +109,21 @@ fn what_is_used_is_in_hand_and_only_pointers_lay_out() {
     assert_eq!(run.wait(1.0).mouse(20.0), DESK);
 }
 
+/// Whoever types looks at the keys, whatever a controller beside the keyboard
+/// says in the same frame.
+#[test]
+fn a_key_wins_over_a_controller_in_its_frame() {
+    let mut run = Run::from(DESK);
+    let both = Facts {
+        key: true,
+        pad: Some(PadSign::Used(PadFamily::Shapes)),
+        ..Facts::default()
+    };
+    assert_eq!(run.frame(both), (InputClass::Pointer, Hands::Keys));
+    run.pad(PadSign::Used(PadFamily::Shapes));
+    assert_eq!(run.frame(both), (InputClass::Pointer, Hands::Keys));
+}
+
 /// A browser sends a tap's mouse events after it: neither the way nor the
 /// click of that ghost undoes the touch, and a real mouse later does.
 #[test]
@@ -279,4 +294,11 @@ fn the_system_hears_keys_and_controllers() {
     app.update();
     assert_eq!(*app.world().resource::<Hands>(), PAD);
     assert_eq!(*app.world().resource::<InputClass>(), InputClass::Pointer);
+    app.world_mut().write_message(PadSign::Keys(1));
+    assert_eq!(
+        press(&mut app, KeyCode::Enter, Key::Enter),
+        PAD,
+        "the controller's own key"
+    );
+    assert_eq!(press(&mut app, KeyCode::Enter, Key::Enter), Hands::Keys);
 }

@@ -203,7 +203,7 @@ fn resolve_keys(
             Ask::Lead(Some(action)) if lead.as_deref().is_none_or(|lead| lead.0.is_none()) => {
                 action
             }
-            Ask::Lead(_) | Ask::Key(_) => continue,
+            Ask::Lead(_) | Ask::Key(_) | Ask::Leave => continue,
         };
         if shellkeys::allows(stack, action) {
             log.note(action);

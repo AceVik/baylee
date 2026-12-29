@@ -18,6 +18,14 @@ impl Run {
         run
     }
 
+    /// One that a button was pressed on before, so that its sticks count.
+    fn known() -> Self {
+        let mut run = Self::new();
+        run.frame(down(&[PadButton::South]));
+        run.frame(Snapshot::default());
+        run
+    }
+
     fn frame(&mut self, pad: Snapshot) -> Heard {
         self.at += FRAME;
         self.reader.step(pad, self.at)
@@ -95,7 +103,7 @@ fn what_was_held_before_is_no_press() {
 #[test]
 fn a_held_direction_repeats() {
     for pad in [down(&[PadButton::Down]), stick(0.1, -0.8)] {
-        let mut run = Run::new();
+        let mut run = Run::known();
         assert_eq!(run.frame(pad).way, Some(Way::Down));
         let steps = |heard: Vec<Heard>| heard.iter().filter(|h| h.way.is_some()).count();
         assert_eq!(steps(run.hold(pad, REPEATS_AFTER - 2.0 * FRAME)), 0);
@@ -120,8 +128,8 @@ fn a_stick_is_steady() {
     assert_eq!(pushed((-0.90, -0.40), Some(Way::Down)), Some(Way::Left));
 }
 
-/// A resting finger on the trigger skips nothing; held, it takes the phase and
-/// then the turn, each once, and the ring fills all the way.
+/// A resting finger on the trigger skips nothing. Let go of after a while it
+/// takes the phase, and held on the turn, while the ring fills all the way.
 #[test]
 fn the_skip_is_a_hold() {
     let pad = down(&[PadButton::TriggerRight]);
@@ -130,10 +138,20 @@ fn the_skip_is_a_hold() {
     assert!(short.iter().all(|h| h.skipped.is_none()));
     assert!(short.iter().all(|h| h.filling.is_some_and(|f| f < 1.0)));
     assert_eq!(run.frame(Snapshot::default()).filling, None);
+    let phase = run.hold(pad, SKIPS_PHASE + 0.1);
+    assert!(
+        phase.iter().all(|h| h.skipped.is_none()),
+        "it is still held"
+    );
+    let let_go = run.frame(Snapshot::default());
+    assert_eq!(
+        (let_go.skipped, let_go.filling),
+        (Some(Skipped::Phase), None)
+    );
     let long = run.hold(pad, SKIPS_TURN + 0.5);
     let stages: Vec<Skipped> = long.iter().filter_map(|h| h.skipped).collect();
-    assert_eq!(stages, [Skipped::Phase, Skipped::Turn]);
-    assert_eq!(long.last().and_then(|h| h.filling), Some(2.0));
+    assert_eq!(stages, [Skipped::Turn], "a turn is no phase before it");
+    assert_eq!(run.frame(Snapshot::default()).skipped, None);
     let mut last = 0.0;
     for filled in long.iter().filter_map(|h| h.filling) {
         assert!(filled >= last);
@@ -141,14 +159,46 @@ fn the_skip_is_a_hold() {
     }
 }
 
+/// What the skip was held for is over: it says nothing more until it was let go
+/// of and pressed anew.
+#[test]
+fn a_dropped_skip_starts_afresh() {
+    let pad = down(&[PadButton::TriggerRight]);
+    let mut run = Run::new();
+    run.hold(pad, SKIPS_PHASE + 0.1);
+    run.reader.drop_the_skip();
+    let after = run.hold(pad, SKIPS_TURN + 0.1);
+    assert!(
+        after
+            .iter()
+            .all(|h| h.skipped.is_none() && h.filling.is_none())
+    );
+    assert_eq!(run.frame(Snapshot::default()).skipped, None);
+    run.hold(pad, SKIPS_PHASE + 0.1);
+    assert_eq!(run.frame(Snapshot::default()).skipped, Some(Skipped::Phase));
+}
+
+/// A stick that moves is no hand: until a button was pressed it says nothing at
+/// all, and it never is a sign that the controller was used.
+#[test]
+fn a_stick_alone_is_no_sign_of_use() {
+    let mut run = Run::new();
+    let noise = run.hold(stick(1.0, 0.0), 1.0);
+    assert!(noise.iter().all(|h| h.way.is_none() && !h.used));
+    run.frame(Snapshot::default());
+    assert!(run.frame(down(&[PadButton::South])).used);
+    run.frame(Snapshot::default());
+    let heard = run.frame(stick(1.0, 0.0));
+    assert_eq!((heard.way, heard.used), (Some(Way::Right), false));
+}
+
 /// The right stick reads and never walks.
 #[test]
 fn the_right_stick_reads() {
-    let mut run = Run::new();
+    let mut run = Run::known();
     let heard = run.frame(Snapshot {
         right: (0.0, -1.0),
         ..Snapshot::default()
     });
     assert_eq!((heard.way, heard.read), (None, Some(Way::Down)));
-    assert!(heard.used);
 }

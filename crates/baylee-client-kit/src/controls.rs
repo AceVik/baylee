@@ -456,6 +456,19 @@ fn select_parts(
     [value, chevron]
 }
 
+/// A button's own words.
+fn button_words(commands: &mut Commands, kit: Kit, text: &str, ink: Color) -> Entity {
+    commands
+        .spawn((
+            Text::new(text),
+            tf_bold(kit.fonts, kit.m.text),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)] // the two makers' one body
 fn shaped(
     commands: &mut Commands,
@@ -523,17 +536,10 @@ fn shaped(
             .id();
         commands.entity(face).add_child(icon_node);
     }
-    let words = commands
-        .spawn((
-            Text::new(text),
-            tf_bold(kit.fonts, kit.m.text),
-            TextColor(ink),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let words = button_words(commands, kit, text, ink);
     commands.entity(face).add_child(words);
-    let leads = !dead && weight == Weight::Primary;
+    let answers = keys.and_then(prompt::on_pad) == Some(Door::Send.into());
+    let leads = !dead && (answers || weight == Weight::Primary);
     let hint = answer_hint(commands, kit, keys.filter(|_| !dead), leads);
     if let Some(hint) = hint {
         commands.entity(face).add_child(hint);
@@ -556,7 +562,7 @@ fn shaped(
         attach_live_feel(commands, look, face, ground, weight);
         let wrapper = hit(commands, kit, face, action);
         if leads {
-            prompt::lead(commands, wrapper, hint);
+            prompt::lead(commands, wrapper, hint, answers);
         }
         return widen(commands, wrapper);
     }
@@ -576,8 +582,8 @@ fn shaped(
     wrapper
 }
 
-/// The hint in a button. The send button presses the one that `leads`,
-/// whatever its key is and also where it has none.
+/// The hint in a button. The one that may lead has the send button's too,
+/// which is shown while it does ([`prompt::Leads`]).
 fn answer_hint(
     commands: &mut Commands,
     kit: Kit,

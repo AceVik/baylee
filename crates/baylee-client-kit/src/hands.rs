@@ -109,9 +109,11 @@ impl Hands {
 /// What a controller did, told by whoever reads controllers.
 #[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PadSign {
-    /// A button went down, or a stick went past half way, on a controller of
-    /// this family.
+    /// A button went down on a controller of this family.
     Used(PadFamily),
+    /// So many of the keys that go down in this frame are its own
+    /// (`pad::shell`), and nobody's fingers on a keyboard.
+    Keys(usize),
     /// The controller in hand is gone.
     Lost,
 }
@@ -205,15 +207,16 @@ impl Follow {
             }
             self.hands = Some(Hands::Mouse);
         }
-        if facts.key {
-            self.hands = Some(Hands::Keys);
-        }
         match facts.pad {
             Some(PadSign::Used(family)) => self.hands = Some(Hands::Pad(family)),
             Some(PadSign::Lost) if self.hands.unwrap_or(hands).pad().is_some() => {
                 self.hands = Some(self.before_pad);
             }
-            Some(PadSign::Lost) | None => {}
+            Some(PadSign::Lost | PadSign::Keys(_)) | None => {}
+        }
+        // Last: whoever types looks at the keys, whatever else moves.
+        if facts.key {
+            self.hands = Some(Hands::Keys);
         }
         let density = if let Some(pinned) = pinned {
             self.density = None;
@@ -296,6 +299,13 @@ pub struct Heard<'w, 's> {
 
 impl Heard<'_, '_> {
     fn facts(&mut self) -> Facts {
+        let (mut pad, mut own) = (None, 0);
+        for sign in self.pads.iter_mut().flat_map(|pads| pads.read()) {
+            match sign {
+                PadSign::Keys(keys) => own += keys,
+                sign => pad = Some(*sign),
+            }
+        }
         let finger = self.fingers.as_deref().is_some_and(|fingers| {
             fingers.iter().next().is_some()
                 || fingers.any_just_released()
@@ -317,12 +327,9 @@ impl Heard<'_, '_> {
                 keys.read()
                     .filter(|key| key.state == ButtonState::Pressed && !modifier(key.key_code))
                     .count()
-                    > 0
+                    > own
             }),
-            pad: self
-                .pads
-                .as_mut()
-                .and_then(|pads| pads.read().last().copied()),
+            pad,
             pressing: finger || button,
             writing: self.writing.as_deref().is_some_and(|writing| writing.0),
         }

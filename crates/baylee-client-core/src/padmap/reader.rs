@@ -134,13 +134,13 @@ pub struct Heard {
     pub way: Option<Way>,
     /// A step of the right stick.
     pub read: Option<Way>,
-    /// The skip was held far enough, once for each stage.
+    /// The skip was let go of after the phase's time, or held for the turn's.
     pub skipped: Option<Skipped>,
     /// How far the ring of the skip is filled: 0 to 1 for the phase, 1 to 2 on
     /// to the turn. `None` while it is not held.
     pub filling: Option<f32>,
-    /// Whether the controller was used at all: a button went down or a stick
-    /// was pushed.
+    /// Whether the controller was used: a button went down. A stick that moves
+    /// is no sign of a hand, since a worn one moves by itself.
     pub used: bool,
 }
 
@@ -154,14 +154,25 @@ pub struct Reader {
     right: Option<Way>,
     walks: Repeat,
     reads: Repeat,
-    /// Since when the skip is held, and the stage it has reached.
-    skip: Option<(f64, Option<Skipped>)>,
+    /// Since when the skip is held.
+    skip: Option<f64>,
+    /// A button of it was pressed before. Until then its sticks say nothing.
+    known: bool,
 }
 
 impl Reader {
     /// Forgets what is held: nothing of it counts until it was let go.
     pub fn forget(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            known: self.known,
+            ..Self::default()
+        };
+    }
+
+    /// Lets go of the skip, which counts again once it was pressed anew: what
+    /// it was held for is over.
+    pub fn drop_the_skip(&mut self) {
+        self.skip = None;
     }
 
     /// Takes one frame at `now`, in seconds.
@@ -185,8 +196,8 @@ impl Reader {
         };
         self.was = Some(pad.held);
         let new = pad.held.without(was);
+        self.known |= !new.is_empty();
         let (left, right) = (pushed(pad.left, self.left), pushed(pad.right, self.right));
-        let moved = left.is_some() && left != self.left || right.is_some() && right != self.right;
         (self.left, self.right) = (left, right);
         let (skipped, filling) = self.skips(pad.held, new, now);
         Heard {
@@ -195,43 +206,41 @@ impl Reader {
                 .filter(|button| button.way().is_none() && new.has(*button))
                 .fold(Buttons::default(), Buttons::with),
             held: pad.held,
-            way: self.walks.step(cross(pad.held).or(left), now),
-            read: self.reads.step(right, now),
+            way: self
+                .walks
+                .step(cross(pad.held).or(left), now)
+                .filter(|_| self.known),
+            read: self.reads.step(right, now).filter(|_| self.known),
             skipped,
             filling,
-            used: !new.is_empty() || moved,
+            used: !new.is_empty(),
         }
     }
 
     fn skips(&mut self, held: Buttons, new: Buttons, now: f64) -> (Option<Skipped>, Option<f32>) {
         const SKIP: PadButton = PadButton::TriggerRight;
+        if new.has(SKIP) {
+            self.skip = Some(now);
+        }
+        let Some(since) = self.skip else {
+            return (None, None);
+        };
+        let for_ = now - since;
         if !held.has(SKIP) {
             self.skip = None;
-            return (None, None);
+            return ((for_ >= SKIPS_PHASE).then_some(Skipped::Phase), None);
         }
-        if new.has(SKIP) {
-            self.skip = Some((now, None));
+        if for_ >= SKIPS_TURN {
+            self.skip = None;
+            return (Some(Skipped::Turn), None);
         }
-        let Some((since, reached)) = self.skip.as_mut() else {
-            return (None, None);
-        };
-        let for_ = now - *since;
-        let stage = if for_ >= SKIPS_TURN {
-            Some(Skipped::Turn)
-        } else if for_ >= SKIPS_PHASE {
-            Some(Skipped::Phase)
-        } else {
-            None
-        };
-        let fresh = stage.filter(|_| stage != *reached);
-        *reached = stage;
         #[allow(clippy::cast_possible_truncation)] // a share of a second and a half
         let filled = if for_ < SKIPS_PHASE {
             for_ / SKIPS_PHASE
         } else {
             1.0 + ((for_ - SKIPS_PHASE) / (SKIPS_TURN - SKIPS_PHASE)).min(1.0)
         } as f32;
-        (fresh, Some(filled))
+        (None, Some(filled))
     }
 }
 

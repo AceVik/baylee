@@ -26,7 +26,7 @@ a telephone keeps the telephone's.
 | A finished touch | Touch | touch |
 | A mouse goes 6 px or clicks | Pointer | mouse |
 | A key | stays | keys |
-| A controller's button, or a stick past half way | stays | that controller |
+| A controller's button | stays | that controller |
 | The controller in hand is unplugged | stays | what was there before |
 
 - Nothing changes while something is pressed, and a text field holds the layout
@@ -36,6 +36,11 @@ a telephone keeps the telephone's.
 - A telephone's layout stays `Touch`. Its keyboard and its back button arrive
   as keys, and a layout for fingers shows no key caps.
 - `PinnedInput` holds the layout and leaves the hand alone.
+- A key wins over a controller in the same frame: whoever types looks at the
+  keys. A stick that moves is no hand, because a worn one moves by itself. It
+  says nothing until a button of its controller was pressed once, and it never
+  changes what the prompts show. The keys a controller itself sends into the
+  shell are counted as its own (`PadSign::Keys`).
 
 ## Prompts
 
@@ -100,7 +105,7 @@ directly.
 | Send | the lead action | the card's window | confirm, pass |
 | Behind, upper two | the place beside this one, in the open book the bookmark beside, or the focus back and on | the focus back and on | – |
 | Behind left, held | – | accept adds to the other zone | accept takes the whole group, send the whole series |
-| Behind right | – | a page further | held 0.6 s the next phase, 1.5 s the next turn |
+| Behind right | – | a page further | held for 0.6 s the next phase, for 1.5 s the next turn |
 | Left stick pressed | the list of keys | search | the hand's drawer |
 | Right stick pressed | – | – | the card as text |
 | Small left | friends | friends | the next target of an attack, or the next seat |
@@ -116,20 +121,30 @@ directly.
   the page's own way out (`InShell::bare`), with its question about unsaved
   changes. A room is left by its own button only.
 - **A new question does not hear send** for 350 ms: the press that comes with it
-  was meant for the one before (`Duel::question_number`).
+  was meant for the one before (`Duel::question_number`). Nor does a sheet or a
+  screen that has just come up.
+- **The skip counts while its question stands.** Let go of after 0.6 s it is the
+  next phase, held to 1.5 s the next turn. Another question ends the hold.
+- **What is not seen is not pressed.** After a mouse no ring is drawn, and under
+  a sheet that has just opened the focus is still behind it. The first direction
+  or Accept then shows the ring, in the sheet if one stands, and does no more.
+- A tap that begins and ends between two frames counts.
 - The shell's keys are real `KeyboardInput` events (`pad/shell.rs`), because
   some forty sheets and menus read `Esc` themselves. They carry no text.
-- **The lead action** is the one live primary button of what is on show. It
-  wears the send button's picture (`LeadStop`). With none or several, the
-  screen's own shortcut answers: Create, Start, New deck, Save.
+- **The lead action** is the one live button marked `Lead` in what is on show.
+  The kit marks the button whose key is the answer's (`Enter`, `Ctrl+Enter`), and
+  a screen marks one that has no key. Its weight says nothing: a chosen chip is
+  primary too. It wears the send button's picture (`LeadStop`). With none or
+  several, the screen's own shortcut answers: Create, Start, New deck, Save.
 
 ## The focus goes to a side
 
 `Tab` follows each screen's written order. A direction goes to the control that
 lies there (`shellkit/focus/spatial.rs`): straight ahead first, then the
 nearest, the innermost list before what is around it, and what a list hides is
-scrolled into view. The controller walks by it, and so does an arrow key on a
-control that is alone under its name.
+scrolled into view. Only a controller walks by it. An arrow key does what it
+always did: it goes along the controls of one name, and everywhere else it is the
+screen's, which scrolls the terms by it and moves a slider.
 
 A place that reads the arrows itself says so in `Walked` (`lobby/orders.rs`) or
 with `OwnArrows`: the home's table, a pack's cards, the builder's rows, a

@@ -109,6 +109,34 @@ fn a_layout_for_fingers_names_a_controllers_button_and_no_key() {
     assert!(seen(&mut app, escape).1.is_some());
 }
 
+/// A button is a screen's answer by its key or by the screen's word, and never
+/// by its weight: a chip that is chosen is primary too.
+#[test]
+fn a_primary_button_alone_is_no_answer() {
+    let mut app = app(InputClass::Pointer);
+    let mut leads = |keys: Option<&'static str>, live: Live<'static>, marked: bool| {
+        let button = draw(&mut app, move |commands, kit| {
+            let weight = Weight::Primary;
+            if marked {
+                button(commands, kit, "Go", weight, live, keys, Lead)
+            } else {
+                button(commands, kit, "Go", weight, live, keys, ())
+            }
+        });
+        app.update();
+        app.world().get::<Lead>(button).is_some()
+    };
+    assert!(!leads(None, Live::Yes, false));
+    assert!(leads(None, Live::Yes, true));
+    for keys in ["Enter", "Ctrl+Enter", "Cmd+Enter"] {
+        assert!(leads(Some(keys), Live::Yes, false), "{keys}");
+        assert!(!leads(Some(keys), Live::No("not yet"), false), "{keys}");
+    }
+    for keys in ["Esc", "/", "Shift+Enter"] {
+        assert!(!leads(Some(keys), Live::Yes, false), "{keys}");
+    }
+}
+
 /// The send button's picture stands on the one control it presses.
 #[test]
 fn only_the_lead_control_wears_the_send_button() {
@@ -122,7 +150,7 @@ fn only_the_lead_control_wears_the_send_button() {
                 Weight::Primary,
                 Live::Yes,
                 None,
-                (),
+                Lead,
             )
         })
     };

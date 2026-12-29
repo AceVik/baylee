@@ -18,6 +18,7 @@ use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 use crate::shellkit::keys::{ShellFired, ShellStack};
+use baylee_client_core::padmap::Ask;
 use baylee_client_core::shellkeys::{Context, ShellAction, Stack};
 
 /// What the lobby has open, as the resolver's stack.
@@ -336,9 +337,6 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
             Some(Press::Assist(super::assistant::Action::Toggle))
         }
         ShellAction::Back if builder => Some(Press::Build(BuildPress::CloseBuilder)),
-        ShellAction::Back if state.settings.is_open() && !state.settings_over_table() => {
-            Some(Press::Settings(SettingsPress::CloseSettings))
-        }
         // `r`: the seated strip's Return, wherever the strip stands.
         ShellAction::ReturnToGame if super::header::seated(state).is_some() => {
             Some(Press::Header(super::header::HeaderPress::Return))
@@ -360,7 +358,21 @@ pub(super) fn run_fired(
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
     focus: Option<Res<bevy::input_focus::InputFocus>>,
     tiles: Query<&super::focusing::TileOf>,
+    pad: Option<Res<crate::pad::PadAsks>>,
 ) {
+    let leaves = pad.is_some_and(|pad| pad.shell.contains(&Ask::Leave));
+    if leaves && state.settings.is_open() && !state.settings_over_table() {
+        super::press::run(
+            Press::Settings(SettingsPress::CloseSettings),
+            Cx {
+                state: &mut state,
+                prefs: &mut prefs,
+                scrolled: &mut scrolled,
+                mailbox: &mailbox,
+                settings: &mut settings,
+            },
+        );
+    }
     let tile = focus
         .as_deref()
         .and_then(|f| super::focusing::focused_tile(f, &tiles));
@@ -386,7 +398,7 @@ pub(super) fn run_fired(
                     settings: &mut settings,
                 },
             );
-            if !closing || *action == ShellAction::Back {
+            if !closing {
                 break;
             }
         }

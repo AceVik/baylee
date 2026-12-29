@@ -28,6 +28,7 @@ use bevy::input::gamepad::{Gamepad, GamepadButton};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::shellkit::focus::Stop;
 use crate::shellkit::focus::spatial::Steer;
 pub use crate::shellkit::hands::PadChoice;
 use crate::shellkit::hands::{self, PadSign};
@@ -55,6 +56,16 @@ impl Pads {
     #[must_use]
     pub fn family(&self) -> Option<PadFamily> {
         self.leads.map(|_| self.family)
+    }
+
+    /// What the skip was held for is over: it counts again once it is pressed
+    /// anew.
+    fn drop_the_skip(&mut self) {
+        for reader in self.readers.values_mut() {
+            reader.drop_the_skip();
+        }
+        self.heard.skipped = None;
+        self.heard.filling = None;
     }
 
     /// How far the skip's ring is filled ([`Heard::filling`]).
@@ -139,7 +150,11 @@ fn snapshot(pad: &Gamepad) -> Snapshot {
     Snapshot {
         held: PadButton::ALL
             .into_iter()
-            .filter(|button| pad.pressed(bevys(*button)))
+            // One that went down and came up again within the frame counts.
+            .filter(|button| {
+                let button = bevys(*button);
+                pad.pressed(button) || pad.just_pressed(button)
+            })
             .fold(Buttons::default(), Buttons::with),
         left: (left.x, left.y),
         right: (right.x, right.y),
@@ -210,40 +225,94 @@ fn together(a: Heard, b: Heard) -> Heard {
     }
 }
 
-/// How long a new question does not hear the send button, in seconds. The
-/// press that comes with it was meant for the one before.
+/// How long a new question does not hear the send button, in seconds, nor a
+/// sheet that has just opened. The press that comes with it was meant for the
+/// one before.
 pub const TOO_SOON: f64 = 0.35;
 
-/// Since when the question that stands has stood.
+/// What the send button would answer.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Answers {
+    /// The table's question of this number.
+    Question(u64),
+    /// The lead action of this screen and this table of stops.
+    Lead(
+        Option<baylee_client_core::shellkeys::Context>,
+        Option<&'static str>,
+        Option<Stop>,
+    ),
+}
+
+/// Since when what the send button answers has stood.
 #[derive(Default)]
-pub struct Standing {
-    number: u64,
+struct Standing {
+    of: Option<Answers>,
     since: f64,
 }
 
 impl Standing {
-    /// Whether the question numbered `number` has stood long enough at `now`.
-    fn long_enough(&mut self, number: u64, now: f64) -> bool {
-        if number != self.number {
-            self.number = number;
+    /// Whether `of` is another one than in the frame before.
+    fn turn_to(&mut self, of: Answers, now: f64) -> bool {
+        let another = self.of != Some(of);
+        if another {
+            self.of = Some(of);
             self.since = now;
         }
+        another
+    }
+
+    /// Whether it has stood long enough at `now`.
+    fn ripe(&self, now: f64) -> bool {
         now - self.since >= TOO_SOON
     }
 }
 
 /// Where the player is, as far as the buttons care.
 #[derive(bevy::ecs::system::SystemParam)]
-struct Where<'w> {
+struct Where<'w, 's> {
     phase: Option<Res<'w, State<crate::DuelPhase>>>,
     duel: Option<Res<'w, crate::Duel>>,
     outside: Option<Res<'w, crate::outside::OuterKeys>>,
     focus: Option<Res<'w, crate::shellkit::focus::FocusReport>>,
     tables: Option<Res<'w, crate::shellkit::focus::TabTables>>,
     shell: Option<Res<'w, crate::shellkit::keys::ShellStack>>,
+    lead: Option<Res<'w, crate::shellkit::prompt::LeadStop>>,
+    stops: Query<'w, 's, &'static Stop>,
 }
 
-impl Where<'_> {
+impl Where<'_, '_> {
+    /// What the send button answers here.
+    fn answers(&self, table: Option<&crate::Duel>) -> Answers {
+        if let Some(duel) = table {
+            return Answers::Question(duel.question_number);
+        }
+        Answers::Lead(
+            self.shell.as_deref().and_then(|shell| shell.stack.screen),
+            self.focus.as_deref().and_then(|focus| focus.table),
+            self.lead
+                .as_deref()
+                .and_then(|lead| self.stops.get(lead.0?).ok().copied()),
+        )
+    }
+
+    /// Whether the player cannot see what a button that acts on the focus
+    /// would act on: no ring is drawn, or it is behind the sheet that stands.
+    fn unseen(&self) -> bool {
+        let Some((focus, table)) = self
+            .focus
+            .as_deref()
+            .and_then(|focus| Some((focus, focus.table?)))
+        else {
+            return false;
+        };
+        let modal = self
+            .tables
+            .as_deref()
+            .and_then(|tables| tables.table(table))
+            .is_some_and(|table| table.modal);
+        !focus.visible || focus.stop.is_none_or(|stop| modal && stop.table != table)
+    }
+
     /// The table that is played at, or `None` where the shell has the keys: no
     /// duel stands, a page of the shell lies over it, or a sheet of the kit
     /// does, whose controls take the focus.
@@ -291,7 +360,7 @@ fn asked(duel: &crate::Duel) -> AtTable {
 /// Turns what was heard into what is asked for, where the player is.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn decide(
-    pads: Res<Pads>,
+    mut pads: ResMut<Pads>,
     place: Where,
     choice: Res<PadChoice>,
     clock: Res<Time<Real>>,
@@ -304,8 +373,12 @@ fn decide(
         asks.clear();
     }
     let table = place.table();
-    let ripe = table
-        .is_none_or(|duel| standing.long_enough(duel.question_number, clock.elapsed_secs_f64()));
+    let now = clock.elapsed_secs_f64();
+    if standing.turn_to(place.answers(table), now) {
+        // The skip was held for a question that is over.
+        pads.drop_the_skip();
+    }
+    let ripe = standing.ripe(now);
     let heard = pads.heard;
     if heard.pressed.is_empty()
         && heard.way.is_none()
@@ -333,14 +406,24 @@ fn decide(
         return;
     }
     let at = place.in_shell();
+    let unseen = place.unseen();
     for ask in doors.filter_map(|door| padmap::in_shell(door, shifted, at)) {
         match ask {
+            Ask::Lead(_) if !ripe => {}
+            Ask::Key(
+                padmap::ShellKey::Enter
+                | padmap::ShellKey::ShiftEnter
+                | padmap::ShellKey::Space
+                | padmap::ShellKey::Minus,
+            ) if unseen => {
+                steps.write(Steer::Show);
+            }
             Ask::Key(key) => keys.press(key),
             ask => asks.shell.push(ask),
         }
     }
     if let Some(way) = heard.way {
-        steps.write(Steer { way, pad: true });
+        steps.write(Steer::Step(way));
     }
     match heard.read {
         Some(Way::Up) => keys.press(padmap::ShellKey::PageUp),
