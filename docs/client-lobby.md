@@ -1122,8 +1122,9 @@ signed-in stats fallback update the numbers in place. A dash means no answer
 yet. The popover begins with the gateway's small card
 (§"The choice of the gateway") and separates those gateway totals from public
 seats, open tables and games the player can watch on the current list page. It
-also shows the gateway address and both builds, and the account's other
-gateways as small cards. A disconnected gateway offers Retry.
+also shows the gateway address and both version numbers (the whole builds are
+their tooltip), and the account's other gateways as small cards. A disconnected
+gateway offers Retry; while the open popover says so, no toast repeats it.
 The native client keeps the feed alive across lobby screens, including the
 deck editor. Without an initial snapshot it requests statistics after two
 seconds, then at ten-second intervals while the feed is unavailable. A live
@@ -1637,8 +1638,10 @@ account preferences; tokens and passwords are not stored with them.
 
 One card a gateway (`lobby/gateway/card.rs`), all of one size, two beside each
 other and three rows in sight before the list scrolls. A window too narrow for
-two (`Frame::Compact`) has one column; on a phone the page scrolls as a whole
-and not the list in it.
+two (`Frame::Compact`) has one column. On a phone the title and the search
+stay, the cards scroll in the room between them and the legal line, and the way
+to another gateway scrolls with them. The panel is 800 wide where a form is 720
+(`front::Widths`); the stage goes from one to the other with the panels.
 
 - **The crest** is Baylee's mark for the official gateway and drawn from the
   address for every other one: shield, field, charge and colours are a hash of
@@ -1649,15 +1652,16 @@ and not the list in it.
   official gateway or the mark of one in the player's own network (read off
   the address alone, `gateway_list::is_local`); under it players, tables and
   games with their meaning in tooltips, *Ranked* where `/info` says it lets
-  Baylee Central's accounts in (a cup alone on a phone and beside long
-  numbers), and four bars for the connection. Why a card stands in front
+  Baylee Central's accounts in (a cup, in words in its tooltip and in the
+  card's menu), and four bars for the connection. Why a card stands in front
   (*Default*, *Last used*) is a tab on its upper edge. The bars come from
   the time the `/info` answer took anyway: nothing is asked for them. Their
   tooltip has the milliseconds, the crest's the address.
-- **What stands in the way is a sentence** in the numbers' place, with what to
-  do: this client is behind, the gateway is, it does not answer. The version
-  and the whole sentence are in the card's menu too, because a phone's card
-  has room for the first sentence only and a finger has no tooltips.
+- **What stands in the way** takes the numbers' place in two short lines, how
+  it is and what to do about it: newer than this client (and where its update
+  is), older, silent. A phone's card has one line and says what to do. A
+  warning stands on the crest. The version, both lines and the counts in words
+  are in the card's menu, because a finger has no tooltips.
 - **The order** (`gateway_list::arrange`): the default, the one used last, the
   official one, then by players and connection; one whose version does not fit
   behind those, one that does not answer at the end. The list keeps its order
@@ -1681,12 +1685,15 @@ and not the list in it.
   there. Nothing repeats, and with reduced motion nothing of it runs.
 - **The header's menu** shows the chosen gateway and the account's other ones
   as small cards of the same make (`card::small`); a press on one goes there.
+  What else it does stands side by side at its foot. It shows the two version
+  numbers, and the whole builds in their tooltip. While it says that the
+  gateway does not answer, no toast says it too (`menu_says_it`).
 
 Every state by hand, in the harness and with nothing asked of any address:
 `/seed {"gateways":[{"url":"official","players":12,"ranked":true,"millis":40},
 {"name":"Mondhain","last":true},{"says":"silent"}],"gateways_open":"menu"}`
 (`gateway/staged.rs`; `says` is `asking`, `silent`, `old`, `new` or `ancient`,
-`gateways_open` is `menu` or `add`).
+`gateways_open` is `menu`, `add` or, in the lobby, `header`).
 
 ### The signed-in home
 
