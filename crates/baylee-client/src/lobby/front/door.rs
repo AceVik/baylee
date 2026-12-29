@@ -634,7 +634,7 @@ pub(in crate::lobby) fn header_controls(
             Stop::new(table, "settings"),
         ),
     );
-    crate::shellkit::prompt::on_the_corner(commands, kit, settings, Door::Menu.into());
+    crate::shellkit::prompt::below(commands, kit, settings, Door::Menu.into());
     commands
         .entity(cluster)
         .add_children(&[music, lang_btn, settings]);
