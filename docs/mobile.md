@@ -451,7 +451,7 @@ has the same sizes in the table's units (`ShellMetrics::under`), and the open
 chat is a sheet from the header to the window's foot. Tablets and desktops
 keep their canvas and their layouts; under a finger what had been smaller
 there than the rest (the chat's controls, a search box's help, a slider) is a
-full target too, and under a mouse nothing changes. The phone's deck builder
+full target too, and under a mouse every size is as it was. The phone's deck builder
 has Import, Export, History and Delete in its header's `⋯` menu.
 `baylee-client-e2e`'s `touch_sizes` measures all of it.
 
