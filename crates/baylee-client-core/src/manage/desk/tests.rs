@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 use super::moments::Clock;
 use super::orders::{Deed, Intent};
 use super::section::{Rights, Section, Side};
-use super::sheet::{Block, Control, State, Tone, Weight};
+use super::sheet::{self, Block, Control, State, Tone, Weight};
 use super::wanted::{Answered, Answers, AtCentral, Trouble, Wanted};
 use super::{Act, Desk, Detail, Effect};
-use crate::i18n::Lang;
+use crate::i18n::{Lang, Phrase};
 use crate::manage::asks::{Order, Question, Sought};
 use crate::manage::games::Played;
 use crate::manage::made_up::stand::{MadeUp, NOW, pages};
@@ -104,6 +104,35 @@ fn block_words(block: &Block, lang: Lang, words: &mut Vec<String>) {
         }
         Block::Words { label, text } => words.extend([label.clone(), text.clone()]),
         Block::State(State::Loading) => {}
+        Block::Status(status) => {
+            words.push(status.text.clone());
+            words.extend(status.note.clone());
+        }
+        Block::Wants(wants) => {
+            for want in wants {
+                words.push(want.text.clone());
+                words.extend(want.since.clone());
+                if let Some(press) = &want.press {
+                    control_words(press, words);
+                }
+            }
+        }
+        Block::Timeline(timeline) => {
+            words.extend([timeline.title.clone(), timeline.empty.clone()]);
+            for moment in &timeline.moments {
+                words.extend([moment.at.clone(), moment.text.clone()]);
+            }
+        }
+        Block::Gauges(gauges) => {
+            for gauge in gauges {
+                words.extend([gauge.label.clone(), gauge.value.clone()]);
+                words.extend(gauge.note.clone());
+            }
+        }
+        Block::Cores(cores) => {
+            words.extend([cores.label.clone(), cores.value.clone()]);
+            words.extend(cores.note.clone());
+        }
     }
 }
 
@@ -957,4 +986,101 @@ fn a_question_of_its_own_words_for_every_order() {
             }
         }
     }
+}
+
+/// Every button that asks to do something, with why it cannot be pressed.
+fn questions(desk: &Desk) -> Vec<(Intent, Option<String>)> {
+    fn of(block: &Block, found: &mut Vec<(Intent, Option<String>)>) {
+        let mut take = |control: &Control| {
+            if let Control::Press {
+                act: Act::Ask(intent),
+                off,
+                ..
+            } = control
+            {
+                found.push((intent.clone(), off.clone()));
+            }
+        };
+        match block {
+            Block::Controls(controls) | Block::Settings(controls) => {
+                controls.iter().for_each(take);
+            }
+            Block::Table(table) => table
+                .rows
+                .iter()
+                .flat_map(|row| row.presses.iter().chain(&row.leads))
+                .for_each(take),
+            Block::Wants(wants) => wants
+                .iter()
+                .filter_map(|want| want.press.as_ref())
+                .for_each(&mut take),
+            Block::Halves(a, b) => {
+                of(a, found);
+                of(b, found);
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    of(&Block::Controls(sheet.controls.clone()), &mut found);
+    for block in &sheet.blocks {
+        of(block, &mut found);
+    }
+    found
+}
+
+/// What the operator does not let be ordered from here can be seen and not
+/// pressed, on whichever page it stands. A gateway that says nothing of it has
+/// only the orders about play.
+#[test]
+fn what_an_operator_leaves_out_cannot_be_pressed() {
+    use crate::manage::Overview;
+    use crate::manage::answers::Cap;
+    let capped = Phrase::ManageOrdersCapped.text(Lang::En);
+    let mut met = BTreeSet::new();
+    for section in Section::ALL {
+        let mut desk = turned(section, MadeUp::default());
+        for cap in [Cap::All, Cap::Play, Cap::Off] {
+            let overview = Overview {
+                orders: cap,
+                ..Overview::default()
+            };
+            desk.take(
+                &Wanted::Overview,
+                Ok(Answered::Overview(Box::new(overview))),
+                0.0,
+            );
+            for (intent, off) in questions(&desk) {
+                assert_eq!(
+                    off.as_deref() == Some(capped),
+                    !intent.within(cap),
+                    "{section:?} {cap:?} {intent:?}"
+                );
+                met.insert(format!("{:?}", intent.reach()));
+            }
+        }
+    }
+    assert_eq!(met.len(), 3, "a page with an order of each kind: {met:?}");
+    assert_eq!(Overview::default().orders, Cap::Play);
+}
+
+/// A chart keeps its table, with the period before in columns of its own.
+#[test]
+fn the_period_before_stands_beside_the_one_in_front() {
+    use super::sheet::{Plot, Series};
+    let series = |name: &str, values: &[u64]| Series::counts(name, sheet::Hue::One, values);
+    let mut plot = Plot {
+        along: "Hour".into(),
+        places: vec![("1".into(), "1".into()), ("2".into(), "2".into())],
+        before: vec![series("People, yesterday", &[3, 4])],
+        ..Plot::default()
+    };
+    assert!(plot.is_empty(), "yesterday alone is no chart of today");
+    plot.series = vec![series("People", &[5, 6])];
+    assert!(!plot.is_empty());
+    let table = plot.table(Lang::En);
+    let heads: Vec<&str> = table.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(heads, ["Hour", "People", "People, yesterday"]);
+    assert_eq!(table.rows[1].cells[2].text, "4");
 }

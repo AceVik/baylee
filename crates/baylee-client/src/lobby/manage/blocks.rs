@@ -10,7 +10,9 @@ use crate::shellkit::{px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::manage::desk::Act;
 use baylee_client_core::manage::desk::plot::{tile_columns, tile_spans};
-use baylee_client_core::manage::desk::sheet::{self, Block, Control, Fact, State, Tile, Tone, Way};
+use baylee_client_core::manage::desk::sheet::{
+    self, Block, Control, Fact, State, Tile, Tone, Want, Way,
+};
 use baylee_client_kit::fonts::{icon_tf, tf_bold};
 use bevy::prelude::*;
 
@@ -88,6 +90,7 @@ fn names_of(block: &Block) -> usize {
         | Block::Table(_)
         | Block::Controls(_)
         | Block::Settings(_)
+        | Block::Wants(_)
         | Block::State(_) => 1,
         _ => 0,
     }
@@ -197,6 +200,42 @@ fn draw(commands: &mut Commands, room: Room, block: &Block, at: usize) -> Kept {
         Block::Facts(facts) => all_facts(commands, room, facts),
         Block::Words { label, text } => words(commands, kit, label, text),
         Block::State(state) => state_of(commands, room, state, stops::part(at)),
+        // Plain stand-ins from the parts there are, until these five have a look
+        // of their own.
+        Block::Status(status) => note(commands, kit, &status.text, status.tone),
+        Block::Wants(wants) => wanting(commands, room, wants, stops::part(at)),
+        Block::Timeline(timeline) => all_facts(
+            commands,
+            room,
+            &timeline
+                .moments
+                .iter()
+                .map(|moment| Fact::new(&moment.at, &moment.text).meant(moment.tone))
+                .collect::<Vec<_>>(),
+        ),
+        Block::Gauges(gauges) => all_tiles(
+            commands,
+            room,
+            &gauges
+                .iter()
+                .map(|gauge| Tile {
+                    note: gauge.note.clone(),
+                    meter: gauge.share,
+                    tone: gauge.tone,
+                    ..Tile::new(&gauge.label, &gauge.value)
+                })
+                .collect::<Vec<_>>(),
+        ),
+        Block::Cores(cores) => {
+            let mean = cores.shares.iter().sum::<f32>() / cores.shares.len().max(1) as f32;
+            let tile = Tile {
+                note: cores.note.clone(),
+                meter: Some(mean),
+                tone: cores.tone,
+                ..Tile::new(&cores.label, &cores.value)
+            };
+            all_tiles(commands, room, &[tile])
+        }
     };
     Kept::Plain {
         block: Box::new(block.clone()),
@@ -674,6 +713,26 @@ fn row_of(
         commands.entity(row).add_child(drawn);
     }
     row
+}
+
+/// What wants somebody, a line each, and what helps under them.
+fn wanting(commands: &mut Commands, room: Room, wants: &[Want], names: stops::Names) -> Entity {
+    let kit = room.kit;
+    let plate = card(commands, kit);
+    for want in wants {
+        let text = match &want.since {
+            Some(since) => format!("{} · {since}", want.text),
+            None => want.text.clone(),
+        };
+        let line = note(commands, kit, &text, want.tone);
+        commands.entity(plate).add_child(line);
+    }
+    let presses: Vec<Control> = wants.iter().filter_map(|want| want.press.clone()).collect();
+    if !presses.is_empty() {
+        let row = row_of(commands, room, &presses, names);
+        commands.entity(plate).add_child(row);
+    }
+    plate
 }
 
 /// What is set, a line each: its name at the left, what it is at the right.

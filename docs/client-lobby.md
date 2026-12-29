@@ -1171,13 +1171,20 @@ client"; the page hides and shows, the gateway decides.
   times, connections, AI, notices, server. **Central's**: overview, ladder,
   matches, accounts, AI players, bug reports, Daily, Weekly and Tower, chat,
   gateways, history.
+- **Six groups lie over the sections**, the same six places for a gateway and for
+  Central (`section::Group`): today, play, people, cards (Central: AI players),
+  machine (Central: network) and history. A section that is planned and has no
+  page yet has a key, a name and a group already and is in no list
+  (`Section::TO_COME`).
 - **One period for the page**: 7, 30 or 90 days, or a year; for what the machine
   measures the last hour, six or twenty-four. It stays when the section
   changes.
 
 What the page says is `baylee_client_core::manage::desk`, without a pixel: each
-section is a `Sheet` of tiles, charts, tables, facts and notes in words, and a
-press is an `Act`. The client draws the sheet and knows none of the sections.
+section is a `Sheet` of tiles, charts, tables, facts and notes in words, and,
+for how a server is, a status, what wants somebody, a timeline, gauges with their
+limit and the cores of a machine; a press is an `Act`. A chart may hold the
+period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the sheet and knows none of the sections.
 
 - **Tiles** have one height and one grid. Each says the change against the
   period before; with nothing to compare there is no arrow, and a tile that
@@ -1200,6 +1207,12 @@ press is an `Act`. The client draws the sheet and knows none of the sections.
   follows a game; where the gateway's operator switched that off
   (`BAYLEE_ADMIN_WATCH=off`) no row offers it and the page says so. A game that
   cannot be followed or ended says why.
+- **What the operator leaves out** (`BAYLEE_ADMIN_ORDERS`) stands there and cannot
+  be pressed, and says why; one place does that for every page
+  (`pages::keep_within`). An order about the gateway itself is Central's own word
+  for it (`Order::Own`) with its value, and nothing goes beside its token. For one
+  that changes which programs run there Central may want the password first: the
+  question then says so and stays.
 - **Not from the client**: giving or taking an administrator's right, resetting
   a sign-in, tokens and keys, deleting for good, registration, tags. Central's
   website does these.

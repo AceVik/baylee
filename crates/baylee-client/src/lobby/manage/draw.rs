@@ -172,7 +172,12 @@ const fn icon(section: Section) -> char {
         Section::Challenges => glyph::CALENDAR,
         Section::Chat => glyph::CHAT,
         Section::Gateways => '\u{f0e8}',
-        Section::Audit => glyph::LOG,
+        Section::Audit | Section::Orders => glyph::LOG,
+        Section::Services => '\u{f085}',
+        Section::Database => '\u{f1c0}',
+        Section::Log => '\u{f15c}',
+        Section::Settings => '\u{f1de}',
+        Section::Seasons => '\u{f073}',
     }
 }
 

@@ -8,6 +8,7 @@ use super::{Act, Cx, Detail, Section};
 use crate::i18n::{Lang, Phrase};
 use crate::lobby::shelf::format_label;
 use crate::manage::ai_results::AiKind;
+use crate::manage::answers::Cap;
 use crate::manage::cards::Coverage;
 use crate::manage::games::Played;
 use crate::manage::sums::{Compared, Share};
@@ -50,6 +51,18 @@ pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {
     }
     if detail.is_some() {
         controls = vec![Control::press(cx.text(Phrase::LibraryBack), Act::Back)];
+    }
+    let cap = match cx.know(&super::Wanted::Overview) {
+        Some(super::Answered::Overview(overview)) => overview.orders,
+        _ => Cap::default(),
+    };
+    for control in &mut controls {
+        keep_within(cx, cap, control);
+    }
+    if let Ok(blocks) = &mut page {
+        for block in blocks {
+            keep_block_within(cx, cap, block);
+        }
     }
     (
         controls,
@@ -104,6 +117,53 @@ fn page(
         (None, Section::Chat) => central::chat(cx),
         (None, Section::Gateways) => central::gateways(cx),
         (None, Section::Audit) => central::audit(cx),
+        // `Section::TO_COME`: no list names them and nothing leads here.
+        (
+            None,
+            Section::Services
+            | Section::Database
+            | Section::Log
+            | Section::Settings
+            | Section::Orders
+            | Section::Seasons,
+        ) => Err(State::Empty(cx.text(Phrase::ManageMissing))),
+    }
+}
+
+/// What the gateway's operator does not let be ordered from here is not to be
+/// pressed, and says why: on every page and over it, whoever wrote it.
+fn keep_within(cx: &Cx<'_>, cap: Cap, control: &mut Control) {
+    if let Control::Press {
+        act: Act::Ask(intent),
+        off,
+        ..
+    } = control
+        && !intent.within(cap)
+    {
+        *off = Some(cx.text(Phrase::ManageOrdersCapped));
+    }
+}
+
+fn keep_block_within(cx: &Cx<'_>, cap: Cap, block: &mut Block) {
+    let keep = |control: &mut Control| keep_within(cx, cap, control);
+    match block {
+        Block::Halves(a, b) => {
+            keep_block_within(cx, cap, a);
+            keep_block_within(cx, cap, b);
+        }
+        Block::Controls(controls) | Block::Settings(controls) => {
+            controls.iter_mut().for_each(keep);
+        }
+        Block::Table(table) => table
+            .rows
+            .iter_mut()
+            .flat_map(|row| row.presses.iter_mut().chain(&mut row.leads))
+            .for_each(keep),
+        Block::Wants(wants) => wants
+            .iter_mut()
+            .filter_map(|want| want.press.as_mut())
+            .for_each(keep),
+        _ => {}
     }
 }
 

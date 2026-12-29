@@ -55,6 +55,96 @@ pub enum Block {
     },
     /// Nothing to show yet, or for good.
     State(State),
+    /// How all of it is, in one light and one sentence.
+    Status(Status),
+    /// What wants somebody, the worst first.
+    Wants(Vec<Want>),
+    /// What happened, in the order it did.
+    Timeline(Timeline),
+    /// How full several things are, each a bar with its limit marked.
+    Gauges(Vec<Gauge>),
+    /// How busy each core of a machine is.
+    Cores(Cores),
+}
+
+/// How all of it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Status {
+    /// In one sentence.
+    pub text: String,
+    /// How that is meant; it has a shape for each beside its colour.
+    pub tone: Tone,
+    /// What else there is to say.
+    pub note: Option<String>,
+}
+
+/// Something that wants somebody.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Want {
+    /// What it is.
+    pub text: String,
+    /// How grave.
+    pub tone: Tone,
+    /// Since when, in words.
+    pub since: Option<String>,
+    /// The one press that helps.
+    pub press: Option<Control>,
+}
+
+/// What happened over a stretch of time.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Timeline {
+    /// Over which.
+    pub title: String,
+    /// What, the oldest first.
+    pub moments: Vec<Moment>,
+    /// What to say where nothing did.
+    pub empty: String,
+}
+
+/// One thing that happened.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moment {
+    /// When, in short: `23:05`.
+    pub at: String,
+    /// What.
+    pub text: String,
+    /// How that is meant.
+    pub tone: Tone,
+    /// What pressing it opens.
+    pub opens: Option<Act>,
+}
+
+/// How full one thing is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gauge {
+    /// What.
+    pub label: String,
+    /// How full, in words.
+    pub value: String,
+    /// How full, from 0 to 1; none where nobody knows.
+    pub share: Option<f32>,
+    /// From where on somebody is told, from 0 to 1.
+    pub limit: Option<f32>,
+    /// What else there is to say of it.
+    pub note: Option<String>,
+    /// How it is meant.
+    pub tone: Tone,
+}
+
+/// How busy the cores of a machine are.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cores {
+    /// Of which machine, or what they do.
+    pub label: String,
+    /// All of them together, in words.
+    pub value: String,
+    /// Each, from 0 to 1.
+    pub shares: Vec<f32>,
+    /// What else there is to say: the load, the temperature.
+    pub note: Option<String>,
+    /// How it is meant.
+    pub tone: Tone,
 }
 
 /// Why a part of the page is empty.
@@ -434,6 +524,11 @@ pub struct Plot {
     pub along: String,
     /// The series.
     pub series: Vec<Series>,
+    /// The same over the period before, under names that say so and in the
+    /// colours of those they go with: drawn as thin lines behind them.
+    pub before: Vec<Series>,
+    /// From which value on somebody is told: a line across.
+    pub limit: Option<f64>,
     /// What pressing each place opens; empty where nothing.
     pub opens: Vec<Act>,
 }
@@ -443,18 +538,15 @@ impl Plot {
     #[must_use]
     pub fn table(&self, lang: Lang) -> Table {
         let mut columns = vec![Column::text(self.along.clone(), 5.0)];
-        columns.extend(
-            self.series
-                .iter()
-                .map(|series| Column::number(series.name.clone(), 5.0)),
-        );
+        let all = || self.series.iter().chain(&self.before);
+        columns.extend(all().map(|series| Column::number(series.name.clone(), 5.0)));
         let rows = self
             .places
             .iter()
             .enumerate()
             .map(|(at, (name, _))| {
                 let mut cells = vec![Cell::ordered(name.clone(), at as f64)];
-                cells.extend(self.series.iter().map(|series| {
+                cells.extend(all().map(|series| {
                     series.values.get(at).copied().flatten().map_or_else(
                         || Cell::unknown(lang),
                         |value| Cell::number(self.scale.say(lang, value), value),
@@ -475,7 +567,8 @@ impl Plot {
         }
     }
 
-    /// Whether there is anything to draw.
+    /// Whether there is anything to draw. What was before does not count: a
+    /// chart of it alone would be taken for one of now.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.series

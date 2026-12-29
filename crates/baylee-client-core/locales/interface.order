@@ -6680,3 +6680,14 @@ UpdateReadyAfterGame
 UpdateWaitsForGame
 UpdatePreparing
 NewerGatewayPreparing
+ManageGroupPlay
+ManageGroupPeople
+ManageGroupMachine
+ManageGroupNetwork
+ManageGroupHistory
+ManageSectionServices
+ManageSectionDatabase
+ManageSectionLog
+ManageSectionSettings
+ManageSectionSeasons
+ManageOrdersCapped

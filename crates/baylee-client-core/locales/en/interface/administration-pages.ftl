@@ -17,6 +17,18 @@ ManageSectionReports = Reports
 ManageSectionChallenges = Tasks & Tower
 ManageSectionChat = Chat
 ManageSectionAudit = Audit log
+# What sections are about, over the list: the same six places for a server and for
+# Baylee Central. The first is `ManageToday`.
+ManageGroupPlay = Play
+ManageGroupPeople = People
+ManageGroupMachine = Machine
+ManageGroupNetwork = Network
+ManageGroupHistory = History
+ManageSectionServices = Services and updates
+ManageSectionDatabase = Database and backups
+ManageSectionLog = Log and errors
+ManageSectionSettings = Limits and switches
+ManageSectionSeasons = Seasons
 # Days, seen from today, and the weekdays in short.
 ManageToday = Today
 ManageYesterday = Yesterday
@@ -38,6 +50,7 @@ ManageNotNow = Not possible right now.
 ManageMissing = This server does not offer that.
 ManageUnfit = The answer could not be read.
 ManagePasswordFirst = Sign in with your password again first.
+ManageOrdersCapped = The operator of this server does not let that be done from here.
 # How long something holds or stands.
 ManageForOneHour = 1 hour
 ManageForSixHours = 6 hours
