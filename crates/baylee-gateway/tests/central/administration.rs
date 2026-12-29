@@ -5,7 +5,7 @@
 //! session at Central.
 use super::{Endpoint, common, fresh, seat, server::Served};
 use baylee_account::wire::GatewayAct;
-use baylee_account::{Account, Error, Reading};
+use baylee_account::{Account, Error, Reading, Refusal};
 use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 
@@ -49,8 +49,8 @@ pub(super) fn run(
         .find(|acts| acts["id"] == table.game.as_str())
         .expect("the running game is listed");
     assert_eq!(acts["close"], serde_json::Value::Null);
-    session
-        .renew(&keeper.administrator_token(origin).unwrap())
+    session = session
+        .renewed(&keeper.administrator_token(origin).unwrap())
         .unwrap();
     // Central's word that opens a session ends no game, nor does one for
     // following it.
@@ -73,7 +73,7 @@ pub(super) fn run(
     // own, and the bearer opens nothing any more.
     keeper.logout().unwrap();
     let deadline = Instant::now() + Duration::from_secs(40);
-    while !matches!(session.read(Reading::Overview), Err(Error::Rejected)) {
+    while !matches!(session.read(Reading::Overview), Err(Refusal::Session)) {
         assert!(
             Instant::now() < deadline,
             "the session outlived its sign-out"

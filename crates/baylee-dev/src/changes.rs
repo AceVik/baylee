@@ -119,6 +119,7 @@ pub fn run() -> anyhow::Result<i32> {
     Ok(0)
 }
 
+// docs-check: examples from here on
 #[cfg(test)]
 mod tests {
     use super::*;

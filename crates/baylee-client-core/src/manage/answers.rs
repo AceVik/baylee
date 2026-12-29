@@ -47,7 +47,8 @@ pub struct Stats {
 pub struct GatewayFacts {
     /// What its operator calls it.
     pub name: Option<String>,
-    /// Which build answers.
+    /// Which build answers. Its fields lie beside the others.
+    #[serde(flatten)]
     pub build: Build,
     /// Seconds since it started.
     pub uptime_secs: u64,

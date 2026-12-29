@@ -56,7 +56,7 @@ mod http;
 pub use admission::TowerSeat;
 #[cfg(feature = "client")]
 pub use admission::{
-    Administration, Following, ListedGateway, RankedDeck, RankedSeat, Reading, Refusal,
+    Administration, Eyes, Following, ListedGateway, RankedDeck, RankedSeat, Reading, Refusal,
 };
 pub use admission::{Admission, ChallengeSeat, GatewayHttp, Turned};
 pub use central_api::{

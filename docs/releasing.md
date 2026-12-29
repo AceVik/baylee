@@ -314,26 +314,22 @@ workflow, and the packages of a dry run, which are signed too. So nothing
 an earlier run saved in GitHub's cache is part of what goes out.
 `crates/baylee-ops/tests/signing_jobs.rs` holds each of them to it.
 
-It costs a release at most about five minutes. Measured over the version
-commits of 0.4.2 to 0.5.4 (minutes a job, 18. to 27.12.2026; the caches
-were GitHub's, restored in some of these runs and missed in the others):
+A release's jobs so start from nothing. What the longest of them take
+(from the version commits of 0.4.2 to 0.5.4, 18. to 27.12.2026):
 
-| Job | Cache restored | None |
-| --- | ---: | ---: |
-| `package`, Apple Silicon | 14.0, 14.3, 21.8 | 18.0–20.4 |
-| `package`, Windows x64 | 9.6–12.9 | 13.0–15.0 |
-| `package`, Linux x64 | 9.6–12.3 | 9.1–13.0 |
-| Engine half, Windows x64 | 26.1–32.0 | 28.9–38.5 |
-| Engine half, Linux x64 | 11.6–22.0 | 18.0–23.3 |
-| Renderer, Windows arm | 33.8 (0.4.2) | 35.8–63.0 |
-| Renderer, Linux arm | 31.1 (0.4.2) | 23.6–39.1 |
+| Job | Minutes |
+| --- | ---: |
+| `package`, Apple Silicon | 18.0–20.4 |
+| `package`, Windows x64 | 13.0–15.0 |
+| `package`, Linux x64 | 9.1–13.0 |
+| Engine half, Windows x64 | 28.9–38.5 |
+| Engine half, Linux x64 | 18.0–23.3 |
+| Renderer, Windows arm | 35.8–63.0 |
+| Renderer, Linux arm | 23.6–39.1 |
 
-The packages are complete when the Apple Silicon row is. The owner's Mac
-builds its renderer from nothing in a fresh VM either way, so only its
-`package` job counts; since 0.4.4 every other row has ended 12 minutes or
-more before it. 0.5.1 to 0.5.4 found no cache in any row. A tag's own run
-builds nothing and restores nothing: its clients are out after 17 to 21
-minutes with or without.
+The packages are complete when the Apple Silicon row is: since 0.4.4 every
+other row has ended 12 minutes or more before it. A tag's own run builds
+nothing, and its clients are out after 17 to 21 minutes.
 
 Training's instrumented build could keep a warm
 target on its own machine, but its flags reach rustc past cargo, so only
@@ -430,11 +426,13 @@ configuration, and tracked inputs. Renderer source, renderer assets and the
 workspace version label can change across a hit. The generated API documents
 and website card status are publication outputs outside the engine build.
 From 0.2.7 they also stay outside the key. Its new format requires one fresh
-component per target before later tags can reuse it. A matching engine component
-comes from a previous published release, and its archive signature and embedded
-input key must match before the executable is staged. A miss builds the engine
-in `dist`. Each tag publishes the signed engine components alongside its full
-installers. Both executables carry the same engine input key for the local pipe
+component per target before later tags can reuse it. `engine-prepare` takes a
+component only from a published release that has one with this key, and its
+archive signature and embedded input key must match before the executable is
+staged. Otherwise it builds the engine in `dist`. A row's own component stays
+with its run as `engine-component-<target>`: a tag checks that the row's
+package ships that engine, and neither signs nor publishes the component.
+Both executables carry the same engine input key for the local pipe
 handshake. Before uploading packages, `release check-engine` checks the built
 pair in both playing modes from the packaged directory.
 
@@ -535,6 +533,16 @@ publishes nothing; it does not masquerade as a trusted main push. To test the
 promotion/signing path after a green main CI without cutting another release:
 `gh workflow run release.yml --ref main -f promote-ci=true`. This reuses the
 workspace-version archives; the publish job remains tag-only.
+
+Dispatched while `main` stands at the version commit and that commit's run is
+green, it is the rehearsal of the tag: the same packages, their compatibility
+archives, the signer and its checks, the signatures with the release key, and
+the notes with the list of files in the run's summary. It publishes nothing. It
+does not reach what only a tag has: the client's profiles, `central`, the
+server package's jobs, and that every package is a `dist` build. It always
+signs, because `main` may enter the `release` environment, so dispatch it at
+the version commit and not at an earlier one, whose packages carry the version
+that is out already.
 
 A main push's five desktop package builds cache compiled dependencies. Cache
 keys separate runner OS/target and compiler configuration. **Only a push to main
@@ -1436,7 +1444,10 @@ archive's manifest: it must name this repository, the version, the commit and
 the SHA-256 of the archive and of each installer beside it. On a tag the
 version must be the tag's, and a desktop package one built in `dist`. An
 archive without a manifest, or with a name no package of that version has,
-stops the job. The compatibility archives and the Android package bring
+stops the job. What `sign`, `notes` and `publish` take is every
+artifact named `client-*`: the packages, their compatibility archives and the
+client's profiles. Whatever else a row hands on has a name of another kind.
+The compatibility archives and the Android package bring
 manifests of their own (`<target>-v2.manifest.json`,
 `android-arm64-test.manifest.json`), which `legacy-archives` and
 `android-assets` write from the package they checked. A dry run checks them
@@ -1458,9 +1469,11 @@ the environment `mobile-release`, which `android.yml` uses before it signs
 the file like every archive
 ([where that key is](mobile.md#where-the-android-key-is)).
 
-`crates/baylee-update/tests/sign_script.rs` runs `release` against a test
-key and holds the workflow's wiring; `cargo run -p baylee-update --bin
-baylee-update-sign -- verify <archive>` checks a published archive by hand.
+`crates/baylee-update/tests/sign_script.rs` runs `release` against a test key,
+on what the workflow's own pattern takes too, and holds its wiring;
+`signing_jobs.rs` holds every artifact a job takes to one it waits for; `cargo
+run -p baylee-update --bin baylee-update-sign -- verify <archive>` checks a
+published archive by hand.
 
 ### The key, once
 

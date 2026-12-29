@@ -1,9 +1,11 @@
 //! When people play, and how many come, come back and stay away: `GET
 //! /manage/statistics/people`. Counts only.
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Query, State};
-use axum::response::Json;
+use axum::response::{Json, Response};
 use axum::routing::get;
 use baylee_db::manage::people::{self as store, Hour};
 use serde::Serialize;
@@ -11,7 +13,7 @@ use time::OffsetDateTime;
 
 use super::period::{ComparedCount, Kept, PeriodAsked, period};
 use crate::Shared;
-use crate::admin::{Refusal, db_failed};
+use crate::admin::db_failed;
 use crate::blocks::iso;
 
 pub(super) fn routes() -> Router<Shared> {
@@ -85,20 +87,23 @@ fn week(hours: &[Hour]) -> Vec<Vec<i64>> {
 /// @query-params `$PeriodAsked`
 /// @return 200: `$ManagePeople` "The period and the one before"
 /// @return 400: `$ErrorBody` "Another number of days"
+/// @return 500: `$ErrorBody` "It could not be counted"
+/// @return 503: `$ErrorBody` "It is still being counted: ask again after `Retry-After` seconds"
 /// @insert `ManageRefusals`
 async fn people(
     State(state): State<Shared>,
     Query(asked): Query<PeriodAsked>,
-) -> Result<Json<Kept<ManagePeople>>, Refusal> {
+) -> Result<Json<Kept<ManagePeople>>, Response> {
     let days = period(asked.days)?;
-    let make = async {
+    let counting = Arc::clone(&state);
+    let make = async move {
         let at = OffsetDateTime::now_utc();
         let store::People {
             now,
             before,
             back_since,
             away,
-        } = store::of(&state.db, at, days)
+        } = store::of(&counting.db, at, days)
             .await
             .map_err(|e| db_failed(&e))?;
         let both = |of: fn(&store::Coming) -> i64| ComparedCount {
@@ -122,7 +127,9 @@ async fn people(
         })
     };
     let counts = &state.manage.sums.people;
-    Ok(Json(Kept(counts.or(&state, days, days, make).await?)))
+    Ok(Json(Kept(
+        counts.or(&state.manage.turns, days, days, make).await?,
+    )))
 }
 
 #[cfg(test)]
