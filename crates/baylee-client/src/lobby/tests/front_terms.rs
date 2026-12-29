@@ -152,7 +152,9 @@ fn a_token_renewed_while_the_terms_are_read_leaves_them_up() {
         }),
     );
     assert_eq!(sheet(&app), before, "the sheet went with the old token");
-    post(&mut app, Reply::Event(LobbyEvent::LoggedOut));
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    let _ = state.lobby.sign_out();
+    app.update();
     assert!(!app.world().resource::<LobbyState>().terms.up());
 }
 
