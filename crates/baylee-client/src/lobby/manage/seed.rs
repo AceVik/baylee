@@ -112,6 +112,7 @@ pub(super) fn stand(page: &mut Page, desk: Desk) {
 /// - `gateway`: the account administers no more than this gateway
 /// - `unwatched`: a gateway where no game is followed unseen
 /// - `older`: a gateway from before these pages
+/// - `behind`: a release that needs a newer program from its operator
 /// - `part1`, `part2`: another part of the section
 /// - `open`: the first thing it lists, looked at closely
 /// - `loading`, `refused`, `ended`, `old`: no answer yet, none at all, a right
@@ -126,6 +127,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         unwatched: has("unwatched"),
         central: !has("gateway"),
         older: has("older"),
+        behind: has("behind"),
     };
     let mood = if has("loading") {
         Mood::Silent

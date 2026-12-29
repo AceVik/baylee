@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::moments::Clock;
-use super::orders::{Deed, Intent};
+use super::orders::{Deed, Intent, Reach};
 use super::section::{Rights, Section, Side};
 use super::sheet::{self, Block, Control, State, Tone, Weight};
 use super::wanted::{Answered, Answers, AtCentral, Trouble, Wanted};
@@ -731,6 +731,54 @@ fn what_cannot_be_undone_stands_apart_from_what_can() {
             );
         }
     }
+}
+
+/// The gateway answers every other order about itself with `404`
+/// (`baylee-gateway/src/manage/own.rs`, `carry`): a page that offers one more
+/// comes with what carries it out.
+#[test]
+fn only_what_the_gateway_carries_out_is_offered_about_itself() {
+    fn control(control: &Control) -> Vec<&Act> {
+        match control {
+            Control::Press { act, .. } => vec![act],
+            Control::Step { less, more, .. } => less.iter().chain(more).collect(),
+            _ => Vec::new(),
+        }
+    }
+    let mut offered = 0;
+    let behind = MadeUp {
+        behind: true,
+        ..MadeUp::default()
+    };
+    let more = ("behind".to_owned(), turned(Section::Server, behind));
+    for (name, desk) in pages(CLOCK).into_iter().chain([more]) {
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        let mut acts: Vec<&Act> = sheet.controls.iter().flat_map(control).collect();
+        for block in &sheet.blocks {
+            match block {
+                Block::Controls(controls) | Block::Settings(controls) => {
+                    acts.extend(controls.iter().flat_map(control));
+                }
+                Block::Table(table) => {
+                    let presses = table.rows.iter().flat_map(|row| &row.presses);
+                    acts.extend(presses.flat_map(control));
+                }
+                _ => {}
+            }
+        }
+        for act in acts {
+            if let Act::Ask(intent) = act
+                && intent.reach() == Reach::Gateway
+            {
+                assert!(
+                    matches!(intent, Intent::Updates { .. } | Intent::UpdateYes { .. }),
+                    "{name} offers {intent:?}"
+                );
+                offered += 1;
+            }
+        }
+    }
+    assert!(offered >= 2, "no page offers anything about the gateway");
 }
 
 #[test]

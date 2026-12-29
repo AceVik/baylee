@@ -19,6 +19,8 @@ use super::{
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
 use crate::manage::games::Played;
+use crate::manage::server::UpdateTrouble;
+use crate::manage::today::{Notice, Rule};
 
 /// The moment the made-up answers belong to, in Unix seconds: the evening of
 /// 24 December 2026.
@@ -38,6 +40,10 @@ const TABLE_NAMES: [&str; 6] = [
 
 /// The servers that are made up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one thing that is made up otherwise, by itself"
+)]
 pub struct MadeUp {
     /// So many people are at the gateway; a third as many games are played.
     pub players: usize,
@@ -47,6 +53,8 @@ pub struct MadeUp {
     pub central: bool,
     /// The gateway is from before the page had more than its counts.
     pub older: bool,
+    /// A release is out that needs a newer program from its operator.
+    pub behind: bool,
 }
 
 impl Default for MadeUp {
@@ -56,6 +64,7 @@ impl Default for MadeUp {
             unwatched: false,
             central: true,
             older: false,
+            behind: false,
         }
     }
 }
@@ -219,6 +228,9 @@ impl MadeUp {
                     log.lines.retain(|line| {
                         line.level as u8 <= *level as u8 && (has(&line.said) || has(&line.part))
                     });
+                }
+                if self.behind {
+                    left_behind(&mut answered);
                 }
                 answered
             }
@@ -473,6 +485,28 @@ fn seated(asked: &[Id], games: &mut Vec<Seated>) {
             game: *id,
             ..game.clone()
         });
+    }
+}
+
+/// A release the gateway's own program is too old for, as its page and its
+/// notice have it.
+fn left_behind(answered: &mut Answered) {
+    const VERSION: &str = "0.5.3";
+    match answered {
+        Answered::Server(server) => {
+            if let Some(updates) = &mut server.updates {
+                updates.available = Some(VERSION.into());
+                updates.trouble = Some(UpdateTrouble::Program);
+                updates.result = Some(format!("{VERSION} needs a newer gateway program"));
+            }
+        }
+        Answered::Today(today) => today.notices.push(Notice {
+            rule: Rule::UpdateProgram,
+            object: Some(VERSION.into()),
+            since: Some("2026-12-24T12:00:00Z".into()),
+            ..Notice::default()
+        }),
+        _ => {}
     }
 }
 
