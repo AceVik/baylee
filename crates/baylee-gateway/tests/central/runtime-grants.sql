@@ -199,6 +199,13 @@ GRANT SELECT ON central_identity.ranked_deck_lifts TO central_runtime;
 GRANT SELECT, INSERT (match_id,standby_id,standby_epoch,compatibility),
   UPDATE (seed,generation,standby_id,standby_epoch,primary_until,standby_until,paused_until,phase,position,head_digest,state_digest,opening_chain,setup,initial_pools,initial_evidence,evidence,journal_bytes,retire_at)
   ON central_identity.ranked_replicas TO central_runtime;
+-- Which stretches of a match one host confirmed by itself (migration 000086):
+-- begun once and ended once, never removed but with the match.
+GRANT SELECT, INSERT (match_id,generation,host_id,from_position), UPDATE (until_position)
+  ON central_identity.ranked_alone TO central_runtime;
+-- Which host a match had to stop for (migration 000086): added, never changed.
+GRANT SELECT, INSERT (match_id,host_id,generation,position,shared,cause,against_id)
+  ON central_identity.ranked_stops TO central_runtime;
 GRANT SELECT, INSERT, DELETE, UPDATE (evidence) ON central_identity.ranked_commands TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.ranked_witnesses TO central_runtime;
 GRANT SELECT, INSERT, DELETE, UPDATE (checkpoint) ON central_identity.ranked_clocks TO central_runtime;

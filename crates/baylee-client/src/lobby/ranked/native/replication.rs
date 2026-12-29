@@ -21,7 +21,7 @@ pub(super) struct Route {
 }
 
 /// Whether a match of two hosts goes on with one of them, as it does when the
-/// other stays away (Central `central:docs/ranked.md` §"When one host stays away").
+/// other stays away (`central:docs/ranked.md` §"When one host stays away").
 /// A seat's status does not say so: it is `Playing` either way. Who hosts is
 /// Central's answer to `Hosts`, so that is asked when play begins or goes on
 /// after a pause, and from time to time while there is one host.
