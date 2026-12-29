@@ -5,10 +5,10 @@
 //! ([`connections`]), how the AIs did ([`ai_results`]) and what is played
 //! ([`modes`]), its finished games ([`games`]), its accounts and their bans
 //! ([`players`]), what everybody here was told ([`notices`]), what the
-//! administrators ordered ([`audit`]), what the machine measured and the
-//! database says of itself ([`machine`]), and what went wrong ([`faults`],
-//! [`log`]). What was there before any of it is filled in behind the running
-//! gateway ([`fill`]).
+//! administrators ordered ([`audit`]), what they set ([`settings`]) and tidying
+//! up its tables ([`upkeep`]), what the machine measured and the database says of
+//! itself ([`machine`]), and what went wrong ([`faults`], [`log`]). What was there
+//! before any of it is filled in behind the running gateway ([`fill`]).
 //!
 //! Nothing here answers with a sign-in name, an address, a session or a deck's
 //! cards. A record is read by the background alone, which adds up what
@@ -31,8 +31,10 @@ pub mod notices;
 pub mod people;
 mod period;
 pub mod players;
+pub mod settings;
 pub mod statistics;
 pub mod tallies;
+pub mod upkeep;
 
 /// `to_char` of a `timestamptz` as every answer writes a moment.
 macro_rules! iso {

@@ -10,6 +10,7 @@
 //!
 //! - [`parts`]: the parts, as data;
 //! - [`wire`]: what supervisor and gateway tell each other;
+//! - [`order`]: what an administrator orders of the supervisor;
 //! - [`launch`]: what the operator started, which picks the release that runs
 //!   and judges a new one;
 //! - [`locks`]: who is at work on a state directory;
@@ -26,6 +27,7 @@ pub mod fetch;
 pub mod launch;
 pub mod lines;
 pub mod locks;
+pub mod order;
 pub mod parts;
 mod record;
 pub mod state;

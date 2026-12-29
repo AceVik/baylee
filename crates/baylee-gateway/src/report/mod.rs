@@ -75,7 +75,7 @@ pub const MAX_BODY_BYTES: usize =
 /// How many reports one account may send per [`REPORT_WINDOW`] where the
 /// operator sets nothing else (`BAYLEE_REPORTS_PER_HOUR`,
 /// [`reports_per_hour`]): the official gateway's budget.
-pub const REPORTS_PER_WINDOW: usize = 64;
+pub const REPORTS_PER_WINDOW: u32 = 64;
 
 /// The per-account budget `BAYLEE_REPORTS_PER_HOUR` sets, unset or empty:
 /// [`REPORTS_PER_WINDOW`].
@@ -90,7 +90,7 @@ pub const REPORTS_PER_WINDOW: usize = 64;
 /// all is `BAYLEE_FEEDBACK_URL` unset, not a budget).
 pub fn reports_per_hour(value: Option<&str>) -> Result<usize, &'static str> {
     let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) else {
-        return Ok(REPORTS_PER_WINDOW);
+        return Ok(REPORTS_PER_WINDOW as usize);
     };
     match value.parse::<usize>() {
         Ok(0) | Err(_) => Err("BAYLEE_REPORTS_PER_HOUR is a whole number of reports, at least 1"),
@@ -122,9 +122,9 @@ pub struct Feedback {
     key: [u8; 32],
     /// `BAYLEE_PUBLIC_URL`, what the gateway calls its own address.
     public_url: Option<String>,
-    /// Reports per account an hour: `BAYLEE_REPORTS_PER_HOUR`, by default
-    /// [`REPORTS_PER_WINDOW`] ([`reports_per_hour`]). A limiter of its own,
-    /// so a client sending crash reports never costs its player a sign-in.
+    /// Reports per account an hour, as many as the gateway's settings allow
+    /// (`settings.rs`). A limiter of its own, so a client sending crash reports
+    /// never costs its player a sign-in.
     limiter: crate::auth::RateLimiter,
     /// `BAYLEE_REPORTS_TO=central`: reports go to Central, not the service.
     to_central: bool,
@@ -152,12 +152,9 @@ impl Feedback {
     /// `BAYLEE_REPORTS_TO` other than `feedback` or `central`, or `central`
     /// without a key to make pseudonyms with (`BAYLEE_FEEDBACK_KEY`, or the
     /// token it is derived from): reporters must stay unlinkable to accounts;
-    /// a `BAYLEE_DIRECT_REPORT_KEY` under 16 characters; a
-    /// `BAYLEE_REPORTS_PER_HOUR` that is not a whole number of at least 1
-    /// ([`reports_per_hour`]).
+    /// a `BAYLEE_DIRECT_REPORT_KEY` under 16 characters.
     pub fn from_env() -> Result<Self, &'static str> {
         let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
-        let per_hour = reports_per_hour(var("BAYLEE_REPORTS_PER_HOUR").as_deref())?;
         let to_central = match var("BAYLEE_REPORTS_TO").as_deref() {
             None | Some("feedback") => false,
             Some("central") => true,
@@ -179,7 +176,6 @@ impl Feedback {
         );
         feedback.to_central = to_central;
         feedback.direct_key = direct::key(var("BAYLEE_DIRECT_REPORT_KEY").as_deref())?;
-        feedback.limiter = crate::auth::RateLimiter::new(REPORT_WINDOW, per_hour);
         Ok(feedback)
     }
 
@@ -205,7 +201,7 @@ impl Feedback {
             token,
             key,
             public_url,
-            limiter: crate::auth::RateLimiter::new(REPORT_WINDOW, REPORTS_PER_WINDOW),
+            limiter: crate::auth::RateLimiter::new(REPORT_WINDOW, REPORTS_PER_WINDOW as usize),
             to_central: false,
             in_flight: std::sync::Arc::new(tokio::sync::Semaphore::new(central::IN_FLIGHT)),
             uploads: std::sync::Arc::new(tokio::sync::Semaphore::new(central::UPLOADS)),
@@ -732,7 +728,8 @@ async fn forward(
     // Checked after everything else, so a report refused for what it is
     // costs nothing of the budget, and before anything is sent; and never
     // given back unless this took it (`give_back` returns the latest).
-    if !feedback.limiter.allow(account) {
+    let most = state.settings.most(crate::settings::Limit::ReportsAnHour);
+    if !feedback.limiter.allow_up_to(account, most) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many reports"));
     }
     // A report that was not taken was not sent, and costs the player
@@ -1225,7 +1222,7 @@ mod tests {
     /// the gateway with a reason that names the variable.
     #[test]
     fn the_budget_an_hour_is_64_or_the_operator_s() {
-        assert_eq!(reports_per_hour(None), Ok(REPORTS_PER_WINDOW));
+        assert_eq!(reports_per_hour(None), Ok(REPORTS_PER_WINDOW as usize));
         assert_eq!(REPORTS_PER_WINDOW, 64);
         for unset in ["", "  "] {
             assert_eq!(reports_per_hour(Some(unset)), Ok(64), "{unset:?}");

@@ -1,0 +1,49 @@
+{
+  "answer": "seasons",
+  "calendar": {
+    "ladder": [
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 3, 133], "starts_at": 1796083200, "ends_at": 1806537600, "players": 412, "matches": 9318},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 3, 132], "starts_at": 1794700800, "ends_at": 1796083200, "players": 236, "matches": 4127}
+    ],
+    "stock": [
+      {"kind": "daily", "until": 1798934400, "days": 9, "ahead": 9},
+      {"kind": "weekly", "until": 1799625600, "days": 17, "ahead": 2}
+    ],
+    "entries": [
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 0], "kind": "tower", "starts_at": 1799020800, "ends_at": 1799625600, "standing": "prepared"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 1], "kind": "weekly", "starts_at": 1799020800, "ends_at": 1799625600, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 2], "kind": "daily", "starts_at": 1798848000, "ends_at": 1798934400, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 3], "kind": "daily", "starts_at": 1798761600, "ends_at": 1798848000, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 4], "kind": "daily", "starts_at": 1798675200, "ends_at": 1798761600, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 5], "kind": "daily", "starts_at": 1798588800, "ends_at": 1798675200, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 6], "kind": "daily", "starts_at": 1798502400, "ends_at": 1798588800, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 7], "kind": "daily", "starts_at": 1798416000, "ends_at": 1798502400, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 8], "kind": "tower", "starts_at": 1798416000, "ends_at": 1799020800, "standing": "prepared"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 9], "kind": "weekly", "starts_at": 1798416000, "ends_at": 1799020800, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 10], "kind": "daily", "starts_at": 1798329600, "ends_at": 1798416000, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 11], "kind": "daily", "starts_at": 1798243200, "ends_at": 1798329600, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 12], "kind": "daily", "starts_at": 1798156800, "ends_at": 1798243200, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 13], "kind": "daily", "starts_at": 1798070400, "ends_at": 1798156800, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 14], "kind": "daily", "starts_at": 1797984000, "ends_at": 1798070400, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 15], "kind": "daily", "starts_at": 1797897600, "ends_at": 1797984000, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 16], "kind": "daily", "starts_at": 1797811200, "ends_at": 1797897600, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 17], "kind": "tower", "starts_at": 1797811200, "ends_at": 1798416000, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 18], "kind": "weekly", "starts_at": 1797811200, "ends_at": 1798416000, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 19], "kind": "daily", "starts_at": 1797724800, "ends_at": 1797811200, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 20], "kind": "daily", "starts_at": 1797638400, "ends_at": 1797724800, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 21], "kind": "daily", "starts_at": 1797552000, "ends_at": 1797638400, "standing": "withdrawn"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 22], "kind": "daily", "starts_at": 1797465600, "ends_at": 1797552000, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 23], "kind": "daily", "starts_at": 1797379200, "ends_at": 1797465600, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 24], "kind": "daily", "starts_at": 1797292800, "ends_at": 1797379200, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 25], "kind": "daily", "starts_at": 1797206400, "ends_at": 1797292800, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 26], "kind": "tower", "starts_at": 1797206400, "ends_at": 1797811200, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 27], "kind": "weekly", "starts_at": 1797206400, "ends_at": 1797811200, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 28], "kind": "daily", "starts_at": 1797120000, "ends_at": 1797206400, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 29], "kind": "daily", "starts_at": 1797033600, "ends_at": 1797120000, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 30], "kind": "daily", "starts_at": 1796947200, "ends_at": 1797033600, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 31], "kind": "daily", "starts_at": 1796860800, "ends_at": 1796947200, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 32], "kind": "tower", "starts_at": 1796601600, "ends_at": 1797206400, "standing": "published"},
+      {"id": [1, 162, 176, 17, 64, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 33], "kind": "weekly", "starts_at": 1796601600, "ends_at": 1797206400, "standing": "published"}
+    ]
+  }
+}

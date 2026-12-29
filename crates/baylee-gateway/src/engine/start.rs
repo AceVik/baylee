@@ -10,9 +10,9 @@ use crate::admin::TableKind;
 ///
 /// # Errors
 /// When no agent has room, or when the game is not one that needs an engine;
-/// [`crate::admission::HELD`] while a deploy holds admission, and
-/// [`crate::admission::UPDATING`] for a table that would hold up a release
-/// that has waited long. The callers
+/// what [`crate::maintenance::refusal`] says while a deploy or a maintenance
+/// holds new games, and [`crate::admission::UPDATING`] for a table that would
+/// hold up a release that has waited long. The callers
 /// mark the game playing before they call this, so a deploy that reads
 /// `/health` after placing the hold counts every game this let through. A
 /// game restored after a restart (`keep`) is not a new one and is not held:
@@ -40,7 +40,7 @@ fn start(
     replica_job: Option<&str>,
     kind: Option<TableKind>,
 ) -> Result<(), &'static str> {
-    let held = state.admission.held();
+    let held = crate::maintenance::refusal(state);
     let closed = crate::keep::closed_to_new(state);
     let engine_token = auth::new_token();
     let agent_id = {
@@ -48,8 +48,10 @@ fn start(
         // All other users release either lock before acquiring the other one.
         let mut lobby = state.lobby.lock();
         let game = lobby.games.get_mut(game_id).ok_or("no such game")?;
-        if held && !game.restored() {
-            return Err(crate::admission::HELD);
+        if let Some(why) = held
+            && !game.restored()
+        {
+            return Err(why);
         }
         if closed && !game.restored() && crate::keep::holds_an_update_up(game) {
             return Err(crate::admission::UPDATING);

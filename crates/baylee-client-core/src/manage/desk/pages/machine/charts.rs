@@ -144,18 +144,22 @@ fn frame(
     }
 }
 
-/// How fast the database answered.
-pub(super) fn database(cx: &Cx<'_>, server: &Server) -> Block {
-    Drawn::new(
+/// How fast the database answered, and how slowly at worst: each on a scale of
+/// its own, as the worst is so many times the usual that it would lie flat.
+pub(super) fn database(cx: &Cx<'_>, server: &Server) -> (Block, Block) {
+    let usual = Drawn::new(
         "database",
         Phrase::ManageDatabase,
         Scale::Millis,
-        &[
-            (Phrase::ManageMiddle, Hue::One, |of| &of.db_ms),
-            (Phrase::ManageSlowest, Hue::Two, |of| &of.db_ms_max),
-        ],
-    )
-    .of(cx, server)
+        &[(Phrase::ManageMiddle, Hue::One, |of| &of.db_ms)],
+    );
+    let slowest = Drawn::new(
+        "database-slowest",
+        Phrase::ManageDatabaseSlowest,
+        Scale::Millis,
+        &[(Phrase::ManageSlowest, Hue::Two, |of| &of.db_ms_max)],
+    );
+    (usual.of(cx, server), slowest.of(cx, server))
 }
 
 /// Everything the page of the machine draws of `server`, whose memory is `mem`
@@ -299,7 +303,7 @@ pub(super) fn over_a_day(cx: &Cx<'_>, server: &Server) -> Vec<Block> {
                     (Phrase::ManageRunningGames, Hue::Two, |of| &of.games),
                 ],
             )),
-            database(cx, server),
+            database(cx, server).0,
         ),
         halves(
             one(Drawn::new(

@@ -3,6 +3,8 @@
 //! and says afterwards how that ended ([`end`]); no order goes without one.
 //! What was typed, a reason or an announcement, is in none of them.
 
+use std::collections::BTreeMap;
+
 use sea_orm::{ConnectionTrait, DbErr, FromQueryResult, Statement};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -130,18 +132,64 @@ pub async fn others(
     })
 }
 
-/// A page of [`A_PAGE`] lines, the newest first, older than `before`.
+/// A page of [`A_PAGE`] lines, the newest first, older than `before`, and
+/// whether there are older ones.
 ///
 /// # Errors
 ///
 /// When the query fails.
-pub async fn page(db: &impl ConnectionTrait, before: Option<Uuid>) -> Result<Vec<Line>, DbErr> {
-    Line::find_by_statement(Statement::from_sql_and_values(
+pub async fn page(
+    db: &impl ConnectionTrait,
+    before: Option<Uuid>,
+) -> Result<(Vec<Line>, bool), DbErr> {
+    let mut lines = Line::find_by_statement(Statement::from_sql_and_values(
         db.get_database_backend(),
         "SELECT id, at, admin, door, action, object, value, done FROM audit \
          WHERE $1::uuid IS NULL OR id < $1 ORDER BY id DESC LIMIT $2",
-        [before.into(), i64::from(A_PAGE).into()],
+        [before.into(), i64::from(A_PAGE + 1).into()],
     ))
     .all(db)
-    .await
+    .await?;
+    let more = lines.len() > A_PAGE as usize;
+    lines.truncate(A_PAGE as usize);
+    Ok((lines, more))
+}
+
+/// What the ids in some lines are called here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Named {
+    /// An account's display name and tag, by its id.
+    pub accounts: BTreeMap<String, (String, i32)>,
+    /// The card a block is about, its index and its name then, by the block's
+    /// id.
+    pub blocks: BTreeMap<String, (i32, String)>,
+}
+
+/// What those of `ids` are called that are an account or a card's block here.
+///
+/// # Errors
+///
+/// When a query fails.
+pub async fn named(db: &impl ConnectionTrait, ids: Vec<Uuid>) -> Result<Named, DbErr> {
+    let mut named = Named::default();
+    if ids.is_empty() {
+        return Ok(named);
+    }
+    let rows = db.query_all_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "SELECT id::text AS id, display_name AS name, tag, NULL::int AS card \
+         FROM account WHERE id = ANY($1) \
+         UNION ALL \
+         SELECT id::text, card_name, NULL::int, card_index FROM card_block WHERE id = ANY($1)",
+        [ids.into()],
+    ));
+    for row in rows.await? {
+        let (id, name) = (row.try_get("", "id")?, row.try_get("", "name")?);
+        match (row.try_get("", "tag")?, row.try_get("", "card")?) {
+            (Some(tag), _) => drop(named.accounts.insert(id, (name, tag))),
+            (None, Some(card)) => drop(named.blocks.insert(id, (card, name))),
+            (None, None) => {}
+        }
+    }
+    Ok(named)
 }

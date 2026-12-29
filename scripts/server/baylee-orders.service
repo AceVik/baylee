@@ -1,0 +1,34 @@
+# Installed to /etc/systemd/system/ and started by baylee-orders.path alone
+# (crates/baylee-ops/src/orders.rs says what it does).
+[Unit]
+Description=Baylee: start the gateway, its agent or a backup as ordered
+# A run lasts three seconds at least, whatever was ordered and refused, so
+# nothing written there in a row can start this often. A limit here would only
+# end the path unit with it, and every later order.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/baylee-orders
+# Opens admission again where a run was cut off.
+ExecStopPost=/usr/local/sbin/baylee-orders --release
+TimeoutStartSec=10min
+StateDirectory=baylee-orders
+StateDirectoryMode=0700
+UMask=0022
+# It is root to ask systemd for three units and to hold two locks. Of the file
+# system it writes to its own directories and the admission hold, in /run.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native

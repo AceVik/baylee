@@ -122,6 +122,11 @@ impl Supervised {
         })
     }
 
+    /// The directory only this gateway and its supervisor enter.
+    pub(crate) fn run(&self) -> &std::path::Path {
+        &self.run
+    }
+
     /// Since when a newer release waits to be installed, if one does.
     pub(crate) fn ready_since(&self) -> Option<Instant> {
         *self.ready.lock()

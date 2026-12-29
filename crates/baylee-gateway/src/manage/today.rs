@@ -73,6 +73,9 @@ pub(crate) struct ManageToday {
     backup: Option<BackupNow>,
     /// @description Whether they do.
     backups: bool,
+    /// @description Whether the server's helper is to say how the backups stand
+    /// and has not yet.
+    backup_awaited: bool,
     /// @description Since when `starts`, `orders`, `new_errors` and `peak` are.
     /// @openapi format: date-time
     since: String,
@@ -276,6 +279,7 @@ async fn today(
     };
     let one_disk = machine.disks.first().filter(|_| machine.disks.len() == 1);
     let count = |count: usize| u32::try_from(count).ok().map(f64::from);
+    let known = backup::known().await;
     Ok(Json(ManageToday {
         at: iso(now),
         notices: state
@@ -302,8 +306,9 @@ async fn today(
             one_disk.map(|disk| disk.total),
             compared(fullest.reduce(f64::max), "disk_used"),
         ),
-        backup: backup::last().await,
-        backups: backup::told_of(),
+        backup: known.last,
+        backups: known.told_of,
+        backup_awaited: known.awaited,
         since: iso(since.at),
         starts: starts_now(&since.starts, since.at),
         orders: last_at.map(|at| OrdersNow {

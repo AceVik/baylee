@@ -60,7 +60,7 @@ fn tile<'a>(blocks: &'a [Block], label: &str) -> &'a Tile {
 #[test]
 fn a_remedy_that_is_cut_in_its_line_is_whole_on_its_page() {
     let mut desk = desk();
-    press(&mut desk, Act::Section(Section::Server));
+    press(&mut desk, Act::Section(Section::Services));
     let row = |desk: &Desk| {
         let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
         let parts = sheet.blocks.iter().find_map(|block| match block {
@@ -75,7 +75,9 @@ fn a_remedy_that_is_cut_in_its_line_is_whole_on_its_page() {
     press(&mut desk, opens);
     let blocks = desk.sheet(Lang::En, CLOCK, 0.0).blocks;
     let whole = blocks.iter().any(|block| match block {
-        Block::Words { text, .. } => text.ends_with("leave BAYLEE_REGISTRATION open"),
+        Block::Words { text, .. } => {
+            text == "Players with a Baylee account cannot come in yet · BAYLEE_AUTH_MODE=mixed"
+        }
         _ => false,
     });
     assert!(whole, "{blocks:?}");
@@ -84,7 +86,7 @@ fn a_remedy_that_is_cut_in_its_line_is_whole_on_its_page() {
 #[test]
 fn one_light_says_how_the_gateway_is() {
     let blocks = front(today());
-    assert_eq!(status(&blocks).text, "3 things need your attention.");
+    assert_eq!(status(&blocks).text, "4 things need your attention.");
     assert_eq!(status(&blocks).tone, Tone::Bad);
     let mild = Today {
         notices: today().notices.into_iter().filter(|n| !n.grave).collect(),
@@ -159,7 +161,15 @@ fn a_notice_says_what_it_is_and_leads_there() {
             None,
             false,
             "Version 0.5.6 needs a newer gateway program from you",
-            Section::Server,
+            Section::Services,
+        ),
+        (
+            Rule::UpdateHeld,
+            Some("0.5.6"),
+            None,
+            false,
+            "Version 0.5.6 is held back by an administrator",
+            Section::Services,
         ),
         (
             Rule::Errors,
@@ -229,6 +239,16 @@ fn the_figures_stand_beside_those_of_yesterday() {
         ..today()
     });
     assert_eq!(tile(&untold, "Last backup").tone, Tone::Warn);
+    // The server has only just started and its helper has not looked yet.
+    let first = front(Today {
+        backups: false,
+        backup: None,
+        backup_awaited: true,
+        ..today()
+    });
+    let first = tile(&first, "Last backup");
+    assert_eq!(first.note.as_deref(), Some("Not known yet"));
+    assert_eq!(first.tone, Tone::Plain);
 }
 
 #[test]

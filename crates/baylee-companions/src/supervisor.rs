@@ -18,8 +18,8 @@ use crate::record::Record;
 use crate::store::{Held, Store};
 use crate::update::{Errands, News, Now, siblings, unix_now};
 use crate::wire::{
-    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, LAUNCHED_VAR, LAUNCHER_KEYS_VAR, Mode, Row,
-    SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, State, Told, Update, socket,
+    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, LAUNCHED_VAR, LAUNCHER_KEYS_VAR, LAUNCHER_VERSION_VAR,
+    Mode, Row, SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, State, Told, Update, socket,
 };
 use ed25519_dalek::VerifyingKey;
 use semver::Version;
@@ -28,6 +28,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
+
+mod orders;
 
 /// The part this release starts. A second entry of [`PARTS`] makes this a
 /// list of running ones.
@@ -74,6 +76,12 @@ pub struct Pace {
     /// How long before that end the gateway says so at the tables it ends
     /// (its own `SAID_BEFORE`): the least there is between the two.
     pub said_before: Duration,
+    /// How long the gateway has to read the answer to an order before what was
+    /// ordered stops it.
+    pub heard: Duration,
+    /// How long a restart an administrator ordered waits for games before
+    /// nothing comes of it.
+    pub restart_waits: Duration,
 }
 
 impl Default for Pace {
@@ -97,6 +105,8 @@ impl Default for Pace {
             closes: Duration::from_hours(2),
             waits_most: Duration::from_hours(24),
             said_before: Duration::from_mins(15),
+            heard: secs(1),
+            restart_waits: Duration::from_hours(1),
         }
     }
 }
@@ -174,6 +184,13 @@ impl Setup {
         )
     }
 
+    /// The version of the program that started this one, where one did and says
+    /// it.
+    pub(crate) fn launcher(&self) -> Option<Version> {
+        self.text(LAUNCHED_VAR)?;
+        Version::parse(&self.text(LAUNCHER_VERSION_VAR)?).ok()
+    }
+
     /// Whether this program is of `held`'s commit, unchanged.
     pub(crate) fn is_of(&self, held: &Held) -> bool {
         !self.dirty && held.manifest.commit == self.commit
@@ -197,6 +214,7 @@ impl Setup {
     /// Puts what was chosen into what the page shows.
     fn heed(&self, choice: &Choice, update: &mut Update) {
         update.mode = self.mode(choice);
+        update.locked = self.fixed_mode().is_some();
         let remedy = (choice.unread && self.fixed_mode().is_none()).then(|| {
             "what was chosen here cannot be read, so a newer release is only named and not \
              installed: choose again"
@@ -301,6 +319,8 @@ struct Supervisor {
     ends: Vec<Instant>,
     /// How many games had lost their engine at the gateway's last word.
     broken: u64,
+    /// What an administrator ordered.
+    orders: orders::Orders,
 }
 
 /// So often may the parts of a release on trial end by themselves within
@@ -343,7 +363,6 @@ pub(crate) async fn supervise(
     });
     let mut told = Told::default();
     setup.heed(&choice, &mut told.update);
-    told.update.locked = setup.fixed_mode().is_some();
     told.update.result = given_up(&setup, &record);
     told.update.failed = told.update.result.is_some();
     let token = token().map_err(|e| format!("no randomness for the agent's token: {e}"))?;
@@ -360,6 +379,7 @@ pub(crate) async fn supervise(
             store: store.clone(),
             state: state.clone(),
             news,
+            wake: Arc::default(),
         };
         if waits {
             errands.push(tokio::spawn(errand.clone().own()));
@@ -407,6 +427,7 @@ pub(crate) async fn supervise(
         unwritten: false,
         ends: Vec::new(),
         broken: 0,
+        orders: orders::Orders::default(),
     };
     it.row(none.clone());
     tokio::pin!(stop);
@@ -427,11 +448,11 @@ pub(crate) async fn supervise(
 }
 
 /// What became of the release that was given up for this one, where there is
-/// one: the page says it from the start.
+/// one: the page says it from the start. One that is held back was not.
 pub(crate) fn given_up(setup: &Setup, record: &Record) -> Option<String> {
     let bad = record.bad.last()?;
     let newer = Version::parse(bad).is_ok_and(|bad| bad > setup.version);
-    newer.then(|| {
+    (newer && !record.held.contains_key(bad)).then(|| {
         format!(
             "release {bad} {}: {} runs again, and that one is not tried again",
             record.why_bad(bad),
@@ -562,6 +583,7 @@ fn start_gateway(
                 LATER_SCHEMA_VAR,
                 LAUNCHED_VAR,
                 LAUNCHER_KEYS_VAR,
+                LAUNCHER_VERSION_VAR,
             ]
             .iter()
             .any(|own| name == own)
@@ -620,7 +642,13 @@ impl Supervisor {
                     self.hear(news).await;
                     None
                 }
-                _ = tick.tick() => self.tick(stop.as_mut()).await,
+                _ = tick.tick() => {
+                    let end = self.tick(stop.as_mut()).await;
+                    if end.is_none() {
+                        self.takes_an_order().await;
+                    }
+                    end
+                }
             };
             if let Some(end) = end {
                 return end;
@@ -868,9 +896,10 @@ impl Supervisor {
                 }
                 if none {
                     // The one that waited here is not out any more.
-                    self.waits(false);
+                    self.waits(self.orders.goes_back());
                 }
             }
+            News::Back { id, to, came } => self.goes_back_to(id, to, came),
             News::Ready { held, bars } => {
                 let version = &held.version;
                 self.told.update.available = Some(version.to_string());
@@ -881,6 +910,7 @@ impl Supervisor {
                 self.judge();
             }
         }
+        self.shows_orders();
         self.tell().await;
     }
 
@@ -898,27 +928,46 @@ impl Supervisor {
     /// How far the waiting release is, by what the administrator says now;
     /// whether it may be installed.
     fn judge(&mut self) -> bool {
+        let may = self.judges_the_release();
+        if may && matches!(self.next, Some(Next::Release { .. })) {
+            self.goes_in_instead();
+        }
+        self.shows_orders();
+        may
+    }
+
+    fn judges_the_release(&mut self) -> bool {
         let choice = self
             .state
             .as_deref()
             .map_or_else(Default::default, Choice::read);
         self.setup.heed(&choice, &mut self.told.update);
+        let back = self.orders.goes_back();
+        let mode = self.told.update.mode;
         let Some(Next::Release { held, bars }) = &self.next else {
-            // One from before this start may be on its way here again.
-            if self.told.update.mode != Mode::Install {
+            if back {
+                self.waits(true);
+            } else if mode != Mode::Install && self.record.wish.is_none() {
+                // One from before this start may be on its way here again.
                 self.waits(false);
             }
             return self.next.is_some();
         };
-        self.told.update.stage = if self.told.update.mode != Mode::Install {
+        let version = held.version.to_string();
+        let wanted = match mode {
+            Mode::Install => true,
+            Mode::Tell => self.record.wish.as_ref() == Some(&version),
+            Mode::Off => false,
+        };
+        self.told.update.stage = if !wanted || self.record.held.contains_key(&version) {
             Stage::Idle
-        } else if bars.is_some() && choice.yes != Some(held.version.to_string()) {
+        } else if bars.is_some() && choice.yes != Some(version) {
             Stage::Asks
         } else {
             Stage::Ready
         };
         let ready = self.told.update.stage == Stage::Ready;
-        self.waits(ready);
+        self.waits(ready || back);
         ready
     }
 
@@ -955,7 +1004,7 @@ impl Supervisor {
         self.patience = Some(patience);
         let closed = Instant::now() >= patience.closes;
         if closed && !self.told.update.closed {
-            tracing::info!("the newer release has waited long: no table it would end is opened");
+            tracing::info!("it has waited long: no table a restart would end is opened");
         }
         self.told.update.closed = closed;
         self.told.update.ends_at = Some(patience.ends_at);
@@ -1003,6 +1052,9 @@ impl Supervisor {
             self.tell().await;
         }
         let says = says?;
+        if self.orders.waits() {
+            return self.has_its_turn(&says, stop).await;
+        }
         let release = matches!(self.next, Some(Next::Release { .. }));
         // A word from before it knew that a release waits is no answer.
         let may = may && says.ok && (says.ready || !release);
@@ -1092,9 +1144,14 @@ impl Supervisor {
             "release {version} takes the place of {}",
             self.setup.version
         );
-        let before = self.record.clone();
-        self.record
-            .goes_over(version, &self.setup.version, bars.is_none());
+        let mut record = self.record.clone();
+        record.goes_over(version, &self.setup.version, bars.is_none());
+        self.gives_way(record).await
+    }
+
+    /// Stops everything for what `record` says is to run.
+    async fn gives_way(&mut self, record: Record) -> Option<End> {
+        let before = std::mem::replace(&mut self.record, record);
         if !self.write_record() {
             // Without this note nobody would start it, and a crash later would
             // leave a database the old gateway refuses.
@@ -1261,6 +1318,7 @@ impl Supervisor {
             state: State::Starting,
             source,
             say,
+            set: None,
         }];
         self.told.update.installed = self.setup.version.to_string();
         self.told.update.package = self.now.borrow().package;

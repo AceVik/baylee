@@ -559,7 +559,7 @@ pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
         guests: ConsoleGuestCounts {
             enabled: app.auth_mode().guests(),
             live: stored.guests,
-            cap: app.guest_cap,
+            cap: app.settings.limit(crate::settings::Limit::Guests).is,
             created: since(stored.guests_since),
         },
         online: ConsoleOnline {

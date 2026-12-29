@@ -40,6 +40,54 @@ pub struct Server {
     pub parts: Vec<Part>,
     /// How its updates stand; none where its operator installs the programs.
     pub updates: Option<Updates>,
+    /// What can be ordered of whoever starts its programs; none from a gateway
+    /// older than these orders.
+    pub hands: Option<Hands>,
+}
+
+/// What can be ordered of whoever starts a gateway's programs, and what a
+/// restart would come upon.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing of the server and none rules another out"
+)]
+pub struct Hands {
+    /// The parts that can be started anew: `agent` and `gateway`, or nothing.
+    pub restarts: Vec<String>,
+    /// Whether a restart waits for the games it would end. Where it does not it
+    /// is refused while there are any.
+    pub waits: bool,
+    /// Whether updates can be looked for, installed, held back and taken back.
+    pub updates: bool,
+    /// Whether a backup can be started.
+    pub backup: bool,
+    /// Whether the server has a service that makes backups; none where nobody
+    /// says.
+    pub backup_unit: Option<bool>,
+    /// Whether somebody is to say it and has not yet.
+    pub backup_awaited: bool,
+    /// Since when a backup is being made.
+    pub backup_since: Option<String>,
+    /// The games running now.
+    pub running: usize,
+    /// Of them, those a restart waits for.
+    pub waited_for: usize,
+    /// The last of these orders, where it was refused.
+    pub refused: Option<HandsRefused>,
+}
+
+/// An order whoever starts a gateway's programs did not carry out.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HandsRefused {
+    /// When.
+    pub at: String,
+    /// The order's word.
+    pub order: String,
+    /// Why not: a word of the gateway's.
+    pub why: String,
 }
 
 /// One part of a gateway.
@@ -54,6 +102,10 @@ pub struct Part {
     pub source: String,
     /// What to do about it, in the gateway's own words.
     pub say: Option<String>,
+    /// The settings that would do it, a line each; none where it depends, and
+    /// from a gateway older than this.
+    #[serde(default)]
+    pub set: Option<String>,
 }
 
 /// What happens to a newer version of a gateway.
@@ -136,6 +188,36 @@ pub struct Updates {
     /// While it is [`UpdateStage::Ready`]: when it is installed whatever is
     /// played then, RFC 3339.
     pub installs_at: Option<String>,
+    /// The version before, where one can go back to it.
+    pub back: Option<String>,
+    /// The version an administrator holds back.
+    pub held: Option<Held>,
+    /// What was ordered and waits for running games.
+    pub waiting: Option<Waiting>,
+}
+
+/// A version that is not installed because an administrator said so, until they
+/// install it or a newer one is out.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Held {
+    /// Which.
+    pub version: String,
+    /// Since when, RFC 3339.
+    pub since: Option<String>,
+}
+
+/// An order that starts programs anew and waits for running games.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Waiting {
+    /// The order's word: `go_back` or `restart_part`.
+    pub order: String,
+    /// The version gone back to, or the part.
+    pub what: String,
+    /// When it is done whatever is played then, RFC 3339; none for a restart,
+    /// which ends no game.
+    pub until: Option<String>,
 }
 
 /// The table a gateway checks decks against.

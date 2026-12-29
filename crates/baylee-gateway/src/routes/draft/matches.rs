@@ -195,7 +195,7 @@ impl Pod {
             return Ok(());
         };
         routes::rooms::may_make_a_game(state, &account)?;
-        let rules = clock::resolve(None, None, None, state.reconnect_secs)
+        let rules = clock::resolve(None, None, None, state.settings.reconnect_secs())
             .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
         let game = self.game(&state.blocks, seat, opponent, rules, now)?;
         let id = game.id.clone();

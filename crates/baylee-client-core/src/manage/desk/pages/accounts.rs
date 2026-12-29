@@ -1,5 +1,6 @@
 //! Central's accounts and the AI players of the ladder.
 
+use super::super::central_orders::AtCentral as Order;
 use super::super::orders::{Intent, settings};
 use super::super::wanted::{AtCentral, Wanted};
 use super::super::{Answered, Detail};
@@ -10,7 +11,7 @@ use super::{
 };
 use crate::i18n::Lang;
 use crate::manage::central::{
-    Account, AiPlayer, AiSettings, Answer, Id, SetupRead, handle, written,
+    Account, AiPlayer, AiSettings, Answer, Barred, Id, SetupRead, handle, written,
 };
 use crate::manage::sums::Share;
 
@@ -78,11 +79,18 @@ pub(super) fn accounts(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         .map(|account| {
             let (state, tone) = state(cx, account);
             let day = account.created_at.div_euclid(86_400);
+            let state = match account.barred_until {
+                Some(until) => Cell {
+                    hint: Some(self::until(cx, until)),
+                    ..Cell::text(cx.text(Phrase::ManageBarredState)).meant(Tone::Warn)
+                },
+                None => Cell::text(state).meant(tone),
+            };
             Row::new(
                 written(account.id),
                 vec![
                     Cell::text(name(lang, account.display_name.as_deref(), account.tag)),
-                    Cell::text(state).meant(tone),
+                    state,
                     Cell::ordered(cx.clock.day(lang, day), account.created_at as f64),
                     account.last_sign_in_at.map_or_else(
                         || Cell::unknown(lang),
@@ -115,9 +123,60 @@ pub(super) fn accounts(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     ])
 }
 
+/// Until when somebody is kept out of ranked matches.
+fn until(cx: &Cx<'_>, until: i64) -> String {
+    format!(
+        "{}: {}",
+        cx.text(Phrase::ManageBarredUntil),
+        cx.clock.moment(cx.lang, until)
+    )
+}
+
+/// What is done to an account from here. One that never signed in has no session and
+/// plays nothing, an AI player's among them.
+fn account_orders(cx: &Cx<'_>, account: &Account, barred: &Barred) -> Vec<Control> {
+    if account.state == "pending" {
+        return Vec::new();
+    }
+    let id = account.id;
+    let name = || name(cx.lang, account.display_name.as_deref(), account.tag);
+    let out = Order::SignOut {
+        account: id,
+        name: name(),
+    };
+    let ranked = if matches!(barred, Barred::Held(_)) {
+        let act = Act::Ask(Intent::AtCentral(Order::LiftBar {
+            account: id,
+            name: name(),
+        }));
+        Control::press(cx.text(Phrase::ManageLiftBar), act)
+    } else {
+        let act = Act::Ask(Intent::AtCentral(Order::Bar {
+            account: id,
+            name: name(),
+        }));
+        danger(cx, Phrase::ManageBar, act)
+    };
+    let not_yet = || (*barred == Barred::Unsaid).then(|| cx.text(Phrase::ManageNotThereYet));
+    vec![
+        ranked.unless(not_yet()),
+        danger(
+            cx,
+            Phrase::ManageSignOutAll,
+            Act::Ask(Intent::AtCentral(out)),
+        )
+        .unless(not_yet()),
+    ]
+}
+
 pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
     let lang = cx.lang;
-    let Answer::Account { account, gateways } = answer(cx, AtCentral::Account(id))? else {
+    let Answer::Account {
+        account,
+        gateways,
+        barred,
+    } = answer(cx, AtCentral::Account(id))?
+    else {
         return Err(State::Loading);
     };
     let (state, tone) = state(cx, account);
@@ -132,10 +191,28 @@ pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
         Phrase::ManageLastSignIn,
         account.last_sign_in_at.map(|at| cx.clock.moment(lang, at)),
     ));
-    let mut page = vec![
-        Block::Heading(name(lang, account.display_name.as_deref(), account.tag)),
-        Block::Facts(facts),
-    ];
+    let held = match barred {
+        Barred::Held(bar) => Some(bar),
+        Barred::No | Barred::Unsaid => None,
+    };
+    facts.extend(held.map(|bar| {
+        let until = cx.clock.moment(lang, bar.until);
+        Fact::new(cx.text(Phrase::ManageBarredUntil), until).meant(Tone::Warn)
+    }));
+    let mut page = vec![Block::Heading(name(
+        lang,
+        account.display_name.as_deref(),
+        account.tag,
+    ))];
+    let orders = account_orders(cx, account, barred);
+    if !orders.is_empty() {
+        page.push(Block::Controls(orders));
+    }
+    page.push(Block::Facts(facts));
+    page.extend(held.map(|bar| {
+        let why = Phrase::ManageBarredWhy.fill(lang, &[&bar.reason]);
+        Block::Note(why, Tone::Quiet)
+    }));
     if !gateways.is_empty() {
         let rows = gateways
             .iter()
@@ -240,7 +317,7 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         Act::Ask(Intent::StopAllAi),
     ));
     let lang = cx.lang;
-    let Answer::AiPlayers { players } = answer(cx, AtCentral::AiPlayers)? else {
+    let Answer::AiPlayers { players, .. } = answer(cx, AtCentral::AiPlayers)? else {
         return Err(State::Loading);
     };
     let results = match cx.know(&Wanted::Central(AtCentral::AiResults(cx.desk.days))) {
@@ -312,7 +389,11 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
 #[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
     let lang = cx.lang;
-    let Answer::AiPlayers { players } = answer(cx, AtCentral::AiPlayers)? else {
+    let Answer::AiPlayers {
+        players,
+        most_daily_games,
+    } = answer(cx, AtCentral::AiPlayers)?
+    else {
         return Err(State::Loading);
     };
     let Some(player) = players.iter().find(|player| player.account == id) else {
@@ -330,6 +411,17 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
     } else {
         Control::press(cx.text(Phrase::ManageSwitchOn), switch)
     };
+    let daily = Act::Ask(Intent::AtCentral(Order::AiGames {
+        account: id,
+        name: called.clone(),
+        games: player.daily_games,
+        most: most_daily_games.unwrap_or_default(),
+    }));
+    let daily = Control::press(cx.text(Phrase::ManageAiGames), daily).unless(
+        most_daily_games
+            .is_none()
+            .then(|| cx.text(Phrase::ManageNotThereYet)),
+    );
     let mut facts = vec![
         Fact::new(
             cx.text(Phrase::ManageState),
@@ -393,7 +485,7 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
         .collect();
     Ok(vec![
         Block::Heading(called),
-        Block::Controls(vec![games, switch]),
+        Block::Controls(vec![games, daily, switch]),
         Block::Facts(facts),
         Block::Table(Table {
             id: "ratings",

@@ -11338,7 +11338,8 @@ operations:
       Baylee Central being away never is; with 1013 when the database cannot be
       read; with 4001
       when another socket says `hello` for the same device; with 4002 when a
-      guest's device is replaced; with 4003 when the device is removed; and
+      guest's device is replaced; with 4003 when the device is removed; with 4004
+      when chat is switched off; and
       with 1000 when the account is deleted. The gateway pings every 20
       seconds and drops a socket that has said nothing for 50. An open social
       socket counts its account as online and keeps its waiting-room chairs,
@@ -11384,7 +11385,8 @@ operations:
       Baylee Central being away never is; with 1013 when the database cannot be
       read; with 4001
       when another socket says `hello` for the same device; with 4002 when a
-      guest's device is replaced; with 4003 when the device is removed; and
+      guest's device is replaced; with 4003 when the device is removed; with 4004
+      when chat is switched off; and
       with 1000 when the account is deleted. The gateway pings every 20
       seconds and drops a socket that has said nothing for 50. An open social
       socket counts its account as online and keeps its waiting-room chairs,
@@ -54423,6 +54425,15 @@ components:
         text:
           type: string
           description: "The text: one line of at most 300 characters."
+        words:
+          type:
+          - string
+          - "null"
+          description: "What it says, where that is something a client has words of its own for: `maintenance_keeps` (from the beginning on no new game starts, and running games go on) or `maintenance_ends` (games in rooms and against the AI are ended then). Else `null`, and `text` is shown."
+          enum:
+          - maintenance_keeps
+          - maintenance_ends
+          - null
         starts_at:
           type:
           - string
@@ -54437,6 +54448,7 @@ components:
       - id
       - weight
       - text
+      - words
       - starts_at
       - until
       description: "An announcement of this gateway's administration to everybody on it. Plain text: no markup, no link."

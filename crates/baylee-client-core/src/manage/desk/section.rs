@@ -13,7 +13,7 @@ pub enum Side {
 
 /// What sections are about: the page's first choice, at the same places for a
 /// gateway and for Central.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Group {
     /// How it is, and what wants somebody.
     Today,
@@ -39,6 +39,18 @@ impl Group {
         Self::Machine,
         Self::History,
     ];
+
+    /// The heading its sections stand under in the list: three on either side,
+    /// in the order they are used, and none over the page one comes to first.
+    #[must_use]
+    pub const fn heading(self) -> Option<Self> {
+        match self {
+            Self::Today => None,
+            Self::Play | Self::Cards => Some(Self::Play),
+            Self::People => Some(Self::People),
+            Self::Machine | Self::History => Some(Self::Machine),
+        }
+    }
 
     /// Its name on that side.
     #[must_use]
@@ -123,12 +135,8 @@ pub enum Section {
 }
 
 impl Section {
-    /// The sections whose pages are not there yet: whoever builds one moves it
-    /// to the end of [`Section::ALL`].
-    pub const TO_COME: [Self; 4] = [Self::Services, Self::Settings, Self::Orders, Self::Seasons];
-
-    /// Every section with a page, in the order of the list.
-    pub const ALL: [Self; 25] = [
+    /// Every section, in the order of the list.
+    pub const ALL: [Self; 29] = [
         Self::Overview,
         Self::Tables,
         Self::Games,
@@ -142,6 +150,7 @@ impl Section {
         Self::Ai,
         Self::Notices,
         Self::Server,
+        Self::Services,
         Self::Central,
         Self::Ladder,
         Self::Matches,
@@ -154,6 +163,9 @@ impl Section {
         Self::Audit,
         Self::Database,
         Self::Log,
+        Self::Settings,
+        Self::Orders,
+        Self::Seasons,
     ];
 
     /// Whose it is.
@@ -342,25 +354,40 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    fn every() -> impl Iterator<Item = Section> {
-        Section::ALL.into_iter().chain(Section::TO_COME)
-    }
-
     #[test]
     fn a_section_has_a_key_and_a_name_of_its_own() {
-        let keys: BTreeSet<&str> = every().map(Section::key).collect();
-        assert_eq!(keys.len(), every().count());
-        assert_eq!(
-            Section::of_key("seasons"),
-            None,
-            "its page is not there yet"
-        );
+        let keys: BTreeSet<&str> = Section::ALL.into_iter().map(Section::key).collect();
+        assert_eq!(keys.len(), Section::ALL.len());
         for lang in Lang::ALL {
             for side in [Side::Gateway, Side::Central] {
-                let of_side = || every().filter(|section| section.side() == side);
+                let of_side = || {
+                    Section::ALL
+                        .into_iter()
+                        .filter(|section| section.side() == side)
+                };
                 let names: BTreeSet<&str> = of_side().map(|section| section.name(lang)).collect();
                 assert_eq!(names.len(), of_side().count(), "{lang:?}");
             }
+        }
+    }
+
+    #[test]
+    fn three_headings_stand_over_either_side_and_none_over_its_first_page() {
+        for side in [Side::Gateway, Side::Central] {
+            let of_side = || {
+                Section::ALL
+                    .into_iter()
+                    .filter(move |section| section.side() == side)
+            };
+            let bare: Vec<Section> = of_side()
+                .filter(|section| section.group().heading().is_none())
+                .collect();
+            let first = of_side().next().expect("one");
+            assert_eq!(bare, [first], "{side:?}");
+            let headings: std::collections::BTreeSet<Group> = of_side()
+                .filter_map(|section| section.group().heading())
+                .collect();
+            assert_eq!(headings.len(), 3, "{side:?}");
         }
     }
 
@@ -369,7 +396,9 @@ mod tests {
         for side in [Side::Gateway, Side::Central] {
             for group in Group::ALL {
                 assert!(
-                    every().any(|section| section.side() == side && section.group() == group),
+                    Section::ALL
+                        .into_iter()
+                        .any(|section| section.side() == side && section.group() == group),
                     "{side:?} {group:?}"
                 );
             }

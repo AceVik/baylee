@@ -26,7 +26,10 @@ use crate::locks;
 use crate::record::{Moment, Record};
 use crate::store::{Held, Store};
 use crate::supervisor::{End, Setup, blocking, supervise};
-use crate::wire::{Choice, EXIT_NEXT, EXIT_NO_DATABASE, LAUNCHED_VAR, LAUNCHER_KEYS_VAR, Mode};
+use crate::wire::{
+    Choice, EXIT_NEXT, EXIT_NO_DATABASE, LAUNCHED_VAR, LAUNCHER_KEYS_VAR, LAUNCHER_VERSION_VAR,
+    Mode,
+};
 use baylee_package::Refused;
 use semver::Version;
 use std::ffi::OsString;
@@ -401,13 +404,19 @@ impl Launch {
             .setup
             .env
             .iter()
-            .filter(|(name, _)| name != LAUNCHED_VAR && name != LAUNCHER_KEYS_VAR)
+            .filter(|(name, _)| {
+                ![LAUNCHED_VAR, LAUNCHER_KEYS_VAR, LAUNCHER_VERSION_VAR]
+                    .iter()
+                    .any(|own| name == own)
+            })
             .cloned()
             .collect();
         env.push((LAUNCHED_VAR.into(), "1".into()));
         let keys = self.setup.source.keys().iter();
         let keys: Vec<_> = keys.map(baylee_package::public_text).collect();
         env.push((LAUNCHER_KEYS_VAR.into(), keys.join(",").into()));
+        let own = self.setup.version.to_string();
+        env.push((LAUNCHER_VERSION_VAR.into(), own.into()));
         let mut child = Start {
             name: "supervisor",
             program: held.program("baylee-gateway"),

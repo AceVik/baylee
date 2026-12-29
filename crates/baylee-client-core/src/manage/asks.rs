@@ -195,6 +195,15 @@ pub enum Question {
         /// One of [`super::log::ERROR_DAYS`].
         days: u16,
     },
+    /// What is set there, and its maintenance. Answered with
+    /// [`super::settings::Settings`].
+    Settings,
+    /// What was ordered there, the newest first. Answered with
+    /// [`super::ordered::Orders`].
+    Orders {
+        /// Older than this one: [`super::ordered::Orders::next`].
+        before: Option<String>,
+    },
 }
 
 impl Question {
@@ -280,6 +289,8 @@ impl Question {
                 )
             }
             Self::Errors { days } => format!("/manage/errors?days={days}"),
+            Self::Settings => "/manage/settings".to_owned(),
+            Self::Orders { before } => address("/manage/orders", &[("before", before.as_deref())]),
         }
     }
 }

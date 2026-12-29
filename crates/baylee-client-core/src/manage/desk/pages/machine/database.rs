@@ -1,13 +1,18 @@
 //! The database and its backup.
 
 use super::super::super::moments::seconds;
+use super::super::super::orders::Intent;
+use super::super::super::own::Own;
 use super::super::super::{Answered, Question};
+use super::super::services::refused;
 use super::super::{
-    Block, Cell, Column, Control, Cx, Fact, Page, Phrase, Row, State, Table, Tile, Tone, halves,
+    Act, Block, Cell, Column, Control, Cx, Fact, Page, Phrase, Row, State, Table, Tile, Tone,
+    halves,
 };
 use super::{aged, charts};
 use crate::manage::database::{Backup, Database, Does};
 use crate::manage::say;
+use crate::manage::server::Hands;
 
 /// So large a share of rows that are gone is looked at.
 const MANY_DEAD: f64 = 0.2;
@@ -30,15 +35,36 @@ pub(super) fn database(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let old = aged(cx, &database.at, database.told_at.as_deref(), OLD);
     page.extend(old.map(|old| Block::Note(old, Tone::Warn)));
     page.push(Block::Tiles(tiles(cx, database)));
-    let time = match cx.at_gateway(Question::Server { hours: cx.hours() }) {
-        Ok(Answered::Server(server)) => charts::database(cx, server),
+    let mut makes = None;
+    let times = match cx.at_gateway(Question::Server { hours: cx.hours() }) {
+        Ok(Answered::Server(server)) => {
+            let hands = server.hands.as_ref();
+            makes = hands;
+            page.extend(refused(cx, hands, true));
+            controls.extend(hands.map(|hands| start(cx, database, hands)));
+            let (usual, slowest) = charts::database(cx, server);
+            halves(usual, slowest)
+        }
         Ok(_) => Block::State(State::Loading),
         Err(state) => Block::State(state),
     };
-    page.push(halves(time, backup(cx, database.backup.as_ref())));
+    page.push(backup(cx, database.backup.as_ref(), makes));
+    page.push(times);
     page.push(Block::Table(largest(cx, database)));
     page.push(Block::Table(statements(cx, database)));
     Ok(page)
+}
+
+/// The button that has a backup made now.
+fn start(cx: &Cx<'_>, database: &Database, hands: &Hands) -> Control {
+    let took = database.backup.as_ref().and_then(|backup| backup.secs);
+    let act = Act::Ask(Intent::Own(Own::Backup { took }));
+    let not = if hands.backup_since.is_some() {
+        Some(Phrase::ManageBackupRuns)
+    } else {
+        (!hands.backup).then_some(Phrase::ManageNoBackupsHere)
+    };
+    Control::press(cx.text(Phrase::ManageBackupStart), act).unless(not.map(|why| cx.text(why)))
 }
 
 #[expect(clippy::cast_precision_loss, reason = "shares of counts")]
@@ -107,12 +133,27 @@ fn tiles(cx: &Cx<'_>, database: &Database) -> Vec<Tile> {
     ]
 }
 
-/// The last backup. A gateway that is told of none says so: that is no good
-/// sign.
-fn backup(cx: &Cx<'_>, backup: Option<&Backup>) -> Block {
+/// The last backup, and the one that is being made. A gateway that is told of
+/// none says so and how one is set up: that is no good sign.
+fn backup(cx: &Cx<'_>, backup: Option<&Backup>, hands: Option<&Hands>) -> Block {
     let lang = cx.lang;
+    let unit = hands.and_then(|hands| hands.backup_unit);
+    let runs = hands
+        .and_then(|hands| seconds(hands.backup_since.as_ref()?))
+        .map(|at| {
+            let since = Phrase::ManageSinceMoment.fill(lang, &[&cx.clock.moment(lang, at)]);
+            Fact::new(cx.text(Phrase::ManageBackupRuns), since)
+        });
     let Some(backup) = backup else {
-        return Block::Note(cx.text(Phrase::ManageBackupUntold), Tone::Warn);
+        return match (runs, unit) {
+            (Some(runs), _) => Block::Facts(vec![runs]),
+            (None, Some(true)) => Block::Note(cx.text(Phrase::ManageBackupNever), Tone::Warn),
+            (None, Some(false)) => Block::Note(cx.text(Phrase::ManageBackupNoUnit), Tone::Warn),
+            (None, None) if hands.is_some_and(|hands| hands.backup_awaited) => {
+                Block::Note(cx.text(Phrase::ManageBackupAwaited), Tone::Quiet)
+            }
+            (None, None) => Block::Note(cx.text(Phrase::ManageBackupUntold), Tone::Warn),
+        };
     };
     let ago = |text: &str| -> String {
         seconds(text).map_or_else(
@@ -131,13 +172,14 @@ fn backup(cx: &Cx<'_>, backup: Option<&Backup>) -> Block {
         .good()
         .and_then(seconds)
         .is_none_or(|at| cx.clock.since(at) > Backup::LATE);
-    let mut facts = vec![
+    let mut facts: Vec<Fact> = runs.into_iter().collect();
+    facts.push(
         Fact::new(cx.text(Phrase::ManageLastBackup), ago(&backup.at)).meant(if late {
             Tone::Warn
         } else {
             Tone::Plain
         }),
-    ];
+    );
     facts.push(if backup.ok {
         Fact::new(
             cx.text(Phrase::ManageBackupEnd),

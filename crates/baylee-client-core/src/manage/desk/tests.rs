@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use super::moments::Clock;
 use super::orders::{Deed, Intent, Reach};
+use super::own::Own;
 use super::section::{Rights, Section, Side};
 use super::sheet::{self, Block, Control, State, Tone, Weight};
 use super::wanted::{Answered, Answers, AtCentral, Trouble, Wanted};
@@ -17,6 +18,8 @@ use crate::manage::made_up::stand::{MadeUp, NOW, pages};
 use crate::manage::{Kind, Stage};
 
 mod machine;
+mod seasons;
+mod services;
 mod today;
 
 const CLOCK: Clock = Clock {
@@ -733,6 +736,27 @@ fn what_cannot_be_undone_stands_apart_from_what_can() {
     }
 }
 
+/// Whether the gateway carries `own` out. One more has to be named here, and
+/// `true` only once `carry` has a line for it.
+fn carries(own: &Own) -> bool {
+    match own {
+        Own::Maintenance { .. }
+        | Own::EndMaintenance
+        | Own::Limit { .. }
+        | Own::Switch { .. }
+        | Own::Model { .. }
+        | Own::Upkeep { .. }
+        | Own::Log { .. }
+        | Own::Look
+        | Own::Install { .. }
+        | Own::Hold { .. }
+        | Own::Stay { .. }
+        | Own::Back { .. }
+        | Own::Restart { .. }
+        | Own::Backup { .. } => true,
+    }
+}
+
 /// The gateway answers every other order about itself with `404`
 /// (`baylee-gateway/src/manage/own.rs`, `carry`): a page that offers one more
 /// comes with what carries it out.
@@ -750,7 +774,7 @@ fn only_what_the_gateway_carries_out_is_offered_about_itself() {
         behind: true,
         ..MadeUp::default()
     };
-    let more = ("behind".to_owned(), turned(Section::Server, behind));
+    let more = ("behind".to_owned(), turned(Section::Services, behind));
     for (name, desk) in pages(CLOCK).into_iter().chain([more]) {
         let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
         let mut acts: Vec<&Act> = sheet.controls.iter().flat_map(control).collect();
@@ -770,10 +794,12 @@ fn only_what_the_gateway_carries_out_is_offered_about_itself() {
             if let Act::Ask(intent) = act
                 && intent.reach() == Reach::Gateway
             {
-                assert!(
-                    matches!(intent, Intent::Updates { .. } | Intent::UpdateYes { .. }),
-                    "{name} offers {intent:?}"
-                );
+                let carried = match intent {
+                    Intent::Updates { .. } | Intent::UpdateYes { .. } => true,
+                    Intent::Own(own) => carries(own),
+                    _ => false,
+                };
+                assert!(carried, "{name} offers {intent:?}");
                 offered += 1;
             }
         }
@@ -837,7 +863,7 @@ fn only_a_release_of_baylee_s_asks_for_another_program() {
     use crate::manage::server::Updates;
     let wanted = Wanted::Gateway(Question::Server { hours: 24 });
     let said = |lang, trouble: serde_json::Value| {
-        let mut desk = turned(Section::Server, MadeUp::default());
+        let mut desk = turned(Section::Services, MadeUp::default());
         let Ok(Answered::Server(mut server)) = MadeUp::default().answer(&wanted) else {
             panic!("no server");
         };
@@ -887,7 +913,7 @@ fn an_empty_card_table_is_said_with_whose_task_it_is() {
     use crate::manage::server::CardTable;
     let wanted = Wanted::Gateway(Question::Server { hours: 24 });
     let tile = |table: Option<CardTable>| {
-        let mut desk = turned(Section::Server, MadeUp::default());
+        let mut desk = turned(Section::Services, MadeUp::default());
         let Ok(Answered::Server(mut server)) = MadeUp::default().answer(&wanted) else {
             panic!("no server");
         };

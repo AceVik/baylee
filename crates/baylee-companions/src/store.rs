@@ -236,6 +236,14 @@ impl Store {
         recent(&self.about(REFUSED, signed))
     }
 
+    /// Whether there is a package of `version`, which nobody checked.
+    pub(crate) fn has(&self, version: &str) -> bool {
+        self.dirs().iter().any(|dir| {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy();
+            name.rsplit_once('-').is_some_and(|(v, _)| v == version)
+        })
+    }
+
     /// The package of `version`, every program of it checked.
     #[must_use]
     pub fn held(&self, version: &str) -> Option<Held> {

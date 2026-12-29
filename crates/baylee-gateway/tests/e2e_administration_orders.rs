@@ -11,7 +11,7 @@ use baylee_client_core::manage::Overview;
 use baylee_client_core::manage::answers::Cap;
 use baylee_client_core::manage::asks::Order;
 use central_api::wire::{GatewayOrder, OrderName};
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn name(text: &str) -> OrderName {
     OrderName::new(text).expect("a name")
@@ -171,7 +171,8 @@ fn an_order_about_the_gateway_is_good_for_its_own_values_and_once() {
         "and how it ended"
     );
     let who = house.stub.account(20);
-    let values = "action = 'maintenance.begin' AND value = 'in 5 min, for 30 min, games are kept'";
+    let values =
+        "action = 'maintenance.begin' AND value = 'starts_in=5 minutes=30 end_games=false'";
     assert_eq!(given(&format!(" AND admin = '{who}' AND {values}")), 1);
     let switch = "action = 'switch.set' AND object = 'updates' AND value = 'tell'";
     assert_eq!(given(&format!(" AND {switch}")), 1);
@@ -301,6 +302,16 @@ fn an_account_that_is_deleted_leaves_the_audit() {
         house.gw.scalar(&sql)
     };
     assert_eq!(lines(&format!(" AND object = '{me}'")), 2);
+    // The page says who gave each order and names the player.
+    let page = house.read(&admin, "/manage/orders");
+    let (newest, handle) = (&page["orders"][0], &page["orders"][1]["player"]["handle"]);
+    assert_eq!(newest["action"], "account.unban", "{page}");
+    assert_eq!(
+        (&newest["done"], &newest["door"]),
+        (&json!(true), &json!("client"))
+    );
+    assert!(newest["by"].is_string() && newest["object"].is_null());
+    assert_eq!(newest["player"], json!({"id": me, "handle": handle}));
 
     let back = house.plays(PLAYER);
     assert_eq!(account_of(&house, &back), me, "the same account");
@@ -310,4 +321,46 @@ fn an_account_that_is_deleted_leaves_the_audit() {
     assert_eq!(lines(" AND object IS NULL"), 2);
     let named = format!("SELECT count(*) FROM audit WHERE audit::text LIKE '%{me}%'");
     assert_eq!(house.gw.scalar(&named), 0);
+    let page = house.read(&house.admin(), "/manage/orders");
+    assert_eq!(page["orders"].as_array().map(Vec::len), Some(2));
+    assert_eq!(page["orders"][0]["player"], Value::Null, "{page}");
+}
+
+#[test]
+fn the_orders_are_read_a_page_at_a_time() {
+    let house = House::new("administration_audit");
+    let admin = house.admin();
+    let page = |rest: &str| house.read(&admin, &format!("/manage/orders{rest}"));
+    let none = page("");
+    assert_eq!(
+        (&none["orders"], &none["next"]),
+        (&json!([]), &Value::Null),
+        "{none}"
+    );
+    assert_eq!(none["kept_days"], 365);
+    house.gw.sql(
+        "INSERT INTO card_block (id, card_index, card_name, reason, created_by) VALUES \
+             ('019b0000-0000-7000-8000-000000000003', 2147483647, 'Shock', 'why', 'ops'); \
+         INSERT INTO audit (admin, door, action, object, value, done) \
+             SELECT 'ops', 'console', 'limit.set', 'tables', n::text, true \
+             FROM generate_series(1, 60) n; \
+         INSERT INTO audit (admin, door, action, object) VALUES \
+             ('ops', 'console', 'card.unblock', '019b0000-0000-7000-8000-000000000003')",
+    );
+    let first = page("");
+    let orders = first["orders"].as_array().expect("a list");
+    assert_eq!(orders.len(), 50);
+    assert_eq!(
+        (&orders[0]["card"], &orders[0]["done"], &orders[0]["by"]),
+        (&json!("Shock"), &Value::Null, &json!("ops"))
+    );
+    let next = first["next"].as_str().expect("there are older ones");
+    assert_eq!(orders[49]["id"], next);
+    let rest = page(&format!("?before={next}"));
+    assert_eq!(rest["orders"].as_array().map(Vec::len), Some(11));
+    assert_eq!(rest["next"], Value::Null);
+    for wrong in ["?before=none", "?after=1", "?before="] {
+        let (status, _) = house.get(Some(&admin), &format!("/manage/orders{wrong}"));
+        assert_eq!(status, 400, "{wrong}");
+    }
 }

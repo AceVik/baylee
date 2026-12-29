@@ -55,6 +55,8 @@ baylee-catalog.workspace = true
 # and the gateway tell each other.
 baylee-companions.workspace = true
 baylee-worker.workspace = true
+# The version an administrator orders, which is one or the order is none.
+semver.workspace = true
 baylee-core.workspace = true
 baylee-challenges.workspace = true
 baylee-db.workspace = true
@@ -146,7 +148,6 @@ baylee-seat.workspace = true
 # that plays its bridges in process too.
 baylee-seathost.workspace = true
 tempfile.workspace = true
-semver.workspace = true
 time = { workspace = true, features = ["macros"] }
 # Paused time, so a test of the record writer's retries does not wait them out.
 tokio = { workspace = true, features = ["test-util"] }

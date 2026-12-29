@@ -106,6 +106,9 @@ fn supervise(file: &Path, version: &str, commit: &str, build: String, fault: &st
     setup.dirty = false;
     setup.build = build;
     setup.pace = testkit::pace();
+    if let Ok(ms) = std::env::var("BAYLEE_TEST_WAITS_MS") {
+        setup.pace.waits_most = Duration::from_millis(ms.parse().unwrap());
+    }
     let code = tokio::runtime::Runtime::new().unwrap().block_on(async {
         use tokio::signal::unix::{SignalKind, signal};
         let mut term = signal(SignalKind::terminate()).unwrap();

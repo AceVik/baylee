@@ -13,13 +13,13 @@ use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
     AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, DATABASE, ERRORS,
-    GAME_DECKS, GAMES, LOG, MACHINE, MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET,
-    SETS, STATISTICS, TABLES, TODAY, central,
+    GAME_DECKS, GAMES, LOG, MACHINE, MODES, ORDERS, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER,
+    SET, SETS, SETTINGS, STATISTICS, TABLES, TODAY, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
 use crate::manage::games::Played;
-use crate::manage::server::UpdateTrouble;
+use crate::manage::server::{Server, UpdateTrouble, Waiting};
 use crate::manage::today::{Notice, Rule};
 
 /// The moment the made-up answers belong to, in Unix seconds: the evening of
@@ -55,6 +55,54 @@ pub struct MadeUp {
     pub older: bool,
     /// A release is out that needs a newer program from its operator.
     pub behind: bool,
+    /// Who starts the gateway's programs.
+    pub starts: Starts,
+}
+
+/// Who starts the made-up gateway's programs, and what they are at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Starts {
+    /// Its own supervisor, which holds a release back.
+    #[default]
+    Itself,
+    /// The same, and it goes back a release once some games are over.
+    GoesBack,
+    /// A server's own units with the helper beside them, and a backup is being
+    /// made.
+    Server,
+    /// Nobody who takes an order for it.
+    Nobody,
+}
+
+impl Starts {
+    fn tell(self, server: &mut Server) {
+        if self == Self::Itself {
+            return;
+        }
+        if let (Self::GoesBack, Some(updates)) = (self, &mut server.updates) {
+            updates.waiting = Some(Waiting {
+                order: "go_back".into(),
+                what: "0.5.1".into(),
+                until: Some("2026-12-25T18:24:10Z".into()),
+            });
+        }
+        let hands = server.hands.get_or_insert_default();
+        hands.refused = None;
+        if self == Self::GoesBack {
+            return;
+        }
+        server.updates = None;
+        server.parts.retain(|part| part.part != "updates");
+        let helps = self == Self::Server;
+        if !helps {
+            hands.restarts.clear();
+        }
+        hands.waits = false;
+        hands.updates = false;
+        hands.backup = helps;
+        hands.backup_unit = helps.then_some(true);
+        hands.backup_since = helps.then(|| "2026-12-24T18:29:20Z".into());
+    }
 }
 
 impl Default for MadeUp {
@@ -65,6 +113,7 @@ impl Default for MadeUp {
             central: true,
             older: false,
             behind: false,
+            starts: Starts::default(),
         }
     }
 }
@@ -149,7 +198,7 @@ fn details() -> Vec<(&'static str, Detail)> {
     let first = |wanted: AtCentral| match MadeUp::default().answer(&Wanted::Central(wanted)) {
         Ok(Answered::Central(answer)) => match *answer {
             Answer::Accounts { accounts, .. } => accounts.first().map(|of| of.id),
-            Answer::AiPlayers { players } => players.first().map(|of| of.account),
+            Answer::AiPlayers { players, .. } => players.first().map(|of| of.account),
             Answer::Reports { reports, .. } => reports.first().map(|of| of.id),
             _ => None,
         },
@@ -220,6 +269,9 @@ impl MadeUp {
             Wanted::Gateway(question) => {
                 let answered = question.answered(of_gateway(question).as_bytes());
                 let mut answered = answered.ok_or(Trouble::Unfit)?;
+                if let Answered::Server(server) = &mut answered {
+                    self.starts.tell(server);
+                }
                 if let (Question::Log { level, text, .. }, Answered::Log(log)) =
                     (question, &mut answered)
                 {
@@ -382,7 +434,7 @@ impl MadeUp {
             "orders": "all",
             "stats": {
                 "gateway": {"name": "Baylee Test Gateway",
-                            "version": "0.4.3", "commit": "", "build": "9001", "uptime_secs": 273_000},
+                            "version": "0.5.2", "commit": "", "build": "9001", "uptime_secs": 273_000},
                 "accounts": {"registered": 1284, "created": {"today_utc": 7, "last_7d": 61}},
                 "guests": {"live": 19},
                 "online": {"players": players, "in_lobby": players - games * 2, "seated": games * 2},
@@ -546,6 +598,8 @@ const fn of_gateway(question: &Question) -> &'static str {
         } => "{}",
         Question::Log { before: None, .. } => LOG,
         Question::Errors { .. } => ERRORS,
+        Question::Settings => SETTINGS,
+        Question::Orders { .. } => ORDERS,
     }
 }
 
@@ -560,6 +614,7 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
         AtCentral::Account(_) => central::ACCOUNT,
         AtCentral::AiPlayers => central::AI_PLAYERS,
         AtCentral::AiSettings => central::AI_SETTINGS,
+        AtCentral::Seasons => central::SEASONS,
         AtCentral::Reports { .. } => central::REPORTS,
         AtCentral::Report(_) => central::REPORT,
         AtCentral::Gateways { .. } => central::GATEWAYS,

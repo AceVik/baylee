@@ -83,16 +83,6 @@ fn status(cx: &Cx<'_>, today: &Today) -> Status {
     }
 }
 
-/// `section` where its page is there, and otherwise the one that says most of
-/// the same.
-fn or_else(section: Section, otherwise: Section) -> Section {
-    if Section::ALL.contains(&section) {
-        section
-    } else {
-        otherwise
-    }
-}
-
 /// A notice, with the one press that leads to where it is seen to.
 fn want(cx: &Cx<'_>, notice: &Notice) -> Want {
     let to = match notice.rule {
@@ -105,7 +95,8 @@ fn want(cx: &Cx<'_>, notice: &Notice) -> Want {
         | Rule::Update
         | Rule::UpdateProgram
         | Rule::UpdateAsks
-        | Rule::Cards => or_else(Section::Services, Section::Server),
+        | Rule::UpdateHeld
+        | Rule::Cards => Section::Services,
     };
     let act = match (&notice.object, notice.rule) {
         (Some(game), Rule::Engine | Rule::Answers) => Act::Open(Detail::Table(game.clone())),
@@ -153,6 +144,7 @@ fn wanting(cx: &Cx<'_>, notice: &Notice) -> String {
         Rule::Update => cx.text(Phrase::ManageWantUpdate),
         Rule::UpdateProgram => with(Phrase::ManageWantUpdateProgram, object),
         Rule::UpdateAsks => cx.text(Phrase::ManageWantUpdateAsks),
+        Rule::UpdateHeld => with(Phrase::ManageWantUpdateHeld, object),
         Rule::Errors => with(Phrase::ManageWantErrors, &whole(cx, value)),
         Rule::Answers => with(
             Phrase::ManageWantAnswers,
@@ -211,9 +203,7 @@ fn happened(cx: &Cx<'_>, today: &Today) -> Timeline {
             &orders.last_at,
             Phrase::ManageOthersOrdered.fill_count(lang, count, &[&cx.count(orders.orders)]),
             Tone::Plain,
-            Section::ALL
-                .contains(&Section::Orders)
-                .then_some(Act::Section(Section::Orders)),
+            Some(Act::Section(Section::Orders)),
         );
     }
     for error in &today.new_errors {
@@ -335,6 +325,10 @@ fn room_left(cx: &Cx<'_>, today: &Today) -> Tile {
 fn backup(cx: &Cx<'_>, today: &Today) -> Tile {
     let lang = cx.lang;
     let label = cx.text(Phrase::ManageLastBackup);
+    if today.backup_awaited && today.backup.is_none() {
+        return Tile::new(label, Cell::unknown(lang).text)
+            .noted(cx.text(Phrase::ManageNotKnownYet));
+    }
     if !today.backups {
         return Tile::new(label, Cell::unknown(lang).text)
             .noted(cx.text(Phrase::ManageToldOfNone))

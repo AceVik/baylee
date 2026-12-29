@@ -68,6 +68,8 @@ pub struct Today {
     pub backup: Option<Backup>,
     /// Whether the operator lets the gateway know of backups.
     pub backups: bool,
+    /// Whether somebody is to say how they stand and has not yet.
+    pub backup_awaited: bool,
     /// Since when what follows is told.
     pub since: String,
     /// The gateway's starts, the newest first.
@@ -123,6 +125,8 @@ pub enum Rule {
     UpdateProgram,
     /// An update waits for a yes.
     UpdateAsks,
+    /// An administrator holds a version back.
+    UpdateHeld,
     /// More requests failed than usual: how many in the last hour.
     Errors,
     /// Games answer slowly: the mean, in milliseconds.

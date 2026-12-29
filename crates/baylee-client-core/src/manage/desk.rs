@@ -8,8 +8,10 @@
 //! while it is said is what it wants to know ([`wanted`]), so nothing is asked
 //! for that nobody looks at.
 
+pub mod central_orders;
 pub mod moments;
 pub mod orders;
+pub mod own;
 mod pages;
 pub mod plot;
 mod seated;
@@ -131,6 +133,8 @@ pub enum Act {
     Further(&'static str),
     /// A table as text.
     Copy(&'static str),
+    /// These words as text.
+    Words(String),
     /// A chart as a table, and back.
     AsTable(&'static str),
     /// Finished games of a kind.
@@ -442,7 +446,7 @@ impl Desk {
     }
 
     /// The sections of the list, as far as is known: the gateway's, then
-    /// Central's.
+    /// Central's, and on either side those under one heading together.
     #[must_use]
     pub fn sections(&self) -> Vec<Section> {
         let mut sections: Vec<Section> = Section::ALL
@@ -452,7 +456,10 @@ impl Desk {
                     || self.may(*section) && !self.gone.contains(section)
             })
             .collect();
-        sections.sort_by_key(|section| section.side() == Side::Central);
+        sections.sort_by_key(|section| {
+            let central = section.side() == Side::Central;
+            (central, section.group().heading())
+        });
         sections
     }
 
@@ -601,6 +608,7 @@ impl Desk {
                 AtCentral::Games { .. } => Section::Matches,
                 AtCentral::Accounts { .. } => Section::Accounts,
                 AtCentral::AiPlayers => Section::AiPlayers,
+                AtCentral::Seasons => Section::Seasons,
                 AtCentral::Reports { .. } => Section::Reports,
                 AtCentral::Challenges(_) => Section::Challenges,
                 AtCentral::ChatHealth(_) => Section::Chat,
@@ -687,6 +695,10 @@ impl Desk {
             Act::Page { table, to } => self.view(table).page = to,
             Act::Further(table) => self.view(table).further += 1,
             Act::Copy(table) => return self.copy(table, lang, clock, now),
+            Act::Words(words) => {
+                self.say(Phrase::ExportCopied.text(lang).to_owned(), Tone::Good, now);
+                return vec![Effect::Copy(words)];
+            }
             Act::AsTable(plot) => {
                 if !self.as_tables.remove(plot) {
                     self.as_tables.insert(plot);

@@ -22,7 +22,7 @@ use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
 /// What a gateway is given to have a supervisor.
-fn supervised(run: &Path) -> Vec<(&'static str, String)> {
+pub(crate) fn supervised(run: &Path) -> Vec<(&'static str, String)> {
     let run = run.display().to_string();
     vec![
         (SUPERVISED_VAR, run.clone()),

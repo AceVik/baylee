@@ -29,7 +29,7 @@ const SLOW_BY_SECS: u32 = 7;
 /// began locking it, at most ten seconds. Slept for 300 ms instead, the
 /// session was not yet connected under load and a request meant to wait ran
 /// past a lock nobody held ("the request took 201ms", a land at load 30).
-fn until_the_decks_are_locked(gw: &common::Gateway) {
+pub(crate) fn until_the_decks_are_locked(gw: &common::Gateway) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while gw.scalar(
         "SELECT count(*) FROM pg_locks l \

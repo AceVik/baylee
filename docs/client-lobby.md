@@ -395,6 +395,13 @@ first simply goes. The countdown counts on Central's clock, learnt from the
 second near the time, since fill-in happens inside the account's own status
 poll. Leave stays in its place, greyed while its answer comes.
 
+Central refuses the search of a player whom one of its administrators keeps out of
+ranked matches (`central:docs/administration.md` §"Kept out of ranked matches").
+The worker then asks why (`ranked::Request::Barred`, after a refused join alone), and
+the desk says until when and the reason in the place of a refusal, without *Retry*,
+until the next search. A Central that does not know the question leaves the refusal
+as it was.
+
 The signed-in Ranked desk automatically requests the selected deck's Elo,
 sending Central hashed card identities and copy counts from the main deck
 and sideboard. Filtering and paging never request other decks. The returned projection
@@ -1197,15 +1204,18 @@ client"; the page hides and shows, the gateway decides.
   part stays away. Nothing is ever a zero that was not counted.
 - **The gateway's**: overview, tables, finished games, players, cards (blocks
   and how complete the sets are), cards in play, statistics, balance, play
-  times, connections, AI, notices, server, database and backups, log and errors.
+  times, connections, AI, notices, server, services and updates, database and
+  backups, log and errors, limits and switches, audit log.
   **Central's**: overview, ladder,
   matches, accounts, AI players, bug reports, Daily, Weekly and Tower, chat,
   gateways, history.
 - **Six groups lie over the sections**, the same six places for a gateway and for
   Central (`section::Group`): today, play, people, cards (Central: AI players),
-  machine (Central: network) and history. A section that is planned and has no
-  page yet has a key, a name and a group already and is in no list
-  (`Section::TO_COME`).
+  the server (Central: network) and history. The list draws three small headings of
+  them on either side (`Group::heading`): play with the cards, people, and the
+  server with what was ordered there; the page one comes to first stands over them.
+  In a window lower than 500 points the list is its icons alone, with a line where
+  a heading would be and the name in a tooltip, and the page says its own name.
 - **One period for the page**: 7, 30 or 90 days, or a year; for what the machine
   measures the last hour, six or twenty-four, and 7 or 90 days at a gateway that
   says it keeps them. It stays when the section changes.
@@ -1255,12 +1265,53 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   follows a game; where the gateway's operator switched that off
   (`BAYLEE_ADMIN_WATCH=off`) no row offers it and the page says so. A game that
   cannot be followed or ended says why.
+- **Limits and switches** (`pages/settings.rs`) shows what is set at the gateway,
+  the usual value beside it, who set it and when, and changes one thing at a time:
+  a number is typed and is taken only within its bounds. What the operator's
+  variable decides says so and cannot be pressed. A maintenance is planned here:
+  its question says how many games go on or are ended before it is ordered, and
+  games going on is what is chosen until somebody chooses the other. The questions
+  of all orders about the gateway itself are in `desk/own.rs`.
+- **Services and updates** (`pages/services.rs`) shows the version that runs, what
+  becomes of a newer one (and which one it passes over, where one is held back), the
+  version before, the gateway's parts, the card table and the builds of the engines.
+  A part that is missing says in plain words what that means, then the setting that
+  mends it, where one is right for everybody, with a button that copies it (`set` in
+  `GET /manage/server`). A version is looked for,
+  installed, held back or left for the one before, and the gateway or its agent is
+  restarted; only what is possible as things are has a button, and what waits for
+  games is said and can be called off where it is a way back. Before anybody goes
+  back the question says from which version to which, that the database stays, that
+  updates pass over the newer one until an administrator installs it or a newer
+  one is out, and how many games it waits for. A version that is held back is a
+  notice on the front page for as long as it is (`update_held`). Why the last such
+  order was refused stands on the page for a day, in the reader's language. Where
+  nobody takes these orders (`hands` in `GET /manage/server`) the buttons are not
+  there and one sentence says why. A backup is started on the page of the database,
+  which also says that one is being made, how one is set up where there is none, and
+  that nothing is known yet while the server's helper has not looked. How long the
+  database usually takes and how long at worst are two charts, each on its own scale.
+- **What Central's administrators order there** (`desk/central_orders.rs`,
+  0.5.5) stands where its subject does: an account's page signs it out everywhere,
+  excludes it from ranked matches for 1 day to a year with a reason its player
+  reads, and lets it in again; an AI player's page sets its games a day; the list
+  of gateways takes ranked matches away from one and says beforehand how many run
+  there and how many of them end without a rating. Its *Seasons* (`pages/seasons.rs`)
+  are read only: the ladder's seasons, the calendar of the tasks and the Tower, and
+  until when there is a Daily and a Weekly without a gap, amber under seven days and
+  red without one for today. A Central from before them does not say whether an
+  account is excluded, nor how many games it would allow: the buttons stay and say
+  that this Baylee Central cannot do it yet, and the seasons leave the list.
+- **The audit log of a gateway** (`pages/audit.rs`) lists what was ordered there,
+  from the client and at the console, in words; a word a newer gateway sends is
+  shown as it came. An order about a player leads to their page.
 - **What the operator leaves out** (`BAYLEE_ADMIN_ORDERS`) stands there and cannot
   be pressed, and says why; one place does that for every page
   (`pages::keep_within`). An order about the gateway itself is Central's own word
   for it (`Order::Own`) with its value, and nothing goes beside its token. For one
-  that changes which programs run there Central may want the password first: the
-  question then says so and stays.
+  that changes which programs run there, a limit or a switch, or that ends games,
+  Central may want the password first: the question then says so and stays. So it
+  may for signing out or keeping out of ranked another administrator.
 - **Not from the client**: giving or taking an administrator's right, resetting
   a sign-in, tokens and keys, deleting for good, registration, tags. Central's
   website does these.
@@ -1385,7 +1436,8 @@ and at a table (`notices.rs`). A note waits while the player is asked something;
 a warning, a maintenance and a line to the player's own table do not, and they
 sound. A card whose announcement was taken back goes with it. A table has room
 for one card: the others wait their whole time and come up in turn. The text is
-drawn as it is: no markup, no link.
+drawn as it is: no markup, no link. What the gateway says itself with a
+maintenance is drawn in the reader's language (`Announcement::said`).
 
 A maintenance also has a small plate at the top (`notices/countdown.rs`) that
 counts down to its start, says when it has come and goes when the gateway no

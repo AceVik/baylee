@@ -465,17 +465,35 @@
   },
   "card_table": {"cards": 31204, "age_secs": 25200, "kept": true, "trouble": null, "retry_secs": null},
   "parts": [
-    {"part": "agent", "state": "running", "source": "release 0.5.2", "say": null},
-    {"part": "card-table", "state": "running", "source": "Scryfall", "say": null},
-    {"part": "ranked", "state": "missing", "source": "", "say": "Baylee accounts must be let in: set BAYLEE_AUTH_MODE to central or mixed and leave BAYLEE_REGISTRATION open"},
-    {"part": "central", "state": "running", "source": "a gateway token", "say": null},
-    {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null},
-    {"part": "who-comes-in", "state": "running", "source": "BAYLEE_AUTH_MODE", "say": "guests"},
-    {"part": "updates", "state": "running", "source": "version 0.5.2", "say": "0.5.2 is the newest version"}
+    {"part": "agent", "state": "running", "source": "release 0.5.2", "say": null, "set": null},
+    {"part": "card-table", "state": "running", "source": "Scryfall", "say": null, "set": null},
+    {"part": "ranked", "state": "missing", "source": "", "say": "players with a Baylee account cannot come in yet", "set": "BAYLEE_AUTH_MODE=mixed"},
+    {"part": "central", "state": "running", "source": "a gateway token", "say": null, "set": null},
+    {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null, "set": null},
+    {"part": "who-comes-in", "state": "running", "source": "BAYLEE_AUTH_MODE", "say": "guests", "set": null},
+    {"part": "updates", "state": "running", "source": "version 0.5.2", "say": "0.5.3 is out; it is held back by an administrator", "set": null}
   ],
   "updates": {
-    "mode": "install", "locked": false, "package": true, "installed": "0.5.2", "available": null,
-    "stage": "idle", "looked_at": "2026-12-24T18:27:41Z", "result": "0.5.2 is the newest version",
-    "trouble": null
+    "mode": "install", "locked": false, "package": true, "installed": "0.5.2", "available": "0.5.3",
+    "stage": "idle", "looked_at": "2026-12-24T18:27:41Z", "result": "0.5.3 is out; it is held back by an administrator",
+    "trouble": null, "installs_at": null, "closed": false, "back": "0.5.1",
+    "held": {"version": "0.5.3", "since": "2026-12-23T19:40:12Z"},
+    "waiting": null
+  },
+  "hands": {
+    "restarts": ["agent", "gateway"],
+    "waits": true,
+    "updates": true,
+    "backup": true,
+    "backup_unit": true,
+    "backup_since": null,
+    "backup_awaited": false,
+    "running": 22,
+    "waited_for": 3,
+    "refused": {
+      "at": "2026-12-24T18:21:07Z",
+      "order": "start_backup",
+      "why": "busy"
+    }
   }
 }

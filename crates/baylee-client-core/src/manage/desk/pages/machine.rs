@@ -7,20 +7,16 @@ use serde::de::IntoDeserializer as _;
 use serde::de::value::Error as ValueError;
 
 use super::super::moments::{day_number, seconds};
-use super::super::orders::{Intent, update_mode};
 use super::super::wanted::Wanted;
 use super::super::{Answered, Question};
 use super::now::{engines as engines_busy, full, used};
 use super::{
-    Act, Block, Cell, Column, Control, Cx, Page, Phrase, Row, State, Table, Tile, Tone, Weight,
-    halves,
+    Block, Cell, Column, Control, Cx, Page, Phrase, Row, State, Table, Tile, Tone, halves,
 };
 use crate::manage::answers::{Agent, Metrics};
 use crate::manage::machine::PlaceName;
 use crate::manage::say;
-use crate::manage::server::{
-    CardTable, Part, Server, UpdateMode, UpdateStage, UpdateTrouble, Updates,
-};
+use crate::manage::server::Server;
 
 mod charts;
 mod database;
@@ -50,6 +46,7 @@ fn metrics<'a>(cx: &Cx<'a>) -> Option<&'a Metrics> {
 pub(super) fn part_name(cx: &Cx<'_>, part: &str) -> Option<String> {
     Some(cx.text(match part {
         "agent" => Phrase::ManagePartAgent,
+        "gateway" => Phrase::ManageThisGateway,
         "card-table" => Phrase::ManageCardTable,
         "ranked" => Phrase::ManagePartRanked,
         "central" => Phrase::ManagePartCentral,
@@ -122,19 +119,9 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         tiles.push(engines_busy(cx, agents));
         page.push(Block::Tiles(tiles));
     }
-    if let Some(updates) = &server.updates {
-        update_controls(cx, updates, controls);
-        page.extend(not_taken(cx, updates));
-    }
-    if !server.parts.is_empty() {
-        page.push(Block::Table(parts(cx, &server.parts)));
-    }
     let Some(machine) = machine else {
         page.extend(charts::over_a_day(cx, server));
-        page.push(halves(
-            Block::Table(engines(cx, server)),
-            Block::Table(hosts(cx, agents)),
-        ));
+        page.push(Block::Table(hosts(cx, agents)));
         return Ok(page);
     };
     let memory = machine.memory.map(|memory| memory.total);
@@ -217,8 +204,8 @@ fn carried(cx: &Cx<'_>, metrics: &Metrics) -> Vec<Tile> {
     tiles
 }
 
-/// What went wrong, what is kept up to date, and since when the gateway runs;
-/// the backup too where no page of the database has it.
+/// What went wrong, and since when the gateway runs; the backup too where no
+/// page of the database has it.
 fn kept(cx: &Cx<'_>, server: &Server, with_backup: bool) -> Vec<Tile> {
     let lang = cx.lang;
     let errors = server.errors;
@@ -240,8 +227,6 @@ fn kept(cx: &Cx<'_>, server: &Server, with_backup: bool) -> Vec<Tile> {
         ))
         .meant(worst),
     ];
-    tiles.extend(server.card_table.map(|table| card_table(cx, table)));
-    tiles.extend(server.updates.as_ref().map(|of| updates(cx, of)));
     if with_backup {
         let backup = server.backup.as_ref().and_then(|b| seconds(&b.at));
         tiles.push(backup.map_or_else(
@@ -266,191 +251,6 @@ fn kept(cx: &Cx<'_>, server: &Server, with_backup: bool) -> Vec<Tile> {
         );
     }
     tiles
-}
-
-/// The table decks are checked against. Without one the gateway checks no
-/// deck and hosts no ranked game, which nothing else here would show.
-fn card_table(cx: &Cx<'_>, table: CardTable) -> Tile {
-    let lang = cx.lang;
-    let trouble = table
-        .retry_secs
-        .map(|left| Phrase::ManageCardTableTrouble.fill(lang, &[&say::duration(lang, left)]));
-    let tile = Tile::new(cx.text(Phrase::ManageCardTable), cx.count(table.cards));
-    if table.cards == 0 {
-        let why = trouble.unwrap_or_else(|| {
-            cx.text(if table.kept {
-                Phrase::ManageCardTableFills
-            } else {
-                Phrase::ManageCardTableByHand
-            })
-        });
-        return tile.noted(why).meant(Tone::Bad);
-    }
-    if let Some(trouble) = trouble {
-        return tile.noted(trouble).meant(Tone::Warn);
-    }
-    match table.age_secs {
-        Some(age) => tile.noted(Phrase::ManageAgo.fill(lang, &[&say::duration(lang, age)])),
-        None => tile,
-    }
-}
-
-/// What becomes of a newer version, and whether there is one.
-fn updates(cx: &Cx<'_>, updates: &Updates) -> Tile {
-    let lang = cx.lang;
-    let tile = Tile::new(
-        cx.text(Phrase::ManageUpdates),
-        cx.text(update_mode(updates.mode)),
-    );
-    // What nobody known signed is no version that is out.
-    let out = updates.available.as_ref();
-    if let Some(version) = out.filter(|_| updates.trouble != Some(UpdateTrouble::Unsigned)) {
-        let (said, tone) = match updates.stage {
-            UpdateStage::Asks => (Phrase::ManageUpdateAsks, Tone::Warn),
-            UpdateStage::Ready => (Phrase::ManageUpdateReady, Tone::Plain),
-            UpdateStage::Idle => (Phrase::ManageUpdateOut, Tone::Plain),
-        };
-        let latest = updates.installs_at.as_deref().and_then(seconds);
-        let said = match latest.filter(|_| updates.stage == UpdateStage::Ready) {
-            Some(at) => {
-                Phrase::ManageUpdateReadyUntil.fill(lang, &[version, &cx.clock.moment(lang, at)])
-            }
-            None => said.fill(lang, &[version]),
-        };
-        return tile.noted(said).meant(tone);
-    }
-    if updates.mode == UpdateMode::Install && !updates.package {
-        return tile.noted(cx.text(Phrase::ManageUpdatesOwnBuild));
-    }
-    match updates.looked_at.as_deref().and_then(seconds) {
-        Some(at) => {
-            tile.noted(Phrase::ManageAgo.fill(lang, &[&say::duration(lang, cx.clock.since(at))]))
-        }
-        None => tile.noted(updates.installed.clone()),
-    }
-}
-
-/// Why a newer version is not taken, and whether that asks anything of the
-/// reader.
-fn not_taken(cx: &Cx<'_>, updates: &Updates) -> Option<Block> {
-    let (said, tone) = match updates.trouble? {
-        UpdateTrouble::Program => (Phrase::ManageUpdateNeedsProgram, Tone::Warn),
-        UpdateTrouble::Unsigned => (Phrase::ManageUpdateUnsigned, Tone::Quiet),
-        UpdateTrouble::Other => return None,
-    };
-    let version = updates.available.as_ref()?;
-    Some(Block::Note(said.fill(cx.lang, &[version]), tone))
-}
-
-/// The switch, and the yes where a version waits for one.
-fn update_controls(cx: &Cx<'_>, updates: &Updates, controls: &mut Vec<Control>) {
-    if updates.stage == UpdateStage::Asks
-        && let Some(version) = &updates.available
-    {
-        controls.push(
-            Control::press(
-                Phrase::ManageUpdateAsks.fill(cx.lang, &[version]),
-                Act::Ask(Intent::UpdateYes {
-                    version: version.clone(),
-                }),
-            )
-            .weighing(Weight::First),
-        );
-    }
-    controls.push(
-        Control::press(
-            cx.text(Phrase::ManageUpdates),
-            Act::Ask(Intent::Updates { mode: updates.mode }),
-        )
-        .unless(updates.locked.then(|| cx.text(Phrase::ManageUpdatesLocked))),
-    );
-}
-
-/// The gateway's parts, each with where it comes from and what to do about it.
-/// Those two are the gateway's own sentences, as its log has them; a part or
-/// a state this client has no word for is shown by the gateway's.
-fn parts(cx: &Cx<'_>, parts: &[Part]) -> Table {
-    let rows = parts
-        .iter()
-        .map(|part| {
-            let name = part_name(cx, &part.part).unwrap_or_else(|| part.part.clone());
-            let (state, tone) = match part.state.as_str() {
-                "starting" => (cx.text(Phrase::ManagePartStarting), Tone::Warn),
-                "running" => (cx.text(Phrase::ManagePartRunning), Tone::Good),
-                "missing" => (cx.text(Phrase::ManagePartMissing), Tone::Bad),
-                "off" => (cx.text(Phrase::ManagePartOff), Tone::Quiet),
-                "yours" => (cx.text(Phrase::ManagePartYours), Tone::Plain),
-                other => (other.to_owned(), Tone::Plain),
-            };
-            let more = [Some(&part.source), part.say.as_ref()]
-                .into_iter()
-                .flatten()
-                .filter(|text| !text.is_empty())
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(" · ");
-            Row::new(
-                part.part.clone(),
-                vec![
-                    Cell::text(name),
-                    Cell::text(state).meant(tone),
-                    Cell::text(more),
-                ],
-            )
-        })
-        .collect();
-    Table {
-        id: "parts",
-        title: Some(cx.text(Phrase::ManageParts)),
-        columns: vec![
-            Column::text(cx.text(Phrase::ManagePart), 8.0),
-            Column::text(cx.text(Phrase::ManageState), 5.0),
-            Column::text(cx.text(Phrase::ManagePartFrom), 16.0).growing(3.0),
-        ],
-        rows,
-        per_page: 12,
-        ..Table::default()
-    }
-}
-
-/// The engines by their build, where the gateway does not name them one by one.
-fn engines(cx: &Cx<'_>, server: &Server) -> Table {
-    let lang = cx.lang;
-    let rows = server
-        .engines
-        .iter()
-        .map(|engine| {
-            Row::new(
-                engine.build.clone().unwrap_or_default(),
-                vec![
-                    engine.build.as_ref().map_or_else(
-                        || Cell::text(cx.text(Phrase::ManageNotRecorded)),
-                        Cell::text,
-                    ),
-                    Cell::count(lang, u64::from(engine.engines)),
-                    if engine.current {
-                        Cell::text(cx.text(Phrase::ManageCurrentBuild)).meant(Tone::Good)
-                    } else {
-                        Cell::text(cx.text(Phrase::ManageOlderBuild)).meant(Tone::Quiet)
-                    },
-                ],
-            )
-        })
-        .collect();
-    Table {
-        id: "engines",
-        title: Some(cx.text(Phrase::ManageEngines)),
-        columns: vec![
-            Column::text(cx.text(Phrase::ManageBuild), 7.0),
-            Column::number(cx.text(Phrase::ManageRunningGames), 6.0),
-            Column::text(cx.text(Phrase::ManageState), 7.0),
-        ],
-        rows,
-        per_page: 6,
-        searched: true,
-        empty: Some(cx.text(Phrase::ManageNoEngine)),
-        ..Table::default()
-    }
 }
 
 fn hosts(cx: &Cx<'_>, agents: &[Agent]) -> Table {

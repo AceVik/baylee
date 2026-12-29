@@ -204,8 +204,18 @@ impl RateLimiter {
         self.allow_at(key, Instant::now())
     }
 
+    /// [`Self::allow`] where the gateway's settings say how many attempts there
+    /// may be in a window.
+    pub fn allow_up_to(&self, key: &str, most: usize) -> bool {
+        self.count(key, most, Instant::now())
+    }
+
     /// [`Self::allow`] at `now`, which the tests move on by hand.
     pub(crate) fn allow_at(&self, key: &str, now: Instant) -> bool {
+        self.count(key, self.max_attempts, now)
+    }
+
+    fn count(&self, key: &str, most: usize, now: Instant) -> bool {
         let mut hits = self.hits.lock();
         // Periodically drop entries with no hits inside the window.
         let mut last = self.last_sweep.lock();
@@ -219,7 +229,7 @@ impl RateLimiter {
         drop(last);
         let entry = hits.entry(key.to_string()).or_default();
         entry.retain(|t| now.duration_since(*t) < self.window);
-        if entry.len() >= self.max_attempts {
+        if entry.len() >= most {
             return false;
         }
         entry.push(now);

@@ -17,7 +17,8 @@ use crate::manage::asks::Question;
 use crate::manage::central::{Answer, Id, ReportState, Seated};
 use crate::manage::{
     Live, Metrics, Overview, ai_results, balance, card_use, cards, connections, database, games,
-    log, machine, modes, notices, play_times, players, server, statistics, tables, today,
+    log, machine, modes, notices, ordered, play_times, players, server, settings, statistics,
+    tables, today,
 };
 
 const DAY: i64 = 86_400;
@@ -66,6 +67,8 @@ pub enum AtCentral {
     AiPlayers,
     /// Their settings.
     AiSettings,
+    /// The seasons and the tasks' calendar.
+    Seasons,
     /// Bug reports.
     Reports {
         /// In this state alone.
@@ -157,6 +160,7 @@ impl AtCentral {
             },
             Self::AiPlayers => Ask::AiPlayers {},
             Self::AiSettings => Ask::AiSettings {},
+            Self::Seasons => Ask::Seasons {},
             Self::Reports {
                 state,
                 text,
@@ -253,12 +257,15 @@ impl Wanted {
                 10.0
             }
             Self::Overview => 30.0,
+            // A task that runs ends by itself, and so does a maintenance.
+            Self::Gateway(Question::Settings) => 15.0,
             Self::Directory
             | Self::Gateway(
                 Question::Announcements
                 | Question::Server { .. }
                 | Question::Database
-                | Question::Errors { .. },
+                | Question::Errors { .. }
+                | Question::Orders { .. },
             )
             | Self::Central(AtCentral::Overview | AtCentral::AiPlayers) => 60.0,
             // Counted at most once a minute, and a long answer besides.
@@ -341,6 +348,10 @@ pub enum Answered {
     Log(log::Log),
     /// [`Question::Errors`].
     Errors(log::Errors),
+    /// [`Question::Settings`].
+    Settings(Box<settings::Settings>),
+    /// [`Question::Orders`].
+    Orders(ordered::Orders),
     /// Central's.
     Central(Box<Answer>),
 }
@@ -378,6 +389,8 @@ impl Question {
             Self::Today { .. } => Answered::Today(read(answer)?),
             Self::Log { .. } => Answered::Log(read(answer)?),
             Self::Errors { .. } => Answered::Errors(read(answer)?),
+            Self::Settings => Answered::Settings(read(answer)?),
+            Self::Orders { .. } => Answered::Orders(read(answer)?),
         })
     }
 }
