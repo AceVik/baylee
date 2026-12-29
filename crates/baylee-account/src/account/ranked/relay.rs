@@ -2,6 +2,7 @@ use super::{
     Account, Assignment, Claim, Error, Fence, Id, RankedDeck, RankedHost, RankedModelPlay,
     RankedPlay, RankedSeat, SeatRefusal, SeatRequest, SeatResponse, confirmed, same_match,
 };
+use crate::machine::relay_of;
 use crate::ranked::replica::{
     ConsentState, Phase, SeatStatus, SetupBytes,
     relay::{Call, HttpBytes, Reply, Secret},
@@ -143,7 +144,7 @@ impl Account {
         seat.seat_token = zeroize::Zeroizing::new(ticket.expose().into());
         Ok(Some(RankedPlay {
             fence,
-            relay_origin: self.http.endpoint().origin().into(),
+            relay_origin: relay_of(self.http.endpoint()),
             assignment,
             seat,
             renew_at,
@@ -179,7 +180,7 @@ impl Account {
             Secret::new(std::mem::take(&mut *seat.seat_token))?,
         )?;
         Ok(Some(RankedModelPlay {
-            relay_origin: self.http.endpoint().origin().into(),
+            relay_origin: relay_of(self.http.endpoint()),
             assignment,
             handoff,
             renew_at,

@@ -13,11 +13,11 @@ use std::{
     time::{Duration, SystemTime},
 };
 use ureq::{
-    Body, SendBody,
+    Body, RequestBuilder, SendBody,
     config::ConfigBuilder,
     http::{Request, Response},
     middleware::{Middleware, MiddlewareNext},
-    typestate::AgentScope,
+    typestate::{AgentScope, WithBody},
 };
 use wasm_bindgen::{JsCast as _, JsValue};
 use web_sys::{XmlHttpRequest, XmlHttpRequestResponseType};
@@ -25,6 +25,26 @@ use web_sys::{XmlHttpRequest, XmlHttpRequestResponseType};
 /// The time of day.
 pub(crate) fn now() -> SystemTime {
     web_time::web::SystemTimeExt::to_std(web_time::SystemTime::now())
+}
+
+/// Where Central answers Baylee's own page.
+pub(crate) fn asked_at(central: &crate::Endpoint) -> String {
+    central.page_url()
+}
+
+/// The origin of the ranked relay a page plays through.
+pub(crate) fn relay_of(central: &crate::Endpoint) -> String {
+    let listener = central.page_url();
+    listener.trim_end_matches(central_api::page::PATH).into()
+}
+
+/// Where Central takes the page's one file, a profile picture, and how.
+pub(crate) fn upload_at(
+    agent: &ureq::Agent,
+    central: &crate::Endpoint,
+    _: &str,
+) -> RequestBuilder<WithBody> {
+    agent.post(central.page_picture_url())
 }
 
 /// Settings of an agent whose requests the browser makes.

@@ -14,7 +14,7 @@ use super::{
 use crate::{Arrival, Error};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "client")]
-pub use served::{Door, Keeper, Kept, Served};
+pub use served::{Keeper, Kept, Served};
 use std::{
     cell::RefCell,
     collections::BTreeMap,

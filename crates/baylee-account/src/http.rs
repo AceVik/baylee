@@ -1,6 +1,6 @@
 use crate::{
     Bearer, Endpoint, Error, Token,
-    machine::{connected, now, pause},
+    machine::{asked_at, connected, now, pause, upload_at},
     reports::{self, Part, ReportIntake},
     wire::{Request, Response},
 };
@@ -139,7 +139,7 @@ impl CentralHttp {
             || {
                 let mut asked = self
                     .agent
-                    .post(self.endpoint.native_url())
+                    .post(asked_at(&self.endpoint))
                     .header("Content-Type", "application/json")
                     .header(central_api::advent::framing::CAPABILITY_HEADER, "1")
                     .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION);
@@ -405,8 +405,8 @@ impl central_client::Transport for CentralHttp {
         /// it answers, 50 in all; an ordinary exchange has 10.
         const TOTAL: Duration = Duration::from_secs(60);
         // An agent of its own, because a page knows no other time limit.
-        let response = agent_for(self.endpoint.legacy_origin().is_some(), TOTAL)
-            .put(format!("{}{path}", self.endpoint.origin()))
+        let agent = agent_for(self.endpoint.legacy_origin().is_some(), TOTAL);
+        let response = upload_at(&agent, &self.endpoint, path)
             .header("Content-Type", media_type)
             .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION)
             .header("Authorization", bearer.header().as_str())

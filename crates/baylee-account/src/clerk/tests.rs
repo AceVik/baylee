@@ -8,13 +8,13 @@ mod job;
 
 use super::{
     Ask, Asked, Clerk,
-    far::{CHECK_EVERY, Far, Kept, Knock, Message, Opened, RENEW_EVERY},
+    far::{CHECK_EVERY, Far, Keeper as _, Kept, Knock, Message, Opened, RENEW_EVERY},
     wire::{self, Crosses},
 };
 use crate::{Admission, Endpoint, Error, GatewayDeckImport, TowerHttp};
 use central::Central;
 use central_api::{Token, presence::Choice, tower_access::Grant};
-use door::{CODE, Memory, Program, at_once, program, serving};
+use door::{Memory, Program, at_once, program, serving};
 use job::job;
 use std::{
     pin::pin,
@@ -171,19 +171,20 @@ fn a_page_signs_in_on_the_website_and_is_there_after_a_reload() {
         at_once(served.arrive(fragment));
         elsewhere(move || served)
     };
+    let mut code = String::new();
     let (far, said) = visit("");
     assert!(run(&far, &said, async {
         assert!(matches!(far.knock(Knock::Who).await, Opened::Nobody));
         let Opened::Website(address) = far.knock(Knock::Begin).await else {
             panic!("where to go");
         };
-        assert!(address.starts_with("https://website.example/#"));
+        code = central.consent(&address);
     }));
     assert!(memory.has(Kept::SignIn) && !memory.has(Kept::Session));
 
     // The browser leaves for the website and comes back; then the player loads
     // the page again.
-    for fragment in [CODE, ""] {
+    for fragment in [code.as_str(), ""] {
         let (far, said) = visit(fragment);
         let mut clerk = far.clerk();
         assert!(run(&far, &said, async {
@@ -192,6 +193,7 @@ fn a_page_signs_in_on_the_website_and_is_there_after_a_reload() {
                     panic!("the account");
                 };
                 assert_eq!(who.public_id, central::OWN);
+                assert_eq!(who.handle.as_deref(), Some("Ada#1234"));
                 assert!(!who.terms_open);
             }
             // One account at a time.
@@ -225,22 +227,31 @@ fn knock(served: &mut Program, knock: Knock) -> Opened {
     }
 }
 
+/// Begins a sign-in and leaves for the website: the address the browser goes to.
+fn leave(central: &Central, memory: &Memory) -> String {
+    let mut served = program(&central.endpoint(), memory);
+    match knock(&mut served, Knock::Begin) {
+        Opened::Website(address) => address,
+        _ => panic!("where to go"),
+    }
+}
+
+/// What the page finds when the browser comes back with `fragment`.
+fn come_back(central: &Central, memory: &Memory, fragment: &str) -> Program {
+    let mut served = program(&central.endpoint(), memory);
+    at_once(served.arrive(fragment));
+    served
+}
+
 #[test]
 fn an_answer_nobody_asked_for_signs_nobody_in() {
     let central = Central::new();
-    let memory = Memory::default();
-    // Somebody's link with a code of theirs, and a page that had asked for
-    // something else.
+    let (memory, elsewhere) = (Memory::default(), Memory::default());
+    // Somebody approved a sign-in of their own and sends the player its answer.
+    let theirs = central.consent(&leave(&central, &elsewhere));
     for asked in [false, true] {
-        let mut served = program(&central.endpoint(), &memory);
-        if asked {
-            assert!(matches!(
-                knock(&mut served, Knock::Begin),
-                Opened::Website(_)
-            ));
-            served = program(&central.endpoint(), &memory);
-        }
-        at_once(served.arrive("#code=somebody-elses"));
+        let own = asked.then(|| leave(&central, &memory));
+        let mut served = come_back(&central, &memory, &theirs);
         assert!(matches!(
             knock(&mut served, Knock::Who),
             Opened::Refused(Error::Rejected)
@@ -249,24 +260,58 @@ fn an_answer_nobody_asked_for_signs_nobody_in() {
         // too late now.
         assert!(matches!(knock(&mut served, Knock::Who), Opened::Nobody));
         assert!(!memory.has(Kept::SignIn));
-        let mut late = program(&central.endpoint(), &memory);
-        at_once(late.arrive(CODE));
-        assert!(matches!(
-            knock(&mut late, Knock::Who),
-            Opened::Refused(Error::Rejected)
-        ));
+        if let Some(own) = own {
+            let mut late = come_back(&central, &memory, &central.consent(&own));
+            assert!(matches!(
+                knock(&mut late, Knock::Who),
+                Opened::Refused(Error::Rejected)
+            ));
+        }
     }
     assert!(central.asked().is_empty(), "nothing of it reached Central");
+}
+
+#[test]
+fn the_website_is_waited_for_ten_minutes_and_a_code_works_once() {
+    let central = Central::new();
+    let memory = Memory::default();
+    // The time a sign-in began stands in front of it, in seconds.
+    let earlier = |by: i64| {
+        move |away: &mut Vec<u8>| {
+            let (begun, _) = away.split_first_chunk_mut::<8>().unwrap();
+            *begun = i64::from_be_bytes(*begun).saturating_sub(by).to_be_bytes();
+        }
+    };
+    for (by, arrives) in [(590, true), (605, false), (-60, false)] {
+        let answer = central.consent(&leave(&central, &memory));
+        memory.change(Kept::SignIn, earlier(by));
+        let mut served = come_back(&central, &memory, &answer);
+        let signed = matches!(knock(&mut served, Knock::Who), Opened::Signed(_));
+        assert_eq!(signed, arrives, "{by} seconds");
+        if arrives {
+            at_once(memory.forget(Kept::Session));
+        }
+    }
+
+    let answer = central.consent(&leave(&central, &memory));
+    let begun = memory.clone_of(Kept::SignIn);
+    let mut served = come_back(&central, &memory, &answer);
+    assert!(matches!(knock(&mut served, Knock::Who), Opened::Signed(_)));
+    let again = Memory::default();
+    at_once(again.keep(Kept::SignIn, &begun)).unwrap();
+    let mut served = come_back(&central, &again, &answer);
+    assert!(matches!(
+        knock(&mut served, Knock::Who),
+        Opened::Refused(Error::Rejected)
+    ));
 }
 
 #[test]
 fn a_session_that_ended_meanwhile_is_forgotten_and_an_unreachable_central_is_asked_again() {
     let central = Central::new();
     let memory = Memory::default();
-    let mut served = program(&central.endpoint(), &memory);
-    knock(&mut served, Knock::Begin);
-    let mut served = program(&central.endpoint(), &memory);
-    at_once(served.arrive(CODE));
+    let answer = central.consent(&leave(&central, &memory));
+    come_back(&central, &memory, &answer);
     assert!(memory.has(Kept::Session));
 
     let mut again = program(&central.endpoint(), &memory);

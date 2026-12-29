@@ -1,7 +1,7 @@
 //! What only the browser test starts (`examples/trial.rs` of
 //! `baylee-account-page`).
 use crate::{serve_from, store};
-use baylee_account::{Account, Endpoint, Error, clerk::far::Door};
+use baylee_account::Endpoint;
 use js_sys::{Array, JSON, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast as _, prelude::*};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -32,47 +32,11 @@ pub fn serve_trial(early: &Array) -> Result<(), JsValue> {
 
     let address = scope()?.location().search();
     let central = address.trim_start_matches("?central=");
-    let central = Endpoint::development(central).map_err(|error| error.to_string())?;
-    serve_from(central, Link, early)
-}
-
-const CODE: &str = "#code=made-up";
-const BEGUN: &[u8] = b"begun";
-const KEPT: &[u8] = b"made-up-session";
-
-/// The page's sign-in with a stand-in Central, whose one pairing link does the
-/// website's part: the page is sent to itself.
-struct Link;
-
-fn claim(central: &Endpoint) -> Result<Account, Error> {
-    Account::claim_pairing(central.clone(), &[7; 32], &[9; 32])?
-        .redeem()?
-        .accept()
-}
-
-impl Door for Link {
-    fn begin(&self, _: &Endpoint) -> Result<(String, Zeroizing<Vec<u8>>), Error> {
-        let page = scope().map_err(|_| Error::Unavailable)?.location();
-        let address = format!("{}/{}{CODE}", page.origin(), page.search());
-        Ok((address, Zeroizing::new(BEGUN.into())))
-    }
-    fn redeem(&self, central: &Endpoint, begun: &[u8], fragment: &str) -> Result<Account, Error> {
-        if (begun, fragment) == (BEGUN, CODE) {
-            claim(central)
-        } else {
-            Err(Error::Rejected)
-        }
-    }
-    fn put_away(&self, _: &Account) -> Result<Zeroizing<Vec<u8>>, Error> {
-        Ok(Zeroizing::new(KEPT.into()))
-    }
-    fn take_up(&self, central: &Endpoint, kept: &[u8]) -> Result<Account, Error> {
-        if kept == KEPT {
-            claim(central)
-        } else {
-            Err(Error::Rejected)
-        }
-    }
+    // The stand-in is Central's listener for the page and the website too.
+    let central = Endpoint::development(central)
+        .and_then(|at| at.with_page(central, central))
+        .map_err(|error| error.to_string())?;
+    serve_from(central, early)
 }
 
 async fn show_memory() -> Result<(), JsValue> {

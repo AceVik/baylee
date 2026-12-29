@@ -56,6 +56,8 @@ fn a_page_gets_the_desktops_answers_and_never_the_session() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
+    let page_at = format!("{origin}/?central={}", central.endpoint().origin());
+    central.send_back_to(page_at.clone());
     let profile =
         std::env::temp_dir().join(format!("baylee-account-page-{}", uuid::Uuid::now_v7()));
     let _browser = Browser(
@@ -71,7 +73,7 @@ fn a_page_gets_the_desktops_answers_and_never_the_session() {
                 "--disable-background-networking",
             ])
             .arg(format!("--user-data-dir={}", profile.display()))
-            .arg(format!("{origin}/?central={}", central.endpoint().origin()))
+            .arg(page_at)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()

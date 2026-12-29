@@ -214,14 +214,34 @@ pub(crate) fn errands() -> Result<Errands, Error> {
     })
 }
 
+/// Opens the push socket with a ticket the worker asks for. Without one the
+/// next try comes later.
+async fn dial(worker: &AccountWorker, push: &mut Push) {
+    let far = worker.far();
+    let mut given = None;
+    far.work(async { given = far.clerk().push_socket().await.ok() })
+        .await;
+    match given {
+        Some(way) => {
+            let socket = crate::transport::ws_connect(way.url, super::line::options());
+            push.dialled(socket.ok(), Some(&way.ticket));
+        }
+        None => push.dialled(None, None),
+    }
+}
+
 /// How often the lobby's jobs and the push socket are looked after.
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// Hands the lobby's jobs to the worker until the account is gone or the last
 /// handle is. The worker itself keeps the session alive.
 async fn run(worker: AccountWorker, jobs: mpsc::Receiver<Job>, line: Arc<Line>) {
-    let push = Push::default();
+    let mut push = Push::default();
     while worker.far().lives() && line.active.load(Ordering::Acquire) {
+        if push.due() {
+            dial(&worker, &mut push).await;
+        }
+        push.hear(&line);
         loop {
             match jobs.try_recv() {
                 // One that is not taken is dropped, and whoever waits for it

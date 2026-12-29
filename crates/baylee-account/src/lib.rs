@@ -46,8 +46,9 @@ pub use said::{
     AccountSummary, Arrival, CreatedInvite, FriendInvites, GatewayDeckImport, MAX_INVITE_EMAIL,
     NewInvite, Own, OwnPicture, Part, PictureNotice, PictureReason, PictureRefusal, Polled,
     RankedConsent, RankedDeck, RankedHost, RankedHostDocument, RankedHostDocuments, RankedPlay,
-    RankedSeat, RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TowerHttp, TowerPlay,
-    TowerSeat, TowerSocket, UploadBlock, check_advent_image, plausible_email, saved_over,
+    RankedSeat, RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TicketedSocket, TowerHttp,
+    TowerPlay, TowerSeat, TowerSocket, UploadBlock, check_advent_image, plausible_email,
+    saved_over,
 };
 #[cfg(any(feature = "asks", feature = "http"))]
 pub use said::{Admission, ChallengeSeat, Turned};

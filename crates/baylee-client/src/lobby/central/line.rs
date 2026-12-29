@@ -57,6 +57,8 @@ impl Line {
 /// The push socket, dialled again whenever it goes.
 pub(super) struct Push {
     socket: Option<Socket>,
+    /// What the socket is told first, once it is open.
+    greeting: Option<zeroize::Zeroizing<Vec<u8>>>,
     redial: Redial,
     next_dial: Instant,
 }
@@ -75,6 +77,7 @@ impl Default for Push {
     fn default() -> Self {
         Self {
             socket: None,
+            greeting: None,
             redial: Redial::default(),
             next_dial: Instant::now(),
         }
@@ -87,8 +90,10 @@ impl Push {
         self.socket.is_none() && Instant::now() >= self.next_dial
     }
 
-    /// What dialling came to.
-    pub(super) fn dialled(&mut self, socket: Option<Socket>) {
+    /// What dialling came to. A page's socket shows its `ticket` before anything
+    /// else; an installed client's says who it is as it dials.
+    pub(super) fn dialled(&mut self, socket: Option<Socket>, ticket: Option<&str>) {
+        self.greeting = ticket.map(|ticket| zeroize::Zeroizing::new(ticket.into()));
         if socket.is_none() {
             self.next_dial = self.redial.next_dial(Instant::now());
         }
@@ -98,7 +103,7 @@ impl Push {
     /// Hears what the socket said since the last call. A `revoked` ends the
     /// session.
     pub(super) fn hear(&mut self, line: &Line) {
-        let Some((_, receiver)) = &self.socket else {
+        let Some((sender, receiver)) = &mut self.socket else {
             return;
         };
         for event in crate::transport::drain_socket(receiver) {
@@ -111,11 +116,16 @@ impl Push {
                         return line.end();
                     }
                 }
-                ewebsock::WsEvent::Opened | ewebsock::WsEvent::Message(_) => {}
+                ewebsock::WsEvent::Opened => {
+                    if let Some(mut greeting) = self.greeting.take() {
+                        sender.send(ewebsock::WsMessage::Binary(std::mem::take(&mut greeting)));
+                    }
+                }
+                ewebsock::WsEvent::Message(_) => {}
                 ewebsock::WsEvent::Closed | ewebsock::WsEvent::Error(_) => {
                     line.ws_live.store(false, Ordering::Release);
                     line.forget_seen();
-                    return self.dialled(None);
+                    return self.dialled(None, None);
                 }
             }
         }

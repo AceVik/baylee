@@ -6,37 +6,9 @@ use super::{
     },
     CHECK_EVERY, Knock, Message, Opened, RENEW_EVERY, RENEW_RETRY, ToAccount, ToGame,
 };
-use crate::{Account, Endpoint, Error};
+use crate::{Account, Endpoint, Error, account::FromThePage};
 use web_time::Instant;
 use zeroize::Zeroizing;
-
-/// The page's sign-in, as Central's library does it (baylee-central
-/// `docs/page-sign-in.md` §"In the client library"). A trait only until that
-/// library is pinned.
-pub trait Door {
-    /// Begins a sign-in: where the browser goes, and what is put away for the
-    /// time it is there.
-    ///
-    /// # Errors
-    /// There is no sign-in here.
-    fn begin(&self, central: &Endpoint) -> Result<(String, Zeroizing<Vec<u8>>), Error>;
-    /// Finishes the sign-in that was put away with the fragment the browser
-    /// came back with. It counts once, whatever comes of it.
-    ///
-    /// # Errors
-    /// The fragment answers another question, or Central turned it away.
-    fn redeem(&self, central: &Endpoint, begun: &[u8], fragment: &str) -> Result<Account, Error>;
-    /// The session and the master key, for after a reload.
-    ///
-    /// # Errors
-    /// The session cannot be put away.
-    fn put_away(&self, account: &Account) -> Result<Zeroizing<Vec<u8>>, Error>;
-    /// Takes up what [`Self::put_away`] gave, and asks Central at once.
-    ///
-    /// # Errors
-    /// `Rejected` once the session has ended.
-    fn take_up(&self, central: &Endpoint, kept: &[u8]) -> Result<Account, Error>;
-}
 
 /// What outlasts the account's program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,10 +35,9 @@ pub trait Keeper {
 
 /// The account's end: it signs in, answers what arrives and keeps the session
 /// alive.
-pub struct Served<K, D> {
+pub struct Served<K> {
     central: Endpoint,
     keeper: K,
-    door: D,
     stands: Stands,
     /// What is kept of the session now.
     kept: Option<Zeroizing<Vec<u8>>>,
@@ -78,19 +49,19 @@ pub struct Served<K, D> {
 enum Stands {
     /// Nobody yet, and why the last try came to nothing, until it was told.
     Outside(Option<Error>),
-    In(Box<Account>),
+    /// The account, and its name where it was told.
+    In(Box<FromThePage>),
     Gone,
 }
 
-impl<K: Keeper, D: Door> Served<K, D> {
+impl<K: Keeper> Served<K> {
     /// Waits for a sign-in at `central`.
     #[must_use]
-    pub fn at_the_door(central: Endpoint, keeper: K, door: D) -> Self {
+    pub fn at_the_door(central: Endpoint, keeper: K) -> Self {
         let now = Instant::now();
         Self {
             central,
             keeper,
-            door,
             stands: Stands::Outside(None),
             kept: None,
             check_at: now + CHECK_EVERY,
@@ -109,11 +80,11 @@ impl<K: Keeper, D: Door> Served<K, D> {
         if fragment.trim_start_matches('#').is_empty() {
             return self.take_up().await;
         }
-        let begun = self.keeper.take(Kept::SignIn).await;
+        let away = self.keeper.take(Kept::SignIn).await;
         self.keeper.forget(Kept::SignIn).await;
-        let account = begun
+        let account = away
             .ok_or(Error::Rejected)
-            .and_then(|begun| self.door.redeem(&self.central, &begun, fragment));
+            .and_then(|away| Account::back_from_the_website(&self.central, &away, fragment));
         match account {
             Ok(account) => self.enter(account).await,
             Err(why) => self.stands = Stands::Outside(Some(why)),
@@ -127,7 +98,7 @@ impl<K: Keeper, D: Door> Served<K, D> {
             self.stands = Stands::Outside(None);
             return;
         };
-        match self.door.take_up(&self.central, &kept) {
+        match Account::take_up(&self.central, &kept) {
             Ok(account) => self.enter(account).await,
             Err(Error::Rejected) => {
                 self.keeper.forget(Kept::Session).await;
@@ -137,7 +108,7 @@ impl<K: Keeper, D: Door> Served<K, D> {
         }
     }
 
-    async fn enter(&mut self, account: Account) {
+    async fn enter(&mut self, account: FromThePage) {
         let now = Instant::now();
         (self.check_at, self.renew_at) = (now + CHECK_EVERY, now + RENEW_EVERY);
         self.stands = Stands::In(Box::new(account));
@@ -150,7 +121,7 @@ impl<K: Keeper, D: Door> Served<K, D> {
         let Stands::In(account) = &self.stands else {
             return;
         };
-        let Ok(plain) = self.door.put_away(account) else {
+        let Ok(plain) = account.0.put_away() else {
             return;
         };
         if self.kept.as_ref() != Some(&plain)
@@ -175,7 +146,7 @@ impl<K: Keeper, D: Door> Served<K, D> {
         let answer = match (wire::read(message), &mut self.stands) {
             (Ok(ToAccount::Ask(number, asked)), Stands::In(account)) => asked
                 .back()
-                .and_then(|ask| account.answer(ask).out())
+                .and_then(|ask| account.0.answer(ask).out())
                 .and_then(|answer| wire::write(&ToGame::Said(number, answer))),
             (Ok(ToAccount::Knock(number, knock)), _) => match Knock::back(knock) {
                 Ok(knock) => {
@@ -204,12 +175,13 @@ impl<K: Keeper, D: Door> Served<K, D> {
         }
         match (knock, &mut self.stands) {
             (Knock::Who, Stands::In(account)) => {
-                Ok(Opened::Signed(Box::new(account.arrival(None))))
+                let handle = account.1.clone();
+                Ok(Opened::Signed(Box::new(account.0.arrival(handle))))
             }
             (Knock::Who, Stands::Outside(why)) => why.take().map_or(Ok(Opened::Nobody), Err),
             (Knock::Begin, Stands::Outside(_)) => {
-                let (address, begun) = self.door.begin(&self.central)?;
-                self.keeper.keep(Kept::SignIn, &begun).await?;
+                let (address, away) = Account::leave_for_the_website(&self.central)?;
+                self.keeper.keep(Kept::SignIn, &away).await?;
                 Ok(Opened::Website(address))
             }
             (Knock::Begin, Stands::In(_)) | (_, Stands::Gone) => Err(Error::Rejected),
@@ -223,13 +195,13 @@ impl<K: Keeper, D: Door> Served<K, D> {
             return None;
         };
         if now >= self.check_at {
-            if account.check_active() == Err(Error::Rejected) {
+            if account.0.check_active() == Err(Error::Rejected) {
                 return self.gone().await;
             }
             self.check_at = now + CHECK_EVERY;
         }
         if now >= self.renew_at {
-            let renewed = account.renew().is_ok();
+            let renewed = account.0.renew().is_ok();
             self.renew_at = now + if renewed { RENEW_EVERY } else { RENEW_RETRY };
             if renewed {
                 self.put_away().await;
@@ -242,6 +214,7 @@ impl<K: Keeper, D: Door> Served<K, D> {
     /// behind.
     async fn sign_out(&mut self) -> Option<Message> {
         if let Stands::In(account) = std::mem::replace(&mut self.stands, Stands::Gone) {
+            let (account, _) = *account;
             let _ = account.logout();
         }
         self.gone().await

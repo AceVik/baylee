@@ -7,8 +7,8 @@
 use crate::{
     AccountSummary, Admission, ChallengeSeat, CreatedInvite, Error, FriendInvites, NewInvite, Own,
     OwnPicture, Part, Polled, RankedDeck, RankedHostDocument, RankedPlay, RankedSeat,
-    RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TowerHttp, TowerPlay, TowerSeat,
-    Turned, advent, assistant, challenges, chat,
+    RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TicketedSocket, TowerHttp, TowerPlay,
+    TowerSeat, Turned, advent, assistant, challenges, chat,
     decks::{DeckDraft, DeckSave, DeckSnapshot, DeckSummary, ImportedDeck, ImportedVersion},
     ranked::{self, replica},
     social, terms,
@@ -341,6 +341,7 @@ record!(RankedPlay {
     seat: RankedSeat,
     renew_at: Instant,
 });
+record!(TicketedSocket { url: String, ticket: Zeroizing<String> });
 record!(RankedHostDocument {
     offer: replica::HostConsentOffer,
     document: Option<terms::TermsDocument>,

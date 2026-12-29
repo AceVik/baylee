@@ -13,8 +13,8 @@ use crate::{Account, Administration, ListedGateway, SignedToken};
 use crate::{
     Admission, ChallengeSeat, CreatedInvite, Error, FriendInvites, GatewayDeckImport, NewInvite,
     Own, Polled, RankedConsent, RankedDeck, RankedHost, RankedHostDocuments, RankedPlay,
-    RankedTableDecks, SeatRefusal, Sent, Started, TowerHttp, TowerPlay, Turned, advent, assistant,
-    challenges, chat,
+    RankedTableDecks, SeatRefusal, Sent, Started, TicketedSocket, TowerHttp, TowerPlay, Turned,
+    advent, assistant, challenges, chat,
     decks::{DeckDraft, DeckSave, DeckSnapshot, DeckSummary, ImportedDeck},
     ranked::{self, replica},
     social, terms,
@@ -293,6 +293,8 @@ questions! {
         ClockOffset: clock_offset() -> Option<i64> = |account| account.clock_offset();
         /// [`Account::check_active`].
         CheckActive: check_active() -> Result<(), Error> = |account| account.check_active();
+        /// [`Account::push_socket`].
+        PushSocket: push_socket() -> Result<TicketedSocket, Error> = |account| account.push_socket();
         /// [`Account::local_vault_key`].
         LocalVaultKey: local_vault_key(scope: [u8; 32]) -> Result<Zeroizing<[u8; 32]>, Error>
             = |account| account.local_vault_key(&scope);

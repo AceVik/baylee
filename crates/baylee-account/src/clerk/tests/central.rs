@@ -1,10 +1,11 @@
-//! A stand-in for Central: it pairs a made-up account with a made-up master
-//! key and keeps its document, and it writes down what it was asked.
+//! A stand-in for Central and its website: it signs a made-up account in with a
+//! made-up master key and keeps its document, and it writes down what it was
+//! asked.
 use crate::{Account, Endpoint, ranked::Id};
 use central_api::{
-    SignedToken,
+    SignedToken, Token,
     presence::Choice,
-    wire::{Identity, Request, Response},
+    wire::{AccountSource, Identity, Request, Response},
 };
 use central_crypto::{
     Context,
@@ -24,7 +25,6 @@ use std::{
 use zeroize::Zeroizing;
 
 /// The made-up pairing link: its handle and its secret.
-pub(super) const LINK: ([u8; 32], [u8; 32]) = (HANDLE, SECRET);
 const HANDLE: [u8; 32] = [7; 32];
 const SECRET: [u8; 32] = [9; 32];
 const ENDS_AT: i64 = 4_000_000_000;
@@ -43,6 +43,10 @@ struct Kept {
     issuer: [u8; 32],
     client: Vec<u8>,
     document: Vec<u8>,
+    /// The sign-in the website approved for a page: its code and the seal.
+    approved: Option<(Token, Vec<u8>)>,
+    /// Where the website sends the browser back to.
+    page: String,
     revision: u64,
     presence: Choice,
     revoked: bool,
@@ -67,12 +71,16 @@ impl Central {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let endpoint = Endpoint::development(&origin).unwrap();
+        let endpoint = Endpoint::development(&origin)
+            .and_then(|central| central.with_page(&origin, &origin))
+            .unwrap();
         let mut kept = Kept {
             master: MasterKey::generate().unwrap(),
             issuer: endpoint.issuer(),
             client: Vec::new(),
             document: Vec::new(),
+            approved: None,
+            page: String::new(),
             revision: 1,
             presence: Choice::Online,
             revoked: false,
@@ -113,6 +121,19 @@ impl Central {
         let account = claim.redeem().unwrap().accept().unwrap();
         self.kept.lock().unwrap().asked.clear();
         account
+    }
+
+    /// The website, where the player says yes to the page that sent the browser
+    /// to `address`: the fragment it comes back with.
+    pub(super) fn consent(&self, address: &str) -> String {
+        let site = format!("{}/authorize-page#", self.endpoint.site());
+        let asked = address.strip_prefix(&site).expect("the website");
+        self.kept.lock().unwrap().consent(asked)
+    }
+
+    /// The website is a page too, for a browser, and sends it back to `page`.
+    pub(super) fn send_back_to(&self, page: String) {
+        self.kept.lock().unwrap().page = page;
     }
 
     pub(super) fn endpoint(&self) -> Endpoint {
@@ -179,6 +200,37 @@ impl Kept {
         self.revoked = false;
     }
 
+    /// The website's half: it seals the master key to the page's key.
+    fn consent(&mut self, asked: &str) -> String {
+        let field = |name: &str| {
+            asked
+                .split('&')
+                .find_map(|field| field.strip_prefix(name)?.strip_prefix('='))
+                .unwrap()
+        };
+        let key = Token::from_hex(field("key")).unwrap().to_secret_bytes();
+        let (code, secret) = (Token::generate().unwrap(), Token::generate().unwrap());
+        let binding = SealBinding {
+            context: self.context(),
+            handle: *code.to_secret_bytes(),
+            expires_at: ENDS_AT,
+        };
+        let sealed = PairingSecret::from_bytes(secret.to_secret_bytes().as_ref())
+            .and_then(|secret| {
+                self.master
+                    .seal_for_pairing(&secret, key.as_ref(), &binding)
+            })
+            .unwrap();
+        let fragment = format!(
+            "#code={}&secret={}&state={}",
+            code.hex().as_str(),
+            secret.hex().as_str(),
+            field("state")
+        );
+        self.approved = Some((code, sealed.to_vec()));
+        fragment
+    }
+
     fn context(&self) -> Context {
         Context::new(self.issuer, OWN, 1).unwrap()
     }
@@ -217,6 +269,24 @@ impl Kept {
                     expires_at: ENDS_AT,
                 }
             }
+            // Whichever code it names, the one that was approved is spent.
+            Request::PageRedeem { code, .. } => {
+                let (approved, sealed) = self.approved.take()?;
+                if approved.digest() != code.digest() {
+                    return None;
+                }
+                Response::PageSession {
+                    token: SignedToken::new(Zeroizing::new(TOKEN.into())).unwrap(),
+                    identity: IDENTITY,
+                    username: "ada".into(),
+                    display_name: Some("Ada".into()),
+                    tag: Some(0x1234),
+                    sealed,
+                    seal_until: ENDS_AT,
+                    expires_at: ENDS_AT,
+                    ends_at: ENDS_AT,
+                }
+            }
             _ if self.revoked => return None,
             Request::ReadDocument => Response::Document {
                 revision: self.revision,
@@ -240,6 +310,17 @@ impl Kept {
                 migration_closed: true,
             },
             Request::RenewSession => Response::Renewed {
+                expires_at: ENDS_AT,
+            },
+            Request::AccountSummary => Response::AccountSummary {
+                identity: IDENTITY,
+                username: "ada".into(),
+                display_name: Some("Ada".into()),
+                tag: Some(0x1234),
+                source: AccountSource::Registered,
+                recovery: false,
+                admin: false,
+                signed_in_at: 0,
                 expires_at: ENDS_AT,
             },
             Request::SetPresence { choice } => {
@@ -289,6 +370,9 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     if head.starts_with("OPTIONS ") {
         return reply(stream, "204 No Content", &origin, &[]);
     }
+    if head.starts_with("GET /authorize-page ") {
+        return reply(stream, "200 OK", "", WEBSITE.as_bytes());
+    }
     let length = head
         .lines()
         .find_map(|line| {
@@ -300,6 +384,11 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     let mut body = vec![0; length];
     stream.read_exact(&mut body).unwrap();
     let mut kept = kept.lock().unwrap();
+    if head.starts_with("POST /consent ") {
+        let answer = kept.consent(std::str::from_utf8(&body).unwrap());
+        let back = format!("{}{answer}", kept.page);
+        return reply(stream, "200 OK", &origin, back.as_bytes());
+    }
     if kept.down {
         return reply(stream, "503 Service Unavailable", &origin, &[]);
     }
@@ -321,9 +410,19 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     reply(stream, status, &origin, &body);
 }
 
+/// The website's page for a player who says yes at once.
+const WEBSITE: &str = "<!doctype html><script>fetch('/consent', {method: 'POST', body: \
+    location.hash.slice(1)}).then(answer => answer.text()).then(back => location.replace(back))\
+    </script>";
+
 fn reply(mut stream: TcpStream, status: &str, origin: &str, body: &[u8]) {
+    let kind = if body == WEBSITE.as_bytes() {
+        "text/html"
+    } else {
+        "application/json"
+    };
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{origin}Content-Length: {}\r\n\
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\n{origin}Content-Length: {}\r\n\
          Connection: close\r\n\r\n",
         body.len()
     );

@@ -16,8 +16,8 @@ mod store;
 mod trial;
 
 use baylee_account::{
-    Account, Endpoint, Error,
-    clerk::far::{Door, Message, Served},
+    Endpoint,
+    clerk::far::{Message, Served},
 };
 use js_sys::{Array, Uint8Array};
 use std::{
@@ -41,25 +41,7 @@ const LOOK_EVERY_MS: i32 = 1000;
 /// Outside a worker.
 #[wasm_bindgen]
 pub fn serve(early: &Array) -> Result<(), JsValue> {
-    serve_from(Endpoint::live(), NotYet, early)
-}
-
-/// Central's library has no sign-in for a page yet.
-struct NotYet;
-
-impl Door for NotYet {
-    fn begin(&self, _: &Endpoint) -> Result<(String, Zeroizing<Vec<u8>>), Error> {
-        Err(Error::Unavailable)
-    }
-    fn redeem(&self, _: &Endpoint, _: &[u8], _: &str) -> Result<Account, Error> {
-        Err(Error::Unavailable)
-    }
-    fn put_away(&self, _: &Account) -> Result<Zeroizing<Vec<u8>>, Error> {
-        Err(Error::Unavailable)
-    }
-    fn take_up(&self, _: &Endpoint, _: &[u8]) -> Result<Account, Error> {
-        Err(Error::Rejected)
-    }
+    serve_from(Endpoint::live(), early)
 }
 
 /// What the worker has to do.
@@ -71,13 +53,13 @@ enum Due {
 
 /// The program at its desk. It is taken from there for as long as it works,
 /// because its store answers later and nothing may come in between.
-struct Desk<D> {
+struct Desk {
     scope: DedicatedWorkerGlobalScope,
-    free: Cell<Option<Box<Served<Sealed, D>>>>,
+    free: Cell<Option<Box<Served<Sealed>>>>,
     due: RefCell<VecDeque<Due>>,
 }
 
-impl<D: Door + 'static> Desk<D> {
+impl Desk {
     fn hear(self: &Rc<Self>, said: &JsValue) {
         let due = match said.as_string() {
             Some(fragment) => Due::Arrival(fragment),
@@ -99,7 +81,7 @@ impl<D: Door + 'static> Desk<D> {
         }
     }
 
-    async fn work(self: Rc<Self>, mut served: Box<Served<Sealed, D>>) {
+    async fn work(self: Rc<Self>, mut served: Box<Served<Sealed>>) {
         while served.lives() {
             let next = self.due.borrow_mut().pop_front();
             let word = match next {
@@ -126,12 +108,12 @@ impl<D: Door + 'static> Desk<D> {
     }
 }
 
-fn serve_from<D: Door + 'static>(central: Endpoint, door: D, early: &Array) -> Result<(), JsValue> {
+fn serve_from(central: Endpoint, early: &Array) -> Result<(), JsValue> {
     let scope: DedicatedWorkerGlobalScope = js_sys::global().dyn_into()?;
     let keeper = Sealed::for_central(&central);
     let desk = Rc::new(Desk {
         scope: scope.clone(),
-        free: Cell::new(Some(Box::new(Served::at_the_door(central, keeper, door)))),
+        free: Cell::new(Some(Box::new(Served::at_the_door(central, keeper)))),
         due: RefCell::default(),
     });
     for said in early.iter() {

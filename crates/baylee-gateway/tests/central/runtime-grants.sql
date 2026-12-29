@@ -1,7 +1,7 @@
 -- The runtime role's privileges, exactly those its startup check requires
--- (docs/operations.md §"Provisioning"). Idempotent: the deploy hook
--- (ops/deploy-hook) runs it after every migration. A migration that adds a
--- table adds its grant here. The hook applies it as central_migrator, never
+-- (docs/operations.md §"Provisioning"). Idempotent: the installer
+-- (crates/central-deploy) runs it after every migration. A migration that adds a
+-- table adds its grant here. The installer applies it as central_migrator, never
 -- as a superuser, and takes SQL only: it refuses the file if a backslash is
 -- anywhere in it, here in a comment too.
 GRANT USAGE ON SCHEMA central_identity TO central_runtime;
@@ -61,6 +61,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.pairings TO central_run
 -- Both tables are new, so the previous release's role check does not see them.
 GRANT SELECT, INSERT, DELETE ON central_identity.play_codes, central_identity.play_sessions TO central_runtime;
 GRANT UPDATE (expires_at, website_session) ON central_identity.play_sessions TO central_runtime;
+-- Signing in from Baylee's own page (docs/page-sign-in.md, migration 000084):
+-- the runtime stores a code's digest, seals it once and deletes it at the first
+-- redeem, issues and spends socket tickets, and notes which ranked tickets the
+-- page has. All three tables are new too.
+GRANT SELECT, INSERT, DELETE ON central_identity.page_codes, central_identity.socket_tickets,
+  central_identity.ranked_page_tickets TO central_runtime;
+GRANT UPDATE (sealed) ON central_identity.page_codes TO central_runtime;
 -- Reports (docs/reports.md): the runtime files them and their parts once,
 -- triages them by column, and deletes them (the trash's purge and the
 -- sweep); it never changes a report's words, a part or the history.
@@ -148,6 +155,8 @@ GRANT SELECT ON central_identity.activity_days, central_identity.activity_weeks 
 GRANT SELECT, INSERT, UPDATE (messages) ON central_identity.chat_days TO central_runtime;
 -- How long a match's players had waited, written with the match (same section).
 GRANT SELECT, INSERT ON central_identity.ranked_waits TO central_runtime;
+-- The installer's word that no new match is made (migration 000083): only read.
+GRANT SELECT ON central_identity.ranked_pause TO central_runtime;
 -- The country counts (migration 000070, docs/administration.md "Countries"): the
 -- runtime adds to a month's count and changes nothing else; the sweep deletes.
 GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)

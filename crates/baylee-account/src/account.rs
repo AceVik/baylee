@@ -19,6 +19,7 @@ mod gateway_import;
 mod invites;
 mod legacy_decks;
 mod own;
+mod page;
 mod paged_decks;
 mod pairing;
 mod ranked;
@@ -27,6 +28,7 @@ mod tower;
 
 pub use funding::funding_read;
 pub use invites::friend_invite_info;
+pub(crate) use page::FromThePage;
 pub use pairing::{PairedSession, PairingClaim};
 pub use ranked::{RankedModelPlay, player_awards, player_games, ranked_read};
 
@@ -48,6 +50,13 @@ pub struct Account {
     terms_open: bool,
     /// Whether Central answers for a match's table decks in this session.
     table_decks: ranked::TakesPart,
+}
+
+/// A session whose account could not be read now, and why.
+struct NotRestored {
+    error: Error,
+    http: CentralHttp,
+    session: Session,
 }
 
 impl Account {
@@ -152,26 +161,30 @@ impl Account {
     }
 
     /// The signed-in account from a fresh session, a password's or a
-    /// pairing's: its document read and checked, the restore confirmed,
-    /// Central's terms asked about, and a move from a gateway account
-    /// resumed. The session ends on any failure.
-    fn restore(http: CentralHttp, mut session: Session) -> Result<Self, Error> {
-        let data = match AccountData::read(session.document()) {
-            Ok(data) => data,
+    /// pairing's, by [`Self::restored`]. The session ends on any failure.
+    fn restore(http: CentralHttp, session: Session) -> Result<Self, Error> {
+        Self::restored(http, session).map_err(|failed| {
+            let _ = failed.session.logout(&failed.http);
+            failed.error
+        })
+    }
+
+    /// The account of a session: its document read and checked, the restore
+    /// confirmed, Central's terms asked about, and a move from a gateway account
+    /// resumed. The session is given back with a failure.
+    fn restored(http: CentralHttp, mut session: Session) -> Result<Self, Box<NotRestored>> {
+        let read = AccountData::read(session.document()).and_then(|data| {
+            session.confirm_restored(&http)?;
+            Ok((data, !session.terms_status(&http)?.accepted))
+        });
+        let (data, terms_open) = match read {
+            Ok(read) => read,
             Err(error) => {
-                let _ = session.logout(&http);
-                return Err(error);
-            }
-        };
-        if let Err(error) = session.confirm_restored(&http) {
-            let _ = session.logout(&http);
-            return Err(error);
-        }
-        let terms_open = match session.terms_status(&http) {
-            Ok(status) => !status.accepted,
-            Err(error) => {
-                let _ = session.logout(&http);
-                return Err(error);
+                return Err(Box::new(NotRestored {
+                    error,
+                    http,
+                    session,
+                }));
             }
         };
         let mut account = Self {
@@ -189,8 +202,11 @@ impl Account {
             return Ok(account);
         }
         if let Err(error) = account.resume_migration() {
-            let _ = account.session.logout(&account.http);
-            return Err(error);
+            return Err(Box::new(NotRestored {
+                error,
+                http: account.http,
+                session: account.session,
+            }));
         }
         account
             .submitted_preferences

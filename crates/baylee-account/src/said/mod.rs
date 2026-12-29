@@ -20,6 +20,8 @@ mod ranked;
 #[cfg(feature = "asks")]
 mod settings;
 #[cfg(feature = "asks")]
+mod socket;
+#[cfg(feature = "asks")]
 mod tower;
 
 #[cfg(feature = "client")]
@@ -41,6 +43,7 @@ pub use {
         RankedSeat, SeatRefusal, TableDecks as RankedTableDecks,
     },
     settings::saved_over,
+    socket::TicketedSocket,
     tower::{TowerHttp, TowerPlay, TowerSeat, TowerSocket},
 };
 #[cfg(feature = "client")]
