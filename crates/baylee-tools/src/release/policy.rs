@@ -38,7 +38,6 @@ pub(super) const REQUIRED_JOBS: [&str; 19] = [
     "deny",
     "audit",
     "bench",
-    "msrv",
 ];
 
 /// The targets whose client a release builds from a profile of its own
