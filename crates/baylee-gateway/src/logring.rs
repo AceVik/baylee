@@ -1,5 +1,5 @@
-//! The gateway's own log for its administrators: the last [`MOST`] lines in
-//! memory, and warnings and errors in the store for a week
+//! The gateway's own log for its administrators: the last lines in memory
+//! ([`ring`]), and warnings and errors in the store for a week
 //! (`baylee_db::manage::log`), so that a restart leaves its reason behind.
 //!
 //! What a line may say is what the gateway logs anyway (`docs/privacy.md`
@@ -8,20 +8,23 @@
 //! engines among them where a supervisor runs them: [`heard()`]), never those of
 //! `baylee_gateway::audit`, which name accounts; a field that would name a
 //! person, an address or a key is left out ([`CUT`]); and what looks like an
-//! address, an e-mail or a key inside the words is blotted out ([`clean`]). The
-//! last is a second net, not a licence to log one.
+//! address, an e-mail, a key or a place on a disk inside the words is blotted
+//! out ([`clean`](mod@clean)). The last is a second net, not a licence to log
+//! one.
+//!
+//! Nobody outside can push out what matters by having the gateway say something
+//! often: what comes again and again is counted ([`repeats`]), and each level
+//! and each part has a share of its own in memory ([`ring`]) and in the store
+//! ([`store`]).
 //!
 //! The ring is the queue of what the store is still to get: a store that is
 //! away costs nothing but the lines the ring has let go of by then, and the
 //! writer's own trouble is told to the process' log alone.
 
-use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
-use baylee_db::manage::log::{self, LONGEST};
+use baylee_db::manage::log::LONGEST;
 use parking_lot::Mutex;
 use time::OffsetDateTime;
 use tracing::field::{Field, Visit};
@@ -30,16 +33,15 @@ use tracing_subscriber::layer::{Context, Layer};
 
 use crate::faults;
 
+mod clean;
 mod heard;
+mod repeats;
+mod ring;
+mod store;
 
-/// How many lines are kept in memory, and how many bytes of them.
-const MOST: usize = 20_000;
-const MOST_BYTES: usize = 8 << 20;
-/// How often what is grave is written to the store, how many lines at once and
-/// on one day. The rest is in the ring and is counted ([`faults`]).
-const WRITE_EVERY: Duration = Duration::from_secs(5);
-const AT_ONCE: usize = 100;
-const A_DAY: usize = 20_000;
+use clean::{clean, clean_fields};
+pub(crate) use store::settle;
+
 /// The fields that are left out.
 const CUT: [&str; 14] = [
     "account",
@@ -57,9 +59,6 @@ const CUT: [&str; 14] = [
     "token",
     "username",
 ];
-/// What stands where something was blotted out.
-const BLOT: &str = "[…]";
-
 /// How grave a line is, as the store numbers it.
 pub(crate) const ERROR: u8 = 1;
 /// A warning.
@@ -80,55 +79,67 @@ pub(crate) struct Line {
     pub(crate) said: Arc<str>,
 }
 
-/// The last lines, the newest at the end.
+/// What was said lately: the lines, how often what is not among them came, and
+/// up to which line of each level the store has them.
 #[derive(Default)]
-struct Ring {
-    lines: VecDeque<Line>,
-    bytes: usize,
-    last: i64,
-    /// Up to which line the store has what is grave.
-    written: i64,
+struct Log {
+    ring: ring::Ring,
+    repeats: repeats::Repeats,
+    written: [i64; 2],
 }
 
-impl Ring {
-    fn take(&mut self, now: i64, level: u8, part: &str, said: &str) {
-        self.last = now.max(self.last + 1);
-        self.bytes += said.len();
-        self.lines.push_back(Line {
-            at: self.last,
-            level,
-            part: part.into(),
-            said: said.into(),
-        });
-        while self.lines.len() > MOST || self.bytes > MOST_BYTES {
-            let Some(gone) = self.lines.pop_front() else {
-                break;
-            };
-            self.bytes -= gone.said.len();
+impl Log {
+    /// Takes a line whose kind is `words`, or counts it where there were so many
+    /// of them.
+    fn keep(&mut self, now: i64, (level, part): (u8, &str), words: &str, said: &str) {
+        self.tell(now);
+        if self.repeats.whole(now, level, part, words) {
+            self.ring.take(now, level, part, said);
         }
     }
 
-    /// What is grave and the store does not have yet, the oldest first.
-    fn unwritten(&self) -> Vec<Line> {
-        let from = self.lines.partition_point(|line| line.at <= self.written);
-        self.lines
-            .range(from..)
-            .filter(|line| line.level <= WARN)
-            .take(AT_ONCE)
-            .cloned()
-            .collect()
+    /// Takes the counts that are due.
+    fn tell(&mut self, now: i64) {
+        let due = self.repeats.due(now);
+        self.told(now, due);
+    }
+
+    /// Takes every count there is: nobody will ask for them later.
+    fn tell_all(&mut self, now: i64) {
+        let all = self.repeats.all(now);
+        self.told(now, all);
+    }
+
+    fn told(&mut self, now: i64, told: Vec<repeats::Told>) {
+        for (level, part, said) in told {
+            self.ring.take(now, level, &part, &said);
+        }
+    }
+
+    /// The next lines of `level` the store does not have yet, the oldest first.
+    fn unwritten(&self, level: u8) -> Vec<Line> {
+        let written = self.written[usize::from(level - ERROR)];
+        self.ring.after(level, written, store::AT_ONCE)
+    }
+
+    fn wrote(&mut self, level: u8, last: i64) {
+        self.written[usize::from(level - ERROR)] = last;
     }
 }
 
-/// The process has one log, so there is one ring.
-static RING: LazyLock<Mutex<Ring>> = LazyLock::new(Mutex::default);
+/// The process has one log.
+static LOG: LazyLock<Mutex<Log>> = LazyLock::new(Mutex::default);
 
 /// What takes the lines, behind [`taken`].
 pub(crate) struct Keeps;
 
 /// Whether the line or the place in the program `about` is one for the ring.
 pub(crate) fn taken(about: &Metadata<'_>) -> bool {
-    *about.level() <= Level::INFO && ours(about.target()) && about.target() != module_path!()
+    *about.level() <= Level::INFO
+        && ours(about.target())
+        && !about
+            .target()
+            .starts_with(concat!(module_path!(), "::store"))
 }
 
 /// Whether what `target` says is this repository's own words, and none of the
@@ -160,19 +171,24 @@ impl<S: Subscriber> Layer<S> for Keeps {
 /// Takes a line, and counts what is grave.
 fn keep(level: u8, target: &str, message: &str, fields: &str) {
     let message = clean(message);
+    let words = faults::fixed(&message);
     if level <= WARN {
-        faults::said(level, target, &message);
+        faults::said(level, target, &words);
     }
-    let said = short(&(message + &clean(fields)));
-    let now = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000;
-    let now = i64::try_from(now).unwrap_or(i64::MAX);
-    RING.lock().take(now, level, target, &said);
+    let said = short(&(message + &clean_fields(fields)));
+    LOG.lock().keep(micros(), (level, target), &words, &said);
 }
 
-/// Takes a line of the log of `part`, which the supervisor runs beside this
-/// gateway, by the same rules as one of its own ([`heard::read`]).
-pub(crate) fn heard(part: &str, line: &str) {
-    if let Some(line) = heard::read(part, line) {
+/// Now, in microseconds since 1970.
+fn micros() -> i64 {
+    let now = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000;
+    i64::try_from(now).unwrap_or(i64::MAX)
+}
+
+/// Takes a line of the log of a part the supervisor runs beside this gateway, by
+/// the same rules as one of its own ([`heard::read`]).
+pub(crate) fn heard(line: &str) {
+    if let Some(line) = heard::read(line) {
         keep(line.level, &line.target, &line.message, &line.fields);
     }
 }
@@ -227,56 +243,6 @@ fn short(said: &str) -> String {
     if said.is_empty() { "–".into() } else { said }
 }
 
-/// `text` in one line, without what looks like an address, an e-mail or a key.
-fn clean(text: &str) -> String {
-    let parts = |c: char| c.is_whitespace() || c.is_control() || "()[]{}<>\"'`,;=|".contains(c);
-    let mut clean = String::with_capacity(text.len());
-    let mut rest = text;
-    while !rest.is_empty() {
-        let end = rest.find(parts).unwrap_or(rest.len());
-        let (word, behind) = rest.split_at(end);
-        clean.push_str(if private(word) { BLOT } else { word });
-        let mut chars = behind.chars();
-        if let Some(between) = chars.next() {
-            clean.push(if between.is_whitespace() || between.is_control() {
-                ' '
-            } else {
-                between
-            });
-        }
-        rest = chars.as_str();
-    }
-    clean
-}
-
-/// Whether `word` looks like an address, an e-mail or a key.
-fn private(word: &str) -> bool {
-    let bare = word.trim_matches(['.', ':', '!', '?', '/']);
-    // `::` alone is an address, and a way through a program too.
-    let address = bare.parse::<SocketAddr>().is_ok()
-        || (bare.len() > 2 && bare.parse::<IpAddr>().is_ok())
-        || word.contains("://")
-        || (bare.contains('@') && !bare.starts_with('@'));
-    address || word.split(['/', '.', ':', '&', '?']).any(key)
-}
-
-/// Whether `run` is long and mixed as no word is: a key, a token or a digest.
-/// An id is none.
-fn key(run: &str) -> bool {
-    let id = run.len() == 36 && uuid::Uuid::try_parse(run).is_ok();
-    if run.len() < 32 || id {
-        return false;
-    }
-    let any = |of: fn(&u8) -> bool| run.bytes().any(|byte| of(&byte));
-    let plain = run
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || b"-_+%".contains(&byte));
-    let hex = run.bytes().all(|byte| byte.is_ascii_hexdigit());
-    let mixed =
-        any(u8::is_ascii_lowercase) && any(u8::is_ascii_uppercase) && any(u8::is_ascii_digit);
-    plain && (hex || mixed)
-}
-
 /// What a page of the log asks for.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sought {
@@ -288,16 +254,16 @@ pub(crate) struct Sought {
     pub(crate) before: Option<i64>,
 }
 
-/// The newest `most` lines of the ring that are `sought`, the newest first, and
-/// when its oldest line was written.
+/// The newest `most` lines in memory that are `sought`, the newest first, and
+/// since when all that are as grave are there.
 pub(crate) fn page(sought: &Sought, most: usize) -> (Vec<Line>, Option<i64>) {
     // Not looked through under the lock: whoever logs would wait for it.
-    let (lines, oldest) = {
-        let ring = RING.lock();
-        let oldest = ring.lines.front().map(|line| line.at);
-        (ring.lines.iter().cloned().collect::<Vec<_>>(), oldest)
+    let (lines, whole) = {
+        let mut log = LOG.lock();
+        log.tell(micros());
+        log.ring.all(sought.level)
     };
-    (of(&lines, sought, most), oldest)
+    (of(&lines, sought, most), whole)
 }
 
 fn of(lines: &[Line], sought: &Sought, most: usize) -> Vec<Line> {
@@ -318,40 +284,10 @@ fn of(lines: &[Line], sought: &Sought, most: usize) -> Vec<Line> {
         .collect()
 }
 
-/// Writes what is grave to the store, and what went wrong to its day, for as
-/// long as the process runs.
+/// Writes what is grave to the store for as long as the process runs.
 pub(crate) fn spawn(state: crate::Shared) {
     told_of_panics();
-    tokio::spawn(async move {
-        let mut interval = tokio::time::interval(WRITE_EVERY);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut today = (OffsetDateTime::now_utc().date(), 0);
-        let mut well = true;
-        loop {
-            interval.tick().await;
-            let wrote = write(&state, &mut today).await;
-            let wrote = faults::write(&state).await.and(wrote);
-            // Told once, and here alone: a line about it would be the next one
-            // that cannot be written.
-            if let Err(why) = &wrote
-                && well
-            {
-                tracing::warn!("warnings and errors cannot be kept in the store: {why}");
-            }
-            well = wrote.is_ok();
-        }
-    });
-}
-
-/// Writes what is left when the gateway stops; a store that is away holds that
-/// up for no longer than a moment.
-pub(crate) async fn settle(state: &crate::Shared) {
-    let mut today = (OffsetDateTime::now_utc().date(), 0);
-    let writes = async {
-        let lines = write(state, &mut today).await;
-        faults::write(state).await.and(lines)
-    };
-    let _ = tokio::time::timeout(Duration::from_secs(2), writes).await;
+    store::spawn(state);
 }
 
 /// Has a panic say in the log where it was. What it was about is on the
@@ -361,42 +297,12 @@ fn told_of_panics() {
     std::panic::set_hook(Box::new(move |about| {
         before(about);
         // One while the ring is held would wait for itself.
-        if RING.try_lock().is_some() {
+        if LOG.try_lock().is_some() {
             let place = about.location().map_or("", std::panic::Location::file);
+            let place = baylee_worker::source(place);
             tracing::error!("a part of the gateway broke off in {place}");
         }
     }));
-}
-
-/// Writes the next lines, unless there were enough of them today.
-async fn write(
-    state: &crate::Shared,
-    (day, count): &mut (time::Date, usize),
-) -> Result<(), sea_orm::DbErr> {
-    let lines = RING.lock().unwritten();
-    let Some(last) = lines.last().map(|line| line.at) else {
-        return Ok(());
-    };
-    let now = OffsetDateTime::now_utc().date();
-    if *day != now {
-        (*day, *count) = (now, 0);
-    }
-    if *count < A_DAY {
-        let kept: Vec<log::Line> = lines.iter().filter_map(stored).collect();
-        log::keep(&state.db, &kept).await?;
-        *count += kept.len();
-    }
-    RING.lock().written = last;
-    Ok(())
-}
-
-fn stored(line: &Line) -> Option<log::Line> {
-    Some(log::Line {
-        at: moment(line.at)?,
-        level: line.level.into(),
-        part: line.part.chars().take(80).collect(),
-        said: line.said.to_string(),
-    })
 }
 
 /// The moment of `at`, microseconds since 1970.

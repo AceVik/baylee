@@ -2,8 +2,8 @@
 //! `tracing_subscriber::fmt` writes it: read back into what the gateway's own
 //! lines are made of, so that the same rules hold for what it may say.
 
+use super::clean::{field, words};
 use super::{CUT, ERROR, INFO, WARN, ours};
-use std::path::Path;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -18,19 +18,12 @@ pub(super) struct Heard {
     pub(super) fields: String,
 }
 
-/// Reads a line of `part`'s output. `None` for one that is none of this
-/// repository's own, whose words nobody here answers for: what a library or the
-/// system wrote, and all of a panic but its place.
-pub(super) fn read(part: &str, line: &str) -> Option<Heard> {
+/// Reads a line of a part's log. `None` for one that is none of this
+/// repository's own, whose words nobody here answers for. That it is a line of
+/// that log at all, and not somebody's words behind a line break, the supervisor
+/// has seen to (`baylee_worker::log::MARK_ENV`).
+pub(super) fn read(line: &str) -> Option<Heard> {
     let line = plain(line);
-    if let Some(place) = broke_off(&line) {
-        return Some(Heard {
-            level: ERROR,
-            target: format!("baylee_{}", part.replace('-', "_")),
-            message: format!("a program broke off in {place}"),
-            fields: String::new(),
-        });
-    }
     let (at, rest) = line.trim_start().split_once(' ')?;
     OffsetDateTime::parse(at, &Rfc3339).ok()?;
     let (level, rest) = rest.trim_start().split_once(' ')?;
@@ -69,33 +62,6 @@ fn plain(line: &str) -> String {
         }
     }
     plain
-}
-
-/// The source file a panic's first line names.
-fn broke_off(line: &str) -> Option<&str> {
-    let (_, place) = line.strip_prefix("thread '")?.split_once(" panicked at ")?;
-    let rust = |file: &&str| Path::new(file).extension().is_some_and(|of| of == "rs");
-    place.split(':').next().filter(rust)
-}
-
-/// The name of the field `word` begins, if it does.
-fn field(word: &str) -> Option<&str> {
-    let (name, _) = word.split_once('=')?;
-    let named = !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"_.".contains(&byte));
-    named.then_some(name)
-}
-
-/// Each word of `said` with where it begins.
-fn words(said: &str) -> impl Iterator<Item = (usize, &str)> {
-    let mut at = 0;
-    said.split(' ').map(move |word| {
-        let begins = at;
-        at += word.len() + 1;
-        (begins, word)
-    })
 }
 
 /// Where the fields begin behind the message.

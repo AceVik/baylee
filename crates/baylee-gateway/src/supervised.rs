@@ -137,23 +137,43 @@ impl Supervised {
 /// its administrators, on a thread of its own. Without them it does its work
 /// all the same: the supervisor's output has them.
 fn listen(run: &Path) {
-    let lines = match Heard::at(run) {
-        Ok(lines) => lines,
-        Err(why) => {
-            tracing::info!("the agent's log is in the supervisor's output alone: {why}");
-            return;
-        }
-    };
+    let run = run.to_owned();
     let listens = std::thread::Builder::new()
         .name("lines".into())
         .spawn(move || {
-            while let Ok((part, line)) = lines.next() {
-                crate::logring::heard(&part, &line);
+            let mut trouble = 0;
+            loop {
+                let why = match Heard::at(&run) {
+                    Ok(lines) => loop {
+                        match lines.next() {
+                            Ok((_, line)) => {
+                                trouble = 0;
+                                crate::logring::heard(&line);
+                            }
+                            Err(why) => break why,
+                        }
+                    },
+                    Err(why) => why,
+                };
+                if trouble == 0 {
+                    tracing::info!("the agent's log is in the supervisor's output alone: {why}");
+                }
+                if why.kind() == std::io::ErrorKind::Unsupported {
+                    return;
+                }
+                trouble += 1;
+                std::thread::sleep(again_in(trouble));
             }
         });
     if let Err(why) = listens {
         tracing::warn!("nobody listens to the agent's log: {why}");
     }
+}
+
+/// How long after the `trouble`th failure in a row the agent's log is listened to
+/// anew: a tenth of a second at first, and half a minute at last.
+fn again_in(trouble: u32) -> Duration {
+    Duration::from_millis(50_u64 << trouble.min(10)).min(Duration::from_secs(30))
 }
 
 /// Resolves when the supervisor wants this gateway to stop, or is gone;

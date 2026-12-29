@@ -782,8 +782,8 @@ administration from the client"):
 - **The gateway's log and errors** (0.5.5): its last 20,000 lines in memory, and
   its warnings and errors for 7 days in the store. They are the lines of our own
   programs without the audit's; a field that would name a person, an address or a
-  key is left out, and what looks like one inside the words is blotted out. An
-  error is counted by the words the program has for it, never by what was sent.
+  key is left out, and what looks like one inside the words, or like a file's
+  path, is blotted out. An error is counted by the words the program has for it, never by what was sent.
 - **What happened** since the asking administrator was last here: their own client
   says since when, and the gateway keeps that nowhere. Other administrators'
   orders are a number there; who gave them stands in the audit.
@@ -1049,7 +1049,8 @@ ordinary game record and recovery policy below.
 ## Games (agent and engine)
 
 - The **agent** receives a game id, a per-game engine token and the gateway
-  URL (`StartEngine`), and nothing about players. It writes no files.
+  URL (`StartEngine`) and the kind of table the game is for, and nothing about
+  players. It writes no files.
 - The **engine** receives `GameSetup`:
   - the seats' handles (`Name#tag`, or "House AI"), for the whole game,
     also a player's who deletes their account during it;
@@ -1132,8 +1133,11 @@ only waits while one runs (`/run/baylee-backup/run.lock`).
 
 ## Logs
 
-- **Where:** every binary logs through `tracing_subscriber::fmt` to stdout,
-  at the level `RUST_LOG` sets. There is no log file, no access log (no
+- **Where:** every binary logs through `tracing_subscriber::fmt` to stdout (an
+  engine to its error output, which is its agent's), at the level `RUST_LOG`
+  sets. Unset that is errors alone, and for an agent and its engines also
+  warnings and when each engine began and ended: the game's id, the kind of its
+  table, how many seconds it ran and why it ended. There is no log file, no access log (no
   `tower-http` trace layer) and no JSON output. How long stdout is kept is up
   to whatever runs the process. The gateway keeps a part of its own beside that
   for its administrators, whatever `RUST_LOG` says: its last 20,000 lines in

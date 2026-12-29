@@ -4,12 +4,15 @@
 //! A kind is made of words that stand in the program, never of what was sent:
 //! for a request its method, the route as the router knows it and the status,
 //! with the fixed text the refusal was made of; for a line of the log where it
-//! was said and its words up to the first value. There are [`MOST`] kinds a
-//! day; what comes beyond is one more, so nobody outside can fill the table.
-//! The sums of a day are in the store for 90 days (`baylee_db::manage::faults`).
+//! was said and its words up to the first value. Requests, errors and warnings
+//! have [`MOST`] kinds a day each, and one part of the program [`A_PART`] of
+//! them; what comes beyond is one more. So nobody outside can fill the table, nor
+//! have warnings hide an error. The sums of a day are in the store for 90 days
+//! (`baylee_db::manage::faults`).
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 use std::sync::LazyLock;
 
 use axum::http::{Method, StatusCode};
@@ -19,10 +22,14 @@ use time::{Date, OffsetDateTime};
 
 use crate::logring;
 
-/// How many kinds a day has at most.
-const MOST: usize = 200;
-/// The kind of what comes beyond, and of a request no route takes.
-const BEYOND: &str = "error more_kinds_than_are_told_apart";
+/// How many kinds of request, of error and of warning a day has at most each.
+const MOST: usize = 100;
+/// How many of them one part of the program has.
+const A_PART: usize = 20;
+/// The words of what comes beyond that, of one part and of all.
+const OTHERS: &str = "…";
+const BEYOND: &str = "more_kinds_than_are_told_apart";
+/// What a request no route takes is said to have asked for.
 const NO_ROUTE: &str = "(no route)";
 /// The longest text of a line that is part of its kind.
 const WORDS: usize = 120;
@@ -48,20 +55,50 @@ struct Came {
 }
 
 impl Tally {
+    /// The kind `what` is counted as: itself, as long as there is room for it.
+    fn kind(&mut self, what: String) -> String {
+        if self.kinds.contains(&what) {
+            return what;
+        }
+        // `error baylee_x::y its words`, `GET /route 500 its words`.
+        let mut pieces = what.splitn(3, ' ');
+        let first = pieces.next().unwrap_or_default();
+        let part = pieces.next().unwrap_or_default();
+        let logged = matches!(first, "error" | "warn");
+        let begins = |with: &str| {
+            let from = (Bound::Included(with.to_owned()), Bound::Unbounded);
+            let kinds = self.kinds.range(from);
+            kinds.take_while(|kind| kind.starts_with(with)).count()
+        };
+        let of_part = if logged {
+            begins(&format!("{first} {part} "))
+        } else {
+            0
+        };
+        let of_all = if logged {
+            begins(&format!("{first} "))
+        } else {
+            self.kinds.len() - begins("error ") - begins("warn ")
+        };
+        let what = if of_part >= A_PART {
+            format!("{first} {part} {OTHERS}")
+        } else if of_all < MOST {
+            what
+        } else if logged {
+            format!("{first} {BEYOND}")
+        } else {
+            format!("OTHER {NO_ROUTE} 500 {BEYOND}")
+        };
+        self.kinds.insert(what.clone());
+        what
+    }
+
     fn add(&mut self, what: String, now: OffsetDateTime) {
         if self.day != Some(now.date()) {
             self.day = Some(now.date());
             self.kinds.clear();
         }
-        let known = self.kinds.contains(&what);
-        let what = if known || self.kinds.len() < MOST {
-            what
-        } else {
-            BEYOND.to_owned()
-        };
-        if !known {
-            self.kinds.insert(what.clone());
-        }
+        let what = self.kind(what);
         let came = self.came.entry((now.date(), now.hour(), what));
         let came = came.or_insert(Came {
             times: 0,
@@ -149,20 +186,20 @@ fn request(
     cut(&what, LONGEST)
 }
 
-/// Counts a line of the log.
-pub(crate) fn said(level: u8, part: &str, message: &str) {
+/// Counts a line of the log by its [`fixed`] words.
+pub(crate) fn said(level: u8, part: &str, words: &str) {
     let word = if level == logring::ERROR {
         "error"
     } else {
         "warn"
     };
-    let what = cut(&format!("{word} {part} {}", fixed(message)), LONGEST);
+    let what = cut(&format!("{word} {part} {words}"), LONGEST);
     TALLY.lock().add(what, OffsetDateTime::now_utc());
 }
 
 /// The words of `message` that are the same each time: up to the first colon
 /// that ends a word, without those that hold a number.
-fn fixed(message: &str) -> String {
+pub(crate) fn fixed(message: &str) -> String {
     let mut fixed: Vec<&str> = Vec::new();
     for word in message.split_whitespace() {
         let ends = word.len() > 1 && word.ends_with(':');
@@ -319,7 +356,8 @@ mod tests {
                 "game … was kept".into()
             )
         );
-        assert_eq!(of(BEYOND).1, "more_kinds_than_are_told_apart");
+        let beyond = of(&format!("warn {BEYOND}"));
+        assert_eq!((beyond.0, &*beyond.1), ("warn", BEYOND));
     }
 
     #[tokio::test]
@@ -346,23 +384,39 @@ mod tests {
         let mut tally = Tally::default();
         let now = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
         for n in 0..MOST + 40 {
-            tally.add(format!("kind {n}"), now);
+            tally.add(format!("GET /kind/{n} 500"), now);
         }
-        tally.add("kind 3".into(), now + time::Duration::minutes(1));
+        tally.add("GET /kind/3 500".into(), now + time::Duration::minutes(1));
+        // One part warns in as many words as it likes, and then every other.
+        for n in 0..MOST * 5 {
+            tally.add(format!("warn baylee_a word{n}"), now);
+        }
+        for n in 0..MOST {
+            tally.add(format!("warn baylee_b{n} a word"), now);
+        }
+        tally.add("error baylee_a the only one".into(), now);
         let came = tally.taken();
-        assert_eq!(came.len(), MOST + 1);
-        let times = |what: &str| came.iter().find(|of| of.what == what).unwrap().times;
-        assert_eq!((times("kind 3"), times(BEYOND)), (2, 40));
+        let times = |what: &str| came.iter().find(|of| of.what == what).map(|of| of.times);
+        let beyond = format!("OTHER {NO_ROUTE} 500 {BEYOND}");
+        assert_eq!(
+            (times("GET /kind/3 500"), times(&beyond)),
+            (Some(2), Some(40))
+        );
+        assert_eq!(times("warn baylee_a …"), Some(480));
+        assert_eq!(times("warn baylee_b7 a word"), Some(1));
+        assert_eq!(times(&format!("warn {BEYOND}")), Some(21));
+        assert_eq!(times("error baylee_a the only one"), Some(1));
+        assert_eq!(came.len(), MOST + 1 + MOST + 1 + 1);
 
         // The store was away; and the next day has its own kinds.
         tally.put_back(came);
-        tally.add("kind 3".into(), now);
+        tally.add("GET /kind/3 500".into(), now);
         let next = now + time::Duration::days(1);
         tally.add("kind 999".into(), next);
         let came = tally.taken();
         let day = |of: &&Counted| of.day == next.date();
         assert_eq!(came.iter().find(day).unwrap().what, "kind 999");
-        let third = came.iter().find(|of| of.what == "kind 3").unwrap();
+        let third = came.iter().find(|of| of.what == "GET /kind/3 500").unwrap();
         assert_eq!((third.times, third.first_at), (3, now));
         assert!(tally.taken().is_empty());
     }

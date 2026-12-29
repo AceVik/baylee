@@ -4,7 +4,7 @@
 
 use crate::common::json_field;
 use crate::e2e_administration::{account_of, answer, ban, post, signed, soon};
-use crate::e2e_manage::{COLLEAGUE, House, PLAYER};
+use crate::e2e_manage::{COLLEAGUE, House, PLAYER, console_ban};
 use crate::stub_central::linked;
 use baylee_client_core::manage::asks::Question;
 use baylee_client_core::manage::log::{Errors, FaultKind, Level, Log};
@@ -98,6 +98,28 @@ async fn what_went_wrong_is_told_and_nobody_named() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     let since: Today = answer(&house, &admin, &Question::Today { since: Some(now) });
     assert!(since.orders.is_none() && since.starts.is_empty() && since.new_errors.is_empty());
+}
+
+/// The console's own hand goes ahead where nobody can write its order down, and
+/// the log says that it did: which order, and nobody's account.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unwritten_order_names_nobody_in_the_log() {
+    let (house, console) = House::with_console("administration_unwritten");
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let me = account_of(&house, &player);
+    let admin = house.admin();
+    house.gw.sql("ALTER TABLE audit RENAME TO audit_gone");
+    let done = console_ban(console, &me);
+    assert!(done.starts_with("HTTP/1.1 2"), "{done}");
+    house.gw.sql("ALTER TABLE audit_gone RENAME TO audit");
+    let banned = "SELECT count(*) FROM account_ban";
+    assert_eq!(house.gw.scalar(banned), 1);
+    let said: Log = answer(&house, &admin, &log(Level::Info, "account.ban"));
+    assert_eq!(said.lines.len(), 1, "{said:?}");
+    assert_eq!(said.lines[0].level, Level::Warn);
+    assert_eq!(said.lines[0].part, "baylee_gateway::orders");
+    let (_, all) = house.get(Some(&admin), &log(Level::Info, "").path());
+    assert!(!all.contains(&me) && !all.contains("a test"), "{all}");
 }
 
 /// A backup nobody made is a notice, for as long as it is so.

@@ -2,6 +2,8 @@
 //! ([`crate::logring`], [`crate::faults`]). Both are read here and nowhere is a
 //! file: a line is what those two let through.
 
+use std::collections::BTreeMap;
+
 use axum::Router;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
@@ -56,8 +58,8 @@ pub(crate) struct ManageLog {
     lines: Vec<LogLine>,
     /// @description What to ask for as `before` to go on, `null` at the end.
     next: Option<i64>,
-    /// @description Since when every line is there. What is older are warnings
-    /// and errors, kept for 7 days.
+    /// @description Since when every line of this level is there, one that came
+    /// too often counted. What is older are warnings and errors, kept for 7 days.
     /// @openapi format: date-time
     whole_since: Option<String>,
 }
@@ -125,23 +127,21 @@ async fn lines(
         before: asked.before,
     };
     // One more than is shown says whether there is another page.
-    let (mut lines, oldest) = logring::page(&sought, A_PAGE + 1);
-    if lines.len() <= A_PAGE {
-        // The store has the ring's own lines too: only what is older.
-        let before = [sought.before, oldest].into_iter().flatten().min();
-        let before = before.and_then(logring::moment);
-        let before = before.unwrap_or_else(OffsetDateTime::now_utc);
-        let most = u32::try_from(A_PAGE + 1 - lines.len()).unwrap_or(0);
+    let (mut lines, whole) = logring::page(&sought, A_PAGE + 1);
+    let in_memory = lines.len() > A_PAGE
+        && lines
+            .last()
+            .zip(whole)
+            .is_some_and(|(line, whole)| line.at >= whole);
+    if !in_memory {
+        let before = sought.before.and_then(logring::moment);
+        let before = before.unwrap_or_else(|| OffsetDateTime::now_utc() + time::Duration::DAY);
+        let most = u32::try_from(A_PAGE + 1).unwrap_or(u32::MAX);
         let asked = (level.into(), sought.find.as_deref());
-        let older = log::page(&state.db, before, asked, most)
+        let kept = log::page(&state.db, before, asked, most)
             .await
             .map_err(|e| db_failed(&e))?;
-        lines.extend(older.into_iter().map(|line| logring::Line {
-            at: i64::try_from(line.at.unix_timestamp_nanos() / 1_000).unwrap_or(0),
-            level: u8::try_from(line.level).unwrap_or(ERROR),
-            part: line.part.into(),
-            said: line.said.into(),
-        }));
+        lines = both(lines, kept, A_PAGE + 1);
     }
     let more = lines.len() > A_PAGE;
     lines.truncate(A_PAGE);
@@ -158,8 +158,21 @@ async fn lines(
                 })
             })
             .collect(),
-        whole_since: oldest.and_then(logring::moment).map(iso),
+        whole_since: whole.and_then(logring::moment).map(iso),
     }))
+}
+
+/// The newest `most` of the lines in memory and of those in the store, each
+/// once: the store has the ring's own lines too.
+fn both(lines: Vec<logring::Line>, kept: Vec<log::Line>, most: usize) -> Vec<logring::Line> {
+    let kept = kept.into_iter().map(|line| logring::Line {
+        at: i64::try_from(line.at.unix_timestamp_nanos() / 1_000).unwrap_or(0),
+        level: u8::try_from(line.level).unwrap_or(ERROR),
+        part: line.part.into(),
+        said: line.said.into(),
+    });
+    let all: BTreeMap<i64, logring::Line> = kept.chain(lines).map(|line| (line.at, line)).collect();
+    all.into_values().rev().take(most).collect()
 }
 
 /// Over how long `GET /manage/errors` counts.
