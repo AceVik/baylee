@@ -13750,8 +13750,8 @@ game on one line of 4 MB/s that became one of 600 kB/s for a minute
 (`baylee-client-e2e/tests/crowded_line.rs`). On the wide line the update took
 859 kB/s and nothing of the game was on the line for more than 133 ms. On the
 narrow one the game's frames took up to 874 ms, in 13 of the 60 seconds more
-than 250 ms and in none of the last 24; the download stood still in 25 of them
-and came down to about 130 kB/s. On the wide line again it had 147, 254, 396,
+than 250 ms and in none of the last 24, while the download came down from 600
+to about 130 kB/s. On the wide line again it had 147, 254, 396,
 518, 602 and 787 kB/s at the end of half a minute and of each minute after it.
 The line was narrow towards the client only and had no delay of its own. A
 ranked table was not run: a unit test holds the ping to its socket

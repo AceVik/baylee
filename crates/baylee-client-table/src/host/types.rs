@@ -171,6 +171,9 @@ pub trait DuelHost: Send + Sync + 'static {
 
     /// Whether to measure the line during the game: asked for while something
     /// is downloaded beside it. A host with no line has nothing to measure.
+    ///
+    /// Only a client that updates itself asks, never a page: a browser lets
+    /// nobody send the ping a networked table is measured by.
     fn measure(&mut self, _on: bool) {}
 
     /// The seat token this host plays with, for the report form's leak
