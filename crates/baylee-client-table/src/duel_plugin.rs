@@ -104,6 +104,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                 table::animate_table_deco,
                 dial::turn_the_dial,
                 feltmat::install_the_bake,
+                feltmat::take_the_noise,
             )
                 .chain(),
             sky::hang_sky,

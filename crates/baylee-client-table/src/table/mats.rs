@@ -373,6 +373,7 @@ pub fn sync_table(
                     veins: images.add(veins),
                     warp,
                     cut,
+                    noise: Handle::default(),
                 })),
                 Transform::from_xyz(0.0, TABLE_Y, 0.0)
                     .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),

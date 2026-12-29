@@ -18,6 +18,7 @@ use bevy::render::render_resource::{
 use bevy::shader::{ShaderDefVal, ShaderRef};
 
 use crate::beside::Beside;
+use crate::tilenoise::TileNoise;
 
 /// Everything the felt shader needs.
 #[derive(Clone, Copy, ShaderType, Debug, Default)]
@@ -319,6 +320,30 @@ pub struct FeltMaterial {
     /// the same rectangle and read through the same sampler.
     #[texture(4)]
     pub cut: Handle<Image>,
+    /// The client's picture of noise, which grains the water, the molten
+    /// rock and the rail ([`TileNoise`], kept by [`take_the_noise`]).
+    #[texture(5)]
+    #[sampler(6)]
+    pub noise: Handle<Image>,
+}
+
+/// Hands every slab, and every piece of one, the picture of noise: the grey
+/// it is until it is painted, and then the painted one, which is another
+/// handle. Runs after the slab is cut, in the same frame.
+pub fn take_the_noise(
+    noise: Res<TileNoise>,
+    slabs: Query<&MeshMaterial3d<FeltMaterial>>,
+    mut materials: ResMut<Assets<FeltMaterial>>,
+) {
+    for slab in &slabs {
+        if materials
+            .get(&slab.0)
+            .is_some_and(|felt| felt.noise != noise.0)
+            && let Some(mut felt) = materials.get_mut(&slab.0)
+        {
+            felt.noise = noise.0.clone();
+        }
+    }
 }
 
 /// Numbers as a texture the felt samples: half floats, filtered linearly,
@@ -553,6 +578,34 @@ mod pattern_tests {
         }
     }
 
+    /// A slab is grained with the picture of noise there is, and with the
+    /// painted one as soon as it takes the grey one's place.
+    #[test]
+    fn a_slab_takes_the_noise_there_is() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>()
+            .init_resource::<Assets<FeltMaterial>>()
+            .add_systems(Update, take_the_noise);
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+        let [grey, painted] = nothing_baked().map(|image| images.add(image));
+        let felt = FeltMaterial {
+            params: FeltParams::default(),
+            veins: Handle::default(),
+            warp: Handle::default(),
+            cut: Handle::default(),
+            noise: Handle::default(),
+        };
+        let mut felts = app.world_mut().resource_mut::<Assets<FeltMaterial>>();
+        let felt = felts.add(felt);
+        app.world_mut().spawn(MeshMaterial3d(felt.clone()));
+        for noise in [grey, painted] {
+            app.insert_resource(TileNoise(noise.clone()));
+            app.update();
+            let felts = app.world().resource::<Assets<FeltMaterial>>();
+            assert_eq!(felts.get(&felt).map(|felt| &felt.noise), Some(&noise));
+        }
+    }
+
     #[test]
     fn distinct_seeds_produce_stable_bounded_shader_domains() {
         let a = TablePattern::from_seed(0).0;
@@ -708,6 +761,7 @@ mod warp_tests {
                 veins: Handle::default(),
                 warp: stand_in.clone(),
                 cut: no_cut.clone(),
+                noise: Handle::default(),
             });
         let (_, _, veins) = vein_points(span, pattern);
         let slab = app

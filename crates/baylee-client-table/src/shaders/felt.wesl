@@ -1,14 +1,16 @@
 // The table the game is played on: midnight mineral cloth inside a machined
 // bronze rail, with engraved inlays and a shadowed apron below it.
 //
-// No texture at all. The slab is about thirty-five units across and a card is
-// roughly 114 physical pixels at this camera, so drawing the cloth sharply
-// would want some four thousand texels — and measured in a debug build,
-// generating 2048 already costs 1.6 seconds every time the table is re-cut.
-// Arithmetic has no resolution. The one texture it reads is not a picture
-// but a table of numbers: the points every part of a vein cell is near,
-// which the arithmetic would otherwise look for among nine cells per field
-// on every pixel (`vein_points`, `baylee_client_core::feltveins`).
+// No picture of the cloth. The slab is about thirty-five units across and a
+// card is roughly 114 physical pixels at this camera, so a sharp one would
+// want some four thousand texels, and arithmetic has no resolution. What the
+// shader reads are tables of numbers, each of them something it would work
+// out again for every pixel of every frame otherwise: the slow fields and the
+// cut of the channels, which stand still for as long as the table keeps its
+// shape (`baylee_client_core::feltwarp` and `feltcut`, worked out beside the
+// frame), the points the parts of a vein cell are near (`feltveins`), and one
+// tiling picture of noise for all that flows (`tilenoise`). Until the first
+// two have arrived the table is drawn without them, from the same formulas.
 //
 // `baylee_client_core::tabletop::felt` remains the base-cloth reference. The
 // shader adds the machined frame and its light; the CPU bounds the cloth's
@@ -27,17 +29,18 @@
 // the game is, entering at the active seat's own shore — and it says it on
 // the one part of the table no card ever lies on.
 //
-// # WebGL2
+// # What it runs on
 //
-// The browser build targets WebGL2: uniforms only, no storage buffers, no
-// texture arrays, every loop bound at compile time. The one loop below counts
-// to four literally. `globals.time` comes from the view bind group, so the
-// rail runs without the CPU touching a material asset per frame.
+// Desktop, browser (WebGPU) and phones take this one source. `globals.time`
+// comes from the view bind group, so the rail runs without the CPU touching a
+// material asset per frame. A dressing is a pipeline of its own, so none pays
+// for another's work, and effects `Low` (`params.flat`) is the cheap table.
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{globals, view};
 import baylee_client_table::shaders::colour::to_linear;
 import baylee_client_table::shaders::noise::{hash_cell, vnoise};
+import baylee_client_table::shaders::tile_noise::tile_vnoise;
 
 struct FeltParams {
     /// The phase lamp: `rgb` its colour, `a` how much of it there is.
@@ -223,8 +226,8 @@ fn ribbon(x: f32, down: f32, t: f32) -> vec4<f32> {
 fn liquid(r: vec4<f32>, x: f32, down: f32, t: f32) -> vec3<f32> {
     let flow = sqrt(max(down, 0.0)) * 3.2 - t * 1.7;
     let pulse = 0.60
-        + 0.25 * vnoise(vec2<f32>(x * 7.0, flow * 4.0))
-        + 0.15 * vnoise(vec2<f32>(x * 13.5 - flow * 2.3, flow * 7.8 + x * 4.1));
+        + 0.25 * noise_at(vec2<f32>(x * 7.0, flow * 4.0))
+        + 0.15 * noise_at(vec2<f32>(x * 13.5 - flow * 2.3, flow * 7.8 + x * 4.1));
     // Lava cools as it falls: white-hot at the cut, a dark glow at the tip.
     let lava = to_linear(mix(LAVA_HOT, LAVA_COOL, smoothstep(0.0, 1.0, r.w))) * (0.75 + 0.52 * pulse);
     // Water is seen through: dim in its body, bright at its rim.
@@ -308,10 +311,10 @@ fn seam_strip(uv: vec2<f32>) -> vec4<f32> {
 fn void_floor(uv: vec2<f32>) -> vec4<f32> {
     let t = globals.time * params.motion;
     let table = vec2<f32>((uv.x - 0.5) * params.span.x, (0.5 - uv.y) * params.span.y);
-    let mist = fbm(table * 0.3 + vec2<f32>(t * 0.04, -t * 0.03));
+    let mist = fbm_rot(table * 0.3 + vec2<f32>(t * 0.04, -t * 0.03), 4);
     var lit = to_linear(mix(VOID_DEEP, VOID_MIST, smoothstep(0.35, 0.75, mist)));
     let off = abs(table.y - tear_line(table.x, params.rift.y));
-    let embers = 0.6 + 0.4 * vnoise(table * 1.4 + vec2<f32>(0.0, t * 0.5));
+    let embers = 0.6 + 0.4 * noise_at(table * 1.4 + vec2<f32>(0.0, t * 0.5));
     lit += to_linear(SEAM_ORANGE) * exp(-off * 0.8) * params.rift.x * embers * 0.06;
     return vec4<f32>(lit, 1.0);
 }
@@ -440,6 +443,13 @@ const RAIL_LIGHT: vec3<f32> = vec3<f32>(0.90, 0.82, 0.70);
 const PULSE_TURNS: f32 = 3.0;
 const PULSE_SPEED: f32 = 0.55;
 
+/// The grain of what is drawn here, read off the client's one picture of
+/// noise instead of hashed: `vnoise` to a 256th (`tile_noise.wesl`). What the
+/// CPU works out as well, the pattern and the tear, keeps to `vnoise`.
+fn noise_at(p: vec2<f32>) -> f32 {
+    return tile_vnoise(noise_tile, noise_sampler, p);
+}
+
 /// Four octaves, normalised back to 0..1 so callers can centre it on a half.
 fn fbm(p: vec2<f32>) -> f32 {
     var sum = 0.0;
@@ -453,18 +463,19 @@ fn fbm(p: vec2<f32>) -> f32 {
     return sum * (1.0 / 0.9375);
 }
 
-/// Four octaves rotated between scales (~36.8 deg Pythagorean step, scale ~2.022)
-/// so dynamic fluid currents and molten crust plates show zero grid-axis alignment.
-fn fbm_rot(p: vec2<f32>) -> f32 {
-    var sum = 0.0;
-    var amplitude = 0.5;
+/// `octaves` of them, up to four, rotated between scales (~36.8 deg
+/// Pythagorean step, scale ~2.022) so dynamic fluid currents and molten crust
+/// plates show zero grid-axis alignment. Around a half, whatever is left out.
+fn fbm_rot(p: vec2<f32>, octaves: i32) -> f32 {
+    var sum = 0.5;
+    var amplitude = 0.5 / 0.9375;
     var at = p;
-    for (var i = 0; i < 4; i = i + 1) {
-        sum = sum + amplitude * vnoise(at);
+    for (var i = 0; i < octaves; i = i + 1) {
+        sum = sum + amplitude * (noise_at(at) - 0.5);
         at = vec2<f32>(at.x * 1.62 - at.y * 1.21, at.x * 1.21 + at.y * 1.62) + vec2<f32>(3.17, 7.41);
         amplitude = amplitude * 0.5;
     }
-    return sum * (1.0 / 0.9375);
+    return sum;
 }
 
 /// A rounded rectangle's signed distance: negative inside, positive outside.
@@ -543,8 +554,9 @@ const CUT_LIGHT: vec3<f32> = vec3<f32>(-0.42, 0.50, 0.757);
 
 /// Where the channels run at a point of the slab.
 struct Veins {
-    /// The warped domain the fluids' currents are drawn in.
-    warp: vec2<f32>,
+    /// How far the pattern's domain is moved and bent here: with
+    /// `domain_step` of the point it is the domain the currents are drawn in.
+    bent: vec2<f32>,
     /// How far the point is from the nearest channel's middle line, in
     /// channel widths: the bed ends at `CUT_BED`, the bank at `CUT_BANK`.
     cut: f32,
@@ -568,6 +580,10 @@ struct Veins {
 /// them (`baylee_client_core::feltcut`): `Veins.cut`, at most 4, and its
 /// smaller copies for a table seen from afar.
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var cut_field: texture_2d<f32>;
+
+/// The client's one picture of noise (`tilenoise.rs`), for [`noise_at`].
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var noise_tile: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var noise_sampler: sampler;
 
 /// Where table point `p` lies on the baked grids, 0 to 1 across them.
 fn on_the_grid(p: vec2<f32>) -> vec2<f32> {
@@ -601,21 +617,21 @@ fn domain_step(step: vec2<f32>) -> vec2<f32> {
         * (0.85 + params.pattern.w * (0.30 / 256.0));
 }
 
-/// The channels at a point of the slab's top, with the distance `cut` read
-/// off the baked grid at `uv`: two filtered reads, and nothing worked out
+/// The channels at place `uv` of the baked grids, with the distance `cut`
+/// read off them: two filtered reads, and nothing worked out
 /// that stands still.
-fn baked_veins(p: vec2<f32>, uv: vec2<f32>, cut: f32) -> Veins {
+fn baked_veins(uv: vec2<f32>, cut: f32) -> Veins {
     let slow = textureSampleLevel(warp_field, warp_sampler, uv, 0.0);
     let hot = smoothstep(0.42, 0.58, slow.z);
     let bed = cut_profile(cut);
-    let warp = domain_step(p) + params.pattern.xy + slow.xy * 3.4;
-    return Veins(warp, cut, hot, slow.w, bed * (1.0 - hot), bed * hot);
+    return Veins(params.pattern.xy + slow.xy * 3.4, cut, hot, slow.w, bed * (1.0 - hot), bed * hot);
 }
 
 /// The channels at any point, worked out: for the cut faces of a tearing
 /// table, and for the slab until its grids are baked.
 fn veins_at(p: vec2<f32>) -> Veins {
-    let domain = domain_step(p) + params.pattern.xy;
+    let straight = domain_step(p);
+    let domain = straight + params.pattern.xy;
     // The warp, the heat and the silt are smooth and still: read them off
     // the baked grid where there is one, and work them out where not.
     let baked = baked_at(p);
@@ -642,7 +658,7 @@ fn veins_at(p: vec2<f32>) -> Veins {
     // Molten rock runs in a narrower cut than water does.
     let cut = branch * mix(21.0, 27.0, hot);
     let bed = cut_profile(cut);
-    return Veins(warp, cut, hot, silt, bed * (1.0 - hot), bed * hot);
+    return Veins(warp - straight, cut, hot, silt, bed * (1.0 - hot), bed * hot);
 }
 
 /// How the table point and the channel distance change from one pixel to the
@@ -721,16 +737,23 @@ fn water_at(warp: vec2<f32>, mid: f32, fine: f32, t: f32) -> vec3<f32> {
     // ten minutes at a table the middle had run 80 cells past the shore and
     // every pixel of water was a different cell (seen as a stipple).
     let flow_base = vec2<f32>(warp.x * 2.4, warp.y * 1.4 - t * 0.31);
-    let eddy = vnoise(flow_base * 0.55 + vec2<f32>(t * 0.11, -t * 0.08)) - 0.5;
-    let flow = flow_base + vec2<f32>(eddy * 0.38, -eddy * 0.24);
-    let current = fbm_rot(flow);
+    // The flat table's water is the same current in broader strokes: two
+    // reads of the noise instead of five.
+    var flow = flow_base;
+    var octaves = 2;
+    if (params.flat < 0.5) {
+        let eddy = noise_at(flow_base * 0.55 + vec2<f32>(t * 0.11, -t * 0.08)) - 0.5;
+        flow += vec2<f32>(eddy * 0.38, -eddy * 0.24);
+        octaves = 4;
+    }
+    let current = fbm_rot(flow, octaves);
     // The caustics are two more noises and fine work: not worked out where
     // no pixel could show them, which is far away and on the flat table.
     var caustic = 0.0;
     if (fine > 0.0) {
-        let c_a = abs(vnoise(flow * 2.1 + vec2<f32>(t * 0.28, -t * 0.19)) - 0.5);
+        let c_a = abs(noise_at(flow * 2.1 + vec2<f32>(t * 0.28, -t * 0.19)) - 0.5);
         let c_b = abs(
-            vnoise(
+            noise_at(
                 vec2<f32>(flow.x * 1.7 - flow.y * 1.3, flow.x * 1.3 + flow.y * 1.7) * 1.6
                     - vec2<f32>(t * 0.21, t * 0.31),
             ) - 0.5,
@@ -752,8 +775,11 @@ fn water_at(warp: vec2<f32>, mid: f32, fine: f32, t: f32) -> vec3<f32> {
 fn molten_at(warp: vec2<f32>, mid: f32, fine: f32, t: f32) -> vec3<f32> {
     // One speed, as the water's and for its reason.
     let molten_base = vec2<f32>(warp.x * 3.1, warp.y * 1.9 - t * 0.21);
-    let plume = vnoise(molten_base * 0.42 + vec2<f32>(11.3, -t * 0.09)) - 0.5;
-    let molten_uv = molten_base + vec2<f32>(plume * 0.42, plume * 0.28);
+    var molten_uv = molten_base;
+    if (params.flat < 0.5) {
+        let plume = noise_at(molten_base * 0.42 + vec2<f32>(11.3, -t * 0.09)) - 0.5;
+        molten_uv += vec2<f32>(plume * 0.42, plume * 0.28);
+    }
     // Two octaves and no more. A seam is a thin band cut out of this noise,
     // and every further octave folds that band on itself: with four it was
     // a line one pixel wide that turned every seven, which a screen shows
@@ -762,7 +788,7 @@ fn molten_at(warp: vec2<f32>, mid: f32, fine: f32, t: f32) -> vec3<f32> {
         molten_uv.x * 1.62 - molten_uv.y * 1.21,
         molten_uv.x * 1.21 + molten_uv.y * 1.62,
     ) + vec2<f32>(3.17, 7.41);
-    let crust = vnoise(molten_uv) * 0.68 + vnoise(turned) * 0.32;
+    let crust = noise_at(molten_uv) * 0.68 + noise_at(turned) * 0.32;
     // The seams: wide enough to be drawn as lines and not as sparks, and
     // let go of where a pixel is too coarse to draw them at all.
     let seam = (1.0 - smoothstep(0.012, 0.11, abs(crust - 0.49))) * fine;
@@ -790,7 +816,14 @@ fn cut_glow(hot: f32) -> vec3<f32> {
 // light and lit from below by what runs in the bed, and the glass over all of
 // it reflects more the flatter it is looked along. `pixel` is a pixel's size
 // in table units.
-fn glass_at(field: Veins, pace: Pace, to_eye: vec3<f32>, pixel: f32, sheen: f32) -> vec3<f32> {
+fn glass_at(
+    table: vec2<f32>,
+    field: Veins,
+    pace: Pace,
+    to_eye: vec3<f32>,
+    pixel: f32,
+    sheen: f32,
+) -> vec3<f32> {
     // The broad reflection belongs to the glass above everything, and so
     // does the sky in it: more of both the flatter the glass is seen.
     let glass = vec3<f32>(0.035, 0.052, 0.06) * sheen;
@@ -846,7 +879,7 @@ fn glass_at(field: Veins, pace: Pace, to_eye: vec3<f32>, pixel: f32, sheen: f32)
         if (wet > 0.0) {
             // The fluid's surface, read where the ray meets it and not
             // where it entered the glass.
-            let under = field.warp + domain_step(slant * (hit.x * CUT_DEPTH));
+            let under = domain_step(table + slant * (hit.x * CUT_DEPTH)) + field.bent;
             let mid = 1.0 - smoothstep(0.0, 1.0, across / CUT_BED);
             var fluid = vec3<f32>(0.0);
             if (field.hot < 0.999) {
@@ -1303,7 +1336,7 @@ fn ranked_rail(
 
     // Placement / Unranked (11): understated cool slate rail with quiet antique brass seam.
     if (idx == 11) {
-        let slate = vnoise(table * vec2<f32>(3.0, 28.0) + 11.7);
+        let slate = noise_at(table * vec2<f32>(3.0, 28.0) + 11.7);
         var col = mix(base, metal * (0.18 + 0.20 * turn) * (0.90 + 0.20 * slate), 0.44);
         let inner_trim = hairline(inset + 0.06, 0.014, pixel);
         let outer_trim = hairline(-outer - 0.08, 0.014, pixel);
@@ -1314,7 +1347,7 @@ fn ranked_rail(
 
     // Tier 0 (Paper): warm matte cream-parchment edge binding & stitched linen thread.
     if (idx == 0) {
-        let fiber = vnoise(table * 14.0 + 3.7) * 0.65 + vnoise(table * 46.0 + 19.1) * 0.35;
+        let fiber = noise_at(table * 14.0 + 3.7) * 0.65 + noise_at(table * 46.0 + 19.1) * 0.35;
         let parchment_dark = vec3<f32>(0.24, 0.20, 0.145);
         let parchment_lit = vec3<f32>(0.48, 0.42, 0.32);
         var col = mix(base, mix(parchment_dark, parchment_lit, turn * 0.82) * (0.90 + 0.20 * fiber), 0.62);
@@ -1331,9 +1364,9 @@ fn ranked_rail(
     // Tier 1 (Wood): warm carved oak/walnut timber rail grain & brass corner pins.
     if (idx == 1) {
         let along = perim * 0.35;
-        let grain_warp = vnoise(vec2<f32>(along * 0.8, across * 5.0) + 7.2) * 0.35;
+        let grain_warp = noise_at(vec2<f32>(along * 0.8, across * 5.0) + 7.2) * 0.35;
         let ring = sin((across * 16.0 + grain_warp * 12.0) * 1.35) * 0.5 + 0.5;
-        let streak = vnoise(vec2<f32>(along * 3.2, across * 24.0) + 21.4);
+        let streak = noise_at(vec2<f32>(along * 3.2, across * 24.0) + 21.4);
         let walnut_dark = vec3<f32>(0.175, 0.095, 0.046);
         let oak_warm = vec3<f32>(0.440, 0.265, 0.132);
         let timber = mix(walnut_dark, oak_warm, clamp(turn * 0.68 + ring * 0.26 + streak * 0.18, 0.0, 1.0));
@@ -1354,7 +1387,7 @@ fn ranked_rail(
 
     // Tier 2 (Iron): forged dark iron bevels, subtle steel rivets, brushed cool-slate rim.
     if (idx == 2) {
-        let hammer = vnoise(table * 8.5 + 13.1) * 0.55 + vnoise(table * 26.0 + 31.7) * 0.45;
+        let hammer = noise_at(table * 8.5 + 13.1) * 0.55 + noise_at(table * 26.0 + 31.7) * 0.45;
         let iron_dark = vec3<f32>(0.115, 0.130, 0.148);
         let steel_lit = vec3<f32>(0.305, 0.345, 0.385);
         var col = mix(base, mix(iron_dark, steel_lit, turn * 0.78) * (0.86 + 0.28 * hammer), 0.76);
@@ -1376,7 +1409,7 @@ fn ranked_rail(
     }
 
     // Tiers 3..=10: escalating sculpted metalwork -> filigree -> prism/rune -> imperial crown!
-    let brushed = vnoise(table * vec2<f32>(4.5, 42.0) + 17.3);
+    let brushed = noise_at(table * vec2<f32>(4.5, 42.0) + 17.3);
     let tier_f = f32(idx);
     let sheen_speed = select(0.24, 0.44, idx >= 7);
     let sheen_freq = select(4.0, 6.0, idx >= 7);
@@ -1857,7 +1890,7 @@ fn ranked_atmosphere(
 fn apron_lit(table: vec2<f32>, drop: f32, faces: f32) -> vec3<f32> {
     // Down the height, darker as it goes: the underside of a table is in
     // its own shadow, and nothing here lights it.
-    let grain = fbm(vec2<f32>(table.x + table.y, -drop * params.thickness * 6.0) * 2.0);
+    let grain = fbm_rot(vec2<f32>(table.x + table.y, -drop * params.thickness * 6.0) * 2.0, 4);
     let shade = mix(1.15, 0.42, drop) * mix(0.78, 1.0, faces);
     let trim = 1.0 - smoothstep(0.025, 0.09, abs(drop - 0.28));
     var surface = APRON * shade + vec3<f32>((grain - 0.5) * 0.012) + ENGRAVING * trim * 0.22;
@@ -1892,11 +1925,11 @@ fn adventure_felt(
 ) -> vec3<f32> {
     let light = dot(glass, vec3<f32>(0.33, 0.53, 0.14));
     let bank = 1.0 - smoothstep(0.35, 1.75, field.cut);
-    let grain = vnoise(p * 4.7);
+    let grain = noise_at(p * 4.7);
     var stone = vec3<f32>(0.0);
     var stream = vec3<f32>(0.0);
     if (region < 0.5) {
-        let oak = vnoise(p * vec2<f32>(0.61, 8.3) + field.silt * 0.8);
+        let oak = noise_at(p * vec2<f32>(0.61, 8.3) + field.silt * 0.8);
         let board = fract(p.y * 0.72 + 0.5);
         let joint = hairline(min(board, 1.0 - board), 0.005, pixel * 0.65);
         let lip = hairline(board - 0.022, 0.006, pixel * 0.65);
@@ -2019,8 +2052,8 @@ fn advent_felt_colour(
     let norm = table / max(half, vec2<f32>(1.0, 1.0));
     let radial = clamp(1.0 - dot(norm, norm) * 0.55, 0.0, 1.0);
     // Fine woven baize / velvet nap at two crisp textile scales.
-    let weave_a = vnoise(table * 4.8 + vec2<f32>(5.3, 2.7));
-    let weave_b = vnoise(table * 22.0 + vec2<f32>(17.1, 11.9));
+    let weave_a = noise_at(table * 4.8 + vec2<f32>(5.3, 2.7));
+    let weave_b = noise_at(table * 22.0 + vec2<f32>(17.1, 11.9));
     let twill = 0.5 + 0.5 * sin((table.x + table.y) * 28.0);
     let nap = 0.90 + 0.10 * weave_a + 0.045 * (weave_b - 0.5) + 0.018 * (twill - 0.5);
 
@@ -2084,7 +2117,7 @@ fn advent_rail_colour(
     pixel: f32,
     strength: f32,
 ) -> vec3<f32> {
-    let hide = vnoise(table * vec2<f32>(2.4, 58.0) + 41.3);
+    let hide = noise_at(table * vec2<f32>(2.4, 58.0) + 41.3);
     var rail = mix(ADVENT_CRIMSON_DARK, ADVENT_CRIMSON_LIP, turn * 0.84)
         + vec3<f32>((hide - 0.5) * 0.014);
     let bevel = hairline(-outer - 0.085, 0.022, pixel);
@@ -2252,11 +2285,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Advent's velvet has none.
     let advent = advent_strength();
     let grid = on_the_grid(table);
-    var veins = Veins(table, 1e3, 0.0, 0.0, 0.0, 0.0);
+    var veins = Veins(vec2<f32>(0.0), 1e3, 0.0, 0.0, 0.0, 0.0);
     if (advent < 1.0) {
         let baked_cut = textureSample(cut_field, warp_sampler, grid).x;
         if (is_baked(grid)) {
-            veins = baked_veins(table, grid, baked_cut);
+            veins = baked_veins(grid, baked_cut);
         } else {
             veins = veins_at(table);
         }
@@ -2317,7 +2350,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             let band = (table.y + table.x * 0.28 + 2.5) * 0.23;
             let flat_on = 1.0 - clamp(to_eye.y, 0.0, 1.0);
             let sheen = exp(-band * band) + 0.9 * flat_on * sqrt(flat_on);
-            colour = glass_at(veins, pace, to_eye, pixel, sheen) + vec3<f32>(crest * ROLL_LIGHT);
+            colour = glass_at(table, veins, pace, to_eye, pixel, sheen) + vec3<f32>(crest * ROLL_LIGHT);
         }
         if (THEME == ADVENTURE) {
             colour = adventure_felt(colour, veins, table, pixel, params.theme.z);
@@ -2339,7 +2372,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // is turning away from the eye, and a linear fall reads as a chamfer
         // cut at forty-five degrees.
         let turn = sqrt(max(1.0 - across * across, 0.0));
-        let hide = vnoise(table * vec2<f32>(1.8, 72.0) + 41.3);
+        let hide = noise_at(table * vec2<f32>(1.8, 72.0) + 41.3);
         colour = mix(RAIL_HIDE, RAIL_LIP, turn * 0.75) + vec3<f32>((hide - 0.5) * 0.018);
         let bevel = hairline(-outer - 0.09, 0.018, pixel);
         let inner_bevel = hairline(inset + 0.07, 0.012, pixel);
@@ -2420,7 +2453,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // the ring is.
         let ring = hairline(dial_r - 1.03, 0.017, dial_px);
         if (ring > 0.0) {
-            colour = mix(colour, GILT * (0.80 + 0.20 * vnoise(dial_p * 6.0)), ring * 0.85);
+            colour = mix(colour, GILT * (0.80 + 0.20 * noise_at(dial_p * 6.0)), ring * 0.85);
         }
     }
 

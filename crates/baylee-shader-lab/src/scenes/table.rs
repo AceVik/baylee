@@ -3,6 +3,7 @@
 use baylee_client_core::feltcut::CutField;
 use baylee_client_core::feltveins::VeinTable;
 use baylee_client_core::feltwarp::WarpField;
+use baylee_client_core::tilenoise::{LEVELS, SIDE, texel, with_levels};
 
 use super::{Blend, Picture, Scene, Shape};
 
@@ -13,6 +14,20 @@ const EIGHT: [f32; 2] = [120.0, 66.0];
 /// `TablePattern::from_seed`'s form: an offset, a turn and a scale, each in
 /// 256ths.
 const PATTERN: [f32; 4] = [131.5, 17.25, 64.0, 128.0];
+
+/// The picture of noise the client paints at start.
+pub(super) fn noise() -> Picture {
+    let texels = (0..SIDE)
+        .flat_map(|y| (0..SIDE).flat_map(move |x| texel(x, y)))
+        .collect();
+    Picture::Numbers {
+        size: [SIDE as u32; 2],
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        levels: LEVELS,
+        repeats: true,
+        bytes: with_levels(texels),
+    }
+}
 
 fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
     let veins = VeinTable::for_table(span, PATTERN);
@@ -89,6 +104,7 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
                 bytes: cut.levels.iter().flat_map(|level| halves(level)).collect(),
             },
         )
+        .picture("noise_tile", noise())
 }
 
 pub(super) fn scenes() -> Vec<Scene> {

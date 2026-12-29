@@ -926,6 +926,7 @@ struct View { world_position: vec3<f32> };
     let prelude = [
         prelude,
         include_str!("../shaders/noise.wesl"),
+        include_str!("../shaders/tile_noise.wesl"),
         include_str!("../shaders/colour.wesl"),
     ]
     .concat();
