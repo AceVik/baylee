@@ -1,106 +1,260 @@
-//! What a ranked match across gateways is to do when a host does not come back
-//! (`cargo dev central integration --goes-on`): the remaining host is to carry
-//! on alone. **Written ahead of Central's change and not yet run against it**;
-//! until then the one-host cases are expected to fail.
+//! A ranked match across gateways when a host is lost and does not come back
+//! in time (`cargo dev central integration --goes-on`): Central lets the host
+//! that is left confirm by itself (baylee-central `docs/ranked.md` §"When one
+//! host stays away"). Every scenario says what it saw and when, in seconds
+//! from the loss.
 use super::super::super::Scenario;
-use super::across::{Match, begin, offer};
+use super::across::{Match, begin, offer, under};
 use super::{
     AccountStore, DatabaseConnection, Fixture, Outcome, Runtime, SeatStatus, Served, authority,
-    receipts,
+    receipts, witnesses,
 };
-use baylee_account::ranked::replica::Phase;
+use baylee_account::ranked::replica::{Phase, SeatRequest};
 use baylee_engine::choice::PlayerAction;
-use std::time::{Duration, Instant};
-
-/// Longer than the five minutes after which a match is given up today.
-const WINDOW: Duration = Duration::from_secs(480);
+use sea_orm::{ConnectionTrait as _, DbBackend, Statement};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn saw(what: &str) {
     println!("SAW {what}");
 }
 
-/// Offers `action` as the client does until the certified head has moved: the
-/// same request while it is not taken, a new one once Central refuses it.
-fn carried(table: &Match, seat: usize, from: &SeatStatus, action: &PlayerAction) -> SeatStatus {
-    let until = Instant::now() + WINDOW;
-    let next = from.head.position + 1;
-    let mut request = authority::intent(from, action);
-    let mut taken = false;
-    let mut said = String::new();
-    loop {
-        let status = authority::status(&table.players[seat], table.id());
-        if status.head.position == next {
-            saw(&format!(
-                "carried to position {next}, phase {:?}",
-                status.phase
-            ));
-            return status;
+/// When a host was lost, on this process's clock and on the database's.
+#[derive(Clone, Copy)]
+struct Loss {
+    at: Instant,
+    epoch: f64,
+}
+
+impl Loss {
+    fn now() -> Self {
+        Self {
+            at: Instant::now(),
+            epoch: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs_f64(),
         }
-        assert_eq!(status.head, from.head);
-        assert!(
-            !matches!(status.phase, Phase::Disputed | Phase::Void),
-            "the match ended as {:?}",
-            status.phase
-        );
-        if !taken {
-            let (position, words) = offer(&table.players[seat], &request);
-            taken = position.is_some();
-            if words.starts_with("refused") {
-                request = authority::intent(&status, action);
-            }
-            if words != said {
-                saw(&words);
-                said = words;
-            }
-        }
-        assert!(
-            Instant::now() < until,
-            "no move in {} s, phase {:?}",
-            WINDOW.as_secs(),
-            status.phase
-        );
-        std::thread::sleep(Duration::from_secs(3));
+    }
+
+    fn after(self) -> f64 {
+        self.at.elapsed().as_secs_f64()
     }
 }
 
-/// Sits on whichever host leads now and passes for whoever is asked.
-fn passes(table: &mut Match, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
-    table.primary = table
+/// One stretch on one host, as Central recorded it.
+struct Stretch {
+    generation: i64,
+    host: [u8; 16],
+    from: i64,
+    until: Option<i64>,
+    began: f64,
+}
+
+fn stretches(table: &Match, f: &Fixture<'_>) -> Vec<Stretch> {
+    let query = Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "SELECT generation::int8 AS generation, host_id, from_position::int8 AS begun,
+             until_position::int8 AS ended, extract(epoch FROM began_at)::float8 AS began
+         FROM central_identity.ranked_alone WHERE match_id=$1 ORDER BY generation",
+        [uuid::Uuid::from_bytes(table.id()).into()],
+    );
+    f.rt.block_on(f.db.query_all_raw(query))
+        .unwrap()
+        .iter()
+        .map(|row| Stretch {
+            generation: row.try_get("", "generation").unwrap(),
+            host: row
+                .try_get::<uuid::Uuid>("", "host_id")
+                .unwrap()
+                .into_bytes(),
+            from: row.try_get("", "begun").unwrap(),
+            until: row.try_get("", "ended").unwrap(),
+            began: row.try_get("", "began").unwrap(),
+        })
+        .collect()
+}
+
+fn said_stretches(table: &Match, f: &Fixture<'_>, loss: Loss) {
+    for s in stretches(table, f) {
+        saw(&format!(
+            "record: one host ({}) from position {} until {:?}, generation {}, begun at t+{:.0} s",
+            name(table, s.host),
+            s.from,
+            s.until,
+            s.generation,
+            s.began - loss.epoch
+        ));
+    }
+}
+
+fn name(table: &Match, host: [u8; 16]) -> &'static str {
+    match table.hosts.iter().position(|h| h.registered.id == host) {
+        Some(i) if i == table.primary => "the first leader",
+        Some(_) => "the first standby",
+        None => "a stranger",
+    }
+}
+
+/// Both players' clocks as each of them is told.
+fn clocks(table: &Match, when: &str) -> [Option<[Option<u64>; 2]>; 2] {
+    let told = table
+        .players
+        .each_ref()
+        .map(|p| authority::status(p, table.id()).clock);
+    saw(&format!(
+        "clocks {when}: decision seconds {:?} / {:?}, running {:?}",
+        told[0].map(|c| c.decision_secs),
+        told[1].map(|c| c.decision_secs),
+        told[0].map(|c| c.running)
+    ));
+    told.map(|c| c.map(|c| c.decision_secs))
+}
+
+/// Polls every second, saying each change, until `done`.
+fn timeline(
+    table: &Match,
+    loss: Loss,
+    budget: Duration,
+    mut done: impl FnMut(&SeatStatus) -> bool,
+) -> SeatStatus {
+    let until = Instant::now() + budget;
+    let mut last = String::new();
+    loop {
+        let status = authority::status(&table.players[0], table.id());
+        let now = format!(
+            "phase {:?}, generation {}, position {}, led by {}",
+            status.phase,
+            status.fence.generation,
+            status.head.position,
+            name(table, status.host_id)
+        );
+        if now != last {
+            saw(&format!("t+{:.0} s: {now}", loss.after()));
+            last = now;
+        }
+        if done(&status) {
+            return status;
+        }
+        assert_ne!(status.phase, Phase::Disputed, "{last}");
+        assert!(
+            Instant::now() < until,
+            "t+{:.0} s and still {last}",
+            loss.after()
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The hosts of `table`: the one that is left leads, and passes for it go on.
+fn lead(table: &Match, route: &SeatStatus) -> usize {
+    table
         .hosts
         .iter()
         .position(|h| h.registered.id == route.host_id)
-        .expect("one of the two leads");
-    let (live, views) = table.sit(f, route);
-    let passer = Match::asked_seat(&views);
-    let next = carried(table, passer, route, &PlayerAction::PassPriority);
-    drop(live);
-    table.passed_once(f, &next, passer);
-    next
+        .expect("one of the two leads")
 }
 
-/// A decision open at the table, then `lost` of its hosts gone and a move
-/// offered for that decision.
-fn one_is_lost(f: &Fixture<'_>, leader: bool) -> (Match, SeatStatus, usize) {
+/// A decision open, one host lost by `lose`, and at once the move for that
+/// decision: kept, carried out once by the host that is left, and no time
+/// charged while it waited.
+fn one_is_lost(
+    f: &Fixture<'_>,
+    leader: bool,
+    lose: impl FnOnce(&mut Match, usize),
+) -> (Match, SeatStatus, usize, Loss) {
     let (mut table, route, live) = begin(f);
     drop(live);
     let (live, views) = table.sit(f, &route);
+    let passer = Match::asked_seat(&views);
     let lost = if leader {
         table.primary
     } else {
         1 - table.primary
     };
-    table.hosts[lost].crash_gateway();
+    clocks(&table, "before the loss");
+    let loss = Loss::now();
+    lose(&mut table, lost);
     drop(live);
-    let passer = Match::asked_seat(&views);
-    let next = carried(&table, passer, &route, &PlayerAction::PassPriority);
-    assert_ne!(next.host_id, table.hosts[lost].registered.id);
-    table.primary = table
-        .hosts
-        .iter()
-        .position(|h| h.registered.id == next.host_id)
-        .expect("one of the two leads");
-    table.passed_once(f, &next, passer);
-    (table, next, lost)
+    let next = route.head.position + 1;
+    let mut request = authority::intent(&route, &PlayerAction::PassPriority);
+    let (mut taken, words) = offer(&table.players[passer], &request);
+    saw(&format!("t+{:.0} s: move offered: {words}", loss.after()));
+    let first = clocks(&table, "just after the move");
+    std::thread::sleep(Duration::from_secs(5));
+    let second = clocks(&table, "five seconds later");
+    if taken.is_some() {
+        assert_eq!(first, second, "a receipted move charges no time");
+    }
+    let after = timeline(&table, loss, Duration::from_secs(300), |status| {
+        if status.head.position == next {
+            return true;
+        }
+        if taken.is_none() && status.phase == Phase::Playing {
+            let again = under(&request, status);
+            let (position, words) = offer(&table.players[passer], &again);
+            if position.is_some() {
+                saw(&format!("t+{:.0} s: offered again: {words}", loss.after()));
+                taken = position;
+                request = again;
+            }
+        }
+        false
+    });
+    saw(&format!(
+        "t+{:.0} s: the move is certified, journal rows {}",
+        loss.after(),
+        table.rows(f, &request)
+    ));
+    assert_eq!(table.rows(f, &request), 1);
+    let survivor = lead(&table, &after);
+    assert_ne!(survivor, lost, "the host that is left leads");
+    let record = stretches(&table, f);
+    let open = record.last().expect("Central recorded the stretch");
+    assert_eq!(
+        (open.host, open.until),
+        (table.hosts[survivor].registered.id, None)
+    );
+    said_stretches(&table, f, loss);
+    let documents = table.players.each_ref().map(|p| {
+        p.account
+            .ranked_host_documents(table.id())
+            .map(|d| d.hosts.len())
+            .map_err(baylee_account::Error::from)
+    });
+    saw(&format!(
+        "operators Central names to each player: {documents:?}"
+    ));
+    // `primary` stays the first leader's place for the names; the seat is
+    // wherever Central says.
+    let was = table.primary;
+    table.primary = survivor;
+    table.passed_once(f, &after, passer);
+    clocks(&table, "once certified");
+    table.primary = was;
+    (table, after, lost, loss)
+}
+
+/// One more pass, by the one host left, for whoever is asked.
+fn passes(table: &mut Match, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
+    table.primary = lead(table, route);
+    let next = table.pass(f, route);
+    saw(&format!(
+        "a further move certified at position {}, once",
+        next.head.position
+    ));
+    next
+}
+
+/// Played to the end: one result, ratings and receipts read back.
+fn ends(mut table: Match, f: &Fixture<'_>, route: SeatStatus) {
+    table.primary = lead(&table, &route);
+    table.finish(f, route);
+}
+
+fn killed(table: &mut Match, lost: usize) {
+    // SIGKILL: nothing of the gateway's gets to say anything.
+    table.hosts[lost].crash_gateway();
+    saw("t+0 s: the gateway's process killed");
 }
 
 fn standby_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
@@ -110,9 +264,10 @@ fn standby_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &Databa
         store,
         db,
     };
-    let (mut table, route, _) = one_is_lost(&f, false);
+    let (mut table, route, _, loss) = one_is_lost(&f, false, killed);
     let route = passes(&mut table, &f, &route);
-    table.finish(&f, route);
+    said_stretches(&table, &f, loss);
+    ends(table, &f, route);
 }
 
 fn leader_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
@@ -122,10 +277,51 @@ fn leader_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &Databas
         store,
         db,
     };
-    let (mut table, route, lost) = one_is_lost(&f, true);
+    let (mut table, route, _, loss) = one_is_lost(&f, true, killed);
     let route = passes(&mut table, &f, &route);
-    table.primary = 1 - lost;
-    table.finish(&f, route);
+    said_stretches(&table, &f, loss);
+    ends(table, &f, route);
+}
+
+/// The lost host is there again after moves were made without it: the record
+/// closes, and the next move needs both.
+fn returns(
+    mut table: Match,
+    f: &Fixture<'_>,
+    route: &SeatStatus,
+    lost: usize,
+    loss: Loss,
+    bring_back: impl FnOnce(&mut Match, usize),
+) {
+    let first = table.primary;
+    let route = passes(&mut table, f, route);
+    table.primary = first;
+    let lost_id = table.hosts[lost].registered.id;
+    let votes = witnesses::votes(f.rt, f.db, table.id(), lost_id);
+    bring_back(&mut table, lost);
+    saw(&format!("t+{:.0} s: the lost host is back", loss.after()));
+    let mut closed = false;
+    let back = timeline(&table, loss, Duration::from_secs(240), |status| {
+        closed = stretches(&table, f).iter().all(|s| s.until.is_some());
+        closed && status.phase == Phase::Playing
+    });
+    saw(&format!(
+        "t+{:.0} s: two hosts again; the returned host's votes {votes} -> {}",
+        loss.after(),
+        witnesses::votes(f.rt, f.db, table.id(), lost_id)
+    ));
+    assert_eq!(back.head, route.head, "the returning host changes nothing");
+    assert_ne!(lead(&table, &back), lost, "it does not lead again");
+    said_stretches(&table, f, loss);
+    let next = passes(&mut table, f, &back);
+    witnesses::quorum(
+        f.rt,
+        f.db,
+        &next,
+        [table.hosts[0].registered.id, table.hosts[1].registered.id],
+    );
+    saw("both hosts voted the same for that move");
+    ends(table, f, next);
 }
 
 fn lost_host_back(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
@@ -135,16 +331,34 @@ fn lost_host_back(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
         store,
         db,
     };
-    let (mut table, route, lost) = one_is_lost(&f, true);
-    let route = passes(&mut table, &f, &route);
-    table.hosts[lost].restarts_gateway();
-    std::thread::sleep(Duration::from_secs(60));
-    let back = authority::status(&table.players[0], table.id());
-    assert_eq!(back.head, route.head, "the returning host changes nothing");
-    assert_ne!(back.phase, Phase::Disputed);
-    saw(&format!("lost host back: phase {:?}", back.phase));
-    let route = passes(&mut table, &f, &back);
-    table.finish(&f, route);
+    let (table, route, lost, loss) = one_is_lost(&f, true, killed);
+    returns(table, &f, &route, lost, loss, |table, lost| {
+        table.hosts[lost].restarts_gateway();
+    });
+}
+
+/// The leader lives on, unable to reach Central, and comes back believing it
+/// leads.
+fn leader_cut_off(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+    let f = Fixture {
+        rt,
+        served,
+        store,
+        db,
+    };
+    let wire = served
+        .wire
+        .clone()
+        .expect("this Central can be cut off from");
+    let (table, route, lost, loss) = one_is_lost(&f, true, |table, lost| {
+        wire.cut(table.hosts[lost].gateway_pid());
+        saw("t+0 s: the leader's connections to Central go silent");
+    });
+    assert!(wire.severed() > 0, "nothing was cut");
+    saw(&format!("connections cut or held: {}", wire.severed()));
+    returns(table, &f, &route, lost, loss, |table, lost| {
+        wire.join(table.hosts[lost].gateway_pid());
+    });
 }
 
 fn both_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
@@ -156,21 +370,52 @@ fn both_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseC
     };
     let (mut table, route, live) = begin(&f);
     drop(live);
-    table.hosts[0].crash_gateway();
-    table.hosts[1].crash_gateway();
-    let pass = authority::intent(&route, &PlayerAction::PassPriority);
-    saw(&offer(&table.players[0], &pass).1);
-    let until = Instant::now() + WINDOW;
-    loop {
-        let status = authority::status(&table.players[0], table.id());
-        assert_eq!(status.head.position, route.head.position);
-        if status.phase == Phase::Void {
-            break;
+    let (live, views) = table.sit(&f, &route);
+    let passer = Match::asked_seat(&views);
+    clocks(&table, "before the loss");
+    let loss = Loss::now();
+    killed(&mut table, 0);
+    killed(&mut table, 1);
+    drop(live);
+    let pass: SeatRequest = authority::intent(&route, &PlayerAction::PassPriority);
+    saw(&format!(
+        "t+{:.0} s: move offered: {}",
+        loss.after(),
+        offer(&table.players[passer], &pass).1
+    ));
+    let mut paused = None;
+    timeline(&table, loss, Duration::from_secs(480), |status| {
+        if status.phase == Phase::Paused && paused.is_none() {
+            paused = Some(loss.after());
         }
-        assert!(Instant::now() < until, "still {:?}", status.phase);
-        std::thread::sleep(Duration::from_secs(5));
+        assert_eq!(status.head.position, route.head.position);
+        status.phase == Phase::Void
+    });
+    saw(&format!(
+        "void at t+{:.0} s, paused from t+{:.0} s",
+        loss.after(),
+        paused.unwrap_or_default()
+    ));
+    assert!(stretches(&table, &f).is_empty());
+    for host in &mut table.hosts {
+        host.restarts_gateway();
     }
-    saw("no host left: the match is void");
+    std::thread::sleep(Duration::from_secs(30));
+    let after = authority::status(&table.players[1], table.id());
+    assert_eq!((after.phase, after.head), (Phase::Void, route.head));
+    witnesses::receipts(rt, db, table.id(), 0);
+    saw(&format!(
+        "move offered after both are back: {}",
+        offer(&table.players[passer], &pass).1
+    ));
+    for player in &table.players {
+        let state = player
+            .account
+            .ranked(super::Request::Status)
+            .map_err(baylee_account::Error::from);
+        saw(&format!("a player's queue now: {state:?}"));
+    }
+    saw("no result, no receipts");
 }
 
 /// Neither home gateway hosts the match; one goes and its player plays on.
@@ -184,10 +429,12 @@ fn home_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseC
     let (mut table, route, live) = begin(&f);
     drop(live);
     table.homes[0].gateway.crash();
-    let route = passes(&mut table, &f, &route);
-    // The player whose home is gone ends it.
-    let route = carried(&table, 0, &route, &PlayerAction::Concede);
-    assert_eq!(route.phase, Phase::Finished);
+    let route = table.pass(&f, &route);
+    let concede = authority::intent(&route, &PlayerAction::Concede);
+    authority::submit(&table.players[0], &concede);
+    authority::wait(&table.players[1], table.id(), |s| {
+        s.phase == Phase::Finished
+    });
     let outcome = if table.assignments[0].seat == 0 {
         Outcome::SecondWins
     } else {
@@ -210,7 +457,8 @@ macro_rules! scenarios {
 scenarios! {
     a_standby_gone_for_good_leaves_the_leader_to_carry_on, "central_goes_on_a_test", standby_gone;
     a_leader_gone_for_good_leaves_the_standby_to_carry_on, "central_goes_on_b_test", leader_gone;
-    a_lost_host_that_returns_after_moves_changes_nothing, "central_goes_on_c_test", lost_host_back;
+    a_lost_host_that_returns_after_moves_makes_two_again, "central_goes_on_c_test", lost_host_back;
     a_match_that_loses_both_hosts_is_void, "central_goes_on_d_test", both_gone;
     a_home_gateway_that_is_not_a_host_is_not_missed, "central_goes_on_e_test", home_gone;
+    a_leader_cut_off_alive_comes_back_as_the_second, "central_goes_on_f_test", leader_cut_off;
 }

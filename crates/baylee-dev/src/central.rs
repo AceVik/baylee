@@ -340,7 +340,7 @@ impl Only {
             Self::AiPlayers => ("e2e_central::ranked::runners::", 2, 1200),
             Self::Ranked => ("e2e_central::ranked::", 5, 2100),
             Self::Across => ("e2e_central::ranked::replication::across::", 7, 3000),
-            Self::GoesOn => ("e2e_central::ranked::replication::goes_on::", 5, 3000),
+            Self::GoesOn => ("e2e_central::ranked::replication::goes_on::", 6, 3600),
             _ if special => (
                 "e2e_central::central_login_migrates_then_restores_and_admits_without_the_legacy_password",
                 1,
@@ -495,6 +495,7 @@ fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
         "central_goes_on_c_test",
         "central_goes_on_d_test",
         "central_goes_on_e_test",
+        "central_goes_on_f_test",
     ]));
     sql
 }

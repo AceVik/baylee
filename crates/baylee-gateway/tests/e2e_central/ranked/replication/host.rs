@@ -198,6 +198,12 @@ impl Host {
         }
     }
 
+    /// Its gateway's process, to cut it off.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn gateway_pid(&self) -> u32 {
+        self.registered.gateway.pid()
+    }
+
     pub(super) fn crash_gateway(&mut self) {
         let agent = self.agent.as_mut().expect("a host has its agent");
         assert!(agent.0.try_wait().unwrap().is_none());

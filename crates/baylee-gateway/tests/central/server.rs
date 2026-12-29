@@ -12,6 +12,14 @@ use std::{
 };
 use tokio::{runtime::Runtime, sync::oneshot, task::JoinHandle};
 
+#[cfg(feature = "test-packages")]
+#[path = "wire.rs"]
+mod wire;
+
+/// The label under which [`serve`] puts a [`wire::Wire`] before Central.
+#[cfg(feature = "test-packages")]
+pub(super) const CUTTABLE: &str = "central-cuttable";
+
 /// A Central development server over the fixture's store, its identity
 /// service (with `terms` in force) and a gateway bridged to it.
 pub(super) struct Served {
@@ -31,6 +39,9 @@ pub(super) struct Served {
     /// Restarts Central: see [`Restart`].
     #[cfg(feature = "test-packages")]
     pub(super) restart: tokio::sync::mpsc::UnboundedSender<Restart>,
+    /// What cuts a process off from Central, under [`CUTTABLE`].
+    #[cfg(feature = "test-packages")]
+    pub(super) wire: Option<wire::Wire>,
 }
 
 /// Central as a new process would be: gone for `down`, then a new service over
@@ -70,7 +81,13 @@ pub(super) fn serve(
         ))
         .unwrap();
     let address = server.local_addr();
-    let endpoint = Endpoint::development(&format!("http://{address}")).unwrap();
+    #[cfg(feature = "test-packages")]
+    let wire = (label == CUTTABLE).then(|| runtime.block_on(wire::Wire::open(address)));
+    #[cfg(feature = "test-packages")]
+    let reached = wire.as_ref().map_or(address, |wire| wire.address);
+    #[cfg(not(feature = "test-packages"))]
+    let reached = address;
+    let endpoint = Endpoint::development(&format!("http://{reached}")).unwrap();
     let bridge = Token::generate().unwrap();
     let secret_file = bridge_file(&endpoint, &bridge);
     let tower = runtime.block_on(super::tower_native::Fixture::optional(&endpoint));
@@ -197,6 +214,8 @@ pub(super) fn serve(
         tower,
         #[cfg(feature = "test-packages")]
         restart,
+        #[cfg(feature = "test-packages")]
+        wire,
     }
 }
 

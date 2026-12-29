@@ -299,7 +299,16 @@ impl Scenario {
 fn integration(scenario: Scenario) {
     let runtime = Runtime::new().unwrap();
     let (operator, store, legacy) = runtime.block_on(integration_stores(scenario.database()));
-    let served = serve(&runtime, &store, &legacy, "central", None);
+    #[cfg(feature = "test-packages")]
+    let label = match scenario {
+        Scenario::Across(database, _) if database.starts_with("central_goes_on") => {
+            server::CUTTABLE
+        }
+        _ => "central",
+    };
+    #[cfg(not(feature = "test-packages"))]
+    let label = "central";
+    let served = serve(&runtime, &store, &legacy, label, None);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         match scenario {
             Scenario::Ranked => return ranked::run(&runtime, &served, &store, &operator),

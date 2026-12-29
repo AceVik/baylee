@@ -135,7 +135,7 @@ impl Match {
     }
 
     /// One pass by whoever is asked.
-    fn pass(&self, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
+    pub(super) fn pass(&self, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
         let (live, views) = self.sit(f, route);
         let decider = Self::asked_seat(&views);
         let pass = authority::intent(route, &PlayerAction::PassPriority);
@@ -301,7 +301,7 @@ impl Match {
     }
 
     /// The journal's rows for one command: 1 is exactly once.
-    fn rows(&self, f: &Fixture<'_>, request: &SeatRequest) -> i64 {
+    pub(super) fn rows(&self, f: &Fixture<'_>, request: &SeatRequest) -> i64 {
         let SeatRequest::Submit { command_id, .. } = request else {
             unreachable!()
         };
@@ -324,7 +324,7 @@ impl Match {
 
 /// `request` as the client sends it once its status says `now`: the same id,
 /// parent and move under the current fence.
-fn under(request: &SeatRequest, now: &SeatStatus) -> SeatRequest {
+pub(super) fn under(request: &SeatRequest, now: &SeatStatus) -> SeatRequest {
     let mut request = request.clone();
     if let SeatRequest::Submit { fence, .. } = &mut request {
         *fence = now.fence;
