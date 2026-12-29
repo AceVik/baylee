@@ -12,6 +12,8 @@ workspace = true
 
 [features]
 default = []
+# Opt-in release tool. No updater, HTTP stack or weights in the default driver.
+model-pack = ["dep:baylee-ai-pack", "dep:tempfile", "dep:ureq"]
 # Enables the ONNX Runtime inference session factory (`ort_env`).
 # Kept optional so default `--workspace` builds and offline CI checks do not
 # download prebuilt ONNX Runtime binaries unless neural inference is linked.
@@ -40,12 +42,15 @@ onednn = ["onnx", "ort/onednn"]
 
 [dependencies]
 anyhow.workspace = true
+baylee-ai-pack = { path = "../baylee-ai-pack", optional = true }
 baylee-core.workspace = true
 baylee-engine.workspace = true
 baylee-view.workspace = true
 getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
 zeroize.workspace = true
 ort = { workspace = true, optional = true }
 
@@ -55,6 +60,11 @@ rustix.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[[bin]]
+name = "g3_pack"
+path = "src/bin/g3_pack.rs"
+required-features = ["model-pack"]
 
 [[bin]]
 name = "hw_bench"

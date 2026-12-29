@@ -998,6 +998,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-ai-pack"
+version = "0.6.0-beta.o1"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
+
+[[package]]
 name = "baylee-audio"
 version = "0.6.0-beta.o1"
 dependencies = [
@@ -2442,6 +2453,7 @@ name = "baylee-driver"
 version = "0.6.0-beta.o1"
 dependencies = [
  "anyhow",
+ "baylee-ai-pack",
  "baylee-core",
  "baylee-engine",
  "baylee-view",
@@ -2451,6 +2463,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "ureq",
  "zeroize",
 ]
 
