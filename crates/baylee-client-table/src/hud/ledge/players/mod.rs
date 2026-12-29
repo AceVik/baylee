@@ -820,9 +820,7 @@ pub fn sync_players(
     // the bar under the table is the question's, end to end.
     let column = window.is_some_and(|w| TableFrame::of(w.x, w.y) == TableFrame::Phone);
     let hit = if column {
-        controls
-            .hit
-            .max(crate::shellkit::tokens::HIT / ui.as_deref().map_or(1., |s| s.0.max(0.5)))
+        crate::shellkit::tokens::HIT / ui.as_deref().map_or(1., |s| s.0.max(0.5)) + 0.5
     } else {
         controls.hit
     };
@@ -879,7 +877,8 @@ pub fn sync_players(
         *seen = want_seen;
     }
     let place = column.then(|| {
-        let floor = window.map_or(0., |w| w.y) - controls::PHONE_FLOOR;
+        // The bar rises with the hand, and nothing lies over it.
+        let floor = crate::hud::hand_drawer::bar_top(window.map_or(0., |w| w.y), &duel);
         (COLUMN_TOP, (floor - COLUMN_TOP - COLUMN_AIR).max(hit))
     });
     stand(&mut node, place, PLAYERS_STRIP_H * step);
@@ -977,7 +976,7 @@ const IN_A_COLUMN: usize = 5;
 pub(super) const COLUMN_TOP: f32 = 20.0;
 
 /// The air between the column's foot and the bar under it.
-const COLUMN_AIR: f32 = 8.0;
+const COLUMN_AIR: f32 = 2.0;
 
 /// Stands the strip as the shelf's row, `tall`, or down the window's left
 /// edge from `column`'s top and no taller than it says.
@@ -997,7 +996,8 @@ fn stand(node: &mut Mut<Node>, column: Option<(f32, f32)>, tall: f32) {
             max_height: px(most),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Stretch,
-            row_gap: px(GAP_IN_TEAM),
+            row_gap: px(GAP_IN_TEAM * 0.5),
+            padding: UiRect::all(px(2)),
             border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(STRIP_R)),
             ..want

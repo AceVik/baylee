@@ -38,15 +38,15 @@ impl Controls {
         }
     }
 
-    /// The controls of a seat at this table: a finger's while a finger plays a
-    /// live seat, a pointer's otherwise.
+    /// The controls of this table: a finger's while a finger plays a live seat
+    /// or watches one, a pointer's otherwise.
     pub(super) fn of(
         duel: &Duel,
         input: Option<&crate::shellkit::InputClass>,
         ui: Option<&UiScale>,
     ) -> Self {
         let finger = input.copied().unwrap_or_default() == crate::shellkit::InputClass::Touch;
-        if finger && duel.ending().is_none() && duel.replay.is_none() && !duel.watching {
+        if finger && duel.ending().is_none() && duel.replay.is_none() {
             Self {
                 phone: duel.canvas_frame == Some(baylee_client_core::tableview::TableFrame::Phone),
                 ..Self::touch(ui.map_or(1., |s| s.0))

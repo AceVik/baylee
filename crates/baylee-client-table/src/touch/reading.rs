@@ -112,6 +112,7 @@ impl Reading {
 
     /// Keep ownership through the release frame. Bevy can send a click
     /// even when the finger travelled, as long as it ends on the same node.
+    #[allow(clippy::too_many_lines)] // one press from its start to its end
     pub(crate) fn update(
         &mut self,
         touches: &Touches,

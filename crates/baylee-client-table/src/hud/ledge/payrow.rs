@@ -1039,7 +1039,7 @@ mod tests {
                         &mut commands,
                         &fonts,
                         lang,
-                        row,
+                        (row, row),
                         &dismember_unpaid(),
                         [None, None],
                         false,

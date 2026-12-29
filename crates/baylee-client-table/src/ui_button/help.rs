@@ -199,6 +199,7 @@ struct Targets<'w, 's> {
     labels: Query<'w, 's, (Option<&'static Hint>, Option<&'static HoverHint>)>,
     faces: Query<'w, 's, (&'static Role, &'static Children)>,
     tooltips: Query<'w, 's, (), With<Tooltip>>,
+    #[allow(clippy::type_complexity)]
     disabled: Query<'w, 's, (), Or<(With<InteractionDisabled>, With<TapReads>)>>,
     #[allow(clippy::type_complexity)]
     specialised: Query<

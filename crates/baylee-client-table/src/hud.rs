@@ -1683,6 +1683,7 @@ pub struct OverlayTree<'w, 's> {
     pub tray: Query<'w, 's, Entity, With<ledge::tray::TrayStrip>>,
     /// The step of the turn on a phone's bar, its sheet, and what stands
     /// beside the hand.
+    #[allow(clippy::type_complexity)]
     pub steps: Query<'w, 's, Entity, Or<(With<StepChip>, With<StepSheet>, With<HandTools>)>>,
     /// The players' strip (#264), on the tray's argument: its buttons hold
     /// the pointer's warmth and three movements each, and a sweep on every
@@ -1895,7 +1896,9 @@ pub use ledge::players::{
 pub use ledge::replay_bar;
 pub use ledge::skip::{SkipControl, SkipHold, hold_to_skip, next_phase};
 pub use ledge::stands_as_a_phone;
-pub use ledge::steps::{StepChip, StepRevision, StepSheet, sync_steps};
+pub use ledge::steps::{
+    StepChip, StepRevision, StepSheet, close_the_steps_on_a_press_outside, sync_steps,
+};
 pub use ledge::switches::{Resting, ShelfSwitch, press_switches, sync_switches};
 pub use ledge::tray::{StripRevision, TrayZones, doors_clear_the_bar, sync_tray_strip};
 pub use ledge::whole::take_the_whole_pile;

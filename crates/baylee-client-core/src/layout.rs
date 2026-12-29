@@ -638,7 +638,7 @@ impl SeatSlot {
         // right, which for a seat facing up the table is the world's `+x`.
         let side = Vec2::new(self.facing.cos(), -self.facing.sin());
         let out = pile.side() * (self.half_extent.x + PILE_REACH * self.scale);
-        if self.rows != [1.0; 3] {
+        if self.rows.iter().any(|share| *share < 1.0) {
             // A pile needs its card's depth whatever its row holds, so beside
             // folded rows the three places are spread over the whole board.
             let at = LaneKind::ALL.iter().position(|l| *l == pile.row());

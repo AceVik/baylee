@@ -504,7 +504,9 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   same scrolling and gateway safeguards as a click. For a gesture call
   `touch_start(id, x, y)`, then `touch_move(id, x, y)` with absolute logical
   window coordinates and finish with `touch_end(id, x, y)` or
-  `touch_cancel(id, x, y)`. Each call waits for its input frame. Use
+  `touch_cancel(id, x, y)`. Each call waits for its input frame. A tap is one
+  request, down in one frame and up in the next: with a request for each end
+  it could last long enough to be a hold. Use
   distinct IDs to overlap fingers, for instance during a pinch. A tap uses
   ID 1. Leave the input class on automatic to check that the touch itself
   switches the interface.

@@ -268,7 +268,7 @@ pub(in crate::hud) fn root_node() -> Node {
     }
 }
 
-/// The panel's frame for what presses it. On a phone it is two columns of
+/// The panel's frame for what presses it. On a phone it is three columns of
 /// rows between the window's top and the bar with the question, beside the
 /// doors, so that the button that opened it stays free to close it; what does
 /// not fit there scrolls.
@@ -283,10 +283,12 @@ fn frame(controls: super::Controls, right: f32, page: bool) -> Node {
         top: px(EDGE),
         bottom: px(super::PHONE_FLOOR + EDGE),
         right: px(2.0 * EDGE + controls.hit),
-        width: px(if page { MENU_W * 1.4 } else { MENU_W * 1.7 }),
+        width: px(if page { MENU_W * 1.4 } else { MENU_W * 2.4 }),
+        // A narrow phone's doors stay free all the same.
+        max_width: Val::Vw(88.0),
         height: Val::Auto,
         display: if page { Display::Flex } else { Display::Grid },
-        grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+        grid_template_columns: RepeatedGridTrack::flex(3, 1.0),
         grid_auto_rows: GridTrack::auto(),
         align_content: AlignContent::Start,
         column_gap: px(8),
@@ -296,6 +298,7 @@ fn frame(controls: super::Controls, right: f32, page: bool) -> Node {
 }
 
 /// Gives every control of the panel a finger's height as it is drawn.
+#[allow(clippy::type_complexity)] // a Bevy query
 pub fn roomy_rows(
     revision: Res<MenuRevision>,
     panels: Query<(), With<MenuPanel>>,
@@ -393,7 +396,11 @@ pub(super) fn burger(
 /// Nothing here shows or hides the panel — [`grow_the_menu`] does both, at
 /// the ends of the movement, for the old owed strip's `sync_pool`'s reason: a panel
 /// taken off the screen on the frame it was dismissed never folds.
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one panel, row by row
+#[allow(
+    clippy::too_many_lines,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)] // one panel, row by row
 pub fn sync_menu(
     mut commands: Commands,
     duel: Res<Duel>,
@@ -653,6 +660,8 @@ pub fn sync_menu(
                 TextColor(palette::DIALOG_SOFT),
                 Node {
                     width: percent(100),
+                    // Under the whole row where the rows stand side by side.
+                    grid_column: GridPlacement::start_end(1, -1),
                     ..default()
                 },
                 Pickable::IGNORE,

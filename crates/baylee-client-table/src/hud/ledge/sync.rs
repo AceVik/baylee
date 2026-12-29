@@ -551,6 +551,9 @@ pub fn sync_ledge(
             commands.entity(row).add_child(button);
         }
     }
+    if let Some(rail) = rail {
+        super::rail::reach_the_corner(&mut commands, rail.send);
+    }
 }
 
 /// How wide the shelf is, in the units it is laid out in.

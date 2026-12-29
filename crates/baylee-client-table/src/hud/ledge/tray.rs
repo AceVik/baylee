@@ -323,7 +323,7 @@ pub(in crate::hud) fn spawn_tray_strip(commands: &mut Commands) -> Entity {
 /// retained node here does: the children are despawned and rebuilt, and
 /// rebuilding them under the pointer would take the hover with it on each
 /// frame.
-#[allow(clippy::too_many_arguments)] // a Bevy system
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // door by door
 pub fn sync_tray_strip(
     mut commands: Commands,
     duel: Res<Duel>,

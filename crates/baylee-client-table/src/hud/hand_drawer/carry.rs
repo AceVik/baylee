@@ -38,7 +38,11 @@ fn carries(way: Vec2) -> bool {
 /// Follows a finger from a card of the hand over the bar and plays the card
 /// where it is let go past it. Returns through [`Duel::hand_carried`] whether
 /// a finger carries one, so that the same movement is no swipe.
-#[allow(clippy::too_many_arguments, clippy::needless_pass_by_value)] // a Bevy system
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::needless_pass_by_value
+)] // a Bevy system: one finger from its press to its release
 pub fn carry_a_card(
     mut commands: Commands,
     touches: Option<Res<Touches>>,

@@ -123,6 +123,7 @@ pub(super) fn spawn(
 }
 
 /// Skips by the control's taps and holds, and fills its ring.
+#[allow(clippy::type_complexity)] // a Bevy query
 pub fn hold_to_skip(
     time: Res<Time<Real>>,
     mut hold: ResMut<SkipHold>,

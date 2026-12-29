@@ -568,7 +568,9 @@ fn an_unrelated_mouse_release_cannot_consume_a_fingers_click() {
 fn lit_by_a_finger() -> (App, Entity, Entity) {
     use bevy::picking::backend::{HitData, PointerHits};
     use bevy::picking::hover::PickingInteraction;
-    use bevy::picking::{InteractionPlugin, PickingPlugin, PickingSystems, input::PointerInputPlugin};
+    use bevy::picking::{
+        InteractionPlugin, PickingPlugin, PickingSystems, input::PointerInputPlugin,
+    };
     use bevy::window::{PrimaryWindow, WindowEvent, WindowFocused};
     let mut app = App::new();
     app.add_plugins((
@@ -623,7 +625,7 @@ fn no_button_stays_lit_under_a_finger_that_left() {
         ("a cancelled hold", 40, TouchPhase::Canceled),
     ] {
         let (mut app, window, button) = lit_by_a_finger();
-        let mut finger = |app: &mut App, phase| {
+        let finger = |app: &mut App, phase| {
             let touch = TouchInput {
                 phase,
                 position: Vec2::new(20.0, 20.0),

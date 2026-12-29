@@ -11,7 +11,8 @@ fn the_drawn_hud_burger_toggles_through_the_production_pointer_handler_once() {
         &mut app.world_mut().commands(),
         &UiFonts::default(),
         Lang::En,
-        &super::super::LedgeRevision::default(),
+        super::super::Controls::default(),
+        false,
     );
     app.world_mut().flush();
     assert!(

@@ -553,6 +553,36 @@ fn full_table_of_four() {
         client.tap(in_hand("Lightning Bolt"))?;
         client.settled()?;
         found.look_at(client, "four-bolt", &PHONES)?;
+        client.press("Escape")?;
+        client.settled()?;
+        // A name in the column shows its board, my own brings mine back.
+        client.tap(text("Solide 1"))?;
+        client.settled()?;
+        found.look_at(client, "four-visit", &PHONES)?;
+        client.tap(text("Du"))?;
+        client.settled()?;
+        // A spell of my own on the stack, over a full board.
+        client.tap(in_hand("Brainstorm"))?;
+        client.settled()?;
+        client.tap(in_hand("Brainstorm"))?;
+        client.settled()?;
+        client.tap(text("Bezahlen"))?;
+        client.settled()?;
+        found.look_at(client, "four-stack", &PHONES)?;
+        // Given up, and staying to watch the three that play on.
+        client.tap(press("ToggleGameMenu"))?;
+        client.settled()?;
+        client.tap(press("Concede"))?;
+        client.settled()?;
+        client.tap(press("Concede"))?;
+        client.wait_until("the invitation to watch", |s| {
+            s.control("KeepWatching").is_some()
+        })?;
+        client.settled()?;
+        found.look_at(client, "four-lost", &PHONES)?;
+        client.tap(press("KeepWatching"))?;
+        client.settled()?;
+        found.look_at(client, "four-watching", &PHONES)?;
         found.told(client)
     });
 }

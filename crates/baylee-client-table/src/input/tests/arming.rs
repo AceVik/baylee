@@ -134,7 +134,7 @@ fn under_a_finger_a_land_takes_two_taps() {
 
     activate_card(&mut duel, land);
     assert!(duel.outbox().is_empty(), "the first tap played the land");
-    assert_eq!(duel.armed.map(|armed| armed.object), Some(land));
+    assert_eq!(duel.armed.as_ref().map(|armed| armed.object), Some(land));
 
     activate_card(&mut duel, land);
     assert_eq!(duel.outbox(), [PlayerAction::PlayLand { card: land }]);
@@ -151,7 +151,7 @@ fn a_card_carried_out_of_the_hand_is_played() {
 
     crate::input::play_from_the_hand(&mut duel, spell);
     assert!(duel.outbox().is_empty());
-    assert_eq!(duel.armed.map(|armed| armed.object), Some(spell));
+    assert_eq!(duel.armed.as_ref().map(|armed| armed.object), Some(spell));
 
     crate::input::play_from_the_hand(&mut duel, land);
     assert_eq!(duel.outbox(), [PlayerAction::PlayLand { card: land }]);

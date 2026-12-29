@@ -44,7 +44,7 @@ pub(super) fn one(
     controls: Controls,
     current: HandOrder,
 ) -> Entity {
-    let look = Look::lit(false);
+    let look = Look::door(false);
     let button = icons::icon_button(commands, fonts, controls, mark(current), look);
     let next = current.next();
     let says = Phrase::SortHandNext.fill(lang, &[next.label(lang)]);

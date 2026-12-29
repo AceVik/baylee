@@ -161,6 +161,20 @@ table, the decks, the builder and every section of the settings: for a mouse at
 fails where a control cannot be reached or left by directions. The rooms, the
 profile's book, the draft, Tower, replays and the operator's page are not in it.
 
+## A finger
+
+What a finger does at the table and in the shell, and what a phone's table
+looks like, is in `docs/mobile.md` §"Touch operation in landscape". Three
+rules hold for every new control:
+
+- 44 points or more each way, 56 for the answer that sends, letters of 11.
+  `Controls::of` (`hud/ledge/controls.rs`) and `ShellMetrics` have the sizes
+  in the canvas's units.
+- What hovering explains, a hold explains (`ui_button::TouchHelp`). A control
+  with a hold of its own asks `ui_button::held_long` and never the clock.
+- What a press outside puts away under a mouse goes with a tap outside too:
+  ask `input::Pressing`, which knows both.
+
 ## Testing it
 
 - `POST /pad` of dev-control plays a controller: `{"connect":{"name":"…",

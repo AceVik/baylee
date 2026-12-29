@@ -439,7 +439,7 @@ pub fn measure_shelves(
 /// with it, but a bar whose life total has not changed is the same tree in a
 /// different place — so this writes where it is and which way it lies, and
 /// nothing else. The tree itself is [`sync_seat_bars`]'s.
-#[allow(clippy::too_many_arguments)] // shared projection for bars and their attached mana
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // shared projection for bars and their attached mana
 pub fn place_seat_bars(
     shelves: Res<Shelves>,
     duel: Res<Duel>,

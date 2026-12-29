@@ -1,7 +1,8 @@
 //! The step of the turn on a phone: at the bar's left end the current one in
 //! words, with whose turn it is, and on a tap every step of both turns with
 //! the stops on them. The letters on the players' plates are too small there
-//! to be read or hit, so the plates have none.
+//! to be read or hit, so the plates have none. On a larger glass the mats
+//! have them, and a finger's tap on them opens the same sheet.
 
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
@@ -51,6 +52,8 @@ pub(in crate::hud) fn spawn(commands: &mut Commands) -> [Entity; 2] {
                 BorderColor::all(palette::DIALOG_LINE),
                 palette::elevation_upward(),
                 ZIndex(Z_MENU),
+                crate::hud::Scrolls,
+                ScrollPosition::default(),
                 Pickable::default(),
             ))
             .id(),
@@ -75,27 +78,49 @@ fn chip_node(controls: Controls) -> Node {
     }
 }
 
-fn sheet_node() -> Node {
-    Node {
+fn sheet_node(controls: Controls) -> Node {
+    let sheet = Node {
         position_type: PositionType::Absolute,
         left: px(EDGE),
-        bottom: px(super::PHONE_FLOOR + EDGE),
-        width: px(5.0 * CELL_W + 4.0 * CELL_AIR + 2.0 * PAD + 2.0),
+        right: px(EDGE),
+        bottom: px(hand::HAND_ZONE_H + controls.hit),
+        max_width: px(SHEET_W),
+        margin: UiRect::horizontal(Val::Auto),
         flex_direction: FlexDirection::Column,
-        row_gap: px(CELL_AIR),
+        row_gap: px(2.0 * CELL_AIR),
         padding: UiRect::all(px(PAD)),
         border: UiRect::all(px(1)),
         border_radius: BorderRadius::all(px(STRIP_R)),
         ..default()
+    };
+    if !controls.phone {
+        return sheet;
+    }
+    Node {
+        right: px(super::PHONE_DOORS + EDGE),
+        // Between the window's top and the bar, as the game menu, and it
+        // stays there while the hand opens.
+        top: px(EDGE),
+        bottom: px(super::PHONE_FLOOR + EDGE),
+        margin: UiRect::ZERO,
+        justify_content: JustifyContent::SpaceBetween,
+        overflow: Overflow::scroll_y(),
+        ..sheet
     }
 }
 
-const CELL_W: f32 = 142.0;
+/// As wide as five steps beside the name of their half ever need to be.
+const SHEET_W: f32 = 900.0;
+/// The room for whose turns a half is about.
+const HEAD_W: f32 = 124.0;
+/// How many steps stand side by side.
+const IN_A_ROW: u16 = 5;
 const CELL_AIR: f32 = 8.0;
 const PAD: f32 = 10.0;
 
 /// Draws the step and, while it is open, the sheet; a press on the step
-/// opens and shuts it. Nothing of either stands but on a phone's bar.
+/// opens and shuts it. The step stands on a phone's bar alone, the sheet
+/// wherever a finger asks for it.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system
 pub fn sync_steps(
     mut commands: Commands,
@@ -120,8 +145,8 @@ pub fn sync_steps(
         return;
     };
     let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
-    let stands = controls.phone && duel.ending().is_none();
-    if pressed && stands {
+    let stands = controls.gestures && duel.ending().is_none();
+    if pressed && stands && controls.phone {
         duel.steps_open = !duel.steps_open;
         if duel.steps_open {
             duel.game_menu = false;
@@ -150,12 +175,10 @@ pub fn sync_steps(
                 baylee_client_core::decision::shares_turn(view, active, view.seat)
             }),
         open: duel.steps_open,
-        stops: orders
-            .filter(|_| duel.steps_open)
-            .map(stops_of)
-            .unwrap_or_default(),
+        stops: orders.filter(|_| duel.steps_open).map_or_default(stops_of),
     };
-    if *revision == next && (inside.is_some_and(|kids| !kids.is_empty()) || now.is_none()) {
+    let drawn = !controls.phone || inside.is_some_and(|kids| !kids.is_empty());
+    if *revision == next && (drawn || now.is_none()) {
         return;
     }
     for child in inside.into_iter().chain(cells).flatten() {
@@ -171,13 +194,46 @@ pub fn sync_steps(
         commands.entity(sheet).insert(hidden);
         return;
     };
-    let whose = if next.mine {
-        Phrase::StepYourTurn.text(lang).to_owned()
+    if controls.phone {
+        let whose = if next.mine {
+            Phrase::StepYourTurn.text(lang).to_owned()
+        } else {
+            duel.statics
+                .as_ref()
+                .map_or_default(|table| table.seat_name(active).to_owned())
+        };
+        draw_step(&mut commands, &fonts, lang, chip, &next, whose, row);
     } else {
-        duel.statics
-            .as_ref()
-            .map_or_default(|table| table.seat_name(active).to_owned())
-    };
+        commands.entity(chip).insert(hidden.clone());
+    }
+    if !next.open {
+        commands.entity(sheet).insert(hidden);
+        return;
+    }
+    commands.entity(sheet).insert(sheet_node(controls));
+    if let Some(orders) = orders {
+        fill(
+            &mut commands,
+            &fonts,
+            (lang, controls),
+            sheet,
+            orders,
+            &next,
+        );
+    }
+}
+
+/// The step on the bar: whose turn it is, and the step in words.
+fn draw_step(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    chip: Entity,
+    next: &StepRevision,
+    whose: String,
+    row: RailRow,
+) {
+    let controls = next.controls;
     let ground = if next.open {
         palette::DIALOG_LIT
     } else {
@@ -218,9 +274,9 @@ pub fn sync_steps(
             .spawn((
                 Text::new(text),
                 if bold {
-                    crate::hud::tf_bold(&fonts, size)
+                    crate::hud::tf_bold(fonts, size)
                 } else {
-                    crate::hud::tf(&fonts, size)
+                    crate::hud::tf(fonts, size)
                 },
                 TextLayout::no_wrap(),
                 TextColor(ink),
@@ -229,20 +285,18 @@ pub fn sync_steps(
             .id();
         commands.entity(chip).add_child(line);
     }
-    if !next.open {
-        commands.entity(sheet).insert(hidden);
-        return;
-    }
-    commands.entity(sheet).insert(sheet_node());
-    if let Some(orders) = orders {
-        fill(
-            &mut commands,
-            &fonts,
-            (lang, controls),
-            sheet,
-            orders,
-            &next,
-        );
+}
+
+/// Puts the sheet away with a press outside it, as the game menu goes; the
+/// step on the bar opened it and shuts it itself.
+#[allow(clippy::type_complexity)] // a Bevy query
+pub fn close_the_steps_on_a_press_outside(
+    presses: crate::input::Pressing,
+    sheet: Query<(), Or<(With<StepSheet>, With<StepChip>)>>,
+    mut duel: ResMut<Duel>,
+) {
+    if duel.steps_open && presses.outside(|entity| sheet.contains(entity)) {
+        duel.steps_open = false;
     }
 }
 
@@ -256,6 +310,8 @@ fn stops_of(orders: &PhaseOrders) -> Vec<RailStop> {
 
 /// The sheet's two halves: my turns and the opponents', a control a step.
 /// The steps nobody gets priority in are left out: there is no stop to set.
+/// Whose turns they are stands beside them and not above, so that all four
+/// rows fit between a phone's upper edge and its bar.
 fn fill(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -277,12 +333,19 @@ fn fill(
                 crate::hud::Hint(Phrase::RailExplain.text(lang).to_owned()),
                 TapReads,
                 Pickable::default(),
+                Node {
+                    width: px(HEAD_W),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
             ))
             .id();
         let grid = commands
             .spawn((
                 Node {
-                    flex_wrap: FlexWrap::Wrap,
+                    display: Display::Grid,
+                    grid_template_columns: RepeatedGridTrack::flex(IN_A_ROW, 1.0),
+                    flex_grow: 1.0,
                     column_gap: px(CELL_AIR),
                     row_gap: px(CELL_AIR),
                     ..default()
@@ -290,7 +353,18 @@ fn fill(
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(sheet).add_children(&[head, grid]);
+        let half = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(CELL_AIR),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(half).add_children(&[head, grid]);
+        commands.entity(sheet).add_child(half);
         for row in RAIL_ROWS.into_iter().filter(|row| row.grants_priority()) {
             let now = here && at.now.is_some_and(|(_, current)| current == row);
             let cell = cell(
@@ -328,7 +402,7 @@ fn cell(
     let cell = commands
         .spawn((
             Node {
-                width: px(CELL_W),
+                min_width: px(0),
                 height: px(controls.hit),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

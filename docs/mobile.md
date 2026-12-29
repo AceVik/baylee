@@ -638,8 +638,49 @@ Holding the plate or the bottom player chip reads the details even when a
 player is a legal target. The overlay has previous, next and close controls.
 The short tap on a chip keeps its camera or targeting action.
 
+Whether a finger held is decided by the frames that found it down. A page
+that takes half a second to draw hands a short tap over with half a second
+between its two ends; at most 100 ms of such a frame count
+(`ui_button::let_go`).
+
+### The table on a phone
+
+A window lower than 500 points under a finger is drawn on a canvas 480
+units high, so a control of 44 points is about 54 units there. Every control
+has 44 points or more, the answer that sends 56, and letters have 11.
+
+- **The bar** runs from end to end. The turn and its step stand at its left
+  end, then what goes back (Cancel, Undo, None, Mulligan), the question in
+  the middle, and at the right end the skip and the answer that sends. A
+  question longer than its first sentence has a mark that reads the rest.
+  Nothing lies over the bar in any state.
+- **The step** is written in words. A tap shows every step of both turns,
+  which is also where stops are set (`hud/ledge/steps.rs`). The letters on
+  the players' plates are left out.
+- **Skip**: a tap skips the phase, a hold the turn (`hud/ledge/skip.rs`).
+- **The hand peeks**: the upper half of its cards stands over the window's
+  edge and what can be played a little higher. A tap or a swipe up opens it,
+  a swipe down, the arrow beside it or playing a card lets it sink. It is
+  open while the engine asks for cards of the hand.
+- **Playing a card**: two taps, the second on the armed card, or drag it out
+  of the open hand past the bar. Lands take two taps as well; *Settings →
+  Gameplay* has the switch for one.
+- **The players** stand in a column down the left edge; a tap shows that
+  player's board, a tap on oneself brings one's own back. A table of three
+  and more shows one board at a time.
+- **The doors** (menu, zones, log, chat, stack) stand in a column down the
+  right edge. What they open stands beside them, so the same door closes it.
+  A tap outside closes a menu, the steps and a card's abilities.
+- **Reading**: hold a card. Slide sideways to turn it, upwards for its words
+  as text.
+- **The guard**: an answer that sends is deaf for 350 ms after a new question
+  appears, and until the finger that was down then has left
+  (`input/answer_guard.rs`). A tap meant for the last question does not
+  answer the next one.
+
 For a reproducible offline check, run the `mobile_touch` end-to-end tests
-with a dev-control client. They inject native contacts into Bevy at
+with a dev-control client. `touch_sizes` photographs every place at two
+phones, a tablet and a desktop and measures its controls and letters. They inject native contacts into Bevy at
 844 × 390. The development hook is excluded from release builds.
 
 ## Android landscape layout and typing

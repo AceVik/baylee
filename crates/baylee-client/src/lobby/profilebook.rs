@@ -590,7 +590,7 @@ pub(super) fn install(app: &mut App) {
 }
 
 /// Presses, by the pointer and by the keys.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: every one is an injection
 fn act(
     mut clicks: Clicks<Lead>,
     mut activated: MessageReader<Activated>,

@@ -510,7 +510,12 @@ pub(super) fn add_input_systems(app: &mut App) {
             // And the game menu, on the same mechanics and the same
             // ordering: a press outside it shuts it, and a press on its
             // own button is spared so the click can toggle.
-            input::close_the_menu_on_a_press_outside_it.before(input::pointer),
+            // A phone's sheet of steps goes the same way.
+            (
+                input::close_the_menu_on_a_press_outside_it,
+                hud::close_the_steps_on_a_press_outside,
+            )
+                .before(input::pointer),
             input::pointer,
             input::pointer_hover
                 .before(input::pointer)

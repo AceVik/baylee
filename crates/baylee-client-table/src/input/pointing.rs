@@ -61,6 +61,8 @@ fn inspect_pile(duel: &mut Duel, object: ObjectId) {
 pub struct SeatPresses<'w, 's> {
     tabs: Query<'w, 's, &'static PlayerTab>,
     plates: Query<'w, 's, &'static crate::hud::PlateTab>,
+    steps: Query<'w, 's, &'static crate::hud::SeatStep>,
+    all_steps: Query<'w, 's, &'static crate::hud::StepSheet>,
     touch: crate::hud::hint::seat::TouchInput<'w, 's>,
 }
 
@@ -86,7 +88,6 @@ pub fn pointer(
         Query<&bevy::ui_widgets::Scrollbar>,
         Query<&crate::hud::stack::StackGroupToggle>,
     ),
-    seat_steps: Query<&crate::hud::SeatStep>,
     menu_buttons: Query<&MenuButton>,
     prompt_buttons: Query<&PromptButton>,
     sheet: SheetWidgets,
@@ -262,8 +263,16 @@ pub fn pointer(
         // opponents' turns is one order however many opponents are sitting at
         // the table — which is why one tile on one seat's bar can set an
         // order every other seat's bar then draws.
-        if let Some(tile) = find_in_lineage(e, &seat_steps, &parents) {
-            prefs.edit().orders.toggle(tile.side, tile.row);
+        if let Some(tile) = find_in_lineage(e, &seats.steps, &parents) {
+            // The letters on a mat are far under a finger's size: a tap on
+            // them opens the sheet that has every step to be hit.
+            if click.pointer.id.is_touch()
+                && find_in_lineage(e, &seats.all_steps, &parents).is_none()
+            {
+                duel.steps_open = true;
+            } else {
+                prefs.edit().orders.toggle(tile.side, tile.row);
+            }
             continue;
         }
         if let Some(button) = find_in_lineage(e, &menu_buttons, &parents) {

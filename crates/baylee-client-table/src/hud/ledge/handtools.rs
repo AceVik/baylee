@@ -109,7 +109,7 @@ pub fn sync_hand_tools(
         } else {
             crate::hud::glyph::CHEVRON_UP
         };
-        let look = icons::Look::lit(false);
+        let look = icons::Look::door(false);
         let chevron = icons::icon_button(&mut commands, &fonts, controls, mark, look);
         commands.entity(chevron).insert((
             HandChevron,
