@@ -146,11 +146,11 @@ pub(super) fn serve(
         let mut identity = identity;
         loop {
             let (end, ended) = oneshot::channel::<()>();
-            let identity = Arc::clone(&identity);
+            let serving_identity = Arc::clone(&identity);
             let at = served_endpoint.clone();
             let mut run = tokio::spawn(async move {
                 server
-                    .run_with_identity(&at, identity, async {
+                    .run_with_identity(&at, serving_identity, async {
                         let _ = ended.await;
                     })
                     .await
