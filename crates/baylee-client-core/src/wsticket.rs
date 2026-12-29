@@ -73,6 +73,8 @@ pub enum TicketAnswer {
     Ticket(String),
     /// `401`: the bearer is not (or no longer) good for this socket.
     Unauthorized,
+    /// `404`: the server has no such table.
+    Gone,
     /// Anything else: another status, an unreadable body, or no answer at
     /// all. Said in words for the log, never with the bearer in them.
     Failed(String),
@@ -92,6 +94,7 @@ impl TicketAnswer {
                 _ => Self::Failed("the gateway's ticket was unreadable".to_string()),
             },
             401 => Self::Unauthorized,
+            404 => Self::Gone,
             other => Self::Failed(format!("the gateway answered {other} for a socket ticket")),
         }
     }
@@ -159,7 +162,7 @@ impl TicketDial {
                 self.phase = Phase::Over;
                 Step::Unauthorized
             }
-            TicketAnswer::Failed(_) => {
+            TicketAnswer::Gone | TicketAnswer::Failed(_) => {
                 self.phase = Phase::Over;
                 Step::GiveUp
             }
@@ -319,8 +322,9 @@ mod tests {
             TicketAnswer::read(200, br#"{"ticket":""}"#),
             TicketAnswer::Failed(_)
         ));
+        assert_eq!(TicketAnswer::read(404, b"{}"), TicketAnswer::Gone);
         assert!(matches!(
-            TicketAnswer::read(404, b"{}"),
+            TicketAnswer::read(503, b"{}"),
             TicketAnswer::Failed(_)
         ));
     }
