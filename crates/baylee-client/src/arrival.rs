@@ -139,9 +139,10 @@ struct Words(u8);
 struct ModePill;
 #[derive(Component)]
 struct ModePillText;
-/// The word between the two wings of the line-up.
+/// The word between the two wings of the line-up, and how far the line-up's
+/// whole stage is drawn smaller than the canvas.
 #[derive(Component)]
-struct Crest;
+struct Crest(f32);
 #[derive(Component)]
 struct Exit;
 
@@ -1141,7 +1142,7 @@ fn fit_a_phone(
         (&Words, &mut Node, &mut TextFont),
         (Without<Exit>, Without<ModePillText>, Without<Crest>),
     >,
-    mut marks: Query<(&mut TextFont, Has<Crest>), Or<(With<ModePillText>, With<Crest>)>>,
+    mut marks: Query<(&mut TextFont, Option<&Crest>), Or<(With<ModePillText>, With<Crest>)>>,
     mut exit: Query<&mut Node, (With<Exit>, Without<Words>)>,
 ) {
     let Ok(window) = windows.single() else { return };
@@ -1150,8 +1151,8 @@ fn fit_a_phone(
         input.as_deref().copied().unwrap_or_default(),
     );
     let unit = scale.map_or(1.0, |s| s.0.max(f32::EPSILON));
-    let size = |units: f32| {
-        let least = if phone { LETTERS / unit } else { 0.0 };
+    let size = |units: f32, fit: f32| {
+        let least = if phone { LETTERS / (unit * fit) } else { 0.0 };
         bevy::text::FontSize::from(units.max(least))
     };
     for (word, mut node, mut font) in &mut words {
@@ -1161,13 +1162,16 @@ fn fit_a_phone(
                 node.display = display;
             }
         }
-        let size = size(word_size(word.0));
+        let size = size(word_size(word.0), 1.0);
         if font.font_size != size {
             font.font_size = size;
         }
     }
     for (mut font, crest) in &mut marks {
-        let size = size(if crest { CREST_SIZE } else { PILL_SIZE });
+        let size = crest.map_or_else(
+            || size(PILL_SIZE, 1.0),
+            |crest| size(CREST_SIZE, crest.0.max(f32::EPSILON)),
+        );
         if font.font_size != size {
             font.font_size = size;
         }

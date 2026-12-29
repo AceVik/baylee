@@ -543,8 +543,8 @@ pub(super) fn draw(
         ))
         .id();
     commands.entity(header).add_child(inspect);
-    // A low card's picture is too small to carry the marks as well.
-    if !chair.low {
+    // Under a finger a low card's number has the marks' place.
+    if !(chair.low && kit.m.touch()) {
         frame::affordance(commands, portrait_slot, kit, game.yours);
     }
     if !kit.m.touch() {

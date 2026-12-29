@@ -79,7 +79,7 @@ pub(super) fn draw_layout(
     if let Some(vs_top) = plan.vs_top_px {
         let ranked = seats.first().is_some_and(|s| s.is_ranked);
         let label = matchup(seats, plan.mode);
-        let crest = spawn_center_crest(commands, fonts, &label, ranked, vs_top);
+        let crest = spawn_center_crest(commands, fonts, &label, ranked, vs_top, plan.fit);
         commands.entity(crest).insert(Passage::CREST);
         commands.entity(root).add_child(crest);
     }
@@ -314,6 +314,7 @@ fn spawn_center_crest(
     label: &str,
     ranked: bool,
     vs_top_px: f32,
+    fit: f32,
 ) -> Entity {
     let accent = if ranked {
         GOLD_ACCENT
@@ -349,7 +350,7 @@ fn spawn_center_crest(
             ))
             .with_children(|pill| {
                 pill.spawn((
-                    super::super::Crest,
+                    super::super::Crest(fit),
                     Text::new(label),
                     TextFont {
                         font: fonts.serif.clone().into(),

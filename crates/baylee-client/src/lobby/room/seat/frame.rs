@@ -196,7 +196,7 @@ impl Sides {
                         border_radius: BorderRadius::MAX,
                         ..default()
                     },
-                    BackgroundColor(if corner {
+                    BackgroundColor(if corner && chair.kit.m.touch() {
                         tokens::OPAQUE.with_alpha(0.92)
                     } else {
                         Color::NONE
