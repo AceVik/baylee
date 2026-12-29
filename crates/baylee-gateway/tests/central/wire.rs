@@ -46,9 +46,7 @@ impl Wire {
     async fn carry(self, mut inbound: TcpStream, port: u16, to: SocketAddr) {
         let mut cut = self.cut.subscribe();
         let mine = |pids: &HashSet<u32>| pids.iter().copied().find(|pid| owns(*pid, port));
-        let pid = if let Some(pid) = mine(&cut.borrow_and_update()) {
-            pid
-        } else {
+        let Some(pid) = mine(&cut.borrow_and_update()) else {
             let Ok(mut outbound) = TcpStream::connect(to).await else {
                 return;
             };

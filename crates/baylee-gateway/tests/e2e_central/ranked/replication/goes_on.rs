@@ -259,7 +259,6 @@ fn one_is_lost(
         p.account
             .ranked_host_documents(table.id())
             .map(|d| d.hosts.len())
-            .map_err(baylee_account::Error::from)
     });
     saw(&format!(
         "operators Central names to each player: {documents:?}"
@@ -466,10 +465,7 @@ fn both_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseC
         offer(&table.players[passer], &pass).1
     ));
     for player in &table.players {
-        let state = player
-            .account
-            .ranked(super::Request::Status)
-            .map_err(baylee_account::Error::from);
+        let state = player.account.ranked(super::Request::Status);
         saw(&format!("a player's queue now: {state:?}"));
     }
     saw("no result, no receipts");
@@ -708,8 +704,7 @@ pub(super) fn central_thrice(
     let named = table.players[0]
         .account
         .ranked_host_documents(table.id())
-        .map(|d| d.hosts.len())
-        .map_err(baylee_account::Error::from);
+        .map(|d| d.hosts.len());
     assert!(matches!(named, Ok(2)), "{named:?}");
     saw("after three restarts both hosts have their part");
     let route = authority::status(&table.players[0], table.id());

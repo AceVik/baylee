@@ -185,7 +185,7 @@ fn disagreement(f: &Fixture<'_>, rated: bool, players_leads: bool) {
     }
     drop(live);
     if rated {
-        goes_on(f, table, route, &request, passer, loss);
+        goes_on(f, table, &route, &request, passer, loss);
     } else {
         ends_void(f, &table, &route, loss);
     }
@@ -194,7 +194,7 @@ fn disagreement(f: &Fixture<'_>, rated: bool, players_leads: bool) {
 fn goes_on(
     f: &Fixture<'_>,
     mut table: Match,
-    before: SeatStatus,
+    before: &SeatStatus,
     request: &replica::SeatRequest,
     passer: usize,
     loss: Loss,
