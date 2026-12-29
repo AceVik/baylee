@@ -162,6 +162,10 @@ mod tests {
             app.add_plugins((MinimalPlugins, AssetPlugin::default()))
                 .init_asset::<Image>()
                 .init_resource::<FontAtlasSet>();
+            Self::of(app)
+        }
+
+        fn of(mut app: App) -> Self {
             let tidy = app.world_mut().register_system(tidy);
             Self { app, tidy }
         }
@@ -291,5 +295,75 @@ mod tests {
         table.app.world_mut().despawn(plain);
         table.look(1);
         assert!(!table.has(settled).0);
+    }
+
+    /// A line as long as a chat, a life total or a search field: one new letter at a time, each
+    /// long after the pictures have settled, through bevy's own text layout. Whatever comes, a
+    /// font and size has the picture that settled and the one that is open.
+    #[test]
+    fn single_letters_over_minutes_do_not_pile_up_pictures() {
+        use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let surface = |scale_factor| Camera {
+            computed: ComputedCameraValues {
+                target_info: Some(RenderTargetInfo {
+                    physical_size: UVec2::new(1600, 900),
+                    scale_factor,
+                }),
+                ..default()
+            },
+            ..default()
+        };
+        let world = app.world_mut();
+        let camera = (bevy::ui::IsDefaultUiCamera, surface(1.0), Camera2d);
+        let camera = world.spawn(camera).id();
+        let font = TextFont {
+            font: fonts.text.clone().into(),
+            font_size: bevy::text::FontSize::Px(20.0),
+            ..default()
+        };
+        // A line that stays, so that the first letters are read to the end.
+        world.spawn((Text::new("Life"), font.clone()));
+        let typed = world.spawn((Text::new(""), font)).id();
+        app.update();
+        let mut table = Table::of(app);
+        let letters: Vec<char> = ('A'..='Z')
+            .chain('a'..='z')
+            .chain('0'..='9')
+            .chain("äöüßéèñçåøæ".chars())
+            .collect();
+        let mut most = (0, 0);
+        for upto in 1..=letters.len() {
+            let text: String = letters[..upto].iter().collect();
+            table.app.world_mut().get_mut::<Text>(typed).unwrap().0 = text;
+            table.look(5);
+            let world = table.app.world();
+            let line = world.get::<TextLayoutInfo>(typed).unwrap();
+            assert_eq!(line.glyphs.len(), upto, "a letter is missing");
+            let images = world.resource::<Assets<Image>>();
+            for glyph in &line.glyphs {
+                assert!(images.get(glyph.atlas_info.texture).is_some());
+            }
+            for pictures in world.resource::<FontAtlasSet>().values() {
+                let whole = |p: &&FontAtlas| images.get(&p.texture).unwrap().data.is_some();
+                let open = pictures.iter().filter(whole).count();
+                most = (most.0.max(pictures.len()), most.1.max(open));
+            }
+        }
+        assert_eq!(most, (2, 1), "pictures of one font and size, and open ones");
+
+        // Another scale draws them all anew, and nothing of the old one stays.
+        let world = table.app.world_mut();
+        world.entity_mut(camera).insert(surface(1.5));
+        table.look(6);
+        let world = table.app.world();
+        let sizes: Vec<f32> = world
+            .resource::<FontAtlasSet>()
+            .keys()
+            .map(|key| f32::from_bits(key.font_size_bits))
+            .collect();
+        assert_eq!(sizes, [30.0]);
+        let line = world.get::<TextLayoutInfo>(typed).unwrap();
+        assert_eq!(line.glyphs.len(), letters.len());
     }
 }
