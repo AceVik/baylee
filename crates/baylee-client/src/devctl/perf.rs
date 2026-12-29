@@ -546,6 +546,10 @@ pub(super) fn set_executor(schedules: &mut Schedules, single: bool) -> String {
 /// `/hide {"what":"rest"}`: everything on its table is drawn as a layer of
 /// its own though nothing touches it, which must look like the painting.
 fn send_the_home_away(hidden: Res<Hidden>, mut commands: Commands) {
+    // `"soft_shadow"`: ours hidden is Bevy's own shader shown.
+    commands.insert_resource(baylee_client_table::softshadow::AsBevy(
+        hidden.0.contains("soft_shadow"),
+    ));
     if hidden.0.contains("rest") {
         commands.insert_resource(crate::lobby::home::Restless);
     } else {
