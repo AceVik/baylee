@@ -282,6 +282,7 @@ mod tests {
             graphics: baylee_client_core::graphics::Graphics::default(),
             trial: None,
             builds: super::super::builds(),
+            two_samples: true,
             metrics: crate::lobby::front::faces::field_metrics(kit),
             stands_still: None,
             scroll: 0.0,

@@ -190,13 +190,14 @@ bevy does, and the log says how long that took.
 | Background limit | 5, 15, 30, 60 | front door at 15 frames: CPU 15 %, energy 14 |
 | Frame rate at rest ("Bildrate in Ruhe", 08.10.) | 30, 60; Low/Medium 30, High/Ultra 60; at or above the frame limit the table does not ease | six seats at rest 60 → 30: CPU 57 → 34 %, energy 54 → 33 (`docs/perf-baseline.md`) |
 | Ambient effects | Low (still), Medium, High | Medium vs High above; Low not measured separately |
-| Edge smoothing | off, FXAA, MSAA 2×, 4× | MSAA 4× vs none: 0.2 ms, within noise (Apple's tile memory resolves it); FXAA not measured |
+| Edge smoothing | off, FXAA, MSAA 2× (where the chip can), 4× | MSAA 4× vs none: 0.2 ms, within noise (Apple's tile memory resolves it); FXAA not measured |
 | VSync | on, adaptive, off | not measured |
 | Overall / game sounds volume, silent in background | 0–100 %, on/off | — |
 
-Deliberately not built: **render scale** (the 3D table would have to be drawn
-into a texture and the pointer mapped back into it for picking; a scale that
-only blurred the interface would be the wrong half), **texture quality** (card
+**Render scale** was left out here and came on 29 December 2026 as "Table
+resolution": the table's pass draws the scene smaller and lays the interface
+over it at full size, and picking goes by the window as before
+(§"The phone"). Deliberately not built: **texture quality** (card
 art sizes were not examined), **SMAA** (needs the `smaa_luts` feature and its
 size, and MSAA is nearly free here), **shadows or lighting** (the table has no
 lights at all). Reduced motion stays the account's.
@@ -1507,8 +1508,10 @@ What that says:
   suspicion was `bevy_ui`'s box shadows, which shade the whole panel under
   three layers with four samples each; one sample instead of four
   (`BoxShadowSamples(1)`) read 202 ms/s, inside the noise. So the shadows are
-  not it, and nothing was changed there. As on 12.11., the summed busy time
-  does not resolve one material on this GPU, which clocks itself to the work.
+  not it on this chip, and nothing was changed there. As on 12.11., the summed
+  busy time does not resolve one material on this GPU, which clocks itself to
+  the work. On a phone's chip they were half the menus' time
+  (§"The phone", 29 December 2026).
 - The duel's felt, mats and sky are half its fragment time (257 → 123), as
   they were; nothing new there.
 
@@ -1548,3 +1551,66 @@ part of the trails less. The number of sparks in a layer costs nothing by itself
 and the automatic quality of phones and browsers has a third, smaller step for
 them (`FilmOnly`), which was not measured either. Effects `Low` and reduced motion
 leave them out.
+
+## The phone (29 December 2026)
+
+A Pixel 6 Pro (Mali-G78, Android 17, 3120 × 1440, 60 Hz), over wireless `adb`
+and off the charger or on a wireless one. `release` with `dev-control`, but
+without link-time optimisation and with 16 codegen units; how far that is from
+the shipped profile was not measured. The screen was touched on an empty spot
+about once a second, or the client would have rested. Ten to fourteen seconds a
+row, most rows once.
+
+A phone's graphics chip changes its clock with the work and with the heat, so
+milliseconds of two rows do not compare. The tables give the frame's median
+time multiplied by the clock, in million cycles. Where a row reaches 60 frames
+that is an **upper bound**: the chip lowers its clock when it has time left, but
+some waiting stays in it. "Status" is Android's thermal status, 0 to 6; the
+temperature is the battery's.
+
+**The table as it was**, opening hand, status 3, 41.8 to 42.2 °C, clock 202 to
+493 MHz:
+
+| Scene | Mcycles | Frames |
+| --- | ---: | ---: |
+| Bevy's two passes: MSAA 4×, off, FXAA | 26, 26, 27 | 19, 15, 14 |
+| Our one pass: MSAA 4×, off | 27, 27 | 14, 15 |
+| Our pass, 4×, at 0.75, 0.6, 0.5 of the size | 18.6, 13.7, 11.1 | 20, 27, 30 |
+| The same at 0.6, samples off | 12.3 | 26 |
+| 4× without the sky: Bevy's, ours, ours at 0.6 | 14.0, 11.8, 7.9 | 22, 23, 36 |
+| 0.6 without sky and shadows; without sky and felt | 5.7; 4.8 | 41; 42 |
+
+The sky was more than half of a frame, and beside it nothing else could be seen:
+neither the smoothing nor the number of passes. Samples cost little on this
+chip, so FXAA, which has to read the picture back, is no step down here.
+
+**With the new sky and felt** made at the same time, status 1 to 2:
+
+| Scene | Mcycles | Frames |
+| --- | ---: | ---: |
+| Opening hand at night, 37 to 38 °C: 0.6; 1.0; Bevy's passes | 8.7; 11.4; 14.9 | 60; 55; 33 |
+| 30 permanents, 41 °C: 0.6; 0.75; 1.0; Bevy's passes | 8.3; 8.5; 10.6; 12.7 | 60; 57; 34; 19 |
+
+Now the one pass shows, too: a sixth to a quarter less than Bevy's two at the
+full size. What a phone starts with, 0.75, was chosen from pictures of one
+stopped board: at 0.6 the cards' lines of text run together, at 0.75 they look
+as at the full size. A card's name on that board is about eight pixels high at
+any size, so it is read in the preview, which is interface and always sharp.
+
+**The lobby**, status 1, 38 °C, tree and film shown:
+
+| Box shadows | Mcycles | Frames |
+| --- | ---: | ---: |
+| Bevy's | 11.7, 13.3 | 49, 43 |
+| Ours (`softshadow.rs`) | 8.8, 9.6 | 60, 60 |
+| None | 7.9, 7.9 | 60, 60 |
+
+**The render threads**, table at 0.6, four runs of eight seconds in one client,
+one way and the other in turns (`simpleperf stat`): 47.9 and 47.4 million
+processor cycles a frame on Bevy's pool, 30.6 and 30.0 on one thread, at 52, 47,
+51 and 47 frames. Four cold starts each: first picture after 1.46 to 1.59 s on
+one thread and 1.50 to 1.58 s on the pool, the sign-in's form after 2.5 to 2.8 s
+on either. A table opened in 7.8 s against 8.5 s, once each.
+
+**Open:** the rate after ten minutes of play, memory (2.2 GB in all at a table,
+1.5 GB of it the graphics chip's), the shipped profile, and any other phone.

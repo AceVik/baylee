@@ -45,8 +45,11 @@ HelpMonitor = Which screen the window stands on
 # Graphics: edge smoothing's cost.
 HelpAntiAliasing = Smooths card edges and lettering · GPU ↑
 
-# Graphics: anti-aliasing on a phone.
-AntiAliasingLocked = Off on phones — tilers pay most for it
+# Graphics: the resolution the table itself is drawn at.
+RowSceneSize = Table resolution
+
+# Graphics: what the table resolution changes.
+HelpSceneSize = How finely the table is drawn; the interface stays sharp · GPU ↑
 
 # Graphics: vsync's effect.
 HelpVSync = Waits for the display: no tearing, one frame of delay · power ↓

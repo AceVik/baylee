@@ -2,6 +2,18 @@ use super::state::refusal_json;
 use super::*;
 use bevy::ecs::message::Messages;
 
+/// Bevy looks whether a system asks for one thing twice only when it runs, and
+/// ends the client if it does: a phone's client died at its start of a query
+/// for the window that `pump` holds already.
+#[test]
+fn no_harness_system_asks_for_one_thing_twice() {
+    let mut world = World::new();
+    IntoSystem::into_system(pump).initialize(&mut world);
+    IntoSystem::into_system(shell_knobs).initialize(&mut world);
+    IntoSystem::into_system(stage_reveals).initialize(&mut world);
+    IntoSystem::into_system(seed_the_scenario).initialize(&mut world);
+}
+
 #[test]
 fn the_snapshot_names_browser_rows_and_their_controls() {
     let (mut app, tx) = harness();

@@ -286,6 +286,10 @@ bad one is named in the log and left aside. `POST /season` of the harness sets i
 runs (`{"at":"2027-01-01T00:00:20"}`), with `"watched":true` as if that second
 came while somebody looked on, and `{}` gives the real clock back.
 
+`BAYLEE_DEV_RENDER_THREADS=many` runs the render world's schedules on Bevy's
+pool from the first frame on, as the desktop's are, where a phone's run on one
+thread: for measuring what a start costs either way.
+
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.

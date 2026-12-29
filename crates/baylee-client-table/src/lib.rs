@@ -129,6 +129,8 @@ pub mod media;
 pub mod memory;
 pub mod modesheet;
 pub mod net;
+#[cfg(test)]
+pub(crate) mod offscreen;
 pub mod outside;
 pub mod pad;
 pub mod participant_names;
@@ -143,6 +145,7 @@ pub mod recall;
 pub mod records;
 pub mod replay;
 pub mod rowbar;
+pub mod scenepass;
 pub mod searched;
 pub mod settings;
 pub mod sheen;
@@ -151,6 +154,7 @@ pub mod shellmat;
 pub mod shellui;
 pub mod sky;
 pub mod softkeys;
+pub mod softshadow;
 pub mod sound;
 #[cfg(feature = "dev-control")]
 pub mod staged;

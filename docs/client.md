@@ -12193,12 +12193,20 @@ mute and the turn cue keep their own controls. The desktop login's power
 button and the gateway and lobby account menus can quit Baylee, and an
 active account can sign out through the same account menu.
 *Frame rate at rest* (Bildrate in Ruhe, 30 · 60; Low and Medium 30, High
-and Ultra 60) is what a table eases to two seconds after the last input
-and the last thing the game did; at or above the frame limit it does not
+and Ultra 60) is what a table eases to after the last input and the last
+thing the game did, on a phone after three seconds, on a desktop after two
+minutes; at or above the frame limit it does not
 ease at all, so 60 under Medium is the table as it paced before the row
 (`graphics::RestLimit`, `at_a_rest_rate_of_sixty_the_table_never_eases_down`);
 a file from before it takes its preset's, and it is drawn where the frame
-limit is. Show frame rate is a corner counter. Controls rebinds the shell's keys
+limit is. *Table resolution* (Automatic · 100 · 75 · 60 %) is the size the 3D
+scene is drawn at; the interface over it always has the window's own
+(`graphics::SceneSize`, `scenepass.rs`). Automatic goes by the measured frame
+time (`graphics::LoadWindow`): a phone starts at 75, goes to 60 while time is
+short and up a step after a calm minute, longer each time it had to come back;
+a desktop starts at 100 and keeps a step only if it made the frames faster; a
+browser stays at 100. A number the player chose is kept. Show frame rate is a
+corner counter. Controls rebinds the shell's keys
 (`KEYBOARD.md` §5): a chord another live action holds is refused naming
 it, nothing written, and the same key again (or *Take it*) moves it
 (`a_rebind_conflict_is_refused_with_its_reason_and_then_taken`).
@@ -14532,20 +14540,31 @@ named by its program and settings folder, and ends if a client took it.
 are read; the latest waits (`links::Arrived`) and the window comes
 forward, never in a passive dev-control run. The lobby follows it only
 at rest: not in a game or replay (the lobby's systems do not run there),
-not over another question, the terms or About, not while a request or an
-address check is under way. `open` does nothing more. `signin` opens
+not over another question (the report form's and the administration's
+included), the terms or About, not while a request or an address check is
+under way. `open` does nothing more. `signin` opens
 Central's sign-in when nobody is signed in anywhere, with `‹` back to the
 device's gateways, and no gateway is entered after it: the account's list
 is shown. A gateway link:
 
 - signed in at Central: asks at once, and the gateway joins the account's
   list (`sync_gateways`, `Account::save`; refused when it holds 128);
-- signed out: opens Central's sign-in first and keeps the link; after the
-  sign-in (and Central's terms) it asks for the account's list; back with
-  `‹` instead, it asks for this device's list;
-- signed in at a gateway with its own accounts, or offline: asks for this
-  device's list;
+- signed out: opens Central's sign-in, unless it stands already (the form a
+  launch opens), and keeps the link; after the sign-in (and Central's terms)
+  it asks for the account's list;
+- past that form without an account, back from it with `‹`, playing offline,
+  or signed in at a gateway with its own accounts: asks for this device's
+  list. Offline play leaves Central's form open behind it; the gateway joins
+  the device's list all the same (`gateway_answered`);
 - already in that list: says so and asks nothing.
+
+**The link on the sign-in form** (`lobby/front/waiting.rs`). While a gateway's
+link, an invite's or a challenge's waits, Central's form names it in one line
+under the sign-in: "Sign in, and Baylee asks whether to add
+https://gateway.example.org to your account." The cross beside it ("Not now")
+drops the link. The line is no status: a refused sign-in leaves it standing.
+Each link is asked about once; a newer link replaces the one that waits. The
+line never carries an invite's code, and neither does `/state`.
 
 The question (`confirm::Destructive::AddGateway`) shows the address in
 full as it would be saved, says that gateways are run by other people and
@@ -14681,10 +14700,12 @@ to Central and nowhere else, and neither the log nor `/state` names it.
 - Accepted: Central makes the two friends (`RedeemFriendInvite`, never
   linking an address), and "You and Mara#002a are friends now." The
   contacts follow from Central's push as any new friend does.
-- Signed out: Central's sign-in comes first (with `‹` back), as for a
-  challenge's link, and the question after it. A guest, a gateway's own
-  account or offline play: "Sign in with your Baylee account to accept a
-  friend invite", and the link is dropped.
+- Signed out: Central's sign-in comes first and names what waits, as for a
+  gateway's or a challenge's link, and the question comes after it. Past that
+  form, for a guest, with a gateway's own account or offline: "Sign in with
+  your Baylee account to accept a friend invite", said once and not again to
+  a player who read it on the form. The link waits on, and the question comes
+  after the next sign-in at Central.
 
 ## Where a packaged desktop build finds its fonts
 
@@ -15209,8 +15230,10 @@ curl -s -XPOST localhost:28770/pause     -d '{}'
 curl -s -XPOST localhost:28770/step      -d '{"frames":6}'
 curl -s -XPOST localhost:28770/perf      -d '{"reset":true}'   # then again: the window's numbers
 curl -s -XPOST localhost:28770/hide      -d '{"what":"felt"}'  # {"hidden":false} gives it back
-curl -s -XPOST localhost:28770/msaa      -d '{"samples":1}'
-curl -s -XPOST localhost:28770/executor  -d '{"single":true}'
+curl -s -XPOST localhost:28770/msaa      -d '{"samples":1,"fxaa":false}'
+curl -s -XPOST localhost:28770/scene     -d '{"own":true,"scale":0.6}'   # {"own":null} asks the chip again
+curl -s -XPOST localhost:28770/layers    -d '{"x":500,"y":300}'
+curl -s -XPOST localhost:28770/executor  -d '{"single":true}'   # "render":true for the render world
 ```
 
 Use a fresh isolated configuration for each test client; never point agent
@@ -15274,14 +15297,19 @@ Gallery keyboard checks start in an offline or signed-in lobby. Shell panel
 contrast measurements exclude the separately rendered social controls;
 scroll checks aim around them rather than sending their wheel events to chat.
 
-The last four are for measuring, and `docs/perf-client.md` says how: `/perf`
+The last six are for measuring, and `docs/perf-client.md` says how: `/perf`
 reports frame time, main-schedule time, entities, systems and allocations per
 frame (a `dev-control` build counts allocations through its own global
 allocator) over the window since the last reset; `/hide` takes every entity
 of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
-`shell_ui`, `chat_glass`), so one switch gives both a drawing's GPU cost and, by a
-full-frame diff, what it contributes to the picture. `home` puts the lobby
+`shell_ui`, `chat_glass`), an interface material by the name of its type
+(`SnowMaterial`), or every box shadow (`shadow`), so one switch gives both a
+drawing's GPU cost and, by a full-frame diff, what it contributes to the
+picture; `soft_shadow` gives Bevy's own shadow shader back (`softshadow.rs`).
+`/scene` draws the table in our one pass or in Bevy's two and at a part of the
+window's size (`scenepass.rs`), and `/layers` counts how often the interface
+paints each pixel and names what lies over a point. `home` puts the lobby
 of panels in the painted home's place, in the same window and run.
 
 Three rows of `/state` measure the lobby rather than the table.
