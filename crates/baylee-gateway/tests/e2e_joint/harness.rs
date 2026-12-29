@@ -190,12 +190,6 @@ impl World {
             ("BAYLEE_DECK_IMAGE_PATH", "off".into()),
             ("BAYLEE_TERMS_PATH", "off".into()),
             ("BAYLEE_LAB_ACCOUNTS", self.account.to_string()),
-            ("BAYLEE_ADMIN_TOKEN", ADMIN.into()),
-            // One console per world: they run side by side.
-            (
-                "BAYLEE_ADMIN_BIND",
-                format!("127.0.0.1:{}", self.admin_port),
-            ),
             ("NO_PROXY", "127.0.0.1,localhost".into()),
             ("HTTPS_PROXY", "http://127.0.0.1:9".into()),
         ]
