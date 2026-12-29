@@ -852,7 +852,14 @@ mod tests {
     /// thread and take the other cards' results with it.
     fn probe_card(def: &baylee_cards_dsl::CardDef, cap: usize) -> Option<String> {
         // No basics registered: nothing to pad with.
-        let preset = of_this_run(baylee_cards::decks::probe_preset(9, def.index)?);
+        let mut preset = baylee_cards::decks::probe_preset(9, def.index)?;
+        // What a new table plays. At revision 0, which the other games here
+        // play, the house never meets what a later revision asks: it named
+        // one card for "discard two cards" from revision 1 on, and this sweep
+        // was green. Playing both would double the longest test there is;
+        // `BAYLEE_TEST_RULES_REVISION=0` plays the old one.
+        preset.house_rules.rules_revision =
+            crate::test_revision::rules_revision_or(baylee_core::preset::RULES_REVISION);
         let agents = [
             HeuristicAgent::new(AIProfile::default()),
             HeuristicAgent::new(AIProfile::default()),

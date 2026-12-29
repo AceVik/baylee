@@ -811,12 +811,17 @@ impl AIProfile {
     /// it only spells without modes were asked ([`Self::TARGET_SIDES`]). It
     /// shares the generation of [`Self::UNCOUNTED_PUMPS`].
     pub const MODE_SIDES: u16 = Self::UNCOUNTED_PUMPS;
+    /// The discard of [`Self::HAND_DISCARDS`] also where the question says that
+    /// it is one, as it does from rules revision 1 on. Before it the house
+    /// took "discard two cards" for a rummage and named one, and the rest was
+    /// made up in the order of its hand.
+    pub const FULL_DISCARDS: u16 = 41;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::UNCOUNTED_PUMPS;
+    pub const GENERATION: u16 = Self::FULL_DISCARDS;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

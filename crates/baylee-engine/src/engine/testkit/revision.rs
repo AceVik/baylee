@@ -20,8 +20,17 @@ const RULES_REVISION_VAR: &str = "BAYLEE_TEST_RULES_REVISION";
 /// back to 0 would pass for a run it never made.
 #[must_use]
 pub fn rules_revision() -> u16 {
+    rules_revision_or(0)
+}
+
+/// The same for a test that plays `usual` where the variable says nothing.
+///
+/// # Panics
+/// As [`rules_revision`].
+#[must_use]
+pub fn rules_revision_or(usual: u16) -> u16 {
     let Some(said) = std::env::var_os(RULES_REVISION_VAR).filter(|said| !said.is_empty()) else {
-        return 0;
+        return usual;
     };
     said.to_str()
         .and_then(|said| said.parse().ok())
