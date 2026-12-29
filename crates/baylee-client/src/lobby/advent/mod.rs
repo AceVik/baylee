@@ -459,7 +459,12 @@ impl SeasonMemo {
     /// The memo on disk; tests start with none and never read the real one.
     #[cfg(not(test))]
     fn load() -> Self {
-        let path = crate::artreader::cache_home().map(|dir| dir.join(Self::FILE));
+        // PLATFORM(browser): a page has no directory to keep it in.
+        #[cfg(target_arch = "wasm32")]
+        let home: Option<std::path::PathBuf> = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        let home = crate::artreader::cache_home();
+        let path = home.map(|dir| dir.join(Self::FILE));
         let window = path
             .as_deref()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -495,7 +500,6 @@ impl SeasonMemo {
 }
 
 pub(super) fn install(app: &mut App) {
-    // A page has no cache directory and starts without the hint.
     #[cfg(not(test))]
     app.insert_resource(SeasonMemo::load());
     app.init_resource::<Book>()
