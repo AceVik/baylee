@@ -377,13 +377,13 @@ fn an_installed_package_needs_no_download() {
 fn a_package_somebody_runs_or_names_is_not_removed() {
     let place = place();
     let held = place.fetch().unwrap();
-    place.store.sweep(|_, _| false);
+    assert!(!place.store.sweep(|_, _| false));
     assert_eq!(place.left().len(), 1, "it is run");
     drop(held);
-    place.store.sweep(|version, commit| {
+    assert!(place.store.sweep(|version, commit| {
         assert_eq!(version, VERSION);
         COMMIT.starts_with(commit)
-    });
+    }));
     assert_eq!(place.left().len(), 1, "it is named");
     place.sweep_all();
     assert_eq!(place.left(), Vec::<String>::new());

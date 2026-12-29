@@ -47,6 +47,12 @@ const THIRD: Kind = Kind {
     commit: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     ..FIRST
 };
+const OLDER: Kind = Kind {
+    version: "0.5.3",
+    commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    fault: "",
+    leads_back: true,
+};
 
 /// The example, wherever this Cargo leaves it: beside the tests' directory, or
 /// in a directory of its own (as `baylee-ops`' tests find theirs); the newest.
@@ -1671,16 +1677,36 @@ async fn a_killed_supervisor_leaves_no_process_and_its_log_no_secret() {
         .await;
 }
 
+/// A package that is in use for a moment only, as by a program that is just
+/// being started, does not stay for ten minutes more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_package_in_use_at_the_sweep_goes_soon_after() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(OLDER);
+    let setup = world.setup(&own, &[]);
+    let state = crate::state::open(Some(world.at("state"))).unwrap();
+    let store = Store::open(&state, setup.source.keys().to_vec()).unwrap();
+    let signed = setup.source.signed(&store, OLDER.version).unwrap();
+    let used = setup.source.package(&store, &signed).unwrap();
+    let going = go(setup);
+    world
+        .logged(&format!("agent {OLD} starts with 4 engines"))
+        .await;
+    // Many a word of its gateway later, which it is swept after.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(world.packages().len(), 2);
+    drop(used);
+    world
+        .until("it is swept", |w| w.packages().len() == 1)
+        .await;
+    going.stop().await;
+}
+
 /// A game begun while a package was the installed one keeps that package,
 /// and one nobody names any more goes, without a trace in the next agent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_package_goes_when_the_last_game_on_it_is_over() {
-    const OLDER: Kind = Kind {
-        version: "0.5.3",
-        commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        fault: "",
-        leads_back: true,
-    };
     for played in [true, false] {
         let world = World::new();
         let own = world.publish(FIRST);

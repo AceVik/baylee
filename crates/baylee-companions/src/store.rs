@@ -319,8 +319,10 @@ impl Store {
         }))
     }
 
-    /// Removes every package `keep` does not want and nobody runs.
-    pub fn sweep(&self, keep: impl Fn(&str, &str) -> bool) {
+    /// Removes every package `keep` does not want and nobody runs. `false`
+    /// where one was in use, which may be over a moment later.
+    pub fn sweep(&self, keep: impl Fn(&str, &str) -> bool) -> bool {
+        let mut free = true;
         for dir in self.dirs() {
             let name = dir.file_name().unwrap_or_default().to_string_lossy();
             let (version, commit) = name.rsplit_once('-').unwrap_or((&name, ""));
@@ -331,6 +333,7 @@ impl Store {
                 continue;
             };
             if users.try_lock().is_err() {
+                free = false;
                 continue;
             }
             match fs::remove_dir_all(&dir) {
@@ -338,6 +341,7 @@ impl Store {
                 Err(e) => tracing::warn!("{} could not be removed: {e}", dir.display()),
             }
         }
+        free
     }
 }
 

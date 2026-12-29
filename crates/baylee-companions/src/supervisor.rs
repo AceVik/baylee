@@ -246,6 +246,9 @@ impl Next {
     }
 }
 
+/// The first pause after a package that was in use when it was to be removed.
+const SWEEPS_AGAIN: Duration = Duration::from_secs(1);
+
 /// How long the release that waits still does.
 #[derive(Clone, Copy, Debug)]
 struct Patience {
@@ -280,7 +283,10 @@ struct Supervisor {
     next: Option<Next>,
     patience: Option<Patience>,
     now: watch::Sender<Now>,
-    swept: Option<Instant>,
+    /// When packages nothing needs are removed next, and the pause after that
+    /// where one was in use.
+    sweeps: Instant,
+    sweeps_again: Duration,
     /// Until when this release, on trial, has to come up; `None` once it has.
     rises: Option<Instant>,
     /// When it was last written down how long it has been up; `None` until its
@@ -391,7 +397,8 @@ pub(crate) async fn supervise(
         next: None,
         patience: None,
         now,
-        swept: None,
+        sweeps: Instant::now(),
+        sweeps_again: SWEEPS_AGAIN,
         rises,
         noted: None,
         held: Vec::new(),
@@ -1128,7 +1135,7 @@ impl Supervisor {
         } else {
             let set = std::mem::replace(&mut self.set, old);
             self.take(set).await;
-            self.swept = None;
+            self.sweeps = Instant::now();
         }
         self.row(None);
         self.tell().await;
@@ -1184,14 +1191,19 @@ impl Supervisor {
     /// Removes the packages nothing needs: not the running version's, not the
     /// one before it, not one a game was begun on, and not a newer one, which
     /// is here to be installed and would be fetched a second time.
+    ///
+    /// One that is in use is looked at again soon. It may be another gateway's,
+    /// or in use for a moment only: a program that is just being started has
+    /// this one's locks until the system has closed them for it, which can be
+    /// after its start is reported, and the agent is started right before this.
     async fn sweep(&mut self, says: &Says) {
         const EVERY: Duration = Duration::from_mins(10);
         // The gateway has said more than once how it stands: its kept games
         // are back.
-        if says.beat < 3 || self.swept.is_some_and(|at| at.elapsed() < EVERY) {
+        if says.beat < 3 || Instant::now() < self.sweeps {
             return;
         }
-        self.swept = Some(Instant::now());
+        self.sweeps = Instant::now() + EVERY;
         let Some(store) = self.store.clone() else {
             return;
         };
@@ -1210,7 +1222,12 @@ impl Supervisor {
         self.set
             .others
             .retain(|held| keep(&held.version.to_string(), &held.manifest.commit[..12]));
-        blocking(move || store.sweep(keep)).await;
+        if blocking(move || store.sweep(keep)).await {
+            self.sweeps_again = SWEEPS_AGAIN;
+        } else {
+            self.sweeps = Instant::now() + self.sweeps_again;
+            self.sweeps_again = (self.sweeps_again * 2).min(EVERY);
+        }
         // The next agent is not handed a program that is gone.
         self.set.engines.retain(|engine| engine.is_file());
     }
