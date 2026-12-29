@@ -212,6 +212,36 @@ fn background_time_costs_no_dials_and_resume_tries_once_immediately() {
     assert!(app.world().resource::<Messages<Sent>>().is_empty());
 }
 
+/// A browser that froze the page and a laptop that slept announce nothing: the
+/// frame after them is late, and that is enough to take the table anew.
+#[test]
+fn a_frame_after_a_long_absence_dials_once_and_says_the_line_was_lost() {
+    let (mut app, link, dials) = app_with(LinkState::Up, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    let after = |app: &mut App, secs| {
+        crate::passing::later(app.world_mut(), secs);
+        advance(app, 0.0);
+    };
+    after(&mut app, 9.0);
+    assert_eq!(*link.lock().unwrap(), LinkState::Up, "a slow frame");
+    after(&mut app, 40.0);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    assert_eq!(
+        app.world().resource::<Duel>().link_note.map(|n| n.phrase),
+        Some(Phrase::LinkLost)
+    );
+    *link.lock().unwrap() = LinkState::Up;
+    after(&mut app, 0.1);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    assert!(app.world().resource::<Duel>().link_note.is_none());
+
+    // A table in this process has no line to lose.
+    let (mut app, _, dials) = app_with(LinkState::Local, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    after(&mut app, 40.0);
+    assert_eq!(*dials.lock().unwrap(), 0);
+}
+
 #[test]
 fn connectivity_loss_drops_both_previously_queued_and_new_input_until_a_view_arrives() {
     let (mut app, link, _) = app_with(LinkState::Down, ORDINARY);

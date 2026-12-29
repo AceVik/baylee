@@ -5,8 +5,8 @@
 //! `baylee_client_core::lostbanner`'s; this file only stands it on screen.
 //!
 //! **Built once, written once a second.** One pill per duel, hidden by
-//! `Display`; [`tick_lost_banner`] counts [`Duel::lost_seats`] down every
-//! frame past change detection and writes the `Text` only when the
+//! `Display`; [`tick_lost_banner`] reads [`Duel::lost_seats`] every frame
+//! and writes the `Text` only when the
 //! [`Banner`] value (the case and the shown second) or the language
 //! changes. No tree is rebuilt on a tick.
 //!
@@ -89,22 +89,15 @@ pub fn spawn_lost_banner(
     ));
 }
 
-/// Counts the lost seats down and writes the banner when what it says
+/// Reads the lost seats' waits and writes the banner when what it says
 /// changes: at most once a second while a wait runs, never while it rests.
 pub fn tick_lost_banner(
-    time: Res<Time>,
-    mut duel: ResMut<Duel>,
+    duel: Res<Duel>,
     settings: Res<ClientSettings>,
     mut pill: Query<&mut Node, With<LostBannerPill>>,
     mut text: Query<&mut Text, With<LostBannerText>>,
     mut shown: Local<Option<(Option<Banner>, Lang)>>,
 ) {
-    // Past change detection: a wait counting down is not the duel changing.
-    if !duel.clock_paused() {
-        duel.bypass_change_detection()
-            .lost_seats
-            .advance(time.delta_secs());
-    }
     let me = duel.view.as_ref().map(|v| v.seat);
     let banner = me.and_then(|me| {
         if duel.ranked_clock_running.is_some() {
@@ -497,7 +490,6 @@ mod tests {
         }]);
         app.insert_resource(duel)
             .insert_resource(ClientSettings::default())
-            .insert_resource(Time::<()>::default())
             .init_resource::<Writes>()
             .add_systems(Update, (tick_lost_banner, count).chain());
         app.world_mut().spawn((
@@ -509,9 +501,7 @@ mod tests {
         ));
         app.world_mut().spawn((LostBannerText, Text::default()));
         let tick = |app: &mut App, secs: f32| {
-            app.world_mut()
-                .resource_mut::<Time<()>>()
-                .advance_by(std::time::Duration::from_secs_f32(secs));
+            crate::passing::later(app.world_mut(), secs);
             app.update();
         };
         let said = |app: &mut App| {

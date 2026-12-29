@@ -184,7 +184,7 @@ fn input(scene: Scene, mut view: ResMut<Scenery>, mut events: Inputs) {
     // state, so auto-repeat cannot retrigger H or lose held modifiers.
     events.keys.clear();
     events.typing.clear();
-    events.soft.drain();
+    events.soft.discard();
     events.files.clear();
     events.pointer.clear();
     if let Some(mut ime) = events.ime {

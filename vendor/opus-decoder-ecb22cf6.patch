@@ -1,0 +1,1090 @@
+diff --git a/crates/opus-decoder/src/celt/bands.rs b/crates/opus-decoder/src/celt/bands.rs
+index 0d41f10..0d8adaa 100644
+--- a/crates/opus-decoder/src/celt/bands.rs
++++ b/crates/opus-decoder/src/celt/bands.rs
+@@ -116,7 +116,7 @@ pub(crate) fn anti_collapse(
+             continue;
+         }
+         let depth = (((1 + pulses[i].max(0)) as usize) / n0) >> lm;
+-        let thresh = 0.5 * (2.0f32).powf(-0.125 * depth as f32);
++        let thresh = 0.5 * (-0.125 * depth as f32).exp2();
+         let sqrt_1 = 1.0 / ((n0 << lm) as f32).sqrt();
+         let band_start = (mode.e_bands[i] as usize) << lm;
+         let band_len = n0 << lm;
+@@ -139,7 +139,7 @@ pub(crate) fn anti_collapse(
+                 prev2 = prev2.max(prev2_log_e[nb + i]);
+             }
+             let ediff = (log_e[c * nb + i] - prev1.min(prev2)).max(0.0);
+-            let mut r = 2.0 * (2.0f32).powf(-ediff);
++            let mut r = 2.0 * (-ediff).exp2();
+             if lm == 3 {
+                 r *= std::f32::consts::SQRT_2;
+             }
+@@ -2206,7 +2206,7 @@ pub(crate) fn denormalise_bands(
+         let j0 = m * mode.e_bands[i] as usize;
+         let j1 = m * mode.e_bands[i + 1] as usize;
+         let lg = band_loge[i] + quant_bands::e_means()[i];
+-        let g = 2.0f32.powf(lg.max(-32.0));
++        let g = lg.max(-32.0).exp2();
+         for j in j0..j1 {
+             freq[j] = x[j] * g;
+         }
+diff --git a/crates/opus-decoder/src/celt/kiss_fft.rs b/crates/opus-decoder/src/celt/kiss_fft.rs
+index aba3486..c38b0d8 100644
+--- a/crates/opus-decoder/src/celt/kiss_fft.rs
++++ b/crates/opus-decoder/src/celt/kiss_fft.rs
+@@ -40,6 +40,10 @@ impl KissFft {
+     /// Params: `nfft` is the FFT size.
+     /// Returns: a plan containing precomputed inverse twiddles.
+     pub fn new(nfft: usize) -> Self {
++        assert!(
++            supported_fft_len(nfft),
++            "CELT FFT length must factor into radix 2, 3, 4, or 5"
++        );
+         let mut inv_twiddles = Vec::with_capacity(nfft);
+         for k in 0..nfft {
+             let phase = 2.0 * PI * (k as f32) / (nfft as f32);
+@@ -65,18 +69,22 @@ impl KissFft {
+         if input.len() != self.nfft || output.len() != self.nfft {
+             return Err("kiss_fft length mismatch");
+         }
+-        for out in output.iter_mut() {
+-            *out = Complex32::new(0.0, 0.0);
++        let mut flat_input = vec![0.0f32; 2 * self.nfft];
++        let mut flat_output = vec![0.0f32; 2 * self.nfft];
++        let mut scratch = vec![0.0f32; 2 * self.nfft];
++        for (index, value) in input.iter().enumerate() {
++            flat_input[2 * index] = value.re;
++            flat_input[2 * index + 1] = value.im;
+         }
+-        for (n, out) in output.iter_mut().enumerate() {
+-            let mut acc_re = 0.0f32;
+-            let mut acc_im = 0.0f32;
+-            for (k, xk) in input.iter().enumerate() {
+-                let tw = self.inv_twiddles[(k * n) % self.nfft];
+-                acc_re += xk.re * tw.re - xk.im * tw.im;
+-                acc_im += xk.re * tw.im + xk.im * tw.re;
+-            }
+-            *out = Complex32::new(acc_re, acc_im);
++        self.transform_flat(
++            &flat_input,
++            &mut flat_output,
++            &mut scratch,
++            TransformDirection::Inverse,
++        )?;
++        for (index, value) in output.iter_mut().enumerate() {
++            value.re = flat_output[2 * index];
++            value.im = flat_output[2 * index + 1];
+         }
+         Ok(())
+     }
+@@ -90,44 +98,281 @@ impl KissFft {
+         if input.len() != self.nfft || output.len() != self.nfft {
+             return Err("kiss_fft length mismatch");
+         }
+-        for out in output.iter_mut() {
+-            *out = Complex32::new(0.0, 0.0);
++        let mut flat_input = vec![0.0f32; 2 * self.nfft];
++        let mut flat_output = vec![0.0f32; 2 * self.nfft];
++        let mut scratch = vec![0.0f32; 2 * self.nfft];
++        for (index, value) in input.iter().enumerate() {
++            flat_input[2 * index] = value.re;
++            flat_input[2 * index + 1] = value.im;
+         }
+-        for (n, out) in output.iter_mut().enumerate() {
+-            let mut acc_re = 0.0f32;
+-            let mut acc_im = 0.0f32;
+-            for (k, xk) in input.iter().enumerate() {
+-                let tw = self.inv_twiddles[(k * n) % self.nfft];
+-                // Conjugate inverse twiddle gives forward phase.
+-                acc_re += xk.re * tw.re + xk.im * tw.im;
+-                acc_im += -xk.re * tw.im + xk.im * tw.re;
+-            }
+-            *out = Complex32::new(acc_re, acc_im);
++        self.transform_flat(
++            &flat_input,
++            &mut flat_output,
++            &mut scratch,
++            TransformDirection::Forward,
++        )?;
++        for (index, value) in output.iter_mut().enumerate() {
++            value.re = flat_output[2 * index];
++            value.im = flat_output[2 * index + 1];
++        }
++        Ok(())
++    }
++
++    /// Compute a forward FFT on flat interleaved complex buffers.
++    ///
++    /// Params: `input`/`output` are `[re0, im0, re1, im1, ...]` and must
++    /// contain exactly `2 * self.len()` values.
++    /// Returns: `Ok(())` on success, otherwise a static validation error.
++    pub(crate) fn fft_flat(&self, input: &[f32], output: &mut [f32]) -> Result<(), &'static str> {
++        let mut scratch = vec![0.0f32; 2 * self.nfft];
++        self.fft_flat_with_scratch(input, output, &mut scratch)
++    }
++
++    /// Compute a forward FFT using a reusable caller-provided scratch buffer.
++    pub(crate) fn fft_flat_with_scratch(
++        &self,
++        input: &[f32],
++        output: &mut [f32],
++        scratch: &mut [f32],
++    ) -> Result<(), &'static str> {
++        self.transform_flat(input, output, scratch, TransformDirection::Forward)
++    }
++
++    /// Run a mixed-radix transform using one caller-provided scratch buffer.
++    fn transform_flat(
++        &self,
++        input: &[f32],
++        output: &mut [f32],
++        scratch: &mut [f32],
++        direction: TransformDirection,
++    ) -> Result<(), &'static str> {
++        let required = 2 * self.nfft;
++        if input.len() != required || output.len() != required || scratch.len() < required {
++            return Err("kiss_fft length mismatch");
+         }
++        self.transform_recursive(input, 0, 1, self.nfft, output, scratch, direction);
+         Ok(())
+     }
++
++    /// Recursively split the input into radix-2/3/4/5 sub-transforms.
++    #[allow(clippy::too_many_arguments)]
++    fn transform_recursive(
++        &self,
++        input: &[f32],
++        input_offset: usize,
++        input_stride: usize,
++        n: usize,
++        output: &mut [f32],
++        scratch: &mut [f32],
++        direction: TransformDirection,
++    ) {
++        if n == 1 {
++            let source = 2 * input_offset;
++            output[0] = input[source];
++            output[1] = input[source + 1];
++            return;
++        }
++
++        let radix = preferred_radix(n);
++        let sub_len = n / radix;
++        for branch in 0..radix {
++            let output_start = 2 * branch * sub_len;
++            let output_end = output_start + 2 * sub_len;
++            self.transform_recursive(
++                input,
++                input_offset + branch * input_stride,
++                input_stride * radix,
++                sub_len,
++                &mut output[output_start..output_end],
++                &mut scratch[..2 * sub_len],
++                direction,
++            );
++        }
++
++        debug_assert!(radix <= 5, "unsupported FFT radix {radix}");
++        let twiddle_step = self.nfft / n;
++        for sub_bin in 0..sub_len {
++            let mut values = [Complex32::new(0.0, 0.0); 5];
++            for branch in 0..radix {
++                let source = 2 * (branch * sub_len + sub_bin);
++                let value = Complex32::new(output[source], output[source + 1]);
++                values[branch] = if branch == 0 || sub_bin == 0 {
++                    value
++                } else {
++                    let twiddle_index = (branch * sub_bin * twiddle_step) % self.nfft;
++                    multiply_twiddle(value, self.inv_twiddles[twiddle_index], direction)
++                };
++            }
++            let transformed = butterfly(values, radix, direction);
++            for radix_bin in 0..radix {
++                let output_bin = sub_bin + sub_len * radix_bin;
++                let destination = 2 * output_bin;
++                scratch[destination] = transformed[radix_bin].re;
++                scratch[destination + 1] = transformed[radix_bin].im;
++            }
++        }
++        output[..2 * n].copy_from_slice(&scratch[..2 * n]);
++    }
++}
++
++/// Transform phase direction.
++#[derive(Debug, Clone, Copy)]
++enum TransformDirection {
++    Forward,
++    Inverse,
++}
++
++/// Select radices used by CELT's supported 60/120/240/480-point plans.
++fn preferred_radix(n: usize) -> usize {
++    if n % 4 == 0 {
++        4
++    } else if n % 2 == 0 {
++        2
++    } else if n % 3 == 0 {
++        3
++    } else if n % 5 == 0 {
++        5
++    } else {
++        n
++    }
++}
++
++/// Check that the plan can be decomposed entirely into supported radices.
++fn supported_fft_len(mut n: usize) -> bool {
++    if n == 0 {
++        return false;
++    }
++    for radix in [4usize, 2, 3, 5] {
++        while n % radix == 0 {
++            n /= radix;
++        }
++    }
++    n == 1
++}
++
++/// Multiply by a plan twiddle, conjugating it for the forward transform.
++#[inline(always)]
++fn multiply_twiddle(
++    value: Complex32,
++    twiddle: Complex32,
++    direction: TransformDirection,
++) -> Complex32 {
++    let twiddle_im = match direction {
++        TransformDirection::Forward => -twiddle.im,
++        TransformDirection::Inverse => twiddle.im,
++    };
++    Complex32::new(
++        value.re * twiddle.re - value.im * twiddle_im,
++        value.re * twiddle_im + value.im * twiddle.re,
++    )
++}
++
++/// Apply a small radix-2/3/4/5 DFT butterfly.
++#[inline(always)]
++fn butterfly(
++    values: [Complex32; 5],
++    radix: usize,
++    direction: TransformDirection,
++) -> [Complex32; 5] {
++    let mut output = [Complex32::new(0.0, 0.0); 5];
++    match radix {
++        2 => {
++            output[0] = complex_add(values[0], values[1]);
++            output[1] = complex_sub(values[0], values[1]);
++        }
++        3 => {
++            const SQRT_3_OVER_2: f32 = 0.866_025_4;
++            let sum = complex_add(values[1], values[2]);
++            let difference = complex_sub(values[1], values[2]);
++            output[0] = complex_add(values[0], sum);
++            let base = complex_add(values[0], complex_scale(sum, -0.5));
++            let rotation = rotate_i(complex_scale(difference, SQRT_3_OVER_2), direction);
++            output[1] = complex_add(base, rotation);
++            output[2] = complex_sub(base, rotation);
++        }
++        4 => {
++            let even_sum = complex_add(values[0], values[2]);
++            let even_difference = complex_sub(values[0], values[2]);
++            let odd_sum = complex_add(values[1], values[3]);
++            let odd_difference = complex_sub(values[1], values[3]);
++            let rotation = rotate_i(odd_difference, direction);
++            output[0] = complex_add(even_sum, odd_sum);
++            output[1] = complex_add(even_difference, rotation);
++            output[2] = complex_sub(even_sum, odd_sum);
++            output[3] = complex_sub(even_difference, rotation);
++        }
++        5 => {
++            const COS_2PI_OVER_5: f32 = 0.309_016_97;
++            const COS_4PI_OVER_5: f32 = -0.809_017;
++            const SIN_2PI_OVER_5: f32 = 0.951_056_54;
++            const SIN_4PI_OVER_5: f32 = 0.587_785_24;
++
++            let pair_14_sum = complex_add(values[1], values[4]);
++            let pair_23_sum = complex_add(values[2], values[3]);
++            let pair_14_difference = complex_sub(values[1], values[4]);
++            let pair_23_difference = complex_sub(values[2], values[3]);
++            output[0] = complex_add(values[0], complex_add(pair_14_sum, pair_23_sum));
++
++            let base_14 = complex_add(
++                values[0],
++                complex_add(
++                    complex_scale(pair_14_sum, COS_2PI_OVER_5),
++                    complex_scale(pair_23_sum, COS_4PI_OVER_5),
++                ),
++            );
++            let rotation_14 = rotate_i(
++                complex_add(
++                    complex_scale(pair_14_difference, SIN_2PI_OVER_5),
++                    complex_scale(pair_23_difference, SIN_4PI_OVER_5),
++                ),
++                direction,
++            );
++            output[1] = complex_add(base_14, rotation_14);
++            output[4] = complex_sub(base_14, rotation_14);
++
++            let base_23 = complex_add(
++                values[0],
++                complex_add(
++                    complex_scale(pair_14_sum, COS_4PI_OVER_5),
++                    complex_scale(pair_23_sum, COS_2PI_OVER_5),
++                ),
++            );
++            let rotation_23 = rotate_i(
++                complex_sub(
++                    complex_scale(pair_14_difference, SIN_4PI_OVER_5),
++                    complex_scale(pair_23_difference, SIN_2PI_OVER_5),
++                ),
++                direction,
++            );
++            output[2] = complex_add(base_23, rotation_23);
++            output[3] = complex_sub(base_23, rotation_23);
++        }
++        _ => unreachable!("unsupported FFT radix {radix}"),
++    }
++    output
++}
++
++#[inline(always)]
++fn complex_add(left: Complex32, right: Complex32) -> Complex32 {
++    Complex32::new(left.re + right.re, left.im + right.im)
++}
++
++#[inline(always)]
++fn complex_sub(left: Complex32, right: Complex32) -> Complex32 {
++    Complex32::new(left.re - right.re, left.im - right.im)
++}
++
++#[inline(always)]
++fn complex_scale(value: Complex32, scale: f32) -> Complex32 {
++    Complex32::new(value.re * scale, value.im * scale)
+ }
+ 
+-/// Compute forward DFT on flat interleaved complex buffers.
+-///
+-/// Params: `input`/`output` are `[re0, im0, re1, im1, ...]` and `n` is the
+-/// number of complex samples.
+-/// Returns: nothing; writes the forward transform to `output`.
+-pub(crate) fn flat_fft_forward(input: &[f32], output: &mut [f32], n: usize) {
+-    assert!(input.len() >= 2 * n && output.len() >= 2 * n);
+-    for k in 0..n {
+-        let mut sum_re = 0.0f64;
+-        let mut sum_im = 0.0f64;
+-        for j in 0..n {
+-            let angle = -2.0 * PI as f64 * (k as f64) * (j as f64) / (n as f64);
+-            let (sin_a, cos_a) = angle.sin_cos();
+-            let re = input[2 * j] as f64;
+-            let im = input[2 * j + 1] as f64;
+-            sum_re += re * cos_a - im * sin_a;
+-            sum_im += re * sin_a + im * cos_a;
+-        }
+-        output[2 * k] = sum_re as f32;
+-        output[2 * k + 1] = sum_im as f32;
++/// Rotate by -i for forward transforms and +i for inverse transforms.
++#[inline(always)]
++fn rotate_i(value: Complex32, direction: TransformDirection) -> Complex32 {
++    match direction {
++        TransformDirection::Forward => Complex32::new(value.im, -value.re),
++        TransformDirection::Inverse => Complex32::new(-value.im, value.re),
+     }
+ }
+ 
+@@ -158,6 +403,25 @@ mod tests {
+         out
+     }
+ 
++    /// Compute an accurate unscaled forward DFT for FFT regression tests.
++    fn forward_unscaled_f64(input: &[Complex32]) -> Vec<Complex32> {
++        let n = input.len();
++        let mut out = vec![Complex32::new(0.0, 0.0); n];
++        for (frequency, value) in out.iter_mut().enumerate() {
++            let mut sum_re = 0.0f64;
++            let mut sum_im = 0.0f64;
++            for (sample, input_value) in input.iter().enumerate() {
++                let phase =
++                    -2.0 * core::f64::consts::PI * frequency as f64 * sample as f64 / n as f64;
++                let (sin_phase, cos_phase) = phase.sin_cos();
++                sum_re += input_value.re as f64 * cos_phase - input_value.im as f64 * sin_phase;
++                sum_im += input_value.re as f64 * sin_phase + input_value.im as f64 * cos_phase;
++            }
++            *value = Complex32::new(sum_re as f32, sum_im as f32);
++        }
++        out
++    }
++
+     #[test]
+     fn ifft_roundtrip_matches_input() {
+         let n = 60usize;
+@@ -188,4 +452,50 @@ mod tests {
+             );
+         }
+     }
++
++    #[test]
++    fn fft_matches_direct_dft_for_all_celt_plan_sizes() {
++        for n in [60usize, 120, 240, 480] {
++            let fft = KissFft::new(n);
++            let input: Vec<Complex32> = (0..n)
++                .map(|index| {
++                    let t = index as f32 / n as f32;
++                    Complex32::new(
++                        (2.0 * PI * 3.0 * t).sin() + 0.25 * (2.0 * PI * 7.0 * t).cos(),
++                        0.5 * (2.0 * PI * 5.0 * t).cos(),
++                    )
++                })
++                .collect();
++            let expected = forward_unscaled_f64(&input);
++            let mut actual = vec![Complex32::new(0.0, 0.0); n];
++            fft.fft(&input, &mut actual).expect("fft must succeed");
++
++            for (expected_value, actual_value) in expected.iter().zip(actual.iter()) {
++                assert!(
++                    (expected_value.re - actual_value.re).abs() < 2e-3,
++                    "n={n} re mismatch: {} vs {}",
++                    expected_value.re,
++                    actual_value.re
++                );
++                assert!(
++                    (expected_value.im - actual_value.im).abs() < 2e-3,
++                    "n={n} im mismatch: {} vs {}",
++                    expected_value.im,
++                    actual_value.im
++                );
++            }
++        }
++    }
++
++    #[test]
++    #[should_panic(expected = "CELT FFT length must factor")]
++    fn rejects_zero_length_plan() {
++        let _ = KissFft::new(0);
++    }
++
++    #[test]
++    #[should_panic(expected = "CELT FFT length must factor")]
++    fn rejects_unsupported_radix_plan() {
++        let _ = KissFft::new(7);
++    }
+ }
+diff --git a/crates/opus-decoder/src/celt/mdct.rs b/crates/opus-decoder/src/celt/mdct.rs
+index 73fb335..24e83bd 100644
+--- a/crates/opus-decoder/src/celt/mdct.rs
++++ b/crates/opus-decoder/src/celt/mdct.rs
+@@ -5,7 +5,7 @@
+ //! Current scope is a decoder-oriented path for 48 kHz / 20 ms (`LM=3`), with
+ //! explicit overlap/window processing kept close to libopus flow.
+ 
+-use crate::celt::kiss_fft::{KissFft, flat_fft_forward};
++use crate::celt::kiss_fft::KissFft;
+ 
+ /// Backward MDCT helper for CELT decode path.
+ #[derive(Debug, Clone)]
+@@ -14,6 +14,9 @@ pub(crate) struct MdctBackward {
+     overlap: usize,
+     fft: KissFft,
+     trig: Vec<f32>,
++    fft_input: Vec<f32>,
++    fft_output: Vec<f32>,
++    fft_scratch: Vec<f32>,
+ }
+ 
+ impl MdctBackward {
+@@ -34,6 +37,9 @@ impl MdctBackward {
+             overlap,
+             fft: KissFft::new(n / 4),
+             trig,
++            fft_input: vec![0.0; n2],
++            fft_output: vec![0.0; n2],
++            fft_scratch: vec![0.0; n2],
+         }
+     }
+ 
+@@ -59,7 +65,7 @@ impl MdctBackward {
+     /// samples, `out` has length at least `N/2 + overlap`.
+     /// Returns: `Ok(())` on success, otherwise a static validation error.
+     pub fn backward(
+-        &self,
++        &mut self,
+         input: &[f32],
+         window: &[f32],
+         out: &mut [f32],
+@@ -143,7 +149,7 @@ impl MdctBackward {
+             }
+         }
+         // Flat interleaved buffer: [re0, im0, re1, im1, ...]
+-        let mut f2 = vec![0.0f32; n2];
++        let f2 = &mut self.fft_input;
+         let t = &self.trig;
+         let impulse_mode =
+             input.first().copied() == Some(1.0) && input.iter().skip(1).all(|&v| v == 0.0);
+@@ -209,8 +215,9 @@ impl MdctBackward {
+             debug_trace!("MDCT1920 fft_in sum: ({:.6},{:.6})", sum_re, sum_im);
+         }
+ 
+-        let mut f2_out = vec![0.0f32; n2];
+-        flat_fft_forward(&f2, &mut f2_out, n4);
++        let f2_out = &mut self.fft_output;
++        self.fft
++            .fft_flat_with_scratch(f2, f2_out, &mut self.fft_scratch)?;
+         if impulse_mode && f2_out.len() >= 8 {
+             debug_trace!(
+                 "IMPULSE f2_out[0..8]: {:.6} {:.6} {:.6} {:.6} {:.6} {:.6} {:.6} {:.6}",
+@@ -517,7 +524,7 @@ mod tests {
+ 
+     #[test]
+     fn mdct_backward_validates_lengths() {
+-        let mdct = MdctBackward::new(960, 120);
++        let mut mdct = MdctBackward::new(960, 120);
+         let input = vec![0.0f32; 480];
+         let window = vec![1.0f32; 120];
+         let mut out = vec![0.0f32; 960];
+diff --git a/crates/opus-decoder/src/celt/mod.rs b/crates/opus-decoder/src/celt/mod.rs
+index b4f02bb..25c7540 100644
+--- a/crates/opus-decoder/src/celt/mod.rs
++++ b/crates/opus-decoder/src/celt/mod.rs
+@@ -15,7 +15,6 @@
+ 
+ use crate::Error;
+ use crate::entropy::EcDec;
+-use core::sync::atomic::{AtomicUsize, Ordering};
+ 
+ mod bands;
+ mod cwrs;
+@@ -47,7 +46,6 @@ const TF_SELECT_TABLE: [[i8; 8]; 4] = [
+     [0, -2, 0, -3, 2, 0, 1, -1],
+     [0, -2, 0, -3, 3, 0, 1, -1],
+ ];
+-static TRACE_PACKET_CALL_IDX: AtomicUsize = AtomicUsize::new(0);
+ 
+ /// Result of decoding one CELT frame.
+ #[derive(Debug, Clone, Copy)]
+@@ -75,6 +73,7 @@ pub(crate) struct CeltDecoder {
+     old_log_energy2: Vec<f32>,
+     background_log_energy: Vec<f32>,
+     deemph_mem: Vec<f32>,
++    output_scratch: Vec<f32>,
+     end_band_override: Option<usize>,
+     postfilter_period: i32,
+     postfilter_period_old: i32,
+@@ -112,6 +111,7 @@ impl CeltDecoder {
+             old_log_energy2: vec![LOG_ENERGY_FLOOR_DB; NBANDS_48K_20MS * state_ch],
+             background_log_energy: vec![0.0; NBANDS_48K_20MS * state_ch],
+             deemph_mem: vec![0.0; state_ch],
++            output_scratch: vec![0.0; 960],
+             end_band_override: None,
+             postfilter_period: 0,
+             postfilter_period_old: 0,
+@@ -138,6 +138,7 @@ impl CeltDecoder {
+         self.old_log_energy2.fill(LOG_ENERGY_FLOOR_DB);
+         self.background_log_energy.fill(0.0);
+         self.deemph_mem.fill(0.0);
++        self.output_scratch.fill(0.0);
+         self.end_band_override = None;
+         self.postfilter_period = 0;
+         self.postfilter_period_old = 0;
+@@ -309,10 +310,10 @@ impl CeltDecoder {
+             false,
+             self.mode.window,
+             self.mode.overlap,
+-            &self.mdct,
+-            &self.mdct_480,
+-            &self.mdct_240,
+-            &self.mdct_short,
++            &mut self.mdct,
++            &mut self.mdct_480,
++            &mut self.mdct_240,
++            &mut self.mdct_short,
+             &mut self.decode_mem,
+         )
+         .is_err()
+@@ -350,10 +351,10 @@ impl CeltDecoder {
+                 false,
+                 self.mode.window,
+                 self.mode.overlap,
+-                &self.mdct,
+-                &self.mdct_480,
+-                &self.mdct_240,
+-                &self.mdct_short,
++                &mut self.mdct,
++                &mut self.mdct_480,
++                &mut self.mdct_240,
++                &mut self.mdct_short,
+                 &mut self.decode_mem_right,
+             )
+             .is_err()
+@@ -383,13 +384,13 @@ impl CeltDecoder {
+ 
+         let out_start = Self::out_start(frame_size_48k);
+         let mut left = self.decode_mem[out_start..out_start + frame_size_48k].to_vec();
+-        self.apply_deemph(0, &mut left);
++        Self::apply_deemph(self.mode.preemph[0], &mut self.deemph_mem[0], &mut left);
+         for i in 0..frame_size {
+             pcm[i * active_channels] = left[i * downsample];
+         }
+         if active_channels == 2 {
+             let mut right = self.decode_mem_right[out_start..out_start + frame_size_48k].to_vec();
+-            self.apply_deemph(1, &mut right);
++            Self::apply_deemph(self.mode.preemph[0], &mut self.deemph_mem[1], &mut right);
+             for i in 0..frame_size {
+                 pcm[i * 2 + 1] = right[i * downsample];
+             }
+@@ -540,17 +541,14 @@ impl CeltDecoder {
+     ///
+     /// Params: `ch` is channel index, `samples` are per-channel samples.
+     /// Returns: nothing.
+-    fn apply_deemph(&mut self, ch: usize, samples: &mut [f32]) {
+-        let coef = self.mode.preemph[0];
+-        let mut mem = self.deemph_mem[ch];
++    fn apply_deemph(coef: f32, mem: &mut f32, samples: &mut [f32]) {
+         for x in samples.iter_mut() {
+             // libopus recurrence:
+             // tmp = x + m; m = coef * tmp; output = tmp
+-            let tmp = *x + mem;
+-            mem = coef * tmp;
++            let tmp = *x + *mem;
++            *mem = coef * tmp;
+             *x = tmp;
+         }
+-        self.deemph_mem[ch] = mem;
+     }
+ 
+     /// Apply CELT pitch comb postfilter in-place on decoder memory.
+@@ -668,10 +666,10 @@ impl CeltDecoder {
+         is_transient: bool,
+         window: &[f32],
+         overlap: usize,
+-        mdct: &mdct::MdctBackward,
+-        mdct_480: &mdct::MdctBackward,
+-        mdct_240: &mdct::MdctBackward,
+-        mdct_short: &mdct::MdctBackward,
++        mdct: &mut mdct::MdctBackward,
++        mdct_480: &mut mdct::MdctBackward,
++        mdct_240: &mut mdct::MdctBackward,
++        mdct_short: &mut mdct::MdctBackward,
+         decode_mem: &mut [f32],
+     ) -> Result<(), Error> {
+         let decode_len = DECODE_BUFFER_SIZE + overlap;
+@@ -695,7 +693,7 @@ impl CeltDecoder {
+                     .map_err(|_| Error::NotImplemented)?;
+             }
+         } else {
+-            let mdct_impl = match frame_size_48k {
++            let mdct_impl: &mut mdct::MdctBackward = match frame_size_48k {
+                 120 => mdct_short,
+                 240 => mdct_240,
+                 480 => mdct_480,
+@@ -755,7 +753,7 @@ impl CeltDecoder {
+         out: &mut [i16],
+         accum: bool,
+     ) -> Result<CeltFrameDecode, Error> {
+-        let frame_call_idx = TRACE_PACKET_CALL_IDX.fetch_add(1, Ordering::SeqCst);
++        let frame_call_idx = usize::MAX;
+         let _ = parent_packet_idx;
+         let packet_idx = usize::MAX;
+         let output_samples = self.output_frame_size(frame_size_48k)?;
+@@ -926,48 +924,6 @@ impl CeltDecoder {
+                 postfilter_tapset
+             );
+         }
+-        // #region agent log
+-        if let Ok(mut f) = std::fs::OpenOptions::new()
+-            .create(true)
+-            .append(true)
+-            .open("/Users/tadeusz/Opus/Rasopus/.cursor/debug-bea564.log")
+-        {
+-            let ts = std::time::SystemTime::now()
+-                .duration_since(std::time::UNIX_EPOCH)
+-                .map(|d| d.as_millis())
+-                .unwrap_or(0);
+-            let line = format!(
+-                "{{\"sessionId\":\"4200c5\",\"runId\":\"run-postfilter-overlap-scan\",\"hypothesisId\":\"H10\",\"location\":\"crates/opus-decoder/src/celt/mod.rs:227\",\"message\":\"postfilter_decoded\",\"data\":{{\"packet_idx\":{},\"coded_channels\":{},\"postfilter_active\":{},\"postfilter_pitch\":{},\"postfilter_qg\":{},\"postfilter_tapset\":{}}},\"timestamp\":{}}}\n",
+-                packet_idx,
+-                coded_channels,
+-                postfilter_pitch > 0,
+-                postfilter_pitch,
+-                postfilter_qg,
+-                postfilter_tapset,
+-                ts
+-            );
+-            let _ = std::io::Write::write_all(&mut f, line.as_bytes());
+-        }
+-        // #endregion
+-        if postfilter_pitch > 0 {
+-            // #region agent log
+-            if let Ok(mut f) = std::fs::OpenOptions::new()
+-                .create(true)
+-                .append(true)
+-                .open("/Users/tadeusz/Opus/Rasopus/.cursor/debug-bea564.log")
+-            {
+-                let ts = std::time::SystemTime::now()
+-                    .duration_since(std::time::UNIX_EPOCH)
+-                    .map(|d| d.as_millis())
+-                    .unwrap_or(0);
+-                let line = format!(
+-                    "{{\"sessionId\":\"4200c5\",\"runId\":\"run-postfilter-overlap-scan\",\"hypothesisId\":\"H11\",\"location\":\"crates/opus-decoder/src/celt/mod.rs:249\",\"message\":\"postfilter_active_but_not_applied_in_rust\",\"data\":{{\"packet_idx\":{},\"postfilter_pitch\":{},\"postfilter_qg\":{},\"postfilter_tapset\":{},\"comb_filter_applied\":false}},\"timestamp\":{}}}\n",
+-                    packet_idx, postfilter_pitch, postfilter_qg, postfilter_tapset, ts
+-                );
+-                let _ = std::io::Write::write_all(&mut f, line.as_bytes());
+-            }
+-            // #endregion
+-        }
+         tell = ec.tell();
+         if trace_this_packet {
+             debug_trace!(
+@@ -1052,7 +1008,7 @@ impl CeltDecoder {
+             );
+         }
+         trace_pkt38_stage("coarse", &ec);
+-        let mut tf_res = vec![0i32; self.mode.nb_ebands];
++        let mut tf_res = [0i32; NBANDS_48K_20MS];
+         tf_decode(
+             start,
+             end,
+@@ -1099,7 +1055,7 @@ impl CeltDecoder {
+         }
+         trace_pkt38_stage("spread", &ec);
+         let cap = rate::init_caps(self.mode, lm, coded_channels);
+-        let mut offsets = vec![0i32; self.mode.nb_ebands];
++        let mut offsets = [0i32; NBANDS_48K_20MS];
+         let mut dynalloc_logp = 6i32;
+         let mut total_bits_q = total_bits << BITRES;
+         tell = ec.tell_frac() as i32;
+@@ -1225,7 +1181,7 @@ impl CeltDecoder {
+                 anti_collapse_rsv
+             );
+         }
+-        if debug_packet || intra_ener {
++        if debug_packet {
+             let data = format!(
+                 "{{\"packet_idx\":{},\"config\":{},\"end\":{},\"lm\":{},\"is_transient\":{},\"intra_ener\":{},\"postfilter_active\":{},\"postfilter_pitch\":{},\"postfilter_qg\":{},\"postfilter_tapset\":{},\"anti_collapse_rsv\":{}}}",
+                 packet_idx,
+@@ -1489,27 +1445,6 @@ impl CeltDecoder {
+             );
+             // #endregion
+         }
+-        if packet_idx <= 10 || coded_channels == 2 {
+-            let data = format!(
+-                "{{\"packet_idx\":{},\"coded_channels\":{},\"output_channels\":{},\"is_transient\":{},\"lm\":{},\"anti_collapse_rsv\":{},\"collapse_nonfull_count\":{}}}",
+-                packet_idx,
+-                coded_channels,
+-                self.channels,
+-                is_transient,
+-                lm,
+-                anti_collapse_rsv,
+-                collapse_nonfull_count
+-            );
+-            // #region agent log
+-            Self::append_runtime_debug_log(
+-                "run-coded-channels-scan-v1",
+-                "H9",
+-                "crates/opus-decoder/src/celt/mod.rs:decode_frame",
+-                "coded_channels_state",
+-                &data,
+-            );
+-            // #endregion
+-        }
+         if trace_this_packet {
+             // #region agent log
+             if let Ok(mut f) = std::fs::OpenOptions::new()
+@@ -2436,11 +2371,11 @@ impl CeltDecoder {
+             }
+         } else {
+             // Long block path for all supported frame sizes.
+-            let mdct_impl = match frame_size_48k {
+-                120 => &self.mdct_short,
+-                240 => &self.mdct_240,
+-                480 => &self.mdct_480,
+-                960 => &self.mdct,
++            let mdct_impl: &mut mdct::MdctBackward = match frame_size_48k {
++                120 => &mut self.mdct_short,
++                240 => &mut self.mdct_240,
++                480 => &mut self.mdct_480,
++                960 => &mut self.mdct,
+                 _ => return Err(Error::NotImplemented),
+             };
+             mdct_impl
+@@ -2677,10 +2612,10 @@ impl CeltDecoder {
+                     is_transient,
+                     window,
+                     overlap,
+-                    &self.mdct,
+-                    &self.mdct_480,
+-                    &self.mdct_240,
+-                    &self.mdct_short,
++                    &mut self.mdct,
++                    &mut self.mdct_480,
++                    &mut self.mdct_240,
++                    &mut self.mdct_short,
+                     &mut self.decode_mem_right,
+                 )?;
+             } else {
+@@ -2691,10 +2626,10 @@ impl CeltDecoder {
+                     is_transient,
+                     window,
+                     overlap,
+-                    &self.mdct,
+-                    &self.mdct_480,
+-                    &self.mdct_240,
+-                    &self.mdct_short,
++                    &mut self.mdct,
++                    &mut self.mdct_480,
++                    &mut self.mdct_240,
++                    &mut self.mdct_short,
+                     &mut self.decode_mem_right,
+                 )?;
+             }
+@@ -3178,8 +3113,14 @@ impl CeltDecoder {
+             } else {
+                 &self.decode_mem_right
+             };
+-            let mut ch_synth = decode_mem_ch[out_start..out_start + frame_size_48k].to_vec();
+-            self.apply_deemph(ch, &mut ch_synth);
++            self.output_scratch[..frame_size_48k]
++                .copy_from_slice(&decode_mem_ch[out_start..out_start + frame_size_48k]);
++            Self::apply_deemph(
++                self.mode.preemph[0],
++                &mut self.deemph_mem[ch],
++                &mut self.output_scratch[..frame_size_48k],
++            );
++            let ch_synth = &self.output_scratch[..frame_size_48k];
+             if packet_idx == 6 && ch == 0 {
+                 let post_abs_sum: f32 = ch_synth.iter().map(|x| x.abs()).sum();
+                 let data = format!(
+diff --git a/crates/opus-decoder/src/celt/quant_bands.rs b/crates/opus-decoder/src/celt/quant_bands.rs
+index a5c9f41..3cae744 100644
+--- a/crates/opus-decoder/src/celt/quant_bands.rs
++++ b/crates/opus-decoder/src/celt/quant_bands.rs
+@@ -11,7 +11,6 @@
+ use crate::celt::laplace::ec_laplace_decode;
+ use crate::celt::modes::CeltMode;
+ use crate::entropy::EcDec;
+-use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+ const MAX_FINE_BITS: i32 = 8;
+ const E_MEANS: [f32; 25] = [
+@@ -32,9 +31,6 @@ const BETA_COEF: [f32; 4] = [
+ ];
+ const BETA_INTRA: f32 = 4915.0 / 32768.0;
+ const SMALL_ENERGY_ICDF: [u8; 3] = [2, 1, 0];
+-static TRACE_COARSE_CALL_IDX: AtomicUsize = AtomicUsize::new(0);
+-static TRACE_FINE_CALL_IDX: AtomicUsize = AtomicUsize::new(0);
+-static TRACE_FINALISE_CALL_IDX: AtomicUsize = AtomicUsize::new(0);
+ 
+ const E_PROB_MODEL: [[[u8; 42]; 2]; 4] = [
+     [
+@@ -104,7 +100,7 @@ pub(crate) fn unquant_coarse_energy(
+     total_bits: i32,
+ ) {
+     let target_idx = None;
+-    let coarse_call_idx = TRACE_COARSE_CALL_IDX.fetch_add(1, Ordering::SeqCst);
++    let coarse_call_idx = usize::MAX;
+     let trace_this_call = target_idx == Some(coarse_call_idx);
+     if trace_this_call {
+         debug_trace!(
+@@ -189,7 +185,7 @@ pub(crate) fn unquant_fine_energy(
+     packet_idx: usize,
+ ) {
+     let target_idx = None;
+-    let fine_call_idx = TRACE_FINE_CALL_IDX.fetch_add(1, Ordering::SeqCst);
++    let fine_call_idx = usize::MAX;
+     for i in start..end {
+         let extra = extra_quant[i];
+         if extra <= 0 {
+@@ -235,7 +231,7 @@ pub(crate) fn unquant_energy_finalise(
+     channels: usize,
+ ) {
+     let target_idx = None;
+-    let finalise_call_idx = TRACE_FINALISE_CALL_IDX.fetch_add(1, Ordering::SeqCst);
++    let finalise_call_idx = usize::MAX;
+     let mut bits_left_mut = bits_left;
+     let mut old_opt = old_ebands;
+     for prio in 0..2 {
+diff --git a/crates/opus-decoder/src/celt/rate.rs b/crates/opus-decoder/src/celt/rate.rs
+index cb1af66..aea6c45 100644
+--- a/crates/opus-decoder/src/celt/rate.rs
++++ b/crates/opus-decoder/src/celt/rate.rs
+@@ -12,6 +12,7 @@ const LOG2_FRAC_TABLE: [u8; 24] = [
+     0, 8, 13, 16, 19, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 32, 33, 34, 34, 35, 36, 36, 37, 37,
+ ];
+ const LOG_MAX_PSEUDO: usize = 6;
++const MAX_BANDS: usize = 21;
+ 
+ /// Convert pseudo-pulse index to real pulse count.
+ ///
+@@ -77,9 +78,9 @@ pub(crate) struct AllocationResult {
+     pub intensity: i32,
+     pub dual_stereo: i32,
+     pub balance: i32,
+-    pub pulses: Vec<i32>,
+-    pub fine_quant: Vec<i32>,
+-    pub fine_priority: Vec<i32>,
++    pub pulses: [i32; MAX_BANDS],
++    pub fine_quant: [i32; MAX_BANDS],
++    pub fine_priority: [i32; MAX_BANDS],
+ }
+ 
+ /// Initialize CELT per-band bit caps for given `LM` and channel count.
+@@ -87,9 +88,10 @@ pub(crate) struct AllocationResult {
+ /// Params: `mode` is CELT mode table, `lm` is frame size log ratio, `channels`
+ /// is decode channel count.
+ /// Returns: per-band cap values in BITRES units.
+-pub(crate) fn init_caps(mode: &CeltMode, lm: usize, channels: usize) -> Vec<i32> {
+-    let mut cap = vec![0i32; mode.nb_ebands];
+-    for (i, cap_i) in cap.iter_mut().enumerate() {
++pub(crate) fn init_caps(mode: &CeltMode, lm: usize, channels: usize) -> [i32; MAX_BANDS] {
++    debug_assert!(mode.nb_ebands <= MAX_BANDS);
++    let mut cap = [0i32; MAX_BANDS];
++    for (i, cap_i) in cap.iter_mut().enumerate().take(mode.nb_ebands) {
+         let n = ((mode.e_bands[i + 1] - mode.e_bands[i]) as usize) << lm;
+         let idx = mode.nb_ebands * (2 * lm + channels - 1) + i;
+         *cap_i = (((mode.cache.caps[idx] as i32) + 64) * channels as i32 * n as i32) >> 2;
+@@ -142,10 +144,11 @@ pub(crate) fn clt_compute_allocation(
+     }
+ 
+     let len = mode.nb_ebands;
+-    let mut bits1 = vec![0i32; len];
+-    let mut bits2 = vec![0i32; len];
+-    let mut thresh = vec![0i32; len];
+-    let mut trim_offset = vec![0i32; len];
++    debug_assert!(len <= MAX_BANDS);
++    let mut bits1 = [0i32; MAX_BANDS];
++    let mut bits2 = [0i32; MAX_BANDS];
++    let mut thresh = [0i32; MAX_BANDS];
++    let mut trim_offset = [0i32; MAX_BANDS];
+     let c = channels as i32;
+     for j in start..end {
+         let band_n = (mode.e_bands[j + 1] - mode.e_bands[j]) as i32;
+@@ -217,9 +220,9 @@ pub(crate) fn clt_compute_allocation(
+         bits2[j] = bits2j;
+     }
+ 
+-    let mut pulses = vec![0i32; len];
+-    let mut fine_quant = vec![0i32; len];
+-    let mut fine_priority = vec![0i32; len];
++    let mut pulses = [0i32; MAX_BANDS];
++    let mut fine_quant = [0i32; MAX_BANDS];
++    let mut fine_priority = [0i32; MAX_BANDS];
+     let mut intensity = 0i32;
+     let mut dual_stereo = 0i32;
+     let (coded_bands, balance) = interp_bits2pulses(
+diff --git a/crates/opus-decoder/src/celt/vq.rs b/crates/opus-decoder/src/celt/vq.rs
+index ad5c47a..b55bcaa 100644
+--- a/crates/opus-decoder/src/celt/vq.rs
++++ b/crates/opus-decoder/src/celt/vq.rs
+@@ -41,6 +41,18 @@ fn exp_rotation1(x: &mut [f32], stride: usize, c: f32, s: f32) {
+     }
+ }
+ 
++/// Approximate sine and cosine on the CELT rotation range `[0, pi/4]`.
++#[inline(always)]
++fn rotation_sin_cos(angle: f32) -> (f32, f32) {
++    let angle2 = angle * angle;
++    let sin =
++        angle * (1.0 + angle2 * (-1.0 / 6.0 + angle2 * (1.0 / 120.0 + angle2 * (-1.0 / 5_040.0))));
++    let cos = 1.0
++        + angle2
++            * (-0.5 + angle2 * (1.0 / 24.0 + angle2 * (-1.0 / 720.0 + angle2 * (1.0 / 40_320.0))));
++    (sin, cos)
++}
++
+ /// Apply CELT spreading rotation.
+ ///
+ /// Params: mutable band vector, direction, stride, pulses and spread mode.
+@@ -54,8 +66,7 @@ fn exp_rotation(x: &mut [f32], dir: i32, stride: usize, k: i32, spread: i32) {
+     let gain = x.len() as f32 / (x.len() as f32 + factor as f32 * k as f32);
+     let theta = 0.5 * gain * gain;
+     let angle = core::f32::consts::FRAC_PI_2 * theta;
+-    let c = angle.cos();
+-    let s = angle.sin();
++    let (s, c) = rotation_sin_cos(angle);
+     let mut stride2 = 0usize;
+     if x.len() >= 8 * stride {
+         stride2 = 1;
+@@ -174,3 +185,18 @@ pub(crate) fn renormalise_vector(x: &mut [f32], gain: f32) {
+         *v *= g;
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::rotation_sin_cos;
++
++    #[test]
++    fn rotation_approximation_matches_standard_trigonometry() {
++        for step in 0..=256 {
++            let angle = core::f32::consts::FRAC_PI_4 * step as f32 / 256.0;
++            let (sin, cos) = rotation_sin_cos(angle);
++            assert!((sin - angle.sin()).abs() < 4e-7);
++            assert!((cos - angle.cos()).abs() < 4e-7);
++        }
++    }
++}
+diff --git a/crates/opus-decoder/src/entropy.rs b/crates/opus-decoder/src/entropy.rs
+index b7ad1b1..0d6bf04 100644
+--- a/crates/opus-decoder/src/entropy.rs
++++ b/crates/opus-decoder/src/entropy.rs
+@@ -342,7 +342,7 @@ impl<'a> EcDec<'a> {
+         let mut ftb = ec_ilog(ftm1);
+         if ftb > EC_UINT_BITS {
+             ftb -= EC_UINT_BITS;
+-            let ft = (ftm1 >> ftb) as u32 + 1;
++            let ft = (ftm1 >> ftb) + 1;
+             let s = self.decode(ft);
+             self.update(s, s + 1, ft);
+             let t = (s << ftb) | self.dec_bits(ftb as u32);
+diff --git a/crates/opus-decoder/src/lib.rs b/crates/opus-decoder/src/lib.rs
+index 3daa265..e6900d8 100644
+--- a/crates/opus-decoder/src/lib.rs
++++ b/crates/opus-decoder/src/lib.rs
+@@ -23,13 +23,10 @@ mod multistream;
+ mod packet;
+ mod silk;
+ use crate::entropy::EcDec;
+-use core::sync::atomic::{AtomicUsize, Ordering};
+ 
+ pub(crate) use error::Error;
+ pub use multistream::OpusMultistreamDecoder;
+ 
+-static TRACE_DECODE_PACKET_IDX: AtomicUsize = AtomicUsize::new(0);
+-
+ /// High-level single-stream Opus decoder.
+ ///
+ /// This wrapper exposes the stable public API for packet-to-PCM decoding while
+@@ -475,7 +472,7 @@ impl Decoder {
+         packet: Option<&[u8]>,
+         out: &mut [i16],
+     ) -> Result<usize, Error> {
+-        let packet_idx = TRACE_DECODE_PACKET_IDX.fetch_add(1, Ordering::SeqCst);
++        let packet_idx = usize::MAX;
+         let (toc, samples_per_channel_needed) = match packet {
+             Some(packet) => {
+                 let pp = packet::parse_packet(packet)?;
+diff --git a/crates/opus-decoder/src/silk/decode_core.rs b/crates/opus-decoder/src/silk/decode_core.rs
+index af5c400..f541667 100644
+--- a/crates/opus-decoder/src/silk/decode_core.rs
++++ b/crates/opus-decoder/src/silk/decode_core.rs
+@@ -207,7 +207,7 @@ pub(super) fn decode_core(
+                     params.lpc_order,
+                 );
+                 if k == 0 {
+-                    inv_gain_q31 = (smulwb(inv_gain_q31, ltp_scale_q14) << 2) as i32;
++                    inv_gain_q31 = smulwb(inv_gain_q31, ltp_scale_q14) << 2;
+                 }
+                 for i in 0..(pitch_lag as usize + LTP_ORDER / 2) {
+                     ltp_history_q15[ltp_buf_idx - i - 1] =
+diff --git a/crates/opus-decoder/src/silk/mod.rs b/crates/opus-decoder/src/silk/mod.rs
+index 7db04e2..3ec014e 100644
+--- a/crates/opus-decoder/src/silk/mod.rs
++++ b/crates/opus-decoder/src/silk/mod.rs
+@@ -925,7 +925,7 @@ fn consume_main_payload(
+                 fs_khz: states[ch].fs_khz,
+                 lpc_order: tables::nlsf_codebook(states[ch].fs_khz).order,
+             };
+-            signal_types[ch][i] = frame_params.signal_type as i32;
++            signal_types[ch][i] = frame_params.signal_type;
+             let pcm_range = i * frame_length..(i + 1) * frame_length;
+             let trace = decode_core::decode_core(
+                 &frame_params,

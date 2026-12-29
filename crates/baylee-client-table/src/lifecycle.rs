@@ -1,7 +1,15 @@
 //! A foreground transition is a chance to reattach the *same* seat.
 //! Window focus is intentionally irrelevant, including desktop Alt-Tab.
+//!
+//! Not every absence is announced. A browser freezes a hidden page and a laptop
+//! falls asleep without an event, and the next frame is then minutes late
+//! ([`Passing::away`]). That is treated as the two edges it was: the socket may
+//! be dead without having said so, and what still lies in it is as old as the
+//! absence. A fresh one brings the table as it stands, and the player reads
+//! meanwhile that the line was lost.
 
 use super::{Duel, DuelPhase, InstalledHost, LinkNote, LinkState, Reconnect};
+use crate::passing::Passing;
 use bevy::{prelude::*, window::AppLifecycle};
 
 /// Run after the last socket drain and before the retry schedule. Bevy may
@@ -10,6 +18,7 @@ pub(super) fn observe(
     mut events: MessageReader<AppLifecycle>,
     host: Option<ResMut<InstalledHost>>,
     phase: Res<State<DuelPhase>>,
+    passing: Option<Res<Passing>>,
     mut retry: ResMut<Reconnect>,
     mut duel: ResMut<Duel>,
 ) {
@@ -22,7 +31,14 @@ pub(super) fn observe(
         events.clear();
         return;
     };
-    for event in events.read() {
+    // A table that is still opening has frames as long as this of its own.
+    let unannounced = passing.is_some_and(|passing| passing.away())
+        && !retry.suspended
+        && *phase.get() == DuelPhase::Playing
+        && matches!(host.0.link(), LinkState::Up | LinkState::RankedHold(_));
+    let edges = [AppLifecycle::Suspended, AppLifecycle::Running];
+    let edges = edges.iter().filter(|_| unannounced);
+    for event in edges.chain(events.read()) {
         match event {
             AppLifecycle::WillSuspend | AppLifecycle::Suspended if !retry.suspended => {
                 if matches!(

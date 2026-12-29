@@ -1475,6 +1475,7 @@ pub(crate) fn text_box(
         .spawn((
             UiButton,
             press,
+            crate::shellkit::pointer::Writable,
             Text::default(),
             tf(fonts, z(12.0)),
             TextColor(tokens::INK),

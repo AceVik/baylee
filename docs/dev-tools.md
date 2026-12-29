@@ -147,14 +147,24 @@ publication. The hook fails if Trunk's generated markup no longer matches.
 `cargo tools web smoke <dist>` starts a built browser client in headless
 Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
 first minute (`docs/client.md` §"Serving it at /play/"). `cargo tools web keep
-<dist>` looks at what the page keeps from one visit to the next, and `cargo tools
-web play <dist> --gateway 127.0.0.1:PORT` plays the first turns against the house
-there.
+<dist>` looks at what the page keeps from one visit to the next, `cargo tools web
+type <dist>` types into it by finger on a phone lying on its side, and `cargo
+tools web play <dist> --gateway 127.0.0.1:PORT` plays the first turns against the
+house there.
+
+`web type` makes the touches, the composed text (Japanese, accents, emoji), the
+corrected words and the paste over the browser's own protocol, and reads what
+the game understood from a report that is sent and from fields opened again. It
+raises no real keyboard: that the focus is given while the finger's event is
+handled, which is when a browser raises one, and that the field stands above the
+part a keyboard would cover, is what it can say. A phone and Safari have to be
+tried by hand (`docs/client.md` §"In the browser").
 
 `cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
 the same browser and obeys one order per line on standard input, for looking at
 it and for measuring it: `go`, `drawn`, `click x y`, `drag`, `wheel`, `key`,
-`type`, `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
+`type`, `phone W H` (a finger for a pointer), `tap x y [SECONDS]`,
+`compose TEXT` (what an input method shows; `type` ends it), `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
 protocol: reduced motion, a slow network), `log`, `complaints`, `files`, `quit`.
 `watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
 beside the display's own refreshes, the time between them, the main thread's and

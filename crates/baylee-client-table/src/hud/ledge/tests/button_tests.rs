@@ -62,7 +62,6 @@ fn the_seconds_are_written_in_place_and_only_when_they_move() {
     let mut app = App::new();
     app.init_resource::<crate::Duel>()
         .init_resource::<Wrote>()
-        .insert_resource(Time::<()>::default())
         .add_systems(Update, (count_down_the_decision, watch).chain());
     let cell = app
         .world_mut()
@@ -70,9 +69,7 @@ fn the_seconds_are_written_in_place_and_only_when_they_move() {
         .id();
     let says = |app: &App| app.world().entity(cell).get::<Text>().unwrap().0.clone();
     let advance = |app: &mut App, secs: f32| {
-        app.world_mut()
-            .resource_mut::<Time<()>>()
-            .advance_by(std::time::Duration::from_secs_f32(secs));
+        crate::passing::later(app.world_mut(), secs);
         app.update();
     };
 

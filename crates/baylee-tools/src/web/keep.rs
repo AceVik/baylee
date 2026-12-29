@@ -27,12 +27,10 @@ use serde_json::Value;
 use super::chrome::OUTSIDE;
 use super::drive::Drive;
 use super::page::Server;
+use super::visit::{Visits, lies_on};
 
 /// The page's size, in the pixels the presses below are in.
 const SIZE: (u32, u32) = (1600, 900);
-
-/// How long one step may take to show an effect.
-const PATIENCE: Duration = Duration::from_secs(40);
 
 /// Inputs of a record after which some turns have passed.
 const PLAYED: usize = 30;
@@ -181,12 +179,6 @@ pub(super) fn keep(
     Ok(())
 }
 
-struct Visits {
-    drive: Drive,
-    began: Instant,
-    limit: Duration,
-}
-
 impl Visits {
     fn all(&mut self, newer: Newer) -> Result<()> {
         // A page that loads nothing, to say where reports go.
@@ -328,11 +320,7 @@ impl Visits {
     }
 
     fn a_report_is_sent(&mut self) -> Result<()> {
-        self.obey(&["key F8", "press 800 400"])?;
-        // By keys: the form does not hear the page's own text input.
-        for letter in "picture".chars() {
-            self.drive.order(&format!("key {letter}"))?;
-        }
+        self.obey(&["key F8", "press 800 400", "type picture"])?;
         // Review it, and send it.
         self.obey(&["press 1061 843", "press 994 715"])?;
         let report = self.until_some("send a report", |drive| {
@@ -353,75 +341,6 @@ impl Visits {
         // where the lobby has this tab.
         self.until("reach the lobby", |drive| lies_on(drive, REPLAYS))
     }
-
-    /// Loads the page and waits for its first picture.
-    fn visit(&mut self) -> Result<()> {
-        self.obey(&["go"])?;
-        let stage = self.drive.drawn(PATIENCE)?;
-        ensure!(stage.starts_with("drawn"), "the page says {stage}");
-        self.obey(&["sleep 2"])
-    }
-
-    fn tell(&self, what: &str) {
-        println!("{what} ({:.0} s)", self.began.elapsed().as_secs_f64());
-    }
-
-    fn obey(&mut self, orders: &[&str]) -> Result<()> {
-        for order in orders {
-            match order.strip_prefix("press ") {
-                Some(place) => {
-                    self.drive.order("sleep 1")?;
-                    let what = format!("find a control at {place}");
-                    self.until(&what, |drive| lies_on(drive, place))?;
-                    self.drive.order(&format!("click {place}"))?;
-                }
-                None => drop(self.drive.order(order)?),
-            }
-        }
-        Ok(())
-    }
-
-    fn until(
-        &mut self,
-        what: &str,
-        mut done: impl FnMut(&mut Drive) -> Result<bool>,
-    ) -> Result<()> {
-        self.until_some(what, |drive| Ok(done(drive)?.then_some(())))
-    }
-
-    fn until_some<T>(
-        &mut self,
-        what: &str,
-        mut found: impl FnMut(&mut Drive) -> Result<Option<T>>,
-    ) -> Result<T> {
-        let asked = Instant::now();
-        loop {
-            // A file may go while the store is being read, so an error is
-            // believed only when it is still there at the end.
-            let why = match found(&mut self.drive) {
-                Ok(Some(found)) => return Ok(found),
-                Ok(None) => "nothing came of it".to_owned(),
-                Err(error) => format!("{error:#}"),
-            };
-            let waited = asked.elapsed();
-            ensure!(
-                waited < PATIENCE && self.began.elapsed() < self.limit,
-                "could not {what} in {} s: {why}",
-                waited.as_secs()
-            );
-            std::thread::sleep(Duration::from_millis(200));
-        }
-    }
-
-    /// Fails on anything the browser's console calls an error and on a file the
-    /// build does not hold.
-    fn is_well(&mut self) -> Result<()> {
-        let complaints = self.drive.order("complaints")?;
-        ensure!(complaints.is_empty(), "the page complains");
-        let missing = self.drive.server().missing();
-        ensure!(missing.is_empty(), "missing from the build: {missing:?}");
-        Ok(())
-    }
 }
 
 fn store(drive: &mut Drive) -> Result<BTreeMap<String, u64>> {
@@ -433,16 +352,6 @@ fn records(drive: &mut Drive) -> Result<Vec<String>> {
     let names = store(drive)?.into_keys();
     let names = names.filter_map(|path| Some(path.strip_prefix("records/")?.to_owned()));
     Ok(names.filter(|name| !name.contains('/')).collect())
-}
-
-/// Whether a control or a field lies under the pointer at `place`: the page
-/// shows a hand or a text cursor there, once it has drawn a picture with the
-/// pointer on it.
-fn lies_on(drive: &mut Drive, place: &str) -> Result<bool> {
-    drive.order(&format!("move {place}"))?;
-    drive.order("sleep 0.3")?;
-    let cursor = drive.evaluate("document.querySelector('canvas').style.cursor")?;
-    Ok(cursor == "pointer" || cursor == "text")
 }
 
 /// The inputs the kept record `name` holds.

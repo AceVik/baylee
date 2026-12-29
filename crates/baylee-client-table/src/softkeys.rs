@@ -13,9 +13,21 @@
 //!
 //! The element is *invisible*, never hidden: `display:none` and
 //! `visibility:hidden` cannot hold focus, and focus is the entire point.
+//!
+//! # Two ways to a field
+//!
+//! The lobby, the deck builder, the pile's filter and the log's search take the
+//! text whole: they [`SoftKeyboard::by`] an [`Owner`] open the input, and read
+//! [`SoftKey`]s. Every other field reads keys, and only says each frame that it
+//! has the caret and what it holds ([`SoftKeyboard::serve`]). A page turns what
+//! its input hears into those same keys (`browser_actions::strokes`), so a
+//! field's limits, its suggestions, Enter and Escape are written once. Such a
+//! field stands over whatever is behind it: while one is served, the owners
+//! hear nothing.
 
 use baylee_client_core::lobby::FieldKind;
-use bevy::prelude::Resource;
+use baylee_client_core::textbuf::TextBuffer;
+use bevy::prelude::{App, DetectChangesMut as _, First, Rect, ResMut, Resource};
 
 /// What the platform's input reported since the last frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,10 +66,134 @@ pub enum SoftKey {
     Dismiss,
 }
 
+/// Who took the input to read whole texts from it. What one of them typed never
+/// reaches another, and none closes the input over another's head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    /// The lobby's fields and the deck builder's.
+    Lobby,
+    /// The filter over a pile, or over the names of cards.
+    Pile,
+    /// The search in the game's log.
+    Log,
+}
+
+/// The fields that read keys, from the table up: of two that say they have the
+/// caret in one frame the upper one is right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Place {
+    /// What a question searches: the card or the type to name.
+    Chooser,
+    /// A row of the filter over a pile.
+    PileRow,
+    /// A row of the deck builder's filter.
+    BuilderRow,
+    /// The chat's message.
+    Chat,
+    /// The search over the chat's people and rooms.
+    ChatFind,
+    /// The search in what was said.
+    ChatHistory,
+    /// The chat's one-line question: a name, a room.
+    ChatEntry,
+    /// The question to the log's assistant.
+    Assistant,
+    /// The report form.
+    Report,
+}
+
+/// A field that reads keys and has the caret, as it says itself every frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Served {
+    /// Which it is.
+    pub place: Place,
+    /// What a keyboard should know about it.
+    pub kind: FieldKind,
+    /// What it holds.
+    pub text: String,
+    /// Where its caret stands, in bytes.
+    pub cursor: usize,
+    /// The selection's other end.
+    pub anchor: Option<usize>,
+}
+
 /// The platform's text input, when it has one.
 #[derive(Resource, Default)]
 pub struct SoftKeyboard {
     inner: Inner,
+    owner: Option<Owner>,
+    /// Who had the input when a field stood over it, or asked for it since; the
+    /// latter gets it in any case.
+    waiting: Option<(Owner, bool)>,
+    served: Option<Served>,
+    /// Whether a field was served in the frame before: which of a frame's
+    /// systems runs first is not settled.
+    was_served: bool,
+}
+
+/// The input in the hands of one [`Owner`].
+pub struct Hold<'a> {
+    keys: &'a mut SoftKeyboard,
+    owner: Owner,
+}
+
+impl Hold<'_> {
+    /// Points the input at a field and shows the keyboard.
+    pub fn open(&mut self, kind: FieldKind, value: &str) {
+        if self.may_open() {
+            self.keys.inner.open(kind, value);
+        }
+    }
+
+    /// Dismisses the keyboard, if it is this owner's.
+    pub fn close(&mut self) {
+        self.keys.waiting.take_if(|(owner, _)| *owner == self.owner);
+        if self.keys.owner == Some(self.owner) {
+            self.keys.owner = None;
+            self.keys.inner.close();
+        }
+    }
+
+    /// Whether the field that stood over this one is gone, and the input has to
+    /// be opened again.
+    pub fn returned(&mut self) -> bool {
+        !self.keys.stands_over()
+            && self
+                .keys
+                .waiting
+                .take_if(|(owner, _)| *owner == self.owner)
+                .is_some_and(|(_, asked)| asked || self.keys.inner.reopens())
+    }
+
+    /// What the player has done since the last frame.
+    pub fn drain(&mut self) -> Vec<SoftKey> {
+        if self.keys.owner == Some(self.owner) {
+            self.keys.inner.drain()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Takes the input, unless a field that reads keys stands over this one.
+    fn may_open(&mut self) -> bool {
+        if self.keys.stands_over() {
+            self.keys.waiting = Some((self.owner, true));
+            return false;
+        }
+        self.keys.waiting = None;
+        self.keys.owner = Some(self.owner);
+        true
+    }
+}
+
+/// Sets the platform's text input up.
+pub(crate) fn install(app: &mut App) {
+    app.init_resource::<SoftKeyboard>()
+        .add_systems(First, |mut keys: ResMut<SoftKeyboard>| {
+            let keys = keys.bypass_change_detection();
+            keys.was_served = keys.served.take().is_some();
+        });
+    Inner::install(app);
 }
 
 impl SoftKeyboard {
@@ -75,19 +211,74 @@ impl SoftKeyboard {
         ))
     }
 
-    /// Points the input at a field and shows the keyboard.
-    pub fn open(&mut self, kind: FieldKind, value: &str) {
-        self.inner.open(kind, value);
+    /// The input for one that reads whole texts from it.
+    pub fn by(&mut self, owner: Owner) -> Hold<'_> {
+        Hold { keys: self, owner }
     }
 
-    /// Dismisses the keyboard.
-    pub fn close(&mut self) {
-        self.inner.close();
+    /// Drops what was typed, whoever's it is.
+    pub fn discard(&mut self) {
+        self.inner.drain();
     }
 
-    /// What the player has done since the last frame.
-    pub fn drain(&mut self) -> Vec<SoftKey> {
-        self.inner.drain()
+    /// Says that a field which reads keys has the caret, and what it holds: once
+    /// a frame, after it has read them. It loses the input by saying nothing.
+    pub fn serve(&mut self, place: Place, kind: FieldKind, field: &TextBuffer) {
+        if let Some(owner) = self.owner.take() {
+            self.waiting = Some((owner, false));
+            self.inner.yields();
+        }
+        if self
+            .served
+            .as_ref()
+            .is_some_and(|other| other.place > place)
+        {
+            return;
+        }
+        let selection = field.selection();
+        let cursor = field.cursor();
+        self.served = Some(Served {
+            place,
+            kind,
+            text: field.text().to_owned(),
+            cursor,
+            anchor: selection.map(|it| if it.start == cursor { it.end } else { it.start }),
+        });
+    }
+
+    /// The field that said it has the caret in this frame.
+    #[must_use]
+    pub fn served(&self) -> Option<&Served> {
+        self.served.as_ref()
+    }
+
+    /// Whether [`Self::fields_are`] is of any use: only to a page, and only
+    /// under a finger.
+    pub fn wants_fields(&mut self) -> bool {
+        self.inner.wants_fields()
+    }
+
+    /// Where the fields on the screen are, in the window's pixels: a page may
+    /// raise a phone's keyboard only while the finger's own event is handled, and
+    /// has to know then whether it lifted off a field. `caret` is the one an
+    /// owner's caret stands in, if that is known.
+    pub fn fields_are(&mut self, fields: Vec<Rect>, caret: Option<Rect>) {
+        self.inner.fields_are(fields, caret);
+    }
+
+    /// Where a finger tapped beside every field, in the window's pixels, while
+    /// the keyboard was up.
+    pub fn tapped_beside(&mut self) -> Option<bevy::prelude::Vec2> {
+        self.inner.tapped_beside()
+    }
+
+    /// Puts the keyboard away and leaves the caret where it is.
+    pub fn rest(&mut self) {
+        self.inner.rest();
+    }
+
+    fn stands_over(&self) -> bool {
+        self.was_served || self.served.is_some()
     }
 }
 
@@ -97,8 +288,6 @@ impl SoftKeyboard {
 mod android;
 #[cfg(target_os = "android")]
 use android::Inner;
-#[cfg(target_os = "android")]
-pub(crate) use android::forward_keypad;
 // PLATFORM(ios): as above.
 #[cfg(target_os = "ios")]
 pub(crate) mod ios;
@@ -118,3 +307,6 @@ use none::Inner;
 // PLATFORM(browser): what `web` does with an event, apart from the page so that it can be tested.
 #[cfg(any(test, target_arch = "wasm32"))]
 mod browser_actions;
+
+#[cfg(test)]
+mod tests;

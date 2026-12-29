@@ -313,3 +313,52 @@ fn the_name_chooser_says_what_is_chosen_and_a_press_names_it() {
         duel.outbox()
     );
 }
+
+/// Some names have a sign that a controller's board has not got: an
+/// exclamation mark, a slash, brackets. Written without it, each still is among the
+/// rows. A name the board has every sign of comes first when it is written out,
+/// since the names are in the order of the alphabet.
+#[test]
+fn a_controllers_board_finds_every_name() {
+    use crate::pad::letters::{LETTERS, SIGNS};
+    let has = |sign: char| LETTERS.contains(sign) || SIGNS.contains(sign);
+    // What many names have is on the board, so that a name is written as it is
+    // read.
+    let mut left_out = std::collections::BTreeMap::new();
+    for row in card_names() {
+        let plain = baylee_client_core::prose::sort_key(row.name);
+        let signs: std::collections::BTreeSet<char> = plain.chars().filter(|c| !has(*c)).collect();
+        for sign in signs {
+            *left_out.entry(sign).or_insert(0) += 1;
+        }
+    }
+    assert!(left_out.values().all(|names| *names < 50), "{left_out:?}");
+    let (mut looked, mut lost) = (0, Vec::new());
+    for (at, row) in card_names().iter().enumerate() {
+        let plain = baylee_client_core::prose::sort_key(row.name);
+        if plain == row.lower && plain.chars().all(has) {
+            continue;
+        }
+        let written: String = plain
+            .chars()
+            .map(|sign| if has(sign) { sign } else { ' ' })
+            .collect();
+        looked += 1;
+        let rows = card_name_rows(written.as_str(), NOTHING, NOTHING);
+        if !rows.iter().any(|row| row.index == at) {
+            lost.push(row.name);
+        }
+    }
+    assert!(looked > 100, "{looked}");
+    assert!(lost.is_empty(), "{lost:?}");
+    // No sign of the board is there for nothing, and digits are in names.
+    let words = |sign: char| {
+        card_names()
+            .iter()
+            .filter(|row| row.name.contains(sign))
+            .count()
+    };
+    let (digits, signs): (Vec<char>, Vec<char>) = SIGNS.chars().partition(char::is_ascii_digit);
+    assert!(signs.iter().all(|sign| words(*sign) > 0), "{signs:?}");
+    assert!(digits.iter().any(|digit| words(*digit) > 0), "{digits:?}");
+}
