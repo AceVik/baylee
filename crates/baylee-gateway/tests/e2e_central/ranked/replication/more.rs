@@ -33,13 +33,11 @@ const PLAYERS: usize = 1;
 /// of a player's, led by the player's if `players_leads`.
 fn mixed(f: &Fixture<'_>, official: bool, players_leads: bool) -> (Match, SeatStatus) {
     let entered = entries(f);
-    let _host = f.register("across_host_one");
-    let (mut table, route, live) = begin_beside(
-        f,
-        entered,
-        ["across_host_one", "across_two"],
-        official.then_some(KEPT),
-    );
+    if !official {
+        let _host = f.register("across_host_one");
+    }
+    let (mut table, route, live) =
+        begin_beside(f, entered, ["across_host_one", "across_two"], official);
     drop(live);
     assert_eq!(table.primary, KEPT, "a host of neither player leads");
     if !players_leads {
@@ -321,15 +319,15 @@ macro_rules! scenarios {
 }
 
 scenarios! {
-    disagreement_rated_players_host_second_1, "central_more_a_test", rated_second;
-    disagreement_rated_players_host_second_2, "central_more_b_test", rated_second;
-    disagreement_rated_players_host_leading_1, "central_more_c_test", rated_leader;
-    disagreement_rated_players_host_leading_2, "central_more_d_test", rated_leader;
+    disagreement_rated_players_host_second_1, "central_own_a_test", rated_second;
+    disagreement_rated_players_host_second_2, "central_own_b_test", rated_second;
+    disagreement_rated_players_host_leading_1, "central_own_c_test", rated_leader;
+    disagreement_rated_players_host_leading_2, "central_own_d_test", rated_leader;
     disagreement_void_players_host_second_1, "central_more_e_test", void_second;
     disagreement_void_players_host_second_2, "central_more_f_test", void_second;
     disagreement_void_players_host_leading_1, "central_more_g_test", void_leader;
     disagreement_void_players_host_leading_2, "central_more_h_test", void_leader;
-    centrals_own_goes_on_beside_a_lost_players_host, "central_more_i_test", official;
+    centrals_own_goes_on_beside_a_lost_players_host, "central_own_e_test", official;
     players_leader_again_2, "central_more_j_test", players_leader;
     players_leader_again_3, "central_more_k_test", players_leader;
     three_stops_again_2, "central_more_l_test", three_stops;

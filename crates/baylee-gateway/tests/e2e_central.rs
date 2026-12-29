@@ -304,6 +304,7 @@ fn integration(scenario: Scenario) {
         Scenario::Across(database, _) if database.starts_with("central_goes_on") => {
             server::CUTTABLE
         }
+        Scenario::Across(database, _) if database.starts_with("central_own") => server::OWN,
         _ => "central",
     };
     #[cfg(not(feature = "test-packages"))]

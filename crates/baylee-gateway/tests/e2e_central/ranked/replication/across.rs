@@ -79,21 +79,23 @@ pub(super) fn begin_on(
     (homes, players): ([super::Registered; 2], [Player; 2]),
     owners: [&str; 2],
 ) -> (Match, SeatStatus, Connected) {
-    begin_beside(f, (homes, players), owners, None)
+    begin_beside(f, (homes, players), owners, false)
 }
 
-/// [`begin_on`], with the `official` one of the two registered as Central's own
-/// gateway before the match is made.
+/// [`begin_on`]; with `official` the first host is Central's own gateway and no
+/// gateway of `owners[0]`.
 pub(super) fn begin_beside(
     f: &Fixture<'_>,
     (homes, players): ([super::Registered; 2], [Player; 2]),
     owners: [&str; 2],
-    official: Option<usize>,
+    official: bool,
 ) -> (Match, SeatStatus, Connected) {
-    let hosts = owners.map(|owner| f.host(owner));
-    if let Some(host) = official {
-        as_centrals_own(f, hosts[host].registered.id);
-    }
+    let first = if official {
+        centrals_own(f)
+    } else {
+        f.host(owners[0])
+    };
+    let hosts = [first, f.host(owners[1])];
     let assignments = authority::join(&players);
     let match_id = assignments[0].match_id;
     assert_eq!(assignments[1].match_id, match_id);
@@ -128,39 +130,45 @@ pub(super) fn begin_beside(
     (table, route, live.0)
 }
 
-/// The row of this gateway becomes Central's own: no owner and no credential
-/// pair, as the table's constraint has it. Then it is waited for to say again
-/// that it is there.
-fn as_centrals_own(f: &Fixture<'_>, host: [u8; 16]) {
-    let id = uuid::Uuid::from_bytes(host);
-    let said = |sql: &str| {
-        sea_orm::Statement::from_sql_and_values(sea_orm::DbBackend::Postgres, sql, [id.into()])
-    };
-    let changed =
-        f.rt.block_on(f.db.execute_raw(said(
-            "UPDATE central_identity.gateways SET official=true, owner_id=NULL,
-                 credential_digest=NULL, heartbeat_digest=NULL WHERE id=$1",
-        )))
-        .unwrap();
-    assert_eq!(changed.rows_affected(), 1);
-    let seen = said(
-        "SELECT extract(epoch FROM seen_at)::float8 AS seen
-         FROM central_identity.ranked_hosts WHERE host_id=$1",
+/// The gateway whose address Central knows as its own, listed as the operator
+/// lists it and approved for ranked matches, with an agent like any host.
+fn centrals_own(f: &Fixture<'_>) -> Host {
+    let gateway = f
+        .served
+        .own
+        .lock()
+        .unwrap()
+        .take()
+        .expect("a fixture with Central's own gateway");
+    let origin = f.served.origin.clone();
+    let insert = sea_orm::Statement::from_sql_and_values(
+        sea_orm::DbBackend::Postgres,
+        "INSERT INTO central_identity.gateways (official, origin, name, version, website)
+         VALUES (true, $1, 'Baylee', '0', $2) RETURNING id",
+        [origin.clone().into(), format!("{origin}/").into()],
     );
-    let read = || -> f64 {
-        let row = f.rt.block_on(f.db.query_one_raw(seen.clone())).unwrap();
-        row.expect("a ranked host").try_get("", "seen").unwrap()
-    };
-    let was = read();
-    let until = Instant::now() + Duration::from_secs(60);
-    while read() <= was {
-        assert!(
-            Instant::now() < until,
-            "as Central's own the gateway is not heard of any more"
-        );
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    saw("one gateway is registered as Central's own, and is heard of");
+    let row = f.rt.block_on(f.db.query_one_raw(insert)).unwrap().unwrap();
+    let id: uuid::Uuid = row.try_get("", "id").unwrap();
+    let approve = sea_orm::Statement::from_sql_and_values(
+        sea_orm::DbBackend::Postgres,
+        "INSERT INTO central_identity.gateway_approvals (gateway_id, ranked_verified)
+         VALUES ($1, true)",
+        [id.into()],
+    );
+    f.rt.block_on(f.db.execute_raw(approve)).unwrap();
+    let host = Host::start(
+        f.rt,
+        f.db,
+        super::Registered {
+            gateway,
+            id: id.into_bytes(),
+            // It speaks to Central over its bridge, with no token.
+            token: Token::generate().unwrap(),
+            origin,
+        },
+    );
+    saw("Central's own gateway is listed and offers ranked matches");
+    host
 }
 
 impl Match {
@@ -368,7 +376,15 @@ impl Match {
             ));
             return;
         }
-        assert_eq!(Self::asked_seat(&views), 1 - passer);
+        assert_eq!(
+            Self::asked_seat(&views),
+            1 - passer,
+            "turn {}, step {:?}, position {}, active is the passer: {}",
+            view.turn,
+            view.step,
+            route.head.position,
+            view.active == view.seat
+        );
     }
 
     /// Waits until no stretch on one host is open.

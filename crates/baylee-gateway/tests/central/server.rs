@@ -19,6 +19,10 @@ mod wire;
 /// The label under which [`serve`] puts a [`wire::Wire`] before Central.
 #[cfg(feature = "test-packages")]
 pub(super) const CUTTABLE: &str = "central-cuttable";
+/// The label under which [`serve`] keeps Central's own gateway in
+/// [`Served::own`].
+#[cfg(feature = "test-packages")]
+pub(super) const OWN: &str = "central-own";
 
 /// A Central development server over the fixture's store, its identity
 /// service (with `terms` in force) and a gateway bridged to it.
@@ -35,6 +39,10 @@ pub(super) struct Served {
     pub(super) serving: JoinHandle<()>,
     pub(super) address: SocketAddr,
     pub(super) gateway_address: SocketAddr,
+    /// Under [`OWN`] the bridged gateway whose address Central knows as its
+    /// own, for a case to host ranked matches with; `gateway` is a second one.
+    #[cfg(feature = "test-packages")]
+    pub(super) own: std::sync::Mutex<Option<common::Gateway>>,
     pub(super) tower: Option<super::tower_native::Fixture>,
     /// Restarts Central: see [`Restart`].
     #[cfg(feature = "test-packages")]
@@ -106,6 +114,8 @@ pub(super) fn serve(
         environment.push(("BAYLEE_AUTH_MODE", "mixed".into()));
     }
     let gateway = common::spawn_gateway_with(label, &environment);
+    #[cfg(feature = "test-packages")]
+    let second = (label == OWN).then(|| common::spawn_gateway_with(label, &environment));
     let gateway_address = format!("127.0.0.1:{}", gateway.port).parse().unwrap();
     let origin = format!("http://{gateway_address}");
     if let Some(tower) = &tower {
@@ -202,9 +212,16 @@ pub(super) fn serve(
         }
     });
     common::central_ready(gateway.port);
+    #[cfg(feature = "test-packages")]
+    let (gateway, own) = match second {
+        Some(second) => (second, Some(gateway)),
+        None => (gateway, None),
+    };
     Served {
         endpoint,
         gateway,
+        #[cfg(feature = "test-packages")]
+        own: std::sync::Mutex::new(own),
         origin,
         service,
         bridge,

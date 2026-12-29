@@ -19,13 +19,13 @@ mod authority;
 #[cfg(feature = "test-packages")]
 #[path = "replication/goes_on.rs"]
 mod goes_on;
-#[cfg(feature = "test-packages")]
-#[path = "replication/more.rs"]
-mod more;
 #[path = "replication/home.rs"]
 mod home;
 #[path = "replication/host.rs"]
 mod host;
+#[cfg(feature = "test-packages")]
+#[path = "replication/more.rs"]
+mod more;
 #[path = "replication/seats.rs"]
 mod seats;
 #[path = "replication/witnesses.rs"]

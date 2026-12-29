@@ -210,9 +210,7 @@ impl Host {
         let agent = self.agent.as_ref().expect("a host has its agent").0.id();
         let tasks = std::fs::read_dir(format!("/proc/{agent}/task")).unwrap();
         tasks
-            .filter_map(|task| {
-                std::fs::read_to_string(task.ok()?.path().join("children")).ok()
-            })
+            .filter_map(|task| std::fs::read_to_string(task.ok()?.path().join("children")).ok())
             .flat_map(|children| {
                 children
                     .split_whitespace()
