@@ -191,7 +191,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 28.12.2026 Baylee pins Central `33b0961a3de7c9e80fffde1b915fc138eca82b36`
+On 28.12.2026 Baylee pins Central `e9c9ad83bc5d28af776754f0bf156205ed9cdda0`
 (its main branch, with #207, #208 and #209) for hosts that come back on another
 build and keep their running ranked matches (`docs/protocol.md` §"An update and
 the ranked matches that run"). The crates the client and the gateway use are
