@@ -104,10 +104,26 @@ window.addEventListener("keyup", event => {
   });
 })();
 
-// The way back from baylee.app (docs/proposals/browser-sign-in.md), before
-// anything else runs: the code leaves the address and the history, and is
-// traded for the gateway's session, which is a cookie no script can read. The
-// client asks for its bearer once it runs. Here and not in the client, because
+// Baylee's own page, and no other, holds the account itself, in a worker
+// (docs/central-login.md). A page that a gateway serves signs in at that
+// gateway.
+const OWN_PAGE = "https://play.baylee.app";
+const ownPage = location.origin === OWN_PAGE;
+
+// Nothing in the address is kept, before anything else runs: not a code, and
+// nothing a link brought. A developer's page keeps its query (`?gateway=`).
+const brought = location.hash;
+(() => {
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  if (brought || (location.search && !local)) {
+    history.replaceState(null, "", location.pathname + (local ? location.search : ""));
+  }
+})();
+
+// The way back from baylee.app to a gateway's page
+// (docs/proposals/browser-sign-in.md): the code is traded
+// for the gateway's session, which is a cookie no script can read. The client
+// asks for its bearer once it runs. Here and not in the client, because
 // a code is good for a minute and the first download may take longer.
 //
 // A code counts only beside the state and the verifier this very tab put away
@@ -115,13 +131,8 @@ window.addEventListener("keyup", event => {
 // page opened from the history, or by somebody's link, has neither.
 const PENDING = "baylee:sign-in";
 const cameBack = (() => {
-  const given = new URLSearchParams(location.hash.slice(1));
-  // Nothing in the address is kept: not a code, and nothing a link brought.
-  // A developer's page keeps its query (`?gateway=`).
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-  if (location.hash || (location.search && !local)) {
-    history.replaceState(null, "", location.pathname + (local ? location.search : ""));
-  }
+  if (ownPage) return null;
+  const given = new URLSearchParams(brought.slice(1));
   const code = given.get("code");
   if (!code) return null;
   return redeem(code, given.get("state")).catch(() => "later");
@@ -529,6 +540,18 @@ async function enoughMemory() {
   }));
 }
 
+// Starts the account's worker and hands it the address as the page was opened.
+// The game takes it over with what it said until then, a `null` for a failure.
+function startAccount(fragment) {
+  const script = tag.dataset.account;
+  const heard = [];
+  const worker = new Worker(script, { type: "module" });
+  worker.onmessage = event => heard.push(event.data);
+  worker.onerror = worker.onmessageerror = () => heard.push(null);
+  worker.postMessage(fragment);
+  return { worker, heard, script };
+}
+
 const tag = document.querySelector("script[data-wasm]");
 const reason = await missingWebGpu() || (holdsTheTable ? null : "onetab");
 if (reason) {
@@ -548,6 +571,9 @@ if (reason) {
     loading.remove();
   }, { once: true });
   window.addEventListener("baylee-render-failed", () => explain("render"), { once: true });
+  // The account is there before the game is loaded: what the website sent the
+  // browser back with is good for a minute.
+  if (ownPage) window.bayleeAccount = startAccount(brought);
   if (touchFirst) await enoughMemory();
   // The session is there before the client asks for it.
   const signedIn = await cameBack;

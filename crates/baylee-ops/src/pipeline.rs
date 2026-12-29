@@ -267,7 +267,7 @@ fn part(name: &str, out: &Path, commit: &str) -> Run {
 /// Packs the browser client where the machine that built it had no packer.
 fn packed_here(play: &Path) {
     if let Ok(size) = crate::webclient::check(play) {
-        let packed = crate::webclient::pack(&size.file).join(", ");
+        let packed = crate::webclient::pack_all(&size).join(", ");
         say(&format!("browser client: {packed}"));
     }
 }

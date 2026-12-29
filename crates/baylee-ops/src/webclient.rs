@@ -19,6 +19,10 @@ pub const MOST_WASM_GZIP: u64 = 49_000_000;
 /// on 20.12.2026. 126 of them are the cards' tables, nearly all zeros.
 pub const MOST_WASM: u64 = 265_000_000;
 
+/// The most the account's worker may come to unpacked: 5.9 MB on 28.12.2026.
+/// Whoever comes back from the website has a minute, and it loads in that time.
+pub const MOST_ACCOUNT: u64 = 7_500_000;
+
 /// What a build came to.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Size {
@@ -28,6 +32,8 @@ pub struct Size {
     pub wasm: u64,
     /// The same as it travels.
     pub wasm_gzip: u64,
+    /// The account's worker's file.
+    pub account: PathBuf,
 }
 
 /// Checks trunk's `dist` and answers its size.
@@ -49,8 +55,10 @@ pub fn check(dist: &Path) -> Result<Size, String> {
         return Err("the browser client's page does not pin its WebAssembly".into());
     }
     read("boot.js")?;
+    let account = account(dist, &page)?;
     let bytes = read(wasm)?;
     let size = Size {
+        account,
         file: dist.join(wasm),
         wasm: bytes.len() as u64,
         wasm_gzip: gzipped(&bytes).map_err(|error| format!("{wasm}: {error}"))?,
@@ -69,6 +77,43 @@ pub fn check(dist: &Path) -> Result<Size, String> {
     Ok(size)
 }
 
+/// The WebAssembly of the account's worker, whole and pinned: the page names
+/// the script that starts it, and that script names it and its digest.
+fn account(dist: &Path, page: &str) -> Result<PathBuf, String> {
+    let named = |text: &str, before: &str| {
+        text.split_once(before)
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(name, _)| name.to_owned())
+    };
+    let script = named(page, " data-account=\"/play/")
+        .ok_or("the browser client's page names no account's worker")?;
+    let script = fs::read_to_string(dist.join(&script))
+        .map_err(|error| format!("the account's worker's {script}: {error}"))?;
+    if !script.contains("integrity: \"sha384-") {
+        return Err("the account's worker does not pin its WebAssembly".into());
+    }
+    let wasm = named(&script, "new URL(\"./").ok_or("the account's worker names no WebAssembly")?;
+    let file = dist.join(&wasm);
+    let is = fs::metadata(&file).map_err(|error| format!("{wasm}: {error}"))?;
+    if is.len() > MOST_ACCOUNT {
+        return Err(format!(
+            "the account's worker is {} bytes, over its budget of {MOST_ACCOUNT} \
+             (baylee_ops::webclient)",
+            is.len()
+        ));
+    }
+    Ok(file)
+}
+
+/// Packs what a build of the browser client has big ([`pack`]): the game's
+/// WebAssembly, whose size the page then says, and the account's worker's.
+#[must_use]
+pub fn pack_all(size: &Size) -> Vec<String> {
+    let mut packed = pack(&size.file);
+    packed.extend(beside(&size.account).0);
+    packed
+}
+
 /// Packs `file` beside itself as hard as each packer goes, which Caddy then
 /// hands out instead of packing it lightly for every visit (`precompressed` in
 /// `scripts/server/play.caddy`): 32 MB where it made 44. The packers are the
@@ -78,6 +123,17 @@ pub fn check(dist: &Path) -> Result<Size, String> {
 /// image, which has both). With both there, the page names what a first visit then loads: the
 /// larger of the two in place of the gzip figure. Answers what it packed.
 pub fn pack(file: &Path) -> Vec<String> {
+    let (mut packed, sizes) = beside(file);
+    if let [zstd, brotli] = sizes[..]
+        && let Err(error) = say_the_size(&file.with_file_name("index.html"), zstd.max(brotli))
+    {
+        packed.push(format!("the page keeps its gzip figure: {error}"));
+    }
+    packed
+}
+
+/// `file` packed beside itself, by each packer there is, and what it came to.
+fn beside(file: &Path) -> (Vec<String>, Vec<u64>) {
     let mut packed = Vec::new();
     let mut sizes = Vec::new();
     for (packer, args, ending) in [
@@ -106,12 +162,7 @@ pub fn pack(file: &Path) -> Vec<String> {
             packed.push(format!("no {packer}"));
         }
     }
-    if let [zstd, brotli] = sizes[..]
-        && let Err(error) = say_the_size(&file.with_file_name("index.html"), zstd.max(brotli))
-    {
-        packed.push(format!("the page keeps its gzip figure: {error}"));
-    }
-    packed
+    (packed, sizes)
 }
 
 /// Puts `bytes` in whole megabytes where `baylee_dev::web_staging` wrote the
@@ -154,10 +205,13 @@ mod tests {
         fs::write(dir.path().join("index.html"), page).unwrap();
         fs::write(dir.path().join("boot.js"), "").unwrap();
         fs::write(dir.path().join("a_bg.wasm"), vec![0; wasm]).unwrap();
+        fs::write(dir.path().join("account-1.js"), START).unwrap();
+        fs::write(dir.path().join("c_bg.wasm"), "wasm").unwrap();
         dir
     }
 
-    const PAGE: &str = r#"<script src="/play/boot.js" data-integrity="sha384-x" data-megabytes="45" data-wasm="/play/a_bg.wasm"></script>"#;
+    const PAGE: &str = r#"<script src="/play/boot.js" data-integrity="sha384-x" data-megabytes="45" data-account="/play/account-1.js" data-wasm="/play/a_bg.wasm"></script>"#;
+    const START: &str = r#"new URL("./c_bg.wasm"); integrity: "sha384-x""#;
 
     #[test]
     fn a_build_that_is_whole_and_small_is_taken() {
@@ -193,6 +247,21 @@ mod tests {
         for page in ["", "<script data-wasm=\"/play/a_bg.wasm\">"] {
             assert!(check(dist(page, 1).path()).is_err(), "{page}");
         }
+        // The account's worker, unnamed, unpinned, missing or too large.
+        assert!(check(dist(&PAGE.replace("data-account", "data-x"), 1).path()).is_err());
+        for start in [
+            "",
+            &START.replace("sha384", ""),
+            &START.replace("c_bg", "d_bg"),
+        ] {
+            let dist = dist(PAGE, 1);
+            fs::write(dist.path().join("account-1.js"), start).unwrap();
+            assert!(check(dist.path()).is_err(), "{start}");
+        }
+        let large = dist(PAGE, 1);
+        let most = usize::try_from(MOST_ACCOUNT).unwrap();
+        fs::write(large.path().join("c_bg.wasm"), vec![0; most + 1]).unwrap();
+        assert!(check(large.path()).unwrap_err().contains("over its budget"));
         let missing = PAGE.replace("a_bg", "b_bg");
         assert!(check(dist(&missing, 1).path()).is_err());
     }

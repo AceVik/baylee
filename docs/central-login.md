@@ -86,16 +86,25 @@ them pass bytes; how those travel is the caller's.
 ### The account's worker in a page
 
 `baylee-account-worker` is that program for a browser, `baylee-account-page` the
-game's end of it. **Neither is in a build yet.** They are two modules with memories
-of their own:
+game's end of it. They are two modules with memories of their own:
 
 - **The game's module links nothing that holds the key.** `baylee-account` is
   split by feature: `asks` is what the game puts and is answered with, `http` the
   transport, `client` the account itself. A game in a page may have `asks` alone, which
   brings neither `central-client` nor `central-crypto` nor the transport; the worker
   has `client`. `baylee-tools`' `page_tests` holds both to it.
-- **Start.** `web/start.js` is the one script written by hand. It loads the module
-  and calls `serve`, which asks the live Central. No address comes from the page.
+- **Start.** Baylee's own page, `https://play.baylee.app`, starts the worker, and no
+  other page does: one that a gateway serves signs its players in at that gateway
+  (`websign`). The origin is a constant of `web/boot.js`, which takes whatever the
+  address brought out of it, starts the worker and hands it that, all before the game
+  is loaded: a code is good for a minute, and a first visit loads for longer. The
+  worker's own script is `web/start.js`. It loads the module and calls `serve`, which
+  asks the live Central. No address comes from the page.
+- **In the build.** `cargo dev web-staging` builds the worker with every page and lays
+  it beside the game as three files named by their content. The page's start script
+  names the worker's, and that one the SHA-384 digest its program must have. A
+  release whose page names no worker, or whose worker is not pinned or too large, is
+  refused (`baylee_ops::webclient`).
 - **Sign-in** (`Knock::{Who, Begin}`; baylee-central `docs/page-sign-in.md`). The
   player signs in on the website. The page only says that it wants to, and gets an
   address to go to. What the browser brings back stands in the address's fragment;

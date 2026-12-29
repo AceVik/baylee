@@ -2,6 +2,7 @@
 //! shell scripts: `cargo dev <task>` (the alias is in `.cargo/config.toml`).
 //! Each task keeps what its script learned; the comments say why a step has
 //! the shape it has. Every task runs from the checkout's root.
+mod account_build;
 mod account_page;
 mod api;
 mod central;

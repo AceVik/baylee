@@ -336,7 +336,7 @@ fn hashed_pattern() -> String {
 fn is_hashed(name: &str) -> bool {
     assert_eq!(
         hashed_pattern(),
-        r"^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$",
+        r"^/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$",
         "the snippet's pattern changed; change is_hashed with it"
     );
     let file = name.strip_prefix("/play/").unwrap_or(name);
@@ -350,7 +350,10 @@ fn is_hashed(name: &str) -> bool {
             .or_else(|| film.strip_suffix(".mp4"))
             .is_some_and(|digest| digest.len() == 64 && hex(digest));
     }
-    let hash = if let Some(client) = file.strip_prefix("baylee-client-") {
+    let hash = if let Some(client) = file
+        .strip_prefix("baylee-client-")
+        .or_else(|| file.strip_prefix("account-"))
+    {
         client
             .strip_suffix(".js")
             .or_else(|| client.strip_suffix("_bg.wasm"))
@@ -368,6 +371,8 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "baylee-client-4dadb4c935a1dc7e_bg.wasm",
         "/play/baylee-client-696da3c4b6f4c83_bg.wasm",
         "baylee-client-696da3c4b6f4c83.js",
+        "account-4dadb4c935a1dc7e.js",
+        "/play/account-4dadb4c935a1dc7e_bg.wasm",
         "page-a.css",
         "page-0123456789abcdef.css",
         "/play/assets/loops/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.mp4",
@@ -378,6 +383,7 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "index.html",
         "boot.js",
         "baylee-client.js",
+        "account.js",
         "assets/fonts/AlegreyaSans-Regular.ttf",
         "page-0123456789ABCDEF.css",
         "page-0123456789abcdef0.css",

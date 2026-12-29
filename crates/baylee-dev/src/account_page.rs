@@ -35,11 +35,11 @@ fn start(module: &str, call: &str) -> String {
     format!("import init, {{ {call} }} from \"./{module}.js\";\nawait init();\nawait {call}();\n")
 }
 
-const WASM: &str = "wasm32-unknown-unknown";
+pub(super) const WASM: &str = "wasm32-unknown-unknown";
 
 pub fn run(task: &AccountPage) -> Result<i32> {
     let target = built_in()?;
-    let bindgen = bindgen()?;
+    let bindgen = bindgen(Path::new("."))?;
     if task.page.exists() {
         std::fs::remove_dir_all(&task.page)?;
     }
@@ -95,7 +95,7 @@ pub fn run(task: &AccountPage) -> Result<i32> {
 }
 
 /// Cargo's target directory, wherever this machine keeps it.
-fn built_in() -> Result<PathBuf> {
+pub(super) fn built_in() -> Result<PathBuf> {
     let metadata = metadata()?;
     let target = metadata["target_directory"].as_str();
     Ok(target.context("cargo names no target directory")?.into())
@@ -113,8 +113,8 @@ fn metadata() -> Result<serde_json::Value> {
 
 /// `wasm-bindgen` in the version the lock file has, which is the only one that
 /// reads what was built: on the path, or where Trunk keeps its own.
-fn bindgen() -> Result<PathBuf> {
-    let lock = std::fs::read_to_string("Cargo.lock").context("reading Cargo.lock")?;
+pub(super) fn bindgen(root: &Path) -> Result<PathBuf> {
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).context("reading Cargo.lock")?;
     let version = locked(&lock, "wasm-bindgen").context("no wasm-bindgen in Cargo.lock")?;
     let home = std::env::home_dir().unwrap_or_default();
     let trunk = format!("trunk/wasm-bindgen-{version}/wasm-bindgen");

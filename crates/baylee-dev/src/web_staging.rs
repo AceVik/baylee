@@ -5,7 +5,8 @@
 //!
 //! And lay the scenes' films beside the page, each under its own digest: the
 //! browser then keeps one for good, and a page asks for no other. And the
-//! recordings of the soundtrack that a page plays, each under its own name.
+//! recordings of the soundtrack that a page plays, each under its own name. And
+//! the account's worker, which only Baylee's own page starts.
 use anyhow::{Context, Result, ensure};
 use flate2::{Compression, write::GzEncoder};
 use sha2::{Digest as _, Sha256};
@@ -27,13 +28,31 @@ pub(super) fn run() -> Result<i32> {
         packed.write_all(&bytes)?;
         Ok(packed.finish()?.len().div_ceil(1_000_000))
     })?;
-    fs::write(&page, updated).with_context(|| format!("write {}", page.display()))?;
     let source = env::var_os("TRUNK_SOURCE_DIR").context("missing Trunk source directory")?;
+    let ships = env::var("TRUNK_PROFILE").is_ok_and(|profile| profile == "release");
+    let root = Path::new(&source).join("../..");
+    let account = crate::account_build::lay_out(&staging, &root, ships)?;
+    fs::write(&page, name_the_account(&updated, &account)?)
+        .with_context(|| format!("write {}", page.display()))?;
     let films = Path::new(&source).join("../baylee-client-table/src/vista/loops");
     lay_out_films(&films, &staging.join("assets/loops"))?;
     let score = Path::new(&source).join("../../art/baylee/score/out");
     lay_out_music(&score, &staging.join("assets/music"))?;
     Ok(0)
+}
+
+/// Puts the script that starts the account's worker beside the game's program,
+/// where `web/boot.js` reads it.
+fn name_the_account(page: &str, script: &str) -> Result<String> {
+    const ATTR: &str = " data-wasm=\"";
+    let (before, after) = page.split_once(ATTR).context("missing wasm script")?;
+    let base = after
+        .split_once('"')
+        .and_then(|(url, _)| url.rsplit_once('/'))
+        .map_or("", |(base, _)| base);
+    Ok(format!(
+        "{before} data-account=\"{base}/{script}\"{ATTR}{after}"
+    ))
 }
 
 /// Copies every recording in `from` to `to`, where `baylee-client`'s
@@ -146,6 +165,15 @@ mod tests {
                 r#"<script src="/play/boot.js" data-integrity="sha384-{HASH}" data-megabytes="45" data-wasm="/play/game_bg.wasm"></script>{MODULE}"#
             )
         );
+    }
+
+    #[test]
+    fn the_account_starts_from_the_pages_own_folder() {
+        assert_eq!(
+            name_the_account(SCRIPT, "account-1.js").unwrap(),
+            r#"<script src="/play/boot.js" data-account="/play/account-1.js" data-wasm="/play/game_bg.wasm"></script>"#
+        );
+        assert!(name_the_account("<script>", "account-1.js").is_err());
     }
 
     /// Every bed and ending a page can ask for is among them.

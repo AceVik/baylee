@@ -170,8 +170,9 @@ fn browser_stubs(stubs: &Path, trunk: Trunk, wasm_target: bool) {
 echo "trunk ran in $PWD" >> "$DEPLOY_CALLS"
 while [ $# -gt 0 ]; do [ "$1" = --dist ] && dist=$2; shift; done
 [ "$CARGO_BUILD_WARNINGS" = deny ] || exit 9
-mkdir -p "$dist" && touch "$dist/boot.js" "$dist/a_bg.wasm"
-echo '<script src="/play/boot.js" data-integrity="sha384-x" data-wasm="/play/a_bg.wasm">' > "$dist/index.html"
+mkdir -p "$dist" && touch "$dist/boot.js" "$dist/a_bg.wasm" "$dist/c_bg.wasm"
+echo 'new URL("./c_bg.wasm"); integrity: "sha384-x"' > "$dist/account-1.js"
+echo '<script src="/play/boot.js" data-integrity="sha384-x" data-account="/play/account-1.js" data-wasm="/play/a_bg.wasm">' > "$dist/index.html"
 exit {}"#,
             u8::from(trunk == Trunk::Fails)
         ),

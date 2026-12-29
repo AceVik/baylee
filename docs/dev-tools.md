@@ -109,7 +109,9 @@ measurements were made; they are not current instructions.
 
 Trunk calls the internal `cargo dev web-staging` hook on the staged index.
 It moves the WebAssembly integrity digest to the bootstrap script before
-publication. The hook fails if Trunk's generated markup no longer matches.
+publication. The hook fails if Trunk's generated markup no longer matches. It also
+lays the page's films and music beside it, and the account's worker, which it builds
+(`docs/central-login.md` §"The account's worker in a page").
 
 `cargo tools web smoke <dist>` starts a built browser client in headless
 Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
