@@ -162,6 +162,11 @@ pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
         disabled_features: disabled_features(),
         ..default()
     };
+    if crate::quality::MOBILE {
+        // Blocks of 8 to 64 MB for each kind of memory instead of 128 to 256:
+        // a phone closes the largest app first when another one is opened.
+        settings.memory_hints = bevy::render::settings::MemoryHints::MemoryUsage;
+    }
     let explicit_priority = bevy::render::settings::settings_priority_from_env().is_some();
     // PLATFORM(android): the driver's faults below are asked about in any case.
     if explicit_priority && !cfg!(target_os = "android") {
