@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::PlayerAction;
 use crate::engine::synthetic::{self, SyntheticLookup};
-use baylee_cards_dsl::{Amount, CardDef, CostReduction, Effect, FaceDef};
+use baylee_cards_dsl::{Amount, CardDef, CostReduction, Effect, FaceDef, FaceRare};
 use baylee_core::color::Color;
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::mana::ManaColor;
@@ -16,9 +16,12 @@ fn probe_spell(reduction: u32, restricted: bool, damage: bool) -> &'static CardD
             mana_cost: ManaCost::parse("{X}{1}{B}"),
             types: TypeSet::INSTANT,
             x_mana_color: restricted.then_some(Color::Black),
-            cost_reduction: Some(CostReduction::PerCount {
-                amount: Amount::Fixed(reduction),
-                each: 1,
+            rare: synthetic::rare(FaceRare {
+                cost_reduction: Some(CostReduction::PerCount {
+                    amount: Amount::Fixed(reduction),
+                    each: 1,
+                }),
+                ..FaceRare::NONE
             }),
             ..FaceDef::DEFAULT
         }])),
@@ -331,7 +334,10 @@ fn deferred_x_payment_can_generate_and_spend_more_than_fifty_after_announcement(
     let template = probe_spell(0, true, false);
     let definition = Box::leak(Box::new(CardDef {
         faces: Box::leak(Box::new([FaceDef {
-            miracle: Some(ManaCost::parse("{X}{1}{B}")),
+            rare: synthetic::rare(FaceRare {
+                miracle: Some(ManaCost::parse("{X}{1}{B}")),
+                ..*template.faces[0].rare
+            }),
             ..template.faces[0]
         }])),
         ..*template
@@ -501,10 +507,13 @@ fn replicate_uses_unspent_generic_reduction_in_the_offer_and_the_payment() {
             name: "Replicate discount probe",
             mana_cost: ManaCost::parse("{U}"),
             types: TypeSet::INSTANT,
-            replicate: Some(ManaCost::parse("{1}")),
-            cost_reduction: Some(CostReduction::PerCount {
-                amount: Amount::Fixed(3),
-                each: 1,
+            rare: synthetic::rare(FaceRare {
+                replicate: Some(ManaCost::parse("{1}")),
+                cost_reduction: Some(CostReduction::PerCount {
+                    amount: Amount::Fixed(3),
+                    each: 1,
+                }),
+                ..FaceRare::NONE
             }),
             ..FaceDef::DEFAULT
         }])),

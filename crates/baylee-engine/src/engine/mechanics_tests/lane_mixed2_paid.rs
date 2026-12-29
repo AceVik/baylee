@@ -25,7 +25,10 @@ fn table(mine: &[u32], theirs: &[u32]) -> Bench {
         card(
             PACT,
             FaceDef {
-                optional_cost: Some(cost!(Sacrifice(&Filter::YOUR_ARTIFACT))),
+                rare: rare(FaceRare {
+                    optional_cost: Some(cost!(Sacrifice(&Filter::YOUR_ARTIFACT))),
+                    ..FaceRare::NONE
+                }),
                 ..face("Pact", "{0}", TypeSet::SORCERY)
             },
             KeywordSet::EMPTY,

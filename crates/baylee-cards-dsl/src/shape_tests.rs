@@ -483,9 +483,12 @@ fn a_face_down_spell_is_turned_up_for_the_cost_its_own_keyword_prints() {
     const TWO: ManaCost = baylee_core::mana!("{2}");
     const THREE: ManaCost = baylee_core::mana!("{3}");
     let of = |disguise, megamorph, morph| FaceDef {
-        disguise,
-        morph,
-        megamorph,
+        rare: Box::leak(Box::new(FaceRare {
+            disguise,
+            morph,
+            megamorph,
+            ..FaceRare::NONE
+        })),
         ..face(TypeSet::CREATURE)
     };
     let up = |f: &FaceDef| f.turn_face_up_cost().map(|(mana, _, mega)| (mana, mega));
