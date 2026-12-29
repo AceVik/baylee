@@ -4,61 +4,36 @@
 
 #[cfg(feature = "client")]
 mod account;
+#[cfg(any(feature = "asks", feature = "http"))]
+mod said;
 #[cfg(feature = "client")]
 mod tower;
-#[cfg(any(feature = "client", feature = "tower-host"))]
-pub use baylee_tower_api as tower_api;
 #[cfg(feature = "tower-host")]
 mod tower_host;
-#[cfg(feature = "client")]
-pub use tower::{TowerHttp, TowerSocket};
-#[cfg(feature = "tower-host")]
-pub use tower_host::{Refused as TowerRefused, TowerHost};
 
 // PLATFORM(browser): the browser makes the requests, and its worker waits and tells the time its own way.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(feature = "http", target_arch = "wasm32"))]
 #[path = "machine/page.rs"]
 mod machine;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "http", not(target_arch = "wasm32")))]
 #[path = "machine/desktop.rs"]
 mod machine;
 
+#[cfg(feature = "http")]
+#[path = "gateway.rs"]
+mod admission;
 pub mod chat;
-#[cfg(feature = "client")]
+#[cfg(feature = "asks")]
 pub mod clerk;
 pub mod client_record;
 pub mod data;
 pub mod decks;
-pub mod reports;
-#[cfg(feature = "client")]
-pub use account::TowerPlay;
-#[cfg(feature = "client")]
-pub use account::check_advent_image;
-#[cfg(feature = "client")]
-pub use account::{
-    Account, CreatedInvite, FriendInvites, GatewayDeckImport, MAX_INVITE_EMAIL, NewInvite,
-    PairedSession, PairingClaim, friend_invite_info, funding_read, plausible_email, saved_over,
-};
-#[cfg(feature = "client")]
-pub use account::{
-    AccountSummary, Own, OwnPicture, Part, PictureNotice, PictureReason, PictureRefusal, Sent,
-    SignedIn, UploadBlock,
-};
-#[cfg(feature = "client")]
-pub use account::{
-    RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,
-    RankedPlay, RankedTableDecks, SeatRefusal, player_awards, player_games, ranked_read,
-};
-#[path = "gateway.rs"]
-mod admission;
+#[cfg(feature = "http")]
 mod http;
-#[cfg(feature = "client")]
-pub use admission::TowerSeat;
-#[cfg(feature = "client")]
-pub use admission::{
-    Administration, Following, ListedGateway, RankedDeck, RankedSeat, Reading, Refusal,
-};
-pub use admission::{Admission, ChallengeSeat, GatewayHttp, Turned};
+pub mod reports;
+
+#[cfg(any(feature = "asks", feature = "tower-host"))]
+pub use baylee_tower_api as tower_api;
 pub use central_api::{
     Bearer, Endpoint, Error, SignedToken, Token, admin, advent, assistant, challenges,
     chat as chat_api, email, funding, gateway, groups, owner, picture, profile, ranked, social,
@@ -66,7 +41,28 @@ pub use central_api::{
 };
 #[cfg(feature = "client")]
 pub use central_client as sdk;
-pub use http::CentralHttp;
+#[cfg(feature = "asks")]
+pub use said::{
+    AccountSummary, CreatedInvite, FriendInvites, GatewayDeckImport, MAX_INVITE_EMAIL, NewInvite,
+    Own, OwnPicture, Part, PictureNotice, PictureReason, PictureRefusal, Polled, RankedConsent,
+    RankedDeck, RankedHost, RankedHostDocument, RankedHostDocuments, RankedPlay, RankedSeat,
+    RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TowerHttp, TowerPlay, TowerSeat,
+    TowerSocket, UploadBlock, check_advent_image, plausible_email, saved_over,
+};
+#[cfg(any(feature = "asks", feature = "http"))]
+pub use said::{Admission, ChallengeSeat, Turned};
+#[cfg(feature = "tower-host")]
+pub use tower_host::{Refused as TowerRefused, TowerHost};
+#[cfg(feature = "client")]
+pub use {
+    account::{
+        Account, PairedSession, PairingClaim, RankedModelPlay, friend_invite_info, funding_read,
+        player_awards, player_games, ranked_read,
+    },
+    admission::{Administration, Following, ListedGateway, Reading, Refusal},
+};
+#[cfg(feature = "http")]
+pub use {admission::GatewayHttp, http::CentralHttp};
 
 #[cfg(test)]
 mod chat_tests;
@@ -74,5 +70,5 @@ mod chat_tests;
 mod data_tests;
 #[cfg(all(test, feature = "client"))]
 mod library_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "http"))]
 mod transport_tests;

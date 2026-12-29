@@ -107,7 +107,7 @@ fn bearer_of(mut admission: Admission) -> Zeroizing<String> {
 #[derive(serde::Deserialize)]
 pub struct Following {
     /// The ticket.
-    #[serde(deserialize_with = "super::seat_secret")]
+    #[serde(deserialize_with = "crate::said::seat_secret")]
     pub ticket: Zeroizing<String>,
     /// Whether the socket may be asked for every hidden card. A gateway of
     /// before they were shown does not say, and neither does one whose engine

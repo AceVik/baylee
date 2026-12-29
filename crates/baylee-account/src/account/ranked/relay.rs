@@ -1,6 +1,6 @@
 use super::{
     Account, Assignment, Claim, Error, Fence, Id, RankedDeck, RankedHost, RankedModelPlay,
-    RankedPlay, RankedSeat, SeatRequest, SeatResponse, confirmed, same_match,
+    RankedPlay, RankedSeat, SeatRefusal, SeatRequest, SeatResponse, confirmed, same_match,
 };
 use crate::ranked::replica::{
     ConsentState, Phase, SeatStatus, SetupBytes,
@@ -47,32 +47,6 @@ fn allowed(status: &SeatStatus) -> Result<bool, Error> {
 struct Admission {
     token: Secret,
     renew_in: u64,
-}
-
-/// Why no ranked seat was taken.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SeatRefusal {
-    /// The match's own host does not take the decks: no match will come of
-    /// it. The relay hands on that it refused and not why
-    /// ([`Account::check_ranked_deck`] asks for the reason).
-    Deck,
-    /// Everything else.
-    Error(Error),
-}
-
-impl From<Error> for SeatRefusal {
-    fn from(error: Error) -> Self {
-        Self::Error(error)
-    }
-}
-
-impl From<SeatRefusal> for Error {
-    fn from(refusal: SeatRefusal) -> Self {
-        match refusal {
-            SeatRefusal::Deck => Self::Rejected,
-            SeatRefusal::Error(error) => error,
-        }
-    }
 }
 
 struct RelayedSeat {

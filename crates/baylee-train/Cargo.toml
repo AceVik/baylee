@@ -85,7 +85,7 @@ baylee-ai = { workspace = true, optional = true }
 baylee-build = { workspace = true, optional = true }
 baylee-challenges = { workspace = true, optional = true }
 central-api = { workspace = true, optional = true }
-baylee-account = { workspace = true, optional = true }
+baylee-account = { workspace = true, features = ["http"], optional = true }
 baylee-client-core = { workspace = true, optional = true }
 baylee-cards.workspace = true
 baylee-cards-dsl = { workspace = true, optional = true }

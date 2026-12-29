@@ -1,19 +1,7 @@
 use super::{Account, Error, gateway_refusal};
-use crate::TowerHttp;
+use crate::{TowerHttp, TowerPlay};
 use baylee_tower_api::{Host, Location, Phase, Request, Response};
 use uuid::Uuid;
-
-/// Confirmed hosted Tower handover. Credentials stay separate and are never printable.
-pub struct TowerPlay {
-    /// The requested owned run.
-    pub run: Uuid,
-    /// Fresh approved destination, confirmed again after gateway admission/start.
-    pub host: Host,
-    /// Gateway-local login, never a Central or Tower bearer.
-    pub admission: crate::Admission,
-    /// Current human execution seat.
-    pub seat: crate::TowerSeat,
-}
 
 impl Account {
     /// Read permanent Tower accomplishments directly from Central, even while

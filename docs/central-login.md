@@ -86,9 +86,14 @@ them pass bytes; how those travel is the caller's.
 ### The account's worker in a page
 
 `baylee-account-worker` is that program for a browser, `baylee-account-page` the
-game's end of it. **Neither is in a build yet**: the browser client links no
-account at all, which `baylee-tools`' `page_tests` holds it to.
+game's end of it. **Neither is in a build yet.** They are two modules with memories
+of their own:
 
+- **The game's module links nothing that holds the key.** `baylee-account` is
+  split by feature: `asks` is what the game puts and is answered with, `http` the
+  transport, `client` the account itself. A game in a page may have `asks` alone, which
+  brings neither `central-client` nor `central-crypto` nor the transport; the worker
+  has `client`. `baylee-tools`' `page_tests` holds both to it.
 - **Start.** `web/start.js` is the one script written by hand. It loads the module
   and calls `serve`, which waits at the live Central's door. No address comes from
   the page.

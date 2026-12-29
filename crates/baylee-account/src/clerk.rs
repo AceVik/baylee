@@ -8,20 +8,23 @@
 //! every question in it is answered before the job goes on.
 //!
 //! Many answers carry credentials or keys, so neither type can be printed.
+#[cfg(feature = "client")]
+use crate::{Account, Administration, ListedGateway, SignedToken};
 use crate::{
-    Account, Administration, Admission, ChallengeSeat, CreatedInvite, Error, FriendInvites,
-    GatewayDeckImport, ListedGateway, NewInvite, Own, RankedConsent, RankedDeck, RankedHost,
-    RankedHostDocuments, RankedPlay, RankedTableDecks, SeatRefusal, Sent, SignedToken, TowerHttp,
-    TowerPlay, Turned, advent, assistant, challenges, chat,
+    Admission, ChallengeSeat, CreatedInvite, Error, FriendInvites, GatewayDeckImport, NewInvite,
+    Own, Polled, RankedConsent, RankedDeck, RankedHost, RankedHostDocuments, RankedPlay,
+    RankedTableDecks, SeatRefusal, Sent, Started, TowerHttp, TowerPlay, Turned, advent, assistant,
+    challenges, chat,
     decks::{DeckDraft, DeckSave, DeckSnapshot, DeckSummary, ImportedDeck},
     ranked::{self, replica},
     social, terms,
 };
+#[cfg(feature = "client")]
 use central_api::{
-    admin, awards, games, presence, tower_awards,
+    admin,
     wire::{GatewayAct, GatewayOrder},
 };
-use central_client::assistant::{Polled, Started};
+use central_api::{awards, games, presence, tower_awards};
 use far::Far;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
@@ -55,7 +58,11 @@ macro_rules! questions {
         #[allow(clippy::large_enum_variant)] // one at a time, never stored in number
         pub enum Ask {
             $($(#[doc = $doc])+ $variant($($kind),*),)+
-            $($(#[doc = $here_doc])+ $here($($here_kind),*),)+
+            $(
+                $(#[doc = $here_doc])+
+                #[cfg(feature = "client")]
+                $here($($here_kind),*),
+            )+
         }
 
         /// The answer to the [`Ask`] of the same name.
@@ -67,6 +74,7 @@ macro_rules! questions {
             )+
             $(
                 #[doc = concat!("Answers [`Ask::", stringify!($here), "`].")]
+                #[cfg(feature = "client")]
                 $here($here_answer),
             )+
         }
@@ -91,11 +99,15 @@ macro_rules! questions {
             fn out(self) -> Result<Asked, Said> {
                 match self {
                     $(Self::$variant($($field),*) => Ok(Asked::$variant($($field.out()),*)),)+
-                    $(Self::$here(..) => Err(Said::$here(Refused::refused())),)+
+                    $(
+                        #[cfg(feature = "client")]
+                        Self::$here(..) => Err(Said::$here(Refused::refused())),
+                    )+
                 }
             }
         }
 
+        #[cfg(feature = "client")]
         impl Asked {
             fn back(self) -> Result<Ask, Error> {
                 Ok(match self {
@@ -104,11 +116,15 @@ macro_rules! questions {
             }
         }
 
+        #[cfg(feature = "client")]
         impl Said {
             fn out(self) -> Result<Answered, Error> {
                 match self {
                     $(Self::$variant(answer) => Ok(Answered::$variant(answer.out())),)+
-                    $(Self::$here(_) => Err(Error::Rejected),)+
+                    $(
+                        #[cfg(feature = "client")]
+                        Self::$here(_) => Err(Error::Rejected),
+                    )+
                 }
             }
         }
@@ -121,6 +137,7 @@ macro_rules! questions {
             }
         }
 
+        #[cfg(feature = "client")]
         impl Account {
             /// Answers one question.
             #[allow(clippy::too_many_lines)] // one arm per question
@@ -151,6 +168,7 @@ macro_rules! questions {
             )+
             $(
                 $(#[doc = $here_doc])+
+                #[cfg(feature = "client")]
                 #[allow(clippy::missing_errors_doc)] // as above
                 pub async fn $here_method(
                     &mut self,
@@ -173,21 +191,25 @@ pub struct Clerk {
 
 /// Where the account lives.
 enum Home {
+    #[cfg(feature = "client")]
     Here(Box<Account>),
     Far(Far),
 }
 
 /// What a question that stays in the account's own program gets elsewhere.
+#[cfg(feature = "client")]
 trait Refused {
     fn refused() -> Self;
 }
 
+#[cfg(feature = "client")]
 impl<T> Refused for Option<T> {
     fn refused() -> Self {
         None
     }
 }
 
+#[cfg(feature = "client")]
 impl<T, E: From<Error>> Refused for Result<T, E> {
     fn refused() -> Self {
         Err(Error::Rejected.into())
@@ -196,6 +218,7 @@ impl<T, E: From<Error>> Refused for Result<T, E> {
 
 impl Clerk {
     /// The clerk of an account that lives in this program.
+    #[cfg(feature = "client")]
     #[must_use]
     pub fn new(account: Account) -> Self {
         Self {
@@ -211,6 +234,7 @@ impl Clerk {
 
     /// The account behind it, for the thread that keeps its session alive;
     /// none when it lives in another program.
+    #[cfg(feature = "client")]
     #[must_use]
     pub fn account(&self) -> Option<&Account> {
         match &self.home {
@@ -220,6 +244,7 @@ impl Clerk {
     }
 
     /// The account, once no job asks any more.
+    #[cfg(feature = "client")]
     #[must_use]
     pub fn into_account(self) -> Option<Account> {
         match self.home {
@@ -232,6 +257,7 @@ impl Clerk {
     /// answered before it returns.
     async fn put(&mut self, ask: Ask) -> Said {
         match &mut self.home {
+            #[cfg(feature = "client")]
             Home::Here(account) => account.answer(ask),
             Home::Far(far) => match ask.out() {
                 Ok(asked) => far.put(asked).await,
@@ -244,6 +270,7 @@ impl Clerk {
     /// account elsewhere that does it is lost, and the job with it.
     async fn misheard<T>(&self) -> T {
         match &self.home {
+            #[cfg(feature = "client")]
             Home::Here(_) => unreachable!("an answer bears its question's name"),
             Home::Far(far) => far.lose(),
         }
@@ -550,5 +577,5 @@ questions! {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "client"))]
 mod tests;

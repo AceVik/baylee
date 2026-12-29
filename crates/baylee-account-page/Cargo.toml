@@ -15,7 +15,7 @@ name = "trial"
 crate-type = ["cdylib"]
 
 [dependencies]
-baylee-account = { workspace = true, features = ["client"] }
+baylee-account = { workspace = true, features = ["asks"] }
 js-sys = "0.3"
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
