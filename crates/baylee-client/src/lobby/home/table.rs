@@ -9,6 +9,7 @@
 use super::Home;
 use super::light::Heat;
 use super::scene::{HomeParams, LIGHTS, PLATES, Pictures, Stage};
+use crate::sizes::Sizes;
 use baylee_client_core::lobby::home::{
     Fit, Layer, Look, MASTER, Plane, STRIP, Stir, Thing, View, wave,
 };
@@ -125,6 +126,7 @@ pub(super) fn install(app: &mut App) {
         return;
     }
     embedded_asset!(app, "table.wesl");
+    crate::sizes::install(app);
     app.init_resource::<Cut>();
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
         return;
@@ -144,6 +146,7 @@ pub(super) fn install(app: &mut App) {
 fn lay(
     mut commands: Commands,
     server: Res<AssetServer>,
+    mut sizes: ResMut<Sizes>,
     pictures: Res<Pictures>,
     mut cut: ResMut<Cut>,
     materials: Option<ResMut<Assets<TableMaterial>>>,
@@ -156,8 +159,8 @@ fn lay(
     };
     let [bare, soft] = cut.handles.get_or_insert_with(|| {
         [
-            server.load("scenes/lobby/table-plate.webp"),
-            super::scene::numbers(&server, "scenes/lobby/things-soft.webp"),
+            sizes.colours(&server, "scenes/lobby/table-plate.webp"),
+            sizes.numbers(&server, "scenes/lobby/things-soft.webp"),
         ]
     });
     if !standing.is_empty() {
@@ -191,6 +194,7 @@ fn lay(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: every one is an injection
 fn draw(
     server: Res<AssetServer>,
+    sizes: Res<Sizes>,
     home: Res<Home>,
     heat: Res<Heat>,
     reduce: Option<Res<ReduceMotion>>,
@@ -221,7 +225,7 @@ fn draw(
     let read = cut
         .handles
         .as_ref()
-        .is_some_and(|all| all.iter().all(|h| server.is_loaded(h.id())));
+        .is_some_and(|all| all.iter().all(|h| sizes.are_there(&server, h)));
     let seen = read && *there != Visibility::Hidden && size.size().y > 0.0;
     let layers = Layer::ALL.map(|layer| {
         let mut look = heat.stir(layer).look(layer);

@@ -92,6 +92,7 @@ pub mod funding;
 pub mod gamelog;
 pub mod granted;
 pub mod graphics;
+pub mod halves;
 pub mod handdrawer;
 pub mod handshare;
 pub mod i18n;

@@ -222,9 +222,10 @@ fn escape_goes_to_the_chapters_first_leaf_and_then_out_of_a_book_over_a_page() {
 #[test]
 fn the_paper_shader_compiles() {
     let source = include_str!("leaf.wesl");
-    let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
+    let input = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
         @builtin(position) position: vec4<f32> };\n";
-    crate::cardmat::testing::check_wgsl(source, prelude);
+    let painting = include_str!("../home/painting.wesl");
+    crate::cardmat::testing::check_wgsl(source, &format!("{input}{painting}"));
     let ink = super::pen::INK.to_linear();
     let ink = format!("{:.4}, {:.4}, {:.4}", ink.red, ink.green, ink.blue);
     assert!(source.contains(&ink), "{ink}");
