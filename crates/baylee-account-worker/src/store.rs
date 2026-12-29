@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 const DATABASE: &str = "baylee-account";
 const TABLE: &str = "kept";
 /// The one record's name.
-const RECORD: &str = "session";
+pub(crate) const RECORD: &str = "session";
 const DOMAIN: &[u8] = b"baylee/kept-session/v1\0";
 const NONCE: usize = 12;
 
@@ -103,7 +103,7 @@ fn method(nonce: &Uint8Array, bound: &[u8]) -> Result<Object, JsValue> {
     ])
 }
 
-fn object(fields: &[(&str, JsValue)]) -> Result<Object, JsValue> {
+pub(crate) fn object(fields: &[(&str, JsValue)]) -> Result<Object, JsValue> {
     let object = Object::new();
     for (name, value) in fields {
         Reflect::set(&object, &(*name).into(), value)?;
@@ -119,7 +119,7 @@ fn crypto() -> Result<Crypto, JsValue> {
     scope()?.crypto()
 }
 
-async fn table(mode: IdbTransactionMode) -> Result<IdbObjectStore, JsValue> {
+pub(crate) async fn table(mode: IdbTransactionMode) -> Result<IdbObjectStore, JsValue> {
     let databases: IdbFactory = scope()?
         .indexed_db()?
         .ok_or_else(|| JsValue::from_str("no storage"))?;
@@ -140,7 +140,7 @@ async fn table(mode: IdbTransactionMode) -> Result<IdbObjectStore, JsValue> {
 }
 
 /// The request's result, once the browser has it.
-async fn done(request: &IdbRequest) -> Result<JsValue, JsValue> {
+pub(crate) async fn done(request: &IdbRequest) -> Result<JsValue, JsValue> {
     let answer = Promise::new(&mut |well: Function, ill: Function| {
         let well = Closure::once_into_js({
             let request = request.clone();

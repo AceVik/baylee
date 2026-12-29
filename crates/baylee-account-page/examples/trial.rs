@@ -1,6 +1,7 @@
 //! The page of the browser test (`clerk::tests::browser` in `baylee-account`):
-//! it signs in through the account's worker and does what the native test does.
-#![allow(missing_docs, clippy::missing_errors_doc)] // a test
+//! it signs in through the account's worker, does what the native test does and
+//! hands its server what came of it.
+#![allow(missing_docs)] // a test
 use baylee_account::{
     clerk::{
         self,
@@ -9,82 +10,156 @@ use baylee_account::{
     terms,
 };
 use baylee_account_page::AccountWorker;
-use js_sys::{Function, Promise};
+use js_sys::{Function, Promise, Uint8Array, WebAssembly};
+use serde_json::{Value, json};
 use std::{cell::RefCell, rc::Rc};
-use wasm_bindgen::prelude::*;
+use wasm_bindgen::{JsCast as _, prelude::*};
 use wasm_bindgen_futures::JsFuture;
+use web_sys::{
+    BroadcastChannel, MessageEvent, RequestInit, Window, Worker, WorkerOptions, WorkerType,
+};
 use zeroize::Zeroizing;
 
 #[path = "../../baylee-account/src/clerk/tests/job.rs"]
 mod job;
 
-#[wasm_bindgen]
-pub struct Trial(AccountWorker);
+/// Where the first visit leaves what it saw for the one after the reload.
+const SAID: &str = "said";
 
+/// One visit of the page. The first reloads it.
 #[wasm_bindgen]
-impl Trial {
-    #[wasm_bindgen(constructor)]
-    pub fn new(script: &str) -> Result<Self, JsValue> {
-        AccountWorker::start(script).map(Self)
+pub async fn run() {
+    let mut said = json!({});
+    match visit(&mut said).await {
+        Ok(true) => return,
+        Ok(false) => {}
+        Err(why) => said["error"] = format!("{why:?}").into(),
     }
+    let _ = post("/said", &said.to_string().into()).await;
+}
 
-    /// Signs in by the stand-in's pairing link and says as whom.
-    pub async fn sign_in(&self) -> Result<String, JsValue> {
-        let link = (Zeroizing::new([7; 32]), Zeroizing::new([9; 32]));
-        let mut who = String::new();
-        for knock in [
-            Knock::Claim(link),
-            Knock::Approved,
-            Knock::Redeem,
-            Knock::Accept,
-        ] {
-            match self.0.far().knock(knock).await {
-                Opened::Redeemed(name) => who = name,
-                Opened::Refused(why) => return Err(JsValue::from_str(&why.to_string())),
-                _ => {}
-            }
+/// Whether the page comes again.
+async fn visit(said: &mut Value) -> Result<bool, JsValue> {
+    let window = window()?;
+    let kept = window.session_storage()?.ok_or("no storage")?;
+    if let Some(before) = kept.get_item(SAID)? {
+        *said = read(&before);
+        said["after"] = read(&first_word("start-store.js").await?);
+        return Ok(false);
+    }
+    // The script that ships must start the program; no live Central is asked.
+    said["listens"] = (first_word("start.js").await? == "ready").into();
+
+    let start = format!("start-trial.js{}", window.location().search()?);
+    let account = AccountWorker::start(&start)?;
+    said["who"] = sign_in(&account).await?.into();
+    post("/signed-in", &JsValue::UNDEFINED).await?;
+    let (answers, order) = answers(&account).await?;
+    said["answers"] = answers.into();
+    said["order"] = order;
+
+    let memory: WebAssembly::Memory = wasm_bindgen::memory().dyn_into()?;
+    post("/memory", &Uint8Array::new(&memory.buffer()).into()).await?;
+    let worker = BroadcastChannel::new("memory")?;
+    let shown = Promise::new(&mut |shown, _| worker.set_onmessage(Some(&shown)));
+    worker.post_message(&"show".into())?;
+    JsFuture::from(shown).await?;
+
+    account.far().sign_out();
+    for _ in 0..100 {
+        if !account.far().lives() {
+            break;
         }
-        Ok(who)
-    }
-
-    /// The job's answers, and what the job behind it saw of them: it was
-    /// submitted at once and must have waited for the first one's end.
-    pub async fn answers(&self) -> Result<String, JsValue> {
-        let answers = Rc::new(RefCell::new(Vec::new()));
-        let mut submitted = true;
-        let finished = Promise::new(&mut |finish: Function, _| {
-            let into = Rc::clone(&answers);
-            submitted &= self.0.submit(Box::new(move |clerk| {
-                Box::pin(async move {
-                    let mut own = Vec::new();
-                    job::job(clerk, &mut own).await;
-                    *into.borrow_mut() = own;
-                })
-            }));
-            let seen = Rc::clone(&answers);
-            submitted &= self.0.submit(Box::new(move |clerk| {
-                Box::pin(async move {
-                    let before = seen.borrow().len();
-                    let answered = clerk.check_active().await.is_ok();
-                    let order = serde_json::json!([before, answered]).to_string();
-                    let _ = finish.call1(&JsValue::NULL, &order.into());
-                })
-            }));
+        let soon = Promise::new(&mut |soon, _| {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&soon, 50);
         });
-        if !submitted {
-            return Err(JsValue::from_str("a job was not taken"));
+        JsFuture::from(soon).await?;
+    }
+    said["lives"] = account.far().lives().into();
+    said["kept"] = read(&first_word("start-store.js?keep").await?);
+    kept.set_item(SAID, &said.to_string())?;
+    window.location().reload()?;
+    Ok(true)
+}
+
+/// Signs in by the stand-in's pairing link and says as whom.
+async fn sign_in(account: &AccountWorker) -> Result<String, JsValue> {
+    let link = (Zeroizing::new([7; 32]), Zeroizing::new([9; 32]));
+    let mut who = String::new();
+    for knock in [
+        Knock::Claim(link),
+        Knock::Approved,
+        Knock::Redeem,
+        Knock::Accept,
+    ] {
+        match account.far().knock(knock).await {
+            Opened::Redeemed(name) => who = name,
+            Opened::Refused(why) => return Err(why.to_string().into()),
+            _ => {}
         }
-        let order = JsFuture::from(finished).await?.as_string();
-        let order: serde_json::Value = serde_json::from_str(&order.unwrap_or_default())
-            .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        Ok(serde_json::json!({"answers": *answers.borrow(), "order": order}).to_string())
     }
+    Ok(who)
+}
 
-    pub fn sign_out(&self) {
-        self.0.far().sign_out();
+/// The job's answers, and what the job behind it saw of them: it was submitted
+/// at once and must have waited for the first one's end.
+async fn answers(account: &AccountWorker) -> Result<(Vec<String>, Value), JsValue> {
+    let answers = Rc::new(RefCell::new(Vec::new()));
+    let mut submitted = true;
+    let finished = Promise::new(&mut |finish: Function, _| {
+        let into = Rc::clone(&answers);
+        submitted &= account.submit(Box::new(move |clerk| {
+            Box::pin(async move {
+                let mut own = Vec::new();
+                job::job(clerk, &mut own).await;
+                *into.borrow_mut() = own;
+            })
+        }));
+        let seen = Rc::clone(&answers);
+        submitted &= account.submit(Box::new(move |clerk| {
+            Box::pin(async move {
+                let before = seen.borrow().len();
+                let answered = clerk.check_active().await.is_ok();
+                let order = json!([before, answered]).to_string();
+                let _ = finish.call1(&JsValue::NULL, &order.into());
+            })
+        }));
+    });
+    if !submitted {
+        return Err("a job was not taken".into());
     }
+    let order = JsFuture::from(finished).await?.as_string();
+    Ok((answers.take(), read(&order.unwrap_or_default())))
+}
 
-    pub fn lives(&self) -> bool {
-        self.0.far().lives()
-    }
+/// Starts a worker, waits for the first thing it says and ends it.
+async fn first_word(script: &str) -> Result<String, JsValue> {
+    let options = WorkerOptions::new();
+    options.set_type(WorkerType::Module);
+    let worker = Worker::new_with_options(script, &options)?;
+    let word = Promise::new(&mut |word, failed| {
+        worker.set_onmessage(Some(&word));
+        worker.set_onerror(Some(&failed));
+    });
+    let word = JsFuture::from(word).await;
+    worker.terminate();
+    let word: MessageEvent = word?.dyn_into()?;
+    Ok(word.data().as_string().unwrap_or_default())
+}
+
+async fn post(path: &str, body: &JsValue) -> Result<(), JsValue> {
+    let request = RequestInit::new();
+    request.set_method("POST");
+    request.set_body(body);
+    JsFuture::from(window()?.fetch_with_str_and_init(path, &request)).await?;
+    Ok(())
+}
+
+fn window() -> Result<Window, JsValue> {
+    web_sys::window().ok_or_else(|| "no window".into())
+}
+
+/// What is no JSON is a complaint, and stands in the answer as it is.
+fn read(json: &str) -> Value {
+    serde_json::from_str(json).unwrap_or_else(|_| json.into())
 }

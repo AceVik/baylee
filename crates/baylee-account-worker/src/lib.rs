@@ -6,6 +6,8 @@
 #![forbid(unsafe_code)]
 
 mod store;
+#[cfg(feature = "trial")]
+mod trial;
 
 use baylee_account::{
     Endpoint,
@@ -69,36 +71,5 @@ fn say(scope: &DedicatedWorkerGlobalScope, message: Option<Message>, served: &Re
     }
     if !served.borrow().lives() {
         scope.close();
-    }
-}
-
-#[cfg(feature = "trial")]
-mod trial {
-    use super::{Endpoint, serve_from, store};
-    use wasm_bindgen::prelude::*;
-
-    /// [`super::serve`] with a stand-in Central on this machine.
-    #[wasm_bindgen]
-    pub fn serve_at(central: &str) -> Result<(), JsValue> {
-        let central =
-            Endpoint::development(central).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        serve_from(central)
-    }
-
-    #[wasm_bindgen]
-    pub async fn store_keep(plain: Vec<u8>, bound: String) -> Result<(), JsValue> {
-        store::keep(&plain.into(), bound.as_bytes()).await
-    }
-
-    #[wasm_bindgen]
-    pub async fn store_take(bound: String) -> Option<Vec<u8>> {
-        store::take(bound.as_bytes())
-            .await
-            .map(|plain| plain.to_vec())
-    }
-
-    #[wasm_bindgen]
-    pub async fn store_forget() -> Result<(), JsValue> {
-        store::forget().await
     }
 }

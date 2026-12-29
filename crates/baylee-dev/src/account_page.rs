@@ -23,6 +23,19 @@ pub struct AccountPage {
     browser: Option<PathBuf>,
 }
 
+/// The test's own programs: a script's name, its module and what it calls there.
+const STARTS: [(&str, &str, &str); 3] = [
+    ("start-page.js", "trial", "run"),
+    ("start-trial.js", "baylee_account_worker", "serve_trial"),
+    ("start-store.js", "baylee_account_worker", "store_trial"),
+];
+
+/// A browser starts a module only from a script. This one does nothing else, as
+/// the worker's own `web/start.js`.
+fn start(module: &str, call: &str) -> String {
+    format!("import init, {{ {call} }} from \"./{module}.js\";\nawait init();\nawait {call}();\n")
+}
+
 const WASM: &str = "wasm32-unknown-unknown";
 
 pub fn run(task: &AccountPage) -> Result<i32> {
@@ -56,10 +69,11 @@ pub fn run(task: &AccountPage) -> Result<i32> {
         }
     }
     copy_all(Path::new("crates/baylee-account-worker/web"), &page)?;
-    copy_all(
-        Path::new("crates/baylee-account-page/examples/trial"),
-        &page,
-    )?;
+    let script = "<!doctype html><script type=\"module\" src=\"start-page.js\"></script>\n";
+    std::fs::write(page.join("index.html"), script)?;
+    for (name, module, call) in STARTS {
+        std::fs::write(page.join(name), start(module, call))?;
+    }
     if task.build_only {
         println!("the page is in {}", page.display());
         return Ok(0);

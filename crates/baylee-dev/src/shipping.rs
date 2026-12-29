@@ -95,6 +95,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("baylee-party-client feature \"dev-control\"")
                 || l.contains("baylee-party-firewall feature \"test-support\"")
                 || l.contains("baylee-companions feature \"test-source\"")
+                || l.contains("baylee-account-worker feature \"trial\"")
         })
         .count()
 }
@@ -278,9 +279,10 @@ baylee-client-table feature \"dev-control\"
 baylee-client-world feature \"dev-control\"
 baylee-client-table feature \"test-support\"
 baylee-client-table feature \"embedded-host\"
+baylee-account-worker feature \"trial\"
 baylee-engine feature \"default\"
 ";
-        assert_eq!(hook_mentions(graph), 8);
+        assert_eq!(hook_mentions(graph), 9);
         assert_eq!(foresight_mentions(graph), 1);
         assert_eq!(hook_mentions(b"baylee-engine feature \"default\"\n"), 0);
         assert_eq!(

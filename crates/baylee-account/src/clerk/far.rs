@@ -327,16 +327,10 @@ impl Served {
             (Ok(ToAccount::Knock(number, knock)), _) => Knock::back(knock)
                 .map(|knock| self.knock(knock).unwrap_or_else(Opened::Refused))
                 .and_then(|opened| wire::write(&ToGame::Opened(number, opened.out()))),
-            (Ok(ToAccount::SignOut), _) => {
-                if let Stands::In(account) = std::mem::replace(&mut self.stands, Stands::Gone) {
-                    let _ = account.logout();
-                }
-                Err(Error::Rejected)
-            }
-            // A question to nobody, or no message at all.
-            (Ok(ToAccount::Ask(..)) | Err(_), _) => Err(Error::Rejected),
+            // A sign-out, a question to nobody, or no message at all.
+            (Ok(ToAccount::SignOut | ToAccount::Ask(..)) | Err(_), _) => Err(Error::Rejected),
         };
-        answer.map_or_else(|_| self.gone(), Some)
+        answer.map_or_else(|_| self.sign_out(), Some)
     }
 
     /// One step of the sign-in. A step out of its turn is refused and changes
@@ -416,6 +410,15 @@ impl Served {
     }
 
     /// The keys are wiped with the account.
+    /// Ends the session at Central too, so that a game that failed leaves none
+    /// behind. One not accepted yet ends when it is dropped.
+    fn sign_out(&mut self) -> Option<Message> {
+        if let Stands::In(account) = std::mem::replace(&mut self.stands, Stands::Gone) {
+            let _ = account.logout();
+        }
+        self.gone()
+    }
+
     fn gone(&mut self) -> Option<Message> {
         self.stands = Stands::Gone;
         wire::write(&ToGame::Gone).ok()

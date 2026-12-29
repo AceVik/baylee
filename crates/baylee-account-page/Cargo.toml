@@ -30,4 +30,11 @@ web-sys = { workspace = true, features = [
 [dev-dependencies]
 central-api.workspace = true
 serde_json.workspace = true
+web-sys = { workspace = true, features = [
+    "BroadcastChannel",
+    "Location",
+    "RequestInit",
+    "Storage",
+    "Window",
+] }
 zeroize.workspace = true

@@ -308,6 +308,7 @@ fn a_message_that_does_not_read_is_no_answer_and_no_panic() {
     let mut served = Served::new(central.account());
     assert!(served.hear(b"[1").is_some());
     assert!(!served.lives());
+    assert_eq!(central.asked().last().unwrap()["operation"], "logout");
     // Whoever still asks is told so again, and does not wait for ever.
     let far = Far::new(|_| ());
     far.hear(&served.hear(b"[1").unwrap());

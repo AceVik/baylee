@@ -95,7 +95,9 @@ account at all, which `baylee-tools`' `page_tests` holds it to.
 - **Sign-in.** Only by a pairing the website approves (`clerk::far::Knock`), step by
   step and in order. A page never takes a password.
 - **End.** The worker ends, and its memory with it, when the account is gone or
-  either side fails. Only a sign-out ends the session at Central as well.
+  either side fails. A sign-out and a message it cannot read also end the session at
+  Central. A closed or reloaded page and a worker that breaks off cannot: that
+  session stays until it expires there or the player ends it on the website.
 - **What a reload loses.** Everything, for now: Central's SDK cannot put a session
   away and take it up again. The place for it is ready (`store.rs`): one record in
   IndexedDB under a Web Crypto key nobody can export, bound to what it was kept for,
@@ -104,7 +106,7 @@ account at all, which `baylee-tools`' `page_tests` holds it to.
   beside them, still gets everything.
 - **What Central has to allow** the page's origin: `POST`, and the headers
   `authorization`, `content-type`, `baylee-central-protocol` and
-  `baylee-mat-framing`.
+  `baylee-mat-framing`. It has to expose `Date` to it.
 - **What the page's content policy has to allow:** `script-src 'self'
   'wasm-unsafe-eval'`, `worker-src 'self'` and Central under `connect-src`.
 
