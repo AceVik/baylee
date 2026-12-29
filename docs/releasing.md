@@ -60,7 +60,8 @@ would fail that check.
 From 0.2.6 every build stamps the plain target triple. Before signing,
 `cargo tools release legacy-archives` verifies an x86 package's manifest and
 copies its archive under its historical `-v2` name, changing its top folder
-too. Since 0.4.2 each x86 row does its own in the job that promotes (or, in
+too, with a manifest of its own for the signer (§"Signing"). Since 0.4.2
+each x86 row does its own in the job that promotes (or, in
 a dry run, packs) it, beside the other rows (artifact `client-legacy-<target>`),
 where one job after all rows did them all before (5 min 44 s in the dry
 run 49386744352). The executables are identical.
@@ -194,6 +195,30 @@ the gate nor CI runs it, and no release goes out while it fails.
    `chore(release): <version>`, alone or followed by a space or a comma;
    until then nothing changes.
 
+### Central first
+
+Baylee links one revision of Baylee Central (`central-api` and `central-client`
+in the root `Cargo.toml`), and the live Central must have it before a gateway
+or a client goes out that asks it something new. Central installs its own signed
+releases (its `docs/operations.md`, "Updates from signed packages"); so when this
+release links a revision no release of Central has yet, **tag Central first** and
+approve its signature.
+
+The tag's job `central` waits for it: `cargo tools release central-await` asks
+`https://central.baylee.app/health/release` once a minute which commit runs, and
+GitHub whether that commit contains the linked one. `publish` and `publish-server`
+need the job, and everything else goes on meanwhile. A Central that waits for a
+ranked match to end keeps it waiting too. After five hours the job fails with
+nothing published: see what Central waits for, then re-run the failed jobs. A
+Central that was compiled on its server does not answer that question; it takes its
+first package by hand (its runbook, "The first installation"), and only then can a
+tag here publish.
+
+The deploy hook on the server checks the same revision once more before the
+gateway is replaced (`docs/deploy-hooks.md`).
+
+### After the tag
+
 The packages a tag promotes are kept for 14 days: a tag more than 14 days
 after its version commit needs that run re-run first.
 
@@ -282,15 +307,35 @@ measured worthwhile) and not adopted:
   fresh build directory every job has there (§"The Linux and Windows
   runners").
 
-What is done instead: an unprofiled release row (Linux and Windows arm, the
-Intel Mac until 0.4.3) keeps GitHub caches of its own (`desktop-dist-…-release`), written
-by its renderer leg and read by its engine half, so the version commit's
-`dist` dependencies neither take the key every main push's `package-check`
-restores (a key is written once) nor go to waste: the next version commit's
-rows restore them, if GitHub has not evicted them after 7 unused days. A
-profiled row saves none, and its halves, like every `package` job, read
-main's `package-check` cache, which holds the `cargo tools` and
-`check-client` builds they run (a test holds every key read to a writer).
+A release row restores no cache and saves none, in its build and in its
+`package` job, and neither does any other job whose program is shipped or
+signs something (§"Signing"): `signer`, `server-signer`, `release-tools`,
+`pgo`, `server-build` and `server-package`, the Android and the media
+workflow, and the packages of a dry run, which are signed too. So nothing
+an earlier run saved in GitHub's cache is part of what goes out.
+`crates/baylee-ops/tests/signing_jobs.rs` holds each of them to it.
+
+It costs a release at most about five minutes. Measured over the version
+commits of 0.4.2 to 0.5.4 (minutes a job, 18. to 27.12.2026; the caches
+were GitHub's, restored in some of these runs and missed in the others):
+
+| Job | Cache restored | None |
+| --- | ---: | ---: |
+| `package`, Apple Silicon | 14.0, 14.3, 21.8 | 18.0–20.4 |
+| `package`, Windows x64 | 9.6–12.9 | 13.0–15.0 |
+| `package`, Linux x64 | 9.6–12.3 | 9.1–13.0 |
+| Engine half, Windows x64 | 26.1–32.0 | 28.9–38.5 |
+| Engine half, Linux x64 | 11.6–22.0 | 18.0–23.3 |
+| Renderer, Windows arm | 33.8 (0.4.2) | 35.8–63.0 |
+| Renderer, Linux arm | 31.1 (0.4.2) | 23.6–39.1 |
+
+The packages are complete when the Apple Silicon row is. The owner's Mac
+builds its renderer from nothing in a fresh VM either way, so only its
+`package` job counts; since 0.4.4 every other row has ended 12 minutes or
+more before it. 0.5.1 to 0.5.4 found no cache in any row. A tag's own run
+builds nothing and restores nothing: its clients are out after 17 to 21
+minutes with or without.
+
 Training's instrumented build could keep a warm
 target on its own machine, but its flags reach rustc past cargo, so only
 identical flags, pin list and compiler make that sound, and a train + ship
@@ -304,10 +349,9 @@ profile.dist.package.<crate>.codegen-units=3`, `client-packages.yml`;
 rebuilding section of the notes). Three is the most the owner allows for
 what ships (30.10.2026). At one unit each crate's code generation is one
 rustc thread, and the two are the end of the build: a version commit
-rebuilds every workspace crate, and the dependencies come from the row's
-cache. Nothing else changes: the engine half, its key, the dependencies and
-their cache, and the profiled rows, whose profiles match only the names one
-unit gives (docs/perf-client.md §"The client crate's codegen units", which
+rebuilds every workspace crate. Nothing else changes: the engine half, its
+key, the dependencies, and the profiled rows, whose profiles match only the
+names one unit gives (docs/perf-client.md §"The client crate's codegen units", which
 also has the cost at run time of three units in the client crate: 0 to 1 %
 of the main schedule on the lobby and a duel, 10 % on a full board, frames
 unchanged at the cap). The Intel Mac, a row until 0.4.3, kept one unit, measured on the M1 Max
@@ -463,10 +507,8 @@ check-client`), and uploads the client/launcher archives. A main push builds
 them in `package-check`: the `dist` recipe without LTO and at 16 codegen
 units, because they are never shipped. The version commit's push builds
 them in `dist`, the profiled rows profile-guided on top, and only a release
-pays for that link (owner, 10.11.2026); the tag promotes them. Its
-dependencies restore the previous version commit's `dist` caches
-(`…-release`, §"From tag to live (0.4.2)"), not the `package-check` ones of
-every other main push. Only the client is built for every platform
+pays for that link (owner, 10.11.2026); the tag promotes them. It restores
+no cache (§"From tag to live (0.4.2)"). Only the client is built for every platform
 (owner, 29.10.2026). The servers and tools run on Linux x86_64, where the
 tests build all of them. The nightly `build` matrix links the client natively
 on the other four platforms, and the gateway, agent and engine server on Linux
@@ -495,13 +537,14 @@ promotion/signing path after a green main CI without cutting another release:
 `gh workflow run release.yml --ref main -f promote-ci=true`. This reuses the
 workspace-version archives; the publish job remains tag-only.
 
-The five desktop package builds cache compiled dependencies. Cache keys
-separate runner OS/target and compiler configuration. **Only a push to main
-writes any cache**; every other run (a PR, a dispatch, the nightly, a dry run)
-restores main's. A PR's own cache would live under `refs/pull/N/merge`, which
-no other run can read, and on 08.10.2026 those PR writes plus the PR platform
-matrix had pushed the repository past its then 10 GB, so most jobs restored
-nothing (§"CI"). The limit is 25 GB since 29.10.2026.
+A main push's five desktop package builds cache compiled dependencies. Cache
+keys separate runner OS/target and compiler configuration. **Only a push to main
+writes any cache**; a PR, a dispatch and the nightly restore main's, and what is
+released or signed restores none (§"From tag to live (0.4.2)"). A PR's own
+cache would live under `refs/pull/N/merge`, which no other run can read, and on
+08.10.2026 those PR writes plus the PR platform matrix had pushed the repository
+past its then 10 GB, so most jobs restored nothing (§"CI"). The limit is 25 GB
+since 29.10.2026.
 
 Each test job writes the cache of its own package group (`tests-debug-<group>`,
 `tests-optimized-<group>`, §"CI"): `-p` builds the third-party crates with the
@@ -1378,7 +1421,29 @@ in reach, and the `sign` job downloads it with the promoted archives and runs
 compiled keys. `sign` checks nothing out and compiles nothing, so no build
 script runs beside the seed, and it alone enters the environment `release`,
 which admits a `v*` tag and `main` (29.10.2026); the secret belongs there, not
-at repository level, where every workflow on every branch could read it. The
+at repository level, where every workflow on every branch could read it.
+
+The signer it runs is the file `signer` built: that job names the program's
+SHA-256 as an output, and `sign` checks the file it downloaded against it
+in the step before the one that reads the seed. Every job that runs a program
+of ours beside a key or a token that writes does the same: `server-sign`
+here, `sign` in `android.yml` and in `media.yml`, and `client-profile` in
+`ci.yml`. `crates/baylee-ops/tests/signing_jobs.rs` holds each of them, and
+fails when a new such job does not.
+
+It signs only the packages of one version and commit. The workflow names
+both (`--version`, `--commit`), and before anything else `release` reads each
+archive's manifest: it must name this repository, the version, the commit and
+the SHA-256 of the archive and of each installer beside it. On a tag the
+version must be the tag's, and a desktop package one built in `dist`. An
+archive without a manifest, or with a name no package of that version has,
+stops the job. The compatibility archives and the Android package bring
+manifests of their own (`<target>-v2.manifest.json`,
+`android-arm64-test.manifest.json`), which `legacy-archives` and
+`android-assets` write from the package they checked. A dry run checks them
+too, also without the secret. No manifest is published.
+
+The
 release notes are written in `notes`, which compiles `cargo tools` without
 the write token; `publish` only uploads, and only the files `notes` listed.
 A secret that is not the client's key therefore fails the release, not every
@@ -1581,7 +1646,8 @@ deploy. The seed is read from the environment, never printed and never
 written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
 wiring.
 
-**Publishing.** `publish-server` runs as soon as `server-sign` has, whatever
+**Publishing.** `publish-server` runs as soon as `server-sign` has and the live
+Central is new enough (§"Central first"), whatever
 the client rows are doing, and creates `server/<tag>` with the three files
 (`gh release create` uploads to a draft and then publishes it whole); a
 re-run takes the manifest away first and puts it back last, so a
@@ -1645,25 +1711,47 @@ that asks of every release from now on:
   GitHub release back stops those who have not installed it yet. A new one is
   on trial on each machine until it has run four hours and carried a game, or
   a day. If its first start ends, if two in a row are cut off, or if it dies
-  three times after it was up, the release before it runs again, the bad one
-  is never tried again there, and the page and the log say why. A database
-  that is not to be had counts against nobody (exit code 69). After a release
-  with no way back there is nothing to go back to, so it has no trial.
+  three times within a day after it was up, the release before it runs again,
+  the bad one is never tried again there, and the page and the log say why.
+  An agent or engines that end by themselves three times within ten minutes
+  count as one such end. What is not its fault counts against nobody: a
+  database that is not to be had (exit code 69), an order to stop, a closed
+  terminal, a machine that was restarted or switched off meanwhile (the
+  record names the boot), a second start beside it, and a full disk. After a
+  release with no way back there is nothing to go back to, so it has no trial.
+- **One gateway a state directory.** The operator's program holds `.alone`
+  there, and a second start says so in one sentence and ends. `.at-work` is
+  held by the supervisor and the gateway it started until the last game is
+  stored, and nothing else is started before both are gone. A release on trial
+  holds `.came-up` from when it has come up, so whoever judges it knows even
+  where the disk is full. The system lets go of all three when their holder
+  ends, however that is.
 - **Every release brings its own supervisor** (`launch.rs`), so a fault in the
   updater can be mended by an update. The program the operator starts stays
   their first process and starts the newest proven release's `baylee-gateway`
   as the supervisor, watches it and judges it; it hands over to nothing older
-  than itself. `BAYLEE_LAUNCHED`, the pipe on standard input whose end is the
+  than itself. `BAYLEE_LAUNCHED`, `BAYLEE_LAUNCHER_KEYS` (the public keys it
+  knows), the three locks above, the pipe on standard input whose end is the
   order to stop, and the exit codes 77 (*start what the record names*) and 69
   are the contract between the two, and `install.json` is their record: a field
   may be added there, none renamed or removed. What an operator's first program
-  does cannot be changed from here. It knows the key it was built with, so **a
-  new signing key needs a release signed with the old one in between**.
+  does cannot be changed from here.
+- **Every release also carries a signature that the oldest first program in the
+  field knows.** That program checks what it starts with the keys it was built
+  with, and nobody but its operator replaces it. The signature file holds a
+  signature a line, and one known key is enough (§"Rotating the server key").
+  A release without one is never installed there: the installed one goes on,
+  is not restarted for it, and page and log say once that this release needs a
+  newer program from the operator.
 - **An update waits, but not for ever.** It waits for games a restart would end,
-  for tables with a language model and for a ranked match no other host plays.
-  After two hours no new table of the first two kinds is opened, after 24 hours
-  it is installed all the same, and the tables it touches read so a quarter of
-  an hour before.
+  for tables with a language model, for a replay being made and for a ranked
+  match no other host plays. After two hours none of the first three is begun
+  any more, after 24 hours it is installed all the same, and the tables it
+  touches read so a quarter of an hour before. Nobody loses by that end: a
+  Daily or Weekly attempt becomes void after two minutes
+  (`docs/challenges.md`), and a Tower run is taken up again from its kept
+  record, or waits in quarantine where the new release cannot play it, and no
+  life is spent (`docs/tower.md`).
 
 **What the notes of 0.5.5 have to tell whoever runs a gateway.** Take it from
 here into the release's notes:
@@ -1738,11 +1826,24 @@ The owner does this once, on their own machine, before the first tag with
 1. A new key: `baylee-server-package key --out <new file>`.
 2. Its public key added to `/etc/baylee/server-release-keys` on the server
    (both keys, one a line) and in front of the repository's list; land it.
-3. The secret switched to the new seed; the next tag is signed by it.
-4. Once a package signed by the new key has been deployed, the old line goes
-   from both files.
+3. The new seed put into the secret below the old one, one a line: every tag
+   from then on is signed by both, a signature a line. `sign` refuses a
+   release that any key of the repository's list has not signed, so a tag
+   between this step and the one before gets no server package.
+4. Once a package signed by both has been deployed, the old line may go from
+   the server's own file. **It stays in the repository's list and its seed in
+   the secret** for as long as a gateway may be running whose first program
+   knows the old key alone (§"Who else takes it"), which is as good as always:
+   those operators are not to be reached from here.
 
-A key that leaked leaves the server's file at once: from then on the server
+`baylee-deploy` and gateways before 0.5.5 read one signature only. The server
+needs the `baylee-deploy` of 0.5.5 or later before the first tag that carries
+two.
+
+A key that leaked is the exception to all of it: no release is signed by it
+again, its line goes from the repository's list, and gateways whose first
+program knows no other key have to be started anew by their operators. It
+leaves the server's file at once: from then on the server
 refuses every package it signed. Make a new one as above; until it is in
 place, deploy with `baylee-deploy stage <tag> --from-source`.
 

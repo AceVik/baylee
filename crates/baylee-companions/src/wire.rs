@@ -28,6 +28,9 @@ pub const SUPERVISED_VAR: &str = baylee_worker::SUPERVISED_ENV;
 /// Set for a supervised gateway that has a state directory: that directory,
 /// where [`Choice`] is kept.
 pub const SUPERVISED_STATE_VAR: &str = "BAYLEE_SUPERVISED_STATE";
+/// The keys the program that started a supervisor knows, as base64, a comma
+/// between two: a release none of them signed would never be started.
+pub const LAUNCHER_KEYS_VAR: &str = "BAYLEE_LAUNCHER_KEYS";
 /// Set when the supervisor went back to an older release: the database may
 /// hold later migrations, each of which said this release can read it.
 pub const LATER_SCHEMA_VAR: &str = "BAYLEE_LATER_SCHEMA";
@@ -231,6 +234,9 @@ pub struct Says {
     /// The source revisions of the engines its games are played on. A
     /// package whose commit is named here is kept, however old.
     pub engine_revisions: Vec<String>,
+    /// How many of the games since it started lost their engine because that
+    /// ended by itself.
+    pub broken: u64,
     /// Grows with each writing, so a gateway that stands still is seen to.
     pub beat: u64,
 }

@@ -22,10 +22,12 @@
 //! ([`crate::wire`]).
 
 use crate::child::Start;
-use crate::record::Record;
+use crate::locks;
+use crate::record::{Moment, Record};
 use crate::store::{Held, Store};
 use crate::supervisor::{End, Setup, blocking, supervise};
-use crate::wire::{Choice, EXIT_NEXT, EXIT_NO_DATABASE, LAUNCHED_VAR, Mode};
+use crate::wire::{Choice, EXIT_NEXT, EXIT_NO_DATABASE, LAUNCHED_VAR, LAUNCHER_KEYS_VAR, Mode};
+use baylee_package::Refused;
 use semver::Version;
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -34,6 +36,11 @@ use std::time::{Duration, Instant};
 
 /// From this exit code on a signal ended a process ([`crate::child`]).
 const KILLED: i32 = 128;
+
+/// What becomes of a release whose signature the operator's own program cannot
+/// check. That program is never replaced from here.
+pub(crate) const NEEDS_A_PROGRAM: &str = "this release needs a newer program from you: the one \
+    you started knows no key it is signed with. Fetch the gateway's program anew and start that";
 
 /// Where packages and the record lie, or why this run goes without.
 #[derive(Debug)]
@@ -73,6 +80,15 @@ pub async fn run(setup: Setup, stop: impl Future<Output = ()>) -> Result<i32, St
     Mode::from_env(setup.text(crate::parts::UPDATES_VAR).as_deref())?;
     let launched = setup.text(LAUNCHED_VAR).is_some();
     let ground = crate::supervisor::ground(&setup);
+    let _here = match &ground.state {
+        // Whoever started this one has it to themselves already.
+        Some(state) if launched => locks::at_work(state),
+        Some(state) => {
+            locks::prepare(state);
+            locks::alone(state)?
+        }
+        None => None,
+    };
     let launch = Launch {
         setup,
         ground,
@@ -111,6 +127,14 @@ async fn pipe_closed() {
     let _ = told.await;
 }
 
+/// What the record says is to run.
+enum Next {
+    /// This, and whether it is on trial.
+    Runs(Box<Held>, bool),
+    /// Another than it said before.
+    Other,
+}
+
 struct Launch {
     setup: std::sync::Arc<Setup>,
     ground: Ground,
@@ -122,7 +146,11 @@ impl Launch {
     async fn run<F: Future<Output = ()>>(self, mut order: Order<F>) -> Result<i32, String> {
         let mut pause = self.setup.pace.again;
         let mut broken = Vec::new();
-        while !order.within(Duration::ZERO).await {
+        loop {
+            self.vacant().await?;
+            if order.within(Duration::ZERO).await {
+                return Ok(0);
+            }
             let mut record = self.record();
             let Some((held, on_trial)) = self.choose(&mut record, &broken).await else {
                 match supervise(&self.setup, &self.ground, order.given()).await? {
@@ -134,12 +162,12 @@ impl Launch {
             };
             let version = held.version.clone();
             let since = Instant::now();
-            let code = match self.child(&held, on_trial, &mut order).await {
+            let (code, came_up) = match self.child(&held, on_trial, &mut order).await {
                 Ok(None) => return Ok(0),
-                Ok(Some(code)) => code,
+                Ok(Some(ended)) => ended,
                 Err(e) if on_trial => {
                     tracing::error!("release {version} does not start: {e}");
-                    1
+                    (1, false)
                 }
                 Err(e) => {
                     tracing::error!("the installed release {version} does not start: {e}");
@@ -149,10 +177,10 @@ impl Launch {
             };
             drop(held);
             if code >= KILLED {
-                // Its gateway is still storing its games: nobody may start
-                // beside it, and in a container it ends with this program.
+                // Its gateway is still storing its games, and in a container
+                // it ends with this program.
                 tracing::error!("the supervisor of release {version} was killed");
-                order.within(self.setup.pace.gateway_stops).await;
+                self.vacant().await?;
             }
             if code == EXIT_NEXT {
                 pause = self.setup.pace.again;
@@ -168,7 +196,10 @@ impl Launch {
                 self.write(&record);
                 return Ok(code);
             }
-            record.found();
+            if came_up {
+                record.seen_up();
+            }
+            record.found(&Moment::now());
             if let Some(why) = record.failed(true) {
                 self.back(&mut record, why);
             } else {
@@ -185,7 +216,31 @@ impl Launch {
                 pause = (pause * 2).min(self.setup.pace.again_most);
             }
         }
-        Ok(0)
+    }
+
+    /// Waits until nobody of an earlier start is left here: a gateway whose
+    /// supervisor was killed still stores its games, and one beside it would
+    /// find its port and its rows taken and be blamed for that.
+    async fn vacant(&self) -> Result<(), String> {
+        let Some(state) = self.ground.state.as_deref().filter(|_| !self.launched) else {
+            return Ok(());
+        };
+        let pace = &self.setup.pace;
+        let until = Instant::now() + (pace.gateway_stops + pace.part_stops) * 2;
+        let mut waits = false;
+        while !locks::vacant(state) {
+            if !std::mem::replace(&mut waits, true) {
+                tracing::warn!("the gateway of before is still there and stores its games");
+            }
+            if Instant::now() > until {
+                return Err(format!(
+                    "a gateway of an earlier start is still at work on {}: end it first",
+                    state.display()
+                ));
+            }
+            tokio::time::sleep(pace.tick).await;
+        }
+        Ok(())
     }
 
     fn record(&self) -> Record {
@@ -222,6 +277,21 @@ impl Launch {
     /// on trial; `None` where this program is the supervisor. Never an older
     /// one than this program: an operator's newer file wins.
     async fn choose(&self, record: &mut Record, broken: &[Version]) -> Option<(Held, bool)> {
+        if self.launched {
+            // Which release runs is for the one that started this program.
+            return None;
+        }
+        loop {
+            match self.next(record, broken).await {
+                Some(Next::Runs(held, on_trial)) => return Some((*held, on_trial)),
+                // What ran before that one may be on trial itself.
+                Some(Next::Other) => {}
+                None => return None,
+            }
+        }
+    }
+
+    async fn next(&self, record: &mut Record, broken: &[Version]) -> Option<Next> {
         let (state, store) = (self.ground.state.as_ref()?, self.ground.store.as_ref()?);
         if self.setup.mode(&Choice::read(state)) == Mode::Off {
             return None;
@@ -232,18 +302,17 @@ impl Launch {
         };
         match record.trial.as_ref().map(|trial| newer(&trial.version)) {
             Some(true) => {
-                record.found();
+                record.found(&Moment::now());
                 if let Some(why) = record.failed(false) {
                     self.back(record, why);
                 }
             }
-            // Its judge started this program, or an operator's newer file has
-            // overtaken it.
-            Some(false) if !self.launched => {
+            // An operator's newer file has overtaken it.
+            Some(false) => {
                 record.trial = None;
                 self.write(record);
             }
-            _ => {}
+            None => {}
         }
         let trial = record.trial.as_ref().map(|trial| trial.version.clone());
         let installed = [&record.current, &record.previous];
@@ -258,14 +327,26 @@ impl Launch {
             .collect();
         for (version, on_trial) in wanted {
             let (store, name) = (store.clone(), version.clone());
-            let Some(held) = blocking(move || store.held(&name)).await else {
-                tracing::warn!("release {version} was installed here and is not usable any more");
-                continue;
+            let held = match blocking(move || store.taken(&name)).await {
+                Ok(held) => held,
+                Err(why) if on_trial => {
+                    if self.no_trial(record, &version, why.as_ref()) {
+                        return Some(Next::Other);
+                    }
+                    continue;
+                }
+                Err(_) => {
+                    tracing::warn!(
+                        "release {version} was installed here and is not usable any more"
+                    );
+                    continue;
+                }
             };
             if on_trial {
-                record.starts();
-                if !self.write(record) {
-                    // A start nobody can count is none.
+                record.starts(Moment::now());
+                // A start nobody can count is none, but one that has come up
+                // before is not kept away by a full disk.
+                if !self.write(record) && record.current.as_ref() != Some(&version) {
                     return None;
                 }
             }
@@ -273,28 +354,56 @@ impl Launch {
                 "release {version} is installed and is started in place of this program's {}",
                 self.setup.version
             );
-            return Some((held, on_trial));
+            return Some(Next::Runs(Box::new(held), on_trial));
         }
         None
     }
 
-    /// Runs `held`'s own program as the supervisor until it ends: its code, or
-    /// `None` when it was told to stop.
+    /// The release on trial is not to be started, and why; whether its trial is
+    /// over with that.
+    fn no_trial(&self, record: &mut Record, version: &str, why: Option<&Refused>) -> bool {
+        if matches!(why, Some(Refused::BadSignature)) {
+            // The one before it says so too, on the page, and brings it no more
+            // (`Setup::launcher_keys`).
+            tracing::error!("release {version}: {NEEDS_A_PROGRAM}");
+            record.leave();
+            self.write(record);
+            return true;
+        }
+        record.starts(Moment::default());
+        if let Some(trial) = &mut record.trial {
+            trial.fault = Some("its package was not usable".into());
+        }
+        if let Some(why) = record.failed(false) {
+            self.back(record, why);
+            true
+        } else {
+            tracing::error!("release {version} is not usable; the one before it runs again");
+            self.write(record);
+            false
+        }
+    }
+
+    /// Runs `held`'s own program as the supervisor until it ends: its code and
+    /// whether it had come up, or `None` when it was told to stop.
     async fn child<F: Future<Output = ()>>(
         &self,
         held: &Held,
         on_trial: bool,
         order: &mut Order<F>,
-    ) -> std::io::Result<Option<i32>> {
+    ) -> std::io::Result<Option<(i32, bool)>> {
         let pace = &self.setup.pace;
         let mut env: Vec<(OsString, OsString)> = self
             .setup
             .env
             .iter()
-            .filter(|(name, _)| name != LAUNCHED_VAR)
+            .filter(|(name, _)| name != LAUNCHED_VAR && name != LAUNCHER_KEYS_VAR)
             .cloned()
             .collect();
         env.push((LAUNCHED_VAR.into(), "1".into()));
+        let keys = self.setup.source.keys().iter();
+        let keys: Vec<_> = keys.map(baylee_package::public_text).collect();
+        env.push((LAUNCHER_KEYS_VAR.into(), keys.join(",").into()));
         let mut child = Start {
             name: "supervisor",
             program: held.program("baylee-gateway"),
@@ -305,23 +414,25 @@ impl Launch {
         // It gives itself up first; this is for one that does nothing at all.
         let late = Instant::now() + pace.healthy + pace.healthy / 4;
         let mut waits = on_trial;
+        // What it stops takes its time first.
+        let within = pace.gateway_stops + pace.part_stops * 2;
         loop {
             tokio::select! {
                 biased;
                 () = order.given() => {
-                    // What it stops takes its time first.
-                    let within = pace.gateway_stops + pace.part_stops * 2;
                     child.stop(within).await;
                     return Ok(None);
                 }
-                _ = child.ended() => return Ok(Some(child.code())),
+                _ = child.ended() => return Ok(Some((child.code(), !waits))),
                 () = tokio::time::sleep(pace.tick), if waits => {
-                    if self.record().trial.is_none_or(|trial| trial.up) {
+                    // The lock says it where a full disk takes no record.
+                    let up = self.ground.state.as_deref().is_some_and(locks::is_up);
+                    if up || self.record().trial.is_none_or(|trial| trial.up) {
                         waits = false;
                     } else if Instant::now() > late {
                         tracing::error!("release {} says nothing and is stopped", held.version);
-                        child.stop(pace.part_stops).await;
-                        return Ok(Some(1));
+                        child.stop(within).await;
+                        return Ok(Some((1, false)));
                     }
                 }
             }

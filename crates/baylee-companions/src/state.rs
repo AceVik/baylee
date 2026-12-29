@@ -50,6 +50,7 @@ pub fn is_root() -> bool {
 /// writable by others.
 #[cfg(unix)]
 pub fn open(place: Option<PathBuf>) -> Result<PathBuf, String> {
+    use std::io::ErrorKind;
     use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
     let dir = place.ok_or_else(|| format!("no home directory; set {STATE_DIR_VAR}"))?;
     if !dir.is_absolute() {
@@ -75,7 +76,14 @@ pub fn open(place: Option<PathBuf>) -> Result<PathBuf, String> {
         ));
     }
     parent_of(&dir)?;
-    tempfile::tempfile_in(&dir).map_err(|e| format!("{} takes no file: {e}", dir.display()))?;
+    match tempfile::tempfile_in(&dir) {
+        // What is installed there runs all the same.
+        Err(e) if matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => {
+            tracing::error!("{}: {e}", dir.display());
+        }
+        Err(e) => return Err(format!("{} takes no file: {e}", dir.display())),
+        Ok(_) => {}
+    }
     Ok(dir)
 }
 

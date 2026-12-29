@@ -402,9 +402,16 @@ pub fn sign(key: &SigningKey, manifest: &[u8]) -> String {
     format!("{}\n", STANDARD.encode(key.sign(manifest).to_bytes()))
 }
 
+/// So many signatures a release carries at most.
+const MOST_SIGNATURES: usize = 8;
+
 /// Which of `keys` signed `manifest`, by its place in the list.
 /// `verify_strict`, which also refuses the weak and malleable encodings a
 /// lenient verifier lets through.
+///
+/// A signature a line, [`MOST_SIGNATURES`] at most: while the key changes, a
+/// release is signed with the old one and the new, and each program finds the
+/// one it knows.
 ///
 /// # Errors
 /// [`Refused::MalformedSignature`] or [`Refused::BadSignature`].
@@ -414,14 +421,23 @@ pub fn check_signature(
     keys: &[VerifyingKey],
 ) -> Result<usize, Refused> {
     let text = std::str::from_utf8(signature).map_err(|_| Refused::MalformedSignature)?;
-    let bytes: [u8; 64] = STANDARD
-        .decode(text.trim())
-        .map_err(|_| Refused::MalformedSignature)?
-        .try_into()
-        .map_err(|_| Refused::MalformedSignature)?;
-    let signature = Signature::from_bytes(&bytes);
+    let signatures = text
+        .trim()
+        .lines()
+        .take(MOST_SIGNATURES + 1)
+        .map(|line| {
+            let bytes = STANDARD.decode(line.trim()).ok()?.try_into().ok()?;
+            Some(Signature::from_bytes(&bytes))
+        })
+        .collect::<Option<Vec<_>>>()
+        .filter(|signatures| (1..=MOST_SIGNATURES).contains(&signatures.len()))
+        .ok_or(Refused::MalformedSignature)?;
     keys.iter()
-        .position(|key| key.verify_strict(manifest, &signature).is_ok())
+        .position(|key| {
+            signatures
+                .iter()
+                .any(|signature| key.verify_strict(manifest, signature).is_ok())
+        })
         .ok_or(Refused::BadSignature)
 }
 

@@ -550,7 +550,10 @@ fn a_kicked_spell_phases_out_what_the_targeted_player_controls() {
             SOURCE,
             baylee_cards_dsl::FaceDef {
                 additional_costs: &[baylee_cards_dsl::cost!("{0}")],
-                kicked_targets: Some(TargetReq::one(TargetSpec::AnyPlayer)),
+                rare: rare(baylee_cards_dsl::FaceRare {
+                    kicked_targets: Some(TargetReq::one(TargetSpec::AnyPlayer)),
+                    ..baylee_cards_dsl::FaceRare::NONE
+                }),
                 ..face("Lane Dismissal", "{0}", TypeSet::INSTANT)
             },
             KeywordSet::EMPTY,

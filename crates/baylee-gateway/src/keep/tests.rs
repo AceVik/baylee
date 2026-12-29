@@ -197,6 +197,21 @@ fn a_restart_waits_for_a_mirrored_match_only_while_it_has_one_host() {
     assert_eq!((holds.as_deref(), ends), (Some("a turn"), None));
 }
 
+/// A ranked match begun beside a table with a language model is waited for no
+/// longer than that is.
+#[test]
+fn a_language_model_waits_its_turn_and_keeps_no_ranked_match_away() {
+    use super::Restart;
+    let mut lobby = crate::lobby::Lobby::default();
+    let mut bridged = running();
+    bridged.engine = Some(tokio::sync::mpsc::unbounded_channel().0);
+    bridged.engine_link = baylee_protocol::ENGINE_LINK;
+    lobby.games.insert(bridged.id.clone(), bridged);
+    let restart = Restart::of(&lobby, None);
+    assert!(restart.holds(1).unwrap().contains("a language model"));
+    assert_eq!(restart.ends(1), None);
+}
+
 /// What holds a newer release up, and is not opened any more once that one has
 /// waited long: never a table of people or the house.
 #[test]

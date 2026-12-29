@@ -108,6 +108,14 @@ impl Restart {
     pub(crate) fn holds(&self, on_agents: usize) -> Option<String> {
         self.ends(on_agents)
             .or_else(|| {
+                (self.bridged > 0).then(|| {
+                    format!(
+                        "{} running games have a language model at the table",
+                        self.bridged
+                    )
+                })
+            })
+            .or_else(|| {
                 (self.alone > 0)
                     .then(|| format!("{} ranked matches wait for their other host", self.alone))
             })
@@ -123,16 +131,10 @@ impl Restart {
         if lost > 0 {
             return Some(format!("{lost} running games would end"));
         }
-        if self.single > 0 {
-            return Some(format!(
+        (self.single > 0).then(|| {
+            format!(
                 "{} ranked matches are played on this gateway alone",
                 self.single
-            ));
-        }
-        (self.bridged > 0).then(|| {
-            format!(
-                "{} running games have a language model at the table",
-                self.bridged
             )
         })
     }
@@ -141,7 +143,9 @@ impl Restart {
 /// Whether a newer release is here and waits for a game this gateway cannot
 /// bring back ([`Restart::ends`]): then it takes no new ranked match that
 /// could begin on the newer one a little later. Where every game is kept, nobody
-/// is refused, and a match both hosts of which update goes on being offered.
+/// is refused, and a match both hosts of which update goes on being offered. A
+/// table with a language model is no reason either: a match begun beside it is
+/// waited for no longer than it is.
 pub(crate) fn blocks_an_update(state: &Shared) -> bool {
     let ready = state.supervised.as_ref().is_some_and(|supervised| {
         supervised.told().borrow().update.stage == baylee_companions::wire::Stage::Ready

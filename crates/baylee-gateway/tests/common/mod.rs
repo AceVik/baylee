@@ -81,6 +81,11 @@ impl Gateway {
                 .unwrap()
                 .success()
         );
+        self.ends_well()
+    }
+
+    /// Waits for the process to exit; whether it exited cleanly.
+    pub fn ends_well(&mut self) -> bool {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             if let Some(status) = self.child.try_wait().unwrap() {

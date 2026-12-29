@@ -3,14 +3,17 @@
 
 use crate::assemble::{beside, runs, schema_of};
 use crate::fetch::{Failed, Source};
+use crate::launch::NEEDS_A_PROGRAM;
 use crate::parts::PACKAGE_PROGRAMS;
 use crate::record::Record;
 use crate::store::{Held, Store};
 use crate::supervisor::{Pace, Setup};
 use crate::wire::{Choice, Mode};
+use baylee_package::Refused;
 use baylee_update::check::{CheckError, Checker};
 use baylee_update::release::Release;
 use baylee_update::version::{is_offered, of_tag};
+use ed25519_dalek::VerifyingKey;
 use semver::Version;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -153,6 +156,9 @@ impl Errands {
         let mut checker = Checker::new(setup.source.releases.clone(), &setup.version.to_string());
         let mut retry = pace.retry;
         let mut brought: Option<Version> = None;
+        // One the operator's own program could not start.
+        let mut foreign: Option<Version> = None;
+        let launcher = setup.launcher_keys();
         loop {
             let choice = Choice::read(&self.state);
             let mode = setup.mode(&choice);
@@ -191,9 +197,12 @@ impl Errands {
             };
             let record = Record::read(&self.state);
             let bad = record.is_bad(&newer.to_string());
-            if bad || !here.package || mode == Mode::Tell {
+            let left = foreign.as_ref() == Some(&newer);
+            if bad || left || !here.package || mode == Mode::Tell {
                 let did;
-                let why = if bad {
+                let why = if left && here.package {
+                    NEEDS_A_PROGRAM
+                } else if bad {
                     let why = record.why_bad(&newer.to_string());
                     did = format!("it {why} and is not tried again");
                     did.as_str()
@@ -208,14 +217,25 @@ impl Errands {
                 self.say(Some(&newer), true, format!("{newer} is being fetched"))
                     .await;
                 let (source, store) = (setup.source.clone(), self.store.clone());
-                let version = newer.clone();
-                let got = blocking(move || bring(&source, &store, &version, &here)).await;
+                let (version, keys) = (newer.clone(), launcher.clone());
+                let got =
+                    blocking(move || bring(&source, &store, &version, &here, keys.as_deref()))
+                        .await;
                 match got {
                     Ok(news) => {
                         brought = Some(newer);
                         let _ = self.news.send(news).await;
                     }
-                    Err(why) => {
+                    Err(Not::Known) => {
+                        self.say(
+                            Some(&newer),
+                            false,
+                            format!("{newer} is out; {NEEDS_A_PROGRAM}"),
+                        )
+                        .await;
+                        foreign = Some(newer);
+                    }
+                    Err(Not::Here(why)) => {
                         self.say(Some(&newer), false, format!("{newer}: {why}"))
                             .await;
                         self.pause(retry, &choice, &mut now).await;
@@ -262,12 +282,39 @@ impl Errands {
     }
 }
 
+/// Why a newer release is not to be had.
+enum Not {
+    /// The operator's own program knows no key it is signed with.
+    Known,
+    /// It is not here, or does not run here.
+    Here(String),
+}
+
+impl From<&str> for Not {
+    fn from(why: &str) -> Self {
+        Self::Here(why.into())
+    }
+}
+
 /// Fetches `version`, asks its programs whether they run here and its
-/// gateway what it does to the database the running one works on.
-fn bring(source: &Source, store: &Store, version: &Version, old: &Now) -> Result<News, String> {
+/// gateway what it does to the database the running one works on. `launcher`:
+/// the keys of the program that will have to start it, where that is another.
+fn bring(
+    source: &Source,
+    store: &Store,
+    version: &Version,
+    old: &Now,
+    launcher: Option<&[VerifyingKey]>,
+) -> Result<News, Not> {
     let held = obtain(source, store, &version.to_string(), None, |_| true)
-        .map_err(|why| why.to_string())?
+        .map_err(|why| match why {
+            Failed::Refused(Refused::BadSignature) => Not::Known,
+            why => Not::Here(why.to_string()),
+        })?
         .ok_or("nothing came")?;
+    if launcher.is_some_and(|keys| !held.signed_by(keys)) {
+        return Err(Not::Known);
+    }
     if !runs(&held) {
         return Err("its programs do not run here: a library may be missing".into());
     }

@@ -23,7 +23,7 @@ use axum::extract::State;
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use baylee_protocol::v1::{self, Envelope};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
@@ -93,7 +93,27 @@ pub struct Agents {
     /// this gateway starts its agent itself; `None` where the operator does
     /// ([`execution::follow_release`]).
     pub(crate) brought: Option<Vec<baylee_protocol::execution::Identity>>,
+    /// The games whose engine ended by itself, each once: a game that breaks
+    /// every engine it is resumed on says no more than the first time
+    /// (`baylee_companions::wire::Says::broken`).
+    pub(crate) broken: BTreeSet<String>,
+    /// The games of whose engine one half of that is known.
+    gone: BTreeMap<String, Gone>,
 }
+
+/// The two halves of an engine that ended by itself while its game was played.
+/// Either may be heard first, and one alone is nothing: an engine this gateway
+/// let go ends with an error, and the link of one that is through closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gone {
+    /// Its agent says that its process ended, and not well.
+    Process,
+    /// Its link closed, or never came, and not from this side.
+    Link,
+}
+
+/// Of so many games the first half is kept, and so many are counted.
+const MOST_GONE: usize = 256;
 
 impl Agents {
     /// Whether any agent is connected, so whether a game could start at all.
@@ -105,6 +125,22 @@ impl Agents {
     #[must_use]
     pub fn any_connected(&self) -> bool {
         !self.connected.is_empty()
+    }
+
+    /// One half of the end of `game`'s engine.
+    pub(crate) fn gone(&mut self, game: &str, how: Gone) {
+        if self.gone.remove(game).is_some_and(|other| other != how) {
+            tracing::error!(game_id = game, "an engine ended by itself");
+            if self.broken.len() < MOST_GONE {
+                self.broken.insert(game.to_owned());
+            }
+            return;
+        }
+        self.gone.insert(game.to_owned(), how);
+        if self.gone.len() > MOST_GONE {
+            // The ids say when they were made: the oldest.
+            self.gone.pop_first();
+        }
     }
 
     /// How many games the agents run, one this gateway stands by for another
@@ -383,8 +419,38 @@ async fn pump_agent(
     }
 }
 
+/// Whether an engine that ended so ended badly and by itself, in the words of
+/// `baylee-agent`'s `supervision.rs`: how the process ended, `stopped (...)`
+/// around it where the agent was ending it anyway, which it does with `SIGKILL`,
+/// or why its watchdog did.
+fn broke(detail: &str) -> bool {
+    let how = detail.strip_prefix("stopped (");
+    let killed = how.is_some_and(|how| how.starts_with("signal: 9 "));
+    let how = how.unwrap_or(detail);
+    detail.starts_with("technical interruption")
+        || (how.starts_with("signal: ") && !killed)
+        || (how.starts_with("exit status: ") && how.trim_end_matches(')') != "exit status: 0")
+}
+
+/// The game `job` of an agent is played in; none for a replay.
+fn game_of(state: &Shared, job: &str) -> Option<String> {
+    if job.starts_with(crate::ranked::replicate::JOB_PREFIX) {
+        return crate::ranked::replicate::by_job(state, job).map(|run| run.setup.game_id.clone());
+    }
+    (!job.starts_with(crate::replays::JOB_PREFIX)).then(|| job.to_owned())
+}
+
 /// What an agent says became of one engine.
 fn report(state: &Shared, agent_id: &str, status: &v1::EngineStatus) {
+    let kind = v1::engine_status::Kind::try_from(status.kind)
+        .unwrap_or(v1::engine_status::Kind::Unspecified);
+    let broken = (kind == v1::engine_status::Kind::Exited && broke(&status.detail))
+        .then(|| game_of(state, &status.game_id))
+        .flatten();
+    if let Some(game) = &broken {
+        // Before the question below: its link may have closed first.
+        state.agents.lock().gone(game, Gone::Process);
+    }
     if !state
         .agents
         .lock()
@@ -394,8 +460,6 @@ fn report(state: &Shared, agent_id: &str, status: &v1::EngineStatus) {
     {
         return;
     }
-    let kind = v1::engine_status::Kind::try_from(status.kind)
-        .unwrap_or(v1::engine_status::Kind::Unspecified);
     match kind {
         v1::engine_status::Kind::Started => {
             tracing::info!(game_id = status.game_id, "engine started");
@@ -427,7 +491,11 @@ fn report(state: &Shared, agent_id: &str, status: &v1::EngineStatus) {
                 // must likewise drain the final tape before being failed.
                 return;
             }
-            lifecycle::end_unattached(state, &status.game_id, agent_id);
+            if lifecycle::end_unattached(state, &status.game_id, agent_id)
+                && let Some(game) = &broken
+            {
+                state.agents.lock().gone(game, Gone::Link);
+            }
         }
         v1::engine_status::Kind::Unspecified => tracing::info!(
             game_id = status.game_id,

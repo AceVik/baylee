@@ -71,7 +71,9 @@ erst wieder her, wenn du sie neu schreibst.
   Ranglistenspiele, gehen weiter, wo sie waren; die Spieler merken eine kurze
   Pause. Eine Partie, die enden würde, hält eine neue Version höchstens einen
   Tag auf. Läuft eine Version auf deinem Rechner nicht gut, nimmt das Gateway
-  sie von selbst zurück und schreibt auf die Seite, warum. Ändert eine Version
+  sie von selbst zurück und schreibt auf die Seite, warum. Steht dort, dass eine
+  Version ein neueres Programm von dir braucht, lade das Gateway noch einmal
+  herunter und starte das. Ändert eine Version
   die Datenbank endgültig, fragt es dich vorher.
   Unter *Administration*, *Server* wählst du zwischen *Von selbst installieren*,
   *Nur Bescheid sagen* und *Nicht nachsehen*; `BAYLEE_UPDATES` legt es fest.

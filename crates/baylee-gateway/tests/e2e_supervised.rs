@@ -219,6 +219,22 @@ async fn says(lobby: &mut common::Socket, wanted: Option<&str>) {
     assert!(within.is_ok(), "the lobby never named {wanted:?}");
 }
 
+/// A gateway says that it is at work for as long as it is there, whatever
+/// became of its supervisor: nobody is started beside one that still stores its
+/// games.
+#[tokio::test]
+async fn a_gateway_says_that_it_is_at_work_until_it_is_gone() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut gw = common::spawn_gateway_with("supervised_at_work", &supervised(run.path()));
+    let held = || {
+        let file = std::fs::File::open(run.path().join(".at-work")).expect("the lock");
+        matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+    };
+    assert!(held());
+    gw.crash();
+    assert!(!held());
+}
+
 /// What the supervisor finds reaches a client that is already here, without
 /// its asking: it fetches its own update then.
 #[tokio::test(flavor = "multi_thread")]
@@ -295,6 +311,11 @@ async fn a_release_that_has_waited_long_is_held_up_by_no_new_table() {
     .await;
     let start = format!("/lobby/games/{arranged}/start");
     assert!(updating(post(&start, &early, "{}")), "{}", gw.logs());
+    let tape = format!("/replays/{arranged}/tape");
+    assert!(
+        updating(post(&tape, &early, r#"{"perspective":"public"}"#)),
+        "nor is a game replayed"
+    );
     let (alone, playing) = opened("alone", r#""mode":"ai""#);
     let says = soon("the supervisor hears of the game", &gw, || {
         Says::read(run.path()).filter(|says| says.holds.is_some())
@@ -320,6 +341,70 @@ async fn a_release_that_has_waited_long_is_held_up_by_no_new_table() {
     assert_eq!(said[0]["game_id"], *playing);
     assert!(said[0]["text"].as_str().unwrap().contains("ends then"));
     assert!(lines(&late).is_empty(), "a room is not playing");
+}
+
+/// Which engines ended by themselves is what a release on trial is judged by,
+/// so one that was let go is none of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_supervisor_hears_of_the_engines_that_broke() {
+    use crate::e2e_engine_lifecycle::{create, engine};
+    let run = tempfile::tempdir().expect("a directory");
+    let gw = common::spawn_gateway_with("supervised_broken", &supervised(run.path()));
+    let mut own = over_unix(&socket(run.path()), "/agent/ws").await;
+    say(&mut own, hello(&gw)).await;
+    assert!(matches!(hear(&mut own).await, Msg::AgentWelcome(_)));
+    let exited = |game: &str| {
+        Msg::EngineStatus(v1::EngineStatus {
+            game_id: game.into(),
+            kind: v1::engine_status::Kind::Exited.into(),
+            detail: "exit status: 101".into(),
+        })
+    };
+
+    // One whose game was over ends with an error too: its link was closed.
+    let mut said = 0;
+    for how in ["over", "its link first", "its agent first", "it never came"] {
+        let (_, game) = create(&gw, &how.replace(' ', "_"));
+        let Msg::StartEngine(start) = hear(&mut own).await else {
+            panic!("an engine is ordered");
+        };
+        let mut link = None;
+        if how != "it never came" {
+            link = Some(engine(&start).await);
+        }
+        if how == "over" {
+            let over = Msg::GameEnded(v1::GameEnded {
+                game_id: game.clone(),
+                ..Default::default()
+            });
+            let link = link.as_mut().expect("its link");
+            common::send(link, &v1::Envelope { msg: Some(over) }).await;
+        } else {
+            said += 1;
+        }
+        if how == "its agent first" {
+            say(&mut own, exited(&game)).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(link);
+            assert!(matches!(hear(&mut own).await, Msg::StopEngine(_)));
+        } else {
+            if how != "over" {
+                drop(link);
+            }
+            if how != "it never came" {
+                assert!(matches!(hear(&mut own).await, Msg::StopEngine(_)));
+            }
+            say(&mut own, exited(&game)).await;
+            if how == "it never came" {
+                assert!(matches!(hear(&mut own).await, Msg::StopEngine(_)));
+            }
+        }
+        let says = soon(how, &gw, || {
+            Says::read(run.path()).filter(|says| says.broken == said)
+        });
+        says.await;
+    }
+    assert_eq!(said, 3);
 }
 
 /// Whoever runs the programs themselves has no switch here.

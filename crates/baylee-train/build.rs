@@ -2,7 +2,115 @@
 //! Rust declarations, never the external card-script corpus or Debug strings.
 use sha2::{Digest, Sha256};
 use std::{env, fmt::Write as _, fs, path::Path};
-use syn::{Fields, Item, Visibility};
+use syn::token::Brace;
+use syn::{Field, Fields, FieldsNamed, Item, Visibility};
+
+/// A face's fields in the order its tree writes them, which is part of every
+/// exported catalog. It is the order they stood in when `FaceDef` held all of
+/// them; since then what few cards print has moved to `FaceRare`
+/// (`baylee_cards_dsl::rare`), and a face reads it as its own. A field added
+/// from now on goes at the end.
+const FACE_FIELDS: [&str; 68] = [
+    "prototype",
+    "disguise",
+    "replicate",
+    "multikicker",
+    "buyback",
+    "x_mana_color",
+    "x_mana_colors",
+    "extra_target_cost",
+    "name",
+    "mana_cost",
+    "types",
+    "supertypes",
+    "subtypes",
+    "power",
+    "toughness",
+    "loyalty",
+    "defense",
+    "alternative_costs",
+    "additional_costs",
+    "kicked_targets",
+    "mandatory_additional_costs",
+    "enter_modifiers",
+    "abilities",
+    "keywords",
+    "color_indicator",
+    "castable_from_hand",
+    "foretell",
+    "miracle",
+    "flashback",
+    "flashback_parts",
+    "beam_me_up",
+    "delve",
+    "convoke",
+    "improvise",
+    "waterbend",
+    "cost_reduction",
+    "disturb",
+    "adventure",
+    "dash",
+    "blitz",
+    "escape",
+    "freerunning",
+    "behold_or_pay",
+    "morph",
+    "megamorph",
+    "morph_parts",
+    "bestow",
+    "jump_start",
+    "aftermath",
+    "mutate",
+    "entwine",
+    "modes_instead",
+    "madness",
+    "bargain",
+    "emerge",
+    "squad",
+    "offspring",
+    "plot",
+    "casualty",
+    "impending",
+    "gift",
+    "warp",
+    "mayhem",
+    "optional_cost",
+    "optional_cost_grants_flash",
+    "flip",
+    "omen",
+    "meld_partner",
+];
+
+/// `FaceDef` as its tree sees it: its own fields and those of `FaceRare`, in
+/// the order of [`FACE_FIELDS`].
+///
+/// # Panics
+/// When a field is in the one and not in the other.
+fn whole_face(own: &Fields, rare: &Fields) -> Fields {
+    let mut all: Vec<Field> = own
+        .iter()
+        .filter(|field| field.ident.as_ref().is_some_and(|name| name != "rare"))
+        .chain(rare)
+        .cloned()
+        .collect();
+    let at = |field: &Field| {
+        let name = field.ident.as_ref().expect("a named field").to_string();
+        FACE_FIELDS
+            .iter()
+            .position(|known| *known == name)
+            .unwrap_or_else(|| panic!("add the face field `{name}` at the end of FACE_FIELDS"))
+    };
+    all.sort_by_key(at);
+    assert_eq!(
+        all.len(),
+        FACE_FIELDS.len(),
+        "a field of FACE_FIELDS is gone"
+    );
+    Fields::Named(FieldsNamed {
+        brace_token: Brace::default(),
+        named: all.into_iter().collect(),
+    })
+}
 
 #[allow(clippy::too_many_lines)]
 fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (String, String) {
@@ -194,6 +302,7 @@ fn main() {
     let root = Path::new("../baylee-cards-dsl/src");
     let files = [
         ("lib.rs", ""),
+        ("rare.rs", ""),
         ("ability.rs", "ability::"),
         ("cost.rs", "cost::"),
         ("deck_rule.rs", "deck_rule::"),
@@ -215,6 +324,16 @@ fn main() {
         ("effect/targets.rs", "effect::"),
         ("effect/target_total.rs", "effect::"),
     ];
+    let rare = fs::read_to_string(root.join("rare.rs")).expect("read card DSL");
+    let rare = syn::parse_file(&rare)
+        .expect("parse card DSL")
+        .items
+        .into_iter()
+        .find_map(|item| match item {
+            Item::Struct(s) if s.ident == "FaceRare" => Some(s.fields),
+            _ => None,
+        })
+        .expect("FaceRare stands in rare.rs");
     let mut out = String::new();
     let mut hash = Sha256::new();
     for (file, module) in files {
@@ -241,10 +360,16 @@ fn main() {
                 }
                 Item::Struct(s) if matches!(s.vis, Visibility::Public(_)) => {
                     let name = s.ident.to_string();
-                    if ["CardDef", "KeywordSet", "DamageRider"].contains(&name.as_str()) {
+                    if ["CardDef", "FaceRare", "KeywordSet", "DamageRider"].contains(&name.as_str())
+                    {
                         continue;
                     }
-                    (name.clone(), fields_code(&s.fields, &name, "", false).1)
+                    let fields = if name == "FaceDef" {
+                        whole_face(&s.fields, &rare)
+                    } else {
+                        s.fields
+                    };
+                    (name.clone(), fields_code(&fields, &name, "", false).1)
                 }
                 _ => continue,
             };

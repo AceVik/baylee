@@ -14,6 +14,7 @@ use super::artifacts::{checksum, digest};
 use anyhow::{Context, Result, ensure};
 use baylee_update::{Version, release, version};
 use serde::Deserialize;
+use serde_json::json;
 use std::{collections::BTreeSet, fs, io::Write as _, path::Path, process::Command};
 use tempfile::NamedTempFile;
 
@@ -38,6 +39,10 @@ pub(super) fn certificate(named: &str) -> Result<&'static str> {
     );
     Ok(CERTIFICATE)
 }
+
+/// The manifest of the package, named as the signer looks for it: for what
+/// stands behind the version in the package's own name.
+const MANIFEST: &str = "android-arm64-test.manifest.json";
 
 /// What the building machine says about a package (`baylee-dev`'s
 /// `mobile_release::output::record`): about the unsigned one, or, with the
@@ -162,8 +167,9 @@ fn certificate_of(report: &str) -> Result<String> {
 }
 
 /// Checks an isolated handoff for exactly one commit and one signer, writes
-/// the APK under its public name with its checksum into `out`, and answers
-/// the paragraph the release's notes gain. `certificate` is the SHA-256 the
+/// the APK under its public name with its checksum and its manifest, which
+/// the updates' signer holds it to, into `out`, and answers the paragraph
+/// the release's notes gain. `certificate` is the SHA-256 the
 /// APK has to be signed with; `signer` reads the APK's own.
 ///
 /// The handoff is the APK the owner signed with its record, or the unsigned
@@ -213,7 +219,8 @@ pub(super) fn stage(
     fs::create_dir_all(out)?;
     let name = release::apk_name(&version.to_string());
     let sum = format!("{name}.sha256");
-    for file in [&name, &sum] {
+    let manifest = MANIFEST.to_owned();
+    for file in [&name, &sum, &manifest] {
         ensure!(
             !out.join(file).try_exists()?,
             "Android output already exists: {file}"
@@ -235,8 +242,13 @@ pub(super) fn stage(
     let sha = digest(app.path())?;
     let mut receipt = NamedTempFile::new_in(out)?;
     receipt.write_all(checksum(&sha, &name).as_bytes())?;
+    let mut says = NamedTempFile::new_in(out)?;
+    let data = json!({"repository": "AceVik/baylee", "commit": commit,
+        "version": version.to_string(), "archive": name, "sha256": sha});
+    writeln!(says, "{data}")?;
     app.persist_noclobber(out.join(&name))?;
     receipt.persist_noclobber(out.join(&sum))?;
+    says.persist_noclobber(out.join(&manifest))?;
 
     let url = format!("https://github.com/AceVik/baylee/releases/download/v{version}");
     Ok(format!(

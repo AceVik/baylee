@@ -279,7 +279,10 @@ fn impending_avatar() -> &'static CardDef {
             subtypes: &SUBTYPES,
             power: Some(4),
             toughness: Some(5),
-            impending: Some((2, ManaCost::parse("{2}{W}"))),
+            rare: rare(FaceRare {
+                impending: Some((2, ManaCost::parse("{2}{W}"))),
+                ..FaceRare::NONE
+            }),
             ..land_face("Impending Avatar")
         },
     )

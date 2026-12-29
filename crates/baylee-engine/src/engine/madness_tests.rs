@@ -5,8 +5,8 @@ use super::*;
 use crate::engine::synthetic;
 use crate::state::CardLookup;
 use baylee_cards_dsl::{
-    AbilityDef, Amount, CardDef, Cost, CostPart, Coverage, Effect, FaceDef, Filter, KeywordSet,
-    ModeCount, SpellMode, TargetReq, TargetSpec,
+    AbilityDef, Amount, CardDef, Cost, CostPart, Coverage, Effect, FaceDef, FaceRare, Filter,
+    KeywordSet, ModeCount, SpellMode, TargetReq, TargetSpec,
 };
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::mana::{ManaCost, ManaPayment};
@@ -136,11 +136,14 @@ fn fixture(
         name,
         mana_cost: ManaCost::parse(printed),
         types,
-        madness: Some(madness),
         abilities,
         castable_from_hand: true,
         power: types.contains(TypeSet::CREATURE).then_some(2),
         toughness: types.contains(TypeSet::CREATURE).then_some(2),
+        rare: synthetic::rare(FaceRare {
+            madness: Some(madness),
+            ..FaceRare::NONE
+        }),
         ..synthetic::land_face(name)
     };
     Box::leak(Box::new(CardDef {

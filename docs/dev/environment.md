@@ -308,7 +308,9 @@ own build, and the signed package of the gateway's version
 (`docs/releasing.md` §"The server package"). What lies beside the gateway is
 started only where nobody else could have put it there: it and its folder
 belong to the gateway's user or to root, are no links, and are writable by
-nobody else (the group of the user's own name excepted). Otherwise the parts
+nobody else. The group whose number is the user's is excepted: on Debian and
+Ubuntu that is the user's own, and new files are writable by it; whoever is
+put into it by hand could change the programs. Otherwise the parts
 table names the file and the reason, and the package is used. An installation that is to work
 without the package needs both engines: `cargo build --release -p
 baylee-engine-server` is the one for tables with a loop rule and is put
@@ -340,9 +342,10 @@ gateway and the agent say errors only.
   `/var/lib/baylee`, else `XDG_STATE_HOME/baylee` or `~/.local/state/baylee`,
   on macOS `~/Library/Application Support/Baylee Gateway`). It must belong to
   the user the gateway runs as, be no link, and be writable by nobody else;
-  otherwise the gateway says so and runs with what lies beside it.
-- `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE`, `BAYLEE_LATER_SCHEMA` and
-  `BAYLEE_LAUNCHED` are
+  otherwise the gateway says so and runs with what lies beside it. One gateway
+  a directory: a second one started on it says so and ends.
+- `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE`, `BAYLEE_LATER_SCHEMA`,
+  `BAYLEE_LAUNCHED` and `BAYLEE_LAUNCHER_KEYS` are
   set by the gateway for its own children and are nobody else's to set.
 - `BAYLEE_TEST_PACE` (`closes`, `waits_most`, `said_before`, in seconds) is
   read only in such a build too.
@@ -582,7 +585,9 @@ into a scratch tree for its tests; a server leaves them unset. `CARGO`,
 
 `baylee-server-package` (`docs/releasing.md` §"The server package") reads
 `BAYLEE_SERVER_SIGNING_KEY` in `sign` only: base64 of the 32-byte Ed25519
-seed, the secret of the `server-release` environment, never printed.
+seed, one a line where a release is signed with more than one key
+(`docs/releasing.md` §"Rotating the server key"), the secret of the
+`server-release` environment, never printed.
 `part` reads `CARGO`, `RUSTC`, `RUSTUP`, `TRUNK` and `NPM` (default: the ones
 on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
 `GITHUB_RUN_ID` for the manifest.
