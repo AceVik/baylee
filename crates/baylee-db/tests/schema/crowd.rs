@@ -40,8 +40,8 @@ pub async fn fill(db: &DatabaseConnection, now: OffsetDateTime, crowd: Crowd) ->
     let statements = [
         "SELECT setseed(0.42)".to_owned(),
         format!(
-            "INSERT INTO account (id, display_name, tag, guest, central_only, created_at, last_here) \
-             SELECT uuidv7(), 'Crowd ' || n, n % 65536, n % 5 = 0, n % 5 <> 0, \
+            "INSERT INTO account (id, display_name, guest, central_only, created_at, last_here) \
+             SELECT uuidv7(), 'Crowd ' || n, n % 5 = 0, n % 5 <> 0, \
                  {now} - random() * interval '{days} days', \
                  ({now} - random() * random() * interval '{days} days')::date \
              FROM generate_series(1, {accounts}) n"

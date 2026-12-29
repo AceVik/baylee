@@ -5825,6 +5825,8 @@ ManageReading
 ManageRightEnded
 ManageWhileRanked
 ManageBusy
+ManageCounting
+ManageFailed
 ManageRefused
 ManageFull
 ManageNobody

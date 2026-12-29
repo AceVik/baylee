@@ -203,6 +203,24 @@ pub enum Wanted {
 }
 
 impl Wanted {
+    /// Whether it is a sum over a period, which a gateway may count for longer
+    /// than anything else is waited for.
+    #[must_use]
+    pub const fn is_a_sum(&self) -> bool {
+        matches!(
+            self,
+            Self::Gateway(
+                Question::Statistics { .. }
+                    | Question::CardUse { .. }
+                    | Question::Balance { .. }
+                    | Question::People { .. }
+                    | Question::Connections { .. }
+                    | Question::AiResults { .. }
+                    | Question::Modes { .. }
+            )
+        )
+    }
+
     /// Whose right it needs. The directory is anybody's to read, and shown to
     /// Central's administrators.
     #[must_use]
@@ -336,6 +354,10 @@ pub enum Trouble {
     NotNow,
     /// No place left to follow a game.
     Full,
+    /// The server is still counting what was asked for.
+    Counting,
+    /// The server is there and could not answer.
+    Failed,
     /// No answer.
     Unreachable,
     /// The server is from before the question, or the account is none of its
@@ -365,6 +387,8 @@ impl Trouble {
             Self::Refused => Phrase::ManageRefused,
             Self::NotNow => Phrase::ManageNotNow,
             Self::Full => Phrase::ManageFull,
+            Self::Counting => Phrase::ManageCounting,
+            Self::Failed => Phrase::ManageFailed,
             Self::Unreachable => Phrase::GatewayUnreachable,
             Self::Missing => Phrase::ManageMissing,
             Self::Unfit => Phrase::ManageUnfit,
@@ -482,14 +506,17 @@ impl Answers {
 
     /// `wanted` was asked for.
     pub fn sent(&mut self, wanted: &Wanted) {
-        self.slot(wanted).asked = true;
+        let slot = self.slot(wanted);
+        slot.asked = true;
+        slot.outdated = false;
     }
 
     /// What came of asking for `wanted`.
     pub fn take(&mut self, wanted: &Wanted, now: f64, answer: Result<Answered, Trouble>) {
         let slot = self.slot(wanted);
+        // An order given while it was on its way leaves it outdated: it may be
+        // from before that.
         slot.asked = false;
-        slot.outdated = false;
         match answer {
             Ok(answer) => {
                 slot.answer = Some(answer);

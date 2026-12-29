@@ -329,7 +329,7 @@ impl MadeUp {
             "role": if self.central { "central" } else { "gateway" },
             "stats": {
                 "gateway": {"name": "Baylee Test Gateway",
-                            "build": {"version": "0.4.3", "commit": ""}, "uptime_secs": 273_000},
+                            "version": "0.4.3", "commit": "", "build": "9001", "uptime_secs": 273_000},
                 "accounts": {"registered": 1284, "created": {"today_utc": 7, "last_7d": 61}},
                 "guests": {"live": 19},
                 "online": {"players": players, "in_lobby": players - games * 2, "seated": games * 2},

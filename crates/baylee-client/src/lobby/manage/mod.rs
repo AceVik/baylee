@@ -48,8 +48,11 @@ mod worker;
 
 use worker::{Ask, AtGateway, Said, Worker};
 
-/// How soon Central is asked about the right again when it said nothing.
-const RIGHT_AGAIN: f64 = 60.0;
+/// How soon Central is asked about the right again when it said nothing. Until it
+/// answers, the page cannot be opened.
+const RIGHT_AGAIN: f64 = 10.0;
+/// How soon after the right ended.
+const RIGHT_LATER: f64 = 60.0;
 
 /// What a control on the page does.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -413,7 +416,7 @@ fn follow_the_right(
     // The page's own session says it first when the right ends.
     if page.right_ended() && right.answer == Some(true) {
         right.answer = None;
-        right.again_at = now + RIGHT_AGAIN;
+        right.again_at = now + RIGHT_LATER;
     }
     let administers = right.answer == Some(true);
     if state.administers != administers {
@@ -571,11 +574,7 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
     if page.worker.is_none()
         && let Some((central, gateway)) = &right.whose
     {
-        page.worker = Worker::start(AtGateway {
-            central: central.clone(),
-            gateway: gateway.clone(),
-            session: None,
-        });
+        page.worker = Worker::start(AtGateway::new(central.clone(), gateway.clone()));
     }
     let Some(sheet) = page.sheet().cloned() else {
         return;
@@ -586,11 +585,10 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
             wanted: wanted.clone(),
             since,
         };
-        // A full channel is asked again in the next frame.
-        if !page.asks(ask) {
-            break;
+        // What finds its queue full is asked for again in the next frame.
+        if page.asks(ask) {
+            page.desk.sent(&wanted);
         }
-        page.desk.sent(&wanted);
     }
 }
 
@@ -634,7 +632,7 @@ fn sit_unseen(
     game: &str,
     following: Following,
 ) {
-    let (Some(state), Some(asks)) = (state, page.worker.as_ref().map(Worker::asks)) else {
+    let (Some(state), Some(asks)) = (state, page.worker.as_ref().map(Worker::acts)) else {
         return;
     };
     if state.lobby.watch_table(game) {

@@ -878,7 +878,11 @@ impl<'a> Cx<'a> {
                 self.text(trouble.phrase()),
                 !matches!(
                     trouble,
-                    Trouble::Missing | Trouble::RightEnded | Trouble::WhileRanked
+                    // It comes by itself, or not at all.
+                    Trouble::Counting
+                        | Trouble::Missing
+                        | Trouble::RightEnded
+                        | Trouble::WhileRanked
                 ),
             ),
         })

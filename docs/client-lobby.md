@@ -1204,15 +1204,21 @@ press is an `Act`. The client draws the sheet and knows none of the sections.
   a sign-in, tokens and keys, deleting for good, registration, tags. Central's
   website does these.
 - **States**: loading, empty, refused and old are drawn. Without a new answer
-  the page keeps what it had and says what went wrong and how old that is. Only
+  the page keeps what it had and says what went wrong and how old that is: the
+  gateway did not answer, it could not count, or it still counts and the page
+  asks again by itself. Only
   a refused session (`401`) is a right that ended: then everything read under
   it is gone from the page.
 
 A page names what it wants to know while it is said (`desk/wanted.rs`), so
 nothing is asked that nobody looks at. Tables, people and the machine are read
 every five seconds, the counts every thirty, sums every five minutes, each a
-question of the worker's own thread, never of a frame, and none while the page
-is closed. A part that says the same stays the entity it was: nothing flickers,
+question of the worker's own threads, never of a frame, and none while the page
+is closed. The worker has four queues (`lobby/manage/worker.rs`): orders and
+tickets, what the gateway answers at once, sums over a period, and Central. So a
+sum over a year holds up neither a table nor an order, and a Central that does
+not answer holds up nothing of the gateway's. All of them use one session, which
+is renewed once, whoever finds it old. A part that says the same stays the entity it was: nothing flickers,
 the wheel keeps its place and a button keeps its focus. The page is measured in
 the lobby's canvas (`hud::scale::desktop_space`), not in the window; on a small
 window its words are the largest step, because the canvas is drawn smaller.

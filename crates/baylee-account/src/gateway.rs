@@ -86,6 +86,7 @@ impl Drop for Admission {
 
 /// Strict transport for a centrally approved gateway audience.
 /// Construction validates syntax; only Central can issue an admission ticket for the origin.
+#[derive(Clone)]
 pub struct GatewayHttp {
     origin: String,
     agent: ureq::Agent,

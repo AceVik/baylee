@@ -7,7 +7,7 @@ use super::moments::Clock;
 use super::orders::{Deed, Intent};
 use super::section::{Rights, Section, Side};
 use super::sheet::{Block, Control, State, Tone, Weight};
-use super::wanted::{Answered, AtCentral, Trouble, Wanted};
+use super::wanted::{Answered, Answers, AtCentral, Trouble, Wanted};
 use super::{Act, Desk, Effect};
 use crate::i18n::Lang;
 use crate::manage::asks::{Order, Question};
@@ -159,6 +159,23 @@ fn plot<'a>(blocks: &'a [Block], id: &str) -> &'a super::sheet::Plot {
         .iter()
         .find_map(|block| find(block, id))
         .unwrap_or_else(|| panic!("no chart {id}"))
+}
+
+/// An answer that was on its way when an order was given may be from before it.
+#[test]
+fn an_order_outdates_what_is_on_its_way_too() {
+    let mut answers = Answers::default();
+    let wanted = Wanted::Live;
+    let live = || Ok(Answered::Live(Box::default()));
+    assert!(answers.due(&wanted, 100.0, 0.0));
+    answers.sent(&wanted);
+    answers.outdated(Side::Gateway);
+    assert!(!answers.due(&wanted, 100.0, 0.0), "it is asked for already");
+    answers.take(&wanted, 101.0, live());
+    assert!(answers.due(&wanted, 101.0, 0.0), "and again");
+    answers.sent(&wanted);
+    answers.take(&wanted, 102.0, live());
+    assert!(!answers.due(&wanted, 102.0, 0.0));
 }
 
 #[test]
