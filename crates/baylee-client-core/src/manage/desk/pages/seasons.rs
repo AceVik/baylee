@@ -4,7 +4,7 @@ use super::super::Answered;
 use super::super::wanted::AtCentral;
 use super::central::task_kind;
 use super::{Block, Cell, Column, Cx, Page, Phrase, Row, State, Table, Tile, Tone, halves};
-use crate::manage::central::calendar::{Calendar, LadderSeason, Standing, Stock};
+use crate::manage::central::calendar::{Calendar, Entry, LadderSeason, Standing, Stock};
 use crate::manage::central::{Answer, written};
 
 const DAY: i64 = 86_400;
@@ -17,8 +17,7 @@ fn stock(cx: &Cx<'_>, stock: &Stock) -> Tile {
     let value = Phrase::ManagePeriod.fill_count(cx.lang, days, &[&stock.days.to_string()]);
     let (note, tone) = match stock.until {
         Some(until) => (
-            // It ends as that day begins: the day before is the last with one.
-            Phrase::ManageReadyUntil.fill(cx.lang, &[&day(cx, until - 1).text]),
+            Phrase::ManageReadyUntil.fill(cx.lang, &[&last_day(cx, until).text]),
             if stock.days < ENOUGH {
                 Tone::Warn
             } else {
@@ -30,6 +29,11 @@ fn stock(cx: &Cx<'_>, stock: &Stock) -> Tile {
     Tile::new(task_kind(cx, &stock.kind), value)
         .noted(note)
         .meant(tone)
+}
+
+/// The last day of what ends as the one after it begins.
+fn last_day(cx: &Cx<'_>, end: i64) -> Cell {
+    day(cx, end - 1)
 }
 
 /// The day of a moment. Seasons and tasks turn with the UTC day.
@@ -58,7 +62,7 @@ fn ladder(cx: &Cx<'_>, seasons: &[LadderSeason]) -> Table {
                 day(cx, season.starts_at),
                 season
                     .ends_at
-                    .map_or_else(|| Cell::unknown(cx.lang), |at| day(cx, at)),
+                    .map_or_else(|| Cell::unknown(cx.lang), |at| last_day(cx, at)),
                 running(cx, season.starts_at, season.ends_at),
                 Cell::count(cx.lang, season.players),
                 Cell::count(cx.lang, season.matches),
@@ -83,8 +87,13 @@ fn ladder(cx: &Cx<'_>, seasons: &[LadderSeason]) -> Table {
 }
 
 fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
-    let rows = calendar
-        .entries
+    // What runs and what comes next, then what was, the last first.
+    let mut entries: Vec<&Entry> = calendar.entries.iter().collect();
+    entries.sort_by_key(|entry| {
+        let over = entry.ends_at <= cx.clock.now;
+        (over, if over { -entry.starts_at } else { entry.starts_at })
+    });
+    let rows = entries
         .iter()
         .map(|entry| {
             let (standing, tone) = match entry.standing {
@@ -97,7 +106,7 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
                 vec![
                     Cell::text(task_kind(cx, &entry.kind)),
                     day(cx, entry.starts_at),
-                    day(cx, entry.ends_at),
+                    last_day(cx, entry.ends_at),
                     Cell::text(cx.text(standing)).meant(tone),
                 ],
             )

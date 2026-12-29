@@ -164,9 +164,9 @@ pub(super) fn orders(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
             columns: vec![
                 Column::text(cx.text(Phrase::ManageWhen), 8.0).growing(0.4),
                 Column::text(cx.text(Phrase::ManageBy), 8.0).growing(0.6),
-                Column::text(cx.text(Phrase::ManageDidWhat), 11.0).growing(1.4),
-                Column::text(cx.text(Phrase::ManageAbout), 10.0).growing(1.2),
-                Column::text(cx.text(Phrase::ManageValue), 7.0)
+                Column::text(cx.text(Phrase::ManageDidWhat), 16.0).growing(1.4),
+                Column::text(cx.text(Phrase::ManageAbout), 14.0).growing(1.2),
+                Column::text(cx.text(Phrase::ManageValue), 8.0)
                     .growing(1.0)
                     .spare(1),
                 Column::text(cx.text(Phrase::ManageResult), 6.0)
