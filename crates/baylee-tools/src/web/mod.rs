@@ -205,22 +205,12 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             let limit = Duration::from_secs(seconds);
             keep::keep(root, &dist, &program, limit, shots)
         }
-        Task::Site { origin, gateways } => {
-            let caddy = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
-            let reached = page_site::check(&caddy, &origin, gateways.as_deref())?;
-            println!("{origin} is sent as play-app.caddy says, and may reach:\n{reached}");
-            Ok(())
-        }
+        Task::Site { origin, gateways } => site(root, &origin, gateways.as_deref()),
         Task::Gateways { file } => {
             let printed = std::io::read_to_string(std::io::stdin())?;
             page_site::keep(&printed, &file)
         }
-        Task::Serve { dist, own } => {
-            let server = Server::before(root, &dist, None, Some(own), HashMap::new())?;
-            println!("{}", server.url(server.door()));
-            std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())?;
-            Ok(())
-        }
+        Task::Serve { dist, own } => serve(root, &dist, own),
         Task::Type {
             dist,
             chrome,
@@ -256,6 +246,22 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 .obey(std::io::stdin().lock())
         }
     }
+}
+
+/// Holds the page at `origin` to the site block in this checkout.
+fn site(root: &Path, origin: &str, gateways: Option<&Path>) -> Result<()> {
+    let caddy = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
+    let reached = page_site::check(&caddy, origin, gateways)?;
+    println!("{origin} is sent as play-app.caddy says, and may reach:\n{reached}");
+    Ok(())
+}
+
+/// Serves `dist` as Baylee's own page until standard input ends.
+fn serve(root: &Path, dist: &Path, own: page::Own) -> Result<()> {
+    let server = Server::before(root, dist, None, Some(own), HashMap::new())?;
+    println!("{}", server.url(server.door()));
+    std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())?;
+    Ok(())
 }
 
 /// Every walk of [`Walk`], one after the other in one browser.
