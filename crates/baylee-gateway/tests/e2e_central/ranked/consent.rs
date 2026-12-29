@@ -112,7 +112,16 @@ fn offers(player: &Player, match_id: Id, expected: &[&Registered]) -> RankedHost
         }
         assert!(
             Instant::now() < until,
-            "current recipient list did not reflect verified operators"
+            "current recipient list did not reflect verified operators: fence {:?}, listed {:?}, expected {:?}",
+            documents.fence,
+            hosts
+                .iter()
+                .map(|o| (o.offer.role, o.offer.host.host_id, &o.offer.host.origin))
+                .collect::<Vec<_>>(),
+            expected
+                .iter()
+                .map(|h| (h.id, &h.origin))
+                .collect::<Vec<_>>()
         );
         std::thread::sleep(Duration::from_millis(300));
     }

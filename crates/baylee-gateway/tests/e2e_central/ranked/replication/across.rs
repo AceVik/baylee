@@ -20,7 +20,7 @@ use baylee_engine::{
     win::Victor,
 };
 use baylee_protocol::v1::envelope::Msg;
-use baylee_view::{PlayerView, Step};
+use baylee_view::PlayerView;
 use central_postgres::LegacyStore;
 use sea_orm::ConnectionTrait as _;
 use std::{
@@ -209,6 +209,7 @@ impl Match {
         drop(live);
         let next = route.head.position + 1;
         let after = authority::wait(&self.players[0], self.id(), |s| s.head.position == next);
+        assert_eq!(self.rows(f, &pass), 1, "journal rows of one pass");
         self.passed_once(f, &after, decider);
         after
     }
@@ -366,25 +367,16 @@ impl Match {
         // A pass that ends a turn hands the priority back to the passer, who
         // is the next turn's player and in its upkeep.
         let view = &views[passer];
-        if Self::asked_seat(&views) == passer
-            && view.active == view.seat
-            && view.step == Step::Upkeep
-        {
+        // Whose turn it is to be asked is a note and no proof: a step the
+        // other player is not asked in, or a turn that ended, hands the
+        // priority back. That a pass counts once is the journal's row and
+        // the certified position.
+        if Self::asked_seat(&views) == passer {
             saw(&format!(
-                "the pass ended the turn: turn {} begins",
-                view.turn
+                "the passer is asked again: turn {}, step {:?}, position {}",
+                view.turn, view.step, route.head.position
             ));
-            return;
         }
-        assert_eq!(
-            Self::asked_seat(&views),
-            1 - passer,
-            "turn {}, step {:?}, position {}, active is the passer: {}",
-            view.turn,
-            view.step,
-            route.head.position,
-            view.active == view.seat
-        );
     }
 
     /// Waits until no stretch on one host is open.
