@@ -893,6 +893,15 @@ pub(super) fn one_line(commands: &mut Commands, state: &LobbyState, kit: Kit) ->
     commands
         .entity(row)
         .insert(Glass::bare(tokens::RADIUS_CONTROL));
+    if kit.m.frame == Frame::Phone {
+        // A phone is wide enough for the line, and the panel above it counts
+        // on one row: a plate exactly as wide as its words broke them in two
+        // by the last fraction of a point.
+        commands
+            .entity(row)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_wrap = FlexWrap::NoWrap);
+    }
     let notice = super::links::hyperlink(
         commands,
         kit,

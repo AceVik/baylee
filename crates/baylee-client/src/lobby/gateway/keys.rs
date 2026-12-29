@@ -8,7 +8,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::*;
-use crate::lobby::front::keys::GATEWAY;
+use crate::lobby::front::keys::{GATEWAY, MovedByTheLobby};
 use crate::shellkit::focus::{Current, Remembered, Stop};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 
@@ -145,7 +145,9 @@ pub(super) fn follow(
         }
         let by = (seen.min.y - card.min.y).max(0.0) + (seen.max.y - card.max.y).min(0.0);
         if by.abs() > 0.5 {
-            to.y = (to.y - by * logical).max(0.0);
+            let y = to.y - by * logical;
+            // At the first row the list stands at its beginning.
+            to.y = if y < ROUND { 0.0 } else { y };
             scrolled.set(list.0, to.y);
             card.min.y += by;
             card.max.y += by;
@@ -232,28 +234,43 @@ pub(super) fn menus_open(
 }
 
 /// The menu takes the keyboard when it opens and gives it back to the card
-/// it was opened on.
+/// it was opened on. It is hidden until it has its place, and the walker takes
+/// the ring off what nobody can see, so it has the keys once it is shown.
 pub(in crate::lobby) fn menu_has_the_keys(
     state: Res<LobbyState>,
     stops: Query<(Entity, &Stop)>,
+    seen: Query<&InheritedVisibility>,
     mut focus: ResMut<InputFocus>,
     mut remembered: ResMut<Remembered>,
     mut from: Local<Option<Option<Stop>>>,
 ) {
-    let open = matches!(state.menu, Some(menus::ShellMenu::Gateway(_)));
+    let of = match state.menu {
+        Some(menus::ShellMenu::Gateway(at)) => Some(at),
+        _ => None,
+    };
     let table = super::super::orders::MENU.name;
-    if open && from.is_none() {
+    if let Some(at) = of
+        && from.is_none()
+    {
         let first = stops
             .iter()
-            .filter(|(_, stop)| stop.table == table)
+            .filter(|(at, stop)| stop.table == table && seen.get(*at).is_ok_and(|seen| seen.get()))
             .min_by_key(|(_, stop)| stop.item);
         if let Some((entity, stop)) = first {
-            let here = remembered_card(&stops, focus.get());
-            *from = Some(here);
+            // The card or its dots, whichever had the ring; the card where
+            // the press came from a pointer.
+            let card = state.gateway_cards().iter().position(|card| *card == at);
+            let card = card.map(|nth| card_stop(u16::try_from(nth).unwrap_or(u16::MAX)));
+            let ringed = remembered
+                .0
+                .filter(|stop| on_a_card(stop) && card.is_some_and(|card| card.item == stop.item));
+            *from = Some(ringed.or(card));
             focus.set(entity, FocusCause::Navigated);
             remembered.0 = Some(*stop);
         }
-    } else if !open && let Some(back) = from.take() {
+    } else if of.is_none()
+        && let Some(back) = from.take()
+    {
         let to = back.and_then(|back| stops.iter().find(|(_, stop)| **stop == back));
         if let Some((entity, stop)) = to {
             focus.set(entity, FocusCause::Navigated);
@@ -262,21 +279,19 @@ pub(in crate::lobby) fn menu_has_the_keys(
     }
 }
 
-fn remembered_card(stops: &Query<(Entity, &Stop)>, at: Option<Entity>) -> Option<Stop> {
-    at.and_then(|at| stops.get(at).ok())
-        .map(|(_, stop)| *stop)
-        .filter(on_a_card)
-}
-
 /// Where the keyboard stands when nobody has moved it: on the first card,
 /// without a ring, so that Enter goes in; and in no text field that is not
-/// there, or a letter would go into the address behind the panel.
+/// there, or a letter would go into the address behind the panel. The panel
+/// that is sent away gives the ring back to the card that opened it.
 pub(in crate::lobby) fn begin(
     mut state: ResMut<LobbyState>,
     stops: Query<(Entity, &Stop)>,
     mut focus: ResMut<InputFocus>,
     mut remembered: ResMut<Remembered>,
+    mut moved: ResMut<MovedByTheLobby>,
+    mut asked: Local<bool>,
 ) {
+    let sent_away = std::mem::replace(&mut *asked, state.picker.adding) && !state.picker.adding;
     if !choosing(&state) {
         return;
     }
@@ -297,24 +312,35 @@ pub(in crate::lobby) fn begin(
             .iter()
             .position(|at| gateways.get(*at) == Some(&url))
     });
-    let to = if let Some(nth) = fresh {
-        nth
-    } else if focus.get().is_none() && state.lobby.caret_parked() {
+    let there = |stop: Stop| stops.iter().any(|(_, other)| *other == stop);
+    let nth = |nth: usize| card_stop(u16::try_from(nth).unwrap_or(u16::MAX));
+    // The stop it stood on last is gone with what it stood in.
+    let lost = focus.get().is_none_or(|at| stops.get(at).is_err())
+        && remembered
+            .0
+            .is_none_or(|stop| stop.table != GATEWAY.name || !there(stop));
+    let want = if let Some(fresh) = fresh {
+        nth(fresh)
+    } else if sent_away && there(ADD) && lost {
+        ADD
+    } else if lost && state.lobby.caret_parked() {
         let first = state.gateway_cards().first().copied();
         let waits = first
             .and_then(|at| state.displayed_gateways().get(at))
             .is_some_and(|url| gateway_list::may_wait(url, !cfg!(debug_assertions)));
-        if !waits || remembered.0.is_some_and(|stop| stop.table == GATEWAY.name) {
+        if !waits {
             return;
         }
-        0
+        nth(0)
     } else {
         return;
     };
-    let want = card_stop(u16::try_from(to).unwrap_or(u16::MAX));
     if let Some((entity, stop)) = stops.iter().find(|(_, stop)| **stop == want) {
         focus.set(entity, FocusCause::Navigated);
         remembered.0 = Some(*stop);
+        // No step of the player's: it takes no caret that a press places
+        // before the two are next made one.
+        moved.0 = Some(*stop);
         if fresh.is_some() {
             state.bypass_change_detection().picker.fresh = None;
         }

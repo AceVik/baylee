@@ -36,6 +36,8 @@ impl LobbyState {
     /// first of them.
     pub(crate) fn stage_gateways(&mut self, staged: &[Staged], open: &str) {
         let lobby = open == "header";
+        // A client started for a test has its own address in the field.
+        self.lobby.set_field(Field::Gateway, "");
         if !lobby {
             central::close(self);
             self.left_central = LeftCentral::No;

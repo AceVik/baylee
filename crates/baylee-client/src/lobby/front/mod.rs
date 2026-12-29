@@ -101,12 +101,52 @@ fn card_width(kit: Kit) -> (Val, Val) {
     match kit.m.frame {
         Frame::Compact | Frame::Phone => (Val::Percent(100.0), Val::Percent(100.0)),
         Frame::Narrow => (Val::Percent(100.0), kit.m.px(960.0)),
-        Frame::Wide | Frame::Vast => (kit.m.px(CARD_WIDTH), Val::Percent(100.0)),
+        Frame::Wide | Frame::Vast => (kit.m.px(CHOICE_WIDTH), Val::Percent(100.0)),
     }
 }
 
 /// The card's width on a desktop at the default step.
 pub(super) const CARD_WIDTH: f32 = 720.0;
+
+/// The same for the choice of the gateway, where two cards stand beside each
+/// other.
+const CHOICE_WIDTH: f32 = 800.0;
+
+/// How wide each panel stands where it does not take the whole width: the
+/// choice of the gateway, and every form.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Widths {
+    choice: f32,
+    form: f32,
+}
+
+impl Widths {
+    fn of(kit: Kit) -> Option<Self> {
+        match kit.m.frame {
+            Frame::Compact | Frame::Phone | Frame::Narrow => None,
+            Frame::Wide | Frame::Vast => Some(Self {
+                choice: CHOICE_WIDTH * kit.m.factor,
+                form: CARD_WIDTH * kit.m.factor,
+            }),
+        }
+    }
+
+    const fn panel(self, panel: Panel) -> f32 {
+        match panel {
+            Panel::Gateway => self.choice,
+            _ => self.form,
+        }
+    }
+
+    /// The stage's width in this frame of a motion, on the motion's curve.
+    fn stage(self, motion: &FrontMotion) -> f32 {
+        if motion.moving() {
+            stage_height(self.panel(motion.from), self.panel(motion.to), motion.t)
+        } else {
+            self.panel(motion.to)
+        }
+    }
+}
 
 /// Which community or web destination a front-door pill opens in the QR modal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -243,7 +283,7 @@ pub(super) struct FrontCast {
 
 /// The stage the panels stand on, for [`glide_the_stage`].
 #[derive(Component)]
-pub(super) struct FrontStage;
+pub(super) struct FrontStage(Option<Widths>);
 
 /// How long a same-panel height change (entering/leaving the authentication or
 /// queue view, or revealing a status banner) glides along [`ease`].
@@ -576,11 +616,17 @@ pub(super) fn glide_the_stage(
     mut rest: ResMut<StageAtRest>,
     inners: Query<(&FrontCardInner, &ComputedNode)>,
     mut cards: Query<(&FrontCard, &mut Node, &ComputedNode), Without<FrontStage>>,
-    mut stages: Query<(&mut Node, &ComputedNode), With<FrontStage>>,
+    mut stages: Query<(&mut Node, &ComputedNode, &FrontStage)>,
 ) {
-    let Ok((mut stage, stage_computed)) = stages.single_mut() else {
+    let Ok((mut stage, stage_computed, front)) = stages.single_mut() else {
         return;
     };
+    if let Some(widths) = front.0 {
+        let width = px_fixed(widths.stage(&motion));
+        if stage.width != width {
+            stage.width = width;
+        }
+    }
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
 
     if !motion.moving() {
@@ -935,8 +981,10 @@ pub(super) fn stage(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
+    height: f32,
 ) -> (Entity, Option<Entity>) {
     let (width, max_width) = card_width(kit);
+    let widths = Widths::of(kit);
     let room = commands
         .spawn((
             Node {
@@ -954,12 +1002,16 @@ pub(super) fn stage(
         .spawn((
             Node {
                 display: Display::Grid,
-                width: Val::Percent(100.0),
+                width: widths.map_or(Val::Percent(100.0), |widths| {
+                    px_fixed(widths.panel(cast.shown))
+                }),
+                max_width: Val::Percent(100.0),
+                align_self: AlignSelf::Center,
                 grid_template_columns: vec![GridTrack::flex(1.0)],
                 grid_template_rows: vec![GridTrack::auto()],
                 ..default()
             },
-            FrontStage,
+            FrontStage(widths),
             // What the scene behind is framed around: the stage keeps its
             // place while the panels on it move, and is as tall as the
             // panels on it, not as the room kept for them (#295).
@@ -972,7 +1024,7 @@ pub(super) fn stage(
     let panels = [Some(cast.shown), cast.going];
     let mut anchor = None;
     for panel in panels.into_iter().flatten() {
-        let (card, hangs) = card(commands, state, panel, kit, scrolled_to, music_on);
+        let (card, hangs) = card(commands, state, panel, kit, scrolled_to, music_on, height);
         commands.entity(stage).add_child(card);
         anchor = anchor.or(hangs);
     }
@@ -994,6 +1046,7 @@ fn card(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
+    height: f32,
 ) -> (Entity, Option<Entity>) {
     let side = kit.m.pad * 1.2;
     let card = commands
@@ -1003,7 +1056,11 @@ fn card(
             Node {
                 grid_row: GridPlacement::start(1),
                 grid_column: GridPlacement::start(1),
-                width: Val::Percent(100.0),
+                // Its own width on a stage on its way to another panel's.
+                width: Widths::of(kit)
+                    .map_or(Val::Percent(100.0), |widths| px_fixed(widths.panel(panel))),
+                max_width: Val::Percent(100.0),
+                justify_self: JustifySelf::Center,
                 align_self: AlignSelf::Center,
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
@@ -1054,7 +1111,21 @@ fn card(
     } else {
         match panel {
             Panel::Gateway => {
-                anchor = super::gateway::face(commands, inner, state, kit, scrolled_to);
+                let around = side * (0.72 + 0.76) + 2.0;
+                let head = if state.central_ready() {
+                    kit.m.header
+                } else {
+                    0.0
+                };
+                let room = if kit.m.frame == Frame::Phone {
+                    // The page's own edge, and the legal line under it.
+                    super::gateway::Room::Phone(
+                        height - legal_line(kit) - PHONE_AROUND - head - around,
+                    )
+                } else {
+                    super::gateway::Room::Desk { height }
+                };
+                anchor = super::gateway::face(commands, inner, state, kit, scrolled_to, room);
             }
             Panel::SignIn => faces::sign_in(commands, inner, state, kit, music_on),
             Panel::Create => faces::create(commands, inner, state, kit, music_on),
@@ -1081,6 +1152,14 @@ fn card(
         .id();
     commands.entity(card).add_child(shade);
     (card, anchor)
+}
+
+/// The page's own edge over and under a panel on a phone.
+const PHONE_AROUND: f32 = 12.0;
+
+/// How high the one-line colophon stands at a phone's foot.
+fn legal_line(kit: Kit) -> f32 {
+    kit.m.hit + 8.0
 }
 
 /// Where the source is, for the colophon.
@@ -1198,7 +1277,7 @@ pub(super) fn front_door(
     let logo = assets.map_or_else(Handle::default, |a| a.load("brand/baylee-logo.png"));
     let logo_width = logo_width(kit.m, height, full);
     let brand = door::front_logo(commands, state, logo, logo_width);
-    let (stage, anchor) = stage(commands, state, cast, kit, scrolled_to, music_on);
+    let (stage, anchor) = stage(commands, state, cast, kit, scrolled_to, music_on, height);
     if let Some(super::menus::ShellMenu::Gateway(at)) = state.menu
         && let Some(anchor) = anchor
     {

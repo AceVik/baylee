@@ -177,8 +177,6 @@ fn fade(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     /// The shader compiles against the interface Bevy gives it.
     #[test]
     fn the_shader_is_read() {

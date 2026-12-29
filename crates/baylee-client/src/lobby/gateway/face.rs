@@ -23,6 +23,15 @@ fn column(commands: &mut Commands, gap: Val) -> Entity {
         .id()
 }
 
+/// The room there is for the panel.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(in crate::lobby) enum Room {
+    /// This much between the window's upper edge and the legal line.
+    Phone(f32),
+    /// A window this high, whose page scrolls when it has to.
+    Desk { height: f32 },
+}
+
 /// The gateway picker: its title, the search where there is something to
 /// search, the cards, and the panel that takes an address. Answers with what
 /// an open menu hangs from.
@@ -32,6 +41,7 @@ pub(in crate::lobby) fn face(
     state: &LobbyState,
     kit: Kit,
     scrolled_to: &Scrolled,
+    room: Room,
 ) -> Option<Entity> {
     let lang = state.lobby.lang();
     let phone = kit.m.frame == Class::Phone;
@@ -70,7 +80,11 @@ pub(in crate::lobby) fn face(
                 });
             commands.entity(list).add_child(search);
         }
-        let (grid, hangs) = grid::grid(commands, state, kit, scrolled_to);
+        let room = match room {
+            Room::Phone(room) => Room::Phone(room - over_the_cards(state, kit)),
+            desk @ Room::Desk { .. } => desk,
+        };
+        let (grid, hangs) = grid::grid(commands, state, kit, scrolled_to, room);
         anchor = hangs;
         commands.entity(list).add_child(grid);
         commands.entity(card).add_child(list);
@@ -88,6 +102,23 @@ pub(in crate::lobby) fn face(
         commands.entity(card).add_child(guest);
     }
     anchor
+}
+
+/// How much of a phone's panel stands over its cards: the title, what a
+/// developer's own world and a refusal take, and the search.
+fn over_the_cards(state: &LobbyState, kit: Kit) -> f32 {
+    let row = kit.m.scaled(6.0);
+    let mut over = kit.m.hit + 2.0 * row;
+    if state.stack_gateway.is_some() {
+        over += kit.m.control + row;
+    }
+    if !state.central_admitting() && !state.lobby.status().is_empty() {
+        over += kit.m.hit + row;
+    }
+    if state.gateways_searched() {
+        over += kit.m.control + kit.m.scaled(8.0) + card::Size::of(kit).tab;
+    }
+    over
 }
 
 fn title_row(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
@@ -300,6 +331,10 @@ fn search(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
     row
 }
 
+/// What an address looks like, in the empty field. The name is one of those
+/// kept for examples (RFC 2606).
+const EXAMPLE: &str = "https://baylee.example.org";
+
 /// The panel that takes an address. Where gateways are saved it was asked
 /// for and can be sent away again.
 fn panel(commands: &mut Commands, state: &LobbyState, kit: Kit, some: bool) -> Entity {
@@ -345,7 +380,7 @@ fn panel(commands: &mut Commands, state: &LobbyState, kit: Kit, some: bool) -> E
         kit,
         Field::Gateway,
         Phrase::GatewayAddress,
-        Some("https://"),
+        Some(EXAMPLE),
         None,
         None,
     );

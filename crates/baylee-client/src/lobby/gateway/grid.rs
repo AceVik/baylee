@@ -10,6 +10,10 @@ use crate::shellkit::{Frame as Class, tokens};
 /// How many rows of cards are in sight before the list scrolls.
 pub(in crate::lobby) const ROWS_IN_SIGHT: usize = 3;
 
+/// The least height of a window that has room for all of them over the
+/// community's doors and the legal lines.
+const THREE_ROWS_FROM: f32 = 960.0;
+
 /// The room a card's shadow and its ring need inside a list that clips.
 const AIR: f32 = 4.0;
 
@@ -31,22 +35,43 @@ fn gap(kit: Kit) -> f32 {
 
 /// The saved gateways as cards, and the way to another one. Answers with the
 /// three dots that the open menu hangs from, if one is open.
+///
+/// `room` is what a phone's panel has left for them: the title and the search
+/// stay where they are, and the cards scroll under them, the way to another
+/// one with them. A desk has the room, and a frame of its own height.
 pub(super) fn grid(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
     scrolled_to: &Scrolled,
+    room: face::Room,
 ) -> (Entity, Option<Entity>) {
     let cards = state.gateway_cards();
     let (columns, gap) = (columns(kit), gap(kit));
     let size = card::Size::of(kit);
     let high = size.height;
+    #[allow(clippy::cast_precision_loss)] // a screenful
+    let tall = |rows: usize| rows as f32 * high + (rows.max(1) - 1) as f32 * gap;
     let rows = cards.len().div_ceil(columns);
-    // A phone's page scrolls as a whole: a list that scrolls in a page that
-    // scrolls is one too many under a thumb.
-    let scrolls = rows > ROWS_IN_SIGHT && !size.phone;
+    let (scrolls, sight) = match room {
+        face::Room::Phone(room) => {
+            let all = (cards.len() + 1).div_ceil(columns);
+            // Two rows are the least that is a list: with less room the page
+            // scrolls as well.
+            (tall(all) > room, room.max(tall(2)))
+        }
+        face::Room::Desk { height } => {
+            let sight = if height < THREE_ROWS_FROM * kit.m.factor {
+                ROWS_IN_SIGHT - 1
+            } else {
+                ROWS_IN_SIGHT
+            };
+            (rows > sight, tall(sight))
+        }
+    };
+    let cards_even = cards.len().is_multiple_of(columns);
     // The last row has room for one more: that is where another one is added.
-    let beside = !scrolls && !cards.len().is_multiple_of(columns);
+    let beside = size.phone || (!scrolls && !cards_even);
     let whole = commands
         .spawn((
             Node {
@@ -97,6 +122,14 @@ pub(super) fn grid(
     }
     let add = add_card(commands, state, kit, live);
     if beside {
+        if cards_even {
+            commands
+                .entity(add)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.grid_column = GridPlacement::span(u16::try_from(columns).unwrap_or(1));
+                });
+        }
         commands.entity(list).add_child(add);
     } else {
         commands
@@ -105,9 +138,7 @@ pub(super) fn grid(
             .and_modify(move |mut node| node.height = px(kit.m.control));
     }
     if scrolls {
-        #[allow(clippy::cast_precision_loss)] // three
-        let sight = ROWS_IN_SIGHT as f32;
-        let height = sight * high + (sight - 1.0) * gap + 2.0 * AIR + size.tab;
+        let height = sight + 2.0 * AIR + size.tab;
         commands
             .entity(list)
             .entry::<Node>()

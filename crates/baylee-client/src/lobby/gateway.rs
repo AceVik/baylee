@@ -20,7 +20,7 @@ mod state;
 mod tests;
 mod words;
 
-pub(super) use face::face;
+pub(super) use face::{Room, face};
 #[cfg(test)]
 pub(super) use grid::ROWS_IN_SIGHT;
 pub(super) use keys::{Rested, begin, menu_has_the_keys};

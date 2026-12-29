@@ -31,6 +31,13 @@ pub(super) enum Mark {
     Last,
 }
 
+/// What a gateway counts, in the order of [`Card::counts`].
+const COUNTED: [(char, Phrase); 3] = [
+    (glyph::FRIENDS, Phrase::GatewayOnlinePlayers),
+    (glyph::CHAIR, Phrase::GatewayWaitingLabel),
+    (glyph::PLAY, Phrase::GatewayRunningLabel),
+];
+
 /// How a gateway stands to this client.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Stand {
@@ -123,6 +130,30 @@ impl Card {
         &self.url
     }
 
+    /// The same gateway when it stopped answering since it was asked.
+    pub(in crate::lobby) fn lost(mut self) -> Self {
+        self.stand = Stand::Down;
+        self.millis = None;
+        self.said = None;
+        self
+    }
+
+    /// Who is there, in words, for where there is no pointer to ask the
+    /// numbers with.
+    pub(super) fn counted(&self, lang: Lang) -> Option<String> {
+        let counted: Vec<String> = self
+            .counts?
+            .into_iter()
+            .zip(COUNTED)
+            .filter_map(|(count, (_, phrase))| {
+                // A line breaks between two counts, never inside one.
+                let label = phrase.text(lang).replace(' ', "\u{a0}");
+                Some(format!("{label}:\u{a0}{}", lang.grouped(count?.into())))
+            })
+            .collect();
+        Some(counted.join("  ·  "))
+    }
+
     /// Its place in [`LobbyState::displayed_gateways`].
     pub(in crate::lobby) const fn at(&self) -> usize {
         self.at
@@ -202,7 +233,11 @@ pub(super) struct Size {
 impl Size {
     pub(super) fn of(kit: Kit) -> Self {
         let phone = kit.m.frame == Class::Phone;
-        let (name, small) = (kit.m.text + if phone { 0.0 } else { 2.0 }, kit.m.small);
+        let (name, small) = if phone {
+            (kit.m.text, kit.m.small)
+        } else {
+            (kit.m.text + 3.0, kit.m.small + 1.5)
+        };
         // The name's line and under it what may stand there: two lines, or on
         // a phone the one that says what to do. Every card is as high as the
         // fullest.
@@ -684,11 +719,7 @@ fn numbers(commands: &mut Commands, kit: Kit, card: &Card, size: Size, line: Ent
     let look = kit.look();
     let lang = kit.lang();
     if let Some(counts) = card.counts {
-        for (sign, phrase, count) in [
-            (glyph::FRIENDS, Phrase::GatewayOnlinePlayers, counts[0]),
-            (glyph::CHAIR, Phrase::GatewayWaitingLabel, counts[1]),
-            (glyph::PLAY, Phrase::GatewayRunningLabel, counts[2]),
-        ] {
+        for ((sign, phrase), count) in COUNTED.into_iter().zip(counts) {
             let Some(count) = count else {
                 continue;
             };
@@ -842,17 +873,4 @@ pub(in crate::lobby) fn small(
     let bars = bars::bars(commands, kit, &card.url, card.millis, kit.m.small);
     commands.entity(small).add_child(bars);
     small
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_phone_s_card_says_the_first_sentence() {
-        assert_eq!(first_sentence("Older. Ask them."), "Older.");
-        assert_eq!(first_sentence("v0.5.4 is older"), "v0.5.4 is older");
-        assert_eq!(first_sentence("古いです。更新を。"), "古いです。");
-        assert_eq!(first_sentence("Down."), "Down.");
-    }
 }

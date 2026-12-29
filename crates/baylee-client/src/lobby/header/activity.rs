@@ -20,6 +20,16 @@ pub(in crate::lobby) fn reach(state: &LobbyState) -> Reach {
     }
 }
 
+impl LobbyState {
+    /// The open menu of the header already says that the gateway does not
+    /// answer: a toast over it would say it twice.
+    pub(crate) fn menu_says_it(&self) -> bool {
+        self.header_menu == Some(super::HeaderMenu::Gateway)
+            && reach(self) == Reach::Down
+            && self.lobby.status() == Phrase::GatewayUnreachable.text(self.lobby.lang())
+    }
+}
+
 pub(in crate::lobby) fn name(state: &LobbyState) -> String {
     let lang = state.lobby.lang();
     if reach(state) == Reach::Offline {
@@ -142,7 +152,7 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                max_height: Val::Vh(if phone { 51. } else { 63. }),
+                max_height: Val::Vh(if phone { 62. } else { 63. }),
                 row_gap: kit.m.px(if phone { 5. } else { 8. }),
                 overflow: Overflow::scroll_y(),
                 ..default()
@@ -157,8 +167,12 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         .iter()
         .position(|url| *url == state.gateway)
         .and_then(|at| Card::of(state, at));
-    let title = match &here {
-        Some(card) => card::small(commands, kit, card, None),
+    let down = reach(state) == Reach::Down;
+    let title = match here {
+        Some(card) => {
+            let card = if down { card.lost() } else { card };
+            card::small(commands, kit, &card, None)
+        }
         // Reached by a link and not saved here.
         None => text(
             commands,
@@ -168,7 +182,43 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         ),
     };
     commands.entity(content).add_child(title);
-    if reach(state) == Reach::Down {
+    // What the menu does stands side by side at its foot: the room is the
+    // cards'.
+    let foot = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                column_gap: kit.m.px(8.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let act = |commands: &mut Commands, sign, phrase: Phrase, press| {
+        let button = controls::button_compact_wide(
+            commands,
+            kit,
+            Some(sign),
+            phrase.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            Press::Header(press),
+        );
+        let half = commands
+            .spawn((
+                Node {
+                    flex_grow: 1.,
+                    flex_basis: px_fixed(0.),
+                    min_width: px_fixed(0.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_child(button)
+            .id();
+        commands.entity(foot).add_child(half);
+    };
+    if down {
         let reconnecting = text(
             commands,
             tf(kit.fonts, kit.m.small),
@@ -176,16 +226,12 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
             tokens::DANGER,
         );
         commands.entity(content).add_child(reconnecting);
-        let retry = controls::button_compact(
+        act(
             commands,
-            kit,
-            Some(glyph::UNDO),
-            Phrase::ShellRetryNow.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Press::Header(HeaderPress::RetryNow),
+            glyph::UNDO,
+            Phrase::ShellRetryNow,
+            HeaderPress::RetryNow,
         );
-        commands.entity(card).add_child(retry);
     } else {
         let snapshot = Snapshot::new(state, true);
         totals(commands, content, kit, snapshot);
@@ -212,17 +258,14 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     }
     if state.central_ready() {
         others(commands, content, kit, state);
-        let switch = controls::button_compact(
+        act(
             commands,
-            kit,
-            Some('\u{f0ec}'),
-            Phrase::ShellSwitchGateway.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Press::Header(HeaderPress::SwitchGateway),
+            '\u{f0ec}',
+            Phrase::ShellSwitchGateway,
+            HeaderPress::SwitchGateway,
         );
-        commands.entity(card).add_child(switch);
     }
+    commands.entity(card).add_child(foot);
     card
 }
 
@@ -275,17 +318,33 @@ fn diagnostics(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyS
         let address = text(commands, small.clone(), &state.gateway, tokens::MUTED);
         commands.entity(parent).add_child(address);
     }
-    let version = match state.probes.get(&state.gateway) {
-        Some(Probe::Known(info)) if !info.version.is_empty() => info.version.as_str(),
-        _ => "—",
+    let theirs = match state.probes.get(&state.gateway) {
+        Some(Probe::Known(info)) if !info.version.is_empty() => {
+            (info.short_version(), info.version.clone())
+        }
+        _ => ("—".to_owned(), "—".to_owned()),
     };
-    let builds = format!(
-        "{} {version}  ·  {} {}",
-        Phrase::GatewayServerVersion.text(lang),
-        Phrase::ShellThisClient.text(lang),
-        baylee_build::short()
+    // The numbers, and pointed at the whole of what a report needs.
+    let line = |theirs: &str, ours: &str| {
+        format!(
+            "{} {theirs}  ·  {} {ours}",
+            Phrase::GatewayServerVersion.text(lang),
+            Phrase::ShellThisClient.text(lang),
+        )
+    };
+    let versions = text(
+        commands,
+        small,
+        line(theirs.0.trim_start_matches('v'), baylee_build::VERSION),
+        tokens::MUTED,
     );
-    let versions = text(commands, small, builds, tokens::MUTED);
+    commands.entity(versions).insert((
+        Pickable {
+            should_block_lower: false,
+            is_hoverable: true,
+        },
+        super::super::hint::HoverHint(line(&theirs.1, baylee_build::short())),
+    ));
     commands.entity(parent).add_child(versions);
 }
 

@@ -285,7 +285,7 @@ fn bridged(state: &LobbyState) -> bool {
 /// drew the same stop anew and the walker followed it (the lobby may have
 /// moved its caret again since, and would be overruled).
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct MovedByTheLobby(Option<Stop>);
+pub(crate) struct MovedByTheLobby(pub(in crate::lobby) Option<Stop>);
 
 /// Focus walked onto a field takes the lobby's caret there; focus on any
 /// other front-door stop parks it.

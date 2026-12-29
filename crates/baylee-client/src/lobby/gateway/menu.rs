@@ -55,7 +55,7 @@ fn head(commands: &mut Commands, kit: Kit, card: &card::Card) -> Entity {
             Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(3.0),
-                max_width: kit.m.px(340.0),
+                max_width: kit.m.px(400.0),
                 padding: UiRect::axes(kit.m.px(12.0), kit.m.px(6.0)),
                 ..default()
             },
@@ -97,6 +97,9 @@ fn head(commands: &mut Commands, kit: Kit, card: &card::Card) -> Entity {
     }
     if !facts.is_empty() {
         line(commands, facts.join("  ·  "), small.clone(), look.muted);
+    }
+    if let Some(counted) = card.counted(lang) {
+        line(commands, counted, small.clone(), look.ink);
     }
     if card.ranked {
         line(
