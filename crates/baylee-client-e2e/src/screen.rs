@@ -680,26 +680,36 @@ impl Screen {
         }
     }
 
-    /// Refuses a press on a gateway row the front door lists by itself.
+    /// The card of a gateway in this computer's own network, which is where
+    /// a test's stack answers.
+    #[must_use]
+    pub fn own_gateway(&self) -> Option<&Control> {
+        self.controls.iter().find(|control| {
+            gateway_of(&control.press).is_some_and(|row| self.gateway_kind(row) == Some("local"))
+        })
+    }
+
+    /// `official`, `local` or `other`: what the card `row` leads to.
+    fn gateway_kind(&self, row: usize) -> Option<&str> {
+        self.at("/account/gateways").get(row)?.as_str()
+    }
+
+    /// Refuses a press on the card of the production gateway.
     ///
-    /// The front door always lists the built-in production gateway beside
-    /// the saved ones, in an order that can change between runs; only a
-    /// saved row has a bin (`Front(ForgetGateway(k))`). A test that pressed
-    /// the built-in row would sign in to production (29.10.2026: a run picked
-    /// it by index), so every click is checked here, whatever named it.
+    /// The front door may list it beside a test's own, in an order that can
+    /// change between runs. A test that pressed it would sign in to
+    /// production (29.10.2026: a run picked it by index), so every click is
+    /// checked here, whatever named it. A card the client says nothing about
+    /// is refused as well.
     pub fn refuse_a_real_gateway(&self, x: f32, y: f32) -> Result<()> {
         for control in &self.controls {
-            let Some(row) = control
-                .press
-                .strip_prefix("Front(SelectGateway(")
-                .and_then(|rest| rest.strip_suffix("))"))
-            else {
+            let Some(row) = gateway_of(&control.press) else {
                 continue;
             };
-            let bin = format!("Front(ForgetGateway({row}))");
-            if control.rect.holds(x, y) && self.control(&bin).is_none() {
+            if control.rect.holds(x, y) && matches!(self.gateway_kind(row), None | Some("official"))
+            {
                 bail!(
-                    "{} is a gateway row the client lists by itself (production); \
+                    "{} is the card of the production gateway; \
                      an end-to-end test never signs in there",
                     control.press
                 );
@@ -713,6 +723,15 @@ impl Screen {
     pub(crate) fn fingerprint(&self) -> (Value, Vec<Control>) {
         (self.at("/shell_nodes").clone(), self.controls.clone())
     }
+}
+
+/// The place in the list a gateway's card leads to.
+fn gateway_of(press: &str) -> Option<usize> {
+    press
+        .strip_prefix("Front(SelectGateway(")?
+        .strip_suffix("))")?
+        .parse()
+        .ok()
 }
 
 fn number(value: &Value, key: &str) -> f32 {
