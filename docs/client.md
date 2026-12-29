@@ -14774,7 +14774,8 @@ has no route under `/play` and a test keeps it so
   the rest for the first screens and their pictures. So a large picture is better
   not decoded there. The two paintings end in `.browser.webp`:
   `vista/loops/still.rs` has the browser decode them and copies its picture
-  straight into the texture. Decoding one in the client took 58 MB for a moment.
+  straight into the texture; a copy the device refuses leaves the painting dark
+  and a warning. Decoding one in the client took 58 MB for a moment.
 - **Caddy.** `play.caddy` goes into the gateway's site block, imported ahead
   of the proxy, with the proxy in a `handle` of its own; its header says how.
   `/play` redirects to `/play/`; trunk's content-hashed files
