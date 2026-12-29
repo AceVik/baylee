@@ -119,6 +119,8 @@ pub enum Rule {
     Central,
     /// The last update did not come off.
     Update,
+    /// A newer version needs a newer program from the operator.
+    UpdateProgram,
     /// An update waits for a yes.
     UpdateAsks,
     /// More requests failed than usual: how many in the last hour.
@@ -141,7 +143,8 @@ pub enum Rule {
 pub struct Notice {
     /// What it is.
     pub rule: Rule,
-    /// What it is about: a part, a place on a disk or a game's id.
+    /// What it is about: a part, a place on a disk, a game's id or a
+    /// version.
     pub object: Option<String>,
     /// How much, in the rule's unit.
     pub value: Option<f64>,

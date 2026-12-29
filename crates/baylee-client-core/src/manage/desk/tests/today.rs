@@ -154,6 +154,14 @@ fn a_notice_says_what_it_is_and_leads_there() {
             Section::Server,
         ),
         (
+            Rule::UpdateProgram,
+            Some("0.5.6"),
+            None,
+            false,
+            "Version 0.5.6 needs a newer gateway program from you",
+            Section::Server,
+        ),
+        (
             Rule::Errors,
             None,
             Some(1234.0),

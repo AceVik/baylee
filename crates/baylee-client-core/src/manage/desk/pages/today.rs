@@ -100,9 +100,12 @@ fn want(cx: &Cx<'_>, notice: &Notice) -> Want {
         Rule::Backup => Section::Database,
         Rule::Errors | Rule::Unknown => Section::Log,
         Rule::Disk | Rule::Memory | Rule::Certificate => Section::Server,
-        Rule::Part | Rule::Central | Rule::Update | Rule::UpdateAsks | Rule::Cards => {
-            or_else(Section::Services, Section::Server)
-        }
+        Rule::Part
+        | Rule::Central
+        | Rule::Update
+        | Rule::UpdateProgram
+        | Rule::UpdateAsks
+        | Rule::Cards => or_else(Section::Services, Section::Server),
     };
     let act = match (&notice.object, notice.rule) {
         (Some(game), Rule::Engine | Rule::Answers) => Act::Open(Detail::Table(game.clone())),
@@ -148,6 +151,7 @@ fn wanting(cx: &Cx<'_>, notice: &Notice) -> String {
         ),
         Rule::Central => cx.text(Phrase::ManageWantCentral),
         Rule::Update => cx.text(Phrase::ManageWantUpdate),
+        Rule::UpdateProgram => with(Phrase::ManageWantUpdateProgram, object),
         Rule::UpdateAsks => cx.text(Phrase::ManageWantUpdateAsks),
         Rule::Errors => with(Phrase::ManageWantErrors, &whole(cx, value)),
         Rule::Answers => with(

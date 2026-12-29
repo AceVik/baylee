@@ -150,6 +150,20 @@ pub enum Stage {
     Asks,
 }
 
+/// Why a newer release is not taken, for a page that says it in its reader's
+/// language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trouble {
+    /// It is Baylee's, by a key this program knows and the operator's own does
+    /// not: they fetch that one anew.
+    Program,
+    /// Nobody whose key is known here signed what is published, or it is
+    /// damaged. Anybody can publish such a thing, so it asks nothing of the
+    /// operator.
+    Unsigned,
+}
+
 /// How updates stand.
 #[allow(clippy::struct_excessive_bools)] // told each by itself, by its name
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,15 +189,28 @@ pub struct Update {
     pub looked_at: Option<u64>,
     /// What came of the last look, download or install, as one sentence.
     pub result: Option<String>,
-    /// Whether that was a release that was refused, or that did not come up here
-    /// and gave its place back.
-    pub trouble: bool,
+    /// The same where a newer release is out and is not taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
+    /// Whether that was a release this gateway would run and could not fetch or
+    /// start, or that did not come up here and gave its place back. Never for
+    /// one that nobody known signed: anybody could have a notice made of it.
+    pub failed: bool,
     /// It has waited so long that no new table of a kind that a restart would
     /// end is opened any more.
     pub closed: bool,
     /// When it is installed whatever is played then, in Unix seconds; only
     /// while it is [`Stage::Ready`].
     pub ends_at: Option<u64>,
+}
+
+impl Update {
+    /// What came of a step, what stood in its way, and whether it failed.
+    pub(crate) fn came(&mut self, result: String, trouble: Option<Trouble>, failed: bool) {
+        self.result = Some(result);
+        self.trouble = trouble;
+        self.failed = failed;
+    }
 }
 
 /// Everything the supervisor tells the gateway, whole each time.

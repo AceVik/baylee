@@ -5525,7 +5525,8 @@ that there is something.
 | `backup` | no good one for 26 hours, where the gateway is told of them; grave | its age in seconds |
 | `certificate` | it ends within 14 days, or nobody answers at the public address; grave where clients refuse it | how long it still holds |
 | `central` | a linked gateway has not reached Central for ten minutes | |
-| `update` | the last one was refused or gave its place back, or the choice what becomes of one cannot be read | |
+| `update` | the last one could not be fetched or started, or gave its place back, or the choice what becomes of one cannot be read | |
+| `update_program` | a newer release of Baylee's needs a newer program from the operator; never for one that nobody known signed, which anybody can publish | its version |
 | `update_asks` | one waits for a yes | |
 | `errors` | more than ten requests failed in an hour, and three times as many as usual | how many |
 | `answers` | games took more than 500 ms to answer over the last minutes | the mean |

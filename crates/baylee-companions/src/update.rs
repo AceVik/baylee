@@ -8,7 +8,7 @@ use crate::parts::PACKAGE_PROGRAMS;
 use crate::record::Record;
 use crate::store::{Held, Signed, Store};
 use crate::supervisor::{Pace, Setup, given_up};
-use crate::wire::{Choice, Mode};
+use crate::wire::{Choice, Mode, Trouble};
 use baylee_package::Refused;
 use baylee_update::check::{CheckError, Checker};
 use baylee_update::release::Release;
@@ -40,8 +40,10 @@ pub(crate) enum News {
         fetching: bool,
         /// What came of it.
         result: String,
-        /// It is a release that is refused, or did not come up here.
-        trouble: bool,
+        /// Why the newer release is not taken, where that has a name.
+        trouble: Option<Trouble>,
+        /// It could not be fetched or started, or did not come up here.
+        failed: bool,
     },
     /// A newer release is here, checked, and runs on this machine.
     Ready {
@@ -236,16 +238,16 @@ impl Errands {
                         brought = Some(newer);
                         let _ = self.news.send(news).await;
                     }
-                    Err(Not::Known) => {
-                        self.say(
-                            Some(&newer),
-                            false,
-                            format!("{newer} is out; {NEEDS_A_PROGRAM}"),
-                        )
-                        .await;
+                    Err(Not::Startable) => {
+                        let said = format!("{newer} is out; {NEEDS_A_PROGRAM}");
+                        self.refuse(&newer, said, Some(Trouble::Program)).await;
                     }
-                    Err(Not::Here(why)) => {
-                        self.tell(Some(&newer), false, format!("{newer}: {why}"), true)
+                    Err(Not::Foreign(why)) => {
+                        let said = format!("{newer}: {why}");
+                        self.refuse(&newer, said, Some(Trouble::Unsigned)).await;
+                    }
+                    Err(Not::Here(why, trouble)) => {
+                        self.refuse(&newer, format!("{newer}: {why}"), trouble)
                             .await;
                         self.pause(retry, &choice, &mut now).await;
                         retry = (retry * 2).min(pace.look);
@@ -267,7 +269,7 @@ impl Errands {
         available: Option<&Version>,
         fetching: bool,
         result: String,
-        trouble: bool,
+        failed: bool,
     ) {
         let _ = self
             .news
@@ -275,6 +277,22 @@ impl Errands {
                 available: available.map(ToString::to_string),
                 fetching,
                 result,
+                trouble: None,
+                failed,
+            })
+            .await;
+    }
+
+    /// `newer` is out and is not taken. What has a name is nobody's failure
+    /// here: another program is needed, or it is not Baylee's.
+    async fn refuse(&self, newer: &Version, result: String, trouble: Option<Trouble>) {
+        let _ = self
+            .news
+            .send(News::Looked {
+                available: Some(newer.to_string()),
+                fetching: false,
+                result,
+                failed: trouble.is_none(),
                 trouble,
             })
             .await;
@@ -304,23 +322,25 @@ impl Errands {
 
 /// Why a newer release is not to be had.
 enum Not {
-    /// The operator's own program knows no key it is signed with.
-    Known,
-    /// It is not here, or does not run here.
-    Here(String),
+    /// A key this program knows signed it, and none the operator's own knows.
+    Startable,
+    /// Nobody known here signed it. It is whole, so nothing is on its way.
+    Foreign(String),
+    /// It is not here, is damaged, or does not run here.
+    Here(String, Option<Trouble>),
 }
 
 impl From<&str> for Not {
     fn from(why: &str) -> Self {
-        Self::Here(why.into())
+        Self::Here(why.into(), None)
     }
 }
 
 impl From<Failed> for Not {
     fn from(why: Failed) -> Self {
         match why {
-            Failed::Refused(Refused::UnknownKey) => Self::Known,
-            why => Self::Here(why.to_string()),
+            Failed::Refused(Refused::UnknownKey) => Self::Foreign(why.to_string()),
+            _ => Self::Here(why.to_string(), why.unsigned().then_some(Trouble::Unsigned)),
         }
     }
 }
@@ -350,7 +370,10 @@ fn find(
     }
     let signed = source.signed(store, version)?;
     if let Some(keys) = launcher {
-        signed.known_to(keys).map_err(Failed::Refused)?;
+        signed.known_to(keys).map_err(|why| match why {
+            Refused::UnknownKey => Not::Startable,
+            why => Failed::Refused(why).into(),
+        })?;
     }
     Ok(Found::There(Box::new(signed)))
 }

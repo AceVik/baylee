@@ -35,9 +35,14 @@ impl Format for Yaml {
     }
 
     fn read(&self, text: &str) -> Result<Read, ReadError> {
-        // The parser's default budget bounds alias expansion, nesting and
-        // node count; the size of the text was bounded before it got here.
-        let document: Document = serde_saphyr::from_str(text).map_err(|e| ReadError::syntax(&e))?;
+        // The parser's budget bounds alias expansion, nesting and node count;
+        // the size of the text was bounded before it got here. The node limit
+        // is stated because serde-saphyr 3.2 raised its default fourfold.
+        let options = serde_saphyr::options! {
+            budget: serde_saphyr::budget! { max_nodes: 250_000 },
+        };
+        let document: Document = serde_saphyr::from_str_with_options(text, options)
+            .map_err(|e| ReadError::syntax(&e))?;
         Ok(Read {
             document,
             skipped: Vec::new(),

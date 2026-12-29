@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use baylee_companions::wire::{Stage, State, Update};
+use baylee_companions::wire::{Stage, State, Trouble, Update};
 use baylee_db::manage::machine;
 use parking_lot::Mutex;
 use time::OffsetDateTime;
@@ -66,8 +66,11 @@ pub(crate) enum Rule {
     Certificate,
     /// Baylee Central cannot be reached.
     Central,
-    /// The last update was refused or gave its place back.
+    /// The last update could not be fetched or started, or gave its place back.
     Update,
+    /// Baylee's newer release needs a newer program from the operator:
+    /// `object` is its version. Never for one that nobody known signed.
+    UpdateProgram,
     /// An update changes the database for good and waits for a yes.
     UpdateAsks,
     /// More requests failed in the last hour than usual: `value` is how many.
@@ -201,8 +204,14 @@ fn found(facts: &Facts, now: u64) -> Vec<Found> {
         found.push(Found::of(Rule::Central));
     }
     if let Some(update) = &facts.update {
-        if update.trouble || update.remedy.is_some() {
+        if update.failed || update.remedy.is_some() {
             found.push(Found::of(Rule::Update));
+        }
+        if update.trouble == Some(Trouble::Program) {
+            found.push(Found {
+                object: update.available.clone(),
+                ..Found::of(Rule::UpdateProgram)
+            });
         }
         if update.stage == Stage::Asks {
             found.push(Found::of(Rule::UpdateAsks));
@@ -445,7 +454,7 @@ mod tests {
                 at: NOW,
             }),
             update: Some(Update {
-                trouble: true,
+                failed: true,
                 stage: Stage::Asks,
                 ..Update::default()
             }),
@@ -472,6 +481,33 @@ mod tests {
                 (Rule::Cards, false),
             ]
         );
+    }
+
+    /// Anybody can publish a release that nobody known signed, so nobody is
+    /// called for it; for one of Baylee's the operator has something to do.
+    #[test]
+    fn only_a_release_of_baylee_s_calls_for_another_program() {
+        let of = |trouble| {
+            let facts = Facts {
+                update: Some(Update {
+                    trouble,
+                    available: Some("0.5.6".into()),
+                    ..Update::default()
+                }),
+                ..Facts::default()
+            };
+            let found = found(&facts, NOW);
+            found
+                .into_iter()
+                .map(|of| (of.rule, of.object))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            of(Some(Trouble::Program)),
+            [(Rule::UpdateProgram, Some("0.5.6".into()))]
+        );
+        assert_eq!(of(Some(Trouble::Unsigned)), []);
+        assert_eq!(of(None), []);
     }
 
     #[test]

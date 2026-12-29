@@ -98,6 +98,19 @@ pub enum UpdateStage {
     Idle,
 }
 
+/// Why a newer version is not taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateTrouble {
+    /// The operator has to fetch the gateway's program anew.
+    Program,
+    /// What is published is not Baylee's, or is damaged.
+    Unsigned,
+    /// Only [`Updates::result`] can say it.
+    #[serde(other)]
+    Other,
+}
+
 /// How a gateway's updates stand.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
@@ -118,6 +131,8 @@ pub struct Updates {
     pub looked_at: Option<String>,
     /// What came of it, in the gateway's own words.
     pub result: Option<String>,
+    /// Why [`Self::available`] is not taken, where that has a name.
+    pub trouble: Option<UpdateTrouble>,
     /// While it is [`UpdateStage::Ready`]: when it is installed whatever is
     /// played then, RFC 3339.
     pub installs_at: Option<String>,

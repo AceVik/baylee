@@ -475,6 +475,7 @@
   ],
   "updates": {
     "mode": "install", "locked": false, "package": true, "installed": "0.5.2", "available": null,
-    "stage": "idle", "looked_at": "2026-12-24T18:27:41Z", "result": "0.5.2 is the newest version"
+    "stage": "idle", "looked_at": "2026-12-24T18:27:41Z", "result": "0.5.2 is the newest version",
+    "trouble": null
   }
 }

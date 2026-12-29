@@ -179,7 +179,7 @@ jobs:
       - if: env.HALF != 'none'
         uses: ./.github/actions/linux-deps
       - if: env.HALF != 'none'
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           targets: ${{ matrix.target }}
@@ -568,7 +568,7 @@ jobs:
           persist-credentials: false
       - *version
       - if: inputs.source-run != ''
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       - if: inputs.source-run != ''
@@ -623,7 +623,7 @@ jobs:
       - if: env.PACK == 'true'
         uses: ./.github/actions/linux-deps
       - if: env.PACK == 'true'
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           targets: ${{ matrix.target }}
