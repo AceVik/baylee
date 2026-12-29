@@ -156,6 +156,7 @@ pub mod targeting;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_pointer;
 pub mod textures;
+pub mod tilenoise;
 pub mod tokenart;
 pub mod touch;
 pub mod towerprints;
