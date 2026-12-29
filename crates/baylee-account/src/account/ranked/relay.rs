@@ -6,7 +6,8 @@ use crate::ranked::replica::{
     ConsentState, Phase, SeatStatus, SetupBytes,
     relay::{Call, HttpBytes, Reply, Secret},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 fn same_route(expected: &SeatStatus, actual: &SeatStatus) -> bool {
     expected.fence == actual.fence

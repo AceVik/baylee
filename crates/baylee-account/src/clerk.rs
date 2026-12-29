@@ -468,7 +468,7 @@ questions! {
         /// [`Account::renew_ranked_replica`].
         RenewReplica: renew_ranked_replica(
             key: ranked::Id, game: ranked::Assignment, fence: replica::Fence
-        ) -> Result<std::time::Instant, Error>
+        ) -> Result<web_time::Instant, Error>
             = |account| account.renew_ranked_replica(key, &game, fence);
         /// [`Account::play_ranked_replica`]. The host still being set up goes in
         /// and comes back as the call left it, refused or not.

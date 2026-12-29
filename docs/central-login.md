@@ -68,6 +68,10 @@ them pass bytes; how those travel is the caller's.
 - **What may cross is named type by type** (`clerk::wire`). An answer that holds
   a credential gets no public `Serialize` by it. What holds a connection crosses
   without it, and the other side makes a new one.
+- **The network and the clock are one module** (`baylee_account::machine`), with
+  one half for a desktop or a phone and one for a page. In a page each request is
+  one blocking `XMLHttpRequest`, which only a worker may make. A redirect cannot
+  be refused there before the browser has followed it, only afterwards.
 - **Nine questions stay in the account's own program** and are refused from
   elsewhere: the eight of the administration page, which no gateway opens to a
   browser, and `finish_migration`, which only a sign-in with a password needs.

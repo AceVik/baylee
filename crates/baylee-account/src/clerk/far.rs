@@ -14,8 +14,9 @@ use std::{
     pin::Pin,
     rc::Rc,
     task::{Context, Poll, Waker},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 use zeroize::Zeroizing;
 
 /// Bytes on their way between the two, wiped when dropped.

@@ -3,6 +3,11 @@
 # without a PLATFORM marker (docs/client.md, "One client on every platform").
 # These numbers only sink: `cargo tools platform lower` writes them.
 
+[baylee-account]
+places = 1
+unmarked = 0
+raised = "The account runs in a page's worker from 0.5.5 on, where the browser makes the requests and keeps the time: one module, `machine`, for the whole crate."
+
 [baylee-avif]
 places = 21
 unmarked = 19

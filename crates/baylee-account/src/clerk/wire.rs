@@ -25,12 +25,9 @@ use central_client::{
     assistant::{Polled, Started},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use uuid::Uuid;
+use web_time::Instant;
 use zeroize::{Zeroize, Zeroizing};
 
 /// A value that leaves this program and is whole again in another.
