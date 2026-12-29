@@ -60,7 +60,7 @@ here. Whoever needs a new word adds it in the same change.
 
 | Word | Means |
 | --- | --- |
-| **house AI** (the house) | the opponent built in, `baylee-ai`, on levels from *Novice* to *Expert*. It follows written rules |
+| **house AI** (the house) | the opponent built in, `baylee-ai`, on five fair levels from *Novice* to *Expert*, and one that looks at hidden cards, *Seer (unfair)*. It follows written rules |
 | **trained AI** | a neural net that has learned from games. The code and older pages also say BayleeAI, BayleeKI or Baylee-AI |
 | **Mana-AI** | a small net with one job: how the house pays a cost |
 | **language model** | a model such as Claude or GPT that plays a seat through the *seat bridge*, `baylee-seat` |
