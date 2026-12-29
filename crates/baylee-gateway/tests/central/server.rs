@@ -143,7 +143,9 @@ pub(super) fn serve(
     };
     let service = build(store.clone(), legacy.clone());
     let (stop, stopped) = oneshot::channel();
-    let served_endpoint = endpoint.clone();
+    // The listener insists on its own address; with a wire before it, what
+    // everybody else is told is the wire's.
+    let served_endpoint = Endpoint::development(&format!("http://{address}")).unwrap();
     let identity = Arc::clone(&service);
     #[cfg(not(feature = "test-packages"))]
     let serving = runtime.spawn(async move {
