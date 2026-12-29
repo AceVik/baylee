@@ -1204,15 +1204,24 @@ press is an `Act`. The client draws the sheet and knows none of the sections.
   a sign-in, tokens and keys, deleting for good, registration, tags. Central's
   website does these.
 - **States**: loading, empty, refused and old are drawn. Without a new answer
-  the page keeps what it had and says what went wrong and how old that is. Only
+  the page keeps what it had and says what went wrong and how old that is: the
+  gateway did not answer, it could not count, or it still counts and the page
+  asks again by itself. Only
   a refused session (`401`) is a right that ended: then everything read under
   it is gone from the page.
 
 A page names what it wants to know while it is said (`desk/wanted.rs`), so
 nothing is asked that nobody looks at. Tables, people and the machine are read
 every five seconds, the counts every thirty, sums every five minutes, each a
-question of the worker's own thread, never of a frame, and none while the page
-is closed. A part that says the same stays the entity it was: nothing flickers,
+question of the worker's own threads, never of a frame, and none while the page
+is closed. The worker has five queues (`lobby/manage/worker.rs`): orders and
+tickets, what is of this moment (tables, people, the machine), what else the
+gateway answers at once, sums over a period, and Central. So a sum over a year
+holds up neither a table nor an order, and a Central that does not answer holds
+up nothing of the gateway's. All of them use one session, which is renewed once,
+whoever finds it old. A question that a server from before it does not know is
+asked again after ten minutes, whichever way the server says so; the decks of a
+game that is still played after one. A part that says the same stays the entity it was: nothing flickers,
 the wheel keeps its place and a button keeps its focus. The page is measured in
 the lobby's canvas (`hud::scale::desktop_space`), not in the window; on a small
 window its words are the largest step, because the canvas is drawn smaller.
@@ -1247,10 +1256,21 @@ administrator sees"):
 - **The mark** at the top says "Administrator's view", with the switch *As a
   spectator sees it* (`I`). It is this client's own and nobody is told; with it
   thrown, nothing hidden is drawn anywhere.
-- Where the gateway's operator has not switched it on
-  (`BAYLEE_ADMIN_WATCH_EVERYTHING`), and for a game that cannot send it (it began
-  before the update), it is a spectator's table, and a line beside the mark says
-  which of the two it is.
+- **Who plays, and what they wear** (owner, 28.12.2026), as the players see it:
+  names, both ratings with their ranks and frames, portraits and avatars, sleeves
+  and playmats, and a ranked match's own backdrop. In a ranked game the two names,
+  ratings and decks come from Central, asked once for the followed game
+  (`lobby/manage/watched.rs`); at any other table the names are the table's own
+  and the ratings those of the public profiles, so a player whose profile is
+  private has none there. Sleeves and playmats are read with the administrator's
+  session (`advent_table::HomeSeat::followed`), those of a ranked match from
+  Central. The switch takes all of it away with the hidden cards
+  (`Duel::sees_as_administrator`).
+- Where the gateway's operator has not switched the hidden cards on
+  (`BAYLEE_ADMIN_WATCH_EVERYTHING`), and for a game that cannot send them (it
+  began before the update), none are shown, and a line beside the mark says which
+  of the two it is. Names, ranks and looks stand there all the same, and there is
+  no switch.
 
 The hidden cards never enter `Duel::view`; what draws one asks
 `Duel::hidden_card`. A picture of one is fetched when it is looked at and not
@@ -1263,6 +1283,38 @@ passing line: which table, and the reason (`Lobby::hear_of_the_closed`,
 
 The page is not in the browser yet: the gateway refuses anything a web page
 sends there. The browser shows the popover.
+
+### Names, decks and what stays out
+
+Everything the page shows carries `Name#Tag` (owner, 28.12.2026):
+
+- **Ranked chairs** are named by Central. The page asks for the ranked games it
+  shows (`desk/seated.rs`, `AtCentral::Seated`), once each, where the account is
+  an administrator of Central, and puts the name, the rating and the rank in: on
+  the tables, on a table's page with each player's deck, among the players here,
+  in the finished games and on a person's page. A Central from before the
+  question leaves the pseudonym "Ranked player" and no error. Below the list
+  stands why there are no names (`Cx::why_nameless`): to who administers the
+  gateway alone, and where Central's operator has not switched them on
+  (`switched_off`, Central's `admin_ranked_players`, off by default). Such a
+  Central is asked for no other ranked game in the next ten minutes, neither by
+  the page (`desk/wanted.rs`) nor by a table that is followed
+  (`lobby/manage/watched.rs`), and never for the looks of a match: the client
+  knows a match by the id that comes with the names. Each refusal would count
+  against the address the administrator plays from.
+- **AI chairs** say which level of the house AI or which model sat there, once
+  the game's record is added up.
+- **A finished game** opens (`Detail::Game`): how it ended, who sat there with
+  which colours and commander, and every deck, card by card. A game whose record
+  is gone, and a gateway from before 0.5.5, show it without the decks.
+- **A player's page** lists the decks they keep at the gateway, and each opens.
+  Their ranked games are read at Central by the name and tag, which both have
+  the same.
+- **Cards only where the operator let them be seen**
+  (`BAYLEE_ADMIN_WATCH_EVERYTHING`, as at a followed table): elsewhere both pages
+  say so in the place of the decks.
+- **Left out** is what people write to each other in the chat, and the page says
+  so.
 
 ### What the administration says to players
 

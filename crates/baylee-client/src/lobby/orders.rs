@@ -5,6 +5,7 @@
 //!
 //! The header's own stops are the shell kit's (`WP0b`); these are the body's.
 
+use crate::shellkit::focus::spatial::{Along, Keeps, Walked};
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
@@ -360,10 +361,74 @@ pub(crate) const ALL: [&TabOrder; 15] = [
     &DRAFT_SHEET,
 ];
 
+/// The places that read the arrows themselves, and which of them.
+const WALKED: [Walked; 9] = [
+    Walked {
+        table: HOME.name,
+        ids: &[],
+        along: Along::Both,
+        keeps: Keeps::Focus,
+    },
+    Walked {
+        table: STEP.name,
+        ids: &[],
+        along: Along::Both,
+        keeps: Keeps::Focus,
+    },
+    // The book looks around itself; its top line is the header's.
+    Walked {
+        table: BOOK.name,
+        ids: &super::profilebook::keys::STOPS,
+        along: Along::Both,
+        keeps: Keeps::Focus,
+    },
+    Walked {
+        table: super::profilebook::ORDER.name,
+        ids: &[],
+        along: Along::Both,
+        keeps: Keeps::Focus,
+    },
+    Walked {
+        table: DRAFT.name,
+        ids: &["pack", "sets"],
+        along: Along::Both,
+        keeps: Keeps::Focus,
+    },
+    // The rows are one stop, and the cursor in them is the builder's.
+    Walked {
+        table: crate::buildui::BUILDER,
+        ids: &["pool", "deck"],
+        along: Along::Down,
+        keeps: Keeps::Cursor,
+    },
+    Walked {
+        table: HISTORY.name,
+        ids: &["versions"],
+        along: Along::Down,
+        keeps: Keeps::Value,
+    },
+    Walked {
+        table: HISTORY.name,
+        ids: &["compare"],
+        along: Along::Across,
+        keeps: Keeps::Value,
+    },
+    // The picture under the square is dragged by them.
+    Walked {
+        table: crate::settingsui::keys::SETTINGS.name,
+        ids: &["picture-crop"],
+        along: Along::Both,
+        keeps: Keeps::Value,
+    },
+];
+
 /// Adds every table the lobby, its settings, the builder and the report form
 /// draw to the ones the shell's walker knows (`shellkit::focus::TabTables`).
 pub(crate) fn register(app: &mut App) {
     crate::shellkit::focus::register(app, &ALL);
+    crate::shellkit::focus::spatial::walked(app, &WALKED);
+    // Past "Back", which is a button of the controller, and the search.
+    crate::shellkit::focus::spatial::begins(app, crate::settingsui::keys::SETTINGS.name, "nav");
     crate::shellkit::focus::register(
         app,
         &[

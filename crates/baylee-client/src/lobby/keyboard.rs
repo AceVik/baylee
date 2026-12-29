@@ -31,9 +31,10 @@ pub(super) fn keyboard(
     // into fields of their own.
     holds: Option<Res<crate::shellkit::KitHolds>>,
     // Which stop has the ring: the history sheet's arrows are its stop's.
-    (focus, stops): (
+    (focus, stops, mut stayed): (
         Res<bevy::input_focus::InputFocus>,
         Query<(Entity, &crate::shellkit::focus::Stop)>,
+        MessageWriter<crate::shellkit::focus::spatial::Stayed>,
     ),
 ) {
     if journey.as_ref().is_some_and(|j| j.active())
@@ -472,6 +473,7 @@ pub(super) fn keyboard(
             }
             return;
         }
+        let row = state.build.nav;
         super::editing::builder_keys(
             &mut keys,
             &codes,
@@ -481,6 +483,16 @@ pub(super) fn keyboard(
             &mut paste,
             &mailbox,
         );
+        // A controller goes on to what lies past the end of a list.
+        if row == state.build.nav
+            && matches!(
+                row,
+                crate::buildui::Nav::Pool(_) | crate::buildui::Nav::Deck(_)
+            )
+            && codes.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowDown])
+        {
+            stayed.write(crate::shellkit::focus::spatial::Stayed);
+        }
         return;
     }
     // The table screen has two fields of its own — the search box and the

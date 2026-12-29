@@ -607,6 +607,9 @@ fn tend(
         drops.clear();
         return;
     };
+    if state.files.awaits(Kind::Picture) && !open(&state) {
+        state.bypass_change_detection().files.leave(Kind::Picture);
+    }
     let here = seen(&state);
     if state.lobby.focus() == Field::OwnName
         && !state.lobby.caret_parked()

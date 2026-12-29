@@ -36,6 +36,9 @@ impl Plugin for LobbyPlugin {
         // A deletion waiting for its Undo goes out as the client closes.
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Last, decks::flush_on_exit);
+        crate::leaving::on_leaving(app, decks::keep_the_edit);
+        // The system runs short of memory during a game above all.
+        app.add_systems(Update, thumbnails::let_go.after(thumbnails::load_art));
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
         // `poll` also takes seats and opens duels, so it rests while a table
@@ -142,6 +145,7 @@ impl Plugin for LobbyPlugin {
         // same frame. The resource is the links plugin's; a lobby without
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
+        app.add_message::<crate::memory::LetGo>();
         app.add_systems(
             Update,
             links::follow

@@ -23,6 +23,7 @@
 //! first. Which end of the wire that is, is the client's to translate.
 
 pub mod book;
+mod doubt;
 pub mod facts;
 pub mod forecast;
 pub mod memory;
@@ -185,6 +186,17 @@ pub struct Suggestion {
 }
 
 impl Suggestion {
+    /// None at all: the triggers as they came.
+    #[must_use]
+    pub fn none(of: usize) -> Self {
+        Self {
+            order: (0..of).collect(),
+            reason: Reason::NoOpinion,
+            remembered: vec![false; of],
+            all_known: false,
+        }
+    }
+
     /// Whether this question needs no asking: the player said so in the
     /// settings, and has answered every part of it before.
     #[must_use]

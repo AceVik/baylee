@@ -541,7 +541,15 @@ pub fn pointer_hover(
     mut overs: MessageReader<PointerOver>,
     mut outs: MessageReader<PointerOut>,
     mut moves: MessageReader<bevy::window::CursorMoved>,
-    (mut grace, mut choice_touch): (Local<u8>, ChoiceTouch),
+    (mut grace, mut choice_touch, windows, pointers): (
+        Local<u8>,
+        ChoiceTouch,
+        Query<&Window, Changed<Window>>,
+        Query<(
+            &bevy::picking::pointer::PointerId,
+            &bevy::picking::pointer::PointerLocation,
+        )>,
+    ),
     mut source: Local<HoverSource>,
     mut zone: Local<Option<HoverZone>>,
     mut last: Local<Option<ObjectId>>,
@@ -570,6 +578,22 @@ pub fn pointer_hover(
     // That is the stall of "The pointer only speaks when it moves" all over
     // again, through a different door.
     if duel.hovered != *last {
+        *source = HoverSource::Elsewhere;
+        *zone = None;
+    }
+    // A window that shrinks under a resting mouse leaves it outside, and what
+    // it was over is told nothing.
+    let left_out = windows.iter().any(|window| {
+        pointers.iter().any(|(id, at)| {
+            id.is_mouse()
+                && at.location().is_some_and(|at| {
+                    at.position.x >= window.width() || at.position.y >= window.height()
+                })
+        })
+    });
+    if left_out && duel.hovered.is_some() && *source != HoverSource::Elsewhere {
+        duel.hovered = None;
+        duel.hovered_at = None;
         *source = HoverSource::Elsewhere;
         *zone = None;
     }

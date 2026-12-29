@@ -4,6 +4,7 @@
 
 mod chrome;
 mod drive;
+mod keep;
 mod page;
 mod play;
 mod profile;
@@ -61,6 +62,21 @@ enum Task {
         #[arg(long, default_value_t = 420)]
         seconds: u64,
         /// Where the picture of a failure goes.
+        #[arg(long, default_value = "target/web-shots")]
+        shots: PathBuf,
+    },
+    /// Look at what a page keeps, over three visits: a game against the house
+    /// is played, listed, watched and archived, a report carries a picture, a
+    /// newer signed film is taken and a forged one refused.
+    Keep {
+        /// trunk's dist, built for `/play/` from this checkout.
+        dist: PathBuf,
+        #[arg(long)]
+        chrome: Option<PathBuf>,
+        /// For all of it, on a machine as slow as you have.
+        #[arg(long, default_value_t = 240)]
+        seconds: u64,
+        /// Where the pictures of the replay and of a failure go.
         #[arg(long, default_value = "target/web-shots")]
         shots: PathBuf,
     },
@@ -143,6 +159,16 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 shots,
             )?;
             play::play(&mut drive, Duration::from_secs(seconds))
+        }
+        Task::Keep {
+            dist,
+            chrome,
+            seconds,
+            shots,
+        } => {
+            let program = chrome.map_or_else(chrome::find, Ok)?;
+            let limit = Duration::from_secs(seconds);
+            keep::keep(root, &dist, &program, limit, shots)
         }
         Task::Drive {
             dist,

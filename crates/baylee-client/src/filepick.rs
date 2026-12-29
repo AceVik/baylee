@@ -1,5 +1,6 @@
 //! The one way to choose a file: the system's own dialog, on a desktop and in
-//! the browser (`rfd`; the player's profile picture and a deck to import).
+//! the browser (`rfd`) and on Android (`filepick/android.rs`); for the player's
+//! profile picture and a deck to import.
 //!
 //! A screen asks through [`Desk::ask`] and finds the answer in
 //! [`Desk::take`] some frames later. [`run`] opens the dialog on the main
@@ -14,9 +15,8 @@
 //! [`Answer::NoDialog`], and the button's screen says that dropping and
 //! pasting still work.
 //
-// PLATFORM-TODO(android): the system's document picker
-// (`ACTION_OPEN_DOCUMENT`), and `UIDocumentPickerViewController` on iOS:
-// `rfd` has no back end for either, so `AVAILABLE` is false there.
+// PLATFORM-TODO(ios): `UIDocumentPickerViewController`: `rfd` has no back end
+// for it, so `AVAILABLE` is false there.
 
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 
@@ -77,6 +77,8 @@ pub(crate) enum Answer {
 #[derive(Debug, Default)]
 pub(crate) struct Desk {
     ask: Option<(Kind, &'static str)>,
+    /// What the screen that asked still waits for.
+    awaited: Option<Kind>,
     answer: Option<(Kind, Answer)>,
 }
 
@@ -84,14 +86,39 @@ impl Desk {
     /// Opens the dialog under `title`, unless one is open.
     pub(crate) fn ask(&mut self, kind: Kind, title: &'static str) {
         self.answer = None;
+        self.awaited = Some(kind);
         self.ask = Some((kind, title));
+    }
+
+    /// Whether whoever asked for this kind still waits: on a quiet frame no
+    /// screen has to [`Self::leave`].
+    pub(crate) fn awaits(&self, kind: Kind) -> bool {
+        self.awaited == Some(kind)
+    }
+
+    /// The screen that asked is left. The system's dialog cannot be taken
+    /// back, and a document may be slow to read, but what comes of it now is
+    /// nobody's: not the same screen's either, when it is opened again.
+    pub(crate) fn leave(&mut self, kind: Kind) {
+        if self.awaits(kind) {
+            *self = Self::default();
+        }
+    }
+
+    /// Brings the answer, if somebody waits for it.
+    fn bring(&mut self, kind: Kind, answer: Answer) -> bool {
+        let awaited = self.awaits(kind);
+        if awaited {
+            self.answer = Some((kind, answer));
+        }
+        awaited
     }
 
     /// The answer to the last [`Self::ask`] for this kind, once.
     pub(crate) fn take(&mut self, kind: Kind) -> Option<Answer> {
-        self.answer
-            .take_if(|(of, _)| *of == kind)
-            .map(|(_, answer)| answer)
+        let (_, answer) = self.answer.take_if(|(of, _)| *of == kind)?;
+        self.awaited = None;
+        Some(answer)
     }
 
     /// Whether [`Self::take`] would answer, for a reader that must not mark
@@ -102,20 +129,42 @@ impl Desk {
 
     #[cfg(test)]
     pub(crate) fn answer_for_test(&mut self, kind: Kind, answer: Answer) {
-        self.answer = Some((kind, answer));
+        self.awaited = Some(kind);
+        assert!(self.bring(kind, answer));
     }
+
+    /// The answer to a question asked before; whether anybody waited for it.
+    #[cfg(test)]
+    pub(crate) fn late_for_test(&mut self, kind: Kind, answer: Answer) -> bool {
+        self.bring(kind, answer)
+    }
+}
+
+/// Whether a file dropped on the window reaches the client: a desktop
+/// window's, never a browser's canvas or a phone.
+pub(crate) const fn takes_drops() -> bool {
+    cfg!(not(any(
+        target_arch = "wasm32",
+        target_os = "android",
+        target_os = "ios"
+    )))
 }
 
 /// Reads a file, never past `most` bytes: one that was chosen, and one that
 /// was dropped.
 pub(crate) fn read(path: &std::path::Path, most: u64) -> Answer {
-    use std::io::Read as _;
     // Opening a pipe or a device could wait forever.
     if !std::fs::metadata(path).is_ok_and(|about| about.is_file()) {
         return Answer::Unreadable;
     }
+    std::fs::File::open(path).map_or(Answer::Unreadable, |file| bounded(file, most))
+}
+
+/// What `from` holds, never past `most` bytes.
+fn bounded(from: impl std::io::Read, most: u64) -> Answer {
+    use std::io::Read as _;
     let mut bytes = Vec::new();
-    match std::fs::File::open(path).and_then(|file| file.take(most + 1).read_to_end(&mut bytes)) {
+    match from.take(most + 1).read_to_end(&mut bytes) {
         Ok(_) if bytes.len() as u64 > most => Answer::TooLarge,
         Ok(_) => Answer::Chosen(bytes),
         Err(_) => Answer::Unreadable,
@@ -131,11 +180,17 @@ fn without_a_file(waited: f64) -> Answer {
     }
 }
 
-// PLATFORM-TODO(android): the document pickers named above.
+// PLATFORM(android): Java's picker, not `rfd`'s dialog.
+#[cfg(target_os = "android")]
+#[path = "filepick/android.rs"]
+pub(crate) mod dialog;
+
+// PLATFORM-TODO(ios): the picker named above.
 #[cfg(not(any(
     windows,
     target_os = "macos",
     target_os = "linux",
+    target_os = "android",
     target_arch = "wasm32"
 )))]
 mod dialog {
@@ -151,7 +206,7 @@ mod dialog {
     target_arch = "wasm32"
 ))]
 mod dialog {
-    use super::{Answer, Kind, without_a_file};
+    use super::{Answer, Kind, bring, without_a_file};
     use crate::lobby::LobbyState;
     use bevy::prelude::*;
     use bevy::window::{PrimaryWindow, RawHandleWrapper};
@@ -230,12 +285,20 @@ mod dialog {
             return;
         };
         let answer = answer.unwrap_or_else(|| without_a_file(now - *since));
-        state.files.answer = Some((*kind, answer));
+        bring(&mut state, *kind, answer);
         open_now.0 = None;
     }
 
     pub(super) fn install(app: &mut App) {
         app.init_non_send::<Open>().add_systems(Update, run);
+    }
+}
+
+/// Hands the answer to the screen that asked. One nobody waits for changes
+/// nothing the lobby draws.
+fn bring(state: &mut ResMut<crate::lobby::LobbyState>, kind: Kind, answer: Answer) {
+    if state.bypass_change_detection().files.bring(kind, answer) {
+        state.set_changed();
     }
 }
 
@@ -278,6 +341,30 @@ mod tests {
         desk.answer_for_test(Kind::Deck, Answer::TooLarge);
         desk.ask(Kind::Deck, "Import");
         assert!(!desk.answered(Kind::Deck));
+    }
+
+    /// The dialog outlives the screen it was opened from, and a document from
+    /// far away arrives when it likes.
+    #[test]
+    fn an_answer_that_comes_after_its_screen_was_left_is_nobodys() {
+        let mut desk = Desk::default();
+        desk.ask(Kind::Deck, "Import");
+        desk.leave(Kind::Picture);
+        assert!(desk.awaits(Kind::Deck), "another screen was left");
+        desk.leave(Kind::Deck);
+        assert!(!desk.bring(Kind::Deck, Answer::Nothing));
+        assert_eq!(desk.take(Kind::Deck), None);
+        // One that was there already goes as well.
+        desk.ask(Kind::Deck, "Import");
+        assert!(desk.bring(Kind::Deck, Answer::Nothing));
+        desk.leave(Kind::Deck);
+        assert_eq!(desk.take(Kind::Deck), None);
+        // The next question is the next one's.
+        desk.ask(Kind::Picture, "Picture");
+        assert!(!desk.bring(Kind::Deck, Answer::Nothing));
+        assert!(desk.bring(Kind::Picture, Answer::Nothing));
+        assert_eq!(desk.take(Kind::Picture), Some(Answer::Nothing));
+        assert!(!desk.bring(Kind::Picture, Answer::Nothing), "answered once");
     }
 
     /// Only on Linux can the system have no dialog, and only an answer

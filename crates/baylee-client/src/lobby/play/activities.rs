@@ -99,6 +99,11 @@ pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
         Press::Ranked(super::super::ranked::Action::Open),
     );
     orders::stop(commands, link, &orders::PLAY, "ranked-board");
+    // As wide as it is drawn, or the ring runs from edge to edge of the lane.
+    commands
+        .entity(link)
+        .entry::<Node>()
+        .and_modify(|mut node| node.align_self = AlignSelf::Center);
     commands.entity(parent).add_child(link);
 }
 

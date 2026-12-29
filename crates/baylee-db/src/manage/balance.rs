@@ -3,13 +3,12 @@
 use sea_orm::{DatabaseConnection, DbErr, FromQueryResult};
 use time::OffsetDateTime;
 
-use super::period::{Period, Reading, over};
-use super::{END, SAT};
+use super::period::{Reading, chairs};
 
 /// How many games a share must be of to be told.
 pub const SHARE_FROM: i64 = 20;
 /// The commanders told, and the formats and colours.
-const AT_MOST: i64 = 40;
+const AT_MOST: usize = 40;
 /// The last turn with a row of its own; later ones are one row.
 pub const LAST_TURN: i32 = 30;
 
@@ -91,95 +90,120 @@ pub async fn of(
     people_only: bool,
 ) -> Result<[Balance; 2], DbErr> {
     let reading = Reading::begin(db, now, days, &[]).await?;
-    let both = [
-        sums(reading.now(), people_only).await?,
-        sums(reading.before(), people_only).await?,
-    ];
-    reading.finish().await?;
-    Ok(both)
-}
-
-/// `g`: the games of a period that one of two chairs won, with who began.
-fn duels(people_only: bool) -> String {
     let among = if people_only {
-        " AND bool_and(s.seated IS NOT DISTINCT FROM 'person')"
+        "AND people = chairs AND chairs > 0"
     } else {
         ""
     };
-    format!(
-        "g AS (SELECT p.game_id, p.format, p.winners, t.began \
-            FROM {} AND {END} IN ('won', 'given_up') AND cardinality(p.winners) = 1 \
-                AND (SELECT count(*) = 2{among} FROM {SAT} s WHERE s.game_id = p.game_id))",
-        over("LEFT JOIN game_tally t ON t.game_id = p.game_id")
-    )
-}
-
-async fn sums(period: Period<'_>, people_only: bool) -> Result<Balance, DbErr> {
-    const WON: &str = "count(*) FILTER (WHERE s.seat = ANY(g.winners)) AS won";
-    #[derive(Default, FromQueryResult)]
-    struct Games {
-        n: i64,
-    }
-    let duels = duels(people_only);
-    let games: Games = period
-        .one(&format!("WITH {duels} SELECT count(*) AS n FROM g"))
-        .await?;
-    let began = "count(*) AS games, count(*) FILTER (WHERE g.began = ANY(g.winners)) AS won \
-         FROM g WHERE g.began IS NOT NULL";
-    let by_seat = |what: &str, from: &str, order: &str, limit: i64| {
-        format!(
-            "WITH {duels} SELECT {what}, count(*) AS games, {WON} FROM g JOIN {from} s \
-                 ON s.game_id = g.game_id WHERE {} IS NOT NULL \
-             GROUP BY 1 HAVING count(*) >= {SHARE_FROM} ORDER BY {order} LIMIT {limit}",
-            what.split(" AS ").next().unwrap_or(what)
-        )
-    };
-    Ok(Balance {
-        games: games.n,
-        began: period.one(&format!("WITH {duels} SELECT {began}")).await?,
-        formats: period
-            .all(&format!(
-                "WITH {duels} SELECT g.format AS what, {began} GROUP BY 1 \
-                 HAVING count(*) >= {SHARE_FROM} ORDER BY 2 DESC, 1 LIMIT {AT_MOST}"
-            ))
-            .await?,
-        colours: period
-            .all(&by_seat("s.colours AS what", SAT, "2 DESC, 1", AT_MOST))
-            .await?,
-        commanders: period
-            .all(&by_seat("s.commander AS which", SAT, "2 DESC, 1", AT_MOST))
-            .await?,
-        // Every size, to be put together into steps by who shows them.
-        sizes: period
-            .all(&format!(
-                "WITH {duels} SELECT s.cards AS which, count(*) AS games, {WON} \
-                 FROM g JOIN game_tally_seat s ON s.game_id = g.game_id \
-                 GROUP BY 1 ORDER BY 1 LIMIT 1000"
-            ))
-            .await?,
-        turns: turns(period, people_only).await?,
-    })
-}
-
-async fn turns(period: Period<'_>, people_only: bool) -> Result<Vec<Turn>, DbErr> {
-    let among = if people_only {
-        format!(
-            " AND (SELECT bool_and(s.seated IS NOT DISTINCT FROM 'person') FROM {SAT} s \
-             WHERE s.game_id = p.game_id)"
-        )
-    } else {
-        String::new()
-    };
-    period
-        .all(&format!(
-            "SELECT turn, count(*) FILTER (WHERE ended = 'won') AS won, \
-                count(*) FILTER (WHERE ended = 'drawn') AS drawn, \
-                count(*) FILTER (WHERE ended = 'given_up') AS given_up, \
-                count(*) FILTER (WHERE ended NOT IN ('won', 'drawn', 'given_up')) AS other \
-             FROM (SELECT least(p.turn, {LAST_TURN} + 1) AS turn, {END} AS ended \
-                FROM {} AND p.ended_at IS NOT NULL AND p.turn IS NOT NULL{among}) t \
-             GROUP BY 1 ORDER BY 1",
-            over("")
+    let chairs = chairs(
+        ", t.began = ANY(p.winners) AS first_won, k.cards",
+        "LEFT JOIN game_tally t ON t.game_id = p.game_id \
+         LEFT JOIN game_tally_seat k ON k.game_id = s.game_id AND k.seat = s.seat",
+    );
+    let rows = reading
+        .halves::<Row>(&format!(
+            "WITH {chairs}, \
+             duel AS (SELECT * FROM c WHERE chairs = 2 AND cardinality(winners) = 1 \
+                 AND ended IN ('won', 'given_up') {among}), \
+             game AS (SELECT DISTINCT ON (game_id) * FROM duel ORDER BY game_id, seat), \
+             told AS ( \
+                 SELECT now, 'games' AS of, NULL::text AS what, count(*) AS games, \
+                     0::bigint AS won, 0::bigint AS drawn, 0::bigint AS given_up \
+                     FROM game GROUP BY now \
+                 UNION ALL SELECT now, 'began', NULL, count(*), \
+                     count(*) FILTER (WHERE first_won), 0, 0 \
+                     FROM game WHERE first_won IS NOT NULL GROUP BY now \
+                 UNION ALL SELECT now, 'format', format, count(*), \
+                     count(*) FILTER (WHERE first_won), 0, 0 \
+                     FROM game WHERE first_won IS NOT NULL GROUP BY now, format \
+                 UNION ALL SELECT now, 'colours', colours, count(*), \
+                     count(*) FILTER (WHERE won), 0, 0 \
+                     FROM duel WHERE colours IS NOT NULL GROUP BY now, colours \
+                 UNION ALL SELECT now, 'commander', commander::text, count(*), \
+                     count(*) FILTER (WHERE won), 0, 0 \
+                     FROM duel WHERE commander IS NOT NULL GROUP BY now, commander \
+                 UNION ALL SELECT now, 'size', cards::text, count(*), \
+                     count(*) FILTER (WHERE won), 0, 0 \
+                     FROM duel WHERE cards IS NOT NULL GROUP BY now, cards \
+                 UNION ALL SELECT now, 'turn', least(turn, {LAST_TURN} + 1)::text, count(*), \
+                     count(*) FILTER (WHERE ended = 'won'), \
+                     count(*) FILTER (WHERE ended = 'drawn'), \
+                     count(*) FILTER (WHERE ended = 'given_up') \
+                     FROM (SELECT DISTINCT ON (game_id) * FROM c \
+                         WHERE done AND turn IS NOT NULL {among} ORDER BY game_id) c \
+                     GROUP BY now, least(turn, {LAST_TURN} + 1)) \
+             SELECT * FROM told ORDER BY games DESC, what"
         ))
-        .await
+        .await?;
+    reading.finish().await?;
+    Ok(rows.map(|rows| sums(&rows)))
+}
+
+/// A line of the one answer: how many of `what`, by the topic `of`.
+#[derive(FromQueryResult)]
+struct Row {
+    of: String,
+    what: Option<String>,
+    games: i64,
+    won: i64,
+    drawn: i64,
+    given_up: i64,
+}
+
+impl Row {
+    fn share(&self) -> Share {
+        Share {
+            games: self.games,
+            won: self.won,
+        }
+    }
+
+    /// The number in `what`.
+    fn number(&self) -> Option<i32> {
+        self.what.as_deref()?.parse().ok()
+    }
+
+    fn of_card(&self) -> Option<CardShare> {
+        Some(CardShare {
+            which: self.number()?,
+            games: self.games,
+            won: self.won,
+        })
+    }
+}
+
+/// A period's shares from its `rows`, the largest first.
+fn sums(rows: &[Row]) -> Balance {
+    let mut all = Balance::default();
+    for row in rows {
+        // A share of a few games says nothing. Every size of a deck is told, to
+        // be put together into steps by who shows them.
+        let enough = row.games >= SHARE_FROM;
+        let named = || ShareOf {
+            what: row.what.clone(),
+            games: row.games,
+            won: row.won,
+        };
+        match &*row.of {
+            "games" => all.games = row.games,
+            "began" => all.began = row.share(),
+            "format" if enough && all.formats.len() < AT_MOST => all.formats.push(named()),
+            "colours" if enough && all.colours.len() < AT_MOST => all.colours.push(named()),
+            "commander" if enough && all.commanders.len() < AT_MOST => {
+                all.commanders.extend(row.of_card());
+            }
+            "size" => all.sizes.extend(row.of_card()),
+            "turn" => all.turns.extend(row.number().map(|turn| Turn {
+                turn,
+                won: row.won,
+                drawn: row.drawn,
+                given_up: row.given_up,
+                other: row.games - row.won - row.drawn - row.given_up,
+            })),
+            _ => {}
+        }
+    }
+    all.sizes.sort_unstable_by_key(|size| size.which);
+    all.turns.sort_unstable_by_key(|turn| turn.turn);
+    all
 }

@@ -63,7 +63,8 @@ cannot make it eligible.
    or [tavern-lobby.png](../../crates/baylee-client/assets/scenes/tavern-lobby.png).
    Changing the online movie leaves these built-in images unchanged. The
    browser's page shows small copies of the two (`crates/baylee-client/web/stills`,
-   [recipe](../../art/baylee/README.md)).
+   [recipe](../../art/baylee/README.md)), whose names end in `.browser.webp`: the
+   browser decodes those itself, outside the client's memory.
 
 See [client playback](../client.md#animated-event-sleeves-and-playmats)
 for platform limits. Mobile and browser clients currently display the

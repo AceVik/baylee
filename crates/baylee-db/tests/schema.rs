@@ -40,6 +40,10 @@ mod administration;
 mod browser_sessions;
 #[path = "schema/challenges.rs"]
 mod challenges;
+#[path = "schema/crowd.rs"]
+mod crowd;
+#[path = "schema/full_store.rs"]
+mod full_store;
 #[path = "schema/mana.rs"]
 mod mana;
 #[path = "schema/old_friends.rs"]

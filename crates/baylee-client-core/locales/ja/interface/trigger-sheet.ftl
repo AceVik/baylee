@@ -58,7 +58,6 @@ TriggerStatsNone = この組み合わせは初めてです。
 TriggerStatsMet = この組み合わせ
 TriggerStatsRules = ルールで整理
 TriggerStatsBrought = この対戦での成果
-TriggerRuleSorted = { $count }個の誘発を並べました
 TriggerRuleAsk = 再び聞く
 TriggerRuleAskTip = ルールを終え、順番は提案として残ります。
 TriggerSettingNote = ルールで並べたら知らせる
@@ -79,3 +78,26 @@ TriggerStatsGame = 対戦
 TriggerStatsAll = 合計
 TriggerStatsOrders = これまでの順番
 TriggerRuleList = ルール
+TriggerSortHeldDoubt = ルールではここで負けるかもしれないため、あなたが決めます。
+TriggerSortMayLose = この順番では負けるかもしれません。提案の方が安全です。
+TriggerSortMayMiss = この順番では勝てないかもしれません。提案なら勝てるかもしれません。
+TriggerOrderMayWin = この順番なら対戦相手が先に負けるかもしれません。
+TriggerOrderMaySurvive = この順番なら負けずに済むかもしれません。
+TriggerForecastMayWin = 勝つかもしれません
+TriggerForecastMayLose = 負けるかもしれません
+TriggerForecastMayDraw = 引き分けかもしれません
+TriggerForecastMayFall = { $who }：負けるかもしれません
+TriggerForecastChoice = 選択待ち
+TriggerForecastUnknown = 解決するまで分かりません
+TriggerZeroShown = 時間切れでこの順番
+TriggerZeroOffered = 時間切れで来た順
+TriggerMoreAbove = 上にあと{ $count }件
+TriggerForAnother = { $who }の代わりに決めます。
+TriggerRuleOrdered = 並べました：{ $order }
+TriggerZeroLoses =
+    時間切れで来た順：
+    敗北
+TriggerZeroMayLose =
+    時間切れで来た順：
+    負けるかもしれません
+TriggerForecastMayNever = その前に対戦が終わるかもしれません

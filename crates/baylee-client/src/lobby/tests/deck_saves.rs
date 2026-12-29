@@ -935,22 +935,28 @@ fn a_device_that_cannot_write_says_the_deck_is_not_saved() {
     assert!(said.contains("the disk is full"), "{said}");
 }
 
-/// Closing the client inside the wait keeps the edit on the device: its save
-/// had not gone out, and nothing will send it now.
+/// Closing the client inside the wait keeps the edit on the device, and so
+/// does leaving a phone's screen, which may end it there: its save had not
+/// gone out, and nothing may send it any more.
 #[test]
 fn closing_the_client_keeps_what_had_no_time_to_go_out() {
-    let gateway = Gateway::new();
-    let mut app = editing_a_stored_deck(&gateway.base);
-    add_a_forest(&mut app);
-    app.world_mut()
-        .resource_mut::<Messages<AppExit>>()
-        .write(AppExit::Success);
-    app.update();
-    let kept = state_mut(&mut app).drafts.of(Some("d1")).cloned();
-    assert!(
-        kept.is_some_and(|draft| draft.main.iter().any(|row| row.contains("Forest"))),
-        "nothing else holds it"
-    );
+    for phone in [false, true] {
+        let gateway = Gateway::new();
+        let mut app = editing_a_stored_deck(&gateway.base);
+        add_a_forest(&mut app);
+        let world = app.world_mut();
+        if phone {
+            world.write_message(bevy::window::AppLifecycle::Suspended);
+        } else {
+            world.write_message(AppExit::Success);
+        }
+        app.update();
+        let kept = state_mut(&mut app).drafts.of(Some("d1")).cloned();
+        assert!(
+            kept.is_some_and(|draft| draft.main.iter().any(|row| row.contains("Forest"))),
+            "nothing else holds it"
+        );
+    }
 }
 
 /// Leaving under a save does not hide its failure: the draft survives the

@@ -59,6 +59,24 @@ pub(in crate::lobby) fn undo_clock(
     }
 }
 
+/// The client may be about to end: an edit younger than its save's wait has
+/// no copy but this one, and no save may go out for it any more. It comes
+/// back with the deck.
+pub(in crate::lobby) fn keep_the_edit(mut state: ResMut<LobbyState>) {
+    // Until a deck has arrived, the builder still holds the one before it.
+    let deck = state.lobby.builder();
+    let editing = matches!(state.lobby.screen(), Screen::Build) && deck.loaded();
+    if !editing || !deck.dirty() || state.lobby.scoped_builder() {
+        return;
+    }
+    crate::buildui::draft::Drafts::bind_private_owner(&mut state);
+    let draft = state.lobby.builder().draft();
+    if !draft.is_empty() {
+        let visit = state.lobby.builder().visit();
+        state.drafts.keep_visit(visit, &draft);
+    }
+}
+
 /// The client is closing: a deletion still waiting for its Undo goes out
 /// now, on this thread, so a deck the player saw go does not come back
 /// (S-10). Natively only: a browser tab that closes takes its requests with
@@ -70,17 +88,6 @@ pub(in crate::lobby) fn flush_on_exit(
 ) {
     if exits.read().next().is_none() {
         return;
-    }
-    crate::buildui::draft::Drafts::bind_private_owner(&mut state);
-    // An edit younger than its save's wait has no copy but this one, and no
-    // save will go out for it now: it comes back with the deck.
-    let deck = state.lobby.builder();
-    if deck.dirty() {
-        let draft = deck.draft();
-        if !draft.is_empty() {
-            let visit = state.lobby.builder().visit();
-            state.drafts.keep_visit(visit, &draft);
-        }
     }
     let Some(request) = state.lobby.flush_delete() else {
         return;

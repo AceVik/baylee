@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 478" width="1040" height="478" role="img" aria-labelledby="t d">
+<title id="t">From the printed sentence to a card you can play</title>
+<desc id="d">The printed sentence is: Lightning Bolt deals 3 damage to any target. In Baylee's card file it becomes one effect with three parts: DealDamage for deals damage, amount Fixed 3 for the number, target AnyTarget for any target. The card is then tested by playing it, compared with the printed card, and is part of the card pool of the next version.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;fill:#e9edf5}
+.h{font-size:19px;font-weight:600}
+.s{font-size:14.5px;fill:#a3afc4}
+.f{font-size:14.5px;font-weight:600;letter-spacing:.02em}
+.l{font-size:14.5px;font-weight:600}
+.k{font-size:13.5px;fill:#a3afc4}
+.n{font-size:14px;font-weight:700;text-anchor:middle}
+.steel{fill:#14283b;stroke:#7ab8db;stroke-width:2}
+.teal{fill:#0f2c33;stroke:#54bfb5;stroke-width:2}
+.gold{fill:#2a2619;stroke:#e0be7c;stroke-width:2}
+.violet{fill:#211f45;stroke:#b9a2ff;stroke-width:2}
+.frame{fill:none;stroke:#2a3a57;stroke-width:1.5;stroke-dasharray:6 5}
+.a{fill:none;stroke:#c3ccdc;stroke-width:2;marker-end:url(#arrow)}
+.st{fill:none;stroke:#c3ccdc;stroke-width:2;stroke-dasharray:3 5;marker-end:url(#arrow)}
+.chip{fill:#0b1322;stroke:#c3ccdc;stroke-width:1.5}
+.m{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;font-size:16px}
+.r{font-size:16px}
+.w{font-weight:700;fill:#b9a2ff}
+.d{font-size:20px;font-weight:600;fill:#b9a2ff}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c3ccdc"/></marker></defs>
+<rect width="1040" height="478" rx="14" fill="#0b1322"/>
+<!-- the printed card -->
+<text class="f" x="20" y="38" style="fill:#a3afc4">THE PRINTED CARD</text>
+<rect class="chip" x="20" y="52" width="462" height="210" rx="12" style="stroke-width:2"/>
+<text class="h" x="42" y="86">Lightning Bolt</text>
+<text class="s" x="42" y="112">Instant, costs one red mana</text>
+<line x1="42" y1="130" x2="460" y2="130" stroke="#2a3a57"/>
+<text class="r" x="42" y="182">Lightning Bolt <tspan class="w">deals</tspan><tspan class="d" dx="2">①</tspan> <tspan class="w">3</tspan><tspan class="d" dx="2">②</tspan> damage to <tspan class="w">any target</tspan><tspan class="d" dx="2">③</tspan>.</text>
+<text class="k" x="42" y="244">one sentence, three things to say</text>
+
+<!-- translated -->
+<path class="a" d="M488 156H574"/>
+<text class="k" x="531" y="142" text-anchor="middle">is translated</text>
+<text class="f" x="580" y="38" style="fill:#b9a2ff">BAYLEE'S CARD FILE</text>
+<rect class="violet" x="580" y="52" width="440" height="210" rx="12"/>
+<text class="m" x="606" y="98" xml:space="preserve">Effect::DealDamage {</text>
+<text class="d" x="984" y="99" text-anchor="middle">①</text>
+<text class="m" x="606" y="134" xml:space="preserve">    amount: Fixed(3),</text>
+<text class="d" x="984" y="135" text-anchor="middle">②</text>
+<text class="m" x="606" y="170" xml:space="preserve">    target: AnyTarget,</text>
+<text class="d" x="984" y="171" text-anchor="middle">③</text>
+<text class="m" x="606" y="206" xml:space="preserve">}</text>
+<text class="k" x="606" y="244">the same sentence for the rules engine</text>
+
+<!-- before it ships -->
+<text class="f" x="20" y="316" style="fill:#a3afc4">THEN</text>
+<rect class="violet" x="20" y="330" width="312" height="124" rx="10"/>
+<text class="h" x="40" y="362">It is played in a test</text>
+<text class="s" x="40" y="389">A 1/1 creature is hit and dies.</text>
+<text class="s" x="40" y="410">A player at 20 life is hit</text>
+<text class="s" x="40" y="431">and has 17.</text>
+<rect class="violet" x="364" y="330" width="312" height="124" rx="10"/>
+<text class="h" x="384" y="362">It is compared</text>
+<text class="s" x="384" y="389">Name, cost, type and text must</text>
+<text class="s" x="384" y="410">be those of the printed card.</text>
+<rect class="steel" x="708" y="330" width="312" height="124" rx="10"/>
+<text class="h" x="728" y="362">It joins the card pool</text>
+<text class="s" x="728" y="389">The next version has it in</text>
+<text class="s" x="728" y="410">every deck builder and in</text>
+<text class="s" x="728" y="431">every game.</text>
+<path class="a" d="M332 392H362"/>
+<path class="a" d="M676 392H706"/>
+</svg>

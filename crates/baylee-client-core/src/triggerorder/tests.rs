@@ -90,6 +90,7 @@ fn real(name: &str, event_player: Option<PlayerId>) -> Waiting {
     let opponents = [THEM];
     let reading = Reading {
         me: ME,
+        allies: &[],
         opponents: &opponents,
         event_player,
         event_amount: None,
@@ -649,6 +650,7 @@ fn a_trigger_that_sets_others_off_stands_where_they_belong() {
     let opponents = [THEM];
     let reading = Reading {
         me: ME,
+        allies: &[],
         opponents: &opponents,
         event_player: None,
         event_amount: None,
@@ -700,6 +702,7 @@ fn an_ability_of_two_events_is_woken_by_either() {
     let opponents = [THEM];
     let reading = Reading {
         me: ME,
+        allies: &[],
         opponents: &opponents,
         event_player: None,
         event_amount: None,
@@ -729,6 +732,7 @@ fn followers_are_followed_and_a_circle_of_them_ends() {
     let opponents = [THEM];
     let reading = Reading {
         me: ME,
+        allies: &[],
         opponents: &opponents,
         event_player: None,
         event_amount: None,
@@ -765,6 +769,7 @@ fn a_mill_wakes_who_watches_the_graveyard() {
     let opponents = [THEM];
     let reading = Reading {
         me: ME,
+        allies: &[],
         opponents: &opponents,
         event_player: None,
         event_amount: None,
@@ -785,6 +790,7 @@ fn the_reading_keeps_up_with_the_pool() {
     let opponents = [THEM];
     let reading = Reading {
         me: ME,
+        allies: &[],
         opponents: &opponents,
         event_player: Some(THEM),
         event_amount: Some(2),

@@ -1,11 +1,11 @@
 <!-- version: draft -->
-<!-- updated: 2026-12-26 -->
+<!-- updated: 2026-12-29 -->
 
 # Nutzungsbedingungen für Baylee
 
 Gateway unter https://gateway.baylee.app · Fassung [FASSUNG] · Stand: [DATUM]
 
-**Entwurf für die Open Beta, nicht in Kraft.** Vor der Veröffentlichung werden alle Stellen [OFFEN: …] und [ANNAHME: …] geklärt und entfernt und [NAME], [FASSUNG], [DATUM] und [STICHTAG] eingesetzt.
+**Entwurf für die Open Beta, nicht in Kraft.** Vor der Veröffentlichung werden alle Stellen [OFFEN: …] und [ANNAHME: …] geklärt und entfernt und [FASSUNG], [DATUM] und [STICHTAG] eingesetzt.
 
 Diese Bedingungen sind verbindlich in deutscher Sprache. Eine englische Übersetzung gibt es; bei Abweichungen gilt die deutsche Fassung.
 
@@ -21,7 +21,7 @@ Diese Bedingungen sind verbindlich in deutscher Sprache. Eine englische Überset
 - Mana-Aufzeichnung mit pseudonymem Spielerschlüssel (9.1, 9.4, 16.3, 16.5).
 - Gehostete KI-Sitze (8.11), Höchstfristen (10.7, 16.3), veränderte Clients (7.3).
 - Hinweise von Rechteinhabern (14.6); Verantwortung nur für eigene Dienste (2.2, 15.4).
-- Administratoren können Partien folgen (6.3, 16.6); KI-Gegner melden Fehler (10.1).
+- Administratoren sehen Decks, laufende Partien und Hände, keinen Chat (6.3, 16.6); KI-Gegner melden Fehler (10.1).
 
 ## Das Wichtigste in Kürze
 
@@ -51,7 +51,7 @@ Diese Kurzfassung hilft beim Lesen; verbindlich sind die nummerierten Abschnitte
 
 ## 2. Betreiber, Geltungsbereich und Vertragsschluss
 
-**2.1 Betreiber.** Den Gateway und den Feedback-Dienst betreibt [NAME] als Privatperson, unentgeltlich und nicht gewerblich („ich“). Du erreichst mich unter mail@baylee.app und über das Kontaktformular unter https://baylee.app/de/contact. Mein Impressum steht unter https://baylee.app/impressum.
+**2.1 Betreiber.** Den Gateway und den Feedback-Dienst betreibt AceVik als Privatperson, unentgeltlich und nicht gewerblich („ich“). Du erreichst mich unter mail@baylee.app und über das Kontaktformular unter https://baylee.app/de/contact. Name und Anschrift stehen im Impressum: https://baylee.app/impressum.
 
 **2.2 Geltungsbereich.** Diese Bedingungen regeln deine Nutzung des Gateways und des Feedback-Dienstes. Für dein Baylee-Konto und alles bei Baylee Central (Freunde, Gruppen, persönliche Nachrichten, Online-Status, Ranglisten, Aufgaben, Inventar) gelten dessen Bedingungen und Datenschutzerklärung. Fremde Gateways, Forks (Kopien und Abwandlungen von Baylee), Server und Websites betreiben andere in eigener Verantwortung nach eigenen Bedingungen; ich kontrolliere sie nicht. Ich bin nur für Dienste und Programme verantwortlich, die ich selbst betreibe oder veröffentliche (diesen Gateway, den Feedback-Dienst, Baylee Central) und nur sie kann ich ändern oder offline nehmen. Offline gegen den Computer gelten nur die Lizenzen nach Abschn. 14, bei einem Bericht oder der anonymen Zählung die Abschn. 10 und 16.
 
@@ -59,7 +59,7 @@ Diese Kurzfassung hilft beim Lesen; verbindlich sind die nummerierten Abschnitte
 
 **2.4 Unentgeltlichkeit.** Die Nutzung ist kostenlos: keine kostenpflichtigen Funktionen, keine Käufe im Spiel, keine Werbung; ich werde keine Zahlung von dir verlangen.
 
-**2.5 Verhältnis zur Softwarelizenz.** Die Software von Baylee steht unter der GNU Affero General Public License 3.0 (Abschn. 14.4). Diese Bedingungen schränken deine Rechte daraus nicht ein; sie regeln nur die Nutzung meines Gateways.
+**2.5 Verhältnis zur Softwarelizenz.** Die Software von Baylee steht unter der AGPL (Abschn. 14.4). Diese Bedingungen schränken deine Rechte daraus nicht ein; sie regeln nur die Nutzung meines Gateways.
 
 **2.6 Abrufbarkeit.** Die geltende Fassung zeigt der Client und liefert der Gateway unter https://gateway.baylee.app/terms als Datensatz aus.
 
@@ -79,7 +79,7 @@ Sichere wichtige Decks über die Exportfunktion des Deckbaus.
 
 **3.4 Versionen.** Client und Gateway müssen zur selben Version passen. Einen veralteten Client kann der Gateway abweisen.
 
-**3.5 Zugang.** Ich kann die Anmeldung neuer Konten zulassen, beschränken oder ausschließen; bestehende bleiben unberührt. Gäste ohne Baylee-Konto lässt der Gateway nicht zu (Abschn. 4.5).
+**3.5 Zugang.** Ich kann die Anmeldung neuer Konten zulassen, beschränken oder ausschließen; bestehende bleiben unberührt.
 
 **3.6 Angebote Dritter.** Kartendaten und -bilder stammen von Scryfall, Downloads und Quellcode liegen bei GitHub, für eigene KI-Sitze nutzt du Anbieter deiner Wahl. Es gelten deren Bedingungen; ich habe keinen Einfluss darauf. Den Anbieter eines gehosteten KI-Sitzes wähle ich (Abschn. 8.10).
 
@@ -91,7 +91,7 @@ Sichere wichtige Decks über die Exportfunktion des Deckbaus.
 
 **4.3 Persönliche Nutzung.** Dein Konto ist persönlich; du darfst es nicht verkaufen, vermieten oder weitergeben. Mehrere Konten sind erlaubt, solange du sie nicht nutzt, um Sperren oder Begrenzungen zu umgehen oder Ergebnisse oder Ranglisten zu manipulieren.
 
-**4.4 Sicherheit.** Für die Sicherheit deines Baylee-Kontos (Passwort, Wiederherstellungscode) gelten die Bedingungen von Baylee Central. Eine Anmeldung am Gateway bleibt 12 Stunden gültig und verlängert sich bei Benutzung; endet deine Sitzung bei Baylee Central, endet sie hier ebenfalls. Missbrauch deines Kontos melde mir.
+**4.4 Sicherheit.** Eine Anmeldung am Gateway bleibt 12 Stunden gültig und verlängert sich bei Benutzung; endet deine Sitzung bei Baylee Central, endet sie hier ebenfalls. Missbrauch deines Kontos melde mir.
 
 **4.5 Keine Gäste.** Dieser Gateway lässt keine Gäste ohne Baylee-Konto zu (Abschn. 4.1). Das ändert nur eine neue Fassung dieser Bedingungen.
 
@@ -101,7 +101,7 @@ Sichere wichtige Decks über die Exportfunktion des Deckbaus.
 
 ## 5. Mindestalter und Minderjährige
 
-**5.1** Baylee ist für Menschen ab 13 Jahren gedacht; jüngere Kinder dürfen den Gateway nicht nutzen. Dasselbe verlangt Baylee Central für das Baylee-Konto.
+**5.1** Baylee ist für Menschen ab 13 Jahren gedacht; jüngere Kinder dürfen den Gateway nicht nutzen.
 
 **5.2** Bist du noch nicht 18, brauchst du für diese Bedingungen die Zustimmung deiner Eltern oder anderer Erziehungsberechtigter.
 
@@ -115,7 +115,7 @@ Sichere wichtige Decks über die Exportfunktion des Deckbaus.
 
 **6.2 Deine Rechte bleiben deine.** Du behältst alle Rechte an deinen Inhalten und räumst mir nur das einfache, unentgeltliche, nicht übertragbare Recht ein, sie zu speichern, zu vervielfältigen und darzustellen, soweit der Betrieb es braucht; bei Bildern auch, sie zuzuschneiden, zu verkleinern, neu zu kodieren, Mitspielern an deinem Tisch zu zeigen und unter ihrer Bildadresse auszuliefern. Eine gemeldete Chat-Nachricht darf ich zur Moderation verwenden. Das Recht endet mit dem Löschen; Kopien in Sicherungen und Zwischenspeichern verschwinden mit deren Ablauf. Für Berichte gilt auch 10.6.
 
-**6.3 Wer was sieht.** Alle Angemeldeten finden dein Konto über „Name#Kürzel“ und sehen Anzeigenamen und Kürzel. In der Lobby sehen sie offene und laufende Tische mit Tischnamen, Gastgeber, Namen und Decknamen der Sitzenden, Spieldauer, Zahl der Zuschauer und Anbieter eines gehosteten KI-Sitzes. Mitspieler sehen, was die Regeln zeigen, und deine Kartenhüllen und Spielmatten. Wählt der Gastgeber eine deiner Bannlisten, sehen alle am Tisch ihren Namen und ihre Karten, nie, wem sie gehört; andere sehen nur, dass der Tisch eine Bannliste hat. Erlaubt der Gastgeber Zuschauer (voreingestellt), kann jeder Angemeldete zusehen, auch an einem Tisch mit Passwort, und sieht Namen der Sitzenden und den offenen Tisch, nichts Verborgenes. Administratoren können einer laufenden Partie folgen, auch wenn der Gastgeber keine Zuschauer erlaubt, und der Tisch erfährt davon nichts. Anders als Zuschauer sehen sie auch alle Hände, Bibliotheken und Sideboards und was verdeckt liegt, aber keinen Chat; niemand sonst bekommt davon etwas gezeigt. Wer mit dir saß, sieht in Wiederholungen deinen aktuellen Anzeigenamen samt Kürzel, die Partie und deine verborgenen Karten (Abschn. 9.7). Deine Decks sieht sonst niemand, außer in einer Partie, der ein Administrator zusieht. Hochgeladene Bilder ruft jeder mit der Adresse ab, auch ohne Anmeldung; Browser und Zwischenspeicher dürfen sie bis zu einem Jahr aufbewahren. Was Freunde über Baylee Central sehen, steht in Abschn. 9a.1.
+**6.3 Wer was sieht.** Alle Angemeldeten finden dein Konto über „Name#Kürzel“ und sehen Anzeigenamen und Kürzel. In der Lobby sehen sie offene und laufende Tische mit Tischnamen, Gastgeber, Namen und Decknamen der Sitzenden, Spieldauer, Zahl der Zuschauer und Anbieter eines gehosteten KI-Sitzes. Mitspieler sehen, was die Regeln zeigen, und deine Kartenhüllen und Spielmatten. Wählt der Gastgeber eine deiner Bannlisten, sehen alle am Tisch ihren Namen und ihre Karten, nie, wem sie gehört; andere sehen nur, dass der Tisch eine Bannliste hat. Erlaubt der Gastgeber Zuschauer (voreingestellt), kann jeder Angemeldete zusehen, auch an einem Tisch mit Passwort, und sieht Namen der Sitzenden und den offenen Tisch, nichts Verborgenes. Administratoren sehen zur Verwaltung die Konten mit ihren Decks und können jeder laufenden Partie folgen, auch einer Ranglistenpartie und auch ohne Zuschauererlaubnis; der Tisch erfährt davon nichts. Sie sehen dabei, wer spielt, die Elo-Zahlen, alle Hände, Bibliotheken und Sideboards und was verdeckt liegt, nie den Chat; niemand sonst bekommt davon etwas gezeigt. Wer mit dir saß, sieht in Wiederholungen deinen aktuellen Anzeigenamen samt Kürzel, die Partie und deine verborgenen Karten (Abschn. 9.7). Sonst sieht deine Decks niemand. Hochgeladene Bilder ruft jeder mit der Adresse ab, auch ohne Anmeldung; Browser und Zwischenspeicher dürfen sie bis zu einem Jahr aufbewahren. Was Freunde über Baylee Central sehen, steht in Abschn. 9a.1.
 
 **6.4 Deine Zusicherung.** Lade nur Bilder hoch und verwende nur Texte, an denen du die nötigen Rechte hast. Auf Bildern dürfen keine Personen ohne Einwilligung erkennbar sein und keine fremden Marken oder Logos, die du nicht verwenden darfst. Inhalte, auch Chat-Nachrichten, dürfen nicht gegen Gesetze oder Abschn. 7 verstoßen.
 
@@ -252,7 +252,7 @@ Anmelde- und Sitzschlüssel enthält ein Bericht nie; der Client prüft das vor 
 
 ## 12. Sperrung, Löschung und Kündigung
 
-**12.1 Durch dich.** Du kannst den Vertrag jederzeit beenden, indem du deine Daten auf dem Gateway löschst: in den Einstellungen (Abschn. 4.7) oder, wenn dir eine neue Fassung dieser Bedingungen gezeigt wird, direkt dort (Abschn. 13.4).
+**12.1 Durch dich.** Du kannst den Vertrag jederzeit beenden, indem du deine Daten auf dem Gateway löschst (Abschn. 4.7, 13.4).
 
 **12.2 Ordentliche Kündigung durch mich.** Ich kann ein einzelnes Konto mit einer Frist von zwei Wochen kündigen, wenn ein sachlicher Grund besteht.
 
@@ -282,15 +282,15 @@ Anmelde- und Sitzschlüssel enthält ein Bericht nie; der Client prüft das vor 
 
 Auf Deutsch: Baylee ist ein inoffizieller Fan-Inhalt, der nach der Fan Content Policy erlaubt ist. Er ist von Wizards nicht genehmigt oder unterstützt. Teile der verwendeten Materialien sind Eigentum von Wizards of the Coast. ©Wizards of the Coast LLC. Baylee steht in keiner Verbindung zu Wizards of the Coast.
 
-**14.2 Rechte von Wizards.** Kartennamen, Regeltexte, Kartenbilder und Symbole gehören Wizards of the Coast. Du erwirbst daran keine Rechte und nutzt sie nur im Rahmen des Spiels auf dem Gateway. Schränkt Wizards of the Coast die Nutzung seines geistigen Eigentums in Fan-Inhalten ein, muss ich den Dienst anpassen oder einstellen (Abschn. 11).
+**14.2 Rechte von Wizards.** Kartennamen, Regeltexte, Kartenbilder und Symbole gehören Wizards of the Coast. Du erwirbst daran keine Rechte und nutzt sie nur im Rahmen des Spiels auf dem Gateway.
 
 **14.3 Scryfall.** Kartendaten und -bilder stellt Scryfall bereit (https://scryfall.com). Abgreifen und Weiterverbreiten über den Gateway ist verboten (Abschn. 7.5).
 
 **14.4 Quellcode.** Die Software von Baylee ist freie Software unter der GNU Affero General Public License, Version 3 (AGPL-3.0-only). Wo der Quellcode der laufenden Version liegt, nennen der Client und der Gateway unter https://gateway.baylee.app/source; derzeit https://github.com/AceVik/baylee.
 
-**14.5 Weitere Lizenzen.** Der Client enthält Werke Dritter unter eigenen Lizenzen: Schriften unter der SIL Open Font License 1.1, Musik unter CC0 und gemeinfreie Musikstücke, Decklisten von MTGJSON unter der MIT-Lizenz. Einzelheiten stehen in den NOTICE-Dateien, die mit dem Client ausgeliefert werden.
+**14.5 Weitere Lizenzen.** Der Client enthält Werke Dritter unter eigenen Lizenzen: Schriften unter der SIL Open Font License 1.1, Musik unter CC0 und gemeinfreie Musikstücke, Decklisten von MTGJSON unter der MIT-Lizenz. Einzelheiten nennen die NOTICE-Dateien des Clients.
 
-**14.6 Hinweise von Rechteinhabern.** Wer meint, dass etwas auf dem Gateway, im Feedback-Dienst oder in einem anderen Dienst, den ich betreibe, seine Rechte verletzt, kann mir an mail@baylee.app oder über das Kontaktformular unter https://baylee.app/de/contact schreiben: was betroffen ist und wo, welches Recht verletzt sein soll und wie ich ihn erreiche. Ich prüfe jeden Hinweis zügig; ist er nachvollziehbar, nehme ich das Beanstandete unverzüglich offline oder sperre den Zugang, wenn nötig vor abschließender Klärung, und passe den Dienst nach Abschn. 11 an. Für Forks und fremde Gateways wende dich an deren Betreiber.
+**14.6 Hinweise von Rechteinhabern.** Wer meint, dass etwas in einem Dienst, den ich betreibe, seine Rechte verletzt, kann mir an mail@baylee.app oder über das Kontaktformular (Abschn. 10.9) schreiben: was betroffen ist und wo, welches Recht verletzt sein soll und wie ich ihn erreiche. Ich prüfe jeden Hinweis zügig; ist er nachvollziehbar, nehme ich das Beanstandete unverzüglich offline oder sperre den Zugang, wenn nötig vor abschließender Klärung, und passe den Dienst nach Abschn. 11 an. Für Forks und fremde Gateways wende dich an deren Betreiber.
 
 ## 15. Haftung
 
@@ -300,41 +300,41 @@ Auf Deutsch: Baylee ist ein inoffizieller Fan-Inhalt, der nach der Fan Content P
 
 **15.3 Unentgeltlichkeit.** Baylee ist kostenlos. Soweit das Gesetz für unentgeltliche Leistungen eine mildere Haftung vorsieht (vergleiche §§ 521 und 599 BGB, die die Haftung auf Vorsatz und grobe Fahrlässigkeit beschränken), bleibt diese unberührt.
 
-**15.4 Daten und Dienste Dritter.** Abschnitt 3.2 beschreibt die Risiken der Beta. Für Leistungen Dritter, die du selbst nutzt, etwa Anbieter deiner KI-Sitze, Scryfall oder GitHub, und für deren Kosten bin ich nicht verantwortlich. Dasselbe gilt für Dienste und Programme, die ich nicht selbst betreibe oder veröffentliche (Abschnitt 2.2), etwa fremde Gateways, Forks und Kopien von Baylee; sie sind nicht Teil meines Dienstes, und ich mache mir ihre Inhalte nicht zu eigen. Abschnitt 15.1 bleibt unberührt.
+**15.4 Daten und Dienste Dritter.** Für Leistungen Dritter, die du selbst nutzt, etwa Anbieter deiner KI-Sitze, Scryfall oder GitHub, und für deren Kosten bin ich nicht verantwortlich. Dasselbe gilt für Dienste und Programme, die ich nicht selbst betreibe oder veröffentliche (Abschnitt 2.2), etwa fremde Gateways, Forks und Kopien von Baylee; sie sind nicht Teil meines Dienstes, und ich mache mir ihre Inhalte nicht zu eigen. Abschnitt 15.1 bleibt unberührt.
 
 **15.5 Deine Haftung.** Für deine Inhalte und dein Verhalten haftest du nach den gesetzlichen Vorschriften.
 
 ## 16. Datenschutzinformation nach Art. 13 DSGVO
 
-**16.1 Verantwortlicher.** Verantwortlich für Gateway und Feedback-Dienst ist [NAME], erreichbar unter mail@baylee.app; die Anschrift steht im Impressum (Abschn. 2.1). Einen Datenschutzbeauftragten habe ich nicht benannt (keine Pflicht). Für Baylee Central gilt dessen Datenschutzerklärung (https://baylee.app/datenschutz).
+**16.1 Verantwortlicher.** Verantwortlich für Gateway und Feedback-Dienst ist AceVik, erreichbar unter mail@baylee.app; Name und Anschrift stehen im Impressum (Abschn. 2.1). Einen Datenschutzbeauftragten habe ich nicht benannt (keine Pflicht). Für Baylee Central gilt dessen Datenschutzerklärung (https://baylee.app/datenschutz).
 
 **16.2 Keine Einwilligung durch Annahme.** Mit der Annahme dieser Bedingungen willigst du nicht in eine Datenverarbeitung ein; dieser Abschnitt informiert nur. Eine Einwilligung gibt es nur bei Absturzberichten (Abschn. 10.5).
 
 **16.3 Was ich verarbeite, wozu und auf welcher Grundlage.**
 
-- **Konto:** zufällige Kennung, Kennung deines Baylee-Kontos mit Verknüpfungszeitpunkt, Anzeigename mit Kürzel (bei jeder Anmeldung übernommen), Sprache, Anlagezeitpunkt, Chat-Einstellungen (wer dir flüstern darf, ob Freunde deinen Tisch sehen), Freischaltungen gehosteter Modelle mit Zeitpunkt und Administrator; bei Altkonten Benutzername und gegebenenfalls E-Mail-Adresse aus einer früheren Version, kein Passwort oder Passwort-Hashwert. Zweck: Anmeldung, Spielbetrieb. Grundlage: Art. 6 Abs. 1 lit. b DSGVO. Dauer: bis du deine Daten auf dem Gateway löschst.
+- **Konto:** zufällige Kennung, Kennung deines Baylee-Kontos mit Verknüpfungszeitpunkt, Anzeigename mit Kürzel (bei jeder Anmeldung übernommen), Sprache, Anlagezeitpunkt, Tag deines letzten Besuchs (nur das Datum), Chat-Einstellungen (wer dir flüstern darf, ob Freunde deinen Tisch sehen), Freischaltungen gehosteter Modelle mit Zeitpunkt und Administrator; bei Altkonten Benutzername und gegebenenfalls E-Mail-Adresse aus einer früheren Version, kein Passwort oder Passwort-Hashwert. Zweck: Anmeldung, Spielbetrieb. Grundlage: Art. 6 Abs. 1 lit. b DSGVO. Dauer: bis du deine Daten auf dem Gateway löschst.
 - **Annahme dieser Bedingungen:** Baylee Central speichert Fassung und Zeitpunkt; der Gateway erfährt bei jeder Anmeldung nur, ob es die geltende ist. Zweck: Nachweis der Annahme. Grundlage: Art. 6 Abs. 1 lit. f DSGVO. Dauer: solange dein Baylee-Konto besteht.
 - **Anmeldungen:** Hashwert des Anmeldeschlüssels, Konto, Ablauf (12 Stunden, bei Benutzung verlängert); im Arbeitsspeicher deren Kennung und ein Hashwert bei Anmeldung über Baylee Central (ohne Erneuerung höchstens eine Stunde), Kennungen beendeter Sitzungen ohne Konto (gut anderthalb Stunden), für Ranglistenpartien eine auf die Partie beschränkte Anmeldung, Verbindungs-Tickets (standardmäßig höchstens 45 Sekunden) und Stuhl-Tickets (standardmäßig höchstens 120 Sekunden) nur als Hashwert. IP-Adresse und Zeitpunkt der letzten Anmeldung speichere ich nicht. Grundlage: Art. 6 Abs. 1 lit. b DSGVO.
 - **Decks, Bannlisten, Einstellungen:** Decks (Name, Format, Beschreibung, Kartenliste, Notizen, Versionsgeschichte), eigene Bannlisten (Name, Format, Karten, Anmerkungen), Einstellungen (etwa Tastenbelegung, Automatik, Anzeige, Ton). Grundlage: Art. 6 Abs. 1 lit. b DSGVO. Dauer: bis du sie oder deine Daten auf dem Gateway löschst.
 - **Kartenhüllen und Spielmatten:** hochgeladenes Bild, neu kodiert ohne Metadaten, und hochladendes Konto, solange ein Konto es beansprucht. Bei einer Kartenhülle oder Spielmatte aus deinem Inventar bei Baylee Central erlaubt diese dem Gateway, sie in dieser Partie den anderen am Tisch zu zeigen; Freigabe und Bildangaben bleiben bis zum Ende der Partie im Arbeitsspeicher. Grundlage: Art. 6 Abs. 1 lit. b DSGVO.
 - **Tische und laufende Partien:** nur im Arbeitsspeicher: wer wo sitzt, Deckname und Deckkopie, Tischname, Hashwert des Tischpassworts, Bannliste des Tisches ohne Besitzer, Zuschauer erlaubt oder nicht, wer zusieht (gezeigt wird nur die Zahl; Administratoren, die einer Partie nach Abschn. 6.3 folgen, zählen dabei nicht mit); ein wartender Tisch höchstens 2 Stunden, ein beendetes Spiel 1 Stunde nach dem Ende. Der Spielprozess erhält Namen, Decks und Spielzüge und endet mit der Partie. Grundlage: Art. 6 Abs. 1 lit. b DSGVO.
-- **Ranglistenpartien und Aufgaben:** was Abschn. 9.8 nennt, dazu welche Partie zu welcher Zuteilung oder welchem Versuch gehört. Zweck: Partie austragen, Ergebnis melden. Grundlage: Art. 6 Abs. 1 lit. b DSGVO. Dauer: die Partie wie ihre Aufzeichnung (Abschn. 9.5); die Zuordnung löscht der Gateway, sobald Baylee Central das Ergebnis angenommen hat.
+- **Ranglistenpartien und Aufgaben:** was Abschn. 9.8 nennt, dazu welche Partie zu welcher Zuteilung oder welchem Versuch gehört. Zweck: Partie austragen, Ergebnis melden. Grundlage: Art. 6 Abs. 1 lit. b DSGVO. Dauer: die Partie wie ihre Aufzeichnung (Abschn. 9.5); die Zuordnung löscht der Gateway, sobald Baylee Central das Ergebnis angenommen hat. Von einem Tower-Kampf bleibt, wann er war, wie viele Züge er hatte, wer gewann und zu welchem Konto er gehört; die Zuordnung endet mit der Löschung deiner Daten auf dem Gateway.
 - **Chat am Gateway:** was Abschn. 9a nennt; im Arbeitsspeicher bis zum Neustart: Verbundene und ihre Tische, Einladungen an Tische (10 Minuten), die letzten 50 Nachrichten des Lobby-Chats mit Anzeigenamen und Kürzel. Zweck: Chat. Grundlage: Art. 6 Abs. 1 lit. b DSGVO. Dauer: Geräte, bis du sie oder deine Daten auf dem Gateway löschst; Blockierungen und Nachrichten nach Abschn. 9a.3 und 9a.4.
 - **Aufzeichnungen und Wiederholungen:** Abschn. 9, mit Zuordnung von Konto zu Sitz, Archivierungen und Freigaben (Abschn. 9.7). Zweck: Fehlersuche, Regelprüfung, Balancing, Entwicklung und Training der KIs von Baylee, Wiederholungen. Grundlage: Art. 6 Abs. 1 lit. f DSGVO (mein berechtigtes Interesse: ein fehlerarmes, ausgewogenes Spiel mit guten Computergegnern; bei der Freigabe das Interesse deiner Mitspieler, ihre Partien nachzuvollziehen, du widersprichst durch Abwählen); für Wiederholungen, Archivierungen, Ranglistenpartien und Aufgaben lit. b. Dauer: ohne zeitliche Grenze; Zuordnung und Archivierungen enden mit der Löschung deiner Daten auf dem Gateway.
 - **Mana-Aufzeichnungen:** was Abschn. 9.1 nennt, mit Spielerschlüssel und Zahl deiner bisher aufgezeichneten Partien (Abschn. 9.4). Zweck: Entwicklung und Training der KIs von Baylee, etwa der Mana-KI (Abschn. 9.3). Grundlage: Art. 6 Abs. 1 lit. b DSGVO (Teil des Vertrags, Abschn. 9.1). Dauer: wie ihre Partie (Abschn. 9.5); der Spielerschlüssel bis zur Löschung deiner Daten, in exportierten Auszügen ohne zeitliche Grenze (Abschn. 9.4).
 - **Gehostete KI-Sitze:** was Abschn. 8.11 nennt, an den Anbieter des Modells. Grundlage: für den Gastgeber Art. 6 Abs. 1 lit. b DSGVO, für die anderen am Tisch lit. f (mein berechtigtes Interesse: Computergegner mit Sprachmodellen ohne eigenen Schlüssel).
 - **Berichte:** wie in Abschn. 10, auch gemeldete Chat-Nachrichten. Grundlage: für Absturzberichte deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), im Übrigen Art. 6 Abs. 1 lit. b und f DSGVO (Bearbeitung des Berichts, Fehlerbehebung, Moderation); für die Spieldaten deiner Mitspieler in einer beigefügten Aufzeichnung und den Absender einer gemeldeten Nachricht Art. 6 Abs. 1 lit. f DSGVO. Dauer: Abschn. 10.7.
-- **Moderation:** am Konto Grund, Beginn, Ende und Administrator einer Sperre bis zur nächsten Sperre, Aufhebung oder Löschung deiner Daten auf dem Gateway. Jede Maßnahme, auch eine Freischaltung (8.10), wird mit Zeit, Administrator, Art, Kennung von Konto, Partie oder Karte und Ende einer Sperre, nie mit Begründung, protokolliert: im Server-Protokoll höchstens 14 Tage, im Prüfprotokoll des Feedback-Dienstes höchstens drei Jahre. Grundlage: Art. 6 Abs. 1 lit. b und f DSGVO (sicherer, fairer Betrieb; Nachweis meiner Maßnahmen).
+- **Moderation:** am Konto Grund, Beginn, Ende und Administrator jeder Sperre, auch früherer, und wer sie aufgehoben hat, bis du deine Daten auf dem Gateway löschst. Jede Maßnahme, auch eine Freischaltung (8.10), wird mit Zeit, Administrator, Art, Kennung von Konto, Partie oder Karte und Ende einer Sperre, nie mit Begründung, protokolliert: im Server-Protokoll höchstens 14 Tage, im Prüfprotokoll des Feedback-Dienstes höchstens drei Jahre. Grundlage: Art. 6 Abs. 1 lit. b und f DSGVO (sicherer, fairer Betrieb; Nachweis meiner Maßnahmen).
 - **Kontaktformular:** Abschn. 10.9. Zweck: deine Anfrage beantworten. Grundlage: Art. 6 Abs. 1 lit. f DSGVO, bei Fragen zu deinem Konto lit. b. Dauer: 90 Tage nach Erledigung, höchstens ein Jahr.
 - **Anonyme Zählung:** Abschn. 10.10. Zweck: wissen, wie viel offline gespielt wird. Grundlage: Art. 6 Abs. 1 lit. f DSGVO. Dauer: 150 Sekunden, die IP-Adresse eine Stunde, beides nur im Arbeitsspeicher.
 - **Schutz vor Missbrauch:** Zähler für falsche Tischpasswörter, Berichte, Stuhl-Tickets, Chat-Funktionen, Wiederholungen, Kartenbilder, Anmeldung an der Verwaltung, Kontaktformular und anonyme Zählung, je nach Zweck nach IP-Adresse oder Konto, nur im Arbeitsspeicher und nur für das Zeitfenster (je nach Zweck eine Minute bis ein Tag). Grundlage: Art. 6 Abs. 1 lit. f DSGVO (mein berechtigtes Interesse: Sicherheit der Konten, Verfügbarkeit).
 - **Server-Protokolle:** Betriebsmeldungen wie Kennungen von Partien, Sitznummern, Anzahlen und Fehlermeldungen; keine Zeile nennt Benutzernamen, Anzeigenamen, E-Mail-Adresse, IP-Adresse, Schlüssel, Chat-Inhalte oder Gespräche, die Kennung eines Kontos nur Zeilen zu Maßnahmen der Administratoren. Der vorgeschaltete Webserver führt kein Zugriffsprotokoll. Grundlage: Art. 6 Abs. 1 lit. f DSGVO (Betrieb, Fehlersuche, Abwehr von Angriffen). Dauer: höchstens 14 Tage (Systemjournal und Protokolldateien des Betriebssystems).
 - **Sicherungskopien:** Datenbanken von Gateway und Feedback-Dienst und hochgeladene Bilder sichere ich regelmäßig zur Wiederherstellung nach einem Ausfall, auf dem Server verschlüsselt (den Schlüssel habe nur ich) und abgelegt bei Google Drive (Abschn. 16.6, 16.8). Noch nicht zugestellte Chat-Nachrichten und Nachrichten aus dem Kontaktformular bleiben höchstens 14 Tage in den Sicherungen, alles andere höchstens 12 Monate; Protokolle und Anmeldesitzungen sichere ich nicht. Sicherungen dienen nur der Wiederherstellung. Gelöschte Daten können bis dahin noch enthalten sein; spiele ich eine zurück, lösche ich die seither gelöschten Konten erneut. Grundlage: Art. 6 Abs. 1 lit. f DSGVO (mein berechtigtes Interesse: Verfügbarkeit und Wiederherstellbarkeit, Art. 32 Abs. 1 lit. c DSGVO).
-- **Statistik:** Der Gateway zählt, wie viele Spieler online sind und wie viele Tische warten oder laufen (angemeldeten Nutzern angezeigt), und meldet Baylee Central für dessen Verzeichnis der Gateways diese Anzahlen, ohne Kennungen und Namen.
+- **Statistik:** Der Gateway zählt, wie viele Spieler online sind und wie viele Tische warten oder laufen (angemeldeten Nutzern angezeigt), und meldet Baylee Central für dessen Verzeichnis der Gateways diese Anzahlen, ohne Kennungen und Namen. Für die Administratoren zählt er außerdem zusammen, was gespielt wird, etwa Karten, Formate und Antwortzeiten, ohne Kennungen und Namen.
 
 **16.4 Auf deinem Gerät.** Der Client speichert auf deinem Gerät: Einstellungen und Sprache, Anmeldename, Gateway-Liste, Berichtsauswahl, angenommene Fassung je Gateway, Decks, Zwischenspeicher für Kartentexte und -bilder, gegebenenfalls eine Absturzdatei, Aufzeichnungen eigener Offline-Partien, eine zufällige Gerätekennung für Berichte, Einstellungen und Ausgabenbuch deiner KI-Sitze, Chat-Schlüssel und -Verlauf, welche Decks du KI-Gegnern zuletzt gegeben hast (je Konto, bis du das Merken abschaltest) und wie oft du mit welchem deiner Decks und welcher Karte welche Karten gesucht hast (bis du es löschst). Beides verlässt dein Gerät nicht. In der Web-Version liegen sie im Speicher deines Browsers. Wenn du dich im Browser anmeldest, setzt der Gateway das Sitzungscookie __Host-baylee-play für das Neuladen der Seite. Er speichert dazu dein Konto, die Sitzungskennung von Central und Prüfwerte des Cookies bis zur Abmeldung oder zum Sitzungsende, spätestens zwölf Stunden nach der Passwortanmeldung. Eine neue Browser-Anmeldung am selben Gateway ersetzt die bisherige. Das Speichern ist unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG); die Daten verlassen dein Gerät nur wie hier beschrieben, und du kannst sie jederzeit löschen.
 
-**16.5 Anonymisiert und pseudonymisiert.** Anonymisierte Daten lassen sich keiner Person mehr zuordnen, pseudonymisierte nur mit einer getrennt aufbewahrten Zusatzinformation. Decks, Bannlisten, Einstellungen und Konto verwende ich nur für dich. Aufzeichnungen, Mana-Aufzeichnungen und Berichte sind pseudonymisiert (Abschn. 9.4, 10.3), nach Löschung deiner Daten auf dem Gateway ohne Bezug zu deinem Konto. Ein ungewöhnliches Deck kann in Einzelfällen Rückschlüsse zulassen; ich versuche nicht, Aufzeichnungen Personen zuzuordnen.
+**16.5 Anonymisiert und pseudonymisiert.** Anonymisierte Daten lassen sich keiner Person mehr zuordnen, pseudonymisierte nur mit einer getrennt aufbewahrten Zusatzinformation. Decks, Bannlisten, Einstellungen und Konto verwende ich nur für dich und zur Verwaltung (Abschn. 6.3). Aufzeichnungen, Mana-Aufzeichnungen und Berichte sind pseudonymisiert (Abschn. 9.4, 10.3), nach Löschung deiner Daten auf dem Gateway ohne Bezug zu deinem Konto. Ein ungewöhnliches Deck kann in Einzelfällen Rückschlüsse zulassen; ich versuche nicht, Aufzeichnungen Personen zuzuordnen.
 
 **16.6 Keine Weitergabe, mit klaren Ausnahmen.** Ich verkaufe keine Daten, nutze sie nicht für Werbung, betreibe kein Tracking und keine Profilbildung zu Werbe- oder Marketingzwecken und treffe keine automatisierten Entscheidungen im Sinne von Art. 22 DSGVO (Haus-KI und KI-Sitze treffen nur Spielzüge). Weitergabe nur so:
 
@@ -343,10 +343,10 @@ Auf Deutsch: Baylee ist ein inoffizieller Fan-Inhalt, der nach der Fan Content P
 - **Baylee Central:** bestätigt deine Anmeldung und die angenommene Fassung dieser Bedingungen und erhält vom Gateway Berichte (Abschn. 10), Ergebnisse von Ranglistenpartien und Aufgaben (Abschn. 9.8), die Bestätigung von Kartenhüllen und Spielmatten aus deinem Inventar und Anzahlen für das Verzeichnis der Gateways.
 - **Mitspieler und andere Nutzer:** sehen, was die Abschn. 6.3 und 9a beschreiben.
 - **Anbieter gehosteter KI-Sitze:** erhalten die Spielzustände nach Abschn. 8.11; welcher Anbieter es ist, zeigt der Raum am Sitz.
-- **Administratoren:** Berichte, Kontaktnachrichten und die Verwaltung des Gateways sehen nur sie: Konten mit Anzeigename samt Kürzel, bei Altkonten Benutzername, Sprache, Anlagezeitpunkt, ob eine E-Mail-Adresse hinterlegt ist (nie die Adresse), Sperren und Freischaltungen, wann zuletzt aktiv, Name, Format und Größe der Decks (nicht ihre Karten, außer in einer Partie, der ein Administrator zusieht), die letzten Partien samt Mitspielern und wer seit wann wo online ist. Sie sehen, welche Partien laufen, können ihnen nach Abschn. 6.3 folgen und sie mit einer Begründung beenden, die den Spielern angezeigt wird. Zum Freischalten suchen sie Konten nach dem Namensanfang. Chat-Inhalte sehen sie nicht, außer gemeldeten und dem Lobby-Chat.
+- **Administratoren:** Berichte, Kontaktnachrichten und die Verwaltung des Gateways sehen nur sie: Konten mit Anzeigename samt Kürzel, bei Altkonten Benutzername, Sprache, Anlagezeitpunkt, ob eine E-Mail-Adresse hinterlegt ist (nie die Adresse), Sperren und Freischaltungen, wann zuletzt aktiv, Name, Format und Karten der gespeicherten Decks, beendete Partien samt Mitspielern und den Decks aller Plätze und wer seit wann wo online ist. Laufenden Partien folgen sie nach Abschn. 6.3, sehen dabei auch Ränge, Profilbilder, Kartenhüllen und Spielmatten und können sie beenden (Abschn. 11.5). Chat-Inhalte sehen sie nicht, außer gemeldeten und dem Lobby-Chat.
 - **Gesetzliche Pflichten:** Behörden oder Gerichten, wenn ich dazu verpflichtet bin; verschlüsselte Chat-Nachrichten kann ich nicht offenlegen, außer gemeldeten (Abschn. 10.8).
 
-Von dir veranlasst, nicht von mir weitergegeben sind: Daten, die dein Client unmittelbar mit Baylee Central austauscht (es gilt dessen Datenschutzerklärung); Daten, die deine eigene Seat-Bridge an den Anbieter deines KI-Sitzes und gegebenenfalls an Scryfall schickt (Abschn. 8.6); und Verbindungen deines Clients oder Browsers direkt zu Scryfall (Scryfall, LLC, USA) für Kartenbilder, Kartentexte und Druckversionen und beim Desktop-Client beim Start und alle sechs Stunden zu GitHub für die Update-Suche (abschaltbar in den Einstellungen). Diese sehen deine IP-Adresse und die Anfrage, aber weder Konto noch Anmeldeschlüssel.
+Von dir veranlasst, nicht von mir weitergegeben sind: Daten, die dein Client unmittelbar mit Baylee Central austauscht (es gilt dessen Datenschutzerklärung); Daten, die deine eigene Seat-Bridge an den Anbieter deines KI-Sitzes und gegebenenfalls an Scryfall schickt (Abschn. 8.6); und Verbindungen deines Clients oder Browsers direkt zu Scryfall (Scryfall, LLC, USA) für Kartenbilder, Kartentexte und Druckversionen und zu GitHub: beim Desktop-Client regelmäßig für die Update-Suche (abschaltbar in den Einstellungen), in der Web-Version für das Verzeichnis der Hintergrundfilme. Diese sehen deine IP-Adresse und die Anfrage, aber weder Konto noch Anmeldeschlüssel.
 
 **16.7 Wenn andere einen KI-Sitz einsetzen.** Sitzt an deinem Tisch ein KI-Sitz eines anderen Spielers oder ein gehosteter KI-Sitz (erkennbar am Namen „LLM-…“), sieht dessen Anbieter auch deine offen gespielten Karten und Spielzüge, aber weder deinen Namen noch Chat-Nachrichten (Abschn. 8.6, 8.11).
 
@@ -368,4 +368,4 @@ Von dir veranlasst, nicht von mir weitergegeben sind: Daten, die dein Client unm
 
 **17.3 Unwirksame Bestimmungen.** Ist eine Bestimmung dieser Bedingungen ganz oder teilweise unwirksam, bleibt der Vertrag im Übrigen wirksam. An die Stelle der unwirksamen Bestimmung treten die gesetzlichen Vorschriften.
 
-**17.4 Kontakt.** Fragen zu diesen Bedingungen, Meldungen und Anfragen zu deinen Daten richtest du an [NAME], mail@baylee.app.
+**17.4 Kontakt.** Fragen zu diesen Bedingungen, Meldungen und Anfragen zu deinen Daten richtest du an mail@baylee.app.

@@ -300,14 +300,14 @@ mod tests {
         let cfg = parse_env_str(
             "USERNAME=acinator\n\
              PASSWORD=Qwer66tzui$\n\
-             OPTIONAL_EMAIL_FOR_TESTS=viktor.machnik@gmail.com\n",
+             OPTIONAL_EMAIL_FOR_TESTS=player@example.com\n",
             "qa.env",
         )
         .expect("QA example aliases parse");
         assert_eq!(cfg.username, "acinator");
         assert_eq!(&*cfg.password, "Qwer66tzui$");
         assert_eq!(cfg.gateway, None);
-        assert_eq!(cfg.email.as_deref(), Some("viktor.machnik@gmail.com"));
+        assert_eq!(cfg.email.as_deref(), Some("player@example.com"));
     }
 
     #[test]

@@ -674,16 +674,21 @@ pub(super) fn poll(
         watch,
         seat_token: handover.seat_token,
     };
-    // Official challenge and Tower seats carry their own purpose-bound grant.
-    let event_seat = (state.challenges.playing.is_none() && state.echoes.playing.is_none())
-        .then(|| super::advent_table::HomeSeat::from_ticket(&ticket, state.gateway_epoch))
-        .flatten();
     // A game an administrator follows unseen buys its own tickets.
     let followed = state
         .unseen
         .as_ref()
         .filter(|followed| watch && followed.game == ticket.game_id)
         .map(|followed| (followed.tickets.clone(), followed.withheld));
+    // Official challenge and Tower seats carry their own purpose-bound grant.
+    let event_seat = if followed.is_some() {
+        super::advent_table::HomeSeat::follow(&mut commands, &ticket, state.gateway_epoch);
+        None
+    } else {
+        (state.challenges.playing.is_none() && state.echoes.playing.is_none())
+            .then(|| super::advent_table::HomeSeat::from_ticket(&ticket, state.gateway_epoch))
+            .flatten()
+    };
     let host = match followed {
         Some((tickets, withheld)) => Ok(NetworkHost::followed(ticket, tickets, withheld)),
         None => NetworkHost::connect(ticket),
@@ -1096,6 +1101,7 @@ pub(super) fn leave_keys(
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
     outside: Option<Res<crate::outside::OuterKeys>>,
+    pad: Option<Res<crate::pad::PadAsks>>,
     (host, duel): (Option<Res<InstalledHost>>, Option<Res<crate::Duel>>),
     mailbox: Res<Mailbox>,
 ) {
@@ -1110,7 +1116,7 @@ pub(super) fn leave_keys(
     if outside.is_some_and(|o| o.hold_the_table() || o.account) {
         return;
     }
-    let fired = crate::keys::Fired::of(&keys, prefs.keymap());
+    let fired = crate::keys::Fired::of(&keys, prefs.keymap()).with_pad(pad.as_deref());
     if fired.quiet() {
         return;
     }

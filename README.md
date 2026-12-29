@@ -167,9 +167,9 @@ the same view as a person in that chair and nothing more.
 ## Running your own gateway
 
 A gateway is the server people sign in to. You can run one for your own group;
-your players then come in as guests, without an account. You need PostgreSQL
-and a Rust toolchain. **[The guide](docs/guide/gateway.md)** goes through it
-step by step.
+your players then come in as guests, without an account. You need a
+Linux machine with Docker, and three commands start it.
+**[The guide](docs/guide/gateway.md)** goes through it step by step.
 
 ## Reporting a problem
 
@@ -234,6 +234,8 @@ a service of their own,
 
 | Read on | |
 | --- | --- |
+| **The front door of the documentation: start here** | [docs/README.md](docs/README.md) |
+| The whole system in one picture | [docs/overview/system.md](docs/overview/system.md) |
 | The crates and how they depend on each other | [docs/architecture.md](docs/architecture.md) |
 | The engine | [docs/engine-internals.md](docs/engine-internals.md) |
 | The client, its shaders and its harness | [docs/client.md](docs/client.md) |
@@ -242,7 +244,7 @@ a service of their own,
 | The protocol | [docs/protocol.md](docs/protocol.md) |
 | The house AI | [docs/house-ai.md](docs/house-ai.md) |
 | What is kept about players | [docs/privacy.md](docs/privacy.md) |
-| Everything else | [AGENTS.md](AGENTS.md) |
+| The working rules, and which page holds each | [AGENTS.md](AGENTS.md) |
 
 ### Building from source
 
@@ -261,6 +263,7 @@ Build both: the client starts the engine as a program of its own. The first
 build takes a while, because every card is compiled.
 [docs/dev/commands.md](docs/dev/commands.md) has everything else: a whole
 local server with one command, the tests, the phone and browser builds.
+[Your first hour](docs/dev/first-hour.md) takes you through all of it once.
 
 ### How it is made
 

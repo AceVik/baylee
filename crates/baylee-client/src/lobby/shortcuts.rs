@@ -18,6 +18,7 @@ use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 use crate::shellkit::keys::{ShellFired, ShellStack};
+use baylee_client_core::padmap::Ask;
 use baylee_client_core::shellkeys::{Context, ShellAction, Stack};
 
 /// What the lobby has open, as the resolver's stack.
@@ -78,6 +79,24 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
         },
         live: true,
         sheet: modal,
+        // On a row of the two lists, or in the card's window over them.
+        cards: screen == Context::Builder
+            && (state.lobby.builder().picker().is_some()
+                || !modal
+                    && matches!(
+                        state.build.nav,
+                        crate::buildui::Nav::Pool(_) | crate::buildui::Nav::Deck(_)
+                    )),
+        bare: !modal
+            && !menu
+            && match screen {
+                Context::Builder => super::editing::innermost(state).is_none(),
+                Context::Settings => {
+                    !field && !state.settings_over_table() && state.settings_query().is_empty()
+                }
+                _ => false,
+            },
+        marks: None,
     }
 }
 
@@ -149,7 +168,9 @@ pub(super) fn write_stack(
         || entrance.active()
         || desk.is_some_and(|d| d.holds_keyboard())
         || chat.is_some_and(|c| c.holds_keyboard())
-        || reading.is_some_and(|book| book.holds_keys());
+        || reading
+            .as_deref()
+            .is_some_and(super::profilebook::Reading::holds_keys);
     let held = held
         || appearance.is_some_and(|p| p.holds_keys())
         || advent.is_some_and(|book| book.holds_keys());
@@ -170,6 +191,9 @@ pub(super) fn write_stack(
             ..ShellStack::default()
         };
     }
+    now.marks = reading
+        .as_deref()
+        .and_then(super::profilebook::Reading::mark);
     // Settings' nav takes letters as type-ahead (`KEYBOARD.md` §1.5);
     // digits and `?` stay shortcuts.
     if state.settings_open()
@@ -329,7 +353,21 @@ pub(super) fn run_fired(
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
     focus: Option<Res<bevy::input_focus::InputFocus>>,
     tiles: Query<&super::focusing::TileOf>,
+    pad: Option<Res<crate::pad::PadAsks>>,
 ) {
+    let leaves = pad.is_some_and(|pad| pad.shell.contains(&Ask::Leave));
+    if leaves && state.settings.is_open() && !state.settings_over_table() {
+        super::press::run(
+            Press::Settings(SettingsPress::CloseSettings),
+            Cx {
+                state: &mut state,
+                prefs: &mut prefs,
+                scrolled: &mut scrolled,
+                mailbox: &mailbox,
+                settings: &mut settings,
+            },
+        );
+    }
     let tile = focus
         .as_deref()
         .and_then(|f| super::focusing::focused_tile(f, &tiles));

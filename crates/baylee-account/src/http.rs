@@ -1,6 +1,6 @@
 use crate::{
     Bearer, Endpoint, Error, Token,
-    machine::{asked_at, connected, now, pause, upload_at},
+    machine::{asked_at, connected, now, pause},
     reports::{self, Part, ReportIntake},
     wire::{Request, Response},
 };
@@ -406,7 +406,7 @@ impl central_client::Transport for CentralHttp {
         const TOTAL: Duration = Duration::from_secs(60);
         // An agent of its own, because a page knows no other time limit.
         let agent = agent_for(self.endpoint.legacy_origin().is_some(), TOTAL);
-        let response = upload_at(&agent, &self.endpoint, path)
+        let response = crate::machine::upload_at(&agent, &self.endpoint, path)
             .header("Content-Type", media_type)
             .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION)
             .header("Authorization", bearer.header().as_str())

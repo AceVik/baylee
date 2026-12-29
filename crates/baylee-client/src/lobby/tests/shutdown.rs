@@ -188,3 +188,21 @@ fn clearing_the_world_without_an_exit_message_preserves_the_hosted_game() {
     drop(app);
     gateway.assert_no_departure();
 }
+
+/// The chat's state waits two seconds for the next change. A phone may end
+/// the client before they are over, once it is off the screen.
+#[test]
+fn the_chats_state_is_written_before_the_client_can_end() {
+    let mut app = headless();
+    let written = |app: &mut App| {
+        app.update();
+        app.world_mut()
+            .resource_mut::<crate::social::SocialHost>()
+            .state_file_for_test()
+    };
+    assert_eq!(written(&mut app), None);
+    assert_eq!(written(&mut app), None, "it waits");
+    app.world_mut()
+        .write_message(bevy::window::AppLifecycle::Suspended);
+    assert_eq!(written(&mut app).as_deref(), Some(&b"state"[..]));
+}

@@ -6,7 +6,7 @@
 #[path = "manage/pages.rs"]
 mod pages;
 
-use super::{Admission, Error, GatewayHttp, Turned};
+use super::{Admission, Error, Eyes, GatewayHttp, Turned};
 use crate::SignedToken;
 use central_client as sdk;
 use std::io::Read as _;
@@ -130,42 +130,24 @@ impl Following {
 }
 
 impl Administration {
-    /// Carries the session on with a token Central just signed.
+    /// The session carried on with a token Central just signed. Whoever still
+    /// waits for an answer under the old one is given it.
     ///
     /// # Errors
     /// As [`GatewayHttp::refresh`].
-    pub fn renew(&mut self, token: &SignedToken) -> Result<(), Error> {
-        self.bearer = bearer_of(self.http.refresh(token)?);
-        Ok(())
+    pub fn renewed(&self, token: &SignedToken) -> Result<Self, Error> {
+        Ok(Self {
+            bearer: bearer_of(self.http.refresh(token)?),
+            http: self.http.clone(),
+        })
     }
 
     /// One answer's JSON.
     ///
     /// # Errors
-    /// `Rejected` when the right or the session ended, `Busy` past the
-    /// gateway's budgets, `Unavailable` without an answer that can be used.
-    pub fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Error> {
-        let mut response = self
-            .http
-            .agent
-            .get(format!("{}{}", self.http.origin, what.path()?))
-            .header("Authorization", self.header().as_str())
-            .call()
-            .map_err(|_| Error::Unavailable)?;
-        if let Some(error) = refused(response.status().as_u16()) {
-            return Err(error);
-        }
-        let mut body = Vec::new();
-        response
-            .body_mut()
-            .as_reader()
-            .take(MOST + 1)
-            .read_to_end(&mut body)
-            .map_err(|_| Error::Unavailable)?;
-        if body.len() as u64 > MOST {
-            return Err(Error::Unavailable);
-        }
-        Ok(body)
+    /// As [`Self::ask`].
+    pub fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Refusal> {
+        self.ask(&what.path().map_err(|_| Refusal::Unfit)?)
     }
 
     /// Ends `game`, telling its players `reason`. `token` is one Central
@@ -202,8 +184,14 @@ impl Administration {
         }
     }
 
+    /// What reads what a followed table wears: the gateway, and this session.
+    #[must_use]
+    pub fn eyes(&self) -> (&GatewayHttp, Eyes<'_>) {
+        (&self.http, Eyes::Administrator(self.bearer.as_str()))
+    }
+
     /// Ends the session at the gateway, whose sockets go with it.
-    pub fn leave(self) {
+    pub fn leave(&self) {
         let _ = self.post("/auth/logout", &serde_json::json!({}));
     }
 
@@ -409,21 +397,21 @@ mod tests {
             let rest = "Content-Length: 2\r\nConnection: close\r\n\r\n{}";
             &*format!("{head}\r\n{rest}").leak()
         };
-        for (status, error) in [
-            ("401", Error::Rejected),
-            ("403", Error::TermsRequired),
-            ("404", Error::Conflict),
-            ("409", Error::Conflict),
-            ("429", Error::Busy),
-            ("400", Error::Unavailable),
-            ("413", Error::Unavailable),
-            ("502", Error::Unavailable),
+        for (status, error, refusal) in [
+            ("401", Error::Rejected, Refusal::Session),
+            ("403", Error::TermsRequired, Refusal::Unproven),
+            ("404", Error::Conflict, Refusal::Missing),
+            ("409", Error::Conflict, Refusal::Conflict),
+            ("429", Error::Busy, Refusal::Busy),
+            ("400", Error::Unavailable, Refusal::Unfit),
+            ("413", Error::Unavailable, Refusal::Unavailable),
+            ("502", Error::Unavailable, Refusal::Unavailable),
         ] {
             let (open, served) = answering(vec![said(status), said(status)]);
             let token = serde_json::from_str(r#""aGVhZA.Ym9keQ.c2ln""#).expect("a token");
             let turned = open.end_game("g-1", "stuck", &token).unwrap_err();
             assert_eq!(turned.error, error, "{status} to an order");
-            assert_eq!(open.read(Reading::Live), Err(error), "{status} to a read");
+            assert_eq!(open.read(Reading::Live), Err(refusal), "{status} to a read");
             served.join().expect("the gateway");
         }
     }
@@ -434,7 +422,7 @@ mod tests {
         let body = "x".repeat(usize::try_from(MOST).unwrap() + 1);
         let answer: &str = format!("{head}Connection: close\r\n\r\n{body}").leak();
         let (open, served) = answering(vec![answer]);
-        assert_eq!(open.read(Reading::Live), Err(Error::Unavailable));
+        assert_eq!(open.read(Reading::Live), Err(Refusal::Unavailable));
         served.join().expect("the gateway");
     }
 }

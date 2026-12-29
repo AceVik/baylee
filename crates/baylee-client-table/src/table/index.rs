@@ -298,6 +298,21 @@ pub struct SceneIndex {
     pub(super) wells: Vec<Handle<StandardMaterial>>,
 }
 
+/// The system is short of memory (`crate::memory`): a card's material goes
+/// with the last card that wore it, and its picture with the material.
+pub(crate) fn let_go(
+    mut asked: MessageReader<crate::memory::LetGo>,
+    mut index: ResMut<SceneIndex>,
+) {
+    if asked.read().count() > 0 {
+        let index = &mut *index;
+        index.materials.retain(|_, held| crate::memory::shown(held));
+        index
+            .face_materials
+            .retain(|_, held| crate::memory::shown(held));
+    }
+}
+
 /// One seat's zone on the table.
 pub(super) struct Zone {
     /// The place this zone was built for.
@@ -454,5 +469,43 @@ impl Mood {
             // this one is a player's seat being covered until they come back.
             held: pod.role == baylee_client_core::board::SeatRole::Away,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_client_core::images::FinishTreatment;
+
+    /// The system is short of memory: a material goes with the last card
+    /// that wore it, of a lying card as of a standing one.
+    #[test]
+    fn a_material_no_card_wears_is_let_go() {
+        let assets = Assets::<CardMaterial>::default();
+        let mut index = SceneIndex::default();
+        let worn = CardLook::flat(Color::WHITE, FinishTreatment::Foil);
+        let kept = CardLook::flat(Color::WHITE, FinishTreatment::Etched);
+        let mut cards = Vec::new();
+        for shelf in [&mut index.materials, &mut index.face_materials] {
+            for look in [worn, kept] {
+                shelf.insert(look, assets.reserve_handle());
+            }
+            cards.push(shelf[&worn].clone());
+        }
+        let mut app = App::new();
+        app.insert_resource(index)
+            .add_message::<crate::memory::LetGo>()
+            .add_systems(Update, let_go);
+        let held = |app: &App| {
+            let index = app.world().resource::<SceneIndex>();
+            [&index.materials, &index.face_materials]
+                .map(|shelf| shelf.keys().copied().collect::<Vec<_>>())
+        };
+        app.update();
+        assert!(held(&app).iter().all(|looks| looks.len() == 2));
+        app.world_mut().write_message(crate::memory::LetGo);
+        app.update();
+        assert_eq!(held(&app), [vec![worn], vec![worn]]);
+        drop(cards);
     }
 }

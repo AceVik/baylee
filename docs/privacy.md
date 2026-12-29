@@ -735,7 +735,12 @@ at Central on any other.
   (`BAYLEE_ADMIN_WATCH=off`). They see the open table and, only where the
   operator switched that on (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`), what it hides:
   every hand, every library in its order, the sideboards, what lies face down,
-  and which player is being asked and for how long (owner, 25.12.2026). No chat.
+  and which player is being asked and for how long (owner, 25.12.2026). They see
+  the table as its players do: names, ratings and ranks, portraits and avatars,
+  sleeves and playmats (owner, 28.12.2026); in a ranked match Baylee Central tells
+  these to its own administrators where its operator switched that on
+  (`admin_ranked_players`, off until its privacy notice names it), and to nobody
+  who administers the gateway alone. No chat.
   Not a game they play in or one of their own draft, nor a match of two gateways,
   a Tower run, an
   Adventure or a challenge. Nobody at the table is shown that they do, and
@@ -756,12 +761,19 @@ administration from the client"):
 
 - **Accounts:** handle, whether a guest, since when, the UTC **day** they were
   here last, how many games and decks, the latest ten games with who else sat
-  there, and their bans with the reason. No sign-in name, address, e-mail or
-  deck, and no search by one.
+  there, their bans with the reason, and since 0.5.5, where the operator set
+  `BAYLEE_ADMIN_WATCH_EVERYTHING=on`, the decks they keep at this gateway, by name
+  and card. No sign-in name, address or e-mail, and no search by one. A deck kept
+  at Central is encrypted there and never here.
 - **Finished games:** kind, format, when, how long, how it ended, and the handles
-  at the table. A ranked chair has no name here. No card, no action, no chat.
-- **Sums** over a period. A commander or a colour identity that fewer than five
-  decks had is left out.
+  at the table; since 0.5.5 also which level or model an AI's chair had, and
+  every chair's colours and commander and, with that same setting, its deck
+  list, out of the game's record. A ranked chair has no name here: an
+  administrator of Central is told it by Central, in their own client, with
+  rating and rank, under the same switch of Central's as above, and the gateway
+  does not learn it. No action, no chat.
+- **Sums** over a period: commanders, colours and cards from five decks on, and
+  since 0.5.5 those of a single deck where that same setting is on.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,
   never what was typed. A line said to a table is in memory for two minutes.

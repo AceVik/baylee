@@ -6,7 +6,7 @@ use baylee_client_core::challenges::{Action, State};
 pub(super) mod draw;
 mod keys;
 pub(super) use draw::draw;
-mod native;
+pub(super) mod native;
 #[cfg(test)]
 pub(super) use native::answer_for_test;
 pub(super) use native::{ask, returned, seated};
@@ -37,8 +37,8 @@ pub(super) fn install(app: &mut App) {
             .after(poll)
             .before(ui)
             .run_if(in_state(super::destination::LobbyShown)),
-    );
-    app.add_systems(
+    )
+    .add_systems(
         OnEnter(DuelPhase::Closed),
         returned.after(super::systems::came_back),
     );

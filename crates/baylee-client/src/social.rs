@@ -288,6 +288,17 @@ impl SocialHost {
         }
     }
 
+    /// The state file as it is on the disk; the first call makes a disk, and
+    /// a change that waits to be written to it.
+    #[cfg(test)]
+    pub(crate) fn state_file_for_test(&mut self) -> Option<Vec<u8>> {
+        let disk = self.disk.get_or_insert_with(|| {
+            self.save = Some((SAVE_DEBOUNCE, b"state".to_vec()));
+            Box::new(social::disk::MemoryDisk::new())
+        });
+        disk.read(social::disk::STATE_FILE)
+    }
+
     /// Stands up the harness's memory-only session for a `/seed`, at once, so
     /// that the seed lands in this same frame (`devctl::seed`). The driver
     /// keeps it, since the lobby now wants [`seeded_session`].
@@ -956,6 +967,7 @@ pub(crate) fn install(app: &mut App) {
             )
                 .chain(),
         );
+    crate::leaving::on_leaving(app, |mut host: ResMut<SocialHost>| host.flush_save());
     window::install(app);
     app.init_resource::<glass::Caret>()
         .add_message::<glass::LineArrived>()
@@ -967,7 +979,7 @@ pub(crate) fn install(app: &mut App) {
     crate::notices::install(app);
     sheet::install(app);
     vault_ui::install(app);
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     crate::portraits::install(app);
 }
 

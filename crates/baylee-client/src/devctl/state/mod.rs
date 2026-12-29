@@ -66,7 +66,6 @@ pub(super) struct ChatBelief<'w, 's> {
 }
 
 /// The pictures' part of what the client believes.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct PortraitBelief<'w, 's> {
     work: Option<Res<'w, crate::portraits::PictureWork>>,
@@ -166,7 +165,6 @@ pub(super) struct Believed<'w, 's> {
     chat: ChatBelief<'w, 's>,
     /// Profile pictures (`/state.portraits`): the lookup, and every
     /// person's disc with what it wears.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     portraits: PortraitBelief<'w, 's>,
     /// The builder's virtual lists: rows found visible before they were
     /// mounted, and rows mounted (§17 WP4: "0 placeholders").
@@ -280,6 +278,14 @@ pub(super) struct Believed<'w, 's> {
         Option<Res<'w, crate::shellkit::keys::ShellLog>>,
         Option<Res<'w, crate::shellkit::keys::ShellStack>>,
         Option<Res<'w, crate::shellkit::overlay::Overlay>>,
+    ),
+    /// What is in hand and what the layout is for (`shellkit::hands`), and
+    /// the controller's pictures.
+    #[allow(clippy::type_complexity)] // three optional resources, read together
+    hands: (
+        Option<Res<'w, crate::shellkit::InputClass>>,
+        Option<Res<'w, crate::shellkit::hands::Hands>>,
+        Option<Res<'w, crate::pad::Pads>>,
     ),
     /// Every way out of a finished game, and which of them the keyboard can
     /// see.
@@ -657,6 +663,23 @@ fn exits_json(believed: &Believed) -> String {
     lobby_controls_json(believed)
 }
 
+/// `/state.hands`: what the input in use is, what the layout is made for, and
+/// which buttons a controller's prompts show.
+fn hands_json(believed: &Believed) -> String {
+    let (class, hands, pads) = &believed.hands;
+    let family = pads
+        .as_deref()
+        .and_then(crate::pad::Pads::family)
+        .map(baylee_client_core::padfamily::PadFamily::name);
+    serde_json::json!({
+        "layout": class.as_deref().map(|class| format!("{class:?}").to_lowercase()),
+        "in_hand": hands.as_deref().map(|hands| hands.name()),
+        "pad": family,
+        "skip": pads.as_deref().and_then(crate::pad::Pads::filling),
+    })
+    .to_string()
+}
+
 /// How often the lobby rebuilt its tree, by cause (`lobby::UiRebuilds`).
 ///
 /// `null` outside the lobby plugin. The counter is monotonic: a caller
@@ -1026,7 +1049,6 @@ fn report_json(believed: &Believed) -> String {
 /// person's disc drawn, with whether it wears a picture (`picture`: its face
 /// is the picture, not the letters), whether that moves, and which frame it
 /// shows (`frame`: `null` is the still).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn portraits_json(believed: &Believed) -> String {
     let PortraitBelief {
         work,
@@ -1045,12 +1067,6 @@ fn portraits_json(believed: &Believed) -> String {
         (avatar, visible.get(), worn)
     });
     crate::portraits::state_json(work.as_deref(), portraits.as_deref(), discs).to_string()
-}
-
-/// Phones draw no pictures yet.
-#[cfg(any(target_os = "android", target_os = "ios"))]
-fn portraits_json(_: &Believed) -> String {
-    "null".to_string()
 }
 
 /// The chat (the chat window design §13): what the machine and the window
@@ -1490,7 +1506,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
          \"presentation\":{presentation},\"phase\":{phase},\"loading\":{loading},\"account\":{account},\"lobby_controls\":{lobby_controls},\"update_buttons\":{update_buttons},\"exits\":{exits},\"face_builds\":{face_builds},\
          \"adventure\":{adventure},\"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\"draft\":{draft},\
          \"preview_border\":{preview_border},\
-         \"reveal\":{reveal},\"journeys\":{journeys},\"tooltip\":{tooltip},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"recall\":{recall},\"control\":{control},\"portraits\":{portraits}}}",
+         \"reveal\":{reveal},\"journeys\":{journeys},\"tooltip\":{tooltip},\"shell\":{shell},\"hands\":{hands},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"recall\":{recall},\"control\":{control},\"portraits\":{portraits}}}",
         portraits = portraits_json(believed),
         replay = replay_json(duel),
         recall = recall::recall_json(duel),
@@ -1499,6 +1515,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
         journeys = believed.journeys.json(duel, believed.ui()),
         tooltip = believed.shelf.tooltip(believed.ui()),
         shell = shell_keys_json(believed),
+        hands = hands_json(believed),
         camera = camera_json(believed, duel),
         dial = dial_json(believed),
         chips = chips_json(believed),

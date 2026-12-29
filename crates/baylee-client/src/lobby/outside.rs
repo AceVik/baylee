@@ -111,6 +111,7 @@ pub(crate) fn ranked_table_theme(
     book: Option<Res<super::ranked_profile::Book>>,
     duel: Option<Res<crate::Duel>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
+    watched: Option<Res<super::manage::watched::Watched>>,
 ) {
     use crate::feltmat::{TableTheme, ranked_tier_index};
     // A lobby without a duel behind it (its own tests) has no table to dress.
@@ -124,6 +125,26 @@ pub(crate) fn ranked_table_theme(
         return;
     }
     let Some(socket) = socket else {
+        // An administrator who follows the match has it before them as its
+        // players do.
+        if let Some(seated) = watched.as_deref().and_then(|watched| watched.ranked()) {
+            let ranks = seated
+                .players
+                .iter()
+                .filter_map(|player| player.rating?.rank);
+            let best = ranks
+                .filter(|rank| rank.league != baylee_account::ranked::League::Unranked)
+                .map(|rank| ranked_tier_index(rank.league))
+                .max();
+            let want = if duel.sees_as_administrator() {
+                TableTheme::Ranked {
+                    tier: best.unwrap_or(11),
+                }
+            } else {
+                TableTheme::Standard
+            };
+            theme.set_if_neq(crate::feltmat::ActiveTableTheme(want));
+        }
         return;
     };
     let mut best_tier: Option<u8> = None;
@@ -154,7 +175,7 @@ pub(crate) fn ranked_table_theme(
     }
 }
 
-fn ranked_table_standings(
+pub(super) fn ranked_table_standings(
     mut records: ResMut<super::ranked_profile::table::Records>,
     mut stands: ResMut<crate::rank_art::table::Standings>,
     (socket, played): (
@@ -164,10 +185,7 @@ fn ranked_table_standings(
     book: Option<Res<super::ranked_profile::Book>>,
     duel: Option<Res<crate::Duel>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
-    (selected, decks): (
-        Option<Res<super::ranked::native::RoomRating>>,
-        Option<Res<super::ranked_profile::RoomDecks>>,
-    ),
+    (selected, decks, watched): super::ranked_profile::table::TableTold<'_>,
 ) {
     use super::ranked_profile::{MatchDeck, table::Record};
     let mut next = crate::rank_art::table::Standings::default();
@@ -189,10 +207,25 @@ fn ranked_table_standings(
         let room = decks
             .as_deref()
             .filter(|_| duel.replay.is_none() && socket.is_none());
+        let watched = watched
+            .as_deref()
+            .and_then(|watched| watched.ranked())
+            .filter(|_| socket.is_none() && duel.sees_as_administrator());
         for seat in &statics.seats {
             let id = seat.player.get();
             let at = usize::from(id);
             if at >= details.len() {
+                continue;
+            }
+            if let Some(player) = watched.and_then(|game| game.players.get(at)) {
+                let record = Record::seated(player, book.arrival_profile(&seat.display_name));
+                details[at] = record;
+                next.0[at] = record.decoration();
+                let deck = player.deck.as_ref();
+                captions[at] = (
+                    deck.and_then(|deck| deck.title.as_deref()).unwrap_or(""),
+                    watched.map_or("", |game| game.format.as_str()),
+                );
                 continue;
             }
             let ranked = socket.map(|s| MatchDeck::read(s, id, None));

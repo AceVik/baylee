@@ -20,11 +20,13 @@ pub(crate) fn asked_at(central: &crate::Endpoint) -> String {
 }
 
 /// The origin of the ranked relay an installed client plays through.
+#[cfg(feature = "client")]
 pub(crate) fn relay_of(central: &crate::Endpoint) -> String {
     central.origin().into()
 }
 
 /// Where Central takes a file of an installed client's, and how.
+#[cfg(feature = "client")]
 pub(crate) fn upload_at(
     agent: &ureq::Agent,
     central: &crate::Endpoint,

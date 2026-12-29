@@ -257,8 +257,7 @@ pub(super) fn sync(
     mut painted: Local<Painted>,
     teams: Option<Res<crate::hud::hint::seat::TableTeams>>,
     (socket, book, mut deck, rating, room_decks): ranked::Sources,
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    pictures: Option<Res<crate::portraits::PictureWork>>,
+    #[cfg(not(target_arch = "wasm32"))] pictures: Option<Res<crate::portraits::PictureWork>>,
 ) {
     let Ok((root, mut visible)) = roots.single_mut() else {
         return;
@@ -522,7 +521,7 @@ pub(super) fn sync(
                         matches!(server.load_state(art.id()), bevy::asset::LoadState::Loading)
                     })
             });
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        #[cfg(not(target_arch = "wasm32"))]
         let pending = pending
             || (duel.replay.is_none()
                 && pictures.is_some_and(|pictures| {

@@ -28,9 +28,14 @@ const SHIPPED: [&str; 15] = [
     "NotoSans-zh-hant.ttf",
 ];
 
-/// The faces that hold only signs of our own, and what is asked of each. A few
-/// outlines need no kilobyte, so these are read whole instead of weighed.
-const SIGNS: [(&str, &[char]); 1] = [("BayleeSigns.ttf", &[crate::hud::glyph::AI_MODEL])];
+/// The face that holds only signs of our own. A few outlines need little room,
+/// so it is read whole instead of weighed.
+const SIGNS: &str = "BayleeSigns.ttf";
+
+/// What is asked of it.
+fn our_signs() -> impl Iterator<Item = char> {
+    crate::hud::glyph::pad::all().chain([crate::hud::glyph::AI_MODEL])
+}
 
 fn path(file: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -132,7 +137,7 @@ fn every_face_the_client_asks_for_is_in_the_tree() {
         let at = path(file);
         let bytes =
             std::fs::read(&at).unwrap_or_else(|_| panic!("{} is not shipped", at.display()));
-        if SIGNS.iter().any(|(signs, _)| *signs == file) {
+        if file == SIGNS {
             assert_eq!(broken(&bytes), None, "{file}");
         } else {
             assert!(bytes.len() > 1024, "{file} is {} bytes", bytes.len());
@@ -144,24 +149,27 @@ fn every_face_the_client_asks_for_is_in_the_tree() {
     }
 }
 
-/// A face of our own signs draws each sign that is asked of it.
+/// The face of our own signs draws each sign that is asked of it, and the
+/// icons' face has none of them: [`crate::hud::fonts::dress_signs`] tells the
+/// two apart by the sign.
 #[test]
 fn a_face_of_our_own_signs_draws_them() {
-    for (file, signs) in SIGNS {
-        let bytes = std::fs::read(path(file)).expect("our signs");
-        for &sign in signs {
-            let glyph = glyph(&bytes, sign as u32);
-            assert!(glyph > 0, "{file} has no U+{:04X}", sign as u32);
-            assert!(outline(&bytes, glyph) > 0, "U+{:04X} is empty", sign as u32);
-        }
-
-        // And [`broken`] can say no: to a file cut short, and to one byte
-        // of an outline that is another.
-        assert!(broken(&bytes[..bytes.len() - 60]).is_some());
-        let mut altered = bytes.clone();
-        altered[table(&bytes, *b"glyf").expect("outlines").0 + 20] ^= 1;
-        assert!(broken(&altered).is_some());
+    let bytes = std::fs::read(path(SIGNS)).expect("our signs");
+    let icons = std::fs::read(path("fa-solid-900.ttf")).expect("the icon face");
+    for sign in our_signs() {
+        let code = sign as u32;
+        let drawn = glyph(&bytes, code);
+        assert!(drawn > 0, "{SIGNS} has no U+{code:04X}");
+        assert!(outline(&bytes, drawn) > 0, "U+{code:04X} is empty");
+        assert_eq!(glyph(&icons, code), 0, "U+{code:04X} is an icon too");
     }
+
+    // And [`broken`] can say no: to a file cut short, and to one byte of an
+    // outline that is another.
+    assert!(broken(&bytes[..bytes.len() - 60]).is_some());
+    let mut altered = bytes.clone();
+    altered[table(&bytes, *b"glyf").expect("outlines").0 + 20] ^= 1;
+    assert!(broken(&altered).is_some());
 }
 
 /// The bold cut is bold, and the other two weights of the family are not.
@@ -405,11 +413,6 @@ fn every_mark_the_overlay_names_is_in_the_icon_face() {
             mark as u32
         );
     }
-
-    // Ours is in our own face, and in no other: the icons' never draws it.
-    let signs = std::fs::read(path("BayleeSigns.ttf")).expect("our signs");
-    assert!(glyph(&signs, glyph::AI_MODEL as u32) > 0);
-    assert_eq!(glyph(&face, glyph::AI_MODEL as u32), 0);
 
     // The three view marks have to differ from one another as well as
     // exist: they are one control with three answers, and two segments

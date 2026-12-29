@@ -48,9 +48,30 @@ pub async fn refreshed() {
     back::refreshed().await;
 }
 
+/// Whether the catalog `kept` here stays where it is although `adopted` has come into force. Another
+/// client on this computer, or another visit to the page, may have kept a newer one meanwhile.
+fn stands(kept: &baylee_media::Catalog, adopted: &baylee_media::Catalog) -> bool {
+    kept.revision >= adopted.revision
+}
+
 /// The revision of the approvals in force: a picture refused under one may be
 /// approved under the next.
 #[must_use]
 pub fn revision() -> u64 {
     catalog().revision
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_newer_catalog_in_the_store_stays_there() {
+        let [mut older, mut newer] = [baseline().clone(), baseline().clone()];
+        older.revision += 1;
+        newer.revision += 2;
+        assert!(stands(&newer, &older));
+        assert!(stands(&older, &older), "nothing to write");
+        assert!(!stands(&older, &newer));
+    }
 }

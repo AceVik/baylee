@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the header module's shared vocabulary
 use super::*;
+use crate::shellkit::prompt::Lead;
 
 /// Save: icon-only header tool button with tooltip and dirty dot.
 pub(super) fn save_button(commands: &mut Commands, env: &Env) -> Entity {
@@ -38,7 +39,7 @@ pub(super) fn save_button(commands: &mut Commands, env: &Env) -> Entity {
             label.text(lang),
             Weight::Primary,
             live,
-            (Press::Build(BuildPress::SaveDeck), stop("save")),
+            (Press::Build(BuildPress::SaveDeck), stop("save"), Lead),
         );
     }
     let live = (deck.saveable() || env.state.echoes.refit_uncertain())
@@ -83,7 +84,7 @@ pub(super) fn save_button(commands: &mut Commands, env: &Env) -> Entity {
         live,
         save_hint,
         &trailing,
-        (Press::Build(BuildPress::SaveDeck), stop("save")),
+        (Press::Build(BuildPress::SaveDeck), stop("save"), Lead),
     )
 }
 

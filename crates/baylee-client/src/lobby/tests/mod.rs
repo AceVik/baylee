@@ -51,6 +51,7 @@ mod settings;
 mod shortcuts;
 mod shutdown;
 mod sign_in;
+mod steering;
 mod table_settings;
 mod tables;
 mod transfer;

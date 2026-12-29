@@ -108,7 +108,7 @@ fn run_player() {
     // what learns whether a launcher started this client.
     // PLATFORM(browser, mobile): only a desktop can have a second client started beside this one.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if seated.is_none() && !crate::links::start() {
+    if seated.is_none() && !crate::links::door::start() {
         return;
     }
 
@@ -277,6 +277,8 @@ fn client_app(training: bool) -> App {
     crate::pipelines::install(&mut app);
     // Bevy's light work for a client with no light in it (`crate::unlit`).
     crate::unlit::install(&mut app);
+    // A controller, wherever one can be read (`crate::pad`).
+    crate::pad::install(&mut app);
     // A mouse switch that bounces clicks twice (`crate::chatter`).
     crate::chatter::install(&mut app);
     #[cfg(target_os = "macos")]
@@ -462,7 +464,7 @@ fn asset_root() -> String {
         // PLATFORM(android): as said below.
     } else if cfg!(target_os = "android") {
         // Android hands out no path at all. Bevy reads through the APK's
-        // `AssetManager`, whose root *is* the `assets/` directory cargo-apk
+        // `AssetManager`, whose root *is* the `assets/` directory the package
         // packed, so the base has to be empty rather than "assets" — which
         // would look inside `assets/assets`.
         String::new()

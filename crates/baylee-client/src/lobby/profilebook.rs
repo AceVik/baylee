@@ -369,6 +369,16 @@ impl Reading {
         self.mount.is_some() && self.over
     }
 
+    /// Which bookmark the book in front is open at, and how many it has.
+    pub(super) fn mark(&self) -> Option<(u8, u8)> {
+        let tabs = self.tabs();
+        let at = tabs.iter().position(|tab| *tab == self.chapter())?;
+        let small = |n| u8::try_from(n).ok();
+        self.in_front()
+            .then(|| Some((small(at)?, small(tabs.len())?)))
+            .flatten()
+    }
+
     /// The chapter of the reader's own book, while that is open.
     pub(crate) fn own_chapter(&self) -> Option<Chapter> {
         (self.mount.is_some() && self.facts.whose != facts::Whose::Other).then(|| self.chapter())

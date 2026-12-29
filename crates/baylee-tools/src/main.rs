@@ -1,6 +1,7 @@
 //! Native development tools, independent of the game engine and renderer.
 mod art;
 mod banlists;
+mod docs;
 mod forge;
 mod highlander;
 mod hooks;
@@ -94,6 +95,13 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Check that every page and section named in documents and code exists,
+    /// and rewrite the references after a move.
+    #[command(disable_help_flag = true)]
+    Docs {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Claude's card-test debt bookkeeping hooks.
     #[command(disable_help_flag = true)]
     Hooks {
@@ -155,6 +163,7 @@ fn main() -> anyhow::Result<()> {
         Command::Prints(args) => prints::run(&args),
         Command::Platform(args) => platform::run(root, &args),
         Command::Art { args } => art::run(root, &args),
+        Command::Docs { args } => docs::run(root, &args),
         Command::Hooks { args } => hooks::run(root, &args),
         Command::Perf { args } => perf::run(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),

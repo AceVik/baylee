@@ -12,7 +12,8 @@ use super::forecast::{self, Forecast};
 use super::memory::TriggerMemory;
 use super::rule::{NoRule, Reach, Rule};
 use super::ways::{self, Way};
-use super::{Reason, Standing, Table, TriggerKey, Waiting, outcome, suggest};
+use super::{Reason, Standing, Suggestion, Table, TriggerKey, Waiting, doubt, outcome, suggest};
+use crate::decision::resource_player;
 use baylee_core::ids::{AbilityRef, ObjectId, PlayerId};
 use baylee_view::{CardIdentity, GameStatic, OrderedTrigger, PlayerView, StackItem};
 
@@ -85,7 +86,8 @@ pub fn art_of(trigger: &OrderedTrigger, view: &PlayerView) -> Option<crate::imag
 #[must_use]
 pub fn is_optional(trigger: &OrderedTrigger, view: &PlayerView) -> bool {
     let reading = Reading {
-        me: view.seat,
+        me: resource_player(view),
+        allies: &[],
         opponents: &[],
         event_player: trigger.about_player,
         event_amount: trigger.amount,
@@ -99,9 +101,16 @@ pub fn is_optional(trigger: &OrderedTrigger, view: &PlayerView) -> bool {
         })
 }
 
-/// The table as the seat plates show it, from the viewer's chair.
+/// The table as the seat plates show it, from the viewer's chair. Who is out
+/// of the game is not at it.
 #[must_use]
 pub fn table_of(view: &PlayerView, statics: Option<&GameStatic>) -> Table {
+    table_from(view, statics, view.seat)
+}
+
+/// The same from the chair of `me`, whose triggers they may be while somebody
+/// else decides for that player.
+fn table_from(view: &PlayerView, statics: Option<&GameStatic>, me: PlayerId) -> Table {
     let team_of = |seat: PlayerId| {
         statics?
             .seats
@@ -109,28 +118,63 @@ pub fn table_of(view: &PlayerView, statics: Option<&GameStatic>) -> Table {
             .find(|s| s.player == seat)
             .and_then(|s| s.team)
     };
-    let mine = team_of(view.seat);
+    let mine = team_of(me);
     Table {
-        me: view.seat,
+        me,
         players: view
             .seats
             .iter()
+            .filter(|seat| seat.loss.is_none())
             .map(|seat| Standing {
                 seat: seat.player,
                 life: seat.life,
                 poison: u32::from(seat.poison),
                 library: seat.library_count,
-                ally: seat.player == view.seat || (mine.is_some() && team_of(seat.player) == mine),
+                ally: seat.player == me || (mine.is_some() && team_of(seat.player) == mine),
             })
             .collect(),
     }
+}
+
+/// The other head of the asked player's team where they have a trigger here,
+/// and whether every trigger is the asked player's own.
+///
+/// In Two-Headed Giant the captain orders what triggered for both heads
+/// (CR 805), and a row does not say for whom. What it comes from does, while
+/// it is in play; what has left is nobody's for certain, for its owner need
+/// not have controlled it.
+fn heads_of(view: &PlayerView, table: &Table) -> (Option<PlayerId>, bool) {
+    if !view.two_headed_giant() {
+        return (None, true);
+    }
+    let heads: Vec<Option<PlayerId>> = view
+        .trigger_order
+        .iter()
+        .map(|trigger| {
+            let StackItem::Ability { source, .. } = trigger.item else {
+                return None;
+            };
+            view.battlefield
+                .iter()
+                .find(|object| object.id == source)
+                .map(|object| object.controller)
+        })
+        .collect();
+    let partner = heads.iter().flatten().copied().find(|head| {
+        *head != table.me
+            && table
+                .players
+                .iter()
+                .any(|player| player.seat == *head && player.ally)
+    });
+    (partner, heads.iter().all(|head| *head == Some(table.me)))
 }
 
 /// What the player's own permanents would do if a trigger set them off.
 fn followers_of(view: &PlayerView, reading: &Reading<'_>) -> Vec<Follower> {
     view.battlefield
         .iter()
-        .filter(|object| object.controller == view.seat)
+        .filter(|object| object.controller == reading.me)
         .filter_map(|object| baylee_cards::by_index(object.card?.index))
         .flat_map(|card| card.abilities)
         .filter_map(|ability| facts::follower(ability, reading))
@@ -138,14 +182,8 @@ fn followers_of(view: &PlayerView, reading: &Reading<'_>) -> Vec<Follower> {
 }
 
 /// One row of the question, as the suggestion reads it.
-fn waiting_of(trigger: &OrderedTrigger, me: PlayerId, opponents: &[PlayerId]) -> Waiting {
+fn waiting_of(trigger: &OrderedTrigger, reading: &Reading<'_>) -> Waiting {
     let key = key_of(trigger);
-    let reading = Reading {
-        me,
-        opponents,
-        event_player: trigger.about_player,
-        event_amount: trigger.amount,
-    };
     let source = match trigger.item {
         StackItem::Ability { source, .. } => Some(source),
         StackItem::Spell => None,
@@ -157,7 +195,7 @@ fn waiting_of(trigger: &OrderedTrigger, me: PlayerId, opponents: &[PlayerId]) ->
         facts: key
             .and_then(facts::ability)
             .map_or_else(Facts::default, |ability| {
-                facts::of_ability(ability, &reading)
+                facts::of_ability(ability, reading)
             }),
     }
 }
@@ -171,6 +209,73 @@ pub fn game_of(statics: &GameStatic) -> String {
         format!("local-{:x}/{seat}", statics.table_seed)
     } else {
         format!("{}/{seat}", statics.game_id)
+    }
+}
+
+/// One question, told from every other. A handle alone does not: the next
+/// question may give out the same ones. The number of the view does not
+/// either, for the same question comes again with every one of them.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Question {
+    turn: u32,
+    /// The stack it is asked over: an answered one lies on it.
+    stack: Vec<ObjectId>,
+    asked: Vec<Asked>,
+}
+
+/// One trigger of a [`Question`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Asked {
+    handle: ObjectId,
+    key: Option<TriggerKey>,
+    twin: u32,
+    source: Option<ObjectId>,
+    about: Option<ObjectId>,
+    amount: Option<u32>,
+}
+
+impl Asked {
+    fn of(trigger: &OrderedTrigger) -> Self {
+        Self {
+            handle: trigger.handle,
+            key: key_of(trigger),
+            twin: trigger.twin,
+            source: match trigger.item {
+                StackItem::Ability { source, .. } => Some(source),
+                StackItem::Spell => None,
+            },
+            about: trigger.about_object,
+            amount: trigger.amount,
+        }
+    }
+}
+
+impl Question {
+    /// The question in this view, an empty one where it asks none.
+    #[must_use]
+    pub fn of(view: &PlayerView) -> Self {
+        Self {
+            turn: view.turn,
+            stack: view.stack.iter().map(|item| item.id).collect(),
+            asked: view.trigger_order.iter().map(Asked::of).collect(),
+        }
+    }
+
+    /// Whether this view still asks it.
+    #[must_use]
+    pub fn stands_in(&self, view: &PlayerView) -> bool {
+        !self.asked.is_empty()
+            && self.turn == view.turn
+            && self
+                .stack
+                .iter()
+                .copied()
+                .eq(view.stack.iter().map(|item| item.id))
+            && self
+                .asked
+                .iter()
+                .copied()
+                .eq(view.trigger_order.iter().map(Asked::of))
     }
 }
 
@@ -189,12 +294,12 @@ pub enum Ruled {
         /// The order it gives.
         order: Vec<ObjectId>,
     },
-    /// It would give away what this names, so the player is asked.
+    /// It could cost the player the game, so they are asked.
     Held {
         /// How far it reaches.
         reach: Reach,
-        /// What a better order brings.
-        reason: Reason,
+        /// What a better order brings, where one is known.
+        reason: Option<Reason>,
     },
 }
 
@@ -265,6 +370,18 @@ pub const MANY: usize = 7;
 #[derive(Clone, PartialEq, Eq, Debug)]
 #[allow(clippy::struct_excessive_bools)] // independent answers about one question
 pub struct Sheet {
+    /// The question this is for.
+    question: Question,
+    /// The player besides the asked one who has triggers here, and whom the
+    /// asked one decides for.
+    for_another: Option<PlayerId>,
+    /// Every trigger is the asked player's own, for certain. Only then does
+    /// anything of theirs answer, learn or count.
+    own: bool,
+    /// And that player is an opponent.
+    hostile: bool,
+    /// By place: something in play changes what its numbers come to.
+    shaky: Vec<bool>,
     /// The question's triggers as they are read, and the table they meet.
     waiting: Vec<Waiting>,
     table: Table,
@@ -318,82 +435,135 @@ impl Sheet {
         if view.trigger_order.is_empty() {
             return None;
         }
-        let me = view.seat;
-        let table = table_of(view, Some(statics));
-        let opponents: Vec<PlayerId> = table
-            .players
-            .iter()
-            .filter(|player| !player.ally)
-            .map(|player| player.seat)
-            .collect();
-        let reading = Reading {
+        let me = resource_player(view);
+        let table = table_from(view, Some(statics), me);
+        let (partner, all_mine) = heads_of(view, &table);
+        let own = me == view.seat && all_mine;
+        let for_another = if me == view.seat { partner } else { Some(me) };
+        let sides = doubt::Sides::of(&table);
+        let reading_of = |trigger: Option<&OrderedTrigger>| Reading {
             me,
-            opponents: &opponents,
-            event_player: None,
-            event_amount: None,
+            allies: &sides.mine,
+            opponents: &sides.theirs,
+            event_player: trigger.and_then(|trigger| trigger.about_player),
+            event_amount: trigger.and_then(|trigger| trigger.amount),
         };
-        let followers = followers_of(view, &reading);
-        let waiting: Vec<Waiting> = view
-            .trigger_order
+        let followers = followers_of(view, &reading_of(None));
+        let rows = &view.trigger_order;
+        let mut waiting: Vec<Waiting> = rows
             .iter()
             .map(|trigger| {
-                let mut read = waiting_of(trigger, me, &opponents);
+                let mut read = waiting_of(trigger, &reading_of(Some(trigger)));
                 read.facts = read.facts.with_followers(&followers);
                 read
             })
             .collect();
-        let suggestion = suggest(&waiting, &table, memory);
-        let handle = |index: usize| view.trigger_order[index].handle;
+        let printed: Vec<doubt::Row<'_>> = rows
+            .iter()
+            .zip(&waiting)
+            .map(|(trigger, one)| doubt::Row {
+                ability: one.key.and_then(facts::ability),
+                reading: reading_of(Some(trigger)),
+                source: one.source.and_then(|source| view.object(source)),
+            })
+            .collect();
+        let doubt = doubt::read(view, &sides, &waiting, &printed);
+        // By the numbers as they are printed, whatever changes them.
+        let ends_nobody = if doubt.unseen {
+            outcome::ends_nobody(&doubt::at_their_worst(&waiting), &table)
+        } else {
+            outcome::ends_nobody(&waiting, &table)
+        };
+        for (one, shaky) in waiting.iter_mut().zip(&doubt.shaky) {
+            if *shaky {
+                one.facts.changes.clear();
+            }
+        }
+        let none = TriggerMemory::default();
+        // What the player taught is about their own triggers.
+        let memory = if own { memory } else { &none };
+        // What is best for an opponent is nobody's advice to give.
+        let hostile = me != view.seat
+            && !table
+                .players
+                .iter()
+                .any(|player| player.seat == view.seat && player.ally);
+        let suggestion = if hostile {
+            Suggestion::none(waiting.len())
+        } else {
+            suggest(&waiting, &table, memory)
+        };
+        let handle = |index: usize| rows[index].handle;
         let game = game_of(statics);
         let keys: Vec<Option<TriggerKey>> = waiting.iter().map(|one| one.key).collect();
-        let reading_of = |trigger: &OrderedTrigger| Reading {
-            me,
-            opponents: &opponents,
-            event_player: trigger.about_player,
-            event_amount: trigger.amount,
-        };
         let read = |trigger: &OrderedTrigger, says: fn(&_, &Reading<'_>) -> bool| {
             key_of(trigger)
                 .and_then(facts::ability)
-                .map(|ability| says(ability, &reading_of(trigger)))
+                .map(|ability| says(ability, &reading_of(Some(trigger))))
         };
-        let rows = &view.trigger_order;
         let certain = rows.iter().all(|t| {
             !t.asks_targets
                 && !t.modal
                 && !is_optional(t, view)
                 && read(t, facts::says_it_all).unwrap_or_default()
-        }) && !totals_are_minded(view);
-        let ends_nobody = outcome::ends_nobody(&waiting, &table);
-        let ruled = ruling(&waiting, &table, &suggestion.order, |rules| match rules {
+        }) && !doubt.any;
+        // Whether an answer may be given for the player: nobody can fall
+        // whatever the order, or all of it is known and none is better.
+        let harmless = |order: &[usize]| {
+            !doubt.harm
+                && (ends_nobody || (certain && outcome::is_the_best(&waiting, &table, order)))
+        };
+        let ruled = ruling(&waiting, &suggestion.order, |rules| match rules {
+            _ if !own => None,
             Reach::Game => book.rules(&game),
             _ => Some(&memory.rules),
         });
+        let ruled = ruled.map_or(Ruled::Silent, |(reach, rule, order)| {
+            if harmless(&order) {
+                Ruled::Answers {
+                    reach,
+                    rule,
+                    order: order.into_iter().map(handle).collect(),
+                }
+            } else {
+                Ruled::Held {
+                    reach,
+                    reason: outcome::given_away(&waiting, &table, &order),
+                }
+            }
+        });
+        let unasked = suggestion.goes_unasked(memory) && harmless(&suggestion.order);
+        let reach = if own { memory.reach } else { Reach::Once };
         Some(Self {
+            question: Question::of(view),
+            for_another,
+            own,
+            hostile,
             open: rows
                 .iter()
-                .map(|t| {
-                    t.asks_targets || t.modal || read(t, facts::leaves_open).unwrap_or_default()
+                .zip(&doubt.shaky)
+                .map(|(t, shaky)| {
+                    *shaky
+                        || t.asks_targets
+                        || t.modal
+                        || read(t, facts::leaves_open).unwrap_or_default()
                 })
                 .collect(),
+            shaky: doubt.shaky,
             optional: rows.iter().map(|t| is_optional(t, view)).collect(),
             aimed: rows.iter().map(|t| t.asks_targets).collect(),
             indifferent: rows.iter().all(|t| t.twin == rows[0].twin) || (certain && ends_nobody),
             certain,
             skips_same: memory.skip_same && certain && ends_nobody,
-            counted: book.counted(&game, &keys),
-            ruled: match ruled {
-                Some((reach, rule, order, None)) => Ruled::Answers {
-                    reach,
-                    rule,
-                    order: order.into_iter().map(handle).collect(),
-                },
-                Some((reach, _, _, Some(reason))) => Ruled::Held { reach, reason },
-                None => Ruled::Silent,
+            counted: if own {
+                book.counted(&game, &keys)
+            } else {
+                Counted::default()
             },
-            usual: memory.reach,
+            ruled,
+            usual: reach,
             desk: Desk {
-                reach: memory.reach,
+                reach,
                 skips_same: memory.skip_same,
                 seen: suggestion.order.iter().map(|i| handle(*i)).collect(),
                 ..Desk::default()
@@ -413,7 +583,7 @@ impl Sheet {
                 .iter()
                 .map(|t| (t.handle, key_of(t)))
                 .collect(),
-            unasked: suggestion.goes_unasked(memory),
+            unasked,
             split: Vec::new(),
             waiting,
             table,
@@ -461,7 +631,20 @@ impl Sheet {
     /// The win or the survival this order gives away.
     #[must_use]
     pub fn gives_away(&self, order: &[ObjectId]) -> Option<Reason> {
+        // Whoever decides for an opponent may well want them to lose.
+        if self.hostile {
+            return None;
+        }
         outcome::given_away(&self.waiting, &self.table, &self.places(order))
+    }
+
+    /// Whether the player whose triggers these are is out with this order, as
+    /// far as is known ([`Self::is_certain`]). Nobody is told so of an
+    /// opponent.
+    #[must_use]
+    pub fn loses(&self, order: &[ObjectId]) -> bool {
+        let rows: Vec<Vec<ObjectId>> = order.iter().map(|one| vec![*one]).collect();
+        !self.hostile && self.forecast(&rows).ending == forecast::Ending::Lost
     }
 
     /// What a press on "Confirm" does with this order.
@@ -743,10 +926,54 @@ impl Sheet {
     /// Whether this sheet is for the question in this view.
     #[must_use]
     pub fn answers(&self, view: &PlayerView) -> bool {
-        self.offered
-            .iter()
-            .copied()
-            .eq(view.trigger_order.iter().map(|t| t.handle))
+        self.question.stands_in(view)
+    }
+
+    /// The question it is for.
+    #[must_use]
+    pub const fn question(&self) -> &Question {
+        &self.question
+    }
+
+    /// The player besides the asked one who has triggers here: one they
+    /// decide for (CR 724), or the other head of their team (CR 805).
+    #[must_use]
+    pub const fn for_another(&self) -> Option<PlayerId> {
+        self.for_another
+    }
+
+    /// Whether every trigger is the asked player's own, for certain. Nothing
+    /// is answered for them, kept or counted where one is not.
+    #[must_use]
+    pub const fn is_own(&self) -> bool {
+        self.own
+    }
+
+    /// The player whose triggers these are, where that is an opponent.
+    #[must_use]
+    pub fn for_an_opponent(&self) -> Option<PlayerId> {
+        self.hostile.then_some(self.table.me)
+    }
+
+    /// Whether the numbers add up to what will happen: every row is decided
+    /// and nothing else has a say in it.
+    #[must_use]
+    pub const fn is_certain(&self) -> bool {
+        self.certain
+    }
+
+    /// Whether something in play changes what this row's numbers come to.
+    #[must_use]
+    pub fn is_shaky(&self, handle: ObjectId) -> bool {
+        self.place(handle).is_some_and(|at| self.shaky[at])
+    }
+
+    /// Whether what this row does waits for a choice of the player's own: a
+    /// yes, a target or a mode.
+    #[must_use]
+    pub fn waits_for_a_choice(&self, handle: ObjectId) -> bool {
+        self.place(handle)
+            .is_some_and(|at| self.optional[at] || self.aimed[at])
     }
 
     /// The suggestion, the first to resolve first.
@@ -841,45 +1068,22 @@ impl Sheet {
 
     /// What the player's answer taught. Answers whether it taught anything.
     pub fn teach(&self, chosen: &[ObjectId], memory: &mut TriggerMemory) -> bool {
-        memory.learn(&self.keys_of(&self.suggested), &self.keys_of(chosen))
+        self.own && memory.learn(&self.keys_of(&self.suggested), &self.keys_of(chosen))
     }
 }
 
 /// What the rules say to these triggers: this game's before the account's.
-type Ruling = (Reach, Rule, Vec<usize>, Option<Reason>);
+type Ruling = (Reach, Rule, Vec<usize>);
 
 fn ruling<'a>(
     waiting: &[Waiting],
-    table: &Table,
     suggested: &[usize],
     rules: impl Fn(Reach) -> Option<&'a super::rule::Rules>,
 ) -> Option<Ruling> {
     [Reach::Game, Reach::Always].into_iter().find_map(|reach| {
         let rule = rules(reach)?.covering(waiting)?;
         let order = rule.order(waiting, suggested);
-        let away = outcome::given_away(waiting, table, &order);
-        Some((reach, rule.clone(), order, away))
-    })
-}
-
-/// Whether anything in play watches life and cards, or changes how they
-/// come, or cannot be read.
-fn totals_are_minded(view: &PlayerView) -> bool {
-    view.battlefield.iter().any(|object| {
-        let printed = object
-            .rules
-            .map(|rules| rules.card)
-            .or_else(|| object.card.map(|card| card.index))
-            .and_then(baylee_cards::by_index)
-            .map(|card| card.abilities);
-        let token = object
-            .token
-            .and_then(baylee_cards::tokens::by_token_id)
-            .map(|token| token.abilities);
-        match printed.or(token) {
-            Some(abilities) => abilities.iter().any(facts::minds_totals),
-            None => !object.ability_sources.is_empty(),
-        }
+        Some((reach, rule.clone(), order))
     })
 }
 
@@ -972,6 +1176,11 @@ mod tests {
 
     fn a_sheet() -> Sheet {
         Sheet {
+            question: Question::default(),
+            for_another: None,
+            own: true,
+            hostile: false,
+            shaky: Vec::new(),
             waiting: Vec::new(),
             table: Table {
                 me: PlayerId::new(0),

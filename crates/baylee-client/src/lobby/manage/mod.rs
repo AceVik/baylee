@@ -20,7 +20,7 @@ use crate::net::{PendingTicket, Tickets, Unseen};
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
 use crate::ui_button::{Clicks, UiButton};
 use crate::wallclock;
-use baylee_account::Following;
+use baylee_account::{Administration, Following};
 use baylee_client_core::administrator::Withheld;
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::manage::desk::moments::Clock;
@@ -44,12 +44,16 @@ pub(crate) mod stops;
 mod table;
 #[cfg(test)]
 mod tests;
+pub(super) mod watched;
 mod worker;
 
 use worker::{Ask, AtGateway, Said, Worker};
 
-/// How soon Central is asked about the right again when it said nothing.
-const RIGHT_AGAIN: f64 = 60.0;
+/// How soon Central is asked about the right again when it said nothing. Until it
+/// answers, the page cannot be opened.
+const RIGHT_AGAIN: f64 = 10.0;
+/// How soon after the right ended.
+const RIGHT_LATER: f64 = 60.0;
 
 /// What a control on the page does.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -211,6 +215,14 @@ impl Page {
     }
 }
 
+/// The session at the gateway behind the game followed unseen, as it stands: for
+/// what else its table asks there, what its seats wear
+/// ([`super::advent_table::HomeSeat::follow`]).
+#[derive(Resource, Clone)]
+pub(super) struct Administrators(
+    pub(super) Arc<dyn Fn() -> Option<Arc<Administration>> + Send + Sync>,
+);
+
 /// The game `game`, followed unseen: the first dial takes the ticket already
 /// bought, every later one asks for another, with Central's word of that
 /// moment. Holding it keeps the administrator's session.
@@ -263,6 +275,8 @@ struct Right {
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Page>()
         .init_resource::<Right>()
+        .init_resource::<watched::Watched>()
+        .add_systems(Update, watched::learn)
         .add_systems(PreUpdate, |mut page: ResMut<Page>| {
             if page.just_closed {
                 page.just_closed = false;
@@ -413,7 +427,7 @@ fn follow_the_right(
     // The page's own session says it first when the right ends.
     if page.right_ended() && right.answer == Some(true) {
         right.answer = None;
-        right.again_at = now + RIGHT_AGAIN;
+        right.again_at = now + RIGHT_LATER;
     }
     let administers = right.answer == Some(true);
     if state.administers != administers {
@@ -571,11 +585,7 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
     if page.worker.is_none()
         && let Some((central, gateway)) = &right.whose
     {
-        page.worker = Worker::start(AtGateway {
-            central: central.clone(),
-            gateway: gateway.clone(),
-            session: None,
-        });
+        page.worker = Worker::start(AtGateway::new(central.clone(), gateway.clone()));
     }
     let Some(sheet) = page.sheet().cloned() else {
         return;
@@ -586,16 +596,20 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
             wanted: wanted.clone(),
             since,
         };
-        // A full channel is asked again in the next frame.
-        if !page.asks(ask) {
-            break;
+        // What finds its queue full is asked for again in the next frame.
+        if page.asks(ask) {
+            page.desk.sent(&wanted);
         }
-        page.desk.sent(&wanted);
     }
 }
 
 /// Takes in what came back.
-fn hear(time: Res<Time>, state: Option<ResMut<LobbyState>>, mut page: ResMut<Page>) {
+fn hear(
+    mut commands: Commands,
+    time: Res<Time>,
+    state: Option<ResMut<LobbyState>>,
+    mut page: ResMut<Page>,
+) {
     let now = time.elapsed_secs_f64();
     let mut state = state;
     let lang = state.as_deref().map_or_default(|state| state.lobby.lang());
@@ -605,41 +619,52 @@ fn hear(time: Res<Time>, state: Option<ResMut<LobbyState>>, mut page: ResMut<Pag
         .as_mut()
         .and_then(Worker::said)
     {
-        take(&mut page, state.as_deref_mut(), lang, now, said);
+        if let Some(session) = take(&mut page, state.as_deref_mut(), lang, now, said) {
+            commands.insert_resource(session);
+        }
     }
 }
 
-fn take(page: &mut Page, state: Option<&mut LobbyState>, lang: Lang, now: f64, said: Said) {
+/// Takes in one answer; the session behind a game followed from here on.
+fn take(
+    page: &mut Page,
+    state: Option<&mut LobbyState>,
+    lang: Lang,
+    now: f64,
+    said: Said,
+) -> Option<Administrators> {
     match said {
         Said::Read(wanted, answer) => page.desk.take(&wanted, answer, now),
         Said::Done(done) => page.desk.carried(done, lang, now),
         Said::Followed(game, ticket) => {
             if page.following.as_deref() != Some(game.as_str()) {
-                return;
+                return None;
             }
             page.following = None;
             match ticket {
-                Ok(following) => sit_unseen(page, state, now, &game, following),
+                Ok(following) => return sit_unseen(page, state, now, &game, following),
                 Err(trouble) => fails(page, trouble, lang, now),
             }
         }
     }
+    None
 }
 
-/// Opens the followed game's table.
+/// Opens the followed game's table; the session behind it.
 fn sit_unseen(
     page: &mut Page,
     state: Option<&mut LobbyState>,
     now: f64,
     game: &str,
     following: Following,
-) {
-    let (Some(state), Some(asks)) = (state, page.worker.as_ref().map(Worker::asks)) else {
-        return;
-    };
+) -> Option<Administrators> {
+    let (state, worker) = (state?, page.worker.as_ref()?);
+    let (asks, session) = (worker.acts(), worker.session());
     if state.lobby.watch_table(game) {
         state.unseen = Some(followed(game, following, asks));
+        Some(session)
     } else {
         fails(page, Trouble::Busy, state.lobby.lang(), now);
+        None
     }
 }

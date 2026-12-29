@@ -33,12 +33,14 @@ pub(crate) fn asked_at(central: &crate::Endpoint) -> String {
 }
 
 /// The origin of the ranked relay a page plays through.
+#[cfg(feature = "client")]
 pub(crate) fn relay_of(central: &crate::Endpoint) -> String {
     let listener = central.page_url();
     listener.trim_end_matches(central_api::page::PATH).into()
 }
 
 /// Where Central takes the page's one file, a profile picture, and how.
+#[cfg(feature = "client")]
 pub(crate) fn upload_at(
     agent: &ureq::Agent,
     central: &crate::Endpoint,

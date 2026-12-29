@@ -67,7 +67,7 @@ GRANT UPDATE (expires_at, website_session) ON central_identity.play_sessions TO 
 -- page has. All three tables are new too.
 GRANT SELECT, INSERT, DELETE ON central_identity.page_codes, central_identity.socket_tickets,
   central_identity.ranked_page_tickets TO central_runtime;
-GRANT UPDATE (sealed) ON central_identity.page_codes TO central_runtime;
+GRANT UPDATE (sealed, session_digest) ON central_identity.page_codes TO central_runtime;
 -- Reports (docs/reports.md): the runtime files them and their parts once,
 -- triages them by column, and deletes them (the trash's purge and the
 -- sweep); it never changes a report's words, a part or the history.

@@ -1427,7 +1427,7 @@ mod shell;
 pub(crate) mod shortcuts;
 pub(crate) mod source;
 /// Profile pictures come from the website's origin (`portraits`).
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use source::CENTRAL_WEBSITE_URL;
 pub(crate) use source::{central_website_url, open_address};
 mod systems;

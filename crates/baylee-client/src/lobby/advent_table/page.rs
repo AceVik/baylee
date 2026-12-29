@@ -33,6 +33,9 @@ impl HomeSeat {
         None
     }
 
+    // PLATFORM(browser): nobody administers from a page, so nobody follows unseen.
+    pub(super) const fn follow(_: &mut Commands, _: &SeatTicket, _: u64) {}
+
     pub(super) const fn matches(&self, _: &str, _: u64, _: uuid::Uuid, _: &str) -> bool {
         false
     }

@@ -199,39 +199,71 @@ pub(super) fn builder_keys(
     }
 }
 
+/// What is open in the builder, the innermost first.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Open {
+    Menu,
+    LeaveQuestion,
+    Card,
+    /// The list's own filters, over the list.
+    ListPanel,
+    List,
+    Check,
+    Stats,
+    Syntax,
+    Rail,
+    Panel,
+    Renaming,
+    /// Words in the search.
+    Search,
+}
+
+pub(super) fn innermost(state: &LobbyState) -> Option<Open> {
+    let deck = state.lobby.builder();
+    let (list, panel) = (deck.list_editor().is_some(), deck.panel().is_some());
+    let renaming = state.build.nav == Nav::Field && deck.focus() == BuildField::Name;
+    [
+        (state.build.menu.is_some(), Open::Menu),
+        (state.confirm_leave, Open::LeaveQuestion),
+        (deck.inspecting().is_some(), Open::Card),
+        // The gear first, as on the pool: the list stays open behind it.
+        (list && panel, Open::ListPanel),
+        (list, Open::List),
+        (state.build.check_sheet, Open::Check),
+        (state.build.stats_sheet, Open::Stats),
+        (state.build.syntax, Open::Syntax),
+        (state.build.rail, Open::Rail),
+        (panel, Open::Panel),
+        (renaming, Open::Renaming),
+        (!deck.text().is_empty(), Open::Search),
+    ]
+    .into_iter()
+    .find_map(|(open, what)| open.then_some(what))
+}
+
 /// Esc in the builder (`KEYBOARD.md` §2.5, §7.7): the innermost thing that
 /// is open closes, else a renaming ends, else the search clears — and with
 /// nothing left, nothing: Esc never leaves the builder.
 fn escape(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled) {
-    if state.build.menu.is_some() {
-        state.build.menu = None;
-    } else if state.confirm_leave {
-        state.confirm_leave = false;
-    } else if state.lobby.builder().inspecting().is_some() {
-        state.lobby.builder_mut().stop_inspecting();
-    } else if state.lobby.builder().list_editor().is_some() {
-        // The gear first, as on the pool: the list stays open behind it.
-        if state.lobby.builder().panel().is_some() {
-            state.lobby.builder_mut().close_panel();
-        } else {
-            state.lobby.builder_mut().close_list();
+    match innermost(state) {
+        Some(Open::Menu) => state.build.menu = None,
+        Some(Open::LeaveQuestion) => state.confirm_leave = false,
+        Some(Open::Card) => state.lobby.builder_mut().stop_inspecting(),
+        Some(Open::ListPanel | Open::Panel) => state.lobby.builder_mut().close_panel(),
+        Some(Open::List) => state.lobby.builder_mut().close_list(),
+        Some(Open::Check) => state.build.check_sheet = false,
+        Some(Open::Stats) => state.build.stats_sheet = false,
+        Some(Open::Syntax) => state.build.syntax = false,
+        Some(Open::Rail) => state.build.rail = false,
+        Some(Open::Renaming) => {
+            state.lobby.builder_mut().focus_on(BuildField::Search);
+            crate::buildui::move_nav(state, Nav::Idle);
         }
-    } else if state.build.check_sheet {
-        state.build.check_sheet = false;
-    } else if state.build.stats_sheet {
-        state.build.stats_sheet = false;
-    } else if state.build.syntax {
-        state.build.syntax = false;
-    } else if state.build.rail {
-        state.build.rail = false;
-    } else if state.lobby.builder().panel().is_some() {
-        state.lobby.builder_mut().close_panel();
-    } else if state.build.nav == Nav::Field && state.lobby.builder().focus() == BuildField::Name {
-        state.lobby.builder_mut().focus_on(BuildField::Search);
-        crate::buildui::move_nav(state, Nav::Idle);
-    } else if !state.lobby.builder().text().is_empty() {
-        state.lobby.builder_mut().set_text("");
-        scrolled.set(List::Pool, 0.0);
+        Some(Open::Search) => {
+            state.lobby.builder_mut().set_text("");
+            scrolled.set(List::Pool, 0.0);
+        }
+        None => {}
     }
 }
 
@@ -268,6 +300,15 @@ fn walk(key: &KeyboardInput, at: usize, n: usize) -> Option<usize> {
         KeyCode::PageUp => at.saturating_sub(PAGE),
         _ => return None,
     })
+}
+
+/// Puts the cursor on a row. At the end of a list it stands there already: said
+/// again, it would call the ring back from what a controller goes on to
+/// (`spatial::Stayed`).
+fn walked_to(state: &mut ResMut<LobbyState>, row: Nav) {
+    if state.build.nav != row {
+        crate::buildui::move_nav(state, row);
+    }
 }
 
 /// The row's menu: the context-menu key, or Shift+F10.
@@ -307,7 +348,7 @@ fn pool_key(
         return;
     }
     if let Some(to) = walk(key, at, shown.len()) {
-        crate::buildui::move_nav(state, Nav::Pool(to));
+        walked_to(state, Nav::Pool(to));
         return;
     }
     let added = |state: &mut ResMut<LobbyState>, zone| {
@@ -352,7 +393,7 @@ fn deck_key(
     }
     let cursor = at.min(order.len() - 1);
     if let Some(to) = walk(key, cursor, order.len()) {
-        crate::buildui::move_nav(state, Nav::Deck(to));
+        walked_to(state, Nav::Deck(to));
         return;
     }
     let row = order[cursor];
