@@ -6,14 +6,25 @@
 //! (`super::live`), and the browser puts each write in its place whole or not
 //! at all: a page that is thrown away loses the steps of the last moment and
 //! no more, and leaves nothing torn for `super::recover`.
+//!
+//! A write the store refuses is not lost: what it held waits in front of the
+//! steps that follow, and goes with one of them once some time has passed. The
+//! player may have made room meanwhile, or an older game may have gone.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // there only for its tests
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use bevy::platform::time::Instant;
 
 use baylee_client_core::bugreport::{gzip, is_record_file_name, retention};
 
 use super::{FOLDER, past_header};
 use crate::files::Shelf;
+use crate::settings::Refused;
+
+/// How long a store that refused a write is left alone.
+const AGAIN: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 20_000 });
 
 /// The record of the game being played, kept as it is played.
 pub struct LiveRecord {
@@ -41,9 +52,18 @@ struct Waiting {
     whole: Option<Vec<u8>>,
     /// Whether a write is under way: it asks for more when it is through.
     writing: bool,
-    /// The store took no more: a gap in the middle would make the rest
-    /// worthless, so nothing follows but the whole record.
-    refused: bool,
+    /// When the store refused the last write. A gap in the middle would make
+    /// the rest worthless, so what it held is among `steps` again.
+    refused: Option<Instant>,
+}
+
+impl Waiting {
+    /// Whether there is something to write now. The whole record does not wait
+    /// for its time: no step comes after it that would ask again.
+    fn is_due(&self) -> bool {
+        let rested = self.refused.is_none_or(|since| since.elapsed() >= AGAIN);
+        self.whole.is_some() || rested && !self.steps.is_empty()
+    }
 }
 
 impl LiveRecord {
@@ -98,16 +118,9 @@ impl LiveRecord {
         let Some(file) = &self.file else {
             return false;
         };
-        let taken = file.take_in(|waiting| {
-            if !waiting.refused {
-                waiting.steps.extend_from_slice(bytes);
-            }
-            !waiting.refused
-        });
-        if taken {
-            self.written += bytes.len();
-        }
-        taken
+        file.take_in(|waiting| waiting.steps.extend_from_slice(bytes));
+        self.written += bytes.len();
+        true
     }
 
     /// Packs a game as one member that was handed over in pieces.
@@ -134,48 +147,70 @@ impl LiveRecord {
 
 impl File {
     /// Changes what waits, and starts writing unless somebody is at it.
-    fn take_in<T>(self: &Arc<Self>, change: impl FnOnce(&mut Waiting) -> T) -> T {
+    fn take_in(self: &Arc<Self>, change: impl FnOnce(&mut Waiting)) {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-        let answer = change(&mut waiting);
-        if !waiting.writing && (waiting.whole.is_some() || !waiting.steps.is_empty()) {
+        change(&mut waiting);
+        if !waiting.writing && waiting.is_due() {
             waiting.writing = true;
             let file = Arc::clone(self);
             bevy::tasks::IoTaskPool::get_or_init(bevy::tasks::TaskPool::new)
                 .spawn(async move { file.write_out().await })
                 .detach();
         }
-        answer
     }
 
     /// Writes until nothing waits.
     async fn write_out(&self) {
         let mut began = false;
         while let Some(next) = self.next() {
-            let written = match &next {
-                Next::Whole(record) => self.shelf.write(&self.name, record).await,
-                Next::Steps(steps) => self.shelf.append(&self.name, &gzip(steps)).await,
-            };
-            if let Err(refused) = written {
-                bevy::log::warn!("The record of this game is not kept: {refused:?}");
-                let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-                waiting.refused = true;
-                waiting.steps = Vec::new();
-            } else if !began || matches!(next, Next::Whole(_)) {
-                began = true;
-                self.retain().await;
+            match next {
+                Next::Steps(steps) => {
+                    let written = self.shelf.append(&self.name, &gzip(&steps)).await;
+                    self.heard(&written, steps);
+                    // Refused, too: the games past the bounds stand in the way.
+                    if written.is_err() || !std::mem::replace(&mut began, true) {
+                        self.retain().await;
+                    }
+                }
+                Next::Whole(record) => {
+                    let written = self.shelf.write(&self.name, &record).await;
+                    self.heard(&written, Vec::new());
+                    self.retain().await;
+                    // The games that have just gone may have made the room.
+                    if written.is_err() {
+                        let written = self.shelf.write(&self.name, &record).await;
+                        self.heard(&written, Vec::new());
+                    }
+                }
             }
         }
     }
 
+    /// What the store said to a write. The steps it did not take go back to
+    /// the front of those that wait.
+    fn heard(&self, written: &Result<(), Refused>, mut steps: Vec<u8>) {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let Err(refused) = written else {
+            waiting.refused = None;
+            return;
+        };
+        if waiting.refused.is_none() {
+            bevy::log::warn!("The record of this game is not kept for now: {refused:?}");
+        }
+        waiting.refused = Some(Instant::now());
+        steps.append(&mut waiting.steps);
+        waiting.steps = steps;
+    }
+
     fn next(&self) -> Option<Next> {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        waiting.writing = waiting.is_due();
+        if !waiting.writing {
+            return None;
+        }
         let steps = std::mem::take(&mut waiting.steps);
-        let next = match waiting.whole.take() {
-            Some(whole) => Some(Next::Whole(whole)),
-            None => (!steps.is_empty()).then_some(Next::Steps(steps)),
-        };
-        waiting.writing = next.is_some();
-        next
+        let whole = waiting.whole.take();
+        Some(whole.map_or(Next::Steps(steps), Next::Whole))
     }
 
     /// Deletes the oldest records past the bounds.
@@ -269,18 +304,53 @@ mod tests {
         assert_eq!(bevy::tasks::block_on(away.list()).len(), 1);
     }
 
+    /// A file where the folder should be: every write is refused.
+    fn refusing(shelf: &Shelf) -> LiveRecord {
+        std::fs::write(shelf.path(), b"in the way").unwrap();
+        LiveRecord::on(Some(shelf.clone()), &record_file_name(1_759_000_000_001, 8))
+    }
+
     #[test]
-    fn a_store_that_takes_nothing_stops_the_steps_and_not_the_game() {
+    fn what_a_store_refused_goes_with_a_later_step_once_it_has_room() {
         let scratch = Scratch::new();
-        // A file where the folder should be.
-        std::fs::write(scratch.0.path(), b"in the way").unwrap();
         let name = record_file_name(1_759_000_000_001, 8);
-        let mut live = LiveRecord::on(Some(scratch.0.clone()), &name);
+        let mut live = refusing(&scratch.0);
+        live.write(b"header\none\n");
+        assert_eq!(settled(&live, &scratch.0, &name), None);
+        assert!(live.append(b"two\n"));
+        assert_eq!(settled(&live, &scratch.0, &name), None);
+
+        std::fs::remove_file(scratch.0.path()).unwrap();
+        std::thread::sleep(2 * AGAIN);
+        live.write(b"header\none\ntwo\nthree\n");
+        let kept = settled(&live, &scratch.0, &name).unwrap();
+        assert_eq!(kept, b"header\none\ntwo\nthree\n", "no gap");
+        assert!(live.append(b"four\n"));
+        assert!(
+            settled(&live, &scratch.0, &name)
+                .unwrap()
+                .ends_with(b"three\nfour\n")
+        );
+    }
+
+    #[test]
+    fn a_store_that_takes_nothing_does_not_stop_the_game() {
+        let scratch = Scratch::new();
+        let name = record_file_name(1_759_000_000_001, 8);
+        let mut live = refusing(&scratch.0);
         live.write(b"header\nstep\n");
         assert_eq!(settled(&live, &scratch.0, &name), None);
-        assert!(!live.append(b"more\n"));
         live.finish(b"header\nstep\nmore\n");
         assert_eq!(settled(&live, &scratch.0, &name), None);
         std::fs::remove_file(scratch.0.path()).unwrap();
+
+        // The end does not wait for its time.
+        let mut live = refusing(&scratch.0);
+        live.write(b"header\nstep\n");
+        assert_eq!(settled(&live, &scratch.0, &name), None);
+        std::fs::remove_file(scratch.0.path()).unwrap();
+        live.finish(b"header\nstep\nmore\n");
+        let kept = settled(&live, &scratch.0, &name).unwrap();
+        assert_eq!(kept, b"header\nstep\nmore\n");
     }
 }

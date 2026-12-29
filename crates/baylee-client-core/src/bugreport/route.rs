@@ -18,6 +18,12 @@ use super::{BugReport, Build, Kind, LocalRecord};
 /// half a gateway's, because nobody vouches for this one.
 pub const MAX_DIRECT_CLIENT_BYTES: usize = 1_048_576;
 
+/// The most a picture may weigh as a PNG. In base64 it is a third heavier, and
+/// has to leave [`MAX_DIRECT_CLIENT_BYTES`] some 100 kB for the settings and
+/// the log: a report over its bound goes without its picture, though a smaller
+/// one would have fitted.
+pub const MAX_PICTURE_BYTES: usize = 700_000;
+
 /// The path a feedback service takes direct reports at.
 pub const DIRECT_PATH: &str = "/client/reports";
 
