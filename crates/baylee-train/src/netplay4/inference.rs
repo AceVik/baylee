@@ -16,7 +16,7 @@ use crate::carddsl::CARD_DSL_WIDTH;
 use crate::features4::{EncodedCandidates4, EncodedState4, MAX_SEATS, SEAT_FEAT_WIDTH};
 
 /// One step's model inputs at its own extents.
-#[cfg_attr(test, derive(Clone))]
+#[cfg_attr(test, derive(Clone, Default))]
 pub(super) struct StepRow {
     /// Rule references left out because the model's catalog does not
     /// know them.
@@ -278,11 +278,94 @@ fn extend_padded<T: Copy>(
     ));
 }
 
+/// Non-batch axes of one graph call. A fixed call must fit its entire row
+/// before any padding is attempted, including both rule-reference widths.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Extents {
+    pub(super) entities: usize,
+    pub(super) edges: usize,
+    pub(super) candidates: usize,
+    pub(super) pairs: usize,
+    pub(super) entity_rules: usize,
+    pub(super) candidate_rules: usize,
+}
+
+impl Extents {
+    fn for_call(rows: &[&StepRow], fixed: Option<Self>) -> anyhow::Result<Self> {
+        let used = Self {
+            entities: rows.iter().map(|r| r.entities).max().unwrap_or(1),
+            edges: rows.iter().map(|r| r.edges).max().unwrap_or(1),
+            candidates: rows.iter().map(|r| r.candidates).max().unwrap_or(1),
+            pairs: rows.iter().map(|r| r.pairs).max().unwrap_or(1),
+            entity_rules: rows
+                .iter()
+                .filter_map(|r| r.rule_widths.map(|w| w.0))
+                .max()
+                .unwrap_or(1),
+            candidate_rules: rows
+                .iter()
+                .filter_map(|r| r.rule_widths.map(|w| w.1))
+                .max()
+                .unwrap_or(1),
+        };
+        let Some(limit) = fixed else { return Ok(used) };
+        let [row] = rows else {
+            anyhow::bail!("fixed MIGraphX requires exactly one row")
+        };
+        anyhow::ensure!(
+            matches!(row.k_val, 0 | 11)
+                && (row.entity_width, row.global_width) == abi::widths(11)
+                && row.cand_width == abi::cand_width(11)
+                && row.rule_widths.is_some(),
+            "fixed MIGraphX requires a G3 Encoder 11 observation or K11 decision"
+        );
+        anyhow::ensure!(
+            used.entities <= limit.entities
+                && used.edges <= limit.edges
+                && used.candidates <= limit.candidates
+                && used.pairs <= limit.pairs
+                && used.entity_rules <= limit.entity_rules
+                && used.candidate_rules <= limit.candidate_rules,
+            "MIGraphX row {used:?} exceeds fixed dimensions {limit:?}"
+        );
+        Ok(limit)
+    }
+}
+
+/// One vector per step, such as a mask or candidate reference.
+fn padded_column<T: Copy>(
+    rows: &[&StepRow],
+    extent: usize,
+    column: impl Fn(&StepRow) -> &[T],
+    fill: T,
+) -> Vec<T> {
+    let mut out = Vec::with_capacity(rows.len() * extent);
+    for row in rows {
+        let values = column(row);
+        extend_padded(&mut out, values, (values.len(), 1), (extent, 1), fill);
+    }
+    out
+}
+
+/// A row of logits or embeddings with only its real entries.
+fn output_row(values: &[f32], index: usize, stride: usize, keep: usize) -> Vec<f32> {
+    let start = index * stride;
+    values[start..start + keep].to_vec()
+}
+
 /// Stacks `rows` into one call of `session` and splits its outputs back per
 /// row, each at its own candidate and pair count.
 ///
 /// # Errors
 /// When the rows disagree on widths, depth or rule inputs, or the call fails.
+pub(super) fn run_rows(
+    session: &mut Session,
+    rows: &[&StepRow],
+    d_model: usize,
+) -> anyhow::Result<Vec<StepOutputs>> {
+    run_rows_with_shape(session, rows, d_model, None)
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "Explicit tensor packing and extraction for the model ABI"
@@ -291,10 +374,11 @@ fn extend_padded<T: Copy>(
     clippy::many_single_char_names,
     reason = "b, e, m, c and p are the graph's own axis names"
 )]
-pub(super) fn run_rows(
+pub(super) fn run_rows_with_shape(
     session: &mut Session,
     rows: &[&StepRow],
     d_model: usize,
+    fixed: Option<Extents>,
 ) -> anyhow::Result<Vec<StepOutputs>> {
     let first = rows
         .first()
@@ -311,28 +395,32 @@ pub(super) fn run_rows(
         );
     }
     let b = rows.len();
-    let e = rows.iter().map(|r| r.entities).max().unwrap_or(1);
-    let m = rows.iter().map(|r| r.edges).max().unwrap_or(1);
-    let c = rows.iter().map(|r| r.candidates).max().unwrap_or(1);
-    let p = rows.iter().map(|r| r.pairs).max().unwrap_or(1);
+    let Extents {
+        entities: e,
+        edges: m,
+        candidates: c,
+        pairs: p,
+        entity_rules: er,
+        candidate_rules: cr,
+    } = Extents::for_call(rows, fixed)?;
     let ew = first.entity_width;
     let cw = first.cand_width;
 
     let mut entity_feat = Vec::with_capacity(b * e * ew);
     let mut entity_dsl = Vec::with_capacity(b * e * CARD_DSL_WIDTH);
-    let mut entity_mask = Vec::with_capacity(b * e);
+    let entity_mask = padded_column(rows, e, |r| &r.entity_mask, false);
     let mut seat_feat = Vec::with_capacity(b * MAX_SEATS * SEAT_FEAT_WIDTH);
     let mut global_feat = Vec::with_capacity(b * first.global_width);
     let mut edge_index = Vec::with_capacity(b * m * 2);
     let mut edge_type = Vec::with_capacity(b * m);
-    let mut edge_mask = Vec::with_capacity(b * m);
+    let edge_mask = padded_column(rows, m, |r| &r.edge_mask, false);
     let mut cand_feat = Vec::with_capacity(b * c * cw);
     let mut cand_dsl = Vec::with_capacity(b * c * CARD_DSL_WIDTH);
-    let mut cand_entity = Vec::with_capacity(b * c);
-    let mut cand_seat = Vec::with_capacity(b * c);
-    let mut cand_mask = Vec::with_capacity(b * c);
+    let cand_entity = padded_column(rows, c, |r| &r.cand_entity, -1);
+    let cand_seat = padded_column(rows, c, |r| &r.cand_seat, -1);
+    let cand_mask = padded_column(rows, c, |r| &r.cand_mask, false);
     let mut pair_index = Vec::with_capacity(b * p * 2);
-    let mut pair_mask = Vec::with_capacity(b * p);
+    let pair_mask = padded_column(rows, p, |r| &r.pair_mask, false);
     let mut h_in = Vec::with_capacity(b * RECURRENT_SLOTS * d_model);
     for r in rows {
         extend_padded(
@@ -349,18 +437,10 @@ pub(super) fn run_rows(
             (e, CARD_DSL_WIDTH),
             0.0,
         );
-        extend_padded(
-            &mut entity_mask,
-            &r.entity_mask,
-            (r.entities, 1),
-            (e, 1),
-            false,
-        );
         seat_feat.extend_from_slice(&r.seat_feat);
         global_feat.extend_from_slice(&r.global_feat);
         extend_padded(&mut edge_index, &r.edge_index, (r.edges, 2), (m, 2), 0);
         extend_padded(&mut edge_type, &r.edge_type, (r.edges, 1), (m, 1), 0);
-        extend_padded(&mut edge_mask, &r.edge_mask, (r.edges, 1), (m, 1), false);
         extend_padded(
             &mut cand_feat,
             &r.cand_feat,
@@ -375,23 +455,7 @@ pub(super) fn run_rows(
             (c, CARD_DSL_WIDTH),
             0.0,
         );
-        extend_padded(
-            &mut cand_entity,
-            &r.cand_entity,
-            (r.candidates, 1),
-            (c, 1),
-            -1,
-        );
-        extend_padded(&mut cand_seat, &r.cand_seat, (r.candidates, 1), (c, 1), -1);
-        extend_padded(
-            &mut cand_mask,
-            &r.cand_mask,
-            (r.candidates, 1),
-            (c, 1),
-            false,
-        );
         extend_padded(&mut pair_index, &r.pair_index, (r.pairs, 2), (p, 2), 0);
-        extend_padded(&mut pair_mask, &r.pair_mask, (r.pairs, 1), (p, 1), false);
         h_in.extend_from_slice(&r.h_in);
     }
 
@@ -416,16 +480,6 @@ pub(super) fn run_rows(
     ];
 
     if first.rule_widths.is_some() {
-        let er = rows
-            .iter()
-            .filter_map(|r| r.rule_widths.map(|w| w.0))
-            .max()
-            .unwrap_or(1);
-        let cr = rows
-            .iter()
-            .filter_map(|r| r.rule_widths.map(|w| w.1))
-            .max()
-            .unwrap_or(1);
         let mut entity_rules = Vec::with_capacity(b * e * er * 2);
         let mut cand_rules = Vec::with_capacity(b * c * cr * 2);
         for r in rows {
@@ -509,14 +563,14 @@ pub(super) fn run_rows(
         .enumerate()
         .map(|(i, r)| StepOutputs {
             h_out: h_out[i * slots..(i + 1) * slots].to_vec(),
-            cand_logits: cand_logits[i * c..i * c + r.candidates].to_vec(),
-            pair_logits: pair_logits[i * p..i * p + r.pairs].to_vec(),
+            cand_logits: output_row(cand_logits, i, c, r.candidates),
+            pair_logits: output_row(pair_logits, i, p, r.pairs),
             scalar_pred: scalar_pred.get(i).copied().unwrap_or(0.0),
             value: value.get(i).copied().unwrap_or(0.5),
             embeddings: embeddings.map(|(state, cands, pairs)| StepEmbeddings4 {
                 state: state[i * d_model..(i + 1) * d_model].to_vec(),
-                candidates: cands[i * c * d_model..(i * c + r.candidates) * d_model].to_vec(),
-                pairs: pairs[i * p * d_model..(i * p + r.pairs) * d_model].to_vec(),
+                candidates: output_row(cands, i, c * d_model, r.candidates * d_model),
+                pairs: output_row(pairs, i, p * d_model, r.pairs * d_model),
             }),
             confidence: confidence.map(|stated| stated[i]),
         })
@@ -525,7 +579,134 @@ pub(super) fn run_rows(
 
 #[cfg(test)]
 mod tests {
-    use super::extend_padded;
+    use super::{Extents, StepRow, abi, extend_padded, output_row, padded_column};
+    use crate::netplay4::migraphx::SHAPE;
+
+    fn g3_row() -> StepRow {
+        let (entity_width, global_width) = abi::widths(11);
+        StepRow {
+            k_val: 11,
+            entities: 2,
+            edges: 1,
+            candidates: 2,
+            pairs: 1,
+            entity_width,
+            global_width,
+            cand_width: abi::cand_width(11),
+            rule_widths: Some((2, 1)),
+            entity_mask: vec![true, true],
+            edge_mask: vec![false],
+            cand_mask: vec![true, true],
+            pair_mask: vec![true],
+            cand_entity: vec![0, 1],
+            cand_seat: vec![-1, 0],
+            ..StepRow::default()
+        }
+    }
+
+    #[test]
+    fn fixed_call_rejects_overflow_on_every_axis_and_wrong_rows() {
+        let mut row = g3_row();
+        let check = |row: &StepRow| Extents::for_call(&[row], Some(SHAPE));
+        assert_eq!(check(&row).unwrap(), SHAPE);
+        assert!(Extents::for_call(&[&row, &row], Some(SHAPE)).is_err());
+        row.k_val = 0;
+        assert_eq!(check(&row).unwrap(), SHAPE);
+        row.k_val = 3;
+        assert!(check(&row).is_err());
+        let cases = [
+            StepRow {
+                entities: SHAPE.entities + 1,
+                ..g3_row()
+            },
+            StepRow {
+                edges: SHAPE.edges + 1,
+                ..g3_row()
+            },
+            StepRow {
+                candidates: SHAPE.candidates + 1,
+                ..g3_row()
+            },
+            StepRow {
+                pairs: SHAPE.pairs + 1,
+                ..g3_row()
+            },
+            StepRow {
+                rule_widths: Some((SHAPE.entity_rules + 1, 1)),
+                ..g3_row()
+            },
+            StepRow {
+                rule_widths: Some((1, SHAPE.candidate_rules + 1)),
+                ..g3_row()
+            },
+            StepRow {
+                rule_widths: None,
+                ..g3_row()
+            },
+        ];
+        for case in &cases {
+            assert!(check(case).is_err());
+            assert!(Extents::for_call(&[case], None).is_ok());
+        }
+    }
+
+    #[test]
+    fn fixed_masks_and_references_preserve_real_slots_and_hide_padding() {
+        let row = g3_row();
+        let rows = [&row];
+        let shape = Extents::for_call(&rows, Some(SHAPE)).unwrap();
+        let entities = padded_column(&rows, shape.entities, |r| &r.entity_mask, false);
+        let edges = padded_column(&rows, shape.edges, |r| &r.edge_mask, false);
+        let candidates = padded_column(&rows, shape.candidates, |r| &r.cand_mask, false);
+        let pairs = padded_column(&rows, shape.pairs, |r| &r.pair_mask, false);
+        for (mask, length, kept) in [
+            (entities, SHAPE.entities, 2),
+            (edges, SHAPE.edges, 0),
+            (candidates, SHAPE.candidates, 2),
+            (pairs, SHAPE.pairs, 1),
+        ] {
+            assert_eq!(mask.len(), length);
+            assert!(
+                mask.iter()
+                    .enumerate()
+                    .all(|(i, &visible)| visible == (i < kept))
+            );
+        }
+        let entity = padded_column(&rows, shape.candidates, |r| &r.cand_entity, -1);
+        let seat = padded_column(&rows, shape.candidates, |r| &r.cand_seat, -1);
+        assert_eq!(entity[..2], [0, 1]);
+        assert_eq!(seat[..2], [-1, 0]);
+        assert!(entity[2..].iter().chain(&seat[2..]).all(|&id| id == -1));
+        let mut rules = Vec::new();
+        let stride = SHAPE.entity_rules * 2;
+        extend_padded(
+            &mut rules,
+            &[7, 1, 9, 2],
+            (2, 2),
+            (shape.entities, stride),
+            0,
+        );
+        assert_eq!(rules[..2], [7, 1]);
+        assert!(rules[2..stride].iter().all(|&value| value == 0));
+        assert_eq!(rules[stride..stride + 2], [9, 2]);
+        assert!(rules[stride + 2..].iter().all(|&value| value == 0));
+    }
+
+    #[test]
+    fn logits_and_embeddings_exclude_padding_for_each_row() {
+        for stride in [
+            SHAPE.candidates,
+            SHAPE.pairs,
+            SHAPE.candidates * 640,
+            SHAPE.pairs * 640,
+        ] {
+            let mut values = vec![f32::NAN; 2 * stride];
+            values[..2].copy_from_slice(&[1.0, 2.0]);
+            values[stride] = 3.0;
+            assert_eq!(output_row(&values, 0, stride, 2), [1.0, 2.0]);
+            assert_eq!(output_row(&values, 1, stride, 1), [3.0]);
+        }
+    }
 
     #[test]
     fn padding_keeps_rows_in_place_and_fills_the_rest() {

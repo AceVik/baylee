@@ -161,7 +161,20 @@ pub fn set_up_process() {
 /// A Central or a fallback level that cannot be, no deck directory, a
 /// refused token, or an account that cannot be found.
 pub async fn run(args: &RankedArgs, pilot: Arc<dyn Pilot>) -> anyhow::Result<()> {
-    play(args, pilot, report)
+    run_armed(args, pilot, Stoppers::arm()).await
+}
+
+/// Like [`run`], with listeners registered before spawning several runners.
+/// A pending stop reaches even a runner that has yet to be polled.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_armed(
+    args: &RankedArgs,
+    pilot: Arc<dyn Pilot>,
+    stoppers: Stoppers,
+) -> anyhow::Result<()> {
+    play_armed(args, pilot, report, stoppers)
         .await
         .map(|played| say!("played {played} matches"))
 }
@@ -175,7 +188,15 @@ pub async fn play(
     pilot: Arc<dyn Pilot>,
     each: impl FnMut(anyhow::Result<MatchReport>) + Send,
 ) -> anyhow::Result<u32> {
-    let mut stoppers = Stoppers::arm();
+    play_armed(args, pilot, each, Stoppers::arm()).await
+}
+
+async fn play_armed(
+    args: &RankedArgs,
+    pilot: Arc<dyn Pilot>,
+    each: impl FnMut(anyhow::Result<MatchReport>) + Send,
+    mut stoppers: Stoppers,
+) -> anyhow::Result<u32> {
     set_up_process();
     let endpoint = args.endpoint()?;
     let decks = args

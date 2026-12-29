@@ -145,7 +145,7 @@ fn build_execution_providers(
             #[cfg(not(feature = "migraphx"))]
             anyhow::ensure!(
                 !strict,
-                "Accelerator 'migraphx' requested, but baylee-driver was built without --features migraphx"
+                "BAYLEE_EP=migraphx requires baylee-driver/migraphx or baylee-train/onnx-migraphx"
             );
         }
         AcceleratorKind::VitisAi => {
@@ -219,7 +219,21 @@ fn build_execution_providers(
     Ok(eps)
 }
 
+// error_on_failure covers registration only. ORT checks for CPU-assigned
+// nodes while partitioning ONNX graphs. Its prepartitioned ORT format takes
+// a different load path, so keep strict MIGraphX sessions on the ONNX path.
+fn require_migraphx_graph(builder: SessionBuilder) -> anyhow::Result<SessionBuilder> {
+    builder
+        .with_config_entry("session.load_model_format", "ONNX")
+        .map_err(ort_error)
+        .context("selecting the ONNX graph loader for strict MIGraphX")?
+        .with_disable_cpu_fallback()
+        .map_err(ort_error)
+        .context("disabling CPU graph fallback for strict MIGraphX")
+}
+
 /// Builds and commits an ONNX Runtime [`Session`] from `path` configured for `hw`.
+/// Strict `MIGraphX` requires a fully supported ONNX graph.
 ///
 /// # Errors
 /// When the session builder, execution provider registration, or model loading fails.
@@ -234,6 +248,7 @@ pub fn build_session(
 /// [`build_session`] with `adjust` applied to the builder after the
 /// execution providers and threads are set, before the model is committed:
 /// profiling or logging for a measurement (`hw_bench`).
+/// The strict `MIGraphX` placement check is applied after `adjust`.
 ///
 /// # Errors
 /// As [`build_session`], or what `adjust` returns.
@@ -244,19 +259,39 @@ pub fn build_session_with(
     adjust: impl FnOnce(SessionBuilder) -> BuilderResult,
 ) -> anyhow::Result<Session> {
     let accel = hw.effective_accelerator();
+    let strict_migraphx = accel == AcceleratorKind::MiGraphX && !hw.graceful_cpu_fallback;
     let eps = build_execution_providers(hw, accel)?;
     let intra_threads = hw.recommended_intra_threads(worker_slots);
     let mut builder = Session::builder(environment().map_err(ort_error)?).map_err(ort_error)?;
     if !eps.is_empty() {
-        builder = builder.with_execution_providers(eps).map_err(ort_error)?;
+        let registration = builder.with_execution_providers(eps).map_err(ort_error);
+        builder = if strict_migraphx {
+            registration
+                .context("registering MIGraphX with ONNX Runtime (CPU fallback disabled)")?
+        } else {
+            registration?
+        };
     }
     let builder = builder
         .with_optimization_level(GraphOptimizationLevel::Level3)
         .map_err(ort_error)?
         .with_intra_threads(intra_threads)
         .map_err(ort_error)?;
-    adjust(builder)
-        .map_err(ort_error)?
+    let mut builder = adjust(builder).map_err(ort_error)?;
+    if strict_migraphx {
+        return require_migraphx_graph(builder)?
+            .commit_from_file(path)
+            .with_context(|| {
+                format!(
+                    "loading {} on MIGraphX with CPU fallback disabled",
+                    path.display()
+                )
+            });
+    }
+    builder
         .commit_from_file(path)
         .with_context(|| format!("loading {}", path.display()))
 }
+
+#[cfg(test)]
+mod tests;

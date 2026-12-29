@@ -59,6 +59,7 @@ pub(crate) mod member_choice;
 mod memory;
 #[cfg(test)]
 mod memory_tests;
+mod migraphx;
 pub use memory::MemoryReset4;
 mod menu;
 mod owned;
@@ -364,11 +365,9 @@ impl ModelFiles {
         Self::open_internal(&resolved, catalog, Some((hw, worker_slots)))
     }
 
-    fn open_internal(
-        path: &Path,
-        catalog: CatalogRead4,
-        hw: Option<(&baylee_driver::HardwareConfig, usize)>,
-    ) -> anyhow::Result<(Self, u8, Session)> {
+    /// Bind the whole export without opening its default graph. A fixed
+    /// provider can then compile just the graphs it will actually use.
+    fn read(path: &Path, catalog: CatalogRead4) -> anyhow::Result<(Self, PathBuf)> {
         let (onnx_path, meta, identity) = identity::read_model(path)?;
         let encoder_version = identity.encoder_version;
         let d_model = meta["d_model"].as_u64().context("missing d_model")? as usize;
@@ -378,17 +377,7 @@ impl ModelFiles {
                 .context("missing thinking_steps")?,
         )?;
         identity.validate_thinking_steps(thinking_steps)?;
-        let session = match hw {
-            Some((cfg, slots)) => load_session_with_hardware(&onnx_path, cfg, slots)?,
-            None => load_session(&onnx_path)?,
-        };
-        abi::validate(&session, encoder_version)?;
         let rule_roots = rule_roots(&onnx_path, &meta, &identity, catalog)?.map(Arc::new);
-
-        anyhow::ensure!(
-            identity::read_model(path)?.2 == identity,
-            "model files changed while opening the ONNX session"
-        );
         let files = Self {
             model_dir: onnx_path.parent().context("model parent")?.to_path_buf(),
             rule_roots,
@@ -398,7 +387,26 @@ impl ModelFiles {
             thinking_steps,
             states_confidence: thinking::states_confidence(&meta),
         };
-        Ok((files, thinking_steps, session))
+        Ok((files, onnx_path))
+    }
+
+    fn open_internal(
+        path: &Path,
+        catalog: CatalogRead4,
+        hw: Option<(&baylee_driver::HardwareConfig, usize)>,
+    ) -> anyhow::Result<(Self, u8, Session)> {
+        let (files, onnx_path) = Self::read(path, catalog)?;
+        let session = match hw {
+            Some((cfg, slots)) => load_session_with_hardware(&onnx_path, cfg, slots)?,
+            None => load_session(&onnx_path)?,
+        };
+        abi::validate(&session, files.encoder_version)?;
+        anyhow::ensure!(
+            identity::read_model(path)?.2 == files.identity,
+            "model files changed while opening the ONNX session"
+        );
+        let depth = files.thinking_steps;
+        Ok((files, depth, session))
     }
 }
 

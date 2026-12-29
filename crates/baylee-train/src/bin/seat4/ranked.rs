@@ -28,6 +28,7 @@
 //! one line a game, neither with a view, a card or a name in it.
 
 pub mod flight;
+mod roster;
 #[cfg(test)]
 mod tests;
 
@@ -139,13 +140,17 @@ impl Engine {
             graceful_cpu_fallback: false,
             ..HardwareConfig::default()
         };
-        let net = BatchedNet4::load_with_hardware(
-            model,
-            BatchLimits4::for_rows(ROWS_PER_CALL),
-            policy.catalog,
-            &hardware,
-            1,
-        )?;
+        let net = if accelerator == AcceleratorKind::MiGraphX {
+            BatchedNet4::load_migraphx_g3(model, policy.catalog, &hardware, policy.thinking_steps)?
+        } else {
+            BatchedNet4::load_with_hardware(
+                model,
+                BatchLimits4::for_rows(ROWS_PER_CALL),
+                policy.catalog,
+                &hardware,
+                1,
+            )?
+        };
         net.open_lanes([0, policy.thinking_steps])?;
         Ok(Self::Driver { net, accelerator })
     }
@@ -477,6 +482,10 @@ fn played<B: Brain4>(core: &LiveSeat4<B>, me: PlayerId, dials: u32) -> Played {
 struct Args {
     #[command(flatten)]
     ranked: RankedArgs,
+    /// Share a MIGraphX net and runner credential with another ranked account.
+    /// Repeat with a distinct existing state directory for each account.
+    #[arg(long, num_args=2, value_names=["HANDLE","STATE"], action=clap::ArgAction::Append)]
+    share_account: Vec<String>,
     /// The exported checkpoint the net plays, read only (its `model*.onnx`,
     /// `model.onnx.json`, `card_structure.json` and `net.pt`).
     #[arg(long)]
@@ -522,13 +531,20 @@ impl Args {
 /// ([`baylee_seat::ranked::cli::run`]).
 pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(std::env::args_os().skip(1));
+    let accounts = roster::accounts(&args.ranked, &args.share_account)?;
+    if accounts.len() > 1 {
+        ensure!(
+            std::env::var("BAYLEE_EP").as_deref() == Ok("migraphx"),
+            "--share-account requires BAYLEE_EP=migraphx"
+        );
+    }
     // The net plays where `BAYLEE_EP` says (`Engine::from_env`).
     let pilot = NetPilot::new(&args)?;
     eprintln!("{}", pilot.told());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let done = runtime.block_on(baylee_seat::ranked::cli::run(&args.ranked, Arc::new(pilot)));
+    let done = runtime.block_on(roster::run(accounts, Arc::new(pilot)));
     runtime.shutdown_timeout(Duration::from_secs(5));
     done
 }

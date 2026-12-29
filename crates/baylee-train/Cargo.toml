@@ -63,6 +63,8 @@ onnx-directml = ["onnx", "baylee-driver/directml"]
 # (`seat4 ranked` with `BAYLEE_EP=webgpu`). The binary needs the
 # `libwebgpu_dawn.so` the build copies beside it on its library path.
 onnx-webgpu = ["onnx", "baylee-driver/webgpu"]
+# AMD GPUs via ROCm. The Linux MIGraphX runtime is a separate build from WebGPU.
+onnx-migraphx = ["onnx", "baylee-driver/migraphx"]
 # A language model in an arena chair (`arena --llm`), through the seat
 # bridge's mind (`baylee_seat::llm::ApiMind`). In no gate: it is measured on
 # the trainer's machine against a model server on loopback.

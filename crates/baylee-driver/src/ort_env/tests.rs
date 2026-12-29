@@ -1,0 +1,56 @@
+use ort::editor::{Graph, Model, Node, ONNX_DOMAIN, Opset};
+use ort::value::{Outlet, Shape, SymbolicDimensions, TensorElementType, ValueType};
+
+use super::*;
+
+// A real operator with a runtime input, so it cannot be folded into a constant.
+fn relu() -> ort::Result<Model> {
+    let tensor = ValueType::Tensor {
+        ty: TensorElementType::Float32,
+        shape: Shape::new([1]),
+        dimension_symbols: SymbolicDimensions::empty(1),
+    };
+    let mut graph = Graph::new()?;
+    graph.set_inputs([Outlet::new("x", tensor.clone())])?;
+    graph.set_outputs([Outlet::new("y", tensor)])?;
+    graph.add_node(Node::new("Relu", ONNX_DOMAIN, "relu", ["x"], ["y"], [])?)?;
+    let mut model = Model::new([Opset::new(ONNX_DOMAIN, 13)?])?;
+    model.set_graph(graph)?;
+    Ok(model)
+}
+
+#[test]
+fn migraphx_placement_rejects_even_one_cpu_node() -> anyhow::Result<()> {
+    // Omit all accelerators so the node must land on the implicit CPU EP.
+    // An earlier benchmark override must not weaken the final placement check.
+    let builder = Session::builder(environment()?)?
+        .with_intra_threads(1)
+        .map_err(ort_error)?
+        .with_config_entry("session.disable_cpu_ep_fallback", "0")
+        .map_err(ort_error)?;
+    relu()?.into_session(&builder)?;
+    let strict = require_migraphx_graph(builder)?;
+    let error = relu()?.into_session(&strict).unwrap_err().to_string();
+    assert!(error.contains("CPU EP"), "{error}");
+    Ok(())
+}
+
+#[cfg(not(feature = "migraphx"))]
+#[test]
+fn missing_migraphx_build_feature_only_allows_explicit_fallback() {
+    let mut hw = HardwareConfig {
+        accelerator: AcceleratorKind::MiGraphX,
+        graceful_cpu_fallback: false,
+        ..HardwareConfig::default()
+    };
+    let error = build_session(Path::new("unused.onnx"), &hw, 1)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("onnx-migraphx"), "{error}");
+    hw.graceful_cpu_fallback = true;
+    assert!(
+        build_execution_providers(&hw, hw.effective_accelerator())
+            .unwrap()
+            .is_empty()
+    );
+}

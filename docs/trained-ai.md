@@ -4211,7 +4211,23 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   day, 2,000 decision rows of recorded games through `hw_capture4`/`hw_bench`): WebGPU (`--features live-seat,onnx-webgpu`, Vulkan through
   Dawn; the binary needs the `libwebgpu_dawn.so` the build copies beside it on its library path) chose as the FP32 CPU net did at 590 of
   590 decisions, 24 ms a step alone and 96 steps a second at four rows a call with the CPU nearly idle; the CPU took 35 ms a step on one
-  core, 15 ms on four, and 97 steps a second as four one-thread sessions. MIGraphX did not start there (ROCm 7's `libhiprtc` is missing).
+  core, 15 ms on four, and 97 steps a second as four one-thread sessions. The original MIGraphX trial could not locate `libhiprtc`.
+- **G3 on an AMD iGPU.** Build `seat4` with `--features live-seat,onnx-migraphx`, put the matching ONNX Runtime shared and MIGraphX
+  provider libraries alongside the executable, and select `BAYLEE_EP=migraphx` with `--thinking-steps 11`. Use the ROCm libraries that
+  match the provider. On the 780M the ROCm 10.2 installation includes HIPRTC, the runtime and MIGraphX 2.19. Give the service render
+  and KFD access. On this stack use `MIGRAPHX_DISABLE_PASSES=eliminate_concat` and
+  `MIGRAPHX_GPU_HIP_FLAGS=-Wno-implicitly-unsigned-literal` (the HIP compiler diagnoses the emitted minimum int64 literal).
+  A private `ORT_MIGRAPHX_MODEL_CACHE_PATH` avoids a multi-minute cold compile. Keep it separate across driver or model changes.
+  The driver rejects CPU node placement. Only Encoder 11 G3 FP32 K0 and K11 are opened, both before sign-in.
+  Each call takes one row with fixed E128 M96 C64 P256 R16 Q16. Masked padding is removed from the outputs. A larger input fails
+  before the call without dropping any real choice or enabling a dynamic session.
+  Run the ignored `netplay4::migraphx::tests::g3_migraphx_fixed_rows` test with `BAYLEE_G3_MIGRAPHX_MODEL` naming the exact export
+  under the same device permissions before enabling offers.
+- **Sharing one G3 net.** Repeat `--share-account HANDLE STATE` to add up to fifteen accounts on the same MIGraphX process.
+  Each must have an existing canonical state directory of its own. Use one runner credential covering all accounts and the same
+  Central profile, model, policy and other flags. Do not start a separate runner for these accounts. The process checks for duplicate
+  account IDs before any exchange. Each runner has its own Central session, decks, report outbox and transcripts. Recurrent memory
+  belongs to one game. Sign-in failures wait an hour before retrying so a revoked credential cannot flood Central.
 - **What it says.** Nothing to the table: the wire has no kind for a trained net (`v1::SeatMind`), and none is borrowed. People see
   Baylee AI through Central's badge. Each match's transcript (the runner's, under `--state`) is written in the bridge's own notes
   (`baylee_seat::transcript`): each question (`asked`) and its answer (`answered`, by `mind` for the policy or `house` for the

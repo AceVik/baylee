@@ -31,8 +31,9 @@
 //! call's shapes, so a row's outputs can differ from the single-step path by
 //! floating-point rounding, and which rows share a call depends on timing.
 //! Runs are not bitwise reproducible; reports record the batch limit. With
-//! calls of one row (`max_rows = 1`) every row is the single step's, bit for
-//! bit, whichever server runs it.
+//! unpadded calls of one row (`max_rows = 1`) every row is the single step's,
+//! bit for bit, whichever server runs it. The fixed `MIGraphX` lane pads
+//! single rows to its compiled input shape and rejects larger rows.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -43,11 +44,13 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use anyhow::anyhow;
+use baylee_driver::{AcceleratorKind, GraphPrecision, HardwareConfig};
 use ort::session::Session;
 
-use super::inference::{StepRow, run_rows};
+use super::inference::{Extents, StepRow, run_rows_with_shape};
 use super::{
     IntraOp4, StepOutputs, abi, identity, load_session_threads, load_session_with_hardware,
+    migraphx,
 };
 
 /// The most sessions one lane serves from.
@@ -79,6 +82,8 @@ impl BatchLimits4 {
         }
     }
 }
+
+const MIGRAPHX_LIMITS: BatchLimits4 = BatchLimits4::for_rows(1);
 
 impl Default for BatchLimits4 {
     fn default() -> Self {
@@ -196,11 +201,18 @@ impl LaneStats4 {
     }
 }
 
+/// A fixed session and its row shape must always travel together.
+enum Provider {
+    Threads,
+    Driver(HardwareConfig, usize),
+    MiGraphX(HardwareConfig),
+}
+
 /// The depth graphs of one model directory, shared by every player built on it.
 pub struct BatchedNet4 {
     pub(super) model: super::ModelFiles,
     limits: BatchLimits4,
-    hardware: Option<(baylee_driver::HardwareConfig, usize)>,
+    provider: Provider,
     /// Sessions per lane, each on its own thread.
     servers: usize,
     /// How each session runs a call on the CPU.
@@ -273,7 +285,7 @@ impl BatchedNet4 {
         let net = Self {
             model,
             limits,
-            hardware: None,
+            provider: Provider::Threads,
             servers,
             intra: IntraOp4 {
                 threads,
@@ -306,6 +318,10 @@ impl BatchedNet4 {
         worker_slots: usize,
     ) -> anyhow::Result<Arc<Self>> {
         anyhow::ensure!(
+            hardware.effective_accelerator() != AcceleratorKind::MiGraphX,
+            "MIGraphX requires fixed input shapes, use load_migraphx_g3"
+        );
+        anyhow::ensure!(
             limits.max_rows >= 1 && limits.token_budget >= 1,
             "a batch needs at least one row and one token"
         );
@@ -314,13 +330,58 @@ impl BatchedNet4 {
         let net = Self {
             model,
             limits,
-            hardware: Some((hardware.clone(), worker_slots)),
+            provider: Provider::Driver(hardware.clone(), worker_slots),
             servers: 1,
             intra: IntraOp4::SINGLE,
             lanes: Mutex::new(BTreeMap::new()),
             groups: Mutex::default(),
         };
         net.start_lane(&mut net.lanes(), depth, session)?;
+        Ok(Arc::new(net))
+    }
+
+    /// Open G3's observation and K11 graphs on `MIGraphX`. Each lane
+    /// serializes its games into calls of one padded row. A larger row
+    /// fails before inference, without truncation or a CPU retry.
+    ///
+    /// # Errors
+    /// Requires strict `MIGraphX`, an FP32 Encoder 11 G3 export, depth 11,
+    /// and both graphs with every input dimension fixed.
+    pub fn load_migraphx_g3(
+        path: &Path,
+        catalog: impl Into<super::CatalogRead4>,
+        hardware: &HardwareConfig,
+        thinking_steps: u8,
+    ) -> anyhow::Result<Arc<Self>> {
+        anyhow::ensure!(
+            hardware.effective_accelerator() == AcceleratorKind::MiGraphX
+                && hardware.precision == GraphPrecision::Fp32
+                && !hardware.graceful_cpu_fallback
+                && thinking_steps == 11,
+            "fixed MIGraphX requires strict FP32 and --thinking-steps 11"
+        );
+        let (mut model, _) = super::ModelFiles::read(path, catalog.into())?;
+        anyhow::ensure!(
+            model.identity.uses_g3_depths()
+                && model.encoder_version == 11
+                && model.identity.precision.is_none(),
+            "fixed MIGraphX requires an FP32 Encoder 11 G3 export"
+        );
+        model.thinking_steps = thinking_steps;
+        let net = Self {
+            model,
+            limits: MIGRAPHX_LIMITS,
+            provider: Provider::MiGraphX(hardware.clone()),
+            servers: 1,
+            intra: IntraOp4::SINGLE,
+            lanes: Mutex::new(BTreeMap::new()),
+            groups: Mutex::default(),
+        };
+        net.open_lanes([0, thinking_steps])?;
+        anyhow::ensure!(
+            identity::read_model(path)?.2 == net.model.identity,
+            "model files changed while opening the fixed MIGraphX sessions"
+        );
         Ok(Arc::new(net))
     }
 
@@ -383,9 +444,10 @@ impl BatchedNet4 {
     fn open_depth(&self, depth: u8) -> anyhow::Result<Session> {
         let path: PathBuf = self.model.model_dir.join(format!("model.k{depth}.onnx"));
         identity::verify_depth_graph(&path, depth, &self.model.identity)?;
-        let session = match &self.hardware {
-            Some((hw, slots)) => load_session_with_hardware(&path, hw, *slots)?,
-            None => load_session_threads(&path, self.intra)?,
+        let session = match &self.provider {
+            Provider::Driver(hw, slots) => load_session_with_hardware(&path, hw, *slots)?,
+            Provider::Threads => load_session_threads(&path, self.intra)?,
+            Provider::MiGraphX(hw) => migraphx::open(&path, hw, depth, self.model.d_model)?,
         };
         abi::validate(&session, self.model.encoder_version)?;
         identity::verify_depth_graph(&path, depth, &self.model.identity)?;
@@ -412,11 +474,20 @@ impl BatchedNet4 {
             let served = queue.clone();
             let limits = self.limits;
             let d_model = self.model.d_model;
+            let fixed = matches!(self.provider, Provider::MiGraphX(_)).then_some(migraphx::SHAPE);
             let counted = counters.clone();
             let thread = std::thread::Builder::new()
                 .name(format!("netplay4-k{depth}-{server}"))
                 .spawn(move || {
-                    serve(session, &served, limits, d_model, &counted, calls_at_once);
+                    serve(
+                        session,
+                        &served,
+                        limits,
+                        d_model,
+                        &counted,
+                        calls_at_once,
+                        fixed,
+                    );
                 });
             match thread {
                 Ok(thread) => threads.push(thread),
@@ -569,6 +640,7 @@ fn serve(
     d_model: usize,
     counters: &LaneCounters,
     calls_at_once: bool,
+    fixed: Option<Extents>,
 ) {
     let (lock, ready) = queue;
     loop {
@@ -609,7 +681,7 @@ fn serve(
                 .entry(rows.len())
                 .or_default() += 1;
             let started = Instant::now();
-            let outputs = run_rows(&mut session, &rows, d_model);
+            let outputs = run_rows_with_shape(&mut session, &rows, d_model, fixed);
             let spent = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
             counters.nanos.fetch_add(spent, Ordering::Relaxed);
             match outputs {
@@ -651,4 +723,57 @@ fn calls(jobs: &[Job], limits: BatchLimits4) -> Vec<&[Job]> {
         calls.push(&jobs[start..]);
     }
     calls
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AcceleratorKind, BatchedNet4, GraphPrecision, HardwareConfig, Job, MIGRAPHX_LIMITS, Path,
+        StepRow, calls, mpsc,
+    };
+    use crate::netplay4::CatalogPolicy4;
+
+    #[test]
+    fn migraphx_refuses_dynamic_sessions_and_unsupported_depths_before_loading() {
+        let hw = HardwareConfig {
+            accelerator: AcceleratorKind::MiGraphX,
+            precision: GraphPrecision::Fp32,
+            graceful_cpu_fallback: false,
+            ..HardwareConfig::default()
+        };
+        let model = Path::new("unused");
+        let catalog = CatalogPolicy4::Exact;
+        let rejected = BatchedNet4::load_with_hardware(model, MIGRAPHX_LIMITS, catalog, &hw, 1);
+        assert!(
+            rejected
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("fixed input shapes")
+        );
+        for depth in [0, 2, 3, 5, 7] {
+            let rejected = BatchedNet4::load_migraphx_g3(model, catalog, &hw, depth);
+            assert!(
+                rejected
+                    .err()
+                    .unwrap()
+                    .to_string()
+                    .contains("--thinking-steps 11")
+            );
+        }
+    }
+
+    #[test]
+    fn simultaneous_migraphx_games_are_always_separate_calls() {
+        let jobs = std::array::from_fn::<_, 6, _>(|_| Job {
+            row: StepRow::default(),
+            reply: mpsc::sync_channel(1).0,
+        });
+        let split = calls(&jobs, MIGRAPHX_LIMITS);
+        assert_eq!(split.len(), jobs.len());
+        for (one, job) in split.iter().zip(&jobs) {
+            assert_eq!(one.len(), 1);
+            assert!(std::ptr::eq(&one[0], job));
+        }
+    }
 }
