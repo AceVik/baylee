@@ -5,7 +5,7 @@ use super::super::super::moments::seconds;
 use super::super::super::sheet::{Cores, Gauge};
 use super::super::super::{Answered, Question, Wanted};
 use super::super::{Act, Block, Cell, Column, Cx, Detail, Fact, Phrase, Row, Table, Tone, halves};
-use super::{DISK_LIMIT, MEMORY_LIMIT};
+use super::{DISK_LIMIT, MEMORY_LIMIT, aged};
 use crate::manage::machine::{Certificate, Engine, Machine, PlaceName, Verdict};
 use crate::manage::{GameSort, game_rows, say};
 
@@ -13,6 +13,11 @@ use crate::manage::{GameSort, game_rows, say};
 const HEAVY_ENGINE: u64 = 1 << 30;
 /// A certificate that ends within so many days is looked at.
 const CERTIFICATE_SOON: i64 = 14;
+
+/// From which age on it is said of when the sensors and the disks are, which are
+/// read every minute, and the certificate, which is looked at every day.
+const OLD: i64 = 5 * 60;
+const OLD_CERTIFICATE: i64 = 2 * 86_400;
 
 /// What the gateway says of its machine; none from one before the question.
 pub(super) fn known<'a>(cx: &Cx<'a>) -> Option<&'a Machine> {
@@ -36,8 +41,9 @@ fn cores(cx: &Cx<'_>, machine: &Machine, cpu: Option<f64>) -> Cores {
         let load = load.map(|load| say::number(lang, load)).join(" · ");
         Phrase::ManageLoad.fill(lang, &[&load])
     });
+    let old = aged(cx, &machine.at, machine.sensors_at.as_deref(), OLD);
     let (warmth, hot) = match machine.warmest() {
-        Some((warmest, hot)) => (Some(degrees(cx, warmest.celsius)), hot),
+        Some((warmest, hot)) => (Some(dated(degrees(cx, warmest.celsius), old)), hot),
         None => (None, false),
     };
     let note: Vec<String> = [load, warmth].into_iter().flatten().collect();
@@ -55,6 +61,14 @@ fn cores(cx: &Cx<'_>, machine: &Machine, cpu: Option<f64>) -> Cores {
         } else {
             super::super::now::full(cpu)
         },
+    }
+}
+
+/// `said`, and of when it is where that is a while ago.
+fn dated(said: String, old: Option<String>) -> String {
+    match old {
+        Some(old) => format!("{said} · {old}"),
+        None => said,
     }
 }
 
@@ -116,6 +130,7 @@ fn gauges(cx: &Cx<'_>, machine: &Machine) -> Vec<Gauge> {
             Some(MEMORY_LIMIT),
         ));
     }
+    let old = aged(cx, &machine.at, machine.disks_at.as_deref(), OLD);
     for disk in &machine.disks {
         let places: Vec<&str> = disk
             .places
@@ -123,7 +138,9 @@ fn gauges(cx: &Cx<'_>, machine: &Machine) -> Vec<Gauge> {
             .map(|place| named(*place).text(cx.lang))
             .collect();
         let label = Phrase::ManageDiskOf.fill(cx.lang, &[&places.join(", ")]);
-        gauges.push(gauge(cx, label, disk.used, disk.total, Some(DISK_LIMIT)));
+        let mut of = gauge(cx, label, disk.used, disk.total, Some(DISK_LIMIT));
+        of.note = of.note.map(|note| dated(note, old.clone()));
+        gauges.push(of);
     }
     gauges
 }
@@ -142,6 +159,7 @@ pub(super) const fn named(place: PlaceName) -> Phrase {
 /// What is known of the machine beside its figures.
 pub(super) fn about(cx: &Cx<'_>, machine: &Machine) -> Block {
     let lang = cx.lang;
+    let old = aged(cx, &machine.at, machine.sensors_at.as_deref(), OLD);
     let mut facts = vec![certificate(cx, machine)];
     facts.extend(machine.restart_due.map(|due| {
         let (said, tone) = if due {
@@ -149,7 +167,8 @@ pub(super) fn about(cx: &Cx<'_>, machine: &Machine) -> Block {
         } else {
             (Phrase::ManageRestartNotDue, Tone::Plain)
         };
-        Fact::new(cx.text(Phrase::ManageMachineRestart), cx.text(said)).meant(tone)
+        let said = dated(cx.text(said), old.clone());
+        Fact::new(cx.text(Phrase::ManageMachineRestart), said).meant(tone)
     }));
     facts.extend(machine.uptime_secs.map(|secs| {
         Fact::new(
@@ -184,7 +203,8 @@ pub(super) fn about(cx: &Cx<'_>, machine: &Machine) -> Block {
     facts.extend(machine.temperatures.iter().map(|of| {
         let hot = of.most.is_some_and(|most| of.celsius >= most);
         let tone = if hot { Tone::Bad } else { Tone::Plain };
-        Fact::new(of.what.clone(), degrees(cx, of.celsius)).meant(tone)
+        let said = dated(degrees(cx, of.celsius), old.clone());
+        Fact::new(of.what.clone(), said).meant(tone)
     }));
     Block::Facts(facts)
 }
@@ -201,7 +221,8 @@ fn certificate(cx: &Cx<'_>, machine: &Machine) -> Fact {
         return Fact::new(name, cx.text(why)).meant(Tone::Quiet);
     };
     let (said, tone) = holds(cx, of);
-    Fact::new(name, said).meant(tone)
+    let old = aged(cx, &machine.at, of.at.as_deref(), OLD_CERTIFICATE);
+    Fact::new(name, dated(said, old)).meant(tone)
 }
 
 fn holds(cx: &Cx<'_>, of: &Certificate) -> (String, Tone) {

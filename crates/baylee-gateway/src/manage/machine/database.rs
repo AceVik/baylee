@@ -9,6 +9,7 @@ use baylee_db::manage::machine as store;
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use super::super::minute::Minute;
 use super::backup::{self, BackupNow};
 use crate::Shared;
 use crate::admin::{Refusal, db_failed};
@@ -32,6 +33,10 @@ pub(crate) struct ManageDatabase {
     /// @description This gateway's clock when it answered.
     /// @openapi format: date-time
     at: String,
+    /// @description When the database told its size, its tables and its
+    /// connections: a minute ago at most, unless it does not answer in time.
+    /// @openapi format: date-time
+    told_at: String,
     /// @description `PostgreSQL`'s version.
     version: String,
     /// @description The database's size, in bytes.
@@ -90,6 +95,16 @@ pub(crate) struct TableSize {
     analysed_at: Option<String>,
 }
 
+/// What the database last told of itself, and when.
+pub(crate) struct Told {
+    at: OffsetDateTime,
+    figures: store::Figures,
+    tables: Vec<store::Table>,
+}
+
+/// The last of it.
+pub(crate) type Held = Minute<(), Told>;
+
 /// `GET /manage/database`: the database's own figures.
 ///
 /// @route GET /manage/database
@@ -97,19 +112,30 @@ pub(crate) struct TableSize {
 /// @operation-id `manage_database`
 /// @summary A gateway's database and its backup, for its administrator
 /// @description Its size, its largest tables, its connections, how long the
-/// gateway's questions took, and the last backup. A statement is named by what it
-/// does and to which tables; its text is never told. A read is not logged.
+/// gateway's questions took, and the last backup. The database is asked once a
+/// minute at most, and for no longer than a moment: `told_at` says when it
+/// answered last. A statement is named by what it does and to which tables; its
+/// text is never told. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @insert `ManageRefusals`
 async fn database(State(state): State<Shared>) -> Result<Json<ManageDatabase>, Refusal> {
-    let figures = store::figures(&state.db).await.map_err(|e| db_failed(&e))?;
-    let tables = store::tables(&state.db, TABLES)
-        .await
-        .map_err(|e| db_failed(&e))?;
+    let told = state.manage.database.or_last((), async {
+        let at = OffsetDateTime::now_utc();
+        let told = store::database(&state.db, TABLES).await;
+        let (figures, tables) = told.map_err(|e| db_failed(&e))?;
+        Ok(Told {
+            at,
+            figures,
+            tables,
+        })
+    });
+    let told = told.await?;
+    let figures = told.figures.clone();
     let (since, statements) = statements::told(STATEMENTS);
     Ok(Json(ManageDatabase {
         at: iso(OffsetDateTime::now_utc()),
+        told_at: iso(told.at),
         version: figures.version,
         size: figures.size,
         connections: figures.connections,
@@ -118,8 +144,10 @@ async fn database(State(state): State<Shared>) -> Result<Json<ManageDatabase>, R
         idle_in_transaction: figures.idle_in_transaction,
         oldest_secs: figures.oldest,
         pool: state.metrics.pool(),
-        tables: tables
-            .into_iter()
+        tables: told
+            .tables
+            .iter()
+            .cloned()
             .map(|of| TableSize {
                 table: of.name,
                 bytes: of.size,

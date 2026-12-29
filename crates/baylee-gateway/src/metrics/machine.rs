@@ -1,8 +1,12 @@
 //! What is known of the machine beside the samples: each core, what else memory
 //! holds, a container's limits, how warm it is, its disks and what fills them,
-//! and the certificate. The latest of each alone, in memory.
+//! and the certificate. The latest of each alone, in memory, and since when.
+//!
+//! Each part is read for itself: a disk that does not answer holds whoever asks
+//! it for as long as it likes, and then only what is told of the disks grows old.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::certificate::{self, Certificate};
@@ -10,14 +14,17 @@ use super::host::{Container, Held, Reading};
 use super::places::{self, Disk, Place, Size};
 use super::sensors::{self, Temperature};
 
-/// How often sensors and disks are read.
+/// How often sensors and disks are read, and how long that takes at most where
+/// nothing is wrong.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
-/// How many of those rounds lie between two counts of what is in the places.
-const COUNT_EVERY: u32 = 60;
-/// And between two looks at the certificate; sooner after one that found
+const LOOK_WITHIN: Duration = Duration::from_secs(10);
+/// How often what is in the places is counted, file by file.
+const COUNT_EVERY: Duration = Duration::from_hours(1);
+const COUNT_WITHIN: Duration = Duration::from_mins(10);
+/// How long lies between two looks at the certificate; less after one that found
 /// nothing good.
-const SHAKE_EVERY: u32 = 24 * 60;
-const SHAKE_AGAIN: u32 = 60;
+const SHAKE_EVERY: Duration = Duration::from_hours(24);
+const SHAKE_AGAIN: Duration = Duration::from_hours(1);
 
 /// The latest of everything.
 #[derive(Clone, Debug, Default)]
@@ -32,11 +39,15 @@ pub struct Machine {
     pub temperatures: Vec<Temperature>,
     /// Whether the machine waits for a restart.
     pub restart_due: Option<bool>,
+    /// When those two were read, in Unix seconds.
+    pub sensors_at: Option<u64>,
     /// The disks under the places.
     pub disks: Vec<Disk>,
+    /// When they were read.
+    pub disks_at: Option<u64>,
     /// What lies in each place.
     pub sizes: Vec<(Place, Size)>,
-    /// When that was counted, in Unix seconds.
+    /// When that was counted.
     pub counted_at: Option<u64>,
     /// Whether this gateway was told an `https` address of its own.
     pub address: bool,
@@ -69,60 +80,104 @@ impl Machine {
 }
 
 /// Looks after what changes slowly for as long as the process runs.
-pub fn spawn(state: crate::Shared) {
+pub fn spawn(state: &crate::Shared) {
+    let places: Arc<[_]> = places::places(|name| std::env::var(name).ok()).into();
+    let address = std::env::var("BAYLEE_PUBLIC_URL")
+        .ok()
+        .and_then(|address| certificate::host_of(&address));
+    state.metrics.machine.lock().address = address.is_some();
+    each(
+        state,
+        Part("sensors", LOOK_EVERY, LOOK_WITHIN),
+        || (sensors::temperatures(), sensors::restart_due()),
+        |machine, (temperatures, restart_due), at| {
+            machine.temperatures = temperatures;
+            machine.restart_due = restart_due;
+            machine.sensors_at = Some(at);
+        },
+    );
+    let on = Arc::clone(&places);
+    each(
+        state,
+        Part("disks", LOOK_EVERY, LOOK_WITHIN),
+        move || places::disks(&on),
+        |machine, disks, at| {
+            machine.disks = disks;
+            machine.disks_at = Some(at);
+        },
+    );
+    each(
+        state,
+        Part("places", COUNT_EVERY, COUNT_WITHIN),
+        move || sizes(&places),
+        |machine, sizes, at| {
+            machine.sizes = sizes;
+            machine.counted_at = Some(at);
+        },
+    );
+    let Some(address) = address else {
+        return;
+    };
+    let state = Arc::clone(state);
     tokio::spawn(async move {
-        let places = places::places(|name| std::env::var(name).ok());
-        let address = std::env::var("BAYLEE_PUBLIC_URL")
-            .ok()
-            .and_then(|address| certificate::host_of(&address));
-        state.metrics.machine.lock().address = address.is_some();
-        let mut interval = tokio::time::interval(LOOK_EVERY);
+        loop {
+            let found = certificate::look(&address, crate::auth::now_secs()).await;
+            let good = found.verdict == certificate::Verdict::Good;
+            state.metrics.machine.lock().certificate = Some(found);
+            tokio::time::sleep(if good { SHAKE_EVERY } else { SHAKE_AGAIN }).await;
+        }
+    });
+}
+
+/// A part of the machine: its name, how often it is read, and how long that takes
+/// at most where nothing is wrong.
+#[derive(Clone, Copy)]
+struct Part(&'static str, Duration, Duration);
+
+/// Reads `part` again and again, and gives `keep` what it was and when.
+fn each<T: Send + 'static>(
+    state: &crate::Shared,
+    part: Part,
+    read: impl Fn() -> T + Send + Sync + 'static,
+    keep: impl Fn(&mut Machine, T, u64) + Send + 'static,
+) {
+    let (state, read) = (Arc::clone(state), Arc::new(read));
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(part.1);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut shake_in = 0;
-        let mut round = 0_u32;
         loop {
             interval.tick().await;
-            look(&state, &places, round.is_multiple_of(COUNT_EVERY)).await;
-            round = round.wrapping_add(1);
-            if let Some(address) = &address {
-                if shake_in == 0 {
-                    let found = certificate::look(address, crate::auth::now_secs()).await;
-                    shake_in = if found.verdict == certificate::Verdict::Good {
-                        SHAKE_EVERY
-                    } else {
-                        SHAKE_AGAIN
-                    };
-                    state.metrics.machine.lock().certificate = Some(found);
-                }
-                shake_in -= 1;
+            if let Some(found) = aside(part, &read).await {
+                keep(
+                    &mut state.metrics.machine.lock(),
+                    found,
+                    crate::auth::now_secs(),
+                );
             }
         }
     });
 }
 
-/// Reads the sensors and the disks, and with `count` what lies in the places.
-async fn look(state: &crate::Shared, places: &[(Place, PathBuf)], count: bool) {
-    let places = places.to_vec();
-    let looked = tokio::task::spawn_blocking(move || {
-        let sizes = count.then(|| sizes(&places));
-        (
-            sensors::temperatures(),
-            sensors::restart_due(),
-            places::disks(&places),
-            sizes,
-        )
-    });
-    let Ok((temperatures, restart_due, disks, sizes)) = looked.await else {
-        return;
-    };
-    let mut machine = state.metrics.machine.lock();
-    machine.temperatures = temperatures;
-    machine.restart_due = restart_due;
-    machine.disks = disks;
-    if let Some(sizes) = sizes {
-        machine.sizes = sizes;
-        machine.counted_at = Some(crate::auth::now_secs());
+/// What `read` answers, from a thread of its own: neither the store's threads nor
+/// the gateway's end wait for one that hangs. That it does is said once, and it
+/// is not begun again before it has ended.
+async fn aside<T: Send + 'static>(
+    Part(name, _, within): Part,
+    read: &Arc<impl Fn() -> T + Send + Sync + 'static>,
+) -> Option<T> {
+    let (says, mut said) = tokio::sync::oneshot::channel();
+    let read = Arc::clone(read);
+    let began = std::thread::Builder::new().name(name.into());
+    began
+        .spawn(move || {
+            let _ = says.send(read());
+        })
+        .ok()?;
+    if let Ok(said) = tokio::time::timeout(within, &mut said).await {
+        return said.ok();
     }
+    tracing::warn!("this machine does not answer about its {name}: what is told of them is old");
+    said.await.ok()
 }
 
 /// What lies in each of `places`. The packages are a place of their own within
@@ -145,6 +200,32 @@ fn sizes(places: &[(Place, PathBuf)]) -> Vec<(Place, Size)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One disk that never answers: the reading that hangs is not begun twice,
+    /// and goes on where it does answer after all.
+    #[tokio::test(start_paused = true)]
+    async fn a_part_that_hangs_is_waited_for_and_read_once() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let begun = Arc::new(AtomicU32::new(0));
+        let (lets_go, held) = std::sync::mpsc::channel::<()>();
+        let held = parking_lot::Mutex::new(held);
+        let counts = Arc::clone(&begun);
+        let read = Arc::new(move || {
+            let _ = held.lock().recv();
+            counts.fetch_add(1, Ordering::SeqCst) + 1
+        });
+        let part = Part("disks", LOOK_EVERY, LOOK_WITHIN);
+        let hangs = tokio::spawn(async move { aside(part, &read).await });
+        // The clock runs ahead while everybody waits.
+        tokio::time::sleep(LOOK_WITHIN * 50).await;
+        assert!(!hangs.is_finished());
+        assert_eq!(begun.load(Ordering::SeqCst), 0);
+        lets_go.send(()).unwrap();
+        tokio::time::resume();
+        assert_eq!(hangs.await.unwrap(), Some(1));
+        let broke = Arc::new(|| -> u32 { panic!("a reader that breaks off") });
+        assert_eq!(aside(part, &broke).await, None);
+    }
 
     #[test]
     fn each_core_is_as_busy_as_it_was_since_the_last_reading() {

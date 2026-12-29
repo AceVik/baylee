@@ -5,6 +5,7 @@
 //! (`database`, `backup`).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Query, State};
@@ -14,6 +15,7 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
+use super::minute::Minute;
 use super::updates::{ManagePart, ManageUpdates};
 use crate::admin::{Refusal, db_failed};
 use crate::blocks::iso;
@@ -23,7 +25,7 @@ use backup::BackupNow;
 use baylee_db::manage::machine as store;
 
 pub(crate) mod backup;
-mod database;
+pub(super) mod database;
 mod health;
 
 /// How long the history may be, and how long a step of it then is, in seconds.
@@ -165,22 +167,32 @@ fn engines(state: &Shared) -> Vec<EngineBuild> {
     engines
 }
 
+/// The last that was read of what the store keeps for 90 days.
+#[derive(Default)]
+pub(crate) struct Held {
+    /// By how many seconds, in which step, and how much earlier.
+    kept: Minute<(u64, u64, u64), Quarters>,
+    since: Minute<(), Option<OffsetDateTime>>,
+}
+
 /// What the store kept of the `secs` up to `now`, `ago` seconds earlier, in the
 /// steps it keeps or longer ones.
 async fn kept(
     state: &Shared,
     (now, secs, step): (u64, u64, u64),
     ago: u64,
-) -> Result<Quarters, Refusal> {
+) -> Result<Arc<Quarters>, Refusal> {
     let quarter = store::QUARTER.unsigned_abs();
     let step = step.max(quarter);
     let until = now.saturating_sub(ago);
     let from = until.saturating_sub(secs + step) / step * step;
     let whole = |at: u64| i64::try_from(at).unwrap_or(i64::MAX);
-    let rows = store::kept(&state.db, (whole(from), whole(until + 1)), whole(step))
-        .await
-        .map_err(|e| db_failed(&e))?;
-    Ok(Quarters { rows, step })
+    let read = async {
+        let rows = store::kept(&state.db, (whole(from), whole(until + 1)), whole(step)).await;
+        let rows = rows.map_err(|e| db_failed(&e))?;
+        Ok(Quarters { rows, step })
+    };
+    state.manage.machine.kept.or((secs, step, ago), read).await
 }
 
 /// `GET /manage/server`: up to 90 days of the machine and what runs on it.
@@ -194,8 +206,8 @@ async fn kept(
 /// steps of 1 or 6 hours, with the same hours of the day and the week before; how
 /// many requests failed; which builds of the engine run; the disk, and the last
 /// backup where the operator lets the gateway know of it. The last day is in
-/// memory by the minute; every quarter of an hour is kept for 90 days. A read is
-/// not logged.
+/// memory by the minute; every quarter of an hour is kept for 90 days, and what
+/// is kept is read once a minute at most. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @query-params `$ServerAsked`
@@ -219,7 +231,7 @@ async fn server(
     } else {
         DayHistory::default()
     };
-    let history = own.filled(span, &kept(&state, span, 0).await?);
+    let history = own.filled(span, &*kept(&state, span, 0).await?);
     let earlier: &[u8] = match hours {
         0..=IN_MEMORY => &[1, 7],
         168 => &[7],
@@ -230,12 +242,14 @@ async fn server(
         let ago = u64::from(days) * DAY;
         before.push(HistoryBefore {
             days,
-            history: DayHistory::of_kept(&history.at, &kept(&state, span, ago).await?, ago),
+            history: DayHistory::of_kept(&history.at, &*kept(&state, span, ago).await?, ago),
         });
     }
-    let kept_since = store::kept_since(&state.db)
-        .await
-        .map_err(|e| db_failed(&e))?;
+    let since = async {
+        let since = store::kept_since(&state.db).await;
+        since.map_err(|e| db_failed(&e))
+    };
+    let kept_since = *state.manage.machine.since.or((), since).await?;
     Ok(Json(ManageServer {
         at: iso(OffsetDateTime::now_utc()),
         started_at: moment(state.started_at).unwrap_or_default(),

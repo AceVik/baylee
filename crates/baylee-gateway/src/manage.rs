@@ -67,6 +67,7 @@ mod games;
 mod log;
 mod looks;
 pub(crate) mod machine;
+mod minute;
 mod modes;
 mod notices;
 mod orders;
@@ -167,6 +168,12 @@ pub(crate) struct Limits {
     choosing: tokio::sync::Mutex<()>,
     /// What wants an administrator now.
     pub(crate) alerts: Alerts,
+    /// What the database last told of itself.
+    database: machine::database::Held,
+    /// What the store kept of the machine.
+    machine: machine::Held,
+    /// What the front page tells out of the store.
+    today: today::Held,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
 }
@@ -267,6 +274,9 @@ impl Limits {
             turns: Turns::new(connections),
             searches: Searches::default(),
             choosing: tokio::sync::Mutex::default(),
+            database: machine::database::Held::default(),
+            machine: machine::Held::default(),
+            today: today::Held::default(),
             live: Held::new(),
             metrics: Held::new(),
             alerts: Alerts::default(),

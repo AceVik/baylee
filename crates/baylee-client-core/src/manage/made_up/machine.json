@@ -15,10 +15,12 @@
     {"what": "coretemp Package id 0", "celsius": 61.0, "most": 100.0},
     {"what": "nvme Composite", "celsius": 44.9, "most": null}
   ],
+  "sensors_at": "2026-12-24T18:29:14Z",
   "disks": [
     {"total": 512000000000, "used": 148000000000, "places": ["system", "state", "packages"]},
     {"total": 1000000000000, "used": 871000000000, "places": ["pictures", "art"]}
   ],
+  "disks_at": "2026-12-24T18:29:14Z",
   "places": [
     {"place": "state", "bytes": 61440, "files": 14, "whole": true},
     {"place": "packages", "bytes": 1610612736, "files": 38, "whole": true},

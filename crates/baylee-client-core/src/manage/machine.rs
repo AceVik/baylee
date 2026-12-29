@@ -26,8 +26,12 @@ pub struct Machine {
     pub container: Option<Container>,
     /// Its sensors.
     pub temperatures: Vec<Temperature>,
+    /// When they were read, and whether a restart is due.
+    pub sensors_at: Option<String>,
     /// The disks the gateway keeps files on.
     pub disks: Vec<Disk>,
+    /// When they were read.
+    pub disks_at: Option<String>,
     /// What lies in each place it keeps them in.
     pub places: Vec<Place>,
     /// When that was counted.

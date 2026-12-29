@@ -7,7 +7,9 @@ use baylee_db::manage::audit::{self, A_PAGE, Begun, KEPT_DAYS};
 use baylee_db::manage::faults::{self, Counted};
 use baylee_db::manage::{log, machine};
 use baylee_db::migration::Migrator;
-use sea_orm::{ActiveModelTrait as _, ConnectionTrait as _, DbBackend, Statement};
+use sea_orm::{
+    ActiveModelTrait as _, ConnectionTrait as _, DbBackend, Statement, TransactionTrait as _,
+};
 use sea_orm_migration::MigratorTrait as _;
 use uuid::Uuid;
 
@@ -91,11 +93,11 @@ async fn an_order_is_written_before_it_is_carried_out_and_kept_for_a_year() {
         (&*one.action, one.object.as_deref(), one.value.as_deref()),
         ("limit.set", Some("tables"), Some("40"))
     );
-    audit::end(db, line, false).await.expect("written");
+    audit::end(db, line, Some(false)).await.expect("written");
     let again = audit::begin(db, &order("maintenance.end", None, None))
         .await
         .expect("written");
-    audit::end(db, again, true).await.expect("written");
+    audit::end(db, again, Some(true)).await.expect("written");
     let page = audit::page(db, None).await.expect("a page");
     let ends: Vec<Option<bool>> = page.iter().map(|line| line.done).collect();
     assert_eq!(ends, [Some(true), Some(false)], "the newest first");
@@ -114,6 +116,42 @@ async fn an_order_is_written_before_it_is_carried_out_and_kept_for_a_year() {
             .await
             .is_err()
     );
+    sandbox.close().await;
+}
+
+/// An order may be given for an account that is gone by then, or that goes while
+/// it is carried out, and nobody may ever say how it ended: its line has no id.
+#[tokio::test]
+async fn an_order_that_comes_too_late_names_nobody() {
+    let sandbox = Sandbox::open("audit_late").await;
+    let db = &sandbox.db;
+    let (gone, table) = (Uuid::now_v7().to_string(), Uuid::now_v7().to_string());
+    for of in [
+        order("account.ban", Some(&gone), None),
+        order("table.remove", Some(&table), Some(&gone)),
+    ] {
+        let line = audit::begin(db, &of).await.expect("written");
+        let named = async || {
+            let page = audit::page(db, None).await.expect("a page");
+            assert_eq!((page[0].id, page[0].done), (line, None));
+            page[0].object.as_deref() == Some(&gone) || page[0].value.as_deref() == Some(&gone)
+        };
+        assert!(!named().await, "{of:?}");
+        // As the line is where they were still here when it began.
+        let was = if of.value.is_some() {
+            "value"
+        } else {
+            "object"
+        };
+        run(
+            db,
+            &format!("UPDATE audit SET {was} = '{gone}' WHERE id = '{line}'"),
+        )
+        .await;
+        assert!(named().await);
+        audit::end(db, line, None).await.expect("written");
+        assert!(!named().await, "{of:?}");
+    }
     sandbox.close().await;
 }
 
@@ -181,7 +219,7 @@ async fn a_deleted_account_leaves_the_audit_and_its_lines_stay() {
             ..order(action, Some(object), value.map(String::as_str))
         };
         let line = audit::begin(db, &line).await.expect("written");
-        audit::end(db, line, false).await.expect("written");
+        audit::end(db, line, Some(false)).await.expect("written");
     }
 
     let page = audit::page(db, None).await.expect("a page");
@@ -301,6 +339,54 @@ async fn the_database_tells_its_figures_and_its_largest_tables() {
     assert_eq!(i64::try_from(names.len()).ok(), Some(figures.tables));
     assert!(tables.iter().all(|table| names.contains(&table.name)));
     assert!(names.iter().any(|name| name == "account"));
+}
+
+/// What is told of a table is what the server says of it, and one that somebody
+/// holds for themselves keeps nobody waiting.
+#[tokio::test]
+async fn the_figures_are_the_servers_own_and_given_up_after_a_moment() {
+    let sandbox = Sandbox::open("database_figures_real").await;
+    let db = &sandbox.db;
+    run(
+        db,
+        "ALTER TABLE log_line SET (autovacuum_enabled = off); \
+         INSERT INTO log_line (at, level, part, said) \
+         SELECT now(), 2, 'a', repeat(md5(n::text), 60) FROM generate_series(1, 3000) n; \
+         DELETE FROM log_line WHERE id % 3 = 0; \
+         SELECT pg_stat_force_next_flush()",
+    )
+    .await;
+    run(db, "ANALYZE log_line").await;
+    let (figures, tables) = machine::database(db, 5).await.expect("the figures");
+    assert_eq!(tables[0].name, "log_line", "{tables:?}");
+    let of = |sql: &'static str| async move {
+        let row = db
+            .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .await;
+        let row = row.expect("asked").expect("a row");
+        row.try_get::<i64>("", "it").expect("a number")
+    };
+    let size = of("SELECT pg_total_relation_size('log_line') AS it").await;
+    assert!(size > 1 << 20, "{size}");
+    assert_eq!(tables[0].size, size);
+    assert_eq!((tables[0].rows, tables[0].dead), (2000, 1000));
+    assert!(tables[0].analysed_at.is_some());
+    // Other tests write into other schemas of it meanwhile.
+    let whole = of("SELECT pg_database_size(current_database()) AS it").await;
+    assert!(
+        figures.size.abs_diff(whole) < 256 << 20,
+        "{figures:?} {whole}"
+    );
+    let most = of("SELECT setting::bigint AS it FROM pg_settings WHERE name = 'max_connections'");
+    assert_eq!(i64::from(figures.most), most.await);
+
+    let holds = db.begin().await.expect("a transaction");
+    run(&holds, "LOCK TABLE log_line IN ACCESS EXCLUSIVE MODE").await;
+    let began = std::time::Instant::now();
+    assert!(machine::database(db, 5).await.is_err());
+    assert!(began.elapsed() < std::time::Duration::from_secs(4));
+    holds.rollback().await.expect("let go of");
+    machine::database(db, 5).await.expect("the figures");
 }
 
 /// A day adds up over builds and hours, whatever came in which order, and a kind

@@ -116,6 +116,69 @@ fn what_is_full_or_too_heavy_is_said_so() {
     assert!(engines.rows.iter().all(|row| row.opens.is_some()));
 }
 
+/// Nothing is said of its age while it is as new as it should be, and each part
+/// says it for itself.
+#[test]
+fn what_was_read_a_while_ago_says_of_when_it_is() {
+    let said = |change: &dyn Fn(&mut Machine)| {
+        let mut machine = machine();
+        change(&mut machine);
+        let answer = Answered::Machine(Box::new(machine));
+        let blocks = told(Section::Server, &MACHINE, answer);
+        let mut old = Vec::new();
+        for block in &blocks {
+            match block {
+                Block::Gauges(gauges) => old.extend(
+                    gauges
+                        .iter()
+                        .filter_map(|of| Some((of.label.clone(), of.note.clone()?))),
+                ),
+                Block::Cores(cores) => {
+                    old.extend(cores.note.clone().map(|note| ("Cores".to_owned(), note)));
+                }
+                Block::Facts(facts) => {
+                    old.extend(facts.iter().map(|of| (of.name.clone(), of.value.clone())));
+                }
+                _ => {}
+            }
+        }
+        old.retain(|(_, said)| said.contains("As of"));
+        old.into_iter().map(|(name, _)| name).collect::<Vec<_>>()
+    };
+    let ago = |at: &str| Some(at.to_owned());
+    assert!(said(&|_| {}).is_empty(), "the gateway answers in time");
+    assert!(said(&|of| of.disks_at = ago("2026-12-24T18:25:00Z")).is_empty());
+    let disks = said(&|of| of.disks_at = ago("2026-12-24T18:24:59Z"));
+    assert_eq!(disks.len(), machine().disks.len(), "{disks:?}");
+    let sensors = said(&|of| of.sensors_at = ago("2026-12-24T09:00:00Z"));
+    assert_eq!(sensors[0], "Cores");
+    assert_eq!(sensors[1], "Restart of the machine");
+    assert_eq!(sensors.len(), 2 + machine().temperatures.len());
+    let shaken = said(&|of| {
+        let certificate = of.certificate.as_mut().expect("a certificate");
+        certificate.at = ago("2026-12-22T18:29:00Z");
+    });
+    assert_eq!(shaken, ["Certificate"]);
+
+    let mut stands = database();
+    let note = |database: Database| {
+        let blocks = told(
+            Section::Database,
+            &DATABASE,
+            Answered::Database(Box::new(database)),
+        );
+        match &blocks[0] {
+            Block::Note(said, Tone::Warn) => Some(said.clone()),
+            _ => None,
+        }
+    };
+    assert_eq!(note(stands.clone()), None);
+    stands.told_at = ago("2026-12-24T18:20:00Z");
+    assert!(note(stands.clone()).is_some_and(|said| said.starts_with("As of ")));
+    stands.told_at = None;
+    assert_eq!(note(stands), None, "a gateway from before it");
+}
+
 #[test]
 fn a_certificate_is_as_grave_as_what_clients_make_of_it() {
     let with = |verdict: Verdict, days: i64| {

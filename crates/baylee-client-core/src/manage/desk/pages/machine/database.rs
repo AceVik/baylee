@@ -5,7 +5,7 @@ use super::super::super::{Answered, Question};
 use super::super::{
     Block, Cell, Column, Control, Cx, Fact, Page, Phrase, Row, State, Table, Tile, Tone, halves,
 };
-use super::charts;
+use super::{aged, charts};
 use crate::manage::database::{Backup, Database, Does};
 use crate::manage::say;
 
@@ -16,13 +16,20 @@ const FEW_ROWS: u64 = 10_000;
 /// A transaction that is left open this long holds up the cleaning.
 const LONG_STATEMENT: u64 = 60;
 
+/// The gateway asks its database for its figures once a minute at most: older
+/// ones are the last before it stopped answering.
+const OLD: i64 = 2 * 60;
+
 /// The page.
 pub(super) fn database(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let Answered::Database(database) = cx.at_gateway(Question::Database)? else {
         return Err(State::Loading);
     };
     controls.push(cx.choice_of_hours());
-    let mut page = vec![Block::Tiles(tiles(cx, database))];
+    let mut page = Vec::new();
+    let old = aged(cx, &database.at, database.told_at.as_deref(), OLD);
+    page.extend(old.map(|old| Block::Note(old, Tone::Warn)));
+    page.push(Block::Tiles(tiles(cx, database)));
     let time = match cx.at_gateway(Question::Server { hours: cx.hours() }) {
         Ok(Answered::Server(server)) => charts::database(cx, server),
         Ok(_) => Block::State(State::Loading),

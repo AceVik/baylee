@@ -30,6 +30,14 @@ mod health;
 const MEMORY_LIMIT: f64 = 0.9;
 const DISK_LIMIT: f64 = 0.85;
 
+/// Of when a figure is that was read at `read`, where that is longer than `fresh`
+/// seconds before the gateway answered: by its clock alone.
+fn aged(cx: &Cx<'_>, answered: &str, read: Option<&str>, fresh: i64) -> Option<String> {
+    let (answered, read) = (seconds(answered)?, seconds(read?)?);
+    let moment = || cx.clock.moment(cx.lang, read);
+    (answered - read > fresh).then(|| Phrase::ManageUpdated.fill(cx.lang, &[&moment()]))
+}
+
 fn metrics<'a>(cx: &Cx<'a>) -> Option<&'a Metrics> {
     match cx.know(&Wanted::Metrics)? {
         Answered::Metrics(metrics) => Some(metrics),

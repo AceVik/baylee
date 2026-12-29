@@ -601,7 +601,7 @@ pub async fn count(
 /// Samples every [`INTERVAL`] for as long as the process runs, and looks after
 /// what is measured more rarely.
 pub fn spawn(state: crate::Shared) {
-    machine::spawn(state.clone());
+    machine::spawn(&state);
     quarters::spawn(state.clone());
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(INTERVAL);

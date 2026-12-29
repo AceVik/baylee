@@ -14,6 +14,7 @@ use time::{Duration, OffsetDateTime};
 
 use super::Administrator;
 use super::machine::backup::{self, BackupNow};
+use super::minute::Minute;
 use super::orders::by;
 use crate::Shared;
 use crate::admin::{Refusal, db_failed};
@@ -181,6 +182,40 @@ fn moment(secs: u64) -> Option<String> {
     OffsetDateTime::from_unix_timestamp(secs).ok().map(iso)
 }
 
+/// The last that was read for this page.
+#[derive(Default)]
+pub(crate) struct Held {
+    yesterday: Minute<(), Yesterday>,
+    /// By who asks and since when they do.
+    since: Minute<(String, Option<i64>), Since>,
+}
+
+/// What the store tells of the time since somebody was last here.
+struct Since {
+    at: OffsetDateTime,
+    starts: Vec<machine::Start>,
+    /// How many orders others gave, and when the last.
+    orders: (i64, Option<OffsetDateTime>),
+    new: Vec<faults::Kind>,
+    peak: Option<(i64, f64)>,
+}
+
+impl Since {
+    async fn read(
+        db: &sea_orm::DatabaseConnection,
+        admin: &str,
+        at: OffsetDateTime,
+    ) -> Result<Self, sea_orm::DbErr> {
+        Ok(Self {
+            at,
+            starts: machine::starts(db, at, MAX_STARTS).await?,
+            orders: audit::others(db, admin, at).await?,
+            new: faults::new_since(db, at, MAX_NEW).await?,
+            peak: machine::highest(db, "people", at).await?,
+        })
+    }
+}
+
 /// `GET /manage/today`: whether this gateway is well, and what happened.
 ///
 /// @route GET /manage/today
@@ -190,8 +225,8 @@ fn moment(secs: u64) -> Option<String> {
 /// @description The notices of a closed list of rules, the gateway in a few
 /// figures beside those of the same hour a day ago, and since `since`: its
 /// starts, how many orders other administrators gave, the errors nobody saw
-/// before, and when most people were here. Nobody is named. A read is not
-/// logged.
+/// before, and when most people were here. What the store tells of it is read
+/// once a minute at most. Nobody is named. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @query-params `$TodayAsked`
@@ -202,25 +237,23 @@ async fn today(
     Query(TodayAsked { since }): Query<TodayAsked>,
 ) -> Result<Json<ManageToday>, Refusal> {
     let now = OffsetDateTime::now_utc();
-    let since = since
+    let at = since
         .and_then(|secs| OffsetDateTime::from_unix_timestamp(secs).ok())
         .unwrap_or(now - Duration::days(1))
         .clamp(now - Duration::days(MAX_DAYS), now);
-    let failed = |e: sea_orm::DbErr| db_failed(&e);
-    let db = &state.db;
-    let yesterday = Yesterday::of(&state, now).await.map_err(failed)?;
-    let starts = machine::starts(db, since, MAX_STARTS)
-        .await
-        .map_err(failed)?;
-    let (orders, last_at) = audit::others(db, &by(&admin).admin, since)
-        .await
-        .map_err(failed)?;
-    let new = faults::new_since(db, since, MAX_NEW)
-        .await
-        .map_err(failed)?;
-    let peak = machine::highest(db, "people", since)
-        .await
-        .map_err(failed)?;
+    let held = &state.manage.today;
+    let yesterday = held.yesterday.or((), async {
+        let yesterday = Yesterday::of(&state, now).await;
+        yesterday.map_err(|e| db_failed(&e))
+    });
+    let yesterday = yesterday.await?;
+    let admin = by(&admin).admin;
+    let since = held.since.or((admin.clone(), since), async {
+        let since = Since::read(&state.db, &admin, at).await;
+        since.map_err(|e| db_failed(&e))
+    });
+    let since = since.await?;
+    let (orders, last_at) = since.orders;
     let lately = state.metrics.lately(crate::auth::now_secs());
     let machine = state.metrics.machine();
     let memory = state.metrics.memory();
@@ -271,21 +304,23 @@ async fn today(
         ),
         backup: backup::last().await,
         backups: backup::told_of(),
-        since: iso(since),
-        starts: starts_now(&starts, since),
+        since: iso(since.at),
+        starts: starts_now(&since.starts, since.at),
         orders: last_at.map(|at| OrdersNow {
             orders,
             last_at: iso(at),
         }),
-        new_errors: new
-            .into_iter()
+        new_errors: since
+            .new
+            .iter()
             .map(|kind| NewFault {
                 fault: Fault::read(&kind.what),
                 times: kind.times,
                 at: iso(kind.first_at),
             })
             .collect(),
-        peak: peak
+        peak: since
+            .peak
             .filter(|(_, people)| *people > 0.0)
             .and_then(|(at, people)| {
                 let at = OffsetDateTime::from_unix_timestamp(at).ok()?;

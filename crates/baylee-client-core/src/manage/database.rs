@@ -9,6 +9,9 @@ use serde::Deserialize;
 pub struct Database {
     /// The gateway's clock when it answered.
     pub at: String,
+    /// When the database told its size, its tables and its connections; none from
+    /// a gateway that asks it each time.
+    pub told_at: Option<String>,
     /// `PostgreSQL`'s version.
     pub version: String,
     /// The database's size, in bytes.

@@ -6,7 +6,10 @@
 //! figures ([`figures`], [`tables`]) are `PostgreSQL`'s own: names of tables,
 //! sizes and counts, and never a statement's text, which may hold a value.
 
-use sea_orm::{ConnectionTrait, DbErr, FromQueryResult, Statement};
+use sea_orm::{
+    AccessMode, ConnectionTrait, DatabaseConnection, DbErr, FromQueryResult, Statement,
+    TransactionTrait as _,
+};
 use time::OffsetDateTime;
 
 use super::iso;
@@ -283,6 +286,24 @@ pub async fn tables(db: &impl ConnectionTrait, most: u32) -> Result<Vec<Table>, 
     ))
     .all(db)
     .await
+}
+
+/// The figures and the `most` largest tables, read together. Their sizes are
+/// counted on the disk, and a table somebody holds for themselves keeps whoever
+/// asks for its size waiting: the store gives both up after a moment.
+///
+/// # Errors
+///
+/// When a query fails or is given up.
+pub async fn database(db: &DatabaseConnection, most: u32) -> Result<(Figures, Vec<Table>), DbErr> {
+    let read = db
+        .begin_with_config(None, Some(AccessMode::ReadOnly))
+        .await?;
+    read.execute_unprepared("SET LOCAL statement_timeout = '2s'; SET LOCAL lock_timeout = '1s'")
+        .await?;
+    let told = (figures(&read).await?, tables(&read, most).await?);
+    read.commit().await?;
+    Ok(told)
 }
 
 /// The names of the gateway's tables: the only words of a statement that leave

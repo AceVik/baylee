@@ -50,8 +50,16 @@ pub(crate) struct ManageMachine {
     /// @description The machine's sensors, by name; none in most virtual
     /// machines.
     temperatures: Vec<Temperature>,
+    /// @description When `temperatures` and `restart_due` were read, which is
+    /// once a minute as long as the machine answers.
+    /// @openapi format: date-time
+    sensors_at: Option<String>,
     /// @description The disks this gateway keeps files on, each once.
     disks: Vec<Disk>,
+    /// @description When they were read, which is once a minute as long as every
+    /// one of them answers.
+    /// @openapi format: date-time
+    disks_at: Option<String>,
     /// @description How much lies in each place it keeps them in.
     places: Vec<PlaceNow>,
     /// @description When that was counted, which is once an hour.
@@ -197,7 +205,8 @@ fn engines(state: &Shared) -> Vec<EngineNow> {
 /// @description Each core, memory with what it holds, a container's limits,
 /// temperatures, the disks the gateway keeps files on and what lies there, its
 /// certificate, and the engine of every running game. What this machine does not
-/// say is `null` or an empty list. Paths are not told, only what a place is for.
+/// say is `null` or an empty list, and what it said a while ago has its time
+/// beside it. Paths are not told, only what a place is for.
 /// A read is not logged.
 /// @tag Administration
 /// @security bearer
@@ -226,7 +235,9 @@ async fn machine(State(state): State<Shared>) -> Json<ManageMachine> {
             cores: of.cores,
         }),
         temperatures: machine.temperatures,
+        sensors_at: machine.sensors_at.and_then(moment),
         disks: machine.disks,
+        disks_at: machine.disks_at.and_then(moment),
         places: machine
             .sizes
             .into_iter()

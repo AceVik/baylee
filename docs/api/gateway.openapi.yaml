@@ -3349,8 +3349,10 @@ paths:
       summary: A gateway's database and its backup, for its administrator
       description: |-
         Its size, its largest tables, its connections, how long the
-        gateway's questions took, and the last backup. A statement is named by what it
-        does and to which tables; its text is never told. A read is not logged.
+        gateway's questions took, and the last backup. The database is asked once a
+        minute at most, and for no longer than a moment: `told_at` says when it
+        answered last. A statement is named by what it does and to which tables; its
+        text is never told. A read is not logged.
       operationId: manage_database
       tags:
       - Administration
@@ -3407,7 +3409,8 @@ paths:
         Each core, memory with what it holds, a container's limits,
         temperatures, the disks the gateway keeps files on and what lies there, its
         certificate, and the engine of every running game. What this machine does not
-        say is `null` or an empty list. Paths are not told, only what a place is for.
+        say is `null` or an empty list, and what it said a while ago has its time
+        beside it. Paths are not told, only what a place is for.
         A read is not logged.
       operationId: manage_machine
       tags:
@@ -3467,8 +3470,8 @@ paths:
         steps of 1 or 6 hours, with the same hours of the day and the week before; how
         many requests failed; which builds of the engine run; the disk, and the last
         backup where the operator lets the gateway know of it. The last day is in
-        memory by the minute; every quarter of an hour is kept for 90 days. A read is
-        not logged.
+        memory by the minute; every quarter of an hour is kept for 90 days, and what
+        is kept is read once a minute at most. A read is not logged.
       operationId: manage_server
       tags:
       - Administration
@@ -4664,8 +4667,8 @@ paths:
         The notices of a closed list of rules, the gateway in a few
         figures beside those of the same hour a day ago, and since `since`: its
         starts, how many orders other administrators gave, the errors nobody saw
-        before, and when most people were here. Nobody is named. A read is not
-        logged.
+        before, and when most people were here. What the store tells of it is read
+        once a minute at most. Nobody is named. A read is not logged.
       operationId: manage_today
       tags:
       - Administration
@@ -18708,6 +18711,10 @@ components:
           type: string
           description: This gateway's clock when it answered.
           format: date-time
+        told_at:
+          type: string
+          description: "When the database told its size, its tables and its connections: a minute ago at most, unless it does not answer in time."
+          format: date-time
         version:
           type: string
           description: "`PostgreSQL`'s version."
@@ -18775,6 +18782,7 @@ components:
             (`BAYLEE_BACKUP_STAMP`).
       required:
       - at
+      - told_at
       - version
       - size
       - connections
@@ -18893,8 +18901,8 @@ components:
           - string
           - "null"
           description: >-
-            Since when every line is there. What is older are warnings and errors, kept for
-            7 days.
+            Since when every line of this level is there, one that came too often counted.
+            What is older are warnings and errors, kept for 7 days.
           format: date-time
       required:
       - lines
@@ -18956,11 +18964,27 @@ components:
           items:
             $ref: "#/components/schemas/Temperature"
           description: The machine's sensors, by name; none in most virtual machines.
+        sensors_at:
+          type:
+          - string
+          - "null"
+          description: >-
+            When `temperatures` and `restart_due` were read, which is once a minute as long
+            as the machine answers.
+          format: date-time
         disks:
           type: array
           items:
             $ref: "#/components/schemas/Disk"
           description: The disks this gateway keeps files on, each once.
+        disks_at:
+          type:
+          - string
+          - "null"
+          description: >-
+            When they were read, which is once a minute as long as every one of them
+            answers.
+          format: date-time
         places:
           type: array
           items:
@@ -18999,7 +19023,9 @@ components:
       - memory
       - container
       - temperatures
+      - sensors_at
       - disks
+      - disks_at
       - places
       - counted_at
       - address
