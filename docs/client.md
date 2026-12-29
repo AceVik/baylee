@@ -16637,7 +16637,7 @@ uses `hud::scale::desktop_space`, table HUD placement uses `space`, and
 pointer coordinates are converted at placement/drag boundaries. Dev-control
 continues to report and accept logical **window** pixels, including below
 the floor and on Retina displays. A phone's shell has a canvas of its own since
-28.12.2026 (`docs/mobile.md` §"Landscape and scaling").
+28.12.2026 (`docs/mobile.md`).
 
 Speed is public seat state (`SeatView::speed`, `VIEW_VERSION` 78): zero means
 engines have not started and adds no HUD detail. Once started, the seat plate
