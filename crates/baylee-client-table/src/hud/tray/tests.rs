@@ -127,12 +127,7 @@ fn the_head_is_cut_concentrically_with_the_panel() {
         "the head's radius is {TRAY_HEAD_R} inside a {TRAY_RADIUS} panel with \
          a 1 px border, so the two curves are not concentric"
     );
-    let source = concat!(
-        include_str!("../tray.rs"),
-        include_str!("spawn.rs"),
-        include_str!("footer.rs"),
-        include_str!("rows.rs"),
-    );
+    let source = SOURCE;
     for band in [
         "border_radius: BorderRadius::top(px(TRAY_HEAD_R))",
         "border_radius: BorderRadius::bottom(px(TRAY_HEAD_R))",
@@ -616,6 +611,24 @@ fn the_veil_rises_while_the_question_stands_and_falls_when_it_is_answered() {
     );
 }
 
+/// Every rule about the dialog's source is read off [`SOURCE`], so a file
+/// missing there is one no such rule holds in.
+#[test]
+fn the_source_is_every_file_of_the_dialog() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/hud/tray");
+    let mut read = 0;
+    for entry in std::fs::read_dir(folder).expect("the dialog's folder") {
+        let path = entry.expect("an entry of it").path();
+        if path.extension().is_none_or(|kind| kind != "rs") || path.ends_with("tests.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("a source file");
+        assert!(SOURCE.contains(&text), "{} is not in SOURCE", path.display());
+        read += 1;
+    }
+    assert!(read > 10, "only {read} files read");
+}
+
 /// Nothing on the dialog is drawn in the teal the redesign retires.
 ///
 /// `palette::ACCENT` is what "this is asking you something" used to be
@@ -629,13 +642,7 @@ fn the_dialog_says_nothing_in_teal() {
     // Assembled rather than written out, or the needle is in the
     // haystack and this test fails on its own source line.
     let teal = format!("palette::{}", "ACCENT");
-    let dialog = concat!(
-        include_str!("../tray.rs"),
-        include_str!("spawn.rs"),
-        include_str!("footer.rs"),
-        include_str!("rows.rs"),
-    );
-    for line in dialog.lines() {
+    for line in SOURCE.lines() {
         let code = line.split("//").next().unwrap_or(line);
         assert!(
             !code.contains(&teal),
