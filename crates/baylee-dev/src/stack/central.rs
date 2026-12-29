@@ -436,7 +436,8 @@ fn provision(launch: &Launch<'_>) -> Result<Fresh> {
         );
     }
     // A browser signs in only at a gateway the registry lists and an
-    // administrator approved, the official one too.
+    // administrator approved, the official one too, and Central gives a ranked
+    // match only to one that is approved for it.
     launch
         .pg
         .sql(
@@ -444,8 +445,8 @@ fn provision(launch: &Launch<'_>) -> Result<Fresh> {
             &format!(
                 "INSERT INTO central_identity.gateways (official, origin, name, version, website) \
                  VALUES (true, '{0}', 'Local stack', '1', '{0}/'); \
-                 INSERT INTO central_identity.gateway_approvals (gateway_id) \
-                 SELECT id FROM central_identity.gateways WHERE official;",
+                 INSERT INTO central_identity.gateway_approvals (gateway_id, ranked_verified) \
+                 SELECT id, true FROM central_identity.gateways WHERE official;",
                 launch.gateway_origin
             ),
         )

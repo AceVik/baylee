@@ -54,6 +54,10 @@ pub(super) struct Own {
     /// Serve it as Baylee's own page at `http://127.0.0.1:PORT`.
     #[arg(long = "own", value_name = "PORT", conflicts_with = "gateway")]
     pub(super) port: Option<u16>,
+    /// Another `web drive` serves it at that port already: only open a browser on
+    /// it, for a second player.
+    #[arg(long, requires = "port")]
+    served: bool,
     /// Central itself.
     #[arg(long, default_value = "http://127.0.0.1:28790")]
     central: String,
@@ -196,8 +200,14 @@ impl Server {
             }
         }
         let wanted = own.as_ref().and_then(|own| own.port).unwrap_or(0);
-        let listener = TcpListener::bind(("127.0.0.1", wanted))?;
-        let port = listener.local_addr()?.port();
+        let listener = match &own {
+            Some(own) if own.served => None,
+            _ => Some(TcpListener::bind(("127.0.0.1", wanted))?),
+        };
+        let port = match &listener {
+            Some(listener) => listener.local_addr()?.port(),
+            None => wanted,
+        };
         let site = Arc::new(Site {
             dist: dist.canonicalize()?,
             headers: headers(&caddy, &format!("127.0.0.1:{port}"))?,
@@ -211,7 +221,7 @@ impl Server {
         });
         let serving = Arc::clone(&site);
         std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
+            for stream in listener.iter().flat_map(TcpListener::incoming).flatten() {
                 let site = Arc::clone(&serving);
                 // A browser that hung up is no failure of the page.
                 std::thread::spawn(move || site.answer(&stream));

@@ -155,6 +155,8 @@ protocol: reduced motion, a slow network), `log`, `complaints`, `files`, `quit`.
 and under the headers of `scripts/server/play-app.caddy`, against a Central on this
 machine (`--central`, `--listener`, `--site`; by default the addresses of `cargo dev
 stack up --central … --page PORT`) and the gateways named with `--gateways`.
+A second `web drive` with `--own PORT --served` opens another browser on the page the
+first one serves, for a second player.
 `watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
 beside the display's own refreshes, the time between them, the main thread's and
 the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.

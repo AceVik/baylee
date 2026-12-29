@@ -284,7 +284,10 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
   (`BAYLEE_ACCOUNT_LOCAL=1 trunk build index.html --release --public-url /play/`
   in `crates/baylee-client`) and serve it there with `cargo tools web drive
   <dist> --own PORT`. Two made-up players, `page_one` and `page_two`, can sign in
-  at the website with the password in `<state>/central-account.json`. Central's
+  at the website with the password in `<state>/central-account.json`; for a ranked
+  game between them build from a clean commit and with `BAYLEE_CATALOG_UPDATES=on`:
+  Central hands a match only to a gateway that names its build and has filled its
+  card table. Central's
   website needs a Node that runs TypeScript (22.18 or later; some distributions
   leave that part out).
 
