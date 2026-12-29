@@ -2622,9 +2622,9 @@ shadow. Inspection and reduced motion stop the idle banking.
 ### The order of a player's own triggers
 
 Several of a seat's triggers going on the stack at once ask their order
-(`docs/protocol.md` §"The order of triggers"). The question opens the zone
-dialog on its own rows (`hud::tray::triggers`), the first to resolve at the top,
-with no tabs and no filter: the rows are the answer. `triggersheet::keep_up`
+(`docs/protocol.md` §"The order of triggers"). The question opens a sheet of its
+own in the zone dialog's place (`hud::tray::triggers`), the first to resolve at
+the top. `triggersheet::keep_up`
 lays the suggestion out as the question arrives, so a player who agrees only
 presses Enter, and Esc goes back to the suggestion, not to the offer.
 
@@ -2651,12 +2651,97 @@ question is known, off by default; a question the teaching did not decide whole 
 asked anyway.
 
 Twins (`OrderedTrigger::twin`) side by side are one row with a count, moved whole;
-*Sort one by one* splits them, and the answer lists every handle either way. A row
-moves by dragging, by its arrows, or from the keyboard. Its picture is the link to
-the hover preview, because a preview opened from the row would stand over the words
-being read. The clock's answer is the offer, so `ledge::clock_answer` names Confirm
-only while the rows stand as offered; the countdown stands beside the question
-otherwise, and the sheet itself shows none.
+the row's button splits them, and the answer lists every handle either way. *Group
+by ability* does the same for all triggers of one ability, whatever each is about.
+
+**The sheet.** Head and foot stand still and the rows between them scroll, by
+whole rows: the list comes to rest with a row at its top and is held to the rows
+seen whole there (`drag::stops`; rows differ in height, the sheet's own height does
+not change), and a fade and the scrollbar say that more follow. The row the keyboard
+goes to, or that was just moved, is brought into sight. The head says why the order stands as
+it does, with a mark before it: that every order comes out the same
+(`Sheet::is_indifferent`), that none is clearly better, that the player ordered it so
+so many times (`Sheet::quoted`), or in red that the order shown gives away what the
+suggestion keeps. Under it stand undo, redo and the quick orders
+(`triggerorder::ways`), of which only those are drawn that would change something,
+and the keys. A tool's name and key are written into the head's line while it is
+pointed at (`head::name_the_tool`), and never over the red one. One accent: amber is
+the button that sends and the row the keys act on, and a control that is on is a
+lighter plate.
+
+A row is its place on the rail, the card, its sentence with what it does in the
+brighter ink, and a mark each for optional, a target or a mode still to be chosen,
+and remembered. What it is about is named only where the rows differ in it. The
+rail ends in an arrowhead; where the player falls its place is a skull, and what the
+game never comes to is dimmed. The arrows and the grip show on the row pointed at or
+the keyboard's. The rows stand close together where they would only just not fit,
+and from seven rows (`sheet::MANY`) each says only what it does. A row moves by
+dragging (`triggers::drag`), by its arrows, or from the keyboard; a finger carries it
+by its grip or after a hold, and otherwise scrolls. The others make room once the
+carried row covers half of them. The order goes with a carried row
+(`triggersheet::carry`), so numbers, forecast and warnings are said as it moves; it
+stays a row of its own beside its twins until it is let go, and one undo takes the
+whole carry back. Its picture is the link to the hover preview, because a preview
+opened from the row would stand over the words being read; the row under the pointer,
+or the keyboard's, lights on the table what it comes from and is about
+(`triggersheet::Lit`).
+
+*Look at the table* folds the sheet to a bar and lifts the veil: how many wait, the
+sum, the clock once it is short, the way back, and the button that sends. While
+folded each source carries the places of its triggers, beside the card and on no card's picture where
+there is any room,
+and while the sheet asks each seat's plate says what its total would come to
+(`triggers::ghosts`). The clock's answer is the offer, so `ledge::clock_answer` names
+Confirm only while the rows stand as offered. The player's text step scales the whole
+sheet (`triggers::Size`), not below 0.9, and no window draws it smaller than a
+phone does; a low window gets a size of its own that is
+read at arm's length, over the whole width and below the corner's controls, with its
+head in one line.
+
+**The button says what it does** (`Sheet::pressing`). It sends, and is one word where
+the answer reaches as far as it always does; otherwise the reach stands behind it.
+Where the order shown gives the game away for certain, Enter and the button take the
+suggestion instead, and *Confirm anyway* (a click, or Shift+Enter) sends it; such an
+order is never kept. Where that is not certain the head warns and Enter sends. Where
+every order loses there is nothing to suggest, and nothing changes.
+
+**The forecast** (`triggerorder::forecast`) runs the order over life, poison and
+draws by the same arithmetic as `outcome`, and says only what is certain, beside each
+row and as the sum in the foot. A row about which something is still to be decided is
+marked open and moves nothing, and nothing is said of what a trigger sets off that is
+not one of these.
+
+**How far an answer reaches** (`triggerorder::rule::Reach`) is chosen beside
+Confirm: only this time (nothing is kept), remember (the pairs above, as before and
+the default), this whole game, or always. The last two lay down a rule: the order
+of a set of abilities, however many copies of each wait, and a question of exactly
+that set is answered by it without asking, once (`Triggers::sent`): nothing is
+drawn while the answer is on its way, and a refusal leaves the sheet to the player. A rule of the game is kept in this
+device's book under the game's name, so a restart keeps it, and ends with the game;
+one for always is an entry of `TriggerMemory::rules` and rides with the account.
+There is no rule over a trigger without a key, for an order that parts copies of
+one ability, or for more than `MAX_KEYS` abilities; the control then says why. **A
+rule never gives the game away**: where `outcome` proves that its order loses, or
+misses a win that another has, the sheet opens and says so. After the third time a
+player confirmed one combination by hand in a game, the head says once which reach
+would spare the question, and that reach glows (`Sheet::offers_a_rule`).
+
+**Never ask when it makes no difference** (`TriggerMemory::skip_same`) is a switch,
+off until the player sets it in the foot of such a question or in Settings ›
+Gameplay. It answers only where `Sheet::makes_no_difference`: every order proved to
+come to the same, nothing open, no choice, no target, no "you may", and nobody out.
+
+What was answered without the player is told in a note over the table
+(`hud::recallnote`), one for all of a turn, with the marks of what answered; it asks
+again (the rule ends and its order stays a suggestion) or opens the list. The
+settings switch the note off and choose the reach a sheet begins with.
+
+**The counts** behind the head's chart icon (how often this combination came up,
+which orders were chosen, how many questions rules answered, what the triggers
+brought) stand in the rows' place, as the keys do, so the button and the sum stay.
+They and the rules of a game are the document `trigger-orders.json` of this
+device (`triggerorder::book`), bounded, never sent, and forgotten by the button
+beside them.
 
 ### Answering a run of equal triggers
 
@@ -8682,10 +8767,10 @@ there is no object restriction, so older payloads retain their previous shape.
 
 ## Ordering triggers
 
-`docs/protocol.md` §"The order of triggers" is the contract. Until its own sheet
-stands, the question is an arrangement like any other: the browser locks to the
-Stack tab and draws `PlayerView::trigger_order` as its rows, named by source and
-what each is about (`Browser::rows`), one pile, the first row resolving first.
+`docs/protocol.md` §"The order of triggers" is the contract. The question is an
+arrangement like any other: the browser locks to the Stack tab and reads
+`PlayerView::trigger_order` as its rows (`Browser::rows`), one pile, the first row
+resolving first; how they are drawn is §"The order of a player's own triggers".
 Public token-ability identities take precedence over printed-card art, just as
 on the stack, including when the source no longer exists. Run items therefore
 use their shared icon, rarity frame and item detail hover in this dialog.
@@ -13657,8 +13742,7 @@ desktop alone.
 `https://api.github.com/repos/AceVik/baylee/releases?per_page=10` at start,
 every hour, and at once when a gateway names a newer version ("Expecting",
 below): no account, `User-Agent: Baylee/<version>`, the last
-`ETag` sent back (a `304` does not count against GitHub's limit), and after a
-`403`/`429` nothing until the limit's reset. Drafts are skipped; a stable
+`ETag` sent back, and after a `403`/`429` nothing until the limit's reset. Drafts are skipped; a stable
 build is offered stable releases only, a pre-release build both, ordered by
 semver precedence (`0.1.0-beta.10` after `beta.9`).
 
@@ -13673,6 +13757,14 @@ check asked 5 ms after", where the plugin's build (the old start) came at
 and logged once the plugin is built. With automatic checks off it still
 makes no request at all.
 
+**GitHub's limit** is sixty requests an hour for one address without a
+sign-in, and players behind one address share it. A `304` counts as well: it
+is free only for a request "made while correctly authorized with an
+`Authorization` header" (GitHub, "Best practices for using the REST API",
+§"Use conditional requests"; read on 29.12.2026). So a client looks at most
+eight times an hour by itself, whatever is awaited or broken (`Pace::most`):
+six clients stay at 48. A press on "Check for updates" is always heard.
+
 **Expecting** (`baylee_update::pace`, owner, 27.12.2026). A gateway
 restarts into a new version minutes to an hour before the client's packages
 are published (`docs/releasing.md`), so a client that hears of it is early.
@@ -13683,19 +13775,33 @@ restart. An older gateway's version is read from `/info`.
 `lobby::versions` hands each new word to the updater as a **hint**.
 
 A hint newer than this build, that no release found so far answers, starts an
-expectation: a look at once, then after 1, 2 and 5 minutes, every 5 to 10
+expectation: a look at once, then after 1, 2 and 5 minutes, every 10 to 15
 minutes at random, and after two hours every half hour. It ends with a
 release at least that new which has **this platform's package**, and the
 download starts in the same look. A release without that package counts as
 not yet there and is awaited as well, without any gateway's word
-(`Outcome::Preparing`). A download that failed is tried again after 1, 2 and
-5 minutes, a refused one after six hours. Every look sends the `ETag`, and
-none leaves before a `403`/`429` allows it.
+(`Outcome::Preparing`), for the first day after its publication. After that
+nobody expects the package any more, and it is a link as any other update this
+client cannot install.
+
+What went wrong outranks what is awaited, also when a gateway names a version
+nobody ever publishes:
+
+- A download that failed is tried again after 1, 2 and 5 minutes and then
+  every hour, and continues where it stopped.
+- An archive that arrived whole and could not be unpacked, for want of room or
+  because the disk failed, stays. It is not fetched again: the next look
+  verifies it once more and unpacks it when there is room.
+- An archive that was refused (its checksum, its signature, or another version
+  or target inside) is deleted and written down in `refused.json`. The same
+  file of the same release is not fetched again for six hours, not even by a
+  client started again. Looks go on, since a later release is another
+  archive, and "Check for updates" tries it at once.
 
 A hint is only a reason to look: what is offered and installed is GitHub's
 and signed. A lying gateway costs looks, and those are bounded: an
-expectation lasts a day, another version named meanwhile does not speed it up
-again, and after one that was not met no hint is heard for a day. With
+expectation lasts a day, another version named meanwhile takes the first one's
+place once a minute at most and does not speed anything up, and after one that was not met no hint is heard for a day. With
 automatic checks off a hint makes no request.
 
 The settings' status line names what is awaited ("Version X is being prepared
@@ -13703,7 +13809,10 @@ and comes by itself"), and so do the places that say a gateway is too new for
 this client: the strip under the header, the front page's beam and the bar of
 a table that refused the protocol say "being prepared", "downloading" or
 "restart Baylee" (`client-core::updating::Updating`), and "update required"
-only where the player has to do it.
+only where the player has to do it. "By itself" is said only where it is true
+(`UpdateNotice::installs`): with "Update automatically" on, in an installation
+that can be replaced. Elsewhere, and on Android, the version is only "being
+prepared".
 
 **A browser's page** has no updater: it was served by the gateway it plays
 at, so a gateway of another version has another page, and the strip in the
@@ -13711,13 +13820,34 @@ lobby offers **Reload** (`Updating::Page`). Never at a table.
 
 **During a game** the download runs as well, out of the way
 (`download::Manners`, set by `update::native::mind_the_game`): one connection,
-1 MiB/s at most, read 32 KiB at a time. While the table's own connection is
-down, or its answers take 250 ms longer than its quickest one, nothing is read
-until it has been well for five seconds, and the rate is halved for the rest
-of the game (128 KiB/s at least). The world counts as a game. The updater's
+1 MiB/s at most, read 32 KiB at a time. The table's own connection is measured
+meanwhile (`DuelHost::measure`, `net/pulse.rs`): once a second, and only while
+something is downloaded, by a WebSocket ping, which the gateway answers by
+itself behind the frames of the game. Central's relay carries it, so a ranked
+table is measured too; the clock probe would not do there, since the two
+engines that mirror a ranked game answer none. Nothing is read for the first
+two answers, so that the quickest one is the line's own. When two answers in a
+row take 250 ms longer than the last minute's quickest, or one is two seconds
+overdue, nothing is read until the line has been well for five seconds, and
+the rate is halved (128 KiB/s at least). Every minute without trouble gives an
+eighth of the full rate back. A connection that is down is not a crowded one:
+the download goes on, since the gateway may just be restarting into the
+version that is being fetched. The world counts as a game, unmeasured. The updater's
 threads always run below the client's in priority (`aside`), and beside a game
 a zip is unpacked on one thread. No card stands and nothing sounds; the
 table's menu has its one line.
+
+Run on 29.12.2026 at a table a local gateway hosted, with the update and the
+game on one line of 4 MB/s that became one of 600 kB/s for a minute
+(`baylee-client-e2e/tests/crowded_line.rs`). On the wide line the update took
+859 kB/s and nothing of the game was on the line for more than 133 ms. On the
+narrow one the game's frames took up to 874 ms, in 13 of the 60 seconds more
+than 250 ms and in none of the last 24, while the download came down from 600
+to about 130 kB/s. On the wide line again it had 147, 254, 396,
+518, 602 and 787 kB/s at the end of half a minute and of each minute after it.
+The line was narrow towards the client only and had no delay of its own. A
+ranked table was not run: a unit test holds the ping to its socket
+(`net/replica/tests.rs`).
 
 Measured on 28.12.2026 at a house duel, so without a game's connection to
 yield to (Radeon 780M, 2560×1440, 60 Hz). One client fetched a 150 MB package
@@ -13743,7 +13873,10 @@ unpacked (no path out of the folder, no link out of it) into `new/`, and
 the signed internal folder must name the exact offered version and target;
 only then is `staged.json` written. An unsigned archive is never
 downloaded, and a refused one is deleted with its part; the notice then only
-links to the release page.
+links to the release page. An older package that is staged already stays until
+the newer one is unpacked and checked, and is what an exit in between installs
+(the exit stops the download and waits up to 1.5 seconds for the folder);
+the change is a rename, with `staged.json` gone while it happens.
 
 The signature and the checksum are computed as the bytes arrive when one
 connection fetches the archive from its first byte, and in one pass of
@@ -13810,7 +13943,10 @@ once (the door sets the shared `download::Control`, read between reads) and
 keeps the part; `Cancel` stops it and deletes the part. Either holds the
 thread: no automatic check starts until `Resume` or "Check for updates".
 A client that quits in the middle is a pause: the next start continues the
-download. A download that fails is said as such ("tried again at the next
+download. The switches are read during a download too: "Update automatically"
+or "Check for updates automatically" switched off stops it at once and keeps
+the part, and "Parallel downloads" switched off lets the other connections end
+with the segment they are at. A download that fails is said as such ("tried again at the next
 check"); the next check, or "Try again", continues it.
 
 The update card keeps its four steps and controls in place across progress
@@ -14036,6 +14172,32 @@ of the window. During a game nothing stands and nothing restarts (owner,
 27.12.2026; before that the offer stood at the table between two questions):
 the table's menu has a line, "Update X ready – installs when you quit". A
 download, a failure or a link never stands over a table either.
+
+**A networked game holds it back.** A table speaks its engine's protocol to
+its end (`docs/proposals/games-survive-restarts.md`), and an update does not
+say which protocol it speaks. A client that installed one on the way out of
+a networked game could come back and be refused its own seat, in ranked a
+forfeit. So while this player has such a seat a quit leaves the update
+staged, no restart is offered, and the line reads "Update X ready – installs
+when you quit after your game". The rules are
+`client-core::updating::games`, the lobby's part is `lobby/resume/games.rs`:
+
+- A game counts from the moment its table opens (`Opening`, `Playing`),
+  whatever its connection does, and until its result. A house game in this
+  client does not (it resumes from its record), nor does watching one, nor a
+  table that refused this client's version already.
+- It is written to `games.json` beside the staged update, so that a client
+  that was killed at the table, one closed at the front door and another one
+  on the same installation wait too. With an update ready the lobby asks the
+  gateway for the account's own seats (`GET /lobby/seats`) after the
+  sign-in, after every table and once a minute while it waits. Ranked
+  matches are not in that list: Central's queue says whether one goes on.
+- A seat this client has not sat at for 24 hours holds nothing. An empty
+  table is held for as long and then ends (`HOLD_SECS`).
+- `restart_keeps_a_networked_seat`: away from the table the update goes in
+  all the same when the seat's gateway already runs that very release and
+  still speaks this client's protocol. Never for a ranked match, whose
+  gateway Central chooses, and never at the table itself.
 
 **Leaving** (`lobby/resume.rs`, `restart_on_request`). "Restart to update"
 writes where the player is to `resume.json` beside the settings (`0600`,

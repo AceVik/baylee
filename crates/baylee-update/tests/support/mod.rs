@@ -234,6 +234,27 @@ pub fn installed(os: Os, version: &str, tag: &str) -> (PathBuf, Install, Tree) {
     (base, install, tree)
 }
 
+/// The time `ago` as the API writes it.
+pub fn published(ago: std::time::Duration) -> String {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let at = since.unwrap().as_secs() - ago.as_secs();
+    let (mut days, secs) = (at / 86_400, at % 86_400);
+    let (mut year, mut month) = (1970u64, 0);
+    let leap = |y: u64| u64::from(y % 4 == 0 && (y % 100 != 0 || y % 400 == 0));
+    while days >= 365 + leap(year) {
+        days -= 365 + leap(year);
+        year += 1;
+    }
+    let months = [31, 28 + leap(year), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    while days >= months[month] {
+        days -= months[month];
+        month += 1;
+    }
+    let (month, day) = (month + 1, days + 1);
+    let (hour, minute, second) = (secs / 3600, secs / 60 % 60, secs % 60);
+    format!("{year}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
 /// The target triple an archive for `os` is named after in these tests.
 pub fn target(os: Os) -> &'static str {
     match os {

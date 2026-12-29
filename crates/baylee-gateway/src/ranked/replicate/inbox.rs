@@ -1,8 +1,8 @@
 //! Discover fenced assignments, restore the opening and request an exact engine.
 use super::{
-    Arc, Duration, Failure, Head, Instant, JOB_PREFIX, LEASE, Mutex, Phase, Placement, Role, Run,
-    Shared, StatusCode, Uuid, Work, err, identity, invalid, reconstruct, replica, replica_table,
-    rpc, v1,
+    Arc, Duration, Failure, GamePreset, Head, Instant, JOB_PREFIX, LEASE, Mutex, Phase, Placement,
+    Role, Run, Shared, StatusCode, Uuid, Work, current, err, identity, invalid, reconstruct,
+    replica, replica_table, rpc, v1,
 };
 use futures_util::{StreamExt as _, stream};
 use replica::{HostRequest as Request, HostResponse as Response};
@@ -16,7 +16,14 @@ pub(in crate::ranked) async fn poll(state: &Shared) {
     beat.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         beat.tick().await;
-        let compatible = state.agents.lock().ranked_replica_capacity().is_some();
+        // Any engine will do: a match that began on an older one goes on there.
+        let compatible = state
+            .agents
+            .lock()
+            .connected
+            .values()
+            .flat_map(|agent| &agent.engines)
+            .any(|identity| identity.ranked_compatibility().is_some());
         if !compatible && state.ranked.replicas.lock().is_empty() {
             continue;
         }
@@ -35,9 +42,21 @@ pub(in crate::ranked) async fn poll(state: &Shared) {
                 .chain(pending.iter().map(|w| w.fence.match_id))
                 .map(Uuid::from_bytes)
                 .collect();
+            state.ranked.left.lock().retain(|id| assigned.contains(id));
             replica_table::reconcile_absent(state, &assigned).await;
             last_reap = Some(Instant::now());
         }
+        for work in &items {
+            if let Some(game) = work.game {
+                let both = work.phase == Phase::Playing;
+                replica_table::partner(state, Uuid::from_bytes(game), both);
+            }
+        }
+        let reserved = pending.len() + items.iter().filter(|work| work.game.is_none()).count();
+        state
+            .ranked
+            .reserved
+            .store(reserved, std::sync::atomic::Ordering::Relaxed);
         let reservations = pending.into_iter().map(|work| work.fence).chain(
             items
                 .iter()
@@ -131,6 +150,69 @@ async fn sync(state: &Shared, bridge: &crate::central::Bridge, work: Work) -> Re
     restore(state, bridge, work, game).await
 }
 
+/// The table a match is played at and the bytes its engine is given: those of
+/// the first time where this host began the match, else made of what both
+/// players registered. A newer release may make another table of the same
+/// decks, and then its engine would tell another game than the other host's,
+/// which Central calls a dispute and ends the match for. So only the very
+/// build a match began on makes its table, and any other host without the
+/// first bytes says nothing at all: its place is empty when its lease ends,
+/// and the other host goes on.
+async fn table(
+    state: &Shared,
+    bridge: &crate::central::Bridge,
+    work: &Work,
+    game: Uuid,
+    opening: Head,
+    body: &replica::SetupBytes,
+    pools: &[Vec<central_api::ranked::PoolEntry>; 2],
+) -> Result<(GamePreset, Vec<u8>), Failure> {
+    let match_id = Uuid::from_bytes(work.fence.match_id);
+    if let Some(kept) = baylee_db::ranked::replica::opening(&state.db, match_id, game)
+        .await
+        .map_err(|e| crate::db_down(&e.into()))?
+    {
+        let preset = serde_json::from_slice(&kept).map_err(|_| invalid())?;
+        return Ok((preset, kept));
+    }
+    if !current(state, work.compatibility) {
+        if state.ranked.left.lock().insert(match_id) {
+            tracing::warn!(
+                %match_id,
+                "another build began this match and its opening is not stored here; it is left \
+                 to the other host"
+            );
+        }
+        return Err(invalid());
+    }
+    match reconstruct(state, work, body, pools).await {
+        Ok(preset) => {
+            let bytes = serde_json::to_vec(&preset).map_err(|_| invalid())?;
+            Ok((preset, bytes))
+        }
+        Err(failure) => {
+            if matches!(failure.0, StatusCode::BAD_REQUEST | StatusCode::CONFLICT) {
+                // An invalid frozen registration cannot produce a game state.
+                // A negative opening attestation suspends this match neutrally.
+                let _ = rpc(
+                    bridge,
+                    Request::Attest {
+                        fence: work.fence,
+                        head: opening,
+                        state: [0; 32],
+                        accepted: false,
+                        awaited: 0,
+                        decisions: [None; 2],
+                        terminal: None,
+                    },
+                )
+                .await;
+            }
+            Err(failure)
+        }
+    }
+}
+
 async fn restore(
     state: &Shared,
     bridge: &crate::central::Bridge,
@@ -166,31 +248,10 @@ async fn restore(
     {
         return Err(invalid());
     }
-    let preset = match reconstruct(state, &work, &body, &pools).await {
-        Ok(preset) => preset,
-        Err(failure) => {
-            if matches!(failure.0, StatusCode::BAD_REQUEST | StatusCode::CONFLICT) {
-                // An invalid frozen registration cannot produce a game state.
-                // A negative opening attestation suspends this match neutrally.
-                let _ = rpc(
-                    bridge,
-                    Request::Attest {
-                        fence: work.fence,
-                        head: opening,
-                        state: [0; 32],
-                        accepted: false,
-                        awaited: 0,
-                        decisions: [None; 2],
-                        terminal: None,
-                    },
-                )
-                .await;
-            }
-            return Err(failure);
-        }
-    };
+    let match_id = Uuid::from_bytes(work.fence.match_id);
+    let (preset, preset_json) = table(state, bridge, &work, game, opening, &body, &pools).await?;
     let placement = Placement {
-        match_id: Uuid::from_bytes(work.fence.match_id),
+        match_id,
         game,
         format: work.format,
         accounts: work.accounts,
@@ -200,7 +261,7 @@ async fn restore(
     };
     let setup = v1::GameSetup {
         game_id: game.to_string(),
-        preset_json: serde_json::to_vec(&preset).map_err(|_| invalid())?,
+        preset_json,
         seat_names: crate::ranked::seat_names(),
         seat_guests: vec![false; 2],
         seat_accounts: vec![true; 2],
@@ -208,6 +269,12 @@ async fn restore(
         ..Default::default()
     };
     if !replica_table::ensure(state, &placement, &preset).await? {
+        return Err(invalid());
+    }
+    if !baylee_db::ranked::replica::keep_opening(&state.db, match_id, game, &setup.preset_json)
+        .await
+        .map_err(|e| crate::db_down(&e.into()))?
+    {
         return Err(invalid());
     }
     {

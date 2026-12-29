@@ -93,14 +93,17 @@ fn without_an_updater(page: bool, gateway: Option<&str>) -> Updating {
 /// How far this client's own update is.
 fn stand(notice: &UpdateNotice) -> Updating {
     match &notice.shown {
+        Some(Shown::Ready { .. }) if notice.waits => Updating::AfterGame,
         Some(Shown::Ready { .. }) => Updating::Ready,
         Some(Shown::Fetching { stage, .. }) if *stage != Fetch::Paused => Updating::Arriving,
         // Found, and the player's to fetch.
         Some(Shown::Fetching { .. } | Shown::Available { .. } | Shown::Failed { .. }) => {
             Updating::ByHand
         }
-        _ if notice.expecting.is_some() => Updating::Awaited,
-        _ => Updating::ByHand,
+        _ if notice.expecting.is_none() => Updating::ByHand,
+        _ if notice.installs => Updating::Awaited,
+        // On its way, and the player's to install when it is there.
+        _ => Updating::Preparing,
     }
 }
 
@@ -271,13 +274,31 @@ mod tests {
             page: page.clone(),
             why: Why::Off,
         };
+        let waiting = |waits| UpdateNotice {
+            shown: Some(Shown::Ready {
+                version: "0.5.5".into(),
+                page: String::new(),
+            }),
+            waits,
+            ..UpdateNotice::default()
+        };
+        assert_eq!(stand(&waiting(false)), Updating::Ready);
+        assert_eq!(stand(&waiting(true)), Updating::AfterGame);
         let ready = Shown::Ready {
             version: version.clone(),
             page: page.clone(),
         };
+        // Promised only where it installs itself.
+        let mut awaited = UpdateNotice {
+            expecting: Some(version.clone()),
+            ..UpdateNotice::default()
+        };
+        assert_eq!(stand(&awaited), Updating::Preparing);
+        awaited.installs = true;
+        assert_eq!(stand(&awaited), Updating::Awaited);
         for (shown, expecting, stands) in [
             (None, None, Updating::ByHand),
-            (None, Some(version.clone()), Updating::Awaited),
+            (None, Some(version.clone()), Updating::Preparing),
             (Some(fetching(Fetch::Downloading)), None, Updating::Arriving),
             (Some(fetching(Fetch::Paused)), None, Updating::ByHand),
             (Some(available), None, Updating::ByHand),

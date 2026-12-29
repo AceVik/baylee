@@ -150,10 +150,30 @@ pub fn drop_schema_statement(schema: &str) -> String {
 /// If the URL is unusable, the server unreachable, or a migration fails.
 pub async fn connect(url: &str, pool: u32) -> Result<DatabaseConnection> {
     let db = open(url, pool).await?;
-    migration::Migrator::up(&db, None)
-        .await
-        .context("applying migrations")?;
+    migrate(&db).await?;
     Ok(db)
+}
+
+/// Says that this build may work on a database holding migrations of a later
+/// release (`baylee_companions::wire::LATER_SCHEMA_VAR`, spelled out here
+/// because this crate knows nothing of supervisors). Only a supervisor that
+/// goes back to an older release sets it, and only when each of those
+/// migrations said this release can read it.
+const LATER_SCHEMA: &str = "BAYLEE_LATER_SCHEMA";
+
+/// Brings an open database up to date.
+///
+/// # Errors
+///
+/// If a migration fails, or the database holds one this build does not know
+/// and nobody said it may ([`LATER_SCHEMA`]).
+pub async fn migrate(db: &DatabaseConnection) -> Result<()> {
+    if std::env::var_os(LATER_SCHEMA).is_some_and(|set| !set.is_empty()) {
+        migration::Tolerant::up(db, None).await
+    } else {
+        migration::Migrator::up(db, None).await
+    }
+    .context("applying migrations")
 }
 
 /// Open the database as it stands, without migrating it: for an operator's

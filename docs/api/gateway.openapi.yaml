@@ -3890,6 +3890,85 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/updates:
+    post:
+      summary: Choose what becomes of a newer release of this gateway
+      description: |-
+        Whether a newer release is installed by itself, only named,
+        or not looked for; and the yes to one version that changes the database so
+        that no way leads back. Heeded within a few seconds. It is logged with the
+        administrator's account.
+      operationId: manage_updates
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatesBody"
+        required: true
+      responses:
+        "204":
+          description: Chosen
+        "400":
+          description: Neither of the two, or an unknown mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: This gateway's programs are looked after by its operator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: "`BAYLEE_UPDATES` decides, or no such version waits for a yes"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: |-
+            - The choice could not be written down
+            - The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/overview:
     get:
       summary: A gateway's counts, for its administrator
@@ -4539,7 +4618,7 @@ paths:
         "403":
           description: |-
             - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
-            - Wrong host or player
+            - Wrong host or player, or the game to resume is over or gone; never while a kept game is on its way back
           content:
             application/json:
               schema:
@@ -4559,7 +4638,7 @@ paths:
         "503":
           description: |-
             - The account store is unavailable
-            - Central, storage, catalog or engine unavailable
+            - Central, storage, catalog or engine unavailable, or this host or its game is not ready yet
           content:
             application/json:
               schema:
@@ -10843,7 +10922,7 @@ components:
       - guests
       - central
       - mixed
-      description: "Who this gateway lets in: `guests` (guests only), `central` (Baylee Central's accounts only, the default) or `mixed` (both)."
+      description: "Who this gateway lets in: `guests` (guests only), `central` (Baylee Central's accounts only) or `mixed` (both)."
     Availability:
       type: object
       properties:
@@ -12602,6 +12681,13 @@ components:
           - $ref: "#/components/schemas/ConsoleCardTable"
           - type: "null"
           description: The card table decks are checked against, `null` where it cannot be read.
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagePart"
+          description: >-
+            The parts of this gateway, each with where it comes from and, where something
+            is missing, the remedy.
         social:
           description: "Friends and chat: `devices`, `friendships`, `groups`, `pending_slots` and `sockets`, all counts; `null` when the gateway has none or its counts could not be read."
           type:
@@ -12633,6 +12719,7 @@ components:
       - agents
       - ban_lists
       - card_table
+      - parts
       - social
       - daily
       description: "`GET /admin/stats`."
@@ -17550,6 +17637,35 @@ components:
       - role
       - stats
       description: "`GET /manage/overview`."
+    ManagePart:
+      type: object
+      properties:
+        part:
+          type: string
+          description: "Which: `agent`, `card-table`, `ranked`, `central`, `address` or `who-comes-in`; more may follow."
+        state:
+          type: string
+          description: "What it is doing: `starting`, `running`, `missing`, `off` or `yours` (the operator runs it)."
+          enum:
+          - starting
+          - running
+          - missing
+          - "off"
+          - yours
+        source:
+          type: string
+          description: Where it comes from, in English; may be empty.
+        say:
+          type:
+          - string
+          - "null"
+          description: "One sentence for the operator, in English: the remedy where something is missing."
+      required:
+      - part
+      - state
+      - source
+      - say
+      description: One part of the gateway, for whoever runs it.
     ManagePeople:
       type: object
       properties:
@@ -17742,6 +17858,20 @@ components:
           - $ref: "#/components/schemas/ConsoleCardTable"
           - type: "null"
           description: The card table decks are checked against, `null` where it cannot be read.
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagePart"
+          description: >-
+            The parts of this gateway, each with where it comes from and, where something
+            is missing, the remedy.
+        updates:
+          anyOf:
+          - $ref: "#/components/schemas/ManageUpdates"
+          - type: "null"
+          description: >-
+            How updates stand; `null` where the operator starts the parts and installs the
+            programs.
       required:
       - at
       - started_at
@@ -17754,6 +17884,8 @@ components:
       - errors
       - backup
       - card_table
+      - parts
+      - updates
       description: "`GET /manage/server`."
     ManageSet:
       type: object
@@ -17881,6 +18013,61 @@ components:
       - at
       - tables
       description: "`GET /manage/tables`."
+    ManageUpdates:
+      type: object
+      properties:
+        mode:
+          type: string
+          description: "What happens to a newer release: `install` (it is installed by itself), `tell` (it is only named) or `off`."
+          enum:
+          - install
+          - tell
+          - "off"
+        locked:
+          type: boolean
+          description: "`BAYLEE_UPDATES` decides, and `POST /manage/updates` is refused."
+        package:
+          type: boolean
+          description: >-
+            Whether this gateway is an unchanged one from a release's package. Only such a
+            one is updated by itself; any other is told.
+        installed:
+          type: string
+          description: The version running.
+        available:
+          type:
+          - string
+          - "null"
+          description: A newer one that is out, `null` where none is known.
+        stage:
+          type: string
+          description: "How far that one is: `idle`, `fetching`, `ready` (it waits for games a restart would end) or `asks` (it changes the database for good and waits for a yes)."
+          enum:
+          - idle
+          - fetching
+          - ready
+          - asks
+        looked_at:
+          type:
+          - string
+          - "null"
+          description: When somebody last looked, `null` before the first time.
+          format: date-time
+        result:
+          type:
+          - string
+          - "null"
+          description: What came of the last look, download or installation, in English.
+      required:
+      - mode
+      - locked
+      - package
+      - installed
+      - available
+      - stage
+      - looked_at
+      - result
+      description: How updates of this gateway stand.
     MatComposition:
       type: object
       additionalProperties: false
@@ -21670,6 +21857,24 @@ components:
       - more_players
       - more_tables
       description: What an answer does not list, counted.
+    UpdatesBody:
+      type: object
+      properties:
+        mode:
+          anyOf:
+          - description: What happens to a newer release from now on.
+            enum:
+            - install
+            - tell
+            - "off"
+          - type: "null"
+        "yes":
+          type:
+          - string
+          - "null"
+          description: "The version that may be installed although no way leads back from it: the one `available` names while `stage` is `asks`."
+      additionalProperties: false
+      description: What `POST /manage/updates` takes; at least one of the two.
     UseCounts:
       type: object
       properties:

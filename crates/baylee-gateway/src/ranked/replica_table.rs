@@ -24,14 +24,32 @@ pub(crate) struct Role {
     primary: bool,
     pub(super) accounts: [Id; 2],
     lease: Option<Instant>,
+    /// Central says that both hosts of the match are there.
+    pub(super) partner: bool,
 }
 
 impl Role {
     pub(crate) fn generation(self) -> u64 {
         self.generation
     }
+    pub(super) fn primary(self) -> bool {
+        self.primary
+    }
     pub(super) fn serving(self) -> bool {
         self.primary && self.lease.is_some_and(|until| Instant::now() < until)
+    }
+}
+
+#[cfg(test)]
+impl Role {
+    pub(super) fn for_test(partner: bool) -> Self {
+        Self {
+            generation: 1,
+            primary: true,
+            accounts: [[1; 16], [2; 16]],
+            lease: None,
+            partner,
+        }
     }
 }
 
@@ -42,6 +60,7 @@ impl Placement {
             primary: self.primary,
             accounts: self.accounts,
             lease: None,
+            partner: false,
         }
     }
     fn binding(self) -> Binding {
@@ -108,7 +127,8 @@ fn revoke(game: &mut LobbyGame) {
     game.outboxes.clear();
 }
 
-/// Realize a verified Central work item and tell the worker whether to start an engine.
+/// Realize a verified Central work item, whose table `replicate` made or kept
+/// and checked, and tell the worker whether to start an engine.
 /// Installation creates neither an ordinary room nor an authenticated player session.
 pub(super) async fn ensure(
     state: &Shared,
@@ -119,7 +139,6 @@ pub(super) async fn ensure(
     if placement.accounts[0] == placement.accounts[1]
         || placement.generation == 0
         || placement.match_id != placement.game
-        || !super::deck::safe_setup(placement.format, preset)
     {
         return Err(conflict());
     }
@@ -259,6 +278,20 @@ pub(super) fn activate(
         role.lease = Some(until);
     }
     Ok(())
+}
+
+/// Notes whether both hosts of the match are there, as Central just said.
+pub(super) fn partner(state: &Shared, game: Uuid, here: bool) {
+    if let Some(role) = state
+        .lobby
+        .lock()
+        .games
+        .get_mut(&game.to_string())
+        .and_then(|table| table.ranked.as_mut())
+        .and_then(|binding| binding.replica.as_mut())
+    {
+        role.partner = here;
+    }
 }
 
 pub(super) fn fence(state: &Shared, game: Uuid, generation: u64) {

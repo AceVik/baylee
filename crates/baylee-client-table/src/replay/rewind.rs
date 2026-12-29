@@ -104,6 +104,7 @@ impl Duel {
             hovered_log: None,
             trigger_sheet: None,
             trigger_answer: None,
+            triggers: Default::default(),
             // ---- forgotten: the end. A jump back takes the end sheet down.
             closed: None,
             last_error: None,

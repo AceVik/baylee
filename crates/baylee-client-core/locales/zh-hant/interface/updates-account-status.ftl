@@ -118,3 +118,7 @@ NewerGatewayArriving = 此 Gateway 執行的是較新的版本。你的版本正
 NewerGatewayReady = 此 Gateway 執行的是較新的版本。你的版本已就緒：請重新啟動 Baylee。
 UpdateExpecting = 版本 { $version } 正在準備中，會自動下載
 PageReload = 重新載入
+UpdateReadyAfterGame = 更新 { $version } 已就緒 – 對局結束後，結束程式時安裝
+UpdateWaitsForGame = 更新已就緒。它會等待你正在進行的對局結束，並在之後結束程式時安裝。
+UpdatePreparing = 版本 { $version } 正在準備中
+NewerGatewayPreparing = 此 Gateway 執行的是較新的版本。你的版本正在準備中。

@@ -402,7 +402,7 @@ async fn login(
     }
     // The mode in force decides, before anything is read (`authmode.rs`);
     // the console's own sign-in below follows none.
-    if !state.auth_mode.current().central() {
+    if !state.auth_mode().central() {
         return StatusCode::FORBIDDEN.into_response();
     }
     match read_token(&body) {
@@ -425,7 +425,7 @@ async fn login(
 /// @return 429: "Too many admissions"
 /// @return 503: "Central or host unavailable"
 async fn ranked_login(State(state): State<Shared>, body: Bytes) -> Response {
-    if !state.auth_mode.current().central() {
+    if !state.auth_mode().central() {
         return StatusCode::FORBIDDEN.into_response();
     }
     // All legitimate seats can arrive from the same relay. Bound signature

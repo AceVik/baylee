@@ -14,7 +14,7 @@ use baylee_update::service::{Command, Report, Service, Settings};
 use baylee_update::sign::{self, SigningKey, VerifyingKey};
 use sha2::{Digest as _, Sha256};
 use std::time::{Duration, Instant};
-use support::{Answer, Stub, expected, installed, snapshot};
+use support::{Answer, Stub, exe, expected, installed, published, snapshot};
 
 const OLD: &str = "0.1.0-beta.2";
 const NEWER: &str = "0.1.0-beta.3";
@@ -58,20 +58,30 @@ enum Publish {
 
 /// Serves a releases list with `NEWER` for `os` and its files.
 fn publish(stub: &Stub, os: Os, how: Publish) {
+    publish_as(stub, os, how, NEWER);
+}
+
+/// The list's `ETag`: another one for every list.
+fn etag(how: Publish, newer: &str) -> String {
+    format!("\"list-{newer}-{}\"", how as u8)
+}
+
+/// [`publish`], as `newer`.
+fn publish_as(stub: &Stub, os: Os, how: Publish, newer: &str) {
     let named_for = match how {
         Publish::MainLineAsFallback | Publish::Fallback => FALLBACK,
         _ => support::target(os),
     };
-    let name = baylee_update::release::archive_name(NEWER, named_for);
+    let name = baylee_update::release::archive_name(newer, named_for);
     let (_, mut bytes) = match how {
         Publish::WrongVersion => support::archive(os, OLD),
         Publish::WrongArchitecture => {
-            support::archive_for_target(os, NEWER, "aarch64-unknown-linux-gnu")
+            support::archive_for_target(os, newer, "aarch64-unknown-linux-gnu")
         }
         Publish::FallbackAsMainLine | Publish::Fallback => {
-            support::archive_for_target(os, NEWER, FALLBACK)
+            support::archive_for_target(os, newer, FALLBACK)
         }
-        _ => support::archive(os, NEWER),
+        _ => support::archive(os, newer),
     };
     let signer = if how == Publish::SignedByAStranger {
         stranger()
@@ -103,8 +113,8 @@ fn publish(stub: &Stub, os: Os, how: Publish) {
         }));
     }
     let releases = serde_json::json!([
-        {"tag_name": format!("v{NEWER}"), "draft": false, "prerelease": true,
-         "html_url": format!("{}/page/v{NEWER}", stub.base), "assets": assets},
+        {"tag_name": format!("v{newer}"), "draft": false, "prerelease": true,
+         "html_url": format!("{}/page/v{newer}", stub.base), "assets": assets},
         {"tag_name": format!("v{OLD}"), "draft": false, "prerelease": true,
          "html_url": format!("{}/page/v{OLD}", stub.base), "assets": []},
     ]);
@@ -112,7 +122,7 @@ fn publish(stub: &Stub, os: Os, how: Publish) {
         "/releases",
         Answer {
             status: 200,
-            headers: vec![("ETag".into(), "\"list-1\"".into())],
+            headers: vec![("ETag".into(), etag(how, newer))],
             body: releases.to_string().into_bytes(),
         },
     );
@@ -180,7 +190,7 @@ fn a_signed_update_is_downloaded_verified_staged_and_installed_on_exit() {
                 .1
                 .get("if-none-match")
                 .map(String::as_str),
-            Some("\"list-1\"")
+            Some(etag(Publish::Signed, NEWER).as_str())
         );
         // "Exit".
         let applied = apply::apply(&install, OLD).unwrap();
@@ -671,7 +681,7 @@ fn with_automatic_checks_on_it_asks_at_start_and_every_period() {
     assert_eq!(seen[0].1.get("if-none-match"), None);
     assert_eq!(
         seen[1].1.get("if-none-match").map(String::as_str),
-        Some("\"list-1\"")
+        Some(etag(Publish::Unsigned, NEWER).as_str())
     );
     // Switched off while running: the period no longer asks.
     service.send(Command::Settings(Settings {
@@ -700,7 +710,7 @@ fn authentic_signatures_cannot_relabel_a_version_or_architecture() {
     ] {
         let why = refused(how, vec![test_key().verifying_key()]);
         assert!(
-            matches!(why, Manual::Download(ref reason) if reason.contains("version/target")),
+            matches!(why, Manual::NotOurs(ref reason) if reason.contains("version/target")),
             "{why:?}"
         );
     }
@@ -730,6 +740,8 @@ fn quick_pace() -> Pace {
         slow: minutes(10),
         slow_after: Duration::from_mins(1),
         lasts: Duration::from_hours(1),
+        stands: minutes(1),
+        most: usize::MAX,
     }
 }
 
@@ -737,8 +749,12 @@ fn hint(version: &str) -> Command {
     Command::Hint(semver::Version::parse(version).unwrap())
 }
 
-/// A list whose newest release holds only `assets`.
+/// A list whose newest release was published now and holds only `assets`.
 fn publish_list(stub: &Stub, tag: &str, assets: &[&str]) {
+    publish_list_at(stub, tag, assets, Some(&published(Duration::ZERO)));
+}
+
+fn publish_list_at(stub: &Stub, tag: &str, assets: &[&str], at: Option<&str>) {
     let assets: Vec<_> = assets
         .iter()
         .map(|name| {
@@ -747,7 +763,8 @@ fn publish_list(stub: &Stub, tag: &str, assets: &[&str]) {
         })
         .collect();
     let list = serde_json::json!([{"tag_name": tag, "draft": false, "prerelease": true,
-        "html_url": format!("{}/page", stub.base), "assets": assets}]);
+        "html_url": format!("{}/page", stub.base), "assets": assets,
+        "published_at": at}]);
     stub.route("/releases", Answer::ok(list.to_string()));
 }
 
@@ -895,4 +912,227 @@ fn a_hint_waits_out_a_spent_limit() {
         "{reports:?}"
     );
     assert!(begun.elapsed() >= Duration::from_millis(1900));
+}
+
+/// How often the archive itself was asked for.
+fn archives(stub: &Stub) -> usize {
+    let paths = stub.paths();
+    let whole = |path: &&String| path.contains("/dl/") && path.ends_with(".tar.gz");
+    paths.iter().filter(whole).count()
+}
+
+/// The archive arrived and the disk is too full to unpack it: it stays, and is
+/// neither fetched nor read again until there is room, then installed as it
+/// lies there.
+#[test]
+fn an_archive_without_room_to_unpack_is_kept_and_never_fetched_again() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static FREE: AtomicU64 = AtomicU64::new(0);
+    let os = Os::Linux;
+    let stub = Stub::start();
+    publish(&stub, os, Publish::Signed);
+    let (_, install, _) = installed(os, OLD, "no-room");
+    let asking = context(os, &install, vec![test_key().verifying_key()]);
+    let client = || {
+        let mut checker = Checker::new(api(&stub), OLD);
+        checker.free_as(|_| Some(FREE.load(Ordering::SeqCst)));
+        checker
+    };
+    let no_room = |outcome: Outcome| {
+        assert!(
+            matches!(
+                outcome,
+                Outcome::Available {
+                    why: Manual::NoSpace { free: 0, .. },
+                    ..
+                }
+            ),
+            "{outcome:?}"
+        );
+    };
+    let mut checker = client();
+    no_room(checker.run(&asking));
+    let asked = stub.count();
+    for looks in 1..=5 {
+        no_room(checker.run(&asking));
+        assert_eq!(stub.count(), asked + looks, "the list and nothing else");
+    }
+    // Nor by a client started again, which has to read it once more.
+    let mut checker = client();
+    no_room(checker.run(&asking));
+    assert_eq!(archives(&stub), 1);
+    FREE.store(u64::MAX, Ordering::SeqCst);
+    let outcome = checker.run(&asking);
+    assert!(matches!(outcome, Outcome::Staged { .. }), "{outcome:?}");
+    assert_eq!(archives(&stub), 1);
+    let name = baylee_update::release::archive_name(NEWER, support::target(os));
+    assert!(!install.stage().join(name).exists(), "it is used up");
+}
+
+/// What lies there is verified again before it is used.
+#[test]
+fn a_kept_archive_that_changed_on_the_disk_is_fetched_anew() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    publish(&stub, os, Publish::Signed);
+    let (_, install, _) = installed(os, OLD, "kept-changed");
+    let asking = context(os, &install, vec![test_key().verifying_key()]);
+    let mut checker = Checker::new(api(&stub), OLD);
+    checker.free_as(|_| Some(0));
+    checker.run(&asking);
+    let name = baylee_update::release::archive_name(NEWER, support::target(os));
+    let kept = install.stage().join(name);
+    let mut bytes = std::fs::read(&kept).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::write(&kept, bytes).unwrap();
+    let mut checker = Checker::new(api(&stub), OLD);
+    let outcome = checker.run(&asking);
+    assert!(
+        matches!(
+            &outcome,
+            Outcome::Available {
+                why: Manual::Download(_),
+                ..
+            }
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(apply::staged(&install), None);
+    let outcome = checker.run(&asking);
+    assert!(matches!(outcome, Outcome::Staged { .. }), "{outcome:?}");
+    assert_eq!(archives(&stub), 2);
+}
+
+/// A refused archive is not fetched again by the next look, nor by a client
+/// started again, only when the player asks or the release has another one.
+#[test]
+fn a_refused_archive_is_remembered() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    publish(&stub, os, Publish::Tampered);
+    let (_, install, _) = installed(os, OLD, "refused-again");
+    let asking = context(os, &install, vec![test_key().verifying_key()]);
+    let mut checker = Checker::new(api(&stub), OLD);
+    let refused = |outcome: Outcome| {
+        assert!(
+            matches!(
+                &outcome,
+                Outcome::Available {
+                    why: Manual::NotOurs(_),
+                    ..
+                }
+            ),
+            "{outcome:?}"
+        );
+    };
+    for _ in 0..3 {
+        refused(checker.run(&asking));
+    }
+    refused(Checker::new(api(&stub), OLD).run(&asking));
+    assert_eq!(archives(&stub), 1);
+    checker.insist(true);
+    refused(checker.run(&asking));
+    assert_eq!(archives(&stub), 2);
+    checker.insist(false);
+    refused(checker.run(&asking));
+    assert_eq!(archives(&stub), 2);
+    // The next release is another archive.
+    publish_as(&stub, os, Publish::Signed, "0.1.0-beta.4");
+    let outcome = checker.run(&asking);
+    assert!(matches!(outcome, Outcome::Staged { .. }), "{outcome:?}");
+}
+
+/// A gateway names a version nobody ever publishes, and the release that is
+/// there cannot be installed: the client goes on looking, and has the archive
+/// once.
+#[test]
+fn a_version_nobody_publishes_does_not_have_the_last_one_fetched_again() {
+    let os = Os::Linux;
+    for how in [Publish::Tampered, Publish::WrongVersion] {
+        let stub = Stub::start();
+        publish(&stub, os, how);
+        let (_, install, _) = installed(os, OLD, "never-published");
+        let service = Service::start(
+            api(&stub),
+            context(os, &install, vec![test_key().verifying_key()]),
+            Settings::default(),
+            false,
+            quick_pace(),
+        )
+        .unwrap();
+        service.send(hint("9.0.0"));
+        let lists = || stub.paths().iter().filter(|p| *p == "/releases").count();
+        let end = Instant::now() + Duration::from_secs(30);
+        while lists() < 6 && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(lists() >= 6, "it still looks for the one that was named");
+        assert_eq!(archives(&stub), 1);
+    }
+}
+
+/// An older package that is staged stays until the newer one is complete, and
+/// the exit installs it meanwhile.
+#[test]
+fn a_newer_release_takes_the_older_packages_place_only_when_it_is_whole() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    publish(&stub, os, Publish::Signed);
+    let (_, install, _) = installed(os, OLD, "older-stays");
+    let asking = context(os, &install, vec![test_key().verifying_key()]);
+    let mut checker = Checker::new(api(&stub), OLD);
+    checker.run(&asking);
+    let staged = apply::staged(&install).expect("the older one");
+    assert_eq!(staged.version, NEWER);
+    let program = exe(os, &install.stage().join(NEW));
+    let older = std::fs::read(&program).unwrap();
+    for how in [Publish::Tampered, Publish::WrongVersion, Publish::Unsigned] {
+        publish_as(&stub, os, how, "0.1.0-beta.4");
+        checker.insist(true);
+        let outcome = checker.run(&asking);
+        assert!(matches!(outcome, Outcome::Available { .. }), "{outcome:?}");
+        assert_eq!(apply::staged(&install), Some(staged.clone()));
+        assert_eq!(std::fs::read(&program).unwrap(), older);
+    }
+    publish_as(&stub, os, Publish::Signed, "0.1.0-beta.4");
+    let outcome = checker.run(&asking);
+    assert!(matches!(outcome, Outcome::Staged { .. }), "{outcome:?}");
+    assert_eq!(apply::staged(&install).unwrap().version, "0.1.0-beta.4");
+    assert_ne!(std::fs::read(&program).unwrap(), older);
+}
+
+/// A release without this platform's package is awaited for a day. After that,
+/// and where nothing says when it was published, it is a link as before.
+#[test]
+fn a_package_that_never_follows_is_a_link_after_a_day() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    let (_, install, _) = installed(os, OLD, "never-follows");
+    let asking = context(os, &install, vec![test_key().verifying_key()]);
+    let mut checker = Checker::new(api(&stub), OLD);
+    let hours = |hours| published(Duration::from_hours(hours));
+    for (at, awaited) in [
+        (Some(hours(0)), true),
+        (Some(hours(23)), true),
+        (Some(hours(25)), false),
+        (Some(hours(24 * 90)), false),
+        (Some("yesterday".to_owned()), false),
+        (None, false),
+    ] {
+        publish_list_at(&stub, &format!("v{NEWER}"), &[], at.as_deref());
+        let outcome = checker.run(&asking);
+        let expected = if awaited {
+            Outcome::Preparing {
+                version: NEWER.into(),
+            }
+        } else {
+            Outcome::Available {
+                version: NEWER.into(),
+                page: format!("{}/page", stub.base),
+                why: Manual::NoArchive,
+            }
+        };
+        assert_eq!(outcome, expected, "{at:?}");
+    }
 }

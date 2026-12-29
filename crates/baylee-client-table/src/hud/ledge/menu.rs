@@ -100,6 +100,9 @@ pub(in crate::hud) mod remembered;
 /// measured by the same test.
 const MENU_W: f32 = 322.0;
 
+/// The least width of a table that has room for the list beside the stack.
+const BESIDE: f32 = 900.0;
+
 /// The air either side of a row. The drawer's number, because this is the
 /// drawer's shape one level smaller.
 const MENU_PAD_X: f32 = 16.0;
@@ -200,6 +203,8 @@ pub struct MenuRevision {
     guidance: Option<priority::Page>,
     /// The list of everything remembered, while it is open.
     remembered: Option<remembered::Page>,
+    /// It stands beside the stack's column and not over it.
+    beside: bool,
     /// How long that list is, for its row.
     remembers: usize,
     /// Whether the player has it open.
@@ -345,7 +350,7 @@ pub fn sync_menu(
     host: Option<Res<crate::InstalledHost>>,
     behind: Option<Res<crate::outside::Behind>>,
     pointers: Option<Res<bevy::picking::events::PointerState>>,
-    parents: Query<&ChildOf>,
+    (parents, windows, ui): (Query<&ChildOf>, Query<&Window>, Option<Res<UiScale>>),
 ) {
     let Ok((panel, standing, seen, mut fold)) = panel.single_mut() else {
         // No panel yet: the overlay has not built its root. The gate is left
@@ -363,7 +368,13 @@ pub fn sync_menu(
     if fold.stops && (!duel.game_menu || !priority::available(&duel)) {
         fold.stops = false;
     }
+    let listed = duel.recall.list.is_some() && duel.game_menu && priority::available(&duel);
     let next = MenuRevision {
+        beside: listed
+            && windows
+                .iter()
+                .any(|w| scale::space(w, ui.as_deref()).x >= BESIDE)
+            && stack::holds_its_column(&duel, settings.stack_panel_at),
         guidance: fold.stops.then(|| priority::Page::read(&duel)),
         remembered: duel
             .recall
@@ -436,6 +447,32 @@ pub fn sync_menu(
     if !next.open {
         return;
     }
+    // The list is read against the table, so nothing shows through it, and
+    // the stack, which it may speak of, stays to be seen beside it.
+    let right = if next.beside {
+        2.0 * EDGE + stack::STACK_PANEL_W
+    } else {
+        EDGE
+    };
+    commands
+        .entity(panel)
+        .insert(if next.remembered.is_some() {
+            (
+                BackgroundColor(palette::DOCK_GROUND.with_alpha(1.0)),
+                BorderColor::all(palette::DOCK_EDGE),
+            )
+        } else {
+            (
+                BackgroundColor(palette::DIALOG),
+                BorderColor::all(palette::DIALOG_LINE),
+            )
+        })
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            if node.right != px(right) {
+                node.right = px(right);
+            }
+        });
     if let Some(page) = &next.remembered {
         remembered::show(&mut commands, panel, &fonts, lang, page, texts.as_deref());
         return;

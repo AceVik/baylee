@@ -551,6 +551,23 @@ impl Client {
         Ok(())
     }
 
+    /// Presses the left button at a place and holds it there, for a drag that
+    /// is looked at on its way: [`Self::hover`] carries on, [`Self::let_go`]
+    /// ends it.
+    pub fn hold(&self, x: f32, y: f32) -> Result<()> {
+        self.devctl.post(
+            "pointer",
+            &json!({"x": x, "y": y, "button": "left", "hold": true}),
+        )?;
+        Ok(())
+    }
+
+    /// Lets go of what [`Self::hold`] pressed.
+    pub fn let_go(&self) -> Result<()> {
+        self.devctl.post("pointer", &json!({"release": true}))?;
+        Ok(())
+    }
+
     /// Spins the wheel over a target, `lines` down (negative: up).
     pub fn scroll(&self, over: impl Into<Target>, lines: f32) -> Result<()> {
         self.hover(over)?;

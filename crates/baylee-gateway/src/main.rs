@@ -39,6 +39,7 @@ mod engine;
 mod factsexport;
 mod fill;
 mod handle;
+mod hold;
 mod hosted_mcp;
 mod keep;
 mod lab;
@@ -50,7 +51,9 @@ mod mcp;
 mod metrics;
 mod moderation;
 mod namebook;
+mod offer;
 mod openapi;
+mod parts;
 mod pool;
 mod poolfacts;
 mod presence;
@@ -235,7 +238,13 @@ fn write_port_file(path: &std::path::Path, port: u16) -> std::io::Result<()> {
 /// but refuse, and refusing at startup is the only place it can do so
 /// honestly. The alternative — answering every request with a 503 — is a
 /// process that looks healthy to anything watching it.
-async fn open_database(store_path: &std::path::Path) -> sea_orm::DatabaseConnection {
+///
+/// A `supervised` gateway takes its hold on the database first (`hold.rs`):
+/// what it migrates is nobody else's.
+async fn open_database(
+    store_path: &std::path::Path,
+    supervised: bool,
+) -> (sea_orm::DatabaseConnection, Option<hold::Hold>) {
     let url = std::env::var("DATABASE_URL")
         .ok()
         .filter(|u| !u.is_empty())
@@ -254,10 +263,24 @@ async fn open_database(store_path: &std::path::Path) -> sea_orm::DatabaseConnect
         .and_then(|p| p.parse().ok())
         .unwrap_or(baylee_db::DEFAULT_POOL);
 
-    let db = match baylee_db::connect(&url, pool).await {
-        Ok(db) => db,
-        Err(e) => panic!("{e:#}"),
+    let db = baylee_db::open(&url, pool)
+        .await
+        .unwrap_or_else(|e| panic!("{e:#}"));
+    let hold = if supervised {
+        match hold::Hold::take(&db).await {
+            Ok(hold) => Some(hold),
+            Err(why) => {
+                tracing::error!("{why}");
+                eprintln!("baylee-gateway: {why}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
     };
+    baylee_db::migrate(&db)
+        .await
+        .unwrap_or_else(|e| panic!("{e:#}"));
     tracing::info!(url = %baylee_db::redacted(&url), pool, "database ready");
 
     // The precons this build plays, offered beside the house decks
@@ -300,7 +323,7 @@ async fn open_database(store_path: &std::path::Path) -> sea_orm::DatabaseConnect
         Err(e) => tracing::error!("{e:#}"),
     }
 
-    db
+    (db, hold)
 }
 
 /// Periodically reclaims finished games (after a grace period), stale

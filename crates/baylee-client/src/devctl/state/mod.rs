@@ -2152,6 +2152,15 @@ fn buttons_json(believed: &Believed) -> String {
             shelf::Shelf::on(spoken),
         );
     }
+    for (control, node, place) in &believed.shelf.triggers {
+        push(
+            "trigger",
+            format!("{control:?}"),
+            node,
+            place.translation,
+            String::new(),
+        );
+    }
     for (button, node, place, seen) in &believed.stack_buttons {
         if seen.get() {
             push(

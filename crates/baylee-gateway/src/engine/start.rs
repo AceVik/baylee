@@ -52,8 +52,9 @@ fn start(state: &Shared, game_id: &str, replica_job: Option<&str>) -> Result<(),
                 return Err("incompatible ranked rules");
             }
             // An older build an agent keeps is for the games it began and
-            // goes on with, nothing else (`Identity::hostable`).
-            if !required.valid() && !game.restored() {
+            // goes on with, nothing else (`Identity::hostable`). A mirrored
+            // match says itself which build it began on (`replicate`).
+            if !required.valid() && !game.restored() && replica_job.is_none() {
                 return Err("only a resumed game runs on an older engine build");
             }
             agents.pick_exact(required)

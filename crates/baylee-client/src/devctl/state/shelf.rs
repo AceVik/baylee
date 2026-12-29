@@ -32,6 +32,16 @@ pub(super) struct Shelf<'w, 's> {
         With<HintBubble>,
     >,
     lines: Query<'w, 's, &'static Text>,
+    /// The controls of the trigger sheet.
+    pub(super) triggers: Query<
+        'w,
+        's,
+        (
+            &'static crate::hud::tray::triggers::TriggerPress,
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+        ),
+    >,
 }
 
 impl Shelf<'_, '_> {

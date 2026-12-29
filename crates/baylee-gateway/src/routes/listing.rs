@@ -90,11 +90,11 @@ pub(crate) async fn listing(state: &Shared, account_id: &str) -> LobbyListing {
 
 /// The newest release this gateway knows of, when it is newer than its own.
 ///
-/// No gateway looks for one yet: a self-updating one answers here what its
-/// supervisor found, and sends on `lobby_changed` when that changes, which
-/// pushes it to every client, at a table too.
-fn known_release(_state: &Shared) -> Option<String> {
-    None
+/// What its supervisor found; none where nobody looks after its updates. A
+/// change of it moves the lobby (`supervised::start`), which pushes it to
+/// every client, at a table too.
+fn known_release(state: &Shared) -> Option<String> {
+    crate::parts::update(state)?.available
 }
 
 /// One page of the listing, searched and counted.
