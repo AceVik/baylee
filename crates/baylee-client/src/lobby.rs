@@ -199,11 +199,9 @@ pub struct LobbyState {
     /// restore would replace the unsaved edits (`DESIGN` §C.3, Q-C3).
     pub(crate) confirm_restore: bool,
     pub(super) confirmation: Option<confirm::Destructive>,
-    /// A gateway link that found nobody signed in opened Central's sign-in;
-    /// back from it, the same link asks about this device's list instead
-    /// (`links`).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) link_asked_central: bool,
+    /// The `baylee:` link that waits for the player, as far as the sign-in
+    /// form names it (`links`).
+    pub(super) link_waits: front::waiting::LinkWaits,
     /// The pairing links this client claimed lately (`central::pairing`):
     /// the same link again is dropped without a word.
     #[cfg(not(target_arch = "wasm32"))]
@@ -801,8 +799,7 @@ impl LobbyState {
             confirm_leave: false,
             confirm_restore: false,
             confirmation: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            link_asked_central: false,
+            link_waits: front::waiting::LinkWaits::default(),
             #[cfg(not(target_arch = "wasm32"))]
             claimed_pairings: central::pairing::Claimed::default(),
             #[cfg(not(target_arch = "wasm32"))]
