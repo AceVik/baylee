@@ -359,8 +359,11 @@ impl Queue {
 /// Where the field that was at `was` is now: it may have moved, or grown with its
 /// text. `None` if it is not to be seen.
 pub(in crate::softkeys) fn same_field(was: Rect, fields: &[Rect]) -> Option<Rect> {
-    let as_wide =
-        |it: &&Rect| (it.min.x - was.min.x).abs() < 8.0 && (it.max.x - was.max.x).abs() < 8.0;
+    // Nearly: a finger after a mouse has the form laid out at another scale.
+    let as_wide = |it: &&Rect| {
+        let shared = it.max.x.min(was.max.x) - it.min.x.max(was.min.x);
+        shared > 0.9 * it.width().max(was.width())
+    };
     let away = |it: &Rect| (it.center().y - was.center().y).abs();
     (fields.iter().filter(as_wide))
         .min_by(|a, b| away(a).total_cmp(&away(b)))

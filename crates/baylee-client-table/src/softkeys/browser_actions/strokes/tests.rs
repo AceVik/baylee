@@ -248,7 +248,13 @@ fn a_field_is_followed_when_the_form_moves() {
     let twin = Rect::new(25.0, 20.0, 820.0, 60.0);
     assert_eq!(same_field(was, &[twin, now]), Some(now));
     // A field that became wider holds the middle of what it was.
-    let wider = Rect::new(5.0, 220.0, 840.0, 316.0);
+    let wider = Rect::new(5.0, 220.0, 1000.0, 316.0);
     assert_eq!(same_field(was, &[other, wider]), Some(wider));
+    // A mouse's layout becomes a finger's.
+    let (mouse, finger) = (
+        Rect::new(61.0, 142.0, 784.0, 203.0),
+        Rect::new(49.0, 118.0, 795.0, 168.0),
+    );
+    assert_eq!(same_field(mouse, &[other, finger]), Some(finger));
     assert_eq!(same_field(was, &[other]), None, "not to be seen");
 }

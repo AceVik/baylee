@@ -30,8 +30,9 @@ const HOLD: f64 = 500.0;
 const ANSWER: u8 = 30;
 /// Frames a field may forget to say that it has the caret.
 const GRACE: u8 = 3;
-/// Frames the field under the keyboard may be out of sight, as while its form is
-/// drawn anew. After them a sheet covers it, and the keyboard goes.
+/// Frames the field with an owner's caret may be out of sight, as while its form
+/// is drawn anew. After them a sheet covers it, and the keyboard goes. A field
+/// that reads keys says for itself that it is there.
 const COVERED: u8 = 15;
 /// Frames of silence after which what the game holds is written back.
 const QUIET: u8 = 2;
@@ -110,7 +111,9 @@ struct Heard {
     caret: Option<Rect>,
     /// The field that was tapped.
     at: Option<Rect>,
-    /// Frames that it has been out of sight.
+    /// It is the one with the owner's caret, as the game said.
+    known: bool,
+    /// Frames that this one has been out of sight.
     covered: u8,
     /// How far the page is moved up.
     lifted: f64,
@@ -526,14 +529,17 @@ impl Page {
     /// puts the keyboard away once the field is out of sight.
     fn lift(&self) {
         let mut heard = self.heard.borrow_mut();
-        let now = match (&heard.session, heard.caret) {
-            (Session::Owner, Some(caret)) => Some(caret),
-            _ => heard.at.and_then(|at| same_field(at, &heard.fields)),
-        };
-        if now.is_none() && heard.at.is_some() && heard.raised {
+        let owned = matches!(heard.session, Session::Owner);
+        let caret = heard.caret.filter(|_| owned);
+        heard.known = owned && (caret.is_some() || heard.known);
+        let now = caret.or_else(|| {
+            let at = heard.at.filter(|_| !heard.known)?;
+            same_field(at, &heard.fields)
+        });
+        if now.is_none() && heard.known && heard.raised {
             heard.covered += 1;
             if heard.covered > COVERED {
-                (heard.at, heard.covered) = (None, 0);
+                (heard.at, heard.known, heard.covered) = (None, false, 0);
                 drop(heard);
                 self.give_back();
                 heard = self.heard.borrow_mut();
@@ -661,6 +667,7 @@ impl Heard {
             return None;
         };
         self.at = Some(*field);
+        self.known = false;
         self.asked = ANSWER;
         self.paste = None;
         Some(Tapped {
