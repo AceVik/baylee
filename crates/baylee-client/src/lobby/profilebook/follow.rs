@@ -23,7 +23,6 @@ pub(super) fn follow(
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
-    (fingers, buttons): (Option<Res<Touches>>, Option<Res<ButtonInput<MouseButton>>>),
     mut reading: ResMut<Reading>,
 ) {
     let reading = reading.bypass_change_detection();
@@ -93,11 +92,7 @@ pub(super) fn follow(
     } else {
         reading.chapter()
     };
-    // A press on the way, and the frame that it ends in.
-    let left = MouseButton::Left;
-    let held = fingers.is_some_and(|f| f.iter().next().is_some() || f.any_just_released())
-        || buttons.is_some_and(|b| b.pressed(left) || b.just_released(left));
-    if let Some(lists) = due(reading, open, now, (fresh, anew, changed), held) {
+    if let Some(lists) = due(reading, open, now, (fresh, anew, changed)) {
         let version = super::super::header::version_news(update.as_deref())
             .map(crate::update::Shown::version);
         let next = staged.0.as_deref().cloned().unwrap_or_else(|| {
@@ -176,15 +171,12 @@ fn take_up(reading: &mut Reading, state: &LobbyState, key: String, over: bool) {
 /// Whether the book is to be read now, and which of the two long lists with
 /// it. It is read when something changed that it is read from, and now and
 /// then for the day and the hours it names. Nothing is read while a leaf
-/// turns, save a list that was left for later and is being turned to. Nor is it
-/// while a press is `held`: one beside the search takes the caret from it, and a
-/// page written anew for that has no longer the word that was pressed.
-pub(super) fn due(
+/// turns, save a list that was left for later and is being turned to.
+fn due(
     reading: &mut Reading,
     open: Chapter,
     now: f32,
     (fresh, anew, changed): (bool, bool, bool),
-    held: bool,
 ) -> Option<Lists> {
     if changed || now - reading.read_at > CLOCK {
         reading.old = true;
@@ -199,8 +191,7 @@ pub(super) fn due(
         games: reading.old_lists.games && (quiet || open == Chapter::Games),
     };
     let something = reading.old || lists != Lists::default();
-    let may =
-        (anew || now - reading.read_at > BREATH) && reading.turner.resting() && (fresh || !held);
+    let may = (anew || now - reading.read_at > BREATH) && reading.turner.resting();
     let turned_to = open != reading.read_in && lists != Lists::default();
     if !something || !may && !turned_to {
         return None;

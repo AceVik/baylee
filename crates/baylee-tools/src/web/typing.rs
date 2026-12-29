@@ -292,7 +292,7 @@ impl Phone {
         self.tap_lifted((200.0, 151.0), 0.8)?;
         self.holds("Victory", Some((7, 7)))?;
         // Another screen has a search of its own with the caret in it.
-        self.tap_lifted((462.0, 170.0), 0.0)?;
+        self.tap_lifted((614.0, 155.0), 0.0)?;
         self.is_drawn()?;
         ensure!(
             self.field()?.id.is_none(),
