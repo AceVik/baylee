@@ -494,10 +494,16 @@ fn left_behind(answered: &mut Answered) {
     const VERSION: &str = "0.5.3";
     match answered {
         Answered::Server(server) => {
+            let said = format!("{VERSION} needs a newer gateway program");
+            for part in &mut server.parts {
+                if part.part == "updates" {
+                    part.say = Some(said.clone());
+                }
+            }
             if let Some(updates) = &mut server.updates {
                 updates.available = Some(VERSION.into());
                 updates.trouble = Some(UpdateTrouble::Program);
-                updates.result = Some(format!("{VERSION} needs a newer gateway program"));
+                updates.result = Some(said);
             }
         }
         Answered::Today(today) => today.notices.push(Notice {

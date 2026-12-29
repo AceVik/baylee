@@ -205,10 +205,11 @@ pub fn tile_columns(count: usize, most: usize) -> usize {
 
 /// How `count` tiles share rows of at most `most` without a hole: into how many
 /// equal parts a row is cut, and how many of them each tile takes. The last
-/// row's tiles share it evenly where they are fewer.
+/// row's tiles share it evenly where they are fewer, so that an odd number
+/// stands two in a row where two fit, and not one below the other.
 #[must_use]
 pub fn tile_spans(count: usize, most: usize) -> (usize, Vec<usize>) {
-    let columns = tile_columns(count, most);
+    let columns = tile_columns(count, most).max(most.min(count).min(2));
     let left = count % columns;
     if left == 0 {
         return (columns, vec![1; count]);
@@ -353,6 +354,8 @@ mod tests {
         assert_eq!(tile_spans(4, 4), (4, vec![1; 4]));
         assert_eq!(tile_spans(5, 3), (6, vec![2, 2, 2, 3, 3]));
         assert_eq!(tile_spans(11, 4), (12, [vec![3; 8], vec![4; 3]].concat()));
+        assert_eq!(tile_spans(9, 2), (2, [vec![1; 8], vec![2]].concat()));
+        assert_eq!(tile_spans(3, 1), (1, vec![1; 3]));
         for count in 1..20 {
             for most in 1..9 {
                 let (parts, spans) = tile_spans(count, most);
