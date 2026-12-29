@@ -731,6 +731,10 @@ impl Drop for World {
             let _ = Command::new("docker")
                 .args(["rm", "--force", &self.container()])
                 .output();
+            // Root's files, which nobody else could remove.
+            if self.dir.exists() {
+                self.hand_back();
+            }
         }
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
