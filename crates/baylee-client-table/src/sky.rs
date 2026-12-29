@@ -112,10 +112,14 @@ impl Material for SkyMaterial {
         "embedded://baylee_client_table/shaders/sky.wesl".into()
     }
 
-    /// Opaque, and the furthest opaque thing there is. Everything else in the
-    /// scene is nearer and simply wins the depth test.
+    /// Opaque, and drawn **after** everything else that is: Bevy keeps no
+    /// order among opaque things, so as one of them the sky was shaded over
+    /// the whole window and the table painted over most of it. `Mask` puts it
+    /// in the phase that follows them in the same pass, where the depth test
+    /// throws a covered pixel away before it is shaded. The shader discards
+    /// nothing, which is what lets that test come first.
     fn alpha_mode(&self) -> AlphaMode {
-        AlphaMode::Opaque
+        AlphaMode::Mask(0.0)
     }
 }
 
