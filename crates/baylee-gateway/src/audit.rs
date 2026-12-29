@@ -108,10 +108,11 @@ pub(crate) async fn written<T>(
     };
     let answer = work.await;
     let done = match &answer {
-        Ok(_) => true,
-        // An engine that has the order and has not answered yet.
-        Err((StatusCode::GATEWAY_TIMEOUT, _)) => return answer,
-        Err(_) => false,
+        Ok(_) => Some(true),
+        // An engine that has the order and has not answered yet. The line is
+        // looked at all the same: its account may be gone.
+        Err((StatusCode::GATEWAY_TIMEOUT, _)) => None,
+        Err(_) => Some(false),
     };
     if let Some(line) = line
         && let Err(why) = audit::end(&state.db, line, done).await

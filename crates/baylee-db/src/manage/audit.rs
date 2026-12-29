@@ -51,7 +51,8 @@ pub struct Line {
 }
 
 /// Writes the line of an order and answers its id. Those older than
-/// [`KEPT_DAYS`] go with it.
+/// [`KEPT_DAYS`] go with it. One about an account there is none of names none
+/// ([`end`]).
 ///
 /// # Errors
 ///
@@ -61,7 +62,14 @@ pub async fn begin(db: &impl ConnectionTrait, order: &Begun<'_>) -> Result<Uuid,
         db.get_database_backend(),
         "WITH old AS (DELETE FROM audit WHERE at < now() - make_interval(days => $6)) \
          INSERT INTO audit (admin, door, action, object, value) \
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+         VALUES ($1, $2, $3::text, \
+             CASE WHEN $3::text LIKE 'account.%' THEN \
+                 (SELECT a.id::text FROM account a WHERE a.id = $4::text::uuid) \
+                 ELSE $4::text END, \
+             CASE WHEN $3::text = 'table.remove' THEN \
+                 (SELECT a.id::text FROM account a WHERE a.id = $5::text::uuid) \
+                 ELSE $5::text END) \
+         RETURNING id",
         [
             order.admin.into(),
             order.door.into(),
@@ -76,13 +84,14 @@ pub async fn begin(db: &impl ConnectionTrait, order: &Begun<'_>) -> Result<Uuid,
     .try_get("", "id")
 }
 
-/// Writes how the order of `line` ended. One about an account there is none of
-/// keeps no id: it may be that of somebody who deleted theirs.
+/// Writes how the order of `line` ended; `None` where nobody knows yet. One about
+/// an account there is none of keeps no id: it may be that of somebody who
+/// deleted theirs while the order was carried out.
 ///
 /// # Errors
 ///
 /// When the update fails.
-pub async fn end(db: &impl ConnectionTrait, line: Uuid, done: bool) -> Result<(), DbErr> {
+pub async fn end(db: &impl ConnectionTrait, line: Uuid, done: Option<bool>) -> Result<(), DbErr> {
     db.execute_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
         "UPDATE audit SET done = $2, \
