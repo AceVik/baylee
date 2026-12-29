@@ -1,16 +1,16 @@
 //! History and restore are anchored to the version the player actually saw.
-use super::{Account, Error, LibraryRequest, Versions, id};
+use super::{Clerk, Error, LibraryRequest, Versions, id};
 use baylee_client_core::lobby::library::{CardCount, History, Reply, Revision, Snapshot};
 
-pub(super) fn apply(
-    account: &mut Account,
+pub(super) async fn apply(
+    account: &mut Clerk,
     versions: &mut Versions,
     request: LibraryRequest,
 ) -> Result<Reply, Error> {
     match request {
         LibraryRequest::History(key) => {
             let id = id(&key)?;
-            let (head, history) = account.deck_history_page(id)?;
+            let (head, history) = account.deck_history_page(id).await?;
             let past = history
                 .into_iter()
                 .map(|save| {
@@ -41,10 +41,12 @@ pub(super) fn apply(
             ))
         }
         LibraryRequest::Version(key, version) => {
-            let deck = account.deck_version(
-                id(&key)?,
-                u64::try_from(version).map_err(|_| Error::Rejected)?,
-            )?;
+            let deck = account
+                .deck_version(
+                    id(&key)?,
+                    u64::try_from(version).map_err(|_| Error::Rejected)?,
+                )
+                .await?;
             Ok(Reply::Version(
                 key,
                 Snapshot {
@@ -62,7 +64,7 @@ pub(super) fn apply(
                 .filter(|(deck, _)| *deck == id)
                 .ok_or(Error::Conflict)?;
             let version = u64::try_from(version).map_err(|_| Error::Rejected)?;
-            let saved = account.revert_deck(id, expected, version)?;
+            let saved = account.revert_deck(id, expected, version).await?;
             versions.history = Some((id, saved.revision));
             versions.edited.insert(id, saved.revision);
             versions.listed.insert(id, saved.revision);
