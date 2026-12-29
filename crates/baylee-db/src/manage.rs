@@ -65,3 +65,16 @@ pub(crate) const END: &str = "CASE \
     WHEN cardinality(p.winners) > 0 THEN 'won' \
     WHEN p.end_reason = 'Draw' THEN 'drawn' \
     ELSE 'other' END";
+
+/// Whether how the game `p` ended is all on record, as a condition over the ids
+/// `unsettled`: the games being played and those that ended a moment ago.
+///
+/// Two statements write an end: the last piece of the record says when
+/// ([`crate::records::append`]), and who won and why comes behind it
+/// ([`crate::records::finish`]). Read between the two, a game that somebody won
+/// would be one that ended in some other way. A game that is not among them and
+/// says nothing never will: its engine or the gateway stopped, or it is from
+/// before the reasons were kept.
+pub(crate) fn settled(unsettled: &str) -> String {
+    format!("(p.end_reason IS NOT NULL OR p.game_id <> ALL({unsettled}::text[]))")
+}

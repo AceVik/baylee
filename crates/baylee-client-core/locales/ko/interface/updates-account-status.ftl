@@ -110,3 +110,11 @@ GuestSwitchGatewayHint = 이 게스트는 이 Gateway에만 존재하며 다시 
 NeedDisplayName = 표시 이름을 입력하세요
 BannedUntil = 이 Account는 { $until }까지 차단되었습니다. 사유: { $reason }
 BannedForGood = 이 Account는 차단되었습니다. 사유: { $reason }
+
+HomeUpdateComing = 업데이트가 곧 도착합니다
+HomeUpdateReady = 다시 시작하여 업데이트
+NewerGatewayAwaited = 이 Gateway는 더 새로운 버전입니다. 사용 중인 기기용 업데이트를 준비하고 있으며 자동으로 받습니다.
+NewerGatewayArriving = 이 Gateway는 더 새로운 버전입니다. 업데이트를 내려받는 중입니다.
+NewerGatewayReady = 이 Gateway는 더 새로운 버전입니다. 업데이트가 준비되었습니다. Baylee를 다시 시작하세요.
+UpdateExpecting = 버전 { $version } 준비 중이며 자동으로 받습니다
+PageReload = 새로고침

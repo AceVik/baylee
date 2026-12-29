@@ -60,6 +60,15 @@ mod m20261226_000045_tallies;
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
 
+/// Every migration's name, in order (`baylee-gateway schema`).
+#[must_use]
+pub fn names() -> Vec<String> {
+    Migrator::migrations()
+        .iter()
+        .map(|migration| migration.name().to_owned())
+        .collect()
+}
+
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {

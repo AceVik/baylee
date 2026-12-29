@@ -3,7 +3,8 @@
 use super::Handle;
 use crate::lobby::{LobbyEvent, LobbyRequest, LobbyState, Mailbox, Reply};
 use baylee_account::{
-    Account, Error,
+    Error,
+    clerk::Clerk,
     decks::{DeckDraft, DeckSummary},
 };
 use baylee_client_core::{
@@ -189,12 +190,12 @@ impl Handle {
     pub(in crate::lobby) fn flush_deck_delete(&self, key: &str) -> Result<(), Error> {
         let id = id(key)?;
         let versions = self.library.clone();
-        self.call(move |account| {
+        self.call(async move |account| {
             let expected = versions
                 .lock()
                 .map_err(|_| Error::Unavailable)?
                 .expected(id)?;
-            account.delete_deck(id, expected)
+            account.delete_deck(id, expected).await
         })
     }
 }
@@ -292,11 +293,13 @@ impl Target {
     }
 }
 
+// Only jobs lock the versions, and they run one at a time, each to its end.
+#[allow(clippy::await_holding_lock)]
 fn submit(
     state: &LobbyState,
     mailbox: &Mailbox,
     target: Target,
-    work: impl FnOnce(&mut Account, &mut Versions) -> Result<Reply, Error> + Send + 'static,
+    work: impl AsyncFnOnce(&mut Clerk, &mut Versions) -> Result<Reply, Error> + Send + 'static,
 ) {
     let Some(handle) = state.central_handle() else {
         return;
@@ -305,12 +308,12 @@ fn submit(
     let versions = handle.library.clone();
     let lang = state.lobby.lang();
     let writer = mailbox.0.clone();
-    let accepted = handle.submit(move |account| {
-        let reply = versions
-            .lock()
-            .map_err(|_| Error::Unavailable)
-            .and_then(|mut versions| work(account, &mut versions))
-            .unwrap_or_else(|error| target.refused(lang, error));
+    let accepted = handle.submit(async move |account| {
+        let reply = match versions.lock() {
+            Ok(mut versions) => work(account, &mut versions).await,
+            Err(_) => Err(Error::Unavailable),
+        }
+        .unwrap_or_else(|error| target.refused(lang, error));
         if let Ok(mut replies) = writer.lock() {
             replies.push(Reply::LibrarySession(session, Box::new(reply)));
         }
@@ -333,31 +336,40 @@ pub(in crate::lobby) fn dispatch(
         return Some(request);
     }
     match request {
-        LobbyRequest::ListDecks => submit(state, mailbox, Target::Event, |account, versions| {
-            let decks = account.list_decks()?;
-            let heads: BTreeMap<_, _> = decks.iter().map(|d| (d.id, d.revision)).collect();
-            versions.edited.retain(|id, _| heads.contains_key(id));
-            versions.listed.replace(heads);
-            Ok(Reply::Event(LobbyEvent::Decks(summaries(account, decks))))
-        }),
-        LobbyRequest::LoadDeck { deck_id } => {
-            submit(state, mailbox, Target::Event, move |account, versions| {
-                let id = id(&deck_id)?;
-                let deck = account.load_deck(id)?;
-                versions.edited.insert(id, deck.revision);
-                let d = deck.draft;
-                versions
-                    .listed
-                    .learn(id, deck.revision, RatedCards::of_draft(&d));
-                Ok(Reply::Event(LobbyEvent::DeckLoaded {
-                    id: deck_id,
-                    name: d.name,
-                    format: d.format,
-                    cards: d.cards,
-                    sideboard: d.sideboard,
-                    commanders: d.commanders,
-                }))
+        LobbyRequest::ListDecks => {
+            submit(state, mailbox, Target::Event, async |account, versions| {
+                let decks = account.list_decks().await?;
+                let heads: BTreeMap<_, _> = decks.iter().map(|d| (d.id, d.revision)).collect();
+                versions.edited.retain(|id, _| heads.contains_key(id));
+                versions.listed.replace(heads);
+                Ok(Reply::Event(LobbyEvent::Decks(
+                    summaries(account, decks).await,
+                )))
             });
+        }
+        LobbyRequest::LoadDeck { deck_id } => {
+            submit(
+                state,
+                mailbox,
+                Target::Event,
+                async move |account, versions| {
+                    let id = id(&deck_id)?;
+                    let deck = account.load_deck(id).await?;
+                    versions.edited.insert(id, deck.revision);
+                    let d = deck.draft;
+                    versions
+                        .listed
+                        .learn(id, deck.revision, RatedCards::of_draft(&d));
+                    Ok(Reply::Event(LobbyEvent::DeckLoaded {
+                        id: deck_id,
+                        name: d.name,
+                        format: d.format,
+                        cards: d.cards,
+                        sideboard: d.sideboard,
+                        commanders: d.commanders,
+                    }))
+                },
+            );
         }
         LobbyRequest::SaveDeck {
             deck_id,
@@ -374,47 +386,64 @@ pub(in crate::lobby) fn dispatch(
                 commanders,
                 format,
             };
-            submit(state, mailbox, Target::Event, move |account, versions| {
-                let saved = versions.save(account, deck_id.as_deref(), draft, true)?;
-                Ok(Reply::Event(LobbyEvent::DeckSaved {
-                    deck_id: deck_id.is_none().then(|| saved.id.to_string()),
-                }))
-            });
+            submit(
+                state,
+                mailbox,
+                Target::Event,
+                async move |account, versions| {
+                    let saved = versions
+                        .save(account, deck_id.as_deref(), draft, true)
+                        .await?;
+                    Ok(Reply::Event(LobbyEvent::DeckSaved {
+                        deck_id: deck_id.is_none().then(|| saved.id.to_string()),
+                    }))
+                },
+            );
         }
         LobbyRequest::DeleteDeck { deck_id } => {
-            submit(state, mailbox, Target::Event, move |account, versions| {
-                let id = id(&deck_id)?;
-                account.delete_deck(id, versions.expected(id)?)?;
-                versions.edited.remove(&id);
-                versions.listed.remove(id);
-                Ok(Reply::Event(LobbyEvent::DeckDeleted))
-            });
+            submit(
+                state,
+                mailbox,
+                Target::Event,
+                async move |account, versions| {
+                    let id = id(&deck_id)?;
+                    account.delete_deck(id, versions.expected(id)?).await?;
+                    versions.edited.remove(&id);
+                    versions.listed.remove(id);
+                    Ok(Reply::Event(LobbyEvent::DeckDeleted))
+                },
+            );
         }
         LobbyRequest::Library(LibraryRequest::Copy(key)) => {
             let source = copy_source(state, &key);
-            submit(state, mailbox, Target::Library, move |account, versions| {
-                let (saved, portrait, cards) = match source? {
-                    CopySource::Own { id, existing, lang } => {
-                        let snapshot = account.load_deck(id)?;
-                        let name = copy_name(&snapshot.draft.name, &existing, lang);
-                        let portrait = portraits::from_draft(&snapshot.draft);
-                        let cards = RatedCards::of_draft(&snapshot.draft);
-                        (account.copy_deck(snapshot, name)?, portrait, cards)
-                    }
-                    CopySource::Published(published) => {
-                        let draft = published.read()?;
-                        let portrait = portraits::from_draft(&draft);
-                        let cards = RatedCards::of_draft(&draft);
-                        (account.save_deck(None, None, draft)?, portrait, cards)
-                    }
-                };
-                portraits::remember(account, saved.id, saved.revision, portrait);
-                versions.listed.insert(saved.id, saved.revision);
-                versions.listed.learn(saved.id, saved.revision, cards);
-                Ok(Reply::Event(LobbyEvent::Library(library::Reply::Copied(
-                    saved.id.to_string(),
-                ))))
-            });
+            submit(
+                state,
+                mailbox,
+                Target::Library,
+                async move |account, versions| {
+                    let (saved, portrait, cards) = match source? {
+                        CopySource::Own { id, existing, lang } => {
+                            let snapshot = account.load_deck(id).await?;
+                            let name = copy_name(&snapshot.draft.name, &existing, lang);
+                            let portrait = portraits::from_draft(&snapshot.draft);
+                            let cards = RatedCards::of_draft(&snapshot.draft);
+                            (account.copy_deck(snapshot, name).await?, portrait, cards)
+                        }
+                        CopySource::Published(published) => {
+                            let draft = published.read()?;
+                            let portrait = portraits::from_draft(&draft);
+                            let cards = RatedCards::of_draft(&draft);
+                            (account.save_deck(None, None, draft).await?, portrait, cards)
+                        }
+                    };
+                    portraits::remember(account, saved.id, saved.revision, portrait).await;
+                    versions.listed.insert(saved.id, saved.revision);
+                    versions.listed.learn(saved.id, saved.revision, cards);
+                    Ok(Reply::Event(LobbyEvent::Library(library::Reply::Copied(
+                        saved.id.to_string(),
+                    ))))
+                },
+            );
         }
         LobbyRequest::Library(request) => {
             let shared = match &request {
@@ -433,11 +462,16 @@ pub(in crate::lobby) fn dispatch(
             if shared {
                 return Some(LobbyRequest::Library(request));
             }
-            submit(state, mailbox, Target::Library, move |account, versions| {
-                Ok(Reply::Event(LobbyEvent::Library(history::apply(
-                    account, versions, request,
-                )?)))
-            });
+            submit(
+                state,
+                mailbox,
+                Target::Library,
+                async move |account, versions| {
+                    Ok(Reply::Event(LobbyEvent::Library(
+                        history::apply(account, versions, request).await?,
+                    )))
+                },
+            );
         }
         other => return Some(other),
     }
@@ -548,9 +582,9 @@ impl Versions {
             .ok_or(Error::Conflict)
     }
 
-    fn save(
+    async fn save(
         &mut self,
-        account: &mut Account,
+        account: &mut Clerk,
         identity: Option<&str>,
         edits: Updated,
         archive: bool,
@@ -558,7 +592,7 @@ impl Versions {
         let deck = identity.map(id).transpose()?;
         let (expected, mut draft) = if let Some(id) = deck {
             let expected = self.expected(id)?;
-            let source = account.load_deck(id)?;
+            let source = account.load_deck(id).await?;
             if source.revision != expected {
                 return Err(Error::Conflict);
             }
@@ -582,8 +616,10 @@ impl Versions {
         }
         let portrait = portraits::from_draft(&draft);
         let cards = RatedCards::of_draft(&draft);
-        let saved = account.save_deck_visit(deck, expected, draft, archive)?;
-        portraits::remember(account, saved.id, saved.revision, portrait);
+        let saved = account
+            .save_deck_visit(deck, expected, draft, archive)
+            .await?;
+        portraits::remember(account, saved.id, saved.revision, portrait).await;
         self.edited.insert(saved.id, saved.revision);
         self.listed.insert(saved.id, saved.revision);
         self.listed.learn(saved.id, saved.revision, cards);
@@ -601,7 +637,7 @@ pub(in crate::lobby) fn autosave(state: &mut LobbyState, mailbox: &Mailbox, save
         state,
         mailbox,
         Target::Autosave,
-        move |account, versions| {
+        async move |account, versions| {
             let existing = save.draft.editing;
             let edits = Updated {
                 name: save.draft.name.trim().into(),
@@ -610,7 +646,9 @@ pub(in crate::lobby) fn autosave(state: &mut LobbyState, mailbox: &Mailbox, save
                 sideboard: save.draft.side,
                 commanders: save.draft.commanders,
             };
-            let saved = versions.save(account, existing.as_deref(), edits, save.versioned)?;
+            let saved = versions
+                .save(account, existing.as_deref(), edits, save.versioned)
+                .await?;
             Ok(Reply::AutoSaved {
                 deck_id: existing.is_none().then(|| saved.id.to_string()),
                 archived: existing.is_some() && save.versioned,

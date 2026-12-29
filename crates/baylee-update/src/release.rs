@@ -183,9 +183,10 @@ pub fn trim_notes(notes: Option<&str>) -> Option<String> {
 /// release counts as a pre-release when either its version has a
 /// pre-release part or GitHub flags it as one. The newest is picked by
 /// version, not by list order: the API sorts by creation date, and a patch
-/// release for an older line can be created after a newer one. An Android
-/// build is offered only a release that has its package: that one is signed by
-/// hand and joins its release later, and some releases may have none.
+/// release for an older line can be created after a newer one. A release that
+/// has this target's package goes before every one that has not: a package can
+/// join its release later than the rest (Android's is signed by hand), and
+/// what is offered without one is not there yet ([`Offer::files`] is `None`).
 #[must_use]
 pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<Offer> {
     releases
@@ -194,20 +195,20 @@ pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<O
         .filter(|release| !(release.prerelease && current.pre.is_empty()))
         .filter_map(|release| Some((version::of_tag(&release.tag_name)?, release)))
         .filter(|(candidate, _)| version::is_offered(candidate, current))
-        .filter(|(candidate, release)| {
-            target != ANDROID || files_for(release, candidate, target).is_some()
-        })
-        .max_by(|(a, _), (b, _)| a.cmp_precedence(b))
         .map(|(version, release)| {
             let files = files_for(release, &version, target);
-            Offer {
-                version,
-                tag: release.tag_name.clone(),
-                page: release.html_url.clone(),
-                notes: trim_notes(release.body.as_deref()),
-                published: release.published_at.clone(),
-                files,
-            }
+            (version, release, files)
+        })
+        .max_by(|(a, _, has_a), (b, _, has_b)| {
+            (has_a.is_some().cmp(&has_b.is_some())).then_with(|| a.cmp_precedence(b))
+        })
+        .map(|(version, release, files)| Offer {
+            version,
+            tag: release.tag_name.clone(),
+            page: release.html_url.clone(),
+            notes: trim_notes(release.body.as_deref()),
+            published: release.published_at.clone(),
+            files,
         })
 }
 
@@ -352,7 +353,8 @@ mod tests {
         let offer = newest(&releases, &current, ANDROID).unwrap();
         assert_eq!(offer.version, v("0.4.5-beta.o1"));
         assert_eq!(offer.files.unwrap().archive.name, apk);
-        assert_eq!(newest(&[newer], &current, ANDROID), None);
+        let alone = newest(&[newer], &current, ANDROID).unwrap();
+        assert_eq!(alone.files, None, "there, and its package is not yet");
         let desktop = newest(&releases, &current, "x86_64-pc-windows-msvc").unwrap();
         assert_eq!(desktop.version, v("0.4.6-beta.o1"));
     }

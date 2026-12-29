@@ -160,6 +160,13 @@ pub trait DuelHost: Send + Sync + 'static {
         0
     }
 
+    /// How much longer the table's last answer took than its quickest, in
+    /// milliseconds: what else is on the line gets in its way. Nothing for a
+    /// host with no line.
+    fn late_ms(&self) -> u64 {
+        0
+    }
+
     /// The seat token this host plays with, for the report form's leak
     /// check (`report::keyring`) and for nothing else.
     ///

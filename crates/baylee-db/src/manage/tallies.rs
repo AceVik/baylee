@@ -8,6 +8,8 @@ use sea_orm::{
 };
 use time::OffsetDateTime;
 
+use super::settled;
+
 /// A game without an end that began this long ago and does not run is over: its
 /// engine or the gateway stopped.
 const CUT_OFF_AFTER: time::Duration = time::Duration::hours(24);
@@ -47,8 +49,9 @@ fn untallied() -> String {
     )
 }
 
-/// The newest finished game that is not added up yet, `running` being those that
-/// are still played.
+/// The newest finished game that is not added up yet, `unsettled` being those
+/// that are still played and those whose end is still being written: a game is
+/// added up once, so not before it says who won.
 ///
 /// # Errors
 ///
@@ -56,15 +59,15 @@ fn untallied() -> String {
 pub async fn next(
     db: &impl ConnectionTrait,
     now: OffsetDateTime,
-    running: &[String],
+    unsettled: &[String],
 ) -> Result<Option<Untallied>, DbErr> {
     let sql = format!(
-        "{} WHERE NOT p.tallied AND p.game_id <> ALL($2::text[]) \
-             AND (p.ended_at IS NOT NULL OR p.started_at < $1) \
+        "{} WHERE NOT p.tallied AND {} AND (p.ended_at IS NOT NULL OR p.started_at < $1) \
          ORDER BY p.started_at DESC LIMIT 1",
-        untallied()
+        untallied(),
+        settled("$2")
     );
-    let values: [Value; 2] = [(now - CUT_OFF_AFTER).into(), running.to_vec().into()];
+    let values: [Value; 2] = [(now - CUT_OFF_AFTER).into(), unsettled.to_vec().into()];
     Untallied::find_by_statement(Statement::from_sql_and_values(
         db.get_database_backend(),
         sql,
@@ -97,14 +100,16 @@ pub async fn tallied(db: &impl ConnectionTrait, game: &str) -> Result<Option<Unt
 pub async fn waiting(
     db: &impl ConnectionTrait,
     now: OffsetDateTime,
-    running: &[String],
+    unsettled: &[String],
 ) -> Result<i64, DbErr> {
     db.query_one_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "SELECT count(*) AS n FROM game_record p WHERE NOT p.tallied \
-             AND p.game_id <> ALL($2::text[]) \
-             AND (p.ended_at IS NOT NULL OR p.started_at < $1)",
-        [(now - CUT_OFF_AFTER).into(), running.to_vec().into()],
+        format!(
+            "SELECT count(*) AS n FROM game_record p WHERE NOT p.tallied AND {} \
+                 AND (p.ended_at IS NOT NULL OR p.started_at < $1)",
+            settled("$2")
+        ),
+        [(now - CUT_OFF_AFTER).into(), unsettled.to_vec().into()],
     ))
     .await?
     .map_or(Ok(0), |row| row.try_get("", "n"))

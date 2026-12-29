@@ -9,7 +9,7 @@ use baylee_db::manage::tallies;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use super::games::running;
+use super::games::unsettled;
 use super::period::{Kept, period};
 use crate::Shared;
 use crate::admin::{Refusal, db_failed};
@@ -268,7 +268,7 @@ async fn balance(
         Ok(ManageBalance {
             at: iso(at),
             days,
-            waiting: tallies::waiting(&state.db, at, &running(&state))
+            waiting: tallies::waiting(&state.db, at, &unsettled(&state))
                 .await
                 .map_err(failed)?,
             share_from: SHARE_FROM,

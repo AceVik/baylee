@@ -7,7 +7,9 @@ use baylee_db::manage::games::{Sought, TowerGame, finished, tower_ended};
 use baylee_db::manage::notices::{self, NewAnnouncement};
 use baylee_db::manage::players::{self, Sought as Named};
 use baylee_db::manage::statistics::{self, CardSum, Counted, LISTED_FROM, Sum};
+use baylee_db::manage::{modes, tallies};
 use baylee_db::migration::Migrator;
+use baylee_db::records;
 use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, Statement};
 use sea_orm_migration::MigratorTrait as _;
 use time::{Duration, OffsetDateTime};
@@ -468,6 +470,76 @@ async fn a_finished_game_says_how_it_ended_and_who_sat_there() {
     Account::delete_by_id(id(ADA)).exec(db).await.expect("gone");
     let all = finished(db, &any(), &[], 10).await.expect("games");
     assert_eq!((all.len(), &all[0].chairs[0].name), (6, &None));
+    sandbox.close().await;
+}
+
+/// A record says when its game ended and only then who won
+/// (`baylee_db::manage`, `settled`): what is asked between the two statements
+/// waits for the second, and adds nothing up from half an end.
+#[tokio::test]
+async fn a_game_is_over_once_it_is_on_record_who_won() {
+    let sandbox = Sandbox::open("administration_settles").await;
+    let db = &sandbox.db;
+    account(db, ADA, "ada", "2026-10-01T00:00:00Z").await;
+    let ada = format!("'{ADA}', 'person', 'WG', NULL");
+    let begun = "'room', NULL, '2027-01-15T07:00:00Z', NULL, NULL, NULL, NULL";
+    game(db, "g", begun, &[&ada, "NULL, 'house', NULL, NULL"]).await;
+    let unsettled = ["g".to_owned()];
+    let told = async |unsettled: &[String]| {
+        let games = finished(db, &Sought::default(), unsettled, 10).await;
+        let next = tallies::next(db, now(), unsettled).await.expect("asked");
+        let waiting = tallies::waiting(db, now(), unsettled).await;
+        let sums = statistics::of(db, now(), 7, unsettled).await.expect("sums");
+        let [modes, _] = modes::of(db, now(), 7, unsettled).await.expect("modes");
+        (
+            games
+                .expect("games")
+                .pop()
+                .map(|game| (game.end, game.chairs[1].won)),
+            next.map(|game| (game.decided, game.winners)),
+            waiting.expect("counted"),
+            sums.ends.into_iter().map(|sum| sum.what).next(),
+            (modes[0].lost, modes[0].void),
+        )
+    };
+    let nothing = (None, None, 0, None, (0, 0));
+    assert_eq!(told(&unsettled).await, nothing, "it is being played");
+    records::append(db, "g", 0, vec![1], true)
+        .await
+        .expect("the last piece");
+    assert_eq!(told(&unsettled).await, nothing, "nothing says who won yet");
+    records::finish(db, "g", &[1], Some(3), "Conceded")
+        .await
+        .expect("its end");
+    let given_up = "given_up".to_owned();
+    assert_eq!(
+        told(&unsettled).await,
+        (
+            Some((given_up.clone(), true)),
+            Some((true, vec![1])),
+            1,
+            Some(given_up),
+            (1, 0)
+        )
+    );
+
+    // Where the gateway stopped between the two, no second one comes.
+    run(
+        db,
+        "UPDATE game_record SET winners = NULL, end_reason = NULL",
+    )
+    .await;
+    let other = "other".to_owned();
+    assert_eq!(
+        told(&[]).await,
+        (
+            Some((other.clone(), false)),
+            Some((false, Vec::new())),
+            1,
+            Some(other),
+            (0, 1)
+        )
+    );
     sandbox.close().await;
 }
 

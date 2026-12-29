@@ -115,8 +115,8 @@ impl Archive {
 
     fn start(&mut self, task: Read, owner: &central::Handle) -> bool {
         let (tx, rx) = mpsc::sync_channel(1);
-        if !owner.submit(move |account| {
-            let _ = tx.send(account.ranked(task.request()).ok());
+        if !owner.submit(async move |account| {
+            let _ = tx.send(account.ranked(task.request()).await.ok());
         }) {
             self.failed = true;
             return true;

@@ -1110,6 +1110,10 @@ impl DuelHost for NetworkHost {
         }
     }
 
+    fn late_ms(&self) -> u64 {
+        self.clock.late()
+    }
+
     fn ticket_refusals(&self) -> u32 {
         self.ticket_refusals
     }

@@ -95,7 +95,15 @@ impl Gateway {
         assert!(self.child.try_wait().unwrap().is_none());
         self.child.kill().unwrap();
         assert!(!self.child.wait().unwrap().success());
-        assert!(std::net::TcpStream::connect(("127.0.0.1", self.port)).is_err());
+        // At once, or a moment later where the process was a supervisor and
+        // the one that serves notices its end.
+        for _ in 0..WAIT_TRIES {
+            if std::net::TcpStream::connect(("127.0.0.1", self.port)).is_err() {
+                return;
+            }
+            std::thread::sleep(WAIT_STEP);
+        }
+        panic!("the gateway outlived its process");
     }
 
     /// The test database, scoped to this gateway's own schema: where a test
@@ -431,6 +439,8 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         // Nor the card feed: only the card table's own test turns this on, and
         // names a source of its own.
         .env("BAYLEE_CATALOG_UPDATES", "off")
+        // And no agent or package of its own: a test attaches what it needs.
+        .env("BAYLEE_COMPANIONS", "off")
         // Nor terms of use: unset is the default terms every gateway ships,
         // and a Central-bound session that has not accepted them is refused.
         // The terms tests name their own.

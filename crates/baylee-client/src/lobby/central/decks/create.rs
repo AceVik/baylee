@@ -1,7 +1,7 @@
 //! Persist the server-issued create reservation in the encrypted draft before
 //! submitting anything. A restarted editor can repeat the exact first write.
 use super::{
-    Account, DeckDraft, DeckSave, DeckSummary, Error, LobbyState, Mailbox, Reply, Target, Uuid,
+    Clerk, DeckDraft, DeckSave, DeckSummary, Error, LobbyState, Mailbox, Reply, Target, Uuid,
     submit,
 };
 use crate::buildui::draft::private::ReservedCreate;
@@ -27,8 +27,9 @@ pub(super) fn start(state: &mut LobbyState, mailbox: &Mailbox, save: &DeckSave) 
         }
     } else {
         let save = Box::new(save.clone());
-        submit(state, mailbox, Target::Autosave, move |account, _| {
-            Ok(Reply::PrivateDeckReserved(save, account.reserve_deck_id()?))
+        submit(state, mailbox, Target::Autosave, async move |account, _| {
+            let id = account.reserve_deck_id().await?;
+            Ok(Reply::PrivateDeckReserved(save, id))
         });
     }
 }
@@ -63,11 +64,11 @@ fn send(state: &LobbyState, mailbox: &Mailbox, save: &DeckSave, reservation: Res
         state,
         mailbox,
         Target::Autosave,
-        move |account, versions| {
+        async move |account, versions| {
             let portrait = super::portraits::from_draft(&desired);
             let cards = super::RatedCards::of_draft(&desired);
-            let saved = commit(account, &reservation, desired)?;
-            super::portraits::remember(account, saved.id, saved.revision, portrait);
+            let saved = commit(account, &reservation, desired).await?;
+            super::portraits::remember(account, saved.id, saved.revision, portrait).await;
             versions.edited.insert(saved.id, saved.revision);
             versions.listed.insert(saved.id, saved.revision);
             versions.listed.learn(saved.id, saved.revision, cards);
@@ -79,24 +80,30 @@ fn send(state: &LobbyState, mailbox: &Mailbox, save: &DeckSave, reservation: Res
     );
 }
 
-fn commit(
-    account: &mut Account,
+async fn commit(
+    account: &mut Clerk,
     reservation: &ReservedCreate,
     desired: DeckDraft,
 ) -> Result<DeckSummary, Error> {
     let id = Some(reservation.id);
-    let first = account.save_deck_visit(id, None, reservation.first.clone(), false);
+    let first = account
+        .save_deck_visit(id, None, reservation.first.clone(), false)
+        .await;
     if desired == reservation.first {
         return first;
     }
     match first {
-        Ok(saved) => account.save_deck_visit(id, Some(saved.revision), desired, false),
+        Ok(saved) => {
+            account
+                .save_deck_visit(id, Some(saved.revision), desired, false)
+                .await
+        }
         Err(Error::Conflict) => {
             // The expected first and second writes may both have landed.
             // A later independent edit always requires the reader to reload.
-            let head = account.load_deck(reservation.id)?;
+            let head = account.load_deck(reservation.id).await?;
             if head.revision == 2 && head.draft == desired {
-                account.save_deck_visit(id, Some(1), desired, false)
+                account.save_deck_visit(id, Some(1), desired, false).await
             } else {
                 Err(Error::Conflict)
             }

@@ -413,6 +413,7 @@ fn a_ticket_lifetime_out_of_bounds_refuses_startup() {
     ] {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
             .env_remove("DATABASE_URL")
+            .env("BAYLEE_COMPANIONS", "off")
             .env("PORT", "0")
             .env(key, value)
             .output()

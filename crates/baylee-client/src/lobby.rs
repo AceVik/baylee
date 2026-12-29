@@ -299,6 +299,8 @@ pub struct LobbyState {
     /// The bell's line about a newer version, once there is something to do
     /// about it.
     pub(crate) update_notice: Option<header::Notice>,
+    /// How far this client's own update is ([`versions`]).
+    pub(crate) updating: baylee_client_core::updating::Updating,
     /// The match the ranked search found while the player sat elsewhere, for
     /// the lane of notices; `None` again once it is over or called off.
     pub(crate) ranked_found: Option<uuid::Uuid>,
@@ -823,6 +825,7 @@ impl LobbyState {
             room_chat: None,
             social_notices: Vec::new(),
             update_notice: None,
+            updating: baylee_client_core::updating::Updating::default(),
             ranked_found: None,
             shell_asks: Vec::new(),
             chat_header: None,
@@ -1570,3 +1573,4 @@ pub(crate) mod over;
 mod parts;
 mod play;
 pub(crate) mod profilebook;
+mod versions;

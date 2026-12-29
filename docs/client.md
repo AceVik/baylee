@@ -13654,8 +13654,9 @@ both compile `baylee-update` out. `update::controls` draws its switches on a
 desktop alone.
 
 **Checking.** A thread of its own (`baylee_update::service`) asks
-`https://api.github.com/repos/AceVik/baylee/releases?per_page=10` at start
-and every six hours: no account, `User-Agent: Baylee/<version>`, the last
+`https://api.github.com/repos/AceVik/baylee/releases?per_page=10` at start,
+every hour, and at once when a gateway names a newer version ("Expecting",
+below): no account, `User-Agent: Baylee/<version>`, the last
 `ETag` sent back (a `304` does not count against GitHub's limit), and after a
 `403`/`429` nothing until the limit's reset. Drafts are skipped; a stable
 build is offered stable releases only, a pre-release build both, ordered by
@@ -13671,6 +13672,64 @@ check asked 5 ms after", where the plugin's build (the old start) came at
 317–356 ms. `begin` runs before Bevy's logger exists, so what it says is kept
 and logged once the plugin is built. With automatic checks off it still
 makes no request at all.
+
+**Expecting** (`baylee_update::pace`, owner, 27.12.2026). A gateway
+restarts into a new version minutes to an hour before the client's packages
+are published (`docs/releasing.md`), so a client that hears of it is early.
+Every page of the lobby names the gateway's `version` and, where it knows of
+one, a newer `release` (`docs/protocol.md` §"The lobby feed"); the client
+holds that socket in the lobby and at a table, and it opens again after every
+restart. An older gateway's version is read from `/info`.
+`lobby::versions` hands each new word to the updater as a **hint**.
+
+A hint newer than this build, that no release found so far answers, starts an
+expectation: a look at once, then after 1, 2 and 5 minutes, every 5 to 10
+minutes at random, and after two hours every half hour. It ends with a
+release at least that new which has **this platform's package**, and the
+download starts in the same look. A release without that package counts as
+not yet there and is awaited as well, without any gateway's word
+(`Outcome::Preparing`). A download that failed is tried again after 1, 2 and
+5 minutes, a refused one after six hours. Every look sends the `ETag`, and
+none leaves before a `403`/`429` allows it.
+
+A hint is only a reason to look: what is offered and installed is GitHub's
+and signed. A lying gateway costs looks, and those are bounded: an
+expectation lasts a day, another version named meanwhile does not speed it up
+again, and after one that was not met no hint is heard for a day. With
+automatic checks off a hint makes no request.
+
+The settings' status line names what is awaited ("Version X is being prepared
+and comes by itself"), and so do the places that say a gateway is too new for
+this client: the strip under the header, the front page's beam and the bar of
+a table that refused the protocol say "being prepared", "downloading" or
+"restart Baylee" (`client-core::updating::Updating`), and "update required"
+only where the player has to do it.
+
+**A browser's page** has no updater: it was served by the gateway it plays
+at, so a gateway of another version has another page, and the strip in the
+lobby offers **Reload** (`Updating::Page`). Never at a table.
+
+**During a game** the download runs as well, out of the way
+(`download::Manners`, set by `update::native::mind_the_game`): one connection,
+1 MiB/s at most, read 32 KiB at a time. While the table's own connection is
+down, or its answers take 250 ms longer than its quickest one, nothing is read
+until it has been well for five seconds, and the rate is halved for the rest
+of the game (128 KiB/s at least). The world counts as a game. The updater's
+threads always run below the client's in priority (`aside`), and beside a game
+a zip is unpacked on one thread. No card stands and nothing sounds; the
+table's menu has its one line.
+
+Measured on 28.12.2026 at a house duel, so without a game's connection to
+yield to (Radeon 780M, 2560×1440, 60 Hz). One client fetched a 150 MB package
+from a source on the same machine, which was frozen and let go again every ten
+seconds: 13 windows of ten seconds with the download running, 12 with it
+standing still. The medians of the windows are 60.0 and 59.9 frames a second,
+22.2 and 23.0 ms for the 99th percentile of the frame time, and 7.2 ms of
+update work in both. For about 80 seconds both kinds of window fell to 34 to
+48 frames a second, for a reason not established: the machine was shared.
+Another run fetched and unpacked the whole package at 60. The source is the
+ignored test `serves_a_release_of_real_size_to_a_client`
+(`baylee-update/tests/download.rs`).
 
 **Staging.** For a newer release it fetches the archive's `.sig` and
 `.sha256` (two short lines) and then the archive for its own target
@@ -13848,7 +13907,9 @@ and shows what it found, with "development build" as the reason, because the
 folder it runs from is `target/release`, not an installation. Under
 `dev-control` only, `BAYLEE_UPDATE_API`, `BAYLEE_UPDATE_VERSION` and
 `BAYLEE_UPDATE_KEY` point it at a stub, make it pretend to be an older
-version and make it trust a test key.
+version and make it trust a test key. `BAYLEE_UPDATE_INTO` names an empty
+folder such a build stages the update into, download and all, where it would
+otherwise stop at the offer.
 
 **The card.** `update::UpdateNotice` is what is shown, and `update::card`
 draws it on the shell's kit: one card in the lobby's bottom-right corner,
@@ -13908,8 +13969,8 @@ session; **Install on quit** and **Remind me later** do that for the ready
 one. It comes back only for news: another version, or one that has become
 ready (`UpdateNotice::show`), so a card hidden during the download stays
 hidden through its stages and returns once there is something to restart
-into. Nothing plays a sound, takes the keyboard or covers the screen. At a
-table no card stands but the ready one (§"Restarting into an update"); the
+into. Nothing plays a sound, takes the keyboard or covers the screen. During a
+game no card stands (§"Restarting into an update"); the
 table menu's line says the rest and follows a download's share ("Downloading
 update X · 45%"), and the settings' status line says the whole download line
 or how long ago the last check finished. The pages open only over `https`,
@@ -13970,16 +14031,11 @@ point, in a game too.
 **The offer.** `Shown::Ready` (staged and verified) draws the ready card
 ("Restart now and carry on right where you are – or later: it installs when
 you quit", **Restart to update** and **Later**; §"Updating"): in the
-lobby's corner, and at a table at the top of the window. At a table it never appears in the middle of a question
-of this player's (`client-core::resume::RestartOffer`): an update that
-becomes ready while the player owes an answer is held until that question
-is answered, and appears then, between that answer and whatever comes
-next, or at once while nothing is asked. Against the house the player is
-asked almost every frame, so "only while nothing is asked" would never show
-it. Once it stands it stays (a panel, never a question, and it takes no
-key) until "Later", which puts it away for the session. A download, a
-failure or a link never stands over a table; the table's menu line says
-them (§"Updating").
+lobby's corner, and over a table's result once the game is over, at the top
+of the window. During a game nothing stands and nothing restarts (owner,
+27.12.2026; before that the offer stood at the table between two questions):
+the table's menu has a line, "Update X ready – installs when you quit". A
+download, a failure or a link never stands over a table either.
 
 **Leaving** (`lobby/resume.rs`, `restart_on_request`). "Restart to update"
 writes where the player is to `resume.json` beside the settings (`0600`,

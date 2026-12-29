@@ -252,6 +252,9 @@ pub(super) struct AppState {
     /// Friends, presence and chat (`social/`, `BAYLEE_SOCIAL`,
     /// `BAYLEE_SOCIAL_KEEP_DAYS`); memory beside the database's tables.
     pub(super) social: social::Social,
+    /// The supervisor that started this gateway, where one did
+    /// (`supervised.rs`).
+    pub(super) supervised: Option<crate::supervised::Supervised>,
 }
 
 impl AppState {

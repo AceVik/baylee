@@ -7,6 +7,7 @@ mod support;
 
 use baylee_update::apply::{self, Install};
 use baylee_update::check::{Checker, Context, Manual, Outcome};
+use baylee_update::pace::Pace;
 use baylee_update::plan::{NEW, Os};
 use baylee_update::progress::Stage;
 use baylee_update::service::{Command, Report, Service, Settings};
@@ -399,7 +400,7 @@ fn with_automatic_checks_off_no_request_is_made() {
             parallel: true,
         },
         false,
-        Duration::from_millis(30),
+        Pace::every(Duration::from_millis(30)),
     )
     .unwrap();
     std::thread::sleep(Duration::from_millis(400));
@@ -453,7 +454,7 @@ fn a_check_reports_each_stage_of_staging_in_order() {
             parallel: true,
         },
         false,
-        Duration::from_hours(1),
+        Pace::every(Duration::from_hours(1)),
     )
     .unwrap();
     let reports = until_done(&service);
@@ -537,7 +538,7 @@ fn a_check_with_nothing_to_download_reports_no_stage() {
             parallel: true,
         },
         false,
-        Duration::from_hours(1),
+        Pace::every(Duration::from_hours(1)),
     )
     .unwrap();
     let reports = until_done(&service);
@@ -576,7 +577,7 @@ fn the_first_check_leaves_as_soon_as_the_service_starts() {
             parallel: true,
         },
         false,
-        Duration::from_hours(1),
+        Pace::every(Duration::from_hours(1)),
     )
     .unwrap();
     wait_for(&stub, 1);
@@ -661,7 +662,7 @@ fn with_automatic_checks_on_it_asks_at_start_and_every_period() {
             parallel: true,
         },
         false,
-        Duration::from_millis(100),
+        Pace::every(Duration::from_millis(100)),
     )
     .unwrap();
     wait_for(&stub, 2);
@@ -717,4 +718,181 @@ fn a_fallback_build_stages_its_own_archive() {
     asking.target = FALLBACK.into();
     let outcome = Checker::new(api(&stub), OLD).run(&asking);
     assert!(apply::staged(&install).is_some(), "{outcome:?}");
+}
+
+/// The usual schedule, a minute taking 50 ms.
+fn quick_pace() -> Pace {
+    let minutes = |n: u64| Duration::from_millis(50 * n);
+    Pace {
+        every: Duration::from_hours(1),
+        first: [minutes(1), minutes(1), minutes(2)],
+        steady: (minutes(2), minutes(3)),
+        slow: minutes(10),
+        slow_after: Duration::from_mins(1),
+        lasts: Duration::from_hours(1),
+    }
+}
+
+fn hint(version: &str) -> Command {
+    Command::Hint(semver::Version::parse(version).unwrap())
+}
+
+/// A list whose newest release holds only `assets`.
+fn publish_list(stub: &Stub, tag: &str, assets: &[&str]) {
+    let assets: Vec<_> = assets
+        .iter()
+        .map(|name| {
+            serde_json::json!({"name": name, "size": 1,
+                "browser_download_url": format!("{}/dl/{name}", stub.base)})
+        })
+        .collect();
+    let list = serde_json::json!([{"tag_name": tag, "draft": false, "prerelease": true,
+        "html_url": format!("{}/page", stub.base), "assets": assets}]);
+    stub.route("/releases", Answer::ok(list.to_string()));
+}
+
+/// The gateway is newer, the release follows: nothing at first, then a
+/// release for other platforms only, then this one's package. The client says
+/// what it waits for, asks again and again, and stages it by itself.
+#[test]
+fn a_hint_before_the_release_brings_the_update_as_soon_as_it_is_there() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    publish_list(&stub, &format!("v{OLD}"), &[]);
+    let (_, install, _) = installed(os, OLD, "hint");
+    let service = Service::start(
+        api(&stub),
+        context(os, &install, vec![test_key().verifying_key()]),
+        Settings::default(),
+        false,
+        quick_pace(),
+    )
+    .unwrap();
+    let first = until_done(&service);
+    assert_eq!(first.last(), Some(&Report::Done(Outcome::UpToDate)));
+    service.send(hint(NEWER));
+    let looked = until_done(&service);
+    assert_eq!(looked[0], Report::Expecting(Some(NEWER.into())));
+    assert_eq!(looked.last(), Some(&Report::Done(Outcome::UpToDate)));
+    // The release appears, with another platform's package only.
+    let other = baylee_update::release::archive_name(NEWER, "aarch64-apple-darwin");
+    publish_list(&stub, &format!("v{NEWER}"), &[&other]);
+    let preparing = Report::Done(Outcome::Preparing {
+        version: NEWER.into(),
+    });
+    let waits = (0..5).any(|_| until_done(&service).last() == Some(&preparing));
+    assert!(
+        waits,
+        "a release without this platform's package is not there"
+    );
+    publish(&stub, os, Publish::Signed);
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        seen.extend(until_done(&service));
+        if matches!(seen.last(), Some(Report::Done(Outcome::Staged { .. }))) {
+            assert!(seen.contains(&Report::Expecting(None)), "{seen:?}");
+            // Met: the same word again is no reason to look.
+            let settled = stub.count();
+            service.send(hint(NEWER));
+            std::thread::sleep(Duration::from_millis(300));
+            assert_eq!(stub.count(), settled);
+            return;
+        }
+    }
+    panic!("never staged: {seen:?}");
+}
+
+/// A release seen without this platform's package is awaited without any
+/// gateway's word.
+#[test]
+fn a_release_without_this_platform_is_awaited_by_itself() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    let other = baylee_update::release::archive_name(NEWER, "aarch64-apple-darwin");
+    publish_list(&stub, &format!("v{NEWER}"), &[&other]);
+    let (_, install, _) = installed(os, OLD, "platform");
+    let service = Service::start(
+        api(&stub),
+        context(os, &install, vec![test_key().verifying_key()]),
+        Settings::default(),
+        false,
+        quick_pace(),
+    )
+    .unwrap();
+    let reports = until_done(&service);
+    assert!(
+        reports.contains(&Report::Expecting(Some(NEWER.into()))),
+        "{reports:?}"
+    );
+    wait_for(&stub, 4);
+    assert!(stub.count() >= 4, "it asks again soon");
+}
+
+/// Switched off, a gateway's word makes no request; switched on, the word
+/// heard meanwhile counts.
+#[test]
+fn a_hint_with_checks_off_makes_no_request() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    publish(&stub, os, Publish::Signed);
+    let (_, install, _) = installed(os, OLD, "hint-off");
+    let off = Settings {
+        check: false,
+        ..Settings::default()
+    };
+    let service = Service::start(
+        api(&stub),
+        context(os, &install, vec![test_key().verifying_key()]),
+        off,
+        false,
+        quick_pace(),
+    )
+    .unwrap();
+    service.send(hint(NEWER));
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(stub.count(), 0);
+    assert!(service.reports.try_recv().is_err(), "and says nothing");
+    service.send(Command::Settings(Settings::default()));
+    let reports = until_done(&service);
+    assert!(
+        matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))),
+        "{reports:?}"
+    );
+}
+
+/// GitHub's spent limit outlasts every word a gateway says.
+#[test]
+fn a_hint_waits_out_a_spent_limit() {
+    let os = Os::Linux;
+    let stub = Stub::start();
+    stub.route(
+        "/releases",
+        Answer {
+            status: 429,
+            headers: vec![("retry-after".into(), "2".into())],
+            body: Vec::new(),
+        },
+    );
+    let (_, install, _) = installed(os, OLD, "hint-limit");
+    let service = Service::start(
+        api(&stub),
+        context(os, &install, vec![test_key().verifying_key()]),
+        Settings::default(),
+        false,
+        quick_pace(),
+    )
+    .unwrap();
+    let begun = Instant::now();
+    until_done(&service);
+    publish(&stub, os, Publish::Signed);
+    service.send(hint(NEWER));
+    let mut reports = until_done(&service);
+    if !matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))) {
+        reports = until_done(&service);
+    }
+    assert!(
+        matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))),
+        "{reports:?}"
+    );
+    assert!(begun.elapsed() >= Duration::from_millis(1900));
 }

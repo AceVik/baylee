@@ -29,6 +29,7 @@ usage: baylee-gateway                       serve; every setting is an environme
                                             export the anonymised game records
        baylee-gateway pool-facts --out <file>
                                             write the legality facts an AI runner reads
+       baylee-gateway schema               the database changes this build brings, as JSON
        baylee-gateway help | --help | -h    this text
 
 It listens on 127.0.0.1:28766, this machine only, unless told otherwise:
@@ -50,6 +51,8 @@ pub(crate) enum Command<'a> {
     Records(&'a [String]),
     /// `pool-facts …`, with the arguments after the word.
     PoolFacts(&'a [String]),
+    /// `schema`: print what this build does to a database.
+    Schema,
 }
 
 /// Reads a command line, without the program's name.
@@ -69,6 +72,8 @@ pub(crate) fn command(args: &[String]) -> Result<Command<'_>, String> {
         "invite" => Ok(Command::Invite),
         "records" => Ok(Command::Records(rest)),
         "pool-facts" => Ok(Command::PoolFacts(rest)),
+        "schema" if rest.is_empty() => Ok(Command::Schema),
+        "schema" => Err("schema takes no argument".into()),
         other => {
             let name = other.split_once('=').map_or(other, |(name, _)| name);
             Err(format!(
@@ -162,6 +167,8 @@ mod tests {
         let facts = line(&["pool-facts", "--out", "/tmp/facts.json"]);
         assert_eq!(command(&facts), Ok(Command::PoolFacts(&facts[1..])));
         assert_eq!(command(&line(&["invite", "list"])), Ok(Command::Invite));
+        assert_eq!(command(&line(&["schema"])), Ok(Command::Schema));
+        assert!(command(&line(&["schema", "--now"])).is_err());
     }
 
     /// Unset, the gateway is reachable from this machine alone; every other

@@ -1,5 +1,5 @@
 //! Shape conversion only; cryptographic trust remains in the core machine.
-use baylee_account::{Account, Error, chat_api as chat, groups, social as api};
+use baylee_account::{Error, chat_api as chat, clerk::Clerk, groups, social as api};
 use baylee_client_core::social::RetainedMessage;
 use baylee_protocol::social as wire;
 
@@ -11,13 +11,15 @@ pub(super) fn person(person: api::Person) -> wire::Person {
         guest: false,
     }
 }
-pub(super) fn snapshot(account: &Account) -> Result<wire::Snapshot, Error> {
-    let contacts = super::http::contacts(account)?;
+pub(super) async fn snapshot(account: &mut Clerk) -> Result<wire::Snapshot, Error> {
+    let contacts = super::http::contacts(account).await?;
     let api::SocialResponse::Group {
         response: groups::GroupResponse::Groups { snapshot },
-    } = account.social(api::SocialRequest::Group {
-        request: groups::GroupRequest::List,
-    })?
+    } = account
+        .social(api::SocialRequest::Group {
+            request: groups::GroupRequest::List,
+        })
+        .await?
     else {
         return Err(Error::Rejected);
     };

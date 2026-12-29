@@ -98,6 +98,7 @@ fn unpacked(name: &str, files: &[&str]) -> (Dir, io::Result<()>) {
         &dir.0.join("new"),
         &install,
         "baylee-2",
+        None,
     );
     (dir, result)
 }
