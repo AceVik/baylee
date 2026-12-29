@@ -662,6 +662,10 @@ impl Table {
             match common::next_msg(&mut self.socket).await {
                 Some(v1::envelope::Msg::ChoiceRequest(c)) => {
                     self.question = c.pending;
+                    let pending = baylee_core::wire::decode(&self.question).expect("a question");
+                    if matches!(pending, Pending::GameOver { .. }) {
+                        return self.answered;
+                    }
                     self.send_answer().await;
                 }
                 Some(v1::envelope::Msg::GameEnded(_)) => return self.answered,
@@ -673,7 +677,10 @@ impl Table {
 
     async fn send_answer(&mut self) {
         let pending: Pending = baylee_core::wire::decode(&self.question).expect("a question");
-        let action = timeout_answer(&pending).expect("a plain answer");
+        // A finished game asks nothing that could be answered.
+        let Some(action) = timeout_answer(&pending) else {
+            return;
+        };
         common::send(
             &mut self.socket,
             &Envelope {
