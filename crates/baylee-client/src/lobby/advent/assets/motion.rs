@@ -8,7 +8,6 @@ mod upload;
 
 use super::{AssetMeta, Book};
 use crate::{
-    cosmetic_frames::{Frame, Stream},
     event_cosmetics::{CosmeticPreview, Worn},
     quality,
 };
@@ -23,13 +22,10 @@ use std::{
     sync::{Arc, mpsc::TryRecvError},
     time::Duration,
 };
-use upload::{Target, Uploads};
+use upload::{Frame, MAX_STREAMS, Stream, Target, Uploads};
 
 const SOURCE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SOURCES: usize = 24;
-// Allow a distinct sleeve and mat for each of the eight seats. Keep the
-// per-render upload budget independent of how many tracks are playing.
-const MAX_STREAMS: usize = 16;
 const RESIDENT_PIXELS: u32 = 17_000_000;
 // Move one slot at a time when a page exceeds the concurrent decoder budget.
 const QUANTUM: Duration = Duration::from_secs(2);

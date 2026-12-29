@@ -6099,7 +6099,7 @@ A browser plays the same films in the same player (22.12.2026): which film, its
 approval, clock, pause and fade are `vista::loops`, and only the reel under it
 is the page's own (`vista/loops/browser.rs`). The browser's `VideoDecoder` decodes
 outside the wasm and off the page's main thread. Each picture is drawn from
-where the decoder left it into one RGB texture (`vista/loops/paint.rs`): the
+where the decoder left it into one RGB texture (`baylee_avif::browser::paint`): the
 copy `wgpu` offers takes WebKit 15 ms of the page's one thread for a 2160p
 picture, the drawing 1.4 ms, and Firefox refuses it, over which `wgpu` ends the
 program. The page tries the drawing once, with four pixels on a device of its

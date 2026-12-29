@@ -10,6 +10,8 @@
 
 #![allow(unsafe_code)] // `wasm_bindgen`'s generated glue
 
+pub mod paint;
+
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -271,6 +273,16 @@ impl Decoder {
     #[must_use]
     pub fn oldest(&mut self) -> Option<Picture> {
         self.outbox.pictures.borrow_mut().pop_front()
+    }
+
+    /// The first picture due at `ns` or later; those before it are let go.
+    #[must_use]
+    pub fn from(&mut self, ns: u64) -> Option<Picture> {
+        let mut pictures = self.outbox.pictures.borrow_mut();
+        while pictures.front().is_some_and(|next| next.due_ns() < ns) {
+            pictures.pop_front();
+        }
+        pictures.pop_front()
     }
 
     /// The newest picture due at `playhead_ns`; those before it are let go.
