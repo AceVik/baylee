@@ -1,6 +1,7 @@
 //! Headless Chrome over its own protocol (`DevTools`), for one run: a profile of
 //! its own, gone with it, and no browser left behind.
 
+use std::collections::HashMap;
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -17,6 +18,10 @@ const ANSWER: Duration = Duration::from_secs(60);
 /// How many lines of its log a failure shows.
 const LOGGED: usize = 25;
 
+/// Where newer artwork is published. No check asks there: what stands there
+/// today is no part of one.
+pub(super) const OUTSIDE: &str = "https://raw.githubusercontent.com";
+
 /// winit leaves Rust's `main` by throwing this, and the browser goes on.
 const CONTROL_FLOW: &str = "Using exceptions for control flow";
 
@@ -26,6 +31,9 @@ pub(super) struct Browser {
     socket: WebSocket<TcpStream>,
     next: u64,
     events: Vec<Value>,
+    /// What [`Browser::stands_in`] answers with, and what was asked of it.
+    outside: HashMap<String, Vec<u8>>,
+    asked: Vec<String>,
 }
 
 /// One open page.
@@ -77,8 +85,7 @@ impl Browser {
                 "--disable-background-networking",
                 "--disable-component-update",
                 "--mute-audio",
-                // Where newer artwork is published: what stands there today is no
-                // part of a check. The page asks, and hears that nobody is there.
+                // `OUTSIDE`: the page asks, and hears that nobody is there.
                 "--host-resolver-rules=MAP raw.githubusercontent.com ~NOTFOUND",
                 // The page is not in front of anyone: without these a tab that
                 // is not the last one opened draws nothing.
@@ -129,6 +136,8 @@ impl Browser {
                 socket,
                 next: 0,
                 events: Vec::new(),
+                outside: HashMap::new(),
+                asked: Vec::new(),
             }),
             Err(error) => {
                 let _ = process.kill();
@@ -163,6 +172,43 @@ impl Browser {
             Some(error) => bail!("{url}: {error}"),
             None => Ok(()),
         }
+    }
+
+    /// From now on this test answers in the place of [`OUTSIDE`], with `files`
+    /// by their addresses and 404 for any other. Nothing reaches the network.
+    pub(super) fn stands_in(&mut self, tab: &Tab, files: HashMap<String, Vec<u8>>) -> Result<()> {
+        (self.outside, self.asked) = (files, Vec::new());
+        let all = json!({"patterns": [{"urlPattern": format!("{OUTSIDE}/*")}]});
+        self.call(Some(tab), "Fetch.enable", &all)?;
+        Ok(())
+    }
+
+    /// What was asked of the stand-in since it was last given its files.
+    pub(super) fn asked_outside(&self) -> &[String] {
+        &self.asked
+    }
+
+    /// Answers one request held for the stand-in. Nobody waits for the
+    /// browser's word on it.
+    fn stand_in(&mut self, held: &Value) -> Result<()> {
+        let url = text(&held["params"]["request"], "url")?;
+        let found = self.outside.get(&url);
+        let body = base64::engine::general_purpose::STANDARD.encode(found.map_or(&[][..], |f| f));
+        self.next += 1;
+        let answer = json!({
+            "id": self.next,
+            "sessionId": held["sessionId"],
+            "method": "Fetch.fulfillRequest",
+            "params": {
+                "requestId": held["params"]["requestId"],
+                "responseCode": if found.is_some() { 200 } else { 404 },
+                "responseHeaders": [{"name": "Access-Control-Allow-Origin", "value": "*"}],
+                "body": body,
+            },
+        });
+        self.asked.push(url);
+        self.socket.send(Message::text(answer.to_string()))?;
+        Ok(())
     }
 
     /// Makes the tab a phone's: its first pointer is a finger.
@@ -239,8 +285,13 @@ impl Browser {
 
     /// What the client logged last, for whoever reads a failure.
     pub(super) fn log(&self, tab: &Tab) -> String {
-        let said: Vec<&str> = self
-            .events
+        let said: Vec<&str> = self.logged(tab).collect();
+        said[said.len().saturating_sub(LOGGED)..].join("\n")
+    }
+
+    /// Every line the client and the browser logged.
+    pub(super) fn logged<'a>(&'a self, tab: &'a Tab) -> impl Iterator<Item = &'a str> {
+        self.events
             .iter()
             .filter(|event| event["sessionId"] == tab.session.as_str())
             .filter_map(|event| match event["method"].as_str()? {
@@ -248,8 +299,6 @@ impl Browser {
                 "Log.entryAdded" => event["params"]["entry"]["text"].as_str(),
                 _ => None,
             })
-            .collect();
-        said[said.len().saturating_sub(LOGGED)..].join("\n")
     }
 
     pub(super) fn call(
@@ -286,7 +335,9 @@ impl Browser {
                 }
                 return Ok(said["result"].clone());
             }
-            if said.get("method").is_some() {
+            if said["method"] == "Fetch.requestPaused" {
+                self.stand_in(&said)?;
+            } else if said.get("method").is_some() {
                 self.events.push(said);
             }
         }

@@ -113,8 +113,10 @@ publication. The hook fails if Trunk's generated markup no longer matches.
 
 `cargo tools web smoke <dist>` starts a built browser client in headless
 Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
-first minute (`docs/client.md` §"Serving it at /play/"). `cargo tools web play
-<dist> --gateway 127.0.0.1:PORT` plays the first turns against the house there.
+first minute (`docs/client.md` §"Serving it at /play/"). `cargo tools web keep
+<dist>` looks at what the page keeps from one visit to the next, and `cargo tools
+web play <dist> --gateway 127.0.0.1:PORT` plays the first turns against the house
+there.
 
 `cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
 the same browser and obeys one order per line on standard input, for looking at

@@ -304,6 +304,9 @@ impl ReplayHost {
                 };
                 self.verify = job.verify;
                 self.status.problem = None;
+                // `cargo tools web keep` waits for this line: the page is one picture.
+                let (steps, end) = (timeline.len(), tape.stop.stop);
+                bevy::log::info!("a replay is shown: {steps} steps, then {end:?}");
                 self.shown = Some(Shown {
                     tape,
                     timeline,
