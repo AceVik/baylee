@@ -781,6 +781,18 @@ has been seen on it.
 | Updates | the package over 0.5.4's: icon, language and name kept | the notice of a newer version |
 | Newer signed films, others' sleeves and playmats | | a local stack has none |
 
+Later that day the build started on an emulator with **Android 13** (API 33)
+as well: a game against the house AI, a list from the file dialog, a gateway's
+link with the client running and not, *Quit* and a new start. A switch turned
+0.3 s before Home, and before the system took the activity down, was on the
+disk, and the log shows the game's last frame before the process's end. The
+record of a game whose process was stopped hard was whole to its last step.
+After the system's warning in the middle of a game every card in the hand still
+had its picture. When another program starts the client with
+`FLAG_ACTIVITY_CLEAR_TASK` while it runs, Android makes the new activity before
+it takes the old one down: the process ends, and the next start says the client
+closed unexpectedly. The home screen's icon does not do that.
+
 On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
 in landscape over wireless debugging. Login, offline setup and the table
 lobby rendered correctly. The PowerVR driver aborted with
