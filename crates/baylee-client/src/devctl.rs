@@ -59,13 +59,17 @@
 //! POST /perf     {"reset":true}   (frame time, entities, systems, allocations; `perf`)
 //! POST /hide     {"what":"felt","hidden":true}   (one material's entities away)
 //! POST /msaa     {"samples":1}   (every camera's multisampling)
+//! POST /scene    {"own":true,"scale":0.6}   (the table's scene in one pass or Bevy's two, and its
+//!                size as a part of the window's; `scenepass`)
+//! POST /layers   {"x":500,"y":300}   (how often the interface paints each pixel, and what lies
+//!                over that point; `layers`)
 //! POST /executor {"single":true}   (every schedule on one thread, or back)
 //! POST /allocs   {"every":31}   (keep every 31st allocation's stack; `{}` stops and reports)
 //! POST /changed  {"frames":60}   (count what is marked changed over 60 frames; `{}` reports)
 //! POST /reveal   {"count":3}   (another seat reveals this seat's first 3 hand cards: the sheet only)
 //! ```
 //!
-//! The last six measure rather than drive: `docs/perf-client.md` has what
+//! The last eight measure rather than drive: `docs/perf-client.md` has what
 //! they found and how a measurement is taken with them.
 //!
 //! The last three are one tool. Almost everything worth photographing here is
@@ -85,6 +89,7 @@ mod changed;
 mod filming;
 mod hand;
 mod images;
+mod layers;
 mod music;
 mod pad;
 mod perf;
@@ -1516,6 +1521,8 @@ struct Measured<'w, 's> {
     entities: &'w bevy::ecs::entity::Entities,
     cameras: Query<'w, 's, &'static mut bevy::render::view::Msaa, With<Camera>>,
     schedules: ResMut<'w, Schedules>,
+    scene: ResMut<'w, baylee_client_table::scenepass::ScenePass>,
+    layers: layers::Layers<'w, 's>,
 }
 
 /// `/perf`, `/hide`, `/msaa` and `/executor` (`perf`), and the answer to a
@@ -1542,6 +1549,15 @@ fn measure(path: &str, body: &str, measured: &mut Measured) -> String {
             field(body, "samples")
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0),
+        ),
+        "/layers" => {
+            let at = |key| field(body, key).and_then(|n| n.parse().ok());
+            layers::answer(&measured.layers, at("x"), at("y"))
+        }
+        "/scene" => perf::set_scene(
+            &mut measured.scene,
+            field(body, "own").map(|own| own != "false"),
+            field(body, "scale").and_then(|s| s.parse().ok()),
         ),
         other => format!("{{\"error\":\"no such endpoint: {other}\"}}"),
     }

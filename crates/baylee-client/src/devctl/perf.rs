@@ -23,6 +23,7 @@
 //! *contribution* as the difference a full-frame diff of two screenshots
 //! makes. Both halves of "is this effect worth it" come from one switch.
 
+use baylee_client_table::scenepass::ScenePass;
 use bevy::camera::Camera;
 use bevy::ecs::entity::Entities;
 use bevy::platform::collections::HashMap;
@@ -517,6 +518,26 @@ pub(super) fn set_msaa(cameras: &mut Query<&mut Msaa, With<Camera>>, samples: u3
         set += 1;
     }
     format!("{{\"ok\":true,\"samples\":{samples},\"cameras\":{set}}}")
+}
+
+/// `/scene {"own":true,"scale":0.5}`: how the table's scene is drawn, for
+/// measuring what each way costs: in our one pass or in Bevy's two, and how
+/// large (`scenepass`). Answers with what is set.
+pub(super) fn set_scene(pass: &mut ScenePass, own: Option<bool>, scale: Option<f32>) -> String {
+    let want = ScenePass {
+        own: own.or(pass.own),
+        scale: scale.unwrap_or(pass.scale),
+    };
+    if !(0.1..=1.0).contains(&want.scale) {
+        return "{\"error\":\"scale must be 0.1 to 1\"}".to_string();
+    }
+    if *pass != want {
+        *pass = want;
+    }
+    let own = want
+        .own
+        .map_or("null", |own| if own { "true" } else { "false" });
+    format!("{{\"ok\":true,\"own\":{own},\"scale\":{}}}", want.scale)
 }
 
 /// The entities one kind of drawing is made of.
