@@ -41,10 +41,14 @@ const COLUMN: f32 = 186.0;
 const SMALLER: f32 = 1.5;
 
 /// How wide this letter is written at most, near enough to lay a column out
-/// by: a little over half as wide as it is high, and an East Asian one as
-/// wide.
+/// by: a little over half as wide as it is high, and an East Asian one, whose
+/// face is drawn larger, wider than that.
 const fn letter(c: char, size: f32) -> f32 {
-    if c >= '\u{1100}' { size } else { size * 0.57 }
+    if c >= '\u{1100}' {
+        size * 1.2
+    } else {
+        size * 0.57
+    }
 }
 
 /// A short name of broad letters is wider than their mean.

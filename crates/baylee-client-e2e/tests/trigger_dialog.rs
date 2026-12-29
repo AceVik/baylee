@@ -99,7 +99,7 @@ fn to_my_main_phase_after(client: &Client, turn: Option<u64>) -> Result<()> {
         let fights = ["ChooseAttackers", "ChooseBlockers"]
             .iter()
             .any(|asks| !screen.at(&format!("/interaction/pending/{asks}")).is_null());
-        client.press(if fights { "Digit0" } else { "Space" })?;
+        client.press(if fights { "O" } else { "Space" })?;
         client.wait_for("the game moving on", LONG, |s| {
             s.at("/view/seq").as_u64() != seq
         })?;
@@ -183,6 +183,11 @@ fn send_and_resolve(client: &Client) -> Result<()> {
             && s.control(OPEN).is_none()
             && s.at("/view/stack").as_array().is_some_and(|x| x.len() > 1)
     })?;
+    resolve(client)
+}
+
+/// Passes until the stack is empty again.
+fn resolve(client: &Client) -> Result<()> {
     for _ in 0..80 {
         let screen = client.wait_for("a stop", LONG, |s| {
             s.at_rest() && s.at("/view/awaiting") == s.at("/view/seat")
@@ -725,29 +730,45 @@ fn a_row_is_carried() {
     });
 }
 
+/// The common case at every size: from the question to the answer it is one
+/// key and no wait. What it takes is the machine's, and leaves a player
+/// most of two seconds to look.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn the_common_case_is_one_key() {
+    let hand = "0:Ornithopter;0:Ornithopter;0:Ornithopter;0:Ornithopter;0:Ornithopter";
+    e2e::run_with(launch(&TWO, hand), |client| {
+        a_duel(client)?;
+        for size in SIZES {
+            client.resize(size)?;
+            ask(client, "Ornithopter")?;
+            let asked = std::time::Instant::now();
+            client.press("Enter")?;
+            client.wait_for("the triggers on the stack", LONG, |s| {
+                s.control(OPEN).is_none()
+                    && s.at("/view/stack").as_array().is_some_and(|x| x.len() == 2)
+            })?;
+            let took = asked.elapsed();
+            println!("one key, {}: {took:?}", size.name);
+            ensure!(took < Duration::from_secs(1), "{}: {took:?}", size.name);
+            resolve(client)?;
+        }
+        Ok(())
+    });
+}
+
 /// Three turns as they are played: the order as suggested, one turned
-/// around with a rule for the game, and one the rule answers. The common
-/// case, from the question to the answer, is one key and no wait: what it
-/// takes is the machine's, and stays well under two seconds.
+/// around with a rule for the game, and one the rule answers.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
 fn three_turns_with_it() {
-    e2e::run_with(launch(&TWO, FREE), |client| {
+    // Enchantments: a creature may be gone by the second turn.
+    let cards = [("Impact Tremors", 1), ("Ajani's Welcome", 1)];
+    e2e::run_with(launch(&cards, FREE), |client| {
         a_duel(client)?;
         let turn = |client: &Client| client.screen().map(|s| s.at("/view/turn").as_u64());
-        for size in [Viewport::PHONE, Viewport::FULL_HD] {
-            client.resize(size)?;
-        }
         ask(client, "Ornithopter")?;
-        let asked = std::time::Instant::now();
-        client.press("Enter")?;
-        client.wait_for("the triggers on the stack", LONG, |s| {
-            s.control(OPEN).is_none()
-                && s.at("/view/stack").as_array().is_some_and(|x| x.len() == 2)
-        })?;
-        let took = asked.elapsed();
-        println!("one key: {took:?}");
-        ensure!(took < Duration::from_secs(2), "it took {took:?}");
+        send_and_resolve(client)?;
         to_my_main_phase_after(client, turn(client)?)?;
 
         ask(client, "Ornithopter")?;
@@ -770,7 +791,7 @@ fn three_turns_with_it() {
 }
 
 /// Every window the client can be given, the narrow ones too.
-const EVERY: [Viewport; 9] = [
+const EVERY: [Viewport; 10] = [
     Viewport::PHONE,
     Viewport::COMPACT,
     Viewport::NARROW,
@@ -780,6 +801,8 @@ const EVERY: [Viewport; 9] = [
     Viewport::FULL_HD,
     Viewport::QHD,
     Viewport::UHD,
+    // And small again after the largest.
+    Viewport::FULL_HD,
 ];
 
 /// What the sheet always has to press.
@@ -802,6 +825,21 @@ fn list_of(screen: &Screen, row: &Placed) -> Option<Rect> {
         .filter(|node| node.clip_y == Some(Clip::Scroll) && node.rect.holds(row.x, row.y))
         .map(|node| node.rect)
         .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+}
+
+/// The rows that are seen, each of them whole: one the list cuts is refused.
+fn whole_rows<'a>(screen: &Screen, places: &'a [Placed]) -> Result<Vec<&'a Placed>> {
+    let list = list_of(screen, places.first().context("a row")?).context("the list")?;
+    let mut shown = Vec::new();
+    for row in places {
+        let (top, bottom) = (row.y - row.h / 2.0, row.y + row.h / 2.0);
+        if top >= list.y - 1.0 && bottom <= list.bottom() + 1.0 {
+            shown.push(row);
+        } else if bottom > list.y + 1.0 && top < list.bottom() - 1.0 {
+            bail!("the row at {} is cut by {list}", row.y);
+        }
+    }
+    Ok(shown)
 }
 
 /// In every window the sheet stands inside it, its tools over nothing and
@@ -835,21 +873,8 @@ fn whole_and_in_reach(cards: &[(&str, usize)]) {
                 }
             }
             let places = rows(&screen);
-            let list = list_of(&screen, &places[0]).with_context(|| format!("{name}: the list"))?;
-            let whole = |row: &&Placed| {
-                row.y - row.h / 2.0 >= list.y - 1.0 && row.y + row.h / 2.0 <= list.bottom() + 1.0
-            };
-            let shown: Vec<&Placed> = places.iter().filter(whole).collect();
+            let shown = whole_rows(&screen, &places).context(name)?;
             ensure!(shown.len() >= 2, "{name}: {} whole rows", shown.len());
-            for row in &places {
-                let outside = row.y + row.h / 2.0 <= list.y + 1.0
-                    || row.y - row.h / 2.0 >= list.bottom() - 1.0;
-                ensure!(
-                    whole(&row) || outside,
-                    "{name}: the row at {} is cut by {list}",
-                    row.y
-                );
-            }
             if size == Viewport::COMPACT || size == Viewport::NARROW {
                 client.screenshot(name)?;
             }
@@ -894,7 +919,7 @@ fn filmed(still: bool) {
         ask(client, "Ornithopter")?;
         let places = rows(&client.settled()?);
         let (x, first, third) = (places[0].x, places[0].y, places[2].y);
-        let film = client.start_clip(4000)?;
+        let film = client.start_clip(8000)?;
         client.hold(x, first)?;
         for step in 1..=24_u8 {
             let y = first + (third + 12.0 - first) * f32::from(step) / 24.0;
@@ -906,7 +931,13 @@ fn filmed(still: bool) {
         }
         std::thread::sleep(Duration::from_millis(250));
         client.let_go()?;
-        client.finish_clip(&film, "carried", || Ok(()))
+        client.finish_clip(&film, "carried", || Ok(()))?;
+        // At the list's edge it scrolled along, and rests on whole rows.
+        let screen = client.settled()?;
+        let after = rows(&screen);
+        ensure!(after[0].label != places[0].label, "it did not land");
+        whole_rows(&screen, &after)?;
+        Ok(())
     });
 }
 
