@@ -329,7 +329,6 @@ impl BuildPress {
         if crate::world::decks::press(state, self) {
             return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if super::echoes::builder::press(state, self) {
             return;
         }

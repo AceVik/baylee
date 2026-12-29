@@ -557,7 +557,6 @@ pub(super) fn top_right_controls(
     let cluster = header_controls(commands, state, kit, music_on);
     // The public ladder, readable without an account, stands with the
     // corner's other tools rather than among the community's links.
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let table = keys::table_of(state).name;
         let ladder = header_icon_btn(
@@ -641,7 +640,6 @@ pub(in crate::lobby) fn header_controls(
         let menu = crate::lobby::languages::front(commands, kit, table, lang, state.front_menu);
         commands.entity(cluster).add_child(menu);
     }
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let quit = header_icon_btn(
             commands,

@@ -877,7 +877,6 @@ impl Pen<'_> {
         if let Lead::Press(press) = &lead {
             c.entity(on).insert(*press);
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Lead::Wear(deck) = &lead {
             c.entity(on)
                 .insert(crate::lobby::deck_appearance::OpenShelf(*deck));

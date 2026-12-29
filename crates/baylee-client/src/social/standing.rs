@@ -9,7 +9,6 @@ use super::SocialHost;
 
 /// Why the chat does not work now. Each is tried again by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // a browser's chat has no Central session
 pub(crate) enum Trouble {
     /// It is being opened.
     Opening,

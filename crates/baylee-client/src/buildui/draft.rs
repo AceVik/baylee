@@ -20,7 +20,6 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod private;
 
 /// The document the drafts live in.
@@ -37,13 +36,10 @@ const SAVE_SETTLE_SECS: f64 = 0.4;
 /// first time it is asked for and written through from then on.
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Drafts {
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     private: Option<private::Private>,
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     epoch: u64,
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     unreadable: bool,
     /// Fingerprint of the clean builder state on which a private draft was
@@ -51,19 +47,14 @@ pub(crate) struct Drafts {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     bases: BTreeMap<String, [u8; 32]>,
     /// Source recovery records stay intact until their independent copy lands.
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     forks: BTreeMap<u64, (String, [u8; 32])>,
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     creates: BTreeMap<uuid::Uuid, private::ReservedCreate>,
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     new_anchor: Option<uuid::Uuid>,
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     create_visits: BTreeMap<u64, uuid::Uuid>,
-    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     new_visit: Option<u64>,
     #[serde(default)]
@@ -81,7 +72,6 @@ fn key(editing: Option<&str>) -> String {
 }
 
 impl Drafts {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn bind(&mut self, epoch: u64, private: Option<private::Private>) {
         if self.epoch != epoch {
             *self = Self {
@@ -95,7 +85,6 @@ impl Drafts {
     fn decks(&mut self) -> &mut BTreeMap<String, Draft> {
         if !self.read {
             self.read = true;
-            #[cfg(not(target_arch = "wasm32"))]
             if self.epoch != 0 {
                 if let Some(private) = &self.private {
                     match private.read() {
@@ -120,7 +109,6 @@ impl Drafts {
     }
 
     fn write(&self) {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.epoch != 0 {
             if !self.unreadable
                 && let Some(private) = &self.private
@@ -149,9 +137,6 @@ impl Drafts {
     }
 
     pub(crate) fn keep_visit(&mut self, visit: u64, draft: &Draft) {
-        #[cfg(target_arch = "wasm32")]
-        let _ = visit;
-        #[cfg(not(target_arch = "wasm32"))]
         if self.epoch != 0 && draft.editing.is_none() {
             self.decks();
             self.new_visit = Some(visit);
@@ -160,7 +145,6 @@ impl Drafts {
         self.keep(draft);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn create_for(&mut self, visit: u64) -> Option<private::ReservedCreate> {
         self.decks();
         self.create_visits
@@ -169,7 +153,6 @@ impl Drafts {
             .cloned()
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn reserve(
         &mut self,
         visit: u64,
@@ -183,7 +166,6 @@ impl Drafts {
         self.persist_create()
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn record_create(&mut self, visit: u64, registration: private::ReservedCreate) {
         let id = registration.id;
         self.creates.insert(id, registration);
@@ -193,7 +175,6 @@ impl Drafts {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn persist_create(&self) -> Result<(), baylee_account::Error> {
         if self.unreadable {
             return Err(baylee_account::Error::Unavailable);
@@ -204,7 +185,6 @@ impl Drafts {
             .write_checked(self)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn resume_create(&mut self, visit: u64) {
         self.new_visit = Some(visit);
         if let Some(id) = self.new_anchor
@@ -214,7 +194,6 @@ impl Drafts {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn bind_private_owner(state: &mut LobbyState) {
         if let Some(handle) = state
             .central_handle()
@@ -229,13 +208,11 @@ impl Drafts {
     /// A recovered edit of an older head opens as a separate draft, so it
     /// cannot overwrite a save made on another device while this one was down.
     fn recover(&mut self, current: &Draft) -> Option<(Draft, bool)> {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.epoch != 0 && current.editing.is_none() && !current.is_empty() {
             // A populated import or clone is a distinct creation.
             return None;
         }
         let desired = self.of(current.editing.as_deref()).cloned();
-        #[cfg(not(target_arch = "wasm32"))]
         if self.epoch != 0
             && let Some(id) = current.editing.as_ref()
         {
@@ -255,7 +232,6 @@ impl Drafts {
         desired.map(|draft| (draft, false))
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn committed(&mut self, visit: u64, sent: &Draft, created: Option<&str>) {
         if self.epoch != 0
             && let Some(id) = created.or(sent.editing.as_deref())
@@ -296,7 +272,6 @@ impl Drafts {
         let before = self.decks().len();
         for deck in decks {
             self.decks.remove(&key(*deck));
-            #[cfg(not(target_arch = "wasm32"))]
             if deck.is_none() {
                 if let Some(anchor) = self.new_anchor.take() {
                     self.creates.remove(&anchor);
@@ -315,9 +290,6 @@ impl Drafts {
     /// newer edit by now, and "new" the next new deck. A deck created on its
     /// way out left its draft under "new" and landed under its id.
     pub(crate) fn forget_landed(&mut self, visit: u64, sent: &Draft) {
-        #[cfg(target_arch = "wasm32")]
-        let _ = visit;
-        #[cfg(not(target_arch = "wasm32"))]
         if self.epoch != 0 && sent.editing.is_none() && self.new_visit != Some(visit) {
             return;
         }
@@ -340,7 +312,6 @@ impl Drafts {
 /// What [`keep_the_draft`] remembers between frames.
 #[derive(Default)]
 pub(crate) struct Keeper {
-    #[cfg(not(target_arch = "wasm32"))]
     epoch: u64,
     /// Whether the builder was on screen last frame.
     visiting: bool,
@@ -386,7 +357,6 @@ fn finish_visit(
     if state.lobby.scoped_builder() {
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
     Drafts::bind_private_owner(state);
     let deck = state.lobby.builder();
     if deck.dirty() {
@@ -415,7 +385,6 @@ pub(crate) fn save_on_leaving(
     state.drafts.offered_on_back = Some(state.lobby.builder().visit());
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn bind_owner(state: &mut ResMut<LobbyState>, kept: &mut Keeper) {
     let scope = state
         .central_handle()
@@ -446,12 +415,10 @@ fn restore_draft(state: &mut LobbyState, kept: &mut Keeper) {
         && state.lobby.builder().differs_from(&draft)
     {
         state.lobby.builder_mut().restore(&draft);
-        #[cfg(not(target_arch = "wasm32"))]
         if !fork && draft.editing.is_none() {
             let visit = state.lobby.builder().visit();
             state.drafts.resume_create(visit);
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if fork && let Some(old) = clean.editing.as_deref() {
             let visit = state.lobby.builder().visit();
             if let Some(kept) = state.drafts.of(Some(old)) {
@@ -490,7 +457,6 @@ pub(crate) fn keep_the_draft(
         }
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
     bind_owner(&mut state, &mut kept);
     let on_screen = matches!(state.lobby.screen(), Screen::Build);
     if !on_screen {

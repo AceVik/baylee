@@ -300,12 +300,9 @@ pub(super) fn gather(state: &LobbyState, told: &Told, prefs: Option<&Prefs>) -> 
         reading: library.loading,
         failed: library.error.clone(),
         history: state.can_use_deck_history(),
-        #[cfg(not(target_arch = "wasm32"))]
         moving: state
             .has_central_account()
             .then(|| crate::lobby::decks::migration::words(state)),
-        #[cfg(target_arch = "wasm32")]
-        moving: None,
         web: cfg!(target_arch = "wasm32") && lobby.central_bound(),
     }
 }

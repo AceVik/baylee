@@ -28,6 +28,14 @@ url.workspace = true
 # (#300), asked of the platform per line (`localtime_r`, Windows' zone
 # information, or the browser's `Date` through `wasm-bindgen` below).
 time = { workspace = true, features = ["local-offset"] }
+# The Advent doors (`advent_duel.rs`): their catalogue and the preset the
+# sibling engine plays. Data only; the game host stays out of the renderer,
+# which links it for its tests alone.
+baylee-advent.workspace = true
+# The report form's screenshot (`src/report/shot.rs`, #309) and the
+# `dev-control` harness's, and the size a card picture says it has
+# (`src/artreader.rs`), which is why it reads JPEG too.
+image = { workspace = true, features = ["jpeg", "webp"] }
 baylee-ai.workspace = true
 baylee-cards.workspace = true
 # `manasources.rs` reads a card's printed mana ability out of the registry:
@@ -38,6 +46,9 @@ baylee-build.workspace = true
 # compiled Oracle (`align`, `localized`), and the sheet sweep classifies a row
 # by where its sentence's cost colon is (`split_cost`).
 baylee-cardtext.workspace = true
+# The account's questions and their types. An installed client has the account
+# itself too, below; a page's lives in a worker.
+baylee-account = { workspace = true, features = ["asks"] }
 baylee-client-core.workspace = true
 # The duel half of the client: the table, HUD, input, host, shell kit and every
 # material; `lib.rs` re-exports it and this crate adds the screens around it.
@@ -70,6 +81,7 @@ swash.workspace = true
 half.workspace = true
 prost.workspace = true
 serde.workspace = true
+sha2.workspace = true
 serde_json.workspace = true
 # Card text over HTTP. Works unchanged on native and wasm, which bevy's
 # asset server does not do for anything that is not an asset.
@@ -196,14 +208,6 @@ path = "src/main.rs"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
-# The Advent doors (`advent_duel.rs`): their catalogue and the preset the
-# sibling engine plays. Data only; the game host stays out of the renderer,
-# which links it for its tests alone.
-baylee-advent.workspace = true
-# The report form's screenshot (`src/report/shot.rs`, #309) and the
-# `dev-control` harness's, and the size a card picture says it has
-# (`src/artreader.rs`), which is why it reads JPEG too.
-image = { workspace = true, features = ["jpeg", "webp"] }
 # Card art over HTTP(S) with a disk cache (`src/artreader.rs`, #250).
 # `platform-verifier` so a gateway's mirror is trusted the way the system
 # trusts it, as bevy's reader did.
@@ -216,7 +220,6 @@ tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = "1"
 blocking.workspace = true
-sha2.workspace = true
 
 # The updater (#326): a desktop build checks GitHub for a newer release and
 # replaces itself on exit; an Android one checks and links to the download
@@ -310,6 +313,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # `--cfg getrandom_backend="wasm_js"`, which 0.4 no longer declares as a
 # value, so the flag went from load-bearing to an unexpected cfg nobody reads.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+baylee-account-page = { path = "../baylee-account-page" }
 # The browser fetches card art through bevy's own reader, and the browser
 # caches it. Both schemes, and `http` is not the careless half of the pair:
 # the gateway's art mirror is what a client is *told* to use, and a

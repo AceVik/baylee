@@ -247,7 +247,6 @@ pub(super) fn spawn_deck_content_row(
         SlotField::DeckBadgeGlow,
         SlotField::DeckBadgeArt,
         SlotField::DeckBadgeFallback,
-        #[cfg(not(target_arch = "wasm32"))]
         seat.deck_badge,
         glyph::LIBRARY,
         deck_acc,

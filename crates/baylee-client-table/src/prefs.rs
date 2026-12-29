@@ -64,13 +64,11 @@ impl Loading {
         Some(answer)
     }
 }
-#[cfg(not(target_arch = "wasm32"))]
 type CentralSave = Arc<Mutex<Option<Result<(), baylee_account::Error>>>>;
 
 /// Where an account signed in at Baylee Central keeps its preferences: the
 /// lobby's Central worker (`lobby::central::Handle`), which stands above the
 /// table and lends itself to [`Prefs`] through this.
-#[cfg(not(target_arch = "wasm32"))]
 pub trait CentralPrefs: Send + Sync {
     /// Sends `preferences` to Central; `done` hears the answer. False when
     /// the worker takes no work.
@@ -108,12 +106,9 @@ impl DeviceShelf {
 /// The account's preferences, as this client holds them.
 #[derive(Resource, Default)]
 pub struct Prefs {
-    #[cfg(not(target_arch = "wasm32"))]
     central: Option<Box<dyn CentralPrefs>>,
-    #[cfg(not(target_arch = "wasm32"))]
     central_saving: Option<CentralSave>,
     /// Whether the last save to Central failed.
-    #[cfg(not(target_arch = "wasm32"))]
     pub central_save_failed: bool,
     /// The preferences themselves.
     value: Preferences,
@@ -133,7 +128,6 @@ pub struct Prefs {
 
 impl Prefs {
     /// Lets go of the Central handle and its save, and detaches the account.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn detach_central(&mut self) {
         self.central = None;
         self.central_saving = None;
@@ -142,7 +136,6 @@ impl Prefs {
         self.restore_device_shelf();
     }
     /// Takes `handle` as the Central store the preferences are saved to, drops any account link and its save, and delivers `preferences` as the truth.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn attach_central(
         &mut self,
         handle: impl CentralPrefs + 'static,
@@ -261,7 +254,6 @@ impl Prefs {
             return;
         }
         self.account = Some((gateway.to_string(), token.to_string()));
-        #[cfg(not(target_arch = "wasm32"))]
         if self.central.is_some() {
             return;
         }
@@ -310,7 +302,6 @@ impl Prefs {
         }
         self.account = None;
         self.loading = None;
-        #[cfg(not(target_arch = "wasm32"))]
         if self.central.is_some() {
             return;
         }
@@ -348,7 +339,6 @@ impl Prefs {
 
     /// Sends the account's copy to the gateway.
     fn store_remotely(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(central) = &self.central {
             if self.central_saving.is_some() {
                 self.dirty = true;
@@ -460,7 +450,6 @@ pub fn install(app: &mut App) {
 /// Takes delivery of the account's copy, and writes edits back once they
 /// have stopped arriving.
 pub fn sync(mut prefs: ResMut<Prefs>, time: Res<Time>) {
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(pending) = &prefs.central_saving {
         let completed = pending.lock().ok().and_then(|mut result| result.take());
         if let Some(completed) = completed {

@@ -33,7 +33,6 @@ use crate::lobby::LobbyState;
 use baylee_client_core::notices::About;
 
 pub(crate) mod card;
-#[cfg(not(target_arch = "wasm32"))]
 mod central;
 pub(crate) mod drawer;
 mod driver;
@@ -51,7 +50,6 @@ mod standing;
 pub(crate) use sheet::check::summary as check_summary;
 mod transport;
 pub(crate) mod vault_access;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod vault_ui;
 pub(crate) mod window;
 pub(crate) mod zoom;
@@ -163,7 +161,6 @@ pub struct SocialHost {
     info: InfoState,
     mailbox: Mailbox,
     socket: Socket,
-    #[cfg(not(target_arch = "wasm32"))]
     central: Option<central::Bridge>,
     store: Option<Box<dyn social::SecretStore>>,
     disk: Option<ChatHome>,
@@ -210,7 +207,6 @@ impl SocialHost {
 
     /// Hands the machine an intent and carries out what it answers.
     pub(crate) fn act(&mut self, intent: Intent) {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.vault.is_central() && matches!(&intent, Intent::RemoveDevice { .. }) {
             // Gateway-only removal cannot revoke Central's archived identity or
             // recipient whitelist. This needs one account-wide retirement flow.
@@ -242,7 +238,6 @@ impl SocialHost {
         self.flush_save();
         self.socket.hang();
         self.socket = Socket::default();
-        #[cfg(not(target_arch = "wasm32"))]
         {
             self.central = None;
         }
@@ -272,7 +267,6 @@ impl SocialHost {
         }
         if old.gateway == next.gateway && !old.token.is_empty() && !next.token.is_empty() {
             self.session = Some(next.clone());
-            #[cfg(not(target_arch = "wasm32"))]
             if let Some(bridge) = self.central.as_mut() {
                 bridge.session = next.clone();
             }
@@ -284,7 +278,6 @@ impl SocialHost {
         self.mailbox = Mailbox::default();
         self.table = None;
         self.session = Some(next.clone());
-        #[cfg(not(target_arch = "wasm32"))]
         central::rebind_session(self, next.clone());
         true
     }
@@ -348,7 +341,6 @@ type ChatHome = Box<dyn social::disk::ChatDisk + Send + Sync>;
 
 /// The client's config directory, where the chat folder lives; `None` in a
 /// process that never opened the store (a test).
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn config_dir() -> Option<std::path::PathBuf> {
     crate::settings::store::folder("")
 }
@@ -655,7 +647,6 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
         }
         ShellAsk::Friends => ui.drawer = !ui.drawer,
         ShellAsk::ChatPrivacy => ui.sheet = Some(sheet::Sheet::Privacy),
-        #[cfg(not(target_arch = "wasm32"))]
         ShellAsk::PlayerProfile => {}
         ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::Quit => {}
     }
@@ -976,7 +967,6 @@ pub(crate) fn install(app: &mut App) {
     card::install(app);
     crate::notices::install(app);
     sheet::install(app);
-    #[cfg(not(target_arch = "wasm32"))]
     vault_ui::install(app);
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     crate::portraits::install(app);

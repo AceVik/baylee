@@ -16,14 +16,12 @@
 
 pub(crate) mod deck;
 pub(crate) mod draw;
-#[cfg(not(target_arch = "wasm32"))]
 mod io;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod public_file;
 pub(crate) mod search;
 pub(crate) mod table;
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 pub(in crate::lobby) use io::finish;
 
 use baylee_client_core::assistant::{Assistant, Task, Tier, TierOffer};
@@ -62,7 +60,6 @@ pub(crate) struct Assist {
     pub(crate) since: Option<f64>,
     /// The app's clock as the last frame read it.
     pub(crate) now: f64,
-    #[cfg(not(target_arch = "wasm32"))]
     io: io::Io,
 }
 
@@ -87,15 +84,8 @@ impl Assist {
     /// Whether a Central session stands behind the offer.
     #[allow(clippy::unused_self)] // a page asks nothing of it
     fn signed_in(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.io.signed_in()
-        }
+        { self.io.signed_in() }
         // No page speaks to Central (`websign`).
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
     }
 
     /// The tiers offered, quickest first.
@@ -177,7 +167,6 @@ impl Assist {
     /// stay where they were, and Central is told on the next frame.
     pub(crate) fn call_off(&mut self, task: Task) {
         if self.core.running(task) {
-            #[cfg(not(target_arch = "wasm32"))]
             self.io.discard_start();
             if let Some(job) = self.core.cancel() {
                 self.dropping.push(job);
@@ -187,7 +176,6 @@ impl Assist {
     }
 
     /// Everything goes: a sign-out, another account.
-    #[cfg(not(target_arch = "wasm32"))]
     fn forget(&mut self) {
         if let Some(job) = self.core.cancel() {
             self.dropping.push(job);
@@ -204,7 +192,6 @@ impl Assist {
 
 /// What of the assistant the lobby draws, short of what is offered: when it
 /// moves between two frames, the lobby is drawn again.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(PartialEq)]
 struct Seen {
     file: public_file::Status,
@@ -215,7 +202,6 @@ struct Seen {
     table: (baylee_client_core::assistant::FilledSet, Option<f64>),
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Seen {
     fn of(assist: &Assist) -> Self {
         Self {
@@ -248,10 +234,7 @@ impl Seen {
 
 pub(super) fn install(app: &mut bevy::prelude::App) {
     crate::log_assistant::install(app);
-    #[cfg(not(target_arch = "wasm32"))]
     io::install(app);
-    #[cfg(target_arch = "wasm32")]
-    let _ = app;
 }
 
 /// A control of the assistant's, over the builder's search or in the
@@ -259,7 +242,6 @@ pub(super) fn install(app: &mut bevy::prelude::App) {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
     /// Fetch only the public text export, never start a model request.
-    #[cfg(not(target_arch = "wasm32"))]
     LoadFile,
     /// The wand beside the search (and `Ctrl/Cmd+J`): the popover up, or
     /// away.
@@ -288,7 +270,6 @@ pub(crate) enum Action {
 pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     let state = cx.state;
     match action {
-        #[cfg(not(target_arch = "wasm32"))]
         Action::LoadFile => public_file::start(state),
         Action::Toggle => {
             search::toggle(state);

@@ -17,18 +17,11 @@ fn wanted_session(lobby: &LobbyState) -> Option<Session> {
             return None;
         }
         let raw_handle = {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                lobby
-                    .central
-                    .as_ref()
-                    .and_then(|c| c.profile_handle.clone())
-                    .filter(|h| !h.trim().is_empty())
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                None
-            }
+            lobby
+                .central
+                .as_ref()
+                .and_then(|c| c.profile_handle.clone())
+                .filter(|h| !h.trim().is_empty())
         }
         // A gateway's projection is never authority for a Central identity.
         .unwrap_or_else(|| "Player#0000".to_string());
@@ -145,7 +138,6 @@ pub(super) fn drive(
                 }
             }
             Arrived::Http { tag, status, body } => {
-                #[cfg(not(target_arch = "wasm32"))]
                 if central::gateway_http(host, &tag, status, &body) {
                     continue;
                 }
@@ -189,7 +181,6 @@ pub(super) fn drive(
             &mut news,
         );
     }
-    #[cfg(not(target_arch = "wasm32"))]
     {
         central::tick(host, now);
         if let Some(profile) = central::refreshed_profile(host, || {
@@ -218,7 +209,6 @@ pub(super) fn drive(
         }
     }
     for item in news {
-        #[cfg(not(target_arch = "wasm32"))]
         if central::gateway_news(host, &item) {
             continue;
         }
@@ -296,7 +286,6 @@ pub(super) fn drive(
             host.flush_save();
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(upto) = host.vault.ready_ack()
         && let Ok(text) = serde_json::to_string(&baylee_protocol::social::Up::Ack { upto })
         && host.socket.send(text)

@@ -166,14 +166,7 @@ pub(crate) struct FrontMotion {
 
 impl Default for FrontMotion {
     fn default() -> Self {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            Self::at_rest(Panel::SignIn)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            Self::at_rest(Panel::Gateway)
-        }
+        Self::at_rest(Panel::SignIn)
     }
 }
 
@@ -1417,7 +1410,6 @@ pub(crate) enum FrontPress {
     /// Copies one of the places to give to the clipboard.
     CopyGiving(baylee_client_core::funding::Platform),
     /// Asks Central for fresh funding figures right away.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     RefreshGiving,
     /// Swap the form between log-in and sign-up.
     ToggleRegistering,
@@ -1485,7 +1477,6 @@ impl FrontPress {
         } = cx;
         match self {
             FrontPress::WithoutAccount => {
-                #[cfg(not(target_arch = "wasm32"))]
                 super::central::without_account(state);
                 // Nobody asked them yet: Central's form keeps the device's
                 // addresses to itself until the player leaves it.
@@ -1494,7 +1485,6 @@ impl FrontPress {
                 }
             }
             FrontPress::BackToCentral => {
-                #[cfg(not(target_arch = "wasm32"))]
                 super::central::back_to_sign_in(state);
             }
             #[cfg(target_arch = "wasm32")]
@@ -1572,7 +1562,6 @@ impl FrontPress {
             FrontPress::GuestFace => {
                 // From Central's form, a gateway that takes guests too; or,
                 // signed in at Central, the door a guests' gateway left open.
-                #[cfg(not(target_arch = "wasm32"))]
                 {
                     super::central::guest_instead(state);
                     super::central::guest_here(state);
@@ -1987,10 +1976,7 @@ mod tests {
     fn front_door_state(lang: Lang) -> LobbyState {
         let mut state = LobbyState::default();
         state.lobby.set_lang(lang);
-        #[cfg(not(target_arch = "wasm32"))]
         super::super::central::enable(&mut state);
-        #[cfg(target_arch = "wasm32")]
-        let _ = state.lobby.choose_gateway("https://gateway.example");
         state.source_code = Some(super::super::source::Code {
             url: "https://github.com/AceVik/baylee".to_string(),
             image: Handle::default(),

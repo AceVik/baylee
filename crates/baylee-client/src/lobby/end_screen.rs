@@ -58,9 +58,8 @@ pub(super) fn spawn_leave_button(
     placed: Query<Entity, With<DuelExit>>,
     exits: Query<Entity, With<crate::hud::FinishExits>>,
     parents: Query<&ChildOf>,
-    #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<crate::advent_duel::AdventDuel>>,
+    advent: Option<Res<crate::advent_duel::AdventDuel>>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
     if advent.is_some_and(|a| a.is_active()) {
         return;
     }

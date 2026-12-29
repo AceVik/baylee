@@ -31,7 +31,6 @@ mod clock;
 mod heartbeat;
 mod party;
 mod pulse;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod replica;
 
 use crate::host::{DuelHost, HostMessage, LinkState, SeatViews, host_message};
@@ -166,31 +165,6 @@ impl SeatTicket {
     }
 }
 
-/// The socket half that sends, in whatever form this platform has one.
-///
-/// A Bevy resource must be `Send + Sync`, and the browser's `WebSocket` handle
-/// is neither — it belongs to the thread that created it. `SendWrapper` says
-/// exactly that and checks it: touching it from another thread panics rather
-/// than corrupting anything, and on wasm there is no other thread to touch it
-/// from. Natively the sender is already a channel, so nothing is wrapped.
-#[cfg(not(target_arch = "wasm32"))]
-pub type SocketSender = crate::transport::WsSender;
-/// See the native definition above.
-#[cfg(target_arch = "wasm32")]
-pub type SocketSender = send_wrapper::SendWrapper<ewebsock::WsSender>;
-
-/// Wraps a fresh sender for this platform.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
-    sender
-}
-
-/// See the native definition above.
-#[cfg(target_arch = "wasm32")]
-pub fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
-    send_wrapper::SendWrapper::new(sender)
-}
-
 /// A socket-ticket request under way (#294): the answer lands here from
 /// whatever thread (or browser callback) the request finished on, and the
 /// frame loop picks it up with [`PendingTicket::take`]. Dropping it forgets
@@ -271,7 +245,7 @@ struct Link {
 
 /// Where a seat's frames go: to a gateway, or to a party on this network.
 enum Sender {
-    Socket(SocketSender),
+    Socket(crate::transport::WsSender),
     Party(baylee_party_client::SeatLine),
 }
 
@@ -304,7 +278,7 @@ fn open_socket(url: String) -> Result<Link, String> {
     };
     let (sender, receiver) = crate::transport::ws_connect(url, options)?;
     Ok(Link {
-        sender: Sender::Socket(wrap_sender(sender)),
+        sender: Sender::Socket(sender),
         receiver,
     })
 }
@@ -343,9 +317,7 @@ impl Connection {
 /// Holds no game state of its own: the table is authoritative about every
 /// part of it, including which seat this client is sitting in.
 pub struct NetworkHost {
-    #[cfg(not(target_arch = "wasm32"))]
     protected: Option<replica::Binding>,
-    #[cfg(not(target_arch = "wasm32"))]
     relay_ticket: Option<zeroize::Zeroizing<String>>,
     /// How to reach the table, and how to prove which chair this is.
     ticket: SeatTicket,
@@ -461,9 +433,7 @@ impl NetworkHost {
         let (dial, _) = TicketDial::start();
         let watch = ticket.watch;
         Self {
-            #[cfg(not(target_arch = "wasm32"))]
             protected: None,
-            #[cfg(not(target_arch = "wasm32"))]
             relay_ticket: None,
             seat: ticket.seat,
             eliminated: false,
@@ -502,7 +472,6 @@ impl NetworkHost {
     /// # Errors
     ///
     /// Errs when the ticket's gateway gives no socket address, its seat token is not 64 lowercase hex digits, or the socket cannot be opened.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn ranked(mut ticket: SeatTicket, binding: replica::Binding) -> Result<Self, String> {
         let endpoint = replica::socket_url(&ticket.gateway)?;
         let secret = zeroize::Zeroizing::new(std::mem::take(&mut ticket.seat_token));
@@ -538,7 +507,6 @@ impl NetworkHost {
         if self.eliminated {
             return Err("an eliminated seat cannot reconnect".to_owned());
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(binding) = &self.protected {
             binding.lost();
             return Ok(());
@@ -616,7 +584,6 @@ impl NetworkHost {
 
     /// Does what the dial said to do next.
     fn perform(&mut self, mut step: Step) {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.protected.is_some() {
             return;
         }
@@ -755,11 +722,9 @@ impl NetworkHost {
     /// Sends everything that was waiting for the socket to open.
     /// False discards the rest of a socket batch after a seat binding mismatch.
     fn receive(&mut self, envelope: Envelope, out: &mut Vec<HostMessage>) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.protected.as_ref().is_some_and(|b| !b.current()) {
             return true;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         let (envelope, stamp) = if let Some(binding) = &self.protected
             && binding.mirrored
         {
@@ -805,7 +770,6 @@ impl NetworkHost {
         if !crate::host::try_merge_log_chunk(out, &envelope)
             && let Some(message) = host_message(envelope, &mut self.views)
         {
-            #[cfg(not(target_arch = "wasm32"))]
             if let Some(binding) = &self.protected
                 && match &message {
                     HostMessage::Static(s) => s.your_seat != self.ticket.seat,
@@ -817,11 +781,9 @@ impl NetworkHost {
                 out.clear();
                 return false;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             if let (Some(binding), Some(head)) = (&mut self.protected, stamp) {
                 binding.rendered(head, &message);
             }
-            #[cfg(not(target_arch = "wasm32"))]
             if let Some(binding) = &mut self.protected
                 && !binding.mirrored
                 && matches!(&message, HostMessage::View(..))
@@ -871,7 +833,6 @@ impl NetworkHost {
         if !self.connection.open || self.connection.lost {
             return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(binding) = &self.protected {
             if binding.hold().is_some() {
                 return;
@@ -934,11 +895,9 @@ fn a_person_answers() -> Envelope {
 }
 
 impl DuelHost for NetworkHost {
-    #[cfg(not(target_arch = "wasm32"))]
     fn take_ranked_clocks(&mut self, new_view: bool) -> Option<crate::host::RankedClocks> {
         self.protected.as_mut()?.clocks(new_view)
     }
-    #[cfg(not(target_arch = "wasm32"))]
     fn ranked_cursor(&self) -> Option<(u64, u64, [u8; 32])> {
         self.protected.as_ref()?.cursor()
     }
@@ -961,7 +920,6 @@ impl DuelHost for NetworkHost {
                 WsEvent::Opened => {
                     self.heartbeat
                         .opened(self.clock_origin.elapsed().as_millis() as u64);
-                    #[cfg(not(target_arch = "wasm32"))]
                     if let Some(secret) = self.relay_ticket.take()
                         && let Some(link) = self
                             .link
@@ -1000,11 +958,9 @@ impl DuelHost for NetworkHost {
                 }
             }
             self.connection.observe(&event);
-            #[cfg(not(target_arch = "wasm32"))]
             if let Some(binding) = &self.protected {
                 binding.connection(self.connection.open);
             }
-            #[cfg(not(target_arch = "wasm32"))]
             if self.connection.lost
                 && !self.connection.dialling
                 && let Some(binding) = &self.protected
@@ -1092,7 +1048,6 @@ impl DuelHost for NetworkHost {
     }
 
     fn link(&self) -> LinkState {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(binding) = &self.protected {
             if self.connection.lost && !self.connection.dialling
                 || self.closed.is_some()
@@ -1142,7 +1097,6 @@ impl DuelHost for NetworkHost {
         self.pending_ready = false;
         self.outbox.clear();
         self.connection.observe(&WsEvent::Closed);
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(binding) = &self.protected {
             // Only the account worker may replace a protected socket.
             // Its certified proposal journal survives the transport.

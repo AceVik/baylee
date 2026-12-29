@@ -88,7 +88,6 @@ fn adventure_stage(commands: &mut Commands, kit: Kit) -> Entity {
         .id()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
     let link = controls::button_compact(
         commands,
@@ -103,7 +102,6 @@ pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
     commands.entity(parent).add_child(link);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn guest_mode(commands: &mut Commands, parent: Entity, kit: Kit) {
     let panel = pair(commands, parent, kit);
     ranked(commands, panel, kit);
@@ -142,7 +140,6 @@ pub(super) fn small(commands: &mut Commands, parent: Entity, state: &LobbyState,
 
 /// The ranked mode's tile: it opens the Ranked page, where the queue and the
 /// ladder stand, and says in its line how the queue stands meanwhile.
-#[cfg(not(target_arch = "wasm32"))]
 fn ranked(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     let (card, caption) = tile(
         commands,
@@ -173,7 +170,6 @@ fn ranked(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
 /// 27.11.2026: not live for the open beta) Ranked takes its row alone, and a
 /// row with nothing in it is not drawn.
 pub(super) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
-    #[cfg(not(target_arch = "wasm32"))]
     super::super::advent::entry(commands, parent, kit);
     commands
         .entity(parent)
@@ -181,7 +177,6 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
         .and_modify(move |mut node| node.row_gap = kit.m.px(12.0));
     let modes = pair(commands, parent, kit);
     let mut cards = Vec::with_capacity(4);
-    #[cfg(not(target_arch = "wasm32"))]
     if !state.lobby.offline() {
         cards.push(ranked(commands, modes, kit));
     }

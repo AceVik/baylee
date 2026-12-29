@@ -1,0 +1,221 @@
+//! The account's program in Baylee's own page: a worker that `web/boot.js` has
+//! started before the game was there (`docs/central-login.md` §"The account's
+//! worker in a page"). The names are those of `program.rs`, which runs the
+//! account on a thread of its own.
+//!
+//! Nobody types a password here. The press on "sign in" sends the browser to
+//! the website, and whoever comes back, or loads the page again, is signed in
+//! by the worker.
+use super::{
+    Error, Handle, Job, LobbyState, Mailbox, Reply, Restored,
+    line::{Line, Push},
+};
+use baylee_account::clerk::{
+    errand::Errands,
+    far::{Knock, Opened},
+};
+use baylee_account_page::AccountWorker;
+use baylee_client_core::Phrase;
+use bevy::prelude::{Res, ResMut};
+use std::{
+    cell::RefCell,
+    sync::{Arc, atomic::Ordering, mpsc},
+};
+use wasm_bindgen::{JsCast as _, JsValue};
+use web_sys::js_sys::{Array, Reflect};
+
+/// Where `web/boot.js` leaves the worker, what it said until then and where
+/// its script is.
+const LEFT: &str = "bayleeAccount";
+
+thread_local! {
+    static HERE: Option<Here> = Here::left();
+}
+
+/// What a page that holds the account has of it.
+struct Here {
+    script: String,
+    /// The worker nobody has signed in with yet.
+    door: RefCell<Option<AccountWorker>>,
+    /// A second one, which is never told who comes: it asks what anybody may
+    /// ask, and a long answer keeps no one from their account.
+    errands: RefCell<Option<AccountWorker>>,
+}
+
+impl Here {
+    fn left() -> Option<Self> {
+        let window = web_sys::window()?;
+        let key = JsValue::from_str(LEFT);
+        let left = Reflect::get(&window, &key).ok()?;
+        let get = |name: &str| Reflect::get(&left, &JsValue::from_str(name)).ok();
+        let worker = get("worker")?.dyn_into().ok()?;
+        let heard: Array = get("heard")?.dyn_into().ok()?;
+        let script = get("script")?.as_string()?;
+        let _ = Reflect::delete_property(&window, &key);
+        Some(Self {
+            script,
+            door: RefCell::new(Some(AccountWorker::adopt(worker, &heard))),
+            errands: RefCell::default(),
+        })
+    }
+}
+
+/// Whether this page holds the account. A page that a gateway serves does not:
+/// its player signs in at that gateway (`websign`).
+pub(in crate::lobby) fn here() -> bool {
+    HERE.with(Option::is_some)
+}
+
+/// Where the sign-in stands.
+#[derive(Default)]
+pub(super) struct Door {
+    /// The worker was asked who is there.
+    asked: bool,
+}
+
+pub(super) fn door() -> Door {
+    Door::default()
+}
+
+/// Asks the worker once who is there. The form waits for as long as that
+/// takes.
+pub(in crate::lobby) fn attend(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
+    let Some(central) = &mut state.central else {
+        return;
+    };
+    if central.handle.is_some() || std::mem::replace(&mut central.door.asked, true) {
+        return;
+    }
+    knock(&mut state, &mailbox, Knock::Who);
+}
+
+/// The press that signs in: off to the website, in this tab.
+pub(in crate::lobby) fn leave_for_the_website(state: &mut LobbyState, mailbox: &Mailbox) {
+    if state.central_pending() && !state.lobby.busy() {
+        knock(state, mailbox, Knock::Begin);
+    }
+}
+
+fn knock(state: &mut LobbyState, mailbox: &Mailbox, knock: Knock) {
+    state.lobby.clear_status();
+    state.lobby.wait();
+    let epoch = state.gateway_epoch;
+    let target = mailbox.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        let reply = answered(knock).await;
+        if let Ok(mut messages) = target.0.lock() {
+            messages.push(Reply::Remote(epoch, Box::new(reply)));
+        }
+    });
+}
+
+async fn answered(knock: Knock) -> Reply {
+    let Some(worker) = take_the_door() else {
+        return Reply::Central(Err(Error::Unavailable));
+    };
+    let mut opened = None;
+    let far = worker.far().clone();
+    let lives = far
+        .work(async { opened = Some(worker.far().knock(knock).await) })
+        .await;
+    // A worker that failed is followed by a new one at the next press.
+    let Some(opened) = opened.filter(|_| lives) else {
+        return Reply::Central(Err(Error::Unavailable));
+    };
+    let answer = match opened {
+        Opened::Signed(arrival) => {
+            let (send, jobs) = mpsc::sync_channel(64);
+            let handle = Handle::over(&arrival, send);
+            let line = Arc::clone(&handle.line);
+            wasm_bindgen_futures::spawn_local(run(worker, jobs, line));
+            return Reply::Central(Ok(Box::new(Restored::of(handle, *arrival))));
+        }
+        Opened::Nobody => Reply::CentralDoor(None),
+        // The browser leaves the page; nothing stands here after that.
+        Opened::Website(address) => {
+            match web_sys::window().and_then(|window| window.location().assign(&address).ok()) {
+                Some(()) => Reply::CentralDoor(None),
+                None => Reply::Central(Err(Error::Unavailable)),
+            }
+        }
+        Opened::Refused(why) => Reply::CentralDoor(Some(why)),
+    };
+    HERE.with(|here| {
+        if let Some(here) = here {
+            here.door.replace(Some(worker));
+        }
+    });
+    answer
+}
+
+/// The worker at the door, or a new one after a sign-out.
+fn take_the_door() -> Option<AccountWorker> {
+    HERE.with(|here| {
+        let here = here.as_ref()?;
+        here.door
+            .take()
+            .filter(|worker| worker.far().lives())
+            .or_else(|| AccountWorker::start(&here.script).ok())
+    })
+}
+
+/// Why nobody is signed in, for the form. A code is good for a minute, and for
+/// the browser that asked for it.
+pub(in crate::lobby) fn at_the_door(state: &mut LobbyState, why: Option<Error>) {
+    state.lobby.stop_waiting();
+    state.lobby.clear_status();
+    match why {
+        None => {}
+        Some(Error::Rejected) => state.lobby.tell_refusal(Phrase::WebSignInStale, &[]),
+        Some(error) => {
+            let said = super::sign_in_refusal(state.lobby.lang(), error);
+            state.lobby.say(said);
+        }
+    }
+}
+
+/// What Central tells anybody, asked in a worker of its own.
+pub(crate) fn errands() -> Result<Errands, Error> {
+    HERE.with(|here| {
+        let here = here.as_ref().ok_or(Error::Unavailable)?;
+        let mut worker = here.errands.borrow_mut();
+        if worker.as_ref().is_none_or(|worker| !worker.far().lives()) {
+            *worker = AccountWorker::start(&here.script).ok();
+        }
+        worker
+            .as_ref()
+            .map(|worker| worker.far().errands())
+            .ok_or(Error::Unavailable)
+    })
+}
+
+/// How often the lobby's jobs and the push socket are looked after.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
+
+/// Hands the lobby's jobs to the worker until the account is gone or the last
+/// handle is. The worker itself keeps the session alive.
+async fn run(worker: AccountWorker, jobs: mpsc::Receiver<Job>, line: Arc<Line>) {
+    let push = Push::default();
+    while worker.far().lives() && line.active.load(Ordering::Acquire) {
+        loop {
+            match jobs.try_recv() {
+                // One that is not taken is dropped, and whoever waits for it
+                // hears that.
+                Ok(job) => drop(worker.submit(job)),
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    worker.far().sign_out();
+                    // Its last word comes when the session has ended at
+                    // Central and nothing of it is kept.
+                    while worker.far().lives() {
+                        baylee_client_table::beside::after(LOOK_EVERY).await;
+                    }
+                    return line.end();
+                }
+            }
+        }
+        baylee_client_table::beside::after(LOOK_EVERY).await;
+    }
+    drop(push);
+    line.end();
+}

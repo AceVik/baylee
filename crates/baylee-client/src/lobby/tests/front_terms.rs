@@ -507,7 +507,6 @@ fn a_baylee_account_reads_the_chat_note_and_deletes_only_its_data_here() {
 /// Baylee Central's own terms come first when the sign-in says they wait:
 /// the sheet names Central, carries no chat note, and offers accept and
 /// later only (Central deletes no account yet, M1).
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn central_terms_come_first_and_offer_no_deletion() {
     let mut app = headless();
@@ -545,7 +544,6 @@ fn central_terms_come_first_and_offer_no_deletion() {
 /// 22.10.2026, which failed until they were accepted on the website): the
 /// sheet goes up with no token, names Central, and Later ends the Central
 /// sign-in, the one session there is.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn central_terms_before_any_gateway_and_later_ends_the_central_sign_in() {
     let mut app = headless();
@@ -581,7 +579,6 @@ fn central_terms_before_any_gateway_and_later_ends_the_central_sign_in() {
 /// A gateway's sheet comes up on the gateway's word, so a hostile one could
 /// raise it at will: its *Later* leaves that gateway, and the player's session
 /// at Central stands.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn later_on_a_gateway_s_sheet_leaves_the_central_sign_in_standing() {
     let mut app = signed_in_stale(false, "# Terms\n\nPlay fair.");
@@ -605,7 +602,6 @@ fn later_on_a_gateway_s_sheet_leaves_the_central_sign_in_standing() {
 
 /// A lobby signed in to Central whose own terms wait, with a gateway chosen
 /// and the account worker's queue in the test's hand.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn central_terms_waiting() -> (App, std::sync::mpsc::Receiver<super::super::central::Job>)
 {
     let mut app = headless();
@@ -637,7 +633,6 @@ pub(super) fn central_terms_waiting() -> (App, std::sync::mpsc::Receiver<super::
 
 /// Accepted at Central, the sheet goes down and the chosen gateway is
 /// entered: the one admission there is, after the terms.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn accepting_central_terms_first_then_enters_the_gateway() {
     let (mut app, jobs) = central_terms_waiting();
@@ -656,7 +651,6 @@ fn accepting_central_terms_first_then_enters_the_gateway() {
 
 /// The move that waited for Central's terms failed after the acceptance:
 /// Central is signed out of, as at a failed sign-in, and the lobby says so.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_move_that_fails_after_central_terms_ends_the_central_sign_in() {
     let (mut app, jobs) = central_terms_waiting();
@@ -675,7 +669,6 @@ fn a_move_that_fails_after_central_terms_ends_the_central_sign_in() {
     assert!(words.contains(Phrase::CentralSignInFailed.text(Lang::En)));
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn terms_layout_app() -> (App, UiFonts) {
     let (mut app, mut fonts) = crate::shellkit::header::testing::layout_app();
     let mut store = app.world_mut().resource_mut::<Assets<Font>>();
@@ -688,7 +681,6 @@ fn terms_layout_app() -> (App, UiFonts) {
     (app, fonts)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn rect_of(world: &World, entity: Entity) -> Rect {
     let cn = world.get::<ComputedNode>(entity).expect("laid out");
     let gt = world
@@ -698,7 +690,6 @@ fn rect_of(world: &World, entity: Entity) -> Rect {
     Rect::from_center_size(gt.translation * inv, cn.size() * inv)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn german_gateway_terms_state(central_bound: bool, read_to_end: bool) -> LobbyState {
     let md = include_str!("../../../../../docs/gateway-legal/gateway-terms.de.md");
     let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
@@ -731,7 +722,6 @@ fn german_gateway_terms_state(central_bound: bool, read_to_end: bool) -> LobbySt
     state
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn spawn_laid_out_sheet(
     app: &mut App,
     state: LobbyState,
@@ -762,7 +752,6 @@ fn spawn_laid_out_sheet(
 /// The terms scroller's `content_size` ends at its last block (list items wrap
 /// at the row's width instead of reporting a one-word-per-line overflow ~857 px
 /// past the end), and "read to the end" enables Accept right at that real end.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn the_terms_scroller_ends_at_the_last_block_and_accepts_there() {
     use crate::lobby::front::terms::{TermsProgress, TermsText, read_the_terms};
@@ -849,7 +838,6 @@ fn the_terms_scroller_ends_at_the_last_block_and_accepts_there() {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn assert_terms_answers_fit(
     app: &mut App,
     foot_rect: Rect,
@@ -913,7 +901,6 @@ fn assert_terms_answers_fit(
 
 /// "Meine Daten auf diesem Gateway löschen" has room across desktop, narrow and
 /// phone viewports without clipping at its button face, footer or sheet.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn delete_my_data_on_this_gateway_has_room_without_clipping() {
     use crate::shellkit::role::Role;
@@ -1092,7 +1079,6 @@ fn modal_scrim_holds_non_refusal_toasts_without_ageing_and_shows_refusals() {
     assert_eq!(lane_count(&mut app), 0, "toasts age out once unheld");
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn toast_layout_app(w: u16, h: u16) -> (App, UiFonts) {
     use crate::notices::{Notices, draw, gather, place::stand_over_the_update_card};
     use crate::shellkit::InputClass;
@@ -1138,7 +1124,6 @@ fn toast_layout_app(w: u16, h: u16) -> (App, UiFonts) {
 
 /// A refusal toast shown while the terms `ModalScrim` stands is placed above
 /// the modal's foot so it never covers the Accept button.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn refusal_toast_stands_above_the_terms_modal_foot() {
     use crate::notices::place::ToastLane;

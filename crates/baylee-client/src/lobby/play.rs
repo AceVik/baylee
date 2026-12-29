@@ -355,7 +355,6 @@ fn home(
     let mut hero_more = HeroAnchors::default();
     if state.lobby.offline() && !activities {
         hero_more = hero(commands, lane, state, metrics, kit);
-        #[cfg(not(target_arch = "wasm32"))]
         activities::leaderboards(commands, lane, kit);
     } else if !tables_first {
         discovery::next_table(commands, lane, state, kit);
@@ -363,7 +362,6 @@ fn home(
     if activities {
         activities::draw(commands, lane, state, kit);
     } else if !state.lobby.offline() {
-        #[cfg(not(target_arch = "wasm32"))]
         activities::guest_mode(commands, lane, kit);
     }
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

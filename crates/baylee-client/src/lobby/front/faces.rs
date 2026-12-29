@@ -529,7 +529,6 @@ fn gateway_head(commands: &mut Commands, state: &LobbyState, kit: Kit, _music_on
     // A page has its own gateway and no list behind it (`leave_gateway`).
     #[cfg(target_arch = "wasm32")]
     let leads_back = !state.web.page;
-    #[cfg(not(target_arch = "wasm32"))]
     let leads_back = true;
     let back = glyph_button(
         commands,

@@ -10,7 +10,6 @@ use super::*;
 use client_core::lobby::play::ClockChoice;
 
 mod seat;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) mod submitted;
 
 // ------------------------------------------------------------------ HTTP
@@ -69,11 +68,9 @@ pub(super) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Optio
         }
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
     let Some(request) = super::central::decks::dispatch(state, mailbox, request) else {
         return;
     };
-    #[cfg(not(target_arch = "wasm32"))]
     let Some(request) = submitted::resolve(state, mailbox, request) else {
         return;
     };
@@ -124,7 +121,6 @@ pub(super) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Optio
             _ => {}
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
     if state.central.is_some() {
         match request {
             LobbyRequest::LogIn { username, password } => {
@@ -186,10 +182,8 @@ pub(super) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Optio
             |body| Reply::Event(LobbyEvent::BlockedCards(body.blocked)),
         );
     }
-    #[cfg(not(target_arch = "wasm32"))]
     let recover = submitted::worn::Selection::recover(state, &request);
     let (request, expect) = build(&state.gateway, token, &state.lang, request);
-    #[cfg(not(target_arch = "wasm32"))]
     let expect = recover.map_or(expect, |selection| Expect::Submitted(Box::new(selection)));
     fetch(request, expect, state, mailbox, login);
 }
@@ -727,7 +721,6 @@ fn fetch(
     let epoch = state.gateway_epoch;
     let generation = state.lobby.stats_generation();
     let box_ = Arc::clone(&mailbox.0);
-    #[cfg(not(target_arch = "wasm32"))]
     let (expect, submitted) = match expect {
         Expect::Submitted(selection) => (selection.expects(), Some(selection)),
         ordinary => (ordinary, None),
@@ -745,7 +738,6 @@ fn fetch(
         return;
     }
     let signs_in = matches!(expect, Expect::LoggedIn | Expect::Guest);
-    #[cfg(not(target_arch = "wasm32"))]
     let seats = matches!(expect, Expect::Seats);
     let receive = move |result: ehttp::Result<ehttp::Response>| {
         // A sign-in's `terms_stale` (WG-1) is read before its event, so the
@@ -806,7 +798,6 @@ fn fetch(
                 login.accept(token);
                 box_.push(Reply::Remote(epoch, Box::new(Reply::VaultLogin(login))));
             }
-            #[cfg(not(target_arch = "wasm32"))]
             let reply = match submitted {
                 Some(selection) => Reply::SubmittedLook(selection, Box::new(reply)),
                 None => reply,
@@ -814,7 +805,6 @@ fn fetch(
             box_.push(Reply::Remote(epoch, Box::new(reply)));
         }
     };
-    #[cfg(not(target_arch = "wasm32"))]
     if seats {
         crate::transport::fetch_limited(request, client_core::lobby::resume::MAX_BYTES, receive);
     } else {
@@ -954,7 +944,6 @@ pub(super) fn decode(lang: Lang, expect: Expect, response: &ehttp::Response) -> 
             .map_or_else(|| unreadable(lang, Phrase::TheGameList), LobbyEvent::Seats),
         // The body is the whole lobby, which is not what is being read.
         Expect::Moved | Expect::ChairChoice => LobbyEvent::Moved,
-        #[cfg(not(target_arch = "wasm32"))]
         Expect::Submitted(selection) => decode(lang, selection.expects(), response),
         Expect::Seat => seat::decode(body).unwrap_or_else(|| unreadable(lang, Phrase::TheSeat)),
         // Nothing comes back, so the lobby re-reads the list to find out what
@@ -1452,7 +1441,6 @@ pub(super) fn renew_bearer(gateway: &str, token: &str, epoch: u64, mailbox: &Mai
         }
     };
     // A bearer and a number: far less than the limit every other answer has.
-    #[cfg(not(target_arch = "wasm32"))]
     crate::transport::fetch_limited(request, 1024, receive);
     #[cfg(target_arch = "wasm32")]
     crate::transport::fetch(request, receive);

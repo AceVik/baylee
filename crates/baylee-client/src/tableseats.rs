@@ -24,9 +24,7 @@ use baylee_client_core::llmseat::seating::{
     ChairModel, Change, LIVE_CHANGES, Refusal, Seating, endpoint, models_for, resolved,
 };
 // What runs the bridges: a native build's only.
-#[cfg(not(target_arch = "wasm32"))]
 use baylee_client_core::llmseat::door::{Admission, admission_for, ticket_request};
-#[cfg(not(target_arch = "wasm32"))]
 use baylee_client_core::llmseat::seating::{Launch, Running, Step, bridge_args};
 use baylee_client_core::llmseat::{Profile, SeatSettings};
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,7 +35,6 @@ pub(crate) struct Room<'a> {
     /// Its id.
     pub(crate) id: &'a str,
     /// The gateway's address.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // read where bridges run
     pub(crate) gateway: &'a str,
     /// Waiting for players, or playing.
     pub(crate) phase: Phase,
@@ -45,13 +42,10 @@ pub(crate) struct Room<'a> {
     pub(crate) open: Vec<u32>,
     /// The host's session at the gateway, which asks for a chair's ticket
     /// (`baylee_client_core::llmseat::door`).
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // read where bridges run
     pub(crate) session: Option<&'a str>,
     /// Whether the host is a guest, who is handed no chair ticket.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // read where bridges run
     pub(crate) host_is_guest: bool,
     /// Whether the gateway takes guests, the bridge's door without one.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // read where bridges run
     pub(crate) guests: bool,
 }
 
@@ -131,7 +125,6 @@ type Listings = Arc<Mutex<Vec<(String, Vec<String>)>>>;
 /// The settings file as last read.
 struct File {
     /// Named to the bridges, which a browser does not run.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     path: String,
     settings: Result<Option<SeatSettings>, String>,
 }
@@ -148,14 +141,11 @@ pub(crate) struct TableSeats {
     /// The password of the room this client opened last, for its bridges
     /// (handed over in their environment, never their arguments).
     password: Option<String>,
-    #[cfg(not(target_arch = "wasm32"))]
     bridges: BTreeMap<u32, (u64, crate::seatbin::Bridge)>,
     /// The plan versions whose bridge did not start: not tried again.
-    #[cfg(not(target_arch = "wasm32"))]
     failed: BTreeMap<u32, u64>,
     /// What each bridge had printed, and whether it had ended, when the
     /// page was last told: a new line or an end is a change to draw.
-    #[cfg(not(target_arch = "wasm32"))]
     heard: BTreeMap<u32, (usize, bool)>,
     /// What a server on this machine listed, by its listing's address.
     listed: BTreeMap<String, Vec<String>>,
@@ -165,7 +155,6 @@ pub(crate) struct TableSeats {
     /// Chair tickets asked for and not answered yet.
     doors: Doors,
     /// Chair tickets answered, waiting to be taken.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     tickets: Tickets,
     /// What the open chair sheet is choosing, before Seat.
     draft: Option<ChairDraft>,
@@ -189,7 +178,6 @@ pub(crate) enum Offer {
     Absent,
     /// The control, drawn off with its reason: a desktop whose install
     /// lacks the bridge (beta.6's packages shipped none).
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Missing,
     /// The control, live. With no adapter in the settings file yet, its
     /// sheet says so and offers the ones to add.
@@ -199,7 +187,6 @@ pub(crate) enum Offer {
 impl Offer {
     /// The offer of a build that is or is not a desktop with its store
     /// open, and finds its bridge or not.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn of(desktop_with_store: bool, bridge: bool) -> Self {
         match (desktop_with_store, bridge) {
             (false, _) => Self::Absent,
@@ -212,7 +199,6 @@ impl Offer {
 /// What this client offers: a desktop, its store opened (never in a test),
 /// and a bridge beside it.
 pub(crate) fn offer() -> Offer {
-    #[cfg(not(target_arch = "wasm32"))]
     {
         use std::sync::OnceLock;
         static FOUND: OnceLock<bool> = OnceLock::new();
@@ -222,8 +208,6 @@ pub(crate) fn offer() -> Offer {
             desk && *FOUND.get_or_init(|| crate::seatbin::program().is_some()),
         )
     }
-    #[cfg(target_arch = "wasm32")]
-    Offer::Absent
 }
 
 /// Whether this client can seat a language model at all.
@@ -233,15 +217,7 @@ pub(crate) fn available() -> bool {
 
 /// The provider's address variable on this machine (the bridge inherits it).
 fn env_base(profile: &Profile) -> Option<String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        std::env::var(profile.provider.base_env()).ok()
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = profile;
-        None
-    }
+    std::env::var(profile.provider.base_env()).ok()
 }
 
 impl TableSeats {
@@ -326,9 +302,7 @@ impl TableSeats {
 
     /// Reads the settings file again.
     // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
-    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
     pub(crate) fn read_file(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             use baylee_client_core::llmseat::store::{configured_path, load};
             use baylee_client_core::userdirs::{Os, real_env};
@@ -611,9 +585,7 @@ impl TableSeats {
     /// draft. A file that cannot be used is left as it is, and the sheet
     /// says why.
     // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
-    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
     fn add_adapter(&mut self, preset: Preset) {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             self.read_file();
             let Some(file) = self.file.as_ref() else {
@@ -641,15 +613,11 @@ impl TableSeats {
                 Err(why) => self.draft_said = Some(why),
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = preset;
     }
 
     /// Keeps the draft's model and effort as its profile's, in the file.
     // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
-    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
     fn keep_draft(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(model) = self.draft.as_ref().and_then(|draft| draft.model.clone()) else {
                 return;
@@ -697,7 +665,6 @@ impl TableSeats {
         if let Some(said) = self.said.get(&chair) {
             return Some(said.clone());
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some((_, bridge)) = self.bridges.get(&chair) {
             return bridge.last_line();
         }
@@ -756,14 +723,11 @@ impl TableSeats {
         match self.seating.change(chair, to, level, phase, LIVE_CHANGES) {
             Ok(Change::Reseat) => {}
             Ok(Change::Order(order)) => {
-                #[cfg(not(target_arch = "wasm32"))]
                 let sent = self
                     .bridges
                     .get_mut(&chair)
                     .ok_or_else(|| "no bridge plays this chair".to_string())
                     .and_then(|(_, bridge)| bridge.order(&order.line()));
-                #[cfg(target_arch = "wasm32")]
-                let sent: Result<(), String> = Err(format!("{order:?}"));
                 match sent {
                     Ok(()) if house => {
                         self.house_now.insert(chair);
@@ -829,7 +793,6 @@ impl TableSeats {
         if self.seating.room().is_some() {
             self.ask_listings();
         }
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let heard: BTreeMap<u32, (usize, bool)> = self
                 .bridges
@@ -845,9 +808,7 @@ impl TableSeats {
 
     /// Starts and stops what [`Seating::steps`] says.
     // Bridge processes are desktop-only; method form keeps callers uniform on wasm.
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables, clippy::unused_self))]
     fn run(&mut self, phase: Phase, open: &[u32], room: Option<&Room<'_>>) {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let mut running: Vec<Running> = self
                 .bridges
@@ -894,7 +855,6 @@ impl TableSeats {
     /// asks the gateway for a chair ticket first, and the bridge starts when
     /// it comes ([`Self::land_tickets`]); a guest host's bridge goes in as a
     /// guest, where the gateway takes guests.
-    #[cfg(not(target_arch = "wasm32"))]
     fn admit(&mut self, chair: u32, room: &Room<'_>) {
         let Some(version) = self.seating.chair(chair).map(|p| p.version) else {
             return;
@@ -944,9 +904,7 @@ impl TableSeats {
     /// still waited for, or on a guest's door where the gateway took no
     /// ticket and takes guests; otherwise the chair says why it is empty.
     // Bridge processes are desktop-only; method form keeps callers uniform on wasm.
-    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
     fn land_tickets(&mut self, room: &Room<'_>) {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let landed =
                 std::mem::take(&mut *self.tickets.lock().unwrap_or_else(PoisonError::into_inner));
@@ -970,11 +928,8 @@ impl TableSeats {
                 self.revision += 1;
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = room;
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn launch(&mut self, chair: u32, room: &str, gateway: &str, admission: &Admission) {
         let Some(planned) = self.seating.chair(chair) else {
             return;

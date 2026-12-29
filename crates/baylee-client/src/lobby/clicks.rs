@@ -15,7 +15,6 @@ pub(super) fn sign_out(
     settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
 ) {
     end_the_session(state, prefs, scrolled, mailbox, settings);
-    #[cfg(not(target_arch = "wasm32"))]
     if state.central_ready() {
         super::central::logout(state, prefs);
         super::central::enable(state);
@@ -51,7 +50,6 @@ pub(super) fn to_the_gateways(
     if state.lobby.token().is_some() || state.lobby.offline() {
         end_the_session(state, prefs, scrolled, mailbox, settings);
     }
-    #[cfg(not(target_arch = "wasm32"))]
     if state.central_ready() {
         super::central::back_from_a_session(state);
         return;
@@ -92,8 +90,6 @@ fn end_the_session(
     state.decks.filing = decks::organizer::Filing::default();
     scrolled.set(List::Table, 0.0);
     state.offline = None;
-    #[cfg(target_arch = "wasm32")]
-    let from_the_website = state.lobby.token().is_some() && state.lobby.central_bound();
     let ending = state.lobby.sign_out();
     #[cfg(target_arch = "wasm32")]
     if from_the_website {

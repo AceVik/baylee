@@ -141,7 +141,6 @@ impl DeckPickerPress {
             }
         }
         state.deck_picker.bump();
-        #[cfg(not(target_arch = "wasm32"))]
         {
             state.ranked.deck_page = 0;
             state.ranked.revision = state.ranked.revision.wrapping_add(1);
@@ -271,7 +270,6 @@ pub(crate) use toolbar::{filter_button, toolbar};
 
 mod tiles;
 pub(crate) use tiles::{choice_card, choice_grid, deck_tile};
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) use tiles::{locked_card, trigger_card};
 
 mod dialog;

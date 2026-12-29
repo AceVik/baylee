@@ -55,13 +55,8 @@ pub(crate) fn install(app: &mut App) {
         );
 }
 
-fn profile_allows_keys(
-    #[cfg(not(target_arch = "wasm32"))] profile: Option<Res<crate::lobby::ranked_profile::Page>>,
-) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
+fn profile_allows_keys(profile: Option<Res<crate::lobby::ranked_profile::Page>>) -> bool {
     return profile.is_none_or(|p| !p.holds_keys());
-    #[cfg(target_arch = "wasm32")]
-    true
 }
 
 /// The frame after the composer let go, the keys are the table's again.

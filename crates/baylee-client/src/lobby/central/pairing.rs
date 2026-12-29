@@ -226,7 +226,7 @@ impl Steps for Sdk {
         let profile_handle = paired.profile_handle();
         let restored = paired
             .accept()
-            .and_then(|account| super::restored(account, profile_handle))
+            .and_then(|account| super::program::restored(account, profile_handle))
             .map(Box::new);
         (restored, username)
     }
@@ -258,7 +258,7 @@ pub(crate) fn start(state: &mut LobbyState, mailbox: &Mailbox, link: PairLink) {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (answers, heard) = mpsc::sync_channel(1);
     let steps = Sdk {
-        endpoint: central.endpoint.clone(),
+        endpoint: central.door.clone(),
         link: Some(link),
         claim: None,
         paired: None,

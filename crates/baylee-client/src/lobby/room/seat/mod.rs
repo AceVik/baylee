@@ -5,9 +5,7 @@ use crate::hud::glyph::{AI_MODEL, HOUSE, PERSON};
 use crate::lobby::parts;
 
 mod deck;
-#[cfg(not(target_arch = "wasm32"))]
 mod deck_frame;
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::lobby) use deck_frame::install as install_deck_frames;
 mod frame;
 pub(super) mod grid;

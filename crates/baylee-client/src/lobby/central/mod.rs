@@ -8,25 +8,25 @@ use super::{
     Field, LeftCentral, Lobby, LobbyEvent, LobbyState, Mailbox, Registration, Reply,
     advent_table::cache::Cache as Cosmetics, http,
 };
-use baylee_account::{
-    Account, Endpoint, Error,
-    clerk::{
-        Clerk,
-        far::{CHECK_EVERY, RENEW_EVERY, RENEW_RETRY},
-    },
-};
+use baylee_account::{Arrival, Error, clerk::Clerk};
 use baylee_client_core::refusal::{UPDATES_ITSELF, update_required};
 use baylee_client_core::{
     Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences, social::presence,
 };
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, AtomicU64, Ordering},
-    mpsc,
-};
+use std::sync::{Arc, Mutex, atomic::Ordering, mpsc};
 
 mod challenge_session;
 pub(super) mod decks;
+mod line;
+// PLATFORM(browser): a client keeps the account on a thread of its own, and a
+// page in a worker, whose memory the game cannot read.
+#[cfg_attr(target_arch = "wasm32", path = "page.rs")]
+mod program;
+use line::Line;
+pub(crate) use line::Seen;
+pub(crate) use program::errands;
+pub(super) use program::*;
+#[cfg(not(target_arch = "wasm32"))] // A `baylee:` link opens an installed client.
 pub(crate) mod pairing;
 
 /// A piece of account work. It asks through the [`Clerk`] and runs on the
@@ -40,60 +40,6 @@ fn job(operation: impl AsyncFnOnce(&mut Clerk) + Send + 'static) -> Job {
 }
 
 type SaveResult = Arc<Mutex<Option<Result<(), Error>>>>;
-
-/// How soon Central's `/v1/ws` push socket is dialled again after a dial
-/// that failed or a socket that closed; each failure in a row doubles it.
-const REDIAL_FIRST: std::time::Duration = std::time::Duration::from_secs(2);
-/// The longest wait between two dials of the push socket: a Central that is
-/// down costs one thread and handshake a minute, not one every 2 s.
-const REDIAL_MAX: std::time::Duration = std::time::Duration::from_mins(1);
-/// How long a push socket must have stood live for its close to start the
-/// redials over at [`REDIAL_FIRST`]. Saying "ready" is not enough: a Central
-/// that accepts and closes again at once is backed off like one that refuses.
-const REDIAL_SETTLED: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// The pace of the push socket's redials.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Redial {
-    /// The wait the next failure gets.
-    wait: std::time::Duration,
-    /// Since when the socket standing now has said it is live.
-    live_since: Option<std::time::Instant>,
-}
-
-impl Default for Redial {
-    fn default() -> Self {
-        Self {
-            wait: REDIAL_FIRST,
-            live_since: None,
-        }
-    }
-}
-
-impl Redial {
-    /// The socket standing says it is live (its first saying counts).
-    fn live(&mut self, now: std::time::Instant) {
-        self.live_since.get_or_insert(now);
-    }
-
-    /// When to dial next, after a dial that failed or a socket that closed
-    /// at `now`: the wait doubles each time, unless the socket that closed
-    /// stood live for [`REDIAL_SETTLED`].
-    fn next_dial(&mut self, now: std::time::Instant) -> std::time::Instant {
-        let stood = self
-            .live_since
-            .take()
-            .map_or(std::time::Duration::ZERO, |at| {
-                now.saturating_duration_since(at)
-            });
-        if stood >= REDIAL_SETTLED {
-            self.wait = REDIAL_FIRST;
-        }
-        let wait = self.wait;
-        self.wait = (self.wait * 2).min(REDIAL_MAX);
-        now + wait
-    }
-}
 
 struct PendingSave {
     gateways: Vec<String>,
@@ -110,76 +56,7 @@ pub(crate) struct Handle {
     listed: decks::Listed,
     library_epoch: u64,
     send: mpsc::SyncSender<Job>,
-    active: Arc<AtomicBool>,
-    /// The worker leaves the Central session open when it stops.
-    stays: Arc<AtomicBool>,
-    /// Whether the Central `/v1/ws` push stream is currently connected.
-    ws_live: Arc<AtomicBool>,
-    /// Incremented whenever Central pushes a `chat` or `social` event over `/v1/ws`.
-    chat_seq: Arc<AtomicU64>,
-    /// Incremented whenever Central pushes a `social` event over `/v1/ws`.
-    social_seq: Arc<AtomicU64>,
-    /// Incremented whenever Central pushes a `presence` event over `/v1/ws`.
-    presence_seq: Arc<AtomicU64>,
-    /// Incremented whenever the push socket says `ready`: Central forgets
-    /// what a client reported with its socket, so the report goes again.
-    ready_seq: Arc<AtomicU64>,
-    /// What the push socket last said of presence.
-    seen: Arc<Mutex<Seen>>,
-}
-
-/// What Central's push socket last said of presence (`docs/client.md`
-/// §"The contact status").
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Seen {
-    /// The caller's accepted Central friends that are shown, by public tag,
-    /// each with what Central says of it; a friend who chose offline is not
-    /// among them.
-    pub(crate) friends: std::collections::BTreeMap<String, presence::Shown>,
-    /// The account's own choice, as Central keeps it. `None` before the
-    /// socket's first `presence` frame, and from a Central that keeps none.
-    pub(crate) me: Option<presence::Choice>,
-    /// Whether the socket has said `presence` since it opened.
-    pub(crate) told: bool,
-    /// The tables friends share, by tag, as `table` frames said them and
-    /// within Central's bounds (`presence::Table::valid`): kept until a frame
-    /// clears one, a `presence` frame no longer lists the friend, or the
-    /// socket goes. Used only while the friend is shown playing or at a table.
-    pub(crate) tables: std::collections::BTreeMap<String, presence::Table>,
-    /// Whether this socket's `ready` said Central takes a table with a
-    /// report (`"tables":true`): an older Central refuses a report that
-    /// carries one, so none is sent to it.
-    pub(crate) takes_tables: bool,
-}
-
-/// The most friends' tables kept at once: as many friends as Central lets an
-/// account have (`central_api::social::MAX_CONTACTS`), so a Central that names
-/// tags it never lists cannot grow the map.
-const MAX_TABLES: usize = 300;
-
-#[derive(serde::Deserialize)]
-struct CentralWsPush {
-    event: String,
-    #[serde(default)]
-    online: Vec<String>,
-    /// One letter per tag of `online`; absent from a Central before the status.
-    #[serde(default)]
-    states: Option<String>,
-    /// The account's own choice; absent from a Central before the status.
-    #[serde(default)]
-    me: Option<String>,
-    /// `ready`'s announcement that Central takes a table with a report; any
-    /// value is read, and only `true` counts, so a later shape of it never
-    /// costs the `ready` frame.
-    #[serde(default)]
-    tables: Option<serde_json::Value>,
-    /// The friend a `table` frame is about.
-    #[serde(default)]
-    tag: Option<String>,
-    /// The table it shares, read leniently: one that does not decode, or is
-    /// absent, clears the friend's.
-    #[serde(default, deserialize_with = "presence::Table::lenient")]
-    table: Option<presence::Table>,
+    line: Arc<Line>,
 }
 
 /// The worker keeps the account's preferences at Central for [`crate::prefs::Prefs`].
@@ -204,14 +81,7 @@ impl Handle {
             listed,
             library_epoch: decks::new_epoch(),
             send,
-            active: Arc::new(AtomicBool::new(true)),
-            stays: Arc::new(AtomicBool::new(false)),
-            ws_live: Arc::new(AtomicBool::new(false)),
-            chat_seq: Arc::new(AtomicU64::new(0)),
-            social_seq: Arc::new(AtomicU64::new(0)),
-            presence_seq: Arc::new(AtomicU64::new(0)),
-            ready_seq: Arc::new(AtomicU64::new(0)),
-            seen: Arc::new(Mutex::new(Seen::default())),
+            line: Arc::default(),
         }
     }
     #[cfg(test)]
@@ -241,60 +111,60 @@ impl Handle {
         (Self::from_sender(send), receive)
     }
     pub(crate) fn is_active(&self) -> bool {
-        self.active.load(Ordering::Acquire)
+        self.line.active.load(Ordering::Acquire)
     }
     pub(crate) fn ws_live(&self) -> bool {
-        self.ws_live.load(Ordering::Acquire)
+        self.line.ws_live.load(Ordering::Acquire)
     }
     pub(crate) fn chat_seq(&self) -> u64 {
-        self.chat_seq.load(Ordering::Acquire)
+        self.line.chat_seq.load(Ordering::Acquire)
     }
     pub(crate) fn social_seq(&self) -> u64 {
-        self.social_seq.load(Ordering::Acquire)
+        self.line.social_seq.load(Ordering::Acquire)
     }
     pub(crate) fn presence_seq(&self) -> u64 {
-        self.presence_seq.load(Ordering::Acquire)
+        self.line.presence_seq.load(Ordering::Acquire)
     }
     pub(crate) fn ready_seq(&self) -> u64 {
-        self.ready_seq.load(Ordering::Acquire)
+        self.line.ready_seq.load(Ordering::Acquire)
     }
     pub(crate) fn seen(&self) -> Seen {
-        self.seen.lock().map_or_default(|seen| seen.clone())
+        self.line.seen.lock().map_or_default(|seen| seen.clone())
     }
     /// Whether the push socket standing now said that Central takes a table
     /// with a report ([`Seen::takes_tables`]).
     pub(crate) fn takes_tables(&self) -> bool {
-        self.seen.lock().is_ok_and(|seen| seen.takes_tables)
+        self.line.seen.lock().is_ok_and(|seen| seen.takes_tables)
     }
     #[cfg(test)]
     pub(crate) fn set_ws_live_for_test(&self, live: bool) {
-        self.ws_live.store(live, Ordering::Release);
+        self.line.ws_live.store(live, Ordering::Release);
     }
     #[cfg(test)]
     pub(crate) fn push_social_for_test(&self) {
-        self.social_seq.fetch_add(1, Ordering::AcqRel);
-        self.chat_seq.fetch_add(1, Ordering::AcqRel);
+        self.line.social_seq.fetch_add(1, Ordering::AcqRel);
+        self.line.chat_seq.fetch_add(1, Ordering::AcqRel);
     }
     #[cfg(test)]
     pub(crate) fn set_seen_for_test(&self, seen: Seen) {
-        if let Ok(mut held) = self.seen.lock() {
+        if let Ok(mut held) = self.line.seen.lock() {
             *held = seen;
         }
-        self.presence_seq.fetch_add(1, Ordering::AcqRel);
+        self.line.presence_seq.fetch_add(1, Ordering::AcqRel);
     }
     #[cfg(test)]
     pub(crate) fn say_ready_for_test(&self) {
-        self.ready_seq.fetch_add(1, Ordering::AcqRel);
+        self.line.ready_seq.fetch_add(1, Ordering::AcqRel);
     }
     /// A client restarting into an update stays signed in: signing out at Central
     /// ends the gateway's session too, and the next client takes that one up.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) fn stay_signed_in(&self) {
-        self.stays.store(true, Ordering::Release);
+        self.line.stays.store(true, Ordering::Release);
     }
     /// Enqueue bounded account work without exposing SDK keys or tokens to the UI.
     pub(crate) fn submit(&self, operation: impl AsyncFnOnce(&mut Clerk) + Send + 'static) -> bool {
-        self.active.load(Ordering::Acquire) && self.send.try_send(job(operation)).is_ok()
+        self.line.active.load(Ordering::Acquire) && self.send.try_send(job(operation)).is_ok()
     }
 
     pub(crate) fn chat_identity(&self) -> Result<baylee_account::chat::DeviceKey, Error> {
@@ -359,7 +229,7 @@ impl Handle {
         operation: impl AsyncFnOnce(&mut Clerk) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
         let (send, receive) = mpsc::sync_channel(1);
-        if !self.active.load(Ordering::Acquire) {
+        if !self.line.active.load(Ordering::Acquire) {
             return Err(Error::Rejected);
         }
         self.send
@@ -370,96 +240,12 @@ impl Handle {
         receive.recv().map_err(|_| Error::Unavailable)?
     }
 
-    fn start(account: Account) -> Result<Self, Error> {
-        let public_id = account.public_id();
-        let draft_store = crate::buildui::draft::private::Private::for_account(&account)?;
-        let (send, receive) = mpsc::sync_channel::<Job>(64);
-        let handle = Self {
-            public_id: Some(public_id),
-            cosmetics: Cosmetics::for_account(&account),
-            draft_store: Some(draft_store),
+    /// The lobby's end of the account that `program` runs.
+    fn over(who: &Arrival, send: mpsc::SyncSender<Job>) -> Self {
+        Self {
+            public_id: Some(who.public_id),
             ..Self::from_sender(send)
-        };
-        let worker_active = handle.active.clone();
-        let worker_stays = handle.stays.clone();
-        let worker_ws_live = handle.ws_live.clone();
-        let worker_chat_seq = handle.chat_seq.clone();
-        let worker_social_seq = handle.social_seq.clone();
-        let worker_presence_seq = handle.presence_seq.clone();
-        let worker_ready_seq = handle.ready_seq.clone();
-        let worker_seen = handle.seen.clone();
-        std::thread::Builder::new()
-            .name("central-account".into())
-            .spawn(move || {
-                let mut clerk = Clerk::new(account);
-                let mut redial = Redial::default();
-                let mut checked = std::time::Instant::now();
-                let mut renew_at = std::time::Instant::now() + RENEW_EVERY;
-                let mut ws = None;
-                let mut next_dial = std::time::Instant::now();
-                loop {
-                    if ws.is_none() && std::time::Instant::now() >= next_dial {
-                        ws = clerk.account().and_then(dial_central_ws);
-                        if ws.is_none() {
-                            next_dial = redial.next_dial(std::time::Instant::now());
-                        }
-                    }
-                    if let Some((_, rx)) = &ws {
-                        let (disconnected, revoked) = drain_central_ws(
-                            rx,
-                            &worker_ws_live,
-                            &worker_chat_seq,
-                            &worker_social_seq,
-                            &worker_presence_seq,
-                            &worker_ready_seq,
-                            &worker_seen,
-                        );
-                        if revoked {
-                            worker_ws_live.store(false, Ordering::Release);
-                            worker_active.store(false, Ordering::Release);
-                            break;
-                        }
-                        if disconnected {
-                            worker_ws_live.store(false, Ordering::Release);
-                            forget_seen(&worker_seen, &worker_presence_seq);
-                            ws = None;
-                            next_dial = redial.next_dial(std::time::Instant::now());
-                        } else if worker_ws_live.load(Ordering::Acquire) {
-                            redial.live(std::time::Instant::now());
-                        }
-                    }
-                    if !worker_ws_live.load(Ordering::Acquire) && checked.elapsed() >= CHECK_EVERY {
-                        if clerk.account().map(Account::check_active) == Some(Err(Error::Rejected))
-                        {
-                            worker_active.store(false, Ordering::Release);
-                            break;
-                        }
-                        checked = std::time::Instant::now();
-                    }
-                    if std::time::Instant::now() >= renew_at {
-                        let next = if clerk.account().is_some_and(|a| a.renew().is_ok()) {
-                            RENEW_EVERY
-                        } else {
-                            RENEW_RETRY
-                        };
-                        renew_at = std::time::Instant::now() + next;
-                    }
-                    match receive.recv_timeout(std::time::Duration::from_millis(50)) {
-                        Ok(job) => bevy::tasks::block_on(job(&mut clerk)),
-                        Err(mpsc::RecvTimeoutError::Timeout) => {}
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    }
-                }
-                worker_ws_live.store(false, Ordering::Release);
-                drop(ws);
-                if !worker_stays.load(Ordering::Acquire)
-                    && let Some(account) = clerk.into_account()
-                {
-                    let _ = account.logout();
-                }
-            })
-            .map_err(|_| Error::Unavailable)?;
-        Ok(handle)
+        }
     }
 
     pub(crate) fn save(
@@ -468,7 +254,7 @@ impl Handle {
         gateways: Option<Vec<String>>,
         done: impl FnOnce(Result<(), Error>) + Send + 'static,
     ) -> bool {
-        if !self.active.load(Ordering::Acquire) {
+        if !self.line.active.load(Ordering::Acquire) {
             return false;
         }
         self.send
@@ -479,145 +265,10 @@ impl Handle {
     }
 }
 
-/// A push socket that went no longer speaks for Central: what it said of
-/// presence is forgotten, and until the next one has spoken a game gateway's
-/// word of a friend stands again (`docs/client.md` §"The contact status").
-fn forget_seen(seen: &Mutex<Seen>, presence_seq: &AtomicU64) {
-    if let Ok(mut seen) = seen.lock()
-        && *seen != Seen::default()
-    {
-        *seen = Seen::default();
-        presence_seq.fetch_add(1, Ordering::AcqRel);
-    }
-}
-
-/// What a `ready`, `presence` or `table` frame changes of what the socket
-/// said (`docs/client.md` §"The contact status"); any other event changes
-/// nothing of it. `ready` says whether Central takes a table with a report; a
-/// `presence` frame replaces the friends shown and the choice, and forgets
-/// the tables of friends it no longer lists; a `table` frame sets or clears
-/// one friend's table, keeping one only within Central's bounds. A tag not
-/// yet held is taken only while fewer than [`MAX_TABLES`] are: the frame
-/// comes before the `presence` frame that lists the friend, so it cannot wait
-/// for that list.
-fn take_frame(held: &mut Seen, parsed: CentralWsPush) {
-    match parsed.event.as_str() {
-        "ready" => {
-            held.takes_tables =
-                parsed.tables.as_ref().and_then(serde_json::Value::as_bool) == Some(true);
-        }
-        "presence" => {
-            // A frame that says less (an older Central, a letter not known)
-            // shows its friends online.
-            let friends: std::collections::BTreeMap<String, presence::Shown> =
-                presence::Shown::read(&parsed.online, parsed.states.as_deref())
-                    .into_iter()
-                    .map(|(tag, shown)| (tag.to_owned(), shown))
-                    .collect();
-            held.tables.retain(|tag, _| friends.contains_key(tag));
-            held.friends = friends;
-            held.me = parsed.me.as_deref().and_then(presence::Choice::named);
-            held.told = true;
-        }
-        "table" => {
-            let Some(tag) = parsed
-                .tag
-                .filter(|tag| baylee_protocol::social::valid_tag(tag))
-            else {
-                return;
-            };
-            match parsed.table.filter(presence::Table::valid) {
-                Some(table) if held.tables.len() < MAX_TABLES || held.tables.contains_key(&tag) => {
-                    held.tables.insert(tag, table);
-                }
-                Some(_) => {}
-                None => {
-                    held.tables.remove(&tag);
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-fn drain_central_ws(
-    rx: &crate::transport::WsReceiver,
-    ws_live: &AtomicBool,
-    chat_seq: &AtomicU64,
-    social_seq: &AtomicU64,
-    presence_seq: &AtomicU64,
-    ready_seq: &AtomicU64,
-    seen: &Mutex<Seen>,
-) -> (bool, bool) {
-    let mut disconnected = false;
-    let mut revoked = false;
-    for event in crate::transport::drain_socket(rx) {
-        match event {
-            ewebsock::WsEvent::Message(ewebsock::WsMessage::Text(text)) => {
-                if let Ok(parsed) = serde_json::from_str::<CentralWsPush>(&text) {
-                    let event = parsed.event.clone();
-                    if matches!(event.as_str(), "ready" | "presence" | "table")
-                        && let Ok(mut held) = seen.lock()
-                    {
-                        take_frame(&mut held, parsed);
-                    }
-                    match event.as_str() {
-                        "ready" => {
-                            ws_live.store(true, Ordering::Release);
-                            chat_seq.fetch_add(1, Ordering::AcqRel);
-                            social_seq.fetch_add(1, Ordering::AcqRel);
-                            ready_seq.fetch_add(1, Ordering::AcqRel);
-                        }
-                        "chat" => {
-                            chat_seq.fetch_add(1, Ordering::AcqRel);
-                        }
-                        "social" => {
-                            social_seq.fetch_add(1, Ordering::AcqRel);
-                            chat_seq.fetch_add(1, Ordering::AcqRel);
-                        }
-                        "presence" | "table" => {
-                            presence_seq.fetch_add(1, Ordering::AcqRel);
-                        }
-                        "revoked" => {
-                            revoked = true;
-                            break;
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            ewebsock::WsEvent::Opened | ewebsock::WsEvent::Message(_) => {}
-            ewebsock::WsEvent::Closed | ewebsock::WsEvent::Error(_) => {
-                disconnected = true;
-                break;
-            }
-        }
-    }
-    (disconnected, revoked)
-}
-
-fn dial_central_ws(
-    account: &Account,
-) -> Option<(crate::transport::WsSender, crate::transport::WsReceiver)> {
-    let bearer = account.bearer_header()?;
-    let origin = account.endpoint_origin().trim_end_matches('/');
-    let ws_origin = if let Some(rest) = origin.strip_prefix("https://") {
-        format!("wss://{rest}")
-    } else {
-        let rest = origin.strip_prefix("http://")?;
-        format!("ws://{rest}")
-    };
-    let url = format!("{ws_origin}/v1/ws");
-    let options = ewebsock::Options {
-        max_incoming_frame_size: 4096,
-        ..ewebsock::Options::default()
-    };
-    crate::transport::ws_connect_with_bearer(url, bearer, options).ok()
-}
-
 #[allow(clippy::struct_excessive_bools)]
 pub(crate) struct State {
-    endpoint: Result<Endpoint, Error>,
+    /// The program's own part of a sign-in.
+    door: program::Door,
     pub(super) local_gateways: Vec<String>,
     pub(super) handle: Option<Handle>,
     saved_gateways: Vec<String>,
@@ -664,9 +315,8 @@ pub(super) struct Restored {
 }
 
 pub(super) fn enable(state: &mut LobbyState) {
-    let endpoint = endpoint();
     state.central = Some(State {
-        endpoint,
+        door: program::door(),
         local_gateways: std::mem::take(&mut state.gateways),
         handle: None,
         saved_gateways: Vec::new(),
@@ -827,108 +477,32 @@ fn close(state: &mut LobbyState) {
     state.lobby.set_gateway_ready(false);
 }
 
-#[cfg_attr(
-    not(all(
-        not(target_arch = "wasm32"),
-        any(debug_assertions, feature = "dev-control")
-    )),
-    allow(clippy::unnecessary_wraps)
-)] // The dev override can fail.
-pub(crate) fn endpoint() -> Result<Endpoint, Error> {
-    // A unit test never reaches the live Central: a sign-in or a pairing it
-    // starts meets a loopback port nobody answers on.
-    if cfg!(test) {
-        return Endpoint::development("http://127.0.0.1:9");
-    }
-    // Development is explicit and loopback-only; a bad override never falls back to live.
-    #[cfg(all(
-        not(target_arch = "wasm32"),
-        any(debug_assertions, feature = "dev-control")
-    ))]
-    if let Some(origin) = std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT") {
-        return Endpoint::development(origin.to_str().ok_or(Error::Rejected)?);
-    }
-    Ok(Endpoint::live())
-}
-
 /// The next sign-in goes to `endpoint`: the chat's test between real clients
 /// (`crate::social::live`) has a Central of its own on loopback.
 #[cfg(all(
     test,
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
-pub(super) fn meet(state: &mut LobbyState, endpoint: Endpoint) {
+pub(super) fn meet(state: &mut LobbyState, endpoint: baylee_account::Endpoint) {
     if let Some(central) = &mut state.central {
-        central.endpoint = Ok(endpoint);
+        central.door = Ok(endpoint);
     }
 }
 
-pub(super) fn login(state: &mut LobbyState, mailbox: &Mailbox, username: String, password: String) {
-    state.lobby.clear_credentials();
-    let Some(central) = &state.central else {
-        return;
-    };
-    let endpoint = central.endpoint.clone();
-    let gateways = gateway_list::filed(&central.local_gateways);
-    let target = mailbox.clone();
-    let epoch = state.gateway_epoch;
-    let already_signed_in = central.handle.is_some();
-    let password = zeroize::Zeroizing::new(password);
-    let launched = std::thread::Builder::new()
-        .name("central-login".into())
-        .spawn(move || {
-            let result = (|| {
-                if already_signed_in {
-                    return Err(Error::Rejected);
-                }
-                let username = baylee_protocol::names::username(&username)
-                    .map_err(|_| Error::Rejected)?
-                    .key;
-                let endpoint = endpoint?;
-                let account = Account::login(
-                    endpoint.clone(),
-                    username.clone(),
-                    password.to_string(),
-                    gateways,
-                )?;
-                drop(password);
-                let profile_handle = account.profile_handle().unwrap_or(username);
-                restored(account, profile_handle)
-            })();
-            if let Ok(mut messages) = target.0.lock() {
-                messages.push(Reply::Remote(
-                    epoch,
-                    Box::new(Reply::Central(result.map(Box::new))),
-                ));
-            }
-        });
-    if launched.is_err() {
-        state
-            .lobby
-            .apply(LobbyEvent::Failed(message(state.lobby.lang()).into()));
+impl Restored {
+    /// What a signed-in account brings to the lobby.
+    fn of(handle: Handle, who: Arrival) -> Self {
+        Self {
+            handle,
+            gateways: who.gateways,
+            // A setting that does not read takes its default.
+            preferences: Preferences::from_account(who.preferences),
+            // Central's own terms come before any gateway: a sign-in that finds
+            // them unaccepted shows them first.
+            terms_pending: who.terms_open,
+            profile_handle: who.handle,
+        }
     }
-}
-
-/// What a signed-in account brings to the lobby, its worker started: a
-/// password's sign-in or a pairing's, with its `Name#tag` (or username) for
-/// the header.
-fn restored(mut account: Account, profile_handle: String) -> Result<Restored, Error> {
-    // Neither is worth a refused sign-in: a setting that does not read takes
-    // its default, and an older name that could not be removed now goes with
-    // the next save.
-    let _ = account.retire_old_names();
-    let preferences = Preferences::from_account(account.data().preferences.clone());
-    let gateways = account.data().gateways.clone();
-    // Central's own terms come before any gateway: a sign-in that finds them
-    // unaccepted shows them first.
-    let terms_pending = account.central_terms_open();
-    Ok(Restored {
-        handle: Handle::start(account)?,
-        gateways,
-        preferences,
-        terms_pending,
-        profile_handle: Some(profile_handle),
-    })
 }
 
 pub(super) fn receive(
@@ -1245,7 +819,7 @@ pub(super) fn sync_gateways(
 ) {
     if state
         .central_handle()
-        .is_some_and(|handle| !handle.active.load(Ordering::Acquire))
+        .is_some_and(|handle| !handle.is_active())
     {
         logout(&mut state, &mut prefs);
         return;
@@ -1526,29 +1100,6 @@ mod older_documents;
 mod tests {
     use super::*;
     use baylee_client_core::lobby::{LobbyRequest, gateway_info::Probe};
-
-    #[test]
-    fn the_push_socket_backs_off_while_it_fails_and_starts_over_once_it_stood() {
-        use std::time::{Duration, Instant};
-        let t = Instant::now();
-        let mut redial = Redial::default();
-        let waits: Vec<Duration> = (0..8).map(|_| redial.next_dial(t) - t).collect();
-        assert_eq!(waits[0], REDIAL_FIRST);
-        assert_eq!(waits[1], REDIAL_FIRST * 2);
-        assert!(waits.windows(2).all(|w| w[0] <= w[1]));
-        assert_eq!(waits[7], REDIAL_MAX, "capped, never every 2 s for ever");
-        // Live, said ready, closed a second later: still backed off.
-        redial.live(t);
-        let closed = t + Duration::from_secs(1);
-        assert_eq!(redial.next_dial(closed) - closed, REDIAL_MAX);
-        // A socket that stood starts the redials over; only its first
-        // saying it is live counts.
-        redial.live(t);
-        redial.live(t + REDIAL_SETTLED);
-        let closed = t + REDIAL_SETTLED;
-        assert_eq!(redial.next_dial(closed) - closed, REDIAL_FIRST);
-        assert_eq!(redial.next_dial(closed) - closed, REDIAL_FIRST * 2);
-    }
 
     #[test]
     fn central_account_deletion_never_sends_a_password_to_the_gateway() {
@@ -1965,116 +1516,5 @@ mod tests {
             jobs.try_recv().is_err(),
             "a second device wrote over the player's rail"
         );
-    }
-
-    /// One frame as the socket reader reads it.
-    fn frame(text: &str) -> CentralWsPush {
-        serde_json::from_str(text).expect("a frame the reader takes")
-    }
-
-    const TABLE: &str = r#"{"origin":"https://gateway.example","game":"01937d4e-7b1c-7000-8000-000000000001","name":"Friday \"draft\"","seats":4,"taken":2}"#;
-
-    fn table_frame(tag: &str, table: &str) -> CentralWsPush {
-        frame(&format!(
-            r#"{{"event":"table","tag":"{tag}","table":{table}}}"#
-        ))
-    }
-
-    #[test]
-    fn only_a_ready_that_says_tables_lets_a_table_be_sent() {
-        let mut seen = Seen::default();
-        // an older Central's ready, and every other shape of the field
-        for ready in [
-            r#"{"event":"ready"}"#,
-            r#"{"event":"ready","tables":false}"#,
-            r#"{"event":"ready","tables":"true"}"#,
-            r#"{"event":"ready","tables":1}"#,
-            r#"{"event":"ready","tables":{"v":2}}"#,
-        ] {
-            take_frame(&mut seen, frame(ready));
-            assert!(!seen.takes_tables, "{ready}");
-        }
-        take_frame(&mut seen, frame(r#"{"event":"ready","tables":true}"#));
-        assert!(seen.takes_tables);
-        // and the next socket's ready says it anew
-        take_frame(&mut seen, frame(r#"{"event":"ready"}"#));
-        assert!(!seen.takes_tables);
-    }
-
-    #[test]
-    fn a_friend_s_table_is_kept_from_before_its_presence_until_it_is_cleared_or_unlisted() {
-        let mut seen = Seen::default();
-        // the table comes first, then the frame that lists the friend
-        take_frame(&mut seen, table_frame("002a", TABLE));
-        take_frame(
-            &mut seen,
-            frame(r#"{"event":"presence","online":["002a","1000"],"states":"to","me":"online"}"#),
-        );
-        let held = seen.tables.get("002a").expect("kept");
-        assert_eq!((held.name.as_str(), held.taken), ("Friday \"draft\"", 2));
-        assert_eq!(
-            seen.friends.get("002a").and_then(|shown| shown.activity),
-            Some(presence::Activity::Table)
-        );
-        // a seat taken: the table alone changes
-        take_frame(
-            &mut seen,
-            table_frame("002a", &TABLE.replace("\"taken\":2", "\"taken\":3")),
-        );
-        assert_eq!(seen.tables.get("002a").map(|table| table.taken), Some(3));
-        // a clearing frame, a table out of bounds, one that does not decode
-        for clearing in [
-            frame(r#"{"event":"table","tag":"002a"}"#),
-            table_frame("002a", &TABLE.replace("https://", "http://")),
-            table_frame("002a", &TABLE.replace("Friday", "Fri\\nday")),
-            table_frame("002a", &TABLE.replace("\"seats\":4", "\"seats\":400")),
-            table_frame("002a", "null"),
-        ] {
-            take_frame(&mut seen, table_frame("002a", TABLE));
-            take_frame(&mut seen, clearing);
-            assert!(seen.tables.is_empty());
-        }
-        // a frame whose tag is no tag changes nothing
-        take_frame(&mut seen, table_frame("002a", TABLE));
-        for tag in ["", "2a", "002A", "0000002a", "../x"] {
-            take_frame(
-                &mut seen,
-                frame(&format!(r#"{{"event":"table","tag":"{tag}"}}"#)),
-            );
-            take_frame(&mut seen, table_frame(tag, TABLE));
-        }
-        assert_eq!(seen.tables.keys().collect::<Vec<_>>(), ["002a"]);
-        // a presence that no longer lists the friend forgets its table
-        take_frame(
-            &mut seen,
-            frame(r#"{"event":"presence","online":["1000"],"states":"o","me":"online"}"#),
-        );
-        assert!(seen.tables.is_empty());
-        // and a frame of no kind it knows changes nothing
-        take_frame(&mut seen, table_frame("1000", TABLE));
-        let before = seen.clone();
-        take_frame(&mut seen, frame(r#"{"event":"pictures","tag":"1000"}"#));
-        assert_eq!(seen, before);
-    }
-
-    #[test]
-    fn tags_central_never_lists_cannot_grow_the_tables_past_a_friend_list() {
-        let mut seen = Seen::default();
-        for index in 0..=MAX_TABLES {
-            take_frame(
-                &mut seen,
-                table_frame(&format!("{:x}", 0x1000 + index), TABLE),
-            );
-        }
-        assert_eq!(seen.tables.len(), MAX_TABLES);
-        // one held already is still changed, and one cleared makes room
-        take_frame(
-            &mut seen,
-            table_frame("1000", &TABLE.replace("\"taken\":2", "\"taken\":4")),
-        );
-        assert_eq!(seen.tables.get("1000").map(|table| table.taken), Some(4));
-        take_frame(&mut seen, frame(r#"{"event":"table","tag":"1000"}"#));
-        take_frame(&mut seen, table_frame("ffff", TABLE));
-        assert!(seen.tables.contains_key("ffff"));
     }
 }

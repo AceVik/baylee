@@ -78,6 +78,41 @@ impl Breath {
     }
 }
 
+/// Comes back after `time`, when the browser has had its turn: with no time
+/// at all, once a frame that was due is drawn.
+// PLATFORM(browser): a thread sleeps.
+#[cfg(target_arch = "wasm32")]
+pub async fn after(time: Duration) {
+    let time = i32::try_from(time.as_millis()).unwrap_or(i32::MAX);
+    let passed = web_sys::js_sys::Promise::new(&mut |done, _| {
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&done, time);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(passed).await;
+}
+
+/// Runs `work` to its end beside the frames, on a thread called `name` where
+/// there are threads: it may wait there, for the network or a disk. In a page
+/// it may only `await`. `false` when nothing takes it up.
+// PLATFORM(browser): one thread, and the browser runs the work between frames.
+pub fn run<F: Future<Output = ()> + 'static>(
+    name: &str,
+    work: impl FnOnce() -> F + Send + 'static,
+) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = name;
+        wasm_bindgen_futures::spawn_local(work());
+        true
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(move || bevy::tasks::block_on(work()))
+        .is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

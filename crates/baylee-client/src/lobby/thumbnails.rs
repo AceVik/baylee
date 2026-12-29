@@ -445,13 +445,10 @@ pub(crate) fn cached_artists() -> BTreeMap<String, String> {
 pub(super) fn prefetch_art(
     mut state: ResMut<LobbyState>,
     mut cache: ResMut<ArtCache>,
-    #[cfg(not(target_arch = "wasm32"))] mut portraits: Local<
-        super::central::decks::portraits::Backfill,
-    >,
+    mut portraits: Local<super::central::decks::portraits::Backfill>,
     mut asked: Local<Vec<String>>,
     mut artists: Local<artists::Lookup>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
     portraits.poll(&mut state);
     artists.poll(&mut state);
     if !state.is_changed() {

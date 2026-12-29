@@ -30,10 +30,7 @@ impl NetworkHost {
         let now = self.clock_origin.elapsed().as_millis() as u64;
         // Ranked presence and attachment have their own deadline at Central.
         // A spectator can wait for an attachment but never sends a probe.
-        #[cfg(not(target_arch = "wasm32"))]
         let ordinary = self.protected.is_none();
-        #[cfg(target_arch = "wasm32")]
-        let ordinary = true;
         let probe = ordinary && !self.read_only();
         let step = if ordinary {
             self.heartbeat.step(now, probe)

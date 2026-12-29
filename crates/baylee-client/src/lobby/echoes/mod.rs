@@ -1,15 +1,12 @@
 //! Gateway-hosted Tower expeditions; only the authority changes progression.
 #[allow(clippy::wildcard_imports)]
 use super::*;
-#[cfg(any(not(target_arch = "wasm32"), test))]
 use baylee_client_core::echoes::Work;
 use baylee_client_core::echoes::{Read, State, api, domain};
 use domain::v2::{inventory::Slot, run::Command};
-#[cfg(any(not(target_arch = "wasm32"), test))]
 use std::collections::VecDeque;
 use uuid::Uuid;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod builder;
 mod choices;
 mod collection;
@@ -17,7 +14,6 @@ mod draw;
 mod feedback;
 mod gestures;
 pub(crate) mod keys;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) mod native;
 pub(super) use draw::{draw, entry};
 
@@ -33,7 +29,6 @@ pub(crate) enum Page {
 }
 
 // Drag-and-drop and right-click quick-equip gestures run in `gestures` on desktop.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Open,
@@ -95,7 +90,6 @@ pub(crate) enum Action {
 }
 
 // Constructed by `native` and `Ui::command`; browser Echoes is coming soon.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) enum Confirmation {
     Listing(u64),
     /// Enrolment shares the player's builds as echoes: the explanation of that
@@ -131,7 +125,6 @@ const fn awaiting_result(phase: api::Phase) -> bool {
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // Independent panel expansion toggles across shop & reward views.
 pub(crate) struct Ui {
-    #[cfg(not(target_arch = "wasm32"))]
     editor: Option<builder::Session>,
     model: State,
     pub(super) opened: bool,
@@ -150,7 +143,6 @@ pub(crate) struct Ui {
     tiers: Option<domain::v2::catalog::Family>,
     collection: collection::Collection,
     ranking: Option<(Uuid, api::ranking::Lane)>,
-    #[cfg(any(not(target_arch = "wasm32"), test))]
     reads: VecDeque<Read>,
     loaded: bool,
     withdrawn: bool,
@@ -161,14 +153,10 @@ pub(crate) struct Ui {
     /// the gateway seals and the verifier replays it: it shows as being
     /// verified, never as a duel to resume or to locate.
     settling: Option<Uuid>,
-    #[cfg(not(target_arch = "wasm32"))]
     sounds: Vec<crate::sound::tower::TowerSound>,
-    #[cfg(not(target_arch = "wasm32"))]
     session: Option<central::Handle>,
-    #[cfg(not(target_arch = "wasm32"))]
     worker: native::Worker,
     /// Whether Central delegates a Tower at all, asked once per account.
-    #[cfg(not(target_arch = "wasm32"))]
     reach: native::Reach,
 }
 
@@ -182,12 +170,9 @@ impl Ui {
     /// What Central said about its Tower, for a test that needs the tile.
     #[cfg(test)]
     pub(crate) fn tower_answered(&mut self, live: bool) {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             self.reach.known = Some(live);
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = live;
     }
 
     /// Whether this account's Central was found to delegate a Tower (owner,
@@ -196,14 +181,7 @@ impl Ui {
     /// build cannot ask and keeps the tile as it was.
     #[allow(clippy::unused_self)] // a page asks nothing of it
     pub(crate) fn tower_reached(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.reach.known == Some(true)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            true
-        }
+        self.reach.known == Some(true)
     }
 }
 
@@ -218,7 +196,6 @@ pub(super) fn install(app: &mut App) {
     crate::towerui::install(app);
     gestures::install(app);
     feedback::install(app);
-    #[cfg(not(target_arch = "wasm32"))]
     {
         app.add_systems(
             Update,
@@ -234,8 +211,6 @@ pub(super) fn install(app: &mut App) {
             native::returned.after(super::systems::came_back),
         );
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = app;
 }
 
 pub(crate) fn current(state: &LobbyState) -> bool {
@@ -244,7 +219,6 @@ pub(crate) fn current(state: &LobbyState) -> bool {
 }
 
 pub(super) fn press(action: Action, cx: super::press::Cx<'_, '_, '_, '_, '_>) {
-    #[cfg(not(target_arch = "wasm32"))]
     {
         if action == Action::Open {
             cx.state.hub = Hub::Challenges;
@@ -290,14 +264,11 @@ pub(super) fn press(action: Action, cx: super::press::Cx<'_, '_, '_, '_, '_>) {
             cx.scrolled.set(List::EchoesInspector, 0.0);
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = (action, cx);
 }
 
 /// Whether a run in `phase` takes a press at all: its shop and its reward
 /// do, and a reserved duel that never started, or one held for recovery,
 /// takes only its giving up.
-#[cfg(any(not(target_arch = "wasm32"), test))]
 fn phase_takes(phase: api::Phase, abandon: bool) -> bool {
     matches!(phase, api::Phase::Shop | api::Phase::Reward)
         || (abandon && matches!(phase, api::Phase::Reserved | api::Phase::Quarantined))
@@ -312,12 +283,8 @@ impl Ui {
     }
     /// Retry an unacknowledged refit even when later local edits are incomplete.
     // `self.editor` is desktop-only; method form keeps callers uniform across targets.
-    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
     pub(crate) fn refit_uncertain(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
         return self.editor.is_some() && self.model.uncertain();
-        #[cfg(target_arch = "wasm32")]
-        false
     }
 
     /// A run is open on the Tower's screens (any page: switching tabs
@@ -387,7 +354,6 @@ impl Ui {
         }
     }
 
-    #[cfg(any(not(target_arch = "wasm32"), test))]
     fn refresh(&mut self) {
         self.reads.clear();
         if self.page == Page::Ranking
@@ -405,7 +371,6 @@ impl Ui {
         }
     }
 
-    #[cfg(any(not(target_arch = "wasm32"), test))]
     fn follow_run(&mut self) {
         let Some(run) = self.model.run() else {
             return;
@@ -445,7 +410,6 @@ impl Ui {
     }
 
     /// Hand the press that waited for a read to the now idle worker.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn release(&mut self) -> Option<Work> {
         if self.model.busy() {
             return None;
@@ -458,7 +422,6 @@ impl Ui {
             .flatten()
     }
 
-    #[cfg(any(not(target_arch = "wasm32"), test))]
     pub(super) fn command(&mut self, command: Command) -> Option<Work> {
         if let Some(run) = self.model.run()
             && phase_takes(run.phase, matches!(command, Command::Abandon {}))

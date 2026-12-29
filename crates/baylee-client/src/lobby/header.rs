@@ -77,7 +77,6 @@ pub(crate) enum HeaderPress {
     ChatPrivacy,
     /// The account menu: open permanent Tower badges / collection.
     TowerBadges,
-    #[cfg(not(target_arch = "wasm32"))]
     PlayerProfile,
     /// The account page of the settings.
     YourAccount,
@@ -89,7 +88,6 @@ pub(crate) enum HeaderPress {
 /// reach (the kit's overlay, the report form).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ShellAsk {
-    #[cfg(not(target_arch = "wasm32"))]
     PlayerProfile,
     /// Open the `?` overlay.
     Shortcuts,
@@ -210,12 +208,10 @@ pub(super) fn active(state: &LobbyState) -> Option<usize> {
         Screen::Table if state.reads(Chapter::Decks) => NavTab::Decks,
         Screen::Table if state.reads(Chapter::Games) => NavTab::Replays,
         Screen::Table => match state.hub {
-            #[cfg(not(target_arch = "wasm32"))]
             Hub::Ranked => NavTab::Play,
             Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => NavTab::Play,
         },
         Screen::SignIn { .. } if state.central_ready() => match state.hub {
-            #[cfg(not(target_arch = "wasm32"))]
             Hub::Ranked => NavTab::Play,
             Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => NavTab::Play,
         },
@@ -256,7 +252,6 @@ pub(crate) fn handle(state: &LobbyState) -> Option<String> {
             let kept = state.lobby.kept_guest().filter(|_| state.lobby.guest());
             kept.map(|g| g.handle.clone())
         });
-    #[cfg(not(target_arch = "wasm32"))]
     let handle = handle.or_else(|| {
         state
             .central
@@ -274,7 +269,6 @@ pub(crate) fn handle(state: &LobbyState) -> Option<String> {
 
 /// The public identity, excluding the placeholder drawn while it loads.
 pub(crate) fn own_handle(state: &LobbyState) -> Option<&str> {
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = state
         .central
         .as_ref()
@@ -357,7 +351,6 @@ fn brand_table(state: &LobbyState) -> &'static str {
         return super::orders::ROOM.name;
     }
     match state.hub {
-        #[cfg(not(target_arch = "wasm32"))]
         Hub::Ranked => super::ranked::ORDER.name,
         Hub::Challenges if state.echoes.opened => super::echoes::keys::ORDER.name,
         Hub::Challenges if state.can_enter_challenges() => super::orders::CHALLENGES.name,
@@ -944,7 +937,6 @@ pub(super) mod activity;
 /// What the player's own menu offers.
 fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>> {
     let mut items = Vec::new();
-    #[cfg(not(target_arch = "wasm32"))]
     if state.central_ready() {
         items.push(MenuItem {
             text: Phrase::RankedPlayerProfile.text(lang),
@@ -1470,7 +1462,6 @@ fn bearer_news_at_a_table(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) 
             Reply::Event(event) => {
                 state.lobby.apply(event);
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Reply::BearerLost => super::central::refresh_gateway(&state, &mailbox),
             #[cfg(target_arch = "wasm32")]
             Reply::BearerLost => {
@@ -1496,7 +1487,6 @@ pub(super) fn keep_the_bearer(
         .bypass_change_detection()
         .lobby
         .bearer_due(time.delta_secs());
-    #[cfg(not(target_arch = "wasm32"))]
     state.bearer.set(state.lobby.token().unwrap_or_default());
     if due && let Some(token) = state.lobby.token() {
         http::renew_bearer(&state.gateway, token, state.gateway_epoch, &mailbox);
@@ -1506,7 +1496,6 @@ pub(super) fn keep_the_bearer(
     *refresh_in -= time.delta_secs();
     if *refresh_in <= 0.0 {
         *refresh_in = REFRESH_EVERY;
-        #[cfg(not(target_arch = "wasm32"))]
         if state.central_ready() && state.lobby.token().is_some() {
             super::central::refresh_gateway(&state, &mailbox);
         }
@@ -1610,7 +1599,7 @@ pub(super) fn carry_out(
     mut exit: MessageWriter<bevy::app::AppExit>,
     desk: Option<ResMut<crate::report::ReportDesk>>,
     social: HeaderSocial,
-    #[cfg(not(target_arch = "wasm32"))] mut profile: Option<ResMut<super::ranked_profile::Page>>,
+    mut profile: Option<ResMut<super::ranked_profile::Page>>,
 ) {
     if state.shell_asks.is_empty() {
         return;
@@ -1620,7 +1609,6 @@ pub(super) fn carry_out(
     let asks = std::mem::take(&mut state.bypass_change_detection().shell_asks);
     for ask in asks {
         match ask {
-            #[cfg(not(target_arch = "wasm32"))]
             ShellAsk::PlayerProfile => {
                 if let Some(page) = profile.as_deref_mut() {
                     super::ranked_profile::open_own(page, &mut state);

@@ -141,7 +141,6 @@ impl AiSign<'_> {
 impl Duel {
     /// Bind the realm's translated names to the game on the accepted ticket.
     /// Each host refresh rebuilds the projection, leaving the raw roster intact.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn adventure_opponents(&mut self, game: String, labels: Vec<String>) {
         let names = &mut self.participant_names;
         names.opponent = Some((game, labels));
@@ -291,7 +290,6 @@ impl Duel {
     }
 
     /// The handles of the ranked game's participants, where the roster is for this game and nobody is watching or replaying.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn central_ranked_handles(&self) -> impl Iterator<Item = &str> {
         self.participant_names
             .source
@@ -309,7 +307,6 @@ impl Duel {
     }
 
     /// Takes the game's roster, or none, and rebuilds the displayed names if it changed.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn participant_labels(&mut self, source: Option<Roster>) {
         let names = &mut self.participant_names;
         if names.source == source {
@@ -333,7 +330,7 @@ pub fn tell_the_names(mut duel: ResMut<Duel>, settings: Res<crate::settings::Cli
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use baylee_core::ids::PlayerId;
@@ -483,7 +480,7 @@ mod tests {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod badge_tests {
     use super::*;
     use baylee_client_core::aiplayers::AiKind;

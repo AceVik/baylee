@@ -41,7 +41,6 @@ pub(super) const ROSE: Color = Color::srgb(0.94, 0.45, 0.52);
 const WARM_GOLD: Color = Color::srgb(0.98, 0.78, 0.36);
 
 /// How often the figures are read again while the front door stands.
-#[cfg(not(target_arch = "wasm32"))]
 const READ_EVERY_SECS: f64 = 600.0;
 
 /// How long the "Copied" confirmation stays visible after copying a link.
@@ -60,7 +59,6 @@ pub(crate) struct Giving {
     /// Platform whose address was just copied, with remaining display seconds.
     pub(crate) copied: Option<(Platform, f32)>,
     /// A read in flight on its own thread.
-    #[cfg(not(target_arch = "wasm32"))]
     reading: Option<std::sync::Arc<std::sync::Mutex<Option<Funding>>>>,
     /// When the last read was asked, in the app's seconds.
     asked_at: Option<f64>,
@@ -330,7 +328,6 @@ pub(in crate::lobby) fn tick_copied(time: Res<Time>, mut state: ResMut<LobbyStat
 ///
 /// A headless test asks nothing: it has no Central to reach.
 pub(in crate::lobby) fn read(time: Res<Time>, state: ResMut<LobbyState>) {
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let mut state = state;
         let arrived = state
@@ -373,8 +370,6 @@ pub(in crate::lobby) fn read(time: Res<Time>, state: ResMut<LobbyState>) {
             giving.reading = Some(inbox);
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = (time, state);
 }
 
 /// Whether the corner card stands: the sign-in screen or the Gateway Hub,
@@ -1053,7 +1048,6 @@ fn sheet_header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let refresh = icon_action_button(
             commands,

@@ -10,7 +10,6 @@
 use std::collections::HashMap;
 
 use super::{Destination, Journey, OUTER_FRAME_INSET_RATIO, cover_padding};
-#[cfg(not(target_arch = "wasm32"))]
 use crate::rank_art::{GLOW_PAD_RATIO, RankArt, RankGlow};
 use crate::{
     Duel,
@@ -24,7 +23,6 @@ use baylee_client_core::{
 use baylee_client_kit::elide::ElideText;
 use bevy::{prelude::*, ui::UiTransform, window::PrimaryWindow};
 
-#[cfg(not(target_arch = "wasm32"))]
 mod ranked;
 
 const GOLD_ACCENT: Color = Color::srgb(0.90, 0.74, 0.45);
@@ -84,7 +82,6 @@ enum SlotField {
     PlayerBadgeGlow,
     PlayerBadgeArt,
     PlayerBadgeFallback,
-    #[cfg(not(target_arch = "wasm32"))]
     PortraitFrameArt,
     SeparatorRule,
     SeparatorGem,
@@ -131,13 +128,9 @@ pub(super) struct Seat {
     pub(super) deck_elo: String,
     pub(super) deck_stats: Option<SeasonStats>,
     pub(super) deck_subtitle: String,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) player_badge: Option<RankArt>,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) player_frame: Option<RankArt>,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) deck_badge: Option<RankArt>,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) deck_frame: Option<RankArt>,
 }
 
@@ -221,7 +214,6 @@ fn lineup_fonts_ready(fonts: &UiFonts, assets: &AssetServer) -> bool {
         && assets.is_loaded_with_dependencies(fonts.icons.id())
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) type SlotRow<'w> = (
     Entity,
     &'w SeatSlot,
@@ -233,19 +225,6 @@ pub(super) type SlotRow<'w> = (
     Option<&'w mut Visibility>,
     Option<&'w RankArt>,
     Option<&'w RankGlow>,
-    Option<&'w mut ImageNode>,
-);
-
-#[cfg(target_arch = "wasm32")]
-pub(super) type SlotRow<'w> = (
-    Entity,
-    &'w SeatSlot,
-    &'w mut Node,
-    Option<&'w mut Text>,
-    Option<&'w mut TextColor>,
-    Option<&'w mut BorderColor>,
-    Option<&'w mut BackgroundColor>,
-    Option<&'w mut Visibility>,
     Option<&'w mut ImageNode>,
 );
 
@@ -277,7 +256,6 @@ pub(super) fn sync(
     portraits: Query<(Entity, &Portrait, &ChildOf, Option<&avatar::Avatar>)>,
     mut painted: Local<Painted>,
     teams: Option<Res<crate::hud::hint::seat::TableTeams>>,
-    #[cfg(not(target_arch = "wasm32"))]
     (socket, book, mut deck, rating, room_decks): ranked::Sources,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pictures: Option<Res<crate::portraits::PictureWork>>,
@@ -347,10 +325,7 @@ pub(super) fn sync(
 
     let previewing = preview_seats.is_some();
     let mut known = previewing || duel.statics.is_some();
-    #[cfg(not(target_arch = "wasm32"))]
     let mut details_pending = false;
-    #[cfg(target_arch = "wasm32")]
-    let details_pending = false;
     let mut seats = if let Some(preview) = preview_seats {
         preview
     } else {
@@ -376,7 +351,6 @@ pub(super) fn sync(
             })
         });
 
-        #[cfg(not(target_arch = "wasm32"))]
         let enrich = {
             let socket = socket.as_deref().filter(|socket| {
                 statics
@@ -404,10 +378,8 @@ pub(super) fn sync(
             room,
             lobby.as_deref(),
             lang,
-            #[cfg(not(target_arch = "wasm32"))]
             &enrich,
         );
-        #[cfg(not(target_arch = "wasm32"))]
         if duel.replay.is_none() {
             // Ranked is a fixed pair. Both identities must come from this
             // match before the placeholder pass below can fill empty names.
@@ -416,7 +388,6 @@ pub(super) fn sync(
         }
         if let Some(game) = room {
             let game_id = projected_game_id(game, handover);
-            #[cfg(not(target_arch = "wasm32"))]
             if duel.replay.is_none()
                 && enrich.socket.is_none()
                 && room_decks
@@ -471,7 +442,6 @@ pub(super) fn sync(
 
     let changed = painted.seats != seats;
     if changed && let Some(assets) = assets.as_deref() {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             painted.rank_art = ranked::warm_seat_art(&seats, assets);
         }
@@ -610,7 +580,7 @@ fn collect_seats(
     room: Option<&GameSummary>,
     lobby: Option<&crate::lobby::LobbyState>,
     lang: Lang,
-    #[cfg(not(target_arch = "wasm32"))] enrich: &ranked::Details<'_>,
+    enrich: &ranked::Details<'_>,
 ) -> Vec<Seat> {
     let fallback_deck = lobby.and_then(|l| l.lobby.played_deck()).map(|d| {
         (
@@ -668,7 +638,6 @@ fn collect_seats(
                 if s.ai.is_none() {
                     s.ai = duel.ai_mark(identity.player);
                 }
-                #[cfg(not(target_arch = "wasm32"))]
                 if duel.replay.is_none() && !identity.guest {
                     enrich.seat(
                         identity.player.get(),
@@ -700,7 +669,6 @@ fn collect_seats(
                     Some(chair),
                     lang,
                 );
-                #[cfg(not(target_arch = "wasm32"))]
                 let s = {
                     let mut s = s;
                     if duel.replay.is_none()
@@ -715,10 +683,7 @@ fn collect_seats(
             })
             .collect()
     } else {
-        #[cfg(not(target_arch = "wasm32"))]
         return enrich.waiting_seats(lang);
-        #[cfg(target_arch = "wasm32")]
-        Vec::new()
     }
 }
 
@@ -773,13 +738,9 @@ pub(super) fn seat(
         deck_elo: String::new(),
         deck_stats: None,
         deck_subtitle: String::new(),
-        #[cfg(not(target_arch = "wasm32"))]
         player_badge: None,
-        #[cfg(not(target_arch = "wasm32"))]
         player_frame: None,
-        #[cfg(not(target_arch = "wasm32"))]
         deck_badge: None,
-        #[cfg(not(target_arch = "wasm32"))]
         deck_frame: None,
     }
 }
@@ -814,7 +775,6 @@ fn deck_rank_display(seat: &Seat) -> &str {
 }
 
 impl Seat {
-    #[cfg(not(target_arch = "wasm32"))]
     fn accent_frame(&self) -> Option<RankArt> {
         self.player_frame
             .filter(|art| self.is_ranked || art.is_placed())
@@ -822,19 +782,11 @@ impl Seat {
 
     #[allow(clippy::unused_self)] // a page asks nothing of it
     fn engraved(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.player_frame.is_some_and(RankArt::is_placed)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        self.player_frame.is_some_and(RankArt::is_placed)
     }
 }
 
 fn seat_accent(seat: &Seat) -> Color {
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(frame) = seat.accent_frame() {
         return frame.label_ink();
     }
@@ -846,9 +798,6 @@ fn seat_accent(seat: &Seat) -> Color {
 }
 
 fn deck_accent(seat: &Seat) -> Color {
-    #[cfg(target_arch = "wasm32")]
-    let _ = seat;
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(frame) = seat.deck_frame {
         return frame.label_ink();
     }
@@ -857,9 +806,6 @@ fn deck_accent(seat: &Seat) -> Color {
 }
 
 fn seat_gem(seat: &Seat) -> Color {
-    #[cfg(target_arch = "wasm32")]
-    let _ = seat;
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(frame) = seat.accent_frame() {
         return frame.gem();
     }

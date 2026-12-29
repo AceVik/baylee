@@ -34,9 +34,7 @@ impl Plugin for LobbyPlugin {
         crate::ambience::install(app);
         crate::rank_art::install(app);
         // A deletion waiting for its Undo goes out as the client closes.
-        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Last, decks::flush_on_exit);
-        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
         // `poll` also takes seats and opens duels, so it rests while a table
@@ -102,7 +100,6 @@ impl Plugin for LobbyPlugin {
         header::install(app);
         profilebook::install(app);
         // PLATFORM-TODO(browser): these pages are not there yet (`lobby.rs`).
-        #[cfg(not(target_arch = "wasm32"))]
         {
             ranked_profile::install(app);
             invites::install(app);
@@ -113,7 +110,6 @@ impl Plugin for LobbyPlugin {
         drafting::install(app);
         // PLATFORM-TODO(browser): Ranked play and the calendar are not there
         // yet either.
-        #[cfg(not(target_arch = "wasm32"))]
         {
             ranked::install(app);
             ranked::native::install_room_rating(app);
@@ -132,10 +128,9 @@ impl Plugin for LobbyPlugin {
         install_builder(app);
         #[cfg(target_arch = "wasm32")]
         app.add_systems(Startup, websign::enter.after(ask_about_saved_gateways))
-            .add_systems(Update, websign::leave_the_table);
+            .add_systems(Update, (websign::leave_the_table, central::attend));
         // `--auto-login-env`, between the mailbox and the door's motion as
         // they are chained below. A page has no arguments.
-        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
             auto_login::trigger
@@ -148,7 +143,6 @@ impl Plugin for LobbyPlugin {
         // same frame. The resource is the links plugin's; a lobby without
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
-        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
             links::follow
@@ -458,7 +452,6 @@ impl Plugin for LobbyPlugin {
                 (
                     decks::undo_clock,
                     decks::write_clipboard,
-                    #[cfg(not(target_arch = "wasm32"))]
                     decks::paste_or_drop,
                     play::ask_for_house,
                     (room::aidecks::tend, room::assist::tend).chain(),

@@ -4,7 +4,6 @@ use baylee_client_kit::fonts::mark_size;
 
 /// Only painted badges have a silhouette to illuminate. The procedural
 /// unranked glow is a white hotspot behind the small fallback glyphs.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn glow_art(art: Option<RankArt>) -> Option<RankArt> {
     art.filter(|badge| badge.is_placed())
 }
@@ -20,15 +19,12 @@ pub(super) fn spawn_borderless_glow_emblem(
     glow_field: SlotField,
     art_field: SlotField,
     fallback_field: SlotField,
-    #[cfg(not(target_arch = "wasm32"))] art: Option<RankArt>,
+    art: Option<RankArt>,
     fallback_glyph: char,
     accent: Color,
     size: f32,
 ) -> Entity {
-    #[cfg(not(target_arch = "wasm32"))]
     let has_art = art.is_some();
-    #[cfg(target_arch = "wasm32")]
-    let has_art = false;
 
     // Completely transparent, borderless container reserving exact `size × size`.
     let holder = commands
@@ -46,7 +42,6 @@ pub(super) fn spawn_borderless_glow_emblem(
         .id();
 
     // Animated silhouette-aware Shadow-Glow shader quad radiating softly past the emblem edges.
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let pad = (size * GLOW_PAD_RATIO).round();
         let glow_target = glow_art(art);
@@ -77,8 +72,6 @@ pub(super) fn spawn_borderless_glow_emblem(
         let glow_id = glow_ent.id();
         commands.entity(holder).add_child(glow_id);
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = glow_field;
 
     // Borderless fallback crest (only shown when no seasonal RankArt exists).
     let fallback = commands
@@ -126,7 +119,6 @@ pub(super) fn spawn_borderless_glow_emblem(
         Pickable::IGNORE,
     ));
     let art_entity = art_node.id();
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(art) = art {
         commands.entity(art_entity).insert(art);
     }
@@ -179,7 +171,6 @@ pub(super) fn spawn_portrait(
         size,
     });
 
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let mut frame_node = commands.spawn((
             SeatSlot {
@@ -237,7 +228,6 @@ pub(super) fn refresh(
             commands.entity(parent.parent()).insert_children(0, &[next]);
             continue;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if old.player_frame != seat.player_frame
             && let Some(face) = face
         {
@@ -246,7 +236,5 @@ pub(super) fn refresh(
                 .entity(face.plate)
                 .try_insert(UiTransform::from_scale(Vec2::splat(scale)));
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = face;
     }
 }

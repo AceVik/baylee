@@ -6,11 +6,9 @@ use baylee_client_core::challenges::{Action, State};
 pub(super) mod draw;
 mod keys;
 pub(super) use draw::draw;
-#[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 pub(super) use native::answer_for_test;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) use native::{ask, returned, seated};
 #[cfg(feature = "dev-control")]
 mod visual_fixture;
@@ -22,13 +20,9 @@ pub(crate) struct Ui {
     pub(super) playing: Option<([u8; 16], String)>,
     /// An ended table awaiting Central's durable result delivery.
     pub(super) pending_result: bool,
-    #[cfg(not(target_arch = "wasm32"))]
     pending_task: Option<[u8; 16]>,
-    #[cfg(not(target_arch = "wasm32"))]
     returning: Option<([u8; 16], [u8; 16])>,
-    #[cfg(not(target_arch = "wasm32"))]
     session: Option<central::Handle>,
-    #[cfg(not(target_arch = "wasm32"))]
     inbox: Arc<Mutex<Option<native::Finished>>>,
 }
 
@@ -37,7 +31,6 @@ pub(super) fn install(app: &mut App) {
     crate::challenge_art::install(app);
     app.add_systems(Update, draw::presentation::count_down);
     app.add_systems(Update, stand_the_switch.after(poll).before(ui));
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         Update,
         native::tick
@@ -45,13 +38,10 @@ pub(super) fn install(app: &mut App) {
             .before(ui)
             .run_if(in_state(super::destination::LobbyShown)),
     );
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         OnEnter(DuelPhase::Closed),
         returned.after(super::systems::came_back),
     );
-    #[cfg(target_arch = "wasm32")]
-    let _ = app;
 }
 
 /// The listing switch slides for a press only. Another task's page, and the
@@ -83,7 +73,6 @@ pub(super) fn current(state: &LobbyState) -> bool {
 }
 
 pub(super) fn press(action: Action, cx: super::press::Cx<'_, '_, '_, '_, '_>) {
-    #[cfg(not(target_arch = "wasm32"))]
     {
         cx.state.echoes.opened = false;
         if matches!(
@@ -116,6 +105,4 @@ pub(super) fn press(action: Action, cx: super::press::Cx<'_, '_, '_, '_, '_>) {
             cx.scrolled.set(List::Standings, 0.0);
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = (action, cx);
 }
