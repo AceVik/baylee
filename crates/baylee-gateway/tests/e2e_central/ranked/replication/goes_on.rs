@@ -14,19 +14,21 @@ use baylee_engine::choice::PlayerAction;
 use sea_orm::{ConnectionTrait as _, DbBackend, Statement};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-fn saw(what: &str) {
-    println!("SAW {what}");
+pub(super) fn saw(what: &str) {
+    let thread = std::thread::current();
+    let case = thread.name().and_then(|n| n.rsplit("::").next());
+    println!("SAW [{}] {what}", case.unwrap_or("?"));
 }
 
 /// When a host was lost, on this process's clock and on the database's.
 #[derive(Clone, Copy)]
-struct Loss {
+pub(super) struct Loss {
     at: Instant,
     epoch: f64,
 }
 
 impl Loss {
-    fn now() -> Self {
+    pub(super) fn now() -> Self {
         Self {
             at: Instant::now(),
             epoch: SystemTime::now()
@@ -36,21 +38,21 @@ impl Loss {
         }
     }
 
-    fn after(self) -> f64 {
+    pub(super) fn after(self) -> f64 {
         self.at.elapsed().as_secs_f64()
     }
 }
 
 /// One stretch on one host, as Central recorded it.
-struct Stretch {
+pub(super) struct Stretch {
     generation: i64,
-    host: [u8; 16],
+    pub(super) host: [u8; 16],
     from: i64,
-    until: Option<i64>,
+    pub(super) until: Option<i64>,
     began: f64,
 }
 
-fn stretches(table: &Match, f: &Fixture<'_>) -> Vec<Stretch> {
+pub(super) fn stretches(table: &Match, f: &Fixture<'_>) -> Vec<Stretch> {
     let query = Statement::from_sql_and_values(
         DbBackend::Postgres,
         "SELECT generation::int8 AS generation, host_id, from_position::int8 AS begun,
@@ -96,7 +98,7 @@ fn stops(table: &Match, f: &Fixture<'_>) -> Vec<([u8; 16], bool)> {
         .collect()
 }
 
-fn said_stretches(table: &Match, f: &Fixture<'_>, loss: Loss) {
+pub(super) fn said_stretches(table: &Match, f: &Fixture<'_>, loss: Loss) {
     let written: Vec<_> = stops(table, f)
         .into_iter()
         .map(|(host, shared)| (name(table, host), shared))
@@ -114,7 +116,7 @@ fn said_stretches(table: &Match, f: &Fixture<'_>, loss: Loss) {
     }
 }
 
-fn name(table: &Match, host: [u8; 16]) -> &'static str {
+pub(super) fn name(table: &Match, host: [u8; 16]) -> &'static str {
     match table.hosts.iter().position(|h| h.registered.id == host) {
         Some(i) if i == table.primary => "the first leader",
         Some(_) => "the first standby",
@@ -123,7 +125,7 @@ fn name(table: &Match, host: [u8; 16]) -> &'static str {
 }
 
 /// Both players' clocks as each of them is told.
-fn clocks(table: &Match, when: &str) -> [Option<[Option<u16>; 2]>; 2] {
+pub(super) fn clocks(table: &Match, when: &str) -> [Option<[Option<u16>; 2]>; 2] {
     let told = table
         .players
         .each_ref()
@@ -138,7 +140,7 @@ fn clocks(table: &Match, when: &str) -> [Option<[Option<u16>; 2]>; 2] {
 }
 
 /// Polls every second, saying each change, until `done`.
-fn timeline(
+pub(super) fn timeline(
     table: &Match,
     loss: Loss,
     budget: Duration,
@@ -169,6 +171,17 @@ fn timeline(
             loss.after()
         );
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// Both players' seats say they are there; with both away for a minute of play
+/// the match ends unrated.
+pub(super) fn stay(table: &Match, status: &SeatStatus) {
+    for player in &table.players {
+        let _ = player.account.replica(SeatRequest::Presence {
+            fence: status.fence,
+            connected: true,
+        });
     }
 }
 
@@ -262,7 +275,7 @@ fn one_is_lost(
 }
 
 /// One more pass, by the one host left, for whoever is asked.
-fn passes(table: &mut Match, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
+pub(super) fn passes(table: &mut Match, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
     let first = table.primary;
     table.primary = lead(table, route);
     let next = table.pass(f, route);
@@ -275,12 +288,12 @@ fn passes(table: &mut Match, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus 
 }
 
 /// Played to the end: one result, ratings and receipts read back.
-fn ends(mut table: Match, f: &Fixture<'_>, route: SeatStatus) {
+pub(super) fn ends(mut table: Match, f: &Fixture<'_>, route: SeatStatus) {
     table.primary = lead(&table, &route);
     table.finish(f, route);
 }
 
-fn killed(table: &mut Match, lost: usize) {
+pub(super) fn killed(table: &mut Match, lost: usize) {
     // SIGKILL: nothing of the gateway's gets to say anything.
     table.hosts[lost].crash_gateway();
     saw("t+0 s: the gateway's process killed");
@@ -478,7 +491,12 @@ fn waits_out(table: &Match, f: &Fixture<'_>, route: &SeatStatus, loss: Loss) {
 /// neither player where there is one, so here the two hosts are the players'
 /// own, one each. (The official gateway, which counts as nobody's, is not
 /// covered.)
-fn players_leader(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+pub(super) fn players_leader(
+    rt: &Runtime,
+    served: &Served,
+    store: &AccountStore,
+    db: &DatabaseConnection,
+) {
     let f = Fixture {
         rt,
         served,
@@ -496,7 +514,7 @@ fn players_leader(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
     said_stretches(&table, &f, loss);
 }
 
-fn signal(pids: &[u32], name: &str) {
+pub(super) fn signal(pids: &[u32], name: &str) {
     for pid in pids {
         let sent = std::process::Command::new("kill")
             .args([name, &pid.to_string()])
@@ -568,7 +586,12 @@ fn until_alone(table: &Match, f: &Fixture<'_>, loss: Loss) -> SeatStatus {
 
 /// One host is lost three times. Twice it is taken back; with the third its
 /// part in the match is over, and the match goes on with the other.
-fn three_stops(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+pub(super) fn three_stops(
+    rt: &Runtime,
+    served: &Served,
+    store: &AccountStore,
+    db: &DatabaseConnection,
+) {
     let f = Fixture {
         rt,
         served,
@@ -599,19 +622,18 @@ fn three_stops(rt: &Runtime, served: &Served, store: &AccountStore, db: &Databas
         }
     }
     let votes = witnesses::votes(rt, db, table.id(), pair[lost]);
-    // Both players keep asking, or the match is void for two who are away.
+    // Both players say they are there, or the match is void for two away.
     let until = Instant::now() + Duration::from_secs(90);
     while Instant::now() < until {
-        for player in &table.players {
-            let route = authority::status(player, table.id());
-            assert_eq!(
-                route.phase,
-                Phase::Playing,
-                "generation {} position {}",
-                route.fence.generation,
-                route.head.position
-            );
-        }
+        let route = authority::status(&table.players[0], table.id());
+        stay(&table, &route);
+        assert_eq!(
+            route.phase,
+            Phase::Playing,
+            "generation {} position {}",
+            route.fence.generation,
+            route.head.position
+        );
         assert!(
             stretches(&table, &f).iter().any(|s| s.until.is_none()),
             "after the third stop it does not make two again"
@@ -637,7 +659,12 @@ fn three_stops(rt: &Runtime, served: &Served, store: &AccountStore, db: &Databas
 
 /// Central is restarted three times, each longer than a lease: neither host
 /// loses its part for it.
-fn central_thrice(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
+pub(super) fn central_thrice(
+    rt: &Runtime,
+    served: &Served,
+    store: &AccountStore,
+    db: &DatabaseConnection,
+) {
     let f = Fixture {
         rt,
         served,
@@ -648,6 +675,9 @@ fn central_thrice(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
     drop(live);
     let pair = [table.hosts[0].registered.id, table.hosts[1].registered.id];
     let loss = Loss::now();
+    let query = Statement::from_string(DbBackend::Postgres, "SELECT current_database() AS d");
+    let row = rt.block_on(db.query_one_raw(query)).unwrap().unwrap();
+    let database: String = row.try_get("", "d").unwrap();
     for restart in 1..=3 {
         clocks(&table, "before Central goes");
         saw(&format!(
@@ -656,7 +686,7 @@ fn central_thrice(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
         ));
         served
             .restart
-            .send(rt.block_on(anew("central_goes_on_j_test", Duration::from_secs(60))))
+            .send(rt.block_on(anew(&database, Duration::from_secs(60))))
             .unwrap();
         std::thread::sleep(Duration::from_secs(64));
         for home in &table.homes {

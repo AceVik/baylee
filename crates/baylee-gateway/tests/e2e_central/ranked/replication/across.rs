@@ -79,7 +79,21 @@ pub(super) fn begin_on(
     (homes, players): ([super::Registered; 2], [Player; 2]),
     owners: [&str; 2],
 ) -> (Match, SeatStatus, Connected) {
+    begin_beside(f, (homes, players), owners, None)
+}
+
+/// [`begin_on`], with the `official` one of the two registered as Central's own
+/// gateway before the match is made.
+pub(super) fn begin_beside(
+    f: &Fixture<'_>,
+    (homes, players): ([super::Registered; 2], [Player; 2]),
+    owners: [&str; 2],
+    official: Option<usize>,
+) -> (Match, SeatStatus, Connected) {
     let hosts = owners.map(|owner| f.host(owner));
+    if let Some(host) = official {
+        as_centrals_own(f, hosts[host].registered.id);
+    }
     let assignments = authority::join(&players);
     let match_id = assignments[0].match_id;
     assert_eq!(assignments[1].match_id, match_id);
@@ -112,6 +126,41 @@ pub(super) fn begin_on(
     };
     let live = table.sit(f, &route);
     (table, route, live.0)
+}
+
+/// The row of this gateway becomes Central's own: no owner and no credential
+/// pair, as the table's constraint has it. Then it is waited for to say again
+/// that it is there.
+fn as_centrals_own(f: &Fixture<'_>, host: [u8; 16]) {
+    let id = uuid::Uuid::from_bytes(host);
+    let said = |sql: &str| {
+        sea_orm::Statement::from_sql_and_values(sea_orm::DbBackend::Postgres, sql, [id.into()])
+    };
+    let changed =
+        f.rt.block_on(f.db.execute_raw(said(
+            "UPDATE central_identity.gateways SET official=true, owner_id=NULL,
+                 credential_digest=NULL, heartbeat_digest=NULL WHERE id=$1",
+        )))
+        .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+    let seen = said(
+        "SELECT extract(epoch FROM seen_at)::float8 AS seen
+         FROM central_identity.ranked_hosts WHERE host_id=$1",
+    );
+    let read = || -> f64 {
+        let row = f.rt.block_on(f.db.query_one_raw(seen.clone())).unwrap();
+        row.expect("a ranked host").try_get("", "seen").unwrap()
+    };
+    let was = read();
+    let until = Instant::now() + Duration::from_secs(60);
+    while read() <= was {
+        assert!(
+            Instant::now() < until,
+            "as Central's own the gateway is not heard of any more"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    saw("one gateway is registered as Central's own, and is heard of");
 }
 
 impl Match {

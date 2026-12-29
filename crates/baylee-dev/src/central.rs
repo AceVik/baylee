@@ -328,6 +328,8 @@ pub enum Only {
     Across,
     /// The joint test's cases of a host that does not come back.
     GoesOn,
+    /// The joint test's cases of two hosts that disagree, and second runs.
+    More,
 }
 
 impl Only {
@@ -341,6 +343,7 @@ impl Only {
             Self::Ranked => ("e2e_central::ranked::", 5, 2100),
             Self::Across => ("e2e_central::ranked::replication::across::", 7, 3000),
             Self::GoesOn => ("e2e_central::ranked::replication::goes_on::", 10, 7200),
+            Self::More => ("e2e_central::ranked::replication::more::", 15, 7200),
             _ if special => (
                 "e2e_central::central_login_migrates_then_restores_and_admits_without_the_legacy_password",
                 1,
@@ -365,7 +368,7 @@ pub fn integration(
     let challenges_only = only == Only::Challenges;
     let ranked_only = matches!(
         only,
-        Only::Ranked | Only::AiPlayers | Only::Across | Only::GoesOn
+        Only::Ranked | Only::AiPlayers | Only::Across | Only::GoesOn | Only::More
     );
     let options = cargo_options(config)?;
     let publisher = integration_publisher()?;
@@ -378,7 +381,7 @@ pub fn integration(
     if !failure && (ranked_only || !special) {
         build_ranked_agents(&options, cancel)?;
     }
-    let joint = matches!(only, Only::Across | Only::GoesOn);
+    let joint = matches!(only, Only::Across | Only::GoesOn | Only::More);
     let suite: &[&str] = if joint {
         &GATEWAY_E2E_PACKAGES
     } else {
@@ -412,7 +415,13 @@ pub fn integration(
             "--",
             selector,
             "--ignored",
-            "--test-threads=1",
+            // The joint test's cases mostly wait for Central's clocks, and
+            // each has its own database: three run beside each other.
+            if joint {
+                "--test-threads=3"
+            } else {
+                "--test-threads=1"
+            },
             // It holds servers up for clients (`central chat`).
             "--skip",
             "chat_servers",
@@ -500,6 +509,21 @@ fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
         "central_goes_on_h_test",
         "central_goes_on_i_test",
         "central_goes_on_j_test",
+        "central_more_a_test",
+        "central_more_b_test",
+        "central_more_c_test",
+        "central_more_d_test",
+        "central_more_e_test",
+        "central_more_f_test",
+        "central_more_g_test",
+        "central_more_h_test",
+        "central_more_i_test",
+        "central_more_j_test",
+        "central_more_k_test",
+        "central_more_l_test",
+        "central_more_m_test",
+        "central_more_n_test",
+        "central_more_o_test",
     ]));
     sql
 }
