@@ -457,7 +457,7 @@ impl SeasonMemo {
     const FILE: &'static str = "advent-season";
 
     /// The memo on disk; tests start with none and never read the real one.
-    #[cfg(not(any(test, target_arch = "wasm32")))]
+    #[cfg(not(test))]
     fn load() -> Self {
         let path = crate::artreader::cache_home().map(|dir| dir.join(Self::FILE));
         let window = path
@@ -495,8 +495,8 @@ impl SeasonMemo {
 }
 
 pub(super) fn install(app: &mut App) {
-    // PLATFORM-TODO(browser): the memo is a file, and a page starts without the hint.
-    #[cfg(not(any(test, target_arch = "wasm32")))]
+    // A page has no cache directory and starts without the hint.
+    #[cfg(not(test))]
     app.insert_resource(SeasonMemo::load());
     app.init_resource::<Book>()
         .add_message::<LoadReward>()
