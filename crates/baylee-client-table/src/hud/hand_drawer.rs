@@ -400,7 +400,8 @@ pub fn sync_hand_tab(
             None => duel.view.as_ref().map_or(0, |v| v.hand.len()),
         };
         HandTabRevision {
-            shown: true,
+            // Whoever watches after they lost has no hand to open.
+            shown: !duel.my_seat_eliminated() || hidden.is_some(),
             cards,
             castable: duel.castable_in_hand(),
             open: duel.hand_drawer_open(),

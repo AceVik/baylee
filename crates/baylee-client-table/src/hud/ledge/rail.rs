@@ -10,6 +10,11 @@
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
 
+/// The middle of the bar, between what goes back and what sends: a folded
+/// question stands there too (`drawer::compact`).
+#[derive(Component)]
+pub struct QuestionPlace;
+
 /// The three places of the bar.
 #[derive(Clone, Copy)]
 pub(super) struct Rail {
@@ -37,7 +42,7 @@ impl Rail {
             commands.entity(panel).add_child(id);
             id
         };
-        Self {
+        let rail = Self {
             back: place(
                 commands,
                 Node {
@@ -63,7 +68,9 @@ impl Rail {
                     ..default()
                 },
             ),
-        }
+        };
+        commands.entity(rail.question).insert(QuestionPlace);
+        rail
     }
 }
 

@@ -47,13 +47,20 @@ pub fn sync_ledge(
     // under it is the sheet's foot: its answers, without the sentence again.
     // A replay asks nothing, and the transport bar stands in the middle
     // (`replay_bar`): no sentence under it.
+    let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
+    // A phone's bar tells the fight where it would say whose turn it is.
+    let fight = (controls.phone && duel.answering().is_none())
+        .then(|| super::drawer::fight_in_the_bar(&duel, lang, &texts))
+        .flatten();
+    let threatened = fight.as_ref().is_some_and(|(_, threatened)| *threatened);
     let prompt = if super::drawer::sheet_asked(&duel) || duel.replay.is_some() {
         None
+    } else if let Some((said, _)) = fight {
+        Some(said)
     } else {
         shelf_headline(&duel, lang, &texts)
     };
     let window_w = self::window_w(&windows, ui.as_deref());
-    let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
     let doors = tray::Doors::of(&duel, chat_news.as_deref()).sized(controls, window_w);
     // Both spectator choices are local. Changes in a survivor's stack,
     // priority, clock or decision between press and release must not replace
@@ -62,6 +69,7 @@ pub fn sync_ledge(
         LedgeRevision {
             over,
             prompt,
+            threatened,
             error: duel.last_error.clone().filter(|_| !over),
             link_note: duel.link_note.filter(|_| !over),
             waiting: true,
@@ -92,6 +100,7 @@ pub fn sync_ledge(
             seq: duel.board.as_ref().map(|b| b.seq),
             over,
             prompt,
+            threatened,
             error: duel.last_error.clone().filter(|_| !over),
             link_note: duel.link_note.filter(|_| !over),
             clock: duel.clock.shown().is_some() && !over,
@@ -232,12 +241,12 @@ pub fn sync_ledge(
         // answered in the middle, where the question would have been.
         .or_else(|| {
             if holding(&duel, over, waiting) {
-                Some(Phrase::HoldingPriority.text(lang).to_string())
+                Some((Phrase::HoldingPriority.text(lang).to_string(), false))
             } else {
-                revision.prompt.clone()
+                let said = revision.prompt.clone();
+                said.map(|text| (text, revision.threatened))
             }
             .filter(|_| armed.is_none())
-            .map(|text| (text, false))
         });
     // Beside the pay row the sentence names what is being paid for, in the
     // soft ink of a label — the row says the rest in symbols, and how to
@@ -246,8 +255,9 @@ pub fn sync_ledge(
     // window named it, and the window's long one ran over the hand's tools
     // at 1440 px (live QA, 09.12.2026). A refusal still takes the place, as
     // it does over any answer.
+    let refused = revision.link_note.is_some() || revision.error.is_some();
     let sentence = match (&pay, sentence) {
-        (Some(_), Some((text, true))) => Some((text, true)),
+        (Some(_), Some((text, true))) if refused || !revision.threatened => Some((text, true)),
         // Pay would end the game: in words, for a finger too.
         (Some(pay), _) if pay.takes_the_last_life() => {
             Some((Phrase::PayLifeLast.text(lang).to_string(), true))
@@ -476,6 +486,10 @@ pub fn sync_ledge(
         } else {
             (0..answers.len()).collect()
         };
+        // Another target is no answer: under a thumb it does not look like
+        // the one that sends.
+        let aims = |says: &Says| matches!(says, Says::Answer(PromptAction::AimNext));
+        let lead = usize::from(controls.phone && answers.first().is_some_and(|(s, _)| aims(s)));
         for i in ordered {
             let (says, label) = &answers[i];
             let row = if super::rail::goes_back(*says) {
@@ -508,7 +522,7 @@ pub fn sync_ledge(
                     commands.entity(row).add_child(button);
                     continue;
                 }
-                Says::Answer(_) if i == 0 => Weight::Candle,
+                Says::Answer(_) if i == lead => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
             };
             let button = controls.answer(&mut commands, &fonts, label, weight, cap);

@@ -106,6 +106,8 @@ pub struct LedgeRevision {
     pub(super) over: bool,
     /// The question, as the sentence says it.
     pub(super) prompt: Option<String>,
+    /// Whether that sentence tells of a fight that reaches this seat.
+    pub(super) threatened: bool,
     /// A refusal, which replaces that sentence.
     ///
     /// A [`Refusal`] rather than a rendered `String` for the reason

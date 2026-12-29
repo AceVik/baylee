@@ -661,8 +661,13 @@ own and are not moved by a change there.
   question longer than its first sentence has a mark that reads the rest.
   Nothing lies over the bar in any state. A question the table itself
   answers (attackers, blockers, targets on the battlefield) keeps its sheet
-  folded to a small button in the bar, so that no card it asks for is
-  covered; a tap opens the sheet (`decisionfold`, `hud/ledge/drawer`).
+  folded to one line in the middle of the bar, so that no card it asks for is
+  covered; it says what the choice comes to, and a tap opens the sheet
+  (`decisionfold`, `hud/ledge/drawer`). A fight that stands is told there
+  too, in red where it reaches the player.
+- **The stack** folds to its head over the board while only the player's own
+  spells are on it, and opens for what another player adds
+  (`StackFold::fold_by_itself`). A tap on its arrow does either.
 - **The step** is written in words. A tap shows every step of both turns,
   which is also where stops are set (`hud/ledge/steps.rs`). The current step
   is marked, and one line says what the colours mean. The letters on the
@@ -690,7 +695,8 @@ own and are not moved by a change there.
 - **Cards** take the room there is: they grow while a board is nearly empty
   and shrink as it fills, two places at a time, so one new card does not
   move the rest (`layout/phone.rs`). Power, toughness and counters have
-  letters of 11 points on the smallest card (`phonemarks`).
+  letters of 11 points on the smallest card (`phonemarks`), and are turned to
+  be read on a board across the table.
 - **The doors** stand in a column down the right edge: the menu, the zones,
   and skip while there is something to skip. Log, chat and the rest are in
   the menu, whose door shows a dot when something in it is new. What they

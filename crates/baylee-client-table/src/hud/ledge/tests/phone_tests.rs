@@ -34,12 +34,16 @@ fn missed(shelf: &mut Shelf, one: Entity, across: f32) -> Option<(Vec2, Option<E
     let glass = shelf.glass();
     let place = shelf.stands(one);
     let half = across * 0.5 - 1.0;
+    // Where the bar lies over what stands beside it, a finger is on the bar.
+    let bar = shelf.all::<LedgeShelf>()[0];
+    let bar = (!shelf.within(one, bar)).then(|| shelf.stands(bar));
     for side in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
         let at = place.center() + side * half;
         let nearer = |(other, there): &(Entity, Rect)| {
             *other != one && beside(at, *there) <= beside(at, place) + 1.0
         };
-        if !glass.contains(at) || all.iter().any(nearer) {
+        let on_the_bar = bar.is_some_and(|bar| bar.contains(at));
+        if !glass.contains(at) || on_the_bar || all.iter().any(nearer) {
             continue;
         }
         shelf.rest_at(super::table::FINGER, at);
@@ -64,11 +68,14 @@ fn glass(size: UVec2) -> Shelf {
     let mut shelf = Shelf::at(duel, size, scale, InputClass::Touch);
     let strip = shelf.all::<tray::TrayStrip>()[0];
     let app = &mut shelf.app;
-    app.init_resource::<StepRevision>().add_systems(
+    app.init_resource::<StepRevision>();
+    app.init_resource::<handtools::HandToolsRevision>();
+    app.add_systems(
         Update,
         (
             crate::hud::hand_drawer::slide_the_hand,
             crate::hud::sync_steps,
+            handtools::sync_hand_tools,
         )
             .chain()
             .after(sync_ledge),
@@ -81,11 +88,13 @@ fn glass(size: UVec2) -> Shelf {
     let world = app.world_mut();
     let root = world.get::<ChildOf>(strip).map(ChildOf::parent).unwrap();
     let steps = steps::spawn(&mut world.commands());
+    let tools = handtools::spawn(&mut world.commands());
     world
         .commands()
         .entity(root)
         .insert(crate::hud::HudRoot)
-        .add_children(&steps);
+        .add_children(&steps)
+        .add_child(tools);
     world.flush();
     shelf
 }
@@ -172,6 +181,34 @@ fn everything_on_a_phones_bar_is_a_fingers_and_nothing_lies_over_it() {
                 assert_eq!(missed, None, "{what} at {size}: the answer that sends");
             }
         }
+    }
+}
+
+/// For whoever does not find the swipe. While a question asks for the hand
+/// there is no arrow: it stays open.
+#[test]
+fn the_arrow_beside_the_hand_opens_it_and_lets_it_sink() {
+    for size in PHONES {
+        let mut shelf = glass(size);
+        shelf.ask(priority(0));
+        shelf.settle();
+        for open in [true, false, true] {
+            let arrow = shelf.all::<handtools::HandChevron>()[0];
+            assert_eq!(missed(&mut shelf, arrow, HIT), None, "{size}");
+            let at = shelf.stands(arrow).center();
+            shelf.press(super::table::FINGER, at);
+            shelf.release(super::table::FINGER, at);
+            shelf.settle();
+            assert_eq!(shelf.duel().hand_drawer_open(), open, "{size}");
+            let column = shelf.all::<handtools::HandTools>()[0];
+            let tools = pressed(&mut shelf);
+            let tools = tools.iter().filter(|(one, _)| shelf.within(*one, column));
+            let count = if open { 2 } else { 1 };
+            assert_eq!(tools.count(), count, "{size}: the order only when open");
+        }
+        shelf.ask(decision());
+        shelf.settle();
+        assert!(shelf.all::<handtools::HandChevron>().is_empty(), "{size}");
     }
 }
 

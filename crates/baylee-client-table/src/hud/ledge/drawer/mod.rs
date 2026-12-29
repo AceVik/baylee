@@ -236,6 +236,10 @@ pub struct DrawerRevision {
     /// The compact layout and the actual touch controls are independent on
     /// desktop and in a browser with both mouse and touchscreen.
     phone: bool,
+    /// Under a phone's table the bar is the question's: a folded question
+    /// stands in its middle, and the fight is told there
+    /// ([`fight_in_the_bar`]).
+    bar: bool,
     controls: Controls,
     /// The fold control's key cap, which a player may rebind.
     fold_cap: Option<String>,
@@ -394,6 +398,54 @@ pub(in crate::hud) fn spawn_drawer_root(commands: &mut Commands) -> Entity {
         .id()
 }
 
+/// Where the bar was last laid out to ask its question.
+type BarsMiddle<'w, 's> = Query<
+    'w,
+    's,
+    (&'static ComputedNode, &'static bevy::ui::UiGlobalTransform),
+    With<super::rail::QuestionPlace>,
+>;
+
+/// The room a phone's bar leaves between what goes back and what sends, in a
+/// window `across`. `None` until it is laid out.
+fn between_the_answers(middle: &BarsMiddle, across: f32) -> Option<Clear> {
+    let (computed, at) = middle.iter().find(|(node, _)| node.size().x > 0.0)?;
+    let scale = computed.inverse_scale_factor;
+    let half = computed.size().x * scale * 0.5;
+    let centre = at.translation.x * scale;
+    Some(Clear {
+        left: (centre - half).round(),
+        right: (across - centre - half).round(),
+        lift: 0.0,
+    })
+}
+
+/// What a phone's bar says of the fight in the place of "your turn", and
+/// whether it reaches this seat: nothing while this seat is asked for more
+/// than its priority.
+pub(super) fn fight_in_the_bar(
+    duel: &Duel,
+    lang: Lang,
+    texts: &crate::cardtext::CardTexts,
+) -> Option<(String, bool)> {
+    let asked = duel.is_my_turn_to_act()
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|i| !matches!(i.pending(), Pending::Priority { .. }));
+    if asked || duel.ending().is_some() || duel.cast_menu.is_some() {
+        return None;
+    }
+    crate::hud::rail::incoming_line(
+        duel.reader(),
+        duel.view.as_ref()?,
+        duel.interaction.as_ref(),
+        duel.told_statics(),
+        texts,
+        lang,
+    )
+}
+
 /// Fills the drawer, or empties it.
 ///
 /// Runs after [`super::sync_ledge`] so the shared shelf has its current controls.
@@ -410,10 +462,11 @@ pub fn sync_drawer(
     (mut textures, assets): (Option<ResMut<CardTextures>>, Option<Res<AssetServer>>),
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
-    (pills, windows, strips): (
+    (pills, windows, strips, middle): (
         Query<(), With<SheetPill>>,
         Query<&Window>,
         crate::hud::stack::StripQuery,
+        BarsMiddle,
     ),
     (ui, safe): (
         Option<Res<UiScale>>,
@@ -463,6 +516,14 @@ pub fn sync_drawer(
             *room = (*room - rise).max(64.);
         }
     }
+    next.bar = Controls::of(&duel, Some(&input), ui.as_deref()).phone;
+    // The bar tells it: a line over the bar lay on the lands.
+    if next.bar
+        && !next.lines.is_empty()
+        && let Some((said, _)) = fight_in_the_bar(&duel, lang, &texts)
+    {
+        next.lines.retain(|line| line.text != said);
+    }
     if !next.controls.gestures {
         next.fold_cap = prefs
             .keymap()
@@ -495,7 +556,22 @@ pub fn sync_drawer(
         (true, None) => place::Asking::Sheet,
         (true, Some(need)) => place::Asking::Row(need),
     };
+    let in_the_bar = next.bar && asked == Asked::Pill;
     let clear = match windows.single() {
+        Ok(w) if in_the_bar => {
+            held.forget();
+            // Until the bar is laid out anew it stands where it stood.
+            between_the_answers(&middle, crate::hud::scale::space(w, ui.as_deref()).x).unwrap_or(
+                match (node.left, node.right) {
+                    (Val::Px(left), Val::Px(right)) => Clear {
+                        left,
+                        right,
+                        lift: 0.0,
+                    },
+                    _ => Clear::default(),
+                },
+            )
+        }
         Ok(w) if ring && (open || !kids.is_empty()) => {
             let window = crate::hud::scale::space(w, ui.as_deref());
             let stood = held.stood();
@@ -520,8 +596,8 @@ pub fn sync_drawer(
         ));
     }
     // A phone's pill stands in the bar, where the question's words are.
-    let bottom = px(if next.phone && asked == Asked::Pill {
-        compact::IN_THE_BAR
+    let bottom = px(if in_the_bar {
+        compact::IN_THE_BAR - rise
     } else {
         drawer_foot(replaying) + clear.lift
     });
@@ -535,7 +611,7 @@ pub fn sync_drawer(
     if let Some(room) = &mut next.room {
         *room = (*room - clear.lift).max(64.);
     }
-    let lifted = clear.lift > 0.0 || (next.phone && asked == Asked::Pill);
+    let lifted = clear.lift > 0.0 || in_the_bar;
     for &kid in &kids {
         if let Ok((_, panel, pill)) = zooms.get_mut(kid) {
             lip(panel, lifted, pill);
@@ -1091,11 +1167,18 @@ fn reading(
     // stands nothing but the dialog's own sheet.
     let elsewhere = duel.browser.answers_here(duel.interaction.as_ref());
     let head = sheet::head_of(duel, lang, texts);
+    let review = duel
+        .interaction
+        .as_ref()
+        .filter(|i| !waiting && !elsewhere && i.has_draft_undo());
     if head.as_ref().is_some_and(|h| h.folded) {
         // Folded: the pill, and the table to pick on. The question stands.
         return DrawerRevision {
             head,
             compact: duel.interaction.as_ref().map(compact::Summary::of),
+            review: review
+                .filter(|i| i.is_combat())
+                .map(|i| review::Review::read(duel, i, lang, texts, cache)),
             ..DrawerRevision::default()
         };
     }
@@ -1234,11 +1317,7 @@ fn reading(
 
     damage_paging(duel, lang, &mut rows);
 
-    let review = duel
-        .interaction
-        .as_ref()
-        .filter(|i| !waiting && !elsewhere && i.has_draft_undo())
-        .map(|i| review::Review::read(duel, i, lang, texts, cache));
+    let review = review.map(|i| review::Review::read(duel, i, lang, texts, cache));
     let faces = rows
         .iter()
         .filter_map(|row| {
@@ -1319,6 +1398,7 @@ fn reading(
         quick,
         group,
         phone: false,
+        bar: false,
         controls: Controls::default(),
         naming,
     }

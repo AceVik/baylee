@@ -163,6 +163,7 @@ pub fn say_whose_board(
     duel: Res<Duel>,
     fonts: Option<Res<UiFonts>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
+    banner: Query<(), With<super::spectators::SpectatorBanner>>,
     mut was: Local<Option<PlayerId>>,
     mut signs: Query<(Entity, &mut Whose, &mut BackgroundColor, &Children)>,
     mut inks: Query<&mut TextColor>,
@@ -178,7 +179,13 @@ pub fn say_whose_board(
             let role = super::seatbar::role_of(&duel, player);
             let statics = duel.statics.as_ref();
             let name = super::seatbar::called(lang, duel.reader(), statics, player, role);
-            sign(&mut commands, &fonts, &name);
+            // A watcher has a line of its own up there.
+            let under = if banner.is_empty() {
+                0.0
+            } else {
+                phone::PLATE_H + phone::GAP
+            };
+            sign(&mut commands, &fonts, &name, phone::TOP + under);
         }
         return;
     }
@@ -200,12 +207,12 @@ pub fn say_whose_board(
     }
 }
 
-fn sign(commands: &mut Commands, fonts: &UiFonts, name: &str) {
+fn sign(commands: &mut Commands, fonts: &UiFonts, name: &str, top: f32) {
     commands.spawn((
         Whose { age: 0.0 },
         Node {
             position_type: PositionType::Absolute,
-            top: px(phone::TOP),
+            top: px(top),
             left: percent(50),
             height: px(phone::PLATE_H),
             padding: UiRect::horizontal(px(14)),

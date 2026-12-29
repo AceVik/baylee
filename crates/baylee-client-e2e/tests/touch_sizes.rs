@@ -6,7 +6,7 @@
 //! `BAYLEE_E2E_SIZES=report` writes what is too small beside the pictures and
 //! lets the test pass, for a look before a change.
 use anyhow::Context as _;
-use baylee_client_e2e::prelude::*;
+use baylee_client_e2e::{prelude::*, screen::Node};
 use serde_json::{Value, json};
 use std::{fmt::Write as _, time::Duration};
 
@@ -23,8 +23,10 @@ const DESKS: [Viewport; 2] = [Viewport::LAPTOP, Viewport::FULL_HD];
 const TARGET: f32 = 44.0;
 const LEAST: f32 = 36.0;
 /// How high a phone draws a control with one line on it, at most. A second
-/// number beside the touched one, so that it does not grow again.
+/// number beside the touched one, so that it does not grow again: on glass
+/// [`DRAWN_ON`] points high, for a larger phone draws its canvas larger.
 const DRAWN: f32 = 40.0;
+const DRAWN_ON: f32 = 390.0;
 /// Past this a control is a picture or a panel, and not a button.
 const BUTTON: f32 = 60.0;
 /// The least size of letters, in points.
@@ -150,6 +152,17 @@ impl Found {
             if away || within {
                 continue;
             }
+            // The folded question fills the middle of the bar and no more.
+            if control.press == "FoldDecision" {
+                let over = |other: &&Rect| {
+                    let wide = (rect.x + rect.w).min(other.x + other.w) - rect.x.max(other.x);
+                    let high = (rect.y + rect.h).min(other.y + other.h) - rect.y.max(other.y);
+                    **other != rect && wide > 1.0 && high > 1.0
+                };
+                if let Some(other) = rects.iter().find(over) {
+                    seen.push(format!("the question {rect} lies over {other}"));
+                }
+            }
             let (wide, high) = touched(rect, &rects, screen.window());
             if wide.min(high) < LEAST - 0.5 {
                 let press = &control.press;
@@ -157,12 +170,24 @@ impl Found {
                     "target {rect}, a finger's {wide:.0} x {high:.0}: {press}"
                 ));
             }
+            // Two lines in one of a row make all of the row higher.
+            let row = Rect {
+                x: 0.0,
+                w: screen.window().w,
+                ..rect
+            };
             let lines = screen.nodes().iter().filter(|node| {
-                !node.hidden && node.text.is_some() && rect.contains(&node.rect, 1.0)
+                !node.hidden && node.text.is_some() && row.contains(&node.rect, 1.0)
             });
-            let lines: Vec<f32> = lines.map(|node| node.rect.y + node.rect.h * 0.5).collect();
-            let one = lines.iter().all(|at| (at - lines[0]).abs() < 6.0);
-            if one && rect.h > DRAWN + 0.5 && rect.h < BUTTON {
+            let lines: Vec<&Node> = lines.collect();
+            let middle = |node: &Node| node.rect.y + node.rect.h * 0.5;
+            let one = lines
+                .iter()
+                .all(|node| node.lines < 2 && (middle(node) - middle(lines[0])).abs() < 6.0);
+            // The book's ways on are words: what is round them is not drawn.
+            let written = matches!(place, "book" | "decks");
+            let most = DRAWN * (screen.window().h / DRAWN_ON).max(1.0) + 1.0;
+            if one && !written && rect.h > most && rect.h < BUTTON {
                 seen.push(format!("drawn {rect}: {}", control.press));
             }
         }
