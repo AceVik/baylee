@@ -570,14 +570,27 @@ struct Veins {
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var warp_field: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var warp_sampler: sampler;
 
-/// The baked fields at table point `p`, or a negative `x` where there are
-/// none (before the grid arrives, or past its edge).
+/// How far every place of the table is from the nearest channel, baked with
+/// them (`baylee_client_core::feltcut`): `Veins.cut`, at most 4, and its
+/// smaller copies for a table seen from afar.
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var cut_field: texture_2d<f32>;
+
+/// Where table point `p` lies on the baked grids, 0 to 1 across them.
+fn on_the_grid(p: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(p.x - params.warp.x, params.warp.y - p.y) * params.warp.zw;
+}
+
+/// Whether the baked grids hold place `uv`: not before they arrive, and not
+/// past their edge.
+fn is_baked(uv: vec2<f32>) -> bool {
+    return params.warp.z > 0.0 && all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0));
+}
+
+/// The baked slow fields at table point `p`, or a negative `x` where there
+/// are none.
 fn baked_at(p: vec2<f32>) -> vec4<f32> {
-    if (params.warp.z <= 0.0) {
-        return vec4<f32>(-1.0);
-    }
-    let uv = vec2<f32>(p.x - params.warp.x, params.warp.y - p.y) * params.warp.zw;
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+    let uv = on_the_grid(p);
+    if (!is_baked(uv)) {
         return vec4<f32>(-1.0);
     }
     // An explicit level: this is read inside branches, where implicit
@@ -594,6 +607,19 @@ fn domain_step(step: vec2<f32>) -> vec2<f32> {
         * (0.85 + params.pattern.w * (0.30 / 256.0));
 }
 
+/// The channels at a point of the slab's top, with the distance `cut` read
+/// off the baked grid at `uv`: two filtered reads, and nothing worked out
+/// that stands still.
+fn baked_veins(p: vec2<f32>, uv: vec2<f32>, cut: f32) -> Veins {
+    let slow = textureSampleLevel(warp_field, warp_sampler, uv, 0.0);
+    let hot = smoothstep(0.42, 0.58, slow.z);
+    let bed = cut_profile(cut);
+    let warp = domain_step(p) + params.pattern.xy + slow.xy * 3.4;
+    return Veins(warp, cut, hot, slow.w, bed * (1.0 - hot), bed * hot);
+}
+
+/// The channels at any point, worked out: for the cut faces of a tearing
+/// table, and for the slab until its grids are baked.
 fn veins_at(p: vec2<f32>) -> Veins {
     let domain = domain_step(p) + params.pattern.xy;
     // The warp, the heat and the silt are smooth and still: read them off
@@ -2231,9 +2257,15 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // the same reason: the banks are shaded by its slope. A table all in
     // Advent's velvet has none.
     let advent = advent_strength();
+    let grid = on_the_grid(table);
     var veins = Veins(table, 1e3, 0.0, 0.0, 0.0, 0.0);
     if (advent < 1.0) {
-        veins = veins_at(table);
+        let baked_cut = textureSample(cut_field, warp_sampler, grid).x;
+        if (is_baked(grid)) {
+            veins = baked_veins(table, grid, baked_cut);
+        } else {
+            veins = veins_at(table);
+        }
     }
     let pace = Pace(table_x, table_y, vec2<f32>(dpdx(veins.cut), dpdy(veins.cut)));
     let piece = params.rift.w > 0.5 && params.rift.w < 1.5;

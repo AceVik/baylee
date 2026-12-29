@@ -1,5 +1,6 @@
 //! The table: its felt under every dressing it wears.
 
+use baylee_client_core::feltcut::CutField;
 use baylee_client_core::feltveins::VeinTable;
 use baylee_client_core::feltwarp::WarpField;
 
@@ -16,6 +17,7 @@ const PATTERN: [f32; 4] = [131.5, 17.25, 64.0, 128.0];
 fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
     let veins = VeinTable::for_table(span, PATTERN);
     let warp = WarpField::for_table(span, PATTERN);
+    let cut = CutField::over(PATTERN, &warp, &veins);
     let halves = |numbers: &[f32]| -> Vec<u8> {
         numbers
             .iter()
@@ -75,6 +77,16 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
                 levels: 1,
                 repeats: false,
                 bytes: halves(warp.texels.as_flattened()),
+            },
+        )
+        .picture(
+            "cut_field",
+            Picture::Numbers {
+                size: [cut.width, cut.height],
+                format: wgpu::TextureFormat::R16Float,
+                levels: cut.levels.len() as u32,
+                repeats: false,
+                bytes: cut.levels.iter().flat_map(|level| halves(level)).collect(),
             },
         )
 }

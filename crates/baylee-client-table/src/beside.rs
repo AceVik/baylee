@@ -13,6 +13,10 @@ use bevy::tasks::futures_lite::future::{poll_once, yield_now};
 /// How much of a frame a slice may take on the one thread of a page.
 const SLICE: Duration = Duration::from_millis(2);
 
+/// How long a thread works on before it looks whether anybody still waits:
+/// work that was dropped ends where it next breathes.
+const STRETCH: Duration = Duration::from_millis(50);
+
 /// A result that is on its way. Ask it once a frame ([`Self::arrived`]);
 /// dropping it stops the work.
 pub struct Beside<T>(SyncCell<Pin<Box<dyn Future<Output = T> + Send>>>);
@@ -64,7 +68,7 @@ impl Breath {
             slice: if cfg!(target_arch = "wasm32") {
                 SLICE
             } else {
-                Duration::MAX
+                STRETCH
             },
         }
     }

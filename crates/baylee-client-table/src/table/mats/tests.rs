@@ -98,6 +98,7 @@ impl Table {
                 params: crate::feltmat::FeltParams::default(),
                 veins: Handle::default(),
                 warp: Handle::default(),
+                cut: Handle::default(),
             });
         // Start with a slab already cut to the layout: these tests exercise
         // lighting, not the independent asynchronous warp bake at creation.

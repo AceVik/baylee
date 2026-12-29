@@ -84,6 +84,7 @@ pub mod dial;
 pub mod division;
 pub mod dungeonmap;
 pub mod echoes;
+pub mod feltcut;
 pub mod feltveins;
 pub mod feltwarp;
 pub mod filterdialog;
