@@ -32,8 +32,10 @@ impl<
     }
 
     /// Arm human-time measurement after sending a batch, before awaiting input.
-    /// `elapsed_ms` comes from the host's monotonic process clock.
+    /// `elapsed_ms` comes from the host's monotonic process clock. A ranked
+    /// duel's clocks are counted between the same two calls.
     pub fn wait_from(&mut self, elapsed_ms: u64) {
+        self.allowances_from(elapsed_ms);
         let waiting = self.is_challenge()
             && !self.ended
             && self.curtain.is_none()
@@ -52,6 +54,7 @@ impl<
     /// Server scheduling and network latency while the human is asked count;
     /// loading, AI computation and batch transmission do not.
     pub fn measure_until(&mut self, elapsed_ms: u64) {
+        self.allowances_until(elapsed_ms);
         if let Some(since) = self.challenge.waiting_since.take() {
             if let Some(duration) = elapsed_ms.checked_sub(since) {
                 self.challenge.human_ms = self.challenge.human_ms.saturating_add(duration);

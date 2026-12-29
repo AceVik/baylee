@@ -168,6 +168,8 @@ pub struct EngineRunner<
     lost: Vec<u8>,
     /// Who has not come back yet to a ranked duel whose server restarted.
     returning: Option<driver::Returning>,
+    /// What each seat of a ranked duel has left for the question it owes.
+    allowances: driver::Allowances,
     /// Whether `GameEnded` has already been reported.
     ended: bool,
     /// The gateway is stopping and asked for the record with `hold`
@@ -234,6 +236,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Defau
             administrators: driver::Administrators::default(),
             lost: Vec::new(),
             returning: None,
+            allowances: driver::Allowances::default(),
             ended: false,
             held: false,
             participation_reported: SeatSet::new(),
