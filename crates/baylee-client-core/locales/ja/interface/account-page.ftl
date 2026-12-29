@@ -6,6 +6,7 @@ PictureRemove = 画像を削除
 PictureRemoveQuestion = プロフィール画像を削除しますか？
 PictureRemoveHint = 誰にも表示されなくなり、代わりに頭文字が表示されます。
 PictureDropHint = PNG、JPEG、WebP。このウィンドウにファイルをドロップすることもできます。
+PictureKinds = PNG、JPEG、WebP。
 PictureDragHint = 画像をドラッグするか、矢印キーで動かせます。
 PictureZoom = ズーム
 PictureTurn = 回転

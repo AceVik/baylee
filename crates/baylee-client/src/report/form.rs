@@ -1128,9 +1128,9 @@ fn consent_rows(
         }
         let coming = category == Category::Screenshot && desk.shooting;
         let detail = if there || coming {
-            category.hint_where(super::shot::TAKES_PICTURES)
+            category.hint()
         } else {
-            category.nothing_where(super::shot::TAKES_PICTURES)
+            Phrase::ReportCatNothing
         };
         let row = checkbox(
             commands,

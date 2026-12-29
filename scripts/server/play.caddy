@@ -54,13 +54,15 @@ handle_path /play/* {
 	# no JavaScript eval; connect-src is this gateway (HTTP and its sockets)
 	# and the three Scryfall hosts the client fetches art, printings and card
 	# text from (baylee_client_core::images::SCRYFALL_*): a browser takes its
-	# art from Scryfall, not the mirror (docs/protocol.md §"Card art").
+	# art from Scryfall, not the mirror (docs/protocol.md §"Card art"). The last
+	# address is the folder of signed artwork newer than the page
+	# (docs/dev/media.md); the client checks every file from it.
 	#
 	# The page signs in with a cookie, so the host is https for good
 	# (Strict-Transport-Security), and no window that opened the page keeps a
 	# hold on it (Cross-Origin-Opener-Policy).
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://{host} https://cards.scryfall.io https://backs.scryfall.io https://api.scryfall.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://{host} https://cards.scryfall.io https://backs.scryfall.io https://api.scryfall.com https://raw.githubusercontent.com/AceVik/baylee/media-v1/; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		Strict-Transport-Security "max-age=63072000"

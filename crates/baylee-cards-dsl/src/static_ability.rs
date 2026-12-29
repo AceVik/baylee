@@ -3135,7 +3135,7 @@ pub enum SpellCastMetric {
     SpellsCastThisTurn,
     /// Total cards the casting player has drawn this turn.
     CardsDrawnThisTurn,
-    /// `1` when [`crate::FaceDef::optional_cost`] was chosen to be paid on this
+    /// `1` when [`crate::FaceRare::optional_cost`] was chosen to be paid on this
     /// spell, `0` otherwise (`CR 601.2f`, `CR 118.8b`; *Bite Down on Crime*).
     /// Appended to preserve replay identities.
     OptionalCostPaid,

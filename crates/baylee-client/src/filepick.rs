@@ -1,5 +1,6 @@
 //! The one way to choose a file: the system's own dialog, on a desktop and in
-//! the browser (`rfd`; the player's profile picture and a deck to import).
+//! the browser (`rfd`) and on Android (`filepick/android.rs`); for the player's
+//! profile picture and a deck to import.
 //!
 //! A screen asks through [`Desk::ask`] and finds the answer in
 //! [`Desk::take`] some frames later. [`run`] opens the dialog on the main
@@ -14,9 +15,8 @@
 //! [`Answer::NoDialog`], and the button's screen says that dropping and
 //! pasting still work.
 //
-// PLATFORM-TODO(android): the system's document picker
-// (`ACTION_OPEN_DOCUMENT`), and `UIDocumentPickerViewController` on iOS:
-// `rfd` has no back end for either, so `AVAILABLE` is false there.
+// PLATFORM-TODO(ios): `UIDocumentPickerViewController`: `rfd` has no back end
+// for it, so `AVAILABLE` is false there.
 
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 
@@ -106,16 +106,31 @@ impl Desk {
     }
 }
 
+/// Whether a file dropped on the window reaches the client: a desktop
+/// window's, never a browser's canvas or a phone.
+pub(crate) const fn takes_drops() -> bool {
+    cfg!(not(any(
+        target_arch = "wasm32",
+        target_os = "android",
+        target_os = "ios"
+    )))
+}
+
 /// Reads a file, never past `most` bytes: one that was chosen, and one that
 /// was dropped.
 pub(crate) fn read(path: &std::path::Path, most: u64) -> Answer {
-    use std::io::Read as _;
     // Opening a pipe or a device could wait forever.
     if !std::fs::metadata(path).is_ok_and(|about| about.is_file()) {
         return Answer::Unreadable;
     }
+    std::fs::File::open(path).map_or(Answer::Unreadable, |file| bounded(file, most))
+}
+
+/// What `from` holds, never past `most` bytes.
+fn bounded(from: impl std::io::Read, most: u64) -> Answer {
+    use std::io::Read as _;
     let mut bytes = Vec::new();
-    match std::fs::File::open(path).and_then(|file| file.take(most + 1).read_to_end(&mut bytes)) {
+    match from.take(most + 1).read_to_end(&mut bytes) {
         Ok(_) if bytes.len() as u64 > most => Answer::TooLarge,
         Ok(_) => Answer::Chosen(bytes),
         Err(_) => Answer::Unreadable,
@@ -131,11 +146,17 @@ fn without_a_file(waited: f64) -> Answer {
     }
 }
 
-// PLATFORM-TODO(android): the document pickers named above.
+// PLATFORM(android): Java's picker, not `rfd`'s dialog.
+#[cfg(target_os = "android")]
+#[path = "filepick/android.rs"]
+pub(crate) mod dialog;
+
+// PLATFORM-TODO(ios): the picker named above.
 #[cfg(not(any(
     windows,
     target_os = "macos",
     target_os = "linux",
+    target_os = "android",
     target_arch = "wasm32"
 )))]
 mod dialog {

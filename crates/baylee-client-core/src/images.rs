@@ -748,7 +748,13 @@ impl TextureBudget {
             self.used -= existing.bytes;
         }
         self.used += bytes;
-        self.evict_down_to_budget(key)
+        self.evict_down_to(self.budget, Some(key))
+    }
+
+    /// Lets go of the least recently used until at most `keep` bytes are held,
+    /// and returns what must be dropped. The budget stays what it was.
+    pub fn shrink_to(&mut self, keep: usize) -> Vec<ImageKey> {
+        self.evict_down_to(keep, None)
     }
 
     /// Drops a texture the renderer no longer holds.
@@ -763,14 +769,14 @@ impl TextureBudget {
         self.entries.keys().copied()
     }
 
-    fn evict_down_to_budget(&mut self, protect: ImageKey) -> Vec<ImageKey> {
-        if self.used <= self.budget {
+    fn evict_down_to(&mut self, most: usize, protect: Option<ImageKey>) -> Vec<ImageKey> {
+        if self.used <= most {
             return Vec::new();
         }
         let mut candidates: Vec<(u64, ImageKey)> = self
             .entries
             .iter()
-            .filter(|(k, e)| **k != protect && !e.pinned)
+            .filter(|(k, e)| Some(**k) != protect && !e.pinned)
             .map(|(k, e)| (e.last_used, *k))
             .collect();
         // Oldest first; the key breaks ties so eviction is reproducible.
@@ -778,7 +784,7 @@ impl TextureBudget {
 
         let mut evicted = Vec::new();
         for (_, key) in candidates {
-            if self.used <= self.budget {
+            if self.used <= most {
                 break;
             }
             if let Some(entry) = self.entries.remove(&key) {
@@ -1192,6 +1198,23 @@ mod tests {
         let evicted = budget.insert(key(2, ArtSize::Small));
         assert_eq!(evicted, vec![key(1, ArtSize::Small)]);
         assert!(budget.contains(back));
+    }
+
+    /// The system is short of memory: the youngest stay, the card back always,
+    /// and the budget is what it was.
+    #[test]
+    fn shrinking_keeps_the_youngest_and_the_pinned() {
+        let small = ArtSize::Small.decoded_bytes();
+        let mut budget = TextureBudget::new(small * 8);
+        for i in 0..6 {
+            budget.insert(key(i, ArtSize::Small));
+        }
+        budget.pin(key(0, ArtSize::Small));
+        let gone = budget.shrink_to(small * 2);
+        assert_eq!(gone, [1, 2, 3, 4].map(|i| key(i, ArtSize::Small)));
+        assert!(budget.contains(key(0, ArtSize::Small)) && budget.contains(key(5, ArtSize::Small)));
+        assert_eq!((budget.used(), budget.budget()), (small * 2, small * 8));
+        assert!(budget.shrink_to(small * 2).is_empty());
     }
 
     #[test]

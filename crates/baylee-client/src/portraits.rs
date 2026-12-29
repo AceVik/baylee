@@ -1,7 +1,8 @@
 //! Profile pictures from Baylee Central, in every disc the client draws for
 //! a person (`shellkit::avatar`), and moving where the picture moves.
 //!
-//! Desktop only, like `baylee-avif`. What is decided headless is
+//! On a desktop and on a phone, where a moving picture shows its still
+//! (`portraits/still_only.rs`). What is decided headless is
 //! `baylee_client_core::portrait`'s; this module carries it out:
 //!
 //! 1. **Keys.** Once a second, [`ask_for_keys`] works out the near tags (the
@@ -54,11 +55,15 @@ use crate::shellkit::avatar::{Avatar, Portrait, Portraits};
 use crate::social::SocialHost;
 
 mod fetch;
+// PLATFORM(mobile): a film is a stranger's file and is decoded in a second process only, which a
+// phone does not start; there the still stands.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod helper;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[path = "portraits/still_only.rs"]
 pub mod helper;
 #[cfg(test)]
 mod tests;
-
-pub use helper::helper_if_asked;
 
 /// How often the keys and the fetches are looked at, in seconds.
 const LOOK_EVERY: f64 = 1.0;
@@ -652,6 +657,7 @@ fn lay_in(
             });
         } else if worn.moving
             && motion
+            && helper::PLAYS
             && visible.get()
             && picture.image.is_some()
             && picture.clip.is_none()

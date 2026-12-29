@@ -6,6 +6,7 @@ PictureRemove = Rimuovi foto
 PictureRemoveQuestion = Rimuovere la foto del profilo?
 PictureRemoveHint = Nessuno la vedrà più. Al suo posto ci saranno le tue iniziali.
 PictureDropHint = PNG, JPEG o WebP. Puoi anche trascinare un file su questa finestra.
+PictureKinds = PNG, JPEG o WebP.
 PictureDragHint = Trascina la foto per spostarla, oppure usa i tasti freccia.
 PictureZoom = Zoom
 PictureTurn = Ruota

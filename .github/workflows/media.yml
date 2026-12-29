@@ -28,6 +28,7 @@ jobs:
     outputs:
       parent: ${{ steps.plan.outputs.parent }}
       publish: ${{ steps.plan.outputs.publish }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +41,10 @@ jobs:
       - name: Authenticate current branch and refuse rollback or revision reuse
         id: plan
         run: target/tools/media-deploy >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.publish == 'true'
+        id: hash
+        shell: bash
+        run: sha256sum target/tools/media-publish | sed 's/ .*//; s/^/sha256=/' >> "$GITHUB_OUTPUT"
       - if: steps.plan.outputs.publish == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -72,7 +77,14 @@ jobs:
         with:
           name: media-scenes
           path: prepared
-      - run: chmod 700 tools/media-publish
+      - name: The signer is the one its job built
+        shell: bash
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          [[ $SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the job that built it named no SHA-256"; exit 1; }
+          echo "$SHA256  tools/media-publish" | sha256sum --check --strict
+          chmod +x "tools/media-publish"
       - name: Sign only this build's approved catalog
         env:
           BAYLEE_MEDIA_SIGNING_KEY: ${{ secrets.BAYLEE_MEDIA_SIGNING_KEY }}

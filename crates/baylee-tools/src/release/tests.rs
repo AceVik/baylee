@@ -2213,13 +2213,11 @@ fn after_a_rerun_the_newest_artifact_of_a_name_counts() {
     assert!(verify_as(profiled, &release_jobs(), &artifacts).is_err());
 }
 
-/// Every package cache a leg reads has a writer. An unprofiled release row's
-/// `-release` key is written by its own renderer (or `all`) leg on a version
-/// commit and read by its engine half; a profiled row saves none and reads
-/// main's `package-check` key, as `package` always does, which every main
-/// push writes and which holds the `cargo tools` and `check-client` builds
-/// those legs run. A release key read where none is written would leave the
-/// packing and engine legs of the profiled and away rows cold.
+/// Every package cache a leg reads has a writer: main's `package-check` key
+/// is written by the row's own renderer (or `all`) leg on a main push and
+/// read by its engine half and by `package`. A key read where none is
+/// written would leave those legs cold. A release row reads and writes none
+/// (`baylee-ops`'s `signing_jobs` test).
 #[test]
 fn every_package_cache_read_has_a_writer() {
     let packages = fs::read_to_string(
@@ -2242,13 +2240,13 @@ fn every_package_cache_read_has_a_writer() {
     assert_eq!(
         keys(build),
         [
-            "desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}${{ inputs.release && !matrix.profile && '-release' || '' }}"
+            "desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}"
         ]
     );
     assert_eq!(
         saves(build),
         [
-            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' && !(inputs.release && matrix.profile) }}"
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' }}"
         ]
     );
     assert_eq!(

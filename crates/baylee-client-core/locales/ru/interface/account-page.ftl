@@ -6,6 +6,7 @@ PictureRemove = Убрать фото
 PictureRemoveQuestion = Убрать фото профиля?
 PictureRemoveHint = Его больше никто не увидит. Вместо него будут ваши инициалы.
 PictureDropHint = PNG, JPEG или WebP. Файл можно и перетащить в это окно.
+PictureKinds = PNG, JPEG или WebP.
 PictureDragHint = Перетащите фото или двигайте его стрелками.
 PictureZoom = Масштаб
 PictureTurn = Повернуть

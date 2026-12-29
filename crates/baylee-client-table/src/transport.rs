@@ -23,30 +23,19 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{
-    WsReceiver, WsSender, fetch, fetch_blocking, fetch_limited, tls, ws_connect,
-    ws_connect_with_bearer, ws_connect_with_bearer_status,
+    WsReceiver, WsSender, drain_socket, fetch, fetch_blocking, fetch_limited, in_a_second, tls,
+    ws_connect, ws_connect_with_bearer, ws_connect_with_bearer_status,
 };
 
 #[cfg(target_arch = "wasm32")]
 pub use ehttp::fetch;
 #[cfg(target_arch = "wasm32")]
 pub use ewebsock::{WsReceiver, WsSender, connect as ws_connect};
+#[cfg(target_arch = "wasm32")]
+pub use page::{drain_socket, fetch_limited, in_a_second};
 
-/// One bounded snapshot, so a continuously sending peer cannot keep a UI
-/// drain loop alive indefinitely. The browser supplies its own frame buffers.
-pub fn drain_socket(receiver: &WsReceiver) -> Vec<ewebsock::WsEvent> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        receiver.drain()
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        std::iter::from_fn(|| receiver.try_recv())
-            .take(256)
-            .collect()
-    }
-}
-
+#[cfg(target_arch = "wasm32")]
+mod page;
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use bevy::log::tracing::dispatcher::{self, Dispatch};
@@ -156,6 +145,20 @@ mod native {
         if let Err(err) = spawned {
             bevy::log::error!(%err, "could not start an HTTP request");
         }
+    }
+
+    /// One bounded snapshot, so a continuously sending peer cannot keep a UI
+    /// drain loop alive indefinitely.
+    pub fn drain_socket(receiver: &WsReceiver) -> Vec<WsEvent> {
+        receiver.drain()
+    }
+
+    /// Does `then` a second from now, on the thread that asked: that of a
+    /// request, never the frames'. A server that is not ready yet is asked
+    /// again.
+    pub fn in_a_second(then: impl 'static + Send + FnOnce()) {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        then();
     }
 
     /// The same request, answered on the calling thread: for the one

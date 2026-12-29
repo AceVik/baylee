@@ -137,7 +137,10 @@ fn cards() -> Vec<&'static CardDef> {
         plain(
             ECHO,
             FaceDef {
-                flashback: Some(ManaCost::ZERO),
+                rare: rare(FaceRare {
+                    flashback: Some(ManaCost::ZERO),
+                    ..FaceRare::NONE
+                }),
                 ..instant("Echo", "{0}")
             },
             NOTHING,

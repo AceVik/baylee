@@ -105,9 +105,12 @@ fn optional_cost_unpaid_vs_paid_and_never_triggers_kicker_synergies() {
     )];
 
     let surge_face = FaceDef {
-        optional_cost: Some(Cost {
-            mana: ManaCost::ZERO,
-            parts: SAC_ARTIFACT_PARTS,
+        rare: rare(FaceRare {
+            optional_cost: Some(Cost {
+                mana: ManaCost::ZERO,
+                parts: SAC_ARTIFACT_PARTS,
+            }),
+            ..FaceRare::NONE
         }),
         ..face("Spark Surge", "{R}", TypeSet::INSTANT)
     };
@@ -247,9 +250,12 @@ fn optional_cost_composes_with_alternative_cost_cr_118_9d() {
         C0,
         FaceDef {
             alternative_costs: ALT_COSTS,
-            optional_cost: Some(Cost {
-                mana: ManaCost::ZERO,
-                parts: SAC_ARTIFACT_PARTS,
+            rare: rare(FaceRare {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::ZERO,
+                    parts: SAC_ARTIFACT_PARTS,
+                }),
+                ..FaceRare::NONE
             }),
             ..face("Rift Bolt Surge", "{2}{R}", TypeSet::SORCERY)
         },
@@ -326,9 +332,12 @@ fn behold_or_pay_names_the_surcharge_and_only_reveals_the_card_beheld() {
     let spell = card(
         C0,
         FaceDef {
-            behold_or_pay: Some(baylee_cards_dsl::BeholdOrPay {
-                filter: &Filter::HasSubtype(creature::DRAGON),
-                cost,
+            rare: rare(FaceRare {
+                behold_or_pay: Some(baylee_cards_dsl::BeholdOrPay {
+                    filter: &Filter::HasSubtype(creature::DRAGON),
+                    cost,
+                }),
+                ..FaceRare::NONE
             }),
             ..face("Dragon's Price", "{G}", TypeSet::INSTANT)
         },
@@ -431,9 +440,12 @@ fn optional_behold_from_battlefield_and_hand_reveals_only_hand_card_cr_701_4a() 
     let exhale = card(
         C0,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::ZERO,
-                parts: BEHOLD_DRAGON_PARTS,
+            rare: rare(FaceRare {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::ZERO,
+                    parts: BEHOLD_DRAGON_PARTS,
+                }),
+                ..FaceRare::NONE
             }),
             ..face("Dragon Exhale", "{1}{G}", TypeSet::INSTANT)
         },
@@ -633,9 +645,12 @@ fn optional_collect_evidence_exiles_graveyard_cards_and_fires_etb_trigger_cr_701
     let inspector = card(
         C0,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::ZERO,
-                parts: COLLECT_6_PARTS,
+            rare: rare(FaceRare {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::ZERO,
+                    parts: COLLECT_6_PARTS,
+                }),
+                ..FaceRare::NONE
             }),
             ..creature_face("Guild Inspector", "{1}{G}", 1, 3)
         },
@@ -785,7 +800,10 @@ fn spell_copy_preserves_optional_cost_paid_cr_707_10() {
     let surge = card(
         C0,
         FaceDef {
-            optional_cost: Some(EXTRA_MANA_OPT),
+            rare: rare(FaceRare {
+                optional_cost: Some(EXTRA_MANA_OPT),
+                ..FaceRare::NONE
+            }),
             ..face("Echoing Surge", "{R}", TypeSet::INSTANT)
         },
         KeywordSet::EMPTY,

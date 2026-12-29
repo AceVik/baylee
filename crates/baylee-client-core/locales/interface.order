@@ -1967,8 +1967,6 @@ ReportCatSettingsHint
 ReportCatScreenshot
 ReportCatScreenshotHint
 ReportCatNothing
-ReportCatNoShotOnWeb
-ReportCatScreenshotHintWeb
 ReportShotSize
 ReportCrashesBox
 ReportPreviewShow
@@ -5547,6 +5545,7 @@ PictureRemove
 PictureRemoveQuestion
 PictureRemoveHint
 PictureDropHint
+PictureKinds
 PictureDragHint
 PictureZoom
 PictureTurn

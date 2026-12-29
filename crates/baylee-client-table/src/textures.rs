@@ -475,7 +475,13 @@ impl CardTextures {
         let handle: Handle<Image> = assets.load(request.url);
         self.handles.insert(key, handle.clone());
         self.issued += 1;
-        for evicted in self.budget.insert(key) {
+        let evicted = self.budget.insert(key);
+        self.drop_all(evicted);
+        handle
+    }
+
+    fn drop_all(&mut self, evicted: Vec<ImageKey>) {
+        for evicted in evicted {
             self.handles.remove(&evicted);
             // Dropping the handle drops the image, so the art is no longer
             // there to draw. Leaving the key in `arrived` would tell the board
@@ -485,7 +491,13 @@ impl CardTextures {
                 self.epoch += 1;
             }
         }
-        handle
+    }
+
+    /// Keeps a quarter of what the cache may hold, the youngest: what is on
+    /// screen is touched every frame ([`Self::touch_visible`]), so it stays.
+    pub fn let_go(&mut self) {
+        let evicted = self.budget.shrink_to(self.budget.budget() / 4);
+        self.drop_all(evicted);
     }
 
     /// Marks everything currently on screen as used, so that what is *not* on
@@ -654,7 +666,24 @@ impl Preload {
     }
 }
 
-const SMALL_MEMORY: bool = cfg!(any(
+/// The system is short of memory: the cache shrinks, and nothing more is
+/// fetched on the chance that it will be looked at.
+pub(crate) fn let_go(
+    mut asked: MessageReader<crate::memory::LetGo>,
+    mut textures: ResMut<CardTextures>,
+    preload: Option<ResMut<Preload>>,
+) {
+    if asked.read().count() == 0 {
+        return;
+    }
+    textures.let_go();
+    if let Some(mut preload) = preload {
+        preload.queue.clear();
+    }
+}
+
+/// Whether this build runs where memory is short: a phone or a page.
+pub const SMALL_MEMORY: bool = cfg!(any(
     target_arch = "wasm32",
     target_os = "android",
     target_os = "ios"
