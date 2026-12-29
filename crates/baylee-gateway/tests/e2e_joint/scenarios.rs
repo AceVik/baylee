@@ -648,7 +648,7 @@ async fn a_half_and_a_finished_download_are_taken_up_again() {
         "the server was asked from these offsets: {from:?}"
     ));
     assert!(
-        archives(&world, T2) > asked && from.iter().any(|at| *at == good.archive.len() / 2),
+        archives(&world, T2) > asked && from.contains(&(good.archive.len() / 2)),
         "taken up at half"
     );
     let finished = archives(&world, T2);
