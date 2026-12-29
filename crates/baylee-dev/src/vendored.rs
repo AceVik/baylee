@@ -20,7 +20,7 @@ struct Copy {
     published: &'static str,
 }
 
-const COPIES: [Copy; 2] = [
+const COPIES: [Copy; 3] = [
     Copy {
         name: "opus-decoder",
         version: "0.1.1",
@@ -35,7 +35,77 @@ const COPIES: [Copy; 2] = [
         strip: "-p2",
         published: "07ada4d1a4d366357adebc993485195f0221240d73a4517f1fbda0a147ac4473",
     },
+    Copy {
+        name: "winit",
+        version: "0.30.13",
+        change: "winit-android-controllers.patch",
+        strip: "-p1",
+        published: "9aeafda215bc529612cfbfc6074d3491aee430c62da0eea5f9aec9ac8afade94",
+    },
 ];
+
+/// The decision itself, out of the copy of winit: it needs no Android.
+#[path = "../../../vendor/winit/src/platform_impl/android/joystick.rs"]
+mod joystick;
+
+/// winit's change is on Android alone, and it takes nothing away there: what is
+/// no controller's goes on to the lines that were there before.
+#[test]
+fn winit_is_changed_on_android_alone_and_only_added_to() {
+    let change = fs::read_to_string(root().join("vendor/winit-android-controllers.patch")).unwrap();
+    let mut files = Vec::new();
+    for line in change.lines() {
+        if let Some(file) = line.strip_prefix("+++ b/") {
+            files.push(file);
+        } else {
+            assert!(!line.starts_with('-') || line.starts_with("--- "), "{line}");
+        }
+    }
+    files.sort_unstable();
+    assert_eq!(
+        files,
+        ["joystick.rs", "mod.rs"].map(|file| format!("src/platform_impl/android/{file}"))
+    );
+}
+
+/// Android's sources and actions by its own numbers (`InputDevice`,
+/// `MotionEvent`).
+#[test]
+fn only_a_controllers_motion_is_taken_from_the_touch() {
+    use joystick::{Motion, motion};
+    let (touch, stylus, mouse) = (0x1002, 0x4002, 0x2002);
+    let (bluetooth_stylus, captured_mouse, touchpad) = (0xc002, 0x2_0004, 0x10_0008);
+    let (trackball, rotary, keyboard, cross) = (0x1_0004, 0x40_0000, 0x101, 0x201);
+    let (gamepad, joystick) = (0x401, 0x100_0010);
+    for action in 0..=12 {
+        for source in [
+            0,
+            touch,
+            stylus,
+            touch | stylus,
+            bluetooth_stylus,
+            mouse,
+            captured_mouse,
+            touchpad,
+            trackball,
+            rotary,
+            keyboard,
+            cross,
+            // One with a place on the screen keeps it, whatever else it is.
+            touch | gamepad,
+            mouse | joystick,
+        ] {
+            assert_eq!(motion(source, action), Motion::Pointer, "{source:#x}");
+        }
+        for source in [gamepad, joystick, gamepad | joystick, joystick | cross] {
+            let moves = action == 2;
+            let expected = if moves { Motion::Axes } else { Motion::Unused };
+            assert_eq!(motion(source, action), expected, "{source:#x} {action}");
+        }
+    }
+    // Both sticks, the cross, and the triggers under both their names.
+    assert_eq!(joystick::AXES, [0, 1, 11, 14, 15, 16, 17, 18, 22, 23]);
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

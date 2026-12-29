@@ -62,7 +62,8 @@ const STAMPS: &str = "ci-ws";
 /// dates of its files: without this every run compiled wgpu and Bevy's
 /// renderer again.
 pub fn is_ours(package: &str) -> bool {
-    package.starts_with("baylee-") || matches!(package, "xtask" | "opus-decoder" | "wgpu-hal")
+    package.starts_with("baylee-")
+        || matches!(package, "xtask" | "opus-decoder" | "wgpu-hal" | "winit")
 }
 
 /// What `prepare` dates: the tracked files and directories the two trees

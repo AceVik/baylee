@@ -402,9 +402,13 @@ similar_names = "allow"
 # opus-decoder is held at a patched 0.1.1 (29.12.2026): the published one took
 # half a processor core for the music. Goes with its next release, which has
 # the change.
+# winit is held at a patched 0.30.13 (29.12.2026): the published one takes a
+# controller's sticks for a finger on Android. No release will have the change;
+# `vendor/README.md` says what to look at when Bevy moves.
 [patch.crates-io]
 opus-decoder = { path = "vendor/opus-decoder" }
 wgpu-hal = { path = "vendor/wgpu-hal" }
+winit = { path = "vendor/winit" }
 
 [profile.release]
 lto = "thin"

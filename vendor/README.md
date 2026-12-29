@@ -3,7 +3,8 @@
 A crate lies here only when a fault in it reaches our players and no release
 that we can take has the repair. `[patch.crates-io]` in the root `Cargo.toml`
 puts the copy in the published crate's place, for every platform alike. The
-folder is outside the workspace: the gates neither lint nor reformat it.
+folder is outside the workspace: the gates neither lint nor reformat it, but for
+winit's `joystick.rs`, which is ours and which a test of `baylee-dev` takes in.
 
 `cargo deny` reports advisories for crates from a registry only. While a crate
 is kept here, watch <https://rustsec.org> for it by hand.
@@ -49,6 +50,36 @@ processor time before, 18.7 s after. No sample differs by more than one step of
 
 The crate's leftover debugging code, which would write files to a folder of its
 author's, hangs on constants that are off, before the change and after it.
+
+## `winit` 0.30.13
+
+| | |
+| --- | --- |
+| Source | <https://crates.io/crates/winit/0.30.13>, Apache-2.0 (the text is in the folder) |
+| Change | our own, `winit-android-controllers.patch`. winit has none: the proposals <https://github.com/rust-windowing/winit/pull/4616> (for 0.30) and <https://github.com/rust-windowing/winit/pull/4618> were closed unmerged in July 2026, controllers being outside its scope |
+| Files changed | `src/platform_impl/android/mod.rs`, and `src/platform_impl/android/joystick.rs` is new; left out: `Cargo.lock`. No other platform compiles either file |
+| Kept since | 29 December 2026 |
+| Goes with | see below: no release of winit will have it |
+
+winit takes every motion event of Android for a touch. A controller's sticks,
+its triggers and mostly its cross are motion events too, whose x and y say how
+far the left stick is pushed: they came as a finger in the corner of the screen,
+the other axes were dropped, and Android was told that all of it was used. So no
+controller could be steered with on a phone.
+
+With the change an event whose source is a controller comes as winit's own
+`WindowEvent::AxisMotion`, with Android's number of the axis, and one of a
+controller's of which nothing is read is given back to Android as unused. A
+finger's, a pen's and a mouse's events and all keys go the way they went.
+`joystick.rs` holds the decision by itself, so that `src/vendored.rs` can test it
+without a phone. `baylee-client-table` hears the axes
+(`src/hud/scale/android/pads.rs`).
+
+**When Bevy moves to winit 0.31**, which has no `AxisMotion` any more
+(<https://github.com/rust-windowing/winit/pull/3819>): look first whether
+`bevy_gilrs` or another reader has come to know Android. If none has, the axes
+need another way out of winit, or a class of our own in front of its input
+queue. A patch release of 0.30 needs only a new copy with the same change.
 
 ## Comparing and removing
 
