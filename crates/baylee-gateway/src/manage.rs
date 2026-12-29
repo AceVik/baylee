@@ -59,6 +59,7 @@ mod balance;
 mod card_use;
 mod cards;
 mod connections;
+mod decks;
 mod games;
 mod modes;
 mod notices;
@@ -268,6 +269,7 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(modes::routes())
         .merge(games::routes())
         .merge(players::routes())
+        .merge(decks::routes())
         .merge(cards::routes())
         .merge(notices::routes())
         .merge(tables::routes())

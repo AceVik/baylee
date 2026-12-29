@@ -1,0 +1,38 @@
+{
+  "decks": [
+    {
+      "id": "01a2b000-0000-700c-800c-000000000001",
+      "name": "Counters",
+      "format": "commander",
+      "updated_at": "2026-12-21T18:30:00Z",
+      "commanders": [
+        "1 Atraxa, Praetors' Voice"
+      ],
+      "cards": [
+        "1 Sol Ring",
+        "1 Arcane Signet",
+        "9 Forest",
+        "8 Island",
+        "8 Plains",
+        "7 Swamp"
+      ],
+      "sideboard": []
+    },
+    {
+      "id": "01a2b000-0000-700c-800c-000000000002",
+      "name": "Burn",
+      "format": "modern",
+      "updated_at": "2026-12-02T09:05:00Z",
+      "commanders": [],
+      "cards": [
+        "20 Mountain",
+        "4 Lightning Bolt",
+        "4 Goblin Guide",
+        "4 Lava Spike"
+      ],
+      "sideboard": [
+        "3 Smash to Smithereens"
+      ]
+    }
+  ]
+}

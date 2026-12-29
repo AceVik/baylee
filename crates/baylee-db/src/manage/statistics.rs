@@ -9,10 +9,10 @@ pub use super::period::MAX_DAYS;
 use super::period::{Reading, chairs, games};
 
 /// The commanders listed.
-const COMMANDERS: usize = 20;
+const COMMANDERS: usize = 500;
 /// How many decks a commander or a colour identity must have been played with
-/// to be listed: fewer would tell of a person, not of a period.
-pub const LISTED_FROM: i64 = 5;
+/// to be listed: an administrator reads of every one.
+pub const LISTED_FROM: i64 = 1;
 /// The name of the migration that taught the records their kind.
 const KINDS: &str = "m20261225_000044_administration";
 

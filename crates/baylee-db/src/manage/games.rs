@@ -18,6 +18,8 @@ pub struct Sought {
     pub format: Option<String>,
     /// That this account sat in.
     pub player: Option<Uuid>,
+    /// That somebody of this name sat in.
+    pub named: Option<super::players::Sought>,
     /// Begun on this UTC day, `2026-12-24`.
     pub day: Option<String>,
     /// Older than this one.
@@ -62,6 +64,13 @@ pub struct Chair {
     pub name: Option<String>,
     /// Its tag.
     pub tag: Option<i32>,
+    /// Which level of the house AI or which model it was, where its record
+    /// said so.
+    pub mind: Option<String>,
+    /// The deck's colours, `WUBRG`.
+    pub colours: Option<String>,
+    /// Its commander, a `CardIndex`.
+    pub commander: Option<i32>,
     /// Whether it won.
     pub won: bool,
 }
@@ -107,9 +116,11 @@ pub async fn finished(
                  p.turn, {END} AS ending, p.build, \
                  (SELECT coalesce(json_agg(json_build_object( \
                     'seat', x.seat, 'seated', x.seated, 'account', o.id, \
-                    'name', o.display_name, 'tag', o.tag, \
+                    'name', o.display_name, 'tag', o.tag, 'mind', t.name, \
+                    'colours', x.colours, 'commander', x.commander, \
                     'won', coalesce(x.seat = ANY(p.winners), false)) ORDER BY x.seat), '[]'::json)::text \
                   FROM {SAT} x LEFT JOIN account o ON o.id = x.account_id \
+                  LEFT JOIN game_tally_seat t ON t.game_id = x.game_id AND t.seat = x.seat \
                   WHERE x.game_id = p.game_id) AS chairs \
                  FROM {PLAYED} p \
                  WHERE {settled} \
@@ -121,8 +132,12 @@ pub async fn finished(
                     AND p.started_at < ($5::date + 1)::timestamp AT TIME ZONE 'UTC')) \
                  AND ($6::text IS NULL OR (p.started_at, p.game_id) < \
                     (SELECT b.started_at, b.game_id FROM {PLAYED} b WHERE b.game_id = $6)) \
+                 AND ($8::text IS NULL OR p.game_id IN \
+                    (SELECT s.game_id FROM {SAT} s JOIN account a ON a.id = s.account_id \
+                     WHERE {named})) \
                  ORDER BY p.started_at DESC, p.game_id DESC LIMIT $7",
                 settled = settled("$1"),
+                named = super::players::of_name("$8", "$9"),
                 started = iso!("p.started_at"),
                 ended = iso!("p.ended_at"),
             ),
@@ -134,6 +149,8 @@ pub async fn finished(
                 sought.day.clone().into(),
                 sought.before.clone().into(),
                 limit.into(),
+                sought.named.as_ref().map(|sought| sought.name.clone()).into(),
+                sought.named.as_ref().and_then(|sought| sought.tag).into(),
             ],
         ))
         .await?;

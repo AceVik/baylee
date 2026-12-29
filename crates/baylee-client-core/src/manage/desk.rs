@@ -12,6 +12,7 @@ pub mod moments;
 pub mod orders;
 mod pages;
 pub mod plot;
+mod seated;
 pub mod section;
 pub mod sheet;
 pub mod table;
@@ -25,7 +26,7 @@ use crate::manage::asks::{HOURS, PERIODS, Question};
 use crate::manage::card_use::CardList;
 use crate::manage::cards::Coverage;
 use crate::manage::central::{AiSettings, Id, ReportState};
-use crate::manage::games::Played;
+use crate::manage::games::{Game, Played};
 use crate::manage::{History, say};
 
 use moments::Clock;
@@ -45,8 +46,17 @@ const TYPED_FOR: f64 = 0.4;
 pub enum Detail {
     /// A table that is open or played.
     Table(String),
+    /// A finished game, as the list had it.
+    Game(Box<Game>),
     /// An account of the gateway.
     Player(String),
+    /// A deck it keeps there.
+    Deck {
+        /// The account.
+        player: String,
+        /// The deck.
+        deck: String,
+    },
     /// A set.
     Set(String),
     /// An account of Central.
@@ -74,7 +84,8 @@ impl Detail {
     pub const fn section(&self) -> Section {
         match self {
             Self::Table(_) => Section::Tables,
-            Self::Player(_) => Section::Players,
+            Self::Game(_) => Section::Games,
+            Self::Player(_) | Self::Deck { .. } => Section::Players,
             Self::Set(_) => Section::Cards,
             Self::Account(_) => Section::Accounts,
             Self::Ai(_) => Section::AiPlayers,

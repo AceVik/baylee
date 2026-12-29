@@ -7,7 +7,7 @@ use baylee_db::manage::games::{Sought, TowerGame, finished, tower_ended};
 use baylee_db::manage::notices::{self, NewAnnouncement};
 use baylee_db::manage::players::{self, Sought as Named};
 use baylee_db::manage::statistics::{self, CardSum, Counted, LISTED_FROM, Sum};
-use baylee_db::manage::{modes, tallies};
+use baylee_db::manage::{decks, modes, tallies};
 use baylee_db::migration::Migrator;
 use baylee_db::records;
 use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, Statement};
@@ -423,6 +423,13 @@ async fn the_finished_games_are_found_by_what_is_said_of_them() {
         .await,
         ["d", "c", "b", "a"]
     );
+    let called = |text: &str| Sought {
+        named: Some(players::Sought::parse(text)),
+        ..any()
+    };
+    assert_eq!(find(called("AD")).await, ["t", "b", "a"], "a part of a name");
+    assert_eq!(find(called("ben")).await, ["d", "a"]);
+    assert_eq!(find(called("%")).await, [""; 0], "a letter like any other");
     assert_eq!(
         find(Sought {
             kind: Some("room".into()),
@@ -462,6 +469,26 @@ async fn a_finished_game_says_how_it_ended_and_who_sat_there() {
     assert_eq!(first.started_at, "2027-01-14T10:00:00Z");
     assert_eq!(first.chairs[0].name.as_deref(), Some("ada"));
     assert!(first.chairs[0].won && !first.chairs[1].won);
+    let decks = first
+        .chairs
+        .iter()
+        .map(|chair| (chair.colours.as_deref(), chair.commander));
+    assert_eq!(
+        decks.collect::<Vec<_>>(),
+        [(Some("WG"), Some(7)), (Some("U"), None)]
+    );
+    // Which model or level it was is said once its record is added up.
+    assert_eq!(all[4].chairs[1].mind, None);
+    run(
+        db,
+        "INSERT INTO game_tally (game_id) VALUES ('b'); \
+         INSERT INTO game_tally_seat (game_id, seat, who, name) \
+         VALUES ('b', 0, 'person', NULL), ('b', 1, 'house', 'expert')",
+    )
+    .await;
+    let again = finished(db, &any(), &[], 10).await.expect("games");
+    let minds = again[4].chairs.iter().map(|chair| chair.mind.as_deref());
+    assert_eq!(minds.collect::<Vec<_>>(), [None, Some("expert")]);
     let tower = &all[0];
     assert_eq!(tower.chairs.len(), 2);
     assert!(tower.chairs[1].won && tower.chairs[1].account.is_none());
@@ -470,6 +497,42 @@ async fn a_finished_game_says_how_it_ended_and_who_sat_there() {
     Account::delete_by_id(id(ADA)).exec(db).await.expect("gone");
     let all = finished(db, &any(), &[], 10).await.expect("games");
     assert_eq!((all.len(), &all[0].chairs[0].name), (6, &None));
+    sandbox.close().await;
+}
+
+#[tokio::test]
+async fn an_accounts_decks_are_told_with_their_cards() {
+    let sandbox = Sandbox::open("administration_decks").await;
+    let db = &sandbox.db;
+    account(db, ADA, "ada", "2026-10-01T00:00:00Z").await;
+    account(db, BEN, "ben", "2026-10-01T00:00:00Z").await;
+    for (n, name) in ["Elves", "Burn"].into_iter().enumerate() {
+        let deck = baylee_db::entity::deck::ActiveModel {
+            id: sea_orm::ActiveValue::Set(Uuid::from_u128(n as u128 + 1)),
+            account_id: sea_orm::ActiveValue::Set(Some(id(ADA))),
+            name: sea_orm::ActiveValue::Set(name.into()),
+            format: sea_orm::ActiveValue::Set("modern".into()),
+            cards: sea_orm::ActiveValue::Set(vec!["60 Forest".into()]),
+            sideboard: sea_orm::ActiveValue::Set(vec!["1 Shock".into()]),
+            ..Default::default()
+        };
+        baylee_db::entity::deck::Entity::insert(deck)
+            .exec(db)
+            .await
+            .expect("a deck");
+    }
+    run(
+        db,
+        "UPDATE deck SET updated_at = '2027-01-14T00:00:00Z' WHERE name = 'Elves'; \
+         UPDATE deck SET updated_at = '2027-01-13T00:00:00Z' WHERE name = 'Burn'",
+    )
+    .await;
+    let kept = decks::of(db, id(ADA)).await.expect("decks");
+    let names: Vec<_> = kept.iter().map(|deck| &*deck.name).collect();
+    assert_eq!(names, ["Elves", "Burn"], "the one saved last first");
+    assert_eq!(kept[0].updated_at, "2027-01-14T00:00:00Z");
+    assert_eq!((&kept[0].cards[0], &kept[0].sideboard[0]), (&"60 Forest".to_owned(), &"1 Shock".to_owned()));
+    assert!(decks::of(db, id(BEN)).await.expect("decks").is_empty());
     sandbox.close().await;
 }
 
@@ -650,9 +713,9 @@ async fn a_period_is_counted_and_names_nothing_a_few_had() {
         .await
         .expect("counted");
     assert_eq!(
-        told.commanders.len(),
-        1,
-        "fewer than {LISTED_FROM} are nobody's business"
+        told.commanders,
+        [CardSum { card: 7, n: 6 }, CardSum { card: 9, n: 4 }],
+        "listed from {LISTED_FROM} on"
     );
     let year = statistics::of(db, now(), 365, &[]).await.expect("counted");
     assert_eq!(year.kinds.iter().map(|of| of.n).sum::<i64>(), 8);

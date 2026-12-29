@@ -2,15 +2,17 @@
 
 use super::super::moments::{day_number, seconds};
 use super::super::orders::Intent;
-use super::super::wanted::Wanted;
+use super::super::seated::named;
+use super::super::wanted::{AtCentral, Wanted};
 use super::super::{Answered, Question};
 use super::{
     Act, Block, Cell, Column, Control, Cx, Detail, Fact, Page, Phrase, Row, State, Table, Tone,
     Weight, danger, games,
 };
+use crate::manage::central::{Answer, handle};
 use crate::manage::notices::Weight as Heaviness;
 use crate::manage::players::{Ban, Player};
-use crate::manage::{PlayerSort, player_rows, say};
+use crate::manage::{Kind, PlayerSort, player_rows, say};
 
 const A_PAGE: u32 = 50;
 
@@ -121,10 +123,28 @@ fn here(cx: &Cx<'_>) -> Page {
     let Answered::Live(live) = cx.get(&Wanted::Live)? else {
         return Err(State::Loading);
     };
+    let ranked = live
+        .tables
+        .iter()
+        .filter(|table| table.kind == Kind::Ranked);
+    cx.asks_who_sits(ranked.clone().map(|table| table.id.as_str()));
+    // Who sits in a ranked game is here under a pseudonym alone.
+    let plays = |id: &str| {
+        ranked.clone().find_map(|table| {
+            let at = table
+                .seats
+                .iter()
+                .position(|seat| seat.account_id.as_deref() == Some(id))?;
+            cx.seated(&table.id, at)
+        })
+    };
     let rows = player_rows(live, "", PlayerSort::Name)
         .into_iter()
         .map(|row| {
-            let name = if row.name.is_empty() {
+            let player = row.name.is_empty().then(|| plays(&row.id)).flatten();
+            let name = if let Some(player) = player {
+                Cell::text(named(lang, player))
+            } else if row.name.is_empty() {
                 Cell::text(cx.text(Phrase::ManageUnnamed)).meant(Tone::Quiet)
             } else {
                 Cell::text(row.name)
@@ -143,7 +163,10 @@ fn here(cx: &Cx<'_>) -> Page {
                     },
                 ],
             );
-            line.opens = person.then_some(Act::Open(Detail::Player(row.id)));
+            line.opens = match player {
+                Some(player) => Some(super::ladder::account(player.account)),
+                None => person.then_some(Act::Open(Detail::Player(row.id))),
+            };
             line
         })
         .collect();
@@ -279,7 +302,7 @@ pub(super) fn person(cx: &Cx<'_>, id: &str) -> Page {
         )
         .unless(person.yourself.then(|| cx.text(Phrase::ManageYourself)))
     };
-    Ok(vec![
+    let mut blocks = vec![
         Block::Heading(name),
         Block::Controls(vec![order]),
         Block::Facts(facts),
@@ -291,8 +314,106 @@ pub(super) fn person(cx: &Cx<'_>, id: &str) -> Page {
             empty: Some(cx.text(Phrase::ManageNothingYet)),
             ..games::table(cx, "person-games", &person.games)
         }),
-        Block::Table(bans(cx, &person.bans, player.ban.as_ref())),
-    ])
+    ];
+    blocks.extend(ranked_of(cx, &player.handle));
+    match decks(cx, &player.id) {
+        // A gateway from before 0.5.5 tells how many there are and no more.
+        Err(State::Refused(_, false)) => {}
+        decks => blocks.push(super::part(decks)),
+    }
+    blocks.push(Block::Table(bans(cx, &person.bans, player.ban.as_ref())));
+    blocks.push(Block::Note(cx.text(Phrase::ManageNoChat), Tone::Quiet));
+    Ok(blocks)
+}
+
+/// The ranked games of whoever is called `name`, which Central has: the account
+/// there has the same name and tag.
+fn ranked_of(cx: &Cx<'_>, name: &str) -> Option<Block> {
+    if cx.desk.rights.central != Some(true) {
+        return None;
+    }
+    let (_, tag) = name.rsplit_once('#')?;
+    let asked = AtCentral::Accounts {
+        text: format!("#{tag}"),
+        before: None,
+    };
+    let central = |asked| match cx.know(&Wanted::Central(asked))? {
+        Answered::Central(answer) => Some(&**answer),
+        _ => None,
+    };
+    let Answer::Accounts { accounts, .. } = central(asked)? else {
+        return None;
+    };
+    let account = accounts.iter().find(|account| {
+        handle(account.display_name.as_deref(), account.tag)
+            .is_some_and(|theirs| theirs.eq_ignore_ascii_case(name))
+    })?;
+    let asked = AtCentral::AccountGames {
+        account: account.id,
+        before: None,
+    };
+    let Answer::Games { games, .. } = central(asked)? else {
+        return None;
+    };
+    Some(Block::Table(Table {
+        title: Some(cx.text(Phrase::ManageRankedGames)),
+        searched: true,
+        per_page: 10,
+        empty: Some(cx.text(Phrase::ManageNothingYet)),
+        ..super::ladder::games(cx, "person-ranked", games)
+    }))
+}
+
+/// The decks an account keeps here.
+fn decks(cx: &Cx<'_>, player: &str) -> Result<Block, State> {
+    let question = Question::PlayerDecks {
+        id: player.to_owned(),
+    };
+    let Answered::PlayerDecks(kept) = cx.at_gateway(question)? else {
+        return Err(State::Loading);
+    };
+    let lang = cx.lang;
+    let rows = kept
+        .decks
+        .iter()
+        .map(|deck| {
+            let cards = super::decks::count(&deck.lines.cards)
+                + super::decks::count(&deck.lines.commanders);
+            let at = seconds(&deck.updated_at).unwrap_or(0);
+            Row::new(
+                deck.id.clone(),
+                vec![
+                    Cell::text(deck.name.clone()),
+                    Cell::text(super::format(lang, Some(&deck.format))),
+                    Cell::count(lang, cards),
+                    Cell::ordered(cx.clock.moment(lang, at), at as f64),
+                ],
+            )
+            .opening(Act::Open(Detail::Deck {
+                player: player.to_owned(),
+                deck: deck.id.clone(),
+            }))
+        })
+        .collect();
+    Ok(Block::Table(Table {
+        id: "person-decks",
+        title: Some(cx.text(Phrase::RoomDecks)),
+        columns: vec![
+            Column::text(cx.text(Phrase::ChairDeck), 12.0).growing(2.0),
+            Column::text(cx.text(Phrase::CheckFormat), 7.0)
+                .growing(0.5)
+                .spare(2),
+            Column::number(cx.text(Phrase::ManageCardsAll), 4.5).spare(3),
+            Column::text(cx.text(Phrase::VersionSavedAt), 7.0)
+                .growing(0.3)
+                .spare(1),
+        ],
+        rows,
+        per_page: 10,
+        searched: true,
+        empty: Some(cx.text(Phrase::ManageNothingYet)),
+        ..Table::default()
+    }))
 }
 
 fn weight(cx: &Cx<'_>, weight: Heaviness) -> Cell {

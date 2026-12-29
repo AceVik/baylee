@@ -6293,6 +6293,9 @@ ManageCutOff
 ManageOtherEnd
 ManageFindFinished
 ManageRankedNoNames
+ManageNoChat
+ManageNoDecksKept
+ManageDeckElo
 ManageHereNow
 ManageIsBanned
 ManageLastHere

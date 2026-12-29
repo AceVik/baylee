@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 use super::section::Side;
 use crate::i18n::Phrase;
 use crate::manage::asks::Question;
-use crate::manage::central::{Answer, Id, ReportState};
+use crate::manage::central::{Answer, Id, ReportState, Seated};
 use crate::manage::{
     Live, Metrics, Overview, ai_results, balance, card_use, cards, connections, games, modes,
     notices, play_times, players, server, statistics, tables,
@@ -44,6 +44,8 @@ pub enum AtCentral {
         /// The `next` of the page before.
         before: Option<Id>,
     },
+    /// Who sits in ranked games, by their ids at the gateway.
+    Seated(Vec<Id>),
     /// Accounts.
     Accounts {
         /// Part of a name, or `#` and a tag.
@@ -140,6 +142,9 @@ impl AtCentral {
                     until: ((now.div_euclid(DAY) + 1) * DAY).min(LATEST),
                 },
                 before: *before,
+            },
+            Self::Seated(games) => Ask::Seated {
+                games: games.clone(),
             },
             Self::Accounts { text, before } => Ask::Accounts {
                 query: Some(text.trim().to_owned()).filter(|text| !text.is_empty()),
@@ -289,8 +294,12 @@ pub enum Answered {
     Games(games::GamePage),
     /// [`Question::Players`].
     Players(players::PlayerPage),
+    /// [`Question::GameDecks`].
+    GameDecks(games::GameDecks),
     /// [`Question::Player`].
     Person(Box<players::Person>),
+    /// [`Question::PlayerDecks`].
+    PlayerDecks(players::Decks),
     /// [`Question::Cards`].
     Cards(cards::CardPage),
     /// [`Question::Blocks`].
@@ -327,7 +336,9 @@ impl Question {
             Self::Modes { .. } => Answered::Modes(read(answer)?),
             Self::Games(_) => Answered::Games(read(answer)?),
             Self::Players { .. } => Answered::Players(read(answer)?),
+            Self::GameDecks { .. } => Answered::GameDecks(read(answer)?),
             Self::Player { .. } => Answered::Person(read(answer)?),
+            Self::PlayerDecks { .. } => Answered::PlayerDecks(read(answer)?),
             Self::Cards { .. } => Answered::Cards(read(answer)?),
             Self::Blocks { .. } => Answered::Blocks(read(answer)?),
             Self::Sets => Answered::Sets(read(answer)?),
@@ -465,6 +476,18 @@ impl Answers {
     #[must_use]
     pub fn of(&self, wanted: &Wanted) -> Option<&Slot> {
         self.slots.iter().find(|slot| slot.wanted == *wanted)
+    }
+
+    /// Who sits in the ranked `game`, from whichever answer names it.
+    #[must_use]
+    pub fn seated(&self, game: Id) -> Option<&Seated> {
+        self.slots.iter().find_map(|slot| match slot.answer()? {
+            Answered::Central(answer) => match &**answer {
+                Answer::Seated { games } => games.iter().find(|seated| seated.game == game),
+                _ => None,
+            },
+            _ => None,
+        })
     }
 
     fn slot(&mut self, wanted: &Wanted) -> &mut Slot {

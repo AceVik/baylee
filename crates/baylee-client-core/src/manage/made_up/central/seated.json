@@ -1,0 +1,55 @@
+{
+  "answer": "seated",
+  "games": [
+    {
+      "game": [1, 155, 0, 0, 0, 0, 112, 0, 128, 0, 0, 0, 0, 0, 0, 1],
+      "id": [1, 162, 174, 227, 226, 160, 112, 14, 128, 14, 0, 0, 0, 0, 1, 244],
+      "format": "standard",
+      "players": [
+        {
+          "account": [1, 162, 173, 18, 126, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 0],
+          "display_name": "Ada",
+          "tag": 4096,
+          "ai": null,
+          "rating": {
+            "elo": 1512,
+            "rank": {
+              "league": "gold",
+              "division": 2,
+              "champion_place": null
+            }
+          },
+          "deck": {
+            "title": "Burn",
+            "rating": {
+              "elo": 1650,
+              "rank": {
+                "league": "gold",
+                "division": 1,
+                "champion_place": null
+              }
+            }
+          }
+        },
+        {
+          "account": [1, 162, 173, 19, 108, 72, 112, 14, 128, 14, 0, 0, 0, 0, 0, 1],
+          "display_name": "Merlin",
+          "tag": 4097,
+          "ai": {
+            "kind": "model",
+            "label": "Merlin 2"
+          },
+          "rating": {
+            "elo": 1488,
+            "rank": {
+              "league": "gold",
+              "division": 3,
+              "champion_place": null
+            }
+          },
+          "deck": null
+        }
+      ]
+    }
+  ]
+}

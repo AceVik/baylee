@@ -315,7 +315,10 @@ ManageEndClosed = Closed by an administrator
 ManageCutOff = Broken off
 ManageOtherEnd = Other
 ManageFindFinished = Find a player by name…
-ManageRankedNoNames = A ranked duel does not name its players here.
+ManageRankedNoNames = Baylee Central knows who plays a ranked duel, and names them only to its own administrators.
+ManageNoChat = Everything about games and players can be read here, except what people write to each other in the chat.
+ManageNoDecksKept = The cards of this game are no longer on record.
+ManageDeckElo = Deck Elo
 # Players.
 ManageHereNow = Here now
 ManageIsBanned = Banned

@@ -1,6 +1,7 @@
-//! The gateway's accounts: `GET /manage/players`, `GET /manage/players/{id}`.
+//! The gateway's accounts: `GET /manage/players`, `GET /manage/players/{id}` and
+//! the decks one keeps there.
 //!
-//! No sign-in name, address, e-mail or deck is in any of it, and a search finds
+//! No sign-in name, address or e-mail is in any of it, and a search finds
 //! nobody by their sign-in name.
 
 use serde::Deserialize;
@@ -73,4 +74,29 @@ pub struct Person {
     pub bans: Vec<Ban>,
     /// Whether it is the reader's own, which they cannot ban.
     pub yourself: bool,
+}
+
+/// `GET /manage/players/{id}/decks`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Decks {
+    /// Those saved last first.
+    pub decks: Vec<KeptDeck>,
+}
+
+/// A deck an account keeps at the gateway.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct KeptDeck {
+    /// Its id.
+    pub id: String,
+    /// What its player calls it.
+    pub name: String,
+    /// Its format, by Scryfall's key.
+    pub format: String,
+    /// When it was last saved.
+    pub updated_at: String,
+    /// Its cards.
+    #[serde(flatten)]
+    pub lines: super::games::DeckLines,
 }

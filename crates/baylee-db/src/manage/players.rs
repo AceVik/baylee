@@ -41,6 +41,14 @@ impl Sought {
     }
 }
 
+/// Whether the account `a` has the name and the tag of a [`Sought`].
+pub(super) fn of_name(name: &str, tag: &str) -> String {
+    format!(
+        "({name} = '' OR strpos(lower(a.display_name), lower({name})) > 0) \
+         AND ({tag}::int4 IS NULL OR a.tag = {tag})"
+    )
+}
+
 /// One account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Player {
@@ -135,8 +143,7 @@ pub async fn search(
     now: OffsetDateTime,
     offset: u32,
 ) -> Result<(Vec<Player>, i64), DbErr> {
-    let filter = "($2 = '' OR strpos(lower(a.display_name), lower($2)) > 0) \
-                  AND ($3::int4 IS NULL OR a.tag = $3)";
+    let filter = of_name("$2", "$3");
     let values = || -> Vec<sea_orm::Value> {
         vec![now.into(), sought.name.clone().into(), sought.tag.into()]
     };

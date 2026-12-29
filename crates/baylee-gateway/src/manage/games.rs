@@ -56,6 +56,10 @@ struct GamesAsked {
     /// @description That this account sat in, by its id at this gateway.
     /// @openapi format: uuid
     player: Option<String>,
+    /// @description That somebody of this name sat in: a part of a display name,
+    /// a tag as `#af03`, or both, at most 64 characters. A ranked chair has no
+    /// name here.
+    name: Option<String>,
     /// @description Begun on this UTC day.
     /// @openapi format: date
     day: Option<String>,
@@ -87,6 +91,13 @@ impl GamesAsked {
         else {
             return refused("not an account's id");
         };
+        if self
+            .name
+            .as_ref()
+            .is_some_and(|name| name.chars().count() > super::players::MAX_TEXT)
+        {
+            return refused("not a name");
+        }
         if self.day.as_deref().is_some_and(|day| !is_day(day)) {
             return refused("not a day, such as 2026-12-24");
         }
@@ -97,6 +108,10 @@ impl GamesAsked {
             kind: self.kind,
             format: self.format,
             player,
+            named: self
+                .name
+                .as_deref()
+                .map(baylee_db::manage::players::Sought::parse),
             day: self.day,
             before: self.before,
         })
@@ -187,6 +202,13 @@ pub(crate) struct ChairShown {
     /// @description Their account at this gateway, where `player` is one.
     /// @openapi format: uuid
     account_id: Option<String>,
+    /// @description Which level of the house AI or which model it was, where the
+    /// game's record says so.
+    mind: Option<String>,
+    /// @description The colours of its deck, as `WUBRG` letters; empty for none.
+    colours: Option<String>,
+    /// @description Its commander.
+    commander: Option<&'static str>,
     /// @description Whether it won.
     won: bool,
 }
@@ -214,6 +236,11 @@ pub(super) fn shown(game: store::Game) -> FinishedGame {
                     .zip(chair.tag)
                     .map(|(name, tag)| crate::handle::handle(&name, tag)),
                 account_id: chair.account.map(|id| id.to_string()),
+                mind: chair.mind,
+                colours: chair.colours,
+                commander: chair
+                    .commander
+                    .and_then(|card| crate::blocks::pool_name(u32::try_from(card).ok()?)),
                 won: chair.won,
             })
             .collect(),
@@ -283,6 +310,7 @@ mod tests {
                 kind: None,
                 format: None,
                 player: None,
+                name: None,
                 day: None,
                 before: None,
             };

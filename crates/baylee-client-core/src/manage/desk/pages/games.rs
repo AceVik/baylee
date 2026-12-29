@@ -1,11 +1,16 @@
 //! Games that are over.
 
 use super::super::moments::{seconds, written_day};
+use super::super::seated::{named, rated, with_rating};
 use super::super::wanted::Wanted;
 use super::super::{Answered, Question};
-use super::{Act, Block, Cell, Column, Control, Cx, Detail, Page, Phrase, Row, Table, Tone, kind};
-use crate::i18n::Lang;
+use super::{
+    Act, Block, Cell, Column, Control, Cx, Detail, Fact, Page, Phrase, Row, State, Table, Tone,
+    kind,
+};
+use crate::i18n::{Lang, ai_name};
 use crate::manage::asks::Sought;
+use crate::manage::central::SeatedPlayer;
 use crate::manage::games::{Chair, End, Game, Played, Sitter};
 
 pub(super) fn end(lang: Lang, end: End) -> (&'static str, Tone) {
@@ -21,15 +26,56 @@ pub(super) fn end(lang: Lang, end: End) -> (&'static str, Tone) {
     (phrase.text(lang), tone)
 }
 
-/// Who sat in a chair.
-fn sat(lang: Lang, chair: &Chair) -> String {
+/// Who sat in a chair of `game`.
+fn sat(cx: &Cx<'_>, game: &Game, chair: &Chair) -> String {
+    let lang = cx.lang;
+    if let Some(player) = seated(cx, game, chair) {
+        return with_rating(lang, player);
+    }
+    let mind = chair
+        .mind
+        .as_ref()
+        .map(|mind| ai_name(lang, mind).map_or_else(|| mind.clone(), str::to_owned));
     match (&chair.player, chair.sitter) {
         (Some(name), _) => name.clone(),
-        (None, Sitter::House) => Phrase::SeatHouse.text(lang).to_owned(),
-        (None, Sitter::Model) => Phrase::ManageAiModel.text(lang).to_owned(),
+        (None, Sitter::House) => mind.unwrap_or_else(|| Phrase::SeatHouse.text(lang).to_owned()),
+        (None, Sitter::Model) => {
+            mind.unwrap_or_else(|| Phrase::ManageAiModel.text(lang).to_owned())
+        }
         (None, Sitter::Person) => Phrase::ManageRankedPlayer.text(lang).to_owned(),
         (None, Sitter::Unknown) => Phrase::ManageNotRecorded.text(lang).to_owned(),
     }
+}
+
+/// What Central says of a ranked chair.
+fn seated<'a>(cx: &Cx<'a>, game: &Game, chair: &Chair) -> Option<&'a SeatedPlayer> {
+    (game.kind == Played::Ranked)
+        .then(|| cx.seated(&game.id, usize::from(chair.seat)))
+        .flatten()
+}
+
+/// Whether a chair is said by more than what kind of player sat there.
+fn has_name(cx: &Cx<'_>, game: &Game, chair: &Chair) -> bool {
+    chair.player.is_some()
+        || matches!(chair.sitter, Sitter::House | Sitter::Model)
+        || seated(cx, game, chair).is_some()
+}
+
+/// Those who sat in `game` and have a page: at the gateway, or at Central.
+fn leads(cx: &Cx<'_>, game: &Game) -> Vec<Control> {
+    game.chairs
+        .iter()
+        .filter_map(|chair| {
+            if let Some(player) = seated(cx, game, chair) {
+                return Some(Control::press(
+                    named(cx.lang, player),
+                    super::ladder::account(player.account),
+                ));
+            }
+            let (name, account) = (chair.player.clone()?, chair.account_id.clone()?);
+            Some(Control::press(name, Act::Open(Detail::Player(account))))
+        })
+        .collect()
 }
 
 /// Who won, by name.
@@ -45,19 +91,24 @@ pub(super) fn won_by(lang: Lang, names: impl Iterator<Item = String>) -> Cell {
 /// A table of finished games.
 pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
     let lang = cx.lang;
+    let ranked = games.iter().filter(|game| game.kind == Played::Ranked);
+    cx.asks_who_sits(ranked.map(|game| game.id.as_str()));
     let rows = games
         .iter()
         .map(|game| {
             let at = game.ended_at.as_deref().unwrap_or(&game.started_at);
             let (how, tone) = end(lang, game.end);
-            let people: Vec<String> = game.chairs.iter().map(|chair| sat(lang, chair)).collect();
+            let people: Vec<String> = game
+                .chairs
+                .iter()
+                .map(|chair| sat(cx, game, chair))
+                .collect();
             // Who has no name here is not said to have won: "a ranked player"
             // is both of them.
-            let winners = game.chairs.iter().filter(|chair| {
-                chair.won
-                    && (chair.player.is_some()
-                        || matches!(chair.sitter, Sitter::House | Sitter::Model))
-            });
+            let winners = game
+                .chairs
+                .iter()
+                .filter(|chair| chair.won && has_name(cx, game, chair));
             let mut row = Row::new(
                 game.id.clone(),
                 vec![
@@ -65,7 +116,7 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                     Cell::text(kind(lang, game.kind)),
                     Cell::text(super::format(lang, game.format.as_deref())),
                     Cell::text(people.join(", ")),
-                    won_by(lang, winners.map(|chair| sat(lang, chair))),
+                    won_by(lang, winners.map(|chair| sat(cx, game, chair))),
                     Cell::text(how).meant(tone),
                     Cell::length(lang, game.length_secs),
                     game.turns.map_or_else(
@@ -77,15 +128,8 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                         .map_or_else(|| Cell::unknown(lang), Cell::text),
                 ],
             );
-            row.leads = game
-                .chairs
-                .iter()
-                .filter_map(|chair| {
-                    let (name, account) = (chair.player.clone()?, chair.account_id.clone()?);
-                    Some(Control::press(name, Act::Open(Detail::Player(account))))
-                })
-                .collect();
-            row
+            row.leads = leads(cx, game);
+            row.opening(Act::Open(Detail::Game(Box::new(game.clone()))))
         })
         .collect();
     Table {
@@ -117,27 +161,9 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
     }
 }
 
-pub(super) fn finished(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
-    let lang = cx.lang;
-    let filters = &cx.desk.filters;
-    let mut kinds = vec![(
-        cx.text(Phrase::BrowseAll),
-        Act::Kind(None),
-        filters.kind.is_none(),
-    )];
-    kinds.extend(
-        Played::ALL
-            .into_iter()
-            .filter(|kind| *kind != Played::Unknown)
-            .map(|which| {
-                (
-                    kind(lang, which).to_owned(),
-                    Act::Kind(Some(which)),
-                    filters.kind == Some(which),
-                )
-            }),
-    );
-    controls.push(cx.choice(None, kinds));
+/// The day the finished games began on.
+fn days(cx: &Cx<'_>) -> Control {
+    let (lang, filters) = (cx.lang, &cx.desk.filters);
     let today = cx.clock.today_utc();
     let mut days = vec![
         (cx.text(Phrase::ManageAnyDay), None),
@@ -147,16 +173,20 @@ pub(super) fn finished(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     if let Some(day) = filters.day.filter(|day| *day < today - 1) {
         days.push((cx.clock.day(lang, day), Some(day)));
     }
-    controls.push(
-        cx.choice(
-            None,
-            days.into_iter()
-                .map(|(name, day)| (name, Act::Day(day), filters.day == day))
-                .collect(),
-        ),
-    );
-    controls.push(cx.find(Phrase::ManageFindFinished));
+    cx.choice(
+        None,
+        days.into_iter()
+            .map(|(name, day)| (name, Act::Day(day), filters.day == day))
+            .collect(),
+    )
+}
 
+/// The finished games that are looked for, and whether there are more.
+fn found(cx: &Cx<'_>) -> Result<(Vec<Game>, bool), State> {
+    let filters = &cx.desk.filters;
+    // An account's id is found too, else what is typed is a name.
+    let typed = cx.desk.sought.trim();
+    let account = uuid::Uuid::parse_str(typed).is_ok();
     let mut games: Vec<Game> = Vec::new();
     let mut before = None;
     let mut more = false;
@@ -164,7 +194,8 @@ pub(super) fn finished(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         let sought = Sought {
             kind: filters.kind,
             format: filters.format.clone(),
-            player: Some(cx.desk.sought.trim().to_owned()).filter(|text| !text.is_empty()),
+            player: account.then(|| typed.to_owned()),
+            name: (!account && !typed.is_empty()).then(|| typed.to_owned()),
             day: filters.day.and_then(written_day),
             before: before.clone(),
         };
@@ -186,6 +217,34 @@ pub(super) fn finished(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
             break;
         }
     }
+    Ok((games, more))
+}
+
+pub(super) fn finished(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
+    let lang = cx.lang;
+    let filters = &cx.desk.filters;
+    let mut kinds = vec![(
+        cx.text(Phrase::BrowseAll),
+        Act::Kind(None),
+        filters.kind.is_none(),
+    )];
+    kinds.extend(
+        Played::ALL
+            .into_iter()
+            .filter(|kind| *kind != Played::Unknown)
+            .map(|which| {
+                (
+                    kind(lang, which).to_owned(),
+                    Act::Kind(Some(which)),
+                    filters.kind == Some(which),
+                )
+            }),
+    );
+    controls.push(cx.choice(None, kinds));
+    controls.push(days(cx));
+    controls.push(cx.find(Phrase::ManageFindFinished));
+
+    let (games, more) = found(cx)?;
     // The formats of what is listed, and the one that is chosen.
     let mut formats: Vec<String> = filters.format.iter().cloned().collect();
     for game in &games {
@@ -211,12 +270,178 @@ pub(super) fn finished(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         }));
         controls.insert(1, cx.choice(None, options));
     }
-    Ok(vec![
-        Block::Table(Table {
-            more,
-            searched: true,
-            ..table(cx, "games", &games)
-        }),
-        Block::Note(cx.text(Phrase::ManageRankedNoNames), Tone::Quiet),
-    ])
+    let mut blocks = vec![Block::Table(Table {
+        more,
+        searched: true,
+        ..table(cx, "games", &games)
+    })];
+    if cx.desk.rights.central != Some(true) {
+        blocks.push(Block::Note(
+            cx.text(Phrase::ManageRankedNoNames),
+            Tone::Quiet,
+        ));
+    }
+    blocks.push(Block::Note(cx.text(Phrase::ManageNoChat), Tone::Quiet));
+    Ok(blocks)
+}
+
+/// The tables of the decks: a game has at most eight chairs.
+const DECKS: [&str; 8] = [
+    "deck-1", "deck-2", "deck-3", "deck-4", "deck-5", "deck-6", "deck-7", "deck-8",
+];
+
+/// One finished game: how it went, who sat there and with which cards.
+pub(super) fn game(cx: &Cx<'_>, game: &Game) -> Vec<Block> {
+    let lang = cx.lang;
+    if game.kind == Played::Ranked {
+        cx.asks_who_sits([game.id.as_str()]);
+    }
+    let at = game.ended_at.as_deref().unwrap_or(&game.started_at);
+    let (how, tone) = end(lang, game.end);
+    let known = |cell: Cell| (cell != Cell::unknown(lang)).then_some(cell);
+    let mut facts = vec![
+        Fact::new(cx.text(Phrase::ManageKind), kind(lang, game.kind)),
+        Fact::new(
+            cx.text(Phrase::CheckFormat),
+            super::format(lang, game.format.as_deref()),
+        ),
+        Fact::new(cx.text(Phrase::ManageEndedAt), cx.clock.said(lang, at)),
+        Fact::new(cx.text(Phrase::ManageEndHow), how).meant(tone),
+    ];
+    facts.extend(
+        known(Cell::length(lang, game.length_secs))
+            .map(|cell| Fact::of(cx.text(Phrase::ManageLength), &cell)),
+    );
+    facts.extend(
+        game.turns
+            .map(|turns| Fact::new(cx.text(Phrase::ManageTurns), turns.to_string())),
+    );
+    facts.extend(
+        game.build
+            .as_ref()
+            .map(|build| Fact::new(cx.text(Phrase::ManageBuild), build.clone())),
+    );
+    let mut blocks = vec![
+        Block::Heading(
+            game.chairs
+                .iter()
+                .map(|chair| match seated(cx, game, chair) {
+                    Some(player) => named(lang, player),
+                    None => sat(cx, game, chair),
+                })
+                .collect::<Vec<_>>()
+                .join(" – "),
+        ),
+        Block::Facts(facts),
+        Block::Table(chairs(cx, game)),
+    ];
+    let question = Question::GameDecks {
+        game: game.id.clone(),
+    };
+    let decks = match cx.at_gateway(question) {
+        Ok(Answered::GameDecks(decks)) => &decks.decks,
+        Ok(_) => return blocks,
+        // A record is not kept for ever, and an older gateway tells none.
+        Err(State::Refused(_, false)) => {
+            blocks.push(Block::Note(cx.text(Phrase::ManageNoDecksKept), Tone::Quiet));
+            return blocks;
+        }
+        Err(state) => {
+            blocks.push(Block::State(state));
+            return blocks;
+        }
+    };
+    let mut tables = DECKS
+        .into_iter()
+        .zip(decks)
+        .enumerate()
+        .map(|(seat, (id, deck))| {
+            let who = game
+                .chairs
+                .iter()
+                .find(|chair| usize::from(chair.seat) == seat)
+                .map_or_else(
+                    || Phrase::ManageSeat.fill(lang, &[&(seat + 1).to_string()]),
+                    |chair| sat(cx, game, chair),
+                );
+            Block::Table(super::decks::table(cx, id, who, deck))
+        });
+    while let Some(first) = tables.next() {
+        blocks.push(match tables.next() {
+            Some(second) => super::halves(first, second),
+            None => first,
+        });
+    }
+    blocks
+}
+
+/// The chairs of a finished game.
+fn chairs(cx: &Cx<'_>, game: &Game) -> Table {
+    let lang = cx.lang;
+    let ranked = game
+        .chairs
+        .iter()
+        .any(|chair| seated(cx, game, chair).is_some());
+    let rows = game
+        .chairs
+        .iter()
+        .map(|chair| {
+            let player = seated(cx, game, chair);
+            let mut cells = vec![
+                Cell::ordered(
+                    (u16::from(chair.seat) + 1).to_string(),
+                    f64::from(chair.seat),
+                ),
+                Cell::text(
+                    player.map_or_else(|| sat(cx, game, chair), |player| named(lang, player)),
+                ),
+                if chair.won {
+                    Cell::text(cx.text(Phrase::BookWon)).meant(Tone::Good)
+                } else {
+                    Cell::unknown(lang)
+                },
+                chair.colours.as_ref().map_or_else(
+                    || Cell::unknown(lang),
+                    |letters| Cell::text(super::colours(lang, letters)),
+                ),
+                chair
+                    .commander
+                    .as_ref()
+                    .map_or_else(|| Cell::unknown(lang), Cell::text),
+            ];
+            if ranked {
+                cells.push(
+                    player
+                        .and_then(|player| player.rating)
+                        .map_or_else(|| Cell::unknown(lang), |of| Cell::text(rated(lang, of))),
+                );
+            }
+            let row = Row::new(chair.seat.to_string(), cells);
+            match (player, &chair.account_id) {
+                (Some(player), _) => row.opening(super::ladder::account(player.account)),
+                (None, Some(account)) => row.opening(Act::Open(Detail::Player(account.clone()))),
+                (None, None) => row,
+            }
+        })
+        .collect();
+    let mut columns = vec![
+        Column::text(cx.text(Phrase::ManageSeatNumber), 3.0).growing(0.1),
+        Column::text(cx.text(Phrase::ProfilePlayer), 10.0).growing(1.4),
+        Column::text(cx.text(Phrase::ManageWinner), 5.0).growing(0.2),
+        Column::text(cx.text(Phrase::ManageColours), 6.0).growing(0.5),
+        Column::text(cx.text(Phrase::BuildCommander), 9.0).growing(1.0),
+    ];
+    if ranked {
+        columns.push(Column::text(cx.text(Phrase::ManageElo), 8.0).growing(0.6));
+    }
+    Table {
+        id: "game-chairs",
+        title: Some(cx.text(Phrase::ManageChairs)),
+        about: 1,
+        columns,
+        rows,
+        per_page: 8,
+        searched: true,
+        ..Table::default()
+    }
 }

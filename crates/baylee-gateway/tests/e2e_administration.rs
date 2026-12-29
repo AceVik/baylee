@@ -13,11 +13,11 @@ use baylee_client_core::manage::asks::{Order, Question, Sought};
 use baylee_client_core::manage::balance::Balance;
 use baylee_client_core::manage::card_use::{CardList, CardUse};
 use baylee_client_core::manage::connections::Connections;
-use baylee_client_core::manage::games::{End, GamePage, Played, Sitter};
+use baylee_client_core::manage::games::{End, GameDecks, GamePage, Played, Sitter};
 use baylee_client_core::manage::modes::Modes;
 use baylee_client_core::manage::notices::{Announcements, Weight};
 use baylee_client_core::manage::play_times::People;
-use baylee_client_core::manage::players::{Person, PlayerPage};
+use baylee_client_core::manage::players::{Decks, Person, PlayerPage};
 use baylee_client_core::manage::statistics::Statistics;
 use baylee_client_core::manage::tables::Tables;
 use baylee_client_core::manage::{cards, made_up, server};
@@ -56,6 +56,10 @@ fn questions() -> Vec<Question> {
             offset: 0,
         },
         Question::Player { id: NO_GAME.into() },
+        Question::PlayerDecks { id: NO_GAME.into() },
+        Question::GameDecks {
+            game: NO_GAME.into(),
+        },
         Question::Cards { text: "sol".into() },
         Question::Blocks { offset: 0 },
         Question::Sets,
@@ -269,6 +273,7 @@ fn nobody_but_an_administrators_program_comes_in() {
         "/manage/games?day=yesterday",
         "/manage/games?player=ada",
         "/manage/games?limit=1000",
+        "/manage/games?name=0123456789012345678901234567890123456789012345678901234567890123456789",
         "/manage/players?offset=100001",
         "/manage/cards?q=s",
         "/manage/server?hours=48",
@@ -376,15 +381,23 @@ async fn the_answers_are_those_the_page_was_built_from() {
         assert_eq!(give(&house, &admin, &order).0, 204, "{order:?}");
     }
     let mut asked = questions();
-    asked.retain(|question| !matches!(question, Question::Player { .. }));
+    asked.retain(|question| {
+        !matches!(
+            question,
+            Question::Player { .. } | Question::PlayerDecks { .. } | Question::GameDecks { .. }
+        )
+    });
     asked.push(Question::Player { id: them.clone() });
+    asked.push(Question::PlayerDecks { id: me.clone() });
     for question in asked {
         let real: Value = answer(&house, &admin, &question);
         let made = match question {
             Question::Statistics { .. } => made_up::STATISTICS,
             Question::Games(_) => made_up::GAMES,
             Question::Players { .. } => made_up::PLAYERS,
+            Question::GameDecks { .. } => made_up::GAME_DECKS,
             Question::Player { .. } => made_up::PLAYER,
+            Question::PlayerDecks { .. } => made_up::PLAYER_DECKS,
             Question::Cards { .. } => made_up::CARDS,
             Question::Blocks { .. } => made_up::BLOCKS,
             Question::Sets => made_up::SETS,
@@ -412,7 +425,16 @@ async fn the_answers_are_those_the_page_was_built_from() {
     assert_eq!(told.ends.cut_off, 0, "a running game has no end yet");
     assert_eq!(told.against.house, 1);
 
+    // What nobody has seen yet is told where the hidden cards are, or not at
+    // all.
+    let hidden = Question::GameDecks { game: runs }.path();
+    assert_eq!(house.get(Some(&admin), &hidden).0, 409);
+
     // The filters, each with what it finds and what it does not.
+    let handle = answer::<Person>(&house, &admin, &Question::Player { id: me.clone() })
+        .player
+        .handle;
+    let (called, tag) = handle.rsplit_once('#').expect("a name and a tag");
     let find = |sought: Sought| -> usize {
         let page: GamePage = answer(&house, &admin, &Question::Games(sought));
         page.games.len()
@@ -444,6 +466,34 @@ async fn the_answers_are_those_the_page_was_built_from() {
         (
             Sought {
                 player: Some(them.clone()),
+                ..none()
+            },
+            0,
+        ),
+        (
+            Sought {
+                name: Some(handle.clone()),
+                ..none()
+            },
+            1,
+        ),
+        (
+            Sought {
+                name: Some(called.to_uppercase()),
+                ..none()
+            },
+            1,
+        ),
+        (
+            Sought {
+                name: Some(format!("#{tag}")),
+                ..none()
+            },
+            1,
+        ),
+        (
+            Sought {
+                name: Some("nobody is called that".into()),
                 ..none()
             },
             0,
@@ -490,6 +540,33 @@ async fn the_answers_are_those_the_page_was_built_from() {
     assert_eq!(server.step_secs, 60);
 }
 
+/// The decks of the finished game `over`, and the one `player` keeps.
+fn what_was_played_is_told(house: &House, admin: &str, player: &str, over: String) {
+    // What both played, by its record.
+    let decks = Question::GameDecks { game: over };
+    let real: Value = answer(house, admin, &decks);
+    let made = serde_json::from_str(made_up::GAME_DECKS).expect("json");
+    same_shape(&decks.path(), &real, &made);
+    let real: GameDecks = answer(house, admin, &decks);
+    assert_eq!(real.decks.len(), 2);
+    let mine = &real.decks[0];
+    let count = |lines: &[String]| -> usize {
+        let of = |line: &String| line.split_once(' ')?.0.parse::<usize>().ok();
+        lines.iter().filter_map(of).sum()
+    };
+    assert!(count(&mine.cards) + count(&mine.commanders) >= 60, "{mine:?}");
+    let page: GamePage = answer(house, admin, &Question::Games(Sought::default()));
+    let chairs = &page.games[0].chairs;
+    assert!(chairs[0].mind.is_none() && chairs[1].mind.is_some());
+    assert!(chairs.iter().all(|chair| chair.colours.is_some()));
+    let me = account_of(house, player);
+    let kept: Decks = answer(house, admin, &Question::PlayerDecks { id: me });
+    let [deck] = &kept.decks[..] else {
+        panic!("one deck: {kept:?}");
+    };
+    assert_eq!(deck.lines, *mine, "the deck as it was played");
+}
+
 /// A whole game, from the engine's log to the page: its cards, who began, who
 /// left and how fast it answered.
 #[tokio::test(flavor = "multi_thread")]
@@ -519,10 +596,11 @@ async fn a_finished_game_is_added_up_in_the_background() {
     let told: CardUse = answer(&house, &admin, &cards);
     assert_eq!((told.days, told.waiting), (7, 0));
     assert!(told.acts_since.is_some() && told.reports_since.is_some());
-    // One deck is in the sums, and in no list.
-    assert_eq!((told.total, told.cards.len()), (0, 0));
+    // One deck is enough to be listed.
     let played: u64 = told.coverage.iter().map(|of| of.played).sum();
     assert!(played > 0);
+    assert_eq!(told.total, played);
+    assert!(told.cards.iter().all(|card| card.now.decks == 1));
     let raised = "WITH more AS (UPDATE card_day SET decks = 5, decided = 5 RETURNING 1) \
                   SELECT count(*) FROM more";
     assert_eq!(u64::try_from(house.gw.scalar(raised)), Ok(played));
@@ -550,6 +628,8 @@ async fn a_finished_game_is_added_up_in_the_background() {
         never.total,
         told.coverage.iter().map(|of| of.never).sum::<u64>()
     );
+
+    what_was_played_is_told(&house, &admin, &player, over);
 
     let told: Balance = answer(&house, &admin, &balance);
     assert_eq!(
