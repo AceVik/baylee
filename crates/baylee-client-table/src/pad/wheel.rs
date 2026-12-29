@@ -13,6 +13,19 @@ const OPENS_AFTER: f64 = 0.25;
 /// How far the stick is pushed when it still counts as pushed.
 const PUSHED: f32 = 0.35;
 
+/// What the button is held for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Held {
+    /// The menu, which is not drawn yet, or the stick has been pushed since
+    /// before: what it points at was a step of the cursor and chooses nothing.
+    #[default]
+    Waits,
+    /// The menu is drawn and the stick has been in the middle.
+    Chooses,
+    /// Another button that was pressed meanwhile.
+    Another,
+}
+
 /// The menu as it stands.
 #[derive(Resource, Clone, Copy, PartialEq, Debug, Default)]
 pub struct Wheel {
@@ -21,15 +34,15 @@ pub struct Wheel {
     /// The deed that is chosen.
     pub at: Option<usize>,
     since: Option<f64>,
-    /// Another button was pressed meanwhile: it was held for that.
-    spent: bool,
+    held: Held,
     /// The stick has not been back in the middle since.
     pushed: bool,
 }
 
 impl Wheel {
-    /// Takes one frame and answers with the deed that was let go on. `broke`
-    /// says that the controller fell silent: it was unplugged or the window
+    /// Takes one frame and answers with the deed that was let go on: one that
+    /// was pointed at after the menu was drawn and the stick had been in the
+    /// middle, so that nothing is chosen that could not be read. `broke` says that the controller fell silent: it was unplugged or the window
     /// went behind another, which does nothing.
     pub(super) fn turn(
         &mut self,
@@ -44,7 +57,7 @@ impl Wheel {
         }
         let pushed = heard.tilt.0.hypot(heard.tilt.1) >= PUSHED;
         if !heard.held.has(opens) {
-            let deed = self.at.filter(|_| !self.spent && self.since.is_some());
+            let deed = self.at;
             *self = Self {
                 pushed: self.pushed && pushed,
                 ..Self::default()
@@ -52,18 +65,33 @@ impl Wheel {
             return deed.map(|at| WHEEL[at]);
         }
         let since = *self.since.get_or_insert(now);
-        self.pushed = pushed;
-        self.spent |= heard.pressed.iter().any(|button| button != opens);
-        self.at = wedge(heard.tilt, self.at).filter(|_| !self.spent);
-        self.open = !self.spent && (self.at.is_some() || now - since >= OPENS_AFTER);
+        // Held for another button, it leaves the stick to the cursor.
+        self.pushed = pushed && (self.pushed || self.held != Held::Another);
+        if heard.pressed.iter().any(|button| button != opens) {
+            self.held = Held::Another;
+        }
+        self.open = self.held != Held::Another && now - since >= OPENS_AFTER;
+        if self.open && !pushed {
+            self.held = Held::Chooses;
+        }
+        self.at = wedge(heard.tilt, self.at).filter(|_| self.held == Held::Chooses);
         None
     }
 
     /// Whether the directions are the menu's: while it is held open, and after
     /// it until the stick is back in the middle.
     pub(super) const fn has_the_stick(&self) -> bool {
-        self.pushed || self.since.is_some() && !self.spent
+        self.pushed || self.since.is_some() && !matches!(self.held, Held::Another)
     }
+}
+
+/// Whether a deed only opens something to be read. Every other one answers
+/// what stands, or says how the next questions are answered.
+pub(super) const fn only_opens(deed: Action) -> bool {
+    matches!(
+        deed,
+        Action::ChatOpen | Action::ToggleLog | Action::ToggleBrowser
+    )
 }
 
 #[cfg(test)]
@@ -109,6 +137,50 @@ mod tests {
         assert!(!wheel.has_the_stick());
     }
 
+    /// The button is what takes whole groups too, and the stick may be pushed
+    /// as it goes down: nothing is chosen that the player has not seen drawn.
+    #[test]
+    fn a_stick_that_was_pushed_before_the_menu_stood_chooses_nothing() {
+        for frames in [0, 1, 20] {
+            let mut wheel = Wheel::default();
+            let mut now = 1.0;
+            let mut turn = |wheel: &mut Wheel, heard: Heard| {
+                now += 0.05;
+                wheel.turn(&heard, OPENS, false, now)
+            };
+            turn(&mut wheel, heard(true, (1.0, 0.0), Some(OPENS)));
+            for _ in 0..frames {
+                turn(&mut wheel, heard(true, (1.0, 0.0), None));
+            }
+            assert_eq!(wheel.at, None, "{frames}");
+            assert_eq!(wheel.open, frames == 20);
+            let after = turn(&mut wheel, heard(false, (1.0, 0.0), None));
+            assert_eq!(after, None, "{frames}");
+        }
+        let mut wheel = Wheel::default();
+        for (at, tilt) in [(1.0, 1.0), (2.0, 1.0), (2.1, 0.0), (2.2, 1.0)] {
+            wheel.turn(&heard(true, (tilt, 0.0), None), OPENS, false, at);
+        }
+        assert_eq!(wheel.at, Some(2), "back in the middle it counts");
+    }
+
+    /// Held for another button, it leaves the stick to the cursor once that
+    /// was in the middle.
+    #[test]
+    fn held_for_another_button_the_stick_walks_on() {
+        let mut wheel = Wheel::default();
+        let south = Some(PadButton::South);
+        for (tilt, pressed, wheels) in [
+            (1.0, Some(OPENS), true),
+            (1.0, south, true),
+            (0.0, None, false),
+            (1.0, None, false),
+        ] {
+            wheel.turn(&heard(true, (tilt, 0.0), pressed), OPENS, false, 1.0);
+            assert_eq!(wheel.has_the_stick(), wheels, "{tilt} {pressed:?}");
+        }
+    }
+
     #[test]
     fn the_middle_another_button_and_a_lost_controller_do_nothing() {
         for (last, broke) in [
@@ -117,11 +189,13 @@ mod tests {
             (heard(true, (1.0, 0.0), None), true),
         ] {
             let mut wheel = Wheel::default();
-            wheel.turn(&heard(true, (1.0, 0.0), Some(OPENS)), OPENS, false, 1.0);
+            for (at, tilt) in [(1.0, 0.0), (1.4, 0.0), (1.5, 1.0)] {
+                wheel.turn(&heard(true, (tilt, 0.0), None), OPENS, false, at);
+            }
             assert_eq!(wheel.at, Some(2));
-            assert_eq!(wheel.turn(&last, OPENS, broke, 1.1), None);
+            assert_eq!(wheel.turn(&last, OPENS, broke, 1.6), None);
             let after = heard(false, (0.0, 0.0), None);
-            assert_eq!(wheel.turn(&after, OPENS, false, 1.2), None, "{last:?}");
+            assert_eq!(wheel.turn(&after, OPENS, false, 1.7), None, "{last:?}");
         }
     }
 }

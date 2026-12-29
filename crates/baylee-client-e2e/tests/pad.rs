@@ -327,8 +327,10 @@ fn the_tables_own_menus(launch: Launch, fingers: bool) {
         client.pad_press("east")?;
         client.wait_until("the menu is shut", |s| s.at("/hands/zone").is_null())?;
         client.pad_down("trigger-left")?;
+        // The stick chooses once the menu is drawn.
+        std::thread::sleep(Duration::from_millis(600));
         client.pad_stick("left", 1.0, 0.0)?;
-        std::thread::sleep(Duration::from_millis(400));
+        client.settled()?;
         client.screenshot("wheel")?;
         client.pad_stick("left", 0.0, 0.0)?;
         client.pad_up("trigger-left")?;

@@ -12,6 +12,8 @@
 //! there, and Accept presses it: with the click a mouse would make, so that
 //! what guards an answer from a click guards it from a button.
 
+use std::hash::{Hash, Hasher};
+
 use baylee_client_core::padmap::asks::{Begins, begins};
 use baylee_client_core::padmap::{Door, Way};
 use baylee_core::ids::ObjectId;
@@ -62,7 +64,10 @@ pub enum Reach {
     /// The control on that side.
     Step(Way),
     /// Press the one the ring stands on.
-    Press,
+    Press {
+        /// Whether the button had been left alone for [`super::TOO_SOON`].
+        quiet: bool,
+    },
     /// Back to the cards.
     Leave,
     /// The game menu, open or shut.
@@ -73,6 +78,7 @@ pub enum Reach {
 pub(super) fn at_control(
     door: Door,
     shifted: bool,
+    quiet: bool,
     reached: Option<At>,
     duel: &Duel,
 ) -> Option<Reach> {
@@ -80,7 +86,7 @@ pub(super) fn at_control(
         Door::Previous => Reach::Zone { forward: false },
         Door::Next => Reach::Zone { forward: true },
         Door::Menu => Reach::Menu,
-        Door::Accept if reached.is_some() && !shifted => Reach::Press,
+        Door::Accept if reached.is_some() && !shifted => Reach::Press { quiet },
         // What stands open is closed first, as it is by `Esc`; then the ring
         // goes back to the cards.
         Door::Back if reached.is_some_and(|at| !closes(at.zone, duel)) => Reach::Leave,
@@ -113,6 +119,38 @@ fn closes(zone: Zone, duel: &Duel) -> bool {
     }
 }
 
+/// How the ring came to stand on what it stands on. A press that was on its
+/// way before the player could see where the ring is does nothing.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Came {
+    /// The player went there, or has pressed it before.
+    Gone,
+    /// What it says changed under the ring at this time.
+    Changed(f64),
+    /// The ring was put there at this time, and nobody asked for it.
+    Put(f64),
+}
+
+impl Came {
+    /// Whether Accept is heard at `now`. A player who was tapping when the
+    /// ring was put somewhere has to stop first.
+    fn hears(self, quiet: bool, now: f64) -> bool {
+        match self {
+            Self::Gone => true,
+            Self::Changed(since) => now - since >= super::TOO_SOON,
+            Self::Put(since) => quiet && now - since >= super::TOO_SOON,
+        }
+    }
+
+    /// The control says something else than before.
+    const fn changed(self, now: f64) -> Self {
+        match self {
+            Self::Gone | Self::Changed(_) => Self::Changed(now),
+            Self::Put(_) => Self::Put(now),
+        }
+    }
+}
+
 /// The control the ring stands on.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct At {
@@ -124,6 +162,9 @@ pub struct At {
     pub place: Rect,
     /// The question it was reached on.
     question: u64,
+    /// The words on it, as a number that tells them from others.
+    says: u64,
+    came: Came,
 }
 
 /// Where a controller is among the controls; `None` while the card cursor has
@@ -148,8 +189,21 @@ impl Reached {
             zone,
             place: Rect::EMPTY,
             question: 0,
+            says: 0,
+            came: Came::Gone,
         }))
     }
+}
+
+/// How the ring went without the player having sent it away. The next Accept
+/// was meant for the control it stood on and not for the card under the cursor.
+#[derive(Resource, Clone, Copy, PartialEq, Debug, Default)]
+pub(super) struct Went {
+    /// Where it stood as something else was taken in hand, which a mouse that
+    /// is only bumped does too. It comes back with the controller.
+    pub(super) rests: Option<At>,
+    /// The control went, or its question did.
+    pub(super) lost: bool,
 }
 
 impl Zone {
@@ -203,7 +257,7 @@ type Roots = (
 type Row = Or<(With<hud::ChoiceButton>, With<hud::TrayCard>)>;
 
 #[derive(SystemParam)]
-struct Table<'w, 's> {
+pub(super) struct Table<'w, 's> {
     nodes: Query<'w, 's, Drawn>,
     controls: Query<'w, 's, (), (Control, Without<InteractionDisabled>)>,
     parents: Query<'w, 's, &'static ChildOf>,
@@ -213,7 +267,19 @@ struct Table<'w, 's> {
     menus: Query<'w, 's, &'static hud::MenuButton>,
     rows: Query<'w, 's, (), Row>,
     cards: Query<'w, 's, &'static hud::TrayCard>,
+    within: Query<'w, 's, &'static Children>,
+    words: Query<'w, 's, &'static Text>,
+    lists: Query<'w, 's, (), Lists>,
 }
+
+/// What lies over the table and has no part in its question: the menus and
+/// the lists that are read.
+type Lists = Or<(
+    With<hud::MenuPanel>,
+    With<hud::LogPanel>,
+    With<hud::replay_bar::ReplayBar>,
+    With<hud::replay_bar::ReplaySheet>,
+)>;
 
 /// A control as it is drawn now.
 #[derive(Clone, Copy, Debug)]
@@ -287,6 +353,32 @@ impl Table<'_, '_> {
         seen
     }
 
+    /// The words on a control, as a number that tells them from others.
+    fn says(&self, control: Entity) -> u64 {
+        let mut words = std::hash::DefaultHasher::new();
+        let all = std::iter::once(control).chain(self.within.iter_descendants(control));
+        for text in all.filter_map(|at| self.words.get(at).ok()) {
+            text.0.hash(&mut words);
+        }
+        words.finish()
+    }
+
+    /// Whether the ring stays where it is when another question comes. The
+    /// answers and the rows of the last one answer nothing of this one, and a
+    /// sheet is entered anew, at the row that one press too many may choose.
+    fn outlives(&self, was: At) -> bool {
+        match was.zone {
+            Zone::Cards | Zone::Stack | Zone::Seats => true,
+            Zone::Answers | Zone::Tray => false,
+            Zone::Over => {
+                use hud::MenuAction as M;
+                let menu = self.menus.get(was.control);
+                menu.is_ok_and(|menu| matches!(menu.action, M::ToggleGameMenu | M::ToggleLog))
+                    || self.lineage(was.control).any(|at| self.lists.contains(at))
+            }
+        }
+    }
+
     /// The part of `place` that the boxes it stands in show.
     fn shown(&self, of: Entity, place: Rect) -> Option<Rect> {
         self.parents
@@ -340,35 +432,100 @@ impl Table<'_, '_> {
             .copied()
     }
 
-    /// The first row of the game menu, once it is drawn.
+    /// Where the ring stands on a question that has just come, and whether that
+    /// is settled: the answers are drawn a frame or two after it.
+    fn begins_on(&self, seen: &[Seen], duel: &Duel) -> (Option<Seen>, bool) {
+        let first = self.first(seen, duel);
+        let question = duel.interaction.as_ref().filter(|i| i.is_mine());
+        let by_buttons = question.is_some_and(|i| {
+            begins(&i.prompt()) == Begins::Controls || duel.browser.answers_here(Some(i))
+        });
+        (first, first.is_some() || !by_buttons)
+    }
+
+    /// The ring as it is in this frame, on the control it stood on or the one
+    /// that is drawn in its place.
+    fn follows(&self, was: At, seen: &[Seen], question: u64, now: f64) -> Option<At> {
+        if was.question != question && !self.outlives(was) {
+            return None;
+        }
+        let at = self.at(again(was, seen)?, question, was.came);
+        let changed = at.says != was.says;
+        Some(At {
+            came: if changed {
+                was.came.changed(now)
+            } else {
+                was.came
+            },
+            ..at
+        })
+    }
+
+    fn at(&self, seen: Seen, question: u64, came: Came) -> At {
+        At {
+            control: seen.control,
+            zone: seen.zone,
+            place: seen.place,
+            question,
+            says: self.says(seen.control),
+            came,
+        }
+    }
+
+    /// The row of the card that is taken up while an order is made.
+    fn taken_up(&self, seen: &[Seen], duel: &Duel) -> Option<Seen> {
+        let card = holds(duel)?;
+        let is_it = |seen: &&Seen| {
+            let drawn = self.cards.get(seen.control);
+            drawn.is_ok_and(|drawn| drawn.object == card)
+        };
+        seen.iter().find(is_it).copied()
+    }
+
+    /// The button that opens the game menu.
+    fn opens_the_menu(&self, seen: &[Seen]) -> Option<Seen> {
+        let opens = |seen: &&Seen| {
+            let menu = self.menus.get(seen.control);
+            menu.is_ok_and(|menu| menu.action == hud::MenuAction::ToggleGameMenu)
+        };
+        seen.iter().find(opens).copied()
+    }
+
+    /// The first row of the game menu, once it is drawn, that one press too
+    /// many may choose: none that ends the game or offers to.
     fn menus_first(&self, seen: &[Seen]) -> Option<Seen> {
-        let inside = |seen: &&Seen| {
-            let mut above = self.lineage(seen.control);
-            above.any(|at| self.zones.get(at).is_ok_and(|(.., menu)| menu))
+        use hud::MenuAction as M;
+        let inside = |seen: &&Seen| self.in_the_menu(seen.control);
+        let ends = |seen: &Seen| {
+            let row = self.menus.get(seen.control);
+            row.is_ok_and(|row| matches!(row.action, M::OfferDraw | M::Concede | M::LeaveGame))
         };
         seen.iter()
             .filter(inside)
-            .min_by(|a, b| reading(a, b))
+            .min_by(|a, b| ends(a).cmp(&ends(b)).then_with(|| reading(a, b)))
             .copied()
     }
 
-    /// Where the ring stands in a part of the table that was gone to: on the
-    /// question's answers before the tools beside them, and on no refusal.
+    fn in_the_menu(&self, control: Entity) -> bool {
+        self.lineage(control)
+            .any(|at| self.zones.get(at).is_ok_and(|(.., menu)| menu))
+    }
+
+    /// Where the ring stands in a part of the table that was gone to: on what
+    /// sends, wherever it is drawn, on the other answers before the tools beside
+    /// them, and on no refusal.
     fn entry(&self, here: &[Seen], duel: &Duel) -> Option<Seen> {
         use hud::PromptAction as P;
-        let refuses = |seen: &Seen| {
-            self.answers
-                .get(seen.control)
-                .is_ok_and(|answer| matches!(answer.action, P::No | P::NoBatch | P::Mulligan))
+        let rank = |seen: &Seen| match self.answers.get(seen.control).map(|a| a.action) {
+            Ok(P::Confirm | P::TargetBatch | P::YesBatch) => 0,
+            Ok(P::DeclareNothing | P::StopRemembered | P::SkipTurn) => 2,
+            Ok(P::No | P::NoBatch | P::Mulligan) => 4,
+            Ok(_) => 1,
+            Err(_) => 3,
         };
-        let tool = |seen: &Seen| !self.answers.contains(seen.control);
         self.first(here, duel).or_else(|| {
             here.iter()
-                .min_by(|a, b| {
-                    (refuses(a), tool(a))
-                        .cmp(&(refuses(b), tool(b)))
-                        .then_with(|| reading(a, b))
-                })
+                .min_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| reading(a, b)))
                 .copied()
         })
     }
@@ -382,70 +539,72 @@ fn walk(
     duel: Option<Res<Duel>>,
     hands: Option<Res<Hands>>,
     pads: Res<super::Pads>,
+    clock: Res<Time<Real>>,
     table: Table,
     mut room: Room,
-    mut reached: ResMut<Reached>,
-    (mut began, mut enters): (Local<Option<u64>>, Local<bool>),
+    (mut reached, mut went): (ResMut<Reached>, ResMut<Went>),
+    (mut began, mut enters, mut armed): (Local<Option<u64>>, Local<bool>, Local<bool>),
     mut moved: MessageWriter<ListScrolled>,
     mut clicks: Click,
 ) {
     let asks: Vec<Reach> = asked.read().copied().collect();
     let open = pads.at_table();
     let pad = hands.is_some_and(|hands| hands.pad().is_some());
+    let time = clock.elapsed_secs_f64();
     let Some(duel) = duel.filter(|_| open && pad) else {
+        let stood = reached.0.or(went.rests);
+        went.set_if_neq(Went {
+            rests: stood.filter(|_| open),
+            lost: went.lost || stood.is_some() && !open,
+        });
         reached.set_if_neq(Reached(None));
         *began = None;
         return;
     };
     let question = duel.question_number;
     let fresh = *began != Some(question);
-    if asks.is_empty() && reached.0.is_none() && !fresh && !*enters {
+    if asks.is_empty() && reached.0.is_none() && went.rests.is_none() && !fresh && !*enters {
         return;
     }
     let seen = table.seen();
-    let at = |seen: Seen| At {
-        control: seen.control,
-        zone: seen.zone,
-        place: seen.place,
-        question,
-    };
-    // The control of the last question answers nothing of this one. A place
-    // that has no part in the question keeps the ring: a menu, the stack.
-    let mut now = reached
-        .0
-        .filter(|was| was.question == question || !matches!(was.zone, Zone::Answers | Zone::Tray));
-    now = now.and_then(|was| again(was, &seen)).map(at);
+    let gone = |seen: Seen| table.at(seen, question, Came::Gone);
+    let put = |seen: Seen| table.at(seen, question, Came::Put(time));
+    let back = went.rests.take().map(|at| At {
+        came: Came::Put(time),
+        ..at
+    });
+    let stood = reached.0.or(back);
+    let mut now = stood.and_then(|was| table.follows(was, &seen, question, time));
     // A card that is taken up has the ring wherever it is put, so that Accept
     // puts it down there.
-    if let Some(card) = holds(&duel) {
-        let is_it = |seen: &&Seen| {
-            let drawn = table.cards.get(seen.control);
-            drawn.is_ok_and(|drawn| drawn.object == card)
-        };
-        now = seen.iter().find(is_it).copied().map(at).or(now);
-    }
-    if fresh && now.is_none() {
-        // The answers are drawn a frame or two after the question has come.
-        if let Some(first) = table.first(&seen, &duel) {
-            now = Some(at(first));
-            *began = Some(question);
-        } else if duel.interaction.as_ref().is_none_or(|i| {
-            !i.is_mine()
-                || begins(&i.prompt()) != Begins::Controls && !duel.browser.answers_here(Some(i))
-        }) {
-            *began = Some(question);
-        }
-    } else if fresh {
+    now = table.taken_up(&seen, &duel).map(gone).or(now);
+    if fresh && now.is_some() {
         *began = Some(question);
+    } else if fresh {
+        let (first, settled) = table.begins_on(&seen, &duel);
+        now = first.map(put);
+        *began = settled.then_some(question).or(*began);
     }
+    went.lost |= stood.is_some() && now.is_none();
     // The menu that a button opened has the ring as soon as it is drawn.
     if *enters
         && duel.game_menu
         && let Some(first) = table.menus_first(&seen)
     {
-        now = Some(at(first));
+        now = Some(put(first));
         *enters = false;
     }
+    // A row that asks whether it is meant has to be gone to again: the press
+    // that made it ask is no answer, and neither is the next one.
+    let asks_back = duel.concede_armed || duel.leave_armed;
+    if asks_back
+        && !*armed
+        && now.is_some_and(|at| table.in_the_menu(at.control))
+        && let Some(first) = table.menus_first(&seen)
+    {
+        now = Some(put(first));
+    }
+    *armed = asks_back;
     for ask in asks {
         match ask {
             Reach::Leave => now = None,
@@ -457,7 +616,7 @@ fn walk(
                     &table,
                     &duel,
                 )
-                .map(at);
+                .map(gone);
             }
             Reach::Step(way) => {
                 let Some(from) = now else { continue };
@@ -467,26 +626,22 @@ fn walk(
                     .map(|other| (other.control, ()))
                     .collect();
                 if let Some(to) = room.step(from.control, way, &around) {
-                    now = seen.iter().find(|seen| seen.control == to).copied().map(at);
+                    let there = seen.iter().find(|seen| seen.control == to);
+                    now = there.copied().map(gone);
                     room.reveal(to, &mut moved);
                 }
             }
             Reach::Menu => {
-                let opens = |seen: &&Seen| {
-                    table
-                        .menus
-                        .get(seen.control)
-                        .is_ok_and(|menu| menu.action == hud::MenuAction::ToggleGameMenu)
-                };
-                if let Some(menu) = seen.iter().find(opens).copied() {
+                if let Some(menu) = table.opens_the_menu(&seen) {
                     clicks.on(menu.control, menu.place.center());
                     *enters = !duel.game_menu;
                     now = None;
                 }
             }
-            Reach::Press => {
-                if let Some(at) = now {
+            Reach::Press { quiet } => {
+                if let Some(at) = now.as_mut().filter(|at| at.came.hears(quiet, time)) {
                     clicks.on(at.control, at.place.center());
+                    at.came = Came::Gone;
                 }
             }
         }
@@ -592,6 +747,7 @@ impl Click<'_, '_> {
 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Reached>()
+        .init_resource::<Went>()
         .add_message::<Reach>()
         .add_message::<PointerClick>()
         .add_message::<ListScrolled>()
@@ -600,4 +756,11 @@ pub(super) fn install(app: &mut App) {
             walk.after(super::PadSystems)
                 .after(bevy::picking::PickingSystems::Last),
         );
+}
+
+/// What the ring can go to in this frame, for the tests.
+#[cfg(test)]
+pub(super) fn found(table: Table) -> Vec<(Zone, Entity)> {
+    let seen = table.seen();
+    seen.iter().map(|seen| (seen.zone, seen.control)).collect()
 }

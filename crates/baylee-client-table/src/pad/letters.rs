@@ -2,6 +2,15 @@
 //! or a creature type's. They are drawn while a controller is in hand and such
 //! a question stands, and each is a control like any other on the table. The
 //! rows of the question narrow with every letter, so three or four will do.
+//!
+//! What is written is what the chooser searches for in the English name and in
+//! the one of the player's language, beginnings first. The search reads small
+//! letters for large ones and plain letters for those with marks, and every
+//! word that is written has to be in the name, in any order. So a sign the
+//! board has not got, as the exclamation mark of *Kaboom!*, is left out, and what
+//! stands on both sides of it is written as words of their own. The full stop is
+//! there for *M.O.D.O.K.*, whose letters alone are in too many names. A name in
+//! another script is found by its English one.
 
 use bevy::prelude::*;
 
@@ -22,14 +31,15 @@ struct Board;
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 struct Letter(Option<char>);
 
-/// What can be written. Names in the languages of the cards have marks above
-/// their letters, and the search finds them without.
-const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz ";
+/// What can be written: two rows of letters, and one with the digits and signs
+/// that are in names.
+pub(crate) const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz ";
+pub(crate) const SIGNS: &str = "1234567890-',.";
 
 /// The side of a letter, a finger's width, so that it serves both.
 const SIDE: f32 = 40.0;
 const GAP: f32 = 4.0;
-/// Two rows of them, which a telephone has the width for.
+/// So many in a row, which a telephone has the width for.
 const ACROSS: f32 = 14.0 * (SIDE + GAP) + 12.0;
 /// How far the board stands above the shelf with the question.
 const ABOVE: f32 = 132.0;
@@ -62,6 +72,7 @@ fn draw(
         .chars()
         .map(Some)
         .chain([None])
+        .chain(SIGNS.chars().map(Some))
         .map(|letter| {
             let said = match letter {
                 Some(' ') => "\u{2423}".to_string(),

@@ -234,13 +234,26 @@ impl Door {
     }
 }
 
+/// What of the question a direction counts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Counts {
+    /// Nothing: there is no number in it.
+    #[default]
+    Nothing,
+    /// The question is a number.
+    Number,
+    /// Each of its rows has a number: up and down go to the row, right and left
+    /// count.
+    Rows,
+}
+
 /// What the table asks at the moment, as far as the buttons care.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct AtTable {
     /// The next attack or block needs an aim, or a player can be a target.
     pub aims: bool,
-    /// The question is a number.
-    pub number: bool,
+    /// What a direction counts.
+    pub counts: Counts,
     /// A sheet holds the answer, where `Confirm` ticks a row and
     /// [`Action::Primary`] is what sends.
     pub sheet: bool,
@@ -269,17 +282,19 @@ pub const fn at_table(door: Door, shifted: bool, now: AtTable) -> Option<Action>
     })
 }
 
-/// What a direction does at the table: the cursor walks, and a question that
-/// is a number counts.
+/// What a direction does at the table: the cursor walks, or a number in the
+/// question is counted.
 #[must_use]
 pub const fn way_at_table(way: Way, now: AtTable) -> Action {
-    match (way, now.number) {
-        (Way::Up | Way::Right, true) => Action::NumberUp,
-        (Way::Down | Way::Left, true) => Action::NumberDown,
-        (Way::Up, false) => Action::CursorUp,
-        (Way::Down, false) => Action::CursorDown,
-        (Way::Left, false) => Action::CursorLeft,
-        (Way::Right, false) => Action::CursorRight,
+    match (way, now.counts) {
+        (Way::Up, Counts::Number) | (Way::Right, Counts::Number | Counts::Rows) => Action::NumberUp,
+        (Way::Down, Counts::Number) | (Way::Left, Counts::Number | Counts::Rows) => {
+            Action::NumberDown
+        }
+        (Way::Up, Counts::Nothing | Counts::Rows) => Action::CursorUp,
+        (Way::Down, Counts::Nothing | Counts::Rows) => Action::CursorDown,
+        (Way::Left, Counts::Nothing) => Action::CursorLeft,
+        (Way::Right, Counts::Nothing) => Action::CursorRight,
     }
 }
 

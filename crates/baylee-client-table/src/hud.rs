@@ -1819,6 +1819,8 @@ pub use ledge::ai_log::update_ai_log;
 pub mod hand_drawer;
 pub use baylee_client_kit::motion;
 mod overlay;
+#[cfg(test)]
+pub(crate) use overlay::tests::lay_the_bar;
 pub mod peeks;
 mod preview_keys;
 pub use preview_keys::shift_keycap;

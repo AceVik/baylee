@@ -39,8 +39,7 @@ pub const fn begins(prompt: &Prompt) -> Begins {
         | Prompt::ChooseCards { .. }
         | Prompt::ChooseTargets { .. }
         | Prompt::Reselect(_) => Begins::Cards,
-        Prompt::TextReplacement { .. }
-        | Prompt::ChooseManaAbility { .. }
+        Prompt::ChooseManaAbility { .. }
         | Prompt::ChooseDamageSource { .. }
         | Prompt::ChooseDamageEffect { .. }
         | Prompt::AllocatePrevention { .. }
@@ -51,6 +50,7 @@ pub const fn begins(prompt: &Prompt) -> Begins {
         | Prompt::ChoosePile { .. }
         | Prompt::Arrange { .. } => Begins::Itself,
         Prompt::Mulligan { .. }
+        | Prompt::TextReplacement { .. }
         | Prompt::ChooseCardType { .. }
         | Prompt::ChooseCounterKind { .. }
         | Prompt::ChooseColor { .. }

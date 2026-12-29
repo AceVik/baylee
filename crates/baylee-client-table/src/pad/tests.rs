@@ -13,7 +13,9 @@ use crate::shellkit::InputClass;
 use crate::shellkit::hands::Hands;
 use crate::{Duel, DuelPhase};
 
+mod answers;
 mod table;
+mod whole;
 
 /// One frame of these tests, in milliseconds.
 const FRAME: u64 = 50;
@@ -47,26 +49,24 @@ impl Bench {
             .world_mut()
             .spawn((Window::default(), PrimaryWindow))
             .id();
-        let pad = app.world_mut().spawn_empty().id();
-        app.world_mut().write_message(GamepadConnectionEvent::new(
-            pad,
-            GamepadConnection::Connected {
-                name: "Wireless Controller".into(),
-                vendor_id: Some(0x054c),
-                product_id: None,
-            },
-        ));
+        Self::with_a_pad(app, window)
+    }
+
+    fn with_a_pad(mut app: App, window: Entity) -> Self {
+        let pad = plug_in(&mut app);
         let mut bench = Self { app, pad, window };
-        for _ in 0..3 {
-            bench.app.update();
-        }
+        bench.wait(3);
         bench
     }
 
     fn set(&mut self, of: PadButton, down: bool) {
+        self.set_on(self.pad, of, down);
+    }
+
+    fn set_on(&mut self, pad: Entity, of: PadButton, down: bool) {
         let value = if down { 1.0 } else { 0.0 };
         self.app.world_mut().write_message(RawGamepadEvent::from(
-            RawGamepadButtonChangedEvent::new(self.pad, button(of), value),
+            RawGamepadButtonChangedEvent::new(pad, button(of), value),
         ));
         self.app.update();
     }
@@ -92,6 +92,20 @@ impl Bench {
     fn hands(&self) -> Hands {
         *self.app.world().resource()
     }
+}
+
+/// Another controller in the machine.
+fn plug_in(app: &mut App) -> Entity {
+    let pad = app.world_mut().spawn_empty().id();
+    app.world_mut().write_message(GamepadConnectionEvent::new(
+        pad,
+        GamepadConnection::Connected {
+            name: "Wireless Controller".into(),
+            vendor_id: Some(0x054c),
+            product_id: None,
+        },
+    ));
+    pad
 }
 
 /// The accepting button presses what the cursor stands on. It is never the
@@ -208,6 +222,41 @@ fn the_skip_is_held_to() {
     assert!(held(&mut bench, 5, false).is_empty());
     assert_eq!(held(&mut bench, 16, false), [Action::NextPhase]);
     assert_eq!(held(&mut bench, 40, false), [Action::NextTurn]);
+}
+
+/// The phase is asked for as the button is let go of and not at its mark, so
+/// that a game that goes on at once does not take the turn's from under it.
+#[test]
+fn the_turn_is_reached_past_the_phase() {
+    let mut bench = Bench::new(DuelPhase::Playing);
+    bench
+        .app
+        .add_systems(Update, |asks: Res<PadAsks>, mut duel: ResMut<Duel>| {
+            if !asks.table.is_empty() {
+                duel.question_number += 1;
+            }
+        });
+    bench.wait(10);
+    let number = |bench: &Bench| bench.app.world().resource::<Duel>().question_number;
+    let before = number(&bench);
+    bench.set(PadButton::TriggerRight, true);
+    for frame in 1..40 {
+        bench.app.update();
+        let asked = bench.app.world().resource::<PadAsks>().table.clone();
+        let filled = bench.app.world().resource::<Pads>().filling();
+        match frame {
+            ..=11 => assert!(filled < Some(1.0) && asked.is_empty(), "{frame}"),
+            13..=28 => assert!(filled > Some(1.0) && asked.is_empty(), "{frame}"),
+            _ => {}
+        }
+        if !asked.is_empty() {
+            assert_eq!(asked, [Action::NextTurn], "{frame}");
+            assert_eq!(number(&bench), before + 1);
+            return;
+        }
+        assert_eq!(number(&bench), before, "{frame}");
+    }
+    panic!("the turn was never skipped");
 }
 
 /// Held for one question it answers no other.

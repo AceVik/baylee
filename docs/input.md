@@ -66,9 +66,10 @@ telephone has no reader yet. Whatever writes Bevy's raw gamepad events is
 enough: `read_pads` does not ask where they come from.
 
 A window behind others hears nothing, and a button that was already down as the
-window comes forward counts only once it was let go. Several controllers are
-all heard; the one used last chooses the pictures. Plugging one in changes
-nothing until it is used.
+window comes forward counts only once it was let go. Of several controllers only
+the one leads on which a button went down last: it is heard and it chooses the
+pictures. What the one before held down is over then, the menu round the stick
+and the skip included. Plugging one in changes nothing until it is used.
 
 ### Which pictures
 
@@ -157,19 +158,42 @@ finger can answer a controller can answer too.
   on *Yes* or on the first row, and never on a refusal. `padmap::asks::begins`
   says for every `Prompt` how a controller answers it. It has no arm for the
   rest, so a new question does not compile until somebody has decided that.
-- **Accept waits** 350 ms on a control of a new question, like Send.
+- **Accept waits** 350 ms on a control of a new question, like Send. Three more
+  rules keep a press from answering what its player has not seen (`reach::Came`):
+  - A ring that was *put* somewhere, on a new question or a menu that opens, is
+    heard only after Accept has been left alone for 350 ms. Who taps on answers
+    nothing. The same goes for the cards after the ring was lost with its
+    question, so that the tap after *Yes* plays no land.
+  - Words that *change* under the ring are not pressed for 350 ms. A control
+    that is drawn anew with the same words is the same one.
+  - *Concede* and *Leave the table* ask back, and the ring then goes to a row of
+    the menu that ends nothing. The player goes to the row again.
+- **Something else in hand** hides the ring. The first press of a button brings it
+  back to where it stood and does nothing there: a mouse is easily bumped.
+- **A question in a sheet** is entered anew at its first row. Only the game menu,
+  the log, the bar of a replay and the button in the corner keep the ring when
+  another question comes.
 - **In a dialog that holds the answer** Accept ticks a row, and Send is
   `Action::Primary`, which sends there.
 - **An order** (triggers, the top of a library) is made with the same three:
   Accept takes a card up, the directions move it while the ring stays on it, and
   Accept puts it down.
 - **A name** (a card's, a creature type's) is written with letters that are drawn
-  while a controller is in hand (`pad/letters.rs`). The rows narrow with each.
+  while a controller is in hand (`pad/letters.rs`): a to z, the space, the digits
+  and `-`, `'`, `,`, `.`. The rows narrow with each. The search reads plain
+  letters for those with marks and finds a name by any words in it, so any other
+  sign is left out and every name of the pool is still found.
+- **A number** is counted by all four directions. Where each row has a number of
+  its own, a prevented amount between its sources, up and down go to the row and
+  right and left count.
 - **The menu round the stick** (`padmap::wheel`) stands open while the lower left
   button behind is held: the holds, the two passes, *remember*, chat, log and
-  piles. The stick or the cross chooses, letting go does it, and the middle does
-  nothing. Neither does a controller that is unplugged or a window that goes
-  behind another.
+  piles. It is drawn after a quarter of a second, and the stick or the cross
+  chooses once it has been in the middle since: the same button is tapped for
+  whole groups with the stick on its way. Letting go does what is chosen, and the
+  middle does nothing. Neither does a controller that is unplugged or a window
+  that goes behind another. For 350 ms after a new question only chat, log and
+  piles are done.
 - **The skip** draws a ring that fills once for the phase and once more for the
   turn, and says which of the two letting go would do.
 - **The signs**: whatever names a key names the controller's button instead while

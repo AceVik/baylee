@@ -136,6 +136,33 @@ fn keeping_a_hand_needs_no_mouse() {
     assert_eq!(bench.heard(), [take]);
 }
 
+/// The ring goes to the answer that sends, though another stands before it, as
+/// on a telephone, where what sends is at the right thumb.
+#[test]
+fn the_ring_comes_to_what_sends_wherever_it_is_drawn() {
+    let mut bench = bench(Pending::Priority {
+        player: ME,
+        legal: Box::default(),
+    });
+    let shelf = drawn(&mut bench, (400.0, 300.0), (800.0, 60.0), LedgeShelf);
+    let mut last = None;
+    for (at, says) in [
+        (100.0, None),
+        (300.0, Some(PromptAction::SkipTurn)),
+        (500.0, Some(PromptAction::Confirm)),
+    ] {
+        let (at, size) = ((at, 300.0), (120.0, 40.0));
+        last = Some(match says {
+            Some(says) => drawn(&mut bench, at, size, (answer(says), ChildOf(shelf))),
+            None => drawn(&mut bench, at, size, (UiButton, ChildOf(shelf))),
+        });
+    }
+    bench.press(PadButton::TriggerLeft);
+    assert_eq!(bench.stands(), None, "the cards come first");
+    bench.press(PadButton::BumperRight);
+    assert_eq!(bench.stands(), last);
+}
+
 /// A button whose reader asks who held it hears the controller too, once for
 /// each press.
 #[test]
@@ -317,8 +344,12 @@ fn the_ring_outlives_a_redraw_and_not_its_question() {
 fn the_menu_round_the_stick_does_what_it_points_at() {
     let mut bench = Bench::new(DuelPhase::Playing);
     bench.wait(10);
-    bench.set(PadButton::TriggerLeft, true);
-    bench.set(PadButton::Right, true);
+    let opens = |bench: &mut Bench, way| {
+        bench.set(PadButton::TriggerLeft, true);
+        bench.wait(6);
+        bench.set(way, true);
+    };
+    opens(&mut bench, PadButton::Right);
     let asks = |bench: &Bench| bench.app.world().resource::<PadAsks>().table.clone();
     assert!(asks(&bench).is_empty());
     assert!(bench.app.world().resource::<Wheel>().open);
@@ -326,8 +357,19 @@ fn the_menu_round_the_stick_does_what_it_points_at() {
     assert_eq!(asks(&bench), [Action::AutoPassStack]);
     bench.set(PadButton::Right, false);
     assert!(!bench.app.world().resource::<Wheel>().open);
-    bench.set(PadButton::TriggerLeft, true);
-    bench.set(PadButton::Right, true);
+    // What says how the game goes on is no answer to a question that has only
+    // just come. What opens something to be read is none at all.
+    for (way, deed) in [
+        (PadButton::Right, None),
+        (PadButton::Left, Some(Action::ToggleLog)),
+    ] {
+        opens(&mut bench, way);
+        bench.app.world_mut().resource_mut::<Duel>().question_number += 1;
+        bench.set(PadButton::TriggerLeft, false);
+        assert_eq!(asks(&bench), Vec::from_iter(deed));
+        bench.set(way, false);
+    }
+    opens(&mut bench, PadButton::Right);
     let window = bench.window;
     bench
         .app
@@ -344,9 +386,232 @@ fn the_menu_round_the_stick_does_what_it_points_at() {
     let pad = bench.pad;
     bench.app.world_mut().entity_mut(pad).insert(Harness);
     bench.wait(2);
-    bench.set(PadButton::TriggerLeft, true);
-    bench.set(PadButton::Right, true);
+    opens(&mut bench, PadButton::Right);
     assert!(bench.app.world().resource::<Wheel>().open);
+}
+
+/// The trigger as it is tapped for a whole group, with the cross or the stick
+/// pushed already: a step of the cursor and nothing else.
+#[test]
+fn a_tap_of_the_trigger_on_the_way_is_no_deed() {
+    let mut bench = Bench::new(DuelPhase::Playing);
+    bench.wait(10);
+    bench.set(PadButton::Right, true);
+    bench.wait(8);
+    for frames in [0, 2, 12] {
+        bench.set(PadButton::TriggerLeft, true);
+        bench.wait(frames);
+        bench.set(PadButton::TriggerLeft, false);
+        let asked = bench.app.world().resource::<PadAsks>().table.clone();
+        let steps = asked.iter().all(|deed| *deed == Action::CursorRight);
+        assert!(steps, "{frames}: {asked:?}");
+    }
+}
+
+/// Of two controllers the one leads on which a button went down last. What the
+/// other holds down does nothing, neither with the stick of this one nor when it
+/// is let go of.
+#[test]
+fn two_controllers_are_not_one() {
+    use bevy::input::gamepad::{GamepadAxis, RawGamepadAxisChangedEvent};
+    let mut bench = Bench::new(DuelPhase::Playing);
+    let (first, second) = (bench.pad, plug_in(&mut bench.app));
+    bench.wait(10);
+    let asks = |bench: &Bench| bench.app.world().resource::<PadAsks>().table.clone();
+    // Both have been used, so the sticks of both are read.
+    bench.set_on(second, PadButton::East, true);
+    bench.set_on(second, PadButton::East, false);
+    bench.set_on(first, PadButton::TriggerLeft, true);
+    bench.wait(8);
+    let tilts = |bench: &mut Bench, far| {
+        let stick = RawGamepadAxisChangedEvent::new(second, GamepadAxis::LeftStickX, far);
+        bench
+            .app
+            .world_mut()
+            .write_message(RawGamepadEvent::from(stick));
+        bench.wait(2);
+    };
+    tilts(&mut bench, 1.0);
+    let wheel = *bench.app.world().resource::<Wheel>();
+    assert!(wheel.open && wheel.at.is_none(), "{wheel:?}");
+    assert!(asks(&bench).is_empty());
+    tilts(&mut bench, 0.0);
+    // Now the other one takes over: the menu that was held open is gone.
+    bench.set_on(second, PadButton::Up, true);
+    assert!(!bench.app.world().resource::<Wheel>().open);
+    bench.set_on(first, PadButton::TriggerLeft, false);
+    assert!(asks(&bench).is_empty());
+    bench.set_on(second, PadButton::Up, false);
+    // The skip as well.
+    bench.set_on(first, PadButton::TriggerRight, true);
+    bench.wait(16);
+    bench.set_on(second, PadButton::TriggerLeft, true);
+    bench.set_on(second, PadButton::TriggerLeft, false);
+    bench.set_on(first, PadButton::TriggerRight, false);
+    assert!(asks(&bench).is_empty());
+    // And each is heard when it leads.
+    for pad in [first, second] {
+        bench.set_on(pad, PadButton::East, true);
+        assert_eq!(asks(&bench), [Action::Cancel]);
+        bench.set_on(pad, PadButton::East, false);
+    }
+}
+
+fn yes_or_no() -> Pending {
+    Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::Generic,
+        source: None,
+    }
+}
+
+/// Yes and No side by side on the shelf.
+fn yes_and_no(bench: &mut Bench) -> [Entity; 2] {
+    let shelf = drawn(bench, (400.0, 300.0), (800.0, 60.0), LedgeShelf);
+    [(300.0, PromptAction::Yes), (500.0, PromptAction::No)].map(|(at, says)| {
+        let button = (answer(says), ChildOf(shelf));
+        drawn(bench, (at, 300.0), (120.0, 40.0), button)
+    })
+}
+
+/// Accept as a player taps it, five times in a second, and what the table was
+/// asked for.
+fn taps(bench: &mut Bench, times: usize) -> Vec<Action> {
+    let mut asked = Vec::new();
+    for _ in 0..times {
+        asked.extend(bench.press(PadButton::South));
+        bench.wait(2);
+    }
+    asked
+}
+
+/// A player who taps through the cards does not say yes to what comes up, how
+/// ever long they go on, and one who has said yes takes no card with the next
+/// tap.
+#[test]
+fn tapping_answers_nothing_that_has_come_up_meanwhile() {
+    let mut bench = bench(Pending::Priority {
+        player: ME,
+        legal: Box::default(),
+    });
+    bench.wait(8);
+    assert_eq!(taps(&mut bench, 3), [Action::ActivateCard; 3]);
+    ask(&mut bench, yes_or_no());
+    let [yes, _] = yes_and_no(&mut bench);
+    bench.wait(1);
+    assert!(taps(&mut bench, 12).is_empty());
+    assert_eq!(bench.stands(), Some(yes));
+    assert!(bench.heard().is_empty());
+    bench.wait(8);
+    bench.press(PadButton::South);
+    assert_eq!(bench.heard(), [yes]);
+    ask(
+        &mut bench,
+        Pending::Priority {
+            player: ME,
+            legal: Box::default(),
+        },
+    );
+    assert!(taps(&mut bench, 12).is_empty(), "no card");
+    assert_eq!(bench.stands(), None);
+    bench.wait(8);
+    assert_eq!(taps(&mut bench, 2), [Action::ActivateCard; 2]);
+}
+
+/// Where the ring stands was chosen for the words that stood there: with
+/// others the first press is not heard, with the same ones it is.
+#[test]
+fn words_that_change_under_the_ring_are_to_be_read_first() {
+    for (words, heard) in [("Leave", 1), ("Leave now?", 0)] {
+        let mut bench = bench(Pending::Priority {
+            player: ME,
+            legal: Box::default(),
+        });
+        bench.wait(8);
+        let row = |bench: &mut Bench, says: &str| {
+            let row = drawn(bench, (300.0, 300.0), (120.0, 40.0), UiButton);
+            bench.app.world_mut().spawn((Text::new(says), ChildOf(row)));
+            row
+        };
+        let old = row(&mut bench, "Leave");
+        bench.press(PadButton::TriggerLeft);
+        bench.press(PadButton::BumperRight);
+        assert_eq!(bench.stands(), Some(old));
+        bench.app.world_mut().despawn(old);
+        let new = row(&mut bench, words);
+        bench.press(PadButton::South);
+        assert_eq!(bench.heard().len(), heard, "{words}");
+        bench.wait(8);
+        bench.press(PadButton::South);
+        assert_eq!(bench.heard(), [new], "{words}");
+    }
+}
+
+/// The sheet of the next question is entered at its first row, wherever the ring
+/// stood in the one before. The button of the game menu keeps it.
+#[test]
+fn a_new_question_in_a_sheet_is_entered_anew() {
+    use crate::hud::{AbilitySheetRoot, MenuAction, MenuButton};
+    let question = || Pending::ChooseColor {
+        player: ME,
+        options: vec![baylee_core::mana::ManaColor::White; 3],
+    };
+    let mut bench = bench(question());
+    let sheet = |bench: &mut Bench| {
+        let root = drawn(bench, (300.0, 300.0), (400.0, 300.0), AbilitySheetRoot);
+        let rows = [200.0, 300.0, 400.0].map(|down| {
+            let row = ChoiceButton {
+                decision_id: None,
+                index: 0,
+            };
+            let row = (row, UiButton, ChildOf(root));
+            drawn(bench, (300.0, down), (300.0, 40.0), row)
+        });
+        (root, rows)
+    };
+    let (root, rows) = sheet(&mut bench);
+    bench.press(PadButton::TriggerLeft);
+    bench.press(PadButton::Down);
+    bench.press(PadButton::Down);
+    assert_eq!(bench.stands(), Some(rows[2]));
+    ask(&mut bench, question());
+    bench.app.world_mut().despawn(root);
+    let (root, rows) = sheet(&mut bench);
+    bench.wait(2);
+    assert_eq!(bench.stands(), Some(rows[0]));
+    bench.app.world_mut().despawn(root);
+    let menu = MenuButton {
+        action: MenuAction::ToggleGameMenu,
+    };
+    let corner = drawn(&mut bench, (900.0, 40.0), (40.0, 40.0), (menu, UiButton));
+    bench.wait(1);
+    bench.press(PadButton::BumperRight);
+    assert_eq!(bench.stands(), Some(corner));
+    ask(&mut bench, question());
+    bench.wait(2);
+    assert_eq!(bench.stands(), Some(corner));
+}
+
+/// A mouse that is bumped takes the ring off the screen, and the next press
+/// brings it back to where it stood. Only the one after that is an answer, and
+/// none is the card's under the cursor.
+#[test]
+fn a_bumped_mouse_does_not_turn_an_answer_into_a_card() {
+    let mut bench = bench(yes_or_no());
+    let [_, no] = yes_and_no(&mut bench);
+    bench.press(PadButton::TriggerLeft);
+    bench.press(PadButton::Right);
+    bench.wait(8);
+    assert_eq!(bench.stands(), Some(no));
+    bench.app.insert_resource(Hands::Mouse);
+    bench.wait(3);
+    assert_eq!(bench.stands(), None);
+    assert!(bench.press(PadButton::South).is_empty(), "no card");
+    assert_eq!(bench.stands(), Some(no));
+    assert!(bench.heard().is_empty());
+    bench.wait(8);
+    bench.press(PadButton::South);
+    assert_eq!(bench.heard(), [no]);
 }
 
 /// A plate is drawn smaller the farther off it is, and the ring fits what is
