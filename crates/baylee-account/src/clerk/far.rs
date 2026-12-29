@@ -63,6 +63,10 @@ pub enum Opened {
     /// It did not go through, or was not its turn. Asked again, a sign-in that
     /// Central could not be asked about is tried again.
     Refused(Error),
+    /// The page was opened with an answer to a sign-in that was not begun here.
+    /// It signed nobody in and is worth nothing any more. Asked again, whoever was
+    /// signed in before still is.
+    NotYours,
 }
 
 choice!(Knock as KnockWire { Who, Begin });
@@ -71,6 +75,7 @@ choice!(Opened as OpenedWire {
     Signed(who: Box<Arrival>),
     Website(address: String),
     Refused(why: Error),
+    NotYours,
 });
 
 /// What the game sends.
@@ -86,6 +91,8 @@ enum ToAccount {
     Errand(u64, ErrandWire),
     /// The player signs out.
     SignOut,
+    /// Somebody uses the page.
+    Used,
 }
 
 /// What the account sends.
@@ -193,6 +200,12 @@ impl Far {
     #[must_use]
     pub fn lives(&self) -> bool {
         !self.0.borrow().gone
+    }
+
+    /// Tells the account's program that somebody uses the page, or that it plays
+    /// a game. Without it the session is not renewed.
+    pub fn used(&self) {
+        self.send(&ToAccount::Used);
     }
 
     /// Asks the account's program to end the session at Central.

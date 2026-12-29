@@ -13,6 +13,9 @@ WebGetDesktop = Get the desktop app
 # Back from the website with a code that is spent, too old or not this tab's.
 WebSignInStale = That sign-in was already used or took too long. Please start again.
 
+# Opened with the answer to a sign-in somebody else began.
+WebSignInNotYours = That sign-in was not started in this browser, so it was thrown away. If you were sent the link, do not trust it.
+
 # After signing out in a browser.
 WebSignedOut = You are signed out here. You may still be signed in at baylee.app.
 

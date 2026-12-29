@@ -7,6 +7,7 @@ WebNoSignIn = 目前还不能在这里用浏览器登录。请使用 Baylee 桌�
 WebGetDesktop = 获取桌面应用
 
 WebSignInStale = 此次登录已使用过或耗时过长。请重新开始。
+WebSignInNotYours = 此次登录并非在此浏览器中发起，已作废。如果链接是别人发来的，请不要相信。
 
 WebSignedOut = 你已在这里退出登录。你在 baylee.app 可能仍处于登录状态。
 

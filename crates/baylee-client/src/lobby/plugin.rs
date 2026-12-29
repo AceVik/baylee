@@ -123,7 +123,10 @@ impl Plugin for LobbyPlugin {
         install_builder(app);
         #[cfg(target_arch = "wasm32")]
         app.add_systems(Startup, websign::enter.after(ask_about_saved_gateways))
-            .add_systems(Update, (websign::leave_the_table, central::attend));
+            .add_systems(
+                Update,
+                (websign::leave_the_table, central::attend, central::in_use),
+            );
         // `--auto-login-env`, between the mailbox and the door's motion as
         // they are chained below. A page has no arguments.
         #[cfg(not(target_arch = "wasm32"))]

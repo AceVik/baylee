@@ -529,9 +529,8 @@ pub(super) fn scryfall_links(
         }
         if let Ok((_, link, _, _)) = spans.get(click.entity)
             && let Some(url) = scryfall_url(link)
-            && let Err(err) = webbrowser::open(&url)
         {
-            warn!("could not open Scryfall {url}: {err}");
+            crate::lobby::source::browse(&url);
         }
     }
 }

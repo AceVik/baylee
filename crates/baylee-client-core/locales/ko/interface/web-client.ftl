@@ -7,6 +7,7 @@ WebNoSignIn = 여기서는 아직 브라우저로 로그인할 수 없습니다.
 WebGetDesktop = 데스크톱 앱 받기
 
 WebSignInStale = 이미 사용했거나 시간이 너무 오래 걸린 로그인입니다. 다시 시작하세요.
+WebSignInNotYours = 이 로그인은 이 브라우저에서 시작한 것이 아니어서 폐기했습니다. 누군가 보낸 링크라면 믿지 마세요.
 
 WebSignedOut = 여기서 로그아웃했습니다. baylee.app에는 아직 로그인되어 있을 수 있습니다.
 

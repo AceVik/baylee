@@ -72,7 +72,8 @@ impl Own {
         let gateways: Vec<String> = self.gateways.iter().map(both).collect();
         caddy
             .replace(
-                "https://central.baylee.app wss://central.baylee.app",
+                "https://central.baylee.app/v1/page https://central.baylee.app/v1/page/ \
+                 wss://central.baylee.app/v1/page/",
                 &both(&self.listener),
             )
             .replace(
@@ -89,17 +90,23 @@ impl Own {
                 format!("http://127.0.0.1:{port}"),
             ),
             ("index.html", _) => (
-                ".js\" data-wasm=".to_owned(),
+                ".js\" data-account-integrity=".to_owned(),
                 format!(
-                    ".js?central={}&amp;page={}&amp;site={}\" data-wasm=",
+                    ".js?central={}&amp;page={}&amp;site={}\" data-account-integrity=",
                     self.central, self.listener, self.site
                 ),
             ),
             _ => return body,
         };
-        String::from_utf8_lossy(&body)
-            .replacen(&from, &to, 1)
-            .into_bytes()
+        let mut told = String::from_utf8_lossy(&body).replacen(&from, &to, 1);
+        // The digest of a `boot.js` that says where it is on this machine.
+        if name == "index.html"
+            && let Some((before, rest)) = told.split_once("boot.js\" integrity=\"")
+            && let Some((_, after)) = rest.split_once('"')
+        {
+            told = format!("{before}boot.js\"{after}");
+        }
+        told.into_bytes()
     }
 }
 
@@ -167,7 +174,7 @@ impl Server {
         let own = own.filter(|own| own.port.is_some());
         let caddy = match &own {
             Some(own) => own.policy(&std::fs::read_to_string(
-                root.join("scripts/server/own-page.caddy"),
+                root.join("scripts/server/play-app.caddy"),
             )?),
             None => std::fs::read_to_string(root.join("scripts/server/play.caddy"))?,
         };

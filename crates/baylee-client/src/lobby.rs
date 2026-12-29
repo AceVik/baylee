@@ -1181,7 +1181,7 @@ enum Reply {
     /// The page's account worker says that nobody is signed in, and why the
     /// last try came to nothing (`central::at_the_door`).
     #[cfg(target_arch = "wasm32")]
-    CentralDoor(Option<baylee_account::Error>),
+    CentralDoor(central::Outside),
     /// What the worker of a sign-in from baylee.app said, by the pairing's
     /// number (`central::pairing`). Not bound to the gateway's epoch: the
     /// pairing lives in Central's state and ends with it.
@@ -1413,7 +1413,7 @@ pub(crate) use scrolling::WHEEL_LINE;
 pub(crate) mod settings_press;
 mod shell;
 pub(crate) mod shortcuts;
-mod source;
+pub(crate) mod source;
 /// Profile pictures come from the website's origin (`portraits`).
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) use source::CENTRAL_WEBSITE_URL;

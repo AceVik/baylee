@@ -171,8 +171,8 @@ echo "trunk ran in $PWD" >> "$DEPLOY_CALLS"
 while [ $# -gt 0 ]; do [ "$1" = --dist ] && dist=$2; shift; done
 [ "$CARGO_BUILD_WARNINGS" = deny ] || exit 9
 mkdir -p "$dist" && touch "$dist/boot.js" "$dist/a_bg.wasm" "$dist/c_bg.wasm"
-echo 'new URL("./c_bg.wasm"); integrity: "sha384-x"' > "$dist/account-1.js"
-echo '<script src="/play/boot.js" data-integrity="sha384-x" data-account="/play/account-1.js" data-wasm="/play/a_bg.wasm">' > "$dist/index.html"
+echo 'new URL("./c.js"); integrity: "sha384-x"; new URL("./c_bg.wasm"); integrity: "sha384-x"' > "$dist/account-1.js"
+echo '<link href="/play/wgsl.js" integrity="sha384-x"><script src="/play/boot.js" integrity="sha384-x" data-integrity="sha384-x" data-account="/play/account-1.js" data-account-integrity="sha384-x" data-wasm="/play/a_bg.wasm">' > "$dist/index.html"
 exit {}"#,
             u8::from(trunk == Trunk::Fails)
         ),

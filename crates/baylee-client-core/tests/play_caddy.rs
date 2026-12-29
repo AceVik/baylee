@@ -14,15 +14,9 @@ use baylee_cards_pool as _;
 
 use baylee_client_core::images::{SCRYFALL_API, SCRYFALL_BACKS_CDN, SCRYFALL_CDN, SCRYFALL_SITE};
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 
-fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn snippet() -> String {
-    std::fs::read_to_string(repo().join("scripts/server/play.caddy")).expect("play.caddy")
-}
+mod caddy;
+use caddy::repo;
 
 #[test]
 fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
@@ -64,41 +58,12 @@ fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
     }
 }
 
-/// The snippet without its comments: `#` to the end of a line.
 fn directives() -> String {
-    snippet()
-        .lines()
-        .map(|line| line.split('#').next().unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The policy's directives, by name.
-fn policy() -> Vec<(String, Vec<String>)> {
-    let text = directives();
-    let line = text
-        .lines()
-        .find(|l| l.trim_start().starts_with("Content-Security-Policy"))
-        .expect("a Content-Security-Policy header");
-    let value = line
-        .split_once('"')
-        .and_then(|(_, rest)| rest.rsplit_once('"'))
-        .map(|(value, _)| value)
-        .expect("a quoted policy");
-    value
-        .split(';')
-        .filter_map(|d| {
-            let mut words = d.split_whitespace().map(str::to_string);
-            Some((words.next()?, words.collect()))
-        })
-        .collect()
+    caddy::directives("play.caddy")
 }
 
 fn sources(name: &str) -> Vec<String> {
-    policy()
-        .into_iter()
-        .find(|(n, _)| n == name)
-        .map_or_else(|| panic!("no {name} in the policy"), |(_, s)| s)
+    caddy::sources("play.caddy", name)
 }
 
 /// Every `https://…scryfall…` host spelled in the client's source outside

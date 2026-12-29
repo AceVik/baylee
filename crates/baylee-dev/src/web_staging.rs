@@ -7,6 +7,7 @@
 //! browser then keeps one for good, and a page asks for no other. And the
 //! recordings of the soundtrack that a page plays, each under its own name. And
 //! the account's worker, which only Baylee's own page starts.
+use crate::account_build;
 use anyhow::{Context, Result, ensure};
 use flate2::{Compression, write::GzEncoder};
 use sha2::{Digest as _, Sha256};
@@ -31,9 +32,14 @@ pub(super) fn run() -> Result<i32> {
     let source = env::var_os("TRUNK_SOURCE_DIR").context("missing Trunk source directory")?;
     let ships = env::var("TRUNK_PROFILE").is_ok_and(|profile| profile == "release");
     let root = Path::new(&source).join("../..");
-    let account = crate::account_build::lay_out(&staging, &root, ships)?;
-    fs::write(&page, name_the_account(&updated, &account)?)
-        .with_context(|| format!("write {}", page.display()))?;
+    let account = account_build::lay_out(&staging, &root, ships)?;
+    let read = |name: &str| fs::read(staging.join(name)).with_context(|| format!("read {name}"));
+    let updated = pin_the_start(
+        &name_the_account(&updated, &account)?,
+        &read("boot.js")?,
+        &read("wgsl.js")?,
+    )?;
+    fs::write(&page, updated).with_context(|| format!("write {}", page.display()))?;
     let films = Path::new(&source).join("../baylee-client-table/src/vista/loops");
     lay_out_films(&films, &staging.join("assets/loops"))?;
     let score = Path::new(&source).join("../../art/baylee/score/out");
@@ -43,7 +49,7 @@ pub(super) fn run() -> Result<i32> {
 
 /// Puts the script that starts the account's worker beside the game's program,
 /// where `web/boot.js` reads it.
-fn name_the_account(page: &str, script: &str) -> Result<String> {
+fn name_the_account(page: &str, start: &account_build::Start) -> Result<String> {
     const ATTR: &str = " data-wasm=\"";
     let (before, after) = page.split_once(ATTR).context("missing wasm script")?;
     let base = after
@@ -51,7 +57,30 @@ fn name_the_account(page: &str, script: &str) -> Result<String> {
         .and_then(|(url, _)| url.rsplit_once('/'))
         .map_or("", |(base, _)| base);
     Ok(format!(
-        "{before} data-account=\"{base}/{script}\"{ATTR}{after}"
+        "{before} data-account=\"{base}/{}\" data-account-integrity=\"{}\"{ATTR}{after}",
+        start.name, start.integrity
+    ))
+}
+
+/// Puts the digests of the page's own two scripts beside their names. The second
+/// is imported by the first, and an import takes its digest from a preload that
+/// stands before it. All of the page's code then follows from this one file. That
+/// keeps a mixed or broken upload from running; whoever can change this file too
+/// is not stopped by it.
+fn pin_the_start(page: &str, boot: &[u8], wgsl: &[u8]) -> Result<String> {
+    const NAME: &str = "boot.js\"";
+    let at = page.find(NAME).context("the page starts no boot.js")?;
+    let tag = page[..at].rfind("<script ").context("boot.js has no tag")?;
+    let base = page[tag..at].rsplit_once('"').map_or("", |(_, base)| base);
+    let (before, script) = page.split_at(tag);
+    let script = script.replacen(
+        NAME,
+        &format!("{NAME} integrity=\"{}\"", account_build::integrity(boot)),
+        1,
+    );
+    Ok(format!(
+        "{before}<link rel=\"modulepreload\" href=\"{base}wgsl.js\" integrity=\"{}\">{script}",
+        account_build::integrity(wgsl)
     ))
 }
 
@@ -169,11 +198,31 @@ mod tests {
 
     #[test]
     fn the_account_starts_from_the_pages_own_folder() {
+        let start = account_build::Start {
+            name: "account-1.js".into(),
+            integrity: "sha384-a".into(),
+        };
         assert_eq!(
-            name_the_account(SCRIPT, "account-1.js").unwrap(),
-            r#"<script src="/play/boot.js" data-account="/play/account-1.js" data-wasm="/play/game_bg.wasm"></script>"#
+            name_the_account(SCRIPT, &start).unwrap(),
+            r#"<script src="/play/boot.js" data-account="/play/account-1.js" data-account-integrity="sha384-a" data-wasm="/play/game_bg.wasm"></script>"#
         );
-        assert!(name_the_account("<script>", "account-1.js").is_err());
+        assert!(name_the_account("<script>", &start).is_err());
+    }
+
+    #[test]
+    fn the_page_pins_the_scripts_it_starts_with() {
+        let page = pin_the_start(&format!("<head>{SCRIPT}"), b"boot", b"wgsl").unwrap();
+        let (boot, wgsl) = (
+            account_build::integrity(b"boot"),
+            account_build::integrity(b"wgsl"),
+        );
+        assert_eq!(
+            page,
+            format!(
+                r#"<head><link rel="modulepreload" href="/play/wgsl.js" integrity="{wgsl}"><script src="/play/boot.js" integrity="{boot}" data-wasm="/play/game_bg.wasm"></script>"#
+            )
+        );
+        assert!(pin_the_start("<script>", b"boot", b"wgsl").is_err());
     }
 
     /// Every bed and ending a page can ask for is among them.

@@ -110,6 +110,13 @@ window.addEventListener("keyup", event => {
 const OWN_PAGE = "https://play.baylee.app";
 const ownPage = location.origin === OWN_PAGE;
 
+// Baylee's own page is served with a policy that lets no string become a script
+// (`require-trusted-types-for`, scripts/server/play-app.caddy). The one exception
+// is the account's worker, by the one address this page names.
+window.trustedTypes?.createPolicy("default", {
+  createScriptURL: address => address === tag.dataset.account ? address : null,
+});
+
 // Nothing in the address is kept, before anything else runs: not a code, and
 // nothing a link brought. A developer's page keeps its query (`?gateway=`).
 const brought = location.hash;
@@ -549,9 +556,12 @@ async function enoughMemory() {
 
 // Starts the account's worker and hands it the address as the page was opened.
 // The game takes it over with what it said until then, a `null` for a failure.
-function startAccount(fragment) {
+async function startAccount(fragment) {
   const script = tag.dataset.account;
   const heard = [];
+  // A worker takes no digest, so its script is fetched with its own first. The
+  // browser then has it, under this name for good.
+  await fetch(script, { integrity: tag.dataset.accountIntegrity, mode: "same-origin" });
   const worker = new Worker(script, { type: "module" });
   worker.onmessage = event => heard.push(event.data);
   worker.onerror = worker.onmessageerror = () => heard.push(null);
@@ -580,12 +590,14 @@ if (reason) {
   window.addEventListener("baylee-render-failed", () => explain("render"), { once: true });
   // The account is there before the game is loaded: what the website sent the
   // browser back with is good for a minute.
-  if (ownPage) window.bayleeAccount = startAccount(linked ? "" : brought);
+  const account = ownPage ? startAccount(linked ? "" : brought) : null;
+  account?.catch(() => {}); // said below, where the game waits for it
   if (touchFirst) await enoughMemory();
   // The session is there before the client asks for it.
   const signedIn = await cameBack;
   if (signedIn) window.bayleeSignIn = signedIn;
   try {
+    if (account) window.bayleeAccount = await account;
     const bindings = await import(tag.dataset.js);
     // The Trunk hook keeps the digest on this tag. An older page may
     // still reference this boot.js while carrying it on a preload.

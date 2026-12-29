@@ -9,7 +9,7 @@ use central_api::{
 };
 use central_crypto::{
     Context,
-    pairing::{PairingSecret, SealBinding},
+    pairing::{PairingSecret, SealBinding, challenge_of},
     vault::{MasterKey, ObjectContext},
 };
 use std::{
@@ -43,8 +43,10 @@ struct Kept {
     issuer: [u8; 32],
     client: Vec<u8>,
     document: Vec<u8>,
-    /// The sign-in the website approved for a page: its code and the seal.
-    approved: Option<(Token, Vec<u8>)>,
+    /// Which requests of a browser named the page they came from, and which page.
+    referrers: Vec<(String, String)>,
+    /// What the website approved for a page: the code, the challenge and the seal.
+    approved: Vec<(Token, String, Vec<u8>)>,
     /// Where the website sends the browser back to.
     page: String,
     revision: u64,
@@ -79,7 +81,8 @@ impl Central {
             issuer: endpoint.issuer(),
             client: Vec::new(),
             document: Vec::new(),
-            approved: None,
+            referrers: Vec::new(),
+            approved: Vec::new(),
             page: String::new(),
             revision: 1,
             presence: Choice::Online,
@@ -129,6 +132,10 @@ impl Central {
         let site = format!("{}/authorize-page#", self.endpoint.site());
         let asked = address.strip_prefix(&site).expect("the website");
         self.kept.lock().unwrap().consent(asked)
+    }
+
+    pub(super) fn referrers(&self) -> Vec<(String, String)> {
+        self.kept.lock().unwrap().referrers.clone()
     }
 
     /// The website is a page too, for a browser, and sends it back to `page`.
@@ -227,7 +234,8 @@ impl Kept {
             secret.hex().as_str(),
             field("state")
         );
-        self.approved = Some((code, sealed.to_vec()));
+        self.approved
+            .push((code, field("challenge").to_owned(), sealed.to_vec()));
         fragment
     }
 
@@ -269,10 +277,13 @@ impl Kept {
                     expires_at: ENDS_AT,
                 }
             }
-            // Whichever code it names, the one that was approved is spent.
-            Request::PageRedeem { code, .. } => {
-                let (approved, sealed) = self.approved.take()?;
-                if approved.digest() != code.digest() {
+            // The code is spent, whether the verifier fits or not.
+            Request::PageRedeem { code, verifier } => {
+                let named = |held: &(Token, _, _)| held.0.digest() == code.digest();
+                let at = self.approved.iter().position(named)?;
+                let (_, challenge, sealed) = self.approved.remove(at);
+                let shown = Zeroizing::new(challenge_of(&verifier.try_into().ok()?));
+                if Token::from_secret_bytes(shown).hex().as_str() != challenge {
                     return None;
                 }
                 Response::PageSession {
@@ -349,6 +360,17 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
         head.push(byte[0]);
     }
     let head = String::from_utf8(head).unwrap();
+    if let Some(from) = head.lines().find_map(|line| {
+        let (name, value) = line.split_once(": ")?;
+        name.eq_ignore_ascii_case("referer").then_some(value)
+    }) {
+        let path = head.split_whitespace().nth(1).unwrap_or_default();
+        let named = (path.to_owned(), from.to_owned());
+        // What the website's own page asks for next is not the player's page.
+        if path != "/consent" {
+            kept.lock().unwrap().referrers.push(named);
+        }
+    }
     // A page is another origin: the browser asks first whether it may.
     let origin = head
         .lines()

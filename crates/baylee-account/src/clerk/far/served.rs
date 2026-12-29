@@ -43,12 +43,17 @@ pub struct Served<K> {
     kept: Option<Zeroizing<Vec<u8>>>,
     check_at: Instant,
     renew_at: Instant,
+    /// Whether somebody has used the page since the last renewal. A page nobody
+    /// uses is not renewed, and its session ends by itself.
+    used: bool,
+    /// When Central ends the session without another renewal, in Unix seconds.
+    until: Option<i64>,
 }
 
 /// Who is there.
 enum Stands {
-    /// Nobody yet, and why the last try came to nothing, until it was told.
-    Outside(Option<Error>),
+    /// Nobody yet, and what came of the last try, until it was told.
+    Outside(Option<Opened>),
     /// The account, and its name where it was told.
     In(Box<FromThePage>),
     Gone,
@@ -66,28 +71,31 @@ impl<K: Keeper> Served<K> {
             kept: None,
             check_at: now + CHECK_EVERY,
             renew_at: now + RENEW_EVERY,
+            used: false,
+            until: None,
         }
     }
 
-    /// The page was opened with `fragment` in its address: finishes a sign-in
-    /// it answers, or takes up the session that was kept. The fragment is the
-    /// first thing this program hears, long before the game runs, because a
+    /// The page was opened with `fragment` in its address. One with a code in it
+    /// answers a sign-in: it finishes the one that waits, or, if it answers
+    /// another, is spent and signs nobody in. With any other the session that was
+    /// kept is taken up, and a sign-in that waits goes on waiting. The fragment is
+    /// the first thing this program hears, long before the game runs, because a
     /// code is good for a minute.
     pub async fn arrive(&mut self, fragment: &str) {
         if !matches!(self.stands, Stands::Outside(_)) {
             return;
         }
-        if fragment.trim_start_matches('#').is_empty() {
+        if !Account::answers_a_sign_in(fragment) {
             return self.take_up().await;
         }
         let away = self.keeper.take(Kept::SignIn).await;
         self.keeper.forget(Kept::SignIn).await;
-        let account = away
-            .ok_or(Error::Rejected)
-            .and_then(|away| Account::back_from_the_website(&self.central, &away, fragment));
-        match account {
-            Ok(account) => self.enter(account).await,
-            Err(why) => self.stands = Stands::Outside(Some(why)),
+        let away = away.as_deref().map(Vec::as_slice);
+        match Account::back_from_the_website(&self.central, away, fragment) {
+            Ok(Some(account)) => self.enter(account).await,
+            Ok(None) => self.stands = Stands::Outside(Some(Opened::NotYours)),
+            Err(why) => self.stands = Stands::Outside(Some(Opened::Refused(why))),
         }
     }
 
@@ -104,13 +112,15 @@ impl<K: Keeper> Served<K> {
                 self.keeper.forget(Kept::Session).await;
                 self.stands = Stands::Outside(None);
             }
-            Err(why) => self.stands = Stands::Outside(Some(why)),
+            Err(why) => self.stands = Stands::Outside(Some(Opened::Refused(why))),
         }
     }
 
     async fn enter(&mut self, account: FromThePage) {
+        // Whoever signs in or loads the page is there. The renewal, due at once,
+        // also tells when the session ends.
         let now = Instant::now();
-        (self.check_at, self.renew_at) = (now + CHECK_EVERY, now + RENEW_EVERY);
+        (self.check_at, self.renew_at, self.used) = (now + CHECK_EVERY, now, true);
         self.stands = Stands::In(Box::new(account));
         self.put_away().await;
     }
@@ -121,7 +131,7 @@ impl<K: Keeper> Served<K> {
         let Stands::In(account) = &self.stands else {
             return;
         };
-        let Ok(plain) = account.0.put_away() else {
+        let Ok(plain) = account.0.put_away(self.until) else {
             return;
         };
         if self.kept.as_ref() != Some(&plain)
@@ -158,6 +168,10 @@ impl<K: Keeper> Served<K> {
             (Ok(ToAccount::Errand(number, errand)), _) => Errand::back(errand)
                 .map(|errand| errand.run(&self.central))
                 .and_then(|brought| wire::write(&ToGame::Fetched(number, brought.out()))),
+            (Ok(ToAccount::Used), _) => {
+                self.used = true;
+                return None;
+            }
             // A sign-out, a question to nobody, or no message at all.
             (Ok(ToAccount::SignOut | ToAccount::Ask(..)) | Err(_), _) => Err(Error::Rejected),
         };
@@ -178,7 +192,7 @@ impl<K: Keeper> Served<K> {
                 let handle = account.1.clone();
                 Ok(Opened::Signed(Box::new(account.0.arrival(handle))))
             }
-            (Knock::Who, Stands::Outside(why)) => why.take().map_or(Ok(Opened::Nobody), Err),
+            (Knock::Who, Stands::Outside(why)) => Ok(why.take().unwrap_or(Opened::Nobody)),
             (Knock::Begin, Stands::Outside(_)) => {
                 let (address, away) = Account::leave_for_the_website(&self.central)?;
                 self.keeper.keep(Kept::SignIn, &away).await?;
@@ -188,8 +202,9 @@ impl<K: Keeper> Served<K> {
         }
     }
 
-    /// The time is `now`: renews the session and asks whether it lives, each
-    /// when it is due. Says so once it has ended.
+    /// The time is `now`: renews the session, if the page was used since the
+    /// last time, and asks whether it lives, each when it is due. Says so once it
+    /// has ended.
     pub async fn tick(&mut self, now: Instant) -> Option<Message> {
         let Stands::In(account) = &self.stands else {
             return None;
@@ -200,11 +215,15 @@ impl<K: Keeper> Served<K> {
             }
             self.check_at = now + CHECK_EVERY;
         }
-        if now >= self.renew_at {
-            let renewed = account.0.renew().is_ok();
-            self.renew_at = now + if renewed { RENEW_EVERY } else { RENEW_RETRY };
-            if renewed {
+        if self.used && now >= self.renew_at {
+            if let Ok(until) = account.0.renew() {
+                self.used = false;
+                self.until = Some(until);
+                self.renew_at = now + RENEW_EVERY;
                 self.put_away().await;
+            } else {
+                // It does not say why. Whether the session has ended is asked next.
+                (self.renew_at, self.check_at) = (now + RENEW_RETRY, now);
             }
         }
         None

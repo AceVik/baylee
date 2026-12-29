@@ -3,6 +3,8 @@
 //! another, as the desktop's `central-account` thread does.
 #![forbid(unsafe_code)]
 
+pub mod leave;
+
 use baylee_account::clerk::{
     Clerk,
     far::{Far, Message},

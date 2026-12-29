@@ -99,26 +99,42 @@ game's end of it. They are two modules with memories of their own:
   address brought out of it, starts the worker and hands it that, all before the game
   is loaded: a code is good for a minute, and a first visit loads for longer. The
   worker's own script is `web/start.js`. It loads the module and calls `serve`, which
-  asks the live Central. No address comes from the page.
+  asks the live Central. No address comes from the page. A build for a developer
+  (`BAYLEE_ACCOUNT_LOCAL=1`) takes one, and says so in its program: a release is
+  refused with it.
 - **In the build.** `cargo dev web-staging` builds the worker with every page and lays
-  it beside the game as three files named by their content. The page's start script
-  names the worker's, and that one the SHA-384 digest its program must have. A
-  release whose page names no worker, or whose worker is not pinned or too large, is
+  it beside the game as three files named by their content. `index.html` pins the
+  page's own two scripts and the worker's by their SHA-384 digests, and the worker's
+  script pins its module and its program, so all code follows from that one file. A
+  release whose page pins less, names no worker or has one that is too large is
   refused (`baylee_ops::webclient`).
 - **Sign-in** (`Knock::{Who, Begin}`; baylee-central `docs/page-sign-in.md`). The
   player signs in on the website. The page only says that it wants to, and gets an
   address to go to. What the browser brings back stands in the address's fragment;
   the page's start script takes it out before anything else runs and hands it to the
-  worker, which alone compares it with what it had asked. An answer to another
-  question signs nobody in, and a question counts once, whatever comes of it.
+  worker, which alone compares it with what it had asked. Only a fragment with a
+  `code` is an answer; any other changes nothing. An answer to a sign-in that was not
+  begun here signs nobody in: its code is spent at Central at once, with a verifier
+  that does not fit, and the player reads that the sign-in was not theirs
+  (`Opened::NotYours`). A question counts once, whatever comes of it. The way to the
+  website is the page's one request that names where it comes from
+  (`baylee_account_page::leave`); the website asks its question only then.
 - **Across a reload.** The session and the master key, and a sign-in while the browser
   is on the website, are one record each in IndexedDB (`store.rs`), sealed under a
   Web Crypto key nobody can export and bound to the Central they are for. A record
-  that does not open is deleted. The sealed bytes alone are worth nothing. Code
-  running in this origin, or whoever reads the browser's profile, where the key lies
-  beside them, still gets everything. The record goes at a sign-out and once Central
-  says that the session has ended; a Central that cannot be asked costs nobody the
-  session.
+  that does not open is deleted. The sealed bytes alone are worth nothing. In the
+  session's record the master key is sealed once more, under a half that Central
+  gives to the living session only (baylee-central `docs/page-sign-in.md`): once the
+  session has ended, a copy of the whole browser profile opens nothing. Code running
+  in this origin, or whoever reads the profile while the session lives, still gets
+  everything. The record goes at a sign-out, once Central says that the session has
+  ended, and once the end is past that Central named at the last renewal; a Central
+  that cannot be asked costs nobody the session.
+- **Only while somebody is there.** The game tells the worker once a minute that it is
+  used (`Far::used`): a key, the pointer, a finger, a running game, a search for a
+  Ranked opponent. The session is renewed every ten minutes only if that was said
+  since the last time. A page left open ends its session half an hour after its last
+  renewal, and the player signs in again.
 - **End.** The worker ends, and its memory with it, when the account is gone or
   either side fails. A sign-out and a message it cannot read also end the session at
   Central.
@@ -1213,7 +1229,7 @@ one with another state, one that comes after ten minutes.
 
 `https://play.baylee.app` is the browser client with an account: the files of the
 signed release, served by a site block that serves nothing else
-(`scripts/server/own-page.caddy`). How the account runs there is said above
+(`scripts/server/play-app.caddy`). How the account runs there is said above
 (§"The account's worker in a page"), how the player gets in stands in
 baylee-central's `docs/page-sign-in.md`. This section says what the page protects,
 against whom, and what it does not.
@@ -1234,22 +1250,26 @@ against whom, and what it does not.
 - **The sealed record is no protection against this origin's own code.** The browser
   never hands out the Web Crypto key, but whatever runs at `https://play.baylee.app`
   may use it, and so may a program that reads the browser's profile on the player's
-  machine. The owner decided on 29.12.2026 that this is worth the reload.
+  machine while the session lives. Afterwards the record opens for nobody, because
+  Central has deleted its half. The owner decided on 29.12.2026 that this is worth
+  the reload.
 - **On disk in a page:** the sealed record; deck drafts and journals, sealed; settings
   and guest decks, as they always were. The chat's archive is held in memory only and
   is fetched from Central again. Private artwork of other players is never written.
 
 | Threat | Answer |
 | --- | --- |
-| Script of somebody else in this origin | `script-src 'self' 'wasm-unsafe-eval'`, no inline script, `default-src 'none'`, `nosniff`. Nothing uploaded and nothing a gateway or Central answers is served at this origin. The page builds no HTML from anything it is sent: names, chat and card texts are drawn on the canvas, and the page's own notices are set as text. |
-| A changed file on our server | The game's and the worker's WebAssembly are fetched against a SHA-384 digest their start scripts name, and every file comes from the signed release. Whoever can change the start scripts as well can change everything: this is what a page is, and it is why the installed client stays the safer place for an account. |
+| Script of somebody else in this origin | `script-src 'self' 'wasm-unsafe-eval'`, no inline script, `default-src 'none'`, `nosniff`, and no string becomes a script (`require-trusted-types-for`; the one exception is the worker's own address). Nothing uploaded and nothing a gateway or Central answers is served at this origin. The page builds no HTML from anything it is sent: names, chat and card texts are drawn on the canvas, and the page's own notices are set as text. |
+| **Whoever controls the static files of `play.baylee.app`** (our server, its deploy, the release's signing key) | **Gets the account of everybody who plays there meanwhile, the master key included.** Nothing in the page can stop it: the page is what they send. The digests in `index.html` tie the page's code to that one file, which catches a broken or mixed upload and not an attacker, who changes `index.html` as well. What stands against it lies outside the page: the files come from the signed release only, nothing else is served at this origin, and few may deploy it. An installed client is checked against the release's key and stays the safer place for an account. |
 | Script that runs here all the same | It can act as the player while the page is open, and use the sealed record. It can send what it learns only to the addresses of the policy: Central, the gateways an administrator approved, Scryfall and the folder of signed artwork, never "any https". A password is not among what it learns, because none is ever typed here. |
-| A page on another origin | It cannot frame the page (`frame-ancestors 'none'`), hold on to its window (`Cross-Origin-Opener-Policy: same-origin`) or read its files (`Cross-Origin-Resource-Policy: same-origin`); storage and worker belong to this origin. It may open the page with something behind the `#`: see the next two rows. |
-| A forged way back from the website | The start script takes the fragment out before anything else runs. The worker takes a code only with the `state` it stored itself, once, within ten minutes, and Central gives the session only for the secret that never left the worker. So nobody is signed in as somebody else. |
+| A page on another origin | It cannot frame the page (`frame-ancestors 'none'`), hold on to its window (`Cross-Origin-Opener-Policy: same-origin`) or read its files (`Cross-Origin-Resource-Policy: same-origin`), and this page takes in nothing that does not allow it (`Cross-Origin-Embedder-Policy: require-corp`); storage and worker belong to this origin. It may open the page with something behind the `#`: see the next two rows. |
+| A forged way back from the website: a player is to be signed in as somebody else | The start script takes the fragment out before anything else runs. The worker takes a code only with the `state` it stored itself, once, within ten minutes, and Central gives the session only for the verifier that never left the worker. A code that came with another `state` is spent at once, so that it is no use to anybody, and the player reads that the sign-in was not theirs. Whoever was signed in stays signed in. |
+| The question on the website put by somebody else's link | The consent page asks only after a navigation from this page's origin. That one link names it (`referrerpolicy="origin"`); every link the game opens for a player goes out with `noopener,noreferrer`, so a link in a chat never carries it. |
 | A link that opens the page (`#baylee://…`) | Read as strictly as on the desktop (`deeplink::read`), and it never acts by itself: an invite, a gateway and a challenge are each shown first. A pairing link does nothing here. The link stays in the tab's `sessionStorage` until it was followed, because the sign-in may come between. |
 | A redirect of Central or a gateway | The transport follows none on the desktop. A browser tells only afterwards that it did; the answer is then thrown away, and the policy has already kept the request within the listed addresses. |
 | Two tabs, two devices | One tab holds the table and the account (`navigator.locks`). A desktop client and a page may both be signed in; whoever queues for Ranked first holds the seat. |
-| A stolen session of the page | It is good for the closed list of questions Central has for a page, renews every 30 minutes and ends after 12 hours. Administration, linking old accounts and changing the password are not on that list, and the player ends it from the account page. |
+| A stolen session of the page | It is good for the closed list of questions Central has for a page, for 30 minutes from its last renewal and 12 hours in all. Administration, linking old accounts and changing the password are not on that list, and the player ends it from the account page. |
+| A page left open | Its session ends half an hour after the last renewal, and what was kept of it with it. |
 
 **The gateways answer any page.** Every public route of a gateway sends
 `Access-Control-Allow-Origin: *`, and has for long: a gateway's own page and a

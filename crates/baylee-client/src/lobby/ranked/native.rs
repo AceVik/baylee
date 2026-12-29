@@ -412,7 +412,7 @@ impl Worker {
     }
 
     /// When the person began searching, on Central's clock.
-    pub(super) fn searching_since(&self) -> Option<i64> {
+    pub(in crate::lobby) fn searching_since(&self) -> Option<i64> {
         self.since
     }
 

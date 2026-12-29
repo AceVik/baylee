@@ -7,6 +7,7 @@ WebNoSignIn = La connexion depuis un navigateur n’est pas encore possible ici.
 WebGetDesktop = Obtenir l’application de bureau
 
 WebSignInStale = Cette connexion a déjà servi ou a pris trop de temps. Recommencez.
+WebSignInNotYours = Cette connexion n’a pas été commencée dans ce navigateur : elle a été rejetée. Si quelqu’un vous a envoyé le lien, ne lui faites pas confiance.
 
 WebSignedOut = Vous êtes déconnecté ici. Vous êtes peut-être encore connecté sur baylee.app.
 

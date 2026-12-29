@@ -18,9 +18,15 @@ use std::{
 
 const MODULE: &str = "baylee_account_worker";
 
-/// Builds it into `page` and answers the name of the script that starts it. A
-/// build for players is made small as Trunk makes the game's.
-pub(super) fn lay_out(page: &Path, root: &Path, ships: bool) -> Result<String> {
+/// The script that starts it, and the digest a page asks for it with.
+pub(super) struct Start {
+    pub(super) name: String,
+    pub(super) integrity: String,
+}
+
+/// Builds it into `page` and answers the script that starts it. A build for
+/// players is made small as Trunk makes the game's.
+pub(super) fn lay_out(page: &Path, root: &Path, ships: bool) -> Result<Start> {
     let out = page.join("account-worker");
     let mut build = cargo_with(["build", "--locked", "-p", "baylee-account-worker"]);
     build
@@ -68,11 +74,14 @@ pub(super) fn lay_out(page: &Path, root: &Path, ships: bool) -> Result<String> {
     let start = read(&root.join("crates/baylee-account-worker/web/start.js"))?;
     let files = named(&fs::read(&program)?, &glue, &start)?;
     fs::remove_dir_all(&out)?;
-    let name = files[2].0.clone();
+    let start = Start {
+        name: files[2].0.clone(),
+        integrity: integrity(&files[2].1),
+    };
     for (name, content) in files {
         fs::write(page.join(&name), content).with_context(|| format!("write {name}"))?;
     }
-    Ok(name)
+    Ok(start)
 }
 
 /// The three files under their names: the program, the module and the script,
@@ -81,15 +90,10 @@ fn named(program: &[u8], glue: &str, start: &str) -> Result<[(String, Vec<u8>); 
     let wasm = format!("account-{}_bg.wasm", digest(program));
     let glue = glue.replace(&format!("{MODULE}_bg.wasm"), &wasm);
     let module = format!("account-{}.js", digest(glue.as_bytes()));
-    let pinned = base64::engine::general_purpose::STANDARD.encode(Sha384::digest(program));
     let mut script = start.to_owned();
     for (from, to) in [
         (format!("./{MODULE}.js"), format!("./{module}")),
         (format!("./{MODULE}_bg.wasm"), format!("./{wasm}")),
-        (
-            "integrity: \"\"".to_owned(),
-            format!("integrity: \"sha384-{pinned}\""),
-        ),
     ] {
         ensure!(
             script.matches(&from).count() == 1,
@@ -97,12 +101,28 @@ fn named(program: &[u8], glue: &str, start: &str) -> Result<[(String, Vec<u8>); 
         );
         script = script.replace(&from, &to);
     }
+    // The module is asked for first, then the program.
+    let unpinned = "integrity: \"\"";
+    ensure!(
+        script.matches(unpinned).count() == 2,
+        "start.js does not pin its two files"
+    );
+    for content in [glue.as_bytes(), program] {
+        let pinned = format!("integrity: \"{}\"", integrity(content));
+        script = script.replacen(unpinned, &pinned, 1);
+    }
     let name = format!("account-{}.js", digest(script.as_bytes()));
     Ok([
         (wasm, program.to_vec()),
         (module, glue.into_bytes()),
         (name, script.into_bytes()),
     ])
+}
+
+/// What a browser checks a file's content against.
+pub(super) fn integrity(content: &[u8]) -> String {
+    let digest = base64::engine::general_purpose::STANDARD.encode(Sha384::digest(content));
+    format!("sha384-{digest}")
 }
 
 fn digest(content: &[u8]) -> String {
@@ -150,8 +170,12 @@ mod tests {
         assert!(text(1).contains(&one[0].0));
         assert!(text(2).contains(&one[0].0) && text(2).contains(&one[1].0));
         assert!(!text(2).contains(MODULE), "{}", text(2));
-        // SHA-384 of "one", as the browser checks it.
-        assert!(text(2).contains("integrity: \"sha384-"), "{}", text(2));
+        // Each with the digest the browser checks it against.
+        let (module, program) = (integrity(&one[1].1), integrity(b"one"));
+        let script = text(2);
+        let (before, after) = script.split_once(&module).unwrap();
+        assert!(before.contains(&one[1].0) && !before.contains(&program));
+        assert!(after.contains(&one[0].0) && after.contains(&program));
         assert!(named(b"one", glue, "import nothing").is_err());
     }
 }

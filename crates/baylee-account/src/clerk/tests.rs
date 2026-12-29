@@ -243,32 +243,70 @@ fn come_back(central: &Central, memory: &Memory, fragment: &str) -> Program {
     served
 }
 
+/// Somebody approved a sign-in of their own and sends the player its answer.
 #[test]
-fn an_answer_nobody_asked_for_signs_nobody_in() {
+fn an_answer_to_a_sign_in_begun_elsewhere_is_spent_and_said_so() {
     let central = Central::new();
-    let (memory, elsewhere) = (Memory::default(), Memory::default());
-    // Somebody approved a sign-in of their own and sends the player its answer.
-    let theirs = central.consent(&leave(&central, &elsewhere));
     for asked in [false, true] {
+        let (memory, elsewhere) = (Memory::default(), Memory::default());
+        let theirs = central.consent(&leave(&central, &elsewhere));
         let own = asked.then(|| leave(&central, &memory));
         let mut served = come_back(&central, &memory, &theirs);
+        assert!(matches!(knock(&mut served, Knock::Who), Opened::NotYours));
+        // Said once.
+        assert!(matches!(knock(&mut served, Knock::Who), Opened::Nobody));
+        // It signs in nobody else either, not even whoever began it.
+        let mut back = come_back(&central, &elsewhere, &theirs);
         assert!(matches!(
-            knock(&mut served, Knock::Who),
+            knock(&mut back, Knock::Who),
             Opened::Refused(Error::Rejected)
         ));
-        // Said once; and the question is spent, so that the right answer is
-        // too late now.
-        assert!(matches!(knock(&mut served, Knock::Who), Opened::Nobody));
+        // And the player's own question is over with it.
         assert!(!memory.has(Kept::SignIn));
         if let Some(own) = own {
             let mut late = come_back(&central, &memory, &central.consent(&own));
-            assert!(matches!(
-                knock(&mut late, Knock::Who),
-                Opened::Refused(Error::Rejected)
-            ));
+            assert!(matches!(knock(&mut late, Knock::Who), Opened::NotYours));
         }
     }
+}
+
+#[test]
+fn a_foreign_answer_leaves_whoever_is_signed_in_where_they_are() {
+    let central = Central::new();
+    let (memory, elsewhere) = (Memory::default(), Memory::default());
+    come_back(
+        &central,
+        &memory,
+        &central.consent(&leave(&central, &memory)),
+    );
+    let theirs = central.consent(&leave(&central, &elsewhere));
+    let mut served = come_back(&central, &memory, &theirs);
+    assert!(matches!(knock(&mut served, Knock::Who), Opened::NotYours));
+    assert!(matches!(knock(&mut served, Knock::Who), Opened::Signed(_)));
+}
+
+#[test]
+fn a_fragment_without_a_code_answers_nothing_and_spends_nothing() {
+    let central = Central::new();
+    let memory = Memory::default();
+    let own = leave(&central, &memory);
+    for fragment in [
+        "#",
+        "#top",
+        "#error=denied",
+        "#state=00&secret=11",
+        "#decode=1",
+    ] {
+        let mut served = come_back(&central, &memory, fragment);
+        assert!(
+            matches!(knock(&mut served, Knock::Who), Opened::Nobody),
+            "{fragment}"
+        );
+        assert!(memory.has(Kept::SignIn), "{fragment}");
+    }
     assert!(central.asked().is_empty(), "nothing of it reached Central");
+    let mut served = come_back(&central, &memory, &central.consent(&own));
+    assert!(matches!(knock(&mut served, Knock::Who), Opened::Signed(_)));
 }
 
 #[test]
@@ -348,8 +386,16 @@ fn a_question_to_nobody_ends_the_program() {
     assert!(central.asked().is_empty());
 }
 
+/// Somebody uses the page.
+fn used(served: &mut Program) {
+    let (send, sent) = mpsc::channel::<Message>();
+    Far::new(move |message| send.send(message).unwrap()).used();
+    assert!(at_once(served.hear(&sent.recv().unwrap())).is_none());
+}
+
+/// A page nobody uses ends by itself, half an hour after its last renewal.
 #[test]
-fn the_session_is_renewed_when_it_is_due() {
+fn the_session_is_renewed_when_it_is_due_and_the_page_was_used() {
     let central = Central::new();
     let mut served = serving(&central);
     let operations = || -> Vec<_> {
@@ -359,10 +405,56 @@ fn the_session_is_renewed_when_it_is_due() {
             .map(|asked| asked["operation"].clone())
             .collect()
     };
-    assert!(at_once(served.tick(Instant::now())).is_none());
-    assert!(operations().is_empty());
-    assert!(at_once(served.tick(Instant::now() + RENEW_EVERY)).is_none());
-    assert_eq!(operations(), ["session_status", "renew_session"]);
+    let start = Instant::now();
+    let mut at = |after: Duration, was_used: bool| {
+        central.forget_what_was_asked();
+        if was_used {
+            used(&mut served);
+        }
+        assert!(at_once(served.tick(start + after)).is_none());
+        operations()
+    };
+    let second = Duration::from_secs(1);
+    // Whoever opened the page is there, and Central says until when it lives.
+    assert_eq!(at(second, false), ["renew_session"]);
+    assert_eq!(at(RENEW_EVERY / 2, true), ["session_status"]);
+    let due = RENEW_EVERY + second;
+    assert_eq!(at(due, false), ["session_status", "renew_session"]);
+    // Nobody was there since.
+    for later in 2..6 {
+        assert_eq!(at(RENEW_EVERY * later, false), ["session_status"]);
+    }
+    let back = RENEW_EVERY * 6;
+    assert_eq!(at(back, true), ["session_status", "renew_session"]);
+}
+
+/// What is kept goes as soon as the session's end is known: at a renewal that is
+/// refused, and by the clock without a question.
+#[test]
+fn a_session_known_to_be_over_is_kept_no_longer() {
+    let central = Central::new();
+    let memory = Memory::default();
+    let answer = central.consent(&leave(&central, &memory));
+    let mut served = come_back(&central, &memory, &answer);
+    central.revoke();
+    let now = Instant::now();
+    assert!(at_once(served.tick(now)).is_none());
+    assert!(at_once(served.tick(now)).is_some() && !served.lives());
+    assert!(!memory.has(Kept::Session));
+
+    let central = Central::new();
+    come_back(
+        &central,
+        &memory,
+        &central.consent(&leave(&central, &memory)),
+    );
+    memory.change(Kept::Session, |kept| {
+        kept[..8].copy_from_slice(&1_i64.to_be_bytes());
+    });
+    central.forget_what_was_asked();
+    let mut late = come_back(&central, &memory, "");
+    assert!(matches!(knock(&mut late, Knock::Who), Opened::Nobody));
+    assert!(!memory.has(Kept::Session) && central.asked().is_empty());
 }
 
 #[test]

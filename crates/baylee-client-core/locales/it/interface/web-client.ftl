@@ -7,6 +7,7 @@ WebNoSignIn = Qui non si può ancora accedere da un browser. Usa l'app desktop d
 WebGetDesktop = Scarica l'app desktop
 
 WebSignInStale = Questo accesso è già stato usato o ha richiesto troppo tempo. Ricomincia.
+WebSignInNotYours = Questo accesso non è stato iniziato in questo browser, quindi è stato scartato. Se qualcuno ti ha mandato il link, non fidarti.
 
 WebSignedOut = Qui sei disconnesso. Su baylee.app potresti essere ancora connesso.
 

@@ -9,7 +9,7 @@ use baylee_account::{
     },
     terms,
 };
-use baylee_account_page::AccountWorker;
+use baylee_account_page::{AccountWorker, leave};
 use js_sys::{Array, Function, Promise, Uint8Array, WebAssembly};
 use serde_json::{Value, json};
 use std::{cell::RefCell, rc::Rc};
@@ -54,6 +54,7 @@ async fn visit(said: &mut Value) -> Result<bool, JsValue> {
         Opened::Signed(who) => format!("{:?}", who.public_id).into(),
         Opened::Website(_) => "the website".into(),
         Opened::Refused(why) => why.to_string().into(),
+        Opened::NotYours => "not yours".into(),
     };
     match visits {
         1 => {
@@ -65,7 +66,8 @@ async fn visit(said: &mut Value) -> Result<bool, JsValue> {
             let Opened::Website(address) = account.far().knock(Knock::Begin).await else {
                 return Err("no sign-in begins".into());
             };
-            window.location().set_href(&address)?;
+            said["beside"] = opened_beside(&window)?;
+            leave::for_the_website(&address)?;
         }
         2 => {
             // The code is out of the address before anything else runs.
@@ -103,6 +105,20 @@ async fn visit(said: &mut Value) -> Result<bool, JsValue> {
     kept.set_item(SAID, &said.to_string())?;
     window.location().reload()?;
     Ok(true)
+}
+
+/// What the browser is told of a link the game opens.
+fn opened_beside(window: &Window) -> Result<Value, JsValue> {
+    let told = Rc::new(RefCell::new(Value::Null));
+    let open = Closure::<dyn FnMut(JsValue, JsValue, JsValue)>::new({
+        let told = Rc::clone(&told);
+        move |address: JsValue, place: JsValue, how: JsValue| {
+            *told.borrow_mut() = json!([address, place, how].map(|word| word.as_string()));
+        }
+    });
+    js_sys::Reflect::set(window, &"open".into(), open.as_ref())?;
+    leave::beside("https://example.org/")?;
+    Ok(told.take())
 }
 
 /// Starts the account's worker as `web/boot.js` of the client does: the

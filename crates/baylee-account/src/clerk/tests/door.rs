@@ -62,7 +62,7 @@ pub(super) fn program(central: &Endpoint, memory: &Memory) -> Program {
 /// One whose account was kept from the visit before.
 pub(super) fn serving(central: &Central) -> Program {
     let memory = Memory::default();
-    let plain = central.account().put_away().unwrap();
+    let plain = central.account().put_away(None).unwrap();
     at_once(memory.keep(Kept::Session, &plain)).unwrap();
     let mut served = program(&central.endpoint(), &memory);
     at_once(served.arrive(""));

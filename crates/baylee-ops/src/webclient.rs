@@ -58,6 +58,12 @@ pub fn check(dist: &Path) -> Result<Size, String> {
     if !page.contains(" data-integrity=\"sha384-") {
         return Err("the browser client's page does not pin its WebAssembly".into());
     }
+    if !page.contains("boot.js\" integrity=\"sha384-")
+        || !page.contains("wgsl.js\" integrity=\"sha384-")
+        || !page.contains(" data-account-integrity=\"sha384-")
+    {
+        return Err("the browser client's page does not pin the scripts it starts".into());
+    }
     read("boot.js")?;
     let account = account(dist, &page)?;
     let bytes = read(wasm)?;
@@ -93,10 +99,14 @@ fn account(dist: &Path, page: &str) -> Result<PathBuf, String> {
         .ok_or("the browser client's page names no account's worker")?;
     let script = fs::read_to_string(dist.join(&script))
         .map_err(|error| format!("the account's worker's {script}: {error}"))?;
-    if !script.contains("integrity: \"sha384-") {
-        return Err("the account's worker does not pin its WebAssembly".into());
+    if script.matches("integrity: \"sha384-").count() != 2 {
+        return Err("the account's worker does not pin its two files".into());
     }
-    let wasm = named(&script, "new URL(\"./").ok_or("the account's worker names no WebAssembly")?;
+    let wasm = script
+        .rsplit_once("new URL(\"./")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(name, _)| name.to_owned())
+        .ok_or("the account's worker names no WebAssembly")?;
     let file = dist.join(&wasm);
     let program = fs::read(&file).map_err(|error| format!("{wasm}: {error}"))?;
     if program
@@ -220,8 +230,8 @@ mod tests {
         dir
     }
 
-    const PAGE: &str = r#"<script src="/play/boot.js" data-integrity="sha384-x" data-megabytes="45" data-account="/play/account-1.js" data-wasm="/play/a_bg.wasm"></script>"#;
-    const START: &str = r#"new URL("./c_bg.wasm"); integrity: "sha384-x""#;
+    const PAGE: &str = r#"<link rel="modulepreload" href="/play/wgsl.js" integrity="sha384-x"><script src="/play/boot.js" integrity="sha384-x" data-integrity="sha384-x" data-megabytes="45" data-account="/play/account-1.js" data-account-integrity="sha384-x" data-wasm="/play/a_bg.wasm"></script>"#;
+    const START: &str = r#"new URL("./c.js"); integrity: "sha384-x"; new URL("./c_bg.wasm"); integrity: "sha384-x""#;
 
     #[test]
     fn a_build_that_is_whole_and_small_is_taken() {
@@ -257,11 +267,20 @@ mod tests {
         for page in ["", "<script data-wasm=\"/play/a_bg.wasm\">"] {
             assert!(check(dist(page, 1).path()).is_err(), "{page}");
         }
+        // Its own scripts, unpinned.
+        for of in [
+            "boot.js\" integrity",
+            "wgsl.js\" integrity",
+            "data-account-integrity",
+        ] {
+            let page = PAGE.replace(of, "x");
+            assert!(check(dist(&page, 1).path()).is_err(), "{page}");
+        }
         // The account's worker, unnamed, unpinned, missing or too large.
         assert!(check(dist(&PAGE.replace("data-account", "data-x"), 1).path()).is_err());
         for start in [
             "",
-            &START.replace("sha384", ""),
+            &START.replacen("sha384", "", 1),
             &START.replace("c_bg", "d_bg"),
         ] {
             let dist = dist(PAGE, 1);

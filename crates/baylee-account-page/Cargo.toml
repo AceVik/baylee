@@ -20,8 +20,13 @@ js-sys = "0.3"
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = [
+    "Document",
+    "Element",
     "Event",
+    "HtmlAnchorElement",
+    "HtmlElement",
     "MessageEvent",
+    "Window",
     "Worker",
     "WorkerOptions",
     "WorkerType",
@@ -36,5 +41,4 @@ web-sys = { workspace = true, features = [
     "Location",
     "RequestInit",
     "Storage",
-    "Window",
 ] }

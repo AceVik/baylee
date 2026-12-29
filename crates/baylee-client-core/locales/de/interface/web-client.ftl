@@ -7,6 +7,7 @@ WebNoSignIn = Die Anmeldung im Browser geht hier noch nicht. Nimm dafür die Bay
 WebGetDesktop = Desktop-App holen
 
 WebSignInStale = Diese Anmeldung wurde schon benutzt oder hat zu lange gedauert. Bitte fang neu an.
+WebSignInNotYours = Diese Anmeldung wurde nicht in diesem Browser begonnen und deshalb verworfen. Hat dir jemand den Link geschickt, traue ihm nicht.
 
 WebSignedOut = Du bist hier abgemeldet. Auf baylee.app bist du vielleicht noch angemeldet.
 

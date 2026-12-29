@@ -477,7 +477,7 @@ pub(super) fn poll(
                     super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
                 }
                 #[cfg(target_arch = "wasm32")]
-                Reply::CentralDoor(why) => super::central::at_the_door(&mut state, why),
+                Reply::CentralDoor(why) => super::central::at_the_door(&mut state, &mailbox, why),
                 #[cfg(target_arch = "wasm32")]
                 Reply::WebElsewhere => state.web.elsewhere = true,
                 #[cfg(target_arch = "wasm32")]

@@ -10,20 +10,27 @@ use super::{
     Error, Handle, Job, LobbyState, Mailbox, Reply, Restored,
     line::{Line, Push},
 };
-use crate::buildui::draft::private::Private;
+use crate::{DuelPhase, buildui::draft::private::Private};
 use baylee_account::clerk::{
     errand::Errands,
-    far::{Knock, Opened},
+    far::{Far, Knock, Opened},
 };
 use baylee_account_page::AccountWorker;
 use baylee_client_core::{Phrase, deeplink::PairLink};
-use bevy::prelude::{Res, ResMut};
+use bevy::input::{
+    keyboard::KeyboardInput,
+    mouse::{MouseButtonInput, MouseWheel},
+    touch::TouchInput,
+};
+use bevy::prelude::{CursorMoved, Local, MessageReader, Res, ResMut, State};
+use std::time::Duration;
 use std::{
     cell::RefCell,
     sync::{Arc, atomic::Ordering, mpsc},
 };
 use wasm_bindgen::{JsCast as _, JsValue};
 use web_sys::js_sys::{Array, Reflect};
+use web_time::Instant;
 
 /// Where `web/boot.js` leaves the worker, what it said until then and where
 /// its script is.
@@ -68,6 +75,8 @@ struct Here {
     /// A second one, which is never told who comes: it asks what anybody may
     /// ask, and a long answer keeps no one from their account.
     errands: RefCell<Option<AccountWorker>>,
+    /// The account that is signed in.
+    account: RefCell<Option<Far>>,
 }
 
 impl Here {
@@ -84,6 +93,7 @@ impl Here {
             script,
             door: RefCell::new(Some(AccountWorker::adopt(worker, &heard))),
             errands: RefCell::default(),
+            account: RefCell::default(),
         })
     }
 }
@@ -180,18 +190,22 @@ async fn answered(knock: Knock) -> Reply {
             }
             handle.draft_store = drafts.map(Private::new);
             let line = Arc::clone(&handle.line);
+            HERE.with(|here| {
+                if let Some(here) = here {
+                    here.account.replace(Some(worker.far().clone()));
+                }
+            });
             wasm_bindgen_futures::spawn_local(run(worker, jobs, line));
             return Reply::Central(Ok(Box::new(Restored::of(handle, *arrival))));
         }
-        Opened::Nobody => Reply::CentralDoor(None),
+        Opened::Nobody => Reply::CentralDoor(Outside::Nobody),
         // The browser leaves the page; nothing stands here after that.
-        Opened::Website(address) => {
-            match web_sys::window().and_then(|window| window.location().assign(&address).ok()) {
-                Some(()) => Reply::CentralDoor(None),
-                None => Reply::Central(Err(Error::Unavailable)),
-            }
-        }
-        Opened::Refused(why) => Reply::CentralDoor(Some(why)),
+        Opened::Website(address) => match baylee_account_page::leave::for_the_website(&address) {
+            Ok(()) => Reply::CentralDoor(Outside::Nobody),
+            Err(_) => Reply::Central(Err(Error::Unavailable)),
+        },
+        Opened::Refused(why) => Reply::CentralDoor(Outside::Failed(why)),
+        Opened::NotYours => Reply::CentralDoor(Outside::NotYours),
     };
     HERE.with(|here| {
         if let Some(here) = here {
@@ -212,19 +226,67 @@ fn take_the_door() -> Option<AccountWorker> {
     })
 }
 
-/// Why nobody is signed in, for the form. A code is good for a minute, and for
-/// the browser that asked for it.
-pub(in crate::lobby) fn at_the_door(state: &mut LobbyState, why: Option<Error>) {
+/// Why nobody is signed in.
+pub(crate) enum Outside {
+    Nobody,
+    Failed(Error),
+    /// The page was opened with an answer to a sign-in begun elsewhere.
+    NotYours,
+}
+
+/// Says so on the form. A code is good for a minute, and for the browser that
+/// asked for it.
+pub(in crate::lobby) fn at_the_door(state: &mut LobbyState, mailbox: &Mailbox, why: Outside) {
     state.lobby.stop_waiting();
     state.lobby.clear_status();
     match why {
-        None => {}
-        Some(Error::Rejected) => state.lobby.tell_refusal(Phrase::WebSignInStale, &[]),
-        Some(error) => {
+        Outside::Nobody => {}
+        Outside::Failed(Error::Rejected) => state.lobby.tell_refusal(Phrase::WebSignInStale, &[]),
+        Outside::Failed(error) => {
             let said = super::sign_in_refusal(state.lobby.lang(), error);
             state.lobby.say(said);
         }
+        // Whoever was signed in here before still is, so the worker is asked again.
+        Outside::NotYours => {
+            knock(state, mailbox, Knock::Who);
+            state.lobby.tell_refusal(Phrase::WebSignInNotYours, &[]);
+        }
     }
+}
+
+/// How often the account's worker hears that somebody is there.
+const SAY_EVERY: Duration = Duration::from_mins(1);
+
+/// Tells the worker that somebody uses the page: a key, the pointer, a finger, a
+/// game that runs, or a search for one. A session nobody uses is not renewed, so a
+/// page left open ends it (`clerk::far::Served`).
+pub(in crate::lobby) fn in_use(
+    mut said: Local<Option<Instant>>,
+    phase: Res<State<DuelPhase>>,
+    state: Res<LobbyState>,
+    mut keys: MessageReader<KeyboardInput>,
+    mut buttons: MessageReader<MouseButtonInput>,
+    mut moves: MessageReader<CursorMoved>,
+    mut wheel: MessageReader<MouseWheel>,
+    mut touches: MessageReader<TouchInput>,
+) {
+    let hand = keys.read().count()
+        + buttons.read().count()
+        + moves.read().count()
+        + wheel.read().count()
+        + touches.read().count();
+    let plays = matches!(phase.get(), DuelPhase::Opening | DuelPhase::Playing)
+        || state.ranked_net.searching_since().is_some();
+    if (hand == 0 && !plays) || said.is_some_and(|at| at.elapsed() < SAY_EVERY) {
+        return;
+    }
+    HERE.with(|here| {
+        let account = here.as_ref().map(|here| here.account.borrow());
+        if let Some(account) = account.as_deref().and_then(Option::as_ref) {
+            account.used();
+            *said = Some(Instant::now());
+        }
+    });
 }
 
 /// What Central tells anybody, asked in a worker of its own.

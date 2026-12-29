@@ -4,6 +4,7 @@
 use super::{Central, central, job};
 use crate::clerk::Clerk;
 use std::{
+    ffi::OsString,
     io::{Read as _, Write as _},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
@@ -15,6 +16,30 @@ use std::{
 
 /// Closed again whatever happens.
 struct Browser(Child, PathBuf);
+
+impl Browser {
+    /// Opens `address` with a profile of its own.
+    fn opened_at(browser: OsString, address: String) -> Self {
+        let profile =
+            std::env::temp_dir().join(format!("baylee-account-page-{}", uuid::Uuid::now_v7()));
+        let program = Command::new(browser)
+            .args([
+                "--headless=new",
+                "--no-first-run",
+                "--disable-gpu",
+                "--mute-audio",
+                "--no-default-browser-check",
+                "--disable-background-networking",
+            ])
+            .arg(format!("--user-data-dir={}", profile.display()))
+            .arg(address)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        Self(program, profile)
+    }
+}
 
 impl Drop for Browser {
     fn drop(&mut self) {
@@ -58,28 +83,7 @@ fn a_page_gets_the_desktops_answers_and_never_the_session() {
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let page_at = format!("{origin}/?central={}", central.endpoint().origin());
     central.send_back_to(page_at.clone());
-    let profile =
-        std::env::temp_dir().join(format!("baylee-account-page-{}", uuid::Uuid::now_v7()));
-    let _browser = Browser(
-        Command::new(browser)
-            .args([
-                "--headless=new",
-                "--no-first-run",
-                "--disable-gpu",
-                "--mute-audio",
-            ])
-            .args([
-                "--no-default-browser-check",
-                "--disable-background-networking",
-            ])
-            .arg(format!("--user-data-dir={}", profile.display()))
-            .arg(page_at)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-        profile.clone(),
-    );
+    let _browser = Browser::opened_at(browser, page_at);
     let (mut memory, mut worker) = (Vec::new(), Vec::new());
     let (mut asked, mut waited) = (Vec::new(), None);
     let until = Instant::now() + Duration::from_secs(90);
@@ -112,6 +116,16 @@ fn a_page_gets_the_desktops_answers_and_never_the_session() {
     );
     assert_eq!(said["address"], "", "the code left the address");
     assert_eq!(said["listens"], true, "the shipped start script");
+
+    // Only the website's consent page is told where the player comes from.
+    assert_eq!(
+        central.referrers(),
+        [("/authorize-page".to_owned(), format!("{origin}/"))]
+    );
+    assert_eq!(
+        said["beside"],
+        serde_json::json!(["https://example.org/", "_blank", "noopener,noreferrer"])
+    );
 
     // The same answers, in the same order, by the same requests.
     let there: Vec<String> = serde_json::from_value(said["answers"].clone()).unwrap();
@@ -193,6 +207,7 @@ fn serve(mut stream: TcpStream, page: &Path, central: &str) -> Option<(String, V
     };
     let head = format!(
         "HTTP/1.1 {}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
+         Referrer-Policy: no-referrer\r\n\
          Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
          worker-src 'self'; connect-src 'self' {central}\r\nConnection: close\r\n\r\n",
         if body.is_some() {
