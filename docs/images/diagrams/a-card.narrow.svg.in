@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 888" width="400" height="888" role="img" aria-labelledby="t d">
+<title id="t">From the printed sentence to a card you can play</title>
+<desc id="d">The printed sentence is: Lightning Bolt deals 3 damage to any target. In Baylee's card file it becomes one effect with three parts: DealDamage for deals damage, amount Fixed 3 for the number, target AnyTarget for any target. The card is then tested by playing it, compared with the printed card, and is part of the card pool of the next version.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;fill:@ink@}
+.h{font-size:20px;font-weight:600}
+.s{font-size:15.5px;fill:@muted@}
+.f{font-size:14.5px;font-weight:600;letter-spacing:.02em}
+.l{font-size:15.5px;font-weight:600}
+.k{font-size:14.5px;fill:@muted@}
+.n{font-size:15px;font-weight:700;text-anchor:middle}
+.steel{fill:@steel-fill@;stroke:@steel@;stroke-width:2}
+.teal{fill:@teal-fill@;stroke:@teal@;stroke-width:2}
+.gold{fill:@gold-fill@;stroke:@gold@;stroke-width:2}
+.violet{fill:@violet-fill@;stroke:@violet@;stroke-width:2}
+.frame{fill:none;stroke:@frame@;stroke-width:1.5;stroke-dasharray:6 5}
+.a{fill:none;stroke:@line@;stroke-width:2;marker-end:url(#arrow)}
+.st{fill:none;stroke:@line@;stroke-width:2;stroke-dasharray:3 5;marker-end:url(#arrow)}
+.chip{fill:@bg@;stroke:@line@;stroke-width:1.5}
+.m{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;font-size:16.5px}
+.r{font-size:18px}
+.w{font-weight:700;fill:@violet@}
+.d{font-size:20px;font-weight:600;fill:@violet@}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="@line@"/></marker></defs>
+<rect width="400" height="888" rx="14" fill="@bg@"/>
+<text class="f" x="14" y="30" style="fill:@muted@">THE PRINTED CARD</text>
+<rect class="chip" x="12" y="42" width="376" height="190" rx="12" style="stroke-width:2"/>
+<text class="h" x="30" y="74">Lightning Bolt</text>
+<text class="s" x="30" y="100">Instant, costs one red mana</text>
+<line x1="30" y1="114" x2="370" y2="114" stroke="@frame@"/>
+<text class="r" x="30" y="152">Lightning Bolt <tspan class="w">deals</tspan><tspan class="d" dx="2">①</tspan> <tspan class="w">3</tspan><tspan class="d" dx="2">②</tspan></text>
+<text class="r" x="30" y="188">damage to <tspan class="w">any target</tspan><tspan class="d" dx="2">③</tspan>.</text>
+
+<path class="a" d="M200 236V276"/>
+<text class="k" x="214" y="262">is translated</text>
+<text class="f" x="14" y="300" style="fill:@violet@">BAYLEE'S CARD FILE</text>
+<rect class="violet" x="12" y="312" width="376" height="156" rx="12"/>
+<text class="m" x="30" y="346" xml:space="preserve">Effect::DealDamage {</text>
+<text class="d" x="362" y="347" text-anchor="middle">①</text>
+<text class="m" x="30" y="379" xml:space="preserve">  amount: Fixed(3),</text>
+<text class="d" x="362" y="380" text-anchor="middle">②</text>
+<text class="m" x="30" y="412" xml:space="preserve">  target: AnyTarget,</text>
+<text class="d" x="362" y="413" text-anchor="middle">③</text>
+<text class="m" x="30" y="445" xml:space="preserve">}</text>
+
+<text class="f" x="14" y="510" style="fill:@muted@">THEN</text>
+<rect class="violet" x="12" y="522" width="376" height="96" rx="10"/>
+<text class="h" x="30" y="554">It is played in a test</text>
+<text class="s" x="30" y="580">A 1/1 creature is hit and dies.</text>
+<text class="s" x="30" y="602">A player at 20 life has 17.</text>
+<path class="a" d="M200 618V648"/>
+<rect class="violet" x="12" y="650" width="376" height="96" rx="10"/>
+<text class="h" x="30" y="682">It is compared</text>
+<text class="s" x="30" y="708">Name, cost, type and text must be</text>
+<text class="s" x="30" y="730">those of the printed card.</text>
+<path class="a" d="M200 746V776"/>
+<rect class="steel" x="12" y="778" width="376" height="96" rx="10"/>
+<text class="h" x="30" y="810">It joins the card pool</text>
+<text class="s" x="30" y="836">The next version has it in every</text>
+<text class="s" x="30" y="858">deck builder and in every game.</text>
+</svg>
