@@ -67,6 +67,11 @@ struct Seed {
     /// The profile's book, laid out by hand: `own`, `visitor`, `new`,
     /// `guest`, `offline`, or `clear`.
     profile: Option<String>,
+    /// The gateways at the front door, laid out by hand
+    /// ([`crate::lobby::StagedGateway`]), and what stands open over them:
+    /// `menu` or `add`.
+    gateways: Option<Vec<crate::lobby::StagedGateway>>,
+    gateways_open: String,
     /// Optional seat names in order and team names indexed from team 1.
     arrival_names: Vec<String>,
     arrival_teams: Vec<String>,
@@ -355,6 +360,9 @@ pub(super) fn answer(
         return r#"{"error":"expected login:0..3, login:reveal, ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
     }
     tell(lobby.as_deref_mut(), seed.maintenance);
+    if let (Some(gateways), Some(lobby)) = (&seed.gateways, lobby.as_deref_mut()) {
+        lobby.stage_gateways(gateways, &seed.gateways_open);
+    }
     let mut social = 0;
     if seed.chat_preview
         && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())

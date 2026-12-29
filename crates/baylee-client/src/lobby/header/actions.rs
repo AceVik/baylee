@@ -79,6 +79,27 @@ impl HeaderPress {
                 }
                 HubPress::SignOut.handle(cx);
             }
+            HeaderPress::ToGateway(at) => {
+                cx.state.header_menu = None;
+                let Cx {
+                    state,
+                    prefs,
+                    scrolled,
+                    mailbox,
+                    settings,
+                } = cx;
+                let Some(url) = state.displayed_gateways().get(at).cloned() else {
+                    return;
+                };
+                super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings);
+                // A guest is asked first, and goes to the list then.
+                let at = state.displayed_gateways().iter().position(|g| *g == url);
+                if state.confirmation.is_none()
+                    && let Some(at) = at
+                {
+                    super::keyboard::choose_gateway(state, prefs, mailbox, at);
+                }
+            }
             HeaderPress::SignOut => {
                 cx.state.header_menu = None;
                 HubPress::SignOut.handle(cx);

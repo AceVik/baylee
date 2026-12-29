@@ -531,7 +531,11 @@ pub(super) fn poll(
                         &mut settings,
                     );
                 }
-                Reply::Gateway { url, probe } => {
+                Reply::Gateway { url, probe, millis } => {
+                    // Marks the state changed only where a bar comes or goes.
+                    if state.bypass_change_detection().picker.timed(&url, millis) {
+                        state.set_changed();
+                    }
                     if state.adding.as_ref() != Some(&url) && state.probes.get(&url) == Some(&probe)
                     {
                         continue;
@@ -1041,6 +1045,7 @@ pub(super) fn art_follows_the_session(
 pub(super) fn keep_gateways(state: &LobbyState, settings: &mut crate::settings::ClientSettings) {
     settings.gateways = state.device_gateways().to_vec();
     settings.gateway_uses.clone_from(&state.uses);
+    settings.default_gateway.clone_from(&state.picker.default);
     settings.guests.clone_from(&state.guests);
     settings.save();
 }
@@ -1441,6 +1446,7 @@ mod tests {
             box_.push(Reply::Gateway {
                 url: "http://127.0.0.1:1".into(),
                 probe: Probe::Asking,
+                millis: None,
             });
         }
         app.update();

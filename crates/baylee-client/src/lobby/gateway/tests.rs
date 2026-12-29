@@ -2,25 +2,6 @@
 use super::*;
 
 #[test]
-fn a_gateway_with_game_totals_may_not_report_presence() {
-    for players_online in [None, Some(0), Some(42)] {
-        let probe = Probe::Known(baylee_client_core::lobby::gateway_info::GatewayInfo {
-            games_running: Some(3),
-            rooms_waiting: Some(2),
-            players_online,
-            ..default()
-        });
-        let row = row_words(
-            &crate::shellkit::look::TAVERN,
-            "https://gateway.invalid",
-            Some(&probe),
-            Lang::En,
-        );
-        assert_eq!(row.stats, Some((players_online, 2, 3)));
-    }
-}
-
-#[test]
 fn gateways_are_normalized_and_never_contain_credentials() {
     assert_eq!(
         normalize(" HTTPS://Example.com:443/base/ "),

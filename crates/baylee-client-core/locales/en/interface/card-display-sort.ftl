@@ -248,24 +248,10 @@ FilterNoLists = Ban lists come from the gateway, and none are here. The list sta
 
 GatewayConnecting = Connecting to gateway …
 GatewaySearchPlaceholder = Search gateways by name, address or version…
-GatewayGroupCompatible = Online · Compatible
-GatewayGroupIncompatible = Online · Version incompatible
-GatewayGroupOffline = Offline
-GatewayFilterAll = All
-GatewayFilterCompatible = Compatible
-GatewayFilterIncompatible = Incompatible
-GatewayFilterOffline = Offline
-GatewaySortLastUsed = Sort: Last used
-GatewaySortName = Sort: Name
-GatewaySortAddress = Sort: Address
-GatewaySortVersion = Sort: Version
 GatewayRefresh = Refresh gateways
 GatewayOfficialBadge = Official
 GatewayLastUsedBadge = Last used
-GatewayCompatibleShort = Compatible
-GatewayIncompatibleShort = Incompatible
-GatewayEmptyGroup = No gateways in this group.
-GatewayNoMatches = No gateways match your search or filter.
+GatewayNoMatches = No gateway matches your search.
 GatewayClearSearch = Show all gateways
 
 # The deck builder's sort direction, as a tooltip: ascending.

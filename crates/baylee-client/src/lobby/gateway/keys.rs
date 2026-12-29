@@ -1,0 +1,349 @@
+//! The keyboard and the right hand's other button on the cards.
+//!
+//! The kit's walker takes Tab, and Left and Right along the cards; a
+//! controller goes by where they stand. What is here is the grid's: Up and
+//! Down go a row, the dots that Tab goes to are those of the card it comes
+//! from, the card the ring is on is scrolled into sight, and a card's menu
+//! opens by the keys and presses that open a menu elsewhere.
+
+#[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
+use super::*;
+use crate::lobby::front::keys::GATEWAY;
+use crate::shellkit::focus::{Current, Remembered, Stop};
+use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
+
+const CARD: &str = "card";
+const DOTS: &str = "card-more";
+
+/// The card at a place of the list.
+pub(super) const fn card_stop(nth: u16) -> Stop {
+    Stop::nth(GATEWAY.name, CARD, nth)
+}
+
+/// Its three dots.
+pub(super) const fn dots_stop(nth: u16) -> Stop {
+    Stop::nth(GATEWAY.name, DOTS, nth)
+}
+
+const ADD: Stop = Stop::new(GATEWAY.name, "add-gateway");
+
+fn on_a_card(stop: &Stop) -> bool {
+    stop.table == GATEWAY.name && (stop.id == CARD || stop.id == DOTS)
+}
+
+/// The card a row further up or down than `nth` of `count`, or `None` where
+/// the list ends that way.
+fn a_row(nth: usize, count: usize, columns: usize, down: bool) -> Option<usize> {
+    if !down {
+        return nth.checked_sub(columns);
+    }
+    let last = count.checked_sub(1)?;
+    // Down from above a gap in the last row goes to its last card.
+    (nth / columns < last / columns).then(|| (nth + columns).min(last))
+}
+
+/// Up and Down go a row. The walker, which knows a line of cards and no
+/// grid, has just taken them for a step along it.
+pub(super) fn rows(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    grids: Query<&motion::Grid>,
+    stops: Query<(Entity, &Stop)>,
+    mut focus: ResMut<InputFocus>,
+    mut remembered: ResMut<Remembered>,
+    mut was: Local<Option<Stop>>,
+) {
+    let now = focus
+        .get()
+        .and_then(|at| stops.get(at).ok())
+        .map(|(_, stop)| *stop);
+    let before = std::mem::replace(&mut *was, now);
+    let (Some(keys), Some(grid), Some(before)) = (keys, grids.iter().next(), before) else {
+        return;
+    };
+    let down = keys.just_pressed(KeyCode::ArrowDown);
+    if !on_a_card(&before) || !(down || keys.just_pressed(KeyCode::ArrowUp)) {
+        return;
+    }
+    let count = stops
+        .iter()
+        .filter(|(_, stop)| on_a_card(stop) && stop.id == before.id)
+        .count();
+    let to = match a_row(usize::from(before.item), count, grid.columns, down) {
+        Some(nth) => Stop::nth(
+            GATEWAY.name,
+            before.id,
+            u16::try_from(nth).unwrap_or(u16::MAX),
+        ),
+        // Past the last row stands the way to another gateway.
+        None if down => ADD,
+        None => before,
+    };
+    let Some((entity, _)) = stops
+        .iter()
+        .find(|(_, stop)| **stop == to)
+        .or_else(|| stops.iter().find(|(_, stop)| **stop == before))
+    else {
+        return;
+    };
+    focus.set(entity, FocusCause::Navigated);
+    remembered.0 = stops.get(entity).ok().map(|(_, stop)| *stop);
+    *was = remembered.0;
+}
+
+/// Where the ring stands on a card: Tab goes from it to its own dots and
+/// back, and it is scrolled into sight, on a phone with the whole page.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+pub(super) fn follow(
+    mut commands: Commands,
+    focus: Res<InputFocus>,
+    visible: Res<InputFocusVisible>,
+    stops: Query<(Entity, &Stop, Has<Current>)>,
+    boxes: Query<(&ComputedNode, &bevy::ui::UiGlobalTransform)>,
+    parents: Query<&ChildOf>,
+    mut lists: Query<(&Scrollable, &Node, &mut ScrollPosition)>,
+    mut scrolled: ResMut<Scrolled>,
+    mut last: Local<Option<Stop>>,
+) {
+    let here = focus
+        .get()
+        .and_then(|at| stops.get(at).ok())
+        .map(|(at, stop, _)| (at, *stop))
+        .filter(|(_, stop)| on_a_card(stop));
+    let item = here.map(|(_, stop)| stop.item);
+    for (entity, stop, marked) in &stops {
+        let wants = on_a_card(stop) && item == Some(stop.item);
+        if wants && !marked {
+            commands.entity(entity).try_insert(Current(true));
+        } else if !wants && marked && on_a_card(stop) {
+            commands.entity(entity).try_remove::<Current>();
+        }
+    }
+    let stop = here.map(|(_, stop)| stop);
+    let moved = std::mem::replace(&mut *last, stop) != stop;
+    let (Some((at, _)), true, true) = (here, moved, visible.0) else {
+        return;
+    };
+    let rect = |at: Entity| {
+        let (node, place) = boxes.get(at).ok()?;
+        Some((
+            Rect::from_center_size(place.translation, node.size()),
+            node.inverse_scale_factor(),
+        ))
+    };
+    let Some((mut card, logical)) = rect(at) else {
+        return;
+    };
+    // Its tab and its ring stand out a little.
+    card = card.inflate(ROUND / logical.max(f32::EPSILON));
+    for above in parents.iter_ancestors(at) {
+        let (Ok((list, node, mut to)), Some((seen, _))) = (lists.get_mut(above), rect(above))
+        else {
+            continue;
+        };
+        if node.overflow.y != OverflowAxis::Scroll {
+            continue;
+        }
+        let by = (seen.min.y - card.min.y).max(0.0) + (seen.max.y - card.max.y).min(0.0);
+        if by.abs() > 0.5 {
+            to.y = (to.y - by * logical).max(0.0);
+            scrolled.set(list.0, to.y);
+            card.min.y += by;
+            card.max.y += by;
+        }
+    }
+}
+
+/// The room a card keeps to the edge of what it is scrolled into.
+const ROUND: f32 = 12.0;
+
+/// Which card a press that means "the menu" was made on: the right button,
+/// or a finger that rested on it. The finger's is no press on the card then
+/// ([`Rested`]).
+fn meant(click: &PointerClick) -> bool {
+    click.button == PointerButton::Secondary || rested(click)
+}
+
+/// A finger that rested as long as a hint takes to come.
+fn rested(click: &PointerClick) -> bool {
+    click.pointer.id.is_touch()
+        && click.button == PointerButton::Primary
+        && click.duration >= crate::ui_button::TOUCH_HOLD
+}
+
+/// The presses on a card that open its menu and do not go in.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(in crate::lobby) struct Rested<'w, 's> {
+    cards: Query<'w, 's, (), With<motion::OfGateway>>,
+}
+
+impl Rested<'_, '_> {
+    pub(in crate::lobby) fn took(&self, click: &PointerClick, parents: &Query<&ChildOf>) -> bool {
+        rested(click)
+            && std::iter::once(click.entity)
+                .chain(parents.iter_ancestors(click.entity))
+                .any(|at| self.cards.contains(at))
+    }
+}
+
+/// Opens a card's menu: the right button or a resting finger on it, or, with
+/// the ring on it, the menu key, `Shift F10` or `Shift Enter`, which is a
+/// controller's other answer to a row.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+pub(super) fn menus_open(
+    mut clicks: MessageReader<PointerClick>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    focus: Res<InputFocus>,
+    cards: Query<&motion::OfGateway>,
+    parents: Query<&ChildOf>,
+    door: Res<crate::lobby::front::FrontMotion>,
+    mut state: ResMut<LobbyState>,
+) {
+    let mut on: Option<Entity> =
+        clicks
+            .read()
+            .filter(|click| meant(click))
+            .last()
+            .and_then(|click| {
+                std::iter::once(click.entity)
+                    .chain(parents.iter_ancestors(click.entity))
+                    .find(|at| cards.contains(*at))
+            });
+    if let Some(keys) = keys {
+        let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        let asked = keys.just_pressed(KeyCode::ContextMenu)
+            || shift && keys.any_just_pressed([KeyCode::F10, KeyCode::Enter, KeyCode::NumpadEnter]);
+        if asked && on.is_none() {
+            on = focus.get().filter(|at| cards.contains(*at));
+        }
+    }
+    let Some(card) = on.and_then(|at| cards.get(at).ok()) else {
+        return;
+    };
+    if door.moving() || !picker_ready(&state) {
+        return;
+    }
+    let at = state
+        .displayed_gateways()
+        .iter()
+        .position(|url| *url == card.0);
+    if let Some(at) = at {
+        state.menu = Some(menus::ShellMenu::Gateway(at));
+    }
+}
+
+/// The menu takes the keyboard when it opens and gives it back to the card
+/// it was opened on.
+pub(in crate::lobby) fn menu_has_the_keys(
+    state: Res<LobbyState>,
+    stops: Query<(Entity, &Stop)>,
+    mut focus: ResMut<InputFocus>,
+    mut remembered: ResMut<Remembered>,
+    mut from: Local<Option<Option<Stop>>>,
+) {
+    let open = matches!(state.menu, Some(menus::ShellMenu::Gateway(_)));
+    let table = super::super::orders::MENU.name;
+    if open && from.is_none() {
+        let first = stops
+            .iter()
+            .filter(|(_, stop)| stop.table == table)
+            .min_by_key(|(_, stop)| stop.item);
+        if let Some((entity, stop)) = first {
+            let here = remembered_card(&stops, focus.get());
+            *from = Some(here);
+            focus.set(entity, FocusCause::Navigated);
+            remembered.0 = Some(*stop);
+        }
+    } else if !open && let Some(back) = from.take() {
+        let to = back.and_then(|back| stops.iter().find(|(_, stop)| **stop == back));
+        if let Some((entity, stop)) = to {
+            focus.set(entity, FocusCause::Navigated);
+            remembered.0 = Some(*stop);
+        }
+    }
+}
+
+fn remembered_card(stops: &Query<(Entity, &Stop)>, at: Option<Entity>) -> Option<Stop> {
+    at.and_then(|at| stops.get(at).ok())
+        .map(|(_, stop)| *stop)
+        .filter(on_a_card)
+}
+
+/// Where the keyboard stands when nobody has moved it: on the first card,
+/// without a ring, so that Enter goes in; and in no text field that is not
+/// there, or a letter would go into the address behind the panel.
+pub(in crate::lobby) fn begin(
+    mut state: ResMut<LobbyState>,
+    stops: Query<(Entity, &Stop)>,
+    mut focus: ResMut<InputFocus>,
+    mut remembered: ResMut<Remembered>,
+) {
+    if !choosing(&state) {
+        return;
+    }
+    let field = state.lobby.focus();
+    let hidden = match field {
+        Field::Gateway => !state.asks_for_an_address(),
+        Field::GatewaySearch => !state.gateways_searched(),
+        _ => true,
+    };
+    if hidden && !state.lobby.caret_parked() {
+        state.bypass_change_detection().lobby.park_caret();
+    }
+    // A gateway just saved is the one the player means.
+    let fresh = state.picker.fresh.clone().and_then(|url| {
+        let gateways = state.displayed_gateways();
+        state
+            .gateway_cards()
+            .iter()
+            .position(|at| gateways.get(*at) == Some(&url))
+    });
+    let to = if let Some(nth) = fresh {
+        nth
+    } else if focus.get().is_none() && state.lobby.caret_parked() {
+        let first = state.gateway_cards().first().copied();
+        let waits = first
+            .and_then(|at| state.displayed_gateways().get(at))
+            .is_some_and(|url| gateway_list::may_wait(url, !cfg!(debug_assertions)));
+        if !waits || remembered.0.is_some_and(|stop| stop.table == GATEWAY.name) {
+            return;
+        }
+        0
+    } else {
+        return;
+    };
+    let want = card_stop(u16::try_from(to).unwrap_or(u16::MAX));
+    if let Some((entity, stop)) = stops.iter().find(|(_, stop)| **stop == want) {
+        focus.set(entity, FocusCause::Navigated);
+        remembered.0 = Some(*stop);
+        if fresh.is_some() {
+            state.bypass_change_detection().picker.fresh = None;
+        }
+    }
+}
+
+/// Whether the list of gateways is what the screen is about.
+fn choosing(state: &LobbyState) -> bool {
+    (!state.lobby.gateway_chosen() && !state.central_pending() || state.showing_gateway_hub())
+        && crate::lobby::front::keys::table_of(state).name == GATEWAY.name
+        && !state.settings.is_open()
+        && state.confirmation.is_none()
+        && state.menu.is_none()
+        && !state.terms.up()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn up_and_down_go_a_row() {
+        // Five cards in two columns: 0 1 / 2 3 / 4.
+        assert_eq!(a_row(0, 5, 2, true), Some(2));
+        assert_eq!(a_row(3, 5, 2, true), Some(4), "over the gap to the last");
+        assert_eq!(a_row(4, 5, 2, true), None);
+        assert_eq!(a_row(4, 5, 2, false), Some(2));
+        assert_eq!(a_row(1, 5, 2, false), None);
+        assert_eq!(a_row(1, 3, 1, true), Some(2));
+        assert_eq!(a_row(0, 0, 2, true), None);
+    }
+}

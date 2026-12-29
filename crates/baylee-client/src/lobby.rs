@@ -134,22 +134,16 @@ pub struct LobbyState {
     pub(crate) probes: std::collections::HashMap<String, Probe>,
     /// The typed address being asked before it is saved.
     pub(crate) adding: Option<String>,
-    /// How often each saved address was signed in to, which orders
-    /// [`Self::gateways`]. Written back to the settings file on every use.
+    /// How often each saved address was signed in to, and which was last.
+    /// Written back to the settings file on every use.
     pub(crate) uses: baylee_client_core::lobby::gateway_use::GatewayUses,
     /// The guest this device holds at each gateway, by address (#269), as
     /// the settings file keeps it. Handed to the lobby when its gateway is
     /// chosen.
     pub(crate) guests: std::collections::BTreeMap<String, client_core::lobby::KeptGuest>,
-    /// The saved gateway the arrow keys are on, if they have been used.
-    pub(crate) gateway_cursor: Option<usize>,
-    /// Which compatibility/online slice of the gateway list is shown.
-    pub(crate) gateway_filter: baylee_client_core::lobby::gateway_list::GatewayFilter,
-    /// How each compatibility group of the gateway list is ordered.
-    pub(crate) gateway_sort: baylee_client_core::lobby::gateway_list::GatewaySort,
-    /// Which gateway compatibility groups are folded (`Compatible`,
-    /// `Incompatible`, `Offline`). The lower two start folded.
-    pub(crate) gateway_collapsed: [bool; 3],
+    /// The order the cards of the gateways stand in, and what else their
+    /// choice keeps.
+    pub(crate) picker: gateway::Picker,
     /// Whether the front door's gear menu is open.
     pub(crate) front_menu: bool,
     /// The source address as a QR code, for the front door's colophon
@@ -720,7 +714,7 @@ impl LobbyState {
         let page = gateway_list::page_gateway(served.as_deref(), &raw)
             .map(|page| gateway_list::moved(&page).to_string());
         let configured = gateway_list::moved(&raw).to_string();
-        let mut gateways = gateway_list::with_page(
+        let gateways = gateway_list::with_page(
             gateway_list::with_pinned(
                 stored
                     .gateways
@@ -735,25 +729,14 @@ impl LobbyState {
         if !gateways.contains(&configured) {
             lobby.set_field(Field::Gateway, &configured);
         }
-        // Ordered once, here, and not while the list is on screen: a row
-        // that moved under the pointer would be a row chosen by mistake.
-        stored.gateway_uses.order(&mut gateways);
-        // A release puts the keyboard's row on the live gateway, and a page
-        // on the gateway that served it, so Enter plays there; choosing is
-        // still the player's step.
-        let gateway_cursor =
-            gateway_list::starting_row(&gateways, !cfg!(debug_assertions), page.as_deref());
-        Self {
+        let mut state = Self {
             central: None,
             #[cfg(target_arch = "wasm32")]
             web: websign::Web::new(page.is_some()),
             gateways,
             uses: stored.gateway_uses,
             guests: stored.guests,
-            gateway_cursor,
-            gateway_filter: baylee_client_core::lobby::gateway_list::GatewayFilter::All,
-            gateway_sort: baylee_client_core::lobby::gateway_list::GatewaySort::LastUsed,
-            gateway_collapsed: [false, true, true],
+            picker: gateway::Picker::default(),
             front_menu: false,
             source_code: None,
             discord_code: None,
@@ -882,7 +865,10 @@ impl LobbyState {
             clipboard_out: None,
             #[cfg(test)]
             opened_urls: Mutex::new(Vec::new()),
-        }
+        };
+        state.picker.default = stored.default_gateway;
+        state.open_the_list();
+        state
     }
 }
 
@@ -1237,6 +1223,8 @@ enum Reply {
     Gateway {
         url: String,
         probe: Probe,
+        /// How long the answer took, in milliseconds.
+        millis: Option<u32>,
     },
     /// `GET /me` (WP0b-3).
     Me(client_core::lobby::strips::Me),
@@ -1382,6 +1370,8 @@ pub(crate) fn diagnostics(state: &LobbyState) -> String {
     state.diagnostics()
 }
 mod gateway;
+#[cfg(feature = "dev-control")]
+pub(crate) use gateway::Staged as StagedGateway;
 mod hint;
 mod history;
 pub(crate) mod home;

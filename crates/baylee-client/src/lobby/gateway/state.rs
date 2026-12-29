@@ -1,8 +1,85 @@
-//! What the lobby keeps about the gateways: which one is chosen, which are
-//! shown, and what each address said.
+//! What the lobby keeps about the gateways: which one is chosen, in which
+//! order they stand, and what each address said.
 
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::*;
+
+/// What the choice of the gateway keeps beside the addresses themselves.
+#[derive(Default, Debug)]
+pub(crate) struct Picker {
+    /// The order the cards stand in, by address. Kept and not worked out anew
+    /// at every answer: a card that moved under the pointer would be a card
+    /// chosen by mistake ([`settle`]).
+    pub(super) order: Vec<String>,
+    /// How long each address's last answer took, in milliseconds.
+    pub(crate) millis: std::collections::HashMap<String, u32>,
+    /// The gateway the player put first, by address.
+    pub(crate) default: Option<String>,
+    /// The panel with the address field is open.
+    pub(crate) adding: bool,
+    /// A gateway saved just now, which the keyboard then stands on.
+    pub(super) fresh: Option<String>,
+}
+
+impl Picker {
+    /// Files how long an answer took. Whether that changes a card: the bars,
+    /// not the number behind them.
+    pub(in crate::lobby) fn timed(&mut self, url: &str, millis: Option<u32>) -> bool {
+        use baylee_client_core::lobby::gateway_info::strength;
+        let Some(millis) = millis else {
+            return false;
+        };
+        let before = self.millis.insert(url.to_owned(), millis);
+        before.map(strength) != Some(strength(millis))
+    }
+}
+
+/// How long the list waits for those that have not answered before it puts
+/// the others in their order.
+const PATIENCE: f32 = 0.9;
+
+/// Puts the cards in their order again: at once when a gateway came or went,
+/// and otherwise when everybody has answered or [`PATIENCE`] has run out, but
+/// never under a pointer or the keyboard's ring.
+pub(super) fn settle(
+    mut state: ResMut<LobbyState>,
+    time: Res<Time>,
+    cards: Query<&bevy::picking::hover::PickingInteraction, With<motion::OfGateway>>,
+    ring: Option<Res<bevy::input_focus::InputFocusVisible>>,
+    focus: Option<Res<bevy::input_focus::InputFocus>>,
+    on: Query<(), With<motion::OfGateway>>,
+    mut waited: Local<Option<f32>>,
+) {
+    if !state.is_changed() && waited.is_none() {
+        return;
+    }
+    let wanted = state.arranged();
+    if wanted == state.picker.order {
+        *waited = None;
+        return;
+    }
+    let waiting = waited.get_or_insert(0.0);
+    *waiting += time.delta_secs();
+    let same = wanted.len() == state.picker.order.len()
+        && wanted.iter().all(|url| state.picker.order.contains(url));
+    let asking = state
+        .displayed_gateways()
+        .iter()
+        .any(|url| matches!(state.probes.get(url), None | Some(Probe::Asking)));
+    let held = cards
+        .iter()
+        .any(|at| *at != bevy::picking::hover::PickingInteraction::None)
+        || ring.is_some_and(|ring| ring.0)
+            && focus
+                .and_then(|focus| focus.get())
+                .is_some_and(|at| on.contains(at))
+        || state.menu.is_some();
+    if same && (held || asking && *waiting < PATIENCE) {
+        return;
+    }
+    *waited = None;
+    state.picker.order = wanted;
+}
 
 impl LobbyState {
     pub(in crate::lobby) fn select_gateway(&mut self, index: usize) -> bool {
@@ -57,8 +134,8 @@ impl LobbyState {
             self.hub = Hub::Gateways;
         }
         self.left_central = LeftCentral::No;
-        self.gateway_cursor = None;
         self.front_menu = false;
+        self.picker.adding = false;
         self.lobby
             .keep_guest(self.guests.get(&self.gateway).cloned());
         self.lobby.set_gateway_ready(true);
@@ -128,15 +205,93 @@ impl LobbyState {
         self.lobby.set_gateway_ready(false);
         // The list is off screen until now, so this is when a sign-in made
         // since it was last drawn may move a gateway up.
-        self.order_gateways();
+        self.open_the_list();
     }
 
-    /// Orders the saved gateways by use (see
-    /// [`baylee_client_core::lobby::gateway_use::GatewayUses::order`]). Only
-    /// while the list is not on screen: the rows are pressed by index.
-    fn order_gateways(&mut self) {
-        self.uses.order(&mut self.gateways);
-        self.gateway_cursor = None;
+    /// The list comes back on screen: in its order, and with its panel shut.
+    pub(in crate::lobby) fn open_the_list(&mut self) {
+        self.picker.order = self.arranged();
+        self.picker.adding = false;
+        self.lobby.set_field(Field::GatewaySearch, "");
+    }
+
+    /// The order the cards should stand in, by address
+    /// ([`gateway_list::arrange`]).
+    fn arranged(&self) -> Vec<String> {
+        let gateways = self.displayed_gateways();
+        let entries: Vec<gateway_list::Entry<'_>> = gateways
+            .iter()
+            .map(|url| gateway_list::Entry {
+                url,
+                probe: self.probes.get(url),
+                millis: self.picker.millis.get(url).copied(),
+            })
+            .collect();
+        gateway_list::arrange(
+            &entries,
+            self.picker.default.as_deref(),
+            self.uses.latest(gateways).map(String::as_str),
+            (baylee_protocol::PROTOCOL_VERSION, baylee_view::VIEW_VERSION),
+        )
+        .into_iter()
+        .map(|at| gateways[at].clone())
+        .collect()
+    }
+
+    /// The cards on show, as places in [`Self::displayed_gateways`], in the
+    /// order they stand in. One saved since the order was settled comes last.
+    #[must_use]
+    pub(crate) fn gateway_cards(&self) -> Vec<usize> {
+        let gateways = self.displayed_gateways();
+        let mut cards: Vec<usize> = self
+            .picker
+            .order
+            .iter()
+            .filter_map(|url| gateways.iter().position(|saved| saved == url))
+            .collect();
+        for at in 0..gateways.len() {
+            if !cards.contains(&at) {
+                cards.push(at);
+            }
+        }
+        if self.gateways_searched() {
+            let query = self.lobby.field(Field::GatewaySearch);
+            cards.retain(|at| {
+                let url = &gateways[*at];
+                gateway_list::matches_query(url, self.probes.get(url), query)
+            });
+        }
+        cards
+    }
+
+    /// Whether there are enough gateways for a search.
+    pub(in crate::lobby) fn gateways_searched(&self) -> bool {
+        self.displayed_gateways().len() >= gateway_list::SEARCH_FROM
+    }
+
+    /// Whether the field for an address is on show: where nothing is saved
+    /// yet, or when it was asked for.
+    pub(in crate::lobby) fn asks_for_an_address(&self) -> bool {
+        self.picker.adding || self.displayed_gateways().is_empty()
+    }
+
+    /// Opens or shuts the panel with the address field, and puts the caret
+    /// into it or takes it out.
+    pub(in crate::lobby) fn add_a_gateway(&mut self, open: bool) {
+        self.picker.adding = open;
+        self.lobby.clear_status();
+        if open {
+            self.lobby.focus_on(Field::Gateway);
+        } else {
+            self.lobby.park_caret();
+        }
+    }
+
+    /// Puts a gateway first in the list, or takes the one that is out of
+    /// there again.
+    pub(in crate::lobby) fn make_default(&mut self, url: Option<String>) {
+        self.picker.default = url;
+        self.picker.order = self.arranged();
     }
 
     /// Removes a saved gateway, with what this device knew about it.
@@ -147,64 +302,10 @@ impl LobbyState {
         }
         self.probes.remove(url);
         self.uses.forget(url);
-        self.gateway_cursor = None;
-    }
-
-    /// The indices in [`Self::displayed_gateways`] currently visible on screen,
-    /// in the grouped and sorted order the list draws them.
-    #[must_use]
-    pub(crate) fn visible_gateway_indices(&self) -> Vec<usize> {
-        let gateways = self.displayed_gateways();
-        let query = self.lobby.field(Field::GatewaySearch);
-        let mut visible = Vec::new();
-        for group in gateway_list::GatewayGroup::ALL {
-            if !self.gateway_filter.matches(group) {
-                continue;
-            }
-            if self.gateway_filter == gateway_list::GatewayFilter::All
-                && self.gateway_collapsed[group.index()]
-            {
-                continue;
-            }
-            let mut indices: Vec<usize> = gateways
-                .iter()
-                .enumerate()
-                .filter(|(_, url)| {
-                    let probe = self.probes.get(*url);
-                    group_of(probe) == group && gateway_list::matches_query(url, probe, query)
-                })
-                .map(|(index, _)| index)
-                .collect();
-            gateway_list::sort_indices(
-                &mut indices,
-                gateways,
-                |u| self.probes.get(u),
-                self.gateway_sort,
-            );
-            visible.extend(indices);
+        self.picker.millis.remove(url);
+        if self.picker.default.as_deref() == Some(url) {
+            self.picker.default = None;
         }
-        visible
-    }
-
-    /// Moves the arrow keys' row one down, or up, across the currently
-    /// visible (unfolded and matching) gateways. From none, down lands on
-    /// the first visible row and up on the last; at either end it stays.
-    pub(in crate::lobby) fn move_gateway_cursor(&mut self, down: bool) {
-        let visible = self.visible_gateway_indices();
-        let Some(last) = visible.len().checked_sub(1) else {
-            self.gateway_cursor = None;
-            return;
-        };
-        let pos = self
-            .gateway_cursor
-            .and_then(|cursor| visible.iter().position(|&idx| idx == cursor));
-        let next = match (pos, down) {
-            (None, true) => 0,
-            (None, false) => last,
-            (Some(at), true) => (at + 1).min(last),
-            (Some(at), false) => at.saturating_sub(1),
-        };
-        self.gateway_cursor = Some(visible[next]);
     }
 
     /// Starts asking the typed address about itself, if it is an address.
@@ -213,9 +314,10 @@ impl LobbyState {
     /// [`Self::gateway_answered`], so an address nobody answers at is caught
     /// while the player is still looking at what they typed. Nothing while
     /// an answer is still owed: the Save button is disabled then, and Enter
-    /// in the address field comes through here too.
+    /// in the address field comes through here too. Nor for an empty field,
+    /// whose button is grey: there is nothing wrong with not having typed.
     pub(in crate::lobby) fn check_gateway(&mut self) -> Option<String> {
-        if self.adding.is_some() {
+        if self.adding.is_some() || self.lobby.field(Field::Gateway).trim().is_empty() {
             return None;
         }
         let Some(url) = normalize(self.lobby.field(Field::Gateway)) else {
@@ -261,6 +363,8 @@ impl LobbyState {
         if normalize(self.lobby.field(Field::Gateway)).as_ref() == Some(&url) {
             self.lobby.set_field(Field::Gateway, "");
         }
+        self.picker.adding = false;
+        self.picker.fresh = Some(url.clone());
         if self.gateways.contains(&url) {
             return false;
         }

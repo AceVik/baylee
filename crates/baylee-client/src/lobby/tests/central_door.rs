@@ -461,9 +461,8 @@ fn the_door_and_the_way_back_answer_the_keys() {
 }
 
 #[test]
-fn central_gateway_selection_stays_on_gateway_panel_with_note_tone_and_lazy_groups() {
+fn central_gateway_selection_stays_on_gateway_panel_with_note_tone() {
     use baylee_client_core::lobby::gateway_info::GatewayInfo;
-    use baylee_client_core::lobby::gateway_list::GatewayGroup;
     let gateway_info = |name: &str, version: &str, view: u32| {
         Probe::Known(GatewayInfo {
             name: Some(name.to_string()),
@@ -508,48 +507,30 @@ fn central_gateway_selection_stays_on_gateway_panel_with_note_tone_and_lazy_grou
     settle(&mut app);
 
     let found = presses(&mut app);
-    assert!(found.contains(&Press::Front(FrontPress::SelectGateway(0))));
-    assert!(!found.contains(&Press::Front(FrontPress::SelectGateway(1))));
-    assert!(!found.contains(&Press::Front(FrontPress::SelectGateway(2))));
-    assert!(!found.contains(&Press::Front(FrontPress::SelectGateway(18))));
+    for at in 0..19 {
+        assert!(
+            found.contains(&Press::Front(FrontPress::SelectGateway(at))),
+            "{at}: every gateway has its card, whatever it said"
+        );
+    }
+    let cards = app.world().resource::<LobbyState>().gateway_cards();
+    assert_eq!(cards.last(), Some(&2), "the silent one stands last");
+    assert_eq!(cards[17], 1, "before it the one that does not fit");
 
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Compatible)),
-    );
-    app.update();
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Offline)),
-    );
-    app.update();
-    assert!(presses(&mut app).contains(&Press::Front(FrontPress::SelectGateway(2))));
-
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Offline)),
-    );
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Compatible)),
-    );
-    app.update();
     app.world_mut()
         .resource_mut::<LobbyState>()
         .lobby
         .set_field(Field::GatewaySearch, "Alpha");
     app.update();
     assert_eq!(
-        app.world()
-            .resource::<LobbyState>()
-            .visible_gateway_indices(),
+        app.world().resource::<LobbyState>().gateway_cards(),
         vec![0]
     );
     press(&mut app, Press::Front(FrontPress::ClearGatewaySearch));
     app.update();
     assert_eq!(
-        app.world().resource::<LobbyState>().gateway_collapsed,
-        [false, true, true]
+        app.world().resource::<LobbyState>().gateway_cards().len(),
+        19
     );
 
     press(&mut app, Press::Front(FrontPress::SelectGateway(0)));
@@ -988,22 +969,24 @@ fn the_gateway_picker_answers_the_keyboard_after_a_visit_to_decks() {
     app.update();
     assert!(app.world().resource::<LobbyState>().showing_gateway_hub());
 
-    key(&mut app, typed('x'));
-    assert_eq!(
+    // The field for an address is not there, so a letter goes into none.
+    let address = |app: &App| {
         app.world()
             .resource::<LobbyState>()
             .lobby
-            .field(Field::Gateway),
-        "x"
-    );
-    key(&mut app, pressed(KeyCode::Backspace, Key::Backspace));
-    key(&mut app, pressed(KeyCode::ArrowDown, Key::ArrowDown));
-    let row = app.world().resource::<LobbyState>().gateway_cursor;
-    assert!(row.is_some(), "the arrows walk the rows");
+            .field(Field::Gateway)
+            .to_owned()
+    };
+    let was = address(&app);
+    key(&mut app, typed('x'));
+    assert_eq!(address(&app), was);
+    let row = super::front_keys::focused(&app).expect("the keyboard stands on a card");
+    assert_eq!(row.id, "card");
+    let row = app.world().resource::<LobbyState>().gateway_cards()[usize::from(row.item)];
     key(&mut app, pressed(KeyCode::Enter, Key::Enter));
     let state = app.world().resource::<LobbyState>();
-    assert!(state.central_admitting(), "Enter chose the row");
-    assert_eq!(state.gateway, state.displayed_gateways()[row.unwrap()]);
+    assert!(state.central_admitting(), "Enter chose the card");
+    assert_eq!(state.gateway, state.displayed_gateways()[row]);
     assert!(jobs.try_recv().is_ok());
 }
 

@@ -1232,6 +1232,18 @@ fn account_json(believed: &Believed) -> String {
                 "central_ready": state.central_ready(),
                 "gateway_authenticated": state.lobby.token().is_some(),
                 "saved_gateway_count": state.gateways.len(),
+                // What each card's place in the list leads to, never where:
+                // a driver tells its own gateway from production by it.
+                "gateways": state.displayed_gateways().iter().map(|url| {
+                    use baylee_client_core::lobby::gateway_list;
+                    if gateway_list::is_official(url) {
+                        "official"
+                    } else if gateway_list::is_local(url) {
+                        "local"
+                    } else {
+                        "other"
+                    }
+                }).collect::<Vec<_>>(),
                 // Which question stands over the lobby, by kind only.
                 "asking": state.asking(),
                 "front_moving": believed.front_motion.as_ref().is_some_and(|motion| motion.moving()),

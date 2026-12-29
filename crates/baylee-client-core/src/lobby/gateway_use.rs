@@ -1,11 +1,10 @@
-//! How often each saved gateway has been used here, and the order the
-//! gateway list is drawn in because of it.
+//! How often each saved gateway has been used here, and which of them last.
 //!
 //! Kept in the client's own settings file and never sent anywhere: it is a
 //! fact about this device, and nobody else's business. A use is a sign-in
 //! that worked, or a guest the gateway handed out. Asking an address about
-//! itself, choosing it and pointing at it are not uses: the list is ordered
-//! by where the player actually went, not where they looked.
+//! itself, choosing it and pointing at it are not uses: "last" is where the
+//! player actually went, not where they looked.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -69,17 +68,16 @@ impl GatewayUses {
         self.0.get(address).copied().unwrap_or_default()
     }
 
-    /// Puts addresses in the order the list draws them: the most used first,
-    /// then the most recently used, then by address, so that the order is
-    /// total and two launches draw the same list.
-    pub fn order(&self, addresses: &mut [String]) {
-        addresses.sort_by(|a, b| {
-            let (ua, ub) = (self.of(a), self.of(b));
-            ub.count
-                .cmp(&ua.count)
-                .then(ub.last.cmp(&ua.last))
-                .then_with(|| a.cmp(b))
-        });
+    /// The one of `addresses` that was used last; none when none ever was.
+    #[must_use]
+    pub fn latest<'a>(&self, addresses: &'a [String]) -> Option<&'a String> {
+        addresses
+            .iter()
+            .filter(|address| self.of(address).count > 0)
+            // The later in the list never wins a tie: a file from before
+            // uses had an order says 0 for all of them.
+            .rev()
+            .max_by_key(|address| (self.of(address).last, self.of(address).count))
     }
 }
 
@@ -87,44 +85,18 @@ impl GatewayUses {
 mod tests {
     use super::*;
 
-    fn listed(uses: &GatewayUses, addresses: &[&str]) -> Vec<String> {
-        let mut list: Vec<String> = addresses.iter().map(ToString::to_string).collect();
-        uses.order(&mut list);
-        list
-    }
-
     #[test]
-    fn the_most_used_comes_first_then_the_latest_then_the_address() {
+    fn the_latest_is_the_one_signed_in_to_last_of_those_listed() {
+        let list = ["https://a", "https://b", "https://c"].map(str::to_owned);
         let mut uses = GatewayUses::default();
-        for address in [
-            "https://b",
-            "https://c",
-            "https://b",
-            "https://a",
-            "https://c",
-        ] {
+        assert_eq!(uses.latest(&list), None);
+        for address in ["https://b", "https://b", "https://c", "https://gone"] {
             uses.record(address);
         }
-        // b and c twice each, c more recently; a once; d and e never.
-        assert_eq!(
-            listed(
-                &uses,
-                &[
-                    "https://e",
-                    "https://a",
-                    "https://b",
-                    "https://d",
-                    "https://c"
-                ]
-            ),
-            [
-                "https://c",
-                "https://b",
-                "https://a",
-                "https://d",
-                "https://e"
-            ]
-        );
+        assert_eq!(uses.latest(&list), Some(&list[2]), "not the most used");
+        uses.record("https://b");
+        assert_eq!(uses.latest(&list), Some(&list[1]));
+        assert_eq!(uses.latest(&list[..1]), None);
     }
 
     #[test]
@@ -134,10 +106,8 @@ mod tests {
         let partial: GatewayUses =
             serde_json::from_str(r#"{"https://a":{"count":3}}"#).expect("a use without a last");
         assert_eq!(partial.of("https://a"), GatewayUse { count: 3, last: 0 });
-        assert_eq!(
-            listed(&partial, &["https://b", "https://a"]),
-            ["https://a", "https://b"]
-        );
+        let list = ["https://b", "https://a"].map(str::to_owned);
+        assert_eq!(partial.latest(&list), Some(&list[1]));
     }
 
     #[test]

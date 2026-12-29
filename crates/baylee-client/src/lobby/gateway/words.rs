@@ -3,18 +3,16 @@
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::*;
 
-/// Where a gateway row's words come from, and what colour each is.
-pub(in crate::lobby) struct RowWords {
+/// Font Awesome's triangle-exclamation.
+pub(in crate::lobby) const WARNING_GLYPH: char = '\u{f071}';
+
+/// The chosen gateway in the words and colours of the sign-in and the header.
+/// The cards of the choice have their own ([`card::Card`]).
+pub(in crate::lobby) struct GatewayWords {
     /// The operator's name, or the address when there is none.
     pub(in crate::lobby) title: String,
     /// The address, under a name; nothing when the title already is it.
     pub(in crate::lobby) address: Option<String>,
-    /// Short status note when the gateway is offline or being checked.
-    pub(in crate::lobby) detail: String,
-    /// Protocol and view version line shown inside the version tag (`P3 · V40`).
-    pub(in crate::lobby) protocol_tag: Option<String>,
-    /// Live `(players_online, rooms_waiting, games_running)` counts shown behind the URL.
-    pub(in crate::lobby) stats: Option<(Option<u32>, u32, u32)>,
     /// The version as a row has room for, `v0.1.1-beta.3b`, or what stands in for
     /// one.
     pub(in crate::lobby) version: String,
@@ -24,20 +22,18 @@ pub(in crate::lobby) struct RowWords {
     pub(in crate::lobby) ink: Color,
     /// Whether the gateway answered, as the dot's colour.
     pub(in crate::lobby) reach: Color,
-    /// What the dot says, pointed at.
-    pub(in crate::lobby) reach_said: String,
     /// What is wrong with it for this client, which is the warning mark.
     /// Only a version can be: a gateway that is not answering says so with
     /// its dot, and a mark as well would be one fact said twice.
     pub(in crate::lobby) warning: Option<Warning>,
 }
 
-pub(in crate::lobby) fn row_words(
+pub(in crate::lobby) fn words_of(
     look: &crate::shellkit::look::Look,
     url: &str,
     probe: Option<&Probe>,
     lang: Lang,
-) -> RowWords {
+) -> GatewayWords {
     let warning = probe
         .and_then(|p| p.warning(baylee_protocol::PROTOCOL_VERSION, baylee_view::VIEW_VERSION))
         .filter(|w| *w != Warning::Silent);
@@ -47,75 +43,41 @@ pub(in crate::lobby) fn row_words(
         Some(w) if w.refuses_games() => palette::DANGER,
         Some(_) => palette::ACTIVE,
     };
-    let (reach, reach_said) = match probe {
-        Some(Probe::Known(_) | Probe::Older) => (look.ready, Phrase::GatewayAnswering),
-        Some(Probe::Silent) => (palette::DANGER, Phrase::GatewayNotAnswering),
-        Some(Probe::Asking) | None => (look.muted, Phrase::GatewayCheckingShort),
+    let reach = match probe {
+        Some(Probe::Known(_) | Probe::Older) => look.ready,
+        Some(Probe::Silent) => palette::DANGER,
+        Some(Probe::Asking) | None => look.muted,
     };
-    let (name, version, version_in_full, detail, protocol_tag, stats) = match probe {
-        Some(Probe::Known(info)) => {
-            let proto = format!("P{} · V{}", info.protocol_version, info.view_version);
-            let live_stats = match (info.games_running, info.rooms_waiting) {
-                (Some(running), Some(waiting)) => Some((info.players_online, waiting, running)),
-                _ => None,
-            };
-            (
-                info.name.clone(),
-                info.short_version(),
-                info.version.clone(),
-                String::new(),
-                Some(proto),
-                live_stats,
-            )
-        }
-        Some(Probe::Older) => (
-            None,
-            "v?".to_string(),
-            Phrase::GatewayVersionUnknown.text(lang).to_string(),
-            Phrase::GatewayVersionUnknown.text(lang).to_string(),
-            None,
-            None,
-        ),
-        Some(Probe::Silent) => (
-            None,
-            "—".to_string(),
-            Phrase::GatewayNotAnswering.text(lang).to_string(),
-            Phrase::GatewayNotAnswering.text(lang).to_string(),
-            None,
-            None,
-        ),
-        Some(Probe::Asking) | None => (
-            None,
-            "…".to_string(),
-            Phrase::GatewayCheckingShort.text(lang).to_string(),
-            Phrase::GatewayCheckingShort.text(lang).to_string(),
-            None,
-            None,
-        ),
+    let (version, version_in_full) = match probe {
+        Some(Probe::Known(info)) => (info.short_version(), info.version.clone()),
+        Some(Probe::Older) => ("v?".into(), Phrase::GatewayVersionUnknown.text(lang).into()),
+        Some(Probe::Silent) => ("—".into(), Phrase::GatewayNotAnswering.text(lang).into()),
+        Some(Probe::Asking) | None => ("…".into(), Phrase::GatewayCheckingShort.text(lang).into()),
     };
-    let name = name
-        .or_else(|| gateway_list::is_pinned(url).then(|| gateway_list::PINNED_NAME.to_string()));
-    let (title, address) = match name {
-        Some(name) => (name, Some(url.to_string())),
-        None => (url.to_string(), None),
-    };
-    RowWords {
+    let title = named(url, probe);
+    let address = (title != url).then(|| url.to_string());
+    GatewayWords {
         title,
         address,
-        detail,
-        protocol_tag,
-        stats,
         version,
         version_in_full,
         ink,
         reach,
-        reach_said: reach_said.text(lang).to_string(),
         warning,
     }
 }
 
+/// A gateway's name, or its whole address when it has none: these places
+/// have no other line that says where it is.
+fn named(url: &str, probe: Option<&Probe>) -> String {
+    match probe {
+        Some(Probe::Known(info)) if info.name.is_some() => info.name.clone(),
+        _ => gateway_list::is_pinned(url).then(|| gateway_list::PINNED_NAME.to_string()),
+    }
+    .unwrap_or_else(|| url.to_string())
+}
+
 /// A saved gateway's name, or its address when it has none.
 pub(in crate::lobby) fn title_of(state: &LobbyState, url: &str) -> String {
-    let look = &crate::shellkit::look::TAVERN;
-    row_words(look, url, state.probes.get(url), state.lobby.lang()).title
+    named(url, state.probes.get(url))
 }

@@ -5,6 +5,7 @@ use super::{
     Weight, controls, kit_header, px_fixed, strips, surfaces, tokens,
 };
 use crate::hud::{glyph, icon_tf, tf, tf_bold};
+use crate::lobby::gateway::card::{self, Card};
 use crate::shellkit::{Role, glass};
 use baylee_client_kit::scroll::WheelScrolls;
 use bevy::prelude::*;
@@ -151,12 +152,21 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         ))
         .id();
     commands.entity(card).add_child(content);
-    let title = text(
-        commands,
-        tf_bold(kit.fonts, kit.m.text),
-        name(state),
-        tokens::INK,
-    );
+    let here = state
+        .displayed_gateways()
+        .iter()
+        .position(|url| *url == state.gateway)
+        .and_then(|at| Card::of(state, at));
+    let title = match &here {
+        Some(card) => card::small(commands, kit, card, None),
+        // Reached by a link and not saved here.
+        None => text(
+            commands,
+            tf_bold(kit.fonts, kit.m.text),
+            name(state),
+            tokens::INK,
+        ),
+    };
     commands.entity(content).add_child(title);
     if reach(state) == Reach::Down {
         let reconnecting = text(
@@ -201,6 +211,7 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         commands.entity(content).add_child(sentence);
     }
     if state.central_ready() {
+        others(commands, content, kit, state);
         let switch = controls::button_compact(
             commands,
             kit,
@@ -213,6 +224,21 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         commands.entity(card).add_child(switch);
     }
     card
+}
+
+/// The account's other gateways, a press away.
+fn others(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState) {
+    let others: Vec<Card> = state
+        .gateway_cards()
+        .into_iter()
+        .filter_map(|at| Card::of(state, at))
+        .filter(|card| card.url() != state.gateway)
+        .collect();
+    for card in others {
+        let press = Press::Header(HeaderPress::ToGateway(card.at()));
+        let small = card::small(commands, kit, &card, Some(press));
+        commands.entity(parent).add_child(small);
+    }
 }
 
 fn opportunities(commands: &mut Commands, parent: Entity, kit: Kit, snapshot: Snapshot) {

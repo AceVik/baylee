@@ -147,7 +147,7 @@ const fn field_lead_glyph(which: Field, caption: Phrase) -> Option<char> {
 
 /// A lobby text field with its caption, its stops, and help under it.
 #[allow(clippy::too_many_arguments)] // one field: what it is, what it shows, how it is reached
-fn field(
+pub(in crate::lobby) fn field(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
@@ -274,7 +274,11 @@ pub(crate) fn animate_status_banners(
 
 /// The status line (a refusal, verbatim but for its first letter; a note), only
 /// while it says something: no reserved hole under the button (A12).
-fn status(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Option<Entity> {
+pub(in crate::lobby) fn status(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+) -> Option<Entity> {
     let said = state.lobby.status();
     if said.is_empty() {
         return None;
@@ -506,7 +510,7 @@ fn gateway_head(commands: &mut Commands, state: &LobbyState, kit: Kit, _music_on
         return head;
     }
     let lang = state.lobby.lang();
-    let words = super::super::gateway::row_words(
+    let words = super::super::gateway::words_of(
         kit.look(),
         &state.gateway,
         state.probes.get(&state.gateway),
@@ -672,7 +676,7 @@ fn face_head(
             Pickable::IGNORE,
         ))
         .id();
-    let gateway = super::super::gateway::row_words(
+    let gateway = super::super::gateway::words_of(
         kit.look(),
         &state.gateway,
         state.probes.get(&state.gateway),
@@ -852,7 +856,11 @@ fn guest_words(state: &LobbyState) -> String {
 /// The door of the gateway that turned a Central account away, under its
 /// refusal, and only ever pressed by the player: nothing moves a Central
 /// account to a guest by itself (`central::admit`).
-fn refused_guest_door(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Option<Entity> {
+pub(in crate::lobby) fn refused_guest_door(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+) -> Option<Entity> {
     state.central_guest_door().then(|| {
         controls::wide_button(
             commands,
@@ -1230,218 +1238,4 @@ pub(super) fn new_password(
     if let Some(said) = status(commands, state, kit) {
         commands.entity(card).add_child(said);
     }
-}
-
-fn gateway_title_row(
-    commands: &mut Commands,
-    state: &LobbyState,
-    kit: Kit,
-    _music_on: bool,
-) -> Entity {
-    let lang = state.lobby.lang();
-    let title = super::super::parts::title_lockup(
-        commands,
-        kit,
-        '\u{f1eb}',
-        Phrase::ChooseGateway.text(lang),
-    )
-    .0;
-    let head = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                column_gap: kit.m.px(12.0),
-                flex_wrap: FlexWrap::Wrap,
-                row_gap: kit.m.px(6.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_child(title);
-    // The way back to the sign-in: whoever came past it, or was signed out
-    // onto this list, has an account to reach again.
-    if state.central_off() {
-        let at_rest = !state.lobby.busy() && state.adding.is_none();
-        let sign_in = super::door::link(
-            commands,
-            kit,
-            Phrase::CentralSignInInstead.text(lang),
-            super::door::Look::Underlined,
-            (
-                Press::Front(if at_rest {
-                    FrontPress::BackToCentral
-                } else {
-                    FrontPress::Nothing
-                }),
-                keys::stop(state, "central"),
-            ),
-        );
-        commands.entity(head).add_child(sign_in);
-    }
-    head
-}
-
-/// The gateway picker: the saved gateways, a separated "Add Gateway" section
-/// with address input + Add button, and the status line.
-pub(super) fn gateway(
-    commands: &mut Commands,
-    card: Entity,
-    state: &LobbyState,
-    kit: Kit,
-    scrolled_to: &Scrolled,
-    music_on: bool,
-) {
-    let lang = state.lobby.lang();
-    let head = gateway_title_row(commands, state, kit, music_on);
-    let explanation = if state.central_ready() {
-        Phrase::GatewayHintCentral
-    } else {
-        Phrase::GatewayHint
-    };
-    let hint = if let Some(url) = &state.stack_gateway {
-        let save = !state.displayed_gateways().contains(url);
-        let address = url.trim_start_matches("http://");
-        let title = Phrase::AdventureEntry.text(lang);
-        let label = if save {
-            format!("{title} · {address} · {}", Phrase::SaveGateway.text(lang))
-        } else {
-            format!("{title} · {address}")
-        };
-        let live = if state.central_admitting() || state.lobby.busy() || state.adding.is_some() {
-            Live::No(Phrase::VeilTalking.text(lang))
-        } else {
-            Live::Yes
-        };
-        controls::wide_button(
-            commands,
-            kit,
-            &label,
-            Weight::Primary,
-            live,
-            None,
-            (
-                Press::Front(FrontPress::StackGateway { save }),
-                keys::stop(state, "stack-gateway"),
-            ),
-        )
-    } else {
-        surfaces::prose(commands, kit, explanation.text(lang), true)
-    };
-    commands.entity(card).add_children(&[head, hint]);
-    if !state.displayed_gateways().is_empty() {
-        let toolbar = super::super::gateway::toolbar(commands, state, kit);
-        commands.entity(card).add_child(toolbar);
-    }
-    let list =
-        super::super::gateway::list(commands, state, kit.fonts, field_metrics(kit), scrolled_to);
-    super::super::scrollbars::keep_hour(commands, list, kit.m.hour);
-    let add_box = gateway_add_box(commands, state, kit);
-    commands.entity(card).add_children(&[list, add_box]);
-}
-
-fn gateway_add_box(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
-    use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
-    let lang = state.lobby.lang();
-    let add_box = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(kit.m.px(12.0)),
-                row_gap: kit.m.px(8.0),
-                margin: UiRect::top(kit.m.px(14.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            BackgroundGradient::from(
-                LinearGradient::to_bottom(vec![
-                    ColorStop::percent(kit.look().plate.pane[0], 0.0),
-                    ColorStop::percent(kit.look().plate.pane[1], 50.0),
-                    ColorStop::percent(kit.look().plate.pane[2], 100.0),
-                ])
-                .in_color_space(InterpolationColorSpace::Srgba),
-            ),
-            BorderColor::all(kit.look().plate.rim),
-            surfaces::elevation_control(),
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    let address = field(
-        commands,
-        state,
-        kit,
-        Field::Gateway,
-        Phrase::GatewayAddress,
-        Some("https://"),
-        None,
-        None,
-    );
-    let busy = if state.central_ready() {
-        state.central_admitting()
-    } else {
-        state.lobby.busy()
-    };
-    let save = controls::button_with_icon(
-        commands,
-        kit,
-        '\u{f067}',
-        Phrase::SaveGateway.text(lang),
-        Weight::Primary,
-        if !busy && state.adding.is_none() {
-            Live::Yes
-        } else {
-            Live::No(Phrase::VeilTalking.text(lang))
-        },
-        None,
-        (
-            Press::Front(FrontPress::AddGateway),
-            keys::stop(state, "save"),
-        ),
-    );
-    let row = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                align_items: AlignItems::FlexEnd,
-                column_gap: kit.m.px(10.0),
-                row_gap: kit.m.px(8.0),
-                flex_direction: if kit.m.frame == Frame::Compact {
-                    FlexDirection::Column
-                } else {
-                    FlexDirection::Row
-                },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(address)
-        .entry::<Node>()
-        .and_modify(|mut node| {
-            node.flex_grow = 1.0;
-            node.min_width = px_fixed(0.0);
-        });
-    commands.entity(row).add_children(&[address, save]);
-    commands.entity(add_box).add_child(row);
-    // The page's policy names the approved gateways, and the browser asks no other.
-    if crate::settings::page_origin().is_some() && super::super::central::here() {
-        let reach = surfaces::prose(commands, kit, Phrase::WebApprovedGateways.text(lang), true);
-        commands.entity(add_box).add_child(reach);
-    }
-    if !state.central_admitting()
-        && let Some(said) = status(commands, state, kit)
-    {
-        commands.entity(add_box).add_child(said);
-    }
-    if let Some(guest) = refused_guest_door(commands, state, kit) {
-        commands.entity(add_box).add_child(guest);
-    }
-    add_box
 }

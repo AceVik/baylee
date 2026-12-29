@@ -70,6 +70,9 @@ pub(crate) enum HeaderPress {
     Report,
     /// Switch gateway while staying signed into Central.
     SwitchGateway,
+    /// Straight to another saved gateway, by its place in
+    /// [`LobbyState::displayed_gateways`].
+    ToGateway(usize),
     /// The account menu: sign out.
     SignOut,
     /// The friends button: the friends drawer.
@@ -1215,7 +1218,7 @@ impl LobbyState {
     /// The gateway in words, for Settings › Network & Gateway: its name
     /// (or address), the address, its version with the verdict.
     pub(crate) fn gateway_facts(&self, lang: Lang) -> String {
-        let words = super::gateway::row_words(
+        let words = super::gateway::words_of(
             &crate::shellkit::look::TAVERN,
             &self.gateway,
             self.probes.get(&self.gateway),

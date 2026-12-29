@@ -401,14 +401,14 @@ pub(crate) fn animate_front_logo(
 
 /// How a [`link`] reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Look {
+pub(in crate::lobby) enum Look {
     /// An address or a door to more text: underlined.
     Underlined,
 }
 
 /// A word on a mist plate a press reaches: a ghost button in the kit's hit
 /// area.
-pub(super) fn link(
+pub(in crate::lobby) fn link(
     commands: &mut Commands,
     kit: Kit,
     text: &str,

@@ -131,10 +131,11 @@ fn remember_click_pulse(
 /// screen's handler (`FrontPress::handle`, `HubPress::handle`, …).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // two pointer streams, then the usual
 pub(super) fn clicks(
-    (mut pointer, mut downs, clicked): (
+    (mut pointer, mut downs, clicked, rested): (
         MessageReader<PointerClick>,
         MessageReader<bevy::picking::events::PointerPress>,
         crate::ui_button::Clicked,
+        super::gateway::Rested,
     ),
     mut ends: MessageReader<PointerDragEnd>,
     mut scrolled: ResMut<Scrolled>,
@@ -200,7 +201,7 @@ pub(super) fn clicks(
     }
     let raw_clicked: Vec<Entity> = pointer
         .read()
-        .filter(|click| click.button == PointerButton::Primary)
+        .filter(|click| click.button == PointerButton::Primary && !rested.took(click, &parents))
         .map(|click| click.entity)
         .collect();
     for target in deepest_entities(&raw_clicked, &parents) {

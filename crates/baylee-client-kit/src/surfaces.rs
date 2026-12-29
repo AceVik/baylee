@@ -1484,6 +1484,8 @@ const MENU_GLYPHS: &[(&[&str], char)] = &[
     (&["leeren", "empty", "clear"], '\u{f12d}'),
     (&["commander"], '\u{f521}'),
     (&["highlander"], '\u{f3ed}'),
+    // The gateway that stands first, before the format of the same name.
+    (&["als standard", "mehr standard", "default"], '\u{f005}'),
     (&["standard"], '\u{f091}'),
     (&["pioneer"], '\u{f14e}'),
     (&["modern"], '\u{f0e7}'),

@@ -18,6 +18,7 @@ mod chairdecks;
 mod challenge;
 mod debug;
 pub mod draft;
+pub mod gateway_crest;
 pub mod gateway_info;
 pub mod gateway_list;
 pub mod gateway_use;

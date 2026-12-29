@@ -203,6 +203,16 @@ impl FrontMotion {
         }
     }
 
+    /// How much of the gateways' panel is to be seen: all of it, but on its
+    /// way through the cavity.
+    pub(super) fn gateways_there(&self) -> f32 {
+        if self.moving() && self.through_the_door() {
+            pose(self, Panel::Gateway, 0.0).alpha
+        } else {
+            1.0
+        }
+    }
+
     /// How far through the cavity the viewer is: 0 before it, on the
     /// gateway's side, 1 arrived. The carousel turns on the far side.
     pub(crate) fn progress(&self) -> f32 {
@@ -925,7 +935,7 @@ pub(super) fn stage(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
-) -> Entity {
+) -> (Entity, Option<Entity>) {
     let (width, max_width) = card_width(kit);
     let room = commands
         .spawn((
@@ -960,11 +970,13 @@ pub(super) fn stage(
         .id();
     commands.entity(room).add_child(stage);
     let panels = [Some(cast.shown), cast.going];
+    let mut anchor = None;
     for panel in panels.into_iter().flatten() {
-        let card = card(commands, state, panel, kit, scrolled_to, music_on);
+        let (card, hangs) = card(commands, state, panel, kit, scrolled_to, music_on);
         commands.entity(stage).add_child(card);
+        anchor = anchor.or(hangs);
     }
-    room
+    (room, anchor)
 }
 
 /// The card's elevation: deep multi-layer contact, key, and ambient halo
@@ -974,7 +986,7 @@ pub(super) fn card_shadow() -> BoxShadow {
 }
 
 /// One panel: smoked cut-glass optics, multi-layer elevation shadow,
-/// and the face it shows.
+/// and the face it shows. Answers also with what an open menu hangs from.
 fn card(
     commands: &mut Commands,
     state: &LobbyState,
@@ -982,7 +994,7 @@ fn card(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
-) -> Entity {
+) -> (Entity, Option<Entity>) {
     let side = kit.m.pad * 1.2;
     let card = commands
         .spawn((
@@ -1036,11 +1048,14 @@ fn card(
         ))
         .id();
     commands.entity(card).add_child(inner);
+    let mut anchor = None;
     if panel != Panel::Gateway && progress::is_active(state) {
         progress::draw(commands, inner, state, kit);
     } else {
         match panel {
-            Panel::Gateway => faces::gateway(commands, inner, state, kit, scrolled_to, music_on),
+            Panel::Gateway => {
+                anchor = super::gateway::face(commands, inner, state, kit, scrolled_to);
+            }
             Panel::SignIn => faces::sign_in(commands, inner, state, kit, music_on),
             Panel::Create => faces::create(commands, inner, state, kit, music_on),
             Panel::Guest => faces::guest(commands, inner, state, kit, music_on),
@@ -1065,7 +1080,7 @@ fn card(
         ))
         .id();
     commands.entity(card).add_child(shade);
-    card
+    (card, anchor)
 }
 
 /// Where the source is, for the colophon.
@@ -1183,7 +1198,12 @@ pub(super) fn front_door(
     let logo = assets.map_or_else(Handle::default, |a| a.load("brand/baylee-logo.png"));
     let logo_width = logo_width(kit.m, height, full);
     let brand = door::front_logo(commands, state, logo, logo_width);
-    let stage = stage(commands, state, cast, kit, scrolled_to, music_on);
+    let (stage, anchor) = stage(commands, state, cast, kit, scrolled_to, music_on);
+    if let Some(super::menus::ShellMenu::Gateway(at)) = state.menu
+        && let Some(anchor) = anchor
+    {
+        super::gateway::menu(commands, root, state, kit, anchor, at);
+    }
     let community = |commands: &mut Commands, parent| {
         if let Some(kept) = kept_community {
             kept.attach(commands, parent);
@@ -1404,8 +1424,10 @@ pub(crate) enum FrontPress {
         save: bool,
     },
     SelectGateway(usize),
-    /// Asks, in the confirm dialog, whether a saved gateway leaves the list.
-    ForgetGateway(usize),
+    /// What a saved gateway's own menu offers.
+    OfGateway(super::gateway::GatewayPress, usize),
+    /// Open the panel that takes another gateway's address, or shut it.
+    AddPanel(bool),
     /// Back from the account form to the gateway form.
     LeaveGateway,
     /// Opens or closes the front door's language picker.
@@ -1447,10 +1469,6 @@ pub(crate) enum FrontPress {
     /// Open the gateway's legal notice (Impressum, `/info` `impressum`) in
     /// the browser.
     OpenImpressum,
-    /// Fold or unfold one of the three gateway compatibility groups.
-    ToggleGatewayGroup(baylee_client_core::lobby::gateway_list::GatewayGroup),
-    /// Step through the gateway sort orders (`LastUsed`, `Name`, `Address`, `Version`).
-    CycleGatewaySort,
     /// Clear the gateway search box.
     ClearGatewaySearch,
     /// Re-probe every gateway in the list.
@@ -1537,11 +1555,8 @@ impl FrontPress {
                 }
             }
             FrontPress::SelectGateway(index) => choose_gateway(state, prefs, mailbox, index),
-            FrontPress::ForgetGateway(index) => {
-                if let Some(url) = state.gateways.get(index) {
-                    state.confirmation = Some(confirm::Destructive::ForgetGateway(url.clone()));
-                }
-            }
+            FrontPress::OfGateway(press, index) => press.handle(index, state, settings),
+            FrontPress::AddPanel(open) => state.add_a_gateway(open),
             FrontPress::LeaveGateway => state.leave_gateway(),
             FrontPress::FrontMenu => {
                 state.header_menu = None;
@@ -1639,26 +1654,9 @@ impl FrontPress {
                 }
                 super::source::open(press, state);
             }
-            FrontPress::ToggleGatewayGroup(group) => {
-                let slot = &mut state.gateway_collapsed[group.index()];
-                *slot = !*slot;
-                let visible = state.visible_gateway_indices();
-                if state
-                    .gateway_cursor
-                    .is_some_and(|at| !visible.contains(&at))
-                {
-                    state.gateway_cursor = visible.first().copied();
-                }
-            }
-            FrontPress::CycleGatewaySort => {
-                state.gateway_sort = state.gateway_sort.next();
-                scrolled.set(List::Gateways, 0.0);
-                state.gateway_cursor = state.visible_gateway_indices().first().copied();
-            }
             FrontPress::ClearGatewaySearch => {
                 state.lobby.set_field(Field::GatewaySearch, "");
                 scrolled.set(List::Gateways, 0.0);
-                state.gateway_cursor = state.visible_gateway_indices().first().copied();
             }
             FrontPress::RefreshGateways => {
                 for url in state.displayed_gateways().to_vec() {

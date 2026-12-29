@@ -1,4 +1,4 @@
-//! The saved gateway list and the one entry in it nobody can remove.
+//! The saved gateway l        assert_eq!(list, [origin]);st and the one entry in it nobody can remove.
 //!
 //! The live gateway, "Baylee Sanctuary", is where a player who has never
 //! typed an address plays. It is always in the list, and forgetting it is
@@ -172,12 +172,12 @@ pub fn forget(list: &mut Vec<String>, url: &str) -> bool {
     list.len() != before
 }
 
-/// The row the keyboard's cursor starts on: the pinned gateway in a release
-/// build, which is where a player is sent; none in a debug build, whose
-/// developer is sent to their own gateway by the address field instead.
+/// Whether the keyboard may stand on a gateway the player has not walked to,
+/// so that one Enter goes in. Everywhere but on the live gateway in a debug
+/// build, whose developer means their own.
 #[must_use]
-pub fn preselected(list: &[String], release: bool) -> Option<usize> {
-    release.then(|| list.iter().position(|url| is_pinned(url)))?
+pub fn may_wait(url: &str, release: bool) -> bool {
+    release || !is_official(url)
 }
 
 /// The gateway that served the page, in a browser (#327).
@@ -206,123 +206,6 @@ pub fn page_gateway(page_origin: Option<&str>, configured: &str) -> Option<Strin
 #[must_use]
 pub fn with_page(list: Vec<String>, page: Option<&str>) -> Vec<String> {
     page.map_or(list, |page| vec![page.to_string()])
-}
-
-/// The row the keyboard's cursor starts on, the page's gateway first: a
-/// browser served by a gateway starts on that gateway, in any build;
-/// everywhere else [`preselected`] decides.
-#[must_use]
-pub fn starting_row(list: &[String], release: bool, page: Option<&str>) -> Option<usize> {
-    page.and_then(|page| list.iter().position(|url| url == page))
-        .or_else(|| preselected(list, release))
-}
-
-/// Which availability section of the gateway list an address belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum GatewayGroup {
-    /// Online and version-compatible (or still being probed).
-    Compatible,
-    /// Online, but speaking another protocol or view version (or pre-`/info`).
-    Incompatible,
-    /// Offline or not answering as a gateway.
-    Offline,
-}
-
-impl GatewayGroup {
-    /// The three groups in display order.
-    pub const ALL: [Self; 3] = [Self::Compatible, Self::Incompatible, Self::Offline];
-
-    /// Index into a 3-element array (`0..3`).
-    #[must_use]
-    pub const fn index(self) -> usize {
-        match self {
-            Self::Compatible => 0,
-            Self::Incompatible => 1,
-            Self::Offline => 2,
-        }
-    }
-
-    /// Whether the section starts folded by default: the compatible gateways
-    /// stay open; the incompatible and offline sections start collapsed.
-    #[must_use]
-    pub const fn collapsed_by_default(self) -> bool {
-        match self {
-            Self::Compatible => false,
-            Self::Incompatible | Self::Offline => true,
-        }
-    }
-
-    /// Classifies a gateway from its latest probe result.
-    #[must_use]
-    pub fn of(probe: Option<&super::gateway_info::Probe>, protocol: u32, view: u32) -> Self {
-        match probe {
-            Some(super::gateway_info::Probe::Silent) => Self::Offline,
-            Some(p) if p.warning(protocol, view).is_some() => Self::Incompatible,
-            _ => Self::Compatible,
-        }
-    }
-}
-
-/// Filter pill above the gateway list.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum GatewayFilter {
-    /// Every group.
-    #[default]
-    All,
-    /// Only online and version-compatible gateways.
-    Compatible,
-    /// Only online but version-incompatible gateways.
-    Incompatible,
-    /// Only offline gateways.
-    Offline,
-}
-
-impl GatewayFilter {
-    /// All filter pills in display order.
-    pub const ALL: [Self; 4] = [
-        Self::All,
-        Self::Compatible,
-        Self::Incompatible,
-        Self::Offline,
-    ];
-
-    /// Whether a gateway in `group` passes this filter.
-    #[must_use]
-    pub const fn matches(self, group: GatewayGroup) -> bool {
-        match self {
-            Self::All => true,
-            Self::Compatible => matches!(group, GatewayGroup::Compatible),
-            Self::Incompatible => matches!(group, GatewayGroup::Incompatible),
-            Self::Offline => matches!(group, GatewayGroup::Offline),
-        }
-    }
-}
-
-/// Sort order within each gateway group.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum GatewaySort {
-    /// The account/device's recency order (`gateway_use::ordered`).
-    #[default]
-    LastUsed,
-    /// Alphabetical by gateway name.
-    Name,
-    /// Alphabetical by URL/host.
-    Address,
-    /// Newest version first, then name.
-    Version,
-}
-
-impl GatewaySort {
-    /// Cycles to the next sort order.
-    #[must_use]
-    pub const fn next(self) -> Self {
-        match self {
-            Self::LastUsed => Self::Name,
-            Self::Name => Self::Address,
-            Self::Address => Self::Version,
-            Self::Version => Self::LastUsed,
-        }
-    }
 }
 
 /// The name a gateway row shows as its primary title.
@@ -361,172 +244,90 @@ pub fn matches_query(url: &str, probe: Option<&super::gateway_info::Probe>, quer
     })
 }
 
-/// Sorts a slice of indices into `list` according to `sort`.
-pub fn sort_indices<'a>(
-    indices: &mut [usize],
-    list: &[String],
-    mut probe_of: impl FnMut(&str) -> Option<&'a super::gateway_info::Probe>,
-    sort: GatewaySort,
-) {
-    match sort {
-        GatewaySort::LastUsed => {}
-        GatewaySort::Name => {
-            indices.sort_by(|&a, &b| {
-                let ua = &list[a];
-                let ub = &list[b];
-                let na = display_name(ua, probe_of(ua)).to_ascii_lowercase();
-                let nb = display_name(ub, probe_of(ub)).to_ascii_lowercase();
-                na.cmp(&nb).then_with(|| ua.cmp(ub))
-            });
-        }
-        GatewaySort::Address => {
-            indices.sort_by(|&a, &b| {
-                let ua = &list[a];
-                let ub = &list[b];
-                let ha = super::gateway_info::address_host(ua)
-                    .unwrap_or(ua)
-                    .to_ascii_lowercase();
-                let hb = super::gateway_info::address_host(ub)
-                    .unwrap_or(ub)
-                    .to_ascii_lowercase();
-                ha.cmp(&hb).then_with(|| ua.cmp(ub))
-            });
-        }
-        GatewaySort::Version => {
-            indices.sort_by(|&a, &b| {
-                let ua = &list[a];
-                let ub = &list[b];
-                let va = match probe_of(ua) {
-                    Some(super::gateway_info::Probe::Known(info)) => info.short_version(),
-                    _ => String::new(),
-                };
-                let vb = match probe_of(ub) {
-                    Some(super::gateway_info::Probe::Known(info)) => info.short_version(),
-                    _ => String::new(),
-                };
-                version_cmp(&vb, &va).then_with(|| {
-                    let na = display_name(ua, probe_of(ua)).to_ascii_lowercase();
-                    let nb = display_name(ub, probe_of(ub)).to_ascii_lowercase();
-                    na.cmp(&nb)
-                })
-            });
-        }
-    }
+/// The fewest saved gateways that are worth a search field.
+pub const SEARCH_FROM: usize = 6;
+
+/// One saved gateway, as far as its place among the others goes.
+#[derive(Clone, Copy, Debug)]
+pub struct Entry<'a> {
+    /// Its address.
+    pub url: &'a str,
+    /// What it said of itself.
+    pub probe: Option<&'a super::gateway_info::Probe>,
+    /// How long its last answer took ([`super::gateway_info::strength`]).
+    pub millis: Option<u32>,
 }
 
-/// Token inside a pre-release suffix (`beta.3b` -> `Str("beta")`, `Num(3)`, `Str("b")`).
-#[derive(Debug, PartialEq, Eq)]
-enum PreToken<'a> {
-    Num(u64),
-    Str(&'a str),
-}
-
-impl Ord for PreToken<'_> {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        match (self, other) {
-            (Self::Num(a), Self::Num(b)) => a.cmp(b),
-            (Self::Str(a), Self::Str(b)) => a.cmp(b),
-            (Self::Num(_), Self::Str(_)) => std::cmp::Ordering::Less,
-            (Self::Str(_), Self::Num(_)) => std::cmp::Ordering::Greater,
-        }
-    }
-}
-
-impl PartialOrd for PreToken<'_> {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-fn pre_tokens(pre: &str) -> Vec<PreToken<'_>> {
-    let mut out = Vec::new();
-    let bytes = pre.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'.' || b == b'-' {
-            i += 1;
-        } else if b.is_ascii_digit() {
-            let start = i;
-            while i < bytes.len() && bytes[i].is_ascii_digit() {
-                i += 1;
-            }
-            let num = pre[start..i].parse::<u64>().unwrap_or(0);
-            out.push(PreToken::Num(num));
-        } else {
-            let start = i;
-            while i < bytes.len()
-                && !bytes[i].is_ascii_digit()
-                && bytes[i] != b'.'
-                && bytes[i] != b'-'
-            {
-                i += 1;
-            }
-            out.push(PreToken::Str(&pre[start..i]));
-        }
-    }
-    out
-}
-
-struct ParsedVersion<'a> {
-    core: (u64, u64, u64),
-    pre: Option<Vec<PreToken<'a>>>,
-}
-
-fn parse_semver(raw: &str) -> Option<ParsedVersion<'_>> {
-    let clean = raw
-        .trim()
-        .split(|c: char| c == '+' || c.is_whitespace())
-        .next()
-        .unwrap_or("");
-    let clean = clean
-        .strip_prefix('v')
-        .or_else(|| clean.strip_prefix('V'))
-        .unwrap_or(clean);
-    if clean.is_empty() || clean == "?" {
-        return None;
-    }
-    let (core, pre) = match clean.split_once('-') {
-        Some((c, p)) => (c, Some(pre_tokens(p))),
-        None => (clean, None),
-    };
-    let mut nums = core.split('.');
-    let major = nums.next()?.parse::<u64>().ok()?;
-    let minor = nums.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-    let patch = nums.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-    Some(ParsedVersion {
-        core: (major, minor, patch),
-        pre,
-    })
-}
-
-/// Compares two version strings (`v0.1.1-beta.3c` > `v0.1.1-beta.3b` > `v0.1.0`),
-/// putting known versions above unknown/empty ones and stable releases above
-/// pre-releases of the same `major.minor.patch`.
+/// The order the cards stand in, as places in `entries`: the one the player
+/// made the default, the one used last, the official one, and then whoever
+/// has the most players and the best connection. One whose games do not open
+/// here comes after those whose do, unless it is one of the first three; one
+/// that does not answer comes last, whatever else it is, because nobody can
+/// go in there now.
+///
+/// The name and the address settle what is left, so the order is total.
 #[must_use]
-pub fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    match (parse_semver(a), parse_semver(b)) {
-        (None, None) => std::cmp::Ordering::Equal,
-        (Some(_), None) => std::cmp::Ordering::Greater,
-        (None, Some(_)) => std::cmp::Ordering::Less,
+pub fn arrange(
+    entries: &[Entry<'_>],
+    default: Option<&str>,
+    last: Option<&str>,
+    (protocol, view): (u32, u32),
+) -> Vec<usize> {
+    use super::gateway_info::{Probe, Warning, strength};
+    let rank = |at: &usize| {
+        let entry = &entries[*at];
+        let warning = entry.probe.and_then(|p| p.warning(protocol, view));
+        let tier = if warning == Some(Warning::Silent) {
+            5
+        } else if default == Some(entry.url) {
+            0
+        } else if last == Some(entry.url) {
+            1
+        } else if is_official(entry.url) {
+            2
+        } else if warning.is_some() {
+            4
+        } else {
+            3
+        };
+        let players = match entry.probe {
+            Some(Probe::Known(info)) => info.players_online.unwrap_or(0),
+            _ => 0,
+        };
         (
-            Some(ParsedVersion {
-                core: core_a,
-                pre: pre_a,
-            }),
-            Some(ParsedVersion {
-                core: core_b,
-                pre: pre_b,
-            }),
-        ) => {
-            core_a.cmp(&core_b).then_with(|| match (pre_a, pre_b) {
-                (None, None) => std::cmp::Ordering::Equal,
-                // Stable release > pre-release of the same core version.
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (Some(ta), Some(tb)) => ta.cmp(&tb),
-            })
+            tier,
+            std::cmp::Reverse(players),
+            std::cmp::Reverse(entry.millis.map_or(0, strength)),
+            display_name(entry.url, entry.probe).to_lowercase(),
+            entry.url,
+        )
+    };
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    order.sort_by_cached_key(rank);
+    order
+}
+
+/// Whether an address leads to this computer or to one in the same network:
+/// `localhost`, a `.local` name, or a private, link-local or loopback number.
+/// Read off the address alone; nothing is looked up or asked.
+#[must_use]
+pub fn is_local(url: &str) -> bool {
+    let Some(host) = super::gateway_info::address_host(url) else {
+        return false;
+    };
+    // The port goes, and an IPv6 address's brackets with it.
+    let name = if let Some(v6) = host.strip_prefix('[') {
+        v6.split(']').next().unwrap_or_default()
+    } else {
+        host.split(':').next().unwrap_or_default()
+    };
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    match name.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        Ok(std::net::IpAddr::V6(ip)) => {
+            ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
         }
+        Err(_) => name == "localhost" || name.ends_with(".local") || name.ends_with(".localhost"),
     }
 }
 
@@ -582,38 +383,18 @@ mod tests {
         assert_eq!(with_page(pinned.clone(), None), pinned);
     }
 
-    #[test]
-    fn a_page_served_by_a_gateway_starts_the_cursor_on_it() {
-        let page = "https://play.example";
-        // Wherever the uses put it, and in a debug build too.
-        let list = vec![
-            PINNED.to_string(),
-            "http://10.0.0.2:28766".to_string(),
-            page.to_string(),
-        ];
-        assert_eq!(starting_row(&list, true, Some(page)), Some(2));
-        assert_eq!(starting_row(&list, false, Some(page)), Some(2));
-        // The live page lands on the pinned row, as a release always did.
-        assert_eq!(starting_row(&list, true, Some(PINNED)), Some(0));
-        // Natively nothing changes: the release rule decides.
-        assert_eq!(starting_row(&list, true, None), preselected(&list, true));
-        assert_eq!(starting_row(&list, false, None), None);
-    }
-
     /// The whole browser path as `LobbyState::new` runs it: page origin and
-    /// configured address in, list and starting row out.
+    /// configured address in, list out.
     #[test]
     fn a_fresh_browser_on_a_self_hosted_gateway_plays_there() {
         let origin = "https://table.example";
         let page = page_gateway(Some(origin), origin);
         let list = with_page(with_pinned(Vec::new()), page.as_deref());
-        let row = starting_row(&list, true, page.as_deref());
-        assert_eq!(row.map(|i| list[i].as_str()), Some(origin));
+        assert_eq!(list, [origin]);
         // The same page told `?gateway=` elsewhere has no page gateway and starts empty.
         let page = page_gateway(Some(origin), "http://127.0.0.1:28766");
         let list = with_page(with_pinned(Vec::new()), page.as_deref());
-        let row = starting_row(&list, true, page.as_deref());
-        assert_eq!(row, None);
+        assert!(list.is_empty());
     }
 
     #[test]
@@ -705,8 +486,8 @@ mod tests {
     }
 
     /// `/play/` still served at the former address (the lobby's path, as
-    /// `LobbyState::new` runs it): one row for the live gateway, the pinned
-    /// one, and the cursor on it, where a guest kept on this browser is.
+    /// `LobbyState::new` runs it): one card for the live gateway, the pinned
+    /// one, where a guest kept on this browser is.
     #[test]
     #[ignore = "the client still pins the old address; runs from the flip on (#402)"]
     fn a_page_served_at_the_former_address_plays_at_the_pinned_row() {
@@ -715,7 +496,6 @@ mod tests {
         assert_eq!(page.as_deref(), Some(PINNED));
         let list = with_page(with_pinned(vec![old.to_string()]), page.as_deref());
         assert_eq!(list, vec![PINNED.to_string()]);
-        assert_eq!(starting_row(&list, false, page.as_deref()), Some(0));
     }
 
     /// An entry kept under the former address comes over; one kept under
@@ -759,119 +539,116 @@ mod tests {
     }
 
     #[test]
-    fn only_a_release_preselects_and_only_the_pinned_row() {
-        let list = with_pinned(vec![
-            PINNED.to_string(),
-            "http://127.0.0.1:28766".to_string(),
-        ]);
-        assert_eq!(preselected(&list, true), Some(0));
-        assert_eq!(preselected(&list, false), None);
-        assert_eq!(preselected(&["http://x.test".to_string()], true), None);
+    fn a_debug_build_is_not_sent_to_the_live_gateway_by_a_key() {
+        assert!(may_wait(PINNED, true));
+        assert!(!may_wait(PINNED, false));
+        assert!(may_wait("http://127.0.0.1:28766", false));
+    }
+
+    fn known(name: &str, players: u32, view: u32) -> super::super::gateway_info::Probe {
+        super::super::gateway_info::Probe::Known(super::super::gateway_info::GatewayInfo {
+            name: Some(name.to_string()),
+            version: "0.3.0".to_string(),
+            protocol_version: 3,
+            view_version: view,
+            players_online: Some(players),
+            ..Default::default()
+        })
     }
 
     #[test]
-    fn gateways_group_by_compatibility_and_availability() {
-        use super::super::gateway_info::{GatewayInfo, Probe};
-        let compatible = Probe::Known(GatewayInfo {
-            name: Some("Sanctuary".to_string()),
-            version: "0.2.0".to_string(),
-            protocol_version: 3,
-            view_version: 40,
-            ..GatewayInfo::default()
-        });
-        let wrong_view = Probe::Known(GatewayInfo {
-            name: Some("Staging".to_string()),
-            version: "0.1.9".to_string(),
-            protocol_version: 3,
-            view_version: 39,
-            ..GatewayInfo::default()
-        });
-        assert_eq!(GatewayGroup::of(None, 3, 40), GatewayGroup::Compatible);
-        assert_eq!(
-            GatewayGroup::of(Some(&Probe::Asking), 3, 40),
-            GatewayGroup::Compatible
-        );
-        assert_eq!(
-            GatewayGroup::of(Some(&compatible), 3, 40),
-            GatewayGroup::Compatible
-        );
-        assert_eq!(
-            GatewayGroup::of(Some(&wrong_view), 3, 40),
-            GatewayGroup::Incompatible
-        );
-        assert_eq!(
-            GatewayGroup::of(Some(&Probe::Older), 3, 40),
-            GatewayGroup::Incompatible
-        );
-        assert_eq!(
-            GatewayGroup::of(Some(&Probe::Silent), 3, 40),
-            GatewayGroup::Offline
-        );
-        assert!(!GatewayGroup::Compatible.collapsed_by_default());
-        assert!(GatewayGroup::Incompatible.collapsed_by_default());
-        assert!(GatewayGroup::Offline.collapsed_by_default());
-    }
-
-    #[test]
-    fn search_and_sort_cover_name_address_and_version() {
-        use super::super::gateway_info::{GatewayInfo, Probe};
-        let list = vec![
-            "https://zeta.example".to_string(),
-            "https://alpha.example".to_string(),
-            PINNED.to_string(),
-        ];
-        let probes = std::collections::BTreeMap::from([
-            (
-                "https://zeta.example".to_string(),
-                Probe::Known(GatewayInfo {
-                    name: Some("Citadel".to_string()),
-                    version: "0.3.0".to_string(),
-                    protocol_version: 3,
-                    view_version: 40,
-                    ..GatewayInfo::default()
-                }),
-            ),
-            (
-                "https://alpha.example".to_string(),
-                Probe::Known(GatewayInfo {
-                    name: Some("Bastion".to_string()),
-                    version: "0.1.0".to_string(),
-                    protocol_version: 3,
-                    view_version: 40,
-                    ..GatewayInfo::default()
-                }),
-            ),
-        ]);
-        assert!(matches_query(&list[0], probes.get(&list[0]), "citadel 0.3"));
-        assert!(!matches_query(&list[0], probes.get(&list[0]), "bastion"));
+    fn a_search_reads_the_name_the_address_and_the_version() {
+        let citadel = known("Citadel", 0, 40);
+        let url = "https://zeta.example";
+        assert!(matches_query(url, Some(&citadel), "citadel 0.3"));
+        assert!(matches_query(url, Some(&citadel), " ZETA "));
+        assert!(!matches_query(url, Some(&citadel), "bastion"));
         assert!(matches_query(PINNED, None, "sanctuary"));
+    }
 
-        let mut by_name = vec![0, 1, 2];
-        sort_indices(&mut by_name, &list, |u| probes.get(u), GatewaySort::Name);
-        // Bastion (1), Baylee Sanctuary (2), Citadel (0)
-        assert_eq!(by_name, vec![1, 2, 0]);
-
-        let mut by_addr = vec![0, 1, 2];
-        sort_indices(&mut by_addr, &list, |u| probes.get(u), GatewaySort::Address);
-        // alpha.example (1), baylee.acevik.de (2), zeta.example (0)
-        assert_eq!(by_addr, vec![1, 2, 0]);
-
-        let mut by_ver = vec![0, 1, 2];
-        sort_indices(&mut by_ver, &list, |u| probes.get(u), GatewaySort::Version);
-        // v0.3.0 (0), v0.1.0 (1), unprobed (2)
-        assert_eq!(by_ver, vec![0, 1, 2]);
+    /// The default, the last one used, the official one, then by players and
+    /// connection, then the ones that do not fit, and the silent ones last.
+    #[test]
+    fn the_cards_stand_in_the_order_a_player_looks_for_them() {
+        use super::super::gateway_info::Probe;
+        let probes = [
+            ("https://down.example", Some(Probe::Silent), None),
+            ("https://old.example", Some(known("Old", 90, 39)), Some(20)),
+            ("https://few.example", Some(known("Few", 2, 40)), Some(20)),
+            (
+                "https://slow.example",
+                Some(known("Slow", 9, 40)),
+                Some(900),
+            ),
+            ("https://fast.example", Some(known("Fast", 9, 40)), Some(20)),
+            ("https://asked.example", Some(Probe::Asking), None),
+            (PINNED, Some(known("Baylee Sanctuary", 1, 40)), Some(20)),
+            (
+                "https://last.example",
+                Some(known("Last", 0, 40)),
+                Some(900),
+            ),
+            ("https://mine.example", Some(known("Mine", 0, 40)), None),
+        ];
+        let entries: Vec<Entry<'_>> = probes
+            .iter()
+            .map(|(url, probe, millis)| Entry {
+                url,
+                probe: probe.as_ref(),
+                millis: *millis,
+            })
+            .collect();
+        let named = |default: Option<&str>, last: Option<&str>| -> Vec<&str> {
+            arrange(&entries, default, last, (3, 40))
+                .into_iter()
+                .map(|at| entries[at].url)
+                .collect()
+        };
+        assert_eq!(
+            named(Some("https://mine.example"), Some("https://last.example")),
+            [
+                "https://mine.example",
+                "https://last.example",
+                PINNED,
+                "https://fast.example",
+                "https://slow.example",
+                "https://few.example",
+                "https://asked.example",
+                "https://old.example",
+                "https://down.example",
+            ]
+        );
+        // Neither having been used last nor being the default brings a
+        // gateway up that nobody can go into.
+        let down = Some("https://down.example");
+        assert_eq!(named(down, down).last().copied(), down);
+        assert_eq!(named(down, down)[0], PINNED);
     }
 
     #[test]
-    fn version_cmp_orders_prerelease_letter_suffixes_and_semver_cores() {
-        use std::cmp::Ordering::{Greater, Less};
-        assert_eq!(version_cmp("v0.1.1-beta.3c", "v0.1.1-beta.3b"), Greater);
-        assert_eq!(version_cmp("v0.1.1-beta.3b", "v0.1.1-beta.3c"), Less);
-        assert_eq!(version_cmp("v0.1.1-beta.3b", "v0.1.0-beta.9z"), Greater);
-        assert_eq!(version_cmp("v0.1.0-beta.9z", "v0.1.1-beta.3b"), Less);
-        assert_eq!(version_cmp("v0.1.1", "v0.1.1-beta.3c"), Greater);
-        assert_eq!(version_cmp("v0.1.1-beta.10a", "v0.1.1-beta.3c"), Greater);
-        assert_eq!(version_cmp("v0.1.0", ""), Greater);
-        assert_eq!(version_cmp("v?", "v0.1.0"), Less);
+    fn an_address_says_whether_it_is_in_this_network() {
+        for near in [
+            "http://127.0.0.1:28766",
+            "http://localhost:28766",
+            "http://192.168.1.20:28799/base",
+            "http://10.0.0.7",
+            "http://172.20.1.1",
+            "http://169.254.3.4",
+            "http://[::1]:28766",
+            "http://[fd12::7]",
+            "http://games.local:80",
+        ] {
+            assert!(is_local(near), "{near}");
+        }
+        for far in [
+            PINNED,
+            "https://local.example",
+            "https://172.32.0.1",
+            "https://192.168.1.20.example",
+            "https://[2001:db8::1]",
+            "ftp://127.0.0.1",
+        ] {
+            assert!(!is_local(far), "{far}");
+        }
     }
 }

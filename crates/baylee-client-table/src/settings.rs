@@ -176,6 +176,10 @@ pub struct ClientSettings {
     /// unused.
     #[serde(default)]
     pub gateway_uses: baylee_client_core::lobby::gateway_use::GatewayUses,
+    /// The gateway this player put first in the list ("Make default"), by
+    /// address. This device's alone; nothing goes there by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_gateway: Option<String>,
     /// The guest this device holds at each gateway, by address (#269).
     ///
     /// A guest has no name and no password to sign in with: its session is
@@ -362,6 +366,7 @@ impl Default for ClientSettings {
             last_username: String::new(),
             gateways: Vec::new(),
             gateway_uses: baylee_client_core::lobby::gateway_use::GatewayUses::default(),
+            default_gateway: None,
             guests: std::collections::BTreeMap::new(),
             music: baylee_client_core::music::MusicLevel::default(),
             graphics: None,
@@ -553,6 +558,9 @@ impl ClientSettings {
         use baylee_client_core::lobby::gateway_list;
         self.gateways = gateway_list::renamed(std::mem::take(&mut self.gateways));
         self.gateway_uses.moved();
+        self.default_gateway = self
+            .default_gateway
+            .map(|url| gateway_list::moved(&url).to_owned());
         gateway_list::rekeyed(&mut self.guests);
         gateway_list::rekeyed(&mut self.terms);
         self

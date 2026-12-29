@@ -43,6 +43,8 @@ pub(crate) enum ShellMenu {
     ChairDeck,
     /// The years the draft's sets are cut to.
     DraftYear,
+    /// A gateway's `⋯`, by its place in [`LobbyState::displayed_gateways`].
+    Gateway(usize),
 }
 
 impl ShellMenu {
@@ -114,7 +116,20 @@ pub(super) fn draw<'a>(
     anchor: Entity,
     items: impl IntoIterator<Item = MenuItem<'a, Press>>,
 ) {
-    hang(commands, root, kit, anchor, items, None);
+    hang(commands, root, kit, anchor, None, items, None);
+}
+
+/// [`draw`] with something to read over the items: `head`, which is spawned
+/// already and takes no press.
+pub(super) fn draw_headed<'a>(
+    commands: &mut Commands,
+    root: Entity,
+    kit: Kit,
+    anchor: Entity,
+    head: Option<Entity>,
+    items: impl IntoIterator<Item = MenuItem<'a, Press>>,
+) {
+    hang(commands, root, kit, anchor, head, items, None);
 }
 
 /// Draws `items` as the menu of the select `anchor` in a sheet: over the
@@ -135,6 +150,7 @@ pub(super) fn draw_select<'a>(
         root,
         kit,
         anchor,
+        None,
         items,
         Some(scroll.get(List::Menu)),
     );
@@ -145,6 +161,7 @@ fn hang<'a>(
     root: Entity,
     kit: Kit,
     anchor: Entity,
+    head: Option<Entity>,
     items: impl IntoIterator<Item = MenuItem<'a, Press>>,
     select: Option<f32>,
 ) {
@@ -171,6 +188,9 @@ fn hang<'a>(
         .id();
     let menu = surfaces::menu(commands, kit, items);
     super::orders::items_of(commands, menu, &super::orders::MENU, "items");
+    if let Some(head) = head {
+        commands.entity(menu).insert_children(0, &[head]);
+    }
     commands.entity(menu).insert((
         Node {
             position_type: PositionType::Absolute,
