@@ -980,10 +980,13 @@ fn the_gateway_picker_answers_the_keyboard_after_a_visit_to_decks() {
     let was = address(&app);
     key(&mut app, typed('x'));
     assert_eq!(address(&app), was);
+    // In the lobby an Enter without a ring opens the chat; the first arrow
+    // shows where the keyboard stands.
+    super::front_keys::press_key(&mut app, KeyCode::ArrowRight, Key::ArrowRight, &[]);
     let row = super::front_keys::focused(&app).expect("the keyboard stands on a card");
-    assert_eq!(row.id, "card");
+    assert_eq!((row.id, row.item), ("card", 1));
     let row = app.world().resource::<LobbyState>().gateway_cards()[usize::from(row.item)];
-    key(&mut app, pressed(KeyCode::Enter, Key::Enter));
+    super::front_keys::press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
     let state = app.world().resource::<LobbyState>();
     assert!(state.central_admitting(), "Enter chose the card");
     assert_eq!(state.gateway, state.displayed_gateways()[row]);
@@ -991,7 +994,8 @@ fn the_gateway_picker_answers_the_keyboard_after_a_visit_to_decks() {
 }
 
 /// The picker's boxes are the Play tab's: on Decks a key goes nowhere near
-/// them, and back on Play the caret leaves the box of the tab just left.
+/// them, and back on Play the caret leaves the box of the tab just left. The
+/// address is asked for when the player wants to add a gateway.
 #[test]
 fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
     let mut app = headless();
@@ -1024,6 +1028,12 @@ fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
     out_of_the_book(&mut app);
     press(&mut app, Press::Hub(HubPress::Tab(Hub::Gateways)));
     app.update();
+    app.update();
+    key(&mut app, typed('x'));
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.field(Field::DeckSearch), "d");
+    assert_eq!(state.lobby.field(Field::Gateway), "");
+    press(&mut app, Press::Front(FrontPress::AddPanel(true)));
     app.update();
     key(&mut app, typed('x'));
     let state = app.world().resource::<LobbyState>();

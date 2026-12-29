@@ -74,6 +74,33 @@ fn of_card(press: GatewayPress, at: usize) -> Press {
     Press::Front(FrontPress::OfGateway(press, at))
 }
 
+/// Opens the menu of the card of the gateway `at` and presses this in it.
+pub(super) fn by_menu(app: &mut App, item: GatewayPress, at: usize) {
+    press(
+        app,
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::Gateway(at))),
+    );
+    app.update();
+    press(app, of_card(item, at));
+}
+
+/// The front door in a window of this shape, at the scale the client draws a
+/// phone's canvas at.
+fn door(shape: super::steering::Shape) -> App {
+    use baylee_client_kit::scale::{is_phone, shell_scale};
+    let mut app = super::steering::front_door(shape);
+    let window = Vec2::new(shape.0, shape.1);
+    if is_phone(window, shape.2) {
+        app.insert_resource(UiScale(shell_scale(
+            window,
+            window,
+            crate::shellkit::Platform::Mobile,
+            shape.2,
+        )));
+    }
+    app
+}
+
 #[test]
 fn the_cards_stand_where_the_player_looks_for_them() {
     let mut app = headless();
@@ -105,7 +132,7 @@ fn the_cards_stand_where_the_player_looks_for_them() {
 
     // What the player puts first stands first, before the one used last.
     let few = 2;
-    press(&mut app, of_card(GatewayPress::Default(true), few));
+    by_menu(&mut app, GatewayPress::Default(true), few);
     assert_eq!(cards(&app)[..2], ["https://few.example", B]);
     let kept = |app: &App| {
         app.world()
@@ -114,7 +141,7 @@ fn the_cards_stand_where_the_player_looks_for_them() {
             .clone()
     };
     assert_eq!(kept(&app).as_deref(), Some("https://few.example"));
-    press(&mut app, of_card(GatewayPress::Default(false), few));
+    by_menu(&mut app, GatewayPress::Default(false), few);
     assert_eq!(cards(&app), want);
     assert_eq!(kept(&app), None);
 }
@@ -238,6 +265,12 @@ fn an_empty_field_is_no_mistake() {
     assert_eq!(state.lobby.focus(), Field::Gateway);
     assert!(state.lobby.typing_here(), "the caret waits in it");
     press(&mut app, Press::Front(FrontPress::AddPanel(false)));
+    app.update();
+    assert_eq!(
+        focused(&app).map(|stop| stop.id),
+        Some("add-gateway"),
+        "the ring goes back to what opened it"
+    );
     assert!(!presses(&mut app).contains(&adds));
     assert!(!app.world().resource::<LobbyState>().lobby.typing_here());
 }
@@ -290,14 +323,14 @@ fn a_gateway_leaves_the_list_only_once_the_player_says_so() {
     assert_eq!(state.clipboard_out.as_deref(), Some(B));
     assert_eq!(state.menu, None, "an item shuts the menu");
 
-    press(&mut app, of_card(GatewayPress::Forget, 1));
+    by_menu(&mut app, GatewayPress::Forget, 1);
     assert!(
         labels(&mut app).iter().any(|label| label.contains(B)),
         "the question says which"
     );
     press(&mut app, Press::Shared(SharedPress::CancelDestructive));
     assert_eq!(app.world().resource::<LobbyState>().gateways.len(), 2);
-    press(&mut app, of_card(GatewayPress::Forget, 1));
+    by_menu(&mut app, GatewayPress::Forget, 1);
     press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
     assert_eq!(app.world().resource::<LobbyState>().gateways, [A]);
     let settings = app.world().resource::<crate::settings::ClientSettings>();
@@ -341,11 +374,11 @@ fn the_keyboard_goes_by_card_and_by_row_and_in() {
     tab(&mut app, true);
     assert_eq!(at_card(&app), Some(("card", here)));
 
+    let meant = cards(&app)[usize::from(here)].clone();
     press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
     let state = app.world().resource::<LobbyState>();
     assert!(state.lobby.gateway_chosen());
-    let at = state.gateway_cards()[usize::from(here)];
-    assert_eq!(state.gateway, state.displayed_gateways()[at]);
+    assert_eq!(state.gateway, meant);
     settle(&mut app);
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     assert!(
@@ -357,13 +390,19 @@ fn the_keyboard_goes_by_card_and_by_row_and_in() {
 /// The keyboard's own way to a card's menu, and back to the card.
 #[test]
 fn the_context_key_opens_a_card_s_menu_and_escape_shuts_it() {
-    let mut app = headless();
-    clears_a_despawned_focus(&mut app);
-    in_a_window(&mut app);
+    let mut app = door((1920.0, 1080.0, InputClass::Pointer));
+    let key = |app: &mut App, code: KeyCode, logical: Key| {
+        super::steering::typed(app, code, logical, &[]);
+        // A menu has the keys once it has been measured and placed.
+        for _ in 0..4 {
+            app.update();
+        }
+    };
     choosing(&mut app, 3);
-    press_key(&mut app, KeyCode::ArrowRight, Key::ArrowRight, &[]);
+    app.update();
+    key(&mut app, KeyCode::ArrowRight, Key::ArrowRight);
     assert_eq!(at_card(&app), Some(("card", 1)));
-    press_key(&mut app, KeyCode::ContextMenu, Key::ContextMenu, &[]);
+    key(&mut app, KeyCode::ContextMenu, Key::ContextMenu);
     let state = app.world().resource::<LobbyState>();
     assert_eq!(
         state.menu,
@@ -374,7 +413,7 @@ fn the_context_key_opens_a_card_s_menu_and_escape_shuts_it() {
         Some(super::super::orders::MENU.name),
         "the menu has the keys"
     );
-    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    key(&mut app, KeyCode::Escape, Key::Escape);
     assert_eq!(app.world().resource::<LobbyState>().menu, None);
     assert_eq!(at_card(&app), Some(("card", 1)), "and the card again");
 }
@@ -423,7 +462,7 @@ fn a_resting_finger_opens_the_menu_and_a_tap_goes_in() {
 /// is brought into sight.
 #[test]
 fn a_long_list_scrolls_in_a_frame_that_keeps_its_height() {
-    let mut app = super::steering::front_door((1280.0, 720.0, InputClass::Pointer));
+    let mut app = door((1920.0, 1080.0, InputClass::Pointer));
     let list = |app: &mut App| {
         app.world_mut()
             .query::<(&Scrollable, &ComputedNode, &ScrollPosition)>()
@@ -448,16 +487,24 @@ fn a_long_list_scrolls_in_a_frame_that_keeps_its_height() {
     let (twelve, at) = lays(&mut app, 12).expect("a list");
     assert!((eight - twelve).abs() < 0.5 && eight > 0.0);
     assert!(at.abs() < 0.5);
-    for _ in 0..5 {
-        press_key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, &[]);
-    }
-    let (_, bottom) = list(&mut app).expect("a list");
-    assert!(bottom > 0.0, "the last row is brought into sight: {bottom}");
-    for _ in 0..5 {
-        press_key(&mut app, KeyCode::ArrowUp, Key::ArrowUp, &[]);
-    }
-    let (_, top) = list(&mut app).expect("a list");
-    assert!(top < bottom - 50.0, "and the first again: {top}");
+    let walks = |app: &mut App, code: KeyCode, logical: Key| -> Vec<(Option<u16>, f32)> {
+        (0..5)
+            .map(|_| {
+                super::steering::typed(app, code, logical.clone(), &[]);
+                app.update();
+                let here = at_card(app).map(|(_, item)| item);
+                (here, list(app).expect("a list").1)
+            })
+            .collect()
+    };
+    let down = walks(&mut app, KeyCode::ArrowDown, Key::ArrowDown);
+    let bottom = down[4].1;
+    assert!(
+        bottom > 200.0,
+        "the last row is brought into sight: {down:?}"
+    );
+    let up = walks(&mut app, KeyCode::ArrowUp, Key::ArrowUp);
+    assert!(up[4].1 < 1.0, "and the first again: {up:?}");
 }
 
 /// Every sentence and every number stands whole in its card, in every
@@ -489,7 +536,7 @@ fn every_language_fits_the_cards() {
         (1920.0, 1080.0, InputClass::Pointer),
         (844.0, 390.0, InputClass::Touch),
     ] {
-        let mut app = super::steering::front_door(shape);
+        let mut app = door(shape);
         app.world_mut()
             .resource_mut::<LobbyState>()
             .uses
@@ -540,4 +587,107 @@ fn every_language_fits_the_cards() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// On a phone the title and the search stay, the cards scroll under them, and
+/// the panel ends over the legal line: for few and for many gateways, at
+/// every text step, and that line is one in every language.
+#[test]
+fn a_phone_s_panel_ends_over_the_legal_line() {
+    use super::super::front::FrontCard;
+    use crate::shellkit::TextSize;
+    use crate::shellkit::header::testing::bounds;
+    let mut told = Vec::new();
+    for shape in [
+        (844.0, 390.0, InputClass::Touch),
+        (915.0, 412.0, InputClass::Touch),
+    ] {
+        for step in [TextSize::S, TextSize::M, TextSize::L] {
+            let mut app = door(shape);
+            app.insert_resource(crate::settings::ClientSettings {
+                text_size: step,
+                ..default()
+            });
+            for many in [0, 1, 4, 5, 6, 9, 20] {
+                choosing(&mut app, many);
+                for _ in 0..40 {
+                    app.update();
+                }
+                let world = app.world_mut();
+                let panel = world
+                    .query_filtered::<Entity, With<FrontCard>>()
+                    .single(world)
+                    .expect("one panel");
+                let notices: Vec<Entity> = world
+                    .query::<(Entity, &crate::shellkit::focus::Stop)>()
+                    .iter(world)
+                    .filter(|(_, stop)| stop.id == "notice")
+                    .map(|(at, _)| at)
+                    .collect();
+                assert!(!notices.is_empty(), "the legal line");
+                let panel = bounds(world, panel);
+                for notice in notices {
+                    let notice = bounds(world, notice);
+                    if panel.max.y > notice.min.y || panel.min.y < 0.0 {
+                        told.push(format!(
+                            "{shape:?} {step:?} {many}: {panel:?} over {notice:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    for (step, lang) in [TextSize::S, TextSize::Xl]
+        .into_iter()
+        .flat_map(|step| Lang::ALL.map(|lang| (step, lang)))
+    {
+        let mut app = door((844.0, 390.0, InputClass::Touch));
+        crate::face::testing::speak(&mut app, lang);
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .lobby
+            .set_lang(lang);
+        app.insert_resource(crate::settings::ClientSettings {
+            text_size: step,
+            ..default()
+        });
+        choosing(&mut app, 9);
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let links: Vec<Entity> = world
+            .query::<(Entity, &crate::shellkit::focus::Stop)>()
+            .iter(world)
+            .filter(|(_, stop)| ["notice", "source"].contains(&stop.id))
+            .map(|(at, _)| at)
+            .collect();
+        let links: Vec<Rect> = links.into_iter().map(|at| bounds(world, at)).collect();
+        let one = links[0].min.y == links[1].min.y
+            && links
+                .iter()
+                .all(|link| link.min.x >= 0.0 && link.max.x <= 844.0);
+        if !one || links.len() != 2 {
+            told.push(format!("{lang:?} {step:?}: the line in {links:?}"));
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}
+
+/// The header's menu says that the gateway is silent; a toast over it would
+/// say it again. With the menu shut it is news.
+#[test]
+fn a_menu_that_says_it_needs_no_toast() {
+    use super::super::header::HeaderMenu;
+    let mut app = headless();
+    chooses(&mut app, &[(A, open("A", 1))]);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state
+        .lobby
+        .apply(baylee_client_core::lobby::LobbyEvent::GatewayLost);
+    assert!(!state.menu_says_it());
+    state.header_menu = Some(HeaderMenu::Gateway);
+    assert!(state.menu_says_it());
+    state.header_menu = Some(HeaderMenu::Bell);
+    assert!(!state.menu_says_it());
 }

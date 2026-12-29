@@ -128,9 +128,11 @@ fn walk_the_screens(window: Shape) {
     for many in [0, 1, 2, 9] {
         super::gateways::choosing(&mut app, many);
         note(format!("{many} gateways"), &mut app);
-        press(&mut app, Press::Front(FrontPress::AddPanel(true)));
-        note(format!("{many} gateways, one to add"), &mut app);
-        press(&mut app, Press::Front(FrontPress::AddPanel(false)));
+        if many > 0 {
+            press(&mut app, Press::Front(FrontPress::AddPanel(true)));
+            note(format!("{many} gateways, one to add"), &mut app);
+            press(&mut app, Press::Front(FrontPress::AddPanel(false)));
+        }
         let menu = super::super::menus::ShellMenu::Gateway(0);
         app.world_mut().resource_mut::<LobbyState>().menu = (many > 0).then_some(menu);
         note(format!("{many} gateways, a menu"), &mut app);
@@ -281,7 +283,7 @@ fn here(app: &App) -> Option<Stop> {
 }
 
 /// Types a key as the window sends it, with others held.
-fn typed(app: &mut App, code: KeyCode, logical: Key, held: &[(KeyCode, Key)]) {
+pub(super) fn typed(app: &mut App, code: KeyCode, logical: Key, held: &[(KeyCode, Key)]) {
     let state = bevy::input::ButtonState::Released;
     let all = || held.iter().cloned().chain([(code, logical.clone())]);
     for (code, key) in all() {

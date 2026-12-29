@@ -2,7 +2,6 @@
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
-use crate::shellkit::look::TAVERN;
 
 use super::super::front::{CommunityKind, FrontCard, FrontShade, Panel};
 
@@ -237,6 +236,7 @@ fn the_front_door_says_where_the_source_is() {
                     games_running: None,
                     rooms_waiting: None,
                     players_online: None,
+                    ranked: false,
                 }),
             );
         }
@@ -304,6 +304,7 @@ fn the_source_line_is_a_link_and_a_code_only_for_a_plain_address() {
                     games_running: None,
                     rooms_waiting: None,
                     players_online: None,
+                    ranked: false,
                 }),
             );
         }
@@ -351,6 +352,7 @@ fn the_about_sheet_links_the_gateways_impressum_only_when_it_is_a_plain_https_ad
             games_running: None,
             rooms_waiting: None,
             players_online: None,
+            ranked: false,
         })
     };
     let count = |app: &mut App| {
@@ -1934,13 +1936,7 @@ fn login_cards_mist_plates_and_confirm_modals_use_single_quad_cut_glass() {
         .expect("gateway FrontCard");
     check_single_quad_glass(app.world(), gateway_card, 0.88, 0.96, "gateway FrontCard");
 
-    press(
-        &mut app,
-        Press::Front(FrontPress::OfGateway(
-            super::super::gateway::GatewayPress::Forget,
-            0,
-        )),
-    );
+    super::gateways::by_menu(&mut app, super::super::gateway::GatewayPress::Forget, 0);
     // The modal, not the first surface that swallows a press on its own
     // ground: the front door's closed menus carry that press too, and are
     // opaque. A confirmation is the one such surface standing in a scrim.
