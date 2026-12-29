@@ -265,13 +265,12 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `0c86e43158cf59230994271f9153836ddf494002`
-(its branch `claude/web-page-sign-in`, with main's #211 to #213) for the sign-in of
+On 29.12.2026 Baylee pins Central `2840d69bd6d35a34e8af539acfe09d09f0a781f0`
+(its main branch, #216) for the sign-in of
 Baylee's own page (baylee-central `docs/page-sign-in.md`). central-crypto gained a
 wrapper of the master key under Central's half, for the page's reload, and nothing
 of its arithmetic changed; its tree is `b2b9f42f3b57f86c1f61338596cb0bb049926f9c`.
-Migrations 000083 and 000084 go with it. Central's main branch takes the pin over
-once that branch is merged. From main comes what its own administrators are told of
+Migrations 000083 and 000084 go with it. From the same line comes what its own administrators are told of
 a ranked game once its operator allows it (`admin_ranked_players`): who sits in it
 (`Ask::Seated`) and what the two players wear. Its `SeatedGame` is read by the
 client alone. The other versions Central locks are those of the pin below; what
