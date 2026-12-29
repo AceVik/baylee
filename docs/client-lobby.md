@@ -473,6 +473,14 @@ pieces: AI rows and the ladder's filter, the first search's sheet, the
 countdown and People only, and a result against the house. The gateway integration test covers
 the separate network path through Central and the assigned game host.
 
+A match with two hosts goes on with one when the other stays away
+(Central's `docs/ranked.md` §"When one host stays away"). Its status is
+`Playing` either way, so the worker asks Central who hosts whenever play begins
+or goes on after a pause, and every 30 seconds while there is one
+(`replication::Hosting`). With one, a notice at the table says what the sheet of
+a single-host match says (`RankedSingleHost`). It is said once, and goes when
+two hosts are back.
+
 ## LAN party
 
 People on one network play together without an account (`docs/lan-party.md` is
