@@ -816,20 +816,28 @@ const TOOLS: [&str; 7] = [
     "Reach(Always)",
 ];
 
-/// The box the rows scroll in, as the innermost one round a row that
-/// scrolls.
-fn list_of(screen: &Screen, row: &Placed) -> Option<Rect> {
+/// The box the rows scroll in: of those that scroll, the one with the most
+/// rows in it, and the innermost of these. Any row may be scrolled away.
+fn list_of(screen: &Screen, places: &[Placed]) -> Option<Rect> {
     screen
         .nodes()
         .iter()
-        .filter(|node| node.clip_y == Some(Clip::Scroll) && node.rect.holds(row.x, row.y))
-        .map(|node| node.rect)
-        .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+        .filter(|node| node.clip_y == Some(Clip::Scroll) && !node.hidden)
+        .map(|node| {
+            let held = places.iter().filter(|row| node.rect.holds(row.x, row.y));
+            (held.count(), node.rect)
+        })
+        .filter(|(held, _)| *held > 0)
+        .min_by(|(some, a), (other, b)| {
+            let area = |rect: &Rect| rect.w * rect.h;
+            other.cmp(some).then(area(a).total_cmp(&area(b)))
+        })
+        .map(|(_, rect)| rect)
 }
 
 /// The rows that are seen, each of them whole: one the list cuts is refused.
 fn whole_rows<'a>(screen: &Screen, places: &'a [Placed]) -> Result<Vec<&'a Placed>> {
-    let list = list_of(screen, places.first().context("a row")?).context("the list")?;
+    let list = list_of(screen, places).context("the list")?;
     let mut shown = Vec::new();
     for row in places {
         let (top, bottom) = (row.y - row.h / 2.0, row.y + row.h / 2.0);
@@ -907,6 +915,71 @@ fn few_rows_are_whole_and_in_reach_at_every_size() {
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
 fn many_rows_are_whole_and_in_reach_at_every_size() {
     whole_and_in_reach(&MIXED);
+}
+
+/// The row the keyboard is on is seen whole wherever it walks, and the wheel
+/// leaves the list on whole rows, at its end too.
+fn walked(cards: &[(&str, usize)], sizes: &[Viewport], stride: usize) {
+    e2e::run_with(launch(cards, FREE), |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        for size in sizes {
+            client.resize(*size)?;
+            point_at_nothing(client)?;
+            let mut places = rows(&client.settled()?);
+            let count = places.len();
+            for (key, presses) in [("ArrowDown", count), ("ArrowUp", count)] {
+                for walked in 1..=presses {
+                    client.press(key)?;
+                    if walked % stride != 0 && walked != presses {
+                        continue;
+                    }
+                    let screen = client.settled()?;
+                    places = rows(&screen);
+                    let on = screen.state().pointer("/interaction/aim");
+                    let on = on.context("no row has the keyboard")?.to_string();
+                    let shown = whole_rows(&screen, &places)
+                        .with_context(|| format!("{}: {key} {walked}", size.name))?;
+                    ensure!(
+                        shown.iter().any(|row| on.contains(&row.label)),
+                        "{}: {key} {walked}: {on} is out of sight",
+                        size.name
+                    );
+                }
+            }
+            let (x, y) = (places[0].x, places[1].y);
+            for down in [true, false] {
+                client.scroll(at(x, y), if down { 40.0 } else { -40.0 })?;
+                let screen = client.settled()?;
+                let places = rows(&screen);
+                let shown = whole_rows(&screen, &places).context(size.name)?;
+                let edge = if down { shown.last() } else { shown.first() };
+                let want = if down { places.last() } else { places.first() };
+                ensure!(
+                    edge.map(|row| &row.label) == want.map(|row| &row.label),
+                    "{}: the wheel does not reach the end",
+                    size.name
+                );
+            }
+            // A window that shrinks away from under the pointer leaves the
+            // row there hovered until the pointer is on another card.
+            point_at_nothing(client)?;
+        }
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn the_keyboard_walks_in_sight() {
+    let desk = Viewport::new("desk", 1280, 800);
+    walked(&FIVE, &[desk, Viewport::COMPACT, Viewport::PHONE], 1);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn the_keyboard_walks_twenty_in_sight() {
+    walked(&MIXED, &[Viewport::FULL_HD, Viewport::PHONE], 3);
 }
 
 /// A carry on film, from the hold to the landing.

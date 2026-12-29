@@ -575,7 +575,16 @@ pub fn rule_now(duel: &Duel) -> Option<Result<Rule, NoRule>> {
 /// Moves `card`'s row one row earlier or later.
 pub fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
     let order = runs(duel).and_then(|runs| sheet::stepped(&runs, card, later));
-    rearrange(duel, order)
+    moved(duel, order)
+}
+
+/// Puts a moved row's order in force, and lets the list go where it stands.
+fn moved(duel: &mut Duel, order: Option<Vec<ObjectId>>) -> bool {
+    let changed = rearrange(duel, order);
+    if changed && let Some(sheet) = duel.trigger_sheet.as_mut() {
+        sheet.desk.steps = sheet.desk.steps.wrapping_add(1);
+    }
+    changed
 }
 
 /// Stands `card`'s row at this place among the rows.
@@ -584,7 +593,7 @@ pub fn place(duel: &mut Duel, card: ObjectId, to: usize) -> bool {
     if let Some(interaction) = duel.interaction.as_mut() {
         interaction.focus_arrangement_on(card);
     }
-    rearrange(duel, order)
+    moved(duel, order)
 }
 
 /// Takes `card`'s row into the hand, or lets go of the one in it. While one

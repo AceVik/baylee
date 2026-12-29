@@ -2655,8 +2655,10 @@ the row's button splits them, and the answer lists every handle either way. *Gro
 by ability* does the same for all triggers of one ability, whatever each is about.
 
 **The sheet.** Head and foot stand still and the rows between them scroll, by
-whole rows: the list is held to the rows that fit and comes to rest on one, and a
-fade and the scrollbar say that more follow. The head says why the order stands as
+whole rows: the list comes to rest with a row at its top and is held to the rows
+seen whole there (`drag::stops`; rows differ in height, the sheet's own height does
+not change), and a fade and the scrollbar say that more follow. The row the keyboard
+goes to, or that was just moved, is brought into sight. The head says why the order stands as
 it does, with a mark before it: that every order comes out the same
 (`Sheet::is_indifferent`), that none is clearly better, that the player ordered it so
 so many times (`Sheet::quoted`), or in red that the order shown gives away what the

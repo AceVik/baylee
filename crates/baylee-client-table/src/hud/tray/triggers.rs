@@ -489,8 +489,8 @@ pub(super) struct Stand {
     pub ui: f32,
     pub touch: bool,
     pub scroll_y: f32,
-    /// The height of the whole rows that fit, as it was measured last.
-    pub snap: Option<f32>,
+    /// The heights the list is held to, as they were measured last.
+    pub held: Option<drag::Held>,
 }
 
 /// The sheet, or its bar, in a band of its own.
@@ -596,7 +596,7 @@ pub(super) fn spawn_sheet(
                 flex_grow: 1.0,
                 min_width: look.px(0),
                 min_height: look.px(0),
-                max_height: stand.snap.map_or(Val::Auto, Val::Px),
+                max_height: stand.held.map_or(Val::Auto, |held| px(held.list)),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -620,6 +620,7 @@ pub(super) fn spawn_sheet(
             TriggerBody,
             Node {
                 min_height: look.px(0),
+                height: stand.held.map_or(Val::Auto, |held| px(held.room)),
                 flex_shrink: 1.0,
                 // Air between the last row and the foot, which the list's own
                 // height does not count.

@@ -247,6 +247,8 @@ pub struct Desk {
     /// The triggers of the row in the player's hand. It stays a row of its
     /// own beside its twins until it is let go.
     pub carried: Vec<ObjectId>,
+    /// How often a row was moved by a step or put down: the list follows it.
+    pub steps: u32,
     /// The order as it was last looked at.
     seen: Vec<ObjectId>,
     undo: Vec<Vec<ObjectId>>,

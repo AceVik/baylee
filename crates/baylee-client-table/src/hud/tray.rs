@@ -958,7 +958,7 @@ pub fn sync_tray(
                 ui,
                 touch,
                 scroll_y,
-                snap: drag.as_deref().and_then(triggers::drag::TriggerDrag::snap),
+                held: drag.as_deref().and_then(triggers::drag::TriggerDrag::held),
             };
             (sheet, stand)
         }),

@@ -71,6 +71,65 @@ struct Seen {
     off: f32,
 }
 
+/// The heights of a list whose rows do not all fit.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Held {
+    /// The whole rows seen where it rests now.
+    pub list: f32,
+    /// The most that any resting place shows: the sheet keeps this height, so
+    /// its foot stands still while the rows go by.
+    pub room: f32,
+}
+
+/// A place the list may rest at: a row at its top, and none cut below.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Stop {
+    top: f32,
+    height: f32,
+}
+
+/// Every resting place in a room this high, down to the first that shows the
+/// last row. Rows differ in height, so each place has a height of its own.
+fn stops(rows: &[f32], room: f32) -> Vec<Stop> {
+    let mut stops = Vec::new();
+    let mut top = 0.0;
+    for (first, own) in rows.iter().enumerate() {
+        let mut height = 0.0;
+        let mut seen = 0;
+        for row in &rows[first..] {
+            if height + row > room + 0.5 {
+                break;
+            }
+            height += row;
+            seen += 1;
+        }
+        // A row higher than the room is cut whatever is done.
+        if seen == 0 {
+            height = room.max(0.0);
+        }
+        stops.push(Stop { top, height });
+        if first + seen == rows.len() {
+            break;
+        }
+        top += own;
+    }
+    stops
+}
+
+/// The resting place nearest to where the list is, of those that show the
+/// whole of the row asked for.
+fn nearest(stops: &[Stop], at: f32, row: Option<(f32, f32)>) -> Option<Stop> {
+    let shows = |stop: &&Stop| {
+        row.is_none_or(|(top, height)| {
+            top >= stop.top - 0.5 && top + height <= stop.top + stop.height + 0.5
+        })
+    };
+    let away = |stop: &Stop| (stop.top - at).abs();
+    let near = |a: &&Stop, b: &&Stop| away(a).total_cmp(&away(b));
+    let found = stops.iter().filter(shows).min_by(near);
+    found.or_else(|| stops.iter().min_by(near)).copied()
+}
+
 /// What is moving on the sheet.
 #[derive(Resource, Default)]
 pub struct TriggerDrag {
@@ -79,8 +138,13 @@ pub struct TriggerDrag {
     seen: Vec<Seen>,
     /// Frames for which the click that ends a drag is still to come.
     spent: u8,
-    /// The height of the whole rows that fit, where not all of them do.
-    snap: Option<f32>,
+    /// How high the list stands, where not all of its rows fit.
+    held: Option<Held>,
+    /// The row the keyboard is on and how often a row was moved a step, as
+    /// they were last seen.
+    walked: (Option<ObjectId>, u32),
+    /// The list goes to where that row is seen.
+    follows: bool,
     /// Where the list was scrolled to, and since when it rests there.
     rests: (f32, Duration),
     /// The page that stood last, and how thick the veil over the next is.
@@ -91,10 +155,10 @@ pub struct TriggerDrag {
 }
 
 impl TriggerDrag {
-    /// The height the list of rows is held to, so that none is cut.
+    /// The heights the list of rows is held to, so that none is cut.
     #[must_use]
-    pub const fn snap(&self) -> Option<f32> {
-        self.snap
+    pub const fn held(&self) -> Option<Held> {
+        self.held
     }
 
     /// A row is being carried.
@@ -232,14 +296,36 @@ type Gap<'w, 's> = Query<
 type Fades<'w, 's> = Query<
     'w,
     's,
-    (&'static TriggerFade, &'static mut Visibility),
-    (Without<TriggerGap>, Without<TriggerRow>),
+    (
+        &'static TriggerFade,
+        &'static mut Visibility,
+        &'static mut Node,
+    ),
+    (
+        Without<TriggerGap>,
+        Without<TriggerRow>,
+        Without<TriggerBody>,
+        Without<TrayScroll>,
+    ),
+>;
+
+/// What the list stands in.
+type Bodies<'w, 's> = Query<
+    'w,
+    's,
+    (&'static ComputedNode, &'static ChildOf, &'static mut Node),
+    (
+        With<TriggerBody>,
+        Without<TrayScroll>,
+        Without<TriggerRow>,
+        Without<TriggerGap>,
+    ),
 >;
 
 /// What stands round the rows and follows them.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Around<'w, 's> {
-    bodies: Query<'w, 's, (&'static ComputedNode, &'static ChildOf), With<TriggerBody>>,
+    bodies: Bodies<'w, 's>,
     panels: Query<'w, 's, (&'static ComputedNode, &'static ChildOf), With<TrayPanel>>,
     bands: Query<'w, 's, &'static ComputedNode, With<TrayBand>>,
     fades: Fades<'w, 's>,
@@ -255,12 +341,33 @@ pub struct Around<'w, 's> {
 impl Around<'_, '_> {
     /// The room the band leaves the rows, whatever they are held to now.
     fn room(&self) -> Option<f32> {
-        let (body, of) = self.bodies.iter().next()?;
+        let (body, of, _) = self.bodies.iter().next()?;
         let (panel, of) = self.panels.get(of.parent()).ok()?;
         let band = self.bands.get(of.parent()).ok()?;
         let scale = panel.inverse_scale_factor();
         let bars = panel.size().y - body.size().y;
         (panel.size().y > 0.0).then(|| (band.size().y - bars) * scale)
+    }
+
+    /// Holds the list to its whole rows, the sheet to the most of them, and
+    /// the lower fade to the list's own edge.
+    fn hold(&mut self, held: Option<Held>, list: &mut Mut<Node>) {
+        let want = held.map_or(Val::Auto, |held| px(held.list));
+        if list.max_height != want {
+            list.max_height = want;
+        }
+        let want = held.map_or(Val::Auto, |held| px(held.room));
+        for (_, _, mut body) in &mut self.bodies {
+            if body.height != want {
+                body.height = want;
+            }
+        }
+        let want = px(held.map_or(0.0, |held| held.room - held.list));
+        for (fade, _, mut node) in &mut self.fades {
+            if !fade.top && node.bottom != want {
+                node.bottom = want;
+            }
+        }
     }
 
     /// The fades at the edges, the veil between two pages, and the light on
@@ -280,7 +387,7 @@ impl Around<'_, '_> {
             .trigger_sheet
             .as_ref()
             .map_or(Page::Rows, |sheet| sheet.desk.page);
-        for (fade, mut shown) in &mut self.fades {
+        for (fade, mut shown, _) in &mut self.fades {
             let more = if fade.top {
                 at > 1.0
             } else {
@@ -326,63 +433,56 @@ impl Around<'_, '_> {
     }
 }
 
-/// Holds the list to the whole rows that fit, so that none is cut in two.
-/// Where all of them fit it is as high as they are.
-fn fit_whole_rows(
-    drag: &mut TriggerDrag,
-    around: &mut Around,
-    laid: &[(Entity, Seen)],
-    list: &mut Mut<Node>,
-) {
-    if let Some(room) = around.room() {
-        let mut whole = 0.0;
-        let mut all = true;
-        for (_, row) in laid {
-            if whole + row.height > room + 0.5 {
-                all = false;
-                break;
-            }
-            whole += row.height;
-        }
-        drag.snap = (!all && whole > 0.0).then_some(whole);
-    }
-    let want = drag.snap.map_or(Val::Auto, Val::Px);
-    if list.max_height != want {
-        list.max_height = want;
-    }
-}
-
-/// Lets a list that was scrolled come to rest on a whole row.
+/// Lets the list come to rest with a row at its top and none cut, and holds
+/// it to the height of the rows seen there. A row the keyboard went to is
+/// brought into sight at once.
 fn settle(
     drag: &mut TriggerDrag,
+    room: Option<f32>,
     laid: &[(Entity, Seen)],
-    view: f32,
     busy: bool,
     step: f32,
     now: Duration,
     scroll: &mut Mut<ScrollPosition>,
 ) {
+    let rows: Vec<f32> = laid.iter().map(|(_, row)| row.height).collect();
+    // A sheet drawn anew has no measure for a frame, and keeps the last.
+    let Some(room) = room.filter(|_| rows.iter().all(|height| *height > 0.0)) else {
+        return;
+    };
+    let stops = stops(&rows, room);
+    if stops.len() < 2 {
+        drag.held = None;
+    }
     let (at, since) = drag.rests;
     if busy || (at - scroll.y).abs() > 0.05 {
         drag.rests = (scroll.y, now);
+        drag.follows &= busy;
         return;
     }
-    if now.saturating_sub(since) < SETTLES || view <= 0.0 {
+    if !drag.follows && now.saturating_sub(since) < SETTLES {
         return;
     }
-    let content: f32 = laid.iter().map(|(_, row)| row.height).sum();
-    let last = (content - view).max(0.0);
-    let near = laid
+    let sought = laid
         .iter()
-        .map(|(_, row)| row.top.min(last))
-        .min_by(|a, b| (a - scroll.y).abs().total_cmp(&(b - scroll.y).abs()))
-        .unwrap_or_default();
-    let away = near - scroll.y;
+        .find(|(_, row)| drag.follows && Some(row.object) == drag.walked.0)
+        .map(|(_, row)| (row.top, row.height));
+    let Some(stop) = nearest(&stops, scroll.y, sought) else {
+        return;
+    };
+    if stops.len() > 1 {
+        drag.held = Some(Held {
+            list: stop.height,
+            room: stops.iter().map(|stop| stop.height).fold(0.0, f32::max),
+        });
+    }
+    let away = stop.top - scroll.y;
     if away.abs() <= 0.05 {
+        drag.follows = false;
         return;
     }
     let next = if away.abs() < 0.5 {
-        near
+        stop.top
     } else {
         scroll.y + away * step
     };
@@ -636,16 +736,29 @@ pub fn move_the_rows(
         }
     }
     let still_scrolls = drag.pressed.is_some() || drag.carried.is_some();
-    fit_whole_rows(drag, &mut around, &laid, &mut list_node);
+    let walked = (
+        duel.interaction
+            .as_ref()
+            .and_then(|asked| asked.arrangement()?.focused()),
+        duel.trigger_sheet
+            .as_ref()
+            .map_or(0, |sheet| sheet.desk.steps),
+    );
+    if drag.walked != walked {
+        drag.walked = walked;
+        drag.follows = true;
+    }
+    let room = around.room();
     settle(
         drag,
+        room,
         &laid,
-        view,
         still_scrolls,
         step,
         time.elapsed(),
         &mut scroll,
     );
+    around.hold(drag.held, &mut list_node);
     around.dress(drag, top, view, scroll.y, &duel, time.delta_secs(), still);
     drag.seen = laid.into_iter().map(|(_, row)| row).collect();
 
@@ -659,5 +772,57 @@ pub fn move_the_rows(
         } else if scrolls {
             drag.spent = 2;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const UNEVEN: [f32; 6] = [93.0, 75.0, 75.0, 93.0, 75.0, 75.0];
+
+    #[test]
+    fn no_resting_place_cuts_a_row() {
+        for room in [100.0, 160.0, 243.0, 260.0, 400.0] {
+            let stops = stops(&UNEVEN, room);
+            let edges: Vec<f32> = (0..=UNEVEN.len())
+                .map(|to| UNEVEN[..to].iter().sum())
+                .collect();
+            let is_edge = |at: f32| edges.iter().any(|edge| (edge - at).abs() < 0.01);
+            for stop in &stops {
+                assert!(is_edge(stop.top), "{room}: {stop:?}");
+                assert!(is_edge(stop.top + stop.height), "{room}: {stop:?}");
+                assert!(stop.height > 0.0 && stop.height <= room + 0.5);
+            }
+            let last = stops.last().unwrap();
+            assert!((last.top + last.height - 486.0).abs() < 0.01, "{room}");
+        }
+    }
+
+    #[test]
+    fn rows_that_all_fit_have_one_place() {
+        assert_eq!(stops(&UNEVEN, 486.0).len(), 1);
+        assert!(stops(&[], 100.0).is_empty());
+        // Higher than the room: every row is still reached.
+        assert_eq!(stops(&[90.0, 90.0], 50.0).len(), 2);
+    }
+
+    #[test]
+    fn the_row_the_keyboard_is_on_is_seen_whole() {
+        for room in [100.0, 160.0, 243.0] {
+            let stops = stops(&UNEVEN, room);
+            for at in [0.0, 60.0, 170.0, 243.0, 400.0] {
+                let mut top = 0.0;
+                for height in UNEVEN {
+                    let stop = nearest(&stops, at, Some((top, height))).unwrap();
+                    assert!(stop.top <= top + 0.5);
+                    assert!(top + height <= stop.top + stop.height + 0.5);
+                    top += height;
+                }
+            }
+        }
+        // Nobody asks: the nearest, and nothing further.
+        let stops = stops(&UNEVEN, 243.0);
+        assert!((nearest(&stops, 80.0, None).unwrap().top - 93.0).abs() < 0.01);
     }
 }
