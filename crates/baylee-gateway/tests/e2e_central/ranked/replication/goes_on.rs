@@ -71,13 +71,10 @@ fn passes(table: &mut Match, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus 
         .position(|h| h.registered.id == route.host_id)
         .expect("one of the two leads");
     let (live, views) = table.sit(f, route);
-    let next = carried(
-        table,
-        Match::asked_seat(&views),
-        route,
-        &PlayerAction::PassPriority,
-    );
+    let passer = Match::asked_seat(&views);
+    let next = carried(table, passer, route, &PlayerAction::PassPriority);
     drop(live);
+    table.passed_once(f, &next, passer);
     next
 }
 
@@ -94,13 +91,15 @@ fn one_is_lost(f: &Fixture<'_>, leader: bool) -> (Match, SeatStatus, usize) {
     };
     table.hosts[lost].crash_gateway();
     drop(live);
-    let next = carried(
-        &table,
-        Match::asked_seat(&views),
-        &route,
-        &PlayerAction::PassPriority,
-    );
+    let passer = Match::asked_seat(&views);
+    let next = carried(&table, passer, &route, &PlayerAction::PassPriority);
     assert_ne!(next.host_id, table.hosts[lost].registered.id);
+    table.primary = table
+        .hosts
+        .iter()
+        .position(|h| h.registered.id == next.host_id)
+        .expect("one of the two leads");
+    table.passed_once(f, &next, passer);
     (table, next, lost)
 }
 

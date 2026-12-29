@@ -137,12 +137,14 @@ impl Match {
     /// One pass by whoever is asked.
     fn pass(&self, f: &Fixture<'_>, route: &SeatStatus) -> SeatStatus {
         let (live, views) = self.sit(f, route);
-        let decider = usize::from(!views[0].deciding.contains(views[0].seat));
+        let decider = Self::asked_seat(&views);
         let pass = authority::intent(route, &PlayerAction::PassPriority);
         authority::submit(&self.players[decider], &pass);
         drop(live);
         let next = route.head.position + 1;
-        authority::wait(&self.players[0], self.id(), |s| s.head.position == next)
+        let after = authority::wait(&self.players[0], self.id(), |s| s.head.position == next);
+        self.passed_once(f, &after, decider);
+        after
     }
 
     /// Played on by one decision, then conceded; the result is Central's once
@@ -282,9 +284,20 @@ fn told_past(rt: &Runtime, live: &mut Connected, head: u64, wait: Duration) -> V
 }
 
 impl Match {
-    /// Which seat the engine is asking.
+    /// Which player the table waits for. (`deciding` names only the seats
+    /// still in their opening mulligan.)
     pub(super) fn asked_seat(views: &[PlayerView; 2]) -> usize {
-        usize::from(!views[0].deciding.contains(views[0].seat))
+        let asked = views.each_ref().map(|v| v.awaiting == Some(v.seat));
+        assert_ne!(asked[0], asked[1], "one player is asked");
+        usize::from(asked[1])
+    }
+
+    /// That `passer`'s pass was carried out, and once: the priority is the
+    /// other player's (a second pass would have handed it back).
+    pub(super) fn passed_once(&self, f: &Fixture<'_>, route: &SeatStatus, passer: usize) {
+        let (live, views) = self.sit(f, route);
+        drop(live);
+        assert_eq!(Self::asked_seat(&views), 1 - passer);
     }
 
     /// The journal's rows for one command: 1 is exactly once.
@@ -354,6 +367,7 @@ fn receipted_then_paused(f: &Fixture<'_>, table: &mut Match, route: &SeatStatus)
         "standby back, not offered again: position {next}, phase {:?}, one row",
         after.phase
     ));
+    table.passed_once(f, &after, decider);
     after
 }
 
@@ -471,6 +485,7 @@ fn move_without_standby(
         route = authority::status(&table.players[0], table.id());
         assert_eq!(route.head.position, next);
         assert_eq!(table.rows(&f, &kept), 1);
+        table.passed_once(&f, &route, decider);
         saw(&format!(
             "position {next} once: one row, the head stands there"
         ));
@@ -489,7 +504,6 @@ fn central_restarts(rt: &Runtime, served: &Served, store: &AccountStore, db: &Da
     let (table, route, mut live) = begin(&f);
     let (_, before) = table.sit(&f, &route);
     let asked = Match::asked_seat(&before);
-    assert!(before[asked].deciding.contains(before[asked].seat));
     saw(&format!("a decision is open for seat {asked}"));
     served
         .restart
