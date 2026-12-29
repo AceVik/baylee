@@ -948,7 +948,7 @@ pub(super) fn softkeys(
         return;
     }
     if !state.lobby.typing_here() {
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        // The ring went on to a control, and the keys go with it.
         keys.close();
         keys.drain();
         return;

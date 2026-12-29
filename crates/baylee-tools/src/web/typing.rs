@@ -180,6 +180,7 @@ impl Phone {
         self.touch("540 172")?;
 
         self.a_report_takes_it_all()?;
+        self.a_table_is_named()?;
         self.a_search_takes_whole_texts()?;
         self.a_deck_is_searched_and_named()?;
         self.page.is_well()
@@ -250,6 +251,22 @@ impl Phone {
         ensure!(sent == all, "sent was {sent:?}, typed {all:?}");
         self.page.obey(&["sleep 1", "key Escape", "sleep 1"])?;
         self.page.tell("the report says what was typed");
+        Ok(())
+    }
+
+    /// The form for a table has several fields, and controls between them.
+    fn a_table_is_named(&mut self) -> Result<()> {
+        self.touch("224 258")?;
+        self.is_drawn()?;
+        self.tap_field("400 272", "input")?;
+        self.page.obey(&["type ä1", "sleep 0.5"])?;
+        let name = self.field()?.text;
+        ensure!(name.ends_with("ä1"), "the table's name is {name:?}");
+        // Tab leads on to a control, and nobody writes there.
+        self.page.obey(&["key Tab", "sleep 0.5"])?;
+        ensure!(self.field()?.id.is_none(), "a control keeps the keyboard");
+        self.page.obey(&["tap 812 33"])?;
+        self.page.tell("a table takes a name, and Tab leaves it");
         Ok(())
     }
 
