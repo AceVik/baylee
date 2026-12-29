@@ -754,7 +754,7 @@ has been seen on it.
 | Administration | tables, players, ladder | the other sections |
 | Records and replays | the phone's own and a hosted game's, from the list and from the end screen | |
 | House AI offline | several turns, Home and back | |
-| Report | sent from the table | |
+| Report | sent from the table with the picture of the window | |
 | Newer signed films, others' sleeves and playmats | | a local stack has none |
 
 On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
