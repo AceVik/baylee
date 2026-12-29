@@ -355,7 +355,9 @@ fn the_keyboard_goes_by_card_and_by_row_and_in() {
     let steps = [
         (KeyCode::ArrowRight, Key::ArrowRight, ("card", 1)),
         (KeyCode::ArrowDown, Key::ArrowDown, ("card", 3)),
-        (KeyCode::ArrowDown, Key::ArrowDown, ("card", 4)),
+        (KeyCode::ArrowDown, Key::ArrowDown, ("add-gateway", 0)),
+        (KeyCode::ArrowUp, Key::ArrowUp, ("card", 3)),
+        (KeyCode::ArrowRight, Key::ArrowRight, ("card", 4)),
         (KeyCode::ArrowDown, Key::ArrowDown, ("add-gateway", 0)),
     ];
     for (code, logical, want) in steps {

@@ -152,8 +152,8 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                max_height: Val::Vh(if phone { 62. } else { 63. }),
-                row_gap: kit.m.px(if phone { 5. } else { 8. }),
+                max_height: Val::Vh(if phone { 66. } else { 63. }),
+                row_gap: kit.m.px(if phone { 4. } else { 8. }),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -269,13 +269,23 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     card
 }
 
-/// The account's other gateways, a press away.
+/// How many other gateways the menu names: whole cards in the room it has. All
+/// of them stand behind *Switch gateway*.
+const OTHERS: usize = 5;
+const OTHERS_ON_A_PHONE: usize = 3;
+
+/// The account's other gateways, a press away, the likeliest first.
 fn others(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState) {
     let others: Vec<Card> = state
         .gateway_cards()
         .into_iter()
         .filter_map(|at| Card::of(state, at))
         .filter(|card| card.url() != state.gateway)
+        .take(if kit.m.frame == ShellFrame::Phone {
+            OTHERS_ON_A_PHONE
+        } else {
+            OTHERS
+        })
         .collect();
     for card in others {
         let press = Press::Header(HeaderPress::ToGateway(card.at()));

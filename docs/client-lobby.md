@@ -1683,8 +1683,9 @@ to another gateway scrolls with them. The panel is 800 wide where a form is 720
 - **Motion** (`gateway/motion.rs`): the cards come in one after the other in
   under 0.3 s, a card glides to a new place, the bars grow when the answer is
   there. Nothing repeats, and with reduced motion nothing of it runs.
-- **The header's menu** shows the chosen gateway and the account's other ones
-  as small cards of the same make (`card::small`); a press on one goes there.
+- **The header's menu** shows the chosen gateway and the next few of the
+  account's other ones (five, three on a phone) as small cards of the same make
+  (`card::small`); a press on one goes there, *Switch gateway* to all of them.
   What else it does stands side by side at its foot. It shows the two version
   numbers, and the whole builds in their tooltip. While it says that the
   gateway does not answer, no toast says it too (`menu_says_it`).

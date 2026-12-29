@@ -443,6 +443,7 @@ mod tests {
             players_online: None,
             games_running: None,
             rooms_waiting: None,
+            ranked: false,
         })
     }
 

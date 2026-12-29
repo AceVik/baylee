@@ -31,15 +31,15 @@ fn on_a_card(stop: &Stop) -> bool {
     stop.table == GATEWAY.name && (stop.id == CARD || stop.id == DOTS)
 }
 
-/// The card a row further up or down than `nth` of `count`, or `None` where
-/// the list ends that way.
+/// The place a row further up or down than `nth`, or `None` where the list
+/// ends that way. After the `count` cards comes the way to another gateway,
+/// beside the last card or under the last row: from there Up is a row, too.
 fn a_row(nth: usize, count: usize, columns: usize, down: bool) -> Option<usize> {
-    if !down {
-        return nth.checked_sub(columns);
+    if down {
+        (nth < count).then(|| (nth + columns).min(count))
+    } else {
+        nth.checked_sub(columns)
     }
-    let last = count.checked_sub(1)?;
-    // Down from above a gap in the last row goes to its last card.
-    (nth / columns < last / columns).then(|| (nth + columns).min(last))
 }
 
 /// Up and Down go a row. The walker, which knows a line of cards and no
@@ -61,21 +61,25 @@ pub(super) fn rows(
         return;
     };
     let down = keys.just_pressed(KeyCode::ArrowDown);
-    if !on_a_card(&before) || !(down || keys.just_pressed(KeyCode::ArrowUp)) {
+    let adds = before == ADD;
+    if !(adds || on_a_card(&before)) || !(down || keys.just_pressed(KeyCode::ArrowUp)) {
         return;
     }
+    let row = if adds { CARD } else { before.id };
     let count = stops
         .iter()
-        .filter(|(_, stop)| on_a_card(stop) && stop.id == before.id)
+        .filter(|(_, stop)| on_a_card(stop) && stop.id == row)
         .count();
-    let to = match a_row(usize::from(before.item), count, grid.columns, down) {
-        Some(nth) => Stop::nth(
-            GATEWAY.name,
-            before.id,
-            u16::try_from(nth).unwrap_or(u16::MAX),
-        ),
-        // Past the last row stands the way to another gateway.
-        None if down => ADD,
+    let nth = if adds {
+        count
+    } else {
+        usize::from(before.item)
+    };
+    let to = match a_row(nth, count, grid.columns, down) {
+        Some(nth) if nth < count => {
+            Stop::nth(GATEWAY.name, row, u16::try_from(nth).unwrap_or(u16::MAX))
+        }
+        Some(_) => ADD,
         None => before,
     };
     let Some((entity, _)) = stops
@@ -365,8 +369,12 @@ mod tests {
     fn up_and_down_go_a_row() {
         // Five cards in two columns: 0 1 / 2 3 / 4.
         assert_eq!(a_row(0, 5, 2, true), Some(2));
-        assert_eq!(a_row(3, 5, 2, true), Some(4), "over the gap to the last");
-        assert_eq!(a_row(4, 5, 2, true), None);
+        assert_eq!(a_row(3, 5, 2, true), Some(5), "to what adds one, under it");
+        assert_eq!(a_row(4, 5, 2, true), Some(5));
+        assert_eq!(a_row(5, 5, 2, true), None);
+        assert_eq!(a_row(5, 5, 2, false), Some(3));
+        assert_eq!(a_row(3, 4, 2, true), Some(4), "in a row of its own");
+        assert_eq!(a_row(4, 4, 2, false), Some(2));
         assert_eq!(a_row(4, 5, 2, false), Some(2));
         assert_eq!(a_row(1, 5, 2, false), None);
         assert_eq!(a_row(1, 3, 1, true), Some(2));
