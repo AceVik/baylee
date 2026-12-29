@@ -481,9 +481,10 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
     let kit = page.kit;
     let desk = &page.state.draft;
     let line = row(c, panel, page, false);
+    let high = px_fixed(kit.m.hit.max(tokens::HIT));
     c.entity(line)
         .entry::<Node>()
-        .and_modify(|mut n| n.min_height = px_fixed(44.));
+        .and_modify(move |mut n| n.min_height = high);
     if page.one_column() {
         let pool = button(
             c,

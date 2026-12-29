@@ -162,6 +162,8 @@ pub struct Retry {
     /// Dials whose ticket the table refused (`401`), as the host counts them
     /// since the link was last up ([`Retry::refusals`]).
     refused: u32,
+    /// The server is there and has no such table ([`Retry::found`]).
+    gone: bool,
 }
 
 impl Default for Retry {
@@ -179,6 +181,18 @@ impl Retry {
     /// because the player is sitting at a table they can see: fifteen seconds
     /// is about as long as "it is still trying" stays believable.
     pub const CAP: f32 = 15.0;
+
+    /// How long a table's server may be away before it is ready again, in
+    /// seconds, on top of the time its players then have to come back
+    /// ([`RETURN_SECS`](baylee_core::preset::RETURN_SECS)). This client sees
+    /// neither moment: a dial into a server that restarts fails like any
+    /// other.
+    pub const RESTART: u32 = 300;
+
+    /// Refused so often, the table is there and has no chair for this client:
+    /// no restart to wait out. One or two may be a server that is back and
+    /// cannot ask Central yet ([`gave_up`]).
+    pub const SURE: u32 = 4;
 
     /// How many dials before the table gives up and says so, at the least:
     /// at a table whose window this client was told, the dials also go on
@@ -234,6 +248,7 @@ impl Retry {
             down: 0.0,
             window: Window::Unknown,
             refused: 0,
+            gone: false,
         }
     }
 
@@ -249,6 +264,13 @@ impl Retry {
     /// remembers the count for [`gave_up`].
     pub const fn refusals(&mut self, refused: u32) {
         self.refused = refused;
+    }
+
+    /// Whether the last dial that reached the server found no such table
+    /// (`POST /ws-ticket` answering `404`): a kept game is back before anybody
+    /// is answered, so there is no restart to wait out.
+    pub const fn found(&mut self, table: bool) {
+        self.gone = !table;
     }
 
     /// The link is up: forget everything about having been down.
@@ -334,7 +356,10 @@ impl Retry {
 
     /// Whether the schedule has run out and the player has to be told: the
     /// dials of [`Retry::GIVE_UP`] are spent, and the table's window, if it
-    /// has one this client was told, has passed with the player away.
+    /// has one this client was told, has passed with the player away. So has
+    /// the time a restart of its server gives, unless the server answers that
+    /// this chair or this table is not there ([`Retry::SURE`],
+    /// [`Retry::found`]).
     ///
     /// Not before the window: until then the chair is the player's, and a
     /// link back within it is a game taken up where it was left. Past it the
@@ -346,7 +371,13 @@ impl Retry {
         self.attempts >= Self::GIVE_UP
             && match self.window {
                 // In `f64`, as `brief` compares: every `u32` is exact there.
-                Window::Secs(secs) => f64::from(self.down) >= f64::from(secs.get()),
+                Window::Secs(secs) if self.gone || self.refused >= Self::SURE => {
+                    f64::from(self.down) >= f64::from(secs.get())
+                }
+                Window::Secs(secs) => {
+                    let back = secs.get().max(baylee_core::preset::RETURN_SECS);
+                    f64::from(self.down) >= f64::from(back) + f64::from(Self::RESTART)
+                }
                 Window::Unknown | Window::Forever => true,
             }
     }
@@ -509,13 +540,14 @@ mod tests {
     /// itself"): twelve dials are about two minutes, and a table waits 180 s
     /// by default, so a link back at two and a half minutes found a client
     /// that had stopped. With the window it dials through to the end of it,
-    /// and then stops as before.
+    /// and then stops as before, once the table has said that it is there.
     #[test]
     fn the_dials_go_on_until_the_tables_window_has_passed() {
         let mut retry = Retry::new();
         let mut dials = 0;
         let mut after = 0;
         let mut t = 0.0_f32;
+        retry.refusals(Retry::SURE);
         while t < 600.0 {
             retry.hold_for(Window::secs(180));
             retry.stayed_down(0.5);
@@ -541,6 +573,7 @@ mod tests {
         );
         // A window shorter than the schedule changes nothing.
         let mut short = Retry::new();
+        short.refusals(Retry::SURE);
         short.hold_for(Window::secs(30));
         let mut dials = 0;
         for _ in 0..2000 {
@@ -550,6 +583,42 @@ mod tests {
             }
         }
         assert_eq!(dials, Retry::GIVE_UP);
+    }
+
+    /// A dial cannot tell a server that restarts from one that is gone, and
+    /// the players of a ranked duel have five minutes once it is back: so the
+    /// dials go on for that and the restart, whatever the table's own window.
+    #[test]
+    fn the_dials_outlast_a_restart_of_the_tables_server() {
+        for window in [30, 180] {
+            let mut retry = Retry::new();
+            retry.hold_for(Window::secs(window));
+            // It was away for four minutes and could not ask Central at once.
+            retry.refusals(Retry::SURE - 1);
+            let mut last = 0.0_f32;
+            let mut t = 0.0_f32;
+            while !retry.exhausted() {
+                t += 0.5;
+                retry.stayed_down(0.5);
+                if retry.tick(0.5) {
+                    last = t;
+                }
+                assert!(t < 3600.0, "it does stop");
+            }
+            let needed = 4.0 * 60.0 + f64::from(baylee_core::preset::RETURN_SECS);
+            assert!(f64::from(last) > needed, "the last dial at {last} s");
+            // A server that is back and has no such game brings none later.
+            retry = Retry::new();
+            retry.hold_for(Window::secs(window));
+            retry.found(false);
+            let mut t = 0.0_f32;
+            while !retry.exhausted() {
+                t += 0.5;
+                retry.stayed_down(0.5);
+                retry.tick(0.5);
+            }
+            assert!(t < 200.0, "{t} s for a table that is gone");
+        }
     }
 
     /// Run out with the table refusing the seat's ticket on every dial, the

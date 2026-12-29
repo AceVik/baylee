@@ -2,7 +2,32 @@ use crate::{
     Clock, Deadline, EngineRunner, Envelope, HOLD_SECS, LoopDetection, Pending, PlayerId, SeatKind,
     Session, SessionRegistry,
 };
-use baylee_core::preset::IDLE_GUARD_SECS;
+use baylee_core::preset::{IDLE_GUARD_SECS, RETURN_SECS};
+
+/// The players of a ranked duel whose server restarted, until each has been
+/// back once. They have [`RETURN_SECS`] from then, whoever else is there
+/// already; after that, and for one who was back and went, the table's own
+/// window holds.
+#[derive(Clone, Debug)]
+pub(crate) struct Returning {
+    /// Until when, in Unix milliseconds.
+    until: u64,
+    /// Who has not been back.
+    seats: Vec<u8>,
+    /// Whether whoever came first was told of the others.
+    told: bool,
+}
+
+impl Returning {
+    /// `seats`, from `now` on.
+    pub(crate) fn from(now: u64, seats: impl IntoIterator<Item = PlayerId>) -> Self {
+        Self {
+            until: now.saturating_add(u64::from(RETURN_SECS) * 1_000),
+            seats: seats.into_iter().map(PlayerId::get).collect(),
+            told: false,
+        }
+    }
+}
 
 impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> EngineRunner<D, R, T> {
     /// What is on the clock: one clock per seat being asked, if any.
@@ -87,17 +112,60 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         if matches!(session.pending(), Pending::GameOver(_)) {
             return None;
         }
-        let seat = *self.absent_players(session).first()?;
+        let away = self.absent_players(session);
+        let seat = *away.first()?;
         Some(Clock {
             seat,
             what: Deadline::Hold,
             seq: 0,
             secs: if self.ranked_duel {
-                session.reconnect_window_secs()
+                // Whoever has the longest to come back keeps the table.
+                away.iter()
+                    .map(|&seat| {
+                        self.returns_within(seat)
+                            .unwrap_or_else(|| session.reconnect_window_secs())
+                    })
+                    .max()?
             } else {
                 HOLD_SECS
             },
         })
+    }
+
+    /// What is left of [`RETURN_SECS`] for `seat`, in whole seconds rounded
+    /// up and at least one, as [`Self::stand_in_secs`] counts; `None` for a
+    /// seat that was here since the restart, and where there was none.
+    fn returns_within(&self, seat: PlayerId) -> Option<u32> {
+        let returning = self.returning.as_ref()?;
+        returning.seats.contains(&seat.get()).then(|| {
+            let left = returning.until.saturating_sub(self.now).div_ceil(1_000);
+            u32::try_from(left).unwrap_or(RETURN_SECS).max(1)
+        })
+    }
+
+    /// `seat` is back after its table's server restarted. Says who else is
+    /// waited for, and how long, the first time: nobody saw them go.
+    pub(crate) fn returned(&mut self, seat: PlayerId) {
+        let Some(returning) = &mut self.returning else {
+            return;
+        };
+        returning.seats.retain(|other| *other != seat.get());
+        if returning.seats.is_empty() {
+            self.returning = None;
+            return;
+        }
+        if std::mem::replace(&mut returning.told, true) {
+            return;
+        }
+        for other in returning.seats.clone() {
+            let left = self.returns_within(PlayerId::new(other));
+            let Some(session) = self.session.as_mut() else {
+                return;
+            };
+            if session.connection_lost(PlayerId::new(other), left) && !self.lost.contains(&other) {
+                self.lost.push(other);
+            }
+        }
     }
 
     /// `seat`'s clock, if it is on one.
@@ -143,6 +211,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     /// recorded loss (lost before the curtain, or while the game was paused)
     /// gets the whole window from its question.
     pub(crate) fn stand_in_secs(&self, session: &Session<D, R>, seat: PlayerId) -> u32 {
+        if let Some(left) = self.returns_within(seat) {
+            return left;
+        }
         let window = session.reconnect_window_secs();
         if window == 0 {
             return 0;

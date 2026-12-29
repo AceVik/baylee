@@ -19,9 +19,10 @@ use tokio::sync::watch;
 
 /// How often the lock's connection is looked at.
 const LOOK_EVERY: Duration = Duration::from_secs(3);
-/// How long a start waits for the lock: the gateway before this one may just
-/// be stopping, and `PostgreSQL` notices a dead peer a little later.
-const WAITS: Duration = Duration::from_secs(20);
+/// How long a start waits for the lock: the gateway before this one may still
+/// be storing its games, which its supervisor gives it 30 s for, and
+/// `PostgreSQL` notices a dead peer a little later.
+const WAITS: Duration = Duration::from_secs(40);
 
 /// The lock, as the running gateway holds it.
 pub(crate) struct Hold(watch::Receiver<bool>);

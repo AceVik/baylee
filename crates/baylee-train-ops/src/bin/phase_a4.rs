@@ -18,11 +18,20 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const MODEL: &str = "/home/ace/baylee-data/v6/train/v6w-newengine/B-refresh";
-const MANIFEST: &str =
-    "/home/ace/baylee-data/v5/experiments/fresh-relational-20261027/eval-corpus/manifest.json";
-const GPU_LOCK: &str = "/home/ace/baylee-data/v5/experiments/gpu-work.lock";
+const MODEL: &str = "v6/train/v6w-newengine/B-refresh";
+const MANIFEST: &str = "v5/experiments/fresh-relational-20261027/eval-corpus/manifest.json";
+const GPU_LOCK: &str = "v5/experiments/gpu-work.lock";
 const POLICY_SEED: u64 = 63_001;
+
+/// A path below `~/baylee-data`, where the three above live.
+fn data(rel: &str) -> String {
+    std::env::home_dir()
+        .unwrap_or_default()
+        .join("baylee-data")
+        .join(rel)
+        .display()
+        .to_string()
+}
 
 #[derive(Parser)]
 #[command(about = "Plans, pairs and reads the arms of Phase A")]
@@ -405,11 +414,11 @@ fn stage(
     let mut command: Vec<String> = vec![
         runtime.join("eval4").display().to_string(),
         "--model".into(),
-        MODEL.into(),
+        data(MODEL),
         "--deals".into(),
         arm.deals.to_string(),
         "--decks-manifest".into(),
-        MANIFEST.into(),
+        data(MANIFEST),
     ];
     let with_baseline = arm.flags.iter().any(|flag| flag == "WITH_BASELINE");
     command.extend(
@@ -452,9 +461,9 @@ fn stage(
         records.display().to_string(),
     ]);
     let mut stage = json!({"name": arm.name, "timeout_seconds": timeout, "memory_gib": 32,
-        "inputs": [MANIFEST], "command": command, "required_outputs": [out]});
+        "inputs": [data(MANIFEST)], "command": command, "required_outputs": [out]});
     if !cpu && arm.gpu {
-        stage["gpu_lock"] = json!(GPU_LOCK);
+        stage["gpu_lock"] = json!(data(GPU_LOCK));
     }
     Ok(stage)
 }

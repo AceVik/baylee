@@ -62,6 +62,9 @@ pub enum Reason {
     SessionEnded,
     /// The server is too busy just now.
     Busy,
+    /// The server installs an update soon, and until then opens no table that
+    /// a restart would end.
+    Updating,
     /// A code this client does not know.
     Other,
 }
@@ -92,6 +95,7 @@ impl Refusal {
             "terms" => Reason::Terms,
             SESSION_ENDED => Reason::SessionEnded,
             "busy" => Reason::Busy,
+            "updating" => Reason::Updating,
             _ => Reason::Other,
         }
     }

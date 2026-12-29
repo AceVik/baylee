@@ -178,7 +178,12 @@ pub(super) fn draw(
         ))
         .id();
     // What the name and what is said under it stand in.
-    let (first, second) = if chair.low {
+    let (first, second) = if chair.low && kit.m.touch() {
+        commands
+            .entity(identity)
+            .add_children(&[sides.life, sides.tools]);
+        (who, who)
+    } else if chair.low {
         (
             low_line(commands, who, kit, sides.life),
             low_line(commands, who, kit, sides.tools),
@@ -474,6 +479,11 @@ pub(super) fn draw(
         commands.entity(second).add_child(l);
     }
     commands.entity(identity).add_child(who);
+    if chair.low && kit.m.touch() {
+        commands
+            .entity(identity)
+            .add_children(&[sides.life, sides.tools]);
+    }
     commands.entity(header).add_child(identity);
     commands.entity(card).add_child(header);
     let game = &state.lobby.games()[chair.index];
@@ -532,7 +542,10 @@ pub(super) fn draw(
         ))
         .id();
     commands.entity(header).add_child(inspect);
-    frame::affordance(commands, portrait_slot, kit, game.yours);
+    // Under a finger a low card's number has the marks' place.
+    if !(chair.low && kit.m.touch()) {
+        frame::affordance(commands, portrait_slot, kit, game.yours);
+    }
     if !kit.m.touch() {
         commands
             .entity(inspect)

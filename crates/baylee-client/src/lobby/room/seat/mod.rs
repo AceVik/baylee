@@ -56,19 +56,24 @@ pub(super) fn two_touch_rows(kit: Kit, game: &GameSummary) -> bool {
 /// Whether the seats stand in several rows where the window has not the height
 /// for full cards: each is then as low as its picture beside its name, with
 /// one row for its deck, and all of them are in sight above the chat. A
-/// finger's targets do not shrink.
+/// finger's targets do not shrink: on a phone, where every table's seats are
+/// low cards two across, they stand in one row beside the name.
 pub(super) fn low_cards(kit: Kit, game: &GameSummary) -> bool {
     let across = match kit.m.frame {
         ShellFrame::Wide | ShellFrame::Vast => 4,
         ShellFrame::Narrow => 2,
-        ShellFrame::Phone | ShellFrame::Compact => return false,
+        ShellFrame::Phone => return kit.m.touch(),
+        ShellFrame::Compact => return false,
     };
     kit.m.low && !kit.m.touch() && game.seats.len() > across
 }
 
-/// This kit with controls `side` high.
+/// This kit with controls `side` high, or as high as a finger needs.
 pub(super) fn sized(kit: Kit, side: f32) -> Kit {
-    let side = kit.m.scaled(side);
+    let side = kit
+        .m
+        .scaled(side)
+        .max(if kit.m.touch() { kit.m.hit } else { 0. });
     let m = crate::shellkit::ShellMetrics {
         hit: side,
         control: side,

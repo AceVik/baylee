@@ -139,6 +139,10 @@ struct Words(u8);
 struct ModePill;
 #[derive(Component)]
 struct ModePillText;
+/// The word between the two wings of the line-up, and how far the line-up's
+/// whole stage is drawn smaller than the canvas.
+#[derive(Component)]
+struct Crest(f32);
 #[derive(Component)]
 struct Exit;
 
@@ -179,6 +183,7 @@ pub(crate) fn install(app: &mut App) {
             lineup::sync,
             login::update,
             paint,
+            fit_a_phone,
             lineup::motion::animate,
         )
             .chain()
@@ -638,7 +643,7 @@ fn spawn(
                     Words(4),
                     Text::new("B A Y L E E"),
                     TextFont {
-                        font_size: 22.0.into(),
+                        font_size: word_size(4).into(),
                         ..default()
                     },
                     TextColor(INK),
@@ -665,7 +670,7 @@ fn spawn(
                         ModePillText,
                         Text::new(""),
                         TextFont {
-                            font_size: 11.5.into(),
+                            font_size: PILL_SIZE.into(),
                             ..default()
                         },
                         TextColor(GOLD_PILL),
@@ -701,12 +706,12 @@ fn spawn(
                         Pickable::IGNORE,
                     ))
                     .with_children(|words| {
-                        for (index, size) in [(0, 26.0), (1, 16.0), (2, 11.5)] {
+                        for index in [0, 1, 2] {
                             words.spawn((
                                 Words(index),
                                 Text::new(""),
                                 TextFont {
-                                    font_size: size.into(),
+                                    font_size: word_size(index).into(),
                                     ..default()
                                 },
                                 TextColor(INK),
@@ -725,6 +730,7 @@ fn spawn(
                             padding: UiRect::axes(Val::Px(20.0), Val::Px(9.0)),
                             border: UiRect::all(Val::Px(1.0)),
                             border_radius: BorderRadius::all(Val::Px(6.0)),
+                            align_items: AlignItems::Center,
                             ..default()
                         },
                         BorderColor::all(Color::srgba(0.65, 0.52, 0.35, 0.38)),
@@ -736,7 +742,7 @@ fn spawn(
                             Words(3),
                             Text::new(""),
                             TextFont {
-                                font_size: 14.0.into(),
+                                font_size: word_size(3).into(),
                                 ..default()
                             },
                             TextColor(INK),
@@ -1069,6 +1075,92 @@ fn paint(
         bg.set_if_neq(BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.72 * fade)));
     }
 }
+
+/// The size a cover word is written at, in the canvas's units.
+const fn word_size(word: u8) -> f32 {
+    match word {
+        0 => 26.0,
+        1 => 16.0,
+        3 => 14.0,
+        4 => 22.0,
+        _ => PILL_SIZE,
+    }
+}
+
+/// The mode's badge, and the smallest of the words.
+const PILL_SIZE: f32 = 11.5;
+const CREST_SIZE: f32 = 13.5;
+
+/// On a phone the lines under the dial would reach into it and be too small
+/// to read, and the button too small to press: the steps give up their line,
+/// the button stands in the lower left corner beside the words, and all of it
+/// is held to points of the glass. The canvas can change under the cover, from
+/// the lobby's to the table's.
+#[allow(clippy::type_complexity)] // the words' own filters
+fn fit_a_phone(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    (scale, input): (
+        Option<Res<UiScale>>,
+        Option<Res<crate::shellkit::InputClass>>,
+    ),
+    mut words: Query<
+        (&Words, &mut Node, &mut TextFont),
+        (Without<Exit>, Without<ModePillText>, Without<Crest>),
+    >,
+    mut marks: Query<(&mut TextFont, Option<&Crest>), Or<(With<ModePillText>, With<Crest>)>>,
+    mut exit: Query<&mut Node, (With<Exit>, Without<Words>)>,
+) {
+    let Ok(window) = windows.single() else { return };
+    let phone = crate::hud::scale::is_phone(
+        Vec2::new(window.width(), window.height()),
+        input.as_deref().copied().unwrap_or_default(),
+    );
+    let unit = scale.map_or(1.0, |s| s.0.max(f32::EPSILON));
+    let size = |units: f32, fit: f32| {
+        let least = if phone { LETTERS / (unit * fit) } else { 0.0 };
+        bevy::text::FontSize::from(units.max(least))
+    };
+    for (word, mut node, mut font) in &mut words {
+        if word.0 == 2 {
+            let display = if phone { Display::None } else { Display::Flex };
+            if node.display != display {
+                node.display = display;
+            }
+        }
+        let size = size(word_size(word.0), 1.0);
+        if font.font_size != size {
+            font.font_size = size;
+        }
+    }
+    for (mut font, crest) in &mut marks {
+        let size = crest.map_or_else(
+            || size(PILL_SIZE, 1.0),
+            |crest| size(CREST_SIZE, crest.0.max(f32::EPSILON)),
+        );
+        if font.font_size != size {
+            font.font_size = size;
+        }
+    }
+    for mut node in &mut exit {
+        let mut wanted = node.clone();
+        (wanted.position_type, wanted.left, wanted.bottom) = if phone {
+            (PositionType::Absolute, px(0), px(0))
+        } else {
+            (PositionType::Relative, Val::Auto, Val::Auto)
+        };
+        wanted.min_height = if phone {
+            px(crate::shellkit::tokens::HIT / unit)
+        } else {
+            Val::Auto
+        };
+        if *node != wanted {
+            *node = wanted;
+        }
+    }
+}
+
+/// The smallest letters on a phone, in points of its glass.
+const LETTERS: f32 = 11.5;
 
 fn status(journey: &Journey, now: f64, lang: Lang) -> String {
     if let Some(error) = &journey.error {

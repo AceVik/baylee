@@ -166,6 +166,8 @@ pub struct EngineRunner<
     /// Seats whose connection was lost (not left on purpose) and that have
     /// not come back, so their return can be told.
     lost: Vec<u8>,
+    /// Who has not come back yet to a ranked duel whose server restarted.
+    returning: Option<driver::Returning>,
     /// Whether `GameEnded` has already been reported.
     ended: bool,
     /// The gateway is stopping and asked for the record with `hold`
@@ -231,6 +233,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Defau
             unseen: 0,
             administrators: driver::Administrators::default(),
             lost: Vec::new(),
+            returning: None,
             ended: false,
             held: false,
             participation_reported: SeatSet::new(),

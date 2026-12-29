@@ -22,7 +22,7 @@ use common::{Gateway, Socket, attach_agent, http, json_field, login, spawn_gatew
 const TOKEN: &str = "e2e-admin-token-0123456789abcdef0123456789";
 
 /// The admin the feedback service would name.
-const ADMIN: &str = "viktor";
+const ADMIN: &str = "vesper";
 
 /// A gateway and its console's port.
 struct Console {
@@ -559,7 +559,7 @@ async fn every_act_is_audited_without_a_token_or_the_reason() {
             })
             .unwrap_or_else(|| panic!("no audit line for {action}:\n{logs}"));
         assert!(line.contains("baylee_gateway::audit"), "{line}");
-        assert!(line.contains("admin=viktor"), "{line}");
+        assert!(line.contains("admin=vesper"), "{line}");
         assert!(line.contains(id.as_str()), "{action} names {id}: {line}");
     }
     for secret in [

@@ -265,7 +265,7 @@ pub(crate) fn draw(
     );
     // The window in the HUD's units, which is what the root spans.
     let space = size / ui_scale.max(f32::EPSILON);
-    let metrics = Metrics::of(space.x).at_scale(shell_m.scale);
+    let metrics = Metrics::of(space.x).held_to(&shell_m);
     let kit = crate::shellkit::controls::Kit {
         fonts: &fonts,
         m: shell_m,

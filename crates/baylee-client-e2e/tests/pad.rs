@@ -230,3 +230,67 @@ fn a_controller_that_is_pulled_gives_the_hand_back() {
         Ok(())
     });
 }
+
+/// Settings › Controls, reached and changed with a controller: after "Confirm
+/// with: right button" the right button confirms and the lower one goes back.
+fn the_controls_page(launch: Launch, fingers: bool) {
+    e2e::run_with(launch, |client| {
+        if fingers {
+            laid_out_for_fingers(client)?;
+        }
+        client.settled()?;
+        client.pad_connect("Xbox Wireless Controller", Some(0x045e))?;
+        client.pad_press("menu")?;
+        client.wait_until("the settings", |s| {
+            s.control("Settings(CloseSettings)").is_some()
+        })?;
+        client.settled()?;
+        client.pad_walk("nav", CONTROLS)?;
+        client.pad_press("south")?;
+        client.wait_until("the controls", |s| {
+            s.control("Settings(PadConfirms(Right))").is_some()
+        })?;
+        client.settled()?;
+        client.pad_walk("pad-pictures", 2)?;
+        client.screenshot("controls")?;
+        client.pad_press("south")?;
+        client.settled()?;
+        client.pad_walk("pad-confirms", 2)?;
+        client.screenshot("controls-shapes")?;
+        client.pad_press("south")?;
+        client.settled()?;
+        client.pad_walk("pad-pictures", 3)?;
+        client.pad_press("east")?;
+        client.settled()?;
+        client.screenshot("controls-right")?;
+        client.pad_press("south")?;
+        client.wait_until("the front door again", |s| {
+            s.control("Settings(CloseSettings)").is_none()
+        })?;
+        Ok(())
+    });
+}
+
+/// The place of the section among the settings.
+const CONTROLS: u64 = 4;
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_sets_its_buttons_at_a_desk() {
+    the_controls_page(Launch::new(), false);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_sets_its_buttons_on_a_phone() {
+    the_controls_page(Launch::new().viewport(Viewport::PHONE).lang("de"), true);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_sets_its_buttons_on_a_tablet() {
+    the_controls_page(
+        Launch::new().viewport(Viewport::new("tablet", 1180, 820)),
+        true,
+    );
+}

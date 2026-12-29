@@ -215,6 +215,9 @@ where
     let m = kit.m;
     let bar = frame(commands, kit);
     let brand = brand_mark(commands, m.header, look.brand);
+    if m.touch() {
+        brand_for_a_finger(commands, brand, m.header);
+    }
     commands.entity(bar).add_child(brand);
     for (i, text) in look.nav.iter().enumerate() {
         let pill = controls::nav_indexed(

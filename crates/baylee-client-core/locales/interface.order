@@ -2214,6 +2214,7 @@ RefusalBanned
 RefusalTerms
 RefusalSessionEnded
 RefusalBusy
+RefusalUpdating
 RefusalOther
 RefusalServerSaid
 FrontCompatible
@@ -6279,6 +6280,7 @@ ManageUpdatesLocked
 ManageUpdatesOwnBuild
 ManageUpdateOut
 ManageUpdateReady
+ManageUpdateReadyUntil
 ManageUpdateAsks
 ManageUpdateAsksTitle
 ManageUpdateAsksBody
@@ -6699,3 +6701,18 @@ TriggerRuleOrdered
 TriggerZeroLoses
 TriggerZeroMayLose
 TriggerForecastMayNever
+RowInputLayout
+HelpInputLayout
+InputAuto
+InputMouse
+InputTouch
+RowPadPictures
+HelpPadPictures
+PadPicturesLetters
+PadPicturesShapes
+PadPicturesRight
+PadPicturesDots
+RowPadConfirms
+HelpPadConfirms
+PadConfirmsLower
+PadConfirmsRight

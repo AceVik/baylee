@@ -52,7 +52,8 @@ impl RoomChat {
     /// The chat of `game` as a room first shows it.
     pub(crate) fn at(game: &str, m: crate::shellkit::ShellMetrics, window_h: f32) -> Self {
         use crate::shellkit::Frame as Shape;
-        let factor = m.factor;
+        let zoom = super::super::zoom::Zoom::of(&m);
+        let (_scope, factor) = (super::super::zoom::Scope::new(zoom), zoom.0);
         Self {
             game: game.to_owned(),
             folded: matches!(m.frame, Shape::Phone | Shape::Compact) || window_h < LOW,

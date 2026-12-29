@@ -137,7 +137,8 @@ pub enum AiHandSharePolicy {
 
 mod house;
 pub use house::{
-    DEFAULT_DECISION_SECS, HouseRules, IDLE_GUARD_SECS, RANKED_DECISION_SECS, RULES_REVISION,
+    DEFAULT_DECISION_SECS, HouseRules, IDLE_GUARD_SECS, RANKED_DECISION_SECS, RETURN_SECS,
+    RULES_REVISION,
 };
 mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};

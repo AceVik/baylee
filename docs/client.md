@@ -5269,6 +5269,15 @@ outage, so both arms take their sentence from one `link_note` helper: the
 `Connecting` arm named `LinkLost` outright, which on a capped schedule would
 have flipped the bar between two accounts of one outage every fifteen seconds.
 
+**The dials outlast a restart of the table's server.** A dial into a server that
+restarts fails like one into a server that is gone, and once it is back a ranked
+duel gives both its players five minutes (`docs/protocol.md` §"An update and the
+ranked matches that run"). So a table whose window this client was told is
+dialled for those five minutes, or its window where that is longer, and five
+more for the restart. A server that answers that it has no such table, or
+refuses the seat four times, is there and has no chair for this client: then the
+window alone counts.
+
 ### The clock a player is on
 
 A seat was given no clock at all: on the default preset a player saw nothing
@@ -16628,7 +16637,8 @@ resolution and dev-control input coordinates remain unchanged. Shell layout
 uses `hud::scale::desktop_space`, table HUD placement uses `space`, and
 pointer coordinates are converted at placement/drag boundaries. Dev-control
 continues to report and accept logical **window** pixels, including below
-the floor and on Retina displays. Native mobile and web layouts are unchanged.
+the floor and on Retina displays. A phone's shell has a canvas of its own since
+28.12.2026 (`docs/mobile.md`).
 
 Speed is public seat state (`SeatView::speed`, `VIEW_VERSION` 78): zero means
 engines have not started and adds no HUD detail. Once started, the seat plate

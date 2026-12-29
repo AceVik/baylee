@@ -1487,12 +1487,12 @@ mod tests {
     fn a_name_is_refused_after_its_failures_from_anywhere_and_forgiven_by_the_window() {
         let mut limiter = Limiter::default();
         for n in 0..PER_NAME {
-            assert!(limiter.allows(&format!("10.0.0.{n}"), "viktor", at(0)));
-            limiter.fail(&format!("10.0.0.{n}"), "viktor", at(0));
+            assert!(limiter.allows(&format!("10.0.0.{n}"), "vesper", at(0)));
+            limiter.fail(&format!("10.0.0.{n}"), "vesper", at(0));
         }
-        assert!(!limiter.allows("10.0.1.1", "viktor", at(1)));
+        assert!(!limiter.allows("10.0.1.1", "vesper", at(1)));
         assert!(limiter.allows("10.0.1.1", "someone", at(1)));
-        assert!(limiter.allows("10.0.1.1", "viktor", at(15)));
+        assert!(limiter.allows("10.0.1.1", "vesper", at(15)));
     }
 
     #[test]

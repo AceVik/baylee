@@ -63,13 +63,11 @@ pub(crate) fn worker(state: Shared) -> Worker {
                 ()=crate::offer::advertise(&state)=>Lost::Central,
                 ()=reconcile(&state)=>Lost::Central,
                 ()=super::replicate::poll(&state)=>Lost::Central,
-                ()=super::turn::watch(&state)=>Lost::Central,
             };
             state.ranked.owner.store(false, Ordering::Release);
             state.ranked.waiting.lock().clear();
             state.ranked.replicas.lock().clear();
             state.ranked.reserved.store(0, Ordering::Relaxed);
-            state.lobby.lock().restart_waits = None;
             // A mirrored match is taken up again from Central's journal. One
             // played here alone lives in its engine: a database that was only
             // restarted does not end it.

@@ -379,6 +379,9 @@ impl Checker {
         let mut request = self
             .agent
             .get(&self.api)
+            .config()
+            .timeout_global(Some(self.tuning.list_within))
+            .build()
             .header("User-Agent", &self.user_agent)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28");

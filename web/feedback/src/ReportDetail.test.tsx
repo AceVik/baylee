@@ -13,12 +13,12 @@ function start(report: Report, audit: AuditEntry[] = [], neighbours?: Neighbours
   return serve((call) => {
     if (call.url.endsWith("/audit")) return { body: audit };
     if (call.url === "/ui/api/seen") return { status: 204 };
-    if (call.url === "/ui/api/admins") return { body: ["viktor", "astrid"] };
+    if (call.url === "/ui/api/admins") return { body: ["vesper", "astrid"] };
     if (call.url.includes("/neighbours")) {
       return { body: neighbours ?? { previous: null, next: null, position: null, total: 0 } };
     }
     if (call.url.endsWith("/notes") && call.method === "POST") {
-      notes = [...notes, { id: `n${notes.length + 1}`, at: "2026-09-27T12:10:00Z", author: "viktor", text: (call.body as { text: string }).text }];
+      notes = [...notes, { id: `n${notes.length + 1}`, at: "2026-09-27T12:10:00Z", author: "vesper", text: (call.body as { text: string }).text }];
       return { body: notes };
     }
     const note = /\/notes\/([^/]+)$/.exec(call.url)?.[1];
@@ -139,7 +139,7 @@ describe("references in the text", () => {
 
 describe("a full report", () => {
   test("shows every part of the dump", async () => {
-    start(fullReport(), [{ at: "2026-09-27T12:05:00Z", actor: "viktor", action: "status", detail: "triaged" }]);
+    start(fullReport(), [{ at: "2026-09-27T12:05:00Z", actor: "vesper", action: "status", detail: "triaged" }]);
     render(<ReportDetail id="0199aaaa-0000-7000-8000-000000000001" />);
     expect(await screen.findByText("The Swamp untapped by itself.")).toBeTruthy();
 
@@ -169,7 +169,7 @@ describe("a full report", () => {
     // The whole client object, the screenshot's base64 not spelled out.
     const everything = section("Everything the client sent");
     expect(everything.getByText(/12 characters of base64/)).toBeTruthy();
-    expect(section("History").getByText(/viktor: set the status to Triaged/)).toBeTruthy();
+    expect(section("History").getByText(/vesper: set the status to Triaged/)).toBeTruthy();
     expect(screen.getByText("0.1.0-beta.1 (3f9a1c7e21)")).toBeTruthy();
     // The reporter is an alias derived from the pseudonym (`alias.ts`), the
     // pseudonym itself its accessible name; it filters the list by it.
@@ -356,7 +356,7 @@ describe("triage", () => {
 
   test("priority, assignee, labels and the duplicate are set and cleared", async () => {
     const calls = start(fullReport());
-    render(<ReportDetail id="x" me="viktor" />);
+    render(<ReportDetail id="x" me="vesper" />);
     await screen.findByText("The Swamp untapped by itself.");
     const priority = within(screen.getByRole("group", { name: "Priority" }));
     await userEvent.click(priority.getByRole("button", { name: "High" }));
@@ -364,8 +364,8 @@ describe("triage", () => {
     expect(priority.getByRole("button", { name: "High" }).getAttribute("aria-pressed")).toBe("true");
 
     await userEvent.click(screen.getByRole("button", { name: "Assign to me" }));
-    expect(await screen.findByText("Assigned to viktor.")).toBeTruthy();
-    expect(screen.getByLabelText("Assignee")).toHaveProperty("value", "viktor");
+    expect(await screen.findByText("Assigned to vesper.")).toBeTruthy();
+    expect(screen.getByLabelText("Assignee")).toHaveProperty("value", "vesper");
     expect(screen.queryByRole("button", { name: "Assign to me" })).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText("Assignee"), "");
     expect(await screen.findByText("Assigned to nobody.")).toBeTruthy();
@@ -393,7 +393,7 @@ describe("triage", () => {
 
     expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
       { priority: "high", expected_revision: 1 },
-      { assignee: "viktor", expected_revision: 2 },
+      { assignee: "vesper", expected_revision: 2 },
       { assignee: null, expected_revision: 3 },
       { labels: ["lands"], expected_revision: 4 },
       { labels: [], expected_revision: 5 },
@@ -424,7 +424,7 @@ describe("triage", () => {
 
   test("a note is added, counted, and removed by its author", async () => {
     const calls = start(fullReport());
-    render(<ReportDetail id="x" me="viktor" />);
+    render(<ReportDetail id="x" me="vesper" />);
     await screen.findByText("The Swamp untapped by itself.");
     expect(section("Notes").getByText("No notes yet.")).toBeTruthy();
     await userEvent.type(screen.getByLabelText(/New note/), "Seen on 0.9 too{Control>}{Enter}{/Control}");
@@ -439,7 +439,7 @@ describe("triage", () => {
     start(
       fullReport({ notes: 1, note_list: [{ id: "n1", at: "2026-09-27T12:10:00Z", author: "astrid", text: "mine" }] }),
     );
-    render(<ReportDetail id="x" me="viktor" />);
+    render(<ReportDetail id="x" me="vesper" />);
     expect(await screen.findByText("mine")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove the note" })).toBeNull();
   });

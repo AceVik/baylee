@@ -44,6 +44,7 @@ pub fn say(refusal: &Refusal, lang: Lang) -> String {
         Reason::Terms => Phrase::RefusalTerms.text(lang).to_string(),
         Reason::SessionEnded => Phrase::RefusalSessionEnded.text(lang).to_string(),
         Reason::Busy => Phrase::RefusalBusy.text(lang).to_string(),
+        Reason::Updating => Phrase::RefusalUpdating.text(lang).to_string(),
         Reason::Other => Phrase::RefusalOther.text(lang).to_string(),
     };
     match refusal.server_text() {

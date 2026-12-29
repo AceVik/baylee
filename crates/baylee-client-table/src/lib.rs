@@ -1842,6 +1842,7 @@ fn keep_the_table_connected(
         LinkState::Connecting => {
             retry.schedule.hold_for(table);
             retry.schedule.refusals(host.0.ticket_refusals());
+            retry.schedule.found(!host.0.table_is_gone());
             retry.schedule.stayed_down(time.delta_secs());
             show_link(&mut duel, baylee_client_core::reconnect::link_note());
         }
@@ -1872,6 +1873,7 @@ fn keep_the_table_connected(
             // refusals say, when they run out, whether it was the sign-in.
             retry.schedule.hold_for(table);
             retry.schedule.refusals(host.0.ticket_refusals());
+            retry.schedule.found(!host.0.table_is_gone());
             retry.schedule.stayed_down(time.delta_secs());
             if retry.schedule.exhausted() {
                 show_link(&mut duel, gave_up(&retry.schedule));

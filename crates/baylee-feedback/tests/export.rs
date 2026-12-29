@@ -157,7 +157,7 @@ async fn seed(db: &sea_orm::DatabaseConnection) -> (Uuid, Vec<u8>) {
             "",
         ),
         format!(
-            "UPDATE feedback_report SET record = decode('{}', 'hex'), record_complete = true, assignee = 'viktor' WHERE id = '{open}'",
+            "UPDATE feedback_report SET record = decode('{}', 'hex'), record_complete = true, assignee = 'vesper' WHERE id = '{open}'",
             hex(&record)
         ),
         format!(
@@ -165,11 +165,11 @@ async fn seed(db: &sea_orm::DatabaseConnection) -> (Uuid, Vec<u8>) {
             hex(&bombed())
         ),
         format!(
-            "INSERT INTO feedback_note (id, report_id, author, text) VALUES ('{}', '{open}', 'viktor', 'Looks like the stack')",
+            "INSERT INTO feedback_note (id, report_id, author, text) VALUES ('{}', '{open}', 'vesper', 'Looks like the stack')",
             Uuid::now_v7()
         ),
         format!(
-            "INSERT INTO feedback_audit (id, actor, report_id, action, detail) VALUES ('{}', 'viktor', '{open}', 'status', 'new → triaged')",
+            "INSERT INTO feedback_audit (id, actor, report_id, action, detail) VALUES ('{}', 'vesper', '{open}', 'status', 'new → triaged')",
             Uuid::now_v7()
         ),
     ] {
@@ -204,7 +204,7 @@ fn the_lines_say(lines: &[&str], open: Uuid, record: &[u8]) {
     );
     assert_eq!(
         (first["status"].as_str(), first["assignee"].as_str()),
-        (Some("triaged"), Some("viktor"))
+        (Some("triaged"), Some("vesper"))
     );
     assert_eq!(first["labels"], serde_json::json!(["ui"]));
     assert_eq!(first["notes"][0]["text"], "Looks like the stack");

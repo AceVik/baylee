@@ -124,6 +124,9 @@ pub(crate) enum BuildPress {
     RemoveAll(usize),
     /// Open the header's menu, or shut it.
     ToggleHeaderMenu,
+    /// The same menu on a phone, where it also holds Import and Export and so
+    /// opens for an empty deck too.
+    ToggleMoreMenu,
     /// Open the deck head's grouping menu, or shut it.
     ToggleGroupingMenu,
     /// Open a pool row's menu, by its card's slot.
@@ -341,6 +344,7 @@ impl BuildPress {
             && !matches!(
                 self,
                 BuildPress::ToggleHeaderMenu
+                    | BuildPress::ToggleMoreMenu
                     | BuildPress::ToggleGroupingMenu
                     | BuildPress::ToggleSortMenu
                     | BuildPress::PoolMenu(_)
@@ -886,6 +890,10 @@ impl BuildPress {
                     } else {
                         Some(BuildMenu::Header)
                     };
+            }
+            BuildPress::ToggleMoreMenu => {
+                let open = state.build.menu == Some(BuildMenu::Header);
+                state.build.menu = (!open).then_some(BuildMenu::Header);
             }
             BuildPress::ToggleGroupingMenu => {
                 state.build.menu = if state.build.menu == Some(BuildMenu::Grouping) {

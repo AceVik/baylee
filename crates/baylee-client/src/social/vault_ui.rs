@@ -12,12 +12,13 @@ use bevy::{
 };
 use zeroize::Zeroizing;
 
+use super::zoom::{fpx, least, z, zpx};
 use super::{
     ChatUi, InfoState, SocialHost,
     vault_access::{self, Choice, Error},
 };
 use crate::{
-    hud::{UiFonts, tf},
+    hud::{UiFonts, glyph, tf},
     shellkit::tokens,
     ui_button::{Clicks, UiButton},
 };
@@ -285,12 +286,12 @@ fn styled_button(
     };
     let mut ent = commands.spawn((
         Node {
-            min_height: px(42.0),
+            min_height: fpx(42.0),
             flex_grow: if stretch { 1.0 } else { 0.0 },
             flex_basis: if stretch { px(0.0) } else { Val::Auto },
-            padding: UiRect::axes(px(14.0), px(9.0)),
-            border: UiRect::all(px(1.0)),
-            border_radius: BorderRadius::all(px(tokens::RADIUS_CONTROL)),
+            padding: UiRect::axes(zpx(14.0), zpx(9.0)),
+            border: UiRect::all(zpx(1.0)),
+            border_radius: BorderRadius::all(zpx(tokens::RADIUS_CONTROL)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             ..default()
@@ -299,7 +300,7 @@ fn styled_button(
         BorderColor::all(rest_border),
         children![(
             Text::new(label),
-            tf(fonts, 13.5),
+            tf(fonts, z(13.5)),
             TextColor(if enabled { tokens::INK } else { tokens::MUTED }),
             Pickable::IGNORE
         )],
@@ -333,7 +334,7 @@ fn button_row(commands: &mut Commands, items: &[Entity]) -> Entity {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Stretch,
-                column_gap: px(8.0),
+                column_gap: zpx(8.0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -346,7 +347,7 @@ fn words(commands: &mut Commands, fonts: &UiFonts, text: impl Into<String>) -> E
     commands
         .spawn((
             Text::new(text),
-            tf(fonts, 14.0),
+            tf(fonts, z(14.0)),
             TextColor(tokens::INK),
             Pickable::IGNORE,
         ))
@@ -378,7 +379,9 @@ fn draw(
         (&ComputedNode, &UiGlobalTransform),
         With<crate::lobby::memorial::MemorialCaption>,
     >,
+    zoom: Res<super::zoom::Zoom>,
 ) {
+    let _zoom = super::zoom::Scope::new(*zoom);
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
     let window_h = windows.iter().next().map_or(720.0, Window::height);
     let left = super::window::frame::pill_left(&captions, window_h);
@@ -435,7 +438,7 @@ fn draw(
         .then(|| host.account_trouble())
         .flatten();
     let key = format!(
-        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{:?}:{:?}",
+        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{:?}:{:?}:{zoom:?}",
         host.session.as_ref().map(|s| (&s.gateway, &s.handle)),
         action_disabled_reason(Choice::Unlock, &form, &host),
         action_disabled_reason(Choice::Create, &form, &host),
@@ -464,18 +467,44 @@ fn draw(
         return;
     }
     if !ui.vault_open || shut.is_some() {
+        let said = shut
+            .map_or(ChatPhrase::VaultOpen, super::standing::Trouble::phrase)
+            .text(lang);
+        // A sentence in a phone's corner would lie over the page's own
+        // controls: there it is a mark, and holding it says the words.
+        let marked = !at_table && super::zoom::a_sheet();
         let root = button(
             &mut commands,
             &fonts,
-            shut.map_or(ChatPhrase::VaultOpen, super::standing::Trouble::phrase)
-                .text(lang),
+            if marked { "" } else { said },
             Press::Open,
             false,
         );
-        if shut.is_some() {
-            commands
-                .entity(root)
-                .insert(super::hint_bundle(ChatPhrase::RetryButton.text(lang)));
+        if marked {
+            let mark = commands
+                .spawn((
+                    Text::new(if shut.is_some() {
+                        format!("{}{}", glyph::CHAT, '\u{f071}')
+                    } else {
+                        glyph::LOCK.to_string()
+                    }),
+                    crate::hud::icon_tf(&fonts, z(13.0)),
+                    TextColor(tokens::ACCENT),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(root).add_child(mark);
+        }
+        if let Some(hint) = match (marked, shut.is_some()) {
+            (true, true) => Some(format!(
+                "{said} \u{b7} {}",
+                ChatPhrase::RetryButton.text(lang)
+            )),
+            (true, false) => Some(said.to_owned()),
+            (false, true) => Some(ChatPhrase::RetryButton.text(lang).to_owned()),
+            (false, false) => None,
+        } {
+            commands.entity(root).insert(super::hint_bundle(hint));
         }
         // Locked, the way back in stands where the chat's pill would: the
         // lobby's bottom-left corner, clear of the memorial's caption, and
@@ -483,19 +512,22 @@ fn draw(
         let place = if at_table {
             Node {
                 position_type: PositionType::Absolute,
-                top: px(60.0),
-                left: px(16.0),
-                min_height: px(44.0),
-                padding: UiRect::all(px(10.0)),
+                top: zpx(60.0),
+                left: zpx(16.0),
+                min_height: fpx(44.0),
+                padding: UiRect::all(zpx(10.0)),
                 ..default()
             }
         } else {
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(12.0),
-                left: left.unwrap_or(px(12.0)),
-                min_height: px(44.0),
-                padding: UiRect::all(px(10.0)),
+                bottom: zpx(12.0),
+                left: left.unwrap_or(zpx(12.0)),
+                min_height: fpx(44.0),
+                min_width: least(),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                padding: UiRect::all(zpx(10.0)),
                 ..default()
             }
         };
@@ -528,12 +560,12 @@ fn draw(
         .spawn((
             crate::shellkit::Role::Opaque,
             Node {
-                width: px(600.0),
+                width: zpx(600.0),
                 max_width: Val::Percent(95.0),
                 max_height: Val::Percent(90.0),
                 flex_direction: FlexDirection::Column,
-                border: UiRect::all(px(1.0)),
-                border_radius: BorderRadius::all(px(tokens::RADIUS_PANEL)),
+                border: UiRect::all(zpx(1.0)),
+                border_radius: BorderRadius::all(zpx(tokens::RADIUS_PANEL)),
                 overflow: Overflow::clip(),
                 ..default()
             },
@@ -551,8 +583,8 @@ fn draw(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::axes(px(20.0), px(14.0)),
-                border: UiRect::bottom(px(1.0)),
+                padding: UiRect::axes(zpx(20.0), zpx(14.0)),
+                border: UiRect::bottom(zpx(1.0)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -565,7 +597,7 @@ fn draw(
     let title = commands
         .spawn((
             Text::new(ChatPhrase::VaultTitle.text(lang)),
-            crate::hud::tf_bold(&fonts, 16.0),
+            crate::hud::tf_bold(&fonts, z(16.0)),
             TextColor(tokens::INK),
             Node {
                 flex_grow: 1.0,
@@ -579,11 +611,11 @@ fn draw(
             UiButton,
             Press::Close,
             Node {
-                width: px(28.0),
-                height: px(28.0),
+                width: fpx(28.0),
+                height: fpx(28.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(zpx(tokens::RADIUS_CONTROL)),
                 ..default()
             },
             BackgroundColor(Color::NONE),
@@ -591,7 +623,7 @@ fn draw(
             super::hint_bundle(baylee_client_core::i18n::Phrase::TransferClose.text(lang)),
             children![(
                 Text::new(crate::hud::glyph::CLOSE.to_string()),
-                crate::hud::icon_tf(&fonts, 11.0),
+                crate::hud::icon_tf(&fonts, z(11.0)),
                 TextColor(tokens::MUTED),
                 Pickable::IGNORE,
             )],
@@ -719,8 +751,8 @@ fn draw(
                 flex_grow: 1.0,
                 min_width: px(0.0),
                 min_height: px(0.0),
-                row_gap: px(10.0),
-                padding: UiRect::all(px(20.0)),
+                row_gap: zpx(10.0),
+                padding: UiRect::all(zpx(20.0)),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -745,10 +777,10 @@ fn draw(
         .entry::<Node>()
         .and_modify(|mut n| {
             n.position_type = PositionType::Absolute;
-            n.right = px(4.0);
-            n.top = px(8.0);
-            n.bottom = px(8.0);
-            n.width = px(5.0);
+            n.right = zpx(4.0);
+            n.top = zpx(8.0);
+            n.bottom = zpx(8.0);
+            n.width = zpx(5.0);
         });
     let body = commands
         .spawn((
@@ -768,7 +800,7 @@ fn draw(
         .spawn(super::glass::layer(
             crate::shellkit::look::Hour::Tavern,
             super::glass::Glass::Panel,
-            px(tokens::RADIUS_PANEL),
+            zpx(tokens::RADIUS_PANEL),
         ))
         .id();
     commands.entity(card).add_children(&[head, body, rim]);
@@ -1003,6 +1035,7 @@ mod tests {
                 ..Default::default()
             })
             .init_resource::<ChatUi>()
+            .init_resource::<super::super::zoom::Zoom>()
             .add_systems(Update, draw);
         // First update latches `form.session` to the new session.
         app.update();

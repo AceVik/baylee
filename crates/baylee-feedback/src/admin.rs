@@ -22,7 +22,7 @@ pub const MAX_PASSWORD_BYTES: usize = 1024;
 pub const MAX_NAME_CHARS: usize = 64;
 
 /// Whether `name` may name an admin: 1–64 ASCII letters, digits, `.`, `-`,
-/// `_`. Compared as given, so `Viktor` and `viktor` are two names.
+/// `_`. Compared as given, so `Vesper` and `vesper` are two names.
 #[must_use]
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn a_name_is_letters_digits_and_three_marks() {
-        for fine in ["viktor", "a", "ops-1", "a.b_c", &"x".repeat(64)] {
+        for fine in ["vesper", "a", "ops-1", "a.b_c", &"x".repeat(64)] {
             assert!(valid_name(fine), "{fine}");
         }
         for bad in ["", "a b", "ä", "a/b", "a\nb", &"x".repeat(65)] {

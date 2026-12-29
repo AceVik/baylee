@@ -2229,6 +2229,7 @@ name = "baylee-companions"
 version = "0.5.4-beta.o1"
 dependencies = [
  "baylee-build",
+ "baylee-companions",
  "baylee-package",
  "baylee-protocol",
  "baylee-update",
@@ -2242,6 +2243,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "ureq",
 ]
 

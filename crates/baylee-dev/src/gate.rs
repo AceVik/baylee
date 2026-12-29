@@ -177,6 +177,48 @@ pub fn rules() -> i32 {
     0
 }
 
+/// The tests that need the gateway's, the agent's and the engine's own programs
+/// beside each other, which no test builds. Not a part of the full gate: the
+/// engine without its default feature is a build of its own, minutes for a
+/// quarter of a minute of tests.
+pub fn processes() -> Result<i32> {
+    run::require_env("DATABASE_URL", "the gateway under test needs Postgres")?;
+    let mut steps = Steps::default();
+    let builds: [(&str, &[&str]); 2] = [
+        (
+            "build servers",
+            &["build", "-p", "baylee-gateway", "-p", "baylee-agent"],
+        ),
+        // A game against the house has no loop rule.
+        (
+            "build engine",
+            &[
+                "build",
+                "-p",
+                "baylee-engine-server",
+                "--no-default-features",
+            ],
+        ),
+    ];
+    for (name, args) in builds {
+        if !steps.run(name, &mut cargo_with(args)) {
+            return Ok(steps.finish());
+        }
+    }
+    let tests = [
+        "nextest",
+        "run",
+        "-p",
+        "baylee-gateway",
+        "--run-ignored",
+        "only",
+        "-E",
+        "test(e2e_processes)",
+    ];
+    steps.run("processes", &mut cargo_with(tests));
+    Ok(steps.finish())
+}
+
 /// The browser build's crates for wasm32, part of landing: a release compiles
 /// them with warnings denied, hours after a push. They are all named: cargo
 /// unifies features across the members a command selects, so

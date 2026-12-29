@@ -7,7 +7,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::picking::events::{PointerClick, PointerPress, PointerState, pointer_events};
-use bevy::picking::hover::{HoverMap, Hovered};
+use bevy::picking::hover::{HoverMap, Hovered, PickingInteraction, PreviousHoverMap};
 use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
 use bevy::prelude::*;
 use bevy::ui::{FocusPolicy, InteractionDisabled, Pressed};
@@ -62,7 +62,12 @@ impl Plugin for UiButtonPlugin {
             .add_observer(pointer_click)
             .add_systems(
                 PreUpdate,
-                (click_within_a_frame, redrawn::follow, settle_holds)
+                (
+                    click_within_a_frame,
+                    redrawn::follow,
+                    settle_holds,
+                    put_out_the_light,
+                )
                     .chain()
                     .after(pointer_events)
                     .after(bevy::picking::PickingSystems::Last),
@@ -281,6 +286,27 @@ fn settle_holds(
                 .any(|earlier| earlier.button == hold.button)
         {
             commands.entity(hold.button).try_insert(Pressed);
+        }
+    }
+}
+
+/// Puts out what a finger lit that is gone. Bevy takes a touch's pointer away
+/// in the frame it lifts, and clears the light only under pointers that are
+/// still there, so a button stayed lit until it was drawn anew: plainly seen
+/// after a hold, which explains the button and changes nothing on the page.
+fn put_out_the_light(
+    before: Option<Res<PreviousHoverMap>>,
+    now: Option<Res<HoverMap>>,
+    mut lit: Query<&mut PickingInteraction>,
+) {
+    let (Some(before), Some(now)) = (before, now) else {
+        return;
+    };
+    for left in before.values().flat_map(|hits| hits.keys()) {
+        if !now.values().any(|hits| hits.contains_key(left))
+            && let Ok(mut light) = lit.get_mut(*left)
+        {
+            light.set_if_neq(PickingInteraction::None);
         }
     }
 }

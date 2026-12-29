@@ -334,7 +334,7 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     let fonts = app.world().resource::<UiFonts>().clone();
     let root = app.world_mut().spawn((Lineup, Node::default())).id();
     let mut initial = vec![
-        seat("Viktor#4201", true, false, None, None, Lang::De),
+        seat("Vesper#4201", true, false, None, None, Lang::De),
         seat("Klara#8819", false, false, None, None, Lang::De),
     ];
     let plan = compute_layout(Vec2::new(1440.0, 900.0), &initial, 0.);
@@ -458,7 +458,7 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
                 .world()
                 .get::<avatar::Avatar>(disc)
                 .expect("same avatar");
-            assert_eq!(own.handle, "Viktor#4201");
+            assert_eq!(own.handle, "Vesper#4201");
             assert_eq!(
                 app.world().get::<UiTransform>(own.plate).unwrap().scale,
                 Vec2::splat(

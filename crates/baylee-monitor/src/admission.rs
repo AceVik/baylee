@@ -151,7 +151,7 @@ pub(crate) fn parse_allowed_host(value: &str) -> Result<String, String> {
     let value = value.to_ascii_lowercase();
     let (host, port) = value
         .rsplit_once(':')
-        .ok_or("expected HOST:PORT, for example bigace.local:8787")?;
+        .ok_or("expected HOST:PORT, for example build-pc.local:8787")?;
     if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().map_or(true, |p| p == 0) {
         return Err(format!("invalid port {port:?}"));
     }
@@ -189,8 +189,8 @@ mod tests {
 
     fn admission() -> Admission {
         Admission::new(
-            "192.168.0.103:8787".parse().unwrap(),
-            &["bigace.local:8787".into()],
+            "192.168.1.50:8787".parse().unwrap(),
+            &["build-pc.local:8787".into()],
         )
     }
 
@@ -205,18 +205,18 @@ mod tests {
     #[test]
     fn prevents_cross_origin_reads_and_dns_rebinding() {
         let a = admission();
-        assert_eq!(a.check(&headers(&[("host", "192.168.0.103:8787")])), Ok(()));
+        assert_eq!(a.check(&headers(&[("host", "192.168.1.50:8787")])), Ok(()));
         assert_eq!(
             a.check(&headers(&[
-                ("host", "192.168.0.103:8787"),
+                ("host", "192.168.1.50:8787"),
                 ("origin", "http://attacker.invalid")
             ])),
             Err(Rejection::CrossOrigin)
         );
         assert_eq!(
             a.check(&headers(&[
-                ("host", "192.168.0.103:8787"),
-                ("origin", "http://192.168.0.103:8787")
+                ("host", "192.168.1.50:8787"),
+                ("origin", "http://192.168.1.50:8787")
             ])),
             Ok(())
         );
@@ -230,7 +230,7 @@ mod tests {
         );
         assert_eq!(
             a.check(&headers(&[
-                ("host", "192.168.0.103:8787"),
+                ("host", "192.168.1.50:8787"),
                 ("sec-fetch-site", "cross-site")
             ])),
             Err(Rejection::CrossOrigin)
@@ -240,59 +240,68 @@ mod tests {
     #[test]
     fn accepts_operator_names_exactly_and_only_as_their_own_origin() {
         let a = admission();
-        assert_eq!(a.check(&headers(&[("host", "BigAce.local:8787")])), Ok(()));
+        assert_eq!(
+            a.check(&headers(&[("host", "Build-PC.local:8787")])),
+            Ok(())
+        );
         assert_eq!(
             a.check(&headers(&[
-                ("host", "bigace.local:8787"),
-                ("origin", "http://bigace.local:8787")
+                ("host", "build-pc.local:8787"),
+                ("origin", "http://build-pc.local:8787")
             ])),
             Ok(())
         );
         // Both names are accepted, but a page from one may not read the other.
         assert_eq!(
             a.check(&headers(&[
-                ("host", "bigace.local:8787"),
-                ("origin", "http://192.168.0.103:8787")
+                ("host", "build-pc.local:8787"),
+                ("origin", "http://192.168.1.50:8787")
             ])),
             Err(Rejection::CrossOrigin)
         );
-        assert!(a.check(&headers(&[("host", "bigace.local:8788")])).is_err());
-        assert!(a.check(&headers(&[("host", "bigace.local")])).is_err());
         assert!(
-            a.check(&headers(&[("host", "x.bigace.local:8787")]))
+            a.check(&headers(&[("host", "build-pc.local:8788")]))
+                .is_err()
+        );
+        assert!(a.check(&headers(&[("host", "build-pc.local")])).is_err());
+        assert!(
+            a.check(&headers(&[("host", "x.build-pc.local:8787")]))
                 .is_err()
         );
         assert_eq!(
             a.urls(),
-            ["http://192.168.0.103:8787", "http://bigace.local:8787"]
+            ["http://192.168.1.50:8787", "http://build-pc.local:8787"]
         );
     }
 
     #[test]
     fn allow_host_takes_exact_names_with_a_port() {
         assert_eq!(
-            parse_allowed_host("BigAce.Fritz.Box:8787"),
-            Ok("bigace.fritz.box:8787".into())
+            parse_allowed_host("Build-PC.Fritz.Box:8787"),
+            Ok("build-pc.fritz.box:8787".into())
         );
-        assert_eq!(parse_allowed_host("bigace:8787"), Ok("bigace:8787".into()));
+        assert_eq!(
+            parse_allowed_host("build-pc:8787"),
+            Ok("build-pc:8787".into())
+        );
         assert_eq!(parse_allowed_host("10.0.0.2:80"), Ok("10.0.0.2:80".into()));
         assert_eq!(
             parse_allowed_host("[fe80::1]:8787"),
             Ok("[fe80::1]:8787".into())
         );
         for bad in [
-            "bigace",
+            "build-pc",
             "*.local:8787",
-            "bigace.local:0",
-            "bigace.local:99999",
-            "bigace.local:",
+            "build-pc.local:0",
+            "build-pc.local:99999",
+            "build-pc.local:",
             ":8787",
             "-bad.local:8787",
             "a..b:8787",
             "[nonsense]:8787",
             "fe80::1:8787",
-            "http://bigace:8787",
-            "bigace:+8787",
+            "http://build-pc:8787",
+            "build-pc:+8787",
         ] {
             assert!(parse_allowed_host(bad).is_err(), "{bad} was accepted");
         }
@@ -302,7 +311,7 @@ mod tests {
     async fn refusal_names_the_working_addresses_in_plain_text() {
         let a = admission();
         let response = a.refuse(&Rejection::UnknownHost(Some(
-            "bigace.fritz.box:8787".into(),
+            "build-pc.fritz.box:8787".into(),
         )));
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(
@@ -313,9 +322,9 @@ mod tests {
             .await
             .unwrap();
         let body = std::str::from_utf8(&body).unwrap();
-        assert!(body.contains("„bigace.fritz.box:8787“"), "{body}");
-        assert!(body.contains("  http://192.168.0.103:8787\n"), "{body}");
-        assert!(body.contains("  http://bigace.local:8787\n"), "{body}");
+        assert!(body.contains("„build-pc.fritz.box:8787“"), "{body}");
+        assert!(body.contains("  http://192.168.1.50:8787\n"), "{body}");
+        assert!(body.contains("  http://build-pc.local:8787\n"), "{body}");
         assert!(body.contains("nicht https://"), "{body}");
         assert_eq!(printable(&HeaderValue::from_static("a\tb")), "a?b");
     }

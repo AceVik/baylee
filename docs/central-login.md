@@ -1398,8 +1398,9 @@ Central as its digest. An admin pastes it into the gateway's console
 - `BAYLEE_CENTRAL_TOKEN_FILE` names a file with the token instead, for a
   gateway that is set up without its console. Only its owner may read the
   file (mode `0600`). It is looked at every ten seconds, so no restart is
-  needed, and what the console did later than the file was written stands. A
-  gateway that starts its programs itself also looks for `central-token` in
+  needed, and what the console did later than the file was written stands: a
+  link removed there stays removed over a restart (`central_unlinked`,
+  migration 000047) until the file is written anew. A gateway that starts its programs itself also looks for `central-token` in
   its state directory.
 - Removing the token unlinks at once: nobody signs in through Central
   there, those who did are signed out at their next check, and the entry
@@ -1620,7 +1621,7 @@ password form for these missing Central operations.
 ### Deployment handoff to the owner's MacBook
 
 The owner chose on 19 October 2026 to continue production provisioning from the
-MacBook, where the SSH identity for `viktor@acevik.de` is configured. This Windows
+MacBook, where the SSH identity for `<user>@<server>` is configured. This Windows
 review performs no production deployment or live-user migration. Central's
 reviewed integration is on public `main` at
 `21d7e120120c1e5f5e4bdd2b487519384fabaac6` (registration with beta keys and the

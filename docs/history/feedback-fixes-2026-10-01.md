@@ -1082,7 +1082,7 @@ that same object in layer 7b, setting base P/T from the current mana value.
 Existing artifact creatures retain their values; other types, colors, abilities,
 counters, copy values, control and ordinary summoning-sickness rules are retained.
 
-Per Viktor's new instructions, engine/DSL work was delegated to **GPT-6 Astra
+Per the owner's new instructions, engine/DSL work was delegated to **GPT-6 Astra
 with xhigh**, and **GPT-6.1 Sol with medium** independently reviewed this card
 plus the recently completed Creature Bond and Consecrate Land. The parent wrote
 card behavior tests and integrated the results. The review found two real layer
@@ -1616,7 +1616,7 @@ The Abilities dialog shows the correct generic mana pip and confirmation, and
 both top and queued Artillery text uses the Tap glyph. The new source question
 no longer inherits the card preview. Accepted images and accompanying state are
 saved outside the repository at
-`/Users/viktor/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/source-selection-2026-10-03/`:
+`~/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/source-selection-2026-10-03/`:
 `alpha-source-final-incarnations.png` and `alpha-source-final-circle-ability.png`.
 Final native tests: 1,235 passed, two existing ignores; compact-label/source
 regressions and the actual Mana-font ECS span test also pass. Final native
@@ -1667,7 +1667,7 @@ life 40/40 with an empty stack and no client error. The final Change was repeate
 on the rebuilt layout binary. Version-stale confirmation is covered by actual
 native sync/input tests, not claimed as a manually reproduced live scenario.
 Final PNG/JSON evidence is archived outside the repository under
-`/Users/viktor/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/target-selection-2026-10-03/`.
+`~/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/target-selection-2026-10-03/`.
 
 
 ### Self-effect incarnations — Rules gate accepted; live pending
@@ -1785,7 +1785,7 @@ card is now Implemented; all ten card tests, metadata validation and codegen
 check pass after the coverage change. Alpha: 269 Implemented, 17 Partial, four
 explicit exclusions. Latest Wasm check: `/private/tmp/baylee-pi-display-wasm.log`.
 Final screenshots/JSON are archived outside the repository under
-`/Users/viktor/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/personal-qol-2026-10-03/`.
+`~/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/personal-qol-2026-10-03/`.
 
 The owner authorized periodic pushes; the earlier 50 local commits through
 `2d715115` have been pushed to origin/main.
@@ -1822,7 +1822,7 @@ creature, which dies to the next Bolt. Recorded results have no client error.
 Root independently checked the result JSON and accepted gameplay, the corrected
 960-pixel payment bar, full Oracle and Mana-font symbols. Final screenshots and
 state evidence are archived outside the repository in
-`/Users/viktor/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/granted-actions-2026-10-03/`.
+`~/.codex/visualizations/2026/10/01/01a0f916-864d-7873-9579-b5acbfcacb23/granted-actions-2026-10-03/`.
 
 Deferred shared-renderer limitation: a mana symbol after a wrapped prose segment
 may begin a separate line, as documented by the existing rich-text renderer.

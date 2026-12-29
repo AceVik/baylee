@@ -71,7 +71,7 @@ dem Stand, der gelandet ist. Was jetzt gilt, steht in `docs/cards.md` §"Where a
 
 - **17 Test-Crates statt 16**, dazu `baylee-card-tests-verification` und das gemeinsame
   `baylee-card-testkit`. Nach Ordnern geschnitten wären es sieben ungleiche Crates gewesen: Alle
-  Kreaturentests in einem Crate kamen auf bigace in neun Minuten nicht durch `cargo check`,
+  Kreaturentests in einem Crate kamen auf dem Build-PC in neun Minuten nicht durch `cargo check`,
   53.000 Zeilen Hexereien in unter einer. Das Werkzeug packt deshalb die Kinder eines Ordners in
   Crates von höchstens etwa 55.000 Zeilen.
 - **Dieselben Tests:** alle 16.934 Testnamen des alten Engine-Testprogramms finden sich wieder,

@@ -555,8 +555,11 @@ impl Plugin for DuelPlugin {
         softkeys::ios::install(app);
         #[cfg(target_os = "android")]
         app.add_systems(Update, softkeys::forward_keypad);
-        app.init_resource::<UiScale>()
-            .add_systems(PreUpdate, hud::scale::follow_the_window);
+        app.init_resource::<UiScale>().add_systems(
+            PreUpdate,
+            // The class and the canvas it asks for change in one frame.
+            hud::scale::follow_the_window.after(crate::shellkit::hands::follow_the_input),
+        );
         hud::scale::write_at_the_scale(app);
         arrangement::plugin(app);
         add_input_systems(app);

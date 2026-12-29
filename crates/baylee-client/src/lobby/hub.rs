@@ -26,6 +26,9 @@ pub(super) fn table(
     let phone = metrics.frame == Frame::Compact && !state.draft.visible(state);
     let footer = if state.draft.fills(state) {
         0.0
+    } else if kit.m.on_a_phones_glass() {
+        // Neither stands on a phone, and its height is dear.
+        6.0
     } else {
         super::memorial::CLOUD_FOOTER
     };

@@ -3,7 +3,7 @@
 //! column. Every chat line carries its name; the colour says the channel
 //! and the prefix (All, Private) says it in words too.
 
-use super::zoom::{z, zpx};
+use super::zoom::{fpx, z, zpx};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
     self, ChatLine, ChatPhrase, ConvId, LineKey, LineKind, LineState, Social,
@@ -860,8 +860,8 @@ pub(crate) fn fill_row(
                     crate::ui_button::UiButton,
                     super::menu::RowPress::Options(line.key.clone()),
                     Node {
-                        width: zpx(24.),
-                        height: zpx(if style.room.tight() { 18. } else { 28. }),
+                        width: fpx(24.),
+                        height: fpx(if style.room.tight() { 18. } else { 28. }),
                         flex_shrink: 0.,
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,

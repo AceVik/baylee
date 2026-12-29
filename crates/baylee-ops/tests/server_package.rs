@@ -101,6 +101,11 @@ fn sign_refuses_without_the_secret_or_with_a_key_the_repository_does_not_list() 
         "the repository's list decides: {text}"
     );
     assert!(!text.contains(&seed), "the seed was printed");
+    // Two while the key changes, a line each, and every one is looked at.
+    let two = run(&args, Some(&format!("{seed}\n{seed}\n")));
+    assert!(said(&two).contains("server-release-keys"), "{}", said(&two));
+    let broken = run(&args, Some(&format!("{seed}\nno seed\n")));
+    assert!(said(&broken).contains("not base64"), "{}", said(&broken));
     assert!(!out.join(Names::of("0.4.2-beta.o1").signature).exists());
 }
 
