@@ -220,6 +220,7 @@ ManageUpdatesLocked = Fixé sur le serveur avec BAYLEE_UPDATES.
 ManageUpdatesOwnBuild = Vous avez compilé ce gateway vous-même : une nouvelle version est annoncée ici, à vous de l’installer.
 ManageUpdateOut = La version { $version } est sortie
 ManageUpdateReady = La version { $version } attend les parties en cours
+ManageUpdateReadyUntil = La version { $version } attend les parties en cours, au plus tard jusqu'au { $time }
 ManageUpdateAsks = La version { $version } attend votre accord
 ManageUpdateAsksTitle = Installer la version { $version } ?
 ManageUpdateAsksBody = Elle change la base de données pour de bon : la version précédente ne pourra plus l’utiliser. Faites d’abord une sauvegarde.

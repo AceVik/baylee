@@ -153,6 +153,8 @@ pub(crate) fn clear_game_marker(mut commands: Commands, live: Option<Res<RankedS
 )]
 pub(crate) struct Worker {
     pub(crate) queue: QueueState,
+    /// Whether Central has said how the queue stands in this session.
+    heard: bool,
     pub(crate) needs_deck: bool,
     pub(crate) busy: bool,
     pub(crate) error: Option<Error>,
@@ -222,6 +224,11 @@ pub(crate) struct Worker {
     asked_opponent: Option<Id>,
 }
 
+/// A match as the games an update waits for name it.
+fn name(id: Id) -> String {
+    Uuid::from_bytes(id).to_string()
+}
+
 /// A match's opponent: its published handle and, for an AI player, its
 /// badge, which stands beside the handle and never in its place.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -247,6 +254,7 @@ impl Default for Worker {
     fn default() -> Self {
         Self {
             queue: QueueState::Idle,
+            heard: false,
             needs_deck: false,
             busy: false,
             error: None,
@@ -586,7 +594,27 @@ impl Worker {
         Ok(())
     }
 
+    /// The matches Central has assigned this account and not settled; nothing
+    /// before it said how the queue stands.
+    pub(in crate::lobby) fn running(&self) -> Option<Vec<String>> {
+        self.heard.then(|| match &self.queue {
+            QueueState::Assigned { assignment, .. } => vec![name(assignment.match_id)],
+            _ => Vec::new(),
+        })
+    }
+
+    /// The match this client took its seat at.
+    pub(in crate::lobby) fn at_the_table(&self) -> Option<String> {
+        match &self.queue {
+            QueueState::Assigned { assignment, .. } if self.played == Some(assignment.match_id) => {
+                Some(name(assignment.match_id))
+            }
+            _ => None,
+        }
+    }
+
     fn observe(&mut self, queue: QueueState) {
+        self.heard = true;
         // A switch ends where the new search stands; Idle is the way between
         // the two searches. A match that came first ends it too when the new
         // choice takes that opponent (a person always): the cancel still
@@ -701,6 +729,7 @@ impl Worker {
             self.inbox = None;
             self.selecting = None;
             self.queue = QueueState::Idle;
+            self.heard = false;
             self.intent = None;
             self.frozen = None;
             self.host = None;

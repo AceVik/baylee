@@ -8,7 +8,13 @@ use super::{
     Field, LeftCentral, Lobby, LobbyEvent, LobbyState, Mailbox, Registration, Reply,
     advent_table::cache::Cache as Cosmetics, http,
 };
-use baylee_account::{Account, Endpoint, Error, clerk::Clerk};
+use baylee_account::{
+    Account, Endpoint, Error,
+    clerk::{
+        Clerk,
+        far::{CHECK_EVERY, RENEW_EVERY, RENEW_RETRY},
+    },
+};
 use baylee_client_core::refusal::{UPDATES_ITSELF, update_required};
 use baylee_client_core::{
     Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences, social::presence,
@@ -35,12 +41,6 @@ fn job(operation: impl AsyncFnOnce(&mut Clerk) + Send + 'static) -> Job {
 
 type SaveResult = Arc<Mutex<Option<Result<(), Error>>>>;
 
-/// How often the account worker renews its Central session: well inside the
-/// 30 minutes one renewal grants.
-const RENEW_EVERY: std::time::Duration = std::time::Duration::from_mins(10);
-/// How soon a failed renewal is tried again (a Central restarting, or not
-/// renewing yet).
-const RENEW_RETRY: std::time::Duration = std::time::Duration::from_mins(1);
 /// How soon Central's `/v1/ws` push socket is dialled again after a dial
 /// that failed or a socket that closed; each failure in a row doubles it.
 const REDIAL_FIRST: std::time::Duration = std::time::Duration::from_secs(2);
@@ -392,7 +392,6 @@ impl Handle {
             .name("central-account".into())
             .spawn(move || {
                 let mut clerk = Clerk::new(account);
-                let fallback_interval = std::time::Duration::from_secs(10);
                 let mut redial = Redial::default();
                 let mut checked = std::time::Instant::now();
                 let mut renew_at = std::time::Instant::now() + RENEW_EVERY;
@@ -400,7 +399,7 @@ impl Handle {
                 let mut next_dial = std::time::Instant::now();
                 loop {
                     if ws.is_none() && std::time::Instant::now() >= next_dial {
-                        ws = dial_central_ws(clerk.account());
+                        ws = clerk.account().and_then(dial_central_ws);
                         if ws.is_none() {
                             next_dial = redial.next_dial(std::time::Instant::now());
                         }
@@ -429,17 +428,16 @@ impl Handle {
                             redial.live(std::time::Instant::now());
                         }
                     }
-                    if !worker_ws_live.load(Ordering::Acquire)
-                        && checked.elapsed() >= fallback_interval
-                    {
-                        if matches!(clerk.account().check_active(), Err(Error::Rejected)) {
+                    if !worker_ws_live.load(Ordering::Acquire) && checked.elapsed() >= CHECK_EVERY {
+                        if clerk.account().map(Account::check_active) == Some(Err(Error::Rejected))
+                        {
                             worker_active.store(false, Ordering::Release);
                             break;
                         }
                         checked = std::time::Instant::now();
                     }
                     if std::time::Instant::now() >= renew_at {
-                        let next = if clerk.account().renew().is_ok() {
+                        let next = if clerk.account().is_some_and(|a| a.renew().is_ok()) {
                             RENEW_EVERY
                         } else {
                             RENEW_RETRY
@@ -454,8 +452,10 @@ impl Handle {
                 }
                 worker_ws_live.store(false, Ordering::Release);
                 drop(ws);
-                if !worker_stays.load(Ordering::Acquire) {
-                    let _ = clerk.into_account().logout();
+                if !worker_stays.load(Ordering::Acquire)
+                    && let Some(account) = clerk.into_account()
+                {
+                    let _ = account.logout();
                 }
             })
             .map_err(|_| Error::Unavailable)?;

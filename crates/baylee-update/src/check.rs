@@ -34,7 +34,7 @@ use crate::sign::{self, VerifyingKey};
 use semver::Version;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -211,7 +211,46 @@ pub struct Checker {
     requests: u64,
     control: Arc<Control>,
     tuning: Tuning,
-    parallel: bool,
+    /// The complete archive that had no room to be unpacked, and how much it
+    /// needs: asked of the disk before anything is done with it again.
+    short: Option<Short>,
+    /// The player asks: a refused archive is fetched again ([`Self::insist`]).
+    insisted: bool,
+    /// [`download::free_space`], which a test answers itself.
+    free: fn(&Path) -> Option<u64>,
+}
+
+struct Short {
+    asset: String,
+    size: u64,
+    need: u64,
+}
+
+/// An archive whose signature or checksum did not hold, or which is not what
+/// its release promised, written beside the staged update. Until
+/// [`REFUSED_FOR`] has passed the same one is not fetched again, not even by
+/// a client started again.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Refused {
+    tag: String,
+    asset: String,
+    size: u64,
+    why: String,
+    /// Seconds since 1970.
+    at: u64,
+}
+
+const REFUSED: &str = "refused.json";
+/// How long a refused archive is left alone.
+const REFUSED_FOR: Duration = Duration::from_hours(6);
+/// How long after a release was published this platform's package is taken to
+/// be on its way. One that never comes is a link to the release after that.
+const FOLLOWS_WITHIN: Duration = Duration::from_hours(24);
+
+/// The time now in seconds since 1970.
+fn unix_now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.unwrap_or_default().as_secs()
 }
 
 /// One agent for every request a checker makes: its connections are kept
@@ -258,7 +297,9 @@ impl Checker {
             requests: 0,
             control,
             tuning,
-            parallel: true,
+            short: None,
+            insisted: false,
+            free: download::free_space,
         }
     }
 
@@ -271,9 +312,23 @@ impl Checker {
     }
 
     /// Whether a download may be shared between several connections (the
-    /// player's "parallel downloads" switch). On by default.
+    /// player's "parallel downloads" switch). On by default, and heard by one
+    /// under way.
     pub fn set_parallel(&mut self, parallel: bool) {
-        self.parallel = parallel;
+        self.control.share(parallel);
+    }
+
+    /// Takes the volume's free space from `free` when an archive is to be
+    /// unpacked, in place of asking the system.
+    #[doc(hidden)]
+    pub fn free_as(&mut self, free: fn(&Path) -> Option<u64>) {
+        self.free = free;
+    }
+
+    /// Whether the player asked for the looks from now on: then an archive
+    /// that was refused is fetched again.
+    pub fn insist(&mut self, insisted: bool) {
+        self.insisted = insisted;
     }
 
     /// What pauses and cancels this checker's downloads.
@@ -324,6 +379,9 @@ impl Checker {
         let mut request = self
             .agent
             .get(&self.api)
+            .config()
+            .timeout_global(Some(self.tuning.list_within))
+            .build()
             .header("User-Agent", &self.user_agent)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28");
@@ -390,7 +448,14 @@ impl Checker {
             return Outcome::UpToDate;
         };
         // A development build is told about any release, whatever it holds.
-        if offer.files.is_none() && context.installs != Err(Manual::DevBuild) {
+        if offer.files.is_none()
+            && context.installs != Err(Manual::DevBuild)
+            && offer
+                .published
+                .as_deref()
+                .and_then(release::published_secs)
+                .is_some_and(|at| unix_now().abs_diff(at) < FOLLOWS_WITHIN.as_secs())
+        {
             return Outcome::Preparing {
                 version: offer.version.to_string(),
             };
@@ -447,9 +512,11 @@ impl Checker {
     ///
     /// # Errors
     ///
-    /// Why it was not staged; nothing unverified is left behind. A download
-    /// that was paused, or whose client stopped listening, leaves its part
-    /// for the next attempt; nothing in it is used before it is verified.
+    /// Why it was not staged. A download that was paused, or whose client
+    /// stopped listening, leaves its part for the next attempt, and one that
+    /// arrived whole and could not be unpacked its archive, which is verified
+    /// again before it is used. An older package that was staged stays until
+    /// this one takes its place.
     #[allow(clippy::too_many_lines)] // the whole staging, step by step
     pub fn stage_reporting(
         &mut self,
@@ -489,6 +556,11 @@ impl Checker {
         {
             return Ok(staged);
         }
+        if !self.insisted
+            && let Some(why) = refused_lately(&install.stage(), offer, files)
+        {
+            return Err(Manual::NotOurs(why));
+        }
         install
             .writable()
             .map_err(|err| Manual::NotWritable(err.to_string()))?;
@@ -496,14 +568,29 @@ impl Checker {
         let stage = install.stage();
         // What an earlier attempt at this very archive left stays, to be
         // resumed; everything else from before goes.
-        clear_staging(&stage, Some(&files.archive.name));
+        clear_staging(install, Some(&files.archive.name));
         let download = |err: &dyn std::fmt::Display| Manual::Download(err.to_string());
-        let found = Stage::Found {
-            version: version.clone(),
-            page: offer.page.clone(),
-            size: files.archive.size,
+        let archive_path = stage.join(&files.archive.name);
+        let arrived =
+            fs::metadata(&archive_path).is_ok_and(|kept| kept.len() == files.archive.size);
+        if arrived
+            && let Some(short) = &self.short
+            && short.asset == files.archive.name
+            && short.size == files.archive.size
+        {
+            download::room_among((self.free)(&stage), short.need)
+                .map_err(|full| no_space(&full))?;
+        }
+        let going_on = if arrived {
+            Stage::Verifying
+        } else {
+            Stage::Found {
+                version: version.clone(),
+                page: offer.page.clone(),
+                size: files.archive.size,
+            }
         };
-        if !report(found) {
+        if !report(going_on) {
             return Err(Manual::Download(NOBODY_LISTENS.into()));
         }
 
@@ -520,47 +607,52 @@ impl Checker {
             None => None,
         };
 
-        let archive_path = stage.join(&files.archive.name);
-        let streams = if self.parallel {
-            self.tuning.streams
+        // One that arrived whole before is not fetched again.
+        let as_it_came = if arrived {
+            None
         } else {
-            1
-        };
-        self.requests += 1;
-        let fetched = download::fetch(
-            Job {
-                agent: &self.agent,
-                user_agent: &self.user_agent,
-                url: &files.archive.browser_download_url,
-                size: files.archive.size,
-                tag: &offer.tag,
-                asset: &files.archive.name,
-                to: &archive_path,
-                tuning: Tuning {
-                    streams,
-                    ..self.tuning
+            self.requests += 1;
+            let fetched = download::fetch(
+                Job {
+                    agent: &self.agent,
+                    user_agent: &self.user_agent,
+                    url: &files.archive.browser_download_url,
+                    size: files.archive.size,
+                    tag: &offer.tag,
+                    asset: &files.archive.name,
+                    to: &archive_path,
+                    tuning: self.tuning,
+                    control: &self.control,
+                    verifier: Some(sign::Verifier::new(&sig, keys)),
                 },
-                control: &self.control,
-                verifier: Some(sign::Verifier::new(&sig, keys)),
-            },
-            report,
-        )
-        .map_err(|failed| match failed {
-            Failed::Paused { received } => Manual::Interrupted(Interrupt::Paused {
-                received,
-                total: files.archive.size,
-            }),
-            Failed::Cancelled => Manual::Interrupted(Interrupt::Cancelled),
-            Failed::NobodyListens => Manual::Download(NOBODY_LISTENS.into()),
-            Failed::NoSpace { need, free } => Manual::NoSpace { need, free },
-            Failed::Io(err) => download(&err),
-        })?;
-        let _ = report(Stage::Verifying);
-        let (digest, signer) = match fetched.verifier {
+                report,
+            )
+            .map_err(|failed| match failed {
+                Failed::Paused { received } => Manual::Interrupted(Interrupt::Paused {
+                    received,
+                    total: files.archive.size,
+                }),
+                Failed::Cancelled => Manual::Interrupted(Interrupt::Cancelled),
+                Failed::Off => Manual::Off,
+                Failed::NobodyListens => Manual::Download(NOBODY_LISTENS.into()),
+                Failed::NoSpace { need, free } => Manual::NoSpace { need, free },
+                Failed::Io(err) => download(&err),
+            })?;
+            let _ = report(Stage::Verifying);
+            fetched.verifier
+        };
+        let (digest, signer) = match as_it_came {
             Some(verifier) => verifier.finish(),
             None => sign::verify_file(&archive_path, &sig, keys).map_err(|err| download(&err))?,
         };
-        self.verify(files, checksum.as_deref(), &archive_path, &digest, signer)?;
+        if let Err(why) = verify(files, checksum.as_deref(), &digest, signer) {
+            let _ = fs::remove_file(&archive_path);
+            if arrived {
+                // It did hold once: what is on the disk now is not what came.
+                return Err(Manual::Download(why));
+            }
+            return Err(refuse(&stage, offer, files, why));
+        }
 
         let _ = report(Stage::Unpacking);
         let unpacked = stage.join("unpack");
@@ -571,27 +663,24 @@ impl Checker {
             .or_else(|| files.archive.name.strip_suffix(".zip"))
             .ok_or(Manual::NoArchive)?;
         // Room for what it unpacks to, said before a byte of it is written.
-        if let Ok(need) = archive::unpacked_size(&archive_path, format)
-            && let Err(Failed::NoSpace { need, free }) = download::room_for(&stage, need)
-        {
-            return Err(Manual::NoSpace { need, free });
+        if let Ok(need) = archive::unpacked_size(&archive_path, format) {
+            self.short = Some(Short {
+                asset: files.archive.name.clone(),
+                size: files.archive.size,
+                need,
+            });
+            download::room_among((self.free)(&stage), need).map_err(|full| no_space(&full))?;
+            self.short = None;
         }
-        let result = unpack_into_new(
+        let whole = unpack(
             &archive_path,
             format,
             &unpacked,
-            &stage.join(NEW),
             install,
             expected_root,
             // One core's work at most beside a game.
             (self.control.manners() != Manners::Free).then_some(1),
         );
-        let _ = fs::remove_file(&archive_path);
-        let _ = fs::remove_dir_all(&unpacked);
-        if let Err(err) = result {
-            let _ = fs::remove_dir_all(stage.join(NEW));
-            return Err(download(&err));
-        }
         let staged = Staged {
             version,
             tag: offer.tag.clone(),
@@ -599,32 +688,23 @@ impl Checker {
             asset: files.archive.name.clone(),
             size: files.archive.size,
         };
-        apply::mark_staged(install, &staged).map_err(|err| download(&err))?;
-        Ok(staged)
-    }
-
-    /// Checks the downloaded archive at `archive`: its `.sha256` if the
-    /// release has one, then the signature's verdict. A refused archive is
-    /// deleted.
-    #[allow(clippy::unused_self)] // a step of staging, beside the others
-    fn verify(
-        &self,
-        files: &Files,
-        checksum: Option<&[u8]>,
-        archive: &Path,
-        digest: &[u8; 32],
-        signer: Result<usize, sign::Refused>,
-    ) -> Result<(), Manual> {
-        let refuse = |why: String| {
-            let _ = fs::remove_file(archive);
-            Manual::NotOurs(why)
-        };
-        if let Some(text) = checksum {
-            let text = String::from_utf8_lossy(text);
-            sign::checksum_matches(&text, &files.archive.name, digest)
-                .map_err(|err| refuse(err.to_string()))?;
+        let done = whole.and_then(|whole| take_the_place(install, &whole, &staged));
+        let _ = fs::remove_dir_all(&unpacked);
+        if let Err(err) = done {
+            // Signed, and all the same not what this release promised: no
+            // second try makes it that. Anything else is this device's trouble,
+            // and the archive is there when it is over.
+            return Err(if err.kind() == io::ErrorKind::InvalidData {
+                let _ = fs::remove_file(&archive_path);
+                refuse(&stage, offer, files, err.to_string())
+            } else {
+                download(&err)
+            });
         }
-        signer.map(|_| ()).map_err(|err| refuse(err.to_string()))
+        // Only now is the archive of no more use.
+        let _ = fs::remove_file(&archive_path);
+        let _ = fs::remove_file(stage.join(REFUSED));
+        Ok(staged)
     }
 
     /// A `.sig` or `.sha256`: one short line, tried again a few times
@@ -679,12 +759,78 @@ pub fn discard_partial(install: &Install) {
     }
 }
 
-/// Removes a previous download or unpack, keeping the records `apply`
-/// reads (a journal above all) and the part of `keep` (the archive being
-/// fetched now) with its record, to be resumed.
-fn clear_staging(stage: &Path, keep: Option<&str>) {
-    for name in [NEW, "unpack"] {
-        let _ = fs::remove_dir_all(stage.join(name));
+/// Checks a downloaded archive by its `digest`: its `.sha256` if the release
+/// has one, then the signature's verdict. The refusal in words.
+fn verify(
+    files: &Files,
+    checksum: Option<&[u8]>,
+    digest: &[u8; 32],
+    signer: Result<usize, sign::Refused>,
+) -> Result<(), String> {
+    if let Some(text) = checksum {
+        let text = String::from_utf8_lossy(text);
+        sign::checksum_matches(&text, &files.archive.name, digest)
+            .map_err(|err| err.to_string())?;
+    }
+    signer.map(|_| ()).map_err(|err| err.to_string())
+}
+
+fn no_space(failed: &Failed) -> Manual {
+    match *failed {
+        Failed::NoSpace { need, free } => Manual::NoSpace { need, free },
+        _ => Manual::Download("no room to unpack it".into()),
+    }
+}
+
+/// Writes down that this archive is refused, and why.
+fn refuse(stage: &Path, offer: &Offer, files: &Files, why: String) -> Manual {
+    let note = Refused {
+        tag: offer.tag.clone(),
+        asset: files.archive.name.clone(),
+        size: files.archive.size,
+        why: why.clone(),
+        at: unix_now(),
+    };
+    let _ = apply::write_json(&stage.join(REFUSED), &note);
+    Manual::NotOurs(why)
+}
+
+/// Why this very archive was refused, while that is not long ago.
+fn refused_lately(stage: &Path, offer: &Offer, files: &Files) -> Option<String> {
+    let note: Refused = apply::read_json(&stage.join(REFUSED))?;
+    (note.tag == offer.tag
+        && note.asset == files.archive.name
+        && note.size == files.archive.size
+        && unix_now().abs_diff(note.at) < REFUSED_FOR.as_secs())
+    .then_some(note.why)
+}
+
+/// Puts the unpacked version at `whole` where the exit takes it from, in the
+/// place of an older one. The record goes first and comes last, so it never
+/// speaks of another version than the one that lies there; stopped anywhere
+/// between, nothing is staged and the archive is still there.
+fn take_the_place(install: &Install, whole: &Path, staged: &Staged) -> io::Result<()> {
+    let stage = install.stage();
+    let gone = |result: io::Result<()>| match result {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    };
+    gone(fs::remove_file(stage.join(apply::STAGED)))?;
+    apply::sync_dir(&stage);
+    gone(fs::remove_dir_all(stage.join(NEW)))?;
+    fs::rename(whole, stage.join(NEW))?;
+    apply::mark_staged(install, staged)
+}
+
+/// Removes what earlier downloads and unpackings left, keeping the records
+/// `apply` reads (a journal above all), an older package that is staged, and
+/// what has arrived of `keep`, the archive being fetched now.
+fn clear_staging(install: &Install, keep: Option<&str>) {
+    let stage = &install.stage();
+    let _ = fs::remove_dir_all(stage.join("unpack"));
+    let staged = apply::staged(install).is_some();
+    if !staged {
+        let _ = fs::remove_dir_all(stage.join(NEW));
     }
     let kept = keep.map(|name| (format!("{name}.part"), format!("{name}.part.json")));
     if let Ok(entries) = fs::read_dir(stage) {
@@ -693,6 +839,7 @@ fn clear_staging(stage: &Path, keep: Option<&str>) {
             if kept
                 .as_ref()
                 .is_some_and(|(part, record)| name == *part || name == *record)
+                || Some(name.as_str()) == keep
             {
                 continue;
             }
@@ -704,7 +851,7 @@ fn clear_staging(stage: &Path, keep: Option<&str>) {
                 || lower.ends_with(".part.json")
                 || lower.ends_with(".json.tmp")
                 || name == ".probe"
-                || name == "staged.json"
+                || (!staged && name == apply::STAGED)
             {
                 let _ = fs::remove_file(entry.path());
             }
@@ -712,17 +859,17 @@ fn clear_staging(stage: &Path, keep: Option<&str>) {
     }
 }
 
-/// Unpacks into `unpacked`, checks it holds one versioned folder with this
-/// system's program in it, and moves that folder's contents to `new`.
-fn unpack_into_new(
+/// Unpacks into `unpacked` and checks it holds one versioned folder with this
+/// system's program in it: that folder. `InvalidData` for any other.
+fn unpack(
     archive: &Path,
     format: Format,
     unpacked: &Path,
-    new: &Path,
     install: &Install,
     expected_root: &str,
     threads: Option<usize>,
-) -> io::Result<()> {
+) -> io::Result<PathBuf> {
+    let not_it = |why: String| io::Error::new(io::ErrorKind::InvalidData, why);
     let _ = fs::remove_dir_all(unpacked);
     fs::create_dir_all(unpacked)?;
     match threads {
@@ -735,20 +882,20 @@ fn unpack_into_new(
         .collect::<Vec<_>>();
     let top = match (tops.pop(), tops.is_empty()) {
         (Some(top), true) if top.path().is_dir() => top.path(),
-        _ => return Err(io::Error::other("the archive is not one folder")),
+        _ => return Err(not_it("the archive is not one folder".into())),
     };
     if top.file_name().and_then(|name| name.to_str()) != Some(expected_root) {
-        return Err(io::Error::other(
-            "signed archive version/target does not match the offer",
+        return Err(not_it(
+            "signed archive version/target does not match the offer".into(),
         ));
     }
     if !top.join(install.os.program()).exists() {
-        return Err(io::Error::other(format!(
+        return Err(not_it(format!(
             "the archive has no {}",
             install.os.program()
         )));
     }
-    fs::rename(&top, new)
+    Ok(top)
 }
 
 /// How long GitHub asks to wait, from a `403`/`429`'s headers. `None` when

@@ -58,9 +58,9 @@ pub(super) fn start(
         lease,
         receive,
     );
-    if engine::start_engine(state, &game_id).is_err() {
+    if let Err(reason) = engine::start_engine(state, &game_id) {
         engine::end_game(state, &game_id);
-        return Err(routes::unavailable());
+        return Err(routes::not_started(reason));
     }
     // The active-game map now owns recovery of this live attachment. Pending
     // admission slots are only for unanswered/failed starts, never active tables.

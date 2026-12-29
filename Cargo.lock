@@ -853,13 +853,17 @@ dependencies = [
  "bytes",
  "central-api",
  "central-client",
+ "central-crypto",
  "flate2",
+ "getrandom 0.2.17",
+ "getrandom 0.4.4",
  "http-body-util",
  "httpdate",
  "hyper",
  "hyper-rustls",
  "hyper-util",
  "image",
+ "js-sys",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -868,6 +872,9 @@ dependencies = [
  "ureq",
  "url",
  "uuid",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
  "zeroize",
 ]
 
@@ -2193,6 +2200,7 @@ name = "baylee-companions"
 version = "0.5.4-beta.o1"
 dependencies = [
  "baylee-build",
+ "baylee-companions",
  "baylee-package",
  "baylee-protocol",
  "baylee-update",
@@ -2206,6 +2214,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "ureq",
 ]
 
@@ -5214,7 +5223,7 @@ dependencies = [
 [[package]]
 name = "central-api"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -5227,7 +5236,7 @@ dependencies = [
 [[package]]
 name = "central-client"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5239,7 +5248,7 @@ dependencies = [
 [[package]]
 name = "central-crypto"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "argon2",
  "base64ct",
@@ -5265,7 +5274,7 @@ dependencies = [
 [[package]]
 name = "central-funding"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "central-api",
  "form_urlencoded",
@@ -5279,7 +5288,7 @@ dependencies = [
 [[package]]
 name = "central-http"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5310,7 +5319,7 @@ dependencies = [
 [[package]]
 name = "central-identity"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5328,7 +5337,7 @@ dependencies = [
 [[package]]
 name = "central-mail"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "central-api",
  "getrandom 0.4.4",
@@ -5341,7 +5350,7 @@ dependencies = [
 [[package]]
 name = "central-migration"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "sea-orm",
 ]
@@ -5349,7 +5358,7 @@ dependencies = [
 [[package]]
 name = "central-outbound"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "ureq",
 ]
@@ -5357,7 +5366,7 @@ dependencies = [
 [[package]]
 name = "central-picture"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "sha2 0.11.3",
 ]
@@ -5365,12 +5374,12 @@ dependencies = [
 [[package]]
 name = "central-policy"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 
 [[package]]
 name = "central-postgres"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=e9c9ad83bc5d28af776754f0bf156205ed9cdda0#e9c9ad83bc5d28af776754f0bf156205ed9cdda0"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -6851,8 +6860,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]

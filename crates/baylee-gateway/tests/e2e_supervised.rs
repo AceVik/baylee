@@ -10,13 +10,15 @@ use crate::stub_central::{Stub, linked};
 use baylee_client_core::manage::asks::Order;
 use baylee_client_core::manage::server::{Server, UpdateMode, UpdateStage};
 use baylee_companions::wire::{
-    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, Mode, Release, SUPERVISED_STATE_VAR, SUPERVISED_VAR,
-    Says, Stage, Told, Update, socket,
+    Choice, EXIT_AGAIN, EXIT_NO_DATABASE, LATER_SCHEMA_VAR, Mode, Release, SUPERVISED_STATE_VAR,
+    SUPERVISED_VAR, Says, Stage, Told, Update, socket,
 };
 use baylee_protocol::execution::{Identity, Variant};
 use baylee_protocol::v1::{self, envelope::Msg};
+use futures_util::StreamExt as _;
 use std::path::Path;
 use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
 
 /// What a gateway is given to have a supervisor.
 fn supervised(run: &Path) -> Vec<(&'static str, String)> {
@@ -39,6 +41,13 @@ async fn soon<T>(what: &str, gw: &Gateway, mut look: impl FnMut() -> Option<T>) 
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     panic!("never: {what}\n{}", gw.logs());
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs()
 }
 
 fn native(variant: Variant) -> Identity {
@@ -193,6 +202,126 @@ async fn a_supervised_gateway_tells_its_administrator_how_it_stands() {
     assert!(house.gw.logs().contains("updates.choose"));
 }
 
+/// Reads the lobby on until it names `wanted` as the newest release; it moves
+/// for other reasons too.
+async fn says(lobby: &mut common::Socket, wanted: Option<&str>) {
+    let read = async {
+        loop {
+            let frame = lobby.next().await.expect("open").expect("readable");
+            let Message::Text(text) = frame else { continue };
+            let page: serde_json::Value = serde_json::from_str(&text).expect("a page");
+            if page["release"].as_str() == wanted {
+                return;
+            }
+        }
+    };
+    let within = tokio::time::timeout(common::WAIT_BUDGET, read).await;
+    assert!(within.is_ok(), "the lobby never named {wanted:?}");
+}
+
+/// What the supervisor finds reaches a client that is already here, without
+/// its asking: it fetches its own update then.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newer_release_is_pushed_to_every_client() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut house = House::with("supervised_newer", &supervised(run.path()));
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let url = common::lobby_url(house.port(), &player, "");
+    let mut lobby = common::dial(&url).await.expect("the lobby answers");
+    says(&mut lobby, None).await;
+
+    let mut told = Told::default();
+    told.update.available = Some("9.9.10".into());
+    house.gw.tell(&told);
+    says(&mut lobby, Some("9.9.10")).await;
+
+    // Taken back, it is no longer said.
+    told.update.available = None;
+    house.gw.tell(&told);
+    says(&mut lobby, None).await;
+}
+
+/// Once a newer release has waited two hours, no table begins that would hold
+/// it up further, neither while it is arranged nor when it is started; one of
+/// people or the house does. The tables it ends hear of it in time.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_release_that_has_waited_long_is_held_up_by_no_new_table() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut gw = common::spawn_gateway_with("supervised_closed", &supervised(run.path()));
+    let mut own = over_unix(&socket(run.path()), "/agent/ws").await;
+    say(&mut own, hello(&gw)).await;
+    assert!(matches!(hear(&mut own).await, Msg::AgentWelcome(_)));
+    let port = gw.port;
+    let post = |path: &str, bearer: &str, body: &str| http(port, "POST", path, Some(bearer), body);
+    let opened = |who: &str, more: &str| {
+        let player = common::login(port, who, who);
+        let deck = r#"{"name":"d","cards":["60 Forest"]}"#;
+        let (status, said) = post("/decks", &player, deck);
+        assert_eq!(status, 200, "{said}");
+        let deck = json_field(&said, "deck_id");
+        let table = format!(r#"{{"deck_id":"{deck}",{more}}}"#);
+        let (status, said) = post("/lobby/games", &player, &table);
+        assert_eq!(status, 200, "{said}");
+        (player, json_field(&said, "game_id").to_owned())
+    };
+    let ticket = |game: &str| baylee_protocol::chair_ticket_path(game, 1);
+    let updating = |(status, said): (u16, String)| {
+        let said: serde_json::Value = serde_json::from_str(&said).expect("an answer");
+        status == 503 && said["refusal"]["code"] == "updating"
+    };
+
+    // One table with a language model is arranged already.
+    let (early, arranged) = opened("early", r#""seats":2"#);
+    let (status, said) = post(&ticket(&arranged), &early, "{}");
+    assert_eq!(status, 200, "{said}");
+    let (status, said) = post(
+        &baylee_protocol::chair_redeem_path(&arranged, 1),
+        json_field(&said, "ticket"),
+        r#"{"display_name":"LLM-test","deck":{"name":"s","cards":["60 Swamp"]}}"#,
+    );
+    assert_eq!(status, 200, "{said}");
+    let ready = format!("/lobby/games/{arranged}/chair/ready");
+    assert_eq!(post(&ready, json_field(&said, "seat_token"), "{}").0, 204);
+
+    let mut told = Told::default();
+    told.update.stage = Stage::Ready;
+    told.update.closed = true;
+    told.update.ends_at = Some(unix_now() + 3600);
+    gw.tell(&told);
+    let (late, room) = opened("later", r#""seats":2"#);
+    soon("no language model sits down any more", &gw, || {
+        updating(post(&ticket(&room), &late, "{}")).then_some(())
+    })
+    .await;
+    let start = format!("/lobby/games/{arranged}/start");
+    assert!(updating(post(&start, &early, "{}")), "{}", gw.logs());
+    let (alone, playing) = opened("alone", r#""mode":"ai""#);
+    let says = soon("the supervisor hears of the game", &gw, || {
+        Says::read(run.path()).filter(|says| says.holds.is_some())
+    })
+    .await;
+    assert!(says.ready, "it knew what it was asked");
+
+    let lines = |who: &str| {
+        let (status, said) = http(port, "GET", "/lobby/games", Some(who), "");
+        assert_eq!(status, 200, "{said}");
+        let page: serde_json::Value = serde_json::from_str(&said).expect("a page");
+        page["lines"].as_array().cloned().unwrap_or_default()
+    };
+    assert!(lines(&alone).is_empty(), "an hour before");
+    told.update.ends_at = Some(unix_now() + 600);
+    gw.tell(&told);
+    // Its engine never came, so there is no record to go on from.
+    let said = soon("the table hears of its end", &gw, || {
+        Some(lines(&alone)).filter(|lines| !lines.is_empty())
+    })
+    .await;
+    assert_eq!(said.len(), 1, "once: {said:?}");
+    assert_eq!(said[0]["game_id"], *playing);
+    assert!(said[0]["text"].as_str().unwrap().contains("ends then"));
+    assert!(lines(&late).is_empty(), "a room is not playing");
+}
+
 /// Whoever runs the programs themselves has no switch here.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_operator_s_own_programs_are_not_updated_from_the_page() {
@@ -235,7 +364,7 @@ async fn a_database_has_one_supervised_gateway_and_one_that_loses_it_starts_agai
     let second = tempfile::tempdir().expect("a directory");
     let env = [(SUPERVISED_VAR, second.path().display().to_string())];
     let (code, words) = tokio::task::block_in_place(|| another_on(&gw, &env));
-    assert_eq!(code, Some(1), "{words}");
+    assert_eq!(code, Some(EXIT_NO_DATABASE), "{words}");
     assert!(
         words.contains("another gateway runs on this database"),
         "{words}"
@@ -250,6 +379,24 @@ async fn a_database_has_one_supervised_gateway_and_one_that_loses_it_starts_agai
     assert_eq!(gw.ends_with(), Some(EXIT_AGAIN), "{}", gw.logs());
     gw.restart();
     assert_eq!(http(gw.port, "GET", "/health", None, "").0, 200);
+}
+
+/// A release on trial is not blamed for a database that is not there.
+#[test]
+fn a_supervised_gateway_says_when_its_database_is_not_to_be_had() {
+    let there = tempfile::tempdir().expect("a directory");
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
+        .current_dir(there.path())
+        .env("PORT", "0")
+        // Nobody listens on port 1 of this machine.
+        .env("DATABASE_URL", "postgres://baylee@127.0.0.1:1/baylee")
+        .env("BAYLEE_AGENT_TOKEN", "another")
+        .env(SUPERVISED_VAR, there.path())
+        .stdin(std::process::Stdio::piped())
+        .output()
+        .expect("it starts");
+    let words = String::from_utf8_lossy(&done.stderr);
+    assert_eq!(done.status.code(), Some(EXIT_NO_DATABASE), "{words}");
 }
 
 /// An update may be taken back: the release before starts on the database the

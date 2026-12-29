@@ -160,15 +160,16 @@ fn a_ranked_games_row_names_its_match_and_no_account() {
     assert_eq!(Row::of(&game), None, "Central brings a mirrored match back");
 }
 
-/// What a restart waits for: never for a game that comes back, for a mirrored
-/// match only while its other host is away, and for the host's own turn. Only a
-/// game that would end keeps new ranked matches away.
+/// What a restart waits for: never for a casual game that comes back, for a
+/// mirrored match only while its other host is away, for one played here alone
+/// until it is over, and for the host's own turn. The third keeps new ranked
+/// matches away, as a game does that would end.
 #[test]
 fn a_restart_waits_for_a_mirrored_match_only_while_it_has_one_host() {
     use super::Restart;
     use crate::ranked::Binding;
     let id = uuid::Uuid::now_v7();
-    let told = |binding: Option<Binding>, waits| {
+    let told = |binding: Option<Binding>, waits: Option<&'static str>| {
         let mut lobby = crate::lobby::Lobby::default();
         let mut game = running();
         game.seats[1].delegate = None;
@@ -176,12 +177,15 @@ fn a_restart_waits_for_a_mirrored_match_only_while_it_has_one_host() {
         game.engine = Some(tokio::sync::mpsc::unbounded_channel().0);
         game.engine_link = baylee_protocol::ENGINE_LINK;
         lobby.games.insert(game.id.clone(), game);
-        lobby.restart_waits = waits;
-        let restart = Restart::of(&lobby);
+        let restart = Restart::of(&lobby, waits);
         (restart.holds(1), restart.ends(1), restart.kept)
     };
     assert_eq!(told(None, None), (None, None, 1));
-    assert_eq!(told(Some(Binding::single_host(id)), None), (None, None, 1));
+    // It comes back, but a match that counts is not torn in the middle, and
+    // no further one is offered that would hold the release up again.
+    let (holds, ends, kept) = told(Some(Binding::single_host(id)), None);
+    assert!(holds.unwrap().contains("on this gateway alone"));
+    assert_eq!((ends.is_some(), kept), (true, 1));
     assert_eq!(
         told(Some(Binding::mirrored(id, true)), None),
         (None, None, 1)
@@ -191,6 +195,40 @@ fn a_restart_waits_for_a_mirrored_match_only_while_it_has_one_host() {
     assert_eq!((ends, kept), (None, 0));
     let (holds, ends, _) = told(Some(Binding::mirrored(id, true)), Some("a turn"));
     assert_eq!((holds.as_deref(), ends), (Some("a turn"), None));
+}
+
+/// What holds a newer release up, and is not opened any more once that one has
+/// waited long: never a table of people or the house.
+#[test]
+fn a_table_that_is_kept_never_holds_an_update_up() {
+    use super::holds_an_update_up;
+    let mut plain = running();
+    plain.seats[1].delegate = None;
+    assert!(!holds_an_update_up(&plain));
+    // Before an engine was picked for it, which is when it is asked.
+    plain.execution = None;
+    plain.state = LobbyState::Playing;
+    assert!(!holds_an_update_up(&plain));
+    assert!(holds_an_update_up(&running()), "a seat bridge");
+    let mut tower = running();
+    tower.seats[1].delegate = None;
+    tower.execution = Some(identity(Variant::Tower));
+    assert!(holds_an_update_up(&tower));
+    let mut challenge = running();
+    challenge.seats[1].delegate = None;
+    challenge.challenge_task = Some([1; 16]);
+    assert!(holds_an_update_up(&challenge));
+}
+
+/// What a table reads before an update is known to the client, which says it
+/// in the player's language, and fits on one line of the administration.
+#[test]
+fn a_client_has_words_for_what_a_table_hears_before_an_update() {
+    use baylee_client_core::i18n::{Lang, known_server_message};
+    for said in [super::ENDS, super::PAUSES] {
+        assert!(known_server_message(Lang::De, said).is_some(), "{said}");
+        assert!(said.chars().count() <= 200);
+    }
 }
 
 /// Only a running game is kept, casual or ranked: not a waiting room, not a

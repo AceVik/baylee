@@ -215,6 +215,7 @@ ManageUpdatesLocked = サーバーのBAYLEE_UPDATESで固定されています�
 ManageUpdatesOwnBuild = このGatewayは自分でビルドしたものです。新しいバージョンはここに表示されるだけで、インストールは自分で行います。
 ManageUpdateOut = バージョン{ $version }が公開されました
 ManageUpdateReady = バージョン{ $version }は対戦の終了を待っています
+ManageUpdateReadyUntil = バージョン{ $version }は対戦の終了を待っています（遅くとも{ $time }まで）
 ManageUpdateAsks = バージョン{ $version }は承認を待っています
 ManageUpdateAsksTitle = バージョン{ $version }をインストールしますか？
 ManageUpdateAsksBody = データベースが元に戻せない形で変わり、前のバージョンでは使えなくなります。先にバックアップを取ってください。

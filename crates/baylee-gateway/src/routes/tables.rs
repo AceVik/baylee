@@ -600,10 +600,11 @@ fn back_to_waiting(lobby: &mut lobby::Lobby, id: &str) -> bool {
     true
 }
 
-/// What a player is told when no engine was ordered: the admission hold
-/// says so in its own words, everything else is "no engine available".
+/// What a player is told when no engine was ordered: the admission hold and
+/// a release that waits say so in their own words, everything else is "no
+/// engine available".
 pub(crate) fn unavailable(reason: &'static str) -> &'static str {
-    if reason == crate::admission::HELD {
+    if crate::admission::code(reason).is_some() {
         reason
     } else {
         "no engine available"

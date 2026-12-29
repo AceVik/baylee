@@ -64,8 +64,10 @@ directory, readable by its user alone (`chmod 600`), or wherever
 - **It installs newer versions.** Every five minutes it asks GitHub for one,
   checks Baylee's signature, and installs it when no running game would end by
   it. Games against people, ranked ones included, go on where they were; players
-  see a short pause. Where a version changes the database for good, it asks you
-  for a yes first. Under *Administration*, *Server* you choose between *Install
+  see a short pause. A game that would end holds a new version up for a day at
+  most. A version that does not run well on your machine is taken back by
+  itself, and the page says why. Where a version changes the database for good,
+  it asks you for a yes first. Under *Administration*, *Server* you choose between *Install
   by itself*, *Only tell me* and *Do not look*; `BAYLEE_UPDATES` decides it for
   good.
 - **It hosts ranked matches** once it is linked, publicly reachable and its card

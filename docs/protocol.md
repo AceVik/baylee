@@ -2730,7 +2730,10 @@ and adds no knowledge after the fact.
 
 A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
-allowance closes the socket with code 1008. The lobby, spectator and chat
+allowance closes the socket with code 1008. A client that downloads an update
+beside a game sends its seat's socket a WebSocket ping a second, which counts
+as any frame and which the gateway, or behind Central's relay the gateway
+behind it, answers by itself. The lobby, spectator and chat
 sockets count their frames the same way. Beneath the frames, every socket a
 player opens is read at a pace, in whatever pieces a message comes: a seat's
 at 512 KiB a second at most, after 4 MiB at once; the chat's at 256 KiB, after
@@ -4472,6 +4475,7 @@ in one is a link the client follows.
 | `terms` | Terms of use come first. | Its own terms sheet. |
 | `session_ended` | The session ended. | Sign in again. |
 | `busy` | Too busy just now. | Try again in a moment. |
+| `updating` | A newer release has waited two hours for games a restart would end: no table with a language model, no Tower run and no challenge begins before it is installed (`503`). Other tables open as ever. | Try again later. |
 | `continued_elsewhere` | A browser brought a cookie whose value was already replaced (`POST /auth/browser/resume`, `401`): its sign-in went on with another holder. | The page says so; signing in again ends the other one. |
 
 A client treats any other `code` as unknown and shows a plain sentence of its
@@ -5387,7 +5391,7 @@ above, the same bounds, the same headers.
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
 | `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
-| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it |
+| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`, and `updates` with what came of the last one) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it, `installs_at`: the latest moment while `stage` is `ready`, and `closed`: no table is opened any more that would hold it up |
 | `POST /manage/updates` | `{"mode"?, "yes"?}`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`; `yes` names the one version that changes the database for good and may be installed all the same. `204`, heeded within seconds and logged with the administrator's account; `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides or no such version waits |
 
 | order | body beside `token` | what it does |

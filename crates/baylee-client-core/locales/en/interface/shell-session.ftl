@@ -151,6 +151,9 @@ RefusalSessionEnded = Your session has ended. Sign in again to go on.
 # The server is too busy for now.
 RefusalBusy = This server is busy just now. Try again in a moment.
 
+# This server installs an update soon and opens no table a restart would end.
+RefusalUpdating = This server installs an update soon. Until then it opens no table with a language model, no Tower run and no challenge.
+
 # A reason this client does not know yet.
 RefusalOther = This server refused. An update of this client may say more.
 

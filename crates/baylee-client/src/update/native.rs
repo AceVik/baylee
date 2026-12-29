@@ -22,6 +22,7 @@
 
 #[cfg(feature = "dev-control")]
 mod dev;
+pub(crate) mod games;
 #[cfg(feature = "dev-control")]
 pub(crate) use dev::feed as dev_feed;
 
@@ -29,7 +30,6 @@ use super::{
     Asked, Fault, Fetch, MoveTo, Offered, Progress, Retrying, Shown, Speeds, UpdateNotice,
     UpdatePlace, UpdatePlugin, UpdatePrefs, UpdateRequest, Why,
 };
-use crate::host::LinkState;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_update::apply::{self, Install, Recovery, Unplaceable};
 use baylee_update::check::{Context, GITHUB_RELEASES, Interrupt, Manual, Outcome};
@@ -43,6 +43,7 @@ use baylee_update::relocate::{self, Destination, Moved, SystemTrash, Trash};
 use baylee_update::service::{Command, Report, Service, Settings};
 use baylee_update::{VerifyingKey, Version, sign};
 use bevy::prelude::*;
+use games::Games;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -231,6 +232,15 @@ struct Updater {
     allowed: AtomicBool,
     /// "Remind me later": keep a staged update, skip installing on this quit.
     deferred: AtomicBool,
+    /// The networked games this player still has a seat at.
+    games: Games,
+}
+
+impl Updater {
+    /// Whether an update installs itself when this client quits.
+    fn installs(&self) -> bool {
+        self.install.is_some() && !self.dev && self.allowed.load(Ordering::Relaxed)
+    }
 }
 
 /// What the updater says before Bevy's logger exists: [`begin`] runs before
@@ -384,6 +394,7 @@ fn begun() -> Begun {
         notes.info(format!("updates: begun {ms} ms after the process started"));
     }
     let updater = Updater {
+        games: Games::beside(build.install.as_ref().ok()),
         service: Mutex::new(service),
         install: build.install.ok(),
         version: build.version.to_string(),
@@ -418,7 +429,8 @@ impl Plugin for NativeUpdatePlugin {
         let Some(running) = begun.running else {
             return;
         };
-        app.insert_resource(running.place)
+        app.insert_resource(running.updater.games.clone())
+            .insert_resource(running.place)
             .insert_resource(running.mover)
             .insert_resource(running.notice)
             .insert_resource(running.updater)
@@ -571,11 +583,12 @@ const LATE_MS: u64 = 250;
 /// again.
 const WELL: Duration = Duration::from_secs(5);
 
-/// How a download behaves `now`, given whether a game is on and whether its
-/// connection suffers. `suffered` keeps when it last did.
+/// How a download behaves `now`, given whether a game is on and how `late` the
+/// answers over its connection are (`None` while that is being found out).
+/// `suffered` keeps when they last were too late.
 fn manners(
     playing: bool,
-    suffers: bool,
+    late: Option<u64>,
     now: Duration,
     suffered: &mut Option<Duration>,
 ) -> Manners {
@@ -583,7 +596,10 @@ fn manners(
         *suffered = None;
         return Manners::Free;
     }
-    if suffers {
+    let Some(late) = late else {
+        return Manners::Hold;
+    };
+    if late > LATE_MS {
         *suffered = Some(now);
     }
     if suffered.is_some_and(|at| now.saturating_sub(at) < WELL) {
@@ -600,19 +616,23 @@ fn mind_the_game(
     updater: Res<Updater>,
     phase: Option<Res<State<crate::DuelPhase>>>,
     destination: Option<Res<State<crate::lobby::destination::Destination>>>,
-    host: Option<Res<crate::InstalledHost>>,
+    host: Option<ResMut<crate::InstalledHost>>,
+    notice: Res<UpdateNotice>,
     time: Res<Time<Real>>,
     mut suffered: Local<Option<Duration>>,
 ) {
     use crate::DuelPhase::{Opening, Playing};
     let at_table = phase.is_some_and(|phase| matches!(phase.get(), Opening | Playing));
-    let suffers = at_table
-        && host.is_some_and(|host| {
-            matches!(host.0.link(), LinkState::Connecting | LinkState::Down)
-                || host.0.late_ms() > LATE_MS
-        });
+    // Measured only while there is something to hold back. A line that is down
+    // is no crowded one: the gateway may be restarting into the very version
+    // that is being fetched.
+    let late = host.map_or(Some(0), |mut host| {
+        let host = &mut host.bypass_change_detection().0;
+        host.measure(at_table && notice.downloads());
+        host.late_ms()
+    });
     let playing = at_table || crate::lobby::destination::away(destination);
-    let manners = manners(playing, suffers, time.elapsed(), &mut suffered);
+    let manners = manners(playing, late, time.elapsed(), &mut suffered);
     if let Ok(service) = updater.service.lock()
         && let Some(service) = service.as_ref()
     {
@@ -632,6 +652,10 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
     }
     #[cfg(feature = "dev-control")]
     reports.extend(dev::fed());
+    let installs = updater.installs();
+    if notice.installs != installs {
+        notice.installs = installs;
+    }
     for report in reports {
         if let Report::Checking { at } = &report
             && !*timed
@@ -652,7 +676,8 @@ pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
     match report {
         Report::Checking { .. } => {}
         Report::Expecting(version) => {
-            if let Some(version) = &version {
+            // Once for the wait, whatever a gateway names while it lasts.
+            if let Some(version) = version.as_ref().filter(|_| notice.expecting.is_none()) {
                 info!("updates: {version} is on its way");
             }
             notice.expecting = version;
@@ -913,26 +938,36 @@ impl Drop for Updater {
             // A crash installs nothing; the next exit will.
             return;
         }
-        if let Ok(mut service) = self.service.lock() {
-            // Dropping the door ends the thread at its next wake-up; a
-            // download it is in the middle of holds the stage's claim, and
-            // `apply` then answers `Busy` and leaves it for the next exit.
-            service.take();
+        if let Ok(mut service) = self.service.lock()
+            && let Some(service) = service.take()
+        {
+            service.quit();
         }
         let Some(install) = &self.install else {
             return;
         };
         let allowed =
             self.allowed.load(Ordering::Relaxed) && !self.deferred.load(Ordering::Relaxed);
-        if let Some(outcome) = exit_with(install, &self.version, allowed, self.dev) {
+        let waits = self.games.at_exit();
+        if let Some(outcome) = exit_with(install, &self.version, allowed, self.dev, waits) {
             info!("updates: {outcome}");
         }
     }
 }
 
-/// What the exit does, apart from Bevy: installs what is staged, if it may.
-/// Returns what to log, `None` when nothing was staged.
-pub(crate) fn exit_with(install: &Install, from: &str, allowed: bool, dev: bool) -> Option<String> {
+/// How long an exit waits for the folder of a download that was told to stop.
+const LETS_GO: Duration = Duration::from_millis(1500);
+
+/// What the exit does, apart from Bevy: installs what is staged, if it may and
+/// no game `waits` for this version to come back. Returns what to log, `None`
+/// when nothing was staged.
+pub(crate) fn exit_with(
+    install: &Install,
+    from: &str,
+    allowed: bool,
+    dev: bool,
+    waits: bool,
+) -> Option<String> {
     let staged = apply::staged(install)?;
     if dev {
         return Some(format!(
@@ -946,7 +981,25 @@ pub(crate) fn exit_with(install: &Install, from: &str, allowed: bool, dev: bool)
             staged.version
         ));
     }
-    Some(match launch::activate(install, from) {
+    if waits {
+        return Some(format!(
+            "{} is staged; it waits for a game that still runs",
+            staged.version
+        ));
+    }
+    // A download of a still newer one was just told to stop. What does not let
+    // go of the folder by then (an unpacking) leaves it for the next exit.
+    let until = Instant::now() + LETS_GO;
+    let mut installed = launch::activate(install, from);
+    while Instant::now() < until
+        && installed
+            .as_ref()
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::WouldBlock)
+    {
+        std::thread::sleep(Duration::from_millis(50));
+        installed = launch::activate(install, from);
+    }
+    Some(match installed {
         Ok(version) => format!("installed {version}; it starts next time"),
         Err(err) => format!("did not install {}: {err}", staged.version),
     })

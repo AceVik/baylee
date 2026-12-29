@@ -25,6 +25,13 @@ pub struct RankedHostDocuments {
     endpoint: Endpoint,
 }
 
+crate::clerk::wire::record!(RankedHostDocuments {
+    fence: Fence,
+    hosts: Vec<RankedHostDocument>,
+    owner: Id,
+    endpoint: Endpoint,
+});
+
 impl Account {
     /// Fetch and verify participant-specific operator offers directly from Central.
     ///

@@ -39,6 +39,20 @@ pub(crate) enum Admission {
 pub(crate) const HELD: &str =
     "the server is being updated: no new game starts until it is back, in a few minutes";
 
+/// What a table is refused with that would hold a newer release up, once that
+/// one has waited long (`keep::closed_to_new`).
+pub(crate) const UPDATING: &str = "this server installs an update soon: until then it opens no \
+                                   table that would not survive the restart";
+
+/// The refusal's code where `message` is one of the two.
+pub(crate) fn code(message: &str) -> Option<&'static str> {
+    match message {
+        HELD => Some("maintenance"),
+        UPDATING => Some("updating"),
+        _ => None,
+    }
+}
+
 /// Where the hold file is, if anywhere.
 #[derive(Debug, Default)]
 pub(crate) struct Hold {

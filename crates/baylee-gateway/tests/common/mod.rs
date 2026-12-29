@@ -102,6 +102,12 @@ impl Gateway {
         pipe.write_all(told.line().as_bytes()).expect("it listens");
     }
 
+    /// Closes its standard input: the order to stop, for one that another
+    /// program started.
+    pub fn hang_up(&mut self) {
+        drop(self.child.stdin.take().expect("one with a pipe"));
+    }
+
     /// The code the process ends with by itself.
     pub fn ends_with(&mut self) -> Option<i32> {
         for _ in 0..WAIT_TRIES {
@@ -481,10 +487,10 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         // A test that stands in for the supervisor speaks on this pipe
         // ([`Gateway::tell`]); any other gateway reads nothing.
         .stdin(
-            if env
-                .iter()
-                .any(|(k, _)| k == baylee_companions::wire::SUPERVISED_VAR)
-            {
+            if env.iter().any(|(k, _)| {
+                k == baylee_companions::wire::SUPERVISED_VAR
+                    || k == baylee_companions::wire::LAUNCHED_VAR
+            }) {
                 std::process::Stdio::piped()
             } else {
                 std::process::Stdio::null()

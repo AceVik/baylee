@@ -8,6 +8,8 @@
 
 use crate::i18n::Phrase;
 
+pub mod games;
+
 /// How this client's own update stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Updating {
@@ -17,10 +19,16 @@ pub enum Updating {
     ByHand,
     /// It is being prepared, and is fetched as soon as it is published.
     Awaited,
+    /// It is being prepared, and the player installs it: this installation
+    /// does not do it by itself.
+    Preparing,
     /// It is on its way to this device.
     Arriving,
     /// It is there and starts with the client.
     Ready,
+    /// It is there, and waits for a networked game this player has a seat at
+    /// ([`games`]).
+    AfterGame,
     /// A browser's page: loading it again is the update.
     Page,
 }
@@ -41,7 +49,9 @@ impl Updating {
     pub fn short(self) -> Phrase {
         match self {
             Self::ByHand | Self::Page => Phrase::HomeUpdate,
-            Self::Awaited | Self::Arriving => Phrase::HomeUpdateComing,
+            Self::Awaited | Self::Preparing | Self::Arriving | Self::AfterGame => {
+                Phrase::HomeUpdateComing
+            }
             Self::Ready => Phrase::HomeUpdateReady,
         }
     }
@@ -52,8 +62,10 @@ impl Updating {
         match self {
             Self::ByHand => Phrase::ClientOutdated,
             Self::Awaited => Phrase::NewerGatewayAwaited,
+            Self::Preparing => Phrase::NewerGatewayPreparing,
             Self::Arriving => Phrase::NewerGatewayArriving,
             Self::Ready => Phrase::NewerGatewayReady,
+            Self::AfterGame => Phrase::UpdateWaitsForGame,
             Self::Page => Phrase::WebReload,
         }
     }
@@ -82,7 +94,13 @@ mod tests {
     fn only_a_client_updated_by_hand_is_told_that_an_update_is_required() {
         for lang in Lang::ALL {
             let required = Updating::ByHand.strip().text(lang);
-            for state in [Updating::Awaited, Updating::Arriving, Updating::Ready] {
+            for state in [
+                Updating::Awaited,
+                Updating::Preparing,
+                Updating::Arriving,
+                Updating::Ready,
+                Updating::AfterGame,
+            ] {
                 assert_ne!(state.strip().text(lang), required, "{lang:?} {state:?}");
                 assert_ne!(
                     state.short().text(lang),

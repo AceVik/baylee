@@ -101,6 +101,21 @@ client started again and the strip of a phone, one game each.
 BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e way_back
 ```
 
+### An update beside a game
+
+`tests/crowded_line.rs` needs the same stack. The client plays a game the
+gateway hosts and downloads an update meanwhile, both over one line that the
+test makes narrow and wide again (`wire::Line`). The download has to keep to
+its rate while there is room, stand still when the game's frames come late, and
+be as fast as before some minutes after the line is. It takes up to twelve
+minutes and prints what the line carried in every second. The release is made
+of zeros, is never finished and never installed; up to 1.2 GB of it lies in the
+temporary folder until the test ends.
+
+```bash
+BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e crowded_line
+```
+
 ### Booster drafts
 
 The two tests in `tests/booster_draft.rs` need the same stack. One opens a

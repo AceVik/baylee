@@ -145,7 +145,8 @@ and compare the result with the number in the `.sha256` file.
 Baylee updates itself. It asks GitHub for a newer release as it starts,
 every hour, and as soon as your gateway runs a newer version. It
 downloads it, quietly during a game too, checks its signature, and
-installs it when you quit. A card in the lobby's lower left corner shows
+installs it when you quit. While you still have a seat at a game on a
+gateway it waits, so that the game takes you back. A card in the lobby's lower left corner shows
 the download as it happens (the share, the megabytes, the speed and the
 time left), then the check and the unpacking; once the update is ready
 it offers **Restart to update**, which restarts into the new version and

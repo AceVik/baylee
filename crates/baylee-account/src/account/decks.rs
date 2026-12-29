@@ -18,8 +18,8 @@ struct Stored {
     snapshot: DeckSnapshot,
 }
 fn now() -> Result<i64, Error> {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .ok()
         .and_then(|d| i64::try_from(d.as_secs()).ok())
         .ok_or(Error::Unavailable)
