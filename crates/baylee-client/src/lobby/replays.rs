@@ -33,9 +33,9 @@ use share::{ShareAsked, archive, refusal, send_share, shares};
 use words::house_name;
 pub(super) use words::{local_offset, local_time, seat_deck, seat_name};
 
-/// Whether this build keeps records and plays a replay: a computer and a
-/// page. A phone's list stands empty until its app has been watched doing it.
-pub(crate) const SHOWN: bool = cfg!(not(any(target_os = "android", target_os = "ios")));
+/// Whether this build keeps records and plays a replay: a computer, a page and
+/// an Android phone. No iPhone has been watched doing it.
+pub(crate) const SHOWN: bool = cfg!(not(target_os = "ios"));
 
 /// The record of the game just played here, held while its replay opens
 /// from the end screen.

@@ -40,7 +40,7 @@ work adds `docs/cards.md`.
   `example.rs` + `example/` where the crate already does that). Move code
   without changing it in one commit, change it in the next, so the diff of the
   move stays reviewable; card files are placed by codegen and never moved.
-- Generated files are **committed** and regenerated only via `cargo xtask codegen`;
+- Generated files are **committed** and regenerated only via `cargo run -p xtask -- codegen`;
   never edit them by hand (marked `// GENERATED`).
 - No `String`/`HashMap` iteration in engine hot paths; determinism is sacred
   (seeded RNG only, `baylee_core::ids` handles only). **Banned in

@@ -5548,6 +5548,7 @@ PictureRemove
 PictureRemoveQuestion
 PictureRemoveHint
 PictureDropHint
+PictureKinds
 PictureDragHint
 PictureZoom
 PictureTurn

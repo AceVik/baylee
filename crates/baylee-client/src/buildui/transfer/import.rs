@@ -381,16 +381,6 @@ fn file_action(commands: &mut Commands, kit: Kit, assist: &Assist, body: &mut Ve
     ));
 }
 
-/// Whether a file dropped on the window reaches the dialog: a desktop
-/// window's, never a browser's canvas or a phone.
-const fn takes_drops() -> bool {
-    cfg!(not(any(
-        target_arch = "wasm32",
-        target_os = "android",
-        target_os = "ios"
-    )))
-}
-
 // ------------------------------------------------------- nothing read yet
 
 /// Before a deck was read: where to paste, or the text that was no deck.
@@ -439,7 +429,7 @@ fn paste_face(
             );
             commands.entity(said).add_child(reads);
         }
-        if takes_drops() {
+        if crate::filepick::takes_drops() {
             let drop = controls::label(
                 commands,
                 kit,

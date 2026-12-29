@@ -220,7 +220,7 @@ impl Drop for Session<'_> {
 mod tests {
     #[test]
     fn a_slow_first_frame_may_only_delay_the_expected_training_activity() {
-        let activity = "app.test.pgo/android.app.NativeActivity";
+        let activity = "app.test.pgo/app.baylee.client.BayleeActivity";
         let timeout = format!(
             "Status: timeout\r\nLaunchState: UNKNOWN (-1)\r\nActivity: {activity}\r\nWaitTime: 19747\r\nComplete"
         );
