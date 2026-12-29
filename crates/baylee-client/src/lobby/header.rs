@@ -1478,7 +1478,6 @@ pub(super) fn keep_the_bearer(
         .bypass_change_detection()
         .lobby
         .bearer_due(time.delta_secs());
-    #[cfg(not(target_arch = "wasm32"))]
     state.bearer.set(state.lobby.token().unwrap_or_default());
     if due && let Some(token) = state.lobby.token() {
         http::renew_bearer(&state.gateway, token, state.gateway_epoch, &mailbox);

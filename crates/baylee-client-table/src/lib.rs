@@ -86,6 +86,7 @@ pub mod elimination;
 pub mod event_cosmetics;
 pub mod face;
 pub mod feltmat;
+pub mod files;
 pub mod filterui;
 pub mod flip;
 pub mod floormat;

@@ -1,6 +1,7 @@
 //! The record of the game being played, on a disk.
 
-use super::{FOLDER, file, past_header, retain};
+use super::{FOLDER, file, past_header};
+use baylee_client_core::bugreport::RecordFile;
 
 /// The record of the game being played, on disk as it is played.
 pub struct LiveRecord {
@@ -146,5 +147,57 @@ impl LiveRecord {
         let _ = file.try_lock();
         retain(folder);
         Some(file)
+    }
+}
+
+/// Deletes the oldest records in `folder` past the bounds.
+pub(super) fn retain(folder: &std::path::Path) {
+    for doomed in baylee_client_core::bugreport::retention(&records_in(folder)) {
+        let _ = std::fs::remove_file(folder.join(doomed));
+    }
+}
+
+/// Every file in `folder`, with its size and when it was last written.
+fn records_in(folder: &std::path::Path) -> Vec<RecordFile> {
+    bevy::tasks::block_on(crate::files::Shelf::at(folder.to_owned()).list())
+}
+
+/// Repairs what a crash left of the kept records, once, at start.
+pub fn recover() {
+    if let Some(folder) = crate::settings::store::folder(FOLDER) {
+        recover_in(&folder);
+    }
+}
+
+/// [`recover`] in `folder`: each record cut short is cut back to its whole
+/// lines, and one with nothing past its header removed. A whole file, and
+/// one another client holds the lock on, is left as it is.
+pub fn recover_in(folder: &std::path::Path) {
+    use baylee_client_core::bugreport::{ReadBack, gzip, is_record_file_name, read_back};
+    for RecordFile { name, .. } in records_in(folder) {
+        if !is_record_file_name(&name) {
+            continue;
+        }
+        let path = folder.join(&name);
+        // Closed, and its lock given back, before anything is done to it.
+        let bytes = {
+            let Ok(mut open) = std::fs::File::open(&path) else {
+                continue;
+            };
+            if let Err(std::fs::TryLockError::WouldBlock) = open.try_lock() {
+                continue;
+            }
+            let Ok(bytes) = file::read_open(&mut open) else {
+                continue;
+            };
+            bytes
+        };
+        match read_back(&bytes) {
+            ReadBack::Whole | ReadBack::TooLarge => {}
+            ReadBack::Torn(lines) => crate::settings::store::write_at(&path, gzip(&lines)),
+            ReadBack::Empty => {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
     }
 }

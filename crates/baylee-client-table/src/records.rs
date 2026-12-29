@@ -1,12 +1,12 @@
-//! The records of games this client hosted itself, kept on disk (#315).
+//! The records of games this client hosted itself, kept by it (#315).
 //!
 //! The local engine sends the renderer each step of a game against the house.
 //! The client keeps the last few games itself, gzipped, in
 //! `records/` beside its settings, bounded by
 //! `bugreport::retention` (count and weight). They stay on this machine:
 //! a record leaves it only with a report the player ticked it for, and
-//! the form reads the one in memory, never these files. In a browser
-//! there is no such folder (`settings::store::folder`), and nothing is kept.
+//! the form reads the one in memory, never these files. A page keeps them in
+//! its browser's store (`page.rs`, `crate::files`).
 //!
 //! **Written as the game is played, not when it ends.** The record used to
 //! reach the disk at the game's end or when the table was left, from
@@ -25,18 +25,26 @@
 //! to its whole lines, and one with nothing past its header is removed. A
 //! file another running client holds its lock on is left alone.
 
-use baylee_client_core::bugreport::RecordFile;
-
 /// The folder the records live in, beside the settings.
-const FOLDER: &str = "records";
+pub(crate) const FOLDER: &str = "records";
 /// The archived ones, under it: out of the retention's reach (it trims the
-/// folder's own files only), there to be brought back.
+/// folder's own files only), there to be brought back
+/// ([`crate::files::Shelf::hand_over`]). Back, one counts from now: the
+/// retention would otherwise delete it, the oldest of them all, at the end of
+/// the next game.
 pub const ARCHIVE: &str = "archive";
 
 pub mod file;
+// PLATFORM(browser): a page writes through its browser, which answers later. Both halves offer the
+// same calls, so whoever plays a game does not ask which it is.
+#[cfg(not(target_arch = "wasm32"))]
 mod live;
-
-pub use live::LiveRecord;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod page;
+#[cfg(not(target_arch = "wasm32"))]
+pub use live::{LiveRecord, recover, recover_in};
+#[cfg(target_arch = "wasm32")]
+pub use page::LiveRecord;
 
 /// Whether `record` holds a line past its header.
 fn past_header(record: &[u8]) -> bool {
@@ -44,62 +52,6 @@ fn past_header(record: &[u8]) -> bool {
         .iter()
         .position(|b| *b == b'\n')
         .is_some_and(|end| end + 1 < record.len())
-}
-
-/// Deletes the oldest records in `folder` past the bounds.
-fn retain(folder: &std::path::Path) {
-    for doomed in baylee_client_core::bugreport::retention(&records_in(folder)) {
-        let _ = std::fs::remove_file(folder.join(doomed));
-    }
-}
-
-/// Every file in `folder`, with its size and when it was last written.
-fn records_in(folder: &std::path::Path) -> Vec<RecordFile> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|entry| {
-            let about = entry.metadata().ok()?;
-            let since = about.modified().ok();
-            Some(RecordFile {
-                name: entry.file_name().into_string().ok()?,
-                bytes: about.len(),
-                since_ms: since.map_or(0, epoch_ms),
-            })
-        })
-        .collect()
-}
-
-/// `at` in milliseconds since the Unix epoch.
-fn epoch_ms(at: std::time::SystemTime) -> u64 {
-    at.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| {
-        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-    })
-}
-
-/// Moves the record `name` from the folder into its `archive`, or back.
-/// Back, it counts from now: [`retain`] would otherwise delete it, the oldest
-/// of them all, at the end of the next game.
-///
-/// # Errors
-/// The file system's own.
-pub fn put_away(folder: &std::path::Path, name: &str, away: bool) -> std::io::Result<()> {
-    let kept = folder.join(name);
-    let archive = folder.join(ARCHIVE);
-    let archived = archive.join(name);
-    if away {
-        std::fs::create_dir_all(&archive)?;
-        return std::fs::rename(kept, archived);
-    }
-    // Before the move, so that the file never stands in the folder as old as
-    // its game.
-    std::fs::File::options()
-        .append(true)
-        .open(&archived)?
-        .set_modified(std::time::SystemTime::now())?;
-    std::fs::rename(archived, kept)
 }
 
 /// The kept record `name` as the record it holds, every whole line of it;
@@ -117,50 +69,13 @@ pub fn read_kept_in(folder: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     baylee_client_core::bugreport::inflate(&bytes)
 }
 
-/// Repairs what a crash left of the kept records, once, at start.
-pub fn recover() {
-    if let Some(folder) = crate::settings::store::folder(FOLDER) {
-        recover_in(&folder);
-    }
-}
-
-/// [`recover`] in `folder`: each record cut short is cut back to its whole
-/// lines, and one with nothing past its header removed. A whole file, and
-/// one another client holds the lock on, is left as it is.
-pub fn recover_in(folder: &std::path::Path) {
-    use baylee_client_core::bugreport::{ReadBack, gzip, is_record_file_name, read_back};
-    for RecordFile { name, .. } in records_in(folder) {
-        if !is_record_file_name(&name) {
-            continue;
-        }
-        let path = folder.join(&name);
-        // Closed, and its lock given back, before anything is done to it.
-        let bytes = {
-            let Ok(mut file) = std::fs::File::open(&path) else {
-                continue;
-            };
-            if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
-                continue;
-            }
-            let Ok(bytes) = self::file::read_open(&mut file) else {
-                continue;
-            };
-            bytes
-        };
-        match read_back(&bytes) {
-            ReadBack::Whole | ReadBack::TooLarge => {}
-            ReadBack::Torn(lines) => crate::settings::store::write_at(&path, gzip(&lines)),
-            ReadBack::Empty => {
-                let _ = std::fs::remove_file(&path);
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::live::retain;
     use super::*;
+    use crate::files::Shelf;
     use baylee_client_core::bugreport::{ReadBack, gzip, read_back, record_file_name};
+    use bevy::tasks::block_on;
 
     const HEADER: &[u8] = b"{\"kind\":\"header\",\"record\":1}\n";
 
@@ -193,7 +108,9 @@ mod tests {
     fn a_record_brought_back_outlives_the_next_games() {
         use baylee_client_core::bugreport::KEEP_RECORDS;
         let folder = Scratch::new("brought-back");
-        let started = epoch_ms(std::time::SystemTime::now()) - 1_000_000;
+        let shelf = Shelf::at(folder.0.clone());
+        let away = shelf.inner(ARCHIVE);
+        let started = 1_759_000_000_000;
         let game = |n: u64| {
             let name = record_file_name(started + n, n);
             std::fs::write(folder.0.join(&name), gzip(HEADER)).expect("written");
@@ -201,7 +118,7 @@ mod tests {
             name
         };
         let old = game(0);
-        put_away(&folder.0, &old, true).expect("archived");
+        block_on(shelf.hand_over(&old, &away)).expect("archived");
         for n in 1..=KEEP_RECORDS as u64 {
             game(n);
         }
@@ -212,12 +129,12 @@ mod tests {
             .open(folder.0.join(ARCHIVE).join(&old))
             .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
             .expect("aged");
-        put_away(&folder.0, &old, false).expect("brought back");
+        block_on(away.hand_over(&old, &shelf)).expect("brought back");
         let next = game(100);
         assert!(folder.0.join(&next).exists(), "the game just played");
         assert!(folder.0.join(&old).exists(), "the one asked for");
         assert_eq!(
-            records_in(&folder.0)
+            block_on(shelf.list())
                 .iter()
                 .filter(|file| file.name.starts_with("game-"))
                 .count(),

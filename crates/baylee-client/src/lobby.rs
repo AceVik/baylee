@@ -105,7 +105,6 @@ pub struct LobbyState {
     #[cfg(target_arch = "wasm32")]
     web: websign::Web,
     /// The session's current bearer, for what outlives one: a replay.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) bearer: crate::replay::Bearer,
     /// The renderer-free state machine.
     pub lobby: Lobby,
@@ -761,7 +760,6 @@ impl LobbyState {
             unseen: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             adventure: destination::Entry::default(),
-            #[cfg(not(target_arch = "wasm32"))]
             bearer: crate::replay::Bearer::default(),
             auth_probes: Arc::default(),
             probes: std::collections::HashMap::new(),

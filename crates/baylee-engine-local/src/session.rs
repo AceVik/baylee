@@ -11,7 +11,9 @@ use baylee_local_link::{
 };
 use baylee_protocol::v1::Envelope;
 use std::collections::BTreeMap;
+mod boxed;
 mod external;
+pub use boxed::{Game, open, reopen};
 
 /// A duel hosted inside this process.
 ///

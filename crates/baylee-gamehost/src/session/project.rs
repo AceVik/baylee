@@ -238,7 +238,7 @@ impl Checker {
         }
     }
 
-    fn finish(self, inputs: u64, stop: Stop) -> Projection {
+    const fn finish(&self, inputs: u64, stop: Stop) -> Projection {
         Projection {
             inputs,
             exact_to: self.exact_to,
@@ -430,7 +430,6 @@ pub fn project_with_detection<D: baylee_engine::engine::LoopDetection>(
 ///
 /// # Errors
 /// As [`project_with_detection`], plus refusal of an unsupported native manifest.
-#[allow(clippy::too_many_lines)] // one pass over the record, line by line, as a replay is told
 pub fn project_with_registry<
     D: baylee_engine::engine::LoopDetection,
     R: crate::session::SessionRegistry,
@@ -441,7 +440,59 @@ pub fn project_with_registry<
     verify: Verify,
     mut sink: impl FnMut(Moment) -> ControlFlow<()>,
 ) -> Result<Projection, ReplayError> {
-    let mut lines = record::lines_of(record).peekable();
+    let mut steps = steps::<D, R>(record, names, perspective, verify)?;
+    loop {
+        match steps.go_on()? {
+            Told::Moment(moment) => {
+                if sink(moment).is_break() {
+                    return Ok(steps.cancelled());
+                }
+            }
+            Told::Done(projection) => return Ok(projection),
+        }
+    }
+}
+
+/// What a projection comes to with its next step.
+#[derive(Debug)]
+pub enum Told {
+    /// The next moment.
+    Moment(Moment),
+    /// It is over: nothing follows.
+    Done(Projection),
+}
+
+/// The lines of a record, each read when its turn comes.
+type Lines<'r> = Box<dyn Iterator<Item = Result<Line, ReplayError>> + Send + 'r>;
+
+/// A projection one moment at a time, for whoever has other work between two
+/// of them: a page has one thread. [`project_with_registry`] is this, driven
+/// to its end.
+pub struct Steps<'r, D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry> {
+    lines: std::iter::Peekable<Lines<'r>>,
+    teller: Teller<D, R>,
+    checker: Checker,
+    /// The record inputs applied.
+    inputs: u64,
+    /// The moment before the first input, until it is told: its time, and
+    /// how the session compared.
+    opening: Option<(u64, Result<Check, ()>)>,
+}
+
+/// Begins a projection of `record`, as [`project_with_registry`], of which
+/// the caller asks for each moment ([`Steps::go_on`]).
+///
+/// # Errors
+/// The record does not open with a header this build reads, its preset
+/// builds no engine, or the perspective names a seat the table does not have.
+pub fn steps<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry>(
+    record: &[u8],
+    names: Vec<String>,
+    perspective: Perspective,
+    verify: Verify,
+) -> Result<Steps<'_, D, R>, ReplayError> {
+    let lines: Lines<'_> = Box::new(record::lines_of(record));
+    let mut lines = lines.peekable();
     let Some(Line::Header {
         record: RECORD_VERSION,
         preset,
@@ -485,73 +536,92 @@ pub fn project_with_registry<
         _ => 0,
     };
     session.tell_time(first_at);
-    let Ok(check) = opening else {
-        return Ok(checker.finish(0, Stop::Diverged { input: None }));
-    };
-    let mut teller = Teller {
-        session,
-        lens,
-        last: Last::Nothing,
-    };
-    let frames = teller.opening();
-    if sink(Moment {
-        input: None,
-        at: first_at,
-        check,
-        frames,
+    Ok(Steps {
+        lines,
+        teller: Teller {
+            session,
+            lens,
+            last: Last::Nothing,
+        },
+        checker,
+        inputs: 0,
+        opening: Some((first_at, opening)),
     })
-    .is_break()
-    {
-        return Ok(checker.finish(0, Stop::Cancelled));
-    }
-    let mut inputs = 0;
-    for line in lines {
-        match line? {
-            Line::Header { .. } => return Err(ReplayError::NoHeader),
-            Line::Chair { .. }
-            | Line::Connection { .. }
-            | Line::Setting { .. }
-            | Line::DeclaredMind { .. } => {}
-            Line::Input {
-                n,
+}
+
+impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry> Steps<'_, D, R> {
+    /// The next moment, or how it ended. Not asked again after its end.
+    ///
+    /// # Errors
+    /// A complete line that does not parse, or a record that says the game
+    /// ended where the replayed one has not.
+    pub fn go_on(&mut self) -> Result<Told, ReplayError> {
+        if let Some((at, opening)) = self.opening.take() {
+            let Ok(check) = opening else {
+                return Ok(self.done(Stop::Diverged { input: None }));
+            };
+            return Ok(Told::Moment(Moment {
+                input: None,
                 at,
-                seat,
-                by,
-                action,
-                hash,
-                seen,
-                ..
-            } => {
-                let session = &mut teller.session;
-                session.tell_time(at);
-                if !session.replayed(PlayerId::new(seat), by, action) {
-                    return Ok(checker.finish(inputs, Stop::Refused { input: n }));
-                }
-                inputs += 1;
-                let Ok(check) = checker.check(session, Some(n), &hash, seen.as_deref()) else {
-                    return Ok(checker.finish(inputs, Stop::Diverged { input: Some(n) }));
-                };
-                let frames = teller.frames();
-                if sink(Moment {
-                    input: Some(n),
+                check,
+                frames: self.teller.opening(),
+            }));
+        }
+        while let Some(line) = self.lines.next() {
+            match line? {
+                Line::Header { .. } => return Err(ReplayError::NoHeader),
+                Line::Chair { .. }
+                | Line::Connection { .. }
+                | Line::Setting { .. }
+                | Line::DeclaredMind { .. } => {}
+                Line::Input {
+                    n,
                     at,
-                    check,
-                    frames,
-                })
-                .is_break()
-                {
-                    return Ok(checker.finish(inputs, Stop::Cancelled));
+                    seat,
+                    by,
+                    action,
+                    hash,
+                    seen,
+                    ..
+                } => {
+                    let session = &mut self.teller.session;
+                    session.tell_time(at);
+                    if !session.replayed(PlayerId::new(seat), by, action) {
+                        return Ok(self.done(Stop::Refused { input: n }));
+                    }
+                    self.inputs += 1;
+                    let Ok(check) = self.checker.check(session, Some(n), &hash, seen.as_deref())
+                    else {
+                        return Ok(self.done(Stop::Diverged { input: Some(n) }));
+                    };
+                    return Ok(Told::Moment(Moment {
+                        input: Some(n),
+                        at,
+                        check,
+                        frames: self.teller.frames(),
+                    }));
                 }
-            }
-            Line::End { n, .. } => {
-                if !matches!(teller.session.engine.pending(), Pending::GameOver(_)) {
-                    return Err(ReplayError::NotOver { n });
+                Line::End { n, .. } => {
+                    let pending = self.teller.session.engine.pending();
+                    if !matches!(pending, Pending::GameOver(_)) {
+                        return Err(ReplayError::NotOver { n });
+                    }
+                    return Ok(self.done(Stop::End));
                 }
-                return Ok(checker.finish(inputs, Stop::End));
             }
         }
+        Ok(self.done(Stop::Cut))
     }
-    Ok(checker.finish(inputs, Stop::Cut))
+
+    fn done(&self, stop: Stop) -> Told {
+        Told::Done(self.checker.finish(self.inputs, stop))
+    }
+
+    /// How far it came, for a caller who asks for no more of it.
+    #[must_use]
+    pub fn cancelled(&self) -> Projection {
+        self.checker.finish(self.inputs, Stop::Cancelled)
+    }
 }
 
 pub use baylee_record::{Controller, SeatSummary, Summary, deck_colours, summary};
