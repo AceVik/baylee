@@ -11,7 +11,9 @@ use super::asks::{Order, Question, Sought};
 use super::balance::Balance;
 use super::card_use::{CardList, CardUse};
 use super::cards::{BlockPage, CardPage, Coverage, SetCards, Sets};
-use super::central::{self, Answer, Approval, GameResult, ReportState, SetupRead};
+use super::central::{
+    self, Answer, Approval, Barred, GameResult, ReportState, SetupRead, calendar,
+};
 use super::connections::Connections;
 use super::database::Database;
 use super::games::{End, GameDecks, GamePage, Played, Sitter};
@@ -453,8 +455,84 @@ fn a_gateway_that_does_not_say_what_may_be_ordered_offers_what_it_always_did() {
     }
 }
 
+/// A Central from before its administrators' orders of 0.5.5 says nothing of them, and
+/// one after says that nothing holds: the page offers them there alone.
+#[test]
+fn central_says_whether_it_takes_an_administrators_orders() {
+    let account = |bar: &str| {
+        let told = format!(r#"{{"answer": "account", "account": {{}}, "gateways": []{bar}}}"#);
+        match Answer::read(read(&told)) {
+            Ok(Answer::Account { barred, .. }) => barred,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(account(""), Barred::Unsaid);
+    assert_eq!(account(r#", "bar": null"#), Barred::No);
+    let told = account(r#", "bar": {"since": 1, "until": 2, "reason": "Why"}"#);
+    assert!(matches!(told, Barred::Held(bar) if bar.reason == "Why"));
+    let ais = Answer::read(read(r#"{"answer": "ai_players", "players": []}"#));
+    let Ok(Answer::AiPlayers {
+        most_daily_games, ..
+    }) = ais
+    else {
+        panic!("AI players");
+    };
+    assert_eq!(most_daily_games, None);
+}
+
+/// What Central itself writes for its calendar is what this client reads.
+#[test]
+fn centrals_calendar_is_read_as_central_writes_it() {
+    use central_api::admin::calendar as real;
+    let day = 86_400;
+    let written = real::Calendar {
+        ladder: vec![real::LadderSeason {
+            id: [1; 16],
+            starts_at: 0,
+            ends_at: None,
+            players: 12,
+            matches: 30,
+        }],
+        stock: vec![real::stock("daily", day, 5, &[0, day])],
+        entries: [
+            real::Standing::Published,
+            real::Standing::Withdrawn,
+            real::Standing::Prepared,
+        ]
+        .map(|standing| real::Entry {
+            id: [2; 16],
+            kind: "tower".into(),
+            starts_at: 0,
+            ends_at: 7 * day,
+            standing,
+        })
+        .into(),
+    };
+    let told: calendar::Calendar =
+        serde_json::from_value(serde_json::to_value(&written).unwrap()).unwrap();
+    assert_eq!(told.ladder[0].players, 12);
+    assert_eq!(
+        (told.stock[0].days, told.stock[0].until),
+        (1, Some(2 * day))
+    );
+    let standings: Vec<_> = told.entries.iter().map(|entry| entry.standing).collect();
+    assert_eq!(
+        standings,
+        [
+            calendar::Standing::Published,
+            calendar::Standing::Withdrawn,
+            calendar::Standing::Prepared
+        ]
+    );
+    let Ok(Answer::Seasons { calendar }) = Answer::read(read(made_up::central::SEASONS)) else {
+        panic!("the seasons");
+    };
+    assert!(calendar.entries.len() > 20 && calendar.stock.len() == 2);
+}
+
 /// Every answer of Central's, and what is worth a check in each.
 #[test]
+#[expect(clippy::too_many_lines, reason = "one answer after the other")]
 fn centrals_answers_are_read() {
     use made_up::central as told;
     let answer = |text: &str| Answer::read(read(text)).unwrap();
@@ -515,11 +593,21 @@ fn centrals_answers_are_read() {
             .iter()
             .any(|account| account.display_name.is_none())
     );
-    let Answer::Account { account, gateways } = answer(told::ACCOUNT) else {
-        panic!("an account");
+    let Answer::Account {
+        account,
+        gateways,
+        barred: Barred::Held(bar),
+    } = answer(told::ACCOUNT)
+    else {
+        panic!("an account that is kept out of ranked matches");
     };
     assert!(account.tag.is_some() && gateways[0].approved);
-    let Answer::AiPlayers { players } = answer(told::AI_PLAYERS) else {
+    assert_eq!(account.barred_until, Some(bar.until));
+    let Answer::AiPlayers {
+        players,
+        most_daily_games: Some(_),
+    } = answer(told::AI_PLAYERS)
+    else {
         panic!("AI players");
     };
     assert!(players.iter().any(|player| !player.enabled));

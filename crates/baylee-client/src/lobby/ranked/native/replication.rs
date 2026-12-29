@@ -6,6 +6,7 @@ use baylee_account::{
     clerk::Clerk,
     ranked::{
         Id, QueueState, Request, Response,
+        bar::Bar,
         replica::{ConsentState, Fence, Phase, SeatRequest, SeatResponse, SeatStatus},
     },
 };
@@ -207,6 +208,16 @@ pub(super) async fn read(
         documents,
         hosting,
     }))
+}
+
+/// Why Central refused a search, where that is because an administrator keeps the
+/// player out of ranked matches. A Central from before that knows no such question,
+/// and the refusal stands without a reason.
+pub(super) async fn barred(account: &mut Clerk) -> Option<Bar> {
+    match account.ranked(Request::Barred).await {
+        Ok(Response::Barred { bar }) => bar,
+        _ => None,
+    }
 }
 
 pub(super) fn observe(worker: &mut Worker, route: Route) -> QueueState {

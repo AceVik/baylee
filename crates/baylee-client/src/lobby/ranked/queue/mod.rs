@@ -99,6 +99,7 @@ pub(super) struct Look {
     played: Option<api::Id>,
     error: Option<baylee_account::Error>,
     deck_rejection: Option<super::native::Rejection>,
+    barred: Option<baylee_account::ranked::bar::Bar>,
     pub(super) queue: QueueState,
     deck: Option<Box<DeckSummary>>,
     own: Option<OwnRank>,
@@ -173,6 +174,7 @@ pub(super) fn look(
         played: state.ranked_net.played,
         error: state.ranked_net.error,
         deck_rejection: state.ranked_net.deck_rejection.clone(),
+        barred: state.ranked_net.barred.clone(),
         opponents: super::choice::shown(state, settings),
         first_win: matches!(
             state.ranked_net.shown_queue(),
@@ -729,10 +731,20 @@ const fn error_phrase(err: baylee_account::Error) -> Phrase {
 fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     let lang = kit.lang();
     if let Some(err) = look.error {
-        let why = look
-            .deck_rejection
-            .as_ref()
-            .map_or_else(|| error_phrase(err), super::native::Rejection::headline);
+        let headline = if let Some(bar) = &look.barred {
+            let clock = baylee_client_core::manage::desk::moments::Clock {
+                now: crate::wallclock::unix(),
+                offset: parts::local_offset(),
+            };
+            let until = clock.moment(lang, bar.until);
+            Phrase::RankedBarred.fill(lang, &[&until])
+        } else {
+            let why = look
+                .deck_rejection
+                .as_ref()
+                .map_or_else(|| error_phrase(err), super::native::Rejection::headline);
+            why.text(lang).to_owned()
+        };
         let box_node = commands
             .spawn((
                 Node {
@@ -754,7 +766,7 @@ fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             commands,
             kit,
             glyph::CLOSE,
-            why.text(lang),
+            &headline,
             kit.m.small,
             tokens::DANGER,
         );
@@ -763,9 +775,17 @@ fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             .deck_rejection
             .as_ref()
             .map(|rejection| rejection.message(lang))
-            .filter(|detail| !detail.is_empty());
+            .filter(|detail| !detail.is_empty())
+            .or_else(|| {
+                let bar = look.barred.as_ref()?;
+                Some(Phrase::RankedBarredWhy.fill(lang, &[&bar.reason]))
+            });
         if let Some(detail) = detail {
             label(commands, box_node, kit, &detail, kit.m.small, tokens::INK);
+        }
+        if look.barred.is_some() {
+            // Asked again it is refused again.
+            return;
         }
         btn(
             commands,

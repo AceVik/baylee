@@ -67,6 +67,8 @@ pub enum AtCentral {
     AiPlayers,
     /// Their settings.
     AiSettings,
+    /// The seasons and the tasks' calendar.
+    Seasons,
     /// Bug reports.
     Reports {
         /// In this state alone.
@@ -158,6 +160,7 @@ impl AtCentral {
             },
             Self::AiPlayers => Ask::AiPlayers {},
             Self::AiSettings => Ask::AiSettings {},
+            Self::Seasons => Ask::Seasons {},
             Self::Reports {
                 state,
                 text,

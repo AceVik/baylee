@@ -25,6 +25,7 @@ mod machine;
 mod now;
 mod people;
 mod reports;
+mod seasons;
 mod settings;
 mod statistics;
 mod today;
@@ -125,8 +126,9 @@ fn page(
         (None, Section::Audit) => central::audit(cx),
         (None, Section::Settings) => settings::settings(cx, controls),
         (None, Section::Orders) => audit::orders(cx, controls),
+        (None, Section::Seasons) => seasons::seasons(cx),
         // `Section::TO_COME`: no list names them and nothing leads here.
-        (None, Section::Services | Section::Seasons) => {
+        (None, Section::Services) => {
             Err(State::Empty(cx.text(Phrase::ManageMissing)))
         }
     }

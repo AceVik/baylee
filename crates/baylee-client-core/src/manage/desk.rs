@@ -8,6 +8,7 @@
 //! while it is said is what it wants to know ([`wanted`]), so nothing is asked
 //! for that nobody looks at.
 
+pub mod central_orders;
 pub mod moments;
 pub mod orders;
 pub mod own;
@@ -602,6 +603,7 @@ impl Desk {
                 AtCentral::Games { .. } => Section::Matches,
                 AtCentral::Accounts { .. } => Section::Accounts,
                 AtCentral::AiPlayers => Section::AiPlayers,
+                AtCentral::Seasons => Section::Seasons,
                 AtCentral::Reports { .. } => Section::Reports,
                 AtCentral::Challenges(_) => Section::Challenges,
                 AtCentral::ChatHealth(_) => Section::Chat,

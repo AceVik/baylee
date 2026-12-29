@@ -829,6 +829,60 @@ ManageChatBusy = Too many at once
 ManageChatConflict = Out of order
 ManageChatUnavailable = Server not ready
 ManageChatHow = Messages are encrypted. Only their number is known.
+# What an administrator of Baylee Central does to an account, an AI player and a
+# gateway.
+ManageForOneYear = 1 year
+ManageSignOutAll = Sign out everywhere
+# Arguments: player
+ManageSignOutTitle = Sign { $player } out everywhere?
+ManageSignOutBody = Every session of this account ends, in the client and on the website. The password stays, so they can sign in again at once.
+# Arguments: player
+ManageSignedOut = { $player } is signed out everywhere.
+ManageBar = Exclude from ranked
+# Arguments: player
+ManageBarTitle = Exclude { $player } from ranked matches?
+ManageBarBody = A search that waits ends. A match that runs is played to the end and counts.
+# Arguments: player
+ManageBarred = { $player } is excluded from ranked matches.
+ManageLiftBar = Allow ranked again
+# Arguments: player
+ManageLiftBarTitle = Allow { $player } ranked matches again?
+ManageLiftBarBody = They can search for a match at once.
+# Arguments: player
+ManageBarLifted = { $player } can play ranked matches again.
+ManageBarredState = Not in ranked
+ManageBarredUntil = Excluded from ranked until
+# Arguments: reason
+ManageBarredWhy = The player reads: “{ $reason }”
+ManageAiGames = Games a day
+# Arguments: player
+ManageAiGamesTitle = How many games a day may { $player } play?
+# Arguments: now, most
+ManageAiGamesBody = Now: { $now }. At most { $most }, and 0 for none.
+# Arguments: player
+ManageAiGamesDone = The games a day of { $player } are changed.
+ManageStopHosting = End ranked hosting
+# Arguments: gateway
+ManageStopHostingTitle = Take ranked matches away from “{ $gateway }”?
+# Arguments: count
+ManageStopHostingBody = New matches are played elsewhere. Matches there now: { $count }.
+# Arguments: count
+ManageStopHostingEnds = Without a second host, ended without a rating: { $count }. The others go on at their second host.
+# Arguments: gateway
+ManageStoppedHosting = “{ $gateway }” hosts no more ranked matches.
+ManageRankedThere = Ranked
+ManageNotThereYet = This Baylee Central cannot do it yet.
+# The ladder's seasons and the calendar of the tasks.
+# Arguments: day
+ManageReadyUntil = ready until { $day }
+ManageNoneReady = none for today
+ManageLadderSeasons = Seasons of the ladder
+ManageEndsAt = Ends
+ManageTaskCalendar = Calendar of the tasks
+ManageStandsPublished = Published
+ManageStandsWithdrawn = Withdrawn
+ManageStandsPrepared = Prepared
+ManageSeasonsHow = The operator begins and ends a season. What a task is about is not shown here.
 # The audit log.
 ManageWho = Who
 ManageDidWhat = Did what
@@ -851,6 +905,9 @@ ManageDidDisabled = gateway disabled
 ManageDidRankedVerified = gateway cleared for ranked
 ManageDidRankedRevoked = gateway no longer ranked
 ManageDidTokenRevoked = gateway’s key withdrawn
+ManageDidSignedOut = signed out everywhere
+ManageDidBarred = excluded from ranked
+ManageDidBarLifted = allowed ranked again
 ManageDidRegistrationOpened = registration opened
 ManageDidRegistrationClosed = registration closed
 ManageDidReportStatus = report’s state changed

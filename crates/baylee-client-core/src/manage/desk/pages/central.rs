@@ -1,6 +1,7 @@
 //! Baylee Central in sums, its tasks, its chat, its gateways and its audit.
 
 use super::super::Answered;
+use super::super::central_orders::AtCentral as Order;
 use super::super::orders::Intent;
 use super::super::wanted::{AtCentral, Wanted};
 use super::{
@@ -434,10 +435,11 @@ fn tries_columns(cx: &Cx<'_>) -> Vec<Column> {
     ]
 }
 
-fn task_kind(cx: &Cx<'_>, kind: &str) -> String {
+pub(super) fn task_kind(cx: &Cx<'_>, kind: &str) -> String {
     match kind {
         "daily" => cx.text(Phrase::ChallengeDaily),
         "weekly" => cx.text(Phrase::ChallengeWeekly),
+        "tower" => cx.text(Phrase::ManageKindTower),
         other => other.to_owned(),
     }
 }
@@ -762,12 +764,27 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
                     seen,
                     count(|(players, _, _)| players),
                     count(|(_, _, games)| games),
+                    match (gateway.ranked, gateway.matches) {
+                        (true, Some(matches)) => Cell::count(lang, u64::from(matches)),
+                        (true, None) => Cell::yes(lang, true),
+                        (false, _) => Cell::unknown(lang),
+                    },
                     Cell::text(gateway.version.clone()),
                     owner.map_or_else(|| Cell::unknown(lang), Cell::text),
                 ],
             );
             // The official one is not switched from here.
             if !gateway.official {
+                if let Some(matches) = gateway.matches.filter(|_| gateway.ranked) {
+                    let stop = Order::StopHosting {
+                        gateway: gateway.id,
+                        name: name.clone(),
+                        matches,
+                        alone: gateway.matches_alone,
+                    };
+                    let act = Act::Ask(Intent::AtCentral(stop));
+                    row.presses.push(danger(cx, Phrase::ManageStopHosting, act));
+                }
                 row.presses.push(if gateway.state == Approval::Approved {
                     order(false, Phrase::ManageDisable)
                 } else {
@@ -791,6 +808,7 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
                     .spare(1),
                 Column::number(cx.text(Phrase::ManageTabPlayers), 5.0).spare(2),
                 Column::number(cx.text(Phrase::ManageGames), 4.5).spare(3),
+                Column::number(cx.text(Phrase::ManageRankedThere), 5.5).spare(7),
                 Column::text(cx.text(Phrase::ManageBuild), 5.0)
                     .growing(0.3)
                     .spare(6),
@@ -830,6 +848,9 @@ fn deed(lang: Lang, action: &str) -> String {
         "account.tag_changed" => Phrase::ManageDidTagChanged,
         "account.locked" => Phrase::ManageDidLocked,
         "account.erased" => Phrase::ManageDidErased,
+        "account.signed_out" => Phrase::ManageDidSignedOut,
+        "account.ranked_barred" => Phrase::ManageDidBarred,
+        "account.ranked_bar_lifted" => Phrase::ManageDidBarLifted,
         "ai.created" => Phrase::ManageDidAiCreated,
         "ai.changed" => Phrase::ManageDidAiChanged,
         "ai.enabled" => Phrase::ManageDidAiEnabled,

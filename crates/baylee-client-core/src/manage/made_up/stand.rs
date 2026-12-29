@@ -149,7 +149,7 @@ fn details() -> Vec<(&'static str, Detail)> {
     let first = |wanted: AtCentral| match MadeUp::default().answer(&Wanted::Central(wanted)) {
         Ok(Answered::Central(answer)) => match *answer {
             Answer::Accounts { accounts, .. } => accounts.first().map(|of| of.id),
-            Answer::AiPlayers { players } => players.first().map(|of| of.account),
+            Answer::AiPlayers { players, .. } => players.first().map(|of| of.account),
             Answer::Reports { reports, .. } => reports.first().map(|of| of.id),
             _ => None,
         },
@@ -562,6 +562,7 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
         AtCentral::Account(_) => central::ACCOUNT,
         AtCentral::AiPlayers => central::AI_PLAYERS,
         AtCentral::AiSettings => central::AI_SETTINGS,
+        AtCentral::Seasons => central::SEASONS,
         AtCentral::Reports { .. } => central::REPORTS,
         AtCentral::Report(_) => central::REPORT,
         AtCentral::Gateways { .. } => central::GATEWAYS,

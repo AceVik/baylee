@@ -89,6 +89,8 @@ pub mod central {
     pub const AI_PLAYERS: &str = include_str!("made_up/central/ai_players.json");
     /// `Ask::AiSettings`.
     pub const AI_SETTINGS: &str = include_str!("made_up/central/ai_settings.json");
+    /// `Ask::Seasons`.
+    pub const SEASONS: &str = include_str!("made_up/central/seasons.json");
     /// `Ask::Reports`.
     pub const REPORTS: &str = include_str!("made_up/central/reports.json");
     /// `Ask::Report`.

@@ -395,6 +395,13 @@ first simply goes. The countdown counts on Central's clock, learnt from the
 second near the time, since fill-in happens inside the account's own status
 poll. Leave stays in its place, greyed while its answer comes.
 
+Central refuses the search of a player whom one of its administrators keeps out of
+ranked matches (Central's `docs/administration.md` §"Kept out of ranked matches").
+The worker then asks why (`ranked::Request::Barred`, after a refused join alone), and
+the desk says until when and the reason in the place of a refusal, without *Retry*,
+until the next search. A Central that does not know the question leaves the refusal
+as it was.
+
 The signed-in Ranked desk automatically requests the selected deck's Elo,
 sending Central hashed card identities and copy counts from the main deck
 and sideboard. Filtering and paging never request other decks. The returned projection
@@ -1263,6 +1270,17 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   its question says how many games go on or are ended before it is ordered, and
   games going on is what is chosen until somebody chooses the other. The questions
   of all orders about the gateway itself are in `desk/own.rs`.
+- **What Central's administrators order there** (`desk/central_orders.rs`,
+  0.5.5) stands where its subject does: an account's page signs it out everywhere,
+  excludes it from ranked matches for 1 day to a year with a reason its player
+  reads, and lets it in again; an AI player's page sets its games a day; the list
+  of gateways takes ranked matches away from one and says beforehand how many run
+  there and how many of them end without a rating. Its *Seasons* (`pages/seasons.rs`)
+  are read only: the ladder's seasons, the calendar of the tasks and the Tower, and
+  until when there is a Daily and a Weekly without a gap, amber under seven days and
+  red without one for today. A Central from before them does not say whether an
+  account is excluded, nor how many games it would allow: the buttons stay and say
+  that this Baylee Central cannot do it yet, and the seasons leave the list.
 - **The audit log of a gateway** (`pages/audit.rs`) lists what was ordered there,
   from the client and at the console, in words; a word a newer gateway sends is
   shown as it came. An order about a player leads to their page.
