@@ -103,16 +103,15 @@ pub(in crate::lobby) fn send_the_deletion(
         // Less than the phone's own thread waits for this frame
         // (`activity::LAST_FRAME`).
         let most = std::time::Duration::from_secs(1);
-        // The answers to the lobby's own requests that lie there already.
-        let heard = || {
-            let answer = |reply: &&Reply| matches!(reply, Reply::Event(_) | Reply::Remote(..));
-            let replies = mailbox.0.lock();
-            replies.map_or(0, |replies| replies.iter().filter(answer).count())
-        };
-        let before = heard();
-        dispatch(&mut state, &mailbox, Some(request));
+        // A mailbox of its own: what else comes meanwhile is no answer to this.
+        let own = Mailbox::default();
+        dispatch(&mut state, &own, Some(request));
         let sent = std::time::Instant::now();
-        while heard() == before && sent.elapsed() < most {
+        while !own.hand_on(&mailbox) {
+            if sent.elapsed() >= most {
+                state.late_mail.push(own);
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         return;
@@ -133,9 +132,13 @@ pub(in crate::lobby) fn send_the_deletion(
     }
     let token = state.lobby.token().map(str::to_string);
     let (http, _) = super::http::build(&state.gateway, token.as_deref(), &state.lang, request);
-    let outcome = crate::transport::fetch_blocking(&http);
-    bevy::log::info!(
-        "a deletion waiting for its Undo was sent on the way out: {}",
-        outcome.map_or_else(|e| e, |r| r.status.to_string())
-    );
+    // Without the transport's own words: they name the gateway's address.
+    if let Ok(answer) = crate::transport::fetch_blocking(&http) {
+        bevy::log::info!(
+            "a deletion waiting for its Undo was sent on the way out: {}",
+            answer.status
+        );
+    } else {
+        bevy::log::warn!("a deletion waiting for its Undo reached no gateway");
+    }
 }
