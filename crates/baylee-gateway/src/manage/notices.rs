@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
-use super::orders::{Just, by, id_of, ordered, read};
+use super::orders::{Just, by, carried, id_of, read};
 use super::players::Hands;
 use super::{ranked_match, secret};
 use crate::admin::{Refusal, db_failed};
@@ -189,7 +189,7 @@ fn span(
 /// @body `$Announce`
 /// @return 204: "Everybody is told"
 /// @return 400: `$ErrorBody` "Not an announcement (an unknown field included): no text, one over 300 characters or of two lines, another weight, a moment that is none, an end that has passed or is over 14 days ahead, or a beginning where there is none or none where one is needed"
-/// @return 409: `$ErrorBody` "Ten announcements hold already"
+/// @return 409: `$ErrorBody` "Ten announcements hold already, or `BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn announce(
     State(state): State<Shared>,
@@ -204,27 +204,29 @@ async fn announce(
     let said = one_line("an announcement", &order.text, MAX_ANNOUNCEMENT)?;
     let (weight, starts_at, until) =
         span(&order.weight, order.starts_at.as_deref(), &order.until, now)?;
-    ordered(&state, &admin, &order.token, OrderClaim::Announce {}).await?;
-    let by = by(&admin);
-    let new = NewAnnouncement {
-        weight,
-        said,
-        starts_at,
-        until,
-        by: by.admin.clone(),
+    let work = async {
+        let by = by(&admin);
+        let new = NewAnnouncement {
+            weight,
+            said,
+            starts_at,
+            until,
+            by: by.admin.clone(),
+        };
+        let id = notices::make(&state.db, &new, now)
+            .await
+            .map_err(|e| db_failed(&e))?
+            .ok_or_else(|| {
+                err(
+                    StatusCode::CONFLICT,
+                    "ten announcements hold already; take one back first",
+                )
+            })?;
+        by.did("announcement.make", &id.to_string());
+        told(&state).await;
+        Ok(StatusCode::NO_CONTENT)
     };
-    let id = notices::make(&state.db, &new, now)
-        .await
-        .map_err(|e| db_failed(&e))?
-        .ok_or_else(|| {
-            err(
-                StatusCode::CONFLICT,
-                "ten announcements hold already; take one back first",
-            )
-        })?;
-    by.did("announcement.make", &id.to_string());
-    told(&state).await;
-    Ok(StatusCode::NO_CONTENT)
+    carried(&state, &admin, &order.token, &OrderClaim::Announce {}, work).await
 }
 
 /// Reads the announcements after a change and tells the lists; a failure leaves
@@ -255,6 +257,7 @@ async fn told(state: &Shared) {
 /// @return 204: "It is shown no more"
 /// @return 400: `$ErrorBody` "Not an order (an unknown field included)"
 /// @return 404: `$ErrorBody` "No such announcement holds"
+/// @return 409: `$ErrorBody` "`BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn end(
     State(state): State<Shared>,
@@ -268,17 +271,19 @@ async fn end(
     let claim = OrderClaim::EndAnnouncement {
         announcement: id.into_bytes(),
     };
-    ordered(&state, &admin, &order.token, claim).await?;
-    let by = by(&admin);
-    if !notices::end(&state.db, id, &by.admin, OffsetDateTime::now_utc())
-        .await
-        .map_err(|e| db_failed(&e))?
-    {
-        return Err(err(StatusCode::NOT_FOUND, NONE));
-    }
-    by.did("announcement.end", &id.to_string());
-    told(&state).await;
-    Ok(StatusCode::NO_CONTENT)
+    let work = async {
+        let by = by(&admin);
+        if !notices::end(&state.db, id, &by.admin, OffsetDateTime::now_utc())
+            .await
+            .map_err(|e| db_failed(&e))?
+        {
+            return Err(err(StatusCode::NOT_FOUND, NONE));
+        }
+        by.did("announcement.end", &id.to_string());
+        told(&state).await;
+        Ok(StatusCode::NO_CONTENT)
+    };
+    carried(&state, &admin, &order.token, &claim, work).await
 }
 
 /// What `POST /manage/games/{id}/say` takes.
@@ -332,7 +337,7 @@ pub(super) fn silent(game: &crate::lobby::LobbyGame, account: &str) -> Option<&'
 /// @return 204: "The table is told"
 /// @return 400: `$ErrorBody` "Not a line (an unknown field included), none, one over 200 characters or of two lines"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "It is a ranked table, or one the caller sits at or hosts"
+/// @return 409: `$ErrorBody` "It is a ranked table, or one the caller sits at or hosts, or `BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn say(
     State(state): State<Shared>,
@@ -344,28 +349,37 @@ async fn say(
     let order: Say = read(&body, "send {\"token\": \"…\", \"text\": \"…\"}")?;
     let text = one_line("a line", &order.text, MAX_LINE)?;
     let game = id_of(&game_id, NONE)?.into_bytes();
-    ordered(&state, &admin, &order.token, OrderClaim::Say { game }).await?;
-    {
-        let lobby = state.lobby.lock();
-        let game = lobby
-            .games
-            .get(&game_id)
-            .filter(|game| game.state != crate::lobby::LobbyState::Over)
-            .ok_or_else(|| err(StatusCode::NOT_FOUND, NONE))?;
-        if let Some(why) = silent(game, admin.live.account()) {
-            return Err(err(StatusCode::CONFLICT, why));
+    let work = async {
+        {
+            let lobby = state.lobby.lock();
+            let game = lobby
+                .games
+                .get(&game_id)
+                .filter(|game| game.state != crate::lobby::LobbyState::Over)
+                .ok_or_else(|| err(StatusCode::NOT_FOUND, NONE))?;
+            if let Some(why) = silent(game, admin.live.account()) {
+                return Err(err(StatusCode::CONFLICT, why));
+            }
+            let line = TableLine {
+                id: auth::new_id(),
+                game_id: game_id.clone(),
+                text,
+                at: iso(OffsetDateTime::now_utc()),
+            };
+            state.board.say(line, crate::moderation::people(game));
         }
-        let line = TableLine {
-            id: auth::new_id(),
-            game_id: game_id.clone(),
-            text,
-            at: iso(OffsetDateTime::now_utc()),
-        };
-        state.board.say(line, crate::moderation::people(game));
-    }
-    by(&admin).did("table.say", &game_id);
-    state.lobby_moved();
-    Ok(StatusCode::NO_CONTENT)
+        by(&admin).did("table.say", &game_id);
+        state.lobby_moved();
+        Ok(StatusCode::NO_CONTENT)
+    };
+    carried(
+        &state,
+        &admin,
+        &order.token,
+        &OrderClaim::Say { game },
+        work,
+    )
+    .await
 }
 
 #[cfg(test)]

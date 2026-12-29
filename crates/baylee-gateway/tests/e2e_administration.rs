@@ -30,20 +30,14 @@ use std::time::Duration;
 /// A `CardIndex` the pool has.
 const CARD: u32 = 1;
 
-/// What Central signs for `order`.
-fn claim(order: &Order) -> OrderClaim {
-    match order.token().expect("an order Central can sign") {
-        GatewayOrder::Ban { account } => OrderClaim::Ban { account },
-        GatewayOrder::LiftBan { account } => OrderClaim::LiftBan { account },
-        GatewayOrder::BlockCard { card } => OrderClaim::BlockCard { card },
-        GatewayOrder::LiftBlock { block } => OrderClaim::LiftBlock { block },
-        GatewayOrder::Announce {} => OrderClaim::Announce {},
-        GatewayOrder::EndAnnouncement { announcement } => {
-            OrderClaim::EndAnnouncement { announcement }
-        }
-        GatewayOrder::Say { game } => OrderClaim::Say { game },
-        GatewayOrder::Remove { game, account } => OrderClaim::Remove { game, account },
-    }
+/// What Central signs when it is asked for `order`: the same words.
+pub(crate) fn claim(order: &GatewayOrder) -> OrderClaim {
+    serde_json::from_value(json!(order)).expect("Central's two lists are one")
+}
+
+/// What it signs for the page's `order`.
+pub(crate) fn signed(order: &Order) -> OrderClaim {
+    claim(&order.token().expect("an order Central can sign"))
 }
 
 /// Every reading question, about things there are none of.
@@ -111,7 +105,7 @@ fn orders() -> Vec<Order> {
     ]
 }
 
-fn ban(account: &str, reason: &str) -> Order {
+pub(crate) fn ban(account: &str, reason: &str) -> Order {
     Order::Ban {
         account: account.into(),
         reason: reason.into(),
@@ -150,14 +144,16 @@ fn say(game: &str, text: &str) -> Order {
 }
 
 /// `order` with `token`, as the client posts it.
-fn post(house: &House, bearer: &str, order: &Order, token: &str) -> (u16, String) {
+pub(crate) fn post(house: &House, bearer: &str, order: &Order, token: &str) -> (u16, String) {
     let body = order.body(token).to_string();
     http(house.port(), "POST", &order.path(), Some(bearer), &body)
 }
 
 /// `order` with Central's word for it at this moment.
-fn give(house: &House, bearer: &str, order: &Order) -> (u16, String) {
-    let token = house.stub.order_token(house.port(), ADMIN, 0, claim(order));
+pub(crate) fn give(house: &House, bearer: &str, order: &Order) -> (u16, String) {
+    let token = house
+        .stub
+        .order_token(house.port(), ADMIN, 0, signed(order));
     post(house, bearer, order, &token)
 }
 
@@ -211,7 +207,7 @@ async fn soon<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
 }
 
 /// `player`'s account, by its id at the gateway.
-fn account_of(house: &House, player: &str) -> String {
+pub(crate) fn account_of(house: &House, player: &str) -> String {
     let (status, body) = http(house.port(), "GET", "/me", Some(player), "");
     assert_eq!(status, 200, "{body}");
     json_field(&body, "id").to_owned()
@@ -251,7 +247,7 @@ fn nobody_but_an_administrators_program_comes_in() {
         .map(|question| ("GET", question.path(), String::new()))
         .collect();
     for order in orders() {
-        let token = house.stub.order_token(port, ADMIN, 0, claim(&order));
+        let token = house.stub.order_token(port, ADMIN, 0, signed(&order));
         asked.push(("POST", order.path(), order.body(&token).to_string()));
     }
     for (method, path, body) in &asked {
@@ -703,7 +699,7 @@ fn an_order_is_good_for_one_thing_and_once() {
     let me = account_of(&house, &player);
     let admin = house.admin();
     let order = ban(&me, "Spam");
-    let sign = |key, age, order: &Order| house.stub.order_token(port, key, age, claim(order));
+    let sign = |key, age, order: &Order| house.stub.order_token(port, key, age, signed(order));
 
     for (token, why) in [
         (sign(ADMIN, 0, &ban(NO_GAME, "x")), "another account's"),
@@ -765,7 +761,7 @@ fn nobody_bans_another_administrator_or_anybody_while_central_is_silent() {
     assert_eq!(http(port, "GET", "/me", Some(&colleague), "").0, 200);
     let token = house
         .stub
-        .order_token(port, ADMIN, 0, claim(&ban(&me, "x")));
+        .order_token(port, ADMIN, 0, signed(&ban(&me, "x")));
     house.stub.say(Says::Down);
     assert_eq!(post(&house, &admin, &ban(&me, "x"), &token).0, 503);
     assert_eq!(http(port, "GET", "/me", Some(&player), "").0, 200);
@@ -843,6 +839,16 @@ fn a_ban_and_a_block_leave_a_history_that_names_who_ordered_them() {
         );
     }
     assert!(!logs.contains("Spam") && !logs.contains("It loops"));
+    // And in the store: what was done, and what was refused.
+    let lines = |done: bool| {
+        let of = format!("admin = '{account}' AND door = 'client' AND done = {done}");
+        house
+            .gw
+            .scalar(&format!("SELECT count(*) FROM audit WHERE {of}"))
+    };
+    assert_eq!((lines(true), lines(false)), (4, 4));
+    let typed = "SELECT count(*) FROM audit WHERE concat(object, value) ~ 'Spam|loops'";
+    assert_eq!(house.gw.scalar(typed), 0);
     assert_eq!(http(port, "GET", "/lobby/games", None, "").0, 401);
 }
 

@@ -1,0 +1,119 @@
+//! `POST /manage/orders`: the orders about the gateway itself, all through one
+//! address. Each is one word of `OrderClaim` with everything it is about, and
+//! the token says the same word for word, so the body has nothing that Central
+//! did not sign. What they come to is written in the module each belongs to and
+//! named in [`carry`] alone.
+//!
+//! The orders about play and people have addresses of their own, because each
+//! says something beside its token: a reason, a text, an end.
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::{Extension, Router, routing::post};
+use central_crypto::jwt::OrderClaim;
+use serde::Deserialize;
+use zeroize::Zeroizing;
+
+use super::orders::{about_play, carried, read};
+use super::{secret, updates};
+use crate::admin::Refusal;
+use crate::central::Administrator;
+use crate::{Shared, err};
+
+pub(super) fn routes() -> Router<Shared> {
+    Router::new().route("/manage/orders", post(give))
+}
+
+/// What `POST /manage/orders` takes.
+/// @openapi
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Given {
+    /// @description A token Baylee Central signed for exactly this order from
+    /// this session within the last 30 seconds, not used before.
+    /// @openapi type: string
+    #[serde(deserialize_with = "secret")]
+    token: Zeroizing<String>,
+    /// @description The order, as the token's own claim `order` has it: its
+    /// word and everything it is about, `{"order": "set_limit", "limit": …,
+    /// "to": …}` (`docs/protocol.md` §"More of the administration from the
+    /// client").
+    /// @openapi type: object
+    order: OrderClaim,
+}
+
+/// `POST /manage/orders {token, order}`.
+///
+/// @route POST /manage/orders
+/// @scope public
+/// @operation-id `manage_order`
+/// @summary Give an order about the gateway itself, as its administrator
+/// @description Maintenance, limits, switches, log, upkeep, model profiles,
+/// updates, restarts and backups: one word of a closed list, each with a
+/// token Central signed at that moment for this order with these values. For
+/// one that changes which programs run here Central asks for a password entered
+/// within half an hour. Logged with the administrator's account at Central.
+/// @tag Administration
+/// @security bearer
+/// @body `$Given`
+/// @return 204: "Carried out, or on its way"
+/// @return 400: `$ErrorBody` "Not one of these orders (an unknown word or field included)"
+/// @return 404: `$ErrorBody` "This gateway has no such limit, switch, part, task or version, or nobody here who could do it"
+/// @return 409: `$ErrorBody` "It is not possible as things are, or `BAYLEE_ADMIN_ORDERS` leaves this order out"
+/// @insert `ManageOrderRefusals`
+async fn give(
+    State(state): State<Shared>,
+    Extension(admin): Extension<Administrator>,
+    body: Bytes,
+) -> Result<StatusCode, Refusal> {
+    const SHAPE: &str = "send {\"token\": \"…\", \"order\": {\"order\": \"…\", …}}";
+    let Given { token, order } = read(&body, SHAPE)?;
+    if about_play(&order) {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "that order has an address of its own",
+        ));
+    }
+    let work = carry(&state, &order);
+    carried(&state, &admin, &token, &order, work).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Carries `order` out. It was proven, and it is written down before the first
+/// line of this runs and after the last ([`carried`]).
+async fn carry(state: &Shared, order: &OrderClaim) -> Result<(), Refusal> {
+    match order {
+        OrderClaim::SetSwitch { switch, to } if switch.as_str() == updates::SWITCH => {
+            updates::choose(state, to.as_str()).await
+        }
+        OrderClaim::AgreeToUpdate { version } => updates::agree(state, version.as_str()).await,
+        // Each goes to its module as that is written.
+        OrderClaim::BeginMaintenance { .. }
+        | OrderClaim::EndMaintenance {}
+        | OrderClaim::SetLimit { .. }
+        | OrderClaim::SetSwitch { .. }
+        | OrderClaim::SetThreshold { .. }
+        | OrderClaim::RaiseLog { .. }
+        | OrderClaim::Upkeep { .. }
+        | OrderClaim::SetProfile { .. }
+        | OrderClaim::LookForUpdate {}
+        | OrderClaim::InstallUpdate { .. }
+        | OrderClaim::HoldUpdate { .. }
+        | OrderClaim::GoBack { .. }
+        | OrderClaim::RestartPart { .. }
+        | OrderClaim::StartBackup {}
+        // `give` lets none of these through.
+        | OrderClaim::Ban { .. }
+        | OrderClaim::LiftBan { .. }
+        | OrderClaim::BlockCard { .. }
+        | OrderClaim::LiftBlock { .. }
+        | OrderClaim::Announce {}
+        | OrderClaim::EndAnnouncement { .. }
+        | OrderClaim::Say { .. }
+        | OrderClaim::Remove { .. } => Err(err(
+            StatusCode::NOT_FOUND,
+            "nobody here can carry that out",
+        )),
+    }
+}

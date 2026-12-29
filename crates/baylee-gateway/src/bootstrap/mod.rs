@@ -164,6 +164,8 @@ pub(super) async fn run() {
     let manage = crate::manage::Limits::from_env(
         var("BAYLEE_ADMIN_WATCH").as_deref(),
         var("BAYLEE_ADMIN_WATCH_EVERYTHING").as_deref(),
+        var("BAYLEE_ADMIN_ORDERS").as_deref(),
+        std::env::var_os(baylee_companions::wire::SUPERVISED_VAR).is_some(),
         crate::store_pool(),
     )
     .unwrap_or_else(|why| panic!("{why}"));

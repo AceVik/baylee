@@ -195,6 +195,7 @@ from sync and normal history pruning and remain until removed locally.
 | What a finished game adds up to: who began, and of each chair whether a person, the house or which model sat there, how many cards its deck had, how many answers it gave and how its connection held | Postgres `game_tally`, `game_tally_seat` | as long as the game's record | with the record; the account behind a chair is in the record's own rows only |
 | Sums that name nobody: for each day and card in how many decks it was and what became of them, for each hour how fast the games answered, for each day how many accounts came back | Postgres `card_day`, `answer_hour`, `people_day` | indefinitely | nothing |
 | That somebody reported a fault in a game, and when; not who | Postgres `game_reported` | as long as the game's record | with the record |
+| What administrators ordered here from the game client: when, which administrator, what, on which account, card, table or setting, with which value, and whether it was done; never a reason or a text | Postgres `audit` | one year | nothing |
 | Announcements to everybody on this gateway, and which administrator made each | Postgres `announcement` | indefinitely | nothing |
 | Deck and its history | Postgres `deck`, `deck_version` | indefinitely | `DELETE /decks/{id}`, or the account's deletion |
 | A player's own ban list: its name, format and cards, and whose it is | Postgres `banlists` (`owner`), `banlist_entries` | indefinitely | `DELETE /banlists/{id}`, or the account's deletion |

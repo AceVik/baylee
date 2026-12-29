@@ -2429,7 +2429,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: The card has a block in force already
+          description: >-
+            The card has a block in force already, or `BAYLEE_ADMIN_ORDERS` leaves this
+            order out
           content:
             application/json:
               schema:
@@ -2508,6 +2510,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
           description: No such block is in force
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: "`BAYLEE_ADMIN_ORDERS` leaves this order out"
           content:
             application/json:
               schema:
@@ -3354,7 +3362,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: Ten announcements hold already
+          description: Ten announcements hold already, or `BAYLEE_ADMIN_ORDERS` leaves this order out
           content:
             application/json:
               schema:
@@ -3433,6 +3441,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
           description: No such announcement holds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: "`BAYLEE_ADMIN_ORDERS` leaves this order out"
           content:
             application/json:
               schema:
@@ -3520,7 +3534,89 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: It is a ranked table, or one the caller sits at or hosts
+          description: >-
+            It is a ranked table, or one the caller sits at or hosts, or
+            `BAYLEE_ADMIN_ORDERS` leaves this order out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: The body is over 4 KiB
+        "429":
+          description: As for a read, or more than ten orders, games followed or ended in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait, where it is a read's bound
+        "503":
+          description: The gateway's database or Central's keys are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/orders:
+    post:
+      summary: Give an order about the gateway itself, as its administrator
+      description: |-
+        Maintenance, limits, switches, log, upkeep, model profiles,
+        updates, restarts and backups: one word of a closed list, each with a
+        token Central signed at that moment for this order with these values. For
+        one that changes which programs run here Central asks for a password entered
+        within half an hour. Logged with the administrator's account at Central.
+      operationId: manage_order
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Given"
+        required: true
+      responses:
+        "204":
+          description: Carried out, or on its way
+        "400":
+          description: Not one of these orders (an unknown word or field included)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request, or the token is not for this session and exactly this
+            order, is older than 30 seconds, was used before, or was refused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: >-
+            This gateway has no such limit, switch, part, task or version, or nobody here
+            who could do it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: It is not possible as things are, or `BAYLEE_ADMIN_ORDERS` leaves this order out
           content:
             application/json:
               schema:
@@ -3848,7 +3944,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: It is the caller's own account, or this gateway's administrator or owner
+          description: >-
+            It is the caller's own account, or this gateway's administrator or owner, or
+            `BAYLEE_ADMIN_ORDERS` leaves this order out
           content:
             application/json:
               schema:
@@ -3927,6 +4025,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
           description: No banned account by that id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: "`BAYLEE_ADMIN_ORDERS` leaves this order out"
           content:
             application/json:
               schema:
@@ -4236,7 +4340,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: It is no waiting room of the lobby
+          description: >-
+            It is no waiting room of the lobby, or `BAYLEE_ADMIN_ORDERS` leaves this order
+            out
           content:
             application/json:
               schema:
@@ -4258,85 +4364,6 @@ paths:
               description: Seconds to wait, where it is a read's bound
         "503":
           description: The gateway's database or Central's keys are unavailable
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-  /manage/updates:
-    post:
-      summary: Choose what becomes of a newer release of this gateway
-      description: |-
-        Whether a newer release is installed by itself, only named,
-        or not looked for; and the yes to one version that changes the database so
-        that no way leads back. Heeded within a few seconds. It is logged with the
-        administrator's account.
-      operationId: manage_updates
-      tags:
-      - Administration
-      security:
-      - bearer: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdatesBody"
-        required: true
-      responses:
-        "204":
-          description: Chosen
-        "400":
-          description: Neither of the two, or an unknown mode
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "401":
-          description: >-
-            The bearer is no administrator's session, or Central's last word on it is older
-            than 15 minutes
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "403":
-          description: >-
-            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
-            read
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "404":
-          description: This gateway's programs are looked after by its operator
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "409":
-          description: "`BAYLEE_UPDATES` decides, or no such version waits for a yes"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "429":
-          description: >-
-            More than ten refused bearers from this address in five minutes, or 240
-            requests of this session in a minute
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-                format: int64
-                minimum: 0
-              description: Seconds to wait
-        "503":
-          description: |-
-            - The choice could not be written down
-            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -4601,8 +4628,8 @@ paths:
           description: >-
             The table is neither being played nor a waiting room, the game ended by its
             rules before the order came, another order for it is on its way, the caller sits at
-            it or is in the draft it belongs to, two hosts run it, or it is an Adventure
-            encounter or a Tower run
+            it or is in the draft it belongs to, two hosts run it, it is an Adventure
+            encounter or a Tower run, or `BAYLEE_ADMIN_ORDERS` is `off`
           content:
             application/json:
               schema:
@@ -15832,6 +15859,22 @@ components:
       description: >-
         Exactly one save from an owned deck. Historical rows use the head's metadata
         because the old store only versioned the card lists.
+    Given:
+      type: object
+      properties:
+        token:
+          description: >-
+            A token Baylee Central signed for exactly this order from this session within
+            the last 30 seconds, not used before.
+          type: string
+        order:
+          description: "The order, as the token's own claim `order` has it: its word and everything it is about, `{\"order\": \"set_limit\", \"limit\": …, \"to\": …}` (`docs/protocol.md` §\"More of the administration from the client\")."
+          type: object
+      required:
+      - token
+      - order
+      additionalProperties: false
+      description: What `POST /manage/orders` takes.
     GroupName:
       type: object
       properties:
@@ -18084,11 +18127,18 @@ components:
           enum:
           - central
           - gateway
+        orders:
+          description: "What may be ordered from the client here, as its operator says it (`BAYLEE_ADMIN_ORDERS`): `all`, `play` (people, cards, tables and announcements, and nothing about the gateway itself) or `off`. Absent from a gateway before 0.5.5: `play`."
+          enum:
+          - all
+          - play
+          - "off"
         stats:
           $ref: "#/components/schemas/ConsoleStats"
           description: The gateway's counts, as `GET /admin/stats` gives them.
       required:
       - role
+      - orders
       - stats
       description: "`GET /manage/overview`."
     ManagePart:
@@ -18493,7 +18543,7 @@ components:
           - "off"
         locked:
           type: boolean
-          description: "`BAYLEE_UPDATES` decides, and `POST /manage/updates` is refused."
+          description: "`BAYLEE_UPDATES` decides, and the order to set the switch `updates` is refused."
         package:
           type: boolean
           description: >-
@@ -22325,24 +22375,6 @@ components:
       - more_players
       - more_tables
       description: What an answer does not list, counted.
-    UpdatesBody:
-      type: object
-      properties:
-        mode:
-          anyOf:
-          - description: What happens to a newer release from now on.
-            enum:
-            - install
-            - tell
-            - "off"
-          - type: "null"
-        "yes":
-          type:
-          - string
-          - "null"
-          description: "The version that may be installed although no way leads back from it: the one `available` names while `stage` is `asks`."
-      additionalProperties: false
-      description: What `POST /manage/updates` takes; at least one of the two.
     UseCounts:
       type: object
       properties:

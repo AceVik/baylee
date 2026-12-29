@@ -1,7 +1,7 @@
 //! The contract between the page and the servers: every made-up answer is read
 //! whole, and every question and order goes where the gateway takes it.
 
-use central_api::wire::GatewayOrder;
+use central_api::wire::{GatewayOrder, OrderName};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -18,7 +18,7 @@ use super::modes::Modes;
 use super::notices::{Announcements, Weight};
 use super::play_times::People;
 use super::players::{Decks, Person, PlayerPage};
-use super::server::Server;
+use super::server::{Server, UpdateMode};
 use super::statistics::Statistics;
 use super::sums::change;
 use super::tables::Tables;
@@ -793,6 +793,34 @@ fn an_order_goes_where_its_token_says() {
         account: "guest".into(),
     };
     assert_eq!(nobody.token(), None, "there is nobody to ask Central about");
+}
+
+/// An order about the gateway itself goes to one address, and what it says there
+/// is what Central signed.
+#[test]
+fn an_order_about_the_gateway_says_what_was_signed() {
+    for (order, token, body) in [
+        (
+            Order::update_mode(UpdateMode::Tell).expect("a switch"),
+            GatewayOrder::SetSwitch {
+                switch: OrderName::new("updates").expect("a name"),
+                to: OrderName::new("tell").expect("a name"),
+            },
+            r#"{"token":"t","order":{"order":"set_switch","switch":"updates","to":"tell"}}"#,
+        ),
+        (
+            Order::update_yes("0.5.6-beta.1").expect("a version"),
+            GatewayOrder::AgreeToUpdate {
+                version: OrderName::new("0.5.6-beta.1").expect("a name"),
+            },
+            r#"{"token":"t","order":{"order":"agree_to_update","version":"0.5.6-beta.1"}}"#,
+        ),
+    ] {
+        assert_eq!(order.path(), "/manage/orders");
+        assert_eq!(order.token(), Some(token));
+        assert_eq!(order.body("t"), read::<Value>(body));
+    }
+    assert_eq!(Order::update_yes("../agent"), None, "that is no version");
 }
 
 /// `GET /manage/live` knows the kinds of the finished games too.

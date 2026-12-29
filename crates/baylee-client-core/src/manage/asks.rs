@@ -6,11 +6,13 @@
 //! An order goes in two steps. Central signs [`Order::token`] for one order on
 //! one object, good for 30 seconds and once
 //! (`central_client::Session::gateway_order_token`), and the gateway takes that
-//! token inside [`Order::body`]. A gateway or a Central from before these
+//! token inside [`Order::body`]. An order about the gateway itself is
+//! [`Order::Own`]: Central's own word for it with everything it is about, so
+//! nothing goes beside its token. A gateway or a Central from before these
 //! questions answers `404` or `Rejected`: the page then has nothing to show,
 //! and the session is as good as before.
 
-use central_api::wire::GatewayOrder;
+use central_api::wire::{GatewayOrder, OrderName};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -323,22 +325,27 @@ pub enum Order {
         /// Their account's id at the gateway.
         account: String,
     },
-    /// What happens to a newer version of the gateway from now on.
-    UpdateMode(UpdateMode),
-    /// This version may be installed although no way leads back from it.
-    UpdateYes {
-        /// The version the gateway asked about.
-        version: String,
-    },
+    /// One about the gateway itself: maintenance, a limit, a switch, its log,
+    /// upkeep, a model's profile, updates, a restart, a backup.
+    Own(GatewayOrder),
 }
 
 impl Order {
-    /// Whether Central signs it. It has no word for what becomes of a newer
-    /// version, and the gateway asks for none: whatever is chosen, only what
-    /// Baylee signed is installed.
+    /// The switch what becomes of a newer version of the gateway, to `mode`.
     #[must_use]
-    pub const fn signed(&self) -> bool {
-        !matches!(self, Self::UpdateMode(_) | Self::UpdateYes { .. })
+    pub fn update_mode(mode: UpdateMode) -> Option<Self> {
+        Some(Self::Own(GatewayOrder::SetSwitch {
+            switch: OrderName::new("updates")?,
+            to: OrderName::new(mode.key())?,
+        }))
+    }
+
+    /// `version` may be installed although no way leads back from it: the one
+    /// the gateway asked about.
+    #[must_use]
+    pub fn update_yes(version: &str) -> Option<Self> {
+        let version = OrderName::new(version)?;
+        Some(Self::Own(GatewayOrder::AgreeToUpdate { version }))
     }
 
     /// The address it is posted to.
@@ -355,13 +362,12 @@ impl Order {
             }
             Self::Say { game, .. } => format!("/manage/games/{}/say", part(game)),
             Self::Remove { game, .. } => format!("/manage/games/{}/remove", part(game)),
-            Self::UpdateMode(_) | Self::UpdateYes { .. } => "/manage/updates".to_owned(),
+            Self::Own(_) => "/manage/orders".to_owned(),
         }
     }
 
     /// What Central is asked to sign for it; none where an id is none, and
-    /// there is nothing to order then, and for an order that needs no word of
-    /// Central's ([`Order::signed`]).
+    /// there is nothing to order then.
     #[must_use]
     pub fn token(&self) -> Option<GatewayOrder> {
         let id = |text: &str| Uuid::parse_str(text).ok().map(Uuid::into_bytes);
@@ -383,7 +389,7 @@ impl Order {
                 game: id(game)?,
                 account: id(account)?,
             },
-            Self::UpdateMode(_) | Self::UpdateYes { .. } => return None,
+            Self::Own(order) => order.clone(),
         })
     }
 
@@ -411,8 +417,7 @@ impl Order {
             }),
             Self::Say { text, .. } => json!({"token": token, "text": text}),
             Self::Remove { account, .. } => json!({"token": token, "account": account}),
-            Self::UpdateMode(mode) => json!({"mode": mode.key()}),
-            Self::UpdateYes { version } => json!({"yes": version}),
+            Self::Own(order) => json!({"token": token, "order": order}),
             Self::LiftBan { .. } | Self::LiftBlock { .. } | Self::EndAnnouncement { .. } => {
                 json!({"token": token})
             }

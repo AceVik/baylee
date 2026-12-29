@@ -12,8 +12,8 @@ use super::super::desk::sheet::Block;
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
-    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAME_DECKS, GAMES, MODES,
-    PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
+    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAME_DECKS, GAMES,
+    MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
@@ -354,6 +354,7 @@ impl MadeUp {
         let games = players / 3;
         json!({
             "role": if self.central { "central" } else { "gateway" },
+            "orders": "all",
             "stats": {
                 "gateway": {"name": "Baylee Test Gateway",
                             "version": "0.4.3", "commit": "", "build": "9001", "uptime_secs": 273_000},

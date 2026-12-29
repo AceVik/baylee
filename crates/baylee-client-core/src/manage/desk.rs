@@ -30,7 +30,7 @@ use crate::manage::games::{Game, Played};
 use crate::manage::{History, say};
 
 use moments::Clock;
-use orders::{Asked, Deed, Intent};
+use orders::{Asked, Deed, Intent, Reach};
 use section::{Rights, Section, Side};
 use sheet::{Block, Control, State, Tone};
 use table::View;
@@ -704,14 +704,9 @@ impl Desk {
             return;
         }
         let ordered = self.ordered.remove(0);
-        let side = match ordered.intent {
-            Intent::AiEnabled { .. }
-            | Intent::AiSettings { .. }
-            | Intent::StopAllAi
-            | Intent::ReportState { .. }
-            | Intent::ReportNote { .. }
-            | Intent::GatewayApproval { .. } => Side::Central,
-            _ => Side::Gateway,
+        let side = match ordered.intent.reach() {
+            Reach::Central => Side::Central,
+            Reach::Play | Reach::Gateway => Side::Gateway,
         };
         // Also after a refusal: it may say that this page is behind.
         self.answers.outdated(side);

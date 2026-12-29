@@ -5338,7 +5338,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 
 | route | answer |
 | --- | --- |
-| `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
+| `GET /manage/overview` | `{"role", "orders", "stats"}`: as what the caller looks (`central` or `gateway`), what may be ordered here (`all`, `play` or `off`, below, "What an operator lets be ordered"; absent before 0.5.5: `play`) and the numbers of `GET /admin/stats` |
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
 | `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says, or closes it as §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
@@ -5372,9 +5372,10 @@ match's name, and one that names a match only for a ranked game (`403`).
 
 **Audit.** Ending a game is a line on `baylee_gateway::audit` with
 `action=game.close` (`table.close` for a waiting room, `draft.close` for a
-draft), the game and `admin=<the account's id at Central>`, never
-the reason. Reading is not logged, and neither is following a game (owner,
-18.12.2026: reading by administrators is not logged, changes are).
+draft), the game and `admin=<the account's id at Central>`, never the reason,
+and a line of the store's `audit` (below, "What the audit keeps"). Reading is not
+logged, and neither is following a game (owner, 18.12.2026: reading by
+administrators is not logged, changes are).
 
 ### More of the administration from the client
 
@@ -5407,7 +5408,6 @@ above, the same bounds, the same headers.
 | `GET /manage/announcements` | the newest fifty announcements |
 | `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
 | `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it |
-| `POST /manage/updates` | `{"mode"?, "yes"?}`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`; `yes` names the one version that changes the database for good and may be installed all the same. `204`, heeded within seconds and logged with the administrator's account; `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides or no such version waits |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
@@ -5427,10 +5427,10 @@ U+200F is `400`. The zero-width joiner (U+200D) is taken inside an emoji alone.
 The console's routes hold to the same.
 
 **An order's token** is not the token of an act. Central signs it for this
-session and **this very order on this very thing** (`Request::GatewayOrder`,
+session and **this very order on this very thing** (`Request::GatewayOrderToken`,
 purpose `admin_order`, claim `order`): the account of a ban, the card of a block,
 the block or announcement to end, the table and the person. It names no reason
-and no text. The rest is as above: 30 seconds, once, checked against the
+and no text; an order about the gateway itself is in it whole, with its value. The rest is as above: 30 seconds, once, checked against the
 account, its session and its right as it is signed. Orders, acts and refused
 ones share the ten a minute of a session (`429`). An order that cannot be read
 is refused (`400`) before its token is looked at, and leaves it unused. The
@@ -5438,6 +5438,60 @@ answer is `204` with nothing in it; the page asks again for what it shows. A
 Central from before orders answers the question for a token with `Rejected`, and
 a gateway from before these routes answers `404`: the page then says that this
 server cannot do it yet, and everything else works.
+
+**The orders about the gateway itself** (0.5.5) all go through one address,
+`POST /manage/orders` with `{"token", "order"}`, where `order` is word for word
+the token's own claim: `{"order": "set_limit", "limit": "guests", "to": 40}`. So
+there is nothing in the body Central did not sign, a token for 40 sets no 400,
+and an order nobody wrote does not exist: the words are the closed list
+`central_crypto::jwt::OrderClaim`. What an order names (a limit, a switch and
+its state, a threshold, a part, a task, a host, a profile, a version) is 1 to 64
+of `A-Z a-z 0-9 . - _`, the first a letter or a digit. The gateway looks it up in
+a closed list of its own and answers `404` for any other; it executes none of it.
+`400` for a word that is none, for a field too many and for an order that has an
+address of its own; `409` where it is not possible as things are. Carried out, or
+on its way, is `204`.
+
+| `order` | names | what it does |
+| --- | --- | --- |
+| `begin_maintenance` | `starts_in`, `minutes`, `end_games` | not yet: `404` |
+| `end_maintenance` | | not yet: `404` |
+| `set_limit` | `limit`, `to` | not yet: `404` |
+| `set_switch` | `switch`, `to` | `updates`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`. Heeded within seconds. `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides |
+| `set_threshold` | `threshold`, `to` | not yet: `404` |
+| `raise_log` | `part`, `minutes` | not yet: `404` |
+| `upkeep` | `task` | not yet: `404` |
+| `set_profile` | `host`, `profile`, `enabled` | not yet: `404` |
+| `look_for_update` ★ | | not yet: `404` |
+| `install_update` ★ | `version` | not yet: `404` |
+| `agree_to_update` ★ | `version` | the yes to the one version that changes the database for good and waits for it (`updates.stage` `asks`), `409` for any other |
+| `hold_update` ★, `go_back` ★ | `version` | not yet: `404` |
+| `restart_part` ★ | `part` | not yet: `404` |
+| `start_backup` ★ | | not yet: `404` |
+
+★ changes which programs run on the machine, starts them anew or makes a backup:
+Central signs it only for a session whose password was entered within the last
+half hour, and answers `ProveAgain {}` otherwise. The page then asks for the
+password.
+
+**What an operator lets be ordered** is `BAYLEE_ADMIN_ORDERS`: `all`; `play`,
+every order that has an address of its own, ending a game among them, and
+nothing about the gateway itself; `off`, nothing at all. Unset it is `all` where
+a supervisor looks after the gateway's programs and `play` elsewhere. An order it
+leaves out is `409` before it is counted and before its token is looked at,
+`acts` says `switched_off` for ending a game, and `GET /manage/overview` says
+which of the three it is, so that the page shows such a button and why it cannot
+be pressed. Following a game has a switch of its own (`BAYLEE_ADMIN_WATCH`).
+
+**What the audit keeps.** Every order, ending a game among them, is written into
+the store's `audit` before it is carried out, and is not carried out where that
+fails (`503`): when, `admin` (the account's id at Central), the action
+(`limit.set`), the object (an id or a name) and the value, never what was typed.
+Behind it stands how it ended: `done` true or false, and `NULL` for an order that
+was interrupted or whose engine had not answered. An order refused at the door,
+for its token or its count, is not in it. A line is kept for a year
+(`baylee_db::manage::audit`). The same goes to the log on
+`baylee_gateway::audit` once an order was carried out.
 
 **What the numbers mean.**
 

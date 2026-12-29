@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
-use super::orders::{Just, by, id_of, ordered, read};
+use super::orders::{Just, by, carried, id_of, read};
 use super::players::{Hands, MAX_OFFSET, MAX_TEXT};
 use super::secret;
 use crate::admin::{Refusal, block_of, db_failed};
@@ -307,7 +307,7 @@ struct ManageBlock {
 /// @return 204: "Blocked"
 /// @return 400: `$ErrorBody` "Not a block (an unknown field included), a reason outside 1 to 200 characters or of two lines, or an end that is not RFC 3339, has passed or is over ten years ahead"
 /// @return 404: `$ErrorBody` "No card of this pool has that index"
-/// @return 409: `$ErrorBody` "The card has a block in force already"
+/// @return 409: `$ErrorBody` "The card has a block in force already, or `BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn block(
     State(state): State<Shared>,
@@ -317,9 +317,12 @@ async fn block(
     let order: ManageBlock = read(&body, "send {\"token\", \"card\", \"reason\", \"until\"?}")?;
     let block = block_of(&order.reason, order.until.as_deref())?;
     let card = order.card;
-    ordered(&state, &admin, &order.token, OrderClaim::BlockCard { card }).await?;
-    crate::admin::block(&state, card, block, &by(&admin)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let work = async {
+        crate::admin::block(&state, card, block, &by(&admin)).await?;
+        Ok(StatusCode::NO_CONTENT)
+    };
+    let claim = OrderClaim::BlockCard { card };
+    carried(&state, &admin, &order.token, &claim, work).await
 }
 
 /// `POST /manage/cards/blocks/{id}/lift`: puts a card back into play.
@@ -338,6 +341,7 @@ async fn block(
 /// @return 204: "Lifted"
 /// @return 400: `$ErrorBody` "Not an order (an unknown field included)"
 /// @return 404: `$ErrorBody` "No such block is in force"
+/// @return 409: `$ErrorBody` "`BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn lift(
     State(state): State<Shared>,
@@ -348,15 +352,12 @@ async fn lift(
     let order: Just = read(&body, "send {\"token\": \"…\"}")?;
     let id = id_of(&id, "no such block is in force")?;
     let block = id.into_bytes();
-    ordered(
-        &state,
-        &admin,
-        &order.token,
-        OrderClaim::LiftBlock { block },
-    )
-    .await?;
-    crate::admin::lift_block(&state, id, &by(&admin)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let work = async {
+        crate::admin::lift_block(&state, id, &by(&admin)).await?;
+        Ok(StatusCode::NO_CONTENT)
+    };
+    let claim = OrderClaim::LiftBlock { block };
+    carried(&state, &admin, &order.token, &claim, work).await
 }
 
 /// How far a set's cards play.

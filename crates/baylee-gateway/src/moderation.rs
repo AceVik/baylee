@@ -506,6 +506,20 @@ impl By {
         );
     }
 
+    /// Says that they gave an order about the gateway itself and it was carried
+    /// out: `action`, to what and with which value.
+    pub(crate) fn gave(&self, action: &str, object: Option<&str>, value: Option<&str>) {
+        tracing::info!(
+            target: "baylee_gateway::audit",
+            admin = %self.admin,
+            action,
+            object,
+            value,
+            door = self.door,
+            "an administrator's order"
+        );
+    }
+
     /// Says that they closed `game`: once it is closed, and by their order.
     fn closed(&self, what: Closed, game: &str) {
         let action = match what {

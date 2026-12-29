@@ -18,7 +18,7 @@ use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 use super::games::{FinishedGame, shown, unsettled};
-use super::orders::{Just, by, id_of, ordered, read};
+use super::orders::{Just, by, carried, id_of, read};
 use super::secret;
 use crate::admin::{Refusal, db_failed};
 use crate::central::Administrator;
@@ -322,7 +322,7 @@ struct ManageBan {
 /// @return 204: "Banned"
 /// @return 400: `$ErrorBody` "Not a ban (an unknown field included), no reason, one over 500 characters or of two lines, or an end that is not RFC 3339 or has passed"
 /// @return 404: `$ErrorBody` "No such account"
-/// @return 409: `$ErrorBody` "It is the caller's own account, or this gateway's administrator or owner"
+/// @return 409: `$ErrorBody` "It is the caller's own account, or this gateway's administrator or owner, or `BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn ban(
     State(state): State<Shared>,
@@ -343,16 +343,19 @@ async fn ban(
         ));
     }
     let account = id.into_bytes();
-    ordered(&state, &admin, &order.token, OrderClaim::Ban { account }).await?;
-    let id = id.to_string();
-    if crate::central::administers(&state, &id).await? {
-        return Err(err(
-            StatusCode::CONFLICT,
-            "this account administers this gateway",
-        ));
-    }
-    crate::moderation::ban_account(&state, &id, ban, &by(&admin)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let work = async {
+        let id = id.to_string();
+        if crate::central::administers(&state, &id).await? {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "this account administers this gateway",
+            ));
+        }
+        crate::moderation::ban_account(&state, &id, ban, &by(&admin)).await?;
+        Ok(StatusCode::NO_CONTENT)
+    };
+    let claim = OrderClaim::Ban { account };
+    carried(&state, &admin, &order.token, &claim, work).await
 }
 
 /// `POST /manage/players/{id}/unban`: lifts an account's ban.
@@ -371,6 +374,7 @@ async fn ban(
 /// @return 204: "Lifted"
 /// @return 400: `$ErrorBody` "Not an order (an unknown field included)"
 /// @return 404: `$ErrorBody` "No banned account by that id"
+/// @return 409: `$ErrorBody` "`BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn unban(
     State(state): State<Shared>,
@@ -381,15 +385,12 @@ async fn unban(
     let order: Just = read(&body, "send {\"token\": \"…\"}")?;
     let id = id_of(&id, "no banned account by that id")?;
     let account = id.into_bytes();
-    ordered(
-        &state,
-        &admin,
-        &order.token,
-        OrderClaim::LiftBan { account },
-    )
-    .await?;
-    crate::moderation::lift_ban(&state, &id.to_string(), &by(&admin)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let work = async {
+        crate::moderation::lift_ban(&state, &id.to_string(), &by(&admin)).await?;
+        Ok(StatusCode::NO_CONTENT)
+    };
+    let claim = OrderClaim::LiftBan { account };
+    carried(&state, &admin, &order.token, &claim, work).await
 }
 
 #[cfg(test)]
