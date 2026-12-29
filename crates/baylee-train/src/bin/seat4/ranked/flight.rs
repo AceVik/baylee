@@ -81,12 +81,23 @@ pub async fn fly<L: Table, B: Brain4>(
     pace: Pace,
     transcript: &mut Transcript,
 ) -> anyhow::Result<Flown> {
+    fly_with(link, core, pace, transcript, None, LiveSeat4::hear).await
+}
+
+pub(super) async fn fly_with<L: Table, B: Brain4>(
+    link: &mut L,
+    core: &mut LiveSeat4<B>,
+    pace: Pace,
+    transcript: &mut Transcript,
+    permits: Option<&tokio::sync::Semaphore>,
+    hear: impl FnMut(&mut LiveSeat4<B>, &[u8]) -> anyhow::Result<Vec<baylee_protocol::v1::Envelope>>,
+) -> anyhow::Result<Flown> {
     let Some(mut socket) = link.connect().await? else {
         transcript.write(&ended(core, Event::Closed));
         transcript.flush();
         return Ok(Flown::Closed);
     };
-    let flown = over(&mut socket, link, core, pace, |note| {
+    let flown = over(&mut socket, link, core, pace, permits, hear, |note| {
         transcript.write(&note);
     })
     .await;
@@ -175,6 +186,8 @@ async fn over<L: Table, B: Brain4>(
     link: &mut L,
     core: &mut LiveSeat4<B>,
     pace: Pace,
+    permits: Option<&tokio::sync::Semaphore>,
+    mut hear: impl FnMut(&mut LiveSeat4<B>, &[u8]) -> anyhow::Result<Vec<baylee_protocol::v1::Envelope>>,
     mut note: impl FnMut(Note),
 ) -> Flown {
     loop {
@@ -186,9 +199,18 @@ async fn over<L: Table, B: Brain4>(
         match next {
             Some(Ok(Message::Binary(bytes))) => {
                 let heard = Instant::now();
-                let Ok(outgoing) = core.hear(&bytes) else {
+                let permit = if let Some(limit) = permits {
+                    let Ok(permit) = limit.acquire().await else {
+                        return Flown::HandOver("inference queue closed".into());
+                    };
+                    Some(permit)
+                } else {
+                    None
+                };
+                let Ok(outgoing) = hear(core, &bytes) else {
                     return Flown::HandOver(stopped(core));
                 };
+                drop(permit);
                 let took = heard.elapsed();
                 for envelope in outgoing {
                     let action = match &envelope.msg {

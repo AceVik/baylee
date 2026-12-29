@@ -24,7 +24,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail, ensure};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize as _, Zeroizing};
 
 use crate::snapshot::SnapshottableState;
 
@@ -37,6 +37,17 @@ fn no_follow() -> i32 {
 }
 const FAST_SWAP_MAGIC: &[u8; 4] = b"FSW4";
 const FAST_SWAP_HEADER_LEN: usize = 36;
+
+// Never keep decoded seat memory in a long-lived worker's scratch space,
+// including on an early return. Retain the allocation for the next page.
+struct Wipe<'a>(&'a mut Vec<u8>);
+
+impl Drop for Wipe<'_> {
+    fn drop(&mut self) {
+        self.0.as_mut_slice().zeroize();
+        self.0.clear();
+    }
+}
 
 thread_local! {
     static PLAIN_SCRATCH: RefCell<Vec<u8>> = RefCell::new(Vec::with_capacity(32 * 1024));
@@ -163,9 +174,11 @@ impl KeyedSwapStore4 {
 
         let (meta, disk_bytes) = PLAIN_SCRATCH.with(|plain_cell| {
             SEALED_SCRATCH.with(|sealed_cell| -> anyhow::Result<(S::ColdMeta, u64)> {
-                let mut payload = plain_cell.borrow_mut();
+                let mut plain = plain_cell.borrow_mut();
+                let guard = Wipe(&mut plain);
+                let payload = &mut *guard.0;
                 payload.clear();
-                let meta = snapshot.to_cold_wire_into(self.d_model, &mut payload)?;
+                let meta = snapshot.to_cold_wire_into(self.d_model, payload)?;
                 ensure!(
                     payload.len() <= self.max_uncompressed_bytes,
                     "snapshot payload ({} B) exceeds limit ({} B)",
@@ -179,7 +192,7 @@ impl KeyedSwapStore4 {
                     session_id,
                     generation,
                     self.current_epoch,
-                    &mut payload,
+                    payload,
                     &mut sealed,
                 );
                 let disk_bytes = sealed.len() as u64;
@@ -224,15 +237,17 @@ impl KeyedSwapStore4 {
         };
         let path = self.swap_dir.join(&handle.file_name);
         SEALED_SCRATCH.with(|sealed_cell| {
-            let mut sealed = sealed_cell.borrow_mut();
-            read_nofollow_bounded_into(&path, self.max_swap_file_bytes, &mut sealed)?;
+            let mut buffer = sealed_cell.borrow_mut();
+            let guard = Wipe(&mut buffer);
+            let sealed = &mut *guard.0;
+            read_nofollow_bounded_into(&path, self.max_swap_file_bytes, sealed)?;
             let raw = open_fast_swap(
                 key,
                 self.instance_nonce,
                 session_id,
                 handle.generation,
                 handle.key_epoch,
-                &mut sealed,
+                sealed,
             )?;
             ensure!(
                 raw.len() <= self.max_uncompressed_bytes,

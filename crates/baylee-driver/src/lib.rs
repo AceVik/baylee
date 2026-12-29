@@ -27,7 +27,7 @@ pub use config::{MuxConfig4, SessionUrgency4};
 pub use hardware::{AcceleratorKind, GraphPrecision, HardwareConfig};
 pub use metrics::{MuxMetrics4, MuxSummary4};
 pub use mux::{ActWaveItem4, NpuMuxService4, ObserveWaveItem4};
-pub use scheduler::TieredSessionPool4;
+pub use scheduler::{PooledSession4, SessionCheckout4, SharedSessionPool4, TieredSessionPool4};
 pub use snapshot::{SnapshottableBrain, SnapshottableState};
 pub use swap_store::{KeyedSwapStore4, SwapHandle4};
 pub use worker_pool::{NpuWorkerPool4, WaveSlotOutput4};

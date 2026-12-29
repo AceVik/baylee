@@ -207,7 +207,7 @@ pub(super) fn load(
 
 /// [`load`] past reading: `model` is the exported catalog, `current` this
 /// build's.
-fn bind(
+pub(super) fn bind(
     model: Forest,
     current: &Forest,
     expected: &str,

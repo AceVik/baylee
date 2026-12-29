@@ -7,13 +7,20 @@
 //! pairs, candidate references `-1`, zero rule references). Rows never mix
 //! in the graph. One row alone is packed exactly as a step always was.
 
+use std::borrow::Cow;
+
 use baylee_driver::rowdump::{DumpTensor, TensorData};
-use ort::session::Session;
+use ort::session::{Session, SessionInputValue};
 use ort::value::Tensor;
 
 use super::{RECURRENT_SLOTS, StepEmbeddings4, StepOutputs, abi, ort_error, structure};
 use crate::carddsl::CARD_DSL_WIDTH;
 use crate::features4::{EncodedCandidates4, EncodedState4, MAX_SEATS, SEAT_FEAT_WIDTH};
+
+mod fixed;
+pub(super) mod repeated;
+
+type Inputs<'a> = Vec<(Cow<'a, str>, SessionInputValue<'a>)>;
 
 /// One step's model inputs at its own extents.
 #[cfg_attr(test, derive(Clone, Default))]
@@ -204,6 +211,18 @@ impl StepRow {
         self.entities + self.candidates
     }
 
+    /// Only the dimensions used to select a fixed lane. The call still
+    /// checks depth, feature widths and recurrent state before packing.
+    pub(super) fn fits(&self, shape: Extents) -> bool {
+        self.entities <= shape.entities
+            && self.edges <= shape.edges
+            && self.candidates <= shape.candidates
+            && self.pairs <= shape.pairs
+            && self
+                .rule_widths
+                .is_some_and(|(er, cr)| er <= shape.entity_rules && cr <= shape.candidate_rules)
+    }
+
     /// This row's graph inputs as named tensors with a batch axis of one,
     /// exactly as [`run_rows`] feeds a call of one row (`hw_capture4`).
     ///
@@ -291,7 +310,7 @@ pub(super) struct Extents {
 }
 
 impl Extents {
-    fn for_call(rows: &[&StepRow], fixed: Option<Self>) -> anyhow::Result<Self> {
+    pub(super) fn for_call(rows: &[&StepRow], fixed: Option<Self>) -> anyhow::Result<Self> {
         let used = Self {
             entities: rows.iter().map(|r| r.entities).max().unwrap_or(1),
             edges: rows.iter().map(|r| r.edges).max().unwrap_or(1),
@@ -320,12 +339,7 @@ impl Extents {
             "fixed MIGraphX requires a G3 Encoder 11 observation or K11 decision"
         );
         anyhow::ensure!(
-            used.entities <= limit.entities
-                && used.edges <= limit.edges
-                && used.candidates <= limit.candidates
-                && used.pairs <= limit.pairs
-                && used.entity_rules <= limit.entity_rules
-                && used.candidate_rules <= limit.candidate_rules,
+            row.fits(limit),
             "MIGraphX row {used:?} exceeds fixed dimensions {limit:?}"
         );
         Ok(limit)
@@ -368,32 +382,15 @@ pub(super) fn run_rows(
 
 #[allow(
     clippy::too_many_lines,
-    reason = "Explicit tensor packing and extraction for the model ABI"
-)]
-#[allow(
     clippy::many_single_char_names,
-    reason = "b, e, m, c and p are the graph's own axis names"
+    reason = "Explicit model ABI with the graph's own axis names"
 )]
-pub(super) fn run_rows_with_shape(
-    session: &mut Session,
+fn stacked_inputs(
     rows: &[&StepRow],
     d_model: usize,
-    fixed: Option<Extents>,
-) -> anyhow::Result<Vec<StepOutputs>> {
-    let first = rows
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("an empty call"))?;
-    for row in rows {
-        anyhow::ensure!(
-            row.k_val == first.k_val
-                && row.entity_width == first.entity_width
-                && row.cand_width == first.cand_width
-                && row.global_width == first.global_width
-                && row.rule_widths.is_some() == first.rule_widths.is_some()
-                && row.h_in.len() == RECURRENT_SLOTS * d_model,
-            "rows of one call differ in depth, widths or rule inputs"
-        );
-    }
+    shape: Extents,
+) -> anyhow::Result<Inputs<'static>> {
+    let first = rows[0];
     let b = rows.len();
     let Extents {
         entities: e,
@@ -402,7 +399,7 @@ pub(super) fn run_rows_with_shape(
         pairs: p,
         entity_rules: er,
         candidate_rules: cr,
-    } = Extents::for_call(rows, fixed)?;
+    } = shape;
     let ew = first.entity_width;
     let cw = first.cand_width;
 
@@ -506,6 +503,42 @@ pub(super) fn run_rows_with_shape(
         ]);
     }
 
+    Ok(inputs)
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "Explicit validation and extraction of all model outputs"
+)]
+pub(super) fn run_rows_with_shape(
+    session: &mut Session,
+    rows: &[&StepRow],
+    d_model: usize,
+    fixed: Option<Extents>,
+) -> anyhow::Result<Vec<StepOutputs>> {
+    let first = rows
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("an empty call"))?;
+    for row in rows {
+        anyhow::ensure!(
+            row.k_val == first.k_val
+                && row.entity_width == first.entity_width
+                && row.cand_width == first.cand_width
+                && row.global_width == first.global_width
+                && row.rule_widths.is_some() == first.rule_widths.is_some()
+                && row.h_in.len() == RECURRENT_SLOTS * d_model,
+            "rows of one call differ in depth, widths or rule inputs"
+        );
+    }
+    let shape = Extents::for_call(rows, fixed)?;
+    let b = rows.len();
+    let c = shape.candidates;
+    let p = shape.pairs;
+    let inputs = if fixed.is_some() {
+        fixed::inputs(first, d_model, shape)?
+    } else {
+        stacked_inputs(rows, d_model, shape)?
+    };
     let outputs = session.run(inputs).map_err(ort_error)?;
     let (_, h_out) = outputs["h_out"]
         .try_extract_tensor::<f32>()
@@ -608,11 +641,13 @@ mod tests {
     fn fixed_call_rejects_overflow_on_every_axis_and_wrong_rows() {
         let mut row = g3_row();
         let check = |row: &StepRow| Extents::for_call(&[row], Some(SHAPE));
+        assert!(row.fits(SHAPE));
         assert_eq!(check(&row).unwrap(), SHAPE);
         assert!(Extents::for_call(&[&row, &row], Some(SHAPE)).is_err());
         row.k_val = 0;
         assert_eq!(check(&row).unwrap(), SHAPE);
         row.k_val = 3;
+        assert!(row.fits(SHAPE));
         assert!(check(&row).is_err());
         let cases = [
             StepRow {
@@ -645,6 +680,7 @@ mod tests {
             },
         ];
         for case in &cases {
+            assert!(!case.fits(SHAPE));
             assert!(check(case).is_err());
             assert!(Extents::for_call(&[case], None).is_ok());
         }

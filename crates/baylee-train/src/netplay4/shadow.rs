@@ -6,6 +6,31 @@ use super::{
 use crate::features4::{EncodedCandidates4, EncodedState4};
 
 impl NetPlayer4 {
+    pub(super) fn compact_stack(&self, view: &PlayerView) -> bool {
+        self.encoder_version == 11
+            && view.stack.len() >= 96
+            && matches!(&self.backend, super::Backend::Shared(net) if net.fixed_rows())
+    }
+
+    pub(super) fn checked_encoding(
+        &self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<(EncodedState4, EncodedCandidates4)> {
+        let grouped = if self.compact_stack(view) {
+            Some(crate::features11::encode_stack11(
+                view,
+                Some(pending),
+                self.knowledge.get(&view.seat.get()),
+                teams,
+            )?)
+        } else {
+            None
+        };
+        Ok(self.encode_menu(view, pending, teams, grouped))
+    }
+
     /// Encodes the current decision using this player's actual seat knowledge.
     ///
     /// Call after `act_detailed` and before applying its action to the engine.
@@ -17,9 +42,24 @@ impl NetPlayer4 {
         pending: &Pending,
         teams: &[Option<u8>],
     ) -> (EncodedState4, EncodedCandidates4) {
+        // Read-only diagnostic snapshots also exist for failed decisions.
+        // Actual inference always goes through checked_encoding.
+        self.checked_encoding(view, pending, teams)
+            .unwrap_or_else(|_| self.encode_menu(view, pending, teams, None))
+    }
+
+    fn encode_menu(
+        &self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+        stack_state: Option<EncodedState4>,
+    ) -> (EncodedState4, EncodedCandidates4) {
         let knowledge = self.knowledge.get(&view.seat.get());
         let (state, mut candidates) = if self.is_encoder7() {
-            let state = if self.encoder_version == 11 {
+            let state = if let Some(state) = stack_state {
+                state
+            } else if self.encoder_version == 11 {
                 crate::features11::encode_state11(view, Some(pending), knowledge, teams)
             } else if self.uses_announcement_context() {
                 crate::features9::encode_state9(view, Some(pending), knowledge, teams)

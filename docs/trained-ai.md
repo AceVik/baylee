@@ -4219,10 +4219,27 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   `MIGRAPHX_GPU_HIP_FLAGS=-Wno-implicitly-unsigned-literal` (the HIP compiler diagnoses the emitted minimum int64 literal).
   A private `ORT_MIGRAPHX_MODEL_CACHE_PATH` avoids a multi-minute cold compile. Keep it separate across driver or model changes.
   The driver rejects CPU node placement. Only Encoder 11 G3 FP32 K0 and K11 are opened, both before sign-in.
-  Each call takes one row with fixed E128 M96 C64 P256 R16 Q16. Masked padding is removed from the outputs. A larger input fails
-  before the call without dropping any real choice or enabling a dynamic session.
+  Each call takes one row with fixed E128 M96 C64 P256 R16 Q16. Masked padding is removed from the outputs.
+  On stacks of at least 96 entries the fixed G3 path groups adjacent equivalent visible items, retaining the top individually.
+  If a single-target menu would overflow, identical adjacent tensor rows for the same stack group share a score. Expansion
+  restores each original legal action in order. This changes menu statistics and can tie differently positioned copies.
+  Oversized distinct inputs fail before device dispatch. The existing per-seat failure policy still applies.
+  Experimental `BAYLEE_MIGRAPHX_LARGE=1` opens separate E1024 M4096 C1024 P1024 sessions and excludes a second K11 worker.
+  It is off on acenb. Never switch shapes inside a session. A C6144 compilation on the 780M caused repeated GPU resets.
+  Use verified read-only compiled caches. Inspect K11 output bindings carefully on MIGraphX 2.19, where a cached output
+  numbered ten or higher may have a non-decimal name. Reject any cache that fails known-row checks.
   Run the ignored `netplay4::migraphx::tests::g3_migraphx_fixed_rows` test with `BAYLEE_G3_MIGRAPHX_MODEL` naming the exact export
   under the same device permissions before enabling offers.
+  The ignored `netplay4::migraphx::load_tests::g3_load_curve` times concurrent requests after warmup and checks finite
+  outputs and the winning index. Compare `BAYLEE_MIGRAPHX_WORKERS=1` and `2` under the same power and memory limits.
+  Both share K0. Each K11 worker owns its own session and takes requests in FIFO order.
+- **Per-game memory.** With `BAYLEE_LIVE_SWAP_DIR` set, at most 16 frames per process enter the driver concurrently.
+  Waiting sockets and minimum think times release their permits. The live pool keeps up to 64 hot FP32 states (16 MiB
+  snapshot budget) and admits up to 512 states per process. Game views, knowledge, decks, connection buffers, scratch
+  memory and model weights are separate. These limits do not set Central's account caps or predict playable game counts.
+  Use a private local service-owned directory, with no other writers in the path. Pages use the existing local swap
+  format for corruption detection. They contain private data and are unsuitable for sharing or crash recovery.
+  Normal shutdown removes the pool directory. Remove abandoned directories only with the owning service stopped.
 - **Sharing one G3 net.** Repeat `--share-account HANDLE STATE` to add up to fifteen accounts on the same MIGraphX process.
   Each must have an existing canonical state directory of its own. Use one runner credential covering all accounts and the same
   Central profile, model, policy and other flags. Do not start a separate runner for these accounts. The process checks for duplicate

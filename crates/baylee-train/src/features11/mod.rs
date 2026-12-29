@@ -191,7 +191,24 @@ pub fn encode_state11(
     knowledge: Option<&SeatKnowledge4>,
     teams: &[Option<u8>],
 ) -> EncodedState4 {
-    let mut state = crate::features7::encode_state7(view, pending, knowledge, teams);
+    let state = crate::features7::encode_state7(view, pending, knowledge, teams);
+    extend_state11(view, state)
+}
+
+/// G3 inference only. Callers must still enumerate individual actions from the
+/// original view, including every legal target in a repeated stack run.
+#[cfg(feature = "onnx")]
+pub(crate) fn encode_stack11(
+    view: &PlayerView,
+    pending: Option<&Pending>,
+    knowledge: Option<&SeatKnowledge4>,
+    teams: &[Option<u8>],
+) -> anyhow::Result<EncodedState4> {
+    let state = crate::features7::state::encode_stack7(view, pending, knowledge, teams)?;
+    Ok(extend_state11(view, state))
+}
+
+fn extend_state11(view: &PlayerView, mut state: EncodedState4) -> EncodedState4 {
     let objects: HashMap<u64, &PublicObject> = view
         .battlefield
         .iter()

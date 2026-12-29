@@ -9,6 +9,11 @@ use baylee_driver::HardwareConfig;
 use ort::session::Session;
 use std::path::Path;
 
+#[cfg(test)]
+mod load_tests;
+#[cfg(test)]
+mod stack_tests;
+
 pub(super) const SHAPE: Extents = Extents {
     entities: 128,
     edges: 96,
@@ -18,17 +23,43 @@ pub(super) const SHAPE: Extents = Extents {
     candidate_rules: 16,
 };
 
+// Keep a separate compiled session. Changing shapes on a running session
+// has produced invalid device accesses on the 780M.
+pub(super) const LARGE: Extents = Extents {
+    entities: 1024,
+    edges: 4096,
+    candidates: 1024,
+    pairs: 1024,
+    ..SHAPE
+};
+
+pub(super) fn workers(large: bool) -> anyhow::Result<usize> {
+    match std::env::var("BAYLEE_MIGRAPHX_WORKERS").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("1") => Ok(1),
+        Ok("2") if !large => Ok(2),
+        _ => anyhow::bail!("MIGraphX needs 1 worker for large rows, otherwise 1 or 2"),
+    }
+}
+
+pub(super) fn large_enabled() -> anyhow::Result<bool> {
+    match std::env::var("BAYLEE_MIGRAPHX_LARGE").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("0") => Ok(false),
+        Ok("1") => Ok(true),
+        _ => anyhow::bail!("BAYLEE_MIGRAPHX_LARGE must be 0 or 1"),
+    }
+}
+
 /// Names in the G3 exporter's `dynamic_axes`. Both rule-reference
 /// widths vary independently of the entity and candidate counts.
-fn overrides() -> anyhow::Result<[(&'static str, i64); 7]> {
+fn overrides(shape: Extents) -> anyhow::Result<[(&'static str, i64); 7]> {
     Ok([
         ("B", 1),
-        ("E", SHAPE.entities.try_into()?),
-        ("M", SHAPE.edges.try_into()?),
-        ("C", SHAPE.candidates.try_into()?),
-        ("P", SHAPE.pairs.try_into()?),
-        ("R", SHAPE.entity_rules.try_into()?),
-        ("Q", SHAPE.candidate_rules.try_into()?),
+        ("E", shape.entities.try_into()?),
+        ("M", shape.edges.try_into()?),
+        ("C", shape.candidates.try_into()?),
+        ("P", shape.pairs.try_into()?),
+        ("R", shape.entity_rules.try_into()?),
+        ("Q", shape.candidate_rules.try_into()?),
     ])
 }
 
@@ -37,12 +68,13 @@ pub(super) fn open(
     hw: &HardwareConfig,
     depth: u8,
     d_model: usize,
+    shape: Extents,
 ) -> anyhow::Result<Session> {
     ensure!(
         matches!(depth, 0 | 11),
         "MIGraphX has no G3 lane at K{depth}"
     );
-    let dimensions = overrides()?;
+    let dimensions = overrides(shape)?;
     #[allow(
         clippy::result_large_err,
         reason = "ort returns the session builder with its error"
@@ -55,7 +87,7 @@ pub(super) fn open(
     })?;
     // Unknown override names can be ignored by a runtime. Verify the
     // actual committed inputs before this session can receive any row.
-    let inputs = expected_inputs(d_model);
+    let inputs = expected_inputs(d_model, shape);
     ensure!(
         session.inputs().len() == inputs.len(),
         "unexpected G3 input count"
@@ -78,12 +110,12 @@ pub(super) fn open(
     Ok(session)
 }
 
-fn expected_inputs(d_model: usize) -> [(&'static str, Vec<usize>); 19] {
+fn expected_inputs(d_model: usize, shape: Extents) -> [(&'static str, Vec<usize>); 19] {
     let (entity_width, global_width) = abi::widths(11);
-    let entity = SHAPE.entities;
-    let edge = SHAPE.edges;
-    let candidate = SHAPE.candidates;
-    let pair = SHAPE.pairs;
+    let entity = shape.entities;
+    let edge = shape.edges;
+    let candidate = shape.candidates;
+    let pair = shape.pairs;
     [
         ("entity_feat", vec![1, entity, entity_width]),
         ("entity_dsl", vec![1, entity, CARD_DSL_WIDTH]),
@@ -102,8 +134,8 @@ fn expected_inputs(d_model: usize) -> [(&'static str, Vec<usize>); 19] {
         ("cand_dsl", vec![1, candidate, CARD_DSL_WIDTH]),
         ("h_in", vec![1, RECURRENT_SLOTS, d_model]),
         ("thinking_steps", vec![1]),
-        ("entity_rules", vec![1, entity, SHAPE.entity_rules, 2]),
-        ("cand_rules", vec![1, candidate, SHAPE.candidate_rules, 2]),
+        ("entity_rules", vec![1, entity, shape.entity_rules, 2]),
+        ("cand_rules", vec![1, candidate, shape.candidate_rules, 2]),
     ]
 }
 
@@ -116,6 +148,46 @@ mod tests {
     use crate::netplay4::{BatchedNet4, CatalogPolicy4, StepRow};
     use baylee_driver::{AcceleratorKind, GraphPrecision};
     use std::time::Instant;
+
+    #[test]
+    fn compact_runs_keep_every_legal_target_and_separate_the_top() -> anyhow::Result<()> {
+        for triggered in [false, true] {
+            let (view, pending) = super::stack_tests::huge_stack(triggered);
+            let start = Instant::now();
+            let state =
+                crate::features11::encode_stack11(&view, Some(&pending), None, &[None, None])?;
+            let menu = encode_candidates11(&state, &view, &pending);
+            eprintln!(
+                "compact triggers={triggered} E={} M={} C={} {:?}",
+                state.entity_feat.len(),
+                state.edges.len(),
+                menu.candidates.len(),
+                start.elapsed()
+            );
+            assert_eq!(menu.candidates.len(), 5000);
+            assert_eq!(
+                state
+                    .entity_group_members
+                    .iter()
+                    .map(Vec::len)
+                    .sum::<usize>(),
+                view.battlefield.len() + view.stack.len()
+            );
+            let top = view.top_of_stack().unwrap();
+            assert_eq!(
+                state.entity_group_members[state.find_entity(top.id).unwrap()].len(),
+                1
+            );
+            for (obj, candidate) in view.stack.iter().zip(&menu.candidates) {
+                let slot = usize::try_from(candidate.entity_idx)?;
+                assert_eq!(state.find_entity(obj.id), Some(slot));
+                assert!(
+                    matches!(&candidate.action, Some(baylee_engine::choice::PlayerAction::ChooseTargets{ objects,players }) if objects.as_slice()==[obj.id] && players.is_empty())
+                );
+            }
+        }
+        Ok(())
+    }
 
     fn forward(
         net: &BatchedNet4,
@@ -133,9 +205,9 @@ mod tests {
             net.model.rule_roots.as_deref(),
         )?;
         let started = Instant::now();
-        let out = net.run(row)?;
+        let out = net.run_menu(row, state, menu)?;
         eprintln!(
-            "MIGraphX K{depth} entities={} candidates={} pairs={} fixed B1 E128 M96 C64 P256 R16 Q16 elapsed={:?}",
+            "MIGraphX K{depth} entities={} candidates={} pairs={} elapsed={:?}",
             state.entity_feat.len(),
             menu.candidates.len(),
             menu.pairs.len(),
@@ -224,6 +296,29 @@ mod tests {
                 (stats.calls, stats.rows, stats.rows_per_call.max),
                 (2, 2, 1)
             );
+        }
+        for triggered in [false, true] {
+            let (view, pending) = super::stack_tests::huge_stack(triggered);
+            let encoded = crate::features11::encode_stack11(&view, None, None, &[None, None])?;
+            let initial = vec![0.0; RECURRENT_SLOTS * net.model.d_model];
+            let memory = forward(&net, &encoded, &empty, &initial, 0)?;
+            let state =
+                crate::features11::encode_stack11(&view, Some(&pending), None, &[None, None])?;
+            let menu = encode_candidates11(&state, &view, &pending);
+            assert_eq!(menu.candidates.len(), 5000);
+            forward(&net, &state, &menu, &memory, 11)?;
+        }
+        #[cfg(feature = "live-seat")]
+        crate::live4::tests::alternate_gpu_seats(&net)?;
+        if large_enabled()? {
+            // Exercise both large sessions, too.
+            let (view, pending) = super::stack_tests::spell_stack(512);
+            let state = encode_state11(&view, None, None, &[None, None]);
+            let initial = vec![0.0; RECURRENT_SLOTS * net.model.d_model];
+            let memory = forward(&net, &state, &empty, &initial, 0)?;
+            let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+            let menu = encode_candidates11(&state, &view, &pending);
+            forward(&net, &state, &menu, &memory, 11)?;
         }
         Ok(())
     }

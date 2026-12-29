@@ -63,6 +63,8 @@ enum Kind {
 #[derive(Debug)]
 struct Args {
     mode: Mode,
+    /// Inspect a particular fixed export without loading a row corpus.
+    io_depth: Option<u8>,
     model: PathBuf,
     rows: Vec<PathBuf>,
     ep: AcceleratorKind,
@@ -111,6 +113,7 @@ impl Args {
     fn parse() -> anyhow::Result<Self> {
         let mut a = Self {
             mode: Mode::Time,
+            io_depth: None,
             model: PathBuf::new(),
             rows: Vec::new(),
             ep: AcceleratorKind::Cpu,
@@ -167,6 +170,7 @@ impl Args {
                     }
                 }
                 "--model" => a.model = value.into(),
+                "--io-depth" => a.io_depth = Some(value.parse()?),
                 "--rows" => a.rows.push(value.into()),
                 "--ep" => a.ep = AcceleratorKind::from_str(&value)?,
                 "--intra" => a.intra = value.parse()?,
@@ -211,7 +215,14 @@ impl Args {
         if !fixed.is_empty() && matches!(a.buckets, Buckets::None) {
             a.buckets = Buckets::Steps(fixed.into_iter().map(|(k, n)| (k, vec![n])).collect());
         }
-        ensure!(!a.rows.is_empty(), "--rows names at least one row dump");
+        if a.io_depth.is_some() {
+            ensure!(
+                matches!(a.mode, Mode::Io) && a.rows.is_empty(),
+                "--io-depth requires --mode io and no --rows"
+            );
+        } else {
+            ensure!(!a.rows.is_empty(), "--rows names at least one row dump");
+        }
         ensure!(
             a.model.join("model.onnx.json").is_file(),
             "--model names an exported model directory"
@@ -1121,6 +1132,9 @@ fn parity_rows(rows: Vec<DumpRow>, graph: u8, limit: usize) -> Vec<DumpRow> {
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse()?;
+    if let Some(depth) = args.io_depth {
+        return print_io(&args, depth);
+    }
     let started = Instant::now();
     let mut rows = load_rows(&args.rows)?;
     let graph = graph_of(&rows, args.kind);

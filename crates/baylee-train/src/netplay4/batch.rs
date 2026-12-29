@@ -47,11 +47,13 @@ use anyhow::anyhow;
 use baylee_driver::{AcceleratorKind, GraphPrecision, HardwareConfig};
 use ort::session::Session;
 
-use super::inference::{Extents, StepRow, run_rows_with_shape};
+use super::inference::{StepRow, run_rows};
 use super::{
     IntraOp4, StepOutputs, abi, identity, load_session_threads, load_session_with_hardware,
     migraphx,
 };
+
+mod fixed;
 
 /// The most sessions one lane serves from.
 pub const MAX_SERVERS: usize = 64;
@@ -205,7 +207,7 @@ impl LaneStats4 {
 enum Provider {
     Threads,
     Driver(HardwareConfig, usize),
-    MiGraphX(HardwareConfig),
+    MiGraphX { hw: HardwareConfig, large: bool },
 }
 
 /// The depth graphs of one model directory, shared by every player built on it.
@@ -368,11 +370,15 @@ impl BatchedNet4 {
             "fixed MIGraphX requires an FP32 Encoder 11 G3 export"
         );
         model.thinking_steps = thinking_steps;
+        let large = migraphx::large_enabled()?;
         let net = Self {
             model,
             limits: MIGRAPHX_LIMITS,
-            provider: Provider::MiGraphX(hardware.clone()),
-            servers: 1,
+            provider: Provider::MiGraphX {
+                hw: hardware.clone(),
+                large,
+            },
+            servers: migraphx::workers(large)?,
             intra: IntraOp4::SINGLE,
             lanes: Mutex::new(BTreeMap::new()),
             groups: Mutex::default(),
@@ -447,7 +453,9 @@ impl BatchedNet4 {
         let session = match &self.provider {
             Provider::Driver(hw, slots) => load_session_with_hardware(&path, hw, *slots)?,
             Provider::Threads => load_session_threads(&path, self.intra)?,
-            Provider::MiGraphX(hw) => migraphx::open(&path, hw, depth, self.model.d_model)?,
+            Provider::MiGraphX { hw, .. } => {
+                migraphx::open(&path, hw, depth, self.model.d_model, migraphx::SHAPE)?
+            }
         };
         abi::validate(&session, self.model.encoder_version)?;
         identity::verify_depth_graph(&path, depth, &self.model.identity)?;
@@ -463,31 +471,38 @@ impl BatchedNet4 {
         session: Session,
     ) -> anyhow::Result<()> {
         let mut sessions = vec![session];
-        for _ in 1..self.servers {
+        let fixed = matches!(self.provider, Provider::MiGraphX { .. });
+        let replicas = if fixed && depth == 0 { 1 } else { self.servers };
+        for _ in 1..replicas {
             sessions.push(self.open_depth(depth)?);
         }
         let queue: SharedQueue = Arc::default();
         let counters: Counters = Arc::default();
-        let calls_at_once = self.servers > 1;
+        let calls_at_once = replicas > 1;
+        let large = if let Provider::MiGraphX { hw, large: true } = &self.provider {
+            let path = self.model.model_dir.join(format!("model.k{depth}.onnx"));
+            let wide = migraphx::open(&path, hw, depth, self.model.d_model, migraphx::LARGE)?;
+            abi::validate(&wide, self.model.encoder_version)?;
+            Some(wide)
+        } else {
+            None
+        };
+        let mut large = large;
         let mut threads = Vec::with_capacity(sessions.len());
         for (server, session) in sessions.into_iter().enumerate() {
             let served = queue.clone();
             let limits = self.limits;
             let d_model = self.model.d_model;
-            let fixed = matches!(self.provider, Provider::MiGraphX(_)).then_some(migraphx::SHAPE);
+            let wide = large.take();
             let counted = counters.clone();
             let thread = std::thread::Builder::new()
                 .name(format!("netplay4-k{depth}-{server}"))
                 .spawn(move || {
-                    serve(
-                        session,
-                        &served,
-                        limits,
-                        d_model,
-                        &counted,
-                        calls_at_once,
-                        fixed,
-                    );
+                    if fixed {
+                        fixed::serve(session, wide, &served, d_model, &counted, calls_at_once);
+                        return;
+                    }
+                    serve(session, &served, limits, d_model, &counted, calls_at_once);
                 });
             match thread {
                 Ok(thread) => threads.push(thread),
@@ -536,6 +551,7 @@ impl BatchedNet4 {
 
     /// Runs one packed step in the next call of its depth graph.
     pub(super) fn run(&self, row: StepRow) -> anyhow::Result<StepOutputs> {
+        self.admit(&row)?;
         let queue = self.queue_for(self.model.identity.depth_graph(row.k_val))?;
         let (reply, answer) = mpsc::sync_channel(1);
         {
@@ -564,6 +580,10 @@ impl BatchedNet4 {
             .or_default() += 1;
         let mut by_depth: BTreeMap<u8, Vec<Job>> = BTreeMap::new();
         for (row, reply) in steps {
+            if let Err(error) = self.admit(&row) {
+                let _ = reply.send(Err(error));
+                continue;
+            }
             by_depth
                 .entry(self.model.identity.depth_graph(row.k_val))
                 .or_default()
@@ -640,7 +660,6 @@ fn serve(
     d_model: usize,
     counters: &LaneCounters,
     calls_at_once: bool,
-    fixed: Option<Extents>,
 ) {
     let (lock, ready) = queue;
     loop {
@@ -681,7 +700,7 @@ fn serve(
                 .entry(rows.len())
                 .or_default() += 1;
             let started = Instant::now();
-            let outputs = run_rows_with_shape(&mut session, &rows, d_model, fixed);
+            let outputs = run_rows(&mut session, &rows, d_model);
             let spent = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
             counters.nanos.fetch_add(spent, Ordering::Relaxed);
             match outputs {

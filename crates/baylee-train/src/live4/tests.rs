@@ -169,6 +169,63 @@ fn curtain() -> Vec<u8> {
     frame(v1::envelope::Msg::Curtain(v1::Curtain {}))
 }
 
+/// Hardware smoke test using only generated protocol frames. Force every
+/// switch between two games to recover a different recurrent tensor.
+pub(crate) fn alternate_gpu_seats(
+    net: &std::sync::Arc<crate::netplay4::BatchedNet4>,
+) -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut cfg = baylee_driver::MuxConfig4::new(
+        dir.path().join("private"),
+        NetPlayer4::shared(net).live_memory_width(),
+    );
+    cfg.max_hot_sessions = 1;
+    cfg.zeroize_on_evict = true;
+    let pool = baylee_driver::SharedSessionPool4::new(cfg)?;
+    use crate::netplay4::PolicyMode4;
+    let before = net.by_depth();
+    let mut seats = [(20, PolicyMode4::Raw), (7, PolicyMode4::Tactical)].map(|(life, mode)| {
+        (
+            LivePaging4::new(pool.clone()),
+            LiveSeat4::new(
+                NetPlayer4::shared(net).with_policy_mode(mode),
+                DeckList::default(),
+                ME,
+            ),
+            life,
+        )
+    });
+    for (paging, seat, _) in &mut seats {
+        paging.hear(seat, &table())?;
+    }
+    for (paging, seat, life) in &mut seats {
+        paging.hear(seat, &view(1, *life))?;
+        paging.hear(seat, &question(1))?;
+    }
+    for (paging, seat, _) in &mut seats {
+        let out = paging.hear(seat, &curtain())?;
+        assert_eq!(out.len(), 1);
+        assert_eq!(seat.report().observations, 1);
+        assert!(
+            seat.report().runtime_fallbacks.is_empty(),
+            "{:?}",
+            seat.report()
+        );
+        match seat.brain.policy_mode() {
+            PolicyMode4::Raw => assert_eq!(seat.report().neural_answers, 1),
+            PolicyMode4::Tactical => assert_eq!(seat.report().tactical_answers, 1),
+        }
+    }
+    let after = net.by_depth();
+    for k in [0, 11] {
+        assert_eq!(after[&k].calls - before[&k].calls, 2);
+    }
+    assert!(pool.stats()?.cold_ssd_page_ins >= 4);
+    drop(seats);
+    assert_eq!(pool.stats()?.sessions_closed, 2);
+    Ok(())
+}
+
 #[test]
 fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
     let choice = Pending::ChooseColor {

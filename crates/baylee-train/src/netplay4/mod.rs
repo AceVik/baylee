@@ -54,9 +54,13 @@ mod identity;
 mod inference;
 use inference::StepRow;
 mod live_init;
+#[cfg(feature = "live-seat")]
+mod live_memory;
 mod lockstep;
 pub(crate) mod member_choice;
 mod memory;
+#[cfg(feature = "live-seat")]
+pub use live_memory::LiveMemory4;
 #[cfg(test)]
 mod memory_tests;
 mod migraphx;
@@ -1002,7 +1006,9 @@ impl NetPlayer4 {
                 .or_insert_with(|| vec![0.0_f32; RECURRENT_SLOTS * self.d_model])
                 .clone()
         };
-        let state = if self.encoder_version == 11 {
+        let state = if self.compact_stack(view) {
+            crate::features11::encode_stack11(view, None, self.knowledge.get(&s), &self.teams)?
+        } else if self.encoder_version == 11 {
             crate::features11::encode_state11(view, None, self.knowledge.get(&s), &self.teams)
         } else if self.encoder_version == 9 {
             crate::features9::encode_state9(view, None, self.knowledge.get(&s), &self.teams)
@@ -1054,7 +1060,7 @@ impl NetPlayer4 {
             )?;
         }
         let sessions = match &mut self.backend {
-            Backend::Shared(net) => return net.run(row),
+            Backend::Shared(net) => return net.run_menu(row, state, cands),
             Backend::Lockstep(seat) => return seat.run(row),
             Backend::Owned(sessions) => sessions,
         };

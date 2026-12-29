@@ -11,6 +11,7 @@
 //!   `board_mana`, `granted_mana`, `ability_mana_spending`, `word_changes`, and exact `owed` symbols.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use baylee_cards_dsl::KeywordSet;
 use baylee_core::color::{Color, ColorSet};
@@ -30,7 +31,10 @@ use crate::features4::{
     MAX_ENTITIES, MAX_SEATS, PendingKind4, SEAT_FEAT_WIDTH, SEAT_TOKEN_OFFSET, SeatKnowledge4,
     abs_seat, global_step_index, offered_to_cast, pack_object_id, rel_seat,
 };
-use crate::features7::grouping::group_battlefield_permanents;
+use crate::features7::grouping::{PermanentGroup7, group_battlefield_permanents};
+
+#[cfg(any(feature = "onnx", test))]
+mod stack;
 
 /// Encoder version identifier for Encoder 7 (`7`).
 pub const ENCODER_VERSION7: u32 = 7;
@@ -63,15 +67,58 @@ fn raw_signed(v: f32, scale: f32) -> f32 {
 
 /// Encodes a [`PlayerView`] into an Encoder 7 [`EncodedState4`] (`128` entity dims, `80` global dims).
 #[must_use]
-#[allow(
-    clippy::too_many_lines,
-    reason = "Ordered zone traversal and complete Encoder 7 state contract"
-)]
 pub fn encode_state7(
     view: &PlayerView,
     pending: Option<&Pending>,
     knowledge: Option<&SeatKnowledge4>,
     teams: &[Option<u8>],
+) -> EncodedState4 {
+    let battlefield = group_battlefield_permanents(view, pending, knowledge);
+    let stack = (0..view.stack.len()).map(|i| i..i + 1);
+    encode_groups7(view, pending, knowledge, teams, &battlefield, stack)
+}
+
+/// Opt-in inference path. The ordinary encoder always uses one row per stack item.
+#[cfg(feature = "onnx")]
+pub(crate) fn encode_stack7(
+    view: &PlayerView,
+    pending: Option<&Pending>,
+    knowledge: Option<&SeatKnowledge4>,
+    teams: &[Option<u8>],
+) -> anyhow::Result<EncodedState4> {
+    if view.stack.len() < 96 {
+        return Ok(encode_state7(view, pending, knowledge, teams));
+    }
+    let battlefield = group_battlefield_permanents(view, pending, knowledge);
+    let stack = stack::groups(view, pending);
+    anyhow::ensure!(
+        battlefield.len().saturating_add(stack.len()) <= MAX_ENTITIES,
+        "G3 needs {} battlefield and {} stack rows ({} stack items), limit {MAX_ENTITIES}",
+        battlefield.len(),
+        stack.len(),
+        view.stack.len(),
+    );
+    Ok(encode_groups7(
+        view,
+        pending,
+        knowledge,
+        teams,
+        &battlefield,
+        stack.iter().cloned(),
+    ))
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "Ordered zone traversal and complete Encoder 7 state contract"
+)]
+fn encode_groups7(
+    view: &PlayerView,
+    pending: Option<&Pending>,
+    knowledge: Option<&SeatKnowledge4>,
+    teams: &[Option<u8>],
+    bf_groups: &[PermanentGroup7],
+    stack_groups: impl Iterator<Item = Range<usize>> + Clone,
 ) -> EncodedState4 {
     let mut state = EncodedState4 {
         seat_feat: vec![vec![0.0; SEAT_FEAT_WIDTH7]; MAX_SEATS],
@@ -83,8 +130,7 @@ pub fn encode_state7(
     let mut emitted_object_ids = BTreeSet::<u64>::new();
 
     // 1. Grouped Battlefield permanents
-    let bf_groups = group_battlefield_permanents(view, pending, knowledge);
-    for group in &bf_groups {
+    for group in bf_groups {
         let obj = &view.battlefield[group.rep_index];
         let packed_members: Vec<u64> = group
             .member_ids
@@ -110,12 +156,17 @@ pub fn encode_state7(
         );
     }
 
-    // 2. Stack (never grouped; explicit top-down ordering)
+    // 2. Stack. Each row keeps the first member's original depth, even in a run.
     let stack_len = view.stack.len();
-    for (idx, obj) in view.stack.iter().enumerate() {
-        let raw = pack_object_id(obj.id);
-        emitted_object_ids.insert(raw);
-        let from_top = (stack_len - 1 - idx) as f32;
+    for run in stack_groups.clone() {
+        let obj = &view.stack[run.start];
+        let from_top = (stack_len - 1 - run.start) as f32;
+        let count = run.len();
+        let members: Vec<_> = view.stack[run]
+            .iter()
+            .map(|o| pack_object_id(o.id))
+            .collect();
+        emitted_object_ids.extend(members.iter().copied());
         let norm_depth = if stack_len > 1 {
             from_top / ((stack_len - 1) as f32)
         } else {
@@ -130,8 +181,8 @@ pub fn encode_state7(
             seat_count,
             pending,
             knowledge,
-            vec![raw],
-            1.0,
+            members,
+            count as f32,
             from_top,
             norm_depth,
         );
@@ -350,7 +401,9 @@ pub fn encode_state7(
     );
 
     // 11. Directed relational edges
-    build_edges7(&mut state, view, viewer, seat_count);
+    // Equal adjacent members produce the same edges. Visit each row only once.
+    let stack_rows = stack_groups.map(|run| &view.stack[run.start]);
+    build_edges7(&mut state, view, viewer, seat_count, stack_rows);
 
     state
 }
@@ -1282,7 +1335,13 @@ fn encode_global7(
     clippy::too_many_lines,
     reason = "Explicit relation schema and deduplicated edge ordering for grouped entities"
 )]
-fn build_edges7(state: &mut EncodedState4, view: &PlayerView, viewer: PlayerId, seat_count: usize) {
+fn build_edges7<'a>(
+    state: &mut EncodedState4,
+    view: &'a PlayerView,
+    viewer: PlayerId,
+    seat_count: usize,
+    stack_rows: impl Iterator<Item = &'a PublicObject>,
+) {
     let mut edges = std::mem::take(&mut state.edges);
     let obj_token = |id: ObjectId| -> Option<i16> {
         state
@@ -1304,7 +1363,7 @@ fn build_edges7(state: &mut EncodedState4, view: &PlayerView, viewer: PlayerId, 
     };
 
     // 1. Entity relationships on battlefield & stack
-    for obj in view.battlefield.iter().chain(&view.stack) {
+    for obj in view.battlefield.iter().chain(stack_rows) {
         let Some(src_tok) = obj_token(obj.id) else {
             continue;
         };

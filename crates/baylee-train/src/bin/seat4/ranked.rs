@@ -104,7 +104,13 @@ enum Engine {
     Driver {
         net: Arc<BatchedNet4>,
         accelerator: AcceleratorKind,
+        pool: Option<LivePool>,
     },
+}
+
+struct LivePool {
+    memory: baylee_driver::SharedSessionPool4<baylee_train::netplay4::LiveMemory4>,
+    permits: tokio::sync::Semaphore,
 }
 
 /// Rows one call of the shared net takes at most: the matches the runner
@@ -117,15 +123,23 @@ impl Engine {
     /// build lacks or that does not start is an error here. `auto` takes the
     /// first provider this build carries, the CPU only when it carries none.
     fn from_env(model: &Path, policy: &super::Policy) -> anyhow::Result<Self> {
+        let swap = std::env::var_os("BAYLEE_LIVE_SWAP_DIR");
         let raw = match std::env::var("BAYLEE_EP") {
             Ok(raw) => raw,
-            Err(std::env::VarError::NotPresent) => return Ok(Self::Cpu),
+            Err(std::env::VarError::NotPresent) => String::new(),
             Err(err) => return Err(err).context("BAYLEE_EP"),
         };
-        if raw.trim().is_empty() {
-            return Ok(Self::Cpu);
+        let accelerator = if raw.trim().is_empty() {
+            AcceleratorKind::Cpu
+        } else {
+            AcceleratorKind::from_str(&raw)?.resolve_auto()
+        };
+        if let Some(dir) = &swap {
+            ensure!(
+                accelerator == AcceleratorKind::MiGraphX && std::path::Path::new(dir).is_absolute(),
+                "live paging requires MIGraphX and an absolute private directory"
+            );
         }
-        let accelerator = AcceleratorKind::from_str(&raw)?.resolve_auto();
         if accelerator == AcceleratorKind::Cpu {
             return Ok(Self::Cpu);
         }
@@ -152,7 +166,32 @@ impl Engine {
             )?
         };
         net.open_lanes([0, policy.thinking_steps])?;
-        Ok(Self::Driver { net, accelerator })
+        let pool = if let Some(dir) = swap {
+            let mut cfg = baylee_driver::MuxConfig4::new(
+                dir.into(),
+                NetPlayer4::shared(&net).live_memory_width(),
+            );
+            cfg.max_total_sessions = 512;
+            cfg.max_hot_sessions = 64;
+            cfg.max_hot_ram_bytes = 16 * 1024 * 1024;
+            cfg.max_swap_file_bytes = 384 * 1024;
+            cfg.max_uncompressed_bytes = 384 * 1024;
+            cfg.zeroize_on_evict = true;
+            cfg.hardware = hardware;
+            // Even the largest supported FP32 state fits sixteen times.
+            // No socket waits or minimum think delays occupy a hot slot.
+            Some(LivePool {
+                memory: baylee_driver::SharedSessionPool4::new(cfg)?,
+                permits: tokio::sync::Semaphore::new(16),
+            })
+        } else {
+            None
+        };
+        Ok(Self::Driver {
+            net,
+            accelerator,
+            pool,
+        })
     }
 
     /// The provider's name, for the start log and the records.
@@ -406,7 +445,23 @@ impl Pilot for NetPilot {
                 min_think: seat.play.min_think,
                 room_check: seat.play.room_check,
             };
-            let flown = flight::fly(&mut *seat.link, &mut core, pace, &mut *seat.transcript).await;
+            let flown = if let Engine::Driver {
+                pool: Some(pool), ..
+            } = &self.engine
+            {
+                let mut paging = baylee_train::live4::LivePaging4::new(pool.memory.clone());
+                flight::fly_with(
+                    &mut *seat.link,
+                    &mut core,
+                    pace,
+                    &mut *seat.transcript,
+                    Some(&pool.permits),
+                    |core, bytes| tokio::task::block_in_place(|| paging.hear(core, bytes)),
+                )
+                .await
+            } else {
+                flight::fly(&mut *seat.link, &mut core, pace, &mut *seat.transcript).await
+            };
             let how = match &flown {
                 Ok(Flown::Ended) => "ended",
                 Ok(Flown::Closed) => "closed",

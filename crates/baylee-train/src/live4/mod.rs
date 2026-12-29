@@ -4,10 +4,14 @@ mod audit;
 mod brain;
 mod draw;
 mod member;
+#[cfg(feature = "live-seat")]
+mod paging;
 pub use audit::LiveDecision4;
 pub use brain::{Brain4, LiveAnswer4};
 pub use draw::DrawDecision4;
 pub use member::{MEMBER_GRAPH_SHA256, MemberHead4};
+#[cfg(feature = "live-seat")]
+pub use paging::LivePaging4;
 
 use crate::features4::{SourceKind4, board_observation_hash, board_observation_sha256};
 use crate::netplay4::NetPlayer4;
@@ -762,4 +766,4 @@ impl<B: Brain4> LiveSeat4<B> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

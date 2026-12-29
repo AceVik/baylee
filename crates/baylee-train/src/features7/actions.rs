@@ -136,7 +136,11 @@ fn deduplicate_grouped_single_choices(state: &EncodedState4, candidates: &mut Ve
 
     for mut cand in std::mem::take(candidates) {
         let eidx = cand.entity_idx;
+        // A stack run shares visible features, never the object's identity:
+        // two copies with the same targets still resolve at different times.
         let is_multi_group = eidx >= 0
+            && state.entity_zone_ids.get(eidx as usize)
+                != Some(&(crate::features4::EntityZone4::Stack as u8))
             && state
                 .entity_group_members
                 .get(eidx as usize)

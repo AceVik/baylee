@@ -207,7 +207,30 @@ impl NetPlayer4 {
             .or_insert_with(|| vec![0.0; RECURRENT_SLOTS * self.d_model])
             .clone();
 
-        let (state, mut cands) = self.policy_encoding(view, pending, teams);
+        let (state, mut cands) = match self.checked_encoding(view, pending, teams) {
+            Ok(encoded) => encoded,
+            Err(error) => {
+                // Sparse or distinct stacks may still exceed the encoder.
+                // Preserve the established handover policy. Never ask the
+                // net to choose from a board missing the top of the stack.
+                let (_, menu) = self.policy_encoding(view, pending, teams);
+                self.last_fallback = Some(FallbackDiagnostic4 {
+                    detail: Some(error.to_string()),
+                    ..FallbackDiagnostic4::new(FallbackReason4::InferenceOrDecode, p_kind)
+                });
+                self.coverage.record(p_kind, SourceKind4::House);
+                return only(Answer4 {
+                    action: fallback_action(&menu, view, pending, teams),
+                    value: 0.5,
+                    provenance: StepProvenance4 {
+                        source: SourceKind4::House,
+                        temperature: self.temperature,
+                        ..StepProvenance4::default()
+                    },
+                    target: TeacherTarget4::default(),
+                });
+            }
+        };
         if let Some(mut menu) = self.payable_menu.take() {
             self.extend_payable(&mut menu, &state, &mut cands, view, pending);
             self.payable_menu = Some(menu);

@@ -1,3 +1,6 @@
+#[path = "knowledge/stack_ids.rs"]
+mod stack_ids;
+
 struct Fnv1aWriter(u64);
 
 impl Fnv1aWriter {
@@ -609,22 +612,7 @@ impl SeatKnowledge4 {
                 self.seat_history[i].graveyard_peak = gy;
             }
         }
-        // Track stack spells
-        for obj in &view.stack {
-            let id = pack_object_id(obj.id);
-            if !self.seen_stack_ids.contains(&id) {
-                self.seen_stack_ids.push(id);
-                if matches!(obj.stack_item, Some(StackItem::Spell)) {
-                    let c = (obj.controller.get() as usize).min(MAX_SEATS - 1);
-                    self.seat_history[c].spells_cast_total =
-                        self.seat_history[c].spells_cast_total.saturating_add(1);
-                    self.seat_history[c].spells_cast_this_turn =
-                        self.seat_history[c].spells_cast_this_turn.saturating_add(1);
-                }
-            }
-            // If a known opponent card was cast, remove it from hidden-zone memory
-            self.known_cards.remove(&(obj.owner.get(), id));
-        }
+        self.observe_stack(&view.stack);
         // Track battlefield arrivals and continuous battlefield presence
         let mut current_bf = std::collections::BTreeSet::<u64>::new();
         for obj in &view.battlefield {

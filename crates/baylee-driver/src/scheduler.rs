@@ -11,6 +11,9 @@ use crate::metrics::MuxMetrics4;
 use crate::snapshot::SnapshottableState;
 use crate::swap_store::{KeyedSwapStore4, SwapHandle4};
 
+mod shared;
+pub use shared::{PooledSession4, SessionCheckout4, SharedSessionPool4};
+
 enum SessionResidency4<S: SnapshottableState> {
     Hot { snapshot: Box<S>, ram_bytes: usize },
     CheckedOut { prev_ram_bytes: usize },
@@ -36,6 +39,9 @@ pub struct TieredSessionPool4<S: SnapshottableState> {
     hot_ram_bytes: usize,
     cold_ssd_bytes: u64,
     clock_tick: u64,
+    // Independent live seats may hold checkouts across calls. Their quotas
+    // are hard, unlike the worker mux's soft limit for a pinned wave.
+    shared: bool,
 }
 
 impl<S: SnapshottableState> TieredSessionPool4<S> {
@@ -61,6 +67,7 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
             hot_ram_bytes: 0,
             cold_ssd_bytes: 0,
             clock_tick: 0,
+            shared: false,
         })
     }
 
@@ -140,6 +147,18 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
         urgency: SessionUrgency4,
         metrics: &mut MuxMetrics4,
     ) -> anyhow::Result<()> {
+        snapshot.pack_fp16_in_ram();
+        snapshot.validate(self.config.d_model)?;
+        self.insert_packed(session_id, snapshot, urgency, metrics)
+    }
+
+    fn insert_packed(
+        &mut self,
+        session_id: u64,
+        snapshot: S,
+        urgency: SessionUrgency4,
+        metrics: &mut MuxMetrics4,
+    ) -> anyhow::Result<()> {
         ensure!(
             !self.sessions.contains_key(&session_id),
             "session {session_id} is already registered"
@@ -149,10 +168,8 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
             "total session quota ({}) reached",
             self.config.max_total_sessions
         );
-        snapshot.pack_fp16_in_ram();
-        snapshot.validate(self.config.d_model)?;
         let ram_bytes = snapshot.approx_ram_bytes();
-        self.evict_until_fits(&[session_id], ram_bytes, metrics)?;
+        self.evict_until_fits(&[session_id], ram_bytes, true, metrics)?;
         let tick = self.next_tick();
         self.sessions.insert(
             session_id,
@@ -412,7 +429,9 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
         };
         rec.urgency = urgency;
         rec.last_touch_tick = tick;
-        self.evict_until_fits(&[session_id], 0, metrics)?;
+        if !self.shared {
+            self.evict_until_fits(&[session_id], 0, true, metrics)?;
+        }
         Ok(new_rev)
     }
 
@@ -443,9 +462,21 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
             .checked_add(1)
             .ok_or_else(|| anyhow::anyhow!("swap generation overflow for session {session_id}"))?;
         let t0 = Instant::now();
-        let handle = self
-            .swap_store
-            .page_out(session_id, next_gen, &mut **snapshot)?;
+        let handle = if self.shared {
+            // Serialization can move ColdMeta out of S before an I/O failure.
+            // Keep the live seat intact until its replacement exists on disk.
+            let mut staging = snapshot.clone();
+            let result = self
+                .swap_store
+                .page_out(session_id, next_gen, &mut *staging);
+            if zeroize {
+                staging.zeroize_sensitive();
+            }
+            result?
+        } else {
+            self.swap_store
+                .page_out(session_id, next_gen, &mut **snapshot)?
+        };
         metrics.record_page_out_us(t0.elapsed().as_micros() as u64);
         metrics.ssd_page_outs += 1;
         metrics.ssd_bytes_written += handle.disk_bytes;
@@ -501,17 +532,9 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
         is_prefetch: bool,
         metrics: &mut MuxMetrics4,
     ) -> anyhow::Result<()> {
-        let handle = match self.sessions.get_mut(&session_id) {
+        let handle = match self.sessions.get(&session_id) {
             Some(rec) => match &rec.residency {
-                SessionResidency4::Cold(_) => {
-                    let SessionResidency4::Cold(h) = std::mem::replace(
-                        &mut rec.residency,
-                        SessionResidency4::CheckedOut { prev_ram_bytes: 0 },
-                    ) else {
-                        unreachable!();
-                    };
-                    h
-                }
+                SessionResidency4::Cold(h) => h,
                 SessionResidency4::Hot { .. } | SessionResidency4::CheckedOut { .. } => {
                     return Ok(());
                 }
@@ -519,26 +542,33 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
             None => bail!("unknown session {session_id}"),
         };
         let disk_bytes = handle.disk_bytes;
+        // Keep the handle installed until all fallible work (including
+        // eviction of other seats) succeeds. A failed take can be retried.
+        let path = self.shared.then(|| self.swap_store.swap_path(handle));
         let t0 = Instant::now();
         let snapshot: S = match self.swap_store.page_in(session_id, handle.clone()) {
             Ok(s) => s,
             Err(e) => {
-                if let Some(rec) = self.sessions.get_mut(&session_id) {
-                    rec.residency = SessionResidency4::Cold(handle);
-                }
                 metrics.security_rejections += 1;
                 return Err(e);
             }
         };
-        metrics.record_page_in_us(t0.elapsed().as_micros() as u64);
+        let page_in_time = t0.elapsed();
+        let ram_bytes = snapshot.approx_ram_bytes();
+        if self.shared {
+            snapshot.validate(self.config.d_model)?;
+        }
+        self.evict_until_fits(pinned, ram_bytes, true, metrics)?;
+        if let Some(path) = path {
+            std::fs::remove_file(path)?;
+        }
+        metrics.record_page_in_us(page_in_time.as_micros() as u64);
         metrics.ssd_bytes_read += disk_bytes;
         if is_prefetch {
             metrics.prefetch_page_ins += 1;
         } else {
             metrics.cold_ssd_page_ins += 1;
         }
-        let ram_bytes = snapshot.approx_ram_bytes();
-        self.evict_until_fits(pinned, ram_bytes, metrics)?;
         let tick = self.next_tick();
         if let Some(rec) = self.sessions.get_mut(&session_id) {
             rec.residency = SessionResidency4::Hot {
@@ -554,8 +584,12 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
         self.cold_ssd_bytes = self.cold_ssd_bytes.saturating_sub(disk_bytes);
         self.hot_ids.insert(session_id);
         self.hot_ram_bytes += ram_bytes;
-        let min_cold_epoch = self.min_active_cold_epoch();
-        self.swap_store.prune_retired_keys(min_cold_epoch);
+        // The shared pager has no key rotation. Do not scan hundreds of
+        // unrelated sessions while holding its mutex on every cold take.
+        if !self.shared {
+            let min_cold_epoch = self.min_active_cold_epoch();
+            self.swap_store.prune_retired_keys(min_cold_epoch);
+        }
         Ok(())
     }
 
@@ -563,11 +597,16 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
         &mut self,
         protected_sessions: &[u64],
         incoming_bytes: usize,
+        reserve_slot: bool,
         metrics: &mut MuxMetrics4,
     ) -> anyhow::Result<()> {
-        while self.hot_ids.len() >= self.config.max_hot_sessions
-            || (!self.hot_ids.is_empty()
-                && self.hot_ram_bytes + incoming_bytes > self.config.max_hot_ram_bytes)
+        let remaining = self.config.max_hot_ram_bytes.checked_sub(incoming_bytes);
+        ensure!(
+            !self.shared || remaining.is_some(),
+            "snapshot exceeds the Hot RAM byte limit"
+        );
+        while (reserve_slot && self.hot_ids.len() >= self.config.max_hot_sessions)
+            || self.hot_ram_bytes > remaining.unwrap_or_default()
         {
             let victim = self
                 .hot_ids
@@ -584,6 +623,7 @@ impl<S: SnapshottableState> TieredSessionPool4<S> {
                 .min_by_key(|&(_, key)| key)
                 .map(|(sid, _)| sid);
             let Some(victim_id) = victim else {
+                ensure!(!self.shared, "Hot RAM quota exhausted by active sessions");
                 break;
             };
             self.evict_session(victim_id, metrics)?;
