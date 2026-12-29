@@ -17,6 +17,21 @@ use crate::hardware::{AcceleratorKind, HardwareConfig};
 mod coreml;
 mod placement;
 
+// PLATFORM(apple): Only the native Core ML provider has a private cache.
+#[cfg(all(feature = "coreml", target_vendor = "apple", unix))]
+pub use coreml::{read_coreml_hint, write_coreml_hint};
+
+/// No Core ML selection hint is available in this build.
+#[cfg(not(all(feature = "coreml", target_vendor = "apple", unix)))]
+#[must_use]
+pub fn read_coreml_hint(_key: &str) -> Option<(crate::selection::Device, usize)> {
+    None
+}
+
+/// Ignore Core ML selection hints in builds without native Core ML caching.
+#[cfg(not(all(feature = "coreml", target_vendor = "apple", unix)))]
+pub fn write_coreml_hint(_key: &str, _device: crate::selection::Device, _choice: usize) {}
+
 fn ort_error(err: impl std::fmt::Display) -> anyhow::Error {
     anyhow::anyhow!("{err}")
 }

@@ -26,6 +26,25 @@ impl BatchedNet4 {
         self.model.identity.validate_thinking_steps(depth)?;
         probe_pair(self.model.d_model, depth, |step| self.run(step))
     }
+
+    pub(in crate::netplay4) fn probe_wide_g3_pair(
+        &self,
+        shape: super::Extents,
+    ) -> anyhow::Result<()> {
+        probe_pair(self.model.d_model, self.model.thinking_steps, |mut step| {
+            widen(&mut step, shape);
+            self.run(step)
+        })?;
+        Ok(())
+    }
+}
+
+// The probe has no card rules. Add only empty (node, role) pairs to force
+// the dynamic path in both lanes without changing its legal actions or H.
+fn widen(step: &mut StepRow, shape: super::Extents) {
+    let columns = shape.entity_rules + 1;
+    step.rule_widths = Some((columns, 1));
+    step.entity_rules.resize(2 * step.entities * columns, 0);
 }
 
 fn probe_pair(
@@ -176,6 +195,25 @@ mod tests {
             confidence: Some(0.8),
             embeddings: None,
         }
+    }
+
+    #[test]
+    fn g3_warmup_forces_dynamic_sessions_for_both_graphs() -> anyhow::Result<()> {
+        let mut depths = Vec::new();
+        probe_pair(4, 11, |mut row| {
+            assert!(row.fits(SHAPE));
+            let legal = row.cand_mask.clone();
+            let memory = row.h_in.clone();
+            super::widen(&mut row, SHAPE);
+            assert!(!row.fits(SHAPE));
+            assert_eq!(row.cand_mask, legal);
+            assert_eq!(row.h_in, memory);
+            assert_eq!(row.dump_tensors(4)?.len(), 19);
+            depths.push(row.k_val);
+            Ok(output())
+        })?;
+        assert_eq!(depths, [0, 11]);
+        Ok(())
     }
 
     #[test]

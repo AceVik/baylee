@@ -45,6 +45,22 @@ impl Fallback {
 }
 
 impl BatchedNet4 {
+    /// Optional for hosts that can keep two extra dynamic sessions resident.
+    /// Only prepare the actual winner, never another candidate during timing.
+    pub(super) fn prepare_overflow(&self) -> anyhow::Result<()> {
+        let Provider::CoreMl { overflow, .. } = self.provider else {
+            return Ok(());
+        };
+        if overflow == Fallback::Pinned {
+            return Ok(());
+        }
+        match std::env::var("BAYLEE_COREML_PREWARM").as_deref() {
+            Err(std::env::VarError::NotPresent) | Ok("0") => Ok(()),
+            Ok("1") => self.probe_wide_g3_pair(SHAPE),
+            _ => anyhow::bail!("BAYLEE_COREML_PREWARM must be 0 or 1"),
+        }
+    }
+
     /// An explicitly requested provider may still allow a portable retry.
     /// Auto handles failed candidates itself, outside this function.
     pub(super) fn requested_coreml(
@@ -133,6 +149,21 @@ fn cache_key(
     let fingerprint =
         format!("baylee-g3-mlprogram-v1|{graph}|{depth}|{shape:?}|{device:?}|{runtime}");
     identity::hex_digest(&Sha256::digest(fingerprint.as_bytes()))
+}
+
+// This only identifies a previous timing result. The graph cache and all
+// load-time checks are still applied separately to each member of the pair.
+pub(super) fn pair_key(model: &ModelFiles, depth: u8, hw: &HardwareConfig) -> Option<String> {
+    std::env::var_os("BAYLEE_COREML_CACHE_DIR")?;
+    let graphs = &model.identity.depth_graph_sha256;
+    let pair = format!(
+        "probe-v1|{}|{}|{}|{}",
+        graphs.get(&0)?,
+        graphs.get(&depth)?,
+        model.identity.metadata_sha256,
+        hw.recommended_intra_threads(1)
+    );
+    Some(cache_key(&pair, depth, SHAPE, None, ort::info()))
 }
 
 pub(super) fn open(

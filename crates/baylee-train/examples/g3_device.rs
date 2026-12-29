@@ -20,7 +20,7 @@ fn main() -> anyhow::Result<()> {
         accelerator: AcceleratorKind::Auto,
         ..HardwareConfig::default()
     };
-    let winner = BatchedNet4::load_g3_auto(
+    let winner = BatchedNet4::benchmark_g3(
         Path::new(&path),
         BatchLimits4::for_rows(1),
         CatalogPolicy4::Exact,

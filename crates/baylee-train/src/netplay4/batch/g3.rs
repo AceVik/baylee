@@ -4,7 +4,8 @@
 use super::{AcceleratorKind, Arc, BatchLimits4, BatchedNet4, HardwareConfig, Path, identity};
 use crate::netplay4::{CatalogRead4, ModelFiles};
 use anyhow::ensure;
-use baylee_driver::selection::{Selection, select_g3};
+use baylee_driver::ort_env::{read_coreml_hint, write_coreml_hint};
+use baylee_driver::selection::{Selection, select_g3_with_hint};
 use std::time::Instant;
 
 impl BatchedNet4 {
@@ -22,7 +23,49 @@ impl BatchedNet4 {
         worker_slots: usize,
         thinking_steps: u8,
     ) -> anyhow::Result<Selection<Arc<Self>>> {
-        let catalog = catalog.into();
+        Self::select_g3(
+            path,
+            limits,
+            catalog.into(),
+            hardware,
+            worker_slots,
+            thinking_steps,
+            true,
+        )
+    }
+
+    /// Repeat the complete selection even if a previous Core ML winner is known.
+    ///
+    /// # Errors
+    /// As [`Self::load_g3_auto`].
+    pub fn benchmark_g3(
+        path: &Path,
+        limits: BatchLimits4,
+        catalog: impl Into<CatalogRead4>,
+        hardware: &HardwareConfig,
+        worker_slots: usize,
+        thinking_steps: u8,
+    ) -> anyhow::Result<Selection<Arc<Self>>> {
+        Self::select_g3(
+            path,
+            limits,
+            catalog.into(),
+            hardware,
+            worker_slots,
+            thinking_steps,
+            false,
+        )
+    }
+
+    fn select_g3(
+        path: &Path,
+        limits: BatchLimits4,
+        catalog: CatalogRead4,
+        hardware: &HardwareConfig,
+        worker_slots: usize,
+        thinking_steps: u8,
+        reuse_winner: bool,
+    ) -> anyhow::Result<Selection<Arc<Self>>> {
         let (files, _) = ModelFiles::read(path, catalog)?;
         ensure!(
             files.encoder_version == 11
@@ -35,8 +78,14 @@ impl BatchedNet4 {
             limits.max_rows > 0 && limits.token_budget > 0,
             "empty G3 batch limits"
         );
-        let selected = select_g3(
+        let key = super::coreml::pair_key(&files, thinking_steps, hardware);
+        let hint = key
+            .as_deref()
+            .filter(|_| reuse_winner)
+            .and_then(read_coreml_hint);
+        let selected = select_g3_with_hint(
             hardware,
+            hint,
             |hw| {
                 if hw.accelerator == AcceleratorKind::MiGraphX {
                     // This provider may only use its two previously tested
@@ -65,10 +114,23 @@ impl BatchedNet4 {
                 Ok((start.elapsed(), best))
             },
         )?;
+        selected.model.prepare_overflow()?;
         ensure!(
             identity::read_model(path)?.2 == files.identity,
             "model files changed during G3 hardware selection"
         );
+        if let Some(key) = key
+            && selected.target.provider == AcceleratorKind::CoreMl
+            && selected.measured.len() == 3
+            && selected.rejected.is_empty()
+            && let Some(best) = selected.measured.first()
+            && selected
+                .measured
+                .iter()
+                .all(|m| m.target.provider == AcceleratorKind::CoreMl && m.choice == best.choice)
+        {
+            write_coreml_hint(&key, selected.target.device, best.choice);
+        }
         Ok(selected)
     }
 
@@ -105,6 +167,7 @@ impl BatchedNet4 {
             net.open_g3_lanes(thinking_steps)?;
             net
         };
+        net.prepare_overflow()?;
         ensure!(
             identity::read_model(&resolved)?.2 == net.model.identity,
             "model files changed while opening G3 sessions"

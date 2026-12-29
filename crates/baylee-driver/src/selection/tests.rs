@@ -46,6 +46,49 @@ fn fastest_native_wins_with_one_model_resident() -> anyhow::Result<()> {
 }
 
 #[test]
+fn cached_apple_winner_must_pass_six_fresh_probes() -> anyhow::Result<()> {
+    let inventory = targets([Ep::CoreMl, Ep::WebGpu, Ep::Cpu]);
+    let mut probed = Vec::new();
+    let selected = select_hinted(
+        &base(),
+        inventory.clone(),
+        Some((Device::Gpu, 3)),
+        |hw| Ok(hw.device.unwrap()),
+        |device| {
+            probed.push(*device);
+            timed(5)
+        },
+    )?;
+    assert_eq!(selected.measured.len(), 1);
+    assert_eq!(probed, [Device::Gpu; 6]);
+
+    let other = select_hinted(
+        &base(),
+        inventory,
+        Some((Device::Gpu, 2)),
+        |hw| Ok(hw.device.unwrap()),
+        |device| timed(if *device == Device::Npu { 1 } else { 6 }),
+    )?;
+    assert_eq!(other.target.device, Device::Npu);
+    assert_eq!(other.rejected[0].0.device, Device::Gpu);
+    Ok(())
+}
+
+#[test]
+fn apple_hint_cannot_hide_a_second_native_provider() -> anyhow::Result<()> {
+    let winner = select_hinted(
+        &base(),
+        targets([Ep::CoreMl, Ep::Cuda]),
+        Some((Device::Gpu, 3)),
+        |hw| Ok(hw.accelerator),
+        |ep| timed(if *ep == Ep::Cuda { 1 } else { 2 }),
+    )?;
+    assert_eq!(winner.target.provider, Ep::Cuda);
+    assert_eq!(winner.measured.len(), 4);
+    Ok(())
+}
+
+#[test]
 fn apple_can_assign_one_graph_across_compute_units() -> anyhow::Result<()> {
     let winner = select_from(
         &base(),

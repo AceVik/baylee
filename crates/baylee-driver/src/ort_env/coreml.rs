@@ -9,7 +9,30 @@ use std::io::{ErrorKind, Read as _, Seek as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
 
+// PLATFORM(apple): Bind the device hint to Apple's hardware model identifier.
+#[cfg(target_vendor = "apple")]
+mod hint;
+#[cfg(target_vendor = "apple")]
+pub use hint::{read_coreml_hint, write_coreml_hint};
+
 const ROOT: &str = "BAYLEE_COREML_CACHE_DIR";
+
+fn namespace(root: &Path, key: &str, uid: u32) -> anyhow::Result<String> {
+    ensure!(
+        key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid Core ML cache digest"
+    );
+    check_root(root, uid)?;
+    let system = rustix::system::uname();
+    let release = system.release().to_str()?;
+    ensure!(!release.contains('/'), "invalid OS release");
+    Ok(format!(
+        "{}-{}-{release}-ort{}",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        ort::MINOR_VERSION,
+    ))
+}
 
 pub(super) struct Cache {
     // A successful session publishes its generation name here. An empty file
@@ -32,10 +55,6 @@ impl Cache {
         if root.as_os_str().is_empty() {
             return Ok(None);
         }
-        ensure!(
-            key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
-            "invalid Core ML cache digest"
-        );
         let units = match hw.device {
             Some(Device::Npu) => "ane",
             Some(Device::Gpu) => "gpu",
@@ -44,15 +63,9 @@ impl Cache {
             Some(Device::Cpu) => anyhow::bail!("invalid Core ML device"),
         };
         let uid = rustix::process::geteuid().as_raw();
-        check_root(root, uid)?;
-        let system = rustix::system::uname();
-        let release = system.release().to_str()?;
-        ensure!(!release.contains('/'), "invalid OS release");
+        let scope = namespace(root, key, uid)?;
         let slot = root.join(format!(
-            "coreml-v1-{}-{}-{release}-ort{}-{units}-{}",
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            ort::MINOR_VERSION,
+            "coreml-v1-{scope}-{units}-{}",
             key.to_ascii_lowercase()
         ));
         match fs::DirBuilder::new().mode(0o700).create(&slot) {

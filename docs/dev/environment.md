@@ -544,6 +544,10 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
   the model directory. Only the owner may supply the compiled artifacts.
   Leave unset to avoid persisting models. See `docs/trained-ai.md` for
   compute units, disk use and cache invalidation.
+- `BAYLEE_COREML_PREWARM=1` prepares both dynamic overflow sessions before
+  joining a table when the selected Core ML configuration allows fallback.
+  Leave unset or `0` on memory-constrained Macs. This setting has no effect
+  on pinned Core ML sessions or other providers.
 - For the ignored G3 Core ML integration tests, set `BAYLEE_G3_EXPORT` to
   the verified FP32 export directory and `BAYLEE_G3_COREML_UNIT` to
   `gpu`, `npu` or `all`.

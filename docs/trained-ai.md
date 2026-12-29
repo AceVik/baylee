@@ -4232,12 +4232,25 @@ queueing. With graceful fallback enabled, an explicit Core ML request can
 also switch to WebGPU or CPU if it fails startup. Core ML does not enable
 the MIGraphX stack or menu transformations.
 
+The default loads overflow sessions lazily to save memory. For a shared host
+with room for both extra graphs, `BAYLEE_COREML_PREWARM=1` runs a synthetic
+wide K0 and decision pair on the selected worker before it joins a table.
+This shifts graph loading out of the first large decision. New tensor sizes
+may still require additional kernel preparation.
+
 First compilation can take several minutes. Set `BAYLEE_COREML_CACHE_DIR`
 to a private local directory as described in `docs/dev/environment.md` to
 reuse compiled models. Different weights, shapes, depths, compute units,
 OS releases and runtime builds get separate cache entries. Allow several
 GB of disk space. Interrupted generations are ignored. Stop every user of
 the cache before clearing its contents. The source export is still required.
+
+If all three Core ML configurations pass and agree on the legal choice,
+the private cache records the fastest configuration for that graph pair.
+When Core ML is the only native provider, Auto reopens that configuration
+and repeats the warmup and five timings. A failed check or changed action
+causes the other candidates to be tested. The `g3_device` example always
+repeats the full comparison and refreshes the preference on success.
 
 For an offline comparison with the same model on the CPU, set the export
 and compute unit variables in `docs/dev/environment.md` and run

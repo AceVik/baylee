@@ -137,11 +137,58 @@ pub fn select_g3<T>(
     open: impl FnMut(&HardwareConfig) -> anyhow::Result<T>,
     run: impl FnMut(&mut T) -> anyhow::Result<(Duration, usize)>,
 ) -> anyhow::Result<Selection<T>> {
+    select_g3_with_hint(base, None, open, run)
+}
+
+/// Recheck a previous Core ML winner before recompiling every Apple
+/// configuration. An obsolete hint cannot bypass any other native provider,
+/// skip warm measurements or change the previously verified answer.
+///
+/// # Errors
+/// As [`select_g3`]. A failed hint falls back to the remaining candidates.
+pub fn select_g3_with_hint<T>(
+    base: &HardwareConfig,
+    hint: Option<(Device, usize)>,
+    open: impl FnMut(&HardwareConfig) -> anyhow::Result<T>,
+    run: impl FnMut(&mut T) -> anyhow::Result<(Duration, usize)>,
+) -> anyhow::Result<Selection<T>> {
     let available = Ep::compiled_in_priority()
         .into_iter()
         .filter_map(|(built, ep)| built.then_some(ep))
         .chain([Ep::Cpu]);
-    select_from(base, &targets(available), open, run)
+    select_hinted(base, targets(available), hint, open, run)
+}
+
+fn select_hinted<T>(
+    base: &HardwareConfig,
+    mut inventory: Vec<Target>,
+    hint: Option<(Device, usize)>,
+    mut open: impl FnMut(&HardwareConfig) -> anyhow::Result<T>,
+    mut run: impl FnMut(&mut T) -> anyhow::Result<(Duration, usize)>,
+) -> anyhow::Result<Selection<T>> {
+    let Some((device, choice)) = hint else {
+        return select_from(base, &inventory, open, run);
+    };
+    let target = Target {
+        provider: Ep::CoreMl,
+        device,
+    };
+    if !inventory.contains(&target)
+        || inventory
+            .iter()
+            .any(|t| t.tier() == Tier::Native && t.provider != Ep::CoreMl)
+    {
+        return select_from(base, &inventory, open, run);
+    }
+    let failure = match select_from(base, &[target], &mut open, &mut run) {
+        Ok(winner) if winner.measured[0].choice == choice => return Ok(winner),
+        Ok(_) => "cached Core ML winner changed its answer".to_owned(),
+        Err(error) => format!("{error:#}"),
+    };
+    inventory.retain(|&t| t != target);
+    let mut result = select_from(base, &inventory, open, run)?;
+    result.rejected.insert(0, (target, failure));
+    Ok(result)
 }
 
 /// As [`select_g3`], with an explicit inventory supplied by a runtime adapter.
