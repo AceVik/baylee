@@ -354,6 +354,17 @@ impl Only {
     }
 }
 
+/// The fixture's memory, its data's room and how many cases run beside each
+/// other. The joint test has a database for each case, some thirty migrated
+/// ones; its cases mostly wait for Central's clocks, so three run at once.
+const fn room(joint: bool) -> (&'static str, u64, &'static str) {
+    if joint {
+        ("4g", 2 << 30, "--test-threads=3")
+    } else {
+        ("1g", 536_870_912, "--test-threads=1")
+    }
+}
+
 /// `integration`: builds first, so the bounded handoff to a UI run is spent
 /// on the test and not the compile; then bootstraps Central's roles and runs
 /// the selected end-to-end scenarios. `cancel` ends it early when it exists.
@@ -402,12 +413,7 @@ pub fn integration(
     // filesystem (`fixture::wal_bounds`). The tmpfs counts against the
     // container's memory, which peaked at 425 of 512 MiB on 256 MiB
     // (04.12.2026), so both have room to spare now.
-    // The joint test has a database for each case, some thirty migrated ones.
-    let (memory, data) = if joint {
-        ("4g", 2 << 30)
-    } else {
-        ("1g", 536_870_912)
-    };
+    let (memory, data, threads) = room(joint);
     with_postgres("baylee-central-e2e", memory, data, failure, |pg| {
         // The secrets are generated hex, never caller-provided SQL.
         pg.sql(&bootstrap(&migrator, &runtime, &legacy))?;
@@ -421,13 +427,7 @@ pub fn integration(
             "--",
             selector,
             "--ignored",
-            // The joint test's cases mostly wait for Central's clocks, and
-            // each has its own database: three run beside each other.
-            if joint {
-                "--test-threads=3"
-            } else {
-                "--test-threads=1"
-            },
+            threads,
             // It holds servers up for clients (`central chat`).
             "--skip",
             "chat_servers",
