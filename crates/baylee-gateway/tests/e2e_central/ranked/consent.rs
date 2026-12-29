@@ -101,6 +101,11 @@ fn offers(player: &Player, match_id: Id, expected: &[&Registered]) -> RankedHost
                 expected.len() - 1
             );
             for h in hosts {
+                // Central's own gateway has none of its own to show.
+                if h.document.is_none() && h.offer.host.terms.is_none() {
+                    println!("SAW a host is listed with no terms of its own");
+                    continue;
+                }
                 let doc = h
                     .document
                     .as_ref()
