@@ -5,12 +5,12 @@ use super::record::{flush, pieces, play_a_little, unpacked};
 use super::*;
 
 /// The pieces as the gateway stores them: one gzip stream.
-fn packed(pieces: &[v1::GameRecordChunk]) -> Vec<u8> {
+pub(super) fn packed(pieces: &[v1::GameRecordChunk]) -> Vec<u8> {
     pieces.iter().flat_map(|p| p.data.clone()).collect()
 }
 
 /// The setup a gateway sends an engine of `build` for a game it resumes.
-fn resume_on(
+pub(super) fn resume_on(
     runner: &mut EngineRunner,
     preset: &GamePreset,
     build: &str,
@@ -74,7 +74,7 @@ fn running(runner: &EngineRunner) -> Vec<(u8, crate::Deadline, u32)> {
 }
 
 /// A ranked duel, and the engine that goes on with it from `now`.
-fn a_ranked_duel_after_a_restart(now: u64) -> (EngineRunner, EngineRunner) {
+pub(super) fn a_ranked_duel_after_a_restart(now: u64) -> (EngineRunner, EngineRunner) {
     let mut preset = duel(0);
     preset.house_rules = baylee_core::preset::HouseRules::ranked_with_ai_seats(0);
     for seat in &mut preset.seats {

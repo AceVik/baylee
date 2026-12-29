@@ -9,6 +9,8 @@ mod page;
 mod play;
 mod profile;
 mod table;
+mod typing;
+mod visit;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -105,6 +107,21 @@ enum Task {
         dist: PathBuf,
         #[command(flatten)]
         own: page::Own,
+    },
+    /// Type into a build by finger, on a phone's 844 × 390: a tap raises the
+    /// keyboard and the field stands above it, and composed words, accents,
+    /// emoji, corrections, a paste, Enter and Escape arrive.
+    Type {
+        /// trunk's dist, built for `/play/`.
+        dist: PathBuf,
+        #[arg(long)]
+        chrome: Option<PathBuf>,
+        /// For all of it, on a machine as slow as you have.
+        #[arg(long, default_value_t = 180)]
+        seconds: u64,
+        /// Where the picture of a failure goes.
+        #[arg(long, default_value = "target/web-shots")]
+        shots: PathBuf,
     },
     /// Drive a built client by hand: orders on standard input, one a line
     /// (`docs/dev-tools.md`).
@@ -203,6 +220,16 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             println!("{}", server.url(server.door()));
             std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())?;
             Ok(())
+        }
+        Task::Type {
+            dist,
+            chrome,
+            seconds,
+            shots,
+        } => {
+            let program = chrome.map_or_else(chrome::find, Ok)?;
+            let limit = Duration::from_secs(seconds);
+            typing::typing(root, &dist, &program, limit, shots)
         }
         Task::Drive {
             dist,

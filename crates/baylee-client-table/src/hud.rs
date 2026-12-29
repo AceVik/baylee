@@ -1225,6 +1225,10 @@ fn a_text_too_long_for_its_room_ends_in_an_ellipsis() {
 /// sat in the same 21-px box, so the quietest key on it had the largest cap.
 pub const KEYCAP_SIDE: f32 = 1.9;
 
+/// The picture of a controller's button to the letters beside it, as in the
+/// shell's prompts.
+pub const PAD_SIGN: f32 = 1.8;
+
 /// The keycap's corner radius, and the ability sheet's row radius.
 ///
 /// One constant for both, so a cap reads as a key sitting *in* its row rather
@@ -1232,6 +1236,12 @@ pub const KEYCAP_SIDE: f32 = 1.9;
 /// with its corners taken off, which is what a small radius on a 21-pixel
 /// square is; half the side is the circle it used to be.
 pub const KEYCAP_R: f32 = 4.0;
+
+/// Whether a legend is the picture of a controller's button.
+#[must_use]
+pub fn is_pad_sign(legend: &str) -> bool {
+    !legend.is_empty() && legend.chars().all(baylee_client_kit::glyph::pad::is_one)
+}
 
 /// One key, drawn as the key it is.
 ///
@@ -1266,6 +1276,22 @@ pub fn keycap(
     border: Color,
     size: f32,
 ) -> Entity {
+    // A controller's button is a picture with an edge of its own.
+    if is_pad_sign(legend) {
+        return commands
+            .spawn((
+                Text::new(legend.to_string()),
+                TextFont {
+                    font: bevy::text::FontSource::Handle(fonts.signs.clone()),
+                    font_size: FontSize::Px(size * PAD_SIGN),
+                    ..default()
+                },
+                TextColor(ink),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+    }
     let side = size * KEYCAP_SIDE;
     let key = commands
         .spawn((
@@ -1793,6 +1819,8 @@ pub use ledge::ai_log::update_ai_log;
 pub mod hand_drawer;
 pub use baylee_client_kit::motion;
 mod overlay;
+#[cfg(test)]
+pub(crate) use overlay::tests::lay_the_bar;
 pub mod peeks;
 mod preview_keys;
 pub use preview_keys::shift_keycap;

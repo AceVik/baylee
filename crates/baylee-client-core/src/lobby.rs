@@ -276,6 +276,11 @@ pub enum FieldKind {
     /// a table hands out and everyone at it types. Offering the account's
     /// password here is offering it to the wrong door.
     Secret,
+    /// Words for somebody to read, over several lines: a keyboard may correct
+    /// them and begin their sentences with a capital.
+    Prose,
+    /// [`Self::Prose`] that Enter sends.
+    Message,
 }
 
 /// A guest this device holds for one gateway (#269): its session, which is

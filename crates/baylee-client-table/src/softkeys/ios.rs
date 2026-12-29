@@ -12,7 +12,7 @@ use objc2_ui_kit::{
 };
 use zeroize::Zeroizing;
 
-pub(crate) fn install(app: &mut App) {
+fn install(app: &mut App) {
     app.init_resource::<SafeEdges>()
         .insert_non_send(Editor::default())
         .add_systems(PreUpdate, sync.before(follow_the_window));
@@ -44,14 +44,45 @@ impl SoftKeyboard {
     pub fn covered_height(&self) -> u32 {
         self.inner.covered
     }
+}
 
+impl super::Hold<'_> {
     /// The punctuation layout includes digits, a colon and a Done key.
     pub fn open_number(&mut self, value: &str, _time: bool) {
-        self.inner.begin(None, value);
+        if self.may_open() {
+            self.keys.inner.begin(None, value);
+        }
     }
 }
 
 impl Inner {
+    pub(super) fn install(app: &mut App) {
+        install(app);
+    }
+
+    // A field that reads keys is not served here yet: `SoftKeyboard::serve` says
+    // which it is, and `browser_actions::strokes` would turn this editor's text
+    // into its keys as it does a page's.
+    pub(super) fn yields(&mut self) {
+        self.close();
+    }
+    pub(super) fn reopens(&mut self) -> bool {
+        false
+    }
+    pub(super) fn wants_fields(&mut self) -> bool {
+        false
+    }
+    pub(super) fn fields_are(
+        &mut self,
+        _fields: Vec<bevy::prelude::Rect>,
+        _caret: Option<bevy::prelude::Rect>,
+    ) {
+    }
+    pub(super) fn tapped_beside(&mut self) -> Option<bevy::prelude::Vec2> {
+        None
+    }
+    pub(super) fn rest(&mut self) {}
+
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
         self.begin(Some(kind), value);
     }

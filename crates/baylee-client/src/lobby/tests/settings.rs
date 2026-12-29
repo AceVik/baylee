@@ -1339,6 +1339,7 @@ fn the_sound_page_fits_a_full_hd_window() {
             prefs: &baylee_client_core::prefs::Preferences::default(),
             settings: Some(&settings),
             graphics: crate::settingsui::keys::shown_graphics(Some(&settings), None),
+            two_samples: true,
             trial: None,
             builds: Builds::DESKTOP,
             metrics: Metrics::of(1920.0),

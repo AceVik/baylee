@@ -1,5 +1,6 @@
 //! No keyboard of the system's to ask for: the ordinary key events are read.
 use super::{FieldKind, SoftKey};
+use bevy::prelude::{App, Rect, Vec2};
 
 #[derive(Default)]
 pub(super) struct Inner;
@@ -11,4 +12,17 @@ impl Inner {
     pub(super) fn drain(&mut self) -> Vec<SoftKey> {
         Vec::new()
     }
+    pub(super) fn install(_app: &mut App) {}
+    pub(super) fn yields(&mut self) {}
+    pub(super) fn reopens(&mut self) -> bool {
+        false
+    }
+    pub(super) fn wants_fields(&mut self) -> bool {
+        false
+    }
+    pub(super) fn fields_are(&mut self, _fields: Vec<Rect>, _caret: Option<Rect>) {}
+    pub(super) fn tapped_beside(&mut self) -> Option<Vec2> {
+        None
+    }
+    pub(super) fn rest(&mut self) {}
 }

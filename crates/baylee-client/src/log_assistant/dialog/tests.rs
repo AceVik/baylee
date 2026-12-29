@@ -341,3 +341,23 @@ fn narrow_sheet_keeps_consent_and_treats_the_reply_as_inert_text() {
         1
     );
 }
+
+/// A phone's keyboard and an input method write into the field that says it has
+/// the caret; a raw-key field that does not say so cannot be typed into in a
+/// browser.
+#[test]
+fn an_open_question_says_that_it_has_the_caret() {
+    use crate::softkeys::{Place, SoftKeyboard};
+    let mut app = App::new();
+    app.init_resource::<Questions>()
+        .init_resource::<SoftKeyboard>()
+        .insert_resource(State::new(DuelPhase::Playing));
+    install(&mut app);
+    app.update();
+    assert!(app.world().resource::<SoftKeyboard>().served().is_none());
+    app.world_mut().write_message(crate::OpenLogAssistant);
+    app.update();
+    app.update();
+    let served = app.world().resource::<SoftKeyboard>().served().unwrap();
+    assert_eq!(served.place, Place::Assistant);
+}

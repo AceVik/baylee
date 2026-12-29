@@ -10,6 +10,7 @@ use bevy::ecs::system::RunSystemOnce;
 
 use super::*;
 use crate::shellkit::InputClass;
+use crate::shellkit::controls::Disabled;
 use crate::shellkit::focus::Stop;
 use crate::shellkit::focus::spatial::{Steer, leads};
 use baylee_client_core::padfamily::PadFamily;
@@ -311,6 +312,11 @@ fn led_astray(app: &mut App, screen: &str) -> Vec<String> {
             let Some(at) = place(app, stop.id, stop.item) else {
                 continue;
             };
+            // An arrow before may have chosen what turns this one off, as the
+            // album's first page does its "back". No ring stands there.
+            if app.world().entity(at).contains::<Disabled>() {
+                continue;
+            }
             ring(app, at);
             // One that cannot be pressed now lets go of it before any arrow.
             if here(app) != Some(stop) {

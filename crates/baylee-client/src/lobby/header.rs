@@ -671,7 +671,7 @@ pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ve
             hint::HoverHint(Phrase::Settings.text(lang).to_string()),
         ),
     );
-    crate::shellkit::prompt::on_the_corner(commands, kit, gear, Door::Menu.into());
+    crate::shellkit::prompt::below(commands, kit, gear, Door::Menu.into());
     let mut tools = vec![gear];
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         tools.insert(0, test);

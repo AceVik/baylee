@@ -303,7 +303,7 @@ fn chips(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> V
         Phrase::Settings,
     );
     commands.entity(settings).insert(HeaderTrigger::Gear);
-    crate::shellkit::prompt::on_the_corner(commands, kit, settings, Door::Menu.into());
+    crate::shellkit::prompt::below(commands, kit, settings, Door::Menu.into());
     row.extend([bell, settings]);
     if crate::settingsui::builds().desktop {
         let (quit, _) = round(

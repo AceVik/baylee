@@ -135,7 +135,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     /// What is left of [`RETURN_SECS`] for `seat`, in whole seconds rounded
     /// up and at least one, as [`Self::stand_in_secs`] counts; `None` for a
     /// seat that was here since the restart, and where there was none.
-    fn returns_within(&self, seat: PlayerId) -> Option<u32> {
+    pub(crate) fn returns_within(&self, seat: PlayerId) -> Option<u32> {
         let returning = self.returning.as_ref()?;
         returning.seats.contains(&seat.get()).then(|| {
             let left = returning.until.saturating_sub(self.now).div_ceil(1_000);
@@ -173,11 +173,12 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         if self.curtain.is_some() {
             return None;
         }
+        // Zero is a limit the table does not have. A ranked clock with
+        // nothing left is armed all the same, and falls due at once.
         let (what, secs) = if self.attached.contains(&seat.get()) {
-            if session.idle_guarded(seat) {
-                (Deadline::Idle, IDLE_GUARD_SECS)
-            } else {
-                (Deadline::Decide, session.decision_timeout_secs())
+            match Self::deciding_on(session, seat) {
+                (_, 0) => return None,
+                (what, whole) => (what, self.deciding_secs(session, seat, whole)),
             }
         } else if session
             .seat_kind(seat)
@@ -186,13 +187,10 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             // paused rather than handed to the house (owner, 10.10.2026).
             && self.another_player_here(session, Some(seat))
         {
-            (Deadline::StandIn, self.stand_in_secs(session, seat))
+            (Deadline::StandIn, self.stand_in_secs(session, seat)?)
         } else {
             return None;
         };
-        if secs == 0 {
-            return None;
-        }
         Some(Clock {
             seat,
             what,
@@ -201,27 +199,39 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         })
     }
 
+    /// The clock `seat` is on while it is here, and the seconds a whole
+    /// question has on it; zero where the table sets no limit.
+    pub(crate) fn deciding_on(session: &Session<D, R>, seat: PlayerId) -> (Deadline, u32) {
+        if session.idle_guarded(seat) {
+            (Deadline::Idle, IDLE_GUARD_SECS)
+        } else {
+            (Deadline::Decide, session.decision_timeout_secs())
+        }
+    }
+
     /// What is left of `seat`'s reconnect window, in whole seconds rounded
     /// up: counted from the **loss** ([`Session::reconnect_deadline_ms`]),
     /// not from the question the seat is asked next, so a player lost
     /// between questions is waited for the window once and every view's
     /// countdown ([`baylee_view::PlayerView::lost`]) names the same moment.
-    /// At least one second, because zero means no clock at all: a window
-    /// already past fires on the next turn of the loop. A seat with no
-    /// recorded loss (lost before the curtain, or while the game was paused)
-    /// gets the whole window from its question.
-    pub(crate) fn stand_in_secs(&self, session: &Session<D, R>, seat: PlayerId) -> u32 {
+    /// At least one second: a window already past fires on the next turn of
+    /// the loop. A seat with no recorded loss (lost before the curtain, or
+    /// while the game was paused) gets the whole window from its question.
+    /// At a ranked duel never more than that question has left of it
+    /// ([`Self::away_secs`]). `None` where the table waits for good.
+    pub(crate) fn stand_in_secs(&self, session: &Session<D, R>, seat: PlayerId) -> Option<u32> {
         if let Some(left) = self.returns_within(seat) {
-            return left;
+            return Some(left);
         }
         let window = session.reconnect_window_secs();
         if window == 0 {
-            return 0;
+            return None;
         }
-        session.reconnect_deadline_ms(seat).map_or(window, |until| {
+        let from_loss = session.reconnect_deadline_ms(seat).map_or(window, |until| {
             let left = until.saturating_sub(self.now).div_ceil(1_000);
             u32::try_from(left).unwrap_or(window).clamp(1, window)
-        })
+        });
+        Some(from_loss.min(self.away_secs(session, seat)))
     }
 
     /// The clock ran out. Acts for the seat, and only for that seat and the
@@ -318,10 +328,12 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     /// [`Deadline::Idle`] is not told either: that seat is meant to think
     /// without a countdown, so no view, its own or the AI's, carries one.
     ///
-    /// With nothing read for exactly this clock, the seat gets the allowance
-    /// whole, which is what a question nobody has spent time on is worth. A
-    /// reading of the reconnect window is not one: a seat that has just come
-    /// back is armed a fresh decision clock, and shown that.
+    /// With nothing read for exactly this clock, the seat gets what the clock
+    /// is armed with, which is what a question nobody has spent time on is
+    /// worth. A reading of the reconnect window is not one: a seat that has
+    /// just come back is shown the clock it is armed now, whole, or at a
+    /// ranked duel what is left of its question
+    /// ([`EngineRunner::allowance_back`]).
     pub(crate) fn absorb_clock(&mut self) {
         let Some(session) = self.session.as_ref() else {
             return;

@@ -19,7 +19,10 @@
 //! ask, and it says why; [`render_settings`] is built at the same moment and
 //! asks anyway, by looking the adapter up once before bevy does.
 
+use bevy::core_pipeline::core_3d::CORE_3D_DEPTH_FORMAT;
 use bevy::prelude::*;
+use bevy::render::render_resource::TextureFormat;
+use bevy::render::renderer::{RenderAdapter, RenderDevice};
 use bevy::render::settings::{WgpuFeatures, WgpuSettings, WgpuSettingsPriority};
 use bevy::render::view::Msaa;
 use std::time::Duration;
@@ -64,6 +67,23 @@ pub fn msaa(adapter: Option<&bevy::render::renderer::RenderAdapterInfo>) -> Msaa
         Some(info) if info.name.starts_with("PowerVR") => Msaa::Off,
         _ => Msaa::Sample4,
     }
+}
+
+/// Whether the chip can take two samples of a pixel for the table's targets.
+///
+/// WebGPU promises one and four; two are a chip's own offer, and a target it
+/// cannot make ends the client: a Mali-G78 has one, four and eight.
+#[must_use]
+pub fn two_samples(adapter: &RenderAdapter, device: &RenderDevice) -> bool {
+    device
+        .features()
+        .contains(WgpuFeatures::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
+        && [TextureFormat::Rgba8UnormSrgb, CORE_3D_DEPTH_FORMAT]
+            .into_iter()
+            .all(|format| {
+                let features = adapter.get_texture_format_features(format);
+                features.flags.sample_count_supported(2)
+            })
 }
 
 /// Features to refuse regardless of what the adapter claims to support.

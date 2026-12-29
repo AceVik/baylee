@@ -26,8 +26,9 @@ use bevy::window::{CursorIcon, PrimaryWindow};
 
 use crate::ambience::Feel;
 use crate::shellkit::controls::{Disabled, Slider};
-use crate::shellkit::pointer::{Clickable, Grabbable, Shape};
+use crate::shellkit::pointer::{Clickable, Grabbable, Shape, Writable};
 use crate::shellkit::role::Role;
+use crate::softkeys::SoftKeyboard;
 
 /// What a node is to the pointer, read off its components.
 #[derive(bevy::ecs::query::QueryData)]
@@ -37,6 +38,8 @@ pub(crate) struct Marks {
     press: Option<&'static crate::lobby::Press>,
     feel: Has<Feel>,
     clickable: Has<Clickable>,
+    writable: Has<Writable>,
+    row: Option<&'static crate::filterui::FilterAct>,
     grabbable: Has<Grabbable>,
     slider: Has<Slider>,
     button: Has<UiButton>,
@@ -68,13 +71,18 @@ impl MarksItem<'_, '_> {
         if self.off {
             return Some(Shape::Arrow);
         }
-        if matches!(self.role, Some(Role::Field))
+        if self.writable
+            || matches!(self.role, Some(Role::Field))
             || matches!(
                 self.press,
-                Some(crate::lobby::Press::Shared(
-                    crate::lobby::SharedPress::Focus(_)
-                ))
+                Some(
+                    crate::lobby::Press::Shared(crate::lobby::SharedPress::Focus(_))
+                        | crate::lobby::Press::Build(crate::lobby::BuildPress::FocusBuild(_))
+                )
             )
+            || self
+                .row
+                .is_some_and(|act| matches!(act.0, baylee_client_core::filterdialog::Act::Edit(_)))
         {
             return Some(Shape::Text);
         }
@@ -171,10 +179,109 @@ pub(crate) fn follow_the_pointer(
     }
 }
 
+/// Where a node stands in the window, and how high.
+#[derive(bevy::ecs::query::QueryData)]
+struct Placed {
+    node: &'static ComputedNode,
+    at: &'static UiGlobalTransform,
+    visible: &'static InheritedVisibility,
+    clip: Option<&'static bevy::ui::CalculatedClip>,
+    stack: &'static bevy::ui::ComputedStackIndex,
+}
+
+impl PlacedItem<'_, '_> {
+    /// As much of it as is seen.
+    fn seen(&self) -> Option<Rect> {
+        let mut part = Rect::from_center_size(self.at.translation, self.node.size());
+        if let Some(clip) = self.clip {
+            for clip in clip.rects()? {
+                let back = clip.world_to_clip_local.inverse();
+                let corner = |of| back.transform_point2(of);
+                part = part.intersect(Rect::from_corners(
+                    corner(clip.rect.min),
+                    corner(clip.rect.max),
+                ));
+            }
+        }
+        (self.visible.get() && !part.is_empty()).then_some(part)
+    }
+}
+
+/// Tells the page where the fields are while a finger is at work
+/// ([`SoftKeyboard::fields_are`]), and puts the keyboard away when it taps
+/// beside everything: a control keeps it, as "Send" does.
+fn fields_under_a_finger(
+    soft: Option<ResMut<SoftKeyboard>>,
+    marks: Query<(Marks, Placed)>,
+    tables: Query<Placed, TableButtons>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
+) {
+    let Some(mut soft) = soft else {
+        return;
+    };
+    let soft = soft.bypass_change_detection();
+    if !soft.wants_fields() {
+        return;
+    }
+    // The lobby's forms have several, and Enter leads from one to the next.
+    let has_the_caret = |press: Option<&crate::lobby::Press>| {
+        use crate::lobby::{BuildPress, Press, SharedPress};
+        lobby.as_ref().is_some_and(|state| match press {
+            Some(Press::Shared(SharedPress::Focus(field))) => *field == state.lobby.focus(),
+            Some(Press::Build(BuildPress::FocusBuild(field))) => {
+                *field == state.lobby.builder().focus()
+            }
+            _ => false,
+        })
+    };
+    let (mut fields, mut covers) = (Vec::new(), Vec::new());
+    for (marks, placed) in &marks {
+        let place = placed.stack.0;
+        if matches!(marks.role, Some(Role::Opaque)) {
+            covers.extend(placed.seen().map(|rect| (rect, place)));
+        } else if marks.shape() == Some(Shape::Text) {
+            let caret = has_the_caret(marks.press);
+            fields.extend(placed.seen().map(|rect| (rect, place, caret)));
+        }
+    }
+    // A sheet lies over the fields behind it.
+    fields.retain(|(field, place, _)| {
+        !covers
+            .iter()
+            .any(|(cover, above)| above > place && cover.contains(field.center()))
+    });
+    let caret = fields
+        .iter()
+        .find(|(.., caret)| *caret)
+        .map(|field| field.0);
+    soft.fields_are(fields.into_iter().map(|field| field.0).collect(), caret);
+    if let Some(point) = soft.tapped_beside() {
+        // What lies behind a sheet is not what the finger was on.
+        let sheet = (covers.iter().filter(|(cover, _)| cover.contains(point)))
+            .map(|(_, place)| *place)
+            .max();
+        let under = |placed: PlacedItem| {
+            Some(placed.stack.0) > sheet && placed.seen().is_some_and(|rect| rect.contains(point))
+        };
+        let control = marks
+            .iter()
+            .any(|(marks, placed)| marks.shape() == Some(Shape::Hand) && under(placed));
+        if !control && !tables.iter().any(under) {
+            soft.rest();
+        }
+    }
+}
+
 /// Follows the pointer over the whole client.
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<crate::table::HoveredOffer>()
-        .add_systems(PostUpdate, follow_the_pointer);
+        .add_systems(
+            PostUpdate,
+            (
+                follow_the_pointer,
+                fields_under_a_finger.after(bevy::ui::UiSystems::PostLayout),
+            ),
+        );
 }
 
 #[cfg(test)]

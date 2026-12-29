@@ -208,10 +208,8 @@ pub(crate) fn draw(
     mut drawn: Local<Option<Drawn>>,
 ) {
     if !state.settings_over_table() {
-        if !roots.is_empty() {
-            for root in &roots {
-                commands.entity(root).try_despawn();
-            }
+        for root in &roots {
+            commands.entity(root).try_despawn();
         }
         *drawn = None;
         return;
@@ -291,7 +289,7 @@ pub(crate) fn draw(
             GlobalZIndex(ROOT_Z),
         ))
         .id();
-    let (_, _, in_use, trial, _, scenes) = &kit_inputs;
+    let (_, _, in_use, trial, _, scenes, two) = &kit_inputs;
     let view = crate::settingsui::View {
         state: &state,
         prefs: prefs.all(),
@@ -302,6 +300,7 @@ pub(crate) fn draw(
             .and_then(|t| t.previous.map(|_| t.seconds())),
         stands_still: scenes.as_deref().and_then(Loops::stands_still),
         builds: crate::settingsui::builds(),
+        two_samples: two.as_deref().is_some_and(|two| two.0),
         metrics,
         scroll: scrolled.get(List::Settings),
         sheet_scroll: scrolled.get(List::ProfileSheet),
