@@ -14,7 +14,11 @@ use baylee_client_core::{Phrase, i18n::Lang, lobby::gateway_list, prefs::Prefere
 use std::sync::{Arc, Mutex, atomic::Ordering, mpsc};
 
 mod challenge_session;
-pub(crate) use challenge_session::Whose;
+// Only the administration asks it, which no page has.
+#[cfg(not(target_arch = "wasm32"))]
+mod whose;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use whose::Whose;
 pub(super) mod decks;
 mod line;
 // PLATFORM(browser): a client keeps the account on a thread of its own, and a

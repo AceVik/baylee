@@ -1,11 +1,7 @@
 //! What a desktop or a phone gives the account: sockets, a clock and a thread
 //! that can wait. `page.rs` is the same for a browser.
 use std::time::{Duration, SystemTime};
-use ureq::{
-    RequestBuilder,
-    config::ConfigBuilder,
-    typestate::{AgentScope, WithBody},
-};
+use ureq::{config::ConfigBuilder, typestate::AgentScope};
 
 /// The time of day.
 pub(crate) fn now() -> SystemTime {
@@ -31,7 +27,7 @@ pub(crate) fn upload_at(
     agent: &ureq::Agent,
     central: &crate::Endpoint,
     path: &str,
-) -> RequestBuilder<WithBody> {
+) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
     agent.put(format!("{}{path}", central.origin()))
 }
 

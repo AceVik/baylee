@@ -60,7 +60,7 @@ pub use {
         Account, PairedSession, PairingClaim, RankedModelPlay, friend_invite_info, funding_read,
         player_awards, player_games, ranked_read,
     },
-    admission::{Administration, Following, ListedGateway, Reading, Refusal},
+    admission::{Administration, Eyes, Following, ListedGateway, Reading, Refusal},
 };
 #[cfg(feature = "http")]
 pub use {admission::GatewayHttp, http::CentralHttp};
