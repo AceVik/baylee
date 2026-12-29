@@ -63,7 +63,7 @@ fn run_player() {
     // And what the last crash left of a local game's record is cut back to
     // its whole lines. Off the main thread: it reads every kept record once
     // (twenty, at most 64 MB together), and nothing waits on it.
-    // PLATFORM-TODO(browser): a page keeps no records yet.
+    // PLATFORM(browser): a page's store puts a write in its place whole, so nothing is torn there.
     #[cfg(not(target_arch = "wasm32"))]
     std::thread::spawn(crate::records::recover);
     // A passive dev-control window is never the active app, so macOS would

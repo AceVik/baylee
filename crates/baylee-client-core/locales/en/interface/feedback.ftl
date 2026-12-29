@@ -70,12 +70,6 @@ ReportCatScreenshotHint = Only Baylee's own window, as it was when you opened th
 # A box with nothing behind it.
 ReportCatNothing = (nothing to send here)
 
-# Beside the screenshot box in a browser, which takes no picture.
-ReportCatNoShotOnWeb = (the browser version takes no picture)
-
-# Under the screenshot box in a browser.
-ReportCatScreenshotHintWeb = The browser client cannot capture its window, so reports sent here never include a screenshot. This setting applies when you report from the desktop client.
-
 # The picture's size. `$width` × `$height` pixels, `$kilobytes` kilobytes.
 # Arguments: width, height, kilobytes
 ReportShotSize = { $width } × { $height }, { $kilobytes } KB

@@ -323,6 +323,11 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 # and the column would say UTC.
 time = { workspace = true, features = ["wasm-bindgen"] }
 web-sys = { workspace = true, features = [
+    # The picture in a report (`src/report/shot/page.rs`).
+    "Blob",
+    "ImageData",
+    "OffscreenCanvas",
+    "OffscreenCanvasRenderingContext2d",
     # The soundtrack, played by the browser (`src/music/page.rs`).
     "AudioContext",
     "AudioContextState",
