@@ -9914,9 +9914,9 @@ their Oracle text, and what they needed from the engine.
 - **The reader corrects such a script** (`scriptgen::as_printed`): it takes the word out
   where the card's own line has none for it. A script's description of the line can
   carry the same mistake (Dueling Coach), so it only leads to the line.
-- **A card test plays revision 0 unless it says otherwise.** `Duel` and `lk::game`
-  build a game without a revision, and there a fixed card is still the old one. A
-  test of a fix names `RULES_REVISION`.
+- **A card test plays revision 0 unless it or the run says otherwise.** At `Duel`'s and
+  `lk::game`'s default (`BAYLEE_TEST_RULES_REVISION`, or 0) a fixed card is still
+  the old one. A test of a fix names `RULES_REVISION`.
 - **An attacking creature is not always one's own.** "Target attacking creature" on a
   card that triggers when its player attacks differs from "you control" only where a
-  teammate attacks too. The narrow filter was still wrong.
+  teammate attacks too, so its test plays a team (`lk::team_game_at`).

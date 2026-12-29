@@ -4449,10 +4449,10 @@ resolution is one batch to the triggers (CR 603.10a), in both forms.
 `forget_effects_on_moved_objects` (`engine/progress/lifetimes.rs`, run with the
 statics) drops an effect that lasts as long as the game (`Duration::Indefinitely`)
 as soon as the object it names has moved, and that is before `collect_triggers`
-reads the move. The same words with "until end of turn" trigger, because that
-effect waits for the end of the turn. Without the call Clavileño's Demon draws its
-card and leaves its token behind. Flame-Wreathed Phoenix is written the same way
-(by reading, not played).
+reads the move. Without the call, tried once, Clavileño's Demon draws its card and
+leaves its token behind. By reading, not played: Flame-Wreathed Phoenix is written
+the same way, and "until end of turn" is not affected, since the call passes over
+such an effect.
 
 An effect that grants a triggered ability has to stay until the move is collected.
 The effects are part of the state hash, so this belongs to a rules revision.

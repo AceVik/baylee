@@ -40,6 +40,10 @@ const MEANT: &[(&str, &str)] = &[
         "map token",
         "CR 111.10s: target creature you control explores",
     ),
+    (
+        "map tokens",
+        "CR 111.10s: target creature you control explores",
+    ),
     // Its own abilities are printed on the backs of the two cards.
     ("meld them into", "CR 701.42a: the melded permanent"),
     (
@@ -105,8 +109,17 @@ impl Whose {
             || self == Self::Yours
                 // "Return from your graveyard to your hand any number of target …".
                 && (printed.contains("your graveyard")
-                    || MEANT.iter().any(|(word, _)| printed.contains(word)))
+                    || MEANT.iter().any(|(word, _)| says(printed, word)))
     }
+}
+
+/// Whether `word` stands in `printed`, and not only as the start of another:
+/// "equipped creature" says nothing of what "equip" means.
+fn says(printed: &str, word: &str) -> bool {
+    printed.match_indices(word).any(|(at, _)| {
+        let next = printed[at + word.len()..].chars().next();
+        !next.is_some_and(char::is_alphabetic)
+    })
 }
 
 /// The parts of a printed text that say what may be targeted: of each sentence
@@ -254,6 +267,7 @@ fn a_target_the_card_calls_nobodys_is_found() {
         "Whenever a creature you control attacks, untap target creature.",
         "Destroy target creature. (It leaves a creature you control alone.)",
         "Target creature gains flying. Creatures you control get +1/+1.",
+        "Whenever equipped creature attacks, untap target creature.",
     ] {
         assert_eq!(unsaid(&yours, printed), [Whose::Yours], "{printed}");
         assert_eq!(unsaid(&theirs, printed), [Whose::Theirs], "{printed}");
