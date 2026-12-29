@@ -94,6 +94,9 @@ fn tidy(
             let settled = pictures.len().max(2) - 1;
             for picture in &pictures[..settled] {
                 if let Some(image) = images.get_mut_untracked(&picture.texture) {
+                    // The renderer keeps what it has for an image that comes
+                    // back without pixels; `a_picture_without_its_pixels_…`
+                    // below notices when an upgrade of bevy changes that.
                     image.data = None;
                 }
             }

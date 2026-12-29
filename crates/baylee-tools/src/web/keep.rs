@@ -391,14 +391,17 @@ impl Visits {
     ) -> Result<T> {
         let asked = Instant::now();
         loop {
-            // A file may go while the store is being read.
-            if let Ok(Some(found)) = found(&mut self.drive) {
-                return Ok(found);
-            }
+            // A file may go while the store is being read, so an error is
+            // believed only when it is still there at the end.
+            let why = match found(&mut self.drive) {
+                Ok(Some(found)) => return Ok(found),
+                Ok(None) => "nothing came of it".to_owned(),
+                Err(error) => format!("{error:#}"),
+            };
             let waited = asked.elapsed();
             ensure!(
                 waited < PATIENCE && self.began.elapsed() < self.limit,
-                "could not {what}: nothing came of it in {} s",
+                "could not {what} in {} s: {why}",
                 waited.as_secs()
             );
             std::thread::sleep(Duration::from_millis(200));
