@@ -9,8 +9,9 @@
 //! byte of the build beside these differs, and the build knows nothing of it.
 //!
 //! The page is one canvas, so a step is a press where a control stands at
-//! 1600 × 900. What came of it is read where it can be: in the browser's
-//! store, in the page's log and in what reached this host.
+//! 1600 × 900, once the page shows a hand there. What came of it is read where
+//! it can be: in the browser's store, in the page's log and in what reached this
+//! host.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read as _;
@@ -35,6 +36,9 @@ const PATIENCE: Duration = Duration::from_secs(40);
 
 /// Inputs of a record after which some turns have passed.
 const PLAYED: usize = 30;
+
+/// Where the lobby has the tab of the replays.
+const REPLAYS: &str = "367 22";
 
 /// How many pictures of a film prove that it runs.
 const RUNS: u64 = 10;
@@ -220,16 +224,9 @@ impl Visits {
         );
         self.tell("a forged catalog is refused");
 
-        self.obey(&[
-            "press 800 674",
-            "sleep 4",
-            "press 830 757",
-            "sleep 2",
-            "press 1235 405",
-            "sleep 2",
-            "press 745 470",
-            "sleep 4",
-        ])?;
+        self.enter_the_lobby()?;
+        // Play, against the house, and the start of it.
+        self.obey(&["press 830 757", "press 1235 405", "press 745 470"])?;
         let name = self.until_some("begin a game", |drive| Ok(records(drive)?.pop()))?;
         // The table arrives beneath its cover, and a key says nothing before
         // that is gone.
@@ -246,8 +243,14 @@ impl Visits {
             let now = inputs(drive, &name)?.len();
             if now == played {
                 // A card too many at a turn's end: one of the hand, and yes.
-                press(drive, "460 815")?;
-                for order in ["sleep 0.3", "key Space", "sleep 0.5"] {
+                for order in [
+                    "move 460 815",
+                    "sleep 0.4",
+                    "click 460 815",
+                    "sleep 0.3",
+                    "key Space",
+                    "sleep 0.5",
+                ] {
                     drive.order(order)?;
                 }
             }
@@ -281,17 +284,13 @@ impl Visits {
             Ok(kept.contains_key("vista/catalog.bin") && kept.keys().any(is_film))
         })?;
         self.tell("a signed catalog and its film are kept");
-        self.obey(&[
-            "press 800 674",
-            "sleep 4",
-            "press 367 22",
-            "sleep 3",
-            "press 867 259",
-        ])?;
+        self.enter_the_lobby()?;
+        self.obey(&[&format!("press {REPLAYS}"), "press 867 259"])?;
         self.until("watch the game", |drive| {
             Ok(drive.logged("a replay is shown")? > 0)
         })?;
-        self.obey(&["sleep 2", "key End", "sleep 2", "shot replay"])?;
+        // The table's entrance takes five seconds, here too.
+        self.obey(&["sleep 7", "key End", "sleep 2", "shot replay"])?;
         self.tell("the game is listed and watched");
         self.is_well()
     }
@@ -317,13 +316,8 @@ impl Visits {
     }
 
     fn it_is_archived(&mut self, name: &str) -> Result<()> {
-        self.obey(&[
-            "press 800 674",
-            "sleep 4",
-            "press 367 22",
-            "sleep 3",
-            "press 1093 309",
-        ])?;
+        self.enter_the_lobby()?;
+        self.obey(&[&format!("press {REPLAYS}"), "press 1093 309"])?;
         let (here, away) = (format!("records/{name}"), format!("records/archive/{name}"));
         self.until("archive the game", |drive| {
             let kept = store(drive)?;
@@ -334,15 +328,13 @@ impl Visits {
     }
 
     fn a_report_is_sent(&mut self) -> Result<()> {
-        self.obey(&[
-            "key F8",
-            "sleep 2",
-            "type The picture of a check",
-            "sleep 1",
-            "press 1061 843",
-            "sleep 2",
-            "press 994 715",
-        ])?;
+        self.obey(&["key F8", "press 800 400"])?;
+        // By keys: the form does not hear the page's own text input.
+        for letter in "picture".chars() {
+            self.drive.order(&format!("key {letter}"))?;
+        }
+        // Review it, and send it.
+        self.obey(&["press 1061 843", "press 994 715"])?;
         let report = self.until_some("send a report", |drive| {
             Ok(drive.server().reports().into_iter().next())
         })?;
@@ -352,6 +344,14 @@ impl Visits {
         ensure!(colours > 64, "the picture has {colours} colours: a blank");
         self.tell(&format!("a report carries a picture of {colours} colours"));
         Ok(())
+    }
+
+    /// From the door to the lobby, without signing in.
+    fn enter_the_lobby(&mut self) -> Result<()> {
+        self.obey(&["press 800 674"])?;
+        // The door has a link where the lobby has its way to a game, and nothing
+        // where the lobby has this tab.
+        self.until("reach the lobby", |drive| lies_on(drive, REPLAYS))
     }
 
     /// Loads the page and waits for its first picture.
@@ -369,7 +369,12 @@ impl Visits {
     fn obey(&mut self, orders: &[&str]) -> Result<()> {
         for order in orders {
             match order.strip_prefix("press ") {
-                Some(place) => press(&mut self.drive, place)?,
+                Some(place) => {
+                    self.drive.order("sleep 1")?;
+                    let what = format!("find a control at {place}");
+                    self.until(&what, |drive| lies_on(drive, place))?;
+                    self.drive.order(&format!("click {place}"))?;
+                }
                 None => drop(self.drive.order(order)?),
             }
         }
@@ -430,14 +435,14 @@ fn records(drive: &mut Drive) -> Result<Vec<String>> {
     Ok(names.filter(|name| !name.contains('/')).collect())
 }
 
-/// Presses the control at `place`. The pointer lies on it for a moment first: a
-/// slow machine draws no frame between the parts of a quick click, and nothing
-/// lay under it then.
-fn press(drive: &mut Drive, place: &str) -> Result<()> {
+/// Whether a control or a field lies under the pointer at `place`: the page
+/// shows a hand or a text cursor there, once it has drawn a picture with the
+/// pointer on it.
+fn lies_on(drive: &mut Drive, place: &str) -> Result<bool> {
     drive.order(&format!("move {place}"))?;
-    drive.order("sleep 0.4")?;
-    drive.order(&format!("click {place}"))?;
-    Ok(())
+    drive.order("sleep 0.3")?;
+    let cursor = drive.evaluate("document.querySelector('canvas').style.cursor")?;
+    Ok(cursor == "pointer" || cursor == "text")
 }
 
 /// The inputs the kept record `name` holds.
