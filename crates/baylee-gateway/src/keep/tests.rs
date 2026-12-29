@@ -193,6 +193,16 @@ fn a_restart_waits_for_a_mirrored_match_only_while_it_has_one_host() {
     let (holds, ends, kept) = told(Some(Binding::mirrored(id, false)), None);
     assert!(holds.unwrap().contains("their other host"));
     assert_eq!((ends, kept), (None, 0));
+    // A table with a language model waits its turn too, and keeps no ranked
+    // match away.
+    let mut lobby = crate::lobby::Lobby::default();
+    let mut bridged = running();
+    bridged.engine = Some(tokio::sync::mpsc::unbounded_channel().0);
+    bridged.engine_link = baylee_protocol::ENGINE_LINK;
+    lobby.games.insert(bridged.id.clone(), bridged);
+    let restart = Restart::of(&lobby, None);
+    assert!(restart.holds(1).unwrap().contains("a language model"));
+    assert_eq!(restart.ends(1), None);
     let (holds, ends, _) = told(Some(Binding::mirrored(id, true)), Some("a turn"));
     assert_eq!((holds.as_deref(), ends), (Some("a turn"), None));
 }

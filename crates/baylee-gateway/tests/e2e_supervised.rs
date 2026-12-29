@@ -295,6 +295,11 @@ async fn a_release_that_has_waited_long_is_held_up_by_no_new_table() {
     .await;
     let start = format!("/lobby/games/{arranged}/start");
     assert!(updating(post(&start, &early, "{}")), "{}", gw.logs());
+    let tape = format!("/replays/{arranged}/tape");
+    assert!(
+        updating(post(&tape, &early, r#"{"perspective":"public"}"#)),
+        "nor is a game replayed"
+    );
     let (alone, playing) = opened("alone", r#""mode":"ai""#);
     let says = soon("the supervisor hears of the game", &gw, || {
         Says::read(run.path()).filter(|says| says.holds.is_some())

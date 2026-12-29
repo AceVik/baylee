@@ -4475,7 +4475,7 @@ in one is a link the client follows.
 | `terms` | Terms of use come first. | Its own terms sheet. |
 | `session_ended` | The session ended. | Sign in again. |
 | `busy` | Too busy just now. | Try again in a moment. |
-| `updating` | A newer release has waited two hours for games a restart would end: no table with a language model, no Tower run and no challenge begins before it is installed (`503`). Other tables open as ever. | Try again later. |
+| `updating` | A newer release has waited two hours for games a restart would end: no table with a language model, no Tower run and no challenge begins before it is installed, and no replay is made (`503`). Other tables open as ever. | Try again later. |
 | `continued_elsewhere` | A browser brought a cookie whose value was already replaced (`POST /auth/browser/resume`, `401`): its sign-in went on with another holder. | The page says so; signing in again ends the other one. |
 
 A client treats any other `code` as unknown and shows a plain sentence of its
