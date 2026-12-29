@@ -6,7 +6,10 @@
 //! `BAYLEE_E2E_SIZES=report` writes what is too small beside the pictures and
 //! lets the test pass, for a look before a change.
 use anyhow::Context as _;
-use baylee_client_e2e::{prelude::*, screen::Node};
+use baylee_client_e2e::{
+    prelude::*,
+    screen::{Node, Target},
+};
 use serde_json::{Value, json};
 use std::{fmt::Write as _, time::Duration};
 
@@ -56,7 +59,7 @@ fn step(client: &mut Client) -> Result<()> {
     });
     let lowest = named.max_by(|a, b| a.rect.y.total_cmp(&b.rect.y));
     let place = lowest.context("the step on the bar")?.rect;
-    client.tap(at(place.x + place.w * 0.5, place.y + place.h * 0.5))?;
+    poke(client, at(place.x + place.w * 0.5, place.y + place.h * 0.5))?;
     Ok(())
 }
 
@@ -259,6 +262,15 @@ fn between() -> Viewport {
     }
 }
 
+/// A tap, and under a mouse a click.
+fn poke(client: &Client, target: impl Into<Target>) -> Result<()> {
+    if under_a_mouse() {
+        client.click(target)
+    } else {
+        client.tap(target)
+    }
+}
+
 fn hands(client: &Client) -> Result<()> {
     let input = if under_a_mouse() { "pointer" } else { "touch" };
     stage(client, &json!({"input": input}))
@@ -415,14 +427,14 @@ fn fight(seats: usize, name: &str) {
         pass_until(client, 12, "my attack", |s| asks_me(s, "ChooseAttackers"))?;
         client.settled()?;
         found.look_at(client, &format!("{name}-attack"), &PHONES)?;
-        client.resize(PHONES[0])?;
+        client.resize(between())?;
         // The first at the one, and at a larger table the second at another.
         for (index, creature) in ["Craw Wurm", "Air Elemental"].into_iter().enumerate() {
-            if index > 0 && seats > 2 {
-                client.tap(text("Solide 2"))?;
+            if index > 0 && seats > 2 && !under_a_mouse() {
+                poke(client, text("Solide 2"))?;
                 client.settled()?;
             }
-            client.tap(on_the_glass(&client.screen()?, creature)?)?;
+            poke(client, on_the_glass(&client.screen()?, creature)?)?;
             client.settled()?;
         }
         found.look_at(client, &format!("{name}-attack-aimed"), &PHONES)?;
@@ -437,9 +449,9 @@ fn fight(seats: usize, name: &str) {
         })?;
         client.settled()?;
         found.look_at(client, &format!("{name}-block"), &PHONES)?;
-        client.resize(PHONES[0])?;
+        client.resize(between())?;
         client.settled()?;
-        client.tap(on_the_glass(&client.screen()?, "Hill Giant")?)?;
+        poke(client, on_the_glass(&client.screen()?, "Hill Giant")?)?;
         client.settled()?;
         found.look_at(client, &format!("{name}-blocked"), &PHONES)?;
         client.press("Space")?;
@@ -650,12 +662,15 @@ fn on_the_way_to_a_table() {
         client.click(press("Room(StartRoom(0))"))?;
         client.wait_until("the table opening", |s| s.at("/phase") == "Opening")?;
         std::thread::sleep(Duration::from_millis(1200));
-        client.screenshot("cover-phone")?;
+        client.screenshot(&format!("cover-{}", between().name))?;
         let screen = client.screen()?;
         ensure!(
             screen.at("/phase") == "Opening",
             "the table opened too soon"
         );
+        if under_a_mouse() {
+            return Ok(());
+        }
         // The table is drawn under it already, and measured on its own.
         cover_is_readable(&screen, &["ZurLobby", "EinTisch", "FFA"])
     });
@@ -698,16 +713,17 @@ fn table_places() {
         client.press("Escape")?;
         client.settled()?;
         // A phone's log stands behind its menu.
-        client.resize(PHONES[0])?;
-        client.tap(press("ToggleGameMenu"))?;
-        client.settled()?;
-        client.tap(press("ToggleLog"))?;
+        client.resize(between())?;
+        if !under_a_mouse() {
+            poke(client, press("ToggleGameMenu"))?;
+            client.settled()?;
+        }
+        poke(client, press("ToggleLog"))?;
         client.settled()?;
         found.look_at(client, "log", &PHONES)?;
-        client.resize(PHONES[0])?;
-        client.tap(press("ToggleLog"))?;
+        poke(client, press("ToggleLog"))?;
         client.settled()?;
-        client.tap(press("ToggleGameMenu"))?;
+        poke(client, press("ToggleGameMenu"))?;
         client.settled()?;
         found.look(client, "menu")?;
         client.press("Escape")?;
@@ -715,11 +731,14 @@ fn table_places() {
         client.press("Escape")?;
         client.settled()?;
         // The hand peeks: the first tap opens it, the next arms the card.
-        client.tap(in_hand("Lightning Bolt"))?;
+        poke(client, in_hand("Lightning Bolt"))?;
         client.settled()?;
         found.look(client, "hand")?;
-        client.tap(in_hand("Lightning Bolt"))?;
-        client.settled()?;
+        // At a desk the hand is open and the first click armed it.
+        if !under_a_mouse() {
+            poke(client, in_hand("Lightning Bolt"))?;
+            client.settled()?;
+        }
         found.look(client, "bolt")?;
         client.press("Escape")?;
         client.settled()?;
@@ -738,22 +757,22 @@ fn table_places() {
 /// The bolt cast, paid for, and aimed at a creature of a board that is not
 /// shown.
 fn a_bolt_at_another_board(client: &mut Client, found: &mut Found) -> Result<()> {
-    client.tap(in_hand("Lightning Bolt"))?;
+    poke(client, in_hand("Lightning Bolt"))?;
     client.settled()?;
     found.look_at(client, "four-hand", &PHONES)?;
-    client.tap(in_hand("Lightning Bolt"))?;
+    poke(client, in_hand("Lightning Bolt"))?;
     client.settled()?;
     found.look_at(client, "four-bolt", &PHONES)?;
-    client.tap(text("Bezahlen"))?;
+    poke(client, text("Bezahlen"))?;
     client.wait_until("the bolt's target", |s| asks_me(s, "ChooseTargets"))?;
     client.settled()?;
     found.look_at(client, "four-bolt-asked", &PHONES)?;
     // "Any target" can be a card on a board that is not shown: the plate
     // shows it first, and a card there is chosen by a tap.
-    client.tap(text("Solide 2"))?;
+    poke(client, text("Solide 2"))?;
     client.settled()?;
     found.look_at(client, "four-bolt-board", &PHONES)?;
-    client.tap(on_the_glass(&client.screen()?, "Hill Giant")?)?;
+    poke(client, on_the_glass(&client.screen()?, "Hill Giant")?)?;
     client.settled()?;
     found.look_at(client, "four-bolt-target", &PHONES)?;
     if asks_me(&client.screen()?, "ChooseTargets") {
@@ -816,41 +835,45 @@ fn full_table_of_four() {
         found.look_at(client, "four-steps", &PHONES)?;
         step(client)?;
         client.settled()?;
-        client.tap(press("ToggleGameMenu"))?;
+        poke(client, press("ToggleGameMenu"))?;
         client.settled()?;
         found.look_at(client, "four-menu", &PHONES)?;
-        client.tap(press("ToggleGameMenu"))?;
+        poke(client, press("ToggleGameMenu"))?;
         client.settled()?;
+        if under_a_mouse() {
+            // A desk shows every board at once.
+            return found.told(client);
+        }
         a_bolt_at_another_board(client, &mut found)?;
         // A finger drawn across the board goes to the next player's; my own
         // plate brings mine back.
-        client.tap(text("Du"))?;
+        poke(client, text("Du"))?;
         client.settled()?;
         swipe(client, -160.0)?;
         client.settled()?;
         found.look_at(client, "four-visit", &PHONES)?;
-        client.tap(text("Du"))?;
+        poke(client, text("Du"))?;
         client.settled()?;
         // A spell of my own on the stack, over a full board.
-        client.tap(in_hand("Brainstorm"))?;
+        poke(client, in_hand("Brainstorm"))?;
         client.settled()?;
-        client.tap(in_hand("Brainstorm"))?;
+        poke(client, in_hand("Brainstorm"))?;
         client.settled()?;
-        client.tap(text("Bezahlen"))?;
+        poke(client, text("Bezahlen"))?;
         client.settled()?;
         found.look_at(client, "four-stack", &PHONES)?;
         // Given up, and staying to watch the three that play on.
-        client.tap(press("ToggleGameMenu"))?;
+        poke(client, press("ToggleGameMenu"))?;
         client.settled()?;
-        client.tap(press("Concede"))?;
+        poke(client, press("Concede"))?;
         client.settled()?;
-        client.tap(press("Concede"))?;
+        poke(client, press("Concede"))?;
         client.wait_until("the invitation to watch", |s| {
             s.control("KeepWatching").is_some()
         })?;
         client.settled()?;
         found.look_at(client, "four-lost", &PHONES)?;
-        client.tap(press("KeepWatching"))?;
+        poke(client, press("KeepWatching"))?;
         client.settled()?;
         found.look_at(client, "four-watching", &PHONES)?;
         found.told(client)

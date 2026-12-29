@@ -531,7 +531,7 @@ and cleanup rules are unchanged (`../tower.md`).
 - `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
 - `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
 - `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
-- `BAYLEE_E2E_SIZES=report` lets [`touch_sizes`](e2e.md) pass with controls under 44 points or letters under 11 on a phone; it writes the same `too-small.txt` beside its pictures.
+- `BAYLEE_E2E_SIZES=report` lets [`touch_sizes`](e2e.md) pass with controls that take less than a finger, are drawn too high, or have letters under 11 on a phone; it writes the same `too-small.txt` beside its pictures.
   `BAYLEE_E2E_SIZES=mouse` photographs the same places at the desktop sizes
   under a mouse and measures nothing: pictures to compare with another client.
 - `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
