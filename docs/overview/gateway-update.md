@@ -43,16 +43,18 @@ player sees a short pause.
 
 Some games cannot do that, or would suffer from it. The update waits for them:
 
-- a table at which a language model plays,
-- a Tower run or a challenge,
-- a ranked match that no other gateway hosts as well.
+- a table at which a language model plays;
+- a run through the Tower or a daily challenge, two ways to play alone;
+- a ranked match that is played on this gateway only.
 
 After two hours no new game of the first two kinds begins. After a day the
 update is installed all the same; the tables it touches are told a quarter of
 an hour before. In a ranked match both players have five minutes to come back.
 
-If two gateways host the same ranked match together, they never restart at the
-same time: one of them always keeps the game.
+Where it can, Baylee Central gives a ranked match to two gateways with different
+owners: one runs the table, the other plays the same game along and checks it.
+Two such gateways never restart at the same time: one of them always keeps the
+game.
 
 ## On trial
 

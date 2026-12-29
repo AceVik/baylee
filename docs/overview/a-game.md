@@ -36,10 +36,11 @@ without opening it.
 
 ## The table fills (1 and 2)
 
-A table is opened in the lobby. Its host chooses the house rules: the format,
-the starting life, how long a decision may take. Others join, the house AI can
-take free seats, everybody picks a deck and says they are ready. Until now no
-rules run; the gateway only keeps the list of who sits where.
+Somebody opens a table in the lobby and is its host. The host chooses the
+house rules: which cards are allowed, the starting life, how long a decision
+may take. Others join. Free seats can go to the *house AI*, Baylee's own
+computer player. Everybody picks a deck and says they are ready. No rules run
+yet; the gateway only keeps the list of who sits where.
 
 ## A new engine starts (3)
 

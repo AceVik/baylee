@@ -13,7 +13,7 @@ version by themselves and check the signature before they use it.
 
 ```mermaid
 flowchart TD
-    A[Version commit on main] --> B[Run all tests]
+    A[Version commit] --> B[Run all tests]
     A --> C[Build every package]
     B -- passed --> D[Tag: check again, sign, publish]
     C -- passed --> D
@@ -23,8 +23,9 @@ flowchart TD
 
 ## The version commit
 
-Baylee has one version number for everything: client, gateway, engine. A
-release begins with a commit that raises it. That commit also measures how
+A *commit* is one saved change to the source. Baylee has one version number for
+everything: client, gateway, engine. A release begins with a commit that
+raises it. That commit also measures how
 many cards can be played, so that the website shows the numbers of the version
 you can download.
 
