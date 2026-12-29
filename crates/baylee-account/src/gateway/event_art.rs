@@ -63,17 +63,53 @@ fn checked_variants(reply: &advent::Response) -> Result<(AssetMeta, Option<Asset
     Ok((*asset, *hevc))
 }
 
-fn eligible(game: Uuid, seat_token: &str) -> Result<(), Error> {
-    if game.get_version_num() != 7
-        || game.get_variant() != uuid::Variant::RFC4122
-        || seat_token.len() != 64
-        || !seat_token
-            .bytes()
-            .all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
-    {
-        return Err(Error::Rejected);
+/// Who reads what a table wears.
+#[derive(Clone, Copy)]
+pub enum Eyes<'a> {
+    /// Whoever sits there, with their seat's token.
+    Seat(&'a str),
+    /// An administrator of the gateway who follows the game, with their session.
+    Administrator(&'a str),
+}
+
+impl<'a> From<&'a str> for Eyes<'a> {
+    fn from(seat_token: &'a str) -> Self {
+        Self::Seat(seat_token)
     }
-    Ok(())
+}
+
+impl<'a> Eyes<'a> {
+    const fn bearer(self) -> &'a str {
+        match self {
+            Self::Seat(bearer) | Self::Administrator(bearer) => bearer,
+        }
+    }
+
+    /// Where the looks of `game` are, or one of their pictures.
+    fn at(self, origin: &str, game: Uuid, picture: bool) -> String {
+        match (self, picture) {
+            (Self::Seat(_), false) => format!("{origin}/games/{game}/cosmetics"),
+            (Self::Seat(_), true) => format!("{origin}/games/{game}/event-art"),
+            (Self::Administrator(_), false) => format!("{origin}/manage/games/{game}/looks"),
+            (Self::Administrator(_), true) => format!("{origin}/manage/games/{game}/look-art"),
+        }
+    }
+
+    fn eligible(self, game: Uuid) -> Result<(), Error> {
+        let plain = |token: &str| {
+            token.len() == 64
+                && token
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        };
+        if game.get_version_num() != 7
+            || game.get_variant() != uuid::Variant::RFC4122
+            || matches!(self, Self::Seat(token) if !plain(token))
+        {
+            return Err(Error::Rejected);
+        }
+        Ok(())
+    }
 }
 
 impl GatewayHttp {
@@ -81,17 +117,18 @@ impl GatewayHttp {
     ///
     /// # Errors
     /// Rejects an expired seat, malformed metadata and oversized responses.
-    pub fn advent_table_looks(
+    pub fn advent_table_looks<'a>(
         &self,
         game: Uuid,
-        seat_token: &str,
+        eyes: impl Into<Eyes<'a>>,
     ) -> Result<[SeatLooks; 8], Error> {
-        eligible(game, seat_token)?;
+        let eyes = eyes.into();
+        eyes.eligible(game)?;
         let reply = self
             .agent
-            .get(format!("{}/games/{game}/cosmetics", self.origin))
+            .get(eyes.at(&self.origin, game, false))
             .header(advent::framing::CAPABILITY_HEADER, "1")
-            .header("Authorization", format!("Bearer {seat_token}"))
+            .header("Authorization", format!("Bearer {}", eyes.bearer()))
             .call()
             .map_err(|_| Error::Unavailable)?;
         let raw: BTreeMap<u8, Look> = crate::http::decode_response(reply)?;
@@ -116,16 +153,16 @@ impl GatewayHttp {
     ///
     /// # Errors
     /// Refuses stale game/seat authorizations, changed metadata and unbounded ranges.
-    pub fn advent_table_asset(
+    pub fn advent_table_asset<'a>(
         &self,
         game: Uuid,
-        seat_token: &str,
+        eyes: impl Into<Eyes<'a>>,
         seat: u8,
         kind: Kind,
         meta: &AssetMeta,
         active: impl Fn() -> bool,
     ) -> Result<Vec<u8>, Error> {
-        self.advent_table_asset_if_changed(game, seat_token, (seat, kind), meta, None, active)?
+        self.advent_table_asset_if_changed(game, eyes, (seat, kind), meta, None, active)?
             .ok_or(Error::Rejected)
     }
 
@@ -134,10 +171,10 @@ impl GatewayHttp {
     ///
     /// # Errors
     /// Refuses revoked seats, unsolicited cache hits, changed metadata and invalid images.
-    pub fn advent_table_asset_if_changed(
+    pub fn advent_table_asset_if_changed<'a>(
         &self,
         game: Uuid,
-        seat_token: &str,
+        eyes: impl Into<Eyes<'a>>,
         slot: (u8, Kind),
         meta: &AssetMeta,
         cached: Option<advent::Digest>,
@@ -145,7 +182,7 @@ impl GatewayHttp {
     ) -> Result<Option<Vec<u8>>, Error> {
         let mut query = Page::new(slot);
         query.cached = cached;
-        self.transfer_art(game, seat_token, query, meta, active)
+        self.transfer_art(game, eyes.into(), query, meta, active)
     }
 
     /// Ask for the authorized primary and optional HEVC descriptors without
@@ -154,20 +191,21 @@ impl GatewayHttp {
     ///
     /// # Errors
     /// Refuses revoked seats, unsolicited pages and invalid descriptors.
-    pub fn advent_table_variants(
+    pub fn advent_table_variants<'a>(
         &self,
         game: Uuid,
-        seat_token: &str,
+        eyes: impl Into<Eyes<'a>>,
         slot: (u8, Kind),
     ) -> Result<Option<(AssetMeta, Option<AssetMeta>)>, Error> {
-        eligible(game, seat_token)?;
+        let eyes = eyes.into();
+        eyes.eligible(game)?;
         if slot.0 >= 8 {
             return Err(Error::Rejected);
         }
         let mut query = Page::new(slot);
         query.variants = Some(true);
-        let url = format!("{}/games/{game}/event-art", self.origin);
-        let reply = self.art_request(&url, seat_token, &query)?;
+        let url = eyes.at(&self.origin, game, true);
+        let reply = self.art_request(&url, eyes, &query)?;
         if reply.status().as_u16() == 422 {
             return Ok(None);
         }
@@ -179,10 +217,10 @@ impl GatewayHttp {
     ///
     /// # Errors
     /// Refuses revoked seats, unsolicited cache hits, changed metadata and invalid images.
-    pub fn advent_table_variant_if_changed(
+    pub fn advent_table_variant_if_changed<'a>(
         &self,
         game: Uuid,
-        seat_token: &str,
+        eyes: impl Into<Eyes<'a>>,
         slot: (u8, Kind),
         meta: &AssetMeta,
         cached: Option<advent::Digest>,
@@ -191,20 +229,20 @@ impl GatewayHttp {
         let mut query = Page::new(slot);
         query.cached = cached;
         query.digest = Some(meta.digest);
-        self.transfer_art(game, seat_token, query, meta, active)
+        self.transfer_art(game, eyes.into(), query, meta, active)
     }
 
     fn art_request(
         &self,
         url: &str,
-        seat_token: &str,
+        eyes: Eyes<'_>,
         query: &Page,
     ) -> Result<ureq::http::Response<ureq::Body>, Error> {
         let body = central_api::encode(query)?;
         self.agent
             .post(url)
             .header(advent::framing::CAPABILITY_HEADER, "1")
-            .header("Authorization", format!("Bearer {seat_token}"))
+            .header("Authorization", format!("Bearer {}", eyes.bearer()))
             .header("Content-Type", "application/json")
             .send(body.as_slice())
             .map_err(|_| Error::Unavailable)
@@ -213,18 +251,18 @@ impl GatewayHttp {
     fn transfer_art(
         &self,
         game: Uuid,
-        seat_token: &str,
+        eyes: Eyes<'_>,
         mut query: Page,
         meta: &AssetMeta,
         active: impl Fn() -> bool,
     ) -> Result<Option<Vec<u8>>, Error> {
-        eligible(game, seat_token)?;
+        eyes.eligible(game)?;
         meta.validate()?;
         if query.seat >= 8 || query.cached.is_some_and(|digest| digest != meta.digest) {
             return Err(Error::Rejected);
         }
         let mut bytes = Vec::new();
-        let url = format!("{}/games/{game}/event-art", self.origin);
+        let url = eyes.at(&self.origin, game, true);
         while bytes.len() < meta.size as usize {
             if !active() {
                 return Err(Error::Conflict);
@@ -237,7 +275,7 @@ impl GatewayHttp {
             if offset > 0 {
                 query.cached = None;
             }
-            let reply = self.art_request(&url, seat_token, &query)?;
+            let reply = self.art_request(&url, eyes, &query)?;
             let response = crate::http::decode_response(reply)?;
             if !active() {
                 return Err(Error::Conflict);

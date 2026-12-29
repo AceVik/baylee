@@ -1,8 +1,10 @@
 //! Who wins: `GET /manage/statistics/balance`.
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Query, State};
-use axum::response::Json;
+use axum::response::{Json, Response};
 use axum::routing::get;
 use baylee_db::manage::balance::{self as store, CardShare, LAST_TURN, SHARE_FROM, Share};
 use baylee_db::manage::tallies;
@@ -12,7 +14,7 @@ use time::OffsetDateTime;
 use super::games::unsettled;
 use super::period::{Kept, period};
 use crate::Shared;
-use crate::admin::{Refusal, db_failed};
+use crate::admin::db_failed;
 use crate::blocks::iso;
 
 /// The steps of deck sizes: the fewest cards of each and the most.
@@ -252,33 +254,38 @@ fn sums(counts: store::Balance) -> BalanceSums {
 /// @query-params `$BalanceAsked`
 /// @return 200: `$ManageBalance` "The period and the one before"
 /// @return 400: `$ErrorBody` "Another number of days"
+/// @return 500: `$ErrorBody` "It could not be counted"
+/// @return 503: `$ErrorBody` "It is still being counted: ask again after `Retry-After` seconds"
 /// @insert `ManageRefusals`
 async fn balance(
     State(state): State<Shared>,
     Query(asked): Query<BalanceAsked>,
-) -> Result<Json<Kept<ManageBalance>>, Refusal> {
+) -> Result<Json<Kept<ManageBalance>>, Response> {
     let days = period(asked.days)?;
     let people_only = asked.people_only;
-    let make = async {
+    let counting = Arc::clone(&state);
+    let make = async move {
         let at = OffsetDateTime::now_utc();
         let failed = |e: sea_orm::DbErr| db_failed(&e);
-        let [now, before] = store::of(&state.db, at, days, people_only)
+        let [now, before] = store::of(&counting.db, at, days, people_only)
             .await
             .map_err(failed)?;
         Ok(ManageBalance {
             at: iso(at),
             days,
-            waiting: tallies::waiting(&state.db, at, &unsettled(&state))
+            waiting: tallies::waiting(&counting.db, at, &unsettled(&counting))
                 .await
                 .map_err(failed)?,
             share_from: SHARE_FROM,
-            began_since: tallies::since(&state.db, "acts").await.map_err(failed)?,
+            began_since: tallies::since(&counting.db, "acts").await.map_err(failed)?,
             now: sums(now),
             before: sums(before),
         })
     };
     let counts = &state.manage.sums.balance;
-    let kept = counts.or(&state, (days, people_only), days, make).await?;
+    let kept = counts
+        .or(&state.manage.turns, (days, people_only), days, make)
+        .await?;
     Ok(Json(Kept(kept)))
 }
 

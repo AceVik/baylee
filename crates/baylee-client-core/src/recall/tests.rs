@@ -634,6 +634,7 @@ fn a_may_is_measured_by_what_its_yes_does() {
             card.abilities.iter().enumerate().find_map(|(n, ability)| {
                 let reading = crate::triggerorder::facts::Reading {
                     me: ME,
+                    allies: &[],
                     opponents: &[THEM],
                     event_player: None,
                     event_amount: None,
@@ -986,6 +987,7 @@ fn most_mays_of_the_pool_can_be_weighed() {
     use crate::triggerorder::facts::{Deeds, Reading, of_ability, yes_is_uncounted};
     let reading = Reading {
         me: ME,
+        allies: &[],
         opponents: &[THEM],
         event_player: None,
         event_amount: None,

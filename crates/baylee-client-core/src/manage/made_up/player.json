@@ -34,14 +34,20 @@
           "sitter": "person",
           "player": "Edda#1004",
           "account_id": "01a2ad16-3720-700a-800a-000000000004",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "WUBG",
+          "commander": null
         },
         {
           "seat": 1,
           "sitter": "person",
           "player": "Finn#1005",
           "account_id": "01a2ad17-2568-700a-800a-000000000005",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "R",
+          "commander": null
         }
       ]
     },
@@ -61,14 +67,20 @@
           "sitter": "person",
           "player": "Edda#1004",
           "account_id": "01a2ad16-3720-700a-800a-000000000004",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "BG",
+          "commander": null
         },
         {
           "seat": 1,
           "sitter": "person",
           "player": "Ada#1000",
           "account_id": "01a2ad12-7e00-700a-800a-000000000000",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "",
+          "commander": null
         }
       ]
     }

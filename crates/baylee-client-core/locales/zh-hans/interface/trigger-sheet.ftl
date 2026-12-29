@@ -58,7 +58,6 @@ TriggerStatsNone = 这些首次一同等待。
 TriggerStatsMet = 这些一同
 TriggerStatsRules = 由规则排列
 TriggerStatsBrought = 本局带来
-TriggerRuleSorted = 已排列{ $count }个触发
 TriggerRuleAsk = 重新询问
 TriggerRuleAskTip = 规则结束，其顺序保留为建议。
 TriggerSettingNote = 规则排列后提示
@@ -79,3 +78,26 @@ TriggerStatsGame = 本局
 TriggerStatsAll = 总计
 TriggerStatsOrders = 你的排列方式
 TriggerRuleList = 规则
+TriggerSortHeldDoubt = 你的规则在此可能会输掉游戏，请自行决定。
+TriggerSortMayLose = 此顺序可能会输，建议的顺序更安全。
+TriggerSortMayMiss = 此顺序可能会错过胜利，建议的顺序可能会赢。
+TriggerOrderMayWin = 此顺序可能获胜：对手会先落败。
+TriggerOrderMaySurvive = 此顺序可能避免你落败。
+TriggerForecastMayWin = 你可能获胜
+TriggerForecastMayLose = 你可能输掉游戏
+TriggerForecastMayDraw = 可能平局
+TriggerForecastMayFall = { $who }：可能出局
+TriggerForecastChoice = 待选择
+TriggerForecastUnknown = 结算时才能确定
+TriggerZeroShown = 到时按此顺序
+TriggerZeroOffered = 到时按原顺序
+TriggerMoreAbove = 上方还有{ $count }个
+TriggerForAnother = 你代{ $who }决定。
+TriggerRuleOrdered = 已排列：{ $order }
+TriggerZeroLoses =
+    到时按原顺序：
+    你输掉游戏
+TriggerZeroMayLose =
+    到时按原顺序：
+    你可能输掉游戏
+TriggerForecastMayNever = 在此之前游戏可能已结束

@@ -7,10 +7,12 @@ use super::moments::Clock;
 use super::orders::{Deed, Intent};
 use super::section::{Rights, Section, Side};
 use super::sheet::{Block, Control, State, Tone, Weight};
-use super::wanted::{Answered, AtCentral, Trouble, Wanted};
-use super::{Act, Desk, Effect};
-use crate::i18n::Lang;
-use crate::manage::asks::{Order, Question};
+use super::wanted::{Answered, Answers, AtCentral, Trouble, Wanted};
+use super::{Act, Desk, Detail, Effect};
+use crate::i18n::{Lang, Phrase};
+use crate::manage::asks::{Order, Question, Sought};
+use crate::manage::central::Answer;
+use crate::manage::games::Played;
 use crate::manage::made_up::stand::{MadeUp, NOW, pages};
 use crate::manage::{Kind, Stage};
 
@@ -77,6 +79,7 @@ fn block_words(block: &Block, lang: Lang, words: &mut Vec<String>) {
             words.extend(table.title.clone());
             words.extend(table.note.clone());
             words.extend(table.columns.iter().map(|column| column.name.clone()));
+            words.extend(table.empty.clone().filter(|_| table.rows.is_empty()));
             for row in &table.rows {
                 words.extend(row.cells.iter().map(|cell| cell.text.clone()));
                 for press in &row.presses {
@@ -159,6 +162,23 @@ fn plot<'a>(blocks: &'a [Block], id: &str) -> &'a super::sheet::Plot {
         .iter()
         .find_map(|block| find(block, id))
         .unwrap_or_else(|| panic!("no chart {id}"))
+}
+
+/// An answer that was on its way when an order was given may be from before it.
+#[test]
+fn an_order_outdates_what_is_on_its_way_too() {
+    let mut answers = Answers::default();
+    let wanted = Wanted::Live;
+    let live = || Ok(Answered::Live(Box::default()));
+    assert!(answers.due(&wanted, 100.0, 0.0));
+    answers.sent(&wanted);
+    answers.outdated(Side::Gateway);
+    assert!(!answers.due(&wanted, 100.0, 0.0), "it is asked for already");
+    answers.take(&wanted, 101.0, live());
+    assert!(answers.due(&wanted, 101.0, 0.0), "and again");
+    answers.sent(&wanted);
+    answers.take(&wanted, 102.0, live());
+    assert!(!answers.due(&wanted, 102.0, 0.0));
 }
 
 #[test]
@@ -322,6 +342,214 @@ fn an_older_gateway_shows_what_it_has_and_no_error() {
                 .any(|w| matches!(w, Wanted::Gateway(question) if *question != Question::Tables)),
             "{section:?} asks an older gateway what it does not have"
         );
+    }
+}
+
+/// The gateway has a pseudonym for a ranked chair, and Central the name.
+#[test]
+fn who_plays_a_ranked_game_is_told_by_central() {
+    let turn = |desk: &mut Desk, act: &Act| {
+        press(desk, act.clone());
+        if *act == Act::Section(Section::Players) {
+            press(desk, Act::Part(1));
+        }
+    };
+    let ranked = |act: &Act| {
+        let mut desk = desk();
+        turn(&mut desk, act);
+        desk
+    };
+    let game = MadeUp::default()
+        .answer(&Wanted::Gateway(Question::Games(Sought::default())))
+        .map(|answered| match answered {
+            Answered::Games(page) => page.games,
+            _ => Vec::new(),
+        })
+        .expect("games")
+        .into_iter()
+        .find(|game| game.kind == Played::Ranked)
+        .expect("a ranked one");
+    let running = "019b0000-0000-7000-8000-000000000001".to_owned();
+    for act in [
+        Act::Section(Section::Tables),
+        Act::Section(Section::Players),
+        Act::Section(Section::Games),
+        Act::Open(Detail::Table(running)),
+        Act::Open(Detail::Game(Box::new(game))),
+    ] {
+        let mut desk = ranked(&act);
+        MadeUp::default().stand(&mut desk, CLOCK, 0.0);
+        let told = words(&desk, Lang::En).join("|");
+        assert!(told.contains("Ada#1000"), "{act:?}: {told}");
+        assert!(
+            told.contains("Merlin#1001"),
+            "an AI player: {act:?}: {told}"
+        );
+
+        // A Central from before the question leaves the pseudonyms, and the
+        // page as it is.
+        let mut desk = ranked(&act);
+        for _ in 0..8 {
+            let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+            for wanted in desk.due(&wants, 0.0) {
+                let answer = match wanted {
+                    Wanted::Central(AtCentral::Seated(_)) => Err(Trouble::Missing),
+                    _ => MadeUp::default().answer(&wanted),
+                };
+                desk.take(&wanted, answer, 0.0);
+            }
+        }
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        assert!(states(&sheet.blocks).is_empty(), "{act:?}");
+        let told = words(&desk, Lang::En).join("|");
+        assert!(
+            told.contains("Ranked player") || told.contains("No name yet"),
+            "{act:?}: {told}"
+        );
+
+        // One whose operator has not switched the names on says so, and the page
+        // repeats it.
+        let mut desk = ranked(&act);
+        for _ in 0..8 {
+            let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+            for wanted in desk.due(&wants, 0.0) {
+                let answer = match wanted {
+                    Wanted::Central(AtCentral::Seated(_)) => {
+                        Ok(Answered::Central(Box::new(Answer::Seated {
+                            games: Vec::new(),
+                            switched_off: true,
+                        })))
+                    }
+                    _ => MadeUp::default().answer(&wanted),
+                };
+                desk.take(&wanted, answer, 0.0);
+            }
+        }
+        let told = words(&desk, Lang::En).join("|");
+        let why = Phrase::ManageRankedNamesOff.text(Lang::En);
+        assert!(told.contains(why), "{act:?}: {told}");
+        assert!(!told.contains("Merlin#1001"), "{act:?}: {told}");
+
+        // Who is an administrator of the gateway alone does not ask.
+        let mut desk = Desk::default();
+        desk.grant(Rights {
+            gateway: true,
+            central: Some(false),
+        });
+        desk.opened(0.0);
+        turn(&mut desk, &act);
+        for _ in 0..8 {
+            let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+            assert!(!wants.iter().any(|w| matches!(w, Wanted::Central(_))));
+            for wanted in desk.due(&wants, 0.0) {
+                desk.take(&wanted, MadeUp::default().answer(&wanted), 0.0);
+            }
+        }
+    }
+}
+
+/// An older gateway has no decks, and a game's record is not kept for ever: the
+/// rest of the page stands.
+#[test]
+fn a_game_and_a_player_without_decks_still_have_a_page() {
+    let game = match MadeUp::default().answer(&Wanted::Gateway(Question::Games(Sought::default())))
+    {
+        Ok(Answered::Games(page)) => page.games[0].clone(),
+        other => panic!("{other:?}"),
+    };
+    let player = game.chairs[0].account_id.clone().expect("a person");
+    for (act, stands, decks) in [
+        (
+            Act::Open(Detail::Game(Box::new(game))),
+            "game-chairs",
+            "deck-1",
+        ),
+        (
+            Act::Open(Detail::Player(player)),
+            "person-games",
+            "person-decks",
+        ),
+    ] {
+        for has in [true, false] {
+            let mut desk = desk();
+            press(&mut desk, act.clone());
+            for _ in 0..8 {
+                let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+                for wanted in desk.due(&wants, 0.0) {
+                    let answer = match wanted {
+                        Wanted::Gateway(
+                            Question::GameDecks { .. } | Question::PlayerDecks { .. },
+                        ) if !has => Err(Trouble::Missing),
+                        _ => MadeUp::default().answer(&wanted),
+                    };
+                    desk.take(&wanted, answer, 0.0);
+                }
+            }
+            let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+            assert!(!table(&sheet.blocks, stands).rows.is_empty(), "{act:?}");
+            let shown = words(&desk, Lang::En).join("|").contains("Forest");
+            let listed = sheet.blocks.iter().any(|block| match block {
+                Block::Table(table) => table.id == decks,
+                Block::Halves(a, b) => [a, b]
+                    .iter()
+                    .any(|half| matches!(&***half, Block::Table(table) if table.id == decks)),
+                _ => false,
+            });
+            assert_eq!(listed, has, "{act:?}");
+            assert!(has || !shown);
+            assert!(desk.sections().contains(&Section::Games));
+            assert!(desk.sections().contains(&Section::Players));
+        }
+    }
+}
+
+/// Where the operator lets nobody see cards, where the asker sits with whoever
+/// plays them, and while a game is still played, the page of a game and of a
+/// player say so and list none.
+#[test]
+fn decks_that_are_kept_back_are_said_to_be_kept_back() {
+    let game = match MadeUp::default().answer(&Wanted::Gateway(Question::Games(Sought::default())))
+    {
+        Ok(Answered::Games(page)) => page.games[0].clone(),
+        other => panic!("{other:?}"),
+    };
+    let player = game.chairs[0].account_id.clone().expect("a person");
+    let off: Result<&[u8], Trouble> = Ok(br#"{"switched_off":true,"decks":[]}"#);
+    let seated: Result<&[u8], Trouble> = Ok(br#"{"seated":true,"decks":[]}"#);
+    let (game, player) = (Detail::Game(Box::new(game)), Detail::Player(player));
+    for (detail, told, says) in [
+        (&game, off, Phrase::AdminSwitchedOff),
+        (&player, off, Phrase::AdminSwitchedOff),
+        (&game, seated, Phrase::ManageDecksSeated),
+        (&player, seated, Phrase::ManageDecksSeated),
+        (&game, Err(Trouble::StillPlayed), Phrase::ManageStillPlayed),
+        (&game, Err(Trouble::Missing), Phrase::ManageNoDecksKept),
+    ] {
+        let mut desk = desk();
+        press(&mut desk, Act::Open(detail.clone()));
+        for _ in 0..8 {
+            let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+            for wanted in desk.due(&wants, 0.0) {
+                let answer = match &wanted {
+                    Wanted::Gateway(
+                        question @ (Question::GameDecks { .. } | Question::PlayerDecks { .. }),
+                    ) => told.and_then(|told| question.answered(told).ok_or(Trouble::Unfit)),
+                    _ => MadeUp::default().answer(&wanted),
+                };
+                desk.take(&wanted, answer, 0.0);
+            }
+        }
+        let shown = words(&desk, Lang::En).join("|");
+        for why in [
+            Phrase::AdminSwitchedOff,
+            Phrase::ManageDecksSeated,
+            Phrase::ManageStillPlayed,
+            Phrase::ManageNoDecksKept,
+        ] {
+            let said = shown.contains(why.text(Lang::En));
+            assert_eq!(said, why == says, "{why:?} at {detail:?}: {shown}");
+        }
+        assert!(!shown.contains("Forest"), "{detail:?}");
     }
 }
 

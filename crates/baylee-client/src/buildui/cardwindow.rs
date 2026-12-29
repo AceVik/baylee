@@ -958,7 +958,6 @@ fn foot(
     let kit = env.kit;
     let lang = env.lang();
     let deck = env.deck();
-    let keys = !kit.m.touch();
     let mut out = Vec::new();
     if commander && !deck.adventure() {
         let leading = deck.is_commander(slot);
@@ -973,7 +972,7 @@ fn foot(
             .text(lang),
             Weight::Secondary,
             Live::Yes,
-            keys.then_some("C"),
+            Some("C"),
             (
                 Press::Build(if leading {
                     BuildPress::ClearCommander
@@ -1022,7 +1021,7 @@ fn foot(
         Phrase::ShellClose.text(lang),
         Weight::Secondary,
         Live::Yes,
-        keys.then_some("Esc"),
+        Some("Esc"),
         (Press::Build(BuildPress::PickerClose), stop("close")),
     ));
     if !deck.adventure() {
@@ -1040,7 +1039,7 @@ fn foot(
             .text(lang),
             Weight::Secondary,
             Live::Yes,
-            keys.then_some("Shift+Enter"),
+            Some("Shift+Enter"),
             (
                 Press::Build(BuildPress::WindowAdd(other)),
                 stop("add-other"),
@@ -1061,7 +1060,7 @@ fn foot(
         .text(lang),
         Weight::Primary,
         rows::add_limit(deck, slot).map_or(Live::Yes, |why| Live::No(why.text(lang))),
-        keys.then_some("Enter"),
+        Some("Enter"),
         (
             Press::Build(if apply {
                 BuildPress::PickerConfirm

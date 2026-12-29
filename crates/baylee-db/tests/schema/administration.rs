@@ -6,8 +6,8 @@ use baylee_db::manage::fill;
 use baylee_db::manage::games::{Sought, TowerGame, finished, tower_ended};
 use baylee_db::manage::notices::{self, NewAnnouncement};
 use baylee_db::manage::players::{self, Sought as Named};
-use baylee_db::manage::statistics::{self, CardSum, Counted, LISTED_FROM, Sum};
-use baylee_db::manage::{modes, tallies};
+use baylee_db::manage::statistics::{self, CardSum, Counted, Sum};
+use baylee_db::manage::{decks, modes, tallies};
 use baylee_db::migration::Migrator;
 use baylee_db::records;
 use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, Statement};
@@ -423,6 +423,17 @@ async fn the_finished_games_are_found_by_what_is_said_of_them() {
         .await,
         ["d", "c", "b", "a"]
     );
+    let called = |text: &str| Sought {
+        named: Some(players::Sought::parse(text)),
+        ..any()
+    };
+    assert_eq!(
+        find(called("AD")).await,
+        ["t", "b", "a"],
+        "a part of a name"
+    );
+    assert_eq!(find(called("ben")).await, ["d", "a"]);
+    assert_eq!(find(called("%")).await, [""; 0], "a letter like any other");
     assert_eq!(
         find(Sought {
             kind: Some("room".into()),
@@ -462,6 +473,28 @@ async fn a_finished_game_says_how_it_ended_and_who_sat_there() {
     assert_eq!(first.started_at, "2027-01-14T10:00:00Z");
     assert_eq!(first.chairs[0].name.as_deref(), Some("ada"));
     assert!(first.chairs[0].won && !first.chairs[1].won);
+    let decks = first
+        .chairs
+        .iter()
+        .map(|chair| (chair.colours.as_deref(), chair.commander));
+    assert_eq!(
+        decks.collect::<Vec<_>>(),
+        [(Some("WG"), Some(7)), (Some("U"), None)]
+    );
+    // Which model or level it was is said once its record is added up.
+    assert_eq!(all[4].chairs[1].mind, None);
+    run(
+        db,
+        "INSERT INTO game_tally (game_id) VALUES ('b'); \
+         INSERT INTO game_tally_seat (game_id, seat, who, name, cards, answers, stood_in, \
+             clocks, lost, back, sat_down, away) \
+         VALUES ('b', 0, 'person', NULL, 60, 0, 0, 0, 0, 0, 0, false), \
+             ('b', 1, 'house', 'expert', 60, 0, 0, 0, 0, 0, 0, false)",
+    )
+    .await;
+    let again = finished(db, &any(), &[], 10).await.expect("games");
+    let minds = again[4].chairs.iter().map(|chair| chair.mind.as_deref());
+    assert_eq!(minds.collect::<Vec<_>>(), [None, Some("expert")]);
     let tower = &all[0];
     assert_eq!(tower.chairs.len(), 2);
     assert!(tower.chairs[1].won && tower.chairs[1].account.is_none());
@@ -470,6 +503,74 @@ async fn a_finished_game_says_how_it_ended_and_who_sat_there() {
     Account::delete_by_id(id(ADA)).exec(db).await.expect("gone");
     let all = finished(db, &any(), &[], 10).await.expect("games");
     assert_eq!((all.len(), &all[0].chairs[0].name), (6, &None));
+    sandbox.close().await;
+}
+
+#[tokio::test]
+async fn an_accounts_decks_are_told_with_their_cards() {
+    let sandbox = Sandbox::open("administration_decks").await;
+    let db = &sandbox.db;
+    account(db, ADA, "ada", "2026-10-01T00:00:00Z").await;
+    account(db, BEN, "ben", "2026-10-01T00:00:00Z").await;
+    for (n, name) in ["Elves", "Burn"].into_iter().enumerate() {
+        let deck = baylee_db::entity::deck::ActiveModel {
+            id: sea_orm::ActiveValue::Set(Uuid::from_u128(n as u128 + 1)),
+            account_id: sea_orm::ActiveValue::Set(Some(id(ADA))),
+            name: sea_orm::ActiveValue::Set(name.into()),
+            format: sea_orm::ActiveValue::Set("modern".into()),
+            cards: sea_orm::ActiveValue::Set(vec!["60 Forest".into()]),
+            sideboard: sea_orm::ActiveValue::Set(vec!["1 Shock".into()]),
+            updated_at: sea_orm::ActiveValue::Set(time::OffsetDateTime::UNIX_EPOCH),
+            ..Default::default()
+        };
+        baylee_db::entity::deck::Entity::insert(deck)
+            .exec(db)
+            .await
+            .expect("a deck");
+    }
+    run(
+        db,
+        "UPDATE deck SET updated_at = '2027-01-14T00:00:00Z' WHERE name = 'Elves'; \
+         UPDATE deck SET updated_at = '2027-01-13T00:00:00Z' WHERE name = 'Burn'",
+    )
+    .await;
+    let kept = decks::of(db, id(ADA)).await.expect("decks");
+    let names: Vec<_> = kept.iter().map(|deck| &*deck.name).collect();
+    assert_eq!(names, ["Elves", "Burn"], "the one saved last first");
+    assert_eq!(kept[0].updated_at, "2027-01-14T00:00:00Z");
+    assert_eq!(
+        (&kept[0].cards[0], &kept[0].sideboard[0]),
+        (&"60 Forest".to_owned(), &"1 Shock".to_owned())
+    );
+    assert!(decks::of(db, id(BEN)).await.expect("decks").is_empty());
+    sandbox.close().await;
+}
+
+/// The decks of a game are read from a record that is whole: one that still grows
+/// is of a game somebody may be playing.
+#[tokio::test]
+async fn a_game_s_decks_are_on_record_once_its_record_is_whole() {
+    let sandbox = Sandbox::open("administration_recorded").await;
+    let db = &sandbox.db;
+    account(db, ADA, "ada", "2026-10-01T00:00:00Z").await;
+    let ada = format!("'{ADA}', 'person', 'WG', NULL");
+    let begun = "'room', NULL, '2027-01-15T07:00:00Z', NULL, NULL, NULL, NULL";
+    game(db, "g", begun, &[&ada, "NULL, 'house', NULL, NULL"]).await;
+    let told = async || decks::recorded(db, "g").await.expect("asked");
+    run(
+        db,
+        "UPDATE game_record SET complete = false WHERE game_id = 'g'",
+    )
+    .await;
+    assert_eq!(told().await, None);
+    run(
+        db,
+        "UPDATE game_record SET complete = true WHERE game_id = 'g'",
+    )
+    .await;
+    let recorded = told().await.expect("whole");
+    assert_eq!((recorded.bytes, recorded.sat), (0, vec![id(ADA)]));
+    assert_eq!(decks::recorded(db, "none").await.expect("asked"), None);
     sandbox.close().await;
 }
 
@@ -489,7 +590,9 @@ async fn a_game_is_over_once_it_is_on_record_who_won() {
         let games = finished(db, &Sought::default(), unsettled, 10).await;
         let next = tallies::next(db, now(), unsettled).await.expect("asked");
         let waiting = tallies::waiting(db, now(), unsettled).await;
-        let sums = statistics::of(db, now(), 7, unsettled).await.expect("sums");
+        let sums = statistics::of(db, now(), 7, unsettled, 1)
+            .await
+            .expect("sums");
         let [modes, _] = modes::of(db, now(), 7, unsettled).await.expect("modes");
         (
             games
@@ -573,7 +676,7 @@ async fn a_period_is_counted_and_names_nothing_a_few_had() {
     game(db, "runs", &rest("2027-01-14", none), &[&ada, house]).await;
 
     let running = ["runs".to_owned()];
-    let told = statistics::of(db, now(), 7, &running)
+    let told = statistics::of(db, now(), 7, &running, 1)
         .await
         .expect("counted");
     assert_eq!(
@@ -646,15 +749,23 @@ async fn a_period_is_counted_and_names_nothing_a_few_had() {
     assert_eq!((before.accounts, before.lengths[0].games), (1, 1));
     Account::delete_by_id(id(BEN)).exec(db).await.expect("gone");
     run(db, "DELETE FROM game_record WHERE game_id = 'first'").await;
-    let told = statistics::of(db, now(), 7, &running)
+    let told = statistics::of(db, now(), 7, &running, 1)
         .await
         .expect("counted");
     assert_eq!(
-        told.commanders.len(),
-        1,
-        "fewer than {LISTED_FROM} are nobody's business"
+        told.commanders,
+        [CardSum { card: 7, n: 6 }, CardSum { card: 9, n: 4 }]
     );
-    let year = statistics::of(db, now(), 365, &[]).await.expect("counted");
+    // Where an administrator reads no deck, what a few decks had is left out.
+    let few = statistics::of(db, now(), 7, &running, 5)
+        .await
+        .expect("counted");
+    assert_eq!(few.commanders, [CardSum { card: 7, n: 6 }]);
+    assert!(few.colours.iter().all(|of| of.n >= 5), "{:?}", few.colours);
+    assert!(told.colours.iter().any(|of| of.n < 5), "{:?}", told.colours);
+    let year = statistics::of(db, now(), 365, &[], 1)
+        .await
+        .expect("counted");
     assert_eq!(year.kinds.iter().map(|of| of.n).sum::<i64>(), 8);
     sandbox.close().await;
 }

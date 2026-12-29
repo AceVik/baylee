@@ -4,6 +4,7 @@ use super::*;
 use crate::buildui::ElideText;
 use crate::hud::glyph;
 use crate::lobby::parts;
+use crate::shellkit::prompt::Lead;
 
 mod overview;
 #[cfg(test)]
@@ -377,7 +378,7 @@ pub(in crate::lobby) fn draw(
     if game.yours {
         let label = Phrase::Start.text(lang);
         let live = reason.as_deref().map_or(Live::Yes, Live::No);
-        let action = Press::Room(RoomPress::StartRoom(index));
+        let action = (Press::Room(RoomPress::StartRoom(index)), Lead);
         let start = if phone {
             controls::button(commands, kit, label, Weight::Primary, live, None, action)
         } else {

@@ -290,15 +290,23 @@ fn a_game_is_not_ended_without_a_reason_and_esc_answers_the_question_only() {
 
 struct Slow {
     heard: mpsc::Sender<String>,
-    may: mpsc::Receiver<Result<(), Trouble>>,
+    may: Mutex<mpsc::Receiver<Result<(), Trouble>>>,
+}
+
+impl Slow {
+    /// Waits until the test says what came of it.
+    fn may(&self) -> Result<(), Trouble> {
+        let may = self.may.lock().expect("one order at a time");
+        may.recv().unwrap_or(Err(Trouble::Unreachable))
+    }
 }
 
 impl worker::Door for Slow {
-    fn renew(&mut self) -> Result<(), Trouble> {
+    fn renew(&self) -> Result<(), Trouble> {
         Ok(())
     }
-    fn read(&self, _: baylee_account::Reading<'_>) -> Result<Vec<u8>, baylee_account::Error> {
-        Err(baylee_account::Error::Unavailable)
+    fn read(&self, _: baylee_account::Reading<'_>) -> Result<Vec<u8>, baylee_account::Refusal> {
+        Err(baylee_account::Refusal::Unavailable)
     }
     fn question(
         &self,
@@ -323,16 +331,16 @@ impl worker::Door for Slow {
     }
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble> {
         let _ = self.heard.send(format!("{game}: {reason}"));
-        self.may.recv().unwrap_or(Err(Trouble::Unreachable))
+        self.may()
     }
     fn order(&self, order: &Order) -> Result<(), Trouble> {
         let _ = self.heard.send(format!("{order:?}"));
-        self.may.recv().unwrap_or(Err(Trouble::Unreachable))
+        self.may()
     }
     fn follow(&self, _: &str) -> Result<Following, Trouble> {
         Err(Trouble::Full)
     }
-    fn leave(&mut self) {}
+    fn leave(&self) {}
 }
 
 /// From the button to the line under the page: an order goes out once, with
@@ -344,7 +352,10 @@ fn an_order_goes_out_once_however_often_one_asks() {
     stood(&mut app, "tables");
     let (heard, orders) = mpsc::channel();
     let (allow, may) = mpsc::channel();
-    app.world_mut().resource_mut::<Page>().worker = Worker::start(Slow { heard, may });
+    app.world_mut().resource_mut::<Page>().worker = Worker::start(Slow {
+        heard,
+        may: Mutex::new(may),
+    });
     let sent = |app: &App| page(app).desk.asked().map(|asked| asked.sent);
     let ask = |app: &mut App| {
         app.world_mut()

@@ -1,6 +1,7 @@
 //! Gateway context and quiet, list-local feedback for table discovery.
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::shellkit::prompt::Lead;
 
 /// The row pitch, spacer and viewport must all count the same gap.
 pub(super) const GAP: f32 = 8.;
@@ -98,7 +99,7 @@ pub(super) fn create_button(commands: &mut Commands, state: &LobbyState, kit: Ki
         Weight::Primary,
         off.as_deref().map_or(Live::Yes, Live::No),
         None,
-        Press::Play(PlayPress::CreateTable),
+        (Press::Play(PlayPress::CreateTable), Lead),
     );
     if off.is_none() {
         commands

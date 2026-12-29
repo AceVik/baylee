@@ -59,7 +59,9 @@ mod balance;
 mod card_use;
 mod cards;
 mod connections;
+mod decks;
 mod games;
+mod looks;
 mod modes;
 mod notices;
 mod orders;
@@ -73,7 +75,7 @@ pub(crate) mod updates;
 
 pub(crate) use games::unsettled;
 
-use period::Counts;
+use period::{Counts, Searches, Turns};
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -104,6 +106,10 @@ const MAX_FAILURES: usize = 10;
 const MAX_REQUESTS: usize = 240;
 /// Games one session may end, and games it may begin to follow, a minute.
 const MAX_ACTS: usize = 10;
+/// How many pages of the pictures a followed table wears a session may read in a
+/// minute, counted beside [`MAX_REQUESTS`]: one picture is up to 86 of them, and
+/// three at once are fetched from Central for the whole gateway.
+const MAX_ART_PAGES: usize = 900;
 /// `admin` tokens remembered as used. Central gives one session about seven an
 /// hour and one more for each act.
 const MAX_SPENT: usize = 4096;
@@ -135,13 +141,17 @@ pub(crate) struct Limits {
     failures: auth::RateLimiter,
     requests: auth::RateLimiter,
     acts: auth::RateLimiter,
+    /// Pages of the pictures of a followed table, by session.
+    pictures: auth::RateLimiter,
     /// The tokens for an act that were used here, each held until it could no
     /// longer verify.
     spent: parking_lot::Mutex<ReplayCache>,
     /// The sums of the periods that were asked for last.
     sums: Sums,
-    /// Held by whoever counts one: never two at once.
-    counting: tokio::sync::Mutex<()>,
+    /// Who may count one.
+    turns: Turns,
+    /// Who may search the accounts by name.
+    searches: Searches,
     /// Held by whoever writes the choice about updates.
     choosing: tokio::sync::Mutex<()>,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
@@ -206,12 +216,16 @@ fn shared<T: Serialize, S: serde::Serializer>(held: &Arc<T>, to: S) -> Result<S:
 impl Limits {
     /// From `BAYLEE_ADMIN_WATCH`, a game may be followed unseen unless it says
     /// `off`, and `BAYLEE_ADMIN_WATCH_EVERYTHING`, with the hidden cards only
-    /// where it says `on`.
+    /// where it says `on`. `connections` is how many lead to the store.
     ///
     /// # Errors
     /// A sentence for the operator when either says anything else; the gateway
     /// does not start.
-    pub(crate) fn from_env(watch: Option<&str>, everything: Option<&str>) -> Result<Self, String> {
+    pub(crate) fn from_env(
+        watch: Option<&str>,
+        everything: Option<&str>,
+        connections: u32,
+    ) -> Result<Self, String> {
         let switch = |name: &str, said: Option<&str>, unset: bool| match said.map(str::trim) {
             None | Some("") => Ok(unset),
             Some("on") => Ok(true),
@@ -229,9 +243,11 @@ impl Limits {
             failures: auth::RateLimiter::new(FAILURE_WINDOW, MAX_FAILURES),
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
+            pictures: auth::RateLimiter::new(minute, MAX_ART_PAGES),
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
             sums: Sums::default(),
-            counting: tokio::sync::Mutex::default(),
+            turns: Turns::new(connections),
+            searches: Searches::default(),
             choosing: tokio::sync::Mutex::default(),
             live: Held::new(),
             metrics: Held::new(),
@@ -241,6 +257,14 @@ impl Limits {
     /// Whether whoever follows a game unseen may be shown what its table hides.
     pub(crate) const fn shows_everything(&self) -> bool {
         self.everything
+    }
+
+    /// How many decks must have had a card, a commander or a colour identity for a
+    /// sum to list it. A sum of one deck tells what is in it, and of two sums the
+    /// difference does: so one is enough only where an administrator may read the
+    /// decks themselves.
+    pub(crate) const fn listed_from(&self) -> i64 {
+        if self.everything { 1 } else { 5 }
     }
 
     /// Takes a token Central signed for an act, once: `false` when it was taken
@@ -268,6 +292,8 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(modes::routes())
         .merge(games::routes())
         .merge(players::routes())
+        .merge(decks::routes())
+        .merge(looks::routes())
         .merge(cards::routes())
         .merge(notices::routes())
         .merge(tables::routes())
@@ -350,7 +376,12 @@ async fn guard(
         return refused();
     };
     // Before the database is asked: a player's session may knock here too.
-    if !state.manage.requests.allow(&auth::hex_lower(live.key())) {
+    let counted = if request.uri().path().ends_with("/look-art") {
+        &state.manage.pictures
+    } else {
+        &state.manage.requests
+    };
+    if !counted.allow(&auth::hex_lower(live.key())) {
         return too_many(60);
     }
     let admin = match crate::central::administrator(&state, live).await {
@@ -829,7 +860,7 @@ mod tests {
 
     #[test]
     fn a_game_is_followed_unseen_unless_the_operator_says_no() {
-        let watching = |value| Limits::from_env(value, None).map(|limits| limits.watching);
+        let watching = |value| Limits::from_env(value, None, 8).map(|limits| limits.watching);
         for on in [None, Some(""), Some("on"), Some(" on ")] {
             assert_eq!(watching(on), Ok(true), "{on:?}");
         }
@@ -843,7 +874,8 @@ mod tests {
     /// everything the gateway cannot read.
     #[test]
     fn the_hidden_cards_are_shown_only_where_the_operator_says_yes() {
-        let shown = |value| Limits::from_env(None, value).map(|limits| limits.shows_everything());
+        let shown =
+            |value| Limits::from_env(None, value, 8).map(|limits| limits.shows_everything());
         for off in [None, Some(""), Some("off")] {
             assert_eq!(shown(off), Ok(false), "{off:?}");
         }

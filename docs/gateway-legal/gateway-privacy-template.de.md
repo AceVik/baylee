@@ -49,7 +49,10 @@ des Gateways]**.
   Chat am Tisch. Sie dienen nur der Fehlersuche und der Antwort an dich.
   *Art. 6 Abs. 1 lit. f DSGVO* (ein Spiel ohne Fehler)
 - **Betrieb und Moderation:** Administratoren sehen, wer gerade spielt, an
-  welchem Tisch und mit wem, und die letzten Partien eines Kontos. *Art. 6
+  welchem Tisch und mit wem, und die letzten Partien eines Kontos mit Farben
+  und Kommandeur jedes Platzes. [Nur wenn `BAYLEE_ADMIN_WATCH_EVERYTHING`
+  eingeschaltet ist: Sie sehen auch die Decks der Konten und Partien und beim
+  Folgen einer Partie alle Hände und was verdeckt liegt, nie den Chat.] *Art. 6
   Abs. 1 lit. f DSGVO* (ein sicherer und fairer Betrieb)
 - **Sicherheit:** IP-Adressen und eingegebene Anmeldenamen kurzzeitig im
   Arbeitsspeicher, um Missbrauch zu bremsen, und Server-Protokolle.

@@ -21,7 +21,10 @@ Since version 2026-12-09 (09.12.2026) the default terms also say that the
 operator runs the gateway on their own responsibility, that whoever
 develops Baylee or runs Baylee Central does not run it unless its legal
 notice names them, and that rights holders turn to the operator. Since version
-2026-12-23 they say that administrators can follow a running game unseen. A gateway
+2026-12-23 they say that administrators can follow a running game unseen. Since
+2026-12-29 they also say what administrators see of finished games, and that
+deck lists and hands need the operator's switch
+(`BAYLEE_ADMIN_WATCH_EVERYTHING`) and a line in the privacy notice. A gateway
 serving the defaults asks its players to accept each new version.
 
 The text uses only the Markdown subset the client renders

@@ -1586,6 +1586,7 @@ fn the_way_from_the_deck_list_into_a_deck_passes_through_no_library_page() {
 /// the player in the builder.
 #[test]
 fn the_builders_history_is_the_one_sheet_over_the_builder_and_esc_stays_there() {
+    use crate::shellkit::{controls::Disabled, focus::Stop, prompt::Lead};
     use baylee_client_core::lobby::library::{History, Reply, Revision, Snapshot};
     let mut app = headless();
     stocked(&mut app);
@@ -1658,6 +1659,17 @@ fn the_builders_history_is_the_one_sheet_over_the_builder_and_esc_stays_there() 
         presses(&mut app).contains(&Press::Build(BuildPress::CloseBuilder)),
         "the builder stands under the sheet"
     );
+    // It takes the place of the deck as it is now: no answer that a
+    // controller's send button gives from anywhere on the sheet.
+    press(&mut app, Press::Decks(DecksPress::Version(1)));
+    let restores: Vec<_> = app
+        .world_mut()
+        .query::<(&Stop, Has<Disabled>, Has<Lead>)>()
+        .iter(app.world())
+        .filter(|(stop, ..)| stop.id == "restore")
+        .map(|(_, dead, leads)| (dead, leads))
+        .collect();
+    assert_eq!(restores, [(false, false)]);
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::Escape);

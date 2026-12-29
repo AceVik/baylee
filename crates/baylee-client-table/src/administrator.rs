@@ -40,6 +40,19 @@ impl Duel {
         self.browser.show_hidden(shown);
     }
 
+    /// Whether this is a followed table that its administrator looks at as one,
+    /// and not as a spectator: with the names, the ranks and what each seat
+    /// wears, as its players see it. It does not hang on the hidden cards, which
+    /// the gateway's operator may keep back.
+    #[must_use]
+    pub fn sees_as_administrator(&self) -> bool {
+        self.replay.is_none()
+            && self
+                .administrator
+                .as_ref()
+                .is_some_and(|administrator| !administrator.as_spectator())
+    }
+
     /// The switch in the administrator's mark: the table as a spectator sees
     /// it, and back. It is this client's own, and nobody is told. Answers
     /// whether there is one to throw.
@@ -48,6 +61,7 @@ impl Duel {
             return false;
         };
         administrator.switch();
+        self.participant_names.look_again();
         self.lend_the_browser();
         true
     }

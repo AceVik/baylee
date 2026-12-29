@@ -1355,6 +1355,7 @@ pub fn replay_keys(
     outside: Option<Res<crate::outside::OuterKeys>>,
     search: Option<Res<crate::hud::log_search::LogSearch>>,
     ui: Res<BarUi>,
+    pad: Option<Res<crate::pad::PadAsks>>,
     mut asks: ResMut<ReplayAsks>,
 ) {
     use baylee_client_core::prefs::Action;
@@ -1372,7 +1373,7 @@ pub fn replay_keys(
     {
         return;
     }
-    let fired = crate::keys::Fired::of(&keys, prefs.keymap());
+    let fired = crate::keys::Fired::of(&keys, prefs.keymap()).with_pad(pad.as_deref());
     if fired.quiet() {
         return;
     }

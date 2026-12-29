@@ -16,6 +16,7 @@ pub mod ai_results;
 pub mod balance;
 pub mod card_use;
 pub mod connections;
+pub mod decks;
 pub mod fill;
 pub mod games;
 pub mod modes;

@@ -15,7 +15,7 @@ with a handle that dies when the game does.
 
 | | What it is | Who assigns it | What it survives |
 |---|---|---|---|
-| `CardIndex` | rules identity, a `u32` | `cargo xtask ledger`, once, for good | everything |
+| `CardIndex` | rules identity, a `u32` | `cargo run -p xtask -- ledger`, once, for good | everything |
 | `oracle_id` | Scryfall's rules identity, a UUID string | Scryfall | reprints, errata, renames |
 | `scryfall_id` | one printing, a UUID string | Scryfall | nothing — it *is* the printing |
 | the printed name | what a player types and a deck line says | Wizards of the Coast | reprints, but **not** a rename |
@@ -286,7 +286,7 @@ has:
   Soldier and which picture it wears. A token has no printing, so it has no
   `CardIndex` and no `PrintRef`; the index is the whole of its identity. The
   table it indexes lives in `crates/cards/src/generated_tokens.rs`,
-  written by `cargo xtask codegen`, and may only ever be appended to — an
+  written by `cargo run -p xtask -- codegen`, and may only ever be appended to — an
   insertion in the middle renumbers every token after it and hands one of
   them another's picture.
 
@@ -313,7 +313,7 @@ plainly because the fix is what makes the sentence above true of it:
   that, which is the whole reason a version number was not enough.
 
   The generated table is now its own ledger, the way `baylee-cards-index` is
-  the card ledger: `cargo xtask codegen` reads the assignment it compiled
+  the card ledger: `cargo run -p xtask -- codegen` reads the assignment it compiled
   against, keeps every id a name already has, and gives a new name the next
   free number wherever it sorts. A subtype Scryfall stops printing keeps its
   id and its row rather than closing the gap, because `NAMES` is indexed by
