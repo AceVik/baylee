@@ -27,6 +27,31 @@ diagnostics go to stderr. CLI arguments, especially account passwords, must
 not be copied into transcripts. No command is automatically authorised to
 contact production or run a release.
 
+## Documentation
+
+`cargo tools docs check` finds every reference to a page, section or anchor
+that does not exist: in the Markdown pages and in the comments and strings of
+the code. It says which file and line names what, and the nearest thing there
+is. It takes two seconds.
+
+- **A new fault** stops the gate. Put it right; a name made up for an example
+  has `docs-check: example` in a comment above it.
+- **A page or section moves:** move it, write one rule into
+  `docs/moved.toml`, run `cargo tools docs fix`, read the diff, and commit all
+  of it together.
+- **A page of Central's** is written `central:docs/ranked.md` and looked up in
+  the Central revision Baylee is pinned to.
+- **The faults from before** stand in `docs/check-known.txt`, which only gets
+  shorter. After putting one right, run `cargo tools docs known`.
+
+Everything else, the rules' format and what the kinds mean, is in
+[Central's page about the check](https://github.com/AceVik/baylee-central/blob/main/docs/docs-check.md),
+because the check is a crate there. `tools/docs-check` calls it, in a workspace
+of its own. When Central's pin moves, its revision moves too.
+
+What the check knows about this repository is in `docs/check.toml`: the pages a
+program reads, and which page a section means in the client's code.
+
 ## European Highlander check
 
 `cargo tools highlander` compares the checked-in

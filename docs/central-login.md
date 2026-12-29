@@ -191,7 +191,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `5618febf17ca2ab513add8885dbf1b84132bd611`
+On 29.12.2026 Baylee pins Central `cf42da7e0bc654b139ae264191d3d719dda6ff83`
 (its main branch, with #211 and #212) for what its own administrators are told of
 a ranked game once its operator allows it (`admin_ranked_players`): who sits in it
 (`Ask::Seated`) and what the two players wear. The versions Central locks are those
