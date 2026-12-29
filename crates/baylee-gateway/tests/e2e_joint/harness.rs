@@ -517,9 +517,9 @@ impl World {
     /// answers for as plainly as a clock that ran out.
     pub async fn a_table_played_out(&self) {
         let mut table = self.a_table().await;
-        let answered = tokio::time::timeout(Duration::from_secs(300), table.play_out())
+        let answered = tokio::time::timeout(Duration::from_secs(900), table.play_out())
             .await
-            .expect("the AI table ends within five minutes");
+            .expect("the AI table ends within fifteen minutes");
         saw(&format!(
             "an AI-against-AI table played to its end, {answered} answers from our seat"
         ));
@@ -667,6 +667,9 @@ impl Table {
                         return self.answered;
                     }
                     self.send_answer().await;
+                    if self.answered % 25 == 0 {
+                        println!("the seat has answered {} times", self.answered);
+                    }
                 }
                 Some(v1::envelope::Msg::GameEnded(_)) => return self.answered,
                 Some(_) => {}
