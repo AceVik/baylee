@@ -281,6 +281,14 @@ pub(super) struct Believed<'w, 's> {
         Option<Res<'w, crate::shellkit::keys::ShellStack>>,
         Option<Res<'w, crate::shellkit::overlay::Overlay>>,
     ),
+    /// What is in hand and what the layout is for (`shellkit::hands`), and
+    /// the controller's pictures.
+    #[allow(clippy::type_complexity)] // three optional resources, read together
+    hands: (
+        Option<Res<'w, crate::shellkit::InputClass>>,
+        Option<Res<'w, crate::shellkit::hands::Hands>>,
+        Option<Res<'w, crate::pad::Pads>>,
+    ),
     /// Every way out of a finished game, and which of them the keyboard can
     /// see.
     ///
@@ -655,6 +663,23 @@ fn exits_json(believed: &Believed) -> String {
         return "null".to_string();
     }
     lobby_controls_json(believed)
+}
+
+/// `/state.hands`: what the input in use is, what the layout is made for, and
+/// which buttons a controller's prompts show.
+fn hands_json(believed: &Believed) -> String {
+    let (class, hands, pads) = &believed.hands;
+    let family = pads
+        .as_deref()
+        .and_then(crate::pad::Pads::family)
+        .map(baylee_client_core::padfamily::PadFamily::name);
+    serde_json::json!({
+        "layout": class.as_deref().map(|class| format!("{class:?}").to_lowercase()),
+        "in_hand": hands.as_deref().map(|hands| hands.name()),
+        "pad": family,
+        "skip": pads.as_deref().and_then(crate::pad::Pads::filling),
+    })
+    .to_string()
 }
 
 /// How often the lobby rebuilt its tree, by cause (`lobby::UiRebuilds`).
@@ -1490,7 +1515,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
          \"presentation\":{presentation},\"phase\":{phase},\"loading\":{loading},\"account\":{account},\"lobby_controls\":{lobby_controls},\"update_buttons\":{update_buttons},\"exits\":{exits},\"face_builds\":{face_builds},\
          \"adventure\":{adventure},\"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\"draft\":{draft},\
          \"preview_border\":{preview_border},\
-         \"reveal\":{reveal},\"journeys\":{journeys},\"tooltip\":{tooltip},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"recall\":{recall},\"control\":{control},\"portraits\":{portraits}}}",
+         \"reveal\":{reveal},\"journeys\":{journeys},\"tooltip\":{tooltip},\"shell\":{shell},\"hands\":{hands},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"recall\":{recall},\"control\":{control},\"portraits\":{portraits}}}",
         portraits = portraits_json(believed),
         replay = replay_json(duel),
         recall = recall::recall_json(duel),
@@ -1499,6 +1524,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
         journeys = believed.journeys.json(duel, believed.ui()),
         tooltip = believed.shelf.tooltip(believed.ui()),
         shell = shell_keys_json(believed),
+        hands = hands_json(believed),
         camera = camera_json(believed, duel),
         dial = dial_json(believed),
         chips = chips_json(believed),

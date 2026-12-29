@@ -146,6 +146,7 @@ fn back_and_accept_are_the_same_everywhere_in_the_shell() {
                     screen,
                     modal,
                     cards,
+                    ..InShell::default()
                 };
                 assert_eq!(
                     in_shell(Door::Accept, false, at),
@@ -161,6 +162,55 @@ fn back_and_accept_are_the_same_everywhere_in_the_shell() {
             }
         }
     }
+}
+
+/// The deck builder and the settings are not left by `Escape`, so the button
+/// that goes back takes their own way out once nothing is open there.
+#[test]
+fn back_leaves_what_escape_does_not() {
+    let at = InShell {
+        screen: Some(Context::Builder),
+        bare: true,
+        ..InShell::default()
+    };
+    assert_eq!(
+        in_shell(Door::Back, false, at),
+        Some(Ask::Act(ShellAction::Back))
+    );
+    let sheet = InShell { modal: true, ..at };
+    assert_eq!(
+        in_shell(Door::Back, false, sheet),
+        Some(Ask::Key(ShellKey::Escape))
+    );
+}
+
+/// In the book the two buttons behind turn to the bookmarks beside, round and
+/// round, and on the lobby's pages to the places of the header.
+#[test]
+fn the_buttons_behind_go_to_what_is_beside() {
+    let book = |mark| InShell {
+        screen: Some(Context::Decks),
+        marks: Some((mark, 6)),
+        ..InShell::default()
+    };
+    for (door, mark, digit) in [
+        (Door::Next, 2, 4),
+        (Door::Next, 5, 1),
+        (Door::Previous, 0, 6),
+    ] {
+        assert_eq!(
+            in_shell(door, false, book(mark)),
+            Some(Ask::Key(ShellKey::Digit(digit)))
+        );
+    }
+    let play = InShell {
+        screen: Some(Context::Play),
+        ..InShell::default()
+    };
+    assert_eq!(
+        in_shell(Door::Next, false, play),
+        Some(Ask::Act(ShellAction::GoDecks))
+    );
 }
 
 /// The names dev-control takes are one for each button.

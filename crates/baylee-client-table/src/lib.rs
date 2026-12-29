@@ -125,6 +125,7 @@ pub mod media;
 pub mod modesheet;
 pub mod net;
 pub mod outside;
+pub mod pad;
 pub mod participant_names;
 pub mod pipelines;
 pub mod pixels;
@@ -618,6 +619,9 @@ pub struct Duel {
     pub board: Option<BoardModel>,
     /// The choice being answered, if any.
     pub interaction: Option<Interaction>,
+    /// Counts the questions this seat was asked, so that a press can tell
+    /// a new one from the same one sent again.
+    pub question_number: u64,
     /// This seat's opening-mulligan questions, which the keep question
     /// reads what keeping costs off ([`Prompt::with_mulligans`]).
     ///

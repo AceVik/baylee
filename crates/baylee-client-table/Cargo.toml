@@ -183,8 +183,10 @@ jni.workspace = true
 # `arboard` has a back end: it has none for Android or iOS (both `unix`, and
 # its Linux module would be chosen for iOS), and the browser reads the page's
 # clipboard through `web-sys` whatever the feature says.
+# And controllers: `gilrs` reads them on these three and in a browser; it has
+# no back end for a phone.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
-bevy = { workspace = true, features = ["system_clipboard"] }
+bevy = { workspace = true, features = ["system_clipboard", "bevy_gilrs"] }
 
 # The window icon a Windows or X11 client sets on itself (`window_icon.rs`).
 # Not macOS, whose Dock icon is the application's (`app_icon.rs`), nor a
@@ -239,7 +241,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # asset sources behind separate features, so with `https` alone every
 # mirrored picture failed with "Asset Source 'AssetSourceId::Name(http)'
 # does not exist" and the table drew constructed faces on grey slabs.
-bevy = { workspace = true, features = ["http", "https"] }
+bevy = { workspace = true, features = ["http", "https", "bevy_gilrs"] }
 getrandom = { workspace = true, features = ["wasm_js"] }
 # The log's clock column in a browser: without it `time` has no zone there
 # and the column would say UTC.

@@ -1720,6 +1720,7 @@ impl Duel {
                 && std::mem::discriminant(before.pending()) == std::mem::discriminant(&pending)
         });
         let label_before = self.install_question(pending, note, seat);
+        self.question_number += u64::from(!again);
         self.dungeons.asked |= !again && self.is_my_turn_to_act();
         self.follow_the_decision(asked_before);
         self.cap_x();

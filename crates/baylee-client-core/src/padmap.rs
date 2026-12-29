@@ -332,6 +332,8 @@ pub enum ShellKey {
     PageDown,
     /// An arrow, where the screen walks its own list.
     Arrow(Way),
+    /// A digit: a bookmark of the profile's book.
+    Digit(u8),
 }
 
 /// What a button asks of the shell.
@@ -356,6 +358,11 @@ pub struct InShell {
     /// The focus is on a row of the deck builder's lists or on the card
     /// window: the buttons count copies there.
     pub cards: bool,
+    /// Nothing on the deck builder or in the settings takes an `Escape`, which
+    /// leaves neither: a player with a keyboard has the header beside it.
+    pub bare: bool,
+    /// The bookmark the profile's book is open at, and how many there are.
+    pub marks: Option<(u8, u8)>,
 }
 
 /// What a door opens in the shell.
@@ -366,13 +373,14 @@ pub fn in_shell(door: Door, shifted: bool, at: InShell) -> Option<Ask> {
     Some(match door {
         Door::Accept if shifted && at.cards => Ask::Key(K::ShiftEnter),
         Door::Accept => Ask::Key(K::Enter),
+        Door::Back if at.bare && !at.modal => Ask::Act(ShellAction::Back),
         Door::Back => Ask::Key(K::Escape),
         Door::Third if at.cards => Ask::Key(K::Minus),
         Door::Third => Ask::Act(ShellAction::Search),
         Door::Send if at.cards && !at.modal => Ask::Key(K::Space),
         Door::Send => Ask::Lead(at.screen.filter(|_| !at.modal).and_then(lead)),
-        Door::Previous => beside(at, false).map_or(Ask::Key(K::BackTab), Ask::Act),
-        Door::Next => beside(at, true).map_or(Ask::Key(K::Tab), Ask::Act),
+        Door::Previous => beside(at, false).unwrap_or(Ask::Key(K::BackTab)),
+        Door::Next => beside(at, true).unwrap_or(Ask::Key(K::Tab)),
         Door::Skip if at.cards => Ask::Key(K::PageDown),
         // The third button counts there.
         Door::Legend if builder => Ask::Act(ShellAction::Search),
@@ -383,20 +391,27 @@ pub fn in_shell(door: Door, shifted: bool, at: InShell) -> Option<Ask> {
     })
 }
 
-/// The place of the header beside this one, round and round. `None` where the
-/// player is at none of them: the focus goes from stop to stop there, which
+/// The place of the header beside this one, or the bookmark of an open book,
+/// round and round. `None` where the player is at neither: the focus goes from stop to stop there, which
 /// leaves also what has the directions for itself.
-fn beside(at: InShell, forward: bool) -> Option<ShellAction> {
+fn beside(at: InShell, forward: bool) -> Option<Ask> {
     const PLACES: [(Context, ShellAction); 3] = [
         (Context::Play, ShellAction::GoPlay),
         (Context::Decks, ShellAction::GoDecks),
         (Context::Replays, ShellAction::GoReplays),
     ];
+    if at.modal {
+        return None;
+    }
+    if let Some((mark, of @ 1..)) = at.marks {
+        let step = if forward { 1 } else { of - 1 };
+        return Some(Ask::Key(ShellKey::Digit((mark + step) % of + 1)));
+    }
     let here = PLACES
         .iter()
-        .position(|(screen, _)| !at.modal && at.screen == Some(*screen))?;
+        .position(|(screen, _)| at.screen == Some(*screen))?;
     let step = if forward { 1 } else { PLACES.len() - 1 };
-    Some(PLACES[(here + step) % PLACES.len()].1)
+    Some(Ask::Act(PLACES[(here + step) % PLACES.len()].1))
 }
 
 /// The one thing a screen is there for, as a shell action.

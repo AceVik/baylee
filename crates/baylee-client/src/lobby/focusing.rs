@@ -67,7 +67,10 @@ pub(super) fn keys_press(
     disabled: Query<(), With<crate::shellkit::controls::Disabled>>,
     focus: Res<InputFocus>,
     stops: Query<&Stop>,
-    codes: Option<Res<ButtonInput<KeyCode>>>,
+    (codes, hands): (
+        Option<Res<ButtonInput<KeyCode>>>,
+        Option<Res<crate::shellkit::hands::Hands>>,
+    ),
     mut was: Local<Option<Stop>>,
     mut kept: ResMut<Kept>,
     mut state: ResMut<LobbyState>,
@@ -87,7 +90,10 @@ pub(super) fn keys_press(
         .collect();
     let enter = codes
         .as_deref()
-        .is_some_and(|c| c.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]));
+        .is_some_and(|c| c.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]))
+        // A controller has a button of its own for the sheet's answer: the
+        // one that accepts chooses.
+        && hands.is_none_or(|hands| hands.pad().is_none());
     let mut fired: Vec<Press> = activated
         .read()
         .filter(|a| !clicked.contains(&a.entity) && !disabled.contains(a.entity))

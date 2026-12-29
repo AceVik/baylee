@@ -15084,6 +15084,9 @@ process the release. A successful response leaves in `Last` after the
 input frame. This tests the client from the window event onward. The
 operating system's gesture recognition still needs a device test.
 
+`POST /pad` plays a controller the same way, as raw gamepad events
+(`docs/input.md` §"Testing it").
+
 **Coordinates are logical pixels, screenshots are physical.** `/health` reports
 `width`, `height` and `scale` so the ratio between the two is read rather than
 guessed; on a Retina display a guess is wrong by a factor of two.

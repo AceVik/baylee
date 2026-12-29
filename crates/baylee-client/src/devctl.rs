@@ -86,6 +86,7 @@ mod filming;
 mod hand;
 mod images;
 mod music;
+mod pad;
 mod perf;
 mod recording;
 mod reveal;
@@ -965,6 +966,7 @@ impl Plugin for DevControlPlugin {
         );
         app.add_systems(Update, exit_when_idle);
         window::install(app);
+        pad::install(app);
         touch::install(app);
         perf::install(app);
         recording::install(app);
@@ -1666,6 +1668,10 @@ fn pump(
             }
             "/pointer/glide" | "/pointer/draw" => {
                 hand::enqueue(&mut commands, job);
+                continue;
+            }
+            "/pad" => {
+                pad::enqueue(&mut commands, job);
                 continue;
             }
             "/touch" => {

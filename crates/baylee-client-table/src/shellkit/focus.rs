@@ -12,6 +12,8 @@
 //! - A **composite** is several items under one name (a tablist, a radio
 //!   group, a toolbar): one Tab stop, its items walked with the arrows,
 //!   Home and End (§1.4).
+//! - **A direction** of a controller, and an arrow on a stop that is alone
+//!   under its name, goes to what lies there on the screen ([`spatial`]).
 //! - **A pointer press** focuses the stop it lands in and hides the ring;
 //!   a key shows it (`InputFocusVisible`, the browser's `:focus-visible`,
 //!   §1.2). The ring is an [`Outline`] in `ACCENT`, 2 px wide and 2 px out,
@@ -26,6 +28,7 @@
 //! only while a table with drawn stops is on screen and no duel is, or the
 //! settings stand over the duel (`lobby::table_settings`).
 
+use baylee_client_core::padmap::Way;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
@@ -35,6 +38,8 @@ use bevy::ui::UiGlobalTransform;
 use super::look::Kept;
 use super::metrics::px_fixed;
 use super::tokens;
+
+pub mod spatial;
 
 /// One screen's or sheet's focus order (`KEYBOARD.md` §1.3: the human copy
 /// of these tables).
@@ -158,10 +163,14 @@ pub fn install(app: &mut App) {
         .add_message::<Activated>()
         .add_message::<PointerPress>()
         .add_message::<PointerClick>()
+        .add_message::<spatial::Steer>()
+        .add_message::<baylee_client_kit::scroll::ListScrolled>()
+        .init_resource::<spatial::WalkedPlaces>()
+        .init_resource::<crate::pad::shell::PadKeys>()
         .add_observer(give_a_ring)
         .add_systems(
             Update,
-            (pointer_focus, edit_fields, walk, activate)
+            (pointer_focus, edit_fields, walk, spatial::steer, activate)
                 .chain()
                 .in_set(FocusSystems)
                 .after(crate::outside::TellTheTable),
@@ -310,6 +319,17 @@ fn held(codes: &ButtonInput<KeyCode>, keys: [KeyCode; 2]) -> bool {
     codes.any_pressed(keys)
 }
 
+/// The direction an arrow key stands for.
+fn way_of(key: &Key) -> Option<Way> {
+    Some(match key {
+        Key::ArrowUp => Way::Up,
+        Key::ArrowDown => Way::Down,
+        Key::ArrowLeft => Way::Left,
+        Key::ArrowRight => Way::Right,
+        _ => return None,
+    })
+}
+
 /// The stops of one composite, in their order.
 fn beside(drawn: &[(Entity, Stop)], here: Stop) -> Vec<(Entity, Stop)> {
     let mut items: Vec<(Entity, Stop)> = drawn
@@ -352,6 +372,7 @@ fn walk(
     yields: Res<WalkerYields>,
     outside: Option<Res<crate::outside::OuterKeys>>,
     tables: Res<TabTables>,
+    mut aside: MessageWriter<spatial::Steer>,
 ) {
     if yields.0 {
         keys.clear();
@@ -440,6 +461,10 @@ fn walk(
                 }
                 let items = beside(&drawn, here);
                 if items.len() < 2 {
+                    // Alone under its name: an arrow leads to what lies there.
+                    if let Some(way) = way_of(&key.logical_key) {
+                        aside.write(spatial::Steer { way, pad: false });
+                    }
                     continue;
                 }
                 let at = items

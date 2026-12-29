@@ -121,6 +121,8 @@ impl Duel {
             // ---- kept: the table itself, the player's arrangement and
             // camera, laid out again from the next view.
             table_pattern: old.table_pattern,
+            // Counts on: the first question after a jump is a new one too.
+            question_number: old.question_number,
             hand_order: old.hand_order,
             hand_groups: old.hand_groups,
             statics: old.statics,

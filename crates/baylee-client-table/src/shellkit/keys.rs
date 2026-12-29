@@ -19,6 +19,7 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
+use baylee_client_core::padmap::Ask;
 use baylee_client_core::shellkeys::{self, KeyPress, Learnt, ShellAction, Stack};
 
 use super::TextSize;
@@ -30,6 +31,7 @@ use super::TextSize;
 /// where no shell screen is up (a duel, the arrival), and then nothing
 /// resolves.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // four facts, each true or not by itself
 pub struct ShellStack {
     /// The resolver's stack.
     pub stack: Stack,
@@ -38,6 +40,13 @@ pub struct ShellStack {
     /// One of the lobby's sheets stands over its page. Told also while
     /// something else has the keys and the stack above stands down.
     pub sheet: bool,
+    /// The focus is on a row of the deck builder's lists or in its card
+    /// window, where a controller's buttons count copies.
+    pub cards: bool,
+    /// Nothing on the deck builder or in the settings takes an `Escape`.
+    pub bare: bool,
+    /// The bookmark the profile's book is open at, and how many it has.
+    pub marks: Option<(u8, u8)>,
 }
 
 /// The systems that write [`ShellStack`]; the resolver runs after them.
@@ -150,6 +159,8 @@ fn resolve_keys(
     focus: Res<bevy::input_focus::InputFocus>,
     fields: Query<(), With<super::focus::ShellField>>,
     overlay: Res<super::overlay::Overlay>,
+    pad: Option<Res<crate::pad::PadAsks>>,
+    lead: Option<Res<super::prompt::LeadStop>>,
     mut learnt: ResMut<LearntKeys>,
     mut log: ResMut<ShellLog>,
     mut fired: MessageWriter<ShellFired>,
@@ -181,6 +192,20 @@ fn resolve_keys(
         }
         log.bypass_change_detection().resolved += 1;
         if let Some(action) = shellkeys::resolve(keymap, &press, stack, mac()) {
+            log.note(action);
+            fired.write(ShellFired(action));
+        }
+    }
+    for ask in pad.iter().flat_map(|pad| &pad.shell) {
+        let action = match *ask {
+            Ask::Act(action) => action,
+            // A lead control that is drawn is pressed itself (`pad::lead`).
+            Ask::Lead(Some(action)) if lead.as_deref().is_none_or(|lead| lead.0.is_none()) => {
+                action
+            }
+            Ask::Lead(_) | Ask::Key(_) => continue,
+        };
+        if shellkeys::allows(stack, action) {
             log.note(action);
             fired.write(ShellFired(action));
         }

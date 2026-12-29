@@ -251,6 +251,18 @@ impl Fired {
         Self(flags)
     }
 
+    /// The same flags with a controller's buttons among them
+    /// ([`crate::pad`]): from here on nobody can tell which it was.
+    #[must_use]
+    pub fn with_pad(mut self, asks: Option<&crate::pad::PadAsks>) -> Self {
+        for action in asks.into_iter().flat_map(|asks| &asks.table) {
+            if let Some(slot) = Action::ALL.iter().position(|a| a == action) {
+                self.0[slot] = true;
+            }
+        }
+        self
+    }
+
     /// Whether an action fired.
     #[must_use]
     pub fn has(&self, action: Action) -> bool {
