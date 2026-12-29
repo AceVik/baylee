@@ -172,12 +172,111 @@ fn disconnect_conflict_and_new_host_consent_never_resubmit_a_rebased_choice() {
     };
     table.answered(command_id, Err(Error::Conflict), now);
     assert!(table.submission(now).is_none());
+    assert!(!table.has_submission(now));
+    table.observe(first.clone());
+    assert!(table.submission(now).is_none());
     assert!(table.needs_ticket());
     assert!(!socket.current());
     first.consent = ConsentState::Needed;
     table.observe(first.clone());
     assert!(!table.needs_ticket());
     assert!(table.submission(now).is_none());
+}
+
+/// The host changed while the choice was on its way. It is still the answer to
+/// the question at that head, so it is sent again as it was, once play goes on.
+#[test]
+fn a_choice_refused_for_its_generation_is_sent_again_in_the_next_one() {
+    for moved in [false, true] {
+        let table = Table::default();
+        let first = status(1);
+        table.observe(first.clone());
+        let mut socket = table.attach(&first).unwrap();
+        socket.has_view = true;
+        table.lock().shown = Some(first.head);
+        socket.enqueue(&answer());
+        let now = Instant::now();
+        let Some(SeatRequest::Submit {
+            command_id,
+            expected,
+            body,
+            ..
+        }) = table.submission(now)
+        else {
+            panic!("missing submission")
+        };
+        table.answered(command_id, Err(Error::Conflict), now);
+
+        let mut next = status(2);
+        next.phase = Phase::Paused;
+        if moved {
+            next.head.position += 1;
+        }
+        table.observe(next.clone());
+        assert!(table.submission(now).is_none(), "the match is paused");
+        next.phase = Phase::Playing;
+        table.observe(next.clone());
+        let again = table.submission(now);
+        if moved {
+            assert!(again.is_none(), "another question by now");
+        } else {
+            let Some(SeatRequest::Submit {
+                fence,
+                expected: parent,
+                command_id: same,
+                body: bytes,
+            }) = again
+            else {
+                panic!("missing the same choice")
+            };
+            assert_eq!(
+                (fence, parent, same, bytes),
+                (next.fence, expected, command_id, body)
+            );
+        }
+        assert!(table.needs_ticket(), "the new host is dialled either way");
+    }
+}
+
+/// Central had taken the first attempt, and only its answer was lost. Its
+/// certificate comes between the refusal and the next attempt. That attempt is
+/// the same command for the same head, so Central answers with the receipt of
+/// the first, and nothing is left to send.
+#[test]
+fn a_choice_certified_between_its_refusal_and_the_next_attempt_counts_once() {
+    let table = Table::default();
+    let first = status(1);
+    table.observe(first.clone());
+    let mut socket = table.attach(&first).unwrap();
+    socket.has_view = true;
+    table.lock().shown = Some(first.head);
+    socket.enqueue(&answer());
+    let start = Instant::now();
+    let sent = |now| match table.submission(now) {
+        Some(SeatRequest::Submit {
+            fence,
+            expected,
+            command_id,
+            body,
+        }) => Some((fence, (expected, command_id, body))),
+        None => None,
+        Some(_) => panic!("not a submission"),
+    };
+    let (_, choice) = sent(start).unwrap();
+    table.answered(choice.1, Err(Error::Unavailable), start);
+    let later = start + Duration::from_secs(2);
+    assert_eq!(sent(later), Some((first.fence, choice.clone())));
+    table.answered(choice.1, Err(Error::Conflict), later);
+
+    let mut next = status(2);
+    table.observe(next.clone());
+    next.head.position += 1;
+    table.observe(next.clone());
+    assert_eq!(sent(later), Some((next.fence, choice.clone())));
+    table.answered(choice.1, Ok(next.head.position), later);
+    assert_eq!(table.lock().acknowledged, next.head.position);
+    table.observe(next);
+    assert_eq!(sent(later + Duration::from_secs(60)), None);
 }
 
 #[test]

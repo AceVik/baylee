@@ -473,6 +473,35 @@ pieces: AI rows and the ladder's filter, the first search's sheet, the
 countdown and People only, and a result against the house. The gateway integration test covers
 the separate network path through Central and the assigned game host.
 
+A match with two hosts goes on with one when the other stays away
+(Central's `docs/ranked.md` §"When one host stays away"). Its status is
+`Playing` either way, so the worker asks Central who hosts whenever play begins
+or goes on after a pause, and every 30 seconds while there is one
+(`replication::Hosting`). With one, a notice at the table says what the sheet of
+a single-host match says (`RankedSingleHost`). It is said once, and goes when
+two hosts are back.
+
+While Central has the match paused, both players read the same sentence whatever
+the reason (`RankedVerifierHold`), and another one when the hosts disagree
+(`RankedReviewHold`). Each says that the match ends unrated after five minutes:
+the pause has that end in every case, and nobody's return moves it.
+
+A choice that Central refuses with `Conflict` waits for the next status
+(`net/replica.rs`). If only the generation was out of date and the match is
+still at the head the choice answers, the same command is sent again under the
+new one. Otherwise the choice is dropped and a fresh snapshot asks what there is
+to ask.
+
+It cannot be carried out twice. Central first checks the command's generation and
+refuses an old one. Then, before anything else, it looks for the command's ID among
+all commands of the match, whatever their generation: the same player, parent and
+body get the receipt of the first attempt, certified or not, and anything else
+under that ID is a conflict. So a certificate that comes between the
+refusal and the next attempt changes nothing but the head. Nor can it answer
+another question: it names the head the player saw it at, position and chain,
+which is every input of the match up to there. The engines ask the same there,
+whoever hosts, and Central takes a new command at its present head only.
+
 ## LAN party
 
 People on one network play together without an account (`docs/lan-party.md` is
