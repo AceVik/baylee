@@ -210,7 +210,8 @@ impl Given {
                 .map(|cap| cap.unwrap_or(0)),
             reports: raw("BAYLEE_REPORTS_PER_HOUR")
                 .map(|reports| crate::report::reports_per_hour(Some(&reports)))
-                .transpose()?
+                .transpose()
+                .map_err(|why| format!("reports configuration rejected: {why}"))?
                 .map(|reports| u32::try_from(reports).unwrap_or(u32::MAX)),
             reconnect: number("BAYLEE_RECONNECT_SECS", &|secs| {
                 crate::clock::reconnect_from_env(Some(secs))
