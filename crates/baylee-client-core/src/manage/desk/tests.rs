@@ -752,7 +752,7 @@ fn only_what_the_gateway_carries_out_is_offered_about_itself() {
         behind: true,
         ..MadeUp::default()
     };
-    let more = ("behind".to_owned(), turned(Section::Server, behind));
+    let more = ("behind".to_owned(), turned(Section::Services, behind));
     for (name, desk) in pages(CLOCK).into_iter().chain([more]) {
         let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
         let mut acts: Vec<&Act> = sheet.controls.iter().flat_map(control).collect();
@@ -772,10 +772,13 @@ fn only_what_the_gateway_carries_out_is_offered_about_itself() {
             if let Act::Ask(intent) = act
                 && intent.reach() == Reach::Gateway
             {
-                assert!(
-                    matches!(intent, Intent::Updates { .. } | Intent::UpdateYes { .. }),
-                    "{name} offers {intent:?}"
+                // `Own` has no word for what `carry` still answers with `404`:
+                // a threshold of one's own.
+                let carried = matches!(
+                    intent,
+                    Intent::Updates { .. } | Intent::UpdateYes { .. } | Intent::Own(_)
                 );
+                assert!(carried, "{name} offers {intent:?}");
                 offered += 1;
             }
         }

@@ -465,13 +465,13 @@
   },
   "card_table": {"cards": 31204, "age_secs": 25200, "kept": true, "trouble": null, "retry_secs": null},
   "parts": [
-    {"part": "agent", "state": "running", "source": "release 0.5.2", "say": null},
-    {"part": "card-table", "state": "running", "source": "Scryfall", "say": null},
+    {"part": "agent", "state": "running", "source": "release 0.5.2", "say": null, "set": null},
+    {"part": "card-table", "state": "running", "source": "Scryfall", "say": null, "set": null},
     {"part": "ranked", "state": "missing", "source": "", "say": "players with a Baylee account cannot come in yet", "set": "BAYLEE_AUTH_MODE=mixed"},
-    {"part": "central", "state": "running", "source": "a gateway token", "say": null},
-    {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null},
-    {"part": "who-comes-in", "state": "running", "source": "BAYLEE_AUTH_MODE", "say": "guests"},
-    {"part": "updates", "state": "running", "source": "version 0.5.2", "say": "0.5.3 is out; it is held back by an administrator"}
+    {"part": "central", "state": "running", "source": "a gateway token", "say": null, "set": null},
+    {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null, "set": null},
+    {"part": "who-comes-in", "state": "running", "source": "BAYLEE_AUTH_MODE", "say": "guests", "set": null},
+    {"part": "updates", "state": "running", "source": "version 0.5.2", "say": "0.5.3 is out; it is held back by an administrator", "set": null}
   ],
   "updates": {
     "mode": "install", "locked": false, "package": true, "installed": "0.5.2", "available": "0.5.3",
@@ -487,6 +487,7 @@
     "backup": true,
     "backup_unit": true,
     "backup_since": null,
+    "backup_awaited": false,
     "running": 22,
     "waited_for": 3,
     "refused": {

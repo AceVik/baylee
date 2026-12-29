@@ -35,7 +35,9 @@ fn bench((width, height): (u32, u32), lang: Lang) -> App {
         .init_resource::<Page>();
     crate::ui_button::install(&mut app);
     // Under a question the page is hidden: what is seen is told by this alone.
-    app.add_plugins(bevy::camera::visibility::VisibilityPlugin)
+    app.init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
+        .add_plugins(bevy::camera::visibility::VisibilityPlugin)
         .add_systems(Update, (typed, ask, draw::draw, question::draw).chain())
         .add_systems(
             PostUpdate,
@@ -211,7 +213,15 @@ fn the_states_and_the_questions_stand_at_every_size() {
             "players ask",
             "notices ask",
             "ai-players ask",
-            "server ask",
+            "services ask",
+            "services goesback",
+            "services systemd",
+            "services nobody",
+            "database ask",
+            "database systemd",
+            "settings ask",
+            "gateways ask",
+            "accounts open ask",
         ] {
             seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, spec);
             settle(&mut app);

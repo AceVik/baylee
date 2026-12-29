@@ -155,7 +155,7 @@ async fn an_order_that_comes_too_late_names_nobody() {
     ] {
         let line = audit::begin(db, &of).await.expect("written");
         let named = async || {
-            let page = audit::page(db, None).await.expect("a page");
+            let (page, _) = audit::page(db, None).await.expect("a page");
             assert_eq!((page[0].id, page[0].done), (line, None));
             page[0].object.as_deref() == Some(&gone) || page[0].value.as_deref() == Some(&gone)
         };

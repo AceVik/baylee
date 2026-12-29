@@ -18,6 +18,7 @@
     "secs": 96, "tested_at": "2026-12-20T04:10:00Z"
   },
   "backups": true,
+  "backup_awaited": false,
   "since": "2026-12-23T18:50:00Z",
   "starts": [
     {"at": "2026-12-23T23:05:12Z", "version": "0.5.2", "update": true}

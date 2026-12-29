@@ -123,7 +123,7 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
         id: "task-calendar",
         title: Some(cx.text(Phrase::ManageTaskCalendar)),
         columns: vec![
-            Column::text(cx.text(Phrase::ManageKind), 10.5),
+            Column::text(cx.text(Phrase::ManageKind), 11.5),
             Column::text(cx.text(Phrase::ManageBegins), 7.0),
             Column::text(cx.text(Phrase::ManageEndsAt), 7.0).spare(1),
             Column::text(cx.text(Phrase::ManageState), 9.0),
