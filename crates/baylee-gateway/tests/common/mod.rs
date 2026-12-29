@@ -124,12 +124,6 @@ impl Gateway {
         panic!("the gateway still runs: {}", self.logs());
     }
 
-    /// The owned process's number.
-    #[cfg(feature = "test-packages")]
-    pub fn pid(&self) -> u32 {
-        self.child.id()
-    }
-
     /// Crash this fixture's owned process while keeping its isolated store for inspection.
     pub fn crash(&mut self) {
         assert!(self.child.try_wait().unwrap().is_none());

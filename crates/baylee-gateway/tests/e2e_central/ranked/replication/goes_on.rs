@@ -96,7 +96,7 @@ fn name(table: &Match, host: [u8; 16]) -> &'static str {
 }
 
 /// Both players' clocks as each of them is told.
-fn clocks(table: &Match, when: &str) -> [Option<[Option<u64>; 2]>; 2] {
+fn clocks(table: &Match, when: &str) -> [Option<[Option<u16>; 2]>; 2] {
     let told = table
         .players
         .each_ref()
