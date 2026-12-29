@@ -7,10 +7,10 @@
 //!    them;
 //! 3. the token Baylee Central signed for this very order. Central looks at the
 //!    account, its session and its right when it signs, and for an order that
-//!    changes which programs run here also at how long ago the password was
-//!    entered. The token names this session, the order, the one thing it is
-//!    about and the value it gives it, is good for [`super::FRESH_SECS`] seconds
-//!    and once;
+//!    changes which programs run here or how the gateway stands from then on,
+//!    or that ends games, also at how long ago the password was entered. The
+//!    token names this session, the order, the one thing it is about and the
+//!    value it gives it, is good for [`super::FRESH_SECS`] seconds and once;
 //! 4. a line in the audit ([`crate::audit`]), and no order without
 //!    one. How it ended is written behind it.
 //!

@@ -55,8 +55,9 @@ struct Given {
 /// @description Maintenance, limits, switches, log, upkeep, model profiles,
 /// updates, restarts and backups: one word of a closed list, each with a
 /// token Central signed at that moment for this order with these values. For
-/// one that changes which programs run here Central asks for a password entered
-/// within half an hour. Logged with the administrator's account at Central.
+/// one that changes which programs run here, a limit or a switch, or that ends
+/// games Central asks for a password entered within half an hour. Logged with
+/// the administrator's account at Central.
 /// @tag Administration
 /// @security bearer
 /// @body `$Given`

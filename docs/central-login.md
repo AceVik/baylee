@@ -191,19 +191,21 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `d87de8b2bbba379862fc17328664cc6ef2b653e9`
-(Central's branch `claude/admin-desk-central`, with its main branch up to #216) for
-the orders about a gateway itself: their words in `central_api::gateway_order`, the
-same words in the claim `central_crypto::jwt::OrderClaim`, and `ProveAgain` for the
-client; and for what an administrator of Central's orders from the client
-(`Change::SignOut`, `BarRanked`, `LiftRankedBar`, `SetAiDailyGames`,
-`StopRankedHosting`), the seasons they read (`Ask::Seasons`) and the player's own
-question why a search was refused (`ranked::Request::Barred`). In central-crypto
-`jwt` changed in what a claim may say, and #216 brought the sign-in of Baylee's own
-page: a wrapper of the master key under Central's half, and a pairing half that can
-be put away and taken up. Its arithmetic, its signatures and its dependencies are
-those of the pin below, and so is Central's lock file; its tree is
-`3762b1a3e2368f48b6005f6ce6332f0e52f8dadc`. Migrations 000083 to 000085 go with it.
+On 29.12.2026 Baylee pins Central `9f42822d5efaab134ac2240f68112eb3f75ddf5c` (its
+main branch, with #216 to #219) for the orders about a gateway itself: their words
+in `central_api::gateway_order`, the same words in the claim
+`central_crypto::jwt::OrderClaim`, and `ProveAgain` for the client; and for what an
+administrator of Central's orders from the client (`Change::SignOut`, `BarRanked`,
+`LiftRankedBar`, `SetAiDailyGames`, `StopRankedHosting`), the seasons they read
+(`Ask::Seasons`) and the player's own question why a search was refused
+(`ranked::Request::Barred`). In central-crypto `jwt` changed in what a claim may
+say, and #216 brought the sign-in of Baylee's own page: a wrapper of the master key
+under Central's half, and a pairing half that can be put away and taken up. Its
+arithmetic and its signatures are those of the pin below; its tree is
+`4f8778ea44a766e49ba8fb40f5cd5a0788162ac5`. #218 raised its `thiserror` and
+Central's `tokio`, which Baylee's lock file follows. OPAQUE, VOPRF, `elliptic-curve`
+and `crypto-bigint` stay at the reviewed versions, and curve25519-dalek 4.1.4 under
+them was in Baylee's lock file already. Migrations 000083 to 000085 go with it.
 
 On 29.12.2026 Baylee pinned Central `cf42da7e0bc654b139ae264191d3d719dda6ff83`
 (its main branch, with #211 and #212) for what its own administrators are told of
