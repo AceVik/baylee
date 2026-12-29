@@ -44,4 +44,4 @@ pub use surfaces::*;
 pub use sync::*;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

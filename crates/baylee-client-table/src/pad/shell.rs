@@ -10,7 +10,7 @@
 
 use baylee_client_core::padmap::{ShellKey, Way};
 use bevy::input::ButtonState;
-use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::input::keyboard::{Key, KeyboardInput, NativeKeyCode};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
@@ -20,6 +20,8 @@ use crate::shellkit::hands::PadSign;
 #[derive(Resource, Debug, Default)]
 pub struct PadKeys {
     due: Vec<ShellKey>,
+    /// What the letters of a controller write, `None` for one letter back.
+    letters: Vec<Option<char>>,
     down: Vec<(KeyCode, Key)>,
 }
 
@@ -28,7 +30,16 @@ impl PadKeys {
     pub fn press(&mut self, key: ShellKey) {
         self.due.push(key);
     }
+
+    /// Writes a letter into the field that has the keyboard as the next frame
+    /// begins, or takes the last one back.
+    pub fn write(&mut self, letter: Option<char>) {
+        self.letters.push(letter);
+    }
 }
+
+/// The key of a letter: none that a shortcut could lie on.
+const LETTER: KeyCode = KeyCode::Unidentified(NativeKeyCode::Unidentified);
 
 /// The keys that together are `key`, the modifier first.
 fn strokes(key: ShellKey) -> Vec<(KeyCode, Key)> {
@@ -68,7 +79,8 @@ fn strokes(key: ShellKey) -> Vec<(KeyCode, Key)> {
 
 /// Hands the keys over, and lets go of the ones of the frame before.
 ///
-/// They carry no text: none of them writes into a field. And they are said to
+/// The shell's own carry no text: none of them writes into a field. A letter
+/// does, and stands for no key, or it would be the shortcut on that key. They are all said to
 /// be the controller's own, or they would put a key cap where its button stands.
 pub(super) fn deliver(
     mut keys: ResMut<PadKeys>,
@@ -76,15 +88,19 @@ pub(super) fn deliver(
     mut events: MessageWriter<KeyboardInput>,
     mut signs: MessageWriter<PadSign>,
 ) {
-    if keys.due.is_empty() && keys.down.is_empty() {
+    if keys.due.is_empty() && keys.letters.is_empty() && keys.down.is_empty() {
         return;
     }
     let window = window.single().unwrap_or(Entity::PLACEHOLDER);
     let event = |(key_code, logical_key): (KeyCode, Key), state| KeyboardInput {
         key_code,
-        logical_key,
         state,
-        text: None,
+        text: match &logical_key {
+            Key::Character(text) if key_code == LETTER && state.is_pressed() => Some(text.clone()),
+            Key::Space if key_code == LETTER && state.is_pressed() => Some(" ".into()),
+            _ => None,
+        },
+        logical_key,
         repeat: false,
         window,
     };
@@ -92,10 +108,16 @@ pub(super) fn deliver(
         events.write(event(key, ButtonState::Released));
     }
     let due = std::mem::take(&mut keys.due);
-    if due.is_empty() {
+    let letters = std::mem::take(&mut keys.letters);
+    if due.is_empty() && letters.is_empty() {
         return;
     }
-    for key in due.into_iter().flat_map(strokes) {
+    let letters = letters.into_iter().map(|letter| match letter {
+        Some(' ') => (LETTER, Key::Space),
+        Some(letter) => (LETTER, Key::Character(letter.to_string().into())),
+        None => (KeyCode::Backspace, Key::Backspace),
+    });
+    for key in due.into_iter().flat_map(strokes).chain(letters) {
         events.write(event(key.clone(), ButtonState::Pressed));
         keys.down.push(key);
     }

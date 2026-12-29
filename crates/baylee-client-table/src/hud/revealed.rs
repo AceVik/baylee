@@ -104,6 +104,8 @@ pub struct RevealRevision {
     /// Stepped aside for a decision sheet standing in its place.
     yielding: bool,
     lang: Option<Lang>,
+    /// The controller whose button the close answer names.
+    pad: Option<crate::pad::Signs>,
     /// The window, in whole pixels.
     window: (i32, i32),
     /// How many of its own cards' pictures have arrived, so a card whose
@@ -170,7 +172,7 @@ pub fn sync(
     settings: Res<crate::settings::ClientSettings>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    (prefs, hand): (Option<Res<crate::prefs::Prefs>>, crate::pad::InHand),
     faces: RevealFaces,
 ) {
     // Nothing over the end screen: it shows the whole log, this line too.
@@ -182,6 +184,7 @@ pub fn sync(
     let window = crate::hud::scale::window_space(&windows, ui.as_deref())
         .unwrap_or(Vec2::new(1280.0, 720.0));
     let lang = Lang::of(&settings.lang);
+    let pad = hand.signs();
     let next = RevealRevision {
         number: shown.map(|r| r.number),
         waiting: duel.reveals.waiting(),
@@ -191,6 +194,7 @@ pub fn sync(
         window: (window.x as i32, window.y as i32),
         arrivals: shown.map_or(0, |r| arrived(r, &textures)),
         faces: faces.revision(&settings),
+        pad,
     };
     if *revision == next && standing.is_empty() == shown.is_none() {
         return;
@@ -220,12 +224,15 @@ pub fn sync(
             lang,
             window,
             folded: next.folded,
-            cancel_cap: prefs.as_deref().and_then(|p| {
-                p.keymap()
-                    .chords(baylee_client_core::prefs::Action::Cancel)
-                    .first()
-                    .map(baylee_client_core::prefs::Chord::display)
-            }),
+            cancel_cap: match pad {
+                Some(pad) => crate::pad::sign(pad, baylee_client_core::prefs::Action::Cancel),
+                None => prefs.as_deref().and_then(|p| {
+                    p.keymap()
+                        .chords(baylee_client_core::prefs::Action::Cancel)
+                        .first()
+                        .map(baylee_client_core::prefs::Chord::display)
+                }),
+            },
         },
         &fonts,
         &mut |commands, link, width| {

@@ -78,6 +78,11 @@ pub(super) mod tray;
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Resource, Default, Clone, PartialEq)]
 pub struct LedgeRevision {
+    /// The controller in hand, whose buttons the answers wear in place of keys.
+    pad: Option<(
+        baylee_client_core::padfamily::PadFamily,
+        crate::pad::PadChoice,
+    )>,
     /// An explicitly selected row can make Confirm available without changing the board.
     chosen_index: Option<usize>,
     /// Identity of the damage question represented by the confirmation button.
