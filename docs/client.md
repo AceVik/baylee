@@ -14712,7 +14712,10 @@ to Central and nowhere else, and neither the log nor `/state` names it.
   form, for a guest, with a gateway's own account or offline: "Sign in with
   your Baylee account to accept a friend invite", said once and not again to
   a player who read it on the form. The link waits on, and the question comes
-  after the next sign-in at Central.
+  after the next sign-in at Central, within ten minutes
+  (`links::ACCOUNT_WAIT`) and unless somebody signs out in between: an
+  invite's code is worth something, and whoever signs in later is not asked
+  about a link they did not open. A challenge's link goes the same way.
 
 ## Where a packaged desktop build finds its fonts
 
