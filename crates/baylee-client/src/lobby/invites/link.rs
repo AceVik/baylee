@@ -10,7 +10,8 @@
 //! withdrawn, expired, the player's own or from a friend already is said in
 //! one sentence, and nothing is asked or spent. Signed out, Central's
 //! sign-in comes first (`links`); anywhere else (a guest, a gateway's own
-//! account, offline) the player is told that it takes a Baylee account.
+//! account, offline) the player is told that it takes a Baylee account, and
+//! the invite waits for that sign-in.
 //!
 //! The code is a bearer: whoever holds it can take the invite up. It is
 //! wiped when dropped ([`InviteLink`]), goes to Central and nowhere else,
@@ -61,12 +62,31 @@ impl Flow {
     }
 }
 
-/// Asks Central who made the invite. Answers whether the link is done
-/// with (always: a link that could not be asked about is told and dropped).
-pub(in crate::lobby) fn look(state: &mut LobbyState, link: InviteLink) -> bool {
+/// For the lobby's tests of when a link is followed (`tests::links`), which
+/// have no Central to ask.
+#[cfg(test)]
+impl Flow {
+    /// Whether Central is asked who made the invite.
+    pub(in crate::lobby) fn asks_central(&self) -> bool {
+        self.looking.is_some()
+    }
+
+    /// Central answers that Mara's invite stands.
+    pub(in crate::lobby) fn central_answers(&mut self) {
+        assert!(self.asks_central(), "nothing was asked");
+        let (send, receive) = mpsc::sync_channel(1);
+        let stands = tests::preview(FriendInviteStatus::Active, now());
+        send.send((tests::link(), Ok(stands))).expect("room for it");
+        self.looking = Some(Mutex::new(receive));
+    }
+}
+
+/// Asks Central who made the invite. A link that could not be asked about is
+/// told and dropped.
+pub(in crate::lobby) fn look(state: &mut LobbyState, link: InviteLink) {
     let Some(handle) = state.central_handle() else {
         state.lobby.tell_refusal(Phrase::InviteLinkSignIn, &[]);
-        return true;
+        return;
     };
     let (send, receive) = mpsc::sync_channel(1);
     let asked = handle.submit(async move |account| {
@@ -80,7 +100,6 @@ pub(in crate::lobby) fn look(state: &mut LobbyState, link: InviteLink) -> bool {
     } else {
         state.lobby.tell_refusal(Phrase::InviteLinkFailed, &[]);
     }
-    true
 }
 
 /// Takes in Central's answers: the preview, once the lobby may ask a
@@ -299,7 +318,7 @@ mod tests {
     const CODE: &str = "Zm9vYmFyLWJheWxlZS0xMA";
     const NOW: i64 = 1_796_000_000;
 
-    fn link() -> InviteLink {
+    pub(super) fn link() -> InviteLink {
         let Some(Link::Invite(link)) = read(&format!("baylee://invite/{CODE}"), Origins::Public)
         else {
             panic!("an invite link");
@@ -307,7 +326,7 @@ mod tests {
         link
     }
 
-    fn preview(status: FriendInviteStatus) -> FriendInvitePreview {
+    pub(super) fn preview(status: FriendInviteStatus, now: i64) -> FriendInvitePreview {
         FriendInvitePreview {
             registration_open: true,
             invite_only: false,
@@ -318,8 +337,8 @@ mod tests {
             note: Some("Komm spielen!".into()),
             invited_email: None,
             status,
-            created_at: NOW - 3_600,
-            expires_at: NOW + 86_400,
+            created_at: now - 3_600,
+            expires_at: now + 86_400,
             redeemed_by: None,
         }
     }
@@ -335,7 +354,7 @@ mod tests {
     fn an_open_invite_of_someone_else_is_asked_about_naming_them() {
         let Decision::Ask(asked) = decide(
             link(),
-            Ok(preview(FriendInviteStatus::Active)),
+            Ok(preview(FriendInviteStatus::Active, NOW)),
             Some("0001"),
             &["0002".into()],
             NOW,
@@ -354,7 +373,7 @@ mod tests {
     fn an_invite_that_cannot_be_taken_up_is_told_and_nothing_is_asked() {
         use FriendInviteStatus::*;
         let decided = |status, mine: Option<&str>, friends: &[String], now| {
-            told(decide(link(), Ok(preview(status)), mine, friends, now))
+            told(decide(link(), Ok(preview(status, NOW)), mine, friends, now))
         };
         assert_eq!(decided(Redeemed, None, &[], NOW), Phrase::InviteLinkUsed);
         assert_eq!(

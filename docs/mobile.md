@@ -524,6 +524,12 @@ overtake that frame, so it waits for it, two seconds at most. What an ended
 client does not do is send its chat history to Central; it goes with the next
 change of it, whole.
 
+A deck deleted less than six seconds ago still has its Undo. Leaving the
+client's screen ends that as leaving the Decks screen does: the deletion is
+sent in the last frame, and the frame waits for the answer, one second at most
+(`lobby/decks/undo.rs`). With no answer by then the process may end before the
+server has heard of it, and the deck is there again.
+
 **The address depends on where the client runs**, and this is the part that is
 guessed wrong:
 
@@ -795,7 +801,7 @@ has been seen on it.
 | Ranked | the queue joined and left, standings, the profile's pages | a Ranked game |
 | Tower | expedition, purchase, item equipped, duel, the choice of spoils | the shop after it |
 | Daily | won, and marked as done | Weekly, Advent, a reward |
-| Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running | accepting somebody else's invite |
+| Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running; both named on the sign-in the link started, the gateway asked about after *Play offline* and without an account, and dropped there | accepting somebody else's invite |
 | Settings | changed, found again on a new device | |
 | Profile pictures | chosen, cropped, saved; another player's in the list, at the seat and before the game | the rank badge: nobody had a rank |
 | Administration | tables, players, ladder | the overview, whose answer the client of that day could not read on any platform; the other sections |
