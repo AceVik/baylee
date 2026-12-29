@@ -5077,7 +5077,8 @@ driven by a tape instead of a socket.
   the gateway masks it; a local record holds every hand.
 - **The library** (`src/lobby/replays.rs`; its page is the Games chapter of the
   player's book, docs/client-lobby.md §"The profile as a book")
-  lists this computer's kept records and the account's hosted games
+  lists this device's kept records (a desktop's and an Android phone's; the
+  browser and iOS keep none yet, `replays::SHOWN`) and the account's hosted games
   (`GET /replays`, a page of 20, *Older online games*), grouped by month, newest
   first, filtered by source (All, Against the house, Online, Archived),
   result and a query over players and commanders. Nothing is deleted from
@@ -12225,8 +12226,11 @@ the place it was taken included
 
 `filepick` opens the dialog on the main thread, as macOS asks, and polls it
 once a frame. On Linux the desktop portal shows it, without GTK; where no
-portal answers, the page says that dropping the file still works. Phones have
-no dialog yet, so the button leads to the website. In the browser the page
+portal answers, the page says that dropping the file still works. Android
+shows its document picker instead ([mobile.md](mobile.md) §"Links and files");
+on a phone nothing can be dropped, so no hint speaks of it
+(`filepick::takes_drops`). iOS has no dialog yet, so the button leads to the
+website. In the browser the page
 has no session at Central: it shows the handle and the way to the website.
 
 ## The interface's own words
@@ -13370,7 +13374,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   disc its face when it is spawned and again only when `Portraits` changes.
   The header's account pill is the disc, the name, and the tag quieter
   after it.
-- **Profile pictures** (owner, 19.11.2026; desktop only, `src/portraits.rs`,
+- **Profile pictures** (owner, 19.11.2026; not in the browser, and on a phone
+  one that moves shows its still, because its film is decoded in a second
+  process only (`portraits/still_only.rs`); `src/portraits.rs`,
   decisions in `client-core::portrait`). A picture uploaded on Baylee
   Central's website is drawn in every disc of its account, moving where it
   moves; a disc without one keeps its monogram, and so does every failure,
@@ -14447,9 +14453,14 @@ in, the list on screen is the account's, and before 30.10.2026 a Central
 sign-in wrote it into the device's settings, where it stayed after signing
 out.
 
-**Not yet.** Phones (no release build; on a phone a verified `https` link
-is the safer road), and Wayland raising the window (the launcher carries
-the activation token; winit 0.30 cannot apply it to a window that exists).
+**On Android** a link is an intent, which starts the activity or comes to the
+one that runs (`src/activity.rs`; [mobile.md](mobile.md) §"Links and files").
+A verified `https` link would be the safer road there, because any app may
+claim `baylee:`, and is not built.
+
+**Not yet.** iOS (no release build), and Wayland raising the window (the
+launcher carries the activation token; winit 0.30 cannot apply it to a window
+that exists).
 
 ### Signing in from the website
 

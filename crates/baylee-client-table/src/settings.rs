@@ -405,7 +405,7 @@ pub fn gateway_url() -> String {
         // A phone has neither. An app started by a tap on an icon inherits no
         // environment, and there is no working directory to put a `.env` in,
         // so on those two targets the address is baked in when the client is
-        // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo apk build`.
+        // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo dev android`.
         // It sits *after* both runtime lookups on purpose: the iOS simulator
         // does pass an environment through (`SIMCTL_CHILD_BAYLEE_GATEWAY`),
         // and what was passed today must beat what was compiled last week.

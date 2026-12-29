@@ -927,6 +927,8 @@ impl Plugin for DevControlPlugin {
         let Some(jobs) = serve(self.port) else {
             return;
         };
+        // PLATFORM(mobile): the Adventure's input; only a desktop has the Adventure.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if passive() {
             app.insert_resource(baylee_client_world::PassiveInput);
         }

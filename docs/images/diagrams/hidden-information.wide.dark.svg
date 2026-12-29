@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 616" width="1040" height="616" role="img" aria-labelledby="t d">
+<title id="t">What each player is sent</title>
+<desc id="d">The rules engine knows every card: Anna's hand is Forest, Shock and Opt, Ben's is Swamp and Duress, and it knows both libraries in their order. From this it makes two views. Anna is sent her own three cards by name, and that Ben holds 2 cards. Ben is sent his own two cards by name, and that Anna holds 3 cards. Both are sent only how many cards each library has.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;fill:#e9edf5}
+.h{font-size:19px;font-weight:600}
+.s{font-size:14.5px;fill:#a3afc4}
+.f{font-size:14.5px;font-weight:600;letter-spacing:.02em}
+.l{font-size:14.5px;font-weight:600}
+.k{font-size:13.5px;fill:#a3afc4}
+.n{font-size:14px;font-weight:700;text-anchor:middle}
+.steel{fill:#14283b;stroke:#7ab8db;stroke-width:2}
+.teal{fill:#0f2c33;stroke:#54bfb5;stroke-width:2}
+.gold{fill:#2a2619;stroke:#e0be7c;stroke-width:2}
+.violet{fill:#211f45;stroke:#b9a2ff;stroke-width:2}
+.frame{fill:none;stroke:#2a3a57;stroke-width:1.5;stroke-dasharray:6 5}
+.a{fill:none;stroke:#c3ccdc;stroke-width:2;marker-end:url(#arrow)}
+.st{fill:none;stroke:#c3ccdc;stroke-width:2;stroke-dasharray:3 5;marker-end:url(#arrow)}
+.chip{fill:#0b1322;stroke:#c3ccdc;stroke-width:1.5}
+.card{fill:#0b1322;stroke:#e9edf5;stroke-width:1.6}
+.many{fill:none;stroke:#c3ccdc;stroke-width:1.8;stroke-dasharray:4 4}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c3ccdc"/></marker></defs>
+<rect width="1040" height="616" rx="14" fill="#0b1322"/>
+<!-- the engine -->
+<path class="violet" d="M150 24H890L930 132L890 240H150L110 132z"/>
+<text class="h" x="520" y="56" text-anchor="middle">The rules engine knows every card</text>
+<text class="s" x="172" y="92">Anna's hand</text>
+<rect class="card" x="172" y="102" width="74" height="48" rx="6"/><text class="l" x="209.0" y="131.0" text-anchor="middle" style="font-size:14px">Forest</text>
+<rect class="card" x="254" y="102" width="74" height="48" rx="6"/><text class="l" x="291.0" y="131.0" text-anchor="middle" style="font-size:14px">Shock</text>
+<rect class="card" x="336" y="102" width="74" height="48" rx="6"/><text class="l" x="373.0" y="131.0" text-anchor="middle" style="font-size:14px">Opt</text>
+<text class="s" x="172" y="178">Ben's hand</text>
+<rect class="card" x="172" y="186" width="74" height="42" rx="6"/><text class="l" x="209.0" y="215.0" text-anchor="middle" style="font-size:14px">Swamp</text>
+<rect class="card" x="254" y="186" width="74" height="42" rx="6"/><text class="l" x="291.0" y="215.0" text-anchor="middle" style="font-size:14px">Duress</text>
+<text class="s" x="520" y="92">Anna's library, in its order</text>
+<rect class="card" x="520" y="102" width="74" height="48" rx="6"/><text class="l" x="557.0" y="131.0" text-anchor="middle" style="font-size:14px">Island</text>
+<rect class="card" x="602" y="102" width="74" height="48" rx="6"/><text class="l" x="639.0" y="131.0" text-anchor="middle" style="font-size:14px">Forest</text>
+<rect class="card" x="684" y="102" width="74" height="48" rx="6"/><text class="l" x="721.0" y="131.0" text-anchor="middle" style="font-size:14px">Ponder</text>
+<rect class="card" x="766" y="102" width="74" height="48" rx="6"/><text class="l" x="803.0" y="131.0" text-anchor="middle" style="font-size:14px">…</text>
+<text class="s" x="520" y="178">Ben's library, in its order</text>
+<rect class="card" x="520" y="186" width="74" height="42" rx="6"/><text class="l" x="557.0" y="215.0" text-anchor="middle" style="font-size:14px">Swamp</text>
+<rect class="card" x="602" y="186" width="74" height="42" rx="6"/><text class="l" x="639.0" y="215.0" text-anchor="middle" style="font-size:14px">Murder</text>
+<rect class="card" x="684" y="186" width="74" height="42" rx="6"/><text class="l" x="721.0" y="215.0" text-anchor="middle" style="font-size:14px">Swamp</text>
+<rect class="card" x="766" y="186" width="74" height="42" rx="6"/><text class="l" x="803.0" y="215.0" text-anchor="middle" style="font-size:14px">…</text>
+
+<!-- two views -->
+<path class="a" d="M270 240V306"/>
+<path class="a" d="M770 240V306"/>
+<text class="k" x="284" y="278">a view for Anna</text>
+<text class="k" x="784" y="278">a view for Ben</text>
+<rect class="steel" x="20" y="308" width="480" height="236" rx="10"/>
+<text class="h" x="40" y="340">What Anna's device is sent</text>
+<text class="s" x="40" y="372">your hand</text>
+<rect class="card" x="40" y="382" width="74" height="48" rx="6"/><text class="l" x="77.0" y="411.0" text-anchor="middle" style="font-size:14px">Forest</text>
+<rect class="card" x="122" y="382" width="74" height="48" rx="6"/><text class="l" x="159.0" y="411.0" text-anchor="middle" style="font-size:14px">Shock</text>
+<rect class="card" x="204" y="382" width="74" height="48" rx="6"/><text class="l" x="241.0" y="411.0" text-anchor="middle" style="font-size:14px">Opt</text>
+<text class="s" x="320" y="372">your library</text>
+<rect class="many" x="320" y="382" width="150" height="48" rx="6"/><text class="l" x="395.0" y="411.0" text-anchor="middle">53 cards</text>
+<text class="s" x="40" y="464">Ben's hand</text>
+<rect class="many" x="40" y="474" width="150" height="48" rx="6"/><text class="l" x="115.0" y="503.0" text-anchor="middle">2 cards</text>
+<text class="s" x="320" y="464">Ben's library</text>
+<rect class="many" x="320" y="474" width="150" height="48" rx="6"/><text class="l" x="395.0" y="503.0" text-anchor="middle">52 cards</text>
+<rect class="steel" x="540" y="308" width="480" height="236" rx="10"/>
+<text class="h" x="560" y="340">What Ben's device is sent</text>
+<text class="s" x="560" y="372">your hand</text>
+<rect class="card" x="560" y="382" width="74" height="48" rx="6"/><text class="l" x="597.0" y="411.0" text-anchor="middle" style="font-size:14px">Swamp</text>
+<rect class="card" x="642" y="382" width="74" height="48" rx="6"/><text class="l" x="679.0" y="411.0" text-anchor="middle" style="font-size:14px">Duress</text>
+<text class="s" x="840" y="372">your library</text>
+<rect class="many" x="840" y="382" width="150" height="48" rx="6"/><text class="l" x="915.0" y="411.0" text-anchor="middle">52 cards</text>
+<text class="s" x="560" y="464">Anna's hand</text>
+<rect class="many" x="560" y="474" width="150" height="48" rx="6"/><text class="l" x="635.0" y="503.0" text-anchor="middle">3 cards</text>
+<text class="s" x="840" y="464">Anna's library</text>
+<rect class="many" x="840" y="474" width="150" height="48" rx="6"/><text class="l" x="915.0" y="503.0" text-anchor="middle">53 cards</text>
+
+<!-- marks -->
+<rect class="card" x="22" y="574" width="30" height="20" rx="4"/><text class="k" x="62" y="589">a card, sent by name</text>
+<rect class="many" x="252" y="574" width="30" height="20" rx="4"/><text class="k" x="292" y="589">only how many there are: no names, no order, nowhere to put them</text>
+</svg>

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 1158" width="400" height="1158" role="img" aria-labelledby="t d">
+<title id="t">What the client draws, and when</title>
+<desc id="d">Six steps. Only when something happens: 1, a new view arrives from the rules engine; 2, the client works out what it means: rows, piles and buttons; 3, every card gets a place to go to. For every picture: 4, each card moves a little nearer to its place; 5, the graphics chip draws the picture. When you press something, 6, your press becomes an answer to the engine, and it begins again at 1. The example under each step is a Forest being played.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;fill:@ink@}
+.h{font-size:20px;font-weight:600}
+.s{font-size:15.5px;fill:@muted@}
+.f{font-size:14.5px;font-weight:600;letter-spacing:.02em}
+.l{font-size:15.5px;font-weight:600}
+.k{font-size:14.5px;fill:@muted@}
+.n{font-size:15px;font-weight:700;text-anchor:middle}
+.steel{fill:@steel-fill@;stroke:@steel@;stroke-width:2}
+.teal{fill:@teal-fill@;stroke:@teal@;stroke-width:2}
+.gold{fill:@gold-fill@;stroke:@gold@;stroke-width:2}
+.violet{fill:@violet-fill@;stroke:@violet@;stroke-width:2}
+.frame{fill:none;stroke:@frame@;stroke-width:1.5;stroke-dasharray:6 5}
+.a{fill:none;stroke:@line@;stroke-width:2;marker-end:url(#arrow)}
+.st{fill:none;stroke:@line@;stroke-width:2;stroke-dasharray:3 5;marker-end:url(#arrow)}
+.chip{fill:@bg@;stroke:@line@;stroke-width:1.5}
+.e{font-size:15.5px;font-style:italic}
+.num{fill:@bg@;stroke:@steel@;stroke-width:2}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="@line@"/></marker></defs>
+<rect width="400" height="1158" rx="14" fill="@bg@"/>
+<text class="f" x="14" y="32" style="fill:@steel@">ONLY WHEN SOMETHING HAPPENS</text>
+<rect class="steel" x="12" y="46" width="376" height="138" rx="10"/>
+<circle class="num" cx="40" cy="74" r="13"/><text class="n" x="40" y="79">1</text>
+<text class="h" x="62" y="81">A new view arrives</text>
+<text class="s" x="32" y="110">The engine says what your seat</text>
+<text class="s" x="32" y="132">may see now, or asks a question.</text>
+<line x1="32" y1="146" x2="368" y2="146" stroke="@frame@"/>
+<text class="e" x="32" y="169">The Forest lies on the battlefield.</text>
+<path class="a" d="M200 184V210"/>
+<rect class="steel" x="12" y="212" width="376" height="138" rx="10"/>
+<circle class="num" cx="40" cy="240" r="13"/><text class="n" x="40" y="245">2</text>
+<text class="h" x="62" y="247">What does it mean?</text>
+<text class="s" x="32" y="276">Rows, piles and buttons are</text>
+<text class="s" x="32" y="298">worked out. Nothing is drawn yet.</text>
+<line x1="32" y1="312" x2="368" y2="312" stroke="@frame@"/>
+<text class="e" x="32" y="335">It is your third Forest: one pile.</text>
+<path class="a" d="M200 350V376"/>
+<rect class="steel" x="12" y="378" width="376" height="138" rx="10"/>
+<circle class="num" cx="40" cy="406" r="13"/><text class="n" x="40" y="411">3</text>
+<text class="h" x="62" y="413">Where does it go?</text>
+<text class="s" x="32" y="442">Every card gets a place to go to.</text>
+<text class="s" x="32" y="464">It does not jump there.</text>
+<line x1="32" y1="478" x2="368" y2="478" stroke="@frame@"/>
+<text class="e" x="32" y="501">To the pile among your lands.</text>
+<path class="a" d="M300 516V570"/>
+<text class="f" x="14" y="552" style="fill:@steel@">FOR EVERY PICTURE</text>
+<rect class="steel" x="12" y="572" width="376" height="138" rx="10"/>
+<circle class="num" cx="40" cy="600" r="13"/><text class="n" x="40" y="605">4</text>
+<text class="h" x="62" y="607">Cards move a little</text>
+<text class="s" x="32" y="636">Each card glides a bit nearer</text>
+<text class="s" x="32" y="658">to its place.</text>
+<line x1="32" y1="672" x2="368" y2="672" stroke="@frame@"/>
+<text class="e" x="32" y="695">It is halfway between hand and pile.</text>
+<path class="a" d="M200 710V736"/>
+<rect class="steel" x="12" y="738" width="376" height="138" rx="10"/>
+<circle class="num" cx="40" cy="766" r="13"/><text class="n" x="40" y="771">5</text>
+<text class="h" x="62" y="773">The picture is drawn</text>
+<text class="s" x="32" y="802">The graphics chip draws the</text>
+<text class="s" x="32" y="824">table, the cards, the buttons.</text>
+<line x1="32" y1="838" x2="368" y2="838" stroke="@frame@"/>
+<text class="e" x="32" y="861">You see the Forest on its way.</text>
+<text class="k" x="14" y="900">4 and 5 repeat 30 to 120 times a second, or</text>
+<text class="k" x="14" y="921">more, as long as the window is open.</text>
+<text class="f" x="14" y="960" style="fill:@steel@">WHEN YOU PRESS</text>
+<rect class="steel" x="12" y="974" width="376" height="138" rx="10"/>
+<circle class="num" cx="40" cy="1002" r="13"/><text class="n" x="40" y="1007">6</text>
+<text class="h" x="62" y="1009">You press something</text>
+<text class="s" x="32" y="1038">The press becomes an answer to</text>
+<text class="s" x="32" y="1060">the engine. The engine decides.</text>
+<line x1="32" y1="1074" x2="368" y2="1074" stroke="@frame@"/>
+<text class="e" x="32" y="1097">You play the next card: back to 1.</text>
+<text class="k" x="14" y="1140">In italics: what happens when you play a Forest.</text>
+</svg>
