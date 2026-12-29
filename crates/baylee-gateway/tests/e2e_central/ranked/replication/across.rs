@@ -577,6 +577,8 @@ fn old_host_alone(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
 }
 
 /// As long as this build's host is given to offer itself.
+/// The reason is left to what follows if it is not enough.
+#[allow(clippy::nonminimal_bool)]
 fn offered(f: &Fixture<'_>, host: &super::Registered) {
     let ready = sea_orm::Statement::from_sql_and_values(
         sea_orm::DbBackend::Postgres,
