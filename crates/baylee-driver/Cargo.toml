@@ -23,7 +23,7 @@ onnx = [
     "ort/tls-rustls",
     "ort/api-27",
 ]
-# Hardware Execution Provider features for client (desktop/laptop/mobile) and server (`acenb`/`bigace`):
+# Hardware Execution Provider features for client (desktop/laptop/mobile) and server (the laptop/the build PC):
 cuda = ["onnx", "ort/cuda"]
 tensorrt = ["onnx", "ort/tensorrt"]
 coreml = ["onnx", "ort/coreml"]

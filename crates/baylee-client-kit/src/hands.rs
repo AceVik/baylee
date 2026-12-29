@@ -83,7 +83,7 @@ impl Hands {
     }
 
     /// What a prompt shows in this layout. A layout for fingers has no key
-    /// caps (`KEYBOARD.md` §4.2), whatever was pressed last: a telephone's own
+    /// caps (`docs/input.md`), whatever was pressed last: a telephone's own
     /// keyboard and its Back button arrive as keys too.
     #[must_use]
     pub const fn shown(self, density: InputClass) -> Shown {

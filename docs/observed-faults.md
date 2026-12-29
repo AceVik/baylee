@@ -101,7 +101,7 @@ hand deliberately rather than drawn.
 ### Training robustness audit, 23 October 2026 — two offer-contract gaps
 
 Reproduced by `baylee-train fuzz`, run
-`/home/ace/baylee-data/v4/checks/parallel-engine-audit`, name
+`~/baylee-data/v4/checks/parallel-engine-audit`, name
 `codex-r3-resource-audit-20261023`, first seed 970001, deck seed 971001,
 72 generated working decks, chaos 0.2. Both remain unfixed:
 

@@ -27,11 +27,10 @@
 //!   runs a deploy's whole check on the package, so a dry run tests the
 //!   format end to end without the real key.
 //! - `sign`: the same check without a signature (the commit, the tag, the
-//!   archive, every program), then the signature with the seed in
-//!   `BAYLEE_SERVER_SIGNING_KEY`, held to the repository's key list
-//!   (`scripts/server/server-release-keys`), so a secret that is not the
-//!   listed key fails the release rather than every deploy. The seed is
-//!   never printed.
+//!   archive, every program), then a signature by every key the repository
+//!   lists (`scripts/server/server-release-keys`), whose seeds are in
+//!   `BAYLEE_SERVER_SIGNING_KEY`, one a line. A secret that lacks one fails
+//!   the release rather than every deploy. A seed is never printed.
 //! - `verify`: a deploy's whole check by hand, against a key file.
 //! - `key`: makes the server release key, the seed only into `<file>`
 //!   (default `~/.config/baylee-release/server-signing.key`, 0600, never
@@ -42,6 +41,7 @@
 use crate::deploy::build::{Build, WORLD_BINARIES, copy_tree};
 use crate::package::{self, Built, Expect, Names, Package, Refused};
 use crate::sh::{Run, Stop, log, out_quiet};
+use ed25519_dalek::{SigningKey, VerifyingKey};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -468,6 +468,33 @@ fn selftest(dir: &Path, tag: &str, commit: &str) -> Run {
     Ok(())
 }
 
+/// The seeds that sign: one for every key the repository lists, in its order.
+/// Without one of them the release would never reach a gateway whose operator's
+/// program knows that key alone (docs/releasing.md §"Who else takes it"). A
+/// seed whose key is not listed yet signs nothing.
+fn signers<'a>(
+    seeds: &'a [SigningKey],
+    listed: &[VerifyingKey],
+) -> Result<Vec<&'a SigningKey>, String> {
+    let of = |known: &VerifyingKey| seeds.iter().find(|seed| seed.verifying_key() == *known);
+    listed
+        .iter()
+        .map(|known| {
+            of(known).ok_or_else(|| {
+                let has: Vec<_> = seeds
+                    .iter()
+                    .map(|seed| package::public_text(&seed.verifying_key()))
+                    .collect();
+                format!(
+                    "scripts/server/server-release-keys lists {} and {SEED} has no seed for it, only for {}: gateways that know that key alone would never take this release (docs/releasing.md §\"Rotating the server key\")",
+                    package::public_text(known),
+                    has.join(" and ")
+                )
+            })
+        })
+        .collect()
+}
+
 fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
     let mut seed = std::env::var(SEED).unwrap_or_default();
     if seed.trim().is_empty() {
@@ -475,9 +502,10 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
             "{SEED} is not set: the server package is not signed (the `server-release` environment's secret, docs/releasing.md §\"The server package\")"
         )));
     }
-    let key = package::signing_key(&seed);
+    // One a line (docs/releasing.md §"Rotating the server key").
+    let seeds: Option<Vec<_>> = seed.trim().lines().map(package::signing_key).collect();
     seed.clear();
-    let key = key.ok_or_else(|| fail(&format!("{SEED} is not base64 of 32 bytes")))?;
+    let seeds = seeds.ok_or_else(|| fail(&format!("{SEED} is not base64 of 32 bytes")))?;
     let listed = match package::parse_keys(package::REPOSITORY_KEYS) {
         Ok(keys) => keys,
         Err(why) => {
@@ -487,12 +515,17 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
             ));
         }
     };
-    let public = package::public_text(&key.verifying_key());
-    if !listed.contains(&key.verifying_key()) {
-        return Err(fail(&format!(
-            "{SEED}'s public key {public} is not in scripts/server/server-release-keys; no server would take what it signs"
-        )));
+    let keys = signers(&seeds, &listed).map_err(|why| fail(&why))?;
+    for seed in seeds.iter().map(SigningKey::verifying_key) {
+        if !listed.contains(&seed) {
+            say(&format!(
+                "public key {} is not in scripts/server/server-release-keys yet and signs nothing",
+                package::public_text(&seed)
+            ));
+        }
     }
+    let public: Vec<_> = listed.iter().map(package::public_text).collect();
+    let public = public.join(" and ");
     let files = files(dir, tag)?;
     let checked = with_scratch(|scratch| {
         package::check_signed(
@@ -510,9 +543,15 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
         )
     })?;
     checked.map_err(|why| refused("the package is not what it says", &why))?;
-    let signature = package::sign(&key, &files.manifest);
-    package::check_signature(&files.manifest, signature.as_bytes(), &listed)
-        .map_err(|why| refused("the new signature", &why))?;
+    let signature: String = keys
+        .iter()
+        .map(|key| package::sign(key, &files.manifest))
+        .collect();
+    // Each program has to find the one key it may know.
+    for key in &listed {
+        package::check_signature(&files.manifest, signature.as_bytes(), &[*key])
+            .map_err(|why| refused("the new signature", &why))?;
+    }
     fs::write(dir.join(&files.names.signature), &signature)
         .map_err(|e| fail(&format!("{}: {e}", files.names.signature)))?;
     say(&format!(
@@ -600,14 +639,17 @@ fn key(path: &Path) -> Run {
     );
     println!("public key: {public}");
     println!();
-    println!("Next (docs/releasing.md §\"The server package\"):");
-    println!("  1. put the public key in front of scripts/server/server-release-keys and land it");
+    println!("Next (docs/releasing.md §\"The server key, once\"):");
+    println!("  1. back the file up offline; a lost key is replaced, never recovered");
     println!(
         "  2. gh secret set {SEED} --env server-release < {}",
         path.display()
     );
-    println!("  3. on the server: the same line in /etc/baylee/server-release-keys (root, 0644)");
-    println!("  4. back the file up offline; a lost key is replaced, never recovered");
+    println!(
+        "     beside a key in use: both files, one seed a line (§\"Rotating the server key\")"
+    );
+    println!("  3. on the server: the public key in /etc/baylee/server-release-keys (root, 0644)");
+    println!("  4. put it in front of scripts/server/server-release-keys and land it");
     Ok(())
 }
 
@@ -622,4 +664,36 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     let mut file = options.open(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_release_is_signed_with_every_listed_key_and_no_other() {
+        let seeds = [1, 2, 3].map(|seed| SigningKey::from_bytes(&[seed; 32]));
+        let [old, new, other] = seeds.each_ref().map(SigningKey::verifying_key);
+        let signs = |seeds: &[SigningKey], listed: &[VerifyingKey]| {
+            let keys = signers(seeds, listed)?;
+            Ok::<_, String>(
+                keys.iter()
+                    .map(|key| key.verifying_key())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        // The way of a new key: into the secret first, then into the list.
+        assert_eq!(signs(&seeds[..1], &[old]), Ok(vec![old]));
+        assert_eq!(signs(&seeds[..2], &[old]), Ok(vec![old]));
+        assert_eq!(signs(&seeds[..2], &[new, old]), Ok(vec![new, old]));
+        // Out of the list, it signs no more.
+        assert_eq!(signs(&seeds[..2], &[new]), Ok(vec![new]));
+        for (seeds, listed, missing) in [
+            (&seeds[1..2], &[new, old][..], old),
+            (&seeds[..1], &[other][..], other),
+        ] {
+            let why = signs(seeds, listed).unwrap_err();
+            assert!(why.contains(&package::public_text(&missing)), "{why}");
+        }
+    }
 }

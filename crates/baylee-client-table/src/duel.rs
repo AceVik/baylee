@@ -303,6 +303,16 @@ impl Duel {
             })
     }
 
+    /// It is `now` for every clock of the table
+    /// ([`Passing`](crate::passing::Passing)); none of them moves while Central
+    /// holds the game.
+    pub fn tell_the_time(&mut self, now: std::time::Duration) {
+        let running = !self.clock_paused();
+        self.clock.tell(now, running);
+        self.seat_clocks.tell(now, running);
+        self.lost_seats.tell(now, running);
+    }
+
     /// Takes the ranked game's clocks as Central reports them for the seat `me`: the decision clock, both seats' clocks and whether they run.
     pub fn sync_ranked_clocks(&mut self, me: PlayerId, clocks: &host::RankedClocks) {
         self.ranked_clock_running = Some(clocks.running);

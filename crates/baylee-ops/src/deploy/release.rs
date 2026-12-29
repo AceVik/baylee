@@ -135,7 +135,10 @@ impl Deploy {
             Err(refused)
                 if matches!(
                     refused,
-                    Refused::BadSignature | Refused::ArchiveSize { .. } | Refused::ArchiveDigest
+                    Refused::BadSignature
+                        | Refused::UnknownKey
+                        | Refused::ArchiveSize { .. }
+                        | Refused::ArchiveDigest
                 ) && self.manifest_moved(tag, &got.manifest) =>
             {
                 say(&format!(

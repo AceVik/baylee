@@ -764,10 +764,15 @@ fn while_my_game_runs_the_hero_returns_and_its_starts_wait() {
 }
 
 /// DESIGN-v5 §5 (S4-2): the Create-table sheet's Players is a segmented
-/// control, and a stepper on a Phone.
+/// control, and a stepper where the window is too narrow for the row. A
+/// phone held sideways has the width: one tap names the number.
 #[test]
-fn players_is_a_stepper_on_a_phone() {
-    for (width, height, stepper) in [(1400.0, 900.0, false), (844.0, 390.0, true)] {
+fn players_is_a_stepper_only_in_a_narrow_window() {
+    for (width, height, stepper) in [
+        (1400.0, 900.0, false),
+        (844.0, 390.0, false),
+        (700.0, 900.0, true),
+    ] {
         let mut app = headless();
         stocked(&mut app);
         window(&mut app, width, height);

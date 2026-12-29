@@ -1,0 +1,15 @@
+RowInputLayout = Интерфейс
+HelpInputLayout = Крупные области для пальцев или компактные для мыши. Автоматически — по тому, чем вы пользовались последним
+InputAuto = Автоматически
+InputMouse = Мышь
+InputTouch = Касание
+RowPadPictures = Кнопки контроллера
+HelpPadPictures = Как рисуются кнопки. Автоматически — по самому контроллеру
+PadPicturesLetters = A снизу
+PadPicturesShapes = Фигуры
+PadPicturesRight = A справа
+PadPicturesDots = Точки
+RowPadConfirms = Подтверждение
+HelpPadConfirms = Кнопка, которая выбирает. Вторая из двух возвращает назад
+PadConfirmsLower = Нижняя кнопка
+PadConfirmsRight = Правая кнопка

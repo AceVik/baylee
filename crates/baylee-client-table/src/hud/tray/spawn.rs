@@ -81,7 +81,7 @@ pub(super) fn spawn_tray(
     // fetch would have thrown away.
     let on_the_sheet: Vec<baylee_client_core::images::ImageKey> =
         rows.iter().filter_map(|row| row.art).collect();
-    textures.touch_visible(&on_the_sheet);
+    textures.touch_visible(crate::textures::Surface::Sheet, &on_the_sheet);
     // The question *this* sheet answers, which is not every question there
     // might be: a graveyard opened by hand while the engine asks about the
     // battlefield holds none of the answer, and grew a tally and a Confirm for
@@ -481,6 +481,7 @@ pub(super) fn spawn_tray(
         let filter_line = commands
             .spawn((
                 TrayFilter,
+                crate::shellkit::pointer::Writable,
                 UiButton,
                 Node {
                     flex_grow: 1.0,

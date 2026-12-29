@@ -14,7 +14,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const LINKED: CentralLink = {
   source: "token",
-  token: { last4: "ab12", set_at: "2026-10-30T10:00:00Z", set_by: "viktor" },
+  token: { last4: "ab12", set_at: "2026-10-30T10:00:00Z", set_by: "vesper" },
   central: {
     gateway: "0192d0c5-7b3e-7a1f-8c2d-3e4f5a6b7c8d",
     origin: "https://gateway.example",

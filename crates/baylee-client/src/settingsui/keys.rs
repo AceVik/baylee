@@ -36,6 +36,7 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "keep",
         "revert",
         "anti-aliasing",
+        "scene-size",
         "vsync",
         "frame-limit",
         "background-limit",
@@ -65,6 +66,9 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "preview-size",
         "text-face",
         // Controls
+        "input-layout",
+        "pad-pictures",
+        "pad-confirms",
         "shell-keys",
         "shell-reset",
         "take",
@@ -498,6 +502,7 @@ mod tests {
             "preset",
             "display-mode",
             "anti-aliasing",
+            "scene-size",
             "vsync",
             "frame-limit",
             "background-limit",
@@ -522,6 +527,9 @@ mod tests {
             "text-size",
             "preview-size",
             "text-face",
+            "input-layout",
+            "pad-pictures",
+            "pad-confirms",
         ];
         for id in ids {
             assert!(SETTINGS.stops.contains(&id), "{id}");

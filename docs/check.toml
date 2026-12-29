@@ -3,9 +3,9 @@
 # central:docs/docs-check.md §"What a repository says about itself".
 name = "baylee"
 url = "https://github.com/AceVik/baylee"
-# Not read, because they stay as they were written or are generated. Links into
-# them are checked all the same.
-skip = ["docs/history/", "docs/gateway-legal/", "docs/api/"]
+# Not read, because they stay as they were written, are generated or are
+# somebody else's. Links into them are checked all the same.
+skip = ["docs/history/", "docs/gateway-legal/", "docs/api/", "vendor/opus-decoder/", "vendor/wgpu-hal/"]
 # Checked, and never rewritten. The cards of earlier rules revisions are kept
 # word for word, and a tool writes the token pictures.
 generated = ["crates/cards/src/legacy/", "crates/cards/src/tokens/printing_rows.rs"]

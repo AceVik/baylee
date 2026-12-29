@@ -66,9 +66,10 @@ telephone has no reader yet. Whatever writes Bevy's raw gamepad events is
 enough: `read_pads` does not ask where they come from.
 
 A window behind others hears nothing, and a button that was already down as the
-window comes forward counts only once it was let go. Several controllers are
-all heard; the one used last chooses the pictures. Plugging one in changes
-nothing until it is used.
+window comes forward counts only once it was let go. Of several controllers only
+the one leads on which a button went down last: it is heard and it chooses the
+pictures. What the one before held down is over then, the menu round the stick
+and the skip included. Plugging one in changes nothing until it is used.
 
 ### Which pictures
 
@@ -103,13 +104,13 @@ directly.
 | Back | one step back | the same | cancel |
 | Third | search | one fewer | undo |
 | Send | the lead action | the card's window | confirm, pass |
-| Behind, upper two | the place beside this one, in the open book the bookmark beside, or the focus back and on | the focus back and on | – |
-| Behind left, held | – | accept adds to the other zone | accept takes the whole group, send the whole series |
+| Behind, upper two | the place beside this one, in the open book the bookmark beside, or the focus back and on | the focus back and on | the part of the table before and after this one |
+| Behind left, held | – | accept adds to the other zone | accept takes the whole group, send the whole series; with a direction the menu round the stick |
 | Behind right | – | a page further | held for 0.6 s the next phase, for 1.5 s the next turn |
 | Left stick pressed | the list of keys | search | the hand's drawer |
 | Right stick pressed | – | – | the card as text |
 | Small left | friends | friends | the next target of an attack, or the next seat |
-| Small right | settings | settings | – |
+| Small right | settings | settings | the game's menu |
 
 - **A direction passes over the choices of a new table**, and Accept takes the one
   with the ring. With the keyboard an arrow takes what it lands on, because `Tab`
@@ -136,6 +137,90 @@ directly.
   a screen marks one that has no key. Its weight says nothing: a chosen chip is
   primary too. It wears the send button's picture (`LeadStop`). With none or
   several, the screen's own shortcut answers: Create, Start, New deck, Save.
+
+## At the table
+
+The table has no order of stops. `pad/reach.rs` finds its controls anew on every
+press: whatever is drawn, takes a click and is not covered. A control that
+somebody adds is reached without being named anywhere, and a question that a
+finger can answer a controller can answer too.
+
+- **The parts** (`Zone`), in the order the upper buttons behind go round: the
+  cards, the shelf with the question and its answers, the dialog of the zones,
+  sheets and menus and the corners, the stack, the players. A part with nothing
+  to press is passed over.
+- **Among the cards** the card cursor walks, as it does for the keyboard. In
+  every other part a ring stands on a control, a direction goes to the one on
+  that side, and Accept presses it. What the table hears is the click of a mouse,
+  so what guards an answer from a click guards it from a button. Back closes what
+  stands open, or goes back to the cards.
+- **A question that is answered by its buttons** has the ring at once, on *Keep*,
+  on *Yes* or on the first row, and never on a refusal. `padmap::asks::begins`
+  says for every `Prompt` how a controller answers it. It has no arm for the
+  rest, so a new question does not compile until somebody has decided that.
+- **Accept waits** 350 ms on a control of a new question, like Send. Three more
+  rules keep a press from answering what its player has not seen (`reach::Came`):
+  - A ring that was *put* somewhere, on a new question or a menu that opens, is
+    heard only after Accept has been left alone for 350 ms. Who taps on answers
+    nothing. The same goes for the cards after the ring was lost with its
+    question, so that the tap after *Yes* plays no land.
+  - Words that *change* under the ring are not pressed for 350 ms. A control
+    that is drawn anew with the same words is the same one.
+  - *Concede* and *Leave the table* ask back, and the ring then goes to a row of
+    the menu that ends nothing. The player goes to the row again.
+- **Something else in hand** hides the ring. The first press of a button brings it
+  back to where it stood and does nothing there: a mouse is easily bumped.
+- **A question in a sheet** is entered anew at its first row. Only the game menu,
+  the log, the bar of a replay and the button in the corner keep the ring when
+  another question comes.
+- **In a dialog that holds the answer** Accept ticks a row, and Send is
+  `Action::Primary`, which sends there.
+- **An order** (triggers, the top of a library) is made with the same three:
+  Accept takes a card up, the directions move it while the ring stays on it, and
+  Accept puts it down.
+- **A name** (a card's, a creature type's) is written with letters that are drawn
+  while a controller is in hand (`pad/letters.rs`): a to z, the space, the digits
+  and `-`, `'`, `,`, `.`. The rows narrow with each. The search reads plain
+  letters for those with marks and finds a name by any words in it, so any other
+  sign is left out and every name of the pool is still found.
+- **A number** is counted by all four directions. Where each row has a number of
+  its own, a prevented amount between its sources, up and down go to the row and
+  right and left count.
+- **The menu round the stick** (`padmap::wheel`) stands open while the lower left
+  button behind is held: the holds, the two passes, *remember*, chat, log and
+  piles. It is drawn after a quarter of a second, and the stick or the cross
+  chooses once it has been in the middle since: the same button is tapped for
+  whole groups with the stick on its way. Letting go does what is chosen, and the
+  middle does nothing. Neither does a controller that is unplugged or a window
+  that goes behind another. For 350 ms after a new question only chat, log and
+  piles are done.
+- **The skip** draws a ring that fills once for the phase and once more for the
+  turn, and says which of the two letting go would do.
+- **The signs**: whatever names a key names the controller's button instead while
+  one is in hand (`pad::sign`): the answers, on a telephone too, the way out of a
+  sheet and of a reveal. Most answers have none, because the ring goes to them,
+  and the rows of a sheet lose their digits for the same reason.
+
+The parts of the table are no `Action`: they are not in the stored keymap, which
+an older client must be able to read.
+
+## What the player can choose
+
+Settings › Controls (`client-core/controls.rs`), kept with the device:
+
+| Row | Choices |
+| --- | --- |
+| Interface | automatic, for a mouse, for fingers. The last two hold the layout (`PinnedInput`) |
+| Controller buttons | automatic, A below, shapes, A right, dots |
+| Confirm with | automatic, the lower button, the right button |
+
+Automatic follows the controller: one with A on the right confirms on the right.
+A file in which nothing was chosen has no `controls` at all.
+
+The gear of every page wears the button that opens the settings while a
+controller is in hand, and the first time a controller opens them they stand on
+this section: a controller that says nothing about its maker may confirm on the
+wrong side.
 
 ## The focus goes to a side
 

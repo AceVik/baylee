@@ -362,6 +362,8 @@ pub(super) fn text_field_hinted(
                 field_box_shadow()
             },
             look.press,
+            // Whatever its press is: a deck's name says "rename".
+            crate::shellkit::pointer::Writable,
         ))
         .id();
     if !look.focused {
@@ -558,7 +560,11 @@ fn icon_button(
     } else {
         Color::NONE
     };
-    let size = (metrics.tap - 8.0).max(24.0);
+    let size = if metrics.finger {
+        metrics.tap
+    } else {
+        (metrics.tap - 8.0).max(24.0)
+    };
     let mark = commands
         .spawn((
             Text::new(glyph.to_string()),

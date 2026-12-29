@@ -10,6 +10,7 @@ use bevy::ecs::system::RunSystemOnce;
 
 use super::*;
 use crate::shellkit::InputClass;
+use crate::shellkit::controls::Disabled;
 use crate::shellkit::focus::Stop;
 use crate::shellkit::focus::spatial::{Steer, leads};
 use baylee_client_core::padfamily::PadFamily;
@@ -299,6 +300,11 @@ fn led_astray(app: &mut App, screen: &str) -> Vec<String> {
             let Some(at) = place(app, stop.id, stop.item) else {
                 continue;
             };
+            // An arrow before may have chosen what turns this one off, as the
+            // album's first page does its "back". No ring stands there.
+            if app.world().entity(at).contains::<Disabled>() {
+                continue;
+            }
             ring(app, at);
             typed(app, code, key, &[]);
             let now = here(app).map(|stop| stop.id);
@@ -337,6 +343,10 @@ fn an_arrow_key_leads_the_focus_nowhere_new() {
         press(&mut app, Press::Settings(SettingsPress::Section(section)));
         astray.extend(led_astray(&mut app, &format!("settings {section:?}")));
     }
+    let mut app = laid_out(desk);
+    let album = crate::lobby::memorial::MemorialPress::Open;
+    press(&mut app, Press::Memorial(album));
+    astray.extend(led_astray(&mut app, "the album"));
     assert!(astray.is_empty(), "{}", astray.join("\n"));
 }
 
@@ -361,4 +371,62 @@ fn a_controller_leaves_the_settings_and_no_key_does() {
     app.world_mut().resource_mut::<PadAsks>().shell.clear();
     settle(&mut app);
     assert!(!open(&app), "the button did not");
+}
+
+/// The front door says on its gear which button opens the settings, and the
+/// first time a controller opens them they show what is a controller's. After
+/// that they stand where they were left, and for a mouse always.
+#[test]
+fn a_controller_finds_its_own_settings_first() {
+    use crate::pad::PadAsks;
+    use crate::shellkit::hands::Hands;
+    use crate::shellkit::prompt::Prompt;
+    use baylee_client_core::padfamily::PadFamily;
+    use baylee_client_core::padmap::Ask;
+    use baylee_client_core::settings_map::Section;
+    use baylee_client_core::shellkeys::ShellAction;
+    let mut app = front_door((1280.0, 720.0, InputClass::Pointer));
+    settle(&mut app);
+    app.insert_resource(PadAsks::default());
+    let on_the_gear = |app: &mut App| {
+        let mut gears = app.world_mut().query::<(Entity, &Stop)>();
+        let gear = gears
+            .iter(app.world())
+            .find_map(|(at, stop)| (stop.id == "settings").then_some(at))
+            .expect("the gear");
+        let mut hints = app
+            .world_mut()
+            .query_filtered::<(&Node, &ChildOf), With<Prompt>>();
+        hints
+            .iter(app.world())
+            .find_map(|(node, of)| (of.parent() == gear).then_some(node.display))
+            .expect("its button")
+    };
+    assert_eq!(on_the_gear(&mut app), Display::None, "a mouse is in hand");
+    app.insert_resource(Hands::Pad(PadFamily::Neutral));
+    settle(&mut app);
+    assert_eq!(on_the_gear(&mut app), Display::Flex);
+    let open = |app: &mut App, by_pad: bool| {
+        if by_pad {
+            let ask = Ask::Act(ShellAction::OpenSettings);
+            app.world_mut().resource_mut::<PadAsks>().shell = vec![ask];
+        }
+        app.world_mut()
+            .write_message(crate::shellkit::keys::ShellFired(ShellAction::OpenSettings));
+        app.update();
+        app.world_mut().resource_mut::<PadAsks>().shell.clear();
+        settle(app);
+        let state = app.world().resource::<LobbyState>();
+        assert!(state.settings_open());
+        let section = state.settings_section();
+        press(app, Press::Settings(SettingsPress::CloseSettings));
+        settle(app);
+        section
+    };
+    assert_eq!(open(&mut app, false), Section::Graphics);
+    assert_eq!(open(&mut app, true), Section::Controls);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .set_settings_section(Section::Audio);
+    assert_eq!(open(&mut app, true), Section::Audio);
 }

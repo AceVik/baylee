@@ -212,6 +212,36 @@ fn background_time_costs_no_dials_and_resume_tries_once_immediately() {
     assert!(app.world().resource::<Messages<Sent>>().is_empty());
 }
 
+/// A browser that froze the page and a laptop that slept announce nothing: the
+/// frame after them is late, and that is enough to take the table anew.
+#[test]
+fn a_frame_after_a_long_absence_dials_once_and_says_the_line_was_lost() {
+    let (mut app, link, dials) = app_with(LinkState::Up, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    let after = |app: &mut App, secs| {
+        crate::passing::later(app.world_mut(), secs);
+        advance(app, 0.0);
+    };
+    after(&mut app, 9.0);
+    assert_eq!(*link.lock().unwrap(), LinkState::Up, "a slow frame");
+    after(&mut app, 40.0);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    assert_eq!(
+        app.world().resource::<Duel>().link_note.map(|n| n.phrase),
+        Some(Phrase::LinkLost)
+    );
+    *link.lock().unwrap() = LinkState::Up;
+    after(&mut app, 0.1);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    assert!(app.world().resource::<Duel>().link_note.is_none());
+
+    // A table in this process has no line to lose.
+    let (mut app, _, dials) = app_with(LinkState::Local, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    after(&mut app, 40.0);
+    assert_eq!(*dials.lock().unwrap(), 0);
+}
+
 #[test]
 fn connectivity_loss_drops_both_previously_queued_and_new_input_until_a_view_arrives() {
     let (mut app, link, _) = app_with(LinkState::Down, ORDINARY);
@@ -373,11 +403,12 @@ fn a_table_that_cannot_be_reached_stops_and_says_so() {
     for _ in 0..80 {
         advance(&mut app, 20.0);
     }
-    assert_eq!(
-        *dials.lock().unwrap(),
-        Retry::GIVE_UP as usize,
-        "it stopped where the schedule said it would"
-    );
+    let made = *dials.lock().unwrap();
+    assert!(made >= Retry::GIVE_UP as usize, "{made} dials");
+    for _ in 0..80 {
+        advance(&mut app, 20.0);
+    }
+    assert_eq!(*dials.lock().unwrap(), made, "it stopped for good");
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
         Some(Phrase::LinkGaveUp)
@@ -397,11 +428,12 @@ fn a_table_that_cannot_be_reached_stops_and_says_so() {
 /// A table that waits 180 s, the default since 10.10.2026, is dialled
 /// until its window has passed, not for the two minutes twelve dials take
 /// (owner, 22.10.2026: "the connection was lost and is not restored by
-/// itself"). The old code gave up at 120.5 s.
+/// itself"). The old code gave up at 120.5 s. And since its server may have
+/// restarted, for as long as that takes and its players then have.
 #[test]
 fn a_table_with_a_long_window_is_dialled_until_it_ends() {
     let (mut app, _link, dials) = app_with(LinkState::Down, Window::secs(180));
-    for _ in 0..175 {
+    for _ in 0..595 {
         advance(&mut app, 1.0);
         assert_ne!(
             app.world().resource::<Duel>().link_note.map(|n| n.phrase),
@@ -411,7 +443,7 @@ fn a_table_with_a_long_window_is_dialled_until_it_ends() {
     }
     assert!(
         *dials.lock().unwrap() > Retry::GIVE_UP as usize,
-        "still dialling at 175 s: {}",
+        "still dialling at 595 s: {}",
         *dials.lock().unwrap()
     );
     assert_eq!(app.world().resource::<Unreachables>().0, 0);

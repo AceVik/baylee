@@ -50,6 +50,7 @@ RefusalBanned = Dieses Konto ist hier gesperrt.
 RefusalTerms = Akzeptiere die geltenden Nutzungsbedingungen, um weiterzumachen.
 RefusalSessionEnded = Deine Sitzung ist beendet. Melde dich erneut an, um weiterzumachen.
 RefusalBusy = Dieser Server ist gerade ausgelastet. Versuche es gleich noch einmal.
+RefusalUpdating = Dieser Server installiert bald ein Update. Bis dahin öffnet er keinen Tisch mit einem Sprachmodell, keinen Turmlauf und keine Aufgabe.
 RefusalOther = Dieser Server hat abgelehnt. Ein Update dieses Clients sagt vielleicht mehr.
 RefusalServerSaid = { $own } Der Server sagt: „{ $text }“
 FrontCompatible = kompatibel

@@ -1188,7 +1188,7 @@ revision X differs from --rules-revision N"), and `meta.json` names the
 revision. Without the flag nothing changes (owner, 08.12.2026: the training
 data stays fully usable).
 
-Measured on 08.12.2026 on bigace over 15 sources (eval4 kits, the live export
+Measured on 08.12.2026 on the build PC over 15 sources (eval4 kits, the live export
 of 06.12.2026, the bc-astra stagings): at `--rules-revision 0` every source
 keeps the same games whole, cut and refused as without it. Without it, the
 output equals the plain build byte for byte, `elapsed_secs` and the worker
@@ -2596,7 +2596,7 @@ The bounded real-history head-PPO experiment establishes one technical update,
 not playing strength; full-model gameplay training remains unproven.
 
 The matched pilot lives at
-`/home/ace/baylee-data/v4/experiments/v5-relational-20261027`. Its admission audit
+`~/baylee-data/v4/experiments/v5-relational-20261027`. Its admission audit
 contains 185 complete training games (639,954 frames) and 19 complete held-out
 validation games (164,055 frames), with no overlapping source records. Both
 arms start from the same 75.37M-parameter clean 12-layer, width-640 stage-a BC
@@ -3425,7 +3425,7 @@ interfaces are what must not move silently.
    be as large as that says; what ships is a distilled student.
 5. **Headroom (the owner's 33 %)**: the deployed student is chosen so that a net
    one third larger would still meet every level's decision-latency budget on the
-   reference laptop's CPU path (`acenb`: Ryzen 7 PRO 7840U, 8 Zen 4 cores). The
+   reference laptop's CPU path (the laptop: Ryzen 7 PRO 7840U, 8 Zen 4 cores). The
    margin sits in the budget, so the net can grow by a third later without
    missing the target.
 
@@ -3512,7 +3512,7 @@ It takes the steps of `docs/releasing.md` §"Profile-guided builds" and keeps th
 rules. It needs no GPU.
 
 What it gains is the rules' share of a run. PGO took 27 to 32 % off the engine's own
-time on bigace, and as much on two shapes the profile never saw
+time on the build PC, and as much on two shapes the profile never saw
 (`docs/perf-baseline.md` §"What a build for one CPU gains"). Those numbers leave out
 the net. A whole `eval4` run with the net against `sharp` gained about 2 % of its wall
 time and 7 % of its CPU time, because that run kept only two cores busy and the
@@ -3836,7 +3836,7 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   the two equal): greedy, the tactical layer with the 18-group bundle, depth K from `baylee_train_ops::measured`. No raw policy, no
   temperature, no search student. The export's card catalog is bound the closest way this build allows, exact, else the strict superset,
   else drift (§"Card catalog compatibility"), and the start line says which: `r1-4eb` on the catalog of 27 November binds only by drift,
-  1,095 cards withdrawn and 14,141 appended since its export. The net is loaded once at start (about 12 s and 1.1 GB on bigace), so a
+  1,095 cards withdrawn and 14,141 appended since its export. The net is loaded once at start (about 12 s and 1.1 GB on the build PC), so a
   model that does not load never offers, and again for each match, one brain a match: `max_games` 1 or 2. With `BAYLEE_EP`
   naming a GPU, one net serves every match instead (below).
 - **Its memory.** The net's recurrent state is the game it saw from its opening, and a snapshot does not give back what it missed. So a
@@ -3851,7 +3851,7 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   naming an accelerator the build carries, `baylee-driver` opens one net for the whole process on it (`BatchedNet4::load_with_hardware`,
   the FP32 graph, at most four rows a call, both depth graphs opened before the first offer) and every match's player is built on it
   (`NetPlayer4::shared`). The provider is strict: one the build lacks or that does not start stops the runner instead of playing on the
-  CPU unseen. The start line and every match record name it (`engine`). On acenb (Radeon 780M, 03.12.2026, the commander export of that
+  CPU unseen. The start line and every match record name it (`engine`). On the laptop (Radeon 780M, 03.12.2026, the commander export of that
   day, 2,000 decision rows of recorded games through `hw_capture4`/`hw_bench`): WebGPU (`--features live-seat,onnx-webgpu`, Vulkan through
   Dawn; the binary needs the `libwebgpu_dawn.so` the build copies beside it on its library path) chose as the FP32 CPU net did at 590 of
   590 decisions, 24 ms a step alone and 96 steps a second at four rows a call with the CPU nearly idle; the CPU took 35 ms a step on one
@@ -3944,7 +3944,7 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   duel.
 - RL: head-to-head against v3-a and against every house profile, not only
   expert; the value head as the critic is the noise floor of the advantage.
-- The scaling measurement and the student's latency on `acenb`.
+- The scaling measurement and the student's latency on the laptop.
 - Regenerating data once the house AI's lethal-first fix lands: the policy
   imitates the house, so it learns whatever the house does.
 # Ranked strict raw pilot

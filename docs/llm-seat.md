@@ -401,7 +401,7 @@ refused, naming it, where it is asked for: by `--profile`, or as the
 seat unasked). The client's seat panel and chair sheet say which profiles
 went, and the file loses them when it is saved. The providers that stay
 are `anthropic` and `openai` (every OpenAI-compatible endpoint: DeepSeek,
-Ollama, LM Studio, …). The seats of the AI runners on `acenb` and the
+Ollama, LM Studio, …). The seats of the AI runners on the laptop and the
 gateway-hosted seats (`baylee-seathost`) play through these API profiles only,
 and so does the training collector.
 

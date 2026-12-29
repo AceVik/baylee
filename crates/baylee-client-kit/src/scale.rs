@@ -4,6 +4,12 @@
 //! uniformly. OS DPI stays untouched; event coordinates are converted at
 //! UI boundaries. Web retains its existing responsive layout.
 //!
+//! A phone held sideways is the exception (28.12.2026): squeezed into that
+//! canvas its text is eight points high and its targets twenty-four. In the
+//! app and on a page alike the shell gives it a canvas of its own
+//! ([`PHONE_CANVAS`]), in the `Phone` frame, and `ShellMetrics` sizes what is
+//! pressed and read by the points a unit of it is worth.
+//!
 //! Past 1920 × 1080 the shell draws a step larger (`shellkit::metrics::
 //! screen_scale`); the table's HUD takes the same step, but not by
 //! multiplying its hundreds of lengths. While a table is open Bevy's
@@ -21,7 +27,7 @@
 //! table in `hud::scale`, which re-exports everything here.
 
 use crate::metrics::screen_scale;
-use crate::size::{Platform, TextSize, Viewport};
+use crate::size::{InputClass, PHONE_HEIGHT, Platform, TextSize, Viewport};
 use bevy::prelude::*;
 
 /// Minimum native layout canvas. Smaller windows scale the complete UI,
@@ -36,6 +42,35 @@ pub fn fit_scale(window: Vec2, platform: Platform) -> f32 {
         return 1.0;
     }
     (window / DESKTOP_MIN).min_element().min(1.0)
+}
+
+/// The height a phone's shell is laid out in. More of it fits than at the
+/// glass's own 360 to 430 points, and body text of 15 units is still 12
+/// points high at 390.
+pub const PHONE_CANVAS: f32 = 480.0;
+
+/// The least a unit of a phone's canvas is worth, in window points: a low
+/// screen gets a lower canvas rather than smaller letters. Every size that
+/// has to hold in points on a phone is held to this one.
+pub const PHONE_UNIT: f32 = 0.8;
+
+/// Whether this window is a phone's, held sideways and worked by a finger:
+/// what [`crate::size::Frame::Phone`] is on a glass. A desktop window as
+/// small as that keeps the desktop's canvas while a mouse works it.
+#[must_use]
+pub fn is_phone(window: Vec2, input: InputClass) -> bool {
+    input == InputClass::Touch && window.y > 0.0 && window.y < PHONE_HEIGHT
+}
+
+/// The scale the shell draws at in a window: a phone's canvas on a phone,
+/// else [`fit_scale`]. `usable` is what the camera's cutout leaves of
+/// `window`.
+#[must_use]
+pub fn shell_scale(window: Vec2, usable: Vec2, platform: Platform, input: InputClass) -> f32 {
+    if is_phone(window, input) && usable.is_finite() && usable.min_element() > 0.0 {
+        return (usable.y / PHONE_CANVAS).clamp(PHONE_UNIT, 1.0);
+    }
+    fit_scale(usable, platform)
 }
 
 /// Desktop shell canvas before the table's additional big-screen scale.
@@ -81,4 +116,74 @@ pub fn cursor(window: &Window, ui: Option<&UiScale>) -> Option<Vec2> {
     window
         .cursor_position()
         .map(|at| at / ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shell(w: f32, h: f32, platform: Platform, input: InputClass) -> f32 {
+        shell_scale(Vec2::new(w, h), Vec2::new(w, h), platform, input)
+    }
+
+    /// The app and the page give one phone one canvas, a lower glass gets a
+    /// lower canvas before its letters shrink, and none is ever squeezed
+    /// under four fifths.
+    #[test]
+    fn a_phone_has_a_canvas_of_its_own() {
+        for platform in [Platform::Mobile, Platform::Web, Platform::Desktop] {
+            for (w, h, want) in [
+                (844.0, 390.0, 390.0 / 480.0),
+                (915.0, 412.0, 412.0 / 480.0),
+                (800.0, 360.0, PHONE_UNIT),
+                (640.0, 331.0, PHONE_UNIT),
+                (1000.0, 490.0, 1.0),
+            ] {
+                let scale = shell(w, h, platform, InputClass::Touch);
+                assert!((scale - want).abs() < 1e-6, "{w} x {h}: {scale}");
+                assert!(
+                    h / scale < PHONE_HEIGHT,
+                    "{w} x {h} leaves the phone's frame"
+                );
+            }
+        }
+        // What the cutout takes comes off the canvas, not off the letters.
+        let (window, usable) = (Vec2::new(852.0, 393.0), Vec2::new(734.0, 372.0));
+        let scale = shell_scale(window, usable, Platform::Mobile, InputClass::Touch);
+        assert!((scale - PHONE_UNIT).abs() < 1e-6);
+    }
+
+    /// Everything that is not a phone under a finger keeps the canvas it had:
+    /// a tablet, a desktop with a touch screen, a small window under a mouse,
+    /// a page, and a phone held upright.
+    #[test]
+    fn nothing_but_a_phone_changes_its_canvas() {
+        for (w, h) in [
+            (1180.0, 820.0),
+            (960.0, 600.0),
+            (1280.0, 720.0),
+            (1920.0, 1080.0),
+        ] {
+            for platform in [Platform::Mobile, Platform::Web, Platform::Desktop] {
+                for input in [InputClass::Touch, InputClass::Pointer] {
+                    let was = fit_scale(Vec2::new(w, h), platform);
+                    let is = shell(w, h, platform, input);
+                    assert!((is - was).abs() < 1e-6, "{w} x {h} {platform:?} {input:?}");
+                }
+            }
+        }
+        let mouse = shell(844.0, 390.0, Platform::Desktop, InputClass::Pointer);
+        assert!((mouse - 390.0 / 720.0).abs() < 1e-6);
+        let upright = shell(390.0, 844.0, Platform::Web, InputClass::Touch);
+        assert!((upright - 1.0).abs() < 1e-6);
+        for (w, h) in [
+            (0.0, 0.0),
+            (f32::NAN, 390.0),
+            (844.0, f32::NAN),
+            (844.0, 0.0),
+        ] {
+            let scale = shell(w, h, Platform::Mobile, InputClass::Touch);
+            assert!((scale - 1.0).abs() < 1e-6, "{w} x {h}: {scale}");
+        }
+    }
 }

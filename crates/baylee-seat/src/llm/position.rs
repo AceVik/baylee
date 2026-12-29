@@ -3,7 +3,7 @@
 //!
 //! GPT-6.1 Sol cast Arcane Signet and Sol Ring off each other under
 //! Tidespout Tyrant for a whole main phase, "to generate mana without
-//! spending cards" (game 01a24cd0, 06.12.2026, owner's QA on bigace): each
+//! spending cards" (game 01a24cd0, 06.12.2026, owner's QA on the build PC): each
 //! round left the board, the hands and the pool as they were, and the human
 //! across the table passed every window of it. An optional loop is the
 //! player's to run (CR 732.2), so the engine does not stop it; a loop that

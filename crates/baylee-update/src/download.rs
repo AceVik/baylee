@@ -260,6 +260,9 @@ pub struct Tuning {
     /// The longest a read may wait for a byte before the connection counts
     /// as stalled.
     pub stall: Duration,
+    /// The longest the list of releases may take in all: it is small, and a
+    /// line that only drips must not keep the next look from coming.
+    pub list_within: Duration,
 }
 
 impl Tuning {
@@ -277,6 +280,7 @@ impl Default for Tuning {
             attempts: 6,
             backoff: Duration::from_millis(500),
             stall: Duration::from_secs(30),
+            list_within: Duration::from_mins(2),
         }
     }
 }

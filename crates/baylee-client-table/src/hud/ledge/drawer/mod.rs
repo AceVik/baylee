@@ -419,9 +419,10 @@ pub fn sync_drawer(
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
-    (syntax, input): (
+    (syntax, input, hand): (
         Option<Res<DrawerSyntax>>,
         Option<Res<crate::shellkit::InputClass>>,
+        crate::pad::InHand,
     ),
     (layout, beside): (
         Option<Res<LedgeLayout>>,
@@ -463,7 +464,7 @@ pub fn sync_drawer(
             *room = (*room - rise).max(64.);
         }
     }
-    if !next.controls.gestures {
+    if !next.controls.gestures && hand.signs().is_none() {
         next.fold_cap = prefs
             .keymap()
             .chords(baylee_client_core::prefs::Action::FoldDecision)
@@ -1905,6 +1906,7 @@ fn filter_field(
     // caret. The keys reach it wherever the pointer is.
     let field = commands
         .spawn((
+            crate::shellkit::pointer::Writable,
             Node {
                 padding: UiRect::axes(px(BUTTON_PAD_X), px(5)),
                 border: UiRect::all(px(1)),

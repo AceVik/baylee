@@ -551,12 +551,12 @@ impl Plugin for DuelPlugin {
         add_present_systems(app);
         #[cfg(target_os = "android")]
         hud::scale::android::install(app);
-        #[cfg(target_os = "ios")]
-        softkeys::ios::install(app);
-        #[cfg(target_os = "android")]
-        app.add_systems(Update, softkeys::forward_keypad);
-        app.init_resource::<UiScale>()
-            .add_systems(PreUpdate, hud::scale::follow_the_window);
+        softkeys::install(app);
+        app.init_resource::<UiScale>().add_systems(
+            PreUpdate,
+            // The class and the canvas it asks for change in one frame.
+            hud::scale::follow_the_window.after(crate::shellkit::hands::follow_the_input),
+        );
         hud::scale::write_at_the_scale(app);
         arrangement::plugin(app);
         add_input_systems(app);
@@ -599,6 +599,7 @@ impl Plugin for DuelPlugin {
                 .run_if(not(in_state(DuelPhase::Closed))),
         );
         crate::memory::install(app);
+        crate::leaving::install(app);
         app.add_plugins(cardmat::CardMaterialPlugin)
             .add_plugins(markatlas::MarkAtlasPlugin)
             .add_plugins(marksmat::MarksMaterialPlugin)
@@ -612,6 +613,7 @@ impl Plugin for DuelPlugin {
             .add_plugins(matmat::MatMaterialPlugin)
             .add_plugins(arrowmat::ArrowMaterialPlugin)
             .add_plugins(sky::SkyPlugin)
+            .add_plugins(scenepass::ScenePassPlugin)
             // Without this nothing on the 3D table can be pointed at, ever.
             //
             // Bevy's UI picking backend is on by default and its *mesh* one is
@@ -655,6 +657,8 @@ impl Plugin for DuelPlugin {
             .init_resource::<table::CameraPose>()
             .init_resource::<dial::DialReport>()
             .init_resource::<Reconnect>()
+            .init_resource::<crate::passing::Passing>()
+            .add_systems(First, crate::passing::tell_the_clocks)
             .add_message::<bevy::window::AppLifecycle>()
             .init_resource::<sheen::Sheen>()
             .init_resource::<touch::Touched>()
@@ -683,7 +687,6 @@ impl Plugin for DuelPlugin {
             .init_resource::<combatlines::FocusAssets>()
             // Shared with the lobby, which may already have installed it: the
             // table has one text field of its own, the browser's filter box.
-            .init_resource::<softkeys::SoftKeyboard>()
             .add_message::<DuelCommand>()
             .add_message::<crate::OpeningFormat>()
             .add_message::<DuelReport>()

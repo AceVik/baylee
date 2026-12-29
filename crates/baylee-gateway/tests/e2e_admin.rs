@@ -22,7 +22,7 @@ mod mcp;
 const TOKEN: &str = "e2e-admin-token-0123456789abcdef0123456789";
 
 /// The admin the feedback service would name.
-const ADMIN: &str = "viktor";
+const ADMIN: &str = "vesper";
 
 /// A gateway and its console's port.
 struct Console {

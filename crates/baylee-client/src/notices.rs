@@ -63,6 +63,8 @@ pub(crate) enum What {
     Table(BellItem),
     /// Their ranked search found a game while they sit elsewhere.
     Ranked,
+    /// The ranked match they play goes on with one of its two hosts.
+    OneHost,
     /// What the gateway's administration tells everybody.
     Announced(Weight, String),
     /// What it said to the player's table.
@@ -102,6 +104,8 @@ pub(crate) struct Notices {
     /// found, when last looked at.
     rung: u64,
     found: Option<uuid::Uuid>,
+    /// The match at whose table they were told that it is on one host.
+    one_host: Option<uuid::Uuid>,
     last_status: String,
     place: Place,
     /// It stands back: a decision, a sheet, the Adventure.
@@ -331,6 +335,18 @@ fn from_the_lobby(notices: &mut Notices, state: &LobbyState, levels: &Levels) {
             }
         }
     }
+    let one_host = state
+        .ranked_net
+        .one_host()
+        .filter(|_| notices.place == Place::Table);
+    if one_host != notices.one_host {
+        notices.one_host = one_host;
+        // Two again, or over.
+        notices.lane.settle(|item| item.what == What::OneHost);
+        if one_host.is_some() {
+            notices.lane.file(About::Ranked, What::OneHost, false);
+        }
+    }
 }
 
 /// What the gateway's administration says: each once, and gone when it is
@@ -361,7 +377,12 @@ fn from_the_administration(notices: &mut Notices, state: &LobbyState) {
         .chain(
             lines
                 .iter()
-                .map(|line| (&line.id, true, What::ToTheTable(line.text.clone()))),
+                // What the gateway itself says there is in the player's words.
+                .map(|line| {
+                    let said =
+                        baylee_client_core::i18n::server_message(state.lobby.lang(), &line.text);
+                    (&line.id, true, What::ToTheTable(said))
+                }),
         );
     for (id, urgent, what) in news {
         if notices.told.contains(id) {

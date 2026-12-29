@@ -2,6 +2,7 @@
 //! command a line on standard input. What `dev-control` is to the desktop
 //! client, from outside: nothing of it is in the build that is driven.
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -86,7 +87,18 @@ impl Drive {
         scale: f64,
         shots: PathBuf,
     ) -> Result<Self> {
-        let server = Server::before(root, dist, gateway)?;
+        let server = Server::before(root, dist, gateway, HashMap::new())?;
+        Self::before(server, program, size, scale, shots)
+    }
+
+    /// As [`Self::start`], on a page's host that stands already.
+    pub(super) fn before(
+        server: Server,
+        program: &Path,
+        size: (u32, u32),
+        scale: f64,
+        shots: PathBuf,
+    ) -> Result<Self> {
         let mut browser = Browser::start_sized(program, false, size, scale)?;
         let tab = browser.open("about:blank")?;
         let watch = json!({"source": WATCH});
@@ -129,6 +141,29 @@ impl Drive {
         &self.server
     }
 
+    /// [`Browser::stands_in`] for the driven page.
+    pub(super) fn stands_in(&mut self, files: HashMap<String, Vec<u8>>) -> Result<()> {
+        self.browser.stands_in(&self.tab, files)
+    }
+
+    /// What was asked of the stand-in since it was last given its files.
+    pub(super) fn asked_outside(&self) -> &[String] {
+        self.browser.asked_outside()
+    }
+
+    /// How many lines with `words` in them the page has logged.
+    pub(super) fn logged(&mut self, words: &str) -> Result<usize> {
+        // What the browser says, and what it asks of the stand-in, is heard
+        // while it is being asked something.
+        self.evaluate("0")?;
+        let lines = self.browser.logged(&self.tab);
+        Ok(lines.filter(|line| line.contains(words)).count())
+    }
+
+    pub(super) fn evaluate(&mut self, script: &str) -> Result<Value> {
+        self.browser.evaluate(&self.tab, script)
+    }
+
     pub(super) fn order(&mut self, line: &str) -> Result<String> {
         let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
         let rest = rest.trim();
@@ -168,6 +203,7 @@ impl Drive {
                 )?;
                 Ok(String::new())
             }
+            "phone" | "tap" | "compose" => self.phone(what, rest, &words),
             "eval" => Ok(self.browser.evaluate(&self.tab, rest)?.to_string()),
             // One of the browser's own, `Emulation.setEmulatedMedia {…}`.
             "cdp" => {
@@ -206,6 +242,45 @@ impl Drive {
             )),
             _ => bail!("no such order"),
         }
+    }
+
+    /// `phone width height`: that size, with a finger for a pointer (its pixels
+    /// come with the browser: the canvas does not follow an emulated ratio). `tap x y [seconds]`: the finger, for that long. `compose text`:
+    /// what an input method shows before it writes; `type` ends it.
+    fn phone(&mut self, what: &str, rest: &str, words: &[&str]) -> Result<String> {
+        let mut rests = 0.0;
+        let orders = match what {
+            "phone" => {
+                let [width, height] = numbers(words)?;
+                let metrics = json!({"width": width, "height": height, "deviceScaleFactor": 0, "mobile": true});
+                let touch = json!({"enabled": true, "maxTouchPoints": 5});
+                vec![
+                    ("Emulation.setDeviceMetricsOverride", metrics),
+                    ("Emulation.setTouchEmulationEnabled", touch),
+                ]
+            }
+            "tap" => {
+                let (place, long) = words.split_at(words.len().min(2));
+                let [x, y] = numbers(place)?;
+                rests = long.first().map_or(Ok(0.08), |long| long.parse())?;
+                let down = json!({"type": "touchStart", "touchPoints": [{"x": x, "y": y}]});
+                let up = json!({"type": "touchEnd", "touchPoints": []});
+                vec![
+                    ("Input.dispatchTouchEvent", down),
+                    ("Input.dispatchTouchEvent", up),
+                ]
+            }
+            _ => {
+                let end = rest.encode_utf16().count();
+                let shown = json!({"text": rest, "selectionStart": end, "selectionEnd": end});
+                vec![("Input.imeSetComposition", shown)]
+            }
+        };
+        for (method, params) in orders {
+            self.browser.call(Some(&self.tab), method, &params)?;
+            std::thread::sleep(Duration::from_secs_f64(std::mem::take(&mut rests)));
+        }
+        Ok(String::new())
     }
 
     /// `profile seconds [order]`: samples the main thread for so long, from

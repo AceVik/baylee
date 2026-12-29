@@ -96,25 +96,7 @@ pub fn prompt(
     if cap.is_none() && pad.is_none() {
         return None;
     }
-    let sign = pad.map(|_| {
-        commands
-            .spawn((
-                Text::new(""),
-                TextFont {
-                    font: bevy::text::FontSource::Handle(kit.fonts.signs.clone()),
-                    font_size: FontSize::Px(kit.m.small * 1.8),
-                    ..default()
-                },
-                TextColor(kit.look().ink),
-                TextLayout::no_wrap(),
-                Node {
-                    display: Display::None,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id()
-    });
+    let sign = pad.map(|_| sign(commands, kit));
     let holder = commands
         .spawn((
             Prompt { pad, cap, sign },
@@ -136,6 +118,61 @@ pub fn prompt(
         commands.entity(holder).add_child(part);
     }
     Some(holder)
+}
+
+/// A controller's button as a letter, with nothing in it yet.
+fn sign(commands: &mut Commands, kit: Kit) -> Entity {
+    commands
+        .spawn((
+            Text::new(""),
+            TextFont {
+                font: bevy::text::FontSource::Handle(kit.fonts.signs.clone()),
+                font_size: FontSize::Px(kit.m.small * 1.8),
+                ..default()
+            },
+            TextColor(kit.look().ink),
+            TextLayout::no_wrap(),
+            Node {
+                display: Display::None,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// A controller's button below a small `control` that is nothing but a picture
+/// and has no room for a hint beside it.
+pub fn below(commands: &mut Commands, kit: Kit, control: Entity, pad: OnPad) {
+    let sign = sign(commands, kit);
+    commands.entity(sign).insert((
+        Node {
+            display: Display::None,
+            padding: UiRect::axes(px_fixed(kit.m.small * 0.4), px_fixed(1.0)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(kit.look().plate.on.with_alpha(0.94)),
+    ));
+    let hint = Prompt {
+        pad: Some(pad),
+        cap: None,
+        sign: Some(sign),
+    };
+    let place = Node {
+        position_type: PositionType::Absolute,
+        left: px_fixed(0.0),
+        right: px_fixed(0.0),
+        bottom: px_fixed(kit.m.small * -1.1),
+        justify_content: JustifyContent::Center,
+        display: Display::None,
+        ..default()
+    };
+    let hint = commands
+        .spawn((hint, place, ZIndex(1), Pickable::IGNORE))
+        .add_child(sign)
+        .id();
+    commands.entity(control).add_child(hint);
 }
 
 /// The signs of `pad`, as the controller in hand wears them.

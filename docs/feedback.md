@@ -825,7 +825,7 @@ says all three beside the report, and the facets count the sources
     "channel": "gateway", "record_origin": "gateway", "source": null,
     "issue_number": 311,
     "issue_url": "https://github.com/AceVik/baylee/issues/311",
-    "assignee": "viktor", "priority": "high", "labels": ["lands", "ui"],
+    "assignee": "vesper", "priority": "high", "labels": ["lands", "ui"],
     "duplicate_of": null, "signature": null, "revision": 4,
     "done_at": null, "deleted_at": null, "seen": false, "notes": 1
   }]
@@ -951,7 +951,7 @@ baylee-feedback admin list            # name, since when, sessions
 ```
 
 with `FEEDBACK_DATABASE_URL` set (on the server: `sudo -u … env $(cat
-/etc/baylee/feedback.env) /opt/baylee/bin/baylee-feedback admin add viktor`).
+/etc/baylee/feedback.env) /opt/baylee/bin/baylee-feedback admin add vesper`).
 A name is 1–64 letters, digits, `.`, `-`, `_`; a password at least 12
 characters. Passwords are kept as Argon2id. No route makes, lists or
 removes an admin.

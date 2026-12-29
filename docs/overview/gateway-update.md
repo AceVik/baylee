@@ -32,11 +32,14 @@ So the part that can replace programs talks to GitHub and to nobody else.
 A release for servers is a package with a list of its files and a digital
 signature over that list. The gateway knows the public key. A package that is
 not signed with the matching secret key, or in which one file differs, is not
-installed.
+installed. The page in the client says so, and nothing is asked of you:
+anybody can publish a thing that looks like a release.
 
 The program you started yourself is never replaced, so it knows only the keys
-it was built with. Should a release need a newer one, the page in the client
-says so: download the gateway once more and start that.
+it was built with. The release installed since may know a newer one. Only where
+that key signed a release and none of the older ones did, the page asks you for
+a newer program. [The guide](../guide/gateway.md#a-newer-program-from-you) says
+where it comes from and how you check it.
 
 ## Waiting for the right moment
 
@@ -67,7 +70,8 @@ one game played, or a day. If it does not start, or if it or one of its
 helpers stops by itself again and again, the version before it is started, and
 this gateway never tries the bad one again. The log and the page in the client
 say why. What is not its fault does not count: a full disk, a database that
-is away, a computer that was switched off.
+is away, a computer that was restarted or switched off. Only where the computer
+goes down with it over and over does that speak against it too.
 
 There is one exception. Now and then a version changes the database so that
 the old one could not read it any more. There would be no way back, so such a
@@ -101,7 +105,7 @@ replaced by one. A gateway whose helpers you start yourself installs nothing.
 | Every five minutes; two hours, a day, a quarter of an hour; four hours or a day of trial | `Pace` in `crates/baylee-companions/src/supervisor.rs` |
 | The supervisor's own release starts it, and judges it | `crates/baylee-companions/src/launch.rs`, `record.rs` |
 | Signature and files | `crates/baylee-package`, `crates/baylee-companions/src/fetch.rs` |
-| What waits, and for whom | [releasing.md](../releasing.md), "Who else takes it: every gateway that runs itself" |
+| What waits, and for whom | [releasing.md](../releasing.md), "Who else takes it" |
 | Games go on after a restart | `crates/baylee-gateway/src/keep/` |
 | Two hosts never restart together | `crates/baylee-gateway/src/ranked/turn.rs`, [protocol.md](../protocol.md) |
 | No way back: a backup and a yes | `Ready.bars` in `crates/baylee-companions/src/update.rs` |

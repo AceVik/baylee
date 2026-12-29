@@ -71,7 +71,7 @@ fn main() -> R<()> {
         if health["ok"] != true || health["database"] != true || health["games"]["running"] != 0 {
             return Err("migrated idle host health changed; review required".into());
         }
-        let installed = Path::new("/home/ace/.config/systemd/user").join(service);
+        let installed = Path::new("/home/user/.config/systemd/user").join(service);
         let staged = stage.join("units").join(service);
         if hash(&installed)? != hash(&staged)? {
             return Err("installed native unit differs from sealed plan".into());
@@ -124,7 +124,7 @@ fn main() -> R<()> {
         return Err("read-only arena DB metadata query failed".into());
     }
     let database: Value = serde_json::from_slice(&out.stdout)?;
-    let arena_root = Path::new("/home/ace/baylee-data/v5/arena-v5-vs-argon-20261028");
+    let arena_root = Path::new("/home/user/baylee-data/v5/arena-v5-vs-argon-20261028");
     let log = arena_root.join("gateway/baylee-agent.log");
     let owner_confirmed = fs::read_to_string(&log)?.lines().any(|line| {
         line.contains("engine started")

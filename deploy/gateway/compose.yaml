@@ -41,7 +41,9 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   database:
-    image: postgres:18-alpine
+    # By its digest, the very image this release was tested with: a tag may
+    # name another tomorrow, and this one holds every account.
+    image: postgres:18.7-alpine3.25@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
     # No TCP port at all: it is reached over a socket in a volume only these
     # two containers have, so there is no password to choose or to lose.
     command: ["postgres", "-c", "listen_addresses="]

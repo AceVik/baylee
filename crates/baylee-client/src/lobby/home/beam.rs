@@ -21,6 +21,7 @@ use crate::social::HeaderCount;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::gateway_info::Behind;
 use baylee_client_core::lobby::strips;
+use baylee_client_core::padmap::Door;
 use bevy::prelude::*;
 
 // PLATFORM-TODO(browser): the calendar comes with the account code, so a page's beam keeps no
@@ -307,6 +308,7 @@ fn chips(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> V
         Phrase::Settings,
     );
     commands.entity(settings).insert(HeaderTrigger::Gear);
+    crate::shellkit::prompt::below(commands, kit, settings, Door::Menu.into());
     row.extend([bell, settings]);
     if crate::settingsui::builds().desktop {
         let (quit, _) = round(

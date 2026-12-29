@@ -108,17 +108,31 @@ pub async fn entries(build: String, you: String) -> Vec<Entry> {
         return Vec::new();
     };
     let mut entries: Vec<Entry> = Vec::new();
-    for (shelf, archived) in [(folder, false), (archive, true)] {
-        for file in shelf.list().await {
-            if let Some(summary) = summary_of(&shelf, &file).await {
-                let mut entry = Entry::of_record(&file.name, &summary, &build, &you);
-                entry.archived = archived;
-                entries.push(entry);
-            }
+    for (file, archived) in files(&folder, &archive).await {
+        let shelf = if archived { &archive } else { &folder };
+        if let Some(summary) = summary_of(shelf, &file).await {
+            let mut entry = Entry::of_record(&file.name, &summary, &build, &you);
+            entry.archived = archived;
+            entries.push(entry);
         }
     }
     entries.sort_by_key(|e| std::cmp::Reverse(e.started));
     entries
+}
+
+/// The files of the folder and of its archive (`true`), each name once.
+///
+/// A page moves a file by writing it anew and then removing the old one, and it may be thrown away
+/// between the two. The later one is where the player put it.
+async fn files(folder: &Shelf, archive: &Shelf) -> Vec<(crate::files::Kept, bool)> {
+    let mut files: Vec<_> = Vec::new();
+    for (shelf, archived) in [(folder, false), (archive, true)] {
+        let of = shelf.list().await;
+        files.extend(of.into_iter().map(|file| (file, archived)));
+    }
+    files.sort_by(|(a, _), (b, _)| a.name.cmp(&b.name).then(b.since_ms.cmp(&a.since_ms)));
+    files.dedup_by(|(later, _), (first, _)| later.name == first.name);
+    files
 }
 
 /// What the list shows of the kept record `file`.
@@ -185,4 +199,39 @@ pub fn open_file(path: &std::path::Path) -> Result<(super::ReplaySource, Perspec
         },
         Perspectives::LOCAL,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page thrown away between the writing and the removing leaves the record in both folders.
+    #[test]
+    fn a_record_in_both_folders_is_listed_where_it_was_put_last() {
+        let path = std::env::temp_dir().join(format!("baylee-moved-{}", uuid::Uuid::now_v7()));
+        let folder = Shelf::at(path.clone());
+        let archive = folder.inner(ARCHIVE);
+        let listed = |later: &Shelf| {
+            bevy::tasks::block_on(async {
+                for (shelf, name) in [(&folder, "both"), (&archive, "both"), (&archive, "old")] {
+                    shelf.write(name, b"record").await.expect("written");
+                    let age = u64::from(shelf != later) * 60;
+                    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+                    let mut file = std::fs::File::options();
+                    let file = file.append(true).open(shelf.path().join(name));
+                    let aged = file.and_then(|file| file.set_modified(then));
+                    aged.expect("aged");
+                }
+                let files = files(&folder, &archive).await;
+                files
+                    .into_iter()
+                    .map(|(f, away)| (f.name, away))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let row = |name: &str, away: bool| (name.to_owned(), away);
+        assert_eq!(listed(&archive), [row("both", true), row("old", true)]);
+        assert_eq!(listed(&folder), [row("both", false), row("old", true)]);
+        std::fs::remove_dir_all(path).expect("removed");
+    }
 }

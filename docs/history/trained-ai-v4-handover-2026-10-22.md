@@ -1,7 +1,7 @@
 # Übergabe an Gemini 4 Argon: Playernet v4 implementieren und trainieren
 
 **Datum:** 22. Oktober 2026.
-**Repository:** `/home/ace/Projects/baylee`.
+**Repository:** `~/Projects/baylee`.
 **Geprüfte Basis:** `main` / `HEAD` @ `30779bc920147a2a2acc713ebcb784badceced4a`.
 **Arbeitsgrundlage:** [überarbeitetes Architektur- und Trainingsproposal](../proposals/trained-ai-v4.md).
 
@@ -74,7 +74,7 @@ Zeilennummern sind keine Autorität.
 Der vorherige Auftrag hat nur Dokumentation geändert. Es wurden Quellpfade,
 historische JSON-Berichte und aktuelle Primärquellen geprüft sowie kleine
 CPU-Proben ausgeführt. Kein neuer Trainingslauf, keine v4-Implementierung,
-keine Backendinstallation und kein Benchmark auf `acenb` wurden durchgeführt.
+keine Backendinstallation und kein Benchmark auf dem Laptop wurden durchgeführt.
 Keine vollständigen Rust-/Release-Gates sind für diesen Review ausgeführt.
 Die Freigabetabellen des Proposals sind noch zu erfüllende Anforderungen.
 
@@ -99,7 +99,7 @@ anschließend nachweislich; fremde Prozesse bleiben unberührt.
 | Einsatz | Hardware / Vorgabe |
 | --- | --- |
 | Training | Ryzen 9 3900X, 24 Threads, 64 GB RAM, RTX 4070 Ti mit 12 GB VRAM |
-| Später live, `acenb` | Ryzen 7 PRO 7840U, 32 GB RAM, Radeon 780M, Phoenix XDNA NPU, Ubuntu 26.04 vorgesehen |
+| Später live, the laptop | Ryzen 7 PRO 7840U, 32 GB RAM, Radeon 780M, Phoenix XDNA NPU, Ubuntu 26.04 vorgesehen |
 | Klare Entscheidung | vollständige Antwort möglichst unter 50 ms |
 | Schwierige Entscheidung | 15–45 s erlaubt, äußerste Frist 60 s oder frühere Tischfrist |
 
@@ -113,7 +113,7 @@ Speicher und Latenz messen: vollständiger Featurebau, Beobachtungsupdate,
 Boardencoder, Denkblock, Kandidatendekodierung, Synchronisation und Export.
 Berichte p50/p95/p99, kalten Start, kleine/große Bretter und 1/4/8 gleichzeitig
 aktive KI-Sitze. BF16/VNNI-Instruktionen allein sind kein Laufzeitnachweis.
-Hardwarezugang prüfen; wenn `acenb` nicht verfügbar ist, lokalen Fortschritt
+Hardwarezugang prüfen; wenn der Laptop nicht verfügbar ist, lokalen Fortschritt
 fortsetzen und dessen Messungen ausdrücklich offenlassen.
 
 ## 4. Verifizierter Ausgangspunkt und priorisierte Befunde
@@ -279,7 +279,7 @@ bei Haus-KI-Fortsetzung. Es war ein Stellungswert `V`, kein allgemeiner
 Zugrichter `Q(observation, action)`.
 
 Die beim Review gelesenen lokalen Berichte liegen unter
-`/home/ace/baylee-data/models/`:
+`~/baylee-data/models/`:
 
 | Bericht | Historischer Befund |
 | --- | --- |

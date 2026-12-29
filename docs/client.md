@@ -5269,6 +5269,15 @@ outage, so both arms take their sentence from one `link_note` helper: the
 `Connecting` arm named `LinkLost` outright, which on a capped schedule would
 have flipped the bar between two accounts of one outage every fifteen seconds.
 
+**The dials outlast a restart of the table's server.** A dial into a server that
+restarts fails like one into a server that is gone, and once it is back a ranked
+duel gives both its players five minutes (`docs/protocol.md` §"An update and the
+ranked matches that run"). So a table whose window this client was told is
+dialled for those five minutes, or its window where that is longer, and five
+more for the restart. A server that answers that it has no such table, or
+refuses the seat four times, is there and has no chair for this client: then the
+window alone counts.
+
 ### The clock a player is on
 
 A seat was given no clock at all: on the default preset a player saw nothing
@@ -5276,7 +5285,10 @@ for ten minutes and then lost a decision in silence. `PlayerView`
 `decision_remaining_ms` is the number (`VIEW_VERSION` 25), **relative**
 milliseconds from the moment its view was built, so the client counts down
 from it and takes the next view as the correction — an absolute deadline
-would make this machine's clock a rules question.
+would make this machine's clock a rules question. It keeps the moment the time
+is out on a time line of its own (`passing`), which goes on while no frame is
+drawn and while the device sleeps, and never adds up frames: a tab that was
+hidden for a minute and a half showed that much too long until 29.12.2026.
 
 The owner's question on #69 was not "how many seconds" but **"does the player
 ever see the clock, and from when"**, and the answer then was the warning: the
@@ -11962,7 +11974,8 @@ goes through `Prefs::edit`, a borrow that marks the value dirty when it is
 dropped — a `pub` field would let one caller forget, and the symptom would be
 a setting that survives until the next restart and then silently reverts.
 Writes are debounced, so dragging a slider costs one request rather than
-twenty.
+twenty. One still waiting when the client is closed or leaves a phone's screen
+goes out in that frame (`leaving::on_leaving`).
 
 **The shipped defaults are a round an account takes once.** A fresh account
 starts on the owner's own stops and automation, read off his account on the
@@ -12125,12 +12138,20 @@ mute and the turn cue keep their own controls. The desktop login's power
 button and the gateway and lobby account menus can quit Baylee, and an
 active account can sign out through the same account menu.
 *Frame rate at rest* (Bildrate in Ruhe, 30 · 60; Low and Medium 30, High
-and Ultra 60) is what a table eases to two seconds after the last input
-and the last thing the game did; at or above the frame limit it does not
+and Ultra 60) is what a table eases to after the last input and the last
+thing the game did, on a phone after three seconds, on a desktop after two
+minutes; at or above the frame limit it does not
 ease at all, so 60 under Medium is the table as it paced before the row
 (`graphics::RestLimit`, `at_a_rest_rate_of_sixty_the_table_never_eases_down`);
 a file from before it takes its preset's, and it is drawn where the frame
-limit is. Show frame rate is a corner counter. Controls rebinds the shell's keys
+limit is. *Table resolution* (Automatic · 100 · 75 · 60 %) is the size the 3D
+scene is drawn at; the interface over it always has the window's own
+(`graphics::SceneSize`, `scenepass.rs`). Automatic goes by the measured frame
+time (`graphics::LoadWindow`): a phone starts at 75, goes to 60 while time is
+short and up a step after a calm minute, longer each time it had to come back;
+a desktop starts at 100 and keeps a step only if it made the frames faster; a
+browser stays at 100. A number the player chose is kept. Show frame rate is a
+corner counter. Controls rebinds the shell's keys
 (`KEYBOARD.md` §5): a chord another live action holds is refused naming
 it, nothing written, and the same key again (or *Take it*) moves it
 (`a_rebind_conflict_is_refused_with_its_reason_and_then_taken`).
@@ -14464,20 +14485,31 @@ named by its program and settings folder, and ends if a client took it.
 are read; the latest waits (`links::Arrived`) and the window comes
 forward, never in a passive dev-control run. The lobby follows it only
 at rest: not in a game or replay (the lobby's systems do not run there),
-not over another question, the terms or About, not while a request or an
-address check is under way. `open` does nothing more. `signin` opens
+not over another question (the report form's and the administration's
+included), the terms or About, not while a request or an address check is
+under way. `open` does nothing more. `signin` opens
 Central's sign-in when nobody is signed in anywhere, with `‹` back to the
 device's gateways, and no gateway is entered after it: the account's list
 is shown. A gateway link:
 
 - signed in at Central: asks at once, and the gateway joins the account's
   list (`sync_gateways`, `Account::save`; refused when it holds 128);
-- signed out: opens Central's sign-in first and keeps the link; after the
-  sign-in (and Central's terms) it asks for the account's list; back with
-  `‹` instead, it asks for this device's list;
-- signed in at a gateway with its own accounts, or offline: asks for this
-  device's list;
+- signed out: opens Central's sign-in, unless it stands already (the form a
+  launch opens), and keeps the link; after the sign-in (and Central's terms)
+  it asks for the account's list;
+- past that form without an account, back from it with `‹`, playing offline,
+  or signed in at a gateway with its own accounts: asks for this device's
+  list. Offline play leaves Central's form open behind it; the gateway joins
+  the device's list all the same (`gateway_answered`);
 - already in that list: says so and asks nothing.
+
+**The link on the sign-in form** (`lobby/front/waiting.rs`). While a gateway's
+link, an invite's or a challenge's waits, Central's form names it in one line
+under the sign-in: "Sign in, and Baylee asks whether to add
+https://gateway.example.org to your account." The cross beside it ("Not now")
+drops the link. The line is no status: a refused sign-in leaves it standing.
+Each link is asked about once; a newer link replaces the one that waits. The
+line never carries an invite's code, and neither does `/state`.
 
 The question (`confirm::Destructive::AddGateway`) shows the address in
 full as it would be saved, says that gateways are run by other people and
@@ -14613,10 +14645,12 @@ to Central and nowhere else, and neither the log nor `/state` names it.
 - Accepted: Central makes the two friends (`RedeemFriendInvite`, never
   linking an address), and "You and Mara#002a are friends now." The
   contacts follow from Central's push as any new friend does.
-- Signed out: Central's sign-in comes first (with `‹` back), as for a
-  challenge's link, and the question after it. A guest, a gateway's own
-  account or offline play: "Sign in with your Baylee account to accept a
-  friend invite", and the link is dropped.
+- Signed out: Central's sign-in comes first and names what waits, as for a
+  gateway's or a challenge's link, and the question comes after it. Past that
+  form, for a guest, with a gateway's own account or offline: "Sign in with
+  your Baylee account to accept a friend invite", said once and not again to
+  a player who read it on the form. The link waits on, and the question comes
+  after the next sign-in at Central.
 
 ## Where a packaged desktop build finds its fonts
 
@@ -14786,8 +14820,8 @@ has no route under `/play` and a test keeps it so
   build with the gateway (a copy beside the old directory, then one rename),
   because gateway and clients ship as one build. Without the toolchain, or
   when the build fails, the client installed last stays and the backend
-  deploys all the same. Trunk is pinned at **0.21.14** and installed once by
-  hand, never by the script: `cargo install --locked trunk@0.21.14`. Its
+  deploys all the same. Trunk is pinned at **0.22.3** and installed once by
+  hand, never by the script: `cargo install --locked trunk@0.22.3`. Its
   first build downloads `wasm-bindgen` and `wasm-opt` into `~/.cache/trunk`,
   so the server needs to reach GitHub then. A release build is
   163 MB of wasm (29.12.2026: 88 MB of code, 55 MB of the cards' tables, the rest
@@ -14976,6 +15010,18 @@ has no route under `/play` and a test keeps it so
   nowhere, that one tab plays, and that a phone is asked before it downloads
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
+- **What the page keeps.** `cargo tools web keep <dist>` visits a build three
+  times. First it is offered a forged media catalog, which it has to refuse
+  while its own film runs, and plays some turns offline. Then a signed catalog
+  one revision on is there: the page has to keep it with its films, and list and
+  show the replay of the game. On the third visit the media host answers
+  nothing, the kept film has to run, the game goes into the archive, and a
+  report arrives with its picture. Nothing leaves the machine: the browser hands
+  the media host's requests to the test. Nobody but the media key's owner signs a
+  catalog the page accepts, so the test serves the build with a key of its own in
+  that one's place (`web/keep.rs`); the build has no switch for it. It has to be
+  built from the checkout the tool runs in. The release's own checklist has it
+  ([releasing.md](releasing.md) §"Cutting one").
 - **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
   first opens the page with one byte of every film changed, of which it may draw
   no picture, and again with the films as they are, which have to run. Then it
@@ -15019,9 +15065,59 @@ including the [composition boundary](https://developer.mozilla.org/en-US/docs/We
 Outside composition the field emits one action after the current text.
 Cancellation takes precedence and holding a key cannot submit the next field.
 
-Where the platform owns the typing, the client's own key handling is skipped
+Where the platform owns the typing, the lobby's own key handling is skipped
 outright — the browser's input has focus, so the canvas sees nothing, and
 anything it did see would be entered twice.
+
+**Two ways into a field.** `SoftKeyboard` (`softkeys.rs`) is the only
+way a page's text reaches the game:
+
+- The lobby, the deck builder, the pile's filter and the log's search each
+  *own* the `<input>` while they have it (`Owner`): they open it with a value and
+  read whole texts back. None hears or closes what is another's.
+- Every other field reads keys, on every platform: the report form, the chat's
+  message and its one-line boxes, the question to the log's assistant and the
+  rows of the filter builder. Such a field says once a frame that it has the
+  caret and what it holds (`SoftKeyboard::serve`, with its `Place`); of two that
+  say so the upper one is right. A page then lets a `<textarea>` type for it and
+  turns every change into the keys that make it
+  (`softkeys/browser_actions/strokes.rs`): a word an input method finished, a
+  correction (the old letters back, the new word in), an emoji, a caret a phone's
+  keyboard moved. Limits, suggestions, Enter and Escape are therefore the
+  desktop's own code. A new field that reads keys has to be served, or nobody can
+  type into it in a browser. While one is served the owner behind it hears
+  nothing, and gets the input back afterwards.
+
+A paste goes to a field with lines as Ctrl+V with that text on the clipboard
+(`boot.js`, `baylee:paste`), so a line break in it is never an Enter that sends;
+a field of one line takes it as typed, its breaks as blanks. The element is
+written only when the game made something else of the text, after two frames of
+silence; while an input method composes only when the words differ, and after
+twenty.
+
+**Under a finger.** A browser raises its keyboard only for a focus given while
+the finger's own event is handled, and the game answers a frame later. So the
+game tells the page where its fields are (`cursor.rs`, whatever shows a text
+cursor and is not beneath a sheet), and the page's `touchend` gives the focus at
+once when the finger lifts off one. The field with the caret is filled before
+that, so what is typed before the next frame is not lost; if the game does not
+take the field within half a second, the focus goes again. A tap beside every
+field puts the keyboard away. One on a control does so in the lobby, where the
+ring leaves the field with it; in a chat and in a game it does not: "Send" and
+the suggestions keep it. Enter and Tab lead on to the next field with the
+keyboard up, and to a control without it. A caret that comes to a field by
+itself, as a new screen gives one, raises no keyboard and puts one that is up
+away; a sheet over a field of the lobby does the same (only there the game tells
+the page which field has the caret; any other field is followed by its place and
+width). A finger that rests on a field for half a second pastes. While the
+keyboard covers the page, the canvas is moved up by what the tapped field lacks,
+read from the `visualViewport`; winit's coordinates are the canvas's own and do
+not notice. It stands still while a finger is on it, and a keyboard closed by a
+press goes when the finger lifts: otherwise the control would slide away from
+under the finger. Every one of the fields does it, the lobby's too.
+
+`cargo tools web type` holds this against Chromium with a finger, composed text
+and a keyboard that covers half of 844 × 390 (`docs/dev-tools.md`).
 
 `index.html` carries the rest: `touch-action: none` so a swipe is the game's
 and not the page's, `overscroll-behavior: none` against iOS rubber-banding, no
@@ -15079,8 +15175,10 @@ curl -s -XPOST localhost:28770/pause     -d '{}'
 curl -s -XPOST localhost:28770/step      -d '{"frames":6}'
 curl -s -XPOST localhost:28770/perf      -d '{"reset":true}'   # then again: the window's numbers
 curl -s -XPOST localhost:28770/hide      -d '{"what":"felt"}'  # {"hidden":false} gives it back
-curl -s -XPOST localhost:28770/msaa      -d '{"samples":1}'
-curl -s -XPOST localhost:28770/executor  -d '{"single":true}'
+curl -s -XPOST localhost:28770/msaa      -d '{"samples":1,"fxaa":false}'
+curl -s -XPOST localhost:28770/scene     -d '{"own":true,"scale":0.6}'   # {"own":null} asks the chip again
+curl -s -XPOST localhost:28770/layers    -d '{"x":500,"y":300}'
+curl -s -XPOST localhost:28770/executor  -d '{"single":true}'   # "render":true for the render world
 ```
 
 Use a fresh isolated configuration for each test client; never point agent
@@ -15144,14 +15242,19 @@ Gallery keyboard checks start in an offline or signed-in lobby. Shell panel
 contrast measurements exclude the separately rendered social controls;
 scroll checks aim around them rather than sending their wheel events to chat.
 
-The last four are for measuring, and `docs/perf-client.md` says how: `/perf`
+The last six are for measuring, and `docs/perf-client.md` says how: `/perf`
 reports frame time, main-schedule time, entities, systems and allocations per
 frame (a `dev-control` build counts allocations through its own global
 allocator) over the window since the last reset; `/hide` takes every entity
 of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
-`shell_ui`, `chat_glass`), so one switch gives both a drawing's GPU cost and, by a
-full-frame diff, what it contributes to the picture. `home` puts the lobby
+`shell_ui`, `chat_glass`), an interface material by the name of its type
+(`SnowMaterial`), or every box shadow (`shadow`), so one switch gives both a
+drawing's GPU cost and, by a full-frame diff, what it contributes to the
+picture; `soft_shadow` gives Bevy's own shadow shader back (`softshadow.rs`).
+`/scene` draws the table in our one pass or in Bevy's two and at a part of the
+window's size (`scenepass.rs`), and `/layers` counts how often the interface
+paints each pixel and names what lies over a point. `home` puts the lobby
 of panels in the painted home's place, in the same window and run.
 
 Three rows of `/state` measure the lobby rather than the table.
@@ -16614,7 +16717,8 @@ resolution and dev-control input coordinates remain unchanged. Shell layout
 uses `hud::scale::desktop_space`, table HUD placement uses `space`, and
 pointer coordinates are converted at placement/drag boundaries. Dev-control
 continues to report and accept logical **window** pixels, including below
-the floor and on Retina displays. Native mobile and web layouts are unchanged.
+the floor and on Retina displays. A phone's shell has a canvas of its own since
+28.12.2026 (`docs/mobile.md`).
 
 Speed is public seat state (`SeatView::speed`, `VIEW_VERSION` 78): zero means
 engines have not started and adds no HUD detail. Once started, the seat plate

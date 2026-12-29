@@ -1,0 +1,15 @@
+RowInputLayout = Interfaccia
+HelpInputLayout = Aree grandi per le dita o compatte per il mouse. Automatica segue ciò che hai usato per ultimo
+InputAuto = Automatica
+InputMouse = Mouse
+InputTouch = Tocco
+RowPadPictures = Pulsanti del controller
+HelpPadPictures = Come sono disegnati i pulsanti. Automatica riconosce il controller
+PadPicturesLetters = A in basso
+PadPicturesShapes = Forme
+PadPicturesRight = A a destra
+PadPicturesDots = Punti
+RowPadConfirms = Conferma con
+HelpPadConfirms = Il pulsante che sceglie. L’altro dei due torna indietro
+PadConfirmsLower = In basso
+PadConfirmsRight = A destra

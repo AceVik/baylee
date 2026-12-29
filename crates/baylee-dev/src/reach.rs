@@ -217,13 +217,15 @@ impl Named {
 }
 
 /// Files that change what every crate is built from or how its tests run:
-/// any manifest (features unify across the workspace), the lock file, the
-/// toolchain, cargo's own configuration and nextest's.
+/// any manifest (features unify across the workspace), the lock file, a patched
+/// copy of somebody else's crate, the toolchain, cargo's own configuration and
+/// nextest's.
 fn builds_every_crate(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     matches!(name, "Cargo.toml" | "Cargo.lock" | "rust-toolchain.toml")
         || path.starts_with(".cargo/")
         || path.starts_with(".config/")
+        || path.starts_with("vendor/")
 }
 
 /// The crate a path lies in: the one with the longest directory, since
@@ -620,6 +622,7 @@ mod tests {
             "rust-toolchain.toml",
             ".cargo/config.toml",
             ".config/nextest.toml",
+            "vendor/wgpu-hal/src/lib.rs",
         ] {
             assert_eq!(
                 reached(&ws, &[path, "crates/app/src/lib.rs"]),

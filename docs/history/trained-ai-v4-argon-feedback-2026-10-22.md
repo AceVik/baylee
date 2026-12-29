@@ -2,7 +2,7 @@
 
 **Datum:** 22. Oktober 2026.
 
-**Repository:** `/home/ace/Projects/baylee`.
+**Repository:** `~/Projects/baylee`.
 
 **Reviewbasis:** laufende, uncommittete v4-Arbeiten auf `30779bc920147a2a2acc713ebcb784badceced4a`.
 
@@ -60,7 +60,7 @@ Im Duell/FFA bleibt für den Value-Softmax nur der eigene Sitz übrig:
 Value ist identisch 1,0; der Value-Loss kann diesen Fehler nicht beheben.
 Im Teamspiel konkurriert der eigene Sitz mit seinen Teamkameraden.
 
-Am damaligen `/home/ace/baylee-data/v4/models/v4-phase-b/model.onnx`
+Am damaligen `~/baylee-data/v4/models/v4-phase-b/model.onnx`
 wurde Value=1,0 direkt reproduziert. Mit einem manuell korrigierten
 Active-Maskeneingang änderte sich der Wert.
 
@@ -81,7 +81,7 @@ temperature=0, thinking_steps=1, behavior_logprob=0
 
 `Source::Seat` wird pauschal zu `Net`.
 
-Im untersuchten `/home/ace/baylee-data/v4/datasets/d4-rl1/train` waren:
+Im untersuchten `~/baylee-data/v4/datasets/d4-rl1/train` waren:
 
 - 61.440 Entscheidungen;
 - 0 nichtnull Behavior-Logprobs;
@@ -233,7 +233,7 @@ eingefrorene Testpools und geeignete Konfidenzintervalle.
 Unterscheide „DSL bereits gesehen, Gameplay neu“ von vollständig
 unbekannten Kartenstrukturen; Phase A liest die Vokabeltabelle mit.
 
-Die damaligen Rolloutberichte unter `/home/ace/baylee-data/v4/eval/`
+Die damaligen Rolloutberichte unter `~/baylee-data/v4/eval/`
 zeigten gegen `steady` bei Temperatur 0,75: 3/32 Siege im Duell, 0/16
 im 2v2 und 0/16 im Vierer-FFA. Das sind kleine Pilotmessungen,
 kein Nachweis erfahrener Spielstärke. Gute Top-1-Accuracy und

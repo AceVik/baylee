@@ -111,6 +111,7 @@ pub mod journey;
 pub mod keyboard_focus;
 pub mod keys;
 pub mod lan;
+pub mod leaving;
 mod lifecycle;
 pub mod lifeflash;
 pub mod loading;
@@ -126,9 +127,12 @@ pub mod media;
 pub mod memory;
 pub mod modesheet;
 pub mod net;
+#[cfg(test)]
+pub(crate) mod offscreen;
 pub mod outside;
 pub mod pad;
 pub mod participant_names;
+pub mod passing;
 pub mod pipelines;
 pub mod pixels;
 pub mod platemat;
@@ -139,6 +143,7 @@ pub mod recall;
 pub mod records;
 pub mod replay;
 pub mod rowbar;
+pub mod scenepass;
 pub mod searched;
 pub mod settings;
 pub mod sheen;
@@ -147,6 +152,7 @@ pub mod shellmat;
 pub mod shellui;
 pub mod sky;
 pub mod softkeys;
+pub mod softshadow;
 pub mod sound;
 #[cfg(feature = "dev-control")]
 pub mod staged;
@@ -1841,6 +1847,7 @@ fn keep_the_table_connected(
         LinkState::Connecting => {
             retry.schedule.hold_for(table);
             retry.schedule.refusals(host.0.ticket_refusals());
+            retry.schedule.found(!host.0.table_is_gone());
             retry.schedule.stayed_down(time.delta_secs());
             show_link(&mut duel, baylee_client_core::reconnect::link_note());
         }
@@ -1871,6 +1878,7 @@ fn keep_the_table_connected(
             // refusals say, when they run out, whether it was the sign-in.
             retry.schedule.hold_for(table);
             retry.schedule.refusals(host.0.ticket_refusals());
+            retry.schedule.found(!host.0.table_is_gone());
             retry.schedule.stayed_down(time.delta_secs());
             if retry.schedule.exhausted() {
                 show_link(&mut duel, gave_up(&retry.schedule));

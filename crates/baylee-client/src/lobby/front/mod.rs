@@ -45,6 +45,7 @@ pub(crate) mod keys;
 pub(crate) mod links;
 pub(crate) mod progress;
 pub(crate) mod terms;
+pub(crate) mod waiting;
 
 use super::keyboard::choose_gateway;
 use super::press::Cx;
@@ -1108,7 +1109,7 @@ pub(super) const LOGO_ASPECT: f32 = 1942.0 / 809.0;
 /// `1280×720` and leave headroom for an inline banner at `1600×938`.
 pub(super) fn logo_width(m: crate::shellkit::ShellMetrics, height: f32, full: bool) -> f32 {
     let by_width: f32 = match m.frame {
-        Frame::Phone => return 185.0,
+        Frame::Phone => return 240.0,
         Frame::Compact | Frame::Narrow => 350.0,
         Frame::Wide => 520.0,
         Frame::Vast => 580.0,
@@ -1220,9 +1221,12 @@ pub(super) fn front_door(
         let left = commands
             .spawn((
                 Node {
-                    width: px_fixed(logo_width + 8.0),
+                    // Four controls of a finger's size, one of them the
+                    // language with its flag.
+                    width: px_fixed((kit.m.control * 5.0).max(logo_width + 8.0)),
                     flex_shrink: 0.0,
                     flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
                     row_gap: px_fixed(kit.m.gap),
                     ..default()
                 },
@@ -1246,7 +1250,17 @@ pub(super) fn front_door(
         commands.entity(panes).add_children(&[left, stage]);
         commands.entity(page).add_child(panes);
         community(commands, left);
-        commands.entity(left).add_children(&[version, info]);
+        let foot = commands
+            .spawn((
+                Node {
+                    column_gap: kit.m.px(8.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_children(&[version, info])
+            .id();
+        commands.entity(left).add_child(foot);
     } else {
         // Flexible top and bottom spacers position the front-door stack (logo,
         // tagline, sign-in card, and the four community pills) ~116 px below
@@ -1384,6 +1398,8 @@ pub(crate) enum FrontPress {
     WithoutAccount,
     /// From the device's own gateways back to Central's sign-in.
     BackToCentral,
+    /// The link behind the sign-in is let go (`waiting`).
+    DropLink,
     AddGateway,
     /// Off to baylee.app, where the browser client's player signs in
     /// (`websign`).
@@ -1497,6 +1513,7 @@ impl FrontPress {
                 #[cfg(not(target_arch = "wasm32"))]
                 super::central::back_to_sign_in(state);
             }
+            FrontPress::DropLink => state.link_waits.dropped = true,
             #[cfg(target_arch = "wasm32")]
             FrontPress::WebSignIn => super::websign::leave(state),
             #[cfg(target_arch = "wasm32")]

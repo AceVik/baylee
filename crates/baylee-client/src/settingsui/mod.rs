@@ -66,6 +66,8 @@ pub(crate) struct View<'a> {
     pub(crate) stands_still: Option<crate::vista::Still>,
     /// What this build has.
     pub(crate) builds: Builds,
+    /// The graphics chip can smooth edges with two samples a pixel.
+    pub(crate) two_samples: bool,
     /// The lobby's metrics, for the panels this screen hosts as they are
     /// (the seat panel, the updater).
     pub(crate) metrics: Metrics,
@@ -82,6 +84,7 @@ fn sidebar_width(kit: Kit) -> Val {
     match kit.m.frame {
         // A phone's is narrow on purpose, but its longest word has to fit
         // at the largest step (German "Sprachmodelle" at XL).
+        Frame::Phone if kit.m.touch() => px_fixed(244.0 * kit.m.factor.max(1.0)),
         Frame::Phone => px_fixed(180.0 * kit.m.factor.max(1.0)),
         _ => kit.m.px(284.0),
     }
@@ -802,6 +805,10 @@ pub(crate) fn reset_section(
             }
         }
         Section::Controls => {
+            if let Some(settings) = settings {
+                settings.controls = baylee_client_core::controls::Controls::default();
+                settings.save();
+            }
             let mut edit = prefs.edit();
             edit.keymap = defaults.keymap;
             edit.shell_keys = defaults.shell_keys;

@@ -126,7 +126,7 @@ fn only_the_assigned_decks_explicit_title_goes_to_this_match() {
     assert_eq!(unnamed.digest, deck.digest);
     assert!(link::table_title(account, &assignment, &unnamed).is_none());
     for rejected in [
-        "/home/ops/private.txt",
+        "/home/user/private.txt",
         r"C:\private\deck.txt",
         "../private.txt",
         "two\nlines",

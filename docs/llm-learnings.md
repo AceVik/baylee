@@ -3549,7 +3549,7 @@ land type"; both are convention tests that fire on a first try.
   use its tap ability; a newly entered one cannot until its controller's next
   turn. Creature age is irrelevant. Mana-value zero needs an actual SBA test,
   including an indestructible artifact land and a counter that keeps it alive.
-- Viktor explicitly requested an Astra agent with `xhigh` for engine jobs.
+- the owner explicitly requested an Astra agent with `xhigh` for engine jobs.
   Engine/DSL work was delegated accordingly, with card behavior tests and
   integration review kept in the parent task; cargo gates are serialized.
 - A separate GPT-6.1 Sol `medium` review was then explicitly requested. It

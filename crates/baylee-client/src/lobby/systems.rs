@@ -795,9 +795,18 @@ pub(super) fn softkeys(
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
 ) {
+    // A row of the filter reads keys, on every platform.
+    if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
+        let panel = state.lobby.builder().panel();
+        if let Some(row) = panel.and_then(|panel| panel.typing()) {
+            let kind = baylee_client_core::lobby::FieldKind::Name;
+            keys.serve(crate::softkeys::Place::BuilderRow, kind, row.field());
+        }
+    }
     if !SoftKeyboard::owns_typing() {
         return;
     }
+    let mut keys = keys.by(crate::softkeys::Owner::Lobby);
     // Focus also moves on arrival, on rebuild and when the navigation
     // ring follows the caret. Never create an IME session for those moves,
     // or feed the previous editor's text into a different field.
@@ -837,6 +846,8 @@ pub(super) fn softkeys(
         drop(keys.drain());
         return;
     }
+    // A field that stood over the form is gone: the form's has the input again.
+    let returned = keys.returned();
     // The builder counts its own placements, so it gets its own tally: one
     // shared counter would open the keyboard on the way between the screens.
     if builder_types(&state) {
@@ -854,7 +865,7 @@ pub(super) fn softkeys(
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let activated = *build_epoch != builder.focus_epoch();
-        if activated {
+        if activated || returned {
             *build_epoch = builder.focus_epoch();
             keys.open(builder.focus().kind(), builder.focused_text());
             return;
@@ -918,7 +929,7 @@ pub(super) fn softkeys(
     // watching which field is focused.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let activated = *epoch != state.lobby.focus_epoch();
-    if activated {
+    if activated || returned {
         *epoch = state.lobby.focus_epoch();
         if state.lobby.typing_here() {
             let field = state.lobby.focus();
@@ -937,7 +948,7 @@ pub(super) fn softkeys(
         return;
     }
     if !state.lobby.typing_here() {
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        // The ring went on to a control, and the keys go with it.
         keys.close();
         keys.drain();
         return;

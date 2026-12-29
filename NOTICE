@@ -136,6 +136,18 @@ used under its MIT License:
 The card lists are Wizards of the Coast's products; the card names in them
 are Wizards' material on the footing of the first paragraph.
 
+vendor/wgpu-hal/ is a modified copy of wgpu-hal 30.0.2 by the gfx-rs
+developers (https://github.com/gfx-rs/wgpu), licensed under the MIT License
+or the Apache License 2.0, whose texts are in that folder. The one modified
+file is src/vulkan/descriptor.rs, which carries the wgpu project's own later
+correction (vendor/README.md).
+
+vendor/opus-decoder/ is a modified copy of opus-decoder 0.1.1, Copyright (c)
+2026 Tadeusz Wójcik (https://github.com/TadeuszWolfGang/Rusopus), licensed
+under the MIT License or the Apache License 2.0, whose texts are beside that
+folder. The modified files are under src/ and carry that project's own later
+change (vendor/README.md names them).
+
 Linux builds dynamically link the system's GNOME libsecret library
 (https://gitlab.gnome.org/GNOME/libsecret), licensed under LGPL-2.1-or-later.
 Its copyright notices include Collabora Ltd. (2011) and Red Hat Inc. (2012).

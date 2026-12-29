@@ -110,7 +110,7 @@ async fn say(ws: &mut Socket, action: &PlayerAction) {
 
 /// Answers `asked` as a timeout would and waits until the engine took it:
 /// the hash it moved to.
-async fn answer(ws: &mut Socket, asked: &[u8], probe: &EngineProbe) -> u64 {
+pub(super) async fn answer(ws: &mut Socket, asked: &[u8], probe: &EngineProbe) -> u64 {
     let before = probe.hash.borrow().expect("the game is built");
     let pending: Pending = baylee_core::wire::decode(asked).expect("a question");
     let action = timeout_answer(&pending).expect("the question has a plain answer");
@@ -656,6 +656,16 @@ async fn a_game_an_older_build_played_goes_on_there() {
     let (mut gw, token, game, seat_token, preset, pieces) =
         a_game_an_older_build_played("older", &older).await;
     gw.restart();
+    // The first thing asked, before any agent is there: a client reads a table
+    // that is not known as one that is gone (`baylee_protocol::NO_SUCH_GAME`).
+    let _ = common::seat_ticket(gw.port, &game, &seat_token);
+    let (status, body) = common::ask_ticket(
+        gw.port,
+        &seat_token,
+        r#"{"socket":"seat","game":"01a2c012-1bb9-7671-a71b-e212f9a8e2e0"}"#,
+    );
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(json_field(&body, "error"), baylee_protocol::NO_SUCH_GAME);
     let _ = common::lobby_ticket(gw.port, &token);
     let (agent, mut orders) = an_agent_keeping(&gw, &older).await;
 

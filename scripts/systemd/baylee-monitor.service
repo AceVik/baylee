@@ -6,7 +6,7 @@ Documentation=https://github.com/AceVik/baylee
 Type=simple
 # For a phone on a trusted LAN, bind the machine's explicit LAN address and
 # allow any name the phone uses for it, e.g.
-#   --bind 192.168.0.103:8787 --allow-host bigace.local:8787
+#   --bind 192.168.1.50:8787 --allow-host build-pc.local:8787
 # Add `--pipeline /absolute/train_ops/execution-dir` (repeatable) for the
 # training panel, and `--peer NAME=http://HOST:PORT` for a link to another
 # machine's Pulse. A machine that must start without a login also needs

@@ -187,3 +187,67 @@ fn clearing_the_world_without_an_exit_message_preserves_the_hosted_game() {
     drop(app);
     gateway.assert_no_departure();
 }
+
+/// The chat's state waits two seconds for the next change. A phone may end
+/// the client before they are over, once it is off the screen.
+#[test]
+fn the_chats_state_is_written_before_the_client_can_end() {
+    let mut app = headless();
+    let written = |app: &mut App| {
+        app.update();
+        app.world_mut()
+            .resource_mut::<crate::social::SocialHost>()
+            .state_file_for_test()
+    };
+    assert_eq!(written(&mut app), None);
+    assert_eq!(written(&mut app), None, "it waits");
+    app.world_mut()
+        .write_message(bevy::window::AppLifecycle::Suspended);
+    assert_eq!(written(&mut app).as_deref(), Some(&b"state"[..]));
+}
+
+/// A deleted deck waits six seconds for its Undo. The client's last frame
+/// does not wait with it, and is not over before the gateway has heard.
+#[test]
+fn a_deletion_is_sent_before_the_client_can_end() {
+    type Leave = fn(&mut World);
+    let ways: [Leave; 2] = [
+        |world| {
+            world.write_message(AppExit::Success);
+        },
+        |world| {
+            world.write_message(bevy::window::AppLifecycle::WillSuspend);
+            world.write_message(bevy::window::AppLifecycle::Suspended);
+        },
+    ];
+    for leave in ways {
+        let gateway = Gateway::new();
+        let deletions = || {
+            let lines = gateway.lines.lock().unwrap();
+            let gone = |line: &&String| line.starts_with("DELETE /decks/d1 ");
+            lines.iter().filter(gone).count()
+        };
+        let mut app = headless();
+        stocked(&mut app);
+        app.update();
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.gateway.clone_from(&gateway.base);
+        }
+        to_decks(&mut app);
+        press(&mut app, Press::Decks(DecksPress::Delete(0)));
+        app.update();
+        assert_eq!(deletions(), 0, "it has its Undo");
+
+        leave(app.world_mut());
+        app.update();
+        assert_eq!(deletions(), 1);
+        let state = app.world().resource::<LobbyState>();
+        assert!(state.undo.is_none());
+        assert_eq!(state.lobby.staged_delete(), None);
+        // A phone's player may come back.
+        app.update();
+        app.update();
+        assert_eq!(deletions(), 1);
+    }
+}

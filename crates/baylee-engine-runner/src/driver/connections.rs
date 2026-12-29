@@ -25,6 +25,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         }
         if !self.attached.contains(&seat) {
             self.attached.push(seat);
+            self.allowance_back(player);
         }
         // Once more, now that the socket is registered. A seat that was on
         // the reconnect window a line ago is on the decision clock as of
@@ -51,6 +52,10 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             session.connection_back(player);
         }
         self.lost.retain(|s| *s != seat);
+        self.returned(player);
+        let Some(session) = self.session.as_mut() else {
+            return Vec::new();
+        };
         // A new socket says anew what answers the seat (`v1::SeatMind`);
         // until it does, the record does not credit it with what the last
         // one said. A resync is the same socket.
@@ -193,6 +198,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             return Vec::new();
         };
         let was_here = self.attached.contains(&seat);
+        if was_here {
+            self.allowance_gone(PlayerId::new(seat));
+        }
         if seat == 0 && self.is_challenge() {
             self.challenge.interrupt();
             if detached.left {
@@ -227,6 +235,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         let player = PlayerId::new(seat);
         let here = self.another_player_here_now(player);
         let budget = self.pump_budget;
+        let away = self.session.as_ref().map(|s| self.away_secs(s, player));
         let Some(session) = self.session.as_mut() else {
             return Vec::new();
         };
@@ -275,7 +284,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         if !was_here {
             return Vec::new();
         }
-        let wait = here.then(|| session.reconnect_window_secs());
+        let wait = away.filter(|_| here);
         if !session.connection_lost(player, wait) {
             return Vec::new();
         }

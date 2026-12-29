@@ -171,14 +171,17 @@ pub(in crate::lobby::room) fn bar(
             (false, _) => tint(team),
         };
         let base = accent.with_alpha(if new && !kit.m.touch() { 0.06 } else { 0.14 });
+        let finger = if kit.m.touch() {
+            px_fixed(kit.m.hit)
+        } else {
+            Val::Auto
+        };
         let face = c
             .spawn((
                 Node {
-                    min_height: if kit.m.touch() {
-                        px_fixed(kit.m.hit)
-                    } else {
-                        Val::Auto
-                    },
+                    min_height: finger,
+                    min_width: finger,
+                    justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(kit.m.px(18.)),
                     border: UiRect::all(px_fixed(1.)),
                     padding: UiRect::axes(

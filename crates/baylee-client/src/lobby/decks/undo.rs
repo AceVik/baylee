@@ -59,33 +59,65 @@ pub(in crate::lobby) fn undo_clock(
     }
 }
 
-/// The client is closing: a deletion still waiting for its Undo goes out
-/// now, on this thread, so a deck the player saw go does not come back
-/// (S-10). Natively only: a browser tab that closes takes its requests with
-/// it, and the deck stays.
-#[cfg(not(target_arch = "wasm32"))]
-pub(in crate::lobby) fn flush_on_exit(
-    mut exits: MessageReader<AppExit>,
-    mut state: ResMut<LobbyState>,
-) {
-    if exits.read().next().is_none() {
+/// The client may be about to end: an edit younger than its save's wait has
+/// no copy but this one, and no save may go out for it any more. It comes
+/// back with the deck.
+pub(in crate::lobby) fn keep_the_edit(mut state: ResMut<LobbyState>) {
+    // Until a deck has arrived, the builder still holds the one before it.
+    let deck = state.lobby.builder();
+    let editing = matches!(state.lobby.screen(), Screen::Build) && deck.loaded();
+    if !editing || !deck.dirty() || state.lobby.scoped_builder() {
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
     crate::buildui::draft::Drafts::bind_private_owner(&mut state);
-    // An edit younger than its save's wait has no copy but this one, and no
-    // save will go out for it now: it comes back with the deck.
-    let deck = state.lobby.builder();
-    if deck.dirty() {
-        let draft = deck.draft();
-        if !draft.is_empty() {
-            let visit = state.lobby.builder().visit();
-            state.drafts.keep_visit(visit, &draft);
-        }
+    let draft = state.lobby.builder().draft();
+    if !draft.is_empty() {
+        let visit = state.lobby.builder().visit();
+        state.drafts.keep_visit(visit, &draft);
     }
+}
+
+/// The client may be about to end: a deletion still waiting for its Undo
+/// goes out now, so a deck the player saw go does not come back (S-10).
+/// Closed, it is sent on this thread and to the end. Off a phone's screen it
+/// goes the ordinary way, as when the player leaves the Decks screen: the
+/// client may well come back and takes the answer then. It is waited for all
+/// the same, a moment, because the phone may end the process after this
+/// frame. Natively only: a browser tab that closes takes its requests with
+/// it, and the deck stays.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::lobby) fn send_the_deletion(
+    mut exits: MessageReader<AppExit>,
+    mut state: ResMut<LobbyState>,
+    mailbox: Res<Mailbox>,
+) {
+    let closing = exits.read().count() > 0;
+    if state.lobby.staged_delete().is_none() {
+        return;
+    }
+    state.undo = None;
     let Some(request) = state.lobby.flush_delete() else {
         return;
     };
+    if !closing {
+        // Less than the phone's own thread waits for this frame
+        // (`activity::LAST_FRAME`).
+        let most = std::time::Duration::from_secs(1);
+        // The answers to the lobby's own requests that lie there already.
+        let heard = || {
+            let answer = |reply: &&Reply| matches!(reply, Reply::Event(_) | Reply::Remote(..));
+            let replies = mailbox.0.lock();
+            replies.map_or(0, |replies| replies.iter().filter(answer).count())
+        };
+        let before = heard();
+        dispatch(&mut state, &mailbox, Some(request));
+        let sent = std::time::Instant::now();
+        while heard() == before && sent.elapsed() < most {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        return;
+    }
     if let LobbyRequest::DeleteDeck { deck_id } = &request
         && state.has_central_account()
         && let Some(handle) = state.central_handle()

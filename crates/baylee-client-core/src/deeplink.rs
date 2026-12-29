@@ -48,6 +48,35 @@ pub const SCHEME: &str = "baylee";
 /// The longest link read, in bytes. A website's link is a few dozen.
 pub const MAX_LEN: usize = 2048;
 
+/// `Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`: the player came back from
+/// the list of recent apps, and the intent is the one of last time.
+const FROM_HISTORY: i32 = 0x0010_0000;
+
+/// The link of an Android intent, if the player follows one of ours with it.
+///
+/// Any app can send an intent, so its `text`, which is `length` long, is not
+/// even copied when it is too long to be read. A link is ASCII, so its length
+/// in Java is its length here.
+///
+/// # Errors
+///
+/// Whatever `text` fails with.
+pub fn of_intent<E>(
+    flags: i32,
+    length: i32,
+    text: impl FnOnce() -> Result<String, E>,
+) -> Result<Option<String>, E> {
+    let read = usize::try_from(length).is_ok_and(|length| length <= MAX_LEN);
+    if flags & FROM_HISTORY != 0 || !read {
+        return Ok(None);
+    }
+    let link = text()?;
+    let ours = link
+        .strip_prefix(SCHEME)
+        .is_some_and(|rest| rest.starts_with(':'));
+    Ok(ours.then_some(link))
+}
+
 /// How many links a minute are read; the rest are dropped ([`Pace`]).
 pub const PER_MINUTE: usize = 10;
 

@@ -7,9 +7,10 @@
 //! app that keeps it, which may still have to fetch it. So a thread of its
 //! own opens and reads it, and [`run`] finds the bytes in [`OPEN`].
 
-use super::{Answer, Kind, bounded};
+use super::{Answer, Kind, bounded, bring};
 use crate::hud::scale::android::on_ui;
 use crate::lobby::LobbyState;
+use baylee_client_core::picker::Question;
 use bevy::prelude::*;
 use jni::{
     Env, JavaVM,
@@ -20,7 +21,7 @@ use jni::{
 };
 use std::fs::File;
 use std::os::fd::FromRawFd as _;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub(super) const AVAILABLE: bool = true;
 
@@ -28,41 +29,14 @@ pub(super) const AVAILABLE: bool = true;
 const CHOSEN: i32 = -1;
 
 /// The one question there is, and what became of it.
-static OPEN: Mutex<Open> = Mutex::new(Open {
-    asked: 0,
-    now: Now::Nothing,
-});
+static OPEN: Mutex<Question<Kind, Answer>> = Mutex::new(Question::new());
 
-struct Open {
-    /// The number of the last question. Android hands it back with the
-    /// answer, so one to an older question is told from this one's.
-    asked: i32,
-    now: Now,
-}
-
-enum Now {
-    /// Nothing was asked, or the answer was taken.
-    Nothing,
-    /// The picker is on the screen.
-    Choosing(Kind),
-    /// The document is being read, which can take as long as a download.
-    Reading(Kind),
-    /// The answer waits for a frame.
-    Answered(Kind, Answer),
-}
-
-fn open() -> std::sync::MutexGuard<'static, Open> {
+fn open() -> MutexGuard<'static, Question<Kind, Answer>> {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Answers question `asked`, unless a newer one took its place.
 fn answer(asked: i32, answer: Answer) {
-    let mut open = open();
-    if open.asked == asked
-        && let Now::Choosing(kind) | Now::Reading(kind) = open.now
-    {
-        open.now = Now::Answered(kind, answer);
-    }
+    open().answer(asked, answer);
 }
 
 pub(super) fn install(app: &mut App) {
@@ -78,26 +52,16 @@ fn run(state: Option<ResMut<LobbyState>>) {
     {
         ask(kind);
     }
-    let mut open = open();
-    if let Now::Answered(..) = open.now
-        && let Now::Answered(kind, answer) = std::mem::replace(&mut open.now, Now::Nothing)
-    {
-        state.files.answer = Some((kind, answer));
+    let answered = open().take();
+    if let Some((kind, answer)) = answered {
+        bring(&mut state, kind, answer);
     }
 }
 
-/// Shows the picker, unless it is on the screen already. A document still
-/// being read gives way: its app may never deliver it.
+/// Shows the picker, unless it is on the screen already.
 fn ask(kind: Kind) {
-    let asked = {
-        let mut open = open();
-        if matches!(open.now, Now::Choosing(_)) {
-            return;
-        }
-        // A request code is a small number to some Android versions.
-        open.asked = open.asked % 0x7fff + 1;
-        open.now = Now::Choosing(kind);
-        open.asked
+    let Some(asked) = open().ask(kind) else {
+        return;
     };
     on_ui(move |env, activity| {
         let shown = show(env, activity, kind, asked);
@@ -172,21 +136,14 @@ pub(crate) fn picked(
     result: i32,
     intent: &JObject<'_>,
 ) -> Result<()> {
-    {
-        let mut open = open();
-        let Now::Choosing(kind) = open.now else {
-            return Ok(());
-        };
-        if open.asked != asked {
-            return Ok(());
-        }
-        open.now = Now::Reading(kind);
-    }
+    let Some(kind) = open().chosen(asked) else {
+        return Ok(());
+    };
     if result != CHOSEN || intent.is_null() {
         answer(asked, Answer::Nothing);
         return Ok(());
     }
-    let read = fetch(env, activity, asked, intent);
+    let read = fetch(env, activity, asked, kind.most(), intent);
     if read.is_err() {
         answer(asked, Answer::Unreadable);
     }
@@ -198,6 +155,7 @@ fn fetch(
     env: &mut Env<'_>,
     activity: &JObject<'_>,
     asked: i32,
+    most: u64,
     intent: &JObject<'_>,
 ) -> Result<()> {
     let address = env
@@ -222,10 +180,6 @@ fn fetch(
         .l()?;
     let address = env.new_global_ref(&address)?;
     let documents = env.new_global_ref(&documents)?;
-    let most = match open().now {
-        Now::Reading(kind) => kind.most(),
-        _ => return Ok(()),
-    };
     let reader = std::thread::Builder::new()
         .name("document".into())
         .spawn(move || {

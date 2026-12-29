@@ -5,12 +5,12 @@ use super::record::{flush, pieces, play_a_little, unpacked};
 use super::*;
 
 /// The pieces as the gateway stores them: one gzip stream.
-fn packed(pieces: &[v1::GameRecordChunk]) -> Vec<u8> {
+pub(super) fn packed(pieces: &[v1::GameRecordChunk]) -> Vec<u8> {
     pieces.iter().flat_map(|p| p.data.clone()).collect()
 }
 
 /// The setup a gateway sends an engine of `build` for a game it resumes.
-fn resume_on(
+pub(super) fn resume_on(
     runner: &mut EngineRunner,
     preset: &GamePreset,
     build: &str,
@@ -40,11 +40,41 @@ fn resume_on(
 }
 
 /// A ranked duel one gateway plays alone goes on from its record like any
-/// other game. Nobody is on a clock until somebody is back, whoever is asked
-/// then has the whole time for that question again, and the other player's
-/// reconnect window is the ordinary one.
+/// other game. Nobody is on a clock until somebody is back, and whoever is
+/// asked then has the whole time for that question again.
 #[test]
 fn a_ranked_duel_goes_on_from_its_record_with_a_fresh_clock_for_its_question() {
+    let (mut live, mut resumed) = a_ranked_duel_after_a_restart(0);
+    assert_eq!(
+        resumed.session().unwrap().snapshot_hash(),
+        live.session().unwrap().snapshot_hash()
+    );
+    assert_eq!(running(&resumed), [(0, crate::Deadline::Hold, 300)]);
+    attach(&mut resumed, 0);
+    attach(&mut resumed, 1);
+    live.tell_time(0);
+    let whole = resumed.session().unwrap().decision_timeout_secs();
+    assert!(whole > 0);
+    let clocks = running(&resumed);
+    assert_eq!(clocks, running(&live), "as before the restart");
+    assert!(
+        !clocks.is_empty()
+            && clocks
+                .iter()
+                .all(|&(_, what, secs)| what == crate::Deadline::Decide && secs == whole)
+    );
+}
+
+fn running(runner: &EngineRunner) -> Vec<(u8, crate::Deadline, u32)> {
+    let clocks = runner.clocks();
+    let clocks = clocks.iter();
+    clocks
+        .map(|clock| (clock.seat.get(), clock.what, clock.secs))
+        .collect()
+}
+
+/// A ranked duel, and the engine that goes on with it from `now`.
+pub(super) fn a_ranked_duel_after_a_restart(now: u64) -> (EngineRunner, EngineRunner) {
     let mut preset = duel(0);
     preset.house_rules = baylee_core::preset::HouseRules::ranked_with_ai_seats(0);
     for seat in &mut preset.seats {
@@ -58,6 +88,7 @@ fn a_ranked_duel_goes_on_from_its_record_with_a_fresh_clock_for_its_question() {
     let stored = pieces(&out);
     let next = u32::try_from(stored.len()).unwrap();
     let mut resumed = EngineRunner::new();
+    resumed.tell_time(now);
     let said = resume_on(
         &mut resumed,
         &preset,
@@ -66,31 +97,69 @@ fn a_ranked_duel_goes_on_from_its_record_with_a_fresh_clock_for_its_question() {
         next,
     );
     assert_eq!(ended_with(&said), None);
-    assert_eq!(
-        resumed.session().unwrap().snapshot_hash(),
-        live.session().unwrap().snapshot_hash()
-    );
-    let running = |runner: &EngineRunner| -> Vec<_> {
-        runner
-            .clocks()
-            .iter()
-            .map(|clock| (clock.seat.get(), clock.what, clock.secs))
-            .collect()
+    (live, resumed)
+}
+
+/// Both players of a ranked duel have five minutes from when their server is
+/// back, however much sooner the other one was, and the first reads how long
+/// the second is waited for. After that the table's window holds.
+#[test]
+fn a_player_who_comes_back_later_after_a_restart_does_not_lose_by_it() {
+    use crate::Deadline;
+    const READY: u64 = 1_800_000_000_000;
+    let at = |secs: u64| READY + secs * 1_000;
+    let (_, mut table) = a_ranked_duel_after_a_restart(READY);
+    let window = table.session().unwrap().reconnect_window_secs();
+    assert!(window < 280, "the table's own window is the shorter one");
+    let asked = |runner: &EngineRunner, seat| {
+        let clocks = running(runner).into_iter();
+        clocks
+            .filter(|&(of, ..)| of == seat)
+            .map(|(_, what, secs)| (what, secs))
+            .next()
     };
-    let window = resumed.session().unwrap().reconnect_window_secs();
-    assert_eq!(running(&resumed), [(0, crate::Deadline::Hold, window)]);
-    attach(&mut resumed, 0);
-    attach(&mut resumed, 1);
-    let whole = resumed.session().unwrap().decision_timeout_secs();
-    assert!(whole > 0);
-    let clocks = running(&resumed);
-    assert_eq!(clocks, running(&live), "as before the restart");
-    assert!(
-        !clocks.is_empty()
-            && clocks
-                .iter()
-                .all(|&(_, what, secs)| what == crate::Deadline::Decide && secs == whole)
+
+    table.tell_time(at(10));
+    let first = attach(&mut table, 0);
+    let seen = last_view(&first, 0).expect("a view").lost;
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(
+        (seen[0].seat.get(), seen[0].remaining_ms),
+        (1, Some(290_000))
     );
+    table.tell_time(at(280));
+    assert_eq!(asked(&table, 1), Some((Deadline::StandIn, 20)));
+    // Far past the window, and still nobody has lost.
+    let second = attach(&mut table, 1);
+    assert_eq!(ended_with(&second), None);
+    let view = last_view(&second, 0).expect("the first is told");
+    assert!(view.lost.is_empty(), "{:?}", view.lost);
+    let (what, _) = asked(&table, 1).expect("asked");
+    assert_eq!(what, Deadline::Decide);
+    // Gone again, the player is one who left.
+    detach(&mut table, 1);
+    assert_eq!(asked(&table, 1), Some((Deadline::StandIn, window)));
+
+    // One who never comes loses when the five minutes are over.
+    let (_, mut table) = a_ranked_duel_after_a_restart(READY);
+    attach(&mut table, 0);
+    table.tell_time(at(299));
+    let mut clocks = table.clocks().into_iter();
+    let clock = clocks.find(|clock| clock.seat.get() == 1).unwrap();
+    assert_eq!((clock.what, clock.secs), (Deadline::StandIn, 1));
+    let out = table.timeout(clock);
+    let ended = out.iter().find_map(|frame| match &frame.msg {
+        Some(v1::envelope::Msg::GameEnded(ended)) => Some(ended.winners.clone()),
+        _ => None,
+    });
+    assert_eq!(ended, Some(vec![0]));
+
+    // Where one was back and went, the table stays for the other.
+    let (_, mut table) = a_ranked_duel_after_a_restart(READY);
+    attach(&mut table, 0);
+    table.tell_time(at(5));
+    detach(&mut table, 0);
+    assert_eq!(asked(&table, 0), Some((Deadline::Hold, 295)));
 }
 
 /// The game a few answers in, its record stored to the moment: the runner
