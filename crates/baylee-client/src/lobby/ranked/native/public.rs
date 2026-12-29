@@ -7,7 +7,8 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const MAX_SELF_PAGES: usize = 25;
 const REFRESH: Duration = Duration::from_secs(15);
@@ -215,20 +216,20 @@ pub(super) fn poll(worker: &mut Worker, page: Option<&Ui>) {
         let writer = Arc::clone(&inbox);
         let cancel = Arc::new(AtomicBool::new(false));
         let job_cancel = Arc::clone(&cancel);
-        if std::thread::Builder::new()
-            .name("ranked-leaderboard".into())
-            .spawn(move || {
-                let result = crate::lobby::central::endpoint().and_then(|endpoint| {
-                    execute_job(job, &job_cancel, |req| {
-                        baylee_account::ranked_read(&endpoint, req)
+        if crate::beside::run("ranked-leaderboard", async move || {
+            let result = match crate::lobby::central::errands() {
+                Ok(errands) => {
+                    execute_job(job, &job_cancel, async |request| {
+                        errands.ranked_read(request).await
                     })
-                });
-                if let Ok(mut slot) = writer.lock() {
-                    *slot = Some(result);
+                    .await
                 }
-            })
-            .is_ok()
-        {
+                Err(error) => Err(error),
+            };
+            if let Ok(mut slot) = writer.lock() {
+                *slot = Some(result);
+            }
+        }) {
             worker.reading = Some(inbox);
             worker.read_cancel = Some(cancel);
         } else {
@@ -237,13 +238,13 @@ pub(super) fn poll(worker: &mut Worker, page: Option<&Ui>) {
     }
 }
 
-pub(super) fn execute_job(
+pub(super) async fn execute_job(
     job: BoardJob,
     cancel: &AtomicBool,
-    mut fetch: impl FnMut(Request) -> Result<Response, Error>,
+    mut fetch: impl AsyncFnMut(Request) -> Result<Response, Error>,
 ) -> Result<BoardOutcome, Error> {
     match job {
-        BoardJob::Direct(request) => fetch(request).map(|response| BoardOutcome {
+        BoardJob::Direct(request) => fetch(request).await.map(|response| BoardOutcome {
             response,
             resolved: None,
         }),
@@ -252,7 +253,7 @@ pub(super) fn execute_job(
             format,
             track,
             players,
-        } => resolve_highest_populated(season, format, track, players, cancel, fetch),
+        } => resolve_highest_populated(season, format, track, players, cancel, fetch).await,
         BoardJob::FindSelf {
             season,
             format,
@@ -263,10 +264,13 @@ pub(super) fn execute_job(
             account,
             deck,
             explicit,
-        } => resolve_find_self_with_flag(
-            season, format, track, league, division, players, account, deck, explicit, cancel,
-            fetch,
-        ),
+        } => {
+            resolve_find_self_with_flag(
+                season, format, track, league, division, players, account, deck, explicit, cancel,
+                fetch,
+            )
+            .await
+        }
         BoardJob::JumpToLast {
             season,
             format,
@@ -275,19 +279,22 @@ pub(super) fn execute_job(
             division,
             players,
             known,
-        } => resolve_jump_to_last(
-            season, format, track, league, division, players, known, cancel, fetch,
-        ),
+        } => {
+            resolve_jump_to_last(
+                season, format, track, league, division, players, known, cancel, fetch,
+            )
+            .await
+        }
     }
 }
 
-pub(super) fn resolve_highest_populated(
+pub(super) async fn resolve_highest_populated(
     season: Option<Id>,
     format: Format,
     track: Track,
     players: BoardPlayers,
     cancel: &AtomicBool,
-    mut fetch: impl FnMut(Request) -> Result<Response, Error>,
+    mut fetch: impl AsyncFnMut(Request) -> Result<Response, Error>,
 ) -> Result<BoardOutcome, Error> {
     let mut champion_empty: Option<(Response, Option<Season>)> = None;
     for league in League::PLACED.into_iter().rev() {
@@ -302,7 +309,8 @@ pub(super) fn resolve_highest_populated(
             division: None,
             after: None,
             players,
-        })?;
+        })
+        .await?;
         match response {
             Response::Board {
                 season: resp_season,
@@ -417,7 +425,7 @@ impl BoardQuery {
 
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(not(test), allow(dead_code))]
-pub(super) fn resolve_find_self(
+pub(super) async fn resolve_find_self(
     season: Option<Id>,
     format: Format,
     track: Track,
@@ -427,15 +435,16 @@ pub(super) fn resolve_find_self(
     account: Id,
     deck: Option<[u8; 32]>,
     cancel: &AtomicBool,
-    fetch: impl FnMut(Request) -> Result<Response, Error>,
+    fetch: impl AsyncFnMut(Request) -> Result<Response, Error>,
 ) -> Result<BoardOutcome, Error> {
     resolve_find_self_with_flag(
         season, format, track, league, division, players, account, deck, false, cancel, fetch,
     )
+    .await
 }
 
 #[allow(clippy::too_many_arguments)]
-fn resolve_find_self_with_flag(
+async fn resolve_find_self_with_flag(
     season: Option<Id>,
     format: Format,
     track: Track,
@@ -446,7 +455,7 @@ fn resolve_find_self_with_flag(
     deck: Option<[u8; 32]>,
     explicit_jump: bool,
     cancel: &AtomicBool,
-    mut fetch: impl FnMut(Request) -> Result<Response, Error>,
+    mut fetch: impl AsyncFnMut(Request) -> Result<Response, Error>,
 ) -> Result<BoardOutcome, Error> {
     let query = BoardQuery {
         season,
@@ -465,7 +474,7 @@ fn resolve_find_self_with_flag(
         if cancel.load(Ordering::Acquire) {
             return Err(Error::Busy);
         }
-        let response = match fetch(query.board_request(after)) {
+        let response = match fetch(query.board_request(after)).await {
             Ok(r) => r,
             Err(err) => {
                 if let Some((resp, resp_season)) = first_page {
@@ -527,7 +536,7 @@ fn resolve_find_self_with_flag(
 type LastBoardPage = (Response, Vec<(Cursor, usize)>, Option<Season>);
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn resolve_jump_to_last(
+pub(super) async fn resolve_jump_to_last(
     season: Option<Id>,
     format: Format,
     track: Track,
@@ -536,7 +545,7 @@ pub(super) fn resolve_jump_to_last(
     players: BoardPlayers,
     known: Vec<(Cursor, usize)>,
     cancel: &AtomicBool,
-    mut fetch: impl FnMut(Request) -> Result<Response, Error>,
+    mut fetch: impl AsyncFnMut(Request) -> Result<Response, Error>,
 ) -> Result<BoardOutcome, Error> {
     let query = BoardQuery {
         season,
@@ -555,7 +564,7 @@ pub(super) fn resolve_jump_to_last(
         if cancel.load(Ordering::Acquire) {
             return Err(Error::Busy);
         }
-        let response = match fetch(query.board_request(after)) {
+        let response = match fetch(query.board_request(after)).await {
             Ok(r) => r,
             Err(err) => {
                 if let Some((resp, pages, resp_season)) = last_ok {

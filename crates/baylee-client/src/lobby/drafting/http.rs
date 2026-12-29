@@ -144,7 +144,6 @@ pub(super) fn send(
     };
 
     // PLATFORM(browser): an account's decks come with the account code.
-    #[cfg(not(target_arch = "wasm32"))]
     if state.has_central_account() {
         let Some(handle) = state.central_handle() else {
             return target.unreadable();

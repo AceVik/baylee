@@ -12,10 +12,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail, ensure};
 
-use super::drive::Drive;
+use super::drive::{Drive, Look};
 
 /// The page's size, in the pixels the presses below are in.
-pub(super) const SIZE: (u32, u32) = (1920, 1080);
+pub(super) const LOOK: Look = Look {
+    size: (1920, 1080),
+    scale: 1.0,
+    software: false,
+};
 
 /// How long one step may take to show an effect.
 const PATIENCE: Duration = Duration::from_secs(30);

@@ -33,7 +33,6 @@ pub(crate) struct Surface {
 
 impl Surface {
     /// Whether something of the form's side waits to be let go.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) const fn busy(&self) -> bool {
         self.asked.is_some()
             || self.words.is_some()
@@ -195,7 +194,6 @@ pub(crate) fn undo(state: &mut LobbyState) {
 
 /// A mark goes once the player changes its field; everything goes with
 /// the form.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn settle(state: &mut LobbyState) {
     use baylee_client_core::assistant::Filled;
     if !here(state) {

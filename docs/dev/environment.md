@@ -280,11 +280,18 @@ is sent by the client itself just before zero) and
 `data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
 `example_table` show).
 
+`BAYLEE_DEV_GPU=1` has a `dev-control` client time its render passes on the
+graphics card, for `/perf` (`docs/perf-client.md`).
+
 `BAYLEE_DEV_NOW` (`2026-12-31T23:59:50`, local time) is the moment at which a
 `dev-control` client's clock for the holidays starts; it runs on from there. A
 bad one is named in the log and left aside. `POST /season` of the harness sets it while the client
 runs (`{"at":"2027-01-01T00:00:20"}`), with `"watched":true` as if that second
 came while somebody looked on, and `{}` gives the real clock back.
+
+`BAYLEE_DEV_RENDER_THREADS=many` runs the render world's schedules on Bevy's
+pool from the first frame on, as the desktop's are, where a phone's run on one
+thread: for measuring what a start costs either way.
 
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
@@ -597,6 +604,8 @@ on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
 ## Builds and the local gate (`baylee-build`, `cargo dev`)
 
 - `BAYLEE_BUILD_STAMP`: `none` builds a debug profile, or the profile `ci-release` (CI's optimized tests, never shipped), without its stamp (commit, branch, build number and date say `unknown` or `0`), so that a commit is no reason to compile `baylee-build` and everything above it again. `cargo dev gate` sets it for its test step (`target/gate`), CI's `test` and `test-release` jobs for theirs; every other release profile (`release`, `dist`, `package-check`) ignores it. Anything else, or unset: the build says what it is.
+- `BAYLEE_ACCOUNT_LOCAL`: set, a build of the browser client gets an account's worker that takes the address of a Central on this machine from its page (`docs/dev/commands.md`, `cargo dev stack up --central … --page`). The program says so, and no release is made of it (`baylee_ops::webclient`).
+- `BAYLEE_BROWSER`: the Chrome or Chromium `cargo dev account-page` starts, headless and with a profile of its own (`--browser`); unset, one found on the path or in `/Applications`. The command hands its test the built page as `BAYLEE_ACCOUNT_PAGE`.
 - `BAYLEE_SCCACHE`: `0` keeps `cargo dev gate`, `gate features` and `land` from compiling through sccache where it is installed.
 - `BAYLEE_GATE_ALL`: set, `cargo dev gate` and `cargo dev land` run every test, also the slow ones left out while their crate is untouched (`--all`).
 - `BAYLEE_PG_BIN`: optional directory containing `initdb`, `pg_ctl`, `psql` and `pg_isready` for `cargo dev stack` when PostgreSQL 18 is neither in a standard prefix nor on `PATH`.

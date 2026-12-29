@@ -1159,7 +1159,6 @@ fn a_socket_closed_for_a_ban_says_so_and_ends_the_session() {
 /// A bearer lives a minute or two, so a `401` on a Central session may say no
 /// more than that one lapsed: a later token decides, and until it has, the
 /// session stands.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_401_on_a_central_session_asks_for_a_later_token_first() {
     let mut app = headless();

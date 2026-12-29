@@ -1463,7 +1463,8 @@ name have the colour of the player's league.
   with it and everything that can be done with it. What matters most comes
   first and larger (play it next, edit), then a grid of the others (rename,
   duplicate, history, favourite, folder and tags, sleeve and playmat), and
-  delete alone at the end, with an Undo for six seconds. While that stands
+  delete alone at the end, with an Undo for six seconds. Leaving the Decks screen, closing the client or
+  leaving a phone's screen ends that time and sends the deletion. While it stands
   no other deck can be deleted: a second press where the first one was takes
   nothing more away. Over the list stand the search, the formats
   the shelf has, the colours, favourites, "all cards playable" and the order;
@@ -1492,8 +1493,8 @@ name have the colour of the player's league.
   it is known to play the same (exact, checked, unverified), the ways to
   watch it from every seat it offers, archiving, the consent for one's hand,
   and the opponent's own book. Below that stand the figures over all of them
-  and the way to the seasons. A browser has no session at Central and shows
-  the gateway's games only.
+  and the way to the seasons. A page that a
+  gateway serves has no session at Central and shows the gateway's games only.
 - **A visitor's games** are the ranked ones Central shows of an account that
   lets others see them (`player_games`), fifty at a time, over both pages. A
   reply is shown only in the book it was asked for, and every name is cleaned

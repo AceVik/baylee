@@ -1,0 +1,44 @@
+[package]
+name = "baylee-account-worker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The account's program in a page: a worker of its own that holds the keys and speaks to Central."
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# A Central on this machine in place of the live one (`src/local.rs`), for a
+# developer's page. No shipped page is built with it.
+local = ["web-sys/WorkerLocation"]
+# The sealed record by hand and a look into the memory, for the browser test.
+trial = ["local", "web-sys/BroadcastChannel", "web-sys/RequestInit"]
+
+[dependencies]
+baylee-account = { workspace = true, features = ["client"] }
+js-sys = "0.3"
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
+    "Crypto",
+    "CryptoKey",
+    "DedicatedWorkerGlobalScope",
+    "DomException",
+    "IdbDatabase",
+    "IdbFactory",
+    "IdbObjectStore",
+    "IdbOpenDbRequest",
+    "IdbRequest",
+    "IdbTransaction",
+    "IdbTransactionMode",
+    "MessageEvent",
+    "SubtleCrypto",
+    "WorkerGlobalScope",
+] }
+web-time.workspace = true
+zeroize.workspace = true

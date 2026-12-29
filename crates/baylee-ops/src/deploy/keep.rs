@@ -226,7 +226,7 @@ impl Deploy {
         self.p.engines.join(rev)
     }
 
-    fn deployed_rev(&self) -> Option<String> {
+    pub(super) fn deployed_rev(&self) -> Option<String> {
         Some(read_trim(&self.p.state.join("deployed"))).filter(|rev| !rev.is_empty())
     }
 }

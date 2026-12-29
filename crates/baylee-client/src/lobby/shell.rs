@@ -389,12 +389,10 @@ fn eighths(scale: f32) -> u8 {
 }
 
 /// Layout identity of a ranked desk retained across home gateway feed updates.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Component)]
 pub(super) struct RankedDesk(pub(super) crate::shellkit::ShellMetrics, pub(super) Lang);
 
 /// The ranked desks standing now.
-#[cfg(not(target_arch = "wasm32"))]
 type RankedDesks<'w, 's> = Query<
     'w,
     's,
@@ -405,9 +403,6 @@ type RankedDesks<'w, 's> = Query<
         Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
     ),
 >;
-/// A browser has no Ranked page: the place is kept, and nothing is asked of it.
-#[cfg(target_arch = "wasm32")]
-type RankedDesks<'w, 's> = Query<'w, 's, (), With<LobbyRoot>>;
 
 type LobbyRoots<'w, 's> = (
     Query<'w, 's, Entity, With<LobbyRoot>>,
@@ -678,11 +673,7 @@ pub(super) fn ui(
     for (entity, ..) in &headers {
         commands.entity(entity).try_remove::<ChildOf>();
     }
-    #[cfg(not(target_arch = "wasm32"))]
     let is_ranked = state.hub == Hub::Ranked;
-    #[cfg(target_arch = "wasm32")]
-    let is_ranked = false;
-    #[cfg(not(target_arch = "wasm32"))]
     let retained_ranked = (is_ranked
         && !state.settings.is_open()
         && (state.lobby.awaiting().is_none() || state.room_away)
@@ -697,11 +688,6 @@ pub(super) fn ui(
         commands.entity(entity).try_remove::<ChildOf>();
         crate::shellkit::retain::Kept::of(entity, camera, target)
     });
-    #[cfg(target_arch = "wasm32")]
-    let retained_ranked = {
-        let _ = desks;
-        None
-    };
     // Gateway probes repaint the cards. The buttons retain their hover
     // and inherited camera while the surrounding page is redrawn.
     let uses_door = !state.settings.is_open()
@@ -817,7 +803,6 @@ pub(super) fn ui(
     }
 
     match state.lobby.screen() {
-        #[cfg(not(target_arch = "wasm32"))]
         Screen::SignIn { .. } if state.hub == Hub::Ranked && !state.central_ready() => {
             super::ranked::draw(
                 &mut commands,

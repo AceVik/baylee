@@ -1,8 +1,6 @@
 //! Native pointer gestures produce the same revision-bound commands as buttons.
 use super::Slot;
-#[cfg(not(target_arch = "wasm32"))]
 use super::{Action, LobbyState};
-#[cfg(not(target_arch = "wasm32"))]
 use bevy::picking::{
     events::{PointerClick, PointerDrag, PointerDragDrop, PointerDragEnd},
     pointer::PointerButton,
@@ -10,11 +8,9 @@ use bevy::picking::{
 use bevy::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 struct Binding(uuid::Uuid, u64);
 
 #[derive(Component)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) struct Sale {
     id: u32,
     binding: Binding,
@@ -35,7 +31,6 @@ impl Binding {
 }
 
 #[derive(Component)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) struct Owned {
     id: u32,
     binding: Binding,
@@ -49,7 +44,6 @@ impl Owned {
     }
 }
 #[derive(Component)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) struct Destination {
     slot: Slot,
     binding: Binding,
@@ -64,18 +58,14 @@ impl Destination {
 }
 
 pub(super) fn install(app: &mut App) {
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         Update,
         (gestures, drag_visual)
             .before(super::ui)
             .run_if(in_state(super::DuelPhase::Closed)),
     );
-    #[cfg(target_arch = "wasm32")]
-    let _ = app;
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn ancestor<T: Component>(
     mut entity: Entity,
     query: &Query<&T>,
@@ -90,7 +80,6 @@ fn ancestor<T: Component>(
     None
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn gestures(
     mut clicks: MessageReader<PointerClick>,
     mut drops: MessageReader<PointerDragDrop>,
@@ -156,7 +145,6 @@ fn gestures(
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::too_many_arguments)] // separate pointer streams and retained render state
 fn drag_visual(
     mut commands: Commands,

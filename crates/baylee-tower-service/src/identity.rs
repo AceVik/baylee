@@ -60,6 +60,23 @@ impl Central {
         else {
             return Err(Failure::Unavailable);
         };
+        self.checked(identity)
+    }
+
+    /// What the ticket gives that a page showed: a Tower token of its session, asked
+    /// about as an installed client's from then on, and whose it is. The ticket is
+    /// spent whatever comes of it.
+    pub(super) async fn page(&self, ticket: &Token) -> Result<(Token, Identity), Failure> {
+        let Response::TowerSocket { token, identity } =
+            self.exchange(&Request::TowerSocket {}, ticket).await?
+        else {
+            return Err(Failure::Unavailable);
+        };
+        Ok((token, self.checked(identity)?))
+    }
+
+    /// Whether Central meant this service and a living scope.
+    fn checked(&self, identity: Identity) -> Result<Identity, Failure> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| Failure::Unavailable)?

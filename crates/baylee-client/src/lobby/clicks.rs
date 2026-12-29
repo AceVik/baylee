@@ -15,7 +15,6 @@ pub(super) fn sign_out(
     settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
 ) {
     end_the_session(state, prefs, scrolled, mailbox, settings);
-    #[cfg(not(target_arch = "wasm32"))]
     if state.central_ready() {
         super::central::logout(state, prefs);
         super::central::enable(state);
@@ -51,7 +50,6 @@ pub(super) fn to_the_gateways(
     if state.lobby.token().is_some() || state.lobby.offline() {
         end_the_session(state, prefs, scrolled, mailbox, settings);
     }
-    #[cfg(not(target_arch = "wasm32"))]
     if state.central_ready() {
         super::central::back_from_a_session(state);
         return;

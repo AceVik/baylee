@@ -219,8 +219,8 @@ mod tests {
             .add_message::<UpdateRequest>()
             .add_systems(Update, (super::super::feed::feed, pass_the_word).chain());
         let mut heard = Vec::new();
-        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
-        while heard.len() < 2 && std::time::Instant::now() < end {
+        let end = web_time::Instant::now() + std::time::Duration::from_secs(60);
+        while heard.len() < 2 && web_time::Instant::now() < end {
             app.update();
             heard.extend(hints(&mut app));
             std::thread::sleep(std::time::Duration::from_millis(10));

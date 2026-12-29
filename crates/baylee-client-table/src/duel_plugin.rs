@@ -635,7 +635,9 @@ impl Plugin for DuelPlugin {
             .add_plugins(frontal::FrontalPlugin)
             .add_plugins(matmat::MatMaterialPlugin)
             .add_plugins(arrowmat::ArrowMaterialPlugin)
+            .add_plugins(tilenoise::TileNoisePlugin)
             .add_plugins(sky::SkyPlugin)
+            .add_plugins(scenepass::ScenePassPlugin)
             // Without this nothing on the 3D table can be pointed at, ever.
             //
             // Bevy's UI picking backend is on by default and its *mesh* one is

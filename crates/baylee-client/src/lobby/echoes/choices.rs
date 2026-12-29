@@ -1,11 +1,8 @@
 //! Translate explicit presses into revision-bound authority commands.
-#[cfg(any(not(target_arch = "wasm32"), test))]
 use super::{Action, Command, Ui, Work};
 pub(super) use baylee_client_core::echoes::draft::Draft;
-#[cfg(any(not(target_arch = "wasm32"), test))]
 use baylee_client_core::echoes::draft::allowed;
 
-#[cfg(any(not(target_arch = "wasm32"), test))]
 pub(super) fn act(ui: &mut Ui, action: Action) -> Option<Work> {
     let run = ui.model.run()?;
     if ui.model.uncertain()
@@ -28,7 +25,6 @@ pub(super) fn act(ui: &mut Ui, action: Action) -> Option<Work> {
     None
 }
 
-#[cfg(any(not(target_arch = "wasm32"), test))]
 fn selected(
     draft: &mut Draft,
     run: &super::api::Run,
@@ -134,7 +130,6 @@ fn selected(
     }
 }
 
-#[cfg(any(not(target_arch = "wasm32"), test))]
 fn purchase_equipped(run: &super::api::Run, offer: u32) -> Option<Command> {
     use super::domain::v2::{
         inventory::Slot,
@@ -169,7 +164,6 @@ fn purchase_equipped(run: &super::api::Run, offer: u32) -> Option<Command> {
     Some(Command::Buy { offer, delivery })
 }
 
-#[cfg(any(not(target_arch = "wasm32"), test))]
 fn edit_deck(
     draft: &mut Draft,
     run: &super::api::Run,

@@ -229,7 +229,6 @@ fn lead(
         lead.push(groups(commands, kit, state.ai_decks.group(), all, found));
     } else {
         // PLATFORM(browser): the ranked frame comes with the account code.
-        #[cfg(not(target_arch = "wasm32"))]
         if !seat.guest {
             let place = super::panes::column(commands, kit);
             super::deck_frame::ask(commands, place, chair, &mut |commands, control| {
@@ -472,7 +471,6 @@ fn tile(
     };
     let league = LeagueMark::recorded(state, deck, lang).filter(|_| entry.shelf == Shelf::Mine);
     // PLATFORM(browser): the ranked frame comes with the account code.
-    #[cfg(not(target_arch = "wasm32"))]
     let framed = league.is_none() && selected && seat.you;
     let tile = deck_picker::deck_tile(
         commands,
@@ -490,7 +488,6 @@ fn tile(
         },
     );
     // PLATFORM(browser): the ranked frame comes with the account code.
-    #[cfg(not(target_arch = "wasm32"))]
     if framed {
         super::deck_frame::attach(commands, tile, chair);
     }

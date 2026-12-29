@@ -1,5 +1,9 @@
 # Signing in to a gateway from the browser client
 
+> This is about the page a gateway serves at `/play/`. Baylee's own page,
+> `https://play.baylee.app`, came later (0.5.5) and signs in to Central itself:
+> `docs/client.md` §"Baylee's own page", `central:docs/page-sign-in.md`.
+
 Design, 19.12.2026, agreed the same day: approved gateways only, the gateway's
 own collection for a start, `https://baylee.app/authorize`. Baylee's part is
 built (`docs/central-login.md` §"Signing in from a browser"); Central's is not.

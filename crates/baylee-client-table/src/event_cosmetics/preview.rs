@@ -17,7 +17,6 @@ impl CosmeticPreview {
     }
 
     /// A preview of an authorized image with the surface finish `finish`.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(
         image: Handle<Image>,
         _kind: baylee_account::advent::Kind,

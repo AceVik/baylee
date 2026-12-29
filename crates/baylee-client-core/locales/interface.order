@@ -2764,7 +2764,8 @@ RevertIt
 RowMonitor
 HelpMonitor
 HelpAntiAliasing
-AntiAliasingLocked
+RowSceneSize
+HelpSceneSize
 HelpVSync
 HelpFrameLimit
 HelpRestLimit
@@ -5020,10 +5021,13 @@ WebSignInWhy
 WebNoSignIn
 WebGetDesktop
 WebSignInStale
+WebSignInNotYours
+WebApprovedGateways
 WebSignedOut
 WebDecks
 WebNotHere
 WebDesktopOnly
+WebNoAdministration
 WebTermsChanged
 WebNoCookies
 WebReload

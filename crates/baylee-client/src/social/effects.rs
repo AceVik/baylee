@@ -6,9 +6,7 @@ use super::*;
 impl SocialHost {
     /// Carries out the machine's effects.
     pub(crate) fn carry_out(&mut self, effects: Vec<Effect>) {
-        #[cfg(not(target_arch = "wasm32"))]
         let snapshot = self.vault.snapshot_owner();
-        #[cfg(not(target_arch = "wasm32"))]
         let _batch = snapshot.as_ref().and_then(|sync| sync.begin_batch());
         for effect in effects {
             self.carry_out_one(effect);
@@ -30,14 +28,10 @@ impl SocialHost {
             // Only Baylee Central keeps a choice: a gateway account's is the
             // status its gateway is told.
             Effect::Choose { choice, was } => {
-                #[cfg(not(target_arch = "wasm32"))]
                 central::choose(self, choice, was);
-                #[cfg(target_arch = "wasm32")]
-                let _ = (choice, was);
             }
 
             Effect::Dial => {
-                #[cfg(not(target_arch = "wasm32"))]
                 if let Some(bridge) = self.central.as_mut() {
                     bridge.resume();
                     if bridge.game_registered() {
@@ -48,7 +42,6 @@ impl SocialHost {
                 self.socket.want();
             }
             Effect::Hang => {
-                #[cfg(not(target_arch = "wasm32"))]
                 if let Some(bridge) = self.central.as_mut() {
                     bridge.pause();
                 }
@@ -64,16 +57,12 @@ impl SocialHost {
             Effect::ForgetSecrets => {
                 if let (Some(store), Some(machine)) = (self.store.take(), self.machine.as_ref()) {
                     let slot = machine.secret_slot();
-                    #[cfg(not(target_arch = "wasm32"))]
-                    std::thread::spawn(move || {
+                    crate::beside::run("chat-forget", async move || {
                         let _ = store.forget(&slot);
                     });
-                    #[cfg(target_arch = "wasm32")]
-                    let _ = store.forget(&slot);
                 }
             }
             Effect::SaveState(bytes) => {
-                #[cfg(not(target_arch = "wasm32"))]
                 if self.vault.is_central() {
                     // Central's shutdown drain must see the latest conversation map even
                     // when macOS quits by dropping the World without an AppExit message.
@@ -127,7 +116,6 @@ impl SocialHost {
         path: &str,
         body: Option<&serde_json::Value>,
     ) {
-        #[cfg(not(target_arch = "wasm32"))]
         if central::request(self, &tag, method, path, body) {
             return;
         }
@@ -146,11 +134,9 @@ impl SocialHost {
     }
 
     fn send_up(&mut self, up: baylee_protocol::social::Up) {
-        #[cfg(not(target_arch = "wasm32"))]
         if central::up(self, &up) {
             return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let baylee_protocol::social::Up::Ack { upto } = &up
             && self.vault.defer_ack(*upto)
         {
@@ -162,7 +148,6 @@ impl SocialHost {
         {
             // No socket: the machine keeps the send pending and
             // goes again once the link is back.
-            #[cfg(not(target_arch = "wasm32"))]
             if self.central.is_some() {
                 return;
             }

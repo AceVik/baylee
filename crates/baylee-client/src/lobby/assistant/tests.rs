@@ -7,7 +7,6 @@ use baylee_client_core::i18n::Phrase;
 
 mod advisor;
 
-#[cfg(not(target_arch = "wasm32"))]
 mod untrusted {
     use super::super::{LobbyState, deck, io, table};
     use super::{Phrase, Task, offer};
@@ -527,7 +526,6 @@ fn without_a_central_account_every_control_asks_for_a_sign_in() {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_central_that_offers_nothing_says_so() {
     let mut assist = Assist {
@@ -544,7 +542,6 @@ fn a_central_that_offers_nothing_says_so() {
     assert_eq!(assist.off(Task::Search), Some(Phrase::AssistNotOffered));
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn what_central_offers_is_live_and_the_rest_stays_off() {
     let mut assist = Assist {

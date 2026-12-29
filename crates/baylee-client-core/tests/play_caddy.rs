@@ -14,15 +14,9 @@ use baylee_cards_pool as _;
 
 use baylee_client_core::images::{SCRYFALL_API, SCRYFALL_BACKS_CDN, SCRYFALL_CDN, SCRYFALL_SITE};
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 
-fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn snippet() -> String {
-    std::fs::read_to_string(repo().join("scripts/server/play.caddy")).expect("play.caddy")
-}
+mod caddy;
+use caddy::repo;
 
 #[test]
 fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
@@ -64,41 +58,12 @@ fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
     }
 }
 
-/// The snippet without its comments: `#` to the end of a line.
 fn directives() -> String {
-    snippet()
-        .lines()
-        .map(|line| line.split('#').next().unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The policy's directives, by name.
-fn policy() -> Vec<(String, Vec<String>)> {
-    let text = directives();
-    let line = text
-        .lines()
-        .find(|l| l.trim_start().starts_with("Content-Security-Policy"))
-        .expect("a Content-Security-Policy header");
-    let value = line
-        .split_once('"')
-        .and_then(|(_, rest)| rest.rsplit_once('"'))
-        .map(|(value, _)| value)
-        .expect("a quoted policy");
-    value
-        .split(';')
-        .filter_map(|d| {
-            let mut words = d.split_whitespace().map(str::to_string);
-            Some((words.next()?, words.collect()))
-        })
-        .collect()
+    caddy::directives("play.caddy")
 }
 
 fn sources(name: &str) -> Vec<String> {
-    policy()
-        .into_iter()
-        .find(|(n, _)| n == name)
-        .map_or_else(|| panic!("no {name} in the policy"), |(_, s)| s)
+    caddy::sources("play.caddy", name)
 }
 
 /// Every `https://…scryfall…` host spelled in the client's source outside
@@ -355,7 +320,7 @@ fn hashed_pattern() -> String {
 fn is_hashed(name: &str) -> bool {
     assert_eq!(
         hashed_pattern(),
-        r"^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$",
+        r"^/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|clock-[0-9a-f]{1,16}\.js|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$",
         "the snippet's pattern changed; change is_hashed with it"
     );
     let file = name.strip_prefix("/play/").unwrap_or(name);
@@ -369,13 +334,17 @@ fn is_hashed(name: &str) -> bool {
             .or_else(|| film.strip_suffix(".mp4"))
             .is_some_and(|digest| digest.len() == 64 && hex(digest));
     }
-    let hash = if let Some(client) = file.strip_prefix("baylee-client-") {
+    let hash = if let Some(client) = file
+        .strip_prefix("baylee-client-")
+        .or_else(|| file.strip_prefix("account-"))
+    {
         client
             .strip_suffix(".js")
             .or_else(|| client.strip_suffix("_bg.wasm"))
     } else {
         file.strip_prefix("page-")
             .and_then(|css| css.strip_suffix(".css"))
+            .or_else(|| file.strip_prefix("clock-")?.strip_suffix(".js"))
     };
     hash.is_some_and(|hash| (1..=16).contains(&hash.len()) && hex(hash))
 }
@@ -387,6 +356,9 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "baylee-client-4dadb4c935a1dc7e_bg.wasm",
         "/play/baylee-client-696da3c4b6f4c83_bg.wasm",
         "baylee-client-696da3c4b6f4c83.js",
+        "account-4dadb4c935a1dc7e.js",
+        "/play/account-4dadb4c935a1dc7e_bg.wasm",
+        "clock-4dadb4c935a1dc7e.js",
         "page-a.css",
         "page-0123456789abcdef.css",
         "/play/assets/loops/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.mp4",
@@ -397,6 +369,8 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "index.html",
         "boot.js",
         "baylee-client.js",
+        "account.js",
+        "clock.js",
         "assets/fonts/AlegreyaSans-Regular.ttf",
         "page-0123456789ABCDEF.css",
         "page-0123456789abcdef0.css",
@@ -451,7 +425,10 @@ fn the_page_carries_no_inline_script_or_style() {
     let client = repo().join("crates/baylee-client");
     let page = markup(&std::fs::read_to_string(client.join("index.html")).unwrap());
     assert_eq!(inline_code(&page), Vec::<String>::new());
-    assert!(page.contains(r#"<link data-trunk rel="copy-file" href="web/boot.js">"#));
+    for script in ["boot", "wgsl", "clock"] {
+        let copied = format!(r#"<link data-trunk rel="copy-file" href="web/{script}.js">"#);
+        assert!(page.contains(&copied), "{copied}");
+    }
     assert!(page.contains(r#"<link data-trunk rel="css" href="web/page.css">"#));
 
     let trunk = std::fs::read_to_string(client.join("Trunk.toml")).unwrap();

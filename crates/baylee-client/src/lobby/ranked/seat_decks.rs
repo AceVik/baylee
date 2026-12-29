@@ -10,8 +10,9 @@ use baylee_account::{Error, RankedTableDecks};
 use bevy::prelude::*;
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 type Pair = [SeatDeck; 2];
 

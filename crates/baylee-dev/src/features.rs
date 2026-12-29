@@ -82,6 +82,8 @@ const CLIENT_PACKAGES: [&str; 6] = [
 ///   gamehost without it, as a crate that links gamehost alone builds it; and
 ///   its `simulation`, the training harness, whose items are
 ///   `cfg(any(test, feature = …))` as well.
+/// - `baylee-shader-lab`'s `card` draws and times on a graphics card; it is off
+///   everywhere else so that no shipped build takes its renderer features.
 /// - `llm-collector` builds the language-model replay collector, a binary
 ///   no default feature reaches; it needs no ONNX Runtime, so it is checked
 ///   whole, tests included, in [`LINUX_CHECKS`].
@@ -144,6 +146,20 @@ const CHECKS: &[(&str, &[&str])] = &[
             "--features",
             "test-support",
             "--lib",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    ),
+    (
+        "shader-lab-card",
+        &[
+            "clippy",
+            "-p",
+            "baylee-shader-lab",
+            "--features",
+            "card",
+            "--all-targets",
             "--",
             "-D",
             "warnings",

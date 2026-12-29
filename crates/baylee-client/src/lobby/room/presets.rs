@@ -83,12 +83,10 @@ struct Request {
     task: Task,
     /// What the form held when the assistant was asked: its answer lands on
     /// nothing else. A browser has no assistant to answer.
-    #[cfg(not(target_arch = "wasm32"))]
     asked: AskedOf,
 }
 
 /// The form an assistant's answer is for.
-#[cfg(not(target_arch = "wasm32"))]
 struct AskedOf {
     revision: Option<u64>,
     before: RoomSetup,
@@ -337,12 +335,10 @@ fn send_steps(state: &mut LobbyState, prompt: String) {
 /// Remembers what was asked, and of which form.
 fn request(state: &mut LobbyState, prompt: String, task: Task) {
     // What the form holds is kept only where an answer can land on it.
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     let Some(d) = state.lobby.room_draft() else {
         return;
     };
     state.starts.request = Some(Request {
-        #[cfg(not(target_arch = "wasm32"))]
         asked: AskedOf {
             revision: host::revision(state),
             before: d.setup.clone(),
@@ -415,7 +411,6 @@ pub(in crate::lobby) fn local(state: &mut LobbyState) {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &ai::Answer) {
     let Some(req) = state.starts.request.take() else {
         return;

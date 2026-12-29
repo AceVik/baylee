@@ -75,10 +75,7 @@ pub(super) fn sync_ready_deck_art(
     images: Option<&Assets<Image>>,
 ) {
     for row in slot_nodes.iter_mut() {
-        #[cfg(not(target_arch = "wasm32"))]
         let (entity, slot, _, _, _, _, _, mut svis, _, _, simg) = row;
-        #[cfg(target_arch = "wasm32")]
-        let (entity, slot, _, _, _, _, _, mut svis, simg) = row;
         if slot.field != SlotField::DeckArtImage {
             continue;
         }
@@ -133,10 +130,7 @@ pub(super) fn apply_slot_updates(
         })
         .collect();
     for row in slot_nodes.iter_mut() {
-        #[cfg(not(target_arch = "wasm32"))]
         let (entity, slot, snode, stext, scolor, sborder, sbg, svis, sart, sglow, simg) = row;
-        #[cfg(target_arch = "wasm32")]
-        let (entity, slot, snode, stext, scolor, sborder, sbg, svis, simg) = row;
         let Some(Some(change)) = changes.get(slot.seat) else {
             continue;
         };
@@ -155,9 +149,7 @@ pub(super) fn apply_slot_updates(
             sbg,
             svis,
             simg,
-            #[cfg(not(target_arch = "wasm32"))]
             sart.copied(),
-            #[cfg(not(target_arch = "wasm32"))]
             sglow.copied(),
         );
     }
@@ -194,8 +186,8 @@ fn update_slot_in_place(
     mut bg: Option<Mut<'_, BackgroundColor>>,
     mut vis: Option<Mut<'_, Visibility>>,
     mut img: Option<Mut<'_, ImageNode>>,
-    #[cfg(not(target_arch = "wasm32"))] current_art: Option<RankArt>,
-    #[cfg(not(target_arch = "wasm32"))] current_glow: Option<RankGlow>,
+    current_art: Option<RankArt>,
+    current_glow: Option<RankGlow>,
 ) {
     let seat = change.seat;
     let accent = seat_accent(seat);
@@ -210,7 +202,6 @@ fn update_slot_in_place(
             value.clone_into(&mut t.0);
         }
     };
-    #[cfg(not(target_arch = "wasm32"))]
     let sync_art = |commands: &mut Commands,
                     entity: Entity,
                     wanted: Option<RankArt>,
@@ -227,7 +218,6 @@ fn update_slot_in_place(
             v.set_if_neq(Visibility::Hidden);
         }
     };
-    #[cfg(not(target_arch = "wasm32"))]
     let sync_glow = |commands: &mut Commands,
                      entity: Entity,
                      wanted: Option<RankArt>,
@@ -263,7 +253,6 @@ fn update_slot_in_place(
 
     match field {
         SlotField::CardFrame => {
-            #[cfg(not(target_arch = "wasm32"))]
             if change.before.player_frame != seat.player_frame {
                 commands
                     .entity(entity)
@@ -317,7 +306,6 @@ fn update_slot_in_place(
             set_text(text.as_mut(), note);
         }
         SlotField::PlayerBadgeGlow => {
-            #[cfg(not(target_arch = "wasm32"))]
             sync_glow(
                 commands,
                 entity,
@@ -327,7 +315,6 @@ fn update_slot_in_place(
             );
         }
         SlotField::PlayerBadgeArt => {
-            #[cfg(not(target_arch = "wasm32"))]
             sync_art(
                 commands,
                 entity,
@@ -337,10 +324,7 @@ fn update_slot_in_place(
             );
         }
         SlotField::PlayerBadgeFallback => {
-            #[cfg(not(target_arch = "wasm32"))]
             let show = seat.player_badge.is_none();
-            #[cfg(target_arch = "wasm32")]
-            let show = true;
             if let Some(v) = vis.as_mut() {
                 v.set_if_neq(if show {
                     Visibility::Inherited
@@ -349,7 +333,6 @@ fn update_slot_in_place(
                 });
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
         SlotField::PortraitFrameArt => {
             sync_art(
                 commands,
@@ -370,7 +353,6 @@ fn update_slot_in_place(
             }
         }
         SlotField::DeckSubPlate => {
-            #[cfg(not(target_arch = "wasm32"))]
             if change.before.deck_frame != seat.deck_frame {
                 commands
                     .entity(entity)
@@ -436,7 +418,6 @@ fn update_slot_in_place(
             set_text(text.as_mut(), note);
         }
         SlotField::DeckBadgeGlow => {
-            #[cfg(not(target_arch = "wasm32"))]
             sync_glow(
                 commands,
                 entity,
@@ -446,14 +427,10 @@ fn update_slot_in_place(
             );
         }
         SlotField::DeckBadgeArt => {
-            #[cfg(not(target_arch = "wasm32"))]
             sync_art(commands, entity, seat.deck_badge, current_art, vis.as_mut());
         }
         SlotField::DeckBadgeFallback => {
-            #[cfg(not(target_arch = "wasm32"))]
             let show = seat.deck_badge.is_none();
-            #[cfg(target_arch = "wasm32")]
-            let show = true;
             if let Some(v) = vis.as_mut() {
                 v.set_if_neq(if show {
                     Visibility::Inherited
@@ -463,8 +440,6 @@ fn update_slot_in_place(
             }
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = (commands, entity);
 }
 
 #[cfg(test)]
@@ -504,7 +479,6 @@ mod tests {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn glowing_requires_painted_seasonal_art() {
         assert!(portrait::glow_art(None).is_none());

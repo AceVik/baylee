@@ -264,7 +264,6 @@ pub(super) static OVER: &[Over] = &[
         up: |s| s.play.picker,
         away: play::close_sheet,
     },
-    #[cfg(not(target_arch = "wasm32"))]
     Over {
         name: "ranked_deck_picker",
         book: Book::Stays,

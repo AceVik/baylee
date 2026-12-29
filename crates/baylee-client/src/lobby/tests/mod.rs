@@ -11,7 +11,6 @@
 //! nothing at all.
 
 // PLATFORM(browser): a page has no session at Central.
-#[cfg(not(target_arch = "wasm32"))]
 mod account;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
@@ -23,12 +22,9 @@ mod book_pages;
 mod builder;
 mod builder_wp4;
 mod card_fill;
-#[cfg(not(target_arch = "wasm32"))]
 mod central_door;
-#[cfg(not(target_arch = "wasm32"))]
 mod challenges;
 mod commander_once;
-#[cfg(not(target_arch = "wasm32"))]
 mod deck_saves;
 mod decks_visit;
 mod end_screen;
@@ -37,7 +33,6 @@ mod feed;
 mod frame;
 pub(in crate::lobby) mod front_keys;
 mod front_terms;
-#[cfg(not(target_arch = "wasm32"))]
 mod front_warm;
 mod gateway;
 mod guests;
@@ -45,17 +40,17 @@ mod header;
 mod home;
 mod lan;
 mod legality;
+#[cfg(not(target_arch = "wasm32"))]
+mod links;
 mod perf;
 mod play_lane;
 mod printings;
-#[cfg(not(target_arch = "wasm32"))]
 mod ranked;
 mod remembrance;
 mod report;
 mod scenery;
 mod settings;
 mod shortcuts;
-#[cfg(not(target_arch = "wasm32"))]
 mod shutdown;
 mod sign_in;
 mod steering;

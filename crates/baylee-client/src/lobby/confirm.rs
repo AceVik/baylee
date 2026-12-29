@@ -37,13 +37,11 @@ pub(crate) enum Destructive {
     /// the panel do. Carried out by the press itself, which has the mailbox
     /// the address is asked through.
     // Constructed by `lobby::links`; `baylee:` deep links are native-only.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     AddGateway(String),
     /// A friend invite a `baylee:` link brings (`invites::link`), once Central
     /// said who made it: asked as a gateway is, "Not now" what `Esc` and a
     /// tap beside the panel do. Carried out by the press itself, which
     /// takes it up at Central; the question stands until Central answers.
-    #[cfg(not(target_arch = "wasm32"))]
     FriendInvite(Box<super::invites::link::Asked>),
     /// What a draft asks before it does it: leaving, registering the deck for
     /// good, and putting the suggested deck over the player's own.
@@ -54,16 +52,13 @@ pub(crate) enum Destructive {
     /// The profile picture, which nobody sees any more afterwards
     /// (`account`).
     // PLATFORM(browser): asked by the account page of a Central session.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     RemovePicture,
     /// This display name, which is the account's for good (`account`).
     // PLATFORM(browser): asked by the account page of a Central session.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     TakeName(String),
     /// Every sign-in of the account but this one, and how many there are
     /// (`account`).
     // PLATFORM(browser): asked by the account page of a Central session.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     SignOutOthers(usize),
 }
 
@@ -130,9 +125,8 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
         }
         Destructive::SignOutGuest { .. }
         | Destructive::AddGateway(_)
-        | Destructive::ResetSettingsSection(_) => None,
-        #[cfg(not(target_arch = "wasm32"))]
-        Destructive::FriendInvite(_) => None,
+        | Destructive::ResetSettingsSection(_)
+        | Destructive::FriendInvite(_) => None,
         Destructive::Draft(ask) => {
             super::drafting::answer(state, ask);
             None
@@ -267,7 +261,6 @@ pub(super) fn draw(
         ),
         Destructive::Draft(_) => unreachable!("drawn by `draw_draft`"),
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
-        #[cfg(not(target_arch = "wasm32"))]
         Destructive::FriendInvite(asked) => {
             draw_invite(commands, root, state, fonts, metrics, asked);
             return;
@@ -488,7 +481,6 @@ fn draw_proposal(
 /// the greeting they wrote; "Not now" and "Accept". The name, the greeting
 /// and the date are Central's, never the link's: the link carries only the
 /// code. Accept is held, with the veil's hint, while Central takes it up.
-#[cfg(not(target_arch = "wasm32"))]
 fn draw_invite(
     commands: &mut Commands,
     root: Entity,
@@ -662,7 +654,7 @@ pub(super) fn draw_pairing(
 /// The pairing's comparison code, large and centred: the one thing the
 /// player compares with the page.
 // PLATFORM(browser): a page signs in by itself and is never paired.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg(not(target_arch = "wasm32"))]
 fn code_line(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, code: &str) -> Entity {
     commands
         .spawn((

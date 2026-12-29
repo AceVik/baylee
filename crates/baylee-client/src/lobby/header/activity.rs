@@ -191,6 +191,15 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         commands.entity(content).add_child(sentence);
     }
     diagnostics(commands, content, kit, state);
+    if !crate::lobby::central::ADMINISTERS {
+        let sentence = text(
+            commands,
+            tf(kit.fonts, kit.m.small),
+            Phrase::WebNoAdministration.text(lang),
+            tokens::MUTED,
+        );
+        commands.entity(content).add_child(sentence);
+    }
     if state.central_ready() {
         let switch = controls::button_compact(
             commands,

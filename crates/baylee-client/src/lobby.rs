@@ -49,12 +49,9 @@ use crate::net::{NetworkHost, SeatTicket};
 use crate::softkeys::{SoftKey, SoftKeyboard};
 use crate::{DuelCommand, DuelPhase, InstalledHost};
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod central;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod deck_appearance;
 pub(crate) mod deck_picker;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ranked_profile;
 
 /// The ground the lobby sits on — dark enough that the felt never flashes
@@ -81,7 +78,6 @@ pub(crate) mod scenery;
 /// Which of Central's forms went off the stage last, so that it leaves drawn
 /// as it stood, with its own way out and no other.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // a browser has no Central to leave
 pub(crate) enum LeftCentral {
     /// None of them: nothing of Central's is on its way out.
     No,
@@ -99,7 +95,6 @@ type TestServer = Box<dyn FnMut(LobbyRequest) -> LobbyEvent + Send + Sync>;
 #[derive(Resource)]
 #[allow(clippy::struct_excessive_bools)] // independent UI toggles and transport/selection state
 pub struct LobbyState {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) central: Option<central::State>,
     /// The browser client's way in (`websign`).
     #[cfg(target_arch = "wasm32")]
@@ -178,7 +173,6 @@ pub struct LobbyState {
     pub(crate) art_cache: bool,
     /// Gateway selection whose auth config explicitly accepts a frozen account deck.
     submitted_decks_epoch: Option<u64>,
-    #[cfg(not(target_arch = "wasm32"))]
     casual_worn: Option<std::sync::Arc<http::submitted::worn::Binding>>,
     /// The language the card pool is asked for, from the same setting the
     /// duel reads card text in — a builder in English over a table in German
@@ -199,18 +193,15 @@ pub struct LobbyState {
     /// restore would replace the unsaved edits (`DESIGN` §C.3, Q-C3).
     pub(crate) confirm_restore: bool,
     pub(super) confirmation: Option<confirm::Destructive>,
-    /// A gateway link that found nobody signed in opened Central's sign-in;
-    /// back from it, the same link asks about this device's list instead
-    /// (`links`).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) link_asked_central: bool,
+    /// The `baylee:` link that waits for the player, as far as the sign-in
+    /// form names it (`links`).
+    pub(super) link_waits: front::waiting::LinkWaits,
     /// The pairing links this client claimed lately (`central::pairing`):
     /// the same link again is dropped without a word.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) claimed_pairings: central::pairing::Claimed,
     /// A friend invite from a link, while Central is asked about it or
     /// takes it up (`invites::link`).
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) invite_link: invites::link::Flow,
     /// The deck builder's own view state: its tabs, panes, menus, the
     /// keyboard's place and the save state (`crate::buildui::BuildUi`).
@@ -346,7 +337,6 @@ pub struct LobbyState {
     pub(crate) menu: Option<menus::ShellMenu>,
     /// The Decks screen's own choices (WP3).
     pub(crate) decks: decks::DecksUi,
-    #[cfg(not(target_arch = "wasm32"))]
     deck_import: decks::migration::Ui,
     /// The Play screen's own choices and sheets (WP2).
     pub(crate) play: play::PlayUi,
@@ -364,9 +354,7 @@ pub struct LobbyState {
     /// What the open book's presses were written for.
     meant: Option<profilebook::Meant>,
     pub(crate) challenges: challenges::Ui,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) ranked: ranked::Ui,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) ranked_net: ranked::native::Worker,
     pub(crate) echoes: echoes::Ui,
     /// The Undo the toast lane offers (S-10).
@@ -520,12 +508,10 @@ pub(crate) enum Hub {
     /// Explicit connection selection, never the signed-in landing page.
     Gateways,
     Challenges,
-    #[cfg(not(target_arch = "wasm32"))]
     Ranked,
 }
 
 impl LobbyState {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn central_handle(&self) -> Option<central::Handle> {
         self.central.as_ref().and_then(|state| state.handle.clone())
     }
@@ -549,9 +535,7 @@ impl LobbyState {
             self.web.page
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            false
-        }
+        false
     }
 
     /// Whether the settings screen is up.
@@ -690,14 +674,15 @@ impl LobbyState {
         }
     }
 
-    /// A signed-out lobby starting at Baylee Central sign-in on native
-    /// builds, so the account's gateways load once signed in.
+    /// A signed-out lobby starting at Baylee Central's sign-in, so the
+    /// account's gateways load once signed in. A page that a gateway serves
+    /// starts at that gateway.
     #[must_use]
     pub fn new() -> Self {
-        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut state = Self::from_settings(crate::settings::ClientSettings::load());
-        #[cfg(not(target_arch = "wasm32"))]
-        central::enable(&mut state);
+        if central::here() {
+            central::enable(&mut state);
+        }
         state
     }
 
@@ -726,11 +711,12 @@ impl LobbyState {
         lobby.set_gateway_ready(false);
         lobby.set_registration(Registration::Off);
         let raw = crate::settings::gateway_url();
-        // In a browser, the gateway that served the page (#327); natively
-        // `None`, which changes nothing below. The live gateway's former
+        // In a browser, the gateway that served the page (#327); natively and
+        // in Baylee's own page `None`, which changes nothing below. The live gateway's former
         // address, configured or serving the page, is the live gateway
         // (`gateway_list::moved`): its row, its guest, its terms.
-        let page = gateway_list::page_gateway(crate::settings::page_origin().as_deref(), &raw)
+        let served = crate::settings::page_origin().filter(|_| !central::here());
+        let page = gateway_list::page_gateway(served.as_deref(), &raw)
             .map(|page| gateway_list::moved(&page).to_string());
         let configured = gateway_list::moved(&raw).to_string();
         let mut gateways = gateway_list::with_page(
@@ -757,7 +743,6 @@ impl LobbyState {
         let gateway_cursor =
             gateway_list::starting_row(&gateways, !cfg!(debug_assertions), page.as_deref());
         Self {
-            #[cfg(not(target_arch = "wasm32"))]
             central: None,
             #[cfg(target_arch = "wasm32")]
             web: websign::Web::new(page.is_some()),
@@ -777,7 +762,6 @@ impl LobbyState {
             giving: front::donate::Giving::default(),
             art_cache: false,
             submitted_decks_epoch: None,
-            #[cfg(not(target_arch = "wasm32"))]
             casual_worn: None,
             gateway_selected: false,
             stack_gateway: gateway::stack_gateway(&configured),
@@ -801,11 +785,9 @@ impl LobbyState {
             confirm_leave: false,
             confirm_restore: false,
             confirmation: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            link_asked_central: false,
+            link_waits: front::waiting::LinkWaits::default(),
             #[cfg(not(target_arch = "wasm32"))]
             claimed_pairings: central::pairing::Claimed::default(),
-            #[cfg(not(target_arch = "wasm32"))]
             invite_link: invites::link::Flow::default(),
             build: crate::buildui::BuildUi::default(),
             drafts: crate::buildui::draft::Drafts::default(),
@@ -870,7 +852,6 @@ impl LobbyState {
             settings_view: SettingsView::default(),
             menu: None,
             decks: decks::DecksUi::default(),
-            #[cfg(not(target_arch = "wasm32"))]
             deck_import: decks::migration::Ui::default(),
             play: play::PlayUi::default(),
             book: home::Opened::default(),
@@ -882,9 +863,7 @@ impl LobbyState {
             replays: replays::ReplaysUi::default(),
             meant: None,
             challenges: challenges::Ui::default(),
-            #[cfg(not(target_arch = "wasm32"))]
             ranked: ranked::Ui::default(),
-            #[cfg(not(target_arch = "wasm32"))]
             ranked_net: ranked::native::Worker::default(),
             echoes: echoes::Ui::default(),
             undo: None,
@@ -914,7 +893,6 @@ impl Default for LobbyState {
 
 impl LobbyState {
     pub(crate) fn displayed_gateways(&self) -> &[String] {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(central) = &self.central
             && self.gateways.is_empty()
             && !central.local_gateways.is_empty()
@@ -927,7 +905,6 @@ impl LobbyState {
     /// This device's own gateways: the list on screen, or the one Central's
     /// sign-in set aside while the account's is shown.
     pub(crate) fn device_gateways(&self) -> &[String] {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(central) = &self.central {
             return &central.local_gateways;
         }
@@ -936,48 +913,26 @@ impl LobbyState {
 }
 
 // Central is desktop-only; method form keeps callers uniform across targets.
-#[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
 impl LobbyState {
     pub(crate) fn central_pending(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.central
-                .as_ref()
-                .is_some_and(|state| state.handle.is_none())
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        self.central
+            .as_ref()
+            .is_some_and(|state| state.handle.is_none())
     }
 
     /// Central's sign-in is shown because the chosen gateway (or a link)
     /// asked for it, so there is a way back to the device's own gateways.
     pub(crate) fn central_bound(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.central
-                .as_ref()
-                .is_some_and(|state| state.handle.is_none() && state.has_way_back())
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        self.central
+            .as_ref()
+            .is_some_and(|state| state.handle.is_none() && state.has_way_back())
     }
 
     /// Central is off on a client that has it: the device's own gateways
     /// stand alone, and a press brings the sign-in back
     /// (`central::back_to_sign_in`).
     pub(crate) fn central_off(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.central.is_none()
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        self.central.is_none() && central::here()
     }
 
     /// Which question stands over the lobby, by kind and never by what it
@@ -999,63 +954,32 @@ impl LobbyState {
     }
 
     /// Whether that panel stands: it takes every press and key but its own.
+    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
     pub(crate) fn pairing_up(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.pairing().is_some()
-        }
+        return self.pairing().is_some();
         #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        false
     }
 
     pub(crate) fn central_ready(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.central
-                .as_ref()
-                .is_some_and(|state| state.handle.is_some())
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        self.central
+            .as_ref()
+            .is_some_and(|state| state.handle.is_some())
     }
 
     pub(crate) fn central_terms_pending(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            central::terms_pending(self)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        central::terms_pending(self)
     }
 
     pub(crate) fn central_admitting(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.central.as_ref().is_some_and(|state| state.admitting)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        self.central.as_ref().is_some_and(|state| state.admitting)
     }
 
     /// Whether the list offers the guest door of the gateway that turned
     /// this Central account away (`central::guest_door_open`).
     pub(crate) fn central_guest_door(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            central::guest_door_open(self)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        central::guest_door_open(self)
     }
 }
 
@@ -1074,7 +998,6 @@ impl LobbyState {
     }
 
     fn deck_epoch(&self) -> u64 {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.has_central_account()
             && let Some(handle) = self.central_handle()
         {
@@ -1119,20 +1042,20 @@ impl LobbyState {
     }
 
     /// Whether the play hub draws the modes' rows (and a season's plaque):
-    /// an account at a gateway, never a guest, and never in a browser, where
-    /// not one of them can be played (`play::discovery` says so).
+    /// an account at a gateway, never a guest, and never in the page of a
+    /// gateway, where not one of them can be played (`play::discovery` says so).
     #[must_use]
     pub(crate) fn draws_activities(&self) -> bool {
         #[cfg(feature = "dev-control")]
         if self.seeded_activities {
             return true;
         }
-        !cfg!(target_arch = "wasm32") && self.can_play_online() && !self.lobby.guest()
+        central::here() && self.can_play_online() && !self.lobby.guest()
     }
 
     /// Whether Contacts, Friends, and Social chat are available in this session.
-    /// Never in a browser: an account's friends and private messages are
-    /// Central's, sealed under keys no page is given, and the table's chat
+    /// Never in the page of a gateway: an account's friends and private messages
+    /// are Central's, sealed under keys that page is not given, and the table's chat
     /// wants a device that stays. A page keeps its keys in memory, so every
     /// visit would be another device: one more of the five an account may
     /// have, and one more everybody at the table has to verify.
@@ -1142,7 +1065,7 @@ impl LobbyState {
         if self.seeded_social {
             return true;
         }
-        !cfg!(target_arch = "wasm32") && self.lobby.can_use_contacts(self.central_ready())
+        central::here() && self.lobby.can_use_contacts(self.central_ready())
     }
 
     /// Whether Central-account features (Daily/Weekly Challenges, Tower Echoes,
@@ -1253,23 +1176,21 @@ fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbo
 
 /// What a finished HTTP call hands back.
 enum Reply {
-    #[cfg(not(target_arch = "wasm32"))]
     Central(Result<Box<central::Restored>, baylee_account::Error>),
+    /// The page's account worker says that nobody is signed in, and why the
+    /// last try came to nothing (`central::at_the_door`).
+    #[cfg(target_arch = "wasm32")]
+    CentralDoor(central::Outside),
     /// What the worker of a sign-in from baylee.app said, by the pairing's
     /// number (`central::pairing`). Not bound to the gateway's epoch: the
     /// pairing lives in Central's state and ends with it.
     #[cfg(not(target_arch = "wasm32"))]
     Pairing(u64, central::pairing::News),
-    #[cfg(not(target_arch = "wasm32"))]
     LibrarySession(central::Handle, Box<Reply>),
-    #[cfg(not(target_arch = "wasm32"))]
     PlayDeck(Box<http::submitted::Prepared>),
     // PLATFORM(browser): lent decks come with the account code.
-    #[cfg(not(target_arch = "wasm32"))]
     PlayDecks(Box<http::submitted::set::Prepared>),
-    #[cfg(not(target_arch = "wasm32"))]
     SubmittedLook(Box<http::submitted::worn::Selection>, Box<Reply>),
-    #[cfg(not(target_arch = "wasm32"))]
     DeckImport(decks::migration::Update),
     /// The gateway refused to renew the bearer: the gateway token may still
     /// carry the session on.
@@ -1347,7 +1268,6 @@ enum Reply {
         archived: bool,
     },
     /// Persist this new private deck's reservation before the first cloud write.
-    #[cfg(not(target_arch = "wasm32"))]
     PrivateDeckReserved(Box<client_core::deckbuilder::saves::DeckSave>, uuid::Uuid),
     /// An auto-save did not reach the gateway, or was refused; `why` is
     /// `None` where another reply says what happened.
@@ -1359,7 +1279,6 @@ enum Reply {
 /// What the shell should make of a successful response body.
 #[derive(Clone)]
 enum Expect {
-    #[cfg(not(target_arch = "wasm32"))]
     Submitted(Box<http::submitted::worn::Selection>),
     /// `GET /banlists`.
     Banlists,
@@ -1411,9 +1330,20 @@ enum Expect {
     HostedProfiles,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+/// The client stops and the player does not leave: the account stays signed in.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn stays_signed_in(world: &World) {
+    let state = world.get_resource::<LobbyState>();
+    if let Some(handle) = state
+        .and_then(|state| state.central.as_ref())
+        .and_then(|central| central.handle.as_ref())
+    {
+        handle.stay_signed_in();
+    }
+}
+
 pub(crate) mod advent;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(target_arch = "wasm32", path = "lobby/advent_table/page.rs")]
 mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1441,7 +1371,6 @@ pub(crate) use focusing::Primary;
 pub(crate) mod header;
 pub(crate) use header::Notice;
 pub(crate) mod front;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ranked;
 /// The gateway in words (Settings › Network & Gateway).
 pub(crate) fn gateway_facts(state: &LobbyState, lang: Lang) -> String {
@@ -1457,23 +1386,20 @@ mod history;
 pub(crate) mod home;
 pub(crate) mod http;
 mod hub;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod invites;
 mod keyboard;
 pub(crate) mod lan;
 mod languages;
 mod library_ui;
-#[cfg(not(target_arch = "wasm32"))]
 mod links;
 #[cfg(all(
     test,
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 pub(crate) mod live;
-// PLATFORM-TODO(browser): the page asks through Central's account worker,
-// which a browser does not have yet, and the gateway refuses a browser's
-// requests at `/manage`; the header's popover stands there for everybody.
-#[cfg(not(target_arch = "wasm32"))]
+// PLATFORM-TODO(browser): administration stays out of the page in 0.5.5, and
+// the gateway refuses a browser's requests at `/manage`.
+#[cfg_attr(target_arch = "wasm32", path = "lobby/manage/page.rs")]
 pub(crate) mod manage;
 pub(crate) mod offline;
 pub(crate) mod outside;
@@ -1497,7 +1423,7 @@ pub(crate) use scrolling::WHEEL_LINE;
 pub(crate) mod settings_press;
 mod shell;
 pub(crate) mod shortcuts;
-mod source;
+pub(crate) mod source;
 /// Profile pictures come from the website's origin (`portraits`).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use source::CENTRAL_WEBSITE_URL;

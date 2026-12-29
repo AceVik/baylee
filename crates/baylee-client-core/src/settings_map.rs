@@ -185,7 +185,7 @@ pub struct Builds {
     pub desktop: bool,
     /// A browser build: the browser presents frames and owns the window.
     pub web: bool,
-    /// A phone: anti-aliasing locked off (`docs/mobile.md`).
+    /// A phone.
     pub phone: bool,
     /// A system that asks before others may join a LAN party here: Windows.
     pub guests_ask: bool,
@@ -232,6 +232,8 @@ pub enum Row {
     /// Which monitor (shown with more than one).
     /// Edge smoothing.
     AntiAliasing,
+    /// How large the table's scene is drawn under the interface.
+    SceneSize,
     /// Whether frames wait for the display.
     VSync,
     /// Frames per second with the focus.
@@ -436,6 +438,13 @@ pub const ROWS: &[RowDef] = &[
         D,
         P::AntiAliasing,
         P::HelpAntiAliasing,
+    ),
+    def(
+        Row::SceneSize,
+        S::Graphics,
+        D,
+        P::RowSceneSize,
+        P::HelpSceneSize,
     ),
     def(Row::VSync, S::Graphics, D, P::VSync, P::HelpVSync),
     def(
@@ -1101,6 +1110,7 @@ mod tests {
         for row in [
             Row::Preset,
             Row::AntiAliasing,
+            Row::SceneSize,
             Row::Ambient,
             Row::Master,
             Row::ManaPayment,

@@ -22,9 +22,10 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 use uuid::Uuid;
+use web_time::Instant;
 use zeroize::Zeroizing;
 
 // Always run on a media worker. Probe real frames once, before requesting
@@ -39,9 +40,9 @@ fn prefer_hevc() -> bool {
     false
 }
 
-/// Run on the image thread. Each page occupies a single account-worker job so
+/// Run beside the frames. Each page occupies a single account-worker job so
 /// presence, gameplay and chat can run between pages even on a slow connection.
-pub(super) fn load_asset(
+pub(super) async fn load_asset(
     account: &central::Handle,
     scope: AssetScope,
     meta: &AssetMeta,
@@ -49,7 +50,7 @@ pub(super) fn load_asset(
 ) -> Result<(AssetMeta, Vec<u8>), Error> {
     // Loading the independent media approval list may block. Do this on
     // the image thread before scheduling anything on the account worker.
-    crate::media::refresh();
+    crate::media::refreshed().await;
     account.cosmetics.selected(
         scope,
         meta,
@@ -208,7 +209,7 @@ fn home_art(
         return Err(Error::Conflict);
     }
     // This worker also serves guests with no account or local media cache.
-    crate::media::refresh();
+    bevy::tasks::block_on(crate::media::refreshed());
     if !current() {
         return Err(Error::Conflict);
     }

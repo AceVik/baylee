@@ -1043,7 +1043,6 @@ fn person_avatar(
     let dot_fill = super::card::presence_ink(shown);
     let disc =
         crate::shellkit::avatar::disc_as(commands, fonts, name, z(28.0), shown == Shown::Offline);
-    #[cfg(not(target_arch = "wasm32"))]
     if guest {
         commands
             .entity(disc)
@@ -1079,7 +1078,6 @@ fn person_avatar(
         ))
         .add_child(disc)
         .id();
-    #[cfg(not(target_arch = "wasm32"))]
     if !guest {
         commands.entity(holder).insert((
             UiButton,
@@ -1087,8 +1085,6 @@ fn person_avatar(
             crate::lobby::ranked_profile::OpenProfile(name.to_owned()),
         ));
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = guest;
     holder
 }
 
@@ -1212,19 +1208,12 @@ fn kit_button_icon(
 
 /// Whether the drawer offers friend invites: in the lobby (their sheet is
 /// the lobby's), signed in at Baylee Central, whose invites they are.
-#[cfg(not(target_arch = "wasm32"))]
 fn invites_here(lobby: Option<&crate::LobbyState>, at_table: bool) -> bool {
     !at_table && lobby.is_some_and(|lobby| lobby.central_handle().is_some())
 }
 
-#[cfg(target_arch = "wasm32")]
-fn invites_here(_: Option<&crate::LobbyState>, _: bool) -> bool {
-    false
-}
-
 /// "Invite a friend…": opens the invite sheet (`lobby::invites`), drawn
 /// as the drawer's other actions are.
-#[cfg(not(target_arch = "wasm32"))]
 fn invite_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
     let kit = super::zoom::kit(fonts);
     let button = controls::button_compact_squared(
@@ -1246,11 +1235,6 @@ fn invite_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity
             });
     }
     button
-}
-
-#[cfg(target_arch = "wasm32")]
-fn invite_button(commands: &mut Commands, _: &UiFonts, _: Lang) -> Entity {
-    commands.spawn_empty().id()
 }
 
 fn entry_button(
