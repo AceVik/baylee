@@ -551,7 +551,11 @@ impl Screen {
                 .cards
                 .iter()
                 .filter(|c| &c.name == name && zone.as_ref().is_none_or(|z| &c.zone == z))
-                .map(|c| c.rect)
+                // A phone's hand peeks: what shows of its cards is pressed.
+                .map(|c| {
+                    let shows = c.rect.overlap(&self.window());
+                    if shows.is_empty() { c.rect } else { shows }
+                })
                 .collect(),
             Target::Text(words) => self
                 .nodes

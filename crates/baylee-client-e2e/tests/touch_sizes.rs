@@ -14,21 +14,77 @@ use std::{fmt::Write as _, time::Duration};
 /// common size of what is not a phone.
 const PHONES: [Viewport; 2] = [Viewport::PHONE, Viewport::new("phone-long", 915, 412)];
 const OTHERS: [Viewport; 2] = [Viewport::new("tablet", 1180, 820), Viewport::LAPTOP];
+/// What a desk is compared at with another client.
+const DESKS: [Viewport; 2] = [Viewport::LAPTOP, Viewport::FULL_HD];
 
-/// The least side of what a finger presses, in points.
+/// What a finger takes across, in points, and the least it is left with
+/// where controls stand close: a phone draws them smaller, and the area that
+/// answers reaches beyond the drawing up to half way to the next one.
 const TARGET: f32 = 44.0;
+const LEAST: f32 = 36.0;
+/// How high a phone draws a control with one line on it, at most. A second
+/// number beside the touched one, so that it does not grow again.
+const DRAWN: f32 = 40.0;
+/// Past this a control is a picture or a panel, and not a button.
+const BUTTON: f32 = 60.0;
 /// The least size of letters, in points.
 const LETTERS: f32 = 11.0;
 
-/// What is too small on the screens seen so far.
+/// What is too small on the screens seen so far, and how large the table's
+/// cards were on them.
 #[derive(Default)]
-struct Found(String);
+struct Found {
+    small: String,
+    cards: String,
+}
 
-/// Taps the step of the turn, which only a phone's bar has.
+/// Taps the step of the turn, which only a phone's bar has: the lowest of
+/// the places that name it.
 fn step(client: &mut Client) -> Result<()> {
+    if under_a_mouse() {
+        return Ok(());
+    }
     client.resize(PHONES[0])?;
-    client.tap(text("Dein Zug"))?;
+    let screen = client.screen()?;
+    let named = screen.nodes().iter().filter(|node| {
+        !node.hidden
+            && !node.rect.is_empty()
+            && screen.window().contains(&node.rect, 1.0)
+            && node.text.as_deref() == Some("Haupt 1")
+    });
+    let lowest = named.max_by(|a, b| a.rect.y.total_cmp(&b.rect.y));
+    let place = lowest.context("the step on the bar")?.rect;
+    client.tap(at(place.x + place.w * 0.5, place.y + place.h * 0.5))?;
     Ok(())
+}
+
+/// How much of `rect` and round it a finger presses it by, along each axis:
+/// its own length, or a finger's up to half the way to the next control.
+fn touched(rect: Rect, others: &[Rect], window: Rect) -> (f32, f32) {
+    let along = |(from, to): (f32, f32), across: (f32, f32), whole: (f32, f32), flat: bool| {
+        let reach = ((TARGET - (to - from)) * 0.5).max(0.0);
+        let mut before = reach.min(from - whole.0);
+        let mut after = reach.min(whole.1 - to);
+        for other in others {
+            let (x, y) = ((other.x, other.x + other.w), (other.y, other.y + other.h));
+            let (there, beside) = if flat { (x, y) } else { (y, x) };
+            if beside.1 <= across.0 || beside.0 >= across.1 {
+                continue;
+            }
+            if there.1 <= from + 0.5 {
+                before = before.min((from - there.1).max(0.0) * 0.5);
+            } else if there.0 >= to - 0.5 {
+                after = after.min((there.0 - to).max(0.0) * 0.5);
+            }
+        }
+        to - from + before.max(0.0) + after.max(0.0)
+    };
+    let (x, y) = ((rect.x, rect.x + rect.w), (rect.y, rect.y + rect.h));
+    let (wide, high) = (
+        (window.x, window.x + window.w),
+        (window.y, window.y + window.h),
+    );
+    (along(x, y, wide, true), along(y, x, high, false))
 }
 
 impl Found {
@@ -40,10 +96,8 @@ impl Found {
     }
 
     fn look_at(&mut self, client: &mut Client, place: &str, views: &[Viewport]) -> Result<()> {
+        let views = if under_a_mouse() { &DESKS } else { views };
         for &view in views {
-            if under_a_mouse() && PHONES.contains(&view) {
-                continue;
-            }
             client.resize(view)?;
             client.screenshot(&format!("{place}-{}", view.name))?;
             if PHONES.contains(&view) {
@@ -51,7 +105,7 @@ impl Found {
             }
         }
         client.resize(between())?;
-        Ok(())
+        self.write(client)
     }
 
     fn measure(&mut self, screen: &Screen, place: &str, view: Viewport) {
@@ -76,6 +130,7 @@ impl Found {
                 seen.push(format!("letters {font:.1}: {text:?}"));
             }
         }
+        let rects: Vec<Rect> = screen.controls().iter().map(|c| c.rect).collect();
         for control in screen.controls() {
             let rect = control.rect;
             if rect.is_empty() || !screen.window().contains(&rect, 1.0) {
@@ -92,29 +147,59 @@ impl Found {
                     && row.rect.contains(&rect, 1.0)
                     && row.rect.w.min(row.rect.h) >= TARGET - 0.5
             });
-            if !away && !within && rect.w.min(rect.h) < TARGET - 0.5 {
-                seen.push(format!("target {rect}: {}", control.press));
+            if away || within {
+                continue;
+            }
+            let (wide, high) = touched(rect, &rects, screen.window());
+            if wide.min(high) < LEAST - 0.5 {
+                let press = &control.press;
+                seen.push(format!(
+                    "target {rect}, a finger's {wide:.0} x {high:.0}: {press}"
+                ));
+            }
+            let lines = screen.nodes().iter().filter(|node| {
+                !node.hidden && node.text.is_some() && rect.contains(&node.rect, 1.0)
+            });
+            let lines: Vec<f32> = lines.map(|node| node.rect.y + node.rect.h * 0.5).collect();
+            let one = lines.iter().all(|at| (at - lines[0]).abs() < 6.0);
+            if one && rect.h > DRAWN + 0.5 && rect.h < BUTTON {
+                seen.push(format!("drawn {rect}: {}", control.press));
             }
         }
         seen.sort();
         seen.dedup();
         for line in seen {
-            let _ = writeln!(self.0, "{place} at {}: {line}", view.name);
+            let _ = writeln!(self.small, "{place} at {}: {line}", view.name);
         }
+        let mut cards: Vec<Rect> = screen.cards_in("table").map(|card| card.rect).collect();
+        cards.retain(|card| screen.window().contains(card, 1.0));
+        cards.sort_by(|a, b| a.y.total_cmp(&b.y));
+        let sizes: Vec<String> = cards
+            .iter()
+            .map(|card| format!("{:.0}x{:.0}@{:.0}", card.w, card.h, card.y))
+            .collect();
+        let _ = writeln!(self.cards, "{place} at {}: {}", view.name, sizes.join(" "));
+    }
+
+    /// Keeps what was found so far beside the pictures, whatever comes later.
+    fn write(&self, client: &Client) -> Result<()> {
+        std::fs::write(client.dir().join("too-small.txt"), &self.small)?;
+        std::fs::write(client.dir().join("cards.txt"), &self.cards)?;
+        Ok(())
     }
 
     /// Everything found, in a file beside the pictures; a failure unless only
     /// a report was asked for.
     fn told(self, client: &Client) -> Result<()> {
         let file = client.dir().join("too-small.txt");
-        std::fs::write(&file, &self.0)?;
-        let count = self.0.lines().count();
+        self.write(client)?;
+        let count = self.small.lines().count();
         eprintln!("{count} too small: {}", file.display());
         let report = std::env::var("BAYLEE_E2E_SIZES").is_ok_and(|asked| asked == "report");
         ensure!(
             report || count == 0,
             "too small for a finger or an eye:\n{}",
-            self.0
+            self.small
         );
         Ok(())
     }
@@ -210,6 +295,134 @@ fn go(client: &Client, action: &str) -> Result<()> {
     client.hover(at(2.0, 2.0))?;
     client.settled()?;
     Ok(())
+}
+
+/// The `name` whose middle is on the glass: every board of a larger table has
+/// the same cards, and one of them is shown.
+fn on_the_glass(screen: &Screen, name: &str) -> Result<Target> {
+    let window = screen.window();
+    let middle = |card: &Card| card.rect.centre();
+    let place = screen
+        .cards_in("table")
+        .filter(|card| card.name == name)
+        .map(middle)
+        .find(|&(x, y)| x > 0.0 && x < window.w && y > 0.0 && y < window.h)
+        .with_context(|| format!("{name} on the glass"))?;
+    Ok(at(place.0, place.1))
+}
+
+/// Draws one finger `across` the middle of the board.
+fn swipe(client: &mut Client, across: f32) -> Result<()> {
+    if under_a_mouse() {
+        return client.click(text("Solide 1"));
+    }
+    client.resize(PHONES[0])?;
+    let window = client.screen()?.window();
+    let (x, y) = (window.w * 0.5, window.h * 0.45);
+    client.touch_start(1, x, y)?;
+    for part in [0.3, 0.6, 1.0] {
+        client.touch_move(1, x + across * part, y)?;
+    }
+    client.touch_end(1, x + across, y)
+}
+
+/// Whether the table asks me `what`.
+fn asks_me(screen: &Screen, what: &str) -> bool {
+    let question = screen.at(&format!("/interaction/pending/{what}"));
+    question.get("player").is_some_and(|player| *player == 0)
+}
+
+/// Passes until `met` holds, at most `times`.
+fn pass_until(
+    client: &Client,
+    times: usize,
+    what: &str,
+    met: impl Fn(&Screen) -> bool,
+) -> Result<()> {
+    let long = Duration::from_secs(60);
+    for _ in 0..times {
+        let before = client.wait_for(what, long, |s| met(s) || asks_me(s, "Priority"))?;
+        if met(&before) {
+            return Ok(());
+        }
+        client.press("Space")?;
+        client.wait_for("the table going on", long, |s| {
+            let places = ["/view/seq", "/view/step", "/view/turn"];
+            met(s) || places.iter().any(|place| s.at(place) != before.at(place))
+        })?;
+    }
+    bail!("never came to {what}")
+}
+
+/// A fight, declared and blocked with a finger, at a table of `seats`.
+fn fight(seats: usize, name: &str) {
+    let mine = [
+        "Forest",
+        "Forest",
+        "Mountain",
+        "Island",
+        "Grizzly Bears",
+        "Hill Giant",
+        "Craw Wurm",
+        "Llanowar Elves",
+        "Air Elemental",
+    ];
+    let theirs = [
+        "Mountain",
+        "Mountain",
+        "Plains",
+        "Juggernaut",
+        "Hill Giant",
+        "Grizzly Bears",
+    ];
+    let mut board: Vec<String> = mine.iter().map(|card| format!("0:{card}")).collect();
+    for seat in 1..seats {
+        board.extend(theirs.iter().map(|card| format!("{seat}:{card}")));
+    }
+    let launch = launch()
+        .env("BAYLEE_DEV_SEED", "4242")
+        .env("BAYLEE_DEV_SEAT_BOARD", &board.join(";"))
+        .env("BAYLEE_DEV_SEAT_HAND", "0:Island;0:Forest;0:Craw Wurm");
+    e2e::run_with(launch, |client| {
+        let mut found = Found::default();
+        hands(client)?;
+        client.play_local_table(seats)?;
+        pass_until(client, 12, "my attack", |s| asks_me(s, "ChooseAttackers"))?;
+        client.settled()?;
+        found.look_at(client, &format!("{name}-attack"), &PHONES)?;
+        client.resize(PHONES[0])?;
+        // The first at the one, and at a larger table the second at another.
+        for (index, creature) in ["Craw Wurm", "Air Elemental"].into_iter().enumerate() {
+            if index > 0 && seats > 2 {
+                client.tap(text("Solide 2"))?;
+                client.settled()?;
+            }
+            client.tap(on_the_glass(&client.screen()?, creature)?)?;
+            client.settled()?;
+        }
+        found.look_at(client, &format!("{name}-attack-aimed"), &PHONES)?;
+        client.press("Space")?;
+        client.wait_for("the attack", Duration::from_secs(60), |s| {
+            !s.at("/view/combat/attackers/0").is_null()
+        })?;
+        client.settled()?;
+        found.look_at(client, &format!("{name}-attack-on"), &PHONES)?;
+        pass_until(client, 60, "a block of mine", |s| {
+            asks_me(s, "ChooseBlockers")
+        })?;
+        client.settled()?;
+        found.look_at(client, &format!("{name}-block"), &PHONES)?;
+        client.resize(PHONES[0])?;
+        client.settled()?;
+        client.tap(on_the_glass(&client.screen()?, "Hill Giant")?)?;
+        client.settled()?;
+        found.look_at(client, &format!("{name}-blocked"), &PHONES)?;
+        client.press("Space")?;
+        client.wait_until("the block declared", |s| !asks_me(s, "ChooseBlockers"))?;
+        client.settled()?;
+        found.look_at(client, &format!("{name}-block-on"), &PHONES)?;
+        found.told(client)
+    });
 }
 
 #[test]
@@ -459,7 +672,10 @@ fn table_places() {
         client.press("Escape")?;
         client.press("Escape")?;
         client.settled()?;
+        // A phone's log stands behind its menu.
         client.resize(PHONES[0])?;
+        client.tap(press("ToggleGameMenu"))?;
+        client.settled()?;
         client.tap(press("ToggleLog"))?;
         client.settled()?;
         found.look_at(client, "log", &PHONES)?;
@@ -492,6 +708,37 @@ fn table_places() {
         found.look(client, "report-over-table")?;
         found.told(client)
     });
+}
+
+/// The bolt cast, paid for, and aimed at a creature of a board that is not
+/// shown.
+fn a_bolt_at_another_board(client: &mut Client, found: &mut Found) -> Result<()> {
+    client.tap(in_hand("Lightning Bolt"))?;
+    client.settled()?;
+    found.look_at(client, "four-hand", &PHONES)?;
+    client.tap(in_hand("Lightning Bolt"))?;
+    client.settled()?;
+    found.look_at(client, "four-bolt", &PHONES)?;
+    client.tap(text("Bezahlen"))?;
+    client.wait_until("the bolt's target", |s| asks_me(s, "ChooseTargets"))?;
+    client.settled()?;
+    found.look_at(client, "four-bolt-asked", &PHONES)?;
+    // "Any target" can be a card on a board that is not shown: the plate
+    // shows it first, and a card there is chosen by a tap.
+    client.tap(text("Solide 2"))?;
+    client.settled()?;
+    found.look_at(client, "four-bolt-board", &PHONES)?;
+    client.tap(on_the_glass(&client.screen()?, "Hill Giant")?)?;
+    client.settled()?;
+    found.look_at(client, "four-bolt-target", &PHONES)?;
+    if asks_me(&client.screen()?, "ChooseTargets") {
+        client.press("Space")?;
+    }
+    pass_until(client, 6, "the bolt resolved", |s| {
+        asks_me(s, "Priority") && s.at("/view/stack/0").is_null()
+    })?;
+    client.settled()?;
+    Ok(())
 }
 
 /// The table that breaks first: four players with twenty permanents each, on
@@ -549,16 +796,12 @@ fn full_table_of_four() {
         found.look_at(client, "four-menu", &PHONES)?;
         client.tap(press("ToggleGameMenu"))?;
         client.settled()?;
-        client.tap(in_hand("Lightning Bolt"))?;
+        a_bolt_at_another_board(client, &mut found)?;
+        // A finger drawn across the board goes to the next player's; my own
+        // plate brings mine back.
+        client.tap(text("Du"))?;
         client.settled()?;
-        found.look_at(client, "four-hand", &PHONES)?;
-        client.tap(in_hand("Lightning Bolt"))?;
-        client.settled()?;
-        found.look_at(client, "four-bolt", &PHONES)?;
-        client.press("Escape")?;
-        client.settled()?;
-        // A name in the column shows its board, my own brings mine back.
-        client.tap(text("Solide 1"))?;
+        swipe(client, -160.0)?;
         client.settled()?;
         found.look_at(client, "four-visit", &PHONES)?;
         client.tap(text("Du"))?;
@@ -587,4 +830,16 @@ fn full_table_of_four() {
         found.look_at(client, "four-watching", &PHONES)?;
         found.told(client)
     });
+}
+
+#[test]
+#[ignore = "photographs and measures a fight without an account"]
+fn a_fight_of_two() {
+    fight(2, "duel");
+}
+
+#[test]
+#[ignore = "photographs and measures a fight without an account"]
+fn a_fight_at_a_table_of_four() {
+    fight(4, "four");
 }
