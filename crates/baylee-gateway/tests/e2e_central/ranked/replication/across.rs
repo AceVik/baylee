@@ -96,6 +96,9 @@ pub(super) fn begin_beside(
         f.host(owners[0])
     };
     let hosts = [first, f.host(owners[1])];
+    if official {
+        said_offers(f);
+    }
     let assignments = authority::join(&players);
     let match_id = assignments[0].match_id;
     assert_eq!(assignments[1].match_id, match_id);
@@ -128,6 +131,35 @@ pub(super) fn begin_beside(
     };
     let live = table.sit(f, &route);
     (table, route, live.0)
+}
+
+/// What each host offers, as Central has it.
+fn said_offers(f: &Fixture<'_>) {
+    let query = sea_orm::Statement::from_string(
+        sea_orm::DbBackend::Postgres,
+        "SELECT g.official, g.owner_id IS NULL AS unowned, encode(h.compatibility,'hex') AS build,
+             h.capacity::int8 AS capacity, p.enabled, p.ranked_verified,
+             p.ranked_epoch = h.ranked_epoch AS current,
+             extract(epoch FROM clock_timestamp()-h.seen_at)::float8 AS age
+         FROM central_identity.ranked_hosts h
+         JOIN central_identity.gateways g ON g.id=h.host_id
+         JOIN central_identity.gateway_approvals p ON p.gateway_id=h.host_id",
+    );
+    for row in f.rt.block_on(f.db.query_all_raw(query)).unwrap() {
+        saw(&format!(
+            "a host: official {}, unowned {}, build {:?}, capacity {}, approved {} {} current {}, heard {:.0} s ago",
+            row.try_get::<bool>("", "official").unwrap(),
+            row.try_get::<bool>("", "unowned").unwrap(),
+            row.try_get::<Option<String>>("", "build")
+                .unwrap()
+                .map(|b| b[..12].to_owned()),
+            row.try_get::<i64>("", "capacity").unwrap(),
+            row.try_get::<bool>("", "enabled").unwrap(),
+            row.try_get::<bool>("", "ranked_verified").unwrap(),
+            row.try_get::<bool>("", "current").unwrap(),
+            row.try_get::<f64>("", "age").unwrap(),
+        ));
+    }
 }
 
 /// The gateway whose address Central knows as its own, listed as the operator
