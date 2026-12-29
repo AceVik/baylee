@@ -2,6 +2,7 @@ use super::{
     Account, Assignment, Claim, Error, Fence, Id, RankedDeck, RankedHost, RankedModelPlay,
     RankedPlay, RankedSeat, SeatRefusal, SeatRequest, SeatResponse, confirmed, same_match,
 };
+use crate::clerk::wire::same;
 use crate::machine::relay_of;
 use crate::ranked::replica::{
     ConsentState, Phase, SeatStatus, SetupBytes,
@@ -207,7 +208,7 @@ impl Account {
         check_assignment(&a, &status, owner)?;
         let reused = pending.as_ref().is_some_and(|p| {
             p.fence == status.fence
-                && p.endpoint == *self.http.endpoint()
+                && same(&p.endpoint, self.http.endpoint())
                 && p.claim == claim
                 && same_match(&a, &p.assignment)
                 && Instant::now() < p.renew_at

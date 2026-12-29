@@ -575,7 +575,10 @@ fn what_crosses_comes_back_whole() {
 
 #[test]
 fn what_holds_a_connection_crosses_without_it_and_stays_bound() {
-    let central = Endpoint::development("http://127.0.0.1:4000").unwrap();
+    // As the worker of a page on this machine knows it, which the page does not.
+    let central = Endpoint::development("http://127.0.0.1:4000")
+        .and_then(|at| at.with_page("http://127.0.0.1:4002", "http://127.0.0.1:4003"))
+        .unwrap();
     let access = |origin: &str| {
         let grant = Grant {
             origin: origin.into(),

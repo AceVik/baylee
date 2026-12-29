@@ -302,6 +302,13 @@ impl Crosses for Instant {
     }
 }
 
+/// Whether both are the same Central. What came back from the page knows Central by
+/// its origin; where a page reaches one on this machine is the worker's to know.
+#[cfg(feature = "client")]
+pub(crate) fn same(one: &Endpoint, other: &Endpoint) -> bool {
+    one.origin() == other.origin()
+}
+
 /// Its origin, and whether it is the live one.
 impl Crosses for Endpoint {
     type Wire = (String, bool);

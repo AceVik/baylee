@@ -1,7 +1,7 @@
 use super::{
     Account, Error, Id, RankedHostDocument, RankedHostDocuments, SeatRequest, SeatResponse,
 };
-use crate::{ranked::replica::HostConsentOffer, terms::TermsSubject};
+use crate::{clerk::wire::same, ranked::replica::HostConsentOffer, terms::TermsSubject};
 
 impl Account {
     /// Fetch and verify participant-specific operator offers directly from Central.
@@ -33,7 +33,7 @@ impl Account {
 impl RankedHostDocuments {
     fn current(&self, account: &Account) -> Result<Vec<HostConsentOffer>, Error> {
         if self.owner != account.session.identity().account
-            || self.endpoint != *account.http.endpoint()
+            || !same(&self.endpoint, account.http.endpoint())
         {
             return Err(Error::Conflict);
         }

@@ -5,7 +5,7 @@ use std::io::Read;
 
 impl TowerHttp {
     pub(crate) fn belongs_to(&self, central: &Endpoint, account: [u8; 16]) -> bool {
-        &self.central == central && self.account == account
+        crate::clerk::wire::same(&self.central, central) && self.account == account
     }
 
     /// Send a bounded owner choice. Keep its request UUID after an ambiguous failure;
