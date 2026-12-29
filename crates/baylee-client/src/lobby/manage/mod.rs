@@ -97,8 +97,8 @@ pub(crate) struct Page {
     just_closed: bool,
     /// The page stands again after a game that was followed from it.
     back: bool,
-    /// The store has this visit.
-    noted: bool,
+    /// When the store last heard of this visit, in Unix seconds.
+    noted: Option<i64>,
     pub(crate) desk: Desk,
     /// What it says.
     sheet: Option<(Saying, Arc<Sheet>)>,
@@ -117,7 +117,7 @@ impl Page {
     pub(crate) fn open(&mut self, now: f64) {
         self.open = true;
         self.just_closed = false;
-        self.noted = false;
+        self.noted = None;
         self.desk.opened(now);
     }
 
@@ -595,14 +595,14 @@ fn note_the_visit(
         return;
     }
     let now = wallclock::unix();
-    let kept = settings.manage_visits.get(&state.gateway).copied();
-    let kept = kept.unwrap_or_default();
-    if page.noted && now < kept.seen.saturating_add(NOTED_EVERY) {
+    if page.noted.is_some_and(|at| now < at + NOTED_EVERY) {
         return;
     }
+    let kept = settings.manage_visits.get(&state.gateway).copied();
+    let kept = kept.unwrap_or_default();
     let visit = kept.looking(now);
     let page = page.bypass_change_detection();
-    page.noted = true;
+    page.noted = Some(now);
     page.desk.last_here(visit.since());
     if visit != kept {
         settings.manage_visits.insert(state.gateway.clone(), visit);
