@@ -309,6 +309,54 @@ impl Match {
     }
 }
 
+/// `request` as the client sends it once its status says `now`: the same id,
+/// parent and move under the current fence.
+fn under(request: &SeatRequest, now: &SeatStatus) -> SeatRequest {
+    let mut request = request.clone();
+    if let SeatRequest::Submit { fence, .. } = &mut request {
+        *fence = now.fence;
+    }
+    request
+}
+
+/// A move Central gave a receipt for, whose standby then stays away until the
+/// match is paused under a new generation: it must not be lost.
+fn receipted_then_paused(f: &Fixture<'_>, table: &mut Match, route: &SeatStatus) -> SeatStatus {
+    let standby = 1 - table.primary;
+    let (live, views) = table.sit(f, route);
+    let decider = Match::asked_seat(&views);
+    table.hosts[standby].crash_gateway();
+    let pass = authority::intent(route, &PlayerAction::PassPriority);
+    let next = route.head.position + 1;
+    let (position, words) = offer(&table.players[decider], &pass);
+    assert_eq!(position, Some(next), "{words}");
+    let paused = authority::wait(&table.players[decider], table.id(), |s| {
+        s.phase == Phase::Paused
+    });
+    saw(&format!(
+        "receipt first, then {:?} at position {} under generation {} (was {}), journal rows {}",
+        paused.phase,
+        paused.head.position,
+        paused.fence.generation,
+        route.fence.generation,
+        table.rows(f, &pass)
+    ));
+    assert_eq!(paused.head.position, route.head.position);
+    drop(live);
+    table.hosts[standby].restarts_gateway();
+    let after = authority::wait(&table.players[0], table.id(), |s| s.head.position == next);
+    assert_eq!(
+        offer(&table.players[decider], &under(&pass, &after)).0,
+        Some(next)
+    );
+    assert_eq!(table.rows(f, &pass), 1);
+    saw(&format!(
+        "standby back, not offered again: position {next}, phase {:?}, one row",
+        after.phase
+    ));
+    after
+}
+
 /// A move made while the standby is down, first at once and then a minute
 /// later: what the player is told, whether it is kept, and that it is carried
 /// out once.
@@ -360,7 +408,24 @@ fn move_without_standby(
         ));
         assert_eq!(now.head, route.head, "nothing is certified by one host");
         assert!(told.is_empty());
+        std::thread::sleep(Duration::from_secs(5));
+        let later = authority::status(&table.players[decider], table.id());
+        saw(&format!(
+            "decision seconds left {:?}, five seconds later {:?}",
+            now.clock.map(|c| c.decision_secs),
+            later.clock.map(|c| c.decision_secs)
+        ));
         drop(live);
+        if !taken {
+            // The standby is still down: as the client would send it now.
+            let down = authority::status(&table.players[decider], table.id());
+            saw(&format!(
+                "standby still down, the same move under generation {} (was {}): {}",
+                down.fence.generation,
+                route.fence.generation,
+                offer(&table.players[decider], &under(&pass, &down)).1
+            ));
+        }
         table.hosts[standby].restarts_gateway();
         let next = route.head.position + 1;
         if taken {
@@ -376,27 +441,26 @@ fn move_without_standby(
                 table.rows(&f, &pass)
             ));
             assert_eq!(now.head, route.head, "a move not taken is not kept");
-            // As the client does it: the same request while it is not taken;
-            // once refused it is dropped, and the player chooses again from
-            // what the table shows now.
+            // The client sends a move it holds under the fence its latest
+            // status names, with the id it was first given.
             let until = Instant::now() + Duration::from_secs(110);
+            let mut refusal = String::new();
             loop {
+                let now = authority::status(&table.players[decider], table.id());
+                kept = under(&pass, &now);
                 let (position, words) = offer(&table.players[decider], &kept);
                 if position.is_some() {
-                    saw(&format!("standby back, offered: {words}"));
+                    saw(&format!(
+                        "standby back, the same move under generation {}: {words}",
+                        now.fence.generation
+                    ));
                     break;
                 }
-                assert!(Instant::now() < until, "{words}");
-                if words.starts_with("refused") {
-                    let now = authority::status(&table.players[decider], table.id());
-                    saw(&format!(
-                        "{words}: phase {:?}, generation {} (the request was made under {})",
-                        now.phase, now.fence.generation, route.fence.generation
-                    ));
-                    if now.phase == Phase::Playing && now.fence != route.fence {
-                        kept = authority::intent(&now, &PlayerAction::PassPriority);
-                    }
+                if words != refusal {
+                    saw(&words);
+                    refusal.clone_from(&words);
                 }
+                assert!(Instant::now() < until, "{words}");
                 std::thread::sleep(Duration::from_secs(2));
             }
             authority::wait(&table.players[0], table.id(), |s| s.head.position == next);
@@ -407,13 +471,11 @@ fn move_without_standby(
         route = authority::status(&table.players[0], table.id());
         assert_eq!(route.head.position, next);
         assert_eq!(table.rows(&f, &kept), 1);
-        if kept != pass {
-            assert_eq!(table.rows(&f, &pass), 0, "the refused one is nowhere");
-        }
         saw(&format!(
             "position {next} once: one row, the head stands there"
         ));
     }
+    let route = receipted_then_paused(&f, &mut table, &route);
     table.finish(&f, route);
 }
 
@@ -426,6 +488,9 @@ fn central_restarts(rt: &Runtime, served: &Served, store: &AccountStore, db: &Da
     };
     let (table, route, mut live) = begin(&f);
     let (_, before) = table.sit(&f, &route);
+    let asked = Match::asked_seat(&before);
+    assert!(before[asked].deciding.contains(before[asked].seat));
+    saw(&format!("a decision is open for seat {asked}"));
     served
         .restart
         .send(rt.block_on(anew("central_across_d_test", Duration::from_secs(10))))
