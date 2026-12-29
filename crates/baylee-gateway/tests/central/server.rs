@@ -1,8 +1,9 @@
 //! Owned Central and gateway listeners for the synthetic integration fixture.
-use super::{BridgeFile, Endpoint, Token, aliases, bridge_file, common, token_keys};
+use super::{BridgeFile, Endpoint, Token, aliases, bridge_file, common};
+use central_crypto::jwt::SigningKey;
 use central_crypto::opaque::server::ServerKeys;
 use central_http::DevelopmentServer;
-use central_identity::IdentityService;
+use central_identity::{IdentityService, TokenKeys};
 use central_postgres::{AccountStore, LegacyStore};
 use std::{
     net::{SocketAddr, TcpStream},
@@ -27,10 +28,20 @@ pub(super) struct Served {
     pub(super) address: SocketAddr,
     pub(super) gateway_address: SocketAddr,
     pub(super) tower: Option<super::tower_native::Fixture>,
-    /// Takes Central's listener away for this long. What its service holds in
-    /// memory stays, unlike a process started anew.
+    /// Restarts Central: see [`Restart`].
     #[cfg(feature = "test-packages")]
-    pub(super) restart: tokio::sync::mpsc::UnboundedSender<Duration>,
+    pub(super) restart: tokio::sync::mpsc::UnboundedSender<Restart>,
+}
+
+/// Central as a new process would be: gone for `down`, then a new service over
+/// new database connections, with the deployment's keys and nothing the old one
+/// held in memory. (The process's few statics, caches and a connection count,
+/// stay: it is not a second process.)
+#[cfg(feature = "test-packages")]
+pub(super) struct Restart {
+    pub(super) down: Duration,
+    pub(super) store: AccountStore,
+    pub(super) legacy: LegacyStore,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -83,29 +94,37 @@ pub(super) fn serve(
     if let Some(tower) = &tower {
         runtime.block_on(tower.approve(&origin));
     }
-    let service = Arc::new(
-        IdentityService::new(
-            store.clone(),
-            &endpoint,
-            ServerKeys::generate(),
-            &bridge,
-            &origin,
-            token_keys(),
+    // What a deployment keeps across restarts, and a service built from it.
+    let keys = ServerKeys::generate().to_secret_bytes();
+    let seed = SigningKey::generate_seed().unwrap();
+    let kept: Token = serde_json::from_value(serde_json::to_value(&bridge).unwrap()).unwrap();
+    let tower_origin = tower
+        .as_ref()
+        .map(|tower| tower.origin.clone())
+        .or_else(|| super::tower_awards::enabled().then(|| super::tower_awards::ORIGIN.to_owned()));
+    let at = endpoint.clone();
+    let own_origin = origin.clone();
+    let build = move |store: AccountStore, legacy: LegacyStore| {
+        Arc::new(
+            IdentityService::new(
+                store,
+                &at,
+                ServerKeys::from_secret_bytes(&keys).unwrap(),
+                &kept,
+                &own_origin,
+                TokenKeys::new(SigningKey::from_seed(&seed), Vec::new()).unwrap(),
+            )
+            .unwrap()
+            .with_aliases(vec![aliases::ALIAS.into()])
+            .unwrap()
+            .with_terms(terms.clone())
+            .with_tower(tower_origin.as_deref())
+            .unwrap()
+            .with_registration_challenge(0, central_crypto::proof::MIN_MEMORY, Duration::ZERO)
+            .with_legacy(legacy),
         )
-        .unwrap()
-        .with_aliases(vec![aliases::ALIAS.into()])
-        .unwrap()
-        .with_terms(terms)
-        .with_tower(
-            tower
-                .as_ref()
-                .map(|tower| tower.origin.as_str())
-                .or_else(|| super::tower_awards::enabled().then_some(super::tower_awards::ORIGIN)),
-        )
-        .unwrap()
-        .with_registration_challenge(0, central_crypto::proof::MIN_MEMORY, Duration::ZERO)
-        .with_legacy(legacy.clone()),
-    );
+    };
+    let service = build(store.clone(), legacy.clone());
     let (stop, stopped) = oneshot::channel();
     let served_endpoint = endpoint.clone();
     let identity = Arc::clone(&service);
@@ -119,11 +138,12 @@ pub(super) fn serve(
             .unwrap();
     });
     #[cfg(feature = "test-packages")]
-    let (restart, mut restarts) = tokio::sync::mpsc::unbounded_channel::<Duration>();
+    let (restart, mut restarts) = tokio::sync::mpsc::unbounded_channel::<Restart>();
     #[cfg(feature = "test-packages")]
     let serving = runtime.spawn(async move {
         let mut server = server;
         let mut stopped = stopped;
+        let mut identity = identity;
         loop {
             let (end, ended) = oneshot::channel::<()>();
             let identity = Arc::clone(&identity);
@@ -148,8 +168,9 @@ pub(super) fn serve(
             {
                 run.abort();
             }
-            let Some(down) = down else { return };
-            tokio::time::sleep(down).await;
+            let Some(restart) = down else { return };
+            identity = build(restart.store, restart.legacy);
+            tokio::time::sleep(restart.down).await;
             server = DevelopmentServer::bind(
                 central_policy::config::Config::from_pairs([
                     ("BAYLEE_CENTRAL_LISTEN", address.to_string().as_str()),

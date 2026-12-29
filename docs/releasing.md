@@ -1689,8 +1689,11 @@ build with `test-packages` reads. The waits of hours it shortens with
 `cargo dev central integration --across` is the ranked part, against a real
 Central and its PostgreSQL: two players at home on different gateways, the
 match on two further ones, a standby and a leader killed, Central away, a
-player dropping while the leader restarts, and a host of the release before
-(`BAYLEE_E2E_OLD` names its programs, its loop-rules engine among them). A
+player dropping while the leader restarts, a move made while the standby is
+down, and a host of the release before (`BAYLEE_E2E_OLD` names its programs,
+its loop-rules engine among them). `--goes-on` holds the cases of a host that
+does not come back; they are written for a Central that lets the other carry
+on and have not been run against one. A
 `--next` folder for the other ranked scenarios needs the loop-rules engine as
 `baylee-engine-server`.
 

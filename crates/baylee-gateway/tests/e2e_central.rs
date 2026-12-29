@@ -56,9 +56,7 @@ mod token;
 use baylee_account::{
     Account, CentralHttp, Endpoint, Token, data::AccountData, sdk, wire::GatewayPurpose,
 };
-use central_crypto::jwt::SigningKey;
 use central_http::DevelopmentServer;
-use central_identity::TokenKeys;
 use central_postgres::{AccountStore, DevConfig, LegacyRow, LegacyStore};
 use sea_orm::ConnectionTrait;
 use std::{io::Write, path::PathBuf, time::Duration};
@@ -98,11 +96,6 @@ fn config_file(settings: &serde_json::Value) -> BridgeFile {
 }
 
 /// A fresh signing key for one fixture's Central.
-fn token_keys() -> TokenKeys {
-    let key = SigningKey::from_seed(&SigningKey::generate_seed().unwrap());
-    TokenKeys::new(key, Vec::new()).unwrap()
-}
-
 /// A gateway token for `origin`, as the client asks for one.
 fn gateway_token(
     session: &sdk::Session,

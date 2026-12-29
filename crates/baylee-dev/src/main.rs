@@ -224,6 +224,10 @@ enum Central {
         /// release before's programs.
         #[arg(long, conflicts_with_all = ["challenges_only", "ranked_only", "ai_players_only"])]
         across: bool,
+        /// Only the joint test's cases of a ranked host that does not come
+        /// back (written for Central's change that lets the other carry on).
+        #[arg(long, conflicts_with_all = ["challenges_only", "ranked_only", "ai_players_only", "across"])]
+        goes_on: bool,
         /// A folder with `baylee-gateway`, `baylee-agent` and
         /// `baylee-engine-server` of another clean build: the ranked hosts
         /// are updated to it in the middle of their matches, not only
@@ -478,6 +482,7 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
             ranked_only,
             ai_players_only,
             across,
+            goes_on,
             next,
             cargo_config,
             cancel_file,
@@ -494,6 +499,8 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
                     central::Only::Ranked
                 } else if across {
                     central::Only::Across
+                } else if goes_on {
+                    central::Only::GoesOn
                 } else if ai_players_only {
                     central::Only::AiPlayers
                 } else {

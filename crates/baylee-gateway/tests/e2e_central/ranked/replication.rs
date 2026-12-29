@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 #[cfg(feature = "test-packages")]
 #[path = "replication/across.rs"]
 mod across;
+#[cfg(feature = "test-packages")]
+#[path = "replication/goes_on.rs"]
+mod goes_on;
 #[path = "replication/authority.rs"]
 mod authority;
 #[path = "replication/home.rs"]

@@ -326,6 +326,8 @@ pub enum Only {
     AiPlayers,
     /// The joint test's ranked matches across gateways, on a build for tests.
     Across,
+    /// The joint test's cases of a host that does not come back.
+    GoesOn,
 }
 
 impl Only {
@@ -337,7 +339,8 @@ impl Only {
         match self {
             Self::AiPlayers => ("e2e_central::ranked::runners::", 2, 1200),
             Self::Ranked => ("e2e_central::ranked::", 5, 2100),
-            Self::Across => ("e2e_central::ranked::replication::across::", 5, 2400),
+            Self::Across => ("e2e_central::ranked::replication::across::", 7, 3000),
+            Self::GoesOn => ("e2e_central::ranked::replication::goes_on::", 5, 3000),
             _ if special => (
                 "e2e_central::central_login_migrates_then_restores_and_admits_without_the_legacy_password",
                 1,
@@ -360,7 +363,10 @@ pub fn integration(
 ) -> Result<i32> {
     let next = next.map(next_build).transpose()?;
     let challenges_only = only == Only::Challenges;
-    let ranked_only = matches!(only, Only::Ranked | Only::AiPlayers | Only::Across);
+    let ranked_only = matches!(
+        only,
+        Only::Ranked | Only::AiPlayers | Only::Across | Only::GoesOn
+    );
     let options = cargo_options(config)?;
     let publisher = integration_publisher()?;
     let special = challenges_only
@@ -372,7 +378,8 @@ pub fn integration(
     if !failure && (ranked_only || !special) {
         build_ranked_agents(&options, cancel)?;
     }
-    let suite: &[&str] = if only == Only::Across {
+    let joint = matches!(only, Only::Across | Only::GoesOn);
+    let suite: &[&str] = if joint {
         &GATEWAY_E2E_PACKAGES
     } else {
         &GATEWAY_E2E
@@ -411,7 +418,7 @@ pub fn integration(
             "chat_servers",
         ]);
         // The joint test says what it saw.
-        if only == Only::Across {
+        if joint {
             arguments.push("--nocapture");
         }
         let mut test = test_command(&options, &arguments);
@@ -481,6 +488,13 @@ fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
         "central_across_d_test",
         "central_across_e_test",
         "central_across_f_test",
+        "central_across_g_test",
+        "central_across_h_test",
+        "central_goes_on_a_test",
+        "central_goes_on_b_test",
+        "central_goes_on_c_test",
+        "central_goes_on_d_test",
+        "central_goes_on_e_test",
     ]));
     sql
 }
