@@ -27,12 +27,12 @@ use bevy::ecs::error::{BevyError, ContextExt};
 use bevy::prelude::*;
 
 mod errors;
-// PLATFORM(browser): only a browser has a page around the game.
-#[cfg(target_arch = "wasm32")]
-mod page;
 #[cfg(any(test, baylee_mobile_pgo))]
 mod mobile_pgo;
 pub(crate) mod opening;
+// PLATFORM(browser): only a browser has a page around the game.
+#[cfg(target_arch = "wasm32")]
+mod page;
 
 /// Builds the app and runs it. Returns when the window closes.
 pub fn run() {
@@ -276,6 +276,7 @@ fn client_app(training: bool) -> App {
     // knobs (`crate::quality`). After the plugins: it writes `WinitSettings`,
     // which `WinitPlugin` installs.
     app.add_plugins(crate::quality::QualityPlugin);
+    app.add_plugins(baylee_client_table::softshadow::SoftShadowPlugin);
     crate::pixels::install(&mut app);
     crate::pipelines::install(&mut app);
     // Bevy's light work for a client with no light in it (`crate::unlit`).

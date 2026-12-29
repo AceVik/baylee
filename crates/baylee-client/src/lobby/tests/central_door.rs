@@ -173,7 +173,7 @@ fn launch_starts_at_central_sign_in_with_website_and_register_links() {
 /// What a native launch leaves: Central's sign-in, and behind it the device's
 /// own gateways, each with its answer in hand, so nothing here reaches a
 /// network. No address is set either, as [`headless`] sets none.
-fn launched(device: &[&str]) -> App {
+pub(super) fn launched(device: &[&str]) -> App {
     let mut app = headless();
     let mut state = LobbyState::new();
     state.gateway.clear();

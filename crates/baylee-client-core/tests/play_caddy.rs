@@ -320,7 +320,7 @@ fn hashed_pattern() -> String {
 fn is_hashed(name: &str) -> bool {
     assert_eq!(
         hashed_pattern(),
-        r"^/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$",
+        r"^/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|clock-[0-9a-f]{1,16}\.js|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$",
         "the snippet's pattern changed; change is_hashed with it"
     );
     let file = name.strip_prefix("/play/").unwrap_or(name);
@@ -344,6 +344,7 @@ fn is_hashed(name: &str) -> bool {
     } else {
         file.strip_prefix("page-")
             .and_then(|css| css.strip_suffix(".css"))
+            .or_else(|| file.strip_prefix("clock-")?.strip_suffix(".js"))
     };
     hash.is_some_and(|hash| (1..=16).contains(&hash.len()) && hex(hash))
 }
@@ -357,6 +358,7 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "baylee-client-696da3c4b6f4c83.js",
         "account-4dadb4c935a1dc7e.js",
         "/play/account-4dadb4c935a1dc7e_bg.wasm",
+        "clock-4dadb4c935a1dc7e.js",
         "page-a.css",
         "page-0123456789abcdef.css",
         "/play/assets/loops/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.mp4",
@@ -368,6 +370,7 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "boot.js",
         "baylee-client.js",
         "account.js",
+        "clock.js",
         "assets/fonts/AlegreyaSans-Regular.ttf",
         "page-0123456789ABCDEF.css",
         "page-0123456789abcdef0.css",

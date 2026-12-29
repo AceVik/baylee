@@ -502,10 +502,7 @@ pub(in crate::lobby) fn follow(state: &mut LobbyState, mailbox: &Mailbox, link: 
     }
     // Central's sign-in may stand already (the form a launch opens): the
     // pairing comes over it.
-    let nobody = !state.central_ready()
-        && state.lobby.token().is_none()
-        && state.offline.is_none()
-        && matches!(state.lobby.screen(), Screen::SignIn { .. });
+    let nobody = !state.central_ready() && links::before_a_sign_in(state);
     if !nobody {
         // Already signed in inside the client and the link targets a gateway:
         // preserve a clean fallback without re-pairing or dropping the target.
@@ -534,7 +531,7 @@ pub(in crate::lobby) fn follow(state: &mut LobbyState, mailbox: &Mailbox, link: 
                     return;
                 }
             }
-            let _ = links::propose(state, url);
+            links::propose(state, &url);
             return;
         }
         state.lobby.tell_refusal(Phrase::PairSignedIn, &[]);

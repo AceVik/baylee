@@ -78,12 +78,18 @@ pub fn two_samples(adapter: &RenderAdapter, device: &RenderDevice) -> bool {
     device
         .features()
         .contains(WgpuFeatures::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
-        && [TextureFormat::Rgba8UnormSrgb, CORE_3D_DEPTH_FORMAT]
-            .into_iter()
-            .all(|format| {
-                let features = adapter.get_texture_format_features(format);
-                features.flags.sample_count_supported(2)
-            })
+        // The table's picture, the adventure's (its camera is `Hdr`) and the
+        // depth of both: one setting smooths all of them.
+        && [
+            TextureFormat::Rgba8UnormSrgb,
+            TextureFormat::Rgba16Float,
+            CORE_3D_DEPTH_FORMAT,
+        ]
+        .into_iter()
+        .all(|format| {
+            let features = adapter.get_texture_format_features(format);
+            features.flags.sample_count_supported(2)
+        })
 }
 
 /// Features to refuse regardless of what the adapter claims to support.

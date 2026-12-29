@@ -63,7 +63,11 @@ fn elsewhere(served: impl FnOnce() -> Program + Send + 'static) -> (Far, Receive
 }
 
 fn signed_in(central: &Central) -> (Far, Receiver<Message>) {
-    let served = serving(central);
+    let mut served = serving(central);
+    // The renewal a sign-in is due at once, before anybody asks. Left to the
+    // other thread it would come whenever a job pauses for a moment.
+    assert!(at_once(served.tick(Instant::now())).is_none());
+    central.forget_what_was_asked();
     elsewhere(move || served)
 }
 

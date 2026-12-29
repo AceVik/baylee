@@ -373,8 +373,9 @@ pub(in crate::lobby) fn status(
     Some(banner)
 }
 
-/// An icon-only control in the kit's hit area: `‹`, the back chevron.
-fn glyph_button(
+/// An icon-only control in the kit's hit area: `‹`, the back chevron, and the
+/// cross that lets a waiting link go.
+pub(super) fn glyph_button(
     commands: &mut Commands,
     kit: Kit,
     glyph: char,
@@ -988,6 +989,9 @@ pub(super) fn sign_in(
     }
     if let Some(said) = status(commands, state, kit) {
         commands.entity(card).add_child(said);
+    }
+    if let Some(link) = super::waiting::line(commands, state, kit) {
+        commands.entity(card).add_child(link);
     }
     let registers =
         lobby.registration_enabled() && !lobby.guests_only() && super::super::central::here();

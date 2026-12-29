@@ -71,6 +71,7 @@ const SIGN_IN_STOPS: &[&str] = &[
     "password",
     "eye",
     "submit",
+    "drop-link",
     "create",
     "register",
     "guest",

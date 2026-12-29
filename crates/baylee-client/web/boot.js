@@ -118,10 +118,10 @@ const ownPage = location.origin === OWN_PAGE;
 
 // Baylee's own page is served with a policy that lets no string become a script
 // (`require-trusted-types-for`, scripts/server/play-app.caddy). The two exceptions
-// are its workers, by the addresses this page names: the account's and the clock's.
-const clockScript = new URL("./clock.js", import.meta.url).href;
+// are its workers, by the names this page's own tag gives: the account's and the clock's.
 window.trustedTypes?.createPolicy("default", {
-  createScriptURL: address => [tag.dataset.account, clockScript].includes(address) ? address : null,
+  createScriptURL: address =>
+    [tag.dataset.account, tag.dataset.clock].includes(address) ? address : null,
 });
 
 // Nothing in the address is kept, before anything else runs: not a code, and
@@ -591,9 +591,11 @@ async function playOnWhileHidden() {
     return id;
   };
   window.cancelAnimationFrame = id => { asked.delete(id); noFrame(id); };
-  // With its digest first, as the account's.
-  await fetch(clockScript, { integrity: tag.dataset.clockIntegrity, mode: "same-origin" });
-  const clock = new Worker(clockScript);
+  // Its digest first and a name for good, as the account's.
+  const script = tag.dataset.clock;
+  if (!script) return; // `cargo dev web-staging` did not lay out this build
+  await fetch(script, { integrity: tag.dataset.clockIntegrity, mode: "same-origin" });
+  const clock = new Worker(script);
   clock.onmessage = () => {
     if (!document.hidden) return;
     for (const [id, step] of [...asked]) {

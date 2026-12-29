@@ -320,10 +320,6 @@ fn led_astray(app: &mut App, screen: &str) -> Vec<String> {
                 continue;
             }
             ring(app, at);
-            // One that cannot be pressed now lets go of it before any arrow.
-            if here(app) != Some(stop) {
-                continue;
-            }
             typed(app, code, key, &[]);
             let now = here(app).map(|stop| stop.id);
             if now.is_some_and(|now| now != stop.id) {

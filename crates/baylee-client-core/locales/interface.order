@@ -2760,7 +2760,8 @@ RevertIt
 RowMonitor
 HelpMonitor
 HelpAntiAliasing
-AntiAliasingLocked
+RowSceneSize
+HelpSceneSize
 HelpVSync
 HelpFrameLimit
 HelpRestLimit

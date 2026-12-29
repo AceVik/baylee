@@ -186,10 +186,10 @@ LinkGatewayAdd = Add gateway
 # The question's no, which is also what Esc does.
 LinkNotNow = Not now
 
-# A gateway link found nobody signed in: under Baylee Central's sign-in,
-# why it is up, and what going back does instead.
+# A gateway link waits behind Baylee Central's sign-in: one line on the
+# form, beside a cross that drops the link.
 # Arguments: url
-LinkGatewaySignInFirst = Sign in, and Baylee asks whether to add { $url } to your account. Or go back to add it to this device.
+LinkGatewaySignInFirst = Sign in, and Baylee asks whether to add { $url } to your account.
 
 # A link proposed a gateway the list already has.
 # Arguments: url
