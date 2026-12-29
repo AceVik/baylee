@@ -137,6 +137,25 @@ fn signed_in(app: &App) -> bool {
     app.world().resource::<LobbyState>().lobby.token().is_some()
 }
 
+/// Reading takes longer than a session's token lives. The new token is the
+/// same session, so the sheet stays, as far down as it was read; signing out
+/// takes it down.
+#[test]
+fn a_token_renewed_while_the_terms_are_read_leaves_them_up() {
+    let mut app = signed_in_stale(false, "# Terms\n\nPlay fair.");
+    let before = sheet(&app);
+    post(
+        &mut app,
+        Reply::Event(LobbyEvent::BearerRenewed {
+            token: "tok-2".into(),
+            renew_in: 60,
+        }),
+    );
+    assert_eq!(sheet(&app), before, "the sheet went with the old token");
+    post(&mut app, Reply::Event(LobbyEvent::LoggedOut));
+    assert!(!app.world().resource::<LobbyState>().terms.up());
+}
+
 /// M4-1 (§9.6): Esc ×10 on the terms sheet — still signed in, the sheet
 /// still up, focus on the text, nothing stored and nothing sent.
 #[test]
