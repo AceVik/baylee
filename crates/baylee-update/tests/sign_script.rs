@@ -169,6 +169,73 @@ fn a_tag_signs_every_archive_and_nothing_else() {
     assert!(!text(&out).contains(&seed_text()), "{}", text(&out));
 }
 
+/// Everything the workflow's own pattern gives the job `sign`, each artifact
+/// with the files it holds in a release: the signer knows every archive among
+/// them, and `notes` finds a signature beside each.
+#[test]
+fn the_signer_knows_every_archive_the_workflow_hands_it() {
+    let read =
+        |name: &str| std::fs::read_to_string(root().join(".github/workflows").join(name)).unwrap();
+    let (release, packages) = (read("release.yml"), read("client-packages.yml"));
+    let sign = release.split_once("\n  sign:\n").unwrap().1;
+    let sign = sign.split_once("\n  notes:\n").unwrap().0;
+    let mut patterns = sign
+        .lines()
+        .filter_map(|line| line.strip_prefix("          pattern: "));
+    let prefix = patterns.next().unwrap().strip_suffix('*').unwrap();
+    assert_eq!(patterns.next(), None);
+
+    // The packages of the rows, their `-v2` archives and the installer.
+    let (dir, _) = release_dir("handed");
+    let mut taken = Vec::new();
+    let both = format!("{release}{packages}");
+    for step in both.split("\n      - ") {
+        let field = |name: &str| {
+            step.lines()
+                .find_map(|line| line.strip_prefix(&format!("          {name}: ")))
+        };
+        let Some(name) = field("name").filter(|_| step.contains("actions/upload-artifact@")) else {
+            continue;
+        };
+        if !name.starts_with(prefix) {
+            continue;
+        }
+        let path = field("path").unwrap();
+        match path {
+            "out/*" | "legacy/*" => {}
+            "client-profile/" => {
+                let file = format!("client-aarch64-apple-darwin-{COMMIT}.profdata");
+                std::fs::write(dir.join(file), "profile").unwrap();
+            }
+            "target/engine-component/*.zip" => {
+                let key = "5".repeat(64);
+                let file = format!("baylee-engine-local-aarch64-apple-darwin-{key}.zip");
+                std::fs::write(dir.join(file), "component").unwrap();
+            }
+            _ => panic!("{name} is signed: say here what {path} holds in a release"),
+        }
+        taken.push(path);
+    }
+    let out = run(
+        &dir,
+        &[
+            ("GITHUB_REF_TYPE", "tag"),
+            ("BAYLEE_UPDATE_SIGNING_KEY", &seed_text()),
+            ("BAYLEE_UPDATE_VERIFY_KEY", &public_text()),
+        ],
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let file = entry.unwrap().path().display().to_string();
+        if [".zip", ".tar.gz"].iter().any(|ext| file.ends_with(ext)) {
+            assert!(Path::new(&format!("{file}.sig")).exists(), "{file}");
+        }
+    }
+    taken.sort_unstable();
+    assert_eq!(taken, ["client-profile/", "legacy/*", "out/*"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_tag_without_the_secret_fails_and_signs_nothing() {
     let (dir, _) = release_dir("no-secret");

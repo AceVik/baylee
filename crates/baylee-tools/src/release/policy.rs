@@ -352,7 +352,7 @@ fn release_evidence(jobs: &[Value], artifacts: &[Value], profiled: bool) -> Resu
         ] {
             job_ran_where_allowed(jobs, &leg, own)?;
         }
-        let component = format!("client-engine-component-{target}");
+        let component = format!("engine-component-{target}");
         ensure!(
             one_artifact(artifacts, &component),
             "missing/expired/ambiguous {component}: the version commit's run built no release packages"
