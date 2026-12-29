@@ -553,6 +553,9 @@ pub(super) fn spawn_sheet(
                 align_items: AlignItems::FlexStart,
                 justify_content: if folded {
                     JustifyContent::FlexStart
+                } else if super::FINGER.get().phone {
+                    // Over the whole of the bar, its answer where the bar's was.
+                    JustifyContent::FlexEnd
                 } else {
                     JustifyContent::Center
                 },
