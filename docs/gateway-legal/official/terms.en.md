@@ -1,5 +1,5 @@
 <!-- version: draft -->
-<!-- updated: 2026-12-26 -->
+<!-- updated: 2026-12-29 -->
 
 # Terms of Use for Baylee
 
@@ -21,7 +21,7 @@ This is an English translation. The German version is binding; if the two differ
 - Mana record with a pseudonymous player key (9.1, 9.4, 16.3, 16.5).
 - Hosted AI seats (8.11), maximum periods (10.7, 16.3), modified clients (7.3).
 - Notices from rights holders (14.6); responsibility only for my own services (2.2, 15.4).
-- Administrators can follow games (6.3, 16.6); AI opponents report faults (10.1).
+- Administrators see decks, running games and hands, no chat (6.3, 16.6); AI opponents report faults (10.1).
 
 ## The essentials in brief
 
@@ -59,7 +59,7 @@ This summary is a reading aid; the numbered sections are binding.
 
 **2.4 Free of charge.** Use is free: no paid features, no in-game purchases, no ads; I will not ask you for any payment.
 
-**2.5 Relationship to the software licence.** Baylee's software is under the GNU Affero General Public License 3.0 (sec. 14.4). These terms do not restrict your rights under it; they only govern the use of my gateway.
+**2.5 Relationship to the software licence.** Baylee's software is under the AGPL (sec. 14.4). These terms do not restrict your rights under it; they only govern the use of my gateway.
 
 **2.6 Availability of the text.** The current version is shown by the client and delivered by the gateway as a data record at https://gateway.baylee.app/terms.
 
@@ -79,7 +79,7 @@ Back up important decks with the deck builder's export function.
 
 **3.4 Versions.** Client and gateway must match in version. The gateway may turn away an outdated client.
 
-**3.5 Access.** I may allow, restrict or exclude the sign-up of new accounts; existing ones are unaffected. The gateway does not admit guests without a Baylee account (sec. 4.5).
+**3.5 Access.** I may allow, restrict or exclude the sign-up of new accounts; existing ones are unaffected.
 
 **3.6 Third-party offerings.** Card data and images come from Scryfall, downloads and source code are on GitHub, and for your own AI seats you use providers of your choice. Their terms apply; I have no influence over them. I choose the provider of a hosted AI seat (sec. 8.10).
 
@@ -91,7 +91,7 @@ Back up important decks with the deck builder's export function.
 
 **4.3 Personal use.** Your account is personal; you may not sell, rent or pass it on. Several accounts are allowed as long as you do not use them to evade blocks or limits or to manipulate results or rankings.
 
-**4.4 Security.** For the security of your Baylee account (password, recovery code), the terms of Baylee Central apply. A sign-in on the gateway stays valid for 12 hours and is extended with use; if your session at Baylee Central ends, it ends here too. Report misuse of your account to me.
+**4.4 Security.** A sign-in on the gateway stays valid for 12 hours and is extended with use; if your session at Baylee Central ends, it ends here too. Report misuse of your account to me.
 
 **4.5 No guests.** This gateway does not admit guests without a Baylee account (sec. 4.1). Only a new version of these terms can change that.
 
@@ -101,7 +101,7 @@ Back up important decks with the deck builder's export function.
 
 ## 5. Minimum age and minors
 
-**5.1** Baylee is intended for people aged 13 and over; younger children may not use the gateway. Baylee Central requires the same for the Baylee account.
+**5.1** Baylee is intended for people aged 13 and over; younger children may not use the gateway.
 
 **5.2** If you are not yet 18, you need the consent of your parents or other legal guardians for these terms.
 
@@ -115,7 +115,7 @@ Back up important decks with the deck builder's export function.
 
 **6.2 Your rights stay yours.** You keep all rights in your content and grant me only the simple, free, non-transferable right to store, reproduce and display it as far as operation requires; for images also to crop, shrink and re-encode them, show them to fellow players at your table and deliver them under their image address. I may use a reported chat message for moderation. The right ends with deletion; copies in backups and caches disappear when they expire. For reports, 10.6 also applies.
 
-**6.3 Who sees what.** All signed-in users find your account by "Name#tag" and see display name and tag. In the lobby they see open and running tables with table name, host, names and deck names of those seated, game duration, number of spectators and the provider of a hosted AI seat. Fellow players see what the rules show them, and your sleeves and playmats. If the host chooses one of your ban lists, everyone at the table sees its name and cards, never whose it is; others see only that the table has a ban list. If the host allows spectators (the default), any signed-in user can watch, even at a table with a password, and sees the names of those seated and the open table, nothing hidden. Administrators can follow a running game even if the host allows no spectators, and the table learns nothing of it. Unlike spectators, they also see every hand, library and sideboard and what lies face down, but no chat; nobody else is shown any of it. Whoever sat with you sees in replays your current display name with tag, the game and your hidden cards (sec. 9.7). Nobody else sees your decks, except in a game an administrator follows. Uploaded images can be fetched by anyone with the address, even without signing in; browsers and caches may keep them for up to a year. What friends see through Baylee Central is in sec. 9a.1.
+**6.3 Who sees what.** All signed-in users find your account by "Name#tag" and see display name and tag. In the lobby they see open and running tables with table name, host, names and deck names of those seated, game duration, number of spectators and the provider of a hosted AI seat. Fellow players see what the rules show them, and your sleeves and playmats. If the host chooses one of your ban lists, everyone at the table sees its name and cards, never whose it is; others see only that the table has a ban list. If the host allows spectators (the default), any signed-in user can watch, even at a table with a password, and sees the names of those seated and the open table, nothing hidden. For administration, administrators see the accounts with their decks and can follow any running game, a ranked game too and even without the host allowing spectators; the table learns nothing of it. They then see who plays, the Elo ratings, every hand, library and sideboard and what lies face down, never the chat; nobody else is shown any of it. Whoever sat with you sees in replays your current display name with tag, the game and your hidden cards (sec. 9.7). Nobody else sees your decks. Uploaded images can be fetched by anyone with the address, even without signing in; browsers and caches may keep them for up to a year. What friends see through Baylee Central is in sec. 9a.1.
 
 **6.4 Your assurance.** Upload only images and use only texts in which you hold the necessary rights. Images may not show recognisable persons without their consent or third-party marks or logos you may not use. Content, chat messages included, may not violate laws or sec. 7.
 
@@ -252,7 +252,7 @@ A report never contains sign-in and seat keys; the client checks this before sen
 
 ## 12. Blocking, deletion and termination
 
-**12.1 By you.** You can end the contract at any time by deleting your data on the gateway: in the settings (sec. 4.7) or, when a new version of these terms is shown to you, directly there (sec. 13.4).
+**12.1 By you.** You can end the contract at any time by deleting your data on the gateway (sec. 4.7, 13.4).
 
 **12.2 Ordinary termination by me.** I may terminate an individual account with two weeks' notice if there is an objective reason.
 
@@ -282,15 +282,15 @@ A report never contains sign-in and seat keys; the client checks this before sen
 
 Baylee is not affiliated with Wizards of the Coast.
 
-**14.2 Wizards' rights.** Card names, rules texts, card images and symbols belong to Wizards of the Coast. You acquire no rights in them and use them only within the game on the gateway. If Wizards of the Coast restricts the use of its intellectual property in fan content, I must adapt or discontinue the service (sec. 11).
+**14.2 Wizards' rights.** Card names, rules texts, card images and symbols belong to Wizards of the Coast. You acquire no rights in them and use them only within the game on the gateway.
 
 **14.3 Scryfall.** Card data and images are provided by Scryfall (https://scryfall.com). Scraping and redistributing them through the gateway is prohibited (sec. 7.5).
 
 **14.4 Source code.** Baylee's software is free software under the GNU Affero General Public License, version 3 (AGPL-3.0-only). The client and the gateway state where the source code of the running version is at https://gateway.baylee.app/source; currently https://github.com/AceVik/baylee.
 
-**14.5 Further licences.** The client contains third-party works under their own licences: fonts under the SIL Open Font License 1.1, music under CC0 and public-domain pieces, deck lists from MTGJSON under the MIT licence. Details are in the NOTICE files shipped with the client.
+**14.5 Further licences.** The client contains third-party works under their own licences: fonts under the SIL Open Font License 1.1, music under CC0 and public-domain pieces, deck lists from MTGJSON under the MIT licence. Details are in the client's NOTICE files.
 
-**14.6 Notices from rights holders.** Anyone who believes that something on the gateway, in the feedback service or in another service I run infringes their rights can write to me at mail@baylee.app or through the contact form at https://baylee.app/en/contact: what is affected and where, which right is allegedly infringed and how I can reach them. I examine every notice promptly; if it is comprehensible, I take what is objected to offline without delay or block access, if necessary before final clarification, and adapt the service under sec. 11. For forks and other people's gateways, turn to their operators.
+**14.6 Notices from rights holders.** Anyone who believes that something in a service I run infringes their rights can write to me at mail@baylee.app or through the contact form (sec. 10.9): what is affected and where, which right is allegedly infringed and how I can reach them. I examine every notice promptly; if it is comprehensible, I take what is objected to offline without delay or block access, if necessary before final clarification, and adapt the service under sec. 11. For forks and other people's gateways, turn to their operators.
 
 ## 15. Liability
 
@@ -300,7 +300,7 @@ Baylee is not affiliated with Wizards of the Coast.
 
 **15.3 Free of charge.** Baylee is free. Where the law provides for milder liability for services rendered free of charge (compare §§ 521 and 599 of the German Civil Code, which limit liability to intent and gross negligence), that remains unaffected.
 
-**15.4 Data and third-party services.** Section 3.2 describes the risks of the beta. I am not responsible for third-party services you use yourself, such as the providers of your AI seats, Scryfall or GitHub, or for their costs. The same applies to services and programs I do not run or publish myself (section 2.2), such as other people's gateways, forks and copies of Baylee; they are not part of my service, and I do not adopt their content as my own. Section 15.1 remains unaffected.
+**15.4 Data and third-party services.** I am not responsible for third-party services you use yourself, such as the providers of your AI seats, Scryfall or GitHub, or for their costs. The same applies to services and programs I do not run or publish myself (section 2.2), such as other people's gateways, forks and copies of Baylee; they are not part of my service, and I do not adopt their content as my own. Section 15.1 remains unaffected.
 
 **15.5 Your liability.** You are liable for your content and conduct under the statutory provisions.
 
@@ -312,29 +312,29 @@ Baylee is not affiliated with Wizards of the Coast.
 
 **16.3 What I process, why and on what basis.**
 
-- **Account:** random identifier, identifier of your Baylee account with time of linking, display name with tag (taken over at every sign-in), language, time of creation, chat settings (who may whisper to you, whether friends see your table), enablements of hosted models with time and administrator; for legacy accounts, username and possibly e-mail address from an earlier version, no password or password hash. Purpose: sign-in, operation of the game. Basis: Art. 6(1)(b) GDPR. Duration: until you delete your data on the gateway.
+- **Account:** random identifier, identifier of your Baylee account with time of linking, display name with tag (taken over at every sign-in), language, time of creation, day of your last visit (only the date), chat settings (who may whisper to you, whether friends see your table), enablements of hosted models with time and administrator; for legacy accounts, username and possibly e-mail address from an earlier version, no password or password hash. Purpose: sign-in, operation of the game. Basis: Art. 6(1)(b) GDPR. Duration: until you delete your data on the gateway.
 - **Acceptance of these terms:** Baylee Central stores version and time; at each sign-in the gateway learns only whether it is the current one. Purpose: proof of acceptance. Basis: Art. 6(1)(f) GDPR. Duration: as long as your Baylee account exists.
 - **Sign-ins:** hash of the sign-in key, account, expiry (12 hours, extended with use); in memory, for sign-in through Baylee Central its identifier and a hash (without renewal at most one hour), identifiers of ended sessions without an account (a good hour and a half), for ranked games a sign-in limited to the game, connection tickets (by default at most 45 seconds) and chair tickets (by default at most 120 seconds) only as a hash. I do not store IP address and time of last sign-in. Basis: Art. 6(1)(b) GDPR.
 - **Decks, ban lists, settings:** decks (name, format, description, card list, notes, version history), own ban lists (name, format, cards, remarks), settings (such as key bindings, automation, display, sound). Basis: Art. 6(1)(b) GDPR. Duration: until you delete them or your data on the gateway.
 - **Sleeves and playmats:** uploaded image, re-encoded without metadata, and uploading account, as long as an account claims it. For a sleeve or playmat from your inventory at Baylee Central, Baylee Central allows the gateway to show it to the others at the table in this game; the release and image details stay in memory until the end of the game. Basis: Art. 6(1)(b) GDPR.
 - **Tables and running games:** only in memory: who sits where, deck name and deck copy, table name, hash of the table password, the table's ban list without owner, whether spectators are allowed, who is watching (only the number is shown; administrators who follow a game under sec. 6.3 are not counted in it); a waiting table at most 2 hours, a finished game 1 hour after the end. The game process receives names, decks and moves and ends with the game. Basis: Art. 6(1)(b) GDPR.
-- **Ranked games and tasks:** what sec. 9.8 names, plus which game belongs to which assignment or attempt. Purpose: play out the game, report the result. Basis: Art. 6(1)(b) GDPR. Duration: the game like its record (sec. 9.5); the gateway deletes the assignment as soon as Baylee Central has accepted the result.
+- **Ranked games and tasks:** what sec. 9.8 names, plus which game belongs to which assignment or attempt. Purpose: play out the game, report the result. Basis: Art. 6(1)(b) GDPR. Duration: the game like its record (sec. 9.5); the gateway deletes the assignment as soon as Baylee Central has accepted the result. Of a Tower fight remain when it was, how many turns it had, who won and which account it belongs to; that link ends with deletion of your data on the gateway.
 - **Chat on the gateway:** what sec. 9a names; in memory until restart: who is connected and their tables, invitations to tables (10 minutes), the last 50 lobby chat messages with display name and tag. Purpose: chat. Basis: Art. 6(1)(b) GDPR. Duration: devices until you delete them or your data on the gateway; blocks and messages under sec. 9a.3 and 9a.4.
 - **Records and replays:** sec. 9, with the mapping of account to seat, archivings and shares (sec. 9.7). Purpose: bug finding, rules checking, balancing, development and training of Baylee's AIs, replays. Basis: Art. 6(1)(f) GDPR (my legitimate interest: a game with few bugs, well balanced, with good computer opponents; for sharing, your fellow players' interest in following their games, and you object by unticking); for replays, archivings, ranked games and tasks (b). Duration: without time limit; the mapping and archivings end with deletion of your data on the gateway.
 - **Mana records:** what sec. 9.1 names, with player key and number of your games recorded so far (sec. 9.4). Purpose: development and training of Baylee's AIs, such as the mana AI (sec. 9.3). Basis: Art. 6(1)(b) GDPR (part of the contract, sec. 9.1). Duration: like their game (sec. 9.5); the player key until deletion of your data, in exported extracts without time limit (sec. 9.4).
 - **Hosted AI seats:** what sec. 8.11 names, to the model's provider. Basis: for the host Art. 6(1)(b) GDPR, for the others at the table (f) (my legitimate interest: computer opponents with language models without a key of their own).
 - **Reports:** as in sec. 10, reported chat messages included. Basis: for crash reports your consent (Art. 6(1)(a) GDPR), otherwise Art. 6(1)(b) and (f) GDPR (processing the report, bug fixing, moderation); for fellow players' game data in an attached record and for the sender of a reported message Art. 6(1)(f) GDPR. Duration: sec. 10.7.
-- **Moderation:** on the account, reason, start, end and administrator of a block until the next block, lifting or deletion of your data on the gateway. Every measure, an enablement too (8.10), is logged with time, administrator, kind, identifier of account, game or card and end of a block, never with a reason: in the server log at most 14 days, in the feedback service's audit log at most three years. Basis: Art. 6(1)(b) and (f) GDPR (safe, fair operation; proof of my measures).
+- **Moderation:** on the account, reason, start, end and administrator of every block, earlier ones too, and who lifted it, until you delete your data on the gateway. Every measure, an enablement too (8.10), is logged with time, administrator, kind, identifier of account, game or card and end of a block, never with a reason: in the server log at most 14 days, in the feedback service's audit log at most three years. Basis: Art. 6(1)(b) and (f) GDPR (safe, fair operation; proof of my measures).
 - **Contact form:** sec. 10.9. Purpose: answer your enquiry. Basis: Art. 6(1)(f) GDPR, for questions about your account (b). Duration: 90 days after it is resolved, at most one year.
 - **Anonymous count:** sec. 10.10. Purpose: know how much is played offline. Basis: Art. 6(1)(f) GDPR. Duration: 150 seconds, the IP address one hour, both only in memory.
 - **Protection against abuse:** counters for wrong table passwords, reports, chair tickets, chat functions, replays, card images, sign-in to the administration, contact form and anonymous count, by IP address or account depending on purpose, only in memory and only for the time window (one minute to one day depending on purpose). Basis: Art. 6(1)(f) GDPR (my legitimate interest: security of accounts, availability).
 - **Server logs:** operating messages such as game identifiers, seat numbers, counts and error messages; no line names usernames, display names, e-mail address, IP address, keys, chat contents or conversations, an account's identifier only in lines about administrators' measures. The upstream web server keeps no access log. Basis: Art. 6(1)(f) GDPR (operation, bug finding, defence against attacks). Duration: at most 14 days (system journal and the operating system's log files).
 - **Backups:** databases of gateway and feedback service and uploaded images I back up regularly for recovery after a failure, encrypted on the server (only I have the key) and stored on Google Drive (sec. 16.6, 16.8). Undelivered chat messages and messages from the contact form stay in the backups for at most 14 days, everything else for at most 12 months; I do not back up logs and sign-in sessions. Backups serve only recovery. Deleted data may still be contained until then; if I restore one, I delete the accounts deleted since again. Basis: Art. 6(1)(f) GDPR (my legitimate interest: availability and recoverability, Art. 32(1)(c) GDPR).
-- **Statistics:** the gateway counts how many players are online and how many tables are waiting or running (shown to signed-in users) and reports these counts to Baylee Central for its directory of gateways, without identifiers and names.
+- **Statistics:** the gateway counts how many players are online and how many tables are waiting or running (shown to signed-in users) and reports these counts to Baylee Central for its directory of gateways, without identifiers and names. For the administrators it also totals what is played, such as cards, formats and response times, without identifiers and names.
 
 **16.4 On your device.** The client stores on your device: settings and language, sign-in name, gateway list, report selection, accepted version per gateway, decks, cache for card texts and images, possibly a crash file, records of your own offline games, a random device identifier for reports, settings and spending ledger of your AI seats, chat keys and history, which decks you last gave AI opponents (per account, until you switch the remembering off), and how often you searched for which cards with which of your decks and which card (until you delete it). Neither leaves your device. In the web version they lie in your browser's storage. When you sign in through the browser, the gateway sets the __Host-baylee-play session cookie so you can reload the page. It stores your account reference, Central session ID and cookie digests until sign-out or session expiry, at most twelve hours after password sign-in. A new browser sign-in at the same gateway replaces the previous one. The storage is strictly necessary (§ 25(2) no. 2 TDDDG); the data leave your device only as described here, and you can delete them at any time.
 
-**16.5 Anonymised and pseudonymised.** Anonymised data can no longer be attributed to any person, pseudonymised data only with additional information kept separately. Decks, ban lists, settings and account I use only for you. Records, mana records and reports are pseudonymised (sec. 9.4, 10.3), and after deletion of your data on the gateway without reference to your account. An unusual deck may in individual cases allow conclusions; I do not try to attribute records to persons.
+**16.5 Anonymised and pseudonymised.** Anonymised data can no longer be attributed to any person, pseudonymised data only with additional information kept separately. Decks, ban lists, settings and account I use only for you and for administration (sec. 6.3). Records, mana records and reports are pseudonymised (sec. 9.4, 10.3), and after deletion of your data on the gateway without reference to your account. An unusual deck may in individual cases allow conclusions; I do not try to attribute records to persons.
 
 **16.6 No disclosure, with clear exceptions.** I do not sell data, do not use it for advertising, do not track and do not profile for advertising or marketing purposes, and I make no automated decisions within the meaning of Art. 22 GDPR (the house AI and AI seats make only game moves). Disclosure only as follows:
 
@@ -343,10 +343,10 @@ Baylee is not affiliated with Wizards of the Coast.
 - **Baylee Central:** confirms your sign-in and the accepted version of these terms and receives from the gateway reports (sec. 10), results of ranked games and tasks (sec. 9.8), the confirmation of sleeves and playmats from your inventory and counts for the directory of gateways.
 - **Fellow players and other users:** see what sec. 6.3 and 9a describe.
 - **Providers of hosted AI seats:** receive the game states under sec. 8.11; which provider it is, the room at the seat shows.
-- **Administrators:** reports, contact messages and the gateway's administration only they see: accounts with display name and tag, for legacy accounts username, language, time of creation, whether an e-mail address is on file (never the address), blocks and enablements, when last active, name, format and size of decks (not their cards, except in a game an administrator follows), the latest games with fellow players and who is online where, and since when. They see which games are running, can follow them under sec. 6.3 and can end them with a reason that is shown to the players. To enable models they search accounts by the beginning of the name. They do not see chat contents, except reported ones and the lobby chat.
+- **Administrators:** reports, contact messages and the gateway's administration only they see: accounts with display name and tag, for legacy accounts username, language, time of creation, whether an e-mail address is on file (never the address), blocks and enablements, when last active, name, format and cards of the decks kept, finished games with fellow players and the decks of every seat, and who is online where, and since when. They follow running games under sec. 6.3, also see ranks, profile pictures, sleeves and playmats there, and can end them (sec. 11.5). They do not see chat contents, except reported ones and the lobby chat.
 - **Legal obligations:** authorities or courts, if I am obliged to; I cannot disclose encrypted chat messages, except reported ones (sec. 10.8).
 
-Initiated by you, not disclosed by me, are: data your client exchanges directly with Baylee Central (its privacy policy applies); data your own seat bridge sends to your AI seat's provider and possibly to Scryfall (sec. 8.6); and connections of your client or browser directly to Scryfall (Scryfall, LLC, USA) for card images, card texts and print versions and, with the desktop client, at start and every six hours to GitHub for the update check (can be switched off in the settings). These see your IP address and the request, but neither account nor sign-in key.
+Initiated by you, not disclosed by me, are: data your client exchanges directly with Baylee Central (its privacy policy applies); data your own seat bridge sends to your AI seat's provider and possibly to Scryfall (sec. 8.6); and connections of your client or browser directly to Scryfall (Scryfall, LLC, USA) for card images, card texts and print versions and to GitHub: with the desktop client regularly for the update check (can be switched off in the settings), in the web version for the list of background films. These see your IP address and the request, but neither account nor sign-in key.
 
 **16.7 When others use an AI seat.** If an AI seat of another player or a hosted AI seat (recognisable by the name "LLM-…") sits at your table, its provider also sees your openly played cards and moves, but neither your name nor chat messages (sec. 8.6, 8.11).
 
