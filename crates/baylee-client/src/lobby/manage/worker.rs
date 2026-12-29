@@ -2,9 +2,10 @@
 //! and ask it for what the page shows, so neither a slow answer nor a slow
 //! gateway holds a frame or the account's other work.
 //!
-//! What is asked for waits in one of four queues ([`Lane`]), each with threads of
+//! What is asked for waits in one of five queues ([`Lane`]), each with threads of
 //! its own: a sum over a year may take the gateway ten seconds, and an order, the
-//! tables and what Central knows are not to wait for it.
+//! tables and what Central knows are not to wait for it. What the page shows of
+//! this moment has a thread to itself.
 //!
 //! The session is shared by all of them ([`Session`]) and lives as long as
 //! somebody can still ask for something: the page while it stands, and the table
@@ -57,7 +58,7 @@ fn acting(error: Error) -> Trouble {
 /// gateway with an administration has them, so none of them is ever missing.
 fn reading(refusal: Refusal) -> Trouble {
     match asking(refusal) {
-        Trouble::Missing | Trouble::Unfit => Trouble::Unreachable,
+        Trouble::Missing | Trouble::Unfit | Trouble::StillPlayed => Trouble::Unreachable,
         trouble => trouble,
     }
 }
@@ -73,7 +74,9 @@ fn asking(refusal: Refusal) -> Trouble {
         Refusal::Busy => Trouble::Busy,
         Refusal::Working => Trouble::Counting,
         Refusal::Failed => Trouble::Failed,
-        Refusal::Unproven | Refusal::Conflict | Refusal::Unavailable => Trouble::Unreachable,
+        // Of what is read only a game's decks wait for something: its end.
+        Refusal::Conflict => Trouble::StillPlayed,
+        Refusal::Unproven | Refusal::Unavailable => Trouble::Unreachable,
     }
 }
 
@@ -96,10 +99,11 @@ fn ordering(refusal: Refusal) -> Trouble {
 /// question, leave the gateway's part of the page as it is.
 fn at_central(error: Error) -> Trouble {
     match error {
-        Error::Rejected | Error::TermsRequired => Trouble::Missing,
+        // One from before the question, whichever way it says so.
+        Error::Rejected | Error::TermsRequired | Error::UpdateRequired => Trouble::Missing,
         Error::Conflict => Trouble::NotNow,
         Error::Busy => Trouble::Busy,
-        _ => Trouble::Unreachable,
+        Error::Unavailable => Trouble::Unreachable,
     }
 }
 
@@ -302,7 +306,10 @@ impl Door for AtGateway {
 enum Lane {
     /// Orders and tickets, one after the other as they were given.
     Acts,
-    /// What the gateway answers at once.
+    /// What a page shows of this moment, asked for every few seconds: nothing that
+    /// takes longer holds it up.
+    Live,
+    /// What else the gateway answers at once.
     Reads,
     /// The sums over a period.
     Sums,
@@ -316,6 +323,7 @@ impl Lane {
             Ask::Do(_) | Ask::Follow { .. } | Ask::Ticket { .. } => Self::Acts,
             Ask::Read { wanted, .. } if wanted.side() == Side::Central => Self::Central,
             Ask::Read { wanted, .. } if wanted.is_a_sum() => Self::Sums,
+            Ask::Read { wanted, .. } if wanted.is_of_this_moment() => Self::Live,
             Ask::Read { .. } => Self::Reads,
         }
     }
@@ -327,6 +335,7 @@ const WAITING: usize = 16;
 /// The page's end of the threads.
 pub(super) struct Worker {
     acts: mpsc::SyncSender<Ask>,
+    live: mpsc::SyncSender<Ask>,
     reads: mpsc::SyncSender<Ask>,
     sums: mpsc::SyncSender<Ask>,
     central: mpsc::SyncSender<Ask>,
@@ -371,6 +380,7 @@ impl Worker {
         };
         Some(Self {
             acts,
+            live: lane(1)?,
             reads: lane(2)?,
             sums: lane(2)?,
             // The account asks Central one thing at a time.
@@ -384,6 +394,7 @@ impl Worker {
     pub(super) fn ask(&self, ask: Ask) -> bool {
         let lane = match Lane::of(&ask) {
             Lane::Acts => &self.acts,
+            Lane::Live => &self.live,
             Lane::Reads => &self.reads,
             Lane::Sums => &self.sums,
             Lane::Central => &self.central,
@@ -853,6 +864,7 @@ mod tests {
     fn an_ordinary_refusal_leaves_the_page_reading() {
         for (fails, says) in [
             (Refusal::Conflict, Trouble::Unreachable),
+            (Refusal::Unfit, Trouble::Unreachable),
             (Refusal::Missing, Trouble::Unreachable),
             (Refusal::Unavailable, Trouble::Unreachable),
             (Refusal::Unproven, Trouble::Unreachable),
@@ -930,6 +942,39 @@ mod tests {
         assert_eq!(door.left.load(Ordering::SeqCst), 0);
         drop(table);
         assert!(settles(&door.left, 1), "then it signs out at the gateway");
+    }
+
+    /// A game that is still being played is no gateway without an answer.
+    #[test]
+    fn the_decks_of_a_running_game_are_said_to_come_later() {
+        let door = Pretend {
+            lacks: Some(Refusal::Conflict),
+            ..Pretend::default()
+        };
+        let mut worker = Worker::start(door).expect("a thread");
+        let decks = Wanted::Gateway(Question::GameDecks { game: "g".into() });
+        assert!(worker.ask(of(decks)));
+        assert!(matches!(
+            next(&mut worker),
+            Said::Read(_, Err(Trouble::StillPlayed))
+        ));
+    }
+
+    /// What is slow has queues of its own, and so has what is of this moment.
+    #[test]
+    fn what_a_page_shows_of_now_waits_for_nothing_else() {
+        let decks = Question::GameDecks { game: "g".into() };
+        for (wanted, lane) in [
+            (Wanted::Live, Lane::Live),
+            (Wanted::Metrics, Lane::Live),
+            (Wanted::Gateway(Question::Tables), Lane::Live),
+            (Wanted::Overview, Lane::Reads),
+            (Wanted::Gateway(decks), Lane::Reads),
+            (COUNTS, Lane::Sums),
+            (CENTRAL, Lane::Central),
+        ] {
+            assert_eq!(Lane::of(&of(wanted.clone())), lane, "{wanted:?}");
+        }
     }
 
     /// A gateway from before a question, and a Central that knows nothing of
@@ -1017,8 +1062,9 @@ mod tests {
             ..Pretend::default()
         };
         let mut worker = Worker::start(door.clone()).expect("a thread");
-        for _ in 0..2 {
-            assert!(worker.ask(of(Wanted::Live)));
+        // Each has threads of its own.
+        for wanted in [Wanted::Live, Wanted::Overview] {
+            assert!(worker.ask(of(wanted)));
         }
         for _ in 0..2 {
             assert!(matches!(next(&mut worker), Said::Read(_, Ok(_))));

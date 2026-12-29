@@ -4,6 +4,12 @@
 //! looks they may see. Asked once for a followed game. A game Central does not
 //! know is no ranked one, and an account that is no administrator of Central's
 //! sees the pseudonyms.
+//!
+//! Where Central's operator lets it name nobody (`switched_off`), and where it
+//! refuses the question, no other followed game is asked for in the next ten
+//! minutes. Nor is anything else of such a match: whose looks they are is known
+//! only by the match's id, which comes with the names. Every refusal counts
+//! against the address the client asks from.
 
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -16,11 +22,14 @@ use bevy::prelude::*;
 
 use crate::Duel;
 use crate::lobby::LobbyState;
-use crate::lobby::central::Handle;
+use crate::lobby::central::{Handle, Whose};
 use crate::participant_names::Roster;
 
 /// How long Central is left alone after it did not answer.
 const AGAIN: Duration = Duration::from_secs(10);
+/// How long after it said that it names nobody, or that it does not know the
+/// question.
+const LATER: Duration = Duration::from_mins(10);
 
 type Reply = Result<serde_json::Value, Error>;
 
@@ -32,12 +41,66 @@ pub(crate) struct Watched {
     seated: Option<Seated>,
     pending: Option<Mutex<mpsc::Receiver<Reply>>>,
     next: Option<Instant>,
+    /// Whose Central said no, and until when it is asked for no game at all.
+    quiet: Option<(Whose, Instant)>,
 }
 
 impl Watched {
     /// The ranked game, once Central named it.
     pub(in crate::lobby) const fn ranked(&self) -> Option<&Seated> {
         self.seated.as_ref()
+    }
+
+    /// Another game is followed, or none, or somebody else follows it.
+    fn follow(&mut self, of: Option<(Id, Handle)>, now: Instant) {
+        let quiet = self.quiet.take().filter(|(whose, until)| {
+            now < *until && of.as_ref().is_none_or(|(_, owner)| whose.is(owner))
+        });
+        *self = Self {
+            next: of
+                .is_some()
+                .then(|| quiet.as_ref().map_or(now, |(_, until)| *until)),
+            of,
+            quiet,
+            ..Self::default()
+        };
+    }
+
+    /// Asks once it is time to; whether it did.
+    fn asks_when_due(&mut self, now: Instant) -> bool {
+        let due = self.next.is_some_and(|at| at <= now);
+        if due && let Some((game, owner)) = self.of.clone() {
+            self.asks(&owner, game);
+            return true;
+        }
+        false
+    }
+
+    /// What Central said; whether it named the players.
+    fn told(&mut self, reply: Reply, now: Instant) -> bool {
+        let Some((game, owner)) = &self.of else {
+            return false;
+        };
+        let answer = match reply {
+            Ok(answer) => Answer::read(answer).ok(),
+            Err(Error::Busy | Error::Unavailable) => {
+                self.next = Some(now + AGAIN);
+                return false;
+            }
+            // No administrator of Central's, or a Central from before the question.
+            Err(_) => None,
+        };
+        if let Some(Answer::Seated {
+            games,
+            switched_off: false,
+        }) = answer
+        {
+            self.seated = games.into_iter().find(|seated| seated.game == *game);
+            return true;
+        }
+        self.quiet = Some((owner.whose(), now + LATER));
+        self.next = Some(now + LATER);
+        false
     }
 
     fn asks(&mut self, owner: &Handle, game: Id) {
@@ -112,40 +175,24 @@ pub(super) fn learn(
         if watched.seated.is_some() {
             duel.participant_labels(None);
         }
-        *watched = Watched {
-            next: of.is_some().then(Instant::now),
-            of,
-            ..Watched::default()
-        };
+        watched.follow(of, Instant::now());
     }
     // Looked at every frame, and changed only when something comes.
     let state = watched.bypass_change_detection();
-    let Some((game, owner)) = state.of.clone() else {
-        return;
-    };
-    if state.next.is_some_and(|at| at <= Instant::now()) {
-        state.asks(&owner, game);
+    let now = Instant::now();
+    if state.asks_when_due(now) {
         return;
     }
-    match state.heard() {
-        Some(Ok(answer)) => {
-            let Ok(Answer::Seated { games, .. }) = Answer::read(answer) else {
-                return;
-            };
-            state.seated = games.into_iter().find(|seated| seated.game == game);
-            let name = uuid::Uuid::from_bytes(game).to_string();
-            let roster = state.seated.as_ref().and_then(|s| roster(&name, s));
-            if roster.is_some() {
-                duel.participant_labels(roster);
-            }
-            watched.set_changed();
+    let Some(reply) = state.heard() else { return };
+    if state.told(reply, now) {
+        let roster = state.seated.as_ref().and_then(|seated| {
+            let name = uuid::Uuid::from_bytes(seated.game).to_string();
+            roster(&name, seated)
+        });
+        if roster.is_some() {
+            duel.participant_labels(roster);
         }
-        Some(Err(Error::Busy | Error::Unavailable)) => {
-            state.next = Some(Instant::now() + AGAIN);
-        }
-        // Nothing yet; or no administrator of Central's, or a Central from
-        // before the question.
-        None | Some(Err(_)) => {}
+        watched.set_changed();
     }
 }
 
@@ -159,6 +206,57 @@ mod tests {
             Ok(Answer::Seated { games, .. }) => games,
             _ => panic!("who sits in a ranked game"),
         }
+    }
+
+    /// A Central that names nobody, or refuses to say, is asked for no followed
+    /// game within the next ten minutes, and no match is known whose looks could be
+    /// asked for. Another account asks for itself.
+    #[test]
+    fn a_central_that_names_nobody_is_left_alone_for_a_while() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let kept_back = serde_json::json!({
+            "answer": "seated", "games": [], "switched_off": true,
+        });
+        assert!(matches!(
+            Answer::read(kept_back.clone()),
+            Ok(Answer::Seated {
+                switched_off: true,
+                ..
+            })
+        ));
+        for no in [Ok(kept_back), Err(Error::Rejected), Err(Error::Conflict)] {
+            let (owner, jobs) = Handle::queued_for_test();
+            let (other, others) = Handle::queued_for_test();
+            let mut watched = Watched::default();
+            watched.follow(Some(([1; 16], owner.clone())), at(0));
+            assert!(watched.asks_when_due(at(0)));
+            assert!(!watched.told(no, at(1)));
+            assert!(watched.ranked().is_none(), "no match, so no looks of one");
+            assert!(!watched.asks_when_due(at(600)));
+            for game in 2..9 {
+                watched.follow(None, at(60));
+                watched.follow(Some(([game; 16], owner.clone())), at(60));
+                assert!(!watched.asks_when_due(at(600)), "game {game}");
+            }
+            assert_eq!(jobs.try_iter().count(), 1, "asked once for all of them");
+            assert!(watched.asks_when_due(at(601)));
+            assert_eq!(jobs.try_iter().count(), 1);
+
+            watched.told(Err(Error::Rejected), at(602));
+            watched.follow(Some(([1; 16], other)), at(603));
+            assert!(watched.asks_when_due(at(603)));
+            assert_eq!((jobs.try_iter().count(), others.try_iter().count()), (0, 1));
+        }
+        // One that names them is asked for the next game at once.
+        let (owner, _jobs) = Handle::queued_for_test();
+        let mut watched = Watched::default();
+        let game = games()[0].game;
+        watched.follow(Some((game, owner.clone())), at(0));
+        assert!(watched.told(Ok(serde_json::from_str(SEATED).expect("json")), at(1)));
+        assert!(watched.ranked().is_some());
+        watched.follow(Some(([1; 16], owner)), at(2));
+        assert!(watched.ranked().is_none() && watched.asks_when_due(at(2)));
     }
 
     /// The table of a followed ranked game: both ratings, both decks and the

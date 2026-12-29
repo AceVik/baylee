@@ -341,6 +341,10 @@ pub(super) fn game(cx: &Cx<'_>, game: &Game) -> Vec<Block> {
             blocks.push(Block::Note(cx.text(Phrase::AdminSwitchedOff), Tone::Quiet));
             return blocks;
         }
+        Ok(Answered::GameDecks(decks)) if decks.seated => {
+            blocks.push(Block::Note(cx.text(Phrase::ManageDecksSeated), Tone::Quiet));
+            return blocks;
+        }
         Ok(Answered::GameDecks(decks)) => &decks.decks,
         Ok(_) => return blocks,
         // A record is not kept for ever, and an older gateway tells none.

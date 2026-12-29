@@ -82,6 +82,8 @@ pub struct Person {
 pub struct Decks {
     /// Whether the gateway's operator lets no administrator see cards.
     pub switched_off: bool,
+    /// Whether the asker sits at a table or in a draft with this player.
+    pub seated: bool,
     /// Those saved last first.
     pub decks: Vec<KeptDeck>,
 }

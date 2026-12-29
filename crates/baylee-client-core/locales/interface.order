@@ -6325,6 +6325,8 @@ ManageRankedNoNames
 ManageRankedNamesOff
 ManageNoChat
 ManageNoDecksKept
+ManageStillPlayed
+ManageDecksSeated
 ManageDeckElo
 ManageHereNow
 ManageIsBanned

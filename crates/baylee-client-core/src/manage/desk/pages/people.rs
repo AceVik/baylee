@@ -378,6 +378,8 @@ fn decks(cx: &Cx<'_>, player: &str) -> Result<Block, State> {
     let lang = cx.lang;
     let none = if kept.switched_off {
         Phrase::AdminSwitchedOff
+    } else if kept.seated {
+        Phrase::ManageDecksSeated
     } else {
         Phrase::ManageNothingYet
     };

@@ -160,6 +160,8 @@ pub struct Chair {
 pub struct GameDecks {
     /// Whether the gateway's operator lets no administrator see cards.
     pub switched_off: bool,
+    /// Whether the asker sits at a table or in a draft with somebody who played it.
+    pub seated: bool,
     /// The deck of each chair, in the order of the chairs.
     pub decks: Vec<DeckLines>,
 }

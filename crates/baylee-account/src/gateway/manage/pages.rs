@@ -20,7 +20,7 @@ pub enum Refusal {
     Unfit,
     /// `403`: Central's word is not for this very order.
     Unproven,
-    /// `404`: it has no such page, or nothing of that name.
+    /// `404`, `405` or `501`: it has no such page, or nothing of that name.
     Missing,
     /// `409`: the thing is not, or no longer, as the order takes it.
     Conflict,
@@ -37,10 +37,10 @@ pub enum Refusal {
 const fn refused(status: u16) -> Option<Refusal> {
     match status {
         200 | 202 | 204 => None,
-        400 => Some(Refusal::Unfit),
+        400 | 422 => Some(Refusal::Unfit),
         401 => Some(Refusal::Session),
         403 => Some(Refusal::Unproven),
-        404 => Some(Refusal::Missing),
+        404 | 405 | 501 => Some(Refusal::Missing),
         409 => Some(Refusal::Conflict),
         429 => Some(Refusal::Busy),
         500 | 503 => Some(Refusal::Failed),
@@ -160,6 +160,9 @@ mod tests {
             ("401", Refusal::Session),
             ("403", Refusal::Unproven),
             ("404", Refusal::Missing),
+            ("405", Refusal::Missing),
+            ("422", Refusal::Unfit),
+            ("501", Refusal::Missing),
             ("409", Refusal::Conflict),
             ("429", Refusal::Busy),
             ("500", Refusal::Failed),
