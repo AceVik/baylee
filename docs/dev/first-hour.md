@@ -71,16 +71,20 @@ git restore crates/cards/sets/1993/src/lea/lightning_bolt.rs
 ## 3. Play the game you built
 
 ```bash
-cargo build --release -p baylee-engine-local   # the rules, for offline games
-cargo run --release -p baylee-client           # the game itself
+# the rules, for offline games
+cargo build --release -p baylee-engine-local
+# the game itself
+cargo run --release -p baylee-client
 ```
 
 Build both. The client is only what you see; for a game without a server it
 starts the first program beside itself. This is the longest wait of the hour.
 
-In the window choose **Play offline**, then a game against the house AI. The
-pictures of the cards come from Scryfall while you play.
-[Playing Baylee](../guide/playing.md) explains the table.
+In the window choose **Play offline**, then **Play**, **Against the house** and
+**Play the house**. A deck is chosen for you, and the *house AI*, Baylee's own
+computer player, sits down opposite. The pictures of the cards come from
+Scryfall while you play. [Playing Baylee](../guide/playing.md) explains the
+table.
 
 ## 4. Find the place for your change
 
@@ -132,7 +136,7 @@ rules for code and commits. Questions are welcome in the
 | What you see | What to do |
 | --- | --- |
 | A library such as `alsa` or `libudev` is not found | Install the Linux packages above. |
-| "could not start the offline duel" | Build `baylee-engine-local` with the same `--release`. |
+| "The journey is on hold" as soon as an offline game starts | Build `baylee-engine-local` with the same `--release`. |
 | The compiler is killed, or the computer stands still | Too little memory. Add `-j 2` to the command. |
 | The disk fills up | `cargo clean` removes everything that was built. |
 
