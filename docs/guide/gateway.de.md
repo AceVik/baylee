@@ -186,11 +186,13 @@ done
 read -r SIGNATURE KEY < "$B.manifest.json.sig"
 KEY=${KEY:-jsX4+DJ38w5pu6PoG4W2oj4FxM56KNj/vANGei/rb1g=}   # der erste Schlüssel signiert ohne seinen Namen
 curl -fsSL https://raw.githubusercontent.com/AceVik/baylee/main/scripts/server/server-release-keys \
-  | grep -qxF "$KEY" && echo "der Schlüssel ist von Baylee"
+  | grep -qxF -- "$KEY" && echo "der Schlüssel ist von Baylee"
 printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$KEY" > baylee.pem
 echo "$SIGNATURE" | base64 -d > signature
 openssl pkeyutl -verify -pubin -inkey baylee.pem -rawin -in "$B.manifest.json" -sigfile signature
-grep -q "$(sha256sum "$B.tar.gz" | cut -d' ' -f1)" "$B.manifest.json" && echo "das Archiv ist das signierte"
+SUM=$(sha256sum "$B.tar.gz" | cut -d' ' -f1)
+[ "${#SUM}" = 64 ] && grep -qF -- "$SUM" "$B.manifest.json" \
+  && grep -qF -- "\"version\": \"$V\"" "$B.manifest.json" && echo "das Archiv ist das signierte"
 ```
 
 Dann entpackst du es (`tar -xzf "$B.tar.gz"`), legst sein `baylee-gateway` an
