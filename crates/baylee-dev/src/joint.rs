@@ -17,6 +17,8 @@ use std::process::Command;
 /// The two versions packed. Both are pre-releases later than the release
 /// they are built from, so a gateway of the first is offered the second.
 const VERSIONS: [&str; 2] = ["0.5.5-t1", "0.5.5-t2"];
+/// The release a running gateway comes from: 0.5.4.
+const OLD: &str = "3c93ac40bf";
 const PROFILE: &str = "ci-release";
 
 #[derive(clap::Args, Debug)]
@@ -90,6 +92,13 @@ fn attempt(joint: &Joint) -> Result<()> {
         }
     }
 
+    let old = work.join("p/old");
+    if joint.reuse && old.join("from").is_file() {
+        println!("joint: the old release is kept as it was built (--reuse)");
+    } else {
+        released(&root, &work, &target, &old)?;
+    }
+
     let postgres = Postgres::start("baylee-joint", "1g", 1 << 30)?;
     let tested = scenarios(joint, &work, &postgres);
     let ended = postgres.finish();
@@ -130,15 +139,7 @@ fn package(root: &Path, work: &Path, target: &Path, commit: &str, version: &str)
     }
     let _ = fs::remove_dir_all(&out);
     fs::create_dir_all(&out)?;
-    let source = work.join("src");
-    if !source.join(".git").is_dir() {
-        done(
-            command("git", ["clone", "--quiet", "--shared", "--no-checkout"])
-                .arg(root)
-                .arg(&source),
-            "git clone",
-        )?;
-    }
+    let source = checked_out(root, work, commit)?;
     let git = |args: &[&str]| {
         let mut git = command("git", ["-C"]);
         git.arg(&source)
@@ -146,10 +147,6 @@ fn package(root: &Path, work: &Path, target: &Path, commit: &str, version: &str)
             .args(args);
         git
     };
-    done(
-        &mut git(&["checkout", "--quiet", "--force", commit]),
-        "git checkout",
-    )?;
     let manifest = source.join("Cargo.toml");
     let text = fs::read_to_string(&manifest)?;
     fs::write(&manifest, with_version(&text, version)?)?;
@@ -235,6 +232,84 @@ fn package(root: &Path, work: &Path, target: &Path, commit: &str, version: &str)
     }
     fs::write(out.join("from"), commit)?;
     Ok(())
+}
+
+/// The server's programs of the release before, as it was tagged.
+fn released(root: &Path, work: &Path, target: &Path, out: &Path) -> Result<()> {
+    if fs::read_to_string(out.join("from")).is_ok_and(|from| from == OLD) {
+        println!("joint: the release {OLD} is built already");
+        return Ok(());
+    }
+    let _ = fs::remove_dir_all(out);
+    fs::create_dir_all(out)?;
+    let source = checked_out(root, work, OLD)?;
+    let built = target.join(PROFILE);
+    let build = |args: &[&str]| {
+        done(
+            cargo()
+                .current_dir(&source)
+                .env("CARGO_TARGET_DIR", target)
+                .env_remove("BAYLEE_BUILD_STAMP")
+                .args(["build", "--locked", "--profile", PROFILE])
+                .args(args),
+            "building the old release",
+        )
+    };
+    let engine = [
+        "-p",
+        "baylee-engine-server",
+        "--bin",
+        "baylee-engine-server",
+    ];
+    build(&engine)?;
+    fs::copy(
+        built.join("baylee-engine-server"),
+        out.join("baylee-engine-standard-loops"),
+    )?;
+    build(&[&engine[..], &["--no-default-features"]].concat())?;
+    fs::copy(
+        built.join("baylee-engine-server"),
+        out.join("baylee-engine-server"),
+    )?;
+    build(&[
+        "--workspace",
+        "--bin",
+        "baylee-gateway",
+        "--bin",
+        "baylee-agent",
+    ])?;
+    for name in ["baylee-gateway", "baylee-agent"] {
+        fs::copy(built.join(name), out.join(name))?;
+    }
+    let manifest = fs::read_to_string(source.join("Cargo.toml"))?;
+    let version = manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("version = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .context("the old release's version")?;
+    fs::write(out.join("version"), version)?;
+    fs::write(out.join("from"), OLD)?;
+    Ok(())
+}
+
+/// The scratch checkout the programs are built in, at `commit`.
+fn checked_out(root: &Path, work: &Path, commit: &str) -> Result<PathBuf> {
+    let source = work.join("src");
+    if !source.join(".git").is_dir() {
+        done(
+            command("git", ["clone", "--quiet", "--shared", "--no-checkout"])
+                .arg(root)
+                .arg(&source),
+            "git clone",
+        )?;
+    }
+    done(
+        command("git", ["-C"])
+            .arg(&source)
+            .args(["checkout", "--quiet", "--force", commit]),
+        "git checkout",
+    )?;
+    Ok(source)
 }
 
 /// `Cargo.toml` with the workspace's version replaced.

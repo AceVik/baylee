@@ -110,6 +110,45 @@ async fn an_update_leaves_a_running_table_on_its_engine() {
     world.leave().await;
 }
 
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_table_begun_on_the_release_before_goes_on_under_the_new_gateway() {
+    expected(
+        "0.5.4 with its own agent, a casual table; then the new gateway alone, the old agent and engines left beside it: the table goes on on the old engine, a new one starts on the package's",
+    );
+    let mut world = World::new("from054").await;
+    let agent = world.start_old();
+    let old = std::fs::read_to_string(built("old").join("version")).expect("the old version");
+    world.up(&old, 300).await;
+    world.sign_in().await;
+    let mut table = world.a_table().await;
+    table.answer(4).await;
+    world.stop_old(agent).await;
+    world.publish(&world.release(T1));
+    world.list(&[T1]);
+    world.start();
+    world.up(T1, 300).await;
+    table.again(world.port).await;
+    let beside = world.dir.join("bin/baylee-engine");
+    let beside = beside.to_string_lossy().into_owned();
+    let old_engine = world
+        .processes()
+        .iter()
+        .any(|(_, program)| program.to_string_lossy().starts_with(&beside));
+    assert!(
+        old_engine,
+        "the table is played on the old engine: {:?}",
+        world.processes()
+    );
+    saw("the old table runs on the engine left beside the gateway");
+    table.answer(4).await;
+    let mut new = world.a_table().await;
+    assert!(of(&world.engines(), T1), "{:?}", world.engines());
+    new.answer(2).await;
+    saw("eight answers on the old table, two on a new one on the package's engine");
+    world.leave().await;
+}
+
 /// Turns the switch off and on again, which makes the gateway look at once.
 async fn look_again(world: &World) -> usize {
     world.choose("off");
