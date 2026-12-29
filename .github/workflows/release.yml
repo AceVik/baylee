@@ -587,7 +587,7 @@ jobs:
   # artifacts).
   publish:
     needs: [version, build, sign, notes, central]
-    if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
+    if: ${{ !cancelled() && !failure() && needs.central.result == 'success' && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -646,7 +646,7 @@ jobs:
   # token, and nothing that compiles or was compiled here.
   publish-server:
     needs: [version, server-package, server-sign, central]
-    if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
+    if: needs.central.result == 'success' && github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

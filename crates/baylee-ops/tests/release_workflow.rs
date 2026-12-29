@@ -243,10 +243,41 @@ fn nothing_is_published_before_central_has_what_it_links() {
     // It compiles, so it may write nothing and holds no secret.
     assert!(!central.contains("secrets.") && !central.contains("write"));
     for publishes in ["publish", "publish-server"] {
-        let needs = job(&workflow, publishes);
-        let needs = needs.lines().find(|line| line.contains("needs:")).unwrap();
+        let job = job(&workflow, publishes);
+        let needs = job.lines().find(|line| line.contains("needs:")).unwrap();
         assert!(needs.contains("central]"), "{publishes}: {needs}");
+        assert!(runs_after(&job, "success"), "{publishes}");
+        for central in ["failure", "cancelled", "skipped"] {
+            assert!(!runs_after(&job, central), "{publishes} after {central}");
+        }
     }
+}
+
+/// Whether a job's `if:` lets it run on a tag when `central` ended like this and
+/// everything else went well. It knows the terms these jobs use and no other.
+fn runs_after(job: &str, central: &str) -> bool {
+    let condition = job
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix("if: "))
+        .expect("a condition");
+    let condition = condition
+        .trim_start_matches("${{")
+        .trim_end_matches("}}")
+        .trim();
+    // GitHub asks `success()` first unless the condition asks one of these.
+    let asks = ["cancelled()", "failure()", "always()", "success()"];
+    if !asks.iter().any(|ask| condition.contains(ask)) && central != "success" {
+        return false;
+    }
+    condition.split("&&").all(|term| match term.trim() {
+        // The run is not cancelled; a single job of it may be.
+        "!cancelled()"
+        | "github.ref_type == 'tag'"
+        | "needs.version.outputs.server-package == 'on'" => true,
+        "!failure()" => central != "failure",
+        "needs.central.result == 'success'" => central == "success",
+        other => panic!("{other:?} is not known here"),
+    })
 }
 
 #[test]
