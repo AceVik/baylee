@@ -558,7 +558,11 @@ fn icon_button(
     } else {
         Color::NONE
     };
-    let size = (metrics.tap - 8.0).max(24.0);
+    let size = if metrics.finger {
+        metrics.tap
+    } else {
+        (metrics.tap - 8.0).max(24.0)
+    };
     let mark = commands
         .spawn((
             Text::new(glyph.to_string()),

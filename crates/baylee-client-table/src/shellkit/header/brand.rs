@@ -77,6 +77,23 @@ pub fn brand_mark(commands: &mut Commands, header: f32, name: &str) -> Entity {
     mark
 }
 
+/// Lets a finger press the brand over the header's whole height; the logo
+/// keeps its size in the middle.
+pub fn brand_for_a_finger(commands: &mut Commands, mark: Entity, header: f32) {
+    let above = (header - (header * LOGO_SHARE).round()) / 2.0;
+    commands
+        .entity(mark)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.height = px_fixed(header);
+            node.padding = UiRect::vertical(px_fixed(above));
+        });
+    commands
+        .entity(mark)
+        .entry::<ImageNode>()
+        .and_modify(|mut image| image.visual_box = VisualBox::ContentBox);
+}
+
 /// Gives each brand mark the cut its drawn height asks for, after layout and
 /// before the frame is drawn; writes only when the cut changes.
 pub fn sharpen_brand(
@@ -87,7 +104,7 @@ pub fn sharpen_brand(
         return;
     };
     for (computed, mut image) in &mut marks {
-        let handle = &art.0[cut_for(computed.size().y)];
+        let handle = &art.0[cut_for(computed.content_box().height())];
         if image.image != *handle || image.color != Color::WHITE {
             image.image = handle.clone();
             image.color = Color::WHITE;

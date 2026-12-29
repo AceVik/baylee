@@ -1,0 +1,15 @@
+RowInputLayout = 조작
+HelpInputLayout = 손가락용 큰 영역 또는 마우스용 작은 영역입니다. 자동은 마지막에 쓴 입력을 따릅니다
+InputAuto = 자동
+InputMouse = 마우스
+InputTouch = 터치
+RowPadPictures = 게임패드 버튼
+HelpPadPictures = 버튼 그림입니다. 자동은 게임패드를 알아봅니다
+PadPicturesLetters = A 아래
+PadPicturesShapes = 도형
+PadPicturesRight = A 오른쪽
+PadPicturesDots = 점
+RowPadConfirms = 확인 버튼
+HelpPadConfirms = 선택하는 버튼입니다. 둘 중 다른 버튼은 뒤로 갑니다
+PadConfirmsLower = 아래 버튼
+PadConfirmsRight = 오른쪽 버튼

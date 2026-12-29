@@ -82,6 +82,51 @@ fn agent(games: usize, capacity: u32) -> Agent {
     }
 }
 
+/// What speaks against a release on trial, by the words an agent has for it
+/// (`baylee-agent`'s `supervision.rs`).
+#[test]
+fn an_engine_broke_unless_it_was_stopped_or_its_game_was_over() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let ended = |raw| std::process::ExitStatus::from_raw(raw).to_string();
+    let stopped = |raw| format!("stopped ({})", ended(raw));
+    let hangs = "technical interruption: no progress; stopped (signal: 9 (SIGKILL))";
+    for detail in [
+        ended(6),
+        ended(9),
+        ended(101 << 8),
+        stopped(101 << 8),
+        hangs.into(),
+    ] {
+        assert!(broke(&detail), "{detail}");
+    }
+    for detail in [ended(0), stopped(0), stopped(9), String::new()] {
+        assert!(!broke(&detail), "{detail}");
+    }
+}
+
+#[test]
+fn both_halves_of_an_engine_s_end_are_one_broken_game() {
+    let mut agents = Agents::default();
+    for (game, first, second) in [
+        ("a", Gone::Process, Gone::Link),
+        ("b", Gone::Link, Gone::Process),
+        ("c", Gone::Process, Gone::Process),
+        ("d", Gone::Link, Gone::Link),
+        // The engine it was resumed on.
+        ("a", Gone::Link, Gone::Process),
+    ] {
+        agents.gone(game, first);
+        agents.gone(game, second);
+    }
+    let broken: Vec<_> = agents.broken.iter().map(String::as_str).collect();
+    assert_eq!(broken, ["a", "b"]);
+    for game in 0..1000 {
+        agents.gone(&format!("{game:04}"), Gone::Link);
+    }
+    assert_eq!(agents.gone.len(), MOST_GONE);
+    assert!(agents.gone.contains_key("0999"), "the newest are kept");
+}
+
 #[test]
 fn the_least_busy_agent_gets_the_next_game() {
     let mut agents = Agents::default();

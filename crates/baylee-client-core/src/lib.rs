@@ -71,6 +71,7 @@ pub mod choicewords;
 pub mod combat;
 pub mod combat_auto;
 pub mod commanderdamage;
+pub mod controls;
 pub mod cue;
 pub mod damage;
 pub mod decisionclock;

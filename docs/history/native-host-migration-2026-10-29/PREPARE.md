@@ -8,7 +8,7 @@ environments or private credentials and contains no service lifecycle operation.
 
 The reviewed package is:
 
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/native-host-deployment-20261029-01a187a6-9180-7739-a78a-7ecbd0758c01`
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/native-host-deployment-20261029-01a187a6-9180-7739-a78a-7ecbd0758c01`
 
 It contains the copied helper/source, hashed original unit backups, proposed unit
 files, original reviewed profiles, manifest templates, a non-secret unit

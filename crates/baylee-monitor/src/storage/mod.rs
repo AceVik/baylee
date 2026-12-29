@@ -450,8 +450,8 @@ mod tests {
 
     #[test]
     fn a_home_directory_mount_does_not_name_its_owner() {
-        assert_eq!(public_path("/home/ace/data"), "~/data");
-        assert_eq!(public_path("/home/ace"), "~");
+        assert_eq!(public_path("/home/user/data"), "~/data");
+        assert_eq!(public_path("/home/user"), "~");
         assert_eq!(public_path("/mnt/xdata"), "/mnt/xdata");
         let raw = vec![RawDisk {
             name: "sdb".into(),
@@ -459,13 +459,13 @@ mod tests {
             size: 500,
             ..RawDisk::default()
         }];
-        let mounts = mountinfo::parse("1 0 8:16 / /home/ace/usb rw - exfat /dev/sdb rw\n");
+        let mounts = mountinfo::parse("1 0 8:16 / /home/user/usb rw - exfat /dev/sdb rw\n");
         let mut asked = Vec::new();
         let (disks, _) = assemble(raw, &mounts, names, |mount: &str| {
             asked.push(mount.to_owned());
             fake_usage(mount)
         });
         assert_eq!(disks[0].partitions[0].mount.as_deref(), Some("~/usb"));
-        assert_eq!(asked, ["/home/ace/usb"], "measured at its real path");
+        assert_eq!(asked, ["/home/user/usb"], "measured at its real path");
     }
 }

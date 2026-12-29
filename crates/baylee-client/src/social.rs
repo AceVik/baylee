@@ -1020,6 +1020,7 @@ fn follow_the_zoom(
     ),
     settings: Option<Res<crate::settings::ClientSettings>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
+    input: Option<Res<crate::shellkit::InputClass>>,
     roots: Query<
         Entity,
         Or<(
@@ -1042,20 +1043,21 @@ fn follow_the_zoom(
             |w| {
                 let space = crate::hud::scale::desktop_space(w, ui.as_deref());
                 zoom::Shell(crate::shellkit::ShellMetrics::of(
-                    crate::shellkit::Viewport::desktop(space.x, space.y),
+                    crate::shellkit::Viewport {
+                        platform: crate::shellkit::Platform::current(),
+                        input: input.as_deref().copied().unwrap_or_default(),
+                        ..crate::shellkit::Viewport::desktop(space.x, space.y)
+                    },
                     step,
                 ))
             },
         )
     };
-    // The kit's factor is the zoom: the window's big-screen step times the
+    // The kit's factor makes the zoom: the window's big-screen step times the
     // text step in the lobby, 1 at a table.
     if *shell != now {
-        let factor = now.0.factor;
         *shell = now;
-        if (zoom.0 - factor).abs() > f32::EPSILON {
-            zoom.0 = factor;
-        }
+        zoom.set_if_neq(zoom::Zoom::of(&now.0));
         for root in &roots {
             commands.entity(root).try_despawn();
         }

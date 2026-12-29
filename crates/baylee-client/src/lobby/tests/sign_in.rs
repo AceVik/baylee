@@ -2536,7 +2536,7 @@ fn login_in_progress_replaces_inner_form_and_buttons_with_connection_and_queue_v
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         super::super::central::enable(&mut state);
-        state.lobby.set_field(Field::Username, "viktor_test");
+        state.lobby.set_field(Field::Username, "vesper_test");
         state.lobby.set_field(Field::Password, "correct-horse-9");
     }
     app.update();
@@ -2572,7 +2572,7 @@ fn login_in_progress_replaces_inner_form_and_buttons_with_connection_and_queue_v
     );
     let connecting_labels = labels(&mut app);
     assert!(
-        connecting_labels.contains(&"viktor_test".to_string()),
+        connecting_labels.contains(&"vesper_test".to_string()),
         "AuthProgress displays the signing-in account badge"
     );
     assert!(

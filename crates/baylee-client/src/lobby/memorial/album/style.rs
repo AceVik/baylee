@@ -164,9 +164,10 @@ pub(super) fn chapter_pill(
             bevy::a11y::AccessibilityNode(access),
         ),
     );
-    c.entity(wrapper).entry::<Node>().and_modify(|mut node| {
-        node.min_height = px_fixed(34.0);
-    });
+    let high = px_fixed(if kit.m.touch() { kit.m.hit } else { 34.0 });
+    c.entity(wrapper)
+        .entry::<Node>()
+        .and_modify(move |mut node| node.min_height = high);
     wrapper
 }
 

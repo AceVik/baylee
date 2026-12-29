@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 const TOKEN: &str = "e2e-admin-token-0123456789abcdef0123456789";
 
 /// The admin the feedback service would name.
-const ADMIN: &str = "viktor";
+const ADMIN: &str = "vesper";
 
 /// A reason nobody would write by accident: the audit must never carry it.
 const REASON: &str = "plumbus-4711 misprints the stack";
@@ -507,14 +507,14 @@ fn the_console_searches_blocks_lists_and_lifts() {
         .find(|l| l.contains("card.block"))
         .unwrap_or_else(|| panic!("no audit line for the block:\n{logs}"));
     assert!(made_line.contains("baylee_gateway::audit"), "{made_line}");
-    assert!(made_line.contains("admin=viktor"), "{made_line}");
+    assert!(made_line.contains("admin=vesper"), "{made_line}");
     assert!(made_line.contains(&id), "{made_line}");
     assert!(made_line.contains("Baleful Strix"), "{made_line}");
     let lifted_line = logs
         .lines()
         .find(|l| l.contains("card.unblock"))
         .unwrap_or_else(|| panic!("no audit line for the lift:\n{logs}"));
-    assert!(lifted_line.contains("admin=viktor"), "{lifted_line}");
+    assert!(lifted_line.contains("admin=vesper"), "{lifted_line}");
     assert!(lifted_line.contains(&id), "{lifted_line}");
     assert!(lifted_line.contains("Baleful Strix"), "{lifted_line}");
     assert!(

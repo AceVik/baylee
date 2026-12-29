@@ -341,7 +341,7 @@ der vorausgehenden verhaltensneutralen Trennung:
   ausschließlich den unten beschriebenen begrenzten Experimenten.
 
 Lokale Belege liegen unter
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/`:
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/`:
 `stop-complete.json`, `checkpoint-audit.json`, `preserved-round11-last.pt` sowie
 die nachfolgenden Untersuchungsverzeichnisse. Die Betriebsplanung in
 `ops-codex-20261028/next-actions.json` verweist auf diesen Plan. Ein verspätetes

@@ -113,15 +113,17 @@ mod tests {
     #[test]
     fn a_peer_is_a_name_and_a_bare_address() {
         assert_eq!(
-            parse_peer("acenb=http://192.168.0.12:8787"),
+            parse_peer("laptop=http://192.168.1.51:8787"),
             Ok(Peer {
-                name: "acenb".into(),
-                url: "http://192.168.0.12:8787".into(),
+                name: "laptop".into(),
+                url: "http://192.168.1.51:8787".into(),
             })
         );
         assert_eq!(
-            parse_peer("big-ace=http://bigace.local:8787/").unwrap().url,
-            "http://bigace.local:8787"
+            parse_peer("big-box=http://build-pc.local:8787/")
+                .unwrap()
+                .url,
+            "http://build-pc.local:8787"
         );
         assert_eq!(
             parse_peer("v6=http://[fd00::1]:8787").unwrap().url,
@@ -132,21 +134,21 @@ mod tests {
     #[test]
     fn anything_but_a_bare_address_is_refused() {
         for bad in [
-            "acenb",
-            "=http://192.168.0.12:8787",
-            "a b=http://192.168.0.12:8787",
-            "acenb=192.168.0.12:8787",
-            "acenb=https://192.168.0.12:8787",
-            "acenb=javascript:alert(1)",
-            "acenb=http://192.168.0.12",
-            "acenb=http://192.168.0.12:port",
-            "acenb=http://192.168.0.12:8787/path",
-            "acenb=http://user:secret@192.168.0.12:8787",
-            "acenb=http://evil.example/?x=:8787",
+            "laptop",
+            "=http://192.168.1.51:8787",
+            "a b=http://192.168.1.51:8787",
+            "laptop=192.168.1.51:8787",
+            "laptop=https://192.168.1.51:8787",
+            "laptop=javascript:alert(1)",
+            "laptop=http://192.168.1.51",
+            "laptop=http://192.168.1.51:port",
+            "laptop=http://192.168.1.51:8787/path",
+            "laptop=http://user:secret@192.168.1.51:8787",
+            "laptop=http://evil.example/?x=:8787",
         ] {
             assert!(parse_peer(bad).is_err(), "{bad}");
         }
-        let long = format!("{}=http://192.168.0.12:8787", "n".repeat(33));
+        let long = format!("{}=http://192.168.1.51:8787", "n".repeat(33));
         assert!(parse_peer(&long).is_err());
     }
 }

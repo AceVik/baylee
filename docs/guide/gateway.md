@@ -54,7 +54,9 @@ has the details.
 
 You can also put the token into a file: `central-token` in the gateway's state
 directory, readable by its user alone (`chmod 600`), or wherever
-`BAYLEE_CENTRAL_TOKEN_FILE` says. The gateway reads it within seconds.
+`BAYLEE_CENTRAL_TOKEN_FILE` says. The gateway reads it within seconds. If you
+remove the link in the console later, the file does not bring it back until you
+write it anew.
 
 ## 4. What it does by itself
 
@@ -64,10 +66,14 @@ directory, readable by its user alone (`chmod 600`), or wherever
 - **It installs newer versions.** Every five minutes it asks GitHub for one,
   checks Baylee's signature, and installs it when no running game would end by
   it. Games against people, ranked ones included, go on where they were; players
-  see a short pause. Where a version changes the database for good, it asks you
-  for a yes first. Under *Administration*, *Server* you choose between *Install
-  by itself*, *Only tell me* and *Do not look*; `BAYLEE_UPDATES` decides it for
-  good.
+  see a short pause. A game that would end holds a new version up for a day at
+  most. A version that does not run well on your machine is taken back by
+  itself, and the page says why. Should the page say that a version needs a
+  newer program from you, download the gateway once more and start that. One
+  that is damaged or not all there yet is looked at again by itself. Where a
+  version changes the database for good, it asks you for a yes first. Under
+  *Administration*, *Server* you choose between *Install by itself*, *Only tell
+  me* and *Do not look*; `BAYLEE_UPDATES` decides it for good.
 - **It hosts ranked matches** once it is linked, publicly reachable and its card
   table is full. `BAYLEE_RANKED_HOST=off` turns that off; your players still play
   ranked, on other gateways.
@@ -99,6 +105,11 @@ process:
 
 Under systemd, note that a gateway which brings its own agent runs the games
 inside its own unit: a `MemoryMax=` there counts them too.
+
+Programs you put beside the gateway are started only if nobody else on the
+machine could have put them there: they and their folder belong to the gateway's
+user or to root, are no links, and are writable by nobody else. The start log
+says which file is in the way.
 
 This page is a guide. The normative references are
 [docs/protocol.md](../protocol.md) and the *Environment* section of

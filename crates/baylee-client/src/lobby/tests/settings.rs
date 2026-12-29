@@ -1666,29 +1666,29 @@ fn reset_section_confirms_resets_trigger_order_and_disables_locked_sections() {
     assert!(!memory.accept_known);
     assert!(memory.is_empty());
 
-    // Before sign-in, Controls has no editable rows so Reset this section is disabled.
+    // Before sign-in, Notifications has no editable rows so Reset this section is disabled.
     let mut offline = headless();
     offline.insert_resource(crate::settings::ClientSettings::default());
     sized(&mut offline, 1400.0);
     {
         let mut state = offline.world_mut().resource_mut::<LobbyState>();
         state.settings = SettingsPane::Open;
-        state.set_settings_section(Section::Controls);
+        state.set_settings_section(Section::Notifications);
     }
     offline.update();
     offline.update();
-    let reset_controls = Press::Settings(SettingsPress::ResetSection(Section::Controls));
+    let locked = Press::Settings(SettingsPress::ResetSection(Section::Notifications));
     let disabled = offline
         .world_mut()
         .query::<(&Press, Has<crate::shellkit::controls::Disabled>)>()
         .iter(offline.world())
-        .find_map(|(p, dis)| (*p == reset_controls).then_some(dis))
-        .expect("Reset this section button drawn on Controls");
+        .find_map(|(p, dis)| (*p == locked).then_some(dis))
+        .expect("Reset this section button drawn on Notifications");
     assert!(
         disabled,
         "Reset this section must be disabled when every row in the section is locked"
     );
-    press(&mut offline, reset_controls);
+    press(&mut offline, locked);
     assert!(
         offline
             .world()
@@ -1838,6 +1838,51 @@ fn the_mana_payment_is_pressed_saved_and_reset() {
         ManaPayment::Net,
         "the reset puts the net back"
     );
+}
+
+/// How the device is operated is pressed, saved with this device, read back
+/// and reset. An untouched page writes nothing, so a build before it finds the
+/// file it knows.
+#[test]
+fn how_the_device_is_operated_is_pressed_saved_and_reset() {
+    use crate::settings::ClientSettings;
+    use baylee_client_core::controls::{Confirms, Controls, Layout, Pictures};
+    use baylee_client_core::settings_map::Section;
+    let mut app = settings_at(Section::Controls);
+    let now = |app: &App| app.world().resource::<ClientSettings>().controls;
+    let saved = |app: &App| {
+        let all = serde_json::to_value(app.world().resource::<ClientSettings>());
+        all.expect("the settings encode").get("controls").cloned()
+    };
+    let said = labels(&mut app);
+    for row in ["Interface", "Controller buttons", "Confirm with"] {
+        assert!(said.iter().any(|l| l == row), "{row}: {said:?}");
+    }
+    assert_eq!((now(&app), saved(&app)), (Controls::default(), None));
+    for choice in [
+        SettingsPress::InputLayout(Layout::Touch),
+        SettingsPress::PadPictures(Pictures::Shapes),
+        SettingsPress::PadConfirms(Confirms::Right),
+    ] {
+        press(&mut app, Press::Settings(choice));
+    }
+    let chosen = Controls {
+        layout: Layout::Touch,
+        pictures: Pictures::Shapes,
+        confirms: Confirms::Right,
+    };
+    assert_eq!(now(&app), chosen);
+    let file = serde_json::json!({"layout": "touch", "pictures": "shapes", "confirms": "right"});
+    assert_eq!(saved(&app), Some(file.clone()));
+    let back: ClientSettings =
+        serde_json::from_value(serde_json::json!({ "controls": file })).expect("reads back");
+    assert_eq!(back.controls, chosen);
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ResetSection(Section::Controls)),
+    );
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    assert_eq!((now(&app), saved(&app)), (Controls::default(), None));
 }
 
 /// A device that cannot play the moving backgrounds, or was asked not to,

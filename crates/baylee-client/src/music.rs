@@ -448,6 +448,7 @@ fn fill_the_menu(
         tap,
         pad,
         gap,
+        finger: false,
         hour: crate::shellkit::look::Hour::Dusk,
     };
     controls_on(&mut commands, add.entity, &fonts, metrics, lang);

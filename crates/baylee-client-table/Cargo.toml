@@ -99,6 +99,8 @@ baylee-engine-local.workspace = true
 # The same crate as above, with its view builders switched on. A test target
 # only; `cargo build` of the client never sees the feature.
 baylee-client-core = { workspace = true, features = ["test-support"] }
+# A device that draws nothing, for what the client rests on in bevy's renderer.
+wgpu = { workspace = true, features = ["noop"] }
 naga.workspace = true
 # A command that fails is reported through `log` and nowhere else, so a test
 # that must see "Entity despawned" installs a logger (`teardown_tests`, #321).

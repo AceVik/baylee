@@ -1,0 +1,15 @@
+RowInputLayout = Bedienung
+HelpInputLayout = Große Flächen für Finger oder kompakte für die Maus. Automatisch folgt dem, was du zuletzt benutzt hast
+InputAuto = Automatisch
+InputMouse = Maus
+InputTouch = Touch
+RowPadPictures = Controller-Tasten
+HelpPadPictures = Wie die Tasten gezeichnet werden. Automatisch erkennt den Controller
+PadPicturesLetters = A unten
+PadPicturesShapes = Formen
+PadPicturesRight = A rechts
+PadPicturesDots = Punkte
+RowPadConfirms = Bestätigen mit
+HelpPadConfirms = Die Taste, die auswählt. Die andere der beiden geht zurück
+PadConfirmsLower = Untere Taste
+PadConfirmsRight = Rechte Taste

@@ -13,7 +13,8 @@ use crate::shellkit::{
 use baylee_client_core::{Lang, i18n::Phrase};
 use baylee_client_kit::elide::{ElideText, elide_cells};
 
-const WINDOWS: [(f32, f32); 3] = [(1920., 1080.), (1280., 720.), (844., 390.)];
+/// The canvases: two desktops', and that of a phone of 844 by 390 points.
+const WINDOWS: [(f32, f32); 3] = [(1920., 1080.), (1280., 720.), (1039., 480.)];
 
 /// What the design allows a measure to differ.
 const TOLERANCE: f32 = 6.;
@@ -264,7 +265,7 @@ fn every_card_of_a_pack_has_the_size_the_design_gives_it() {
     let wanted = [
         [(200., 280.), (260., 363.)],
         [(124., 173.), (190., 266.)],
-        [(188., 262.), (188., 262.)],
+        [(235., 329.), (235., 329.)],
     ];
     for (window, sizes) in WINDOWS.into_iter().zip(wanted) {
         for ((source, count), size) in [(&baylee, 15), (&edition, 8)].into_iter().zip(sizes) {
@@ -543,7 +544,8 @@ fn long_names_give_way_and_are_still_read() {
         }
         bench.state.draft.apply(named(&draft), None);
         bench.settle();
-        if window.0 > 1000. {
+        // A phone's pack has no name on it that is ever cut.
+        if !bench.phone() {
             bench.lines_are_read();
         }
         while draft.phase() != DraftPhase::Complete {

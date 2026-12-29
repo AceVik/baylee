@@ -28,6 +28,7 @@ pub(crate) fn field_metrics(kit: Kit) -> Metrics {
         tap: kit.m.control,
         pad: kit.m.pad,
         gap: kit.m.gap,
+        finger: kit.m.touch(),
         hour: kit.m.hour,
     }
 }

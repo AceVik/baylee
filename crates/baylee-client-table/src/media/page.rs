@@ -172,12 +172,12 @@ pub(super) async fn refreshed() {
     }
 }
 
-/// Keeps the catalog just adopted, and the one it replaces for its films.
+/// Keeps the catalog just adopted, and the one it replaces for its films. A
+/// newer one in the store stays: this page may have failed to read it before.
 async fn persist(shelf: &Shelf, bytes: &[u8]) {
-    let kept = shelf.read(CURRENT, MAX_SIGNED_BYTES).await;
-    let kept = kept.filter(|kept| baylee_media::verify_release(kept).is_ok());
-    if let Some(kept) = kept
-        && shelf.write(PRIOR, &kept).await.is_err()
+    if let Some(kept) = shelf.read(CURRENT, MAX_SIGNED_BYTES).await
+        && let Ok(old) = baylee_media::verify_release(&kept)
+        && (super::stands(&old, catalog()) || shelf.write(PRIOR, &kept).await.is_err())
     {
         return;
     }

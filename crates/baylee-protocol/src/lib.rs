@@ -274,6 +274,12 @@ pub const WS_TICKET_PATH: &str = "/ws-ticket";
 /// ticket and dials again.
 pub const TICKET_REFUSED: &str = "ticket expired or used";
 
+/// What a gateway answers a ticket request for a table it does not have: the
+/// `error` of its `404`. A kept game is back before anybody is answered, so a
+/// client that reads it has no restart to wait out; a bare `404` is a proxy's
+/// whose gateway is away.
+pub const NO_SUCH_GAME: &str = "no such game";
+
 /// The socket file a gateway address names, when it names one.
 ///
 /// `unix:<path>` is a gateway reached on its unix socket

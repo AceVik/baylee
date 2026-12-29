@@ -9,7 +9,9 @@ use super::{Envelope, LobbyState, Shared, auth, execution, lifecycle, v1};
 ///
 /// # Errors
 /// When no agent has room, or when the game is not one that needs an engine;
-/// [`crate::admission::HELD`] while a deploy holds admission. The callers
+/// [`crate::admission::HELD`] while a deploy holds admission, and
+/// [`crate::admission::UPDATING`] for a table that would hold up a release
+/// that has waited long. The callers
 /// mark the game playing before they call this, so a deploy that reads
 /// `/health` after placing the hold counts every game this let through. A
 /// game restored after a restart (`keep`) is not a new one and is not held:
@@ -24,6 +26,7 @@ pub(crate) fn start_replica(state: &Shared, game_id: &str, job: &str) -> Result<
 
 fn start(state: &Shared, game_id: &str, replica_job: Option<&str>) -> Result<(), &'static str> {
     let held = state.admission.held();
+    let closed = crate::keep::closed_to_new(state);
     let engine_token = auth::new_token();
     let agent_id = {
         // One short reservation critical section. No await and no hidden setup data.
@@ -32,6 +35,9 @@ fn start(state: &Shared, game_id: &str, replica_job: Option<&str>) -> Result<(),
         let game = lobby.games.get_mut(game_id).ok_or("no such game")?;
         if held && !game.restored() {
             return Err(crate::admission::HELD);
+        }
+        if closed && !game.restored() && crate::keep::holds_an_update_up(game) {
+            return Err(crate::admission::UPDATING);
         }
         if game.ranked.is_some_and(|b| b.replica.is_some()) != replica_job.is_some() {
             return Err("ranked engine incarnation changed");

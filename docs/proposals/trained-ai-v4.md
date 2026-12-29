@@ -42,7 +42,7 @@ Vergleichsbasis, nicht bereits die endgültige universelle Spiel-KI.
 **Prüfmethode des ursprünglichen Reviews vom 22. Oktober:** Quellcodevergleich,
 Bestandszählungen, CPU-Python-Proben und Primärquellen. Die damalige Aussage
 „kein neuer Trainingslauf“ gilt nicht für die inzwischen verlinkten Messberichte.
-Ein Benchmark auf `acenb` steht weiterhin aus.
+Ein Benchmark auf dem Laptop steht weiterhin aus.
 
 Bezugsdokumente: [trained-ai](../trained-ai.md), [house-ai](../house-ai.md),
 [Lookahead-Design](lookahead-design.md), [Architektur](../architecture.md),
@@ -200,7 +200,7 @@ und das [Update vom 9. Februar 2026](https://magic.wizards.com/en/news/announcem
 | Einsatz | Vorgabe | Konsequenz |
 | --- | --- | --- |
 | Training lokal | Ryzen 9 3900X, 24 Threads, 64 GB RAM, RTX 4070 Ti mit 12 GB VRAM | CPU-Simulation und gebatchte GPU-Inferenz/Optimierung messen; BF16, kleine Sequenz-Microbatches und Gradient Accumulation. |
-| Live auf `acenb` | Ryzen 7 PRO 7840U, 32 GB RAM, Ubuntu 26.04 vorgesehen | ONNX Runtime CPU als Referenz; FP32 zunächst, INT8/BF16 nur nach Operator-, Genauigkeits- und Latenzprüfung. AVX-512 BF16/VNNI allein garantiert keine beschleunigte Ausführung jedes Operators. |
+| Live auf dem Laptop | Ryzen 7 PRO 7840U, 32 GB RAM, Ubuntu 26.04 vorgesehen | ONNX Runtime CPU als Referenz; FP32 zunächst, INT8/BF16 nur nach Operator-, Genauigkeits- und Latenzprüfung. AVX-512 BF16/VNNI allein garantiert keine beschleunigte Ausführung jedes Operators. |
 | Radeon 780M | iGPU mit gemeinsamem Hauptspeicher | Optionaler Backendvergleich. Gerätedetektion oder `/dev/kfd` beweisen keine unterstützte ROCm/MIGraphX-Konfiguration für dieses Modell. |
 | Phoenix XDNA 1 | NPU vorhanden laut Hardwarevorgabe | Kein zugesicherter v4-Linux-Backendpfad; eigener Machbarkeitstest, keine Voraussetzung zum Trainingsstart. |
 
@@ -502,7 +502,7 @@ Alternativaktion**. Das ist ein Stellungswert `V`, kein aktionsabhängiger
 Wert `Q` und kein direktes Urteil über die Güte eines Zugs.
 
 Die beim Review tatsächlich gelesenen historischen JSON-Berichte unter
-`/home/ace/baylee-data/models/` ergeben:
+`~/baylee-data/models/` ergeben:
 
 | Bericht | Beobachtung | Aussagegrenze |
 | --- | --- | --- |
@@ -865,7 +865,7 @@ Dieses Modell besitzt allein im dichten Trunk ungefähr **27,26 Mio.
 Parameter**, zuzüglich Gedächtnis, Kartenencoder/-tabellen und Köpfen.
 Auch ein Gesamtmodell deutlich über den ursprünglich genannten 24 Mio.
 ist zulässig. Die wirkliche Grenze sind gemessene 12-GB-Trainierbarkeit,
-Datendurchsatz und Antwortzeit auf `acenb`, nicht eine vorab gesetzte
+Datendurchsatz und Antwortzeit auf dem Laptop, nicht eine vorab gesetzte
 kleine Parameterzahl. Acht oder später zehn Layer und größere FFNs sind
 vertretbare Skalierungsexperimente, wenn Lernen und Laufzeit davon profitieren.
 
@@ -1614,6 +1614,6 @@ nicht neu reproduziert und belegen keine aktuelle menschliche Spielstärke.
 
 Nicht durchgeführt: vollständiger Rust-Testlauf/Release-Gates, neues
 Training, v4-Implementierung, Backendinstallation oder Benchmark auf
-`acenb`. Die Tabellen mit v4-Speichergrößen sind Rechenabschätzungen mit
+dem Laptop. Die Tabellen mit v4-Speichergrößen sind Rechenabschätzungen mit
 genannten Annahmen. Die Freigabekriterien in §7 sind noch zu erfüllende
 Implementierungsnachweise, keine bereits bestandenen Tests.

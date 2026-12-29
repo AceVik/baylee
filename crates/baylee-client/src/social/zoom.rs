@@ -6,7 +6,8 @@
 //! Every size the chat's builders write goes through [`zpx`] and every font
 //! size through [`z`], which read the zoom the builder set for itself
 //! ([`Scope`]): one number, set once per build, instead of a scale threaded
-//! through every helper.
+//! through every helper. Under a finger the scope also holds the least side
+//! of what is pressed ([`finger`]).
 
 use std::cell::Cell;
 
@@ -14,16 +15,51 @@ use baylee_client_core::Lang;
 use bevy::prelude::*;
 
 thread_local! {
-    static ZOOM: Cell<f32> = const { Cell::new(1.0) };
+    static ZOOM: Cell<Zoom> = const { Cell::new(Zoom::ONE) };
 }
 
-/// How much larger the lobby's chat draws on this window.
+/// How much larger the lobby's chat draws on this window, and what presses
+/// it.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
-pub struct Zoom(pub f32);
+pub struct Zoom(pub f32, pub Hand);
+
+/// What presses the chat.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Hand {
+    /// The least side of a control, before the zoom: none under a pointer.
+    pub least: f32,
+    /// A phone: the open window is a sheet under the header, as wide as the
+    /// glass, and neither moved nor resized.
+    pub sheet: bool,
+}
+
+impl Zoom {
+    const ONE: Self = Self(
+        1.0,
+        Hand {
+            least: 0.0,
+            sheet: false,
+        },
+    );
+
+    /// The chat's zoom for the shell's sizes: the kit's own factor, and on a
+    /// phone's glass enough more that the chat's letters are read in points.
+    #[must_use]
+    pub fn of(m: &crate::shellkit::ShellMetrics) -> Self {
+        let sheet = m.on_a_phones_glass();
+        let zoom = if sheet {
+            m.factor.max(1.0) / crate::hud::scale::PHONE_UNIT
+        } else {
+            m.factor
+        };
+        let least = if m.touch() { m.hit / zoom } else { 0.0 };
+        Self(zoom, Hand { least, sheet })
+    }
+}
 
 impl Default for Zoom {
     fn default() -> Self {
-        Self(1.0)
+        Self::ONE
     }
 }
 
@@ -84,11 +120,11 @@ pub(crate) fn kit(fonts: &crate::hud::UiFonts) -> crate::shellkit::controls::Kit
 }
 
 /// The zoom the builder on this thread draws at, until it is dropped.
-pub(crate) struct Scope(f32);
+pub(crate) struct Scope(Zoom);
 
 impl Scope {
     /// Draws at `zoom` until the scope ends.
-    pub(crate) fn new(zoom: f32) -> Self {
+    pub(crate) fn new(zoom: Zoom) -> Self {
         Self(ZOOM.with(|z| z.replace(zoom)))
     }
 }
@@ -101,7 +137,37 @@ impl Drop for Scope {
 
 /// A size at the current zoom.
 pub(crate) fn z(v: f32) -> f32 {
-    v * ZOOM.with(Cell::get)
+    v * ZOOM.with(Cell::get).0
+}
+
+/// A control's side, before the zoom: `v`, or as much as a finger needs.
+pub(crate) fn finger(v: f32) -> f32 {
+    v.max(ZOOM.with(Cell::get).1.least)
+}
+
+/// The least side of a control that otherwise fits what it holds: a
+/// finger's, and none of its own under a pointer. Not for a text node, whose
+/// words take a least height for their own (see [`rim`]).
+pub(crate) fn least() -> Val {
+    let side = finger(0.0);
+    if side > 0.0 { zpx(side) } else { Val::Auto }
+}
+
+/// The padding over and under one line of letters of `pt`: `v`, or as much
+/// as makes a finger's control of the line and keeps it in the middle.
+pub(crate) fn rim(pt: f32, v: f32) -> Val {
+    zpx(((finger(0.0) - pt * 1.2) * 0.5).max(v))
+}
+
+/// Whether the open window is a phone's sheet, which nothing moves or
+/// resizes.
+pub(crate) fn a_sheet() -> bool {
+    ZOOM.with(Cell::get).1.sheet
+}
+
+/// A control's side in pixels at the current zoom, never under a finger's.
+pub(crate) fn fpx(v: f32) -> Val {
+    zpx(finger(v))
 }
 
 /// A length in pixels at the current zoom.
@@ -141,6 +207,45 @@ mod tests {
                 assert!((kit - zoom).abs() < 1e-6, "{w} × {h} at {step:?}");
             }
         }
+    }
+
+    /// On a phone's glass the chat is read and pressed in points like the
+    /// shell round it, and its window is a sheet; a tablet keeps the window
+    /// and a pointer the sizes it had.
+    #[test]
+    fn a_phones_chat_is_read_and_pressed_in_points() {
+        use crate::hud::scale::PHONE_UNIT;
+        use crate::shellkit::{InputClass, tokens::HIT};
+        let touch = |w: f32, h: f32| Viewport {
+            input: InputClass::Touch,
+            ..Viewport::desktop(w, h)
+        };
+        for step in TextSize::ALL {
+            let zoom = Zoom::of(&ShellMetrics::of(touch(1038.8, 480.0), step));
+            assert!(zoom.1.sheet);
+            let _scope = Scope::new(zoom);
+            // Its own smallest line is 11 at the zoom of 1.
+            assert!(z(11.0) * PHONE_UNIT >= 11.0 - 1e-3, "{step:?}");
+            for side in [18.0, 22.0, 28.0] {
+                assert!(z(finger(side)) * PHONE_UNIT >= HIT - 1e-3, "{step:?}");
+            }
+            assert!(a_sheet());
+            assert_eq!(least(), zpx(zoom.1.least));
+            let (Val::Px(rim), line) = (rim(12.0, 5.0), z(12.0 * 1.2)) else {
+                panic!("a rim in pixels");
+            };
+            assert!((rim * 2.0 + line) * PHONE_UNIT >= HIT - 1e-3, "{step:?}");
+        }
+        // A least height of nothing would let a text node's own words go.
+        assert_eq!((least(), rim(12.0, 5.0)), (Val::Auto, Val::Px(5.0)));
+        let tablet = Zoom::of(&ShellMetrics::of(touch(1280.0, 889.0), TextSize::M));
+        assert!(!tablet.1.sheet && (tablet.0 - 1.0).abs() < 1e-6);
+        assert!((tablet.1.least - HIT).abs() < 1e-3);
+        let mouse = Zoom::of(&ShellMetrics::of(
+            Viewport::desktop(1280.0, 720.0),
+            TextSize::M,
+        ));
+        assert_eq!(mouse, Zoom::default());
     }
 
     /// A helper outside a builder's scope draws at a table's sizes, and a
