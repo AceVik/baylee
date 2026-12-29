@@ -27,6 +27,10 @@ tracing-subscriber.workspace = true
 # random name and removed when the agent stops (`main.rs`, `own_slots`).
 tempfile.workspace = true
 
+# Ignoring a signal, which neither `std` nor tokio offers (`owner.rs`).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [[bin]]
 name = "baylee-agent"
 path = "src/main.rs"

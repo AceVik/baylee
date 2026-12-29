@@ -86,6 +86,7 @@ pub mod elimination;
 pub mod event_cosmetics;
 pub mod face;
 pub mod feltmat;
+pub mod files;
 pub mod filterui;
 pub mod flip;
 pub mod floormat;
@@ -122,6 +123,7 @@ pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
 pub mod media;
+pub mod memory;
 pub mod modesheet;
 pub mod net;
 pub mod outside;
@@ -209,6 +211,11 @@ pub enum DuelPhase {
     /// The game has ended and the result is being shown.
     Finished,
 }
+
+/// How the client's own update stands, from the embedding application: what a
+/// table that is too new for this client says about it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnUpdate(pub baylee_client_core::updating::Updating);
 
 /// Asks the duel to open or close, from an embedding application.
 #[derive(Message, Clone, Debug)]
@@ -776,6 +783,9 @@ pub struct Duel {
     pub trigger_sheet: Option<baylee_client_core::triggerorder::sheet::Sheet>,
     /// The order just sent, for [`triggersheet::keep_up`] to learn from.
     pub trigger_answer: Option<Vec<baylee_core::ids::ObjectId>>,
+    /// What this device keeps about sorting triggers, and what the sheet is
+    /// in the middle of ([`triggersheet`]).
+    pub triggers: triggersheet::Triggers,
     /// The aspect ratio of the part of the window the table is *seen*
     /// through, once anything has measured it.
     ///
@@ -1774,6 +1784,7 @@ fn duel_is_live(phase: Res<State<DuelPhase>>) -> bool {
 /// exercised without a gateway to disconnect from. Everything policy-shaped is
 /// there; what is here is only the wiring to a host and a frame clock.
 fn keep_the_table_connected(
+    own: Option<Res<OwnUpdate>>,
     host: Option<ResMut<InstalledHost>>,
     mut duel: ResMut<Duel>,
     mut retry: ResMut<Reconnect>,
@@ -1837,7 +1848,10 @@ fn keep_the_table_connected(
         // update on one side changes that, so there is no schedule: the
         // player is told which side is behind, once, and nothing redials.
         LinkState::Refused { table } => {
-            show_link(&mut duel, LinkNote::just(refusal_note(table)));
+            show_link(
+                &mut duel,
+                LinkNote::just(refusal_note(table, own.as_deref())),
+            );
             if !retry.told {
                 retry.told = true;
                 reports.write(DuelReport::Unreachable);
@@ -1890,12 +1904,12 @@ fn show_link(duel: &mut ResMut<Duel>, note: LinkNote) {
 ///
 /// Equal numbers are refused only from a client that did not say which
 /// protocol it speaks, which this one always does; they fall in with the
-/// newer table, the one case the player can still fix from here.
-fn refusal_note(table: u32) -> Phrase {
+/// newer table, where `own` says how far this client's update is.
+fn refusal_note(table: u32, own: Option<&OwnUpdate>) -> Phrase {
     if table < baylee_protocol::PROTOCOL_VERSION {
         Phrase::TableOlder
     } else {
-        Phrase::ClientOutdated
+        own.map_or_default(|own| own.0).at_a_table()
     }
 }
 

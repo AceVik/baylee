@@ -30,6 +30,7 @@ mod administrator;
 mod clock;
 mod heartbeat;
 mod party;
+mod pulse;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod replica;
 
@@ -285,6 +286,14 @@ impl Sender {
             Self::Party(line) => line.send(frame),
         }
     }
+
+    /// Asks a gateway for an answer to `body`, which its socket gives by
+    /// itself.
+    fn ping(&mut self, body: Vec<u8>) {
+        if let Self::Socket(socket) = self {
+            socket.send(WsMessage::Ping(body));
+        }
+    }
 }
 
 /// Opens a seat's socket at `url`.
@@ -365,6 +374,8 @@ pub struct NetworkHost {
     last_seq: u64,
     connection: Connection,
     heartbeat: heartbeat::Heartbeat,
+    /// How the line is, while something is downloaded beside the game.
+    pulse: pulse::Pulse,
     /// Frames waiting for the socket to open.
     ///
     /// A browser `WebSocket` throws on a send before `onopen`, and the first
@@ -466,6 +477,7 @@ impl NetworkHost {
             last_seq: 0,
             connection: Connection::default(),
             heartbeat: heartbeat::Heartbeat::default(),
+            pulse: pulse::Pulse::default(),
             // A spectator says nothing to the table, not even who it is.
             outbox: if watch {
                 Vec::new()
@@ -981,6 +993,7 @@ impl DuelHost for NetworkHost {
                 WsEvent::Error(_) | WsEvent::Closed => {
                     let _ = self.dial.failed();
                 }
+                WsEvent::Message(message) if self.take_pong(message) => {}
                 WsEvent::Message(_) => {
                     self.heartbeat
                         .heard(self.clock_origin.elapsed().as_millis() as u64);
@@ -1017,6 +1030,7 @@ impl DuelHost for NetworkHost {
             }
         }
         self.check_transport();
+        self.measure_the_line();
         if self.pending_ready && self.clock.ready() {
             bevy::log::debug!(seat = self.seat.get(), "sending table readiness");
             self.pending_ready = false;
@@ -1108,6 +1122,14 @@ impl DuelHost for NetworkHost {
             (true, true) => LinkState::Connecting,
             (true, false) => LinkState::Down,
         }
+    }
+
+    fn late_ms(&self) -> Option<u64> {
+        self.pulse.late(self.now_ms())
+    }
+
+    fn measure(&mut self, on: bool) {
+        self.pulse.wanted = on;
     }
 
     fn ticket_refusals(&self) -> u32 {

@@ -1,6 +1,25 @@
-//! Selects the local replay worker for this platform.
+//! Where a tape is made: beside the frames, on a thread where there is one
+//! and between two frames in a page.
 use baylee_client_core::replay::{Header, Perspective, Tape, Verify};
 use std::sync::atomic::{AtomicBool, AtomicU8};
+use std::sync::{Arc, mpsc::Sender};
+
+// PLATFORM(browser): a page has no thread to give away, so the work shares its one with the frames.
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
+#[cfg(target_arch = "wasm32")]
+mod page;
+#[cfg(any(
+    test,
+    all(feature = "embedded-host", not(target_arch = "wasm32")),
+    target_os = "android",
+    target_os = "ios"
+))]
+pub use native::here;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::{apart, read};
+#[cfg(target_arch = "wasm32")]
+pub use page::{apart, read};
 
 #[cfg(any(
     test,
@@ -11,32 +30,23 @@ use std::sync::atomic::{AtomicBool, AtomicU8};
 ))]
 pub use baylee_engine_local::replay::project;
 
-/// The desktop host's projector, isolated behind a killable process boundary.
-///
-/// # Errors
-///
-/// Errs with the projector's reason, as text, when the record cannot be projected.
-pub fn contained(
-    record: &[u8],
-    names: Vec<String>,
-    mut header: Header,
-    perspective: Perspective,
-    verify: Verify,
-    progress: &AtomicU8,
-    cancel: &AtomicBool,
-) -> Result<Tape, String> {
-    header.perspective = baylee_client_core::replay::tape_perspective(perspective);
-    header.seat = perspective.seat().get();
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        crate::host::process::projection::Projection {
-            record: record.to_vec(),
-            names,
-            header,
-            verify,
-        }
-        .project(progress, cancel)
-    }
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    project(record, names, header, perspective, verify, progress, cancel)
+/// A record to be played again.
+pub struct Work {
+    /// The record's lines.
+    pub record: Arc<Vec<u8>>,
+    /// What each seat is called.
+    pub names: Vec<String>,
+    /// The tape's first line.
+    pub header: Header,
+    /// Whose tape it is.
+    pub perspective: Perspective,
+    /// What a failing check does.
+    pub verify: Verify,
+    /// How far it is, in percent.
+    pub progress: Arc<AtomicU8>,
+    /// Set when nobody waits for it any more.
+    pub cancel: Arc<AtomicBool>,
 }
+
+/// Where the tape goes, or why there is none.
+pub type Answer = Sender<Result<Tape, String>>;

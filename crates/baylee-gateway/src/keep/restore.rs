@@ -116,6 +116,13 @@ async fn one(
         return Err("its row is of another version");
     }
     let row: Row = serde_json::from_str(&kept.body).map_err(|_| "its row does not read")?;
+    if row
+        .ranked
+        .as_ref()
+        .is_some_and(|kept| kept.binding().is_none())
+    {
+        return Err("its ranked match does not read");
+    }
     let piece = baylee_db::records::first_piece(&state.db, &kept.game_id)
         .await
         .map_err(|_| "its record could not be read")?
@@ -192,11 +199,89 @@ pub(crate) fn order_restored(state: &Shared) {
     }
 }
 
+/// The most a restored game waits for a supervised gateway's agent before
+/// [`RESTORE_WAIT_SECS`] begins.
+const AGENT_WAIT: std::time::Duration = std::time::Duration::from_mins(30);
+
+/// For a gateway that starts its agent itself: resolves once that agent has
+/// registered, or will not come. The first start of a release may have to
+/// download the engines, 621 MB, before there is anybody to wait for.
+async fn agent_is_here_or_never_comes(state: &Shared) {
+    use baylee_companions::wire::State;
+    let Some(supervised) = &state.supervised else {
+        return;
+    };
+    let mut told = supervised.told();
+    let _ = tokio::time::timeout(AGENT_WAIT, async {
+        loop {
+            let hopeless =
+                told.borrow_and_update().parts.iter().any(|row| {
+                    row.part == "agent" && matches!(row.state, State::Missing | State::Off)
+                });
+            if hopeless || state.agents.lock().any_connected() {
+                return;
+            }
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), told.changed()).await;
+        }
+    })
+    .await;
+}
+
+/// How long a ranked match waits for an agent with its engine while the agents
+/// that are here have none. Another machine's may be the first to dial again,
+/// and a deploy starts this machine's up to two minutes after the gateway
+/// ([`RESTORE_WAIT_SECS`]). A gateway that starts its agent itself waits for no
+/// other.
+const OTHER_AGENTS: std::time::Duration = std::time::Duration::from_secs(160);
+
+/// Resolves when `game_id` is a ranked match whose engine no agent here has,
+/// and none is to come. Its players would wait for nothing, and are free for
+/// the next match once this one is given back (`ranked/delivery.rs`).
+async fn has_no_engine(state: &Shared, game_id: &str) {
+    let grace = if state.supervised.is_some() {
+        std::time::Duration::ZERO
+    } else {
+        OTHER_AGENTS
+    };
+    let mut without: Option<tokio::time::Instant> = None;
+    loop {
+        let wanted = {
+            let lobby = state.lobby.lock();
+            lobby
+                .games
+                .get(game_id)
+                .filter(|game| game.ranked.is_some())
+                .and_then(|game| game.execution.clone())
+        };
+        let Some(wanted) = wanted else {
+            return std::future::pending().await;
+        };
+        let missing = {
+            let agents = state.agents.lock();
+            agents.any_connected() && agents.installed_spare(&wanted).is_none()
+        };
+        if !missing {
+            without = None;
+        } else if without
+            .get_or_insert_with(tokio::time::Instant::now)
+            .elapsed()
+            >= grace
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
 /// Ends `game_id` if its engine has not attached [`RESTORE_WAIT_SECS`] from
-/// now.
+/// now, or, a ranked match, as soon as it is clear that none will.
 fn wait_for_engine(state: Shared, game_id: String) {
     tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(RESTORE_WAIT_SECS)).await;
+        agent_is_here_or_never_comes(&state).await;
+        tokio::select! {
+            () = tokio::time::sleep(std::time::Duration::from_secs(RESTORE_WAIT_SECS)) => {}
+            () = has_no_engine(&state, &game_id) => {}
+        }
         let ended = {
             let mut lobby = state.lobby.lock();
             lobby.games.get_mut(&game_id).is_some_and(|game| {

@@ -102,9 +102,10 @@ pub(super) fn resolve(
     let session = handle.clone();
     let mailbox = mailbox.clone();
     let destination = state.gateway.clone();
-    if !handle.submit(move |account| {
+    if !handle.submit(async move |account| {
         let deck = account
             .deck_version(id, revision)
+            .await
             .and_then(|snapshot| {
                 if snapshot.id != id || snapshot.revision != revision {
                     return Err(baylee_account::Error::Rejected);

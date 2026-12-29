@@ -172,11 +172,12 @@ the new launcher (below), so both arrive together.
 
 ### Android and iOS
 
-Neither ships today, so neither is in scope.
+Neither shipped when this was written, so neither was in scope. Android has
+them since 0.5.5.
 
-- Android: cargo-apk writes an intent filter into the manifest. Whether
-  `android-activity` 0.6 with `NativeActivity` hands a running activity's new
-  intent to native code is to be checked; it may need a Java activity.
+- Android: `android-activity` 0.6 hands a running `NativeActivity`'s new intent
+  to nobody, so the package has an activity class of its own
+  (`docs/mobile.md` §"Android" and §"Links and files").
 - iOS: winit owns UIKit's application delegate. Out of scope.
 - On phones any app may claim a custom scheme. There, verified https links
   are the safer road: Android App Links (`/.well-known/assetlinks.json` on

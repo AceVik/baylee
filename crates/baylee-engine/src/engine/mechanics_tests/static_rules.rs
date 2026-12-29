@@ -183,7 +183,10 @@ fn cards() -> Vec<&'static CardDef> {
         ..creature_face("Dragon", "{1}", 4, 4)
     };
     let beam = FaceDef {
-        beam_me_up: Some(ManaCost::ZERO),
+        rare: rare(FaceRare {
+            beam_me_up: Some(ManaCost::ZERO),
+            ..FaceRare::NONE
+        }),
         ..face("Beam", "{9}", TypeSet::SORCERY)
     };
     vec![

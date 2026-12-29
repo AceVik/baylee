@@ -42,7 +42,10 @@ static GUARDS: &[AbilityDef] = &[static_ability!(
 fn board(theirs: &[u32]) -> (Bench, ObjectId) {
     let none = KeywordSet::EMPTY;
     let mut spy = creature_face("Spy", "{2}", 1, 1);
-    spy.morph = Some(ManaCost::ZERO);
+    spy.rare = rare(FaceRare {
+        morph: Some(ManaCost::ZERO),
+        ..FaceRare::NONE
+    });
     let cards = vec![
         card(SPY, spy, none, SPYING),
         card(BEAR, creature_face("Bear", "{1}{G}", 2, 2), none, &[]),

@@ -110,3 +110,15 @@ GuestSwitchGatewayHint = 此訪客 Account 只存在於此 Gateway，且無法�
 NeedDisplayName = 請輸入顯示名稱
 BannedUntil = 此 Account 被封鎖至 { $until }。原因：{ $reason }
 BannedForGood = 此 Account 已被封鎖。原因：{ $reason }
+
+HomeUpdateComing = 更新即將到來
+HomeUpdateReady = 重新啟動以更新
+NewerGatewayAwaited = 此 Gateway 執行的是較新的版本。你的版本正在準備中，會自動下載。
+NewerGatewayArriving = 此 Gateway 執行的是較新的版本。你的版本正在下載。
+NewerGatewayReady = 此 Gateway 執行的是較新的版本。你的版本已就緒：請重新啟動 Baylee。
+UpdateExpecting = 版本 { $version } 正在準備中，會自動下載
+PageReload = 重新載入
+UpdateReadyAfterGame = 更新 { $version } 已就緒 – 對局結束後，結束程式時安裝
+UpdateWaitsForGame = 更新已就緒。它會等待你正在進行的對局結束，並在之後結束程式時安裝。
+UpdatePreparing = 版本 { $version } 正在準備中
+NewerGatewayPreparing = 此 Gateway 執行的是較新的版本。你的版本正在準備中。

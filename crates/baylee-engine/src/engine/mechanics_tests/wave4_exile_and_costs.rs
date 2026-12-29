@@ -1012,7 +1012,10 @@ fn emerge_reduces_generic_cost_by_sacrificed_mv_pays_taxes_and_filters_pool_fodd
     let leviathan = card(
         EMERGE_LEVIATHAN,
         FaceDef {
-            emerge: Some(Emerge::creature(ManaCost::parse("{5}{U}{U}"))),
+            rare: rare(FaceRare {
+                emerge: Some(Emerge::creature(ManaCost::parse("{5}{U}{U}"))),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Trench Fiend", "{8}", 5, 6)
         },
         KeywordSet::EMPTY,
@@ -1021,7 +1024,10 @@ fn emerge_reduces_generic_cost_by_sacrificed_mv_pays_taxes_and_filters_pool_fodd
     let crab = card(
         EMERGE_CRAB,
         FaceDef {
-            emerge: Some(Emerge::from(ManaCost::parse("{4}{B}"), &Filter::ARTIFACT)),
+            rare: rare(FaceRare {
+                emerge: Some(Emerge::from(ManaCost::parse("{4}{B}"), &Filter::ARTIFACT)),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Scrap Shell", "{6}", 4, 4)
         },
         KeywordSet::EMPTY,
@@ -1031,7 +1037,10 @@ fn emerge_reduces_generic_cost_by_sacrificed_mv_pays_taxes_and_filters_pool_fodd
         EMERGE_BARGAIN_WURM,
         FaceDef {
             bargain: true,
-            emerge: Some(Emerge::creature(ManaCost::parse("{3}{G}"))),
+            rare: rare(FaceRare {
+                emerge: Some(Emerge::creature(ManaCost::parse("{3}{G}"))),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Greedy Wurm", "{7}", 5, 5)
         },
         KeywordSet::EMPTY,
@@ -1279,8 +1288,11 @@ fn prototype_characteristics_clone_copy_and_free_cast_isolation_cr_719() {
     let proto = card(
         PROTO_CONSTRUCT,
         FaceDef {
-            prototype: Some(Prototype::new(ManaCost::parse("{1}{B}{B}"), 3, 3)),
             types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+            rare: rare(FaceRare {
+                prototype: Some(Prototype::new(ManaCost::parse("{1}{B}{B}"), 3, 3)),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Dusk Automaton", "{7}", 7, 7)
         },
         KeywordSet::EMPTY,
@@ -1444,8 +1456,11 @@ fn spell_copies_preserve_bargained_and_prototyped_state_cr_702_166c_and_cr_719_3
     let proto = card(
         PROTO_CONSTRUCT,
         FaceDef {
-            prototype: Some(Prototype::new(ManaCost::parse("{1}{B}{B}"), 3, 3)),
             types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+            rare: rare(FaceRare {
+                prototype: Some(Prototype::new(ManaCost::parse("{1}{B}{B}"), 3, 3)),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Dusk Automaton", "{7}", 7, 7)
         },
         KeywordSet::EMPTY,

@@ -11,6 +11,7 @@ use crate::i18n::{Lang, Phrase};
 use crate::manage::asks::{MAX_ANNOUNCEMENT, MAX_BAN_REASON, MAX_BLOCK_REASON, MAX_LINE, Order};
 use crate::manage::central::{AiSettings, Id, ReportState};
 use crate::manage::notices::Weight as Heaviness;
+use crate::manage::server::UpdateMode;
 use crate::manage::{Kind, Stage};
 
 const MINUTE: i64 = 60;
@@ -79,6 +80,16 @@ pub enum Intent {
         block: String,
         /// The card's name.
         name: String,
+    },
+    /// What becomes of a newer version of the gateway.
+    Updates {
+        /// As it is.
+        mode: UpdateMode,
+    },
+    /// A version is installed from which no way leads back.
+    UpdateYes {
+        /// Which.
+        version: String,
     },
     /// Everybody is told something.
     Announce,
@@ -193,6 +204,21 @@ const HOLDS: [(Phrase, Option<i64>); 5] = [
     (Phrase::ManageForNinetyDays, Some(90 * DAY)),
     (Phrase::ManageUntilLifted, None),
 ];
+/// What becomes of a newer version.
+const MODES: [(Phrase, UpdateMode); 3] = [
+    (Phrase::ManageUpdatesInstall, UpdateMode::Install),
+    (Phrase::ManageUpdatesTell, UpdateMode::Tell),
+    (Phrase::ManageUpdatesOff, UpdateMode::Off),
+];
+
+/// What `mode` is called.
+pub(super) fn update_mode(mode: UpdateMode) -> Phrase {
+    match mode {
+        UpdateMode::Install => Phrase::ManageUpdatesInstall,
+        UpdateMode::Tell => Phrase::ManageUpdatesTell,
+        UpdateMode::Off => Phrase::ManageUpdatesOff,
+    }
+}
 const WEIGHTS: [(Phrase, Heaviness); 3] = [
     (Phrase::ManageWeightNote, Heaviness::Note),
     (Phrase::ManageWeightWarning, Heaviness::Warning),
@@ -229,6 +255,11 @@ impl Asked {
             Intent::Ban { .. } => [1, 0, 0],
             Intent::BlockCard { .. } => [4, 0, 0],
             Intent::Announce => [0, 2, 2],
+            Intent::Updates { mode } => [
+                MODES.iter().position(|(_, of)| *of == mode).unwrap_or(0),
+                0,
+                0,
+            ],
             _ => [0; 3],
         };
         Self {
@@ -300,6 +331,11 @@ impl Asked {
                 0,
                 Phrase::ManageHowLong,
                 HOLDS.iter().map(|(name, _)| say(*name)).collect(),
+            )],
+            Intent::Updates { .. } => vec![pick(
+                0,
+                Phrase::ManageUpdates,
+                MODES.iter().map(|(name, _)| say(*name)).collect(),
             )],
             Intent::Announce => {
                 let mut picks = vec![
@@ -399,6 +435,18 @@ impl Asked {
                 vec![say(Phrase::ManageLiftBlockBody)],
                 Phrase::ManageLiftBlock,
                 Weight::First,
+            ),
+            Intent::Updates { .. } => (
+                say(Phrase::ManageUpdatesTitle),
+                vec![say(Phrase::ManageUpdatesBody)],
+                Phrase::BuildSave,
+                Weight::First,
+            ),
+            Intent::UpdateYes { version } => (
+                Phrase::ManageUpdateAsksTitle.fill(lang, &[version]),
+                vec![say(Phrase::ManageUpdateAsksBody)],
+                Phrase::ManageUpdateAsksGo,
+                Weight::Danger,
             ),
             Intent::Announce => (
                 say(Phrase::ManageAnnounceTitle),
@@ -520,6 +568,12 @@ impl Asked {
             Intent::LiftBlock { block, .. } => Deed::Gateway(Order::LiftBlock {
                 block: block.clone(),
             }),
+            Intent::Updates { .. } => Deed::Gateway(Order::UpdateMode(
+                MODES[self.chosen[0].min(MODES.len() - 1)].1,
+            )),
+            Intent::UpdateYes { version } => Deed::Gateway(Order::UpdateYes {
+                version: version.clone(),
+            }),
             Intent::Announce => {
                 let weight = self.heaviness();
                 let begins = BEGINS[self.chosen[2].min(BEGINS.len() - 1)] * MINUTE;
@@ -590,6 +644,8 @@ impl Asked {
             Intent::LiftBan { name, .. } => of(Phrase::ManageBanLifted, name),
             Intent::BlockCard { name, .. } => of(Phrase::ManageBlocked, name),
             Intent::LiftBlock { name, .. } => of(Phrase::ManageBlockLifted, name),
+            Intent::Updates { .. } => Phrase::ManageUpdatesSaved.text(lang).to_owned(),
+            Intent::UpdateYes { version } => of(Phrase::ManageUpdateAgreed, version),
             Intent::Announce => Phrase::ManageAnnounced.text(lang).to_owned(),
             Intent::EndAnnouncement { .. } => Phrase::ManageNoticeEnded.text(lang).to_owned(),
             Intent::AiEnabled { name, enabled, .. } => of(

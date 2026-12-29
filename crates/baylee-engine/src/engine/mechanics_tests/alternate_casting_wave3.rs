@@ -326,7 +326,10 @@ fn dash_grants_haste_and_returns_at_end_step_unless_blinked() {
     let scout = card(
         DASH_SCOUT,
         FaceDef {
-            dash: Some(ManaCost::parse("{G}")),
+            rare: rare(FaceRare {
+                dash: Some(ManaCost::parse("{G}")),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Dash Scout", "{2}{G}", 2, 1)
         },
         KeywordSet::EMPTY,
@@ -425,9 +428,12 @@ fn blitz_casts_for_mana_and_life_grants_haste_sacrifices_at_end_step_and_draws_o
     let underdog = card(
         BLITZ_UNDERDOG,
         FaceDef {
-            blitz: Some(Cost {
-                mana: ManaCost::parse("{G}"),
-                parts: &BLITZ_PARTS,
+            rare: rare(FaceRare {
+                blitz: Some(Cost {
+                    mana: ManaCost::parse("{G}"),
+                    parts: &BLITZ_PARTS,
+                }),
+                ..FaceRare::NONE
             }),
             ..creature_face("Blitz Brawler", "{3}{G}", 3, 2)
         },
@@ -543,9 +549,12 @@ fn blitz_ability_removal_and_exile_do_not_draw_and_clone_does_not_copy_blitz() {
     let underdog = card(
         BLITZ_UNDERDOG,
         FaceDef {
-            blitz: Some(Cost {
-                mana: ManaCost::parse("{G}"),
-                parts: &[],
+            rare: rare(FaceRare {
+                blitz: Some(Cost {
+                    mana: ManaCost::parse("{G}"),
+                    parts: &[],
+                }),
+                ..FaceRare::NONE
             }),
             ..creature_face("Blitz Brawler", "{3}{G}", 3, 2)
         },
@@ -739,7 +748,10 @@ fn miracle_keeps_hand_hidden_until_revealed_and_only_first_draw_triggers() {
     let miracle_card = card(
         MIRACLE_BOLT,
         FaceDef {
-            miracle: Some(ManaCost::parse("{G}")),
+            rare: rare(FaceRare {
+                miracle: Some(ManaCost::parse("{G}")),
+                ..FaceRare::NONE
+            }),
             ..face("Thunder Miracle", "{5}{G}", TypeSet::INSTANT)
         },
         KeywordSet::EMPTY,

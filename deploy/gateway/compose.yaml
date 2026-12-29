@@ -1,0 +1,73 @@
+# A whole Baylee on a machine that has nothing but Docker: the gateway, which
+# brings its agent, its engines and its card table, and PostgreSQL.
+#
+#   docker compose up -d
+#   docker compose logs -f gateway
+#
+# It answers on http://127.0.0.1:28766 and nowhere else. To let others in, put
+# a reverse proxy that speaks HTTPS in front of it.
+#
+# The developers' own database is the `compose.yaml` at the repository's root.
+name: baylee-gateway
+
+services:
+  gateway:
+    # The first start only: from then on the gateway installs newer releases
+    # itself, into its `state` volume (`BAYLEE_UPDATES=off` where the image is
+    # to be what runs). Of the two, the newer version runs.
+    image: ghcr.io/acevik/baylee-gateway:latest
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://baylee@%2Fvar%2Frun%2Fpostgresql/baylee
+      # Everything else the gateway can be told, `docs/dev/environment.md`;
+      # secrets belong in a file named under `env_file`, not here.
+      BAYLEE_UPDATES: ${BAYLEE_UPDATES:-}
+    ports:
+      - "127.0.0.1:28766:28766"
+    volumes:
+      - state:/var/lib/baylee
+      - database-socket:/var/run/postgresql
+    # Reaps, and passes the order to stop on.
+    init: true
+    # Long enough to store every running game.
+    stop_grace_period: 60s
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  database:
+    image: postgres:18-alpine
+    # No TCP port at all: it is reached over a socket in a volume only these
+    # two containers have, so there is no password to choose or to lose.
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_USER: baylee
+      POSTGRES_DB: baylee
+      POSTGRES_HOST_AUTH_METHOD: trust
+      # Stated because this image has no locales of its own, as in the
+      # developers' `compose.yaml`. Read only when the volume is new.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8"
+    volumes:
+      - database:/var/lib/postgresql
+      - database-socket:/var/run/postgresql
+    healthcheck:
+      # The first start sets the cluster up with a server of its own, which
+      # answers and then goes: only the container's own process counts.
+      test: ["CMD-SHELL", "[ \"$$(cat /proc/1/comm)\" = postgres ] && pg_isready -q -U baylee -d baylee"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+volumes:
+  # Accounts, decks and games: this is what a backup is of.
+  database:
+  # Installed releases, and the gateway's own files.
+  state:
+  database-socket:

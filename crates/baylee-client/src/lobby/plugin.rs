@@ -148,6 +148,7 @@ impl Plugin for LobbyPlugin {
         // same frame. The resource is the links plugin's; a lobby without
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
+        app.add_message::<crate::memory::LetGo>();
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
@@ -200,7 +201,7 @@ impl Plugin for LobbyPlugin {
             .add_systems(
                 Update,
                 (
-                    feed::feed,
+                    (feed::feed, versions::pass_the_word).chain(),
                     chat_joins.run_if(in_state(LobbyShown)),
                     (poll, entrance::advance)
                         .chain()
@@ -300,7 +301,12 @@ impl Plugin for LobbyPlugin {
                         (
                             (preview::editions::resolve, thumbnails::load).chain(),
                             thumbnails::prefetch_art,
-                            (thumbnails::load_art, thumbnails::palette::paint).chain(),
+                            (
+                                thumbnails::let_go,
+                                thumbnails::load_art,
+                                thumbnails::palette::paint,
+                            )
+                                .chain(),
                             thumbnails::fade_art,
                             deck_frame::animate_deck_frames,
                         ),
@@ -406,6 +412,7 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (
                     table_settings::open_asked.before(table_settings::draw),
+                    table_settings::forget_game_rules,
                     table_settings::close_on_escape.before(keyboard),
                 )
                     .run_if(in_state(DuelPhase::Playing)),

@@ -1672,7 +1672,10 @@ fn flashback_dash_plot_and_morph_cost_adjustments() {
         card(
             IDX_FLASHBACK_SPELL,
             FaceDef {
-                flashback: Some(ManaCost::parse("{3}{R}")),
+                rare: rare(FaceRare {
+                    flashback: Some(ManaCost::parse("{3}{R}")),
+                    ..FaceRare::NONE
+                }),
                 ..face("Flashback Bolt", "{3}{R}", TypeSet::SORCERY)
             },
             KeywordSet::EMPTY,
@@ -1687,7 +1690,10 @@ fn flashback_dash_plot_and_morph_cost_adjustments() {
         card(
             IDX_DASH_CREATURE,
             FaceDef {
-                dash: Some(ManaCost::parse("{2}{R}")),
+                rare: rare(FaceRare {
+                    dash: Some(ManaCost::parse("{2}{R}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Dash Raider", "{2}{R}", 2, 2)
             },
             KeywordSet::EMPTY,
@@ -1702,7 +1708,10 @@ fn flashback_dash_plot_and_morph_cost_adjustments() {
         card(
             IDX_PLOT_SPELL,
             FaceDef {
-                plot: Some(ManaCost::parse("{2}{U}")),
+                rare: rare(FaceRare {
+                    plot: Some(ManaCost::parse("{2}{U}")),
+                    ..FaceRare::NONE
+                }),
                 ..face("Plot Insight", "{3}{U}", TypeSet::SORCERY)
             },
             KeywordSet::EMPTY,
@@ -1717,7 +1726,10 @@ fn flashback_dash_plot_and_morph_cost_adjustments() {
         card(
             IDX_MORPH_CREATURE,
             FaceDef {
-                morph: Some(ManaCost::parse("{1}{G}")),
+                rare: rare(FaceRare {
+                    morph: Some(ManaCost::parse("{1}{G}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Morph Bear", "{2}{G}", 2, 2)
             },
             KeywordSet::EMPTY,
@@ -2271,9 +2283,12 @@ fn target_based_spell_cost_modifiers_and_cost_reduction_variants() {
         card(
             IDX_IF_MANA_SPELL,
             FaceDef {
-                cost_reduction: Some(CostReduction::IfMana {
-                    condition: Condition::OpponentHasNoCardsInHand,
-                    mana: ManaCost::parse("{1}{B}"),
+                rare: rare(FaceRare {
+                    cost_reduction: Some(CostReduction::IfMana {
+                        condition: Condition::OpponentHasNoCardsInHand,
+                        mana: ManaCost::parse("{1}{B}"),
+                    }),
+                    ..FaceRare::NONE
                 }),
                 ..face("Empty Hand Drain", "{2}{B}", TypeSet::SORCERY)
             },
@@ -2283,10 +2298,13 @@ fn target_based_spell_cost_modifiers_and_cost_reduction_variants() {
         card(
             IDX_IF_TARGETS_SPELL,
             FaceDef {
-                cost_reduction: Some(CostReduction::IfTargetsMatch {
-                    filter: &Filter::CREATURE,
-                    min_count: 1,
-                    amount: 2,
+                rare: rare(FaceRare {
+                    cost_reduction: Some(CostReduction::IfTargetsMatch {
+                        filter: &Filter::CREATURE,
+                        min_count: 1,
+                        amount: 2,
+                    }),
+                    ..FaceRare::NONE
                 }),
                 ..face("Target Discount", "{2}{G}", TypeSet::INSTANT)
             },
@@ -3473,7 +3491,10 @@ fn morph_turn_face_up_tax_applies_to_megamorph_but_not_disguise() {
         card(
             IDX_MORPH_CREATURE,
             FaceDef {
-                megamorph: Some(ManaCost::parse("{1}{G}")),
+                rare: rare(FaceRare {
+                    megamorph: Some(ManaCost::parse("{1}{G}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Megamorph Bear", "{2}{G}", 2, 2)
             },
             KeywordSet::EMPTY,
@@ -3482,7 +3503,10 @@ fn morph_turn_face_up_tax_applies_to_megamorph_but_not_disguise() {
         card(
             IDX_MANIFEST_CREATURE,
             FaceDef {
-                disguise: Some(ManaCost::parse("{1}{G}")),
+                rare: rare(FaceRare {
+                    disguise: Some(ManaCost::parse("{1}{G}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Disguise Bear", "{2}{G}", 2, 2)
             },
             KeywordSet::EMPTY,

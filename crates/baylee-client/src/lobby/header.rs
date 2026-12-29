@@ -15,6 +15,7 @@ use crate::shellkit::header::{self as kit_header, HeaderActions, HeaderLook, Rea
 use crate::shellkit::surfaces::{self, MenuItem};
 use crate::shellkit::{Frame as ShellFrame, ShellMetrics, px_fixed, tokens};
 use client_core::lobby::strips::{self, Strip};
+use client_core::updating::Updating;
 use std::fmt::Write as _;
 
 #[derive(Component)]
@@ -60,6 +61,8 @@ pub(crate) enum HeaderPress {
     Leave,
     /// The reconnecting strip's Retry now.
     RetryNow,
+    /// Load a browser's page again, which is its update.
+    LoadPage,
     /// The account menu: the `?` overlay.
     Shortcuts,
     /// The account menu: the report form.
@@ -912,11 +915,26 @@ fn strips(
         commands.entity(root).add_child(bar);
     }
     super::drafting::strip(commands, root, state, kit);
-    if let Some(behind) = state
-        .version_behind()
+    let page = state.updating == Updating::Page;
+    let newer = state.version_behind().map(|b| b.strip(state.updating));
+    // A page that is older than its gateway plays on, and is offered the new
+    // one between games.
+    if let Some(words) = newer
+        .or(page.then(|| state.updating.strip()))
         .filter(|_| matches!(state.lobby.screen(), Screen::Table))
     {
-        let bar = kit_header::strip(commands, kit, behind.strip().text(lang), &[]);
+        let reload = page.then(|| {
+            controls::button_compact(
+                commands,
+                kit,
+                None,
+                Phrase::PageReload.text(lang),
+                Weight::Gold,
+                Live::Yes,
+                Press::Header(HeaderPress::LoadPage),
+            )
+        });
+        let bar = kit_header::strip(commands, kit, words.text(lang), reload.as_slice());
         commands.entity(root).add_child(bar);
     }
 }
@@ -1478,7 +1496,6 @@ pub(super) fn keep_the_bearer(
         .bypass_change_detection()
         .lobby
         .bearer_due(time.delta_secs());
-    #[cfg(not(target_arch = "wasm32"))]
     state.bearer.set(state.lobby.token().unwrap_or_default());
     if due && let Some(token) = state.lobby.token() {
         http::renew_bearer(&state.gateway, token, state.gateway_epoch, &mailbox);
@@ -1543,11 +1560,13 @@ pub(super) fn version_news(
 /// The bell's line about it.
 fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update::UpdateNotice>) {
     let lang = state.lobby.lang();
-    let line = version_news(update).map(|shown| Notice {
-        glyph: crate::hud::glyph::DOWNLOAD,
-        text: shown.headline(lang),
-        detail: None,
-        about: client_core::notices::About::Update,
+    let line = version_news(update).and(update).and_then(|notice| {
+        notice.headline(lang).map(|text| Notice {
+            glyph: crate::hud::glyph::DOWNLOAD,
+            text,
+            detail: None,
+            about: client_core::notices::About::Update,
+        })
     });
     if state.update_notice != line {
         state.update_notice = line;

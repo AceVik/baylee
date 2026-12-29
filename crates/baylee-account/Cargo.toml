@@ -10,6 +10,8 @@ description = "Strict native Baylee Central transport and account data format"
 workspace = true
 
 [dev-dependencies]
+# A stand-in Central seals a made-up master key for a pairing (`clerk::tests`).
+central-crypto = { workspace = true }
 baylee-media = { workspace = true, features = ["fixture-art"] }
 
 [features]
@@ -29,8 +31,8 @@ httpdate.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 image = { workspace = true, features = ["webp"], optional = true }
-ureq.workspace = true
 url.workspace = true
+web-time.workspace = true
 time = { workspace = true, features = ["parsing"], optional = true }
 uuid.workspace = true
 zeroize.workspace = true
@@ -40,3 +42,16 @@ hyper = { workspace = true, optional = true }
 hyper-rustls = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq.workspace = true
+
+# A page has no sockets: `machine/page.rs` answers in `ureq`'s place, which then
+# needs no TLS of its own. Both `getrandom` releases need the browser's backend.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ureq = { version = "3", default-features = false, features = ["json"] }
+js-sys = "0.3"
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["XmlHttpRequest", "XmlHttpRequestResponseType"] }
+getrandom = { workspace = true, features = ["wasm_js"] }
+getrandom-legacy = { package = "getrandom", version = "0.2", features = ["js"] }

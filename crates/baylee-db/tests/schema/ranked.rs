@@ -40,6 +40,20 @@ async fn replicated_placements_reject_stale_roles_and_legacy_delivery() {
             .unwrap()
     );
     assert!(!ranked::replica::finish(db, game, game, 1).await.unwrap());
+    // The table the match began with is there for whoever takes it up again,
+    // in whatever role, and no other takes its place.
+    let kept = async |bytes: &[u8]| {
+        ranked::replica::keep_opening(db, game, game, bytes)
+            .await
+            .unwrap()
+    };
+    let opening = async |of: Uuid| ranked::replica::opening(&reopened, of, of).await.unwrap();
+    assert_eq!(opening(game).await, None);
+    assert!(kept(b"the table").await);
+    assert!(kept(b"the table").await);
+    assert!(!kept(b"another").await);
+    assert_eq!(opening(game).await.as_deref(), Some(&b"the table"[..]));
+    assert_eq!(opening(Uuid::now_v7()).await, None);
     let orphan = Uuid::now_v7();
     assert!(
         ranked::replica::bind(db, orphan, orphan, 1, true)

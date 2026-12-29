@@ -66,6 +66,11 @@ impl Heartbeat {
         self.heard(now);
     }
 
+    /// The seat is attached: a first view has come over this socket.
+    pub(super) fn attached(&self) -> bool {
+        self.opened.is_none()
+    }
+
     pub(super) fn heard(&mut self, now: u64) {
         self.heard = now;
         self.probe = None;

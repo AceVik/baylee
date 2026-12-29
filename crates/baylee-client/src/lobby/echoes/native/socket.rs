@@ -1,6 +1,6 @@
 //! Nonblocking Tower socket. Network clocks and heartbeat state never touch `LobbyState`.
-use super::{Finished, Work, central};
-use baylee_account::{Error, TowerHttp, TowerSocket};
+use super::{Connection, Finished, Work, central};
+use baylee_account::{Error, TowerSocket};
 use baylee_client_core::echoes::api::{
     self,
     socket::{Client, Refusal, Server},
@@ -45,7 +45,7 @@ impl Live {
         &mut self,
         work: Work,
         handle: Option<&central::Handle>,
-        connection: &Arc<Mutex<Option<TowerHttp>>>,
+        connection: &Connection,
     ) -> Result<(), Error> {
         if self.pending.is_some() {
             return Err(Error::Busy);
@@ -62,16 +62,16 @@ impl Live {
     fn dial(
         &mut self,
         handle: Option<&central::Handle>,
-        connection: &Arc<Mutex<Option<TowerHttp>>>,
+        connection: &Connection,
     ) -> Result<(), Error> {
         let handle = handle.ok_or(Error::Rejected)?;
         let dial: Dial = Arc::default();
         let output = Arc::clone(&dial);
         let connection = Arc::clone(connection);
-        if !handle.submit(move |account| {
-            let result = account.tower().and_then(|http| {
+        if !handle.submit(async move |account| {
+            let result = account.tower().await.and_then(|http| {
                 let access = http.websocket();
-                *connection.lock().map_err(|_| Error::Unavailable)? = Some(http);
+                *connection.lock().map_err(|_| Error::Unavailable)? = Some(Arc::new(http));
                 Ok(access)
             });
             if let Ok(mut slot) = output.lock() {
@@ -89,7 +89,7 @@ impl Live {
         &mut self,
         showing: bool,
         handle: Option<&central::Handle>,
-        connection: &Arc<Mutex<Option<TowerHttp>>>,
+        connection: &Connection,
     ) -> Updates {
         let mut updates = Updates::default();
         if !showing && self.pending.is_none() {

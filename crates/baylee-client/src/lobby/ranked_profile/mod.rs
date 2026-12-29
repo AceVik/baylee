@@ -690,10 +690,11 @@ fn request_profile(book: &mut Book, handle: String, own: bool) {
     if own && let Some(owner) = book.owner.as_ref() {
         // The authority resolves the owner from its native session, even before
         // a public name or a first ranked game exists.
-        if owner.submit(move |account| {
-            let verified = model::account_key(account.public_id());
+        if owner.submit(async move |account| {
+            let verified = model::account_key(account.public_id().await);
             let profile = account
                 .ranked(Request::OwnProfile { season: None })
+                .await
                 .and_then(|response| {
                     Profile::accept(&verified, response).ok_or(baylee_account::Error::Rejected)
                 });
@@ -781,8 +782,8 @@ fn read_private(book: &mut Book, now: f64) {
         return;
     };
     let (worker, inbox) = mpsc::sync_channel(1);
-    if owner.submit(move |account| {
-        let _ = worker.send(account.own_awards());
+    if owner.submit(async move |account| {
+        let _ = worker.send(account.own_awards().await);
     }) {
         book.owner_read = Some(Mutex::new(inbox));
         book.private_fresh_at = now + LIFETIME;

@@ -538,12 +538,13 @@ pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
         uptime_secs: crate::auth::now_secs().saturating_sub(app.started_at),
         terms: app.terms.current().is_some(),
         central: app.connected(),
-        auth_mode: app.auth_mode.current(),
+        auth_mode: app.auth_mode(),
         auth_mode_source: app.auth_mode.source().as_str(),
     };
     let social = crate::social::console_counts(app).await;
     let ban_lists = crate::bans::console(app).await;
     let card_table = crate::cardtable::console(app).await;
+    let parts = crate::parts::rows(app).await;
     Ok(ConsoleStats {
         at: iso(now),
         gateway,
@@ -555,7 +556,7 @@ pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
             decks: stored.decks,
         },
         guests: ConsoleGuestCounts {
-            enabled: app.auth_mode.current().guests(),
+            enabled: app.auth_mode().guests(),
             live: stored.guests,
             cap: app.guest_cap,
             created: since(stored.guests_since),
@@ -582,6 +583,7 @@ pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
         agents: agents(app),
         ban_lists,
         card_table,
+        parts: parts.into_iter().map(Into::into).collect(),
         social,
         daily,
     })
@@ -611,6 +613,9 @@ pub(crate) struct ConsoleStats {
     /// @description The card table decks are checked against, `null` where it
     /// cannot be read.
     card_table: Option<crate::cardtable::ConsoleCardTable>,
+    /// @description The parts of this gateway, each with where it comes from
+    /// and, where something is missing, the remedy.
+    parts: Vec<crate::manage::updates::ManagePart>,
     /// @description Friends and chat: `devices`, `friendships`, `groups`,
     /// `pending_slots` and `sockets`, all counts; `null` when the gateway
     /// has none or its counts could not be read.

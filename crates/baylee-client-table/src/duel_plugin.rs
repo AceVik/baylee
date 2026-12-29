@@ -73,6 +73,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::StepLights>()
         .init_resource::<hud::revealed::RevealRevision>()
         .init_resource::<hud::TrayCarry>()
+        .init_resource::<hud::tray::triggers::drag::TriggerDrag>()
         .init_resource::<hud::StackDrag>()
         .init_resource::<input::TrayGlide>();
     app.add_systems(
@@ -217,7 +218,12 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // written when the line changes.
                     hud::spawn_control_banner,
                     // What the memory answered, or that it is stopped.
-                    (hud::show_control_banner, hud::recallnote::show_recall_note).chain(),
+                    (
+                        hud::show_control_banner,
+                        hud::recallnote::show_recall_note,
+                        hud::recallnote::fade_the_note,
+                    )
+                        .chain(),
                     hud::chosen_type::sync.after(table::glide),
                     hud::describe_phase,
                     hud::highlight_player,
@@ -301,7 +307,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::sync_menu
                         .after(hud::sync_ledge)
                         .after(crate::outside::TellTheTable),
-                    hud::grow_the_menu.after(hud::sync_menu),
+                    (hud::grow_the_menu, hud::hang_pictures).after(hud::sync_menu),
                     // The game log's panel, in the same nest for the same
                     // reason, and after the shelf because it stands on the
                     // strip that hangs off it. `follow_the_log` reads where
@@ -314,7 +320,11 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::grow_the_log.after(hud::sync_log),
                     hud::follow_the_log.after(hud::sync_log),
                     hud::hover_log_links.after(hud::sync_log),
-                    crate::triggersheet::keep_up,
+                    (
+                        crate::triggersheet::keep_the_book,
+                        crate::triggersheet::keep_up,
+                    )
+                        .chain(),
                     hud::update_ai_log,
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
@@ -395,6 +405,19 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::carry_the_rows
                         .after(hud::sync_tray)
                         .before(crate::ambience::feel),
+                    // The trigger sheet's rows glide from where they were
+                    // seen, so after the rebuild that puts them elsewhere.
+                    (
+                        hud::tray::triggers::drag::move_the_rows,
+                        hud::tray::triggers::head::name_the_tool,
+                        hud::tray::triggers::row::show_the_hands,
+                        hud::tray::triggers::tell_the_time,
+                        hud::tray::triggers::light_the_table,
+                        hud::tray::triggers::ghosts::tell_the_table,
+                        hud::tray::triggers::ghosts::place_the_ghosts,
+                    )
+                        .chain()
+                        .after(hud::sync_tray),
                 ),
                 // After the dialog too: a veil it has just spawned is painted
                 // on the frame it appears rather than standing clear for one.
@@ -575,6 +598,7 @@ impl Plugin for DuelPlugin {
                 .after(bevy::ui::UiSystems::PostLayout)
                 .run_if(not(in_state(DuelPhase::Closed))),
         );
+        crate::memory::install(app);
         app.add_plugins(cardmat::CardMaterialPlugin)
             .add_plugins(markatlas::MarkAtlasPlugin)
             .add_plugins(marksmat::MarksMaterialPlugin)

@@ -17,8 +17,9 @@
 # the packages' manifests saying `dist`), copies its artifacts, makes each
 # x86-64 row's compatibility archive beside the other rows, signs and
 # publishes. A dry run promotes CI archives the same way (`promote-ci`), or
-# builds the `package-check` recipe; caches are written only by trusted
-# main pushes.
+# builds the `package-check` recipe. No job here restores a cache, nor do the
+# rows a release or a dry run builds, so nothing an earlier run saved there is
+# part of what is shipped or signed.
 #
 # Every archive is signed (Ed25519, `<archive>.sig`) before it is published,
 # because the client installs updates by itself, and only ever an archive
@@ -49,6 +50,9 @@
 # `v*` tag may enter), and `publish-server` publishes it at once under a
 # pre-release of its own, `server/<tag>`, while the client rows may still
 # build. A server package that fails holds no client back.
+#
+# Neither goes out before the live Baylee Central has the revision this
+# release links (`central`; docs/releasing.md §"Central first").
 name: release
 
 on:
@@ -255,6 +259,29 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # Central installs its own signed releases, and a gateway or client that
+  # links a newer one than is live would ask it what it does not know. So
+  # both publishing jobs wait here, beside everything else, until the live
+  # Central has the linked revision (docs/releasing.md §"Central first").
+  # After five hours it fails; once Central is updated, re-run the failed jobs.
+  central:
+    needs: version
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: 1.101.0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: cargo tools release central-await 300
+
   # The five rows, promoted from `ci-run`: for a tag the version commit's
   # release packages with their engine components, each verified, and each
   # x86-64 row's compatibility archive made from its verified package
@@ -284,6 +311,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -293,6 +322,10 @@ jobs:
         with:
           toolchain: 1.101.0
       - run: cargo build --locked -q -p baylee-update --bin baylee-update-sign --profile tools
+      # What `sign` holds the signer to.
+      - id: hash
+        shell: bash
+        run: sha256sum target/tools/baylee-update-sign | sed 's/ .*//; s/^/sha256=/' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signer
@@ -310,6 +343,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -318,6 +353,9 @@ jobs:
         with:
           toolchain: 1.101.0
       - run: cargo build --locked -q -p baylee-ops --bin baylee-server-package --profile tools
+      - id: hash
+        shell: bash
+        run: sha256sum target/tools/baylee-server-package | sed 's/ .*//; s/^/sha256=/' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-signer
@@ -391,7 +429,8 @@ jobs:
   # the package against this tag and commit (the archive and every program
   # the manifest names), and refuses a secret whose public half is not in
   # `scripts/server/server-release-keys`. As in `sign`, nothing is checked out
-  # or compiled here: the signer and the package come in as artifacts.
+  # or compiled here: the signer and the package come in as artifacts, and
+  # the signer has to be the file `server-signer` built.
   server-sign:
     needs: [version, server-package, server-signer]
     if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
@@ -409,13 +448,19 @@ jobs:
         with:
           name: server-package
           path: server
+      - name: The signer is the one its job built
+        shell: bash
+        env:
+          SHA256: ${{ needs.server-signer.outputs.sha256 }}
+        run: |
+          [[ $SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the job that built it named no SHA-256"; exit 1; }
+          echo "$SHA256  signer/baylee-server-package" | sha256sum --check --strict
+          chmod +x "signer/baylee-server-package"
       - name: Sign
         shell: bash
         env:
           BAYLEE_SERVER_SIGNING_KEY: ${{ secrets.BAYLEE_SERVER_SIGNING_KEY }}
-        run: |
-          chmod +x signer/baylee-server-package
-          signer/baylee-server-package sign server --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+        run: signer/baylee-server-package sign server --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-signature
@@ -433,7 +478,10 @@ jobs:
   # may enter, and the seed is that environment's secret (`docs/releasing.md`
   # §"The key, once"); an environment secret wins over a repository secret of
   # the same name. Nothing is checked out or compiled here: the signer and
-  # the archives come in as artifacts.
+  # the archives come in as artifacts. The signer runs only as the file
+  # `signer` built (its SHA-256, checked before the step that reads the
+  # seed), and it signs only packages whose manifests name this version and
+  # commit, on a tag the tag's version and `dist`.
   sign:
     needs: [version, build, signer]
     runs-on: ubuntu-24.04
@@ -451,13 +499,20 @@ jobs:
           pattern: client-*
           path: out
           merge-multiple: true
+      - name: The signer is the one its job built
+        shell: bash
+        env:
+          SHA256: ${{ needs.signer.outputs.sha256 }}
+        run: |
+          [[ $SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the job that built it named no SHA-256"; exit 1; }
+          echo "$SHA256  signer/baylee-update-sign" | sha256sum --check --strict
+          chmod +x "signer/baylee-update-sign"
       - name: Sign
         shell: bash
         env:
           BAYLEE_UPDATE_SIGNING_KEY: ${{ secrets.BAYLEE_UPDATE_SIGNING_KEY }}
-        run: |
-          chmod +x signer/baylee-update-sign
-          signer/baylee-update-sign release out
+          VERSION: ${{ needs.version.outputs.version }}
+        run: signer/baylee-update-sign release out --version "$VERSION" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signatures
@@ -560,8 +615,8 @@ jobs:
   # above `notes` was skipped (run 50279877441; published by hand from its
   # artifacts).
   publish:
-    needs: [version, build, sign, notes]
-    if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
+    needs: [version, build, sign, notes, central]
+    if: ${{ !cancelled() && !failure() && needs.central.result == 'success' && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -619,8 +674,8 @@ jobs:
   # again, `docs/deploy-hooks.md` §"Release packages"). The write
   # token, and nothing that compiles or was compiled here.
   publish-server:
-    needs: [version, server-package, server-sign]
-    if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
+    needs: [version, server-package, server-sign, central]
+    if: needs.central.result == 'success' && github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -660,3 +715,64 @@ jobs:
               --title "Baylee server $VERSION" \
               --notes "The production server's programs for $GITHUB_REF_NAME, with a signed manifest (docs/releasing.md, \"The server package\"). Not a client release: players install from $GITHUB_REF_NAME."
           fi
+
+  # The gateway's container image, for an operator with nothing but Docker
+  # (`deploy/gateway/compose.yaml`; docs/releasing.md §"The gateway image"):
+  # the signed archive's own programs on Debian, by `deploy/gateway/Dockerfile`.
+  # After `publish-server`, so that the package a new gateway asks for is
+  # there. Only a tag makes one, nothing is compiled here, and nothing waits
+  # for it: a failed image holds no release back.
+  server-image:
+    needs: [version, server-package, server-sign, publish-server]
+    if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-package
+          path: server
+      - name: Lay the image's files out
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          stem="baylee-server-$VERSION-x86_64-unknown-linux-gnu"
+          # The archive `server-sign` checked and signed the manifest of.
+          want=$(jq -er '.archive.sha256' "server/$stem.manifest.json")
+          echo "$want  server/$stem.tar.gz" | sha256sum --check --strict
+          mkdir -p unpacked image/programs
+          tar -xzf "server/$stem.tar.gz" -C unpacked
+          for program in baylee-gateway baylee-agent baylee-engine-server baylee-engine-standard-loops; do
+            file=$(find unpacked -type f -name "$program")
+            [ "$(printf '%s\n' "$file" | grep -c .)" = 1 ] || { echo "::error::$program is not in the package once"; exit 1; }
+            mv "$file" image/programs/
+          done
+          cp LICENSE NOTICE image/
+      - name: Build and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          image=ghcr.io/acevik/baylee-gateway
+          docker build -f deploy/gateway/Dockerfile \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            -t "$image:$VERSION" -t "$image:latest" image
+          # A library the programs need and the image lacks fails here.
+          docker run --rm "$image:$VERSION" schema >/dev/null
+          for program in baylee-agent baylee-engine-server baylee-engine-standard-loops; do
+            docker run --rm --entrypoint "/opt/baylee/$program" "$image:$VERSION" --metadata >/dev/null
+          done
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$VERSION"
+          docker push "$image:latest"

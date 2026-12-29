@@ -183,9 +183,10 @@ pub fn trim_notes(notes: Option<&str>) -> Option<String> {
 /// release counts as a pre-release when either its version has a
 /// pre-release part or GitHub flags it as one. The newest is picked by
 /// version, not by list order: the API sorts by creation date, and a patch
-/// release for an older line can be created after a newer one. An Android
-/// build is offered only a release that has its package: that one is signed by
-/// hand and joins its release later, and some releases may have none.
+/// release for an older line can be created after a newer one. A release that
+/// has this target's package goes before every one that has not: a package can
+/// join its release later than the rest (Android's is signed by hand), and
+/// what is offered without one is not there yet ([`Offer::files`] is `None`).
 #[must_use]
 pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<Offer> {
     releases
@@ -194,21 +195,50 @@ pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<O
         .filter(|release| !(release.prerelease && current.pre.is_empty()))
         .filter_map(|release| Some((version::of_tag(&release.tag_name)?, release)))
         .filter(|(candidate, _)| version::is_offered(candidate, current))
-        .filter(|(candidate, release)| {
-            target != ANDROID || files_for(release, candidate, target).is_some()
-        })
-        .max_by(|(a, _), (b, _)| a.cmp_precedence(b))
         .map(|(version, release)| {
             let files = files_for(release, &version, target);
-            Offer {
-                version,
-                tag: release.tag_name.clone(),
-                page: release.html_url.clone(),
-                notes: trim_notes(release.body.as_deref()),
-                published: release.published_at.clone(),
-                files,
-            }
+            (version, release, files)
         })
+        .max_by(|(a, _, has_a), (b, _, has_b)| {
+            (has_a.is_some().cmp(&has_b.is_some())).then_with(|| a.cmp_precedence(b))
+        })
+        .map(|(version, release, files)| Offer {
+            version,
+            tag: release.tag_name.clone(),
+            page: release.html_url.clone(),
+            notes: trim_notes(release.body.as_deref()),
+            published: release.published_at.clone(),
+            files,
+        })
+}
+
+/// When a release was published, in seconds since 1970, from what the API says
+/// of it: `2026-12-24T09:04:11Z`. Nothing for any other form.
+#[must_use]
+pub fn published_secs(published: &str) -> Option<u64> {
+    let (date, time) = published.trim().strip_suffix('Z')?.split_once('T')?;
+    let three = |text: &str, by: char| {
+        let mut parts = text.split(by).map(|part| part.parse::<u64>().ok());
+        let read = (parts.next()??, parts.next()??, parts.next()??);
+        parts.next().is_none().then_some(read)
+    };
+    let (year, month, day) = three(date, '-')?;
+    let (hour, minute, second) = three(time.split('.').next()?, ':')?;
+    if !(1970..=9999).contains(&year)
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    // Days since 1970, with the year begun in March so that a leap day is its
+    // last (H. Hinnant, "chrono-Compatible Low-Level Date Algorithms").
+    let year = if month <= 2 { year - 1 } else { year };
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = year * 365 + year / 4 - year / 100 + year / 400 + of_year - 719_468;
+    Some(((days * 24 + hour) * 60 + minute) * 60 + second)
 }
 
 fn files_for(release: &Release, version: &Version, target: &str) -> Option<Files> {
@@ -352,7 +382,8 @@ mod tests {
         let offer = newest(&releases, &current, ANDROID).unwrap();
         assert_eq!(offer.version, v("0.4.5-beta.o1"));
         assert_eq!(offer.files.unwrap().archive.name, apk);
-        assert_eq!(newest(&[newer], &current, ANDROID), None);
+        let alone = newest(&[newer], &current, ANDROID).unwrap();
+        assert_eq!(alone.files, None, "there, and its package is not yet");
         let desktop = newest(&releases, &current, "x86_64-pc-windows-msvc").unwrap();
         assert_eq!(desktop.version, v("0.4.6-beta.o1"));
     }
@@ -573,5 +604,23 @@ mod tests {
         let cut = trim_notes(Some(&long)).unwrap();
         assert!(cut.len() <= NOTES_LIMIT + 4, "{}", cut.len());
         assert!(cut.ends_with("changelog\n…"), "{}", &cut[cut.len() - 20..]);
+    }
+
+    #[test]
+    fn the_time_of_a_release_is_read_as_the_api_writes_it() {
+        for (text, secs) in [
+            ("1970-01-01T00:00:00Z", Some(0)),
+            ("2000-02-29T12:00:00Z", Some(951_825_600)),
+            ("2000-03-01T00:00:00Z", Some(951_868_800)),
+            ("2026-12-24T08:04:11Z", Some(1_798_099_451)),
+            ("2026-12-31T23:59:59.25Z", Some(1_798_761_599)),
+            ("2026-13-01T00:00:00Z", None),
+            ("2026-12-24T08:04Z", None),
+            ("2026-12-24T08:04:11+01:00", None),
+            ("99999999999999-12-24T08:04:11Z", None),
+            ("soon", None),
+        ] {
+            assert_eq!(published_secs(text), secs, "{text}");
+        }
     }
 }

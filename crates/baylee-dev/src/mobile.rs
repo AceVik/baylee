@@ -18,9 +18,9 @@ use std::{
     process::Command,
 };
 
-/// The API level everything agrees on: cargo-apk's default and the Play
-/// Store's ask; `bevy_audio` needs 26 or newer.
-const ANDROID_API: &str = "33";
+/// The oldest Android the client runs on, which every build of it links
+/// against: `bevy_audio` needs 26.
+pub(super) const ANDROID_API: &str = "26";
 /// The NDK the build is pinned to.
 const NDK_VERSION: &str = "28.0.12674087";
 const GATEWAY_PORT: u16 = 28766;
@@ -44,7 +44,6 @@ pub fn android_env() -> Result<Vec<(String, String)>> {
     android_env_for(&api)
 }
 
-/// A release links against its actual minimum supported device API.
 pub(super) fn android_env_for(api: &str) -> Result<Vec<(String, String)>> {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -145,13 +144,41 @@ pub fn print_env() -> Result<i32> {
     Ok(0)
 }
 
-/// Options for an APK build.
+/// What the APK is built for.
+#[derive(clap::Args)]
+#[group(skip)] // Its name is the task's, too.
 pub struct Android {
-    pub gateway: Option<String>,
-    pub devctl: u16,
-    pub dev_control: bool,
-    pub run: bool,
-    pub release: bool,
+    /// The gateway the app dials (default: this machine's LAN address).
+    #[arg(long)]
+    gateway: Option<String>,
+    /// dev-control's port inside the app.
+    #[arg(long, default_value_t = 28770)]
+    devctl: u16,
+    /// Build without dev-control.
+    #[arg(long)]
+    no_dev_control: bool,
+    /// Install and start it.
+    #[arg(long)]
+    run: bool,
+    /// The phone to install it on, by its adb serial.
+    #[arg(long, env = "ANDROID_SERIAL", requires = "run")]
+    device: Option<String>,
+    /// Its application id. Another id leaves an installed client alone.
+    #[arg(long, default_value = "local.baylee.client")]
+    id: String,
+    /// A variable of its environment, repeatable (from Android 8.1).
+    #[arg(long = "env", value_name = "NAME=VALUE", value_parser = variable)]
+    variables: Vec<(String, String)>,
+    /// An optimised build.
+    #[arg(long)]
+    release: bool,
+}
+
+/// `NAME=VALUE`.
+fn variable(text: &str) -> Result<(String, String), String> {
+    text.split_once('=')
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .ok_or_else(|| format!("{text:?} is not NAME=VALUE"))
 }
 
 /// Builds (and with `run` installs and starts) the client as an APK. Two
@@ -163,22 +190,17 @@ pub fn android(options: &Android) -> Result<i32> {
         let ip = lan_address().map_or_else(|| "127.0.0.1".into(), |ip| ip.to_string());
         format!("http://{ip}:{GATEWAY_PORT}")
     });
-    let devctl = options.dev_control.then_some(options.devctl);
+    let devctl = (!options.no_dev_control).then_some(options.devctl);
     println!("gateway      {gateway}");
     println!(
         "dev-control  {}\n",
         devctl.map_or_else(|| "off".into(), |p| p.to_string())
     );
 
-    // `cargo apk run` also installs and starts it, and applies the
-    // `reverse_port_forward` table from the android package's Cargo.toml.
-    let mut build = cargo_with([
-        "apk",
-        if options.run { "run" } else { "build" },
-        "-p",
-        "baylee-client-android",
-    ]);
-    if options.dev_control {
+    let triple = "aarch64-linux-android";
+    let mut build = cargo_with(["build", "-p", "baylee-client-android", "--lib"]);
+    build.args(["--target", triple]);
+    if !options.no_dev_control {
         build.args(["--features", "dev-control"]);
     }
     if options.release {
@@ -190,29 +212,66 @@ pub fn android(options: &Android) -> Result<i32> {
         "BAYLEE_DEV_CONTROL",
         devctl.map_or_default(|p| p.to_string()),
     );
-    let rc = run::code(run::status(&mut build));
-    if let Some(apk) = newest_apk() {
-        println!("\nAPK: {}\n", apk.display());
-        println!("  install by hand   adb install -r {}", apk.display());
-        if let Some(port) = devctl {
-            println!(
-                "  reach dev-control adb forward tcp:28773 tcp:{port} && curl -s localhost:28773/health"
-            );
-        }
-        println!("  let it dial here  adb reverse tcp:{GATEWAY_PORT} tcp:{GATEWAY_PORT}");
+    if !run::succeeds(&mut build) {
+        return Ok(1);
     }
-    Ok(rc)
+    let folder = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| PathBuf::from("target"), PathBuf::from)
+        .join(triple)
+        .join(if options.release { "release" } else { "debug" });
+    let apk = folder.join(format!("apk/{}.apk", options.id));
+    crate::mobile_release::development(
+        &options.id,
+        &folder.join("libbaylee_client_android.so"),
+        &options.variables,
+        &apk,
+    )?;
+    println!("\nAPK: {}\n", apk.display());
+    if options.run {
+        return install(options, &apk);
+    }
+    println!(
+        "  install by hand   adb install -r --no-incremental {}",
+        apk.display()
+    );
+    if let Some(port) = devctl {
+        println!(
+            "  reach dev-control adb forward tcp:28773 tcp:{port} && curl -s localhost:28773/health"
+        );
+    }
+    println!("  let it dial here  adb reverse tcp:{GATEWAY_PORT} tcp:{GATEWAY_PORT}");
+    Ok(0)
 }
 
-fn newest_apk() -> Option<PathBuf> {
-    ["target/debug/apk", "target/release/apk"]
-        .iter()
-        .filter_map(|dir| fs::read_dir(dir).ok())
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "apk"))
-        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+/// Installs `apk` on the chosen phone, lets it dial this machine's gateway
+/// at its own 127.0.0.1 and starts it. Without a choice adb takes the only
+/// phone there is, and refuses among several.
+fn install(options: &Android, apk: &Path) -> Result<i32> {
+    let environment = android_env()?;
+    let adb = |args: &[&str]| {
+        let mut adb = Command::new("adb");
+        adb.envs(environment.iter().map(|(name, value)| (name, value)));
+        if let Some(device) = &options.device {
+            adb.args(["-s", device]);
+        }
+        adb.args(args);
+        adb
+    };
+    let port = format!("tcp:{GATEWAY_PORT}");
+    let activity = format!("{}/{}", options.id, crate::mobile_release::ACTIVITY);
+    let package = apk.display().to_string();
+    for args in [
+        &["reverse", &port, &port][..],
+        // Pages that arrive on demand end the app (`docs/mobile.md`).
+        &["install", "-r", "--no-incremental", &package],
+        &["shell", "am", "force-stop", &options.id],
+        &["shell", "am", "start", "-n", &activity],
+    ] {
+        if !run::succeeds(&mut adb(args)) {
+            return Ok(1);
+        }
+    }
+    Ok(0)
 }
 
 /// Builds the client for the iOS simulator, wraps it in an `.app` and starts
@@ -382,6 +441,7 @@ pub fn serve_lan(print_only: bool) -> Result<i32> {
         // No Central here: the phone comes in as a guest.
         .env("BAYLEE_AUTH_MODE", "guests")
         .env("BAYLEE_CATALOG_UPDATES", crate::stack::catalog_updates())
+        .env("BAYLEE_COMPANIONS", "off")
         .env("RUST_LOG", &rust_log)
         .stdout(log("gateway")?)
         .stderr(log("gateway")?)

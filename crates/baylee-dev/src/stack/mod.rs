@@ -582,6 +582,7 @@ fn spawn_backend_services(
         .env("DATABASE_URL", pg.url("baylee"))
         .env("BAYLEE_GATEWAY_NAME", cfg.gateway_name())
         .env("BAYLEE_CATALOG_UPDATES", catalog_updates())
+        .env("BAYLEE_COMPANIONS", "off")
         .env("BAYLEE_AGENT_TOKEN", &agent_token)
         .env(
             "BAYLEE_FEEDBACK_URL",

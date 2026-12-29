@@ -100,6 +100,48 @@ pub(super) fn chip(
     button
 }
 
+/// A chip that is its mark alone, with its words in the tooltip. `warns`
+/// draws it in the red of what cannot be taken back.
+pub(super) fn icon_chip(
+    commands: &mut Commands,
+    parent: Entity,
+    fonts: &UiFonts,
+    (mark, hint): (char, String),
+    warns: bool,
+    press: impl Fn(Pressed<'_>) + Send + Sync + 'static,
+) -> Entity {
+    let button = chip(commands, parent, fonts, "", false, press);
+    let mark = commands
+        .spawn((
+            Text::new(mark.to_string()),
+            icon_tf(fonts, 12.0),
+            TextColor(if warns {
+                palette::DANGER
+            } else {
+                palette::DIALOG_INK
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .entity(button)
+        .add_child(mark)
+        .insert(crate::hud::Hint(hint))
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_grow = 0.0;
+            node.width = px(30);
+            node.padding = UiRect::ZERO;
+            node.column_gap = px(0);
+        });
+    if warns {
+        commands
+            .entity(button)
+            .insert(BorderColor::all(palette::DANGER));
+    }
+    button
+}
+
 pub(super) fn row(commands: &mut Commands, parent: Entity) -> Entity {
     let row = commands
         .spawn((

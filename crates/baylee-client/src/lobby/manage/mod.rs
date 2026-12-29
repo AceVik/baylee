@@ -402,8 +402,8 @@ fn follow_the_right(
     {
         let (send, receive) = mpsc::sync_channel(1);
         let gateway = gateway.clone();
-        if handle.submit(move |account| {
-            let _ = send.send(account.administers(&gateway));
+        if handle.submit(async move |account| {
+            let _ = send.send(account.administers(gateway).await);
         }) {
             right.asking = Some(Mutex::new(receive));
         } else {

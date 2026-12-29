@@ -63,7 +63,7 @@ fn run_player() {
     // And what the last crash left of a local game's record is cut back to
     // its whole lines. Off the main thread: it reads every kept record once
     // (twenty, at most 64 MB together), and nothing waits on it.
-    // PLATFORM-TODO(browser): a page keeps no records yet.
+    // PLATFORM(browser): a page's store puts a write in its place whole, so nothing is torn there.
     #[cfg(not(target_arch = "wasm32"))]
     std::thread::spawn(crate::records::recover);
     // A passive dev-control window is never the active app, so macOS would
@@ -108,7 +108,7 @@ fn run_player() {
     // what learns whether a launcher started this client.
     // PLATFORM(browser, mobile): only a desktop can have a second client started beside this one.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if seated.is_none() && !crate::links::start() {
+    if seated.is_none() && !crate::links::door::start() {
         return;
     }
 
@@ -464,7 +464,7 @@ fn asset_root() -> String {
         // PLATFORM(android): as said below.
     } else if cfg!(target_os = "android") {
         // Android hands out no path at all. Bevy reads through the APK's
-        // `AssetManager`, whose root *is* the `assets/` directory cargo-apk
+        // `AssetManager`, whose root *is* the `assets/` directory the package
         // packed, so the base has to be empty rather than "assets" — which
         // would look inside `assets/assets`.
         String::new()

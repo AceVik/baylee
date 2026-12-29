@@ -857,6 +857,13 @@ pub struct GameListing {
     /// while after, the oldest first.
     #[serde(default)]
     pub lines: Vec<crate::manage::notices::TableLine>,
+    /// The version the gateway runs. Only a reason to look for an update
+    /// (`docs/client.md` §"Updating"); an older gateway says nothing.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// A newer release than its own that the gateway knows of.
+    #[serde(default)]
+    pub release: Option<String>,
 }
 
 /// A waiting room or a draft an administrator closed.
@@ -901,6 +908,8 @@ impl Default for GameListing {
             closed: Vec::new(),
             announcements: Vec::new(),
             lines: Vec::new(),
+            version: None,
+            release: None,
         }
     }
 }
@@ -916,11 +925,7 @@ impl GameListing {
             total,
             offset: 0,
             limit: PAGE,
-            agents_available: true,
-            stats: None,
-            closed: Vec::new(),
-            announcements: Vec::new(),
-            lines: Vec::new(),
+            ..Self::default()
         }
     }
 }

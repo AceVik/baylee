@@ -69,8 +69,10 @@ pub(in crate::lobby) fn look(state: &mut LobbyState, link: InviteLink) -> bool {
         return true;
     };
     let (send, receive) = mpsc::sync_channel(1);
-    let asked = handle.submit(move |account| {
-        let said = account.friend_invite_preview(link.code());
+    let asked = handle.submit(async move |account| {
+        let said = account
+            .friend_invite_preview(link.code().to_owned().into())
+            .await;
         let _ = send.send((link, said));
     });
     if asked {
@@ -181,8 +183,9 @@ pub(in crate::lobby) fn take(state: &mut LobbyState) {
     let link = asked.link.clone();
     let lang = state.lobby.lang().code();
     let (send, receive) = mpsc::sync_channel(1);
-    let asked = handle.submit(move |account| {
-        let _ = send.send(account.redeem_friend_invite(link.code(), lang));
+    let asked = handle.submit(async move |account| {
+        let code = link.code().to_owned().into();
+        let _ = send.send(account.redeem_friend_invite(code, lang.to_owned()).await);
     });
     if asked {
         state.invite_link.taking = Some(Mutex::new(receive));

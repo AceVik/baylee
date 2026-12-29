@@ -80,6 +80,9 @@ Ranked duels (replicated through Central), Tower runs (their own durable
 recovery) and challenges (a fixed house policy) keep their own rules at
 first: a deploy still waits for those games.
 
+Since 0.5.5 a ranked duel survives too, whether one gateway plays it or two
+(`docs/protocol.md` §"An update and the ranked matches that run").
+
 ## What resuming must reproduce
 
 A resumed table must show every seat exactly what it was shown: its view and
@@ -165,7 +168,9 @@ the deck, the team, whether its participation ended). The preset and the
 engine's execution identity are read from the record's header, never stored
 twice. The row is versioned and a golden test holds its shape.
 
-- Ranked duels, Tower runs, challenges and replica jobs get no row.
+- Tower runs, challenges and replica jobs get no row, nor does a ranked duel
+  mirrored on two gateways (Central keeps its journal). One a gateway plays
+  alone gets a row since 0.5.5.
 - The row is written once the record's first piece is stored, since there
   is nothing to resume before it.
 - A seat token reissued in a running game (`POST /lobby/games/{id}/seat`,
@@ -216,7 +221,8 @@ The engine starts with every seat away and the table open.
 - A seat reclaimed, the gateway killed and started: the old token is
   refused and the new one opens.
 - The table and lobby views of the game are equal before and after.
-- Ranked, Tower and challenge games leave no row; an ended game leaves none.
+- Tower and challenge games and mirrored ranked duels leave no row; an ended
+  game leaves none.
 - Two restarts in a row.
 
 ## Step 4: a game goes on on the build that began it

@@ -233,12 +233,12 @@ fn queue(worker: &mut Worker, format: Format, source: deck::Source) {
 }
 
 /// Both private views rate the very same saved composition on Central's worker.
-pub(super) fn pool(
+pub(super) async fn pool(
     source: deck::Source,
-    account: &mut super::Account,
+    account: &mut super::Clerk,
     format: Format,
 ) -> Result<Pool, Error> {
-    let snapshot = source.read(account, format)?;
+    let snapshot = source.read(account, format).await?;
     Ok(rating_pool(&snapshot.registration))
 }
 
@@ -291,16 +291,19 @@ pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
         .map(|f| f.rating_pool.clone());
     let inbox: Inbox = Arc::default();
     let writer = inbox.clone();
-    let accepted = handle.submit(move |account| {
+    let accepted = handle.submit(async move |account| {
         let pool = if let Some(pool) = registered {
             Ok(pool)
         } else {
-            pool(query.source, account, query.format)
+            pool(query.source, account, query.format).await
         };
-        let result = pool.and_then(|pool| {
-            let value = account.preview_ranked_deck(query.format, pool.to_vec())?;
-            Ok((query.source.version().1, pool, value))
-        });
+        let result = match pool {
+            Ok(pool) => account
+                .preview_ranked_deck(query.format, pool.to_vec())
+                .await
+                .map(|value| (query.source.version().1, pool, value)),
+            Err(error) => Err(error),
+        };
         if let Ok(mut slot) = writer.lock() {
             *slot = Some((query, result));
         }

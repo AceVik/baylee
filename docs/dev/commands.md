@@ -20,7 +20,8 @@ cargo dev central gate                        # same full gate with an owned syn
 cargo dev central gate --features             # same feature gate with an owned synthetic PostgreSQL 18 fixture
 cargo dev stack gate [--features] [--workspace] # full/feature gate with an owned native PostgreSQL 18 (no Docker)
 cargo dev central integration --challenges-only # only the real Daily/Weekly pipeline and recovery regressions
-cargo dev central integration --ranked-only     # single-host ranked, the ranked runners, and real mirrored engine failover and settlement
+cargo dev central integration --ranked-only     # single-host ranked, a host that comes back, the ranked runners, and real mirrored engine failover and settlement
+cargo dev central integration --ranked-only --next <folder> # the same, with the hosts updated to another build in the middle of their matches (docs/central-login.md)
 cargo dev central integration --ai-players-only # only the ranked runners: two AI accounts with house minds play each other
 cargo dev central chat                        # the chat between real clients over a real gateway and a real Central (docs/dev/e2e.md §"Chat between real clients")
 cargo dev gate wasm                           # the browser client's crates for wasm32, warnings denied; part of `land`
@@ -59,7 +60,7 @@ cargo test -p baylee-engine --lib -- --exact engine::keyword_tests::no_card_clai
 cargo test -p baylee-engine --lib -- --list
 cargo test -p baylee-card-tests-instants-1 lightning_bolt          # one card's tests, in its crate
 cargo test -p 'baylee-card-tests-*'                               # every card test
-cargo build --workspace --bins && cargo test -p baylee-gateway --test e2e e2e_processes:: -- --ignored
+cargo build -p baylee-gateway -p baylee-agent && cargo build -p baylee-engine-server --no-default-features && cargo test -p baylee-gateway --test e2e e2e_processes:: -- --ignored
 cargo test -p baylee-catalog --test cardtext_provenance -- --ignored
 cargo bench -p baylee-engine --bench basics -- --quick   # vs docs/perf-baseline.md
 BAYLEE_ABILITY_LOG=<dir> cargo test -p baylee-engine -p 'baylee-card-tests-*' --lib   # which abilities fired, per test; BAYLEE_MUTATE=<card>:<index> takes one away (docs/verification-hooks.md)
@@ -187,6 +188,7 @@ BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway 
 trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.21.14; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
 cargo tools web smoke <dist>              # that build in headless Chrome, behind play.caddy's headers: it draws, finishes a sign-in, one tab plays, a phone is asked first (--software as CI)
 cargo tools web play <dist> --gateway 127.0.0.1:PORT   # that build plays the first turns against the house on a test gateway of this machine (guests on)
+cargo dev android --run --device <serial>  # build the client as an APK, install and start it (--id for a second one, --env NAME=VALUE; docs/mobile.md)
 adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
 ```

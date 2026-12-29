@@ -14,7 +14,18 @@ mod tower_host;
 pub use tower::{TowerHttp, TowerSocket};
 #[cfg(feature = "tower-host")]
 pub use tower_host::{Refused as TowerRefused, TowerHost};
+
+// PLATFORM(browser): the browser makes the requests, and its worker waits and tells the time its own way.
+#[cfg(target_arch = "wasm32")]
+#[path = "machine/page.rs"]
+mod machine;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "machine/desktop.rs"]
+mod machine;
+
 pub mod chat;
+#[cfg(feature = "client")]
+pub mod clerk;
 pub mod client_record;
 pub mod data;
 pub mod decks;

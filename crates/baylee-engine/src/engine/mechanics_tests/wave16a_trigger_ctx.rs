@@ -616,9 +616,12 @@ fn aetherflux_conduit_and_unravel_track_actual_mana_spent_with_reductions_and_lk
 
     // MV = 4, costs {2} less if you control an artifact -> actual mana spent = 2 (< MV 4)!
     let mut disc_face = creature_face("Reduced Construct", "{3}{U}", 3, 3);
-    disc_face.cost_reduction = Some(CostReduction::If {
-        condition: Condition::ControlCount(&Filter::ARTIFACT, 1),
-        amount: 2,
+    disc_face.rare = rare(FaceRare {
+        cost_reduction: Some(CostReduction::If {
+            condition: Condition::ControlCount(&Filter::ARTIFACT, 1),
+            amount: 2,
+        }),
+        ..FaceRare::NONE
     });
 
     let cards = vec![

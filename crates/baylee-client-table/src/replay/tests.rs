@@ -103,8 +103,12 @@ fn play_with_policy<D: baylee_engine::engine::LoopDetection>(
     let agent = baylee_ai::HeuristicAgent::new(baylee_core::preset::AIProfile::default());
     let mut preset = crate::host::tests::duel_preset();
     preset.house_rules.loop_policy = policy;
-    let mut host = LocalHost::<D>::with_detection(&preset, me(), &["You", "House AI"])
-        .expect("the duel starts");
+    let mut host = LocalHost::<baylee_engine_local::session::LocalGame<D>>::with_detection(
+        &preset,
+        me(),
+        &["You", "House AI"],
+    )
+    .expect("the duel starts");
     let mut latest: Option<PlayerView> = None;
     // What the host said since the last call: the newest view, and the
     // question if there was one.
@@ -172,7 +176,7 @@ fn header() -> Header {
 
 /// The record projected for seat 0.
 fn project(record: &[u8]) -> Tape {
-    super::local::project(
+    super::projection::project(
         record,
         names(),
         header(),
@@ -206,7 +210,7 @@ fn host_of(source: ReplaySource) -> ReplayHost {
         Verify::Stop,
         Perspectives::LOCAL,
         Origin::default(),
-        super::local::project,
+        super::projection::here,
     )
 }
 

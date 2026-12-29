@@ -145,7 +145,7 @@ pub(in crate::lobby) fn waits(state: &LobbyState) -> Option<(&'static str, Press
     }
     // The whole sentence stands in the gateway's own menu.
     let short = match state.version_behind()? {
-        Behind::Client => Phrase::HomeUpdate,
+        Behind::Client => state.updating.short(),
         Behind::Gateway => Phrase::HomeGatewayOlder,
     };
     Some((short.text(lang), Press::Header(HeaderPress::Gateway)))

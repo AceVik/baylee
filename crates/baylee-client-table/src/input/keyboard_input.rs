@@ -165,6 +165,11 @@ pub fn keyboard(
     if browser_keys(fired, &keys, &mut typed, &mut duel) {
         return;
     }
+    // The trigger sheet's places are numbers and its quick orders letters,
+    // which are bound to no action or to one the sheet has no use for.
+    if super::trigger_keys::trigger_keys(fired, &keys, &mut typed, &mut duel) {
+        return;
+    }
     // `P` opens the arrangement menu, `Shift+P` takes the next arrangement:
     // after every text field has had its keys, so a `p` typed into the
     // browser's filter is a letter.

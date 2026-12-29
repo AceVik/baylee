@@ -110,3 +110,15 @@ GuestSwitchGatewayHint = このゲストはこのGatewayにのみ存在し、再
 NeedDisplayName = 表示名を入力してください
 BannedUntil = このアカウントは{ $until }まで利用禁止です。理由：{ $reason }
 BannedForGood = このアカウントは利用禁止です。理由：{ $reason }
+
+HomeUpdateComing = まもなく更新されます
+HomeUpdateReady = 再起動で更新
+NewerGatewayAwaited = このGatewayはより新しいバージョンです。お使いの環境向けの更新は準備中で、自動的に届きます。
+NewerGatewayArriving = このGatewayはより新しいバージョンです。更新をダウンロードしています。
+NewerGatewayReady = このGatewayはより新しいバージョンです。更新の準備ができました。Bayleeを再起動してください。
+UpdateExpecting = バージョン { $version } は準備中で、自動的に届きます
+PageReload = 再読み込み
+UpdateReadyAfterGame = 更新{ $version }の準備完了 – ゲームの後、終了時にインストール
+UpdateWaitsForGame = 更新の準備ができました。進行中のゲームが終わるまで待ち、その後の終了時にインストールします。
+UpdatePreparing = バージョン { $version } は準備中です
+NewerGatewayPreparing = このGatewayはより新しいバージョンです。お使いの環境向けの更新は準備中です。

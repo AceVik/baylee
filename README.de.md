@@ -177,7 +177,7 @@ geht.
 
 Ein Gateway ist der Server, an dem man sich anmeldet. Du kannst eines für deine
 eigene Runde betreiben; deine Spieler kommen dann als Gäste herein, ohne
-Account. Du brauchst PostgreSQL und eine Rust-Toolchain.
+Account. Du brauchst einen Linux-Rechner mit Docker, drei Befehle starten es.
 **[Die Anleitung](docs/guide/gateway.de.md)** geht es Schritt für Schritt durch.
 
 ## Ein Problem melden
@@ -245,6 +245,8 @@ Regeln. Die Accounts sind ein eigener Dienst,
 
 | Zum Weiterlesen (englisch) | |
 | --- | --- |
+| **Der Eingang zur Dokumentation, auch auf Deutsch: hier anfangen** | [docs/README.de.md](docs/README.de.md) |
+| Das ganze System in einem Bild | [docs/overview/system.md](docs/overview/system.md) |
 | Die Crates und ihre Abhängigkeiten | [docs/architecture.md](docs/architecture.md) |
 | Die Engine | [docs/engine-internals.md](docs/engine-internals.md) |
 | Der Client, seine Shader und seine Steuerung | [docs/client.md](docs/client.md) |
@@ -253,7 +255,7 @@ Regeln. Die Accounts sind ein eigener Dienst,
 | Das Protokoll | [docs/protocol.md](docs/protocol.md) |
 | Die Haus-KI | [docs/house-ai.md](docs/house-ai.md) |
 | Was über Spieler gespeichert wird | [docs/privacy.md](docs/privacy.md) |
-| Alles andere | [AGENTS.md](AGENTS.md) |
+| Die Arbeitsregeln, und welche Seite sie enthält | [AGENTS.md](AGENTS.md) |
 
 ### Aus dem Quellcode bauen
 
@@ -272,6 +274,7 @@ Baue beides: Der Client startet die Engine als eigenes Programm. Der erste Bau
 dauert eine Weile, weil jede Karte übersetzt wird. Alles Weitere steht in
 [docs/dev/commands.md](docs/dev/commands.md) (englisch): ein ganzer lokaler
 Server mit einem Befehl, die Tests, die Builds für Handy und Browser.
+[Deine erste Stunde](docs/dev/first-hour.md) (englisch) geht alles einmal durch.
 
 ### Wie es entsteht
 

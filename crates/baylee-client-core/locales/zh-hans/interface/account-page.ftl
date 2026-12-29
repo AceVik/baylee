@@ -6,6 +6,7 @@ PictureRemove = 移除头像
 PictureRemoveQuestion = 移除你的头像？
 PictureRemoveHint = 之后不会再有人看到它，原处会显示你的首字母。
 PictureDropHint = PNG、JPEG 或 WebP。你也可以把文件拖到此窗口。
+PictureKinds = PNG、JPEG 或 WebP。
 PictureDragHint = 拖动图片，或用方向键移动位置。
 PictureZoom = 缩放
 PictureTurn = 旋转

@@ -413,8 +413,10 @@ impl Duel {
         // the mulligans `awaiting` is this seat while it still decides, so
         // the rule is the same there.
         let mine = view.awaiting == Some(view.seat);
-        self.clock
-            .sync(view.decision_remaining_ms.filter(|_| mine), mine);
+        let left = view.decision_remaining_ms;
+        #[cfg(feature = "dev-control")]
+        let left = left.or_else(crate::host::dev_clock);
+        self.clock.sync(left.filter(|_| mine), mine);
         self.seat_clocks.sync(&view.clocks);
         self.lost_seats.sync(&view.lost);
         self.known_cards.extend(view.cards());

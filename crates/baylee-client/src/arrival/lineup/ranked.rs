@@ -80,9 +80,10 @@ impl DeckRead {
         let format = socket.format;
         let pool = deck.pool.clone();
         let (reply, pending) = mpsc::sync_channel(1);
-        if owner.submit(move |account| {
+        if owner.submit(async move |account| {
             let result = account
                 .preview_ranked_deck(format, pool.to_vec())
+                .await
                 .ok()
                 .filter(|preview| preview.format == format);
             let _ = reply.send(result);

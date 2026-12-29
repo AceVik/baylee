@@ -134,6 +134,7 @@ unofficial, non-commercial fan project.
 
 | Subject | Read |
 | --- | --- |
+| The front door for people, Baylee in pictures, how a page is written | `docs/README.md`, `docs/overview/`, `docs/dev/style.md` |
 | Commands: build, test, gate, land, xtask, run | `docs/dev/commands.md` |
 | Every environment variable, by process | `docs/dev/environment.md` |
 | PostgreSQL, the gateway's store, the card catalog | `docs/dev/database.md` |

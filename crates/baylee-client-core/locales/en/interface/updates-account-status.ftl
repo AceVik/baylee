@@ -371,3 +371,39 @@ BannedUntil = This account is banned until { $until }. Reason: { $reason }
 # A sign-in refused for a ban for good: `$reason` the admin's reason.
 # Arguments: reason
 BannedForGood = This account is banned. Reason: { $reason }
+
+# The front page's beam, in a word or two: the gateway is newer, and this client's update comes by itself.
+HomeUpdateComing = Update on its way
+
+# The same once the update is on this device.
+HomeUpdateReady = Restart to update
+
+# The gateway is newer than this client, whose own update is not published yet. In the strip under the header and at a table that cannot be joined.
+NewerGatewayAwaited = This gateway runs a newer version. Yours is being prepared and comes by itself.
+
+# The same while the update downloads.
+NewerGatewayArriving = This gateway runs a newer version. Yours is downloading.
+
+# The same once the update is ready.
+NewerGatewayReady = This gateway runs a newer version. Yours is ready: restart Baylee.
+
+# Settings, Updates: a newer version was announced and its package is not published yet. `$version` which.
+# Arguments: version
+UpdateExpecting = Version { $version } is being prepared and comes by itself
+
+# The button beside `WebReload`: loads the browser's page again.
+PageReload = Reload
+
+# The update is ready, and this player still has a seat at a networked game that runs on the older version. `$version` its version.
+# Arguments: version
+UpdateReadyAfterGame = Update { $version } ready – installs when you quit after your game
+
+# The same in full, under the lobby's header: why no restart is offered.
+UpdateWaitsForGame = Your update is ready. It waits for the game you are in and installs when you quit after it.
+
+# Settings, Updates: a newer version is not published for this device yet, and will not install itself here. `$version` which.
+# Arguments: version
+UpdatePreparing = Version { $version } is being prepared
+
+# As `NewerGatewayAwaited`, where updates do not install by themselves.
+NewerGatewayPreparing = This gateway runs a newer version. Yours is being prepared.

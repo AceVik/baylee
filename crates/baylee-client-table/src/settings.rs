@@ -405,7 +405,7 @@ pub fn gateway_url() -> String {
         // A phone has neither. An app started by a tap on an icon inherits no
         // environment, and there is no working directory to put a `.env` in,
         // so on those two targets the address is baked in when the client is
-        // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo apk build`.
+        // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo dev android`.
         // It sits *after* both runtime lookups on purpose: the iOS simulator
         // does pass an environment through (`SIMCTL_CHILD_BAYLEE_GATEWAY`),
         // and what was passed today must beat what was compiled last week.
@@ -592,6 +592,9 @@ pub mod store {
 
     /// The file the client's own settings live in.
     const SETTINGS: &str = "client-settings.json";
+
+    /// A page's alone.
+    pub fn load_the_page_again() {}
 
     /// Reads the settings JSON, or `None` if there is nothing to read.
     pub fn read() -> Option<String> {
@@ -856,6 +859,13 @@ pub mod store {
     /// The `localStorage` key holding the settings JSON. Namespaced because a
     /// browser origin is shared with whatever else is served from it.
     const KEY: &str = "baylee:client-settings";
+
+    /// Loads the page again, which is a browser client's update.
+    pub fn load_the_page_again() {
+        if let Some(window) = web_sys::window() {
+            let _ = window.location().reload();
+        }
+    }
 
     /// Reads the settings JSON, or `None` if there is nothing to read.
     pub fn read() -> Option<String> {
