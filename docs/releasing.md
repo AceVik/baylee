@@ -1623,8 +1623,28 @@ that asks of every release from now on:
   its number). Where the installed release cannot, nothing is installed by
   itself: the administrator is asked for a backup and a yes.
 - **A release that turns out bad** is followed by a higher version; taking the
-  GitHub release back stops those who have not installed it yet. One that does
-  not come up on a machine is undone there and not tried again.
+  GitHub release back stops those who have not installed it yet. A new one is
+  on trial on each machine until it has run four hours and carried a game, or
+  a day. If its first start ends, if two in a row are cut off, or if it dies
+  three times after it was up, the release before it runs again, the bad one
+  is never tried again there, and the page and the log say why. A database
+  that is not to be had counts against nobody (exit code 69). After a release
+  with no way back there is nothing to go back to, so it has no trial.
+- **Every release brings its own supervisor** (`launch.rs`), so a fault in the
+  updater can be mended by an update. The program the operator starts stays
+  their first process and starts the newest proven release's `baylee-gateway`
+  as the supervisor, watches it and judges it; it hands over to nothing older
+  than itself. `BAYLEE_LAUNCHED`, the pipe on standard input whose end is the
+  order to stop, and the exit codes 77 (*start what the record names*) and 69
+  are the contract between the two, and `install.json` is their record: a field
+  may be added there, none renamed or removed. What an operator's first program
+  does cannot be changed from here. It knows the key it was built with, so **a
+  new signing key needs a release signed with the old one in between**.
+- **An update waits, but not for ever.** It waits for games a restart would end,
+  for tables with a language model and for a ranked match no other host plays.
+  After two hours no new table of the first two kinds is opened, after 24 hours
+  it is installed all the same, and the tables it touches read so a quarter of
+  an hour before.
 
 One key, held in GitHub's environment `server-release`, stands between a
 download and every such machine: it protects against a forged, swapped, cut or

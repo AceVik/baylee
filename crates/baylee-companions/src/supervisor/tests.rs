@@ -727,6 +727,123 @@ async fn a_release_that_waits_is_not_fetched_again_after_a_restart() {
     going.stop().await;
 }
 
+/// Games that a restart would end hold a release up for a time only: first
+/// none of that kind is opened any more, then it is installed all the same,
+/// and the tables could be told before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn games_hold_a_release_up_for_a_time_only() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.list(&[NEW]);
+    world.wish("holds", "1 running games would end");
+    let mut setup = world.setup(&own, &[]);
+    setup.pace.closes = Duration::from_millis(700);
+    setup.pace.waits_most = Duration::from_secs(3);
+    let going = go(setup);
+    world
+        .until("it waits", |w| w.told().update.stage == Stage::Ready)
+        .await;
+    let began = Instant::now();
+    let update = world.told().update;
+    assert!(!update.closed, "tables are opened as ever at first");
+    let ends_at = update.ends_at.expect("the end is known from the start");
+    assert!((1..=3).contains(&(ends_at - unix_now())), "{ends_at}");
+    world
+        .until("no more tables", |w| w.told().update.closed)
+        .await;
+    assert_eq!(world.told().update.installed, OLD);
+    assert_eq!(world.told().update.ends_at, Some(ends_at));
+    world
+        .until("it runs", |w| w.told().update.installed == NEW)
+        .await;
+    assert!(began.elapsed() > Duration::from_secs(2), "it did wait");
+    let update = world.told().update;
+    assert_eq!((update.closed, update.ends_at), (false, None));
+    assert_eq!(world.record().waits, None);
+    going.stop().await;
+}
+
+/// Neither a restart nor a yet newer release begins the wait anew, and one
+/// that is over by then leaves the tables their word all the same.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_restart_does_not_begin_the_wait_anew() {
+    const HOUR: u64 = 3600;
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.publish(THIRD);
+    world.list(&[NEW]);
+    world.wish("holds", "1 running games would end");
+    let setup = || {
+        let mut setup = world.setup(&own, &[]);
+        setup.pace.closes = Duration::from_secs(2 * HOUR);
+        setup.pace.waits_most = Duration::from_secs(24 * HOUR);
+        setup
+    };
+    let waits = async |version: &str| {
+        world
+            .until("it waits", |w| {
+                let update = w.told().update;
+                update.stage == Stage::Ready && update.available.as_deref() == Some(version)
+            })
+            .await;
+        let update = world.told().update;
+        let left = update.ends_at.expect("an end").saturating_sub(unix_now());
+        (update.closed, left)
+    };
+    let began = |ago: u64| {
+        let mut record = world.record();
+        record.waits = Some(unix_now() - ago);
+        record.write(&world.at("state")).unwrap();
+        std::fs::remove_file(world.at("home/told")).unwrap();
+    };
+    let going = go(setup());
+    let (closed, left) = waits(NEW).await;
+    assert!(!closed && left > 23 * HOUR, "{closed} {left}");
+    going.stop().await;
+
+    began(3 * HOUR);
+    world.list(&[NEW, LAST]);
+    let going = go(setup());
+    let (closed, left) = waits(LAST).await;
+    assert!(closed && (20 * HOUR..=21 * HOUR).contains(&left), "{left}");
+    going.stop().await;
+
+    began(48 * HOUR);
+    let mut last = setup();
+    last.pace.said_before = Duration::from_secs(3);
+    let going = go(last);
+    let (closed, left) = waits(LAST).await;
+    assert!(closed && left > 0, "{closed} {left}");
+    world
+        .until("it runs", |w| w.told().update.installed == LAST)
+        .await;
+    going.stop().await;
+}
+
+/// What the gateway said of its games before it knew that a release waits is
+/// no answer: it did not count then what it counts from then on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_an_answer_to_the_question_lets_a_release_in() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.list(&[NEW]);
+    world.wish("does-not-know", "");
+    let going = go(world.setup(&own, &[]));
+    world
+        .until("it waits", |w| w.told().update.stage == Stage::Ready)
+        .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(world.told().update.installed, OLD);
+    std::fs::remove_file(world.at("home/does-not-know")).unwrap();
+    world
+        .until("it runs", |w| w.told().update.installed == NEW)
+        .await;
+    going.stop().await;
+}
+
 /// Killed with everything around it while a new release came up, twice: the
 /// third start does not try it any more.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

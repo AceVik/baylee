@@ -7,7 +7,7 @@
 //! as the real one is, and what it has to say goes to `$HOME/supervisors`.
 
 use baylee_companions::wire::{
-    EXIT_AGAIN, EXIT_NO_DATABASE, LATER_SCHEMA_VAR, SUPERVISED_VAR, Says,
+    EXIT_AGAIN, EXIT_NO_DATABASE, LATER_SCHEMA_VAR, SUPERVISED_VAR, Says, Stage, Told,
 };
 use baylee_protocol::execution::{Identity, Variant};
 use serde_json::{Value, json};
@@ -189,6 +189,11 @@ fn gateway(version: &str, build: &str, fault: &str) {
             ok: true,
             agents: connected(&run).exists().into(),
             holds: std::fs::read_to_string(home().join("holds")).ok(),
+            ready: !home().join("does-not-know").exists()
+                && std::fs::read_to_string(home().join("told"))
+                    .ok()
+                    .and_then(|said| Told::read(&said))
+                    .is_some_and(|told| told.update.stage == Stage::Ready),
             engine_revisions: std::fs::read_to_string(home().join("revisions"))
                 .map_or_else(|_| Vec::new(), |t| t.lines().map(str::to_owned).collect()),
             beat,

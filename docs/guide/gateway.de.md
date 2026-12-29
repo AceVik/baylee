@@ -68,7 +68,10 @@ Sekunden.
   einer, prüft Baylees Signatur und installiert sie, sobald keine laufende
   Partie daran enden würde. Partien zwischen Menschen, auch
   Ranglistenspiele, gehen weiter, wo sie waren; die Spieler merken eine kurze
-  Pause. Ändert eine Version die Datenbank endgültig, fragt es dich vorher.
+  Pause. Eine Partie, die enden würde, hält eine neue Version höchstens einen
+  Tag auf. Läuft eine Version auf deinem Rechner nicht gut, nimmt das Gateway
+  sie von selbst zurück und schreibt auf die Seite, warum. Ändert eine Version
+  die Datenbank endgültig, fragt es dich vorher.
   Unter *Administration*, *Server* wählst du zwischen *Von selbst installieren*,
   *Nur Bescheid sagen* und *Nicht nachsehen*; `BAYLEE_UPDATES` legt es fest.
 - **Es richtet Ranglistenspiele aus**, sobald es verbunden, öffentlich

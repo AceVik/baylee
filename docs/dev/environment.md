@@ -299,7 +299,10 @@ nothing.
 
 The process that was started is then the supervisor: it starts the serving
 gateway and the agent as its children, listens on nothing, and stops them by
-closing a pipe, so that neither outlives it. The agent and the engines are,
+closing a pipe, so that neither outlives it. Once a newer release is installed,
+it starts that release's own supervisor instead and stays its parent, so the
+process number systemd or Docker knows never changes (`docs/releasing.md`
+§"Who else takes it"). The agent and the engines are,
 in this order, those beside the gateway, where the agent is of the gateway's
 own build, and the signed package of the gateway's version
 (`docs/releasing.md` §"The server package"). An installation that is to work
@@ -322,7 +325,7 @@ gateway and the agent say errors only.
   (it is only named) or `off` (nobody looks, and the program that was started
   runs even where a newer one is installed). GitHub is asked every five
   minutes, and a release is installed as soon as no running game would end by
-  it. Set, it wins and locks the
+  it, or once it has waited for 24 hours. Set, it wins and locks the
   client's switch; any other value refuses startup. Only an unchanged gateway
   from a release's package installs; one an operator built is told.
 - `BAYLEE_STATE_DIR` (where the packages and the record of updates lie, about
@@ -331,7 +334,8 @@ gateway and the agent say errors only.
   on macOS `~/Library/Application Support/Baylee Gateway`). It must belong to
   the user the gateway runs as, be no link, and be writable by nobody else;
   otherwise the gateway says so and runs with what lies beside it.
-- `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE` and `BAYLEE_LATER_SCHEMA` are
+- `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE`, `BAYLEE_LATER_SCHEMA` and
+  `BAYLEE_LAUNCHED` are
   set by the gateway for its own children and are nobody else's to set.
 - `BAYLEE_TEST_PACKAGES` is read only in a build with the feature
   `test-packages`, which never ships.

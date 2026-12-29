@@ -98,6 +98,13 @@ async fn start(
     {
         let lobby = state.lobby.lock();
         crate::routes::participation::account(&lobby, &account, Some(&game_id))?;
+        // Before Central is asked to begin it; one that runs is gone on with.
+        if crate::keep::closed_to_new(&state) && !lobby.games.contains_key(&game_id) {
+            return Err(err(
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::admission::UPDATING,
+            ));
+        }
     }
     let (executor, already) = executor(&state, &bridge, attempt, &game_id).await?;
     let (claimed, publication) = claim(
@@ -299,11 +306,15 @@ async fn launch(
         crate::routes::participation::account(&lobby, account, None)?;
         lobby.games.insert(game_id.clone(), game);
     }
-    if engine::start_engine(state, &game_id).is_err() {
+    if let Err(reason) = engine::start_engine(state, &game_id) {
         engine::end_game(state, &game_id);
         return Err(err(
             StatusCode::SERVICE_UNAVAILABLE,
-            "challenge engine unavailable",
+            if crate::admission::code(reason).is_some() {
+                reason
+            } else {
+                "challenge engine unavailable"
+            },
         ));
     }
     state.lobby_moved();

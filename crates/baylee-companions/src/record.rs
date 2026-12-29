@@ -39,6 +39,10 @@ pub(crate) struct Record {
     /// The oldest version that can still read the database: a release after
     /// which there was no way back, installed with the administrator's yes.
     pub(crate) oldest: Option<String>,
+    /// Since when a newer release, whichever it is by now, has been here and
+    /// waited for games, in Unix seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) waits: Option<u64>,
     /// The new release that still has to show that it runs here. None after
     /// which there is no way back is on trial: nothing could take its place.
     pub(crate) trial: Option<Trial>,
@@ -114,6 +118,7 @@ impl Record {
     /// `version` takes the place of `before`. Said before either is touched.
     pub(crate) fn goes_over(&mut self, version: &Version, before: &Version, back: bool) {
         self.newest = Some(version.to_string());
+        self.waits = None;
         if back {
             let under = self.trial.take().map(|mut trial| {
                 // It is told to stop, and that is no fault of its.

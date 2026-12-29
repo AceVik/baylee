@@ -64,6 +64,14 @@ pub struct Pace {
     pub trial_with_a_game: Duration,
     /// How long where nobody played.
     pub trial: Duration,
+    /// How long a newer release waits before no new table is opened that a
+    /// restart would end.
+    pub closes: Duration,
+    /// How long it waits in all, whatever is played then.
+    pub waits_most: Duration,
+    /// How long before that end the gateway says so at the tables it ends
+    /// (its own `SAID_BEFORE`): the least there is between the two.
+    pub said_before: Duration,
 }
 
 impl Default for Pace {
@@ -84,6 +92,9 @@ impl Default for Pace {
             notes: secs(5 * 60),
             trial_with_a_game: Duration::from_hours(4),
             trial: Duration::from_hours(24),
+            closes: Duration::from_hours(2),
+            waits_most: Duration::from_hours(24),
+            said_before: Duration::from_mins(15),
         }
     }
 }
@@ -208,6 +219,17 @@ impl Next {
     }
 }
 
+/// How long the release that waits still does.
+#[derive(Clone, Copy, Debug)]
+struct Patience {
+    /// From when no new table is opened that it would end.
+    closes: Instant,
+    /// When it is installed all the same.
+    ends: Instant,
+    /// The same as the page and the tables read it, in Unix seconds.
+    ends_at: u64,
+}
+
 struct Supervisor {
     setup: Arc<Setup>,
     run: tempfile::TempDir,
@@ -223,6 +245,7 @@ struct Supervisor {
     due: Instant,
     pause: Duration,
     next: Option<Next>,
+    patience: Option<Patience>,
     now: watch::Sender<Now>,
     swept: Option<Instant>,
     /// Until when this release, on trial, has to come up; `None` once it has.
@@ -317,6 +340,7 @@ pub(crate) async fn supervise(
         due,
         pause,
         next: None,
+        patience: None,
         now,
         swept: None,
         rises,
@@ -712,10 +736,15 @@ impl Supervisor {
                 update.looked_at = Some(unix_now());
                 update.available = available;
                 update.result = Some(result);
+                let none = update.available.is_none() && self.next.is_none();
                 if fetching {
                     update.stage = Stage::Fetching;
                 } else if self.next.as_ref().and_then(Next::release).is_none() {
                     update.stage = Stage::Idle;
+                }
+                if none {
+                    // The one that waited here is not out any more.
+                    self.waits(false);
                 }
             }
             News::Ready { held, bars } => {
@@ -750,6 +779,10 @@ impl Supervisor {
             .map_or_else(Default::default, Choice::read);
         self.told.update.mode = self.setup.mode(&choice);
         let Some(Next::Release { held, bars }) = &self.next else {
+            // One from before this start may be on its way here again.
+            if self.told.update.mode != Mode::Install {
+                self.waits(false);
+            }
             return self.next.is_some();
         };
         self.told.update.stage = if self.told.update.mode != Mode::Install {
@@ -759,7 +792,48 @@ impl Supervisor {
         } else {
             Stage::Ready
         };
-        self.told.update.stage == Stage::Ready
+        let ready = self.told.update.stage == Stage::Ready;
+        self.waits(ready);
+        ready
+    }
+
+    /// Keeps since when a release waits, over a restart and a yet newer one,
+    /// and says what follows from it.
+    fn waits(&mut self, ready: bool) {
+        if !ready {
+            self.patience = None;
+            self.told.update.closed = false;
+            self.told.update.ends_at = None;
+            if self.record.waits.take().is_some() {
+                self.write_record();
+            }
+            return;
+        }
+        let patience = self.patience.unwrap_or_else(|| {
+            let now = unix_now();
+            // A clock that was set back has not waited at all.
+            let since = self.record.waits.filter(|since| *since <= now);
+            if since.is_none() {
+                self.record.waits = Some(now);
+                self.write_record();
+            }
+            let pace = &self.setup.pace;
+            let waited = Duration::from_secs(now - since.unwrap_or(now));
+            // However long it was, the tables hear of it before.
+            let left = pace.waits_most.saturating_sub(waited).max(pace.said_before);
+            Patience {
+                closes: Instant::now() + pace.closes.saturating_sub(waited),
+                ends: Instant::now() + left,
+                ends_at: now + left.as_secs(),
+            }
+        });
+        self.patience = Some(patience);
+        let closed = Instant::now() >= patience.closes;
+        if closed && !self.told.update.closed {
+            tracing::info!("the newer release has waited long: no table it would end is opened");
+        }
+        self.told.update.closed = closed;
+        self.told.update.ends_at = Some(patience.ends_at);
     }
 
     async fn tick(&mut self, stop: std::pin::Pin<&mut impl Future<Output = ()>>) -> Option<End> {
@@ -781,7 +855,14 @@ impl Supervisor {
             self.tell().await;
         }
         let says = says?;
-        if may && says.ok && says.holds.is_none() {
+        let release = matches!(self.next, Some(Next::Release { .. }));
+        // A word from before it knew that a release waits is no answer.
+        let may = may && says.ok && (says.ready || !release);
+        let overdue = release && self.patience.is_some_and(|it| Instant::now() >= it.ends);
+        if may && (says.holds.is_none() || overdue) {
+            if let Some(why) = &says.holds {
+                tracing::warn!("the newer release has waited long enough: {why}");
+            }
             // What it says of its games is as old as the last tick at most.
             return match self.next.take()? {
                 Next::Engines(set) => self.switch(*set, stop).await,
@@ -871,6 +952,7 @@ impl Supervisor {
             // Without this note nobody would start it, and a crash later would
             // leave a database the old gateway refuses.
             self.record = before;
+            self.waits(false);
             self.told.update.stage = Stage::Idle;
             self.told.update.result = Some("the state directory takes no file".into());
             return None;

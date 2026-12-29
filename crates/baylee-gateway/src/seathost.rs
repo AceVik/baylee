@@ -963,6 +963,7 @@ fn seat_it(
     host: &str,
     picked: lobby::HostedChair,
 ) -> Result<String, (StatusCode, Json<ErrorBody>)> {
+    chair::updating(state)?;
     let order = picked.order.clone();
     let mut lobby = state.lobby.lock();
     let game = lobby

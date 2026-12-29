@@ -138,9 +138,9 @@ pub enum Stage {
     Idle,
     /// It is being fetched and checked.
     Fetching,
-    /// It is here, checked, and waits only for [`Says::holds`] to say
-    /// nothing: from now on the gateway takes no new ranked match, which
-    /// would hold it up.
+    /// It is here, checked, and waits for [`Says::holds`] to say nothing, or
+    /// for [`Update::ends_at`]: from now on the gateway takes no new ranked
+    /// match that would hold it up.
     Ready,
     /// It changes the database so that no way leads back: it is installed
     /// only once [`Choice::yes`] names it.
@@ -168,6 +168,12 @@ pub struct Update {
     pub looked_at: Option<u64>,
     /// What came of the last look, download or install, as one sentence.
     pub result: Option<String>,
+    /// It has waited so long that no new table of a kind that a restart would
+    /// end is opened any more.
+    pub closed: bool,
+    /// When it is installed whatever is played then, in Unix seconds; only
+    /// while it is [`Stage::Ready`].
+    pub ends_at: Option<u64>,
 }
 
 /// Everything the supervisor tells the gateway, whole each time.
@@ -216,6 +222,9 @@ pub struct Says {
     /// would cost nobody one. The supervisor switches to a newer release on
     /// this answer alone and counts nothing itself.
     pub holds: Option<String>,
+    /// That a newer release is [`Stage::Ready`] was known when `holds` was
+    /// answered. An answer from before that is none to this question.
+    pub ready: bool,
     /// The source revisions of the engines its games are played on. A
     /// package whose commit is named here is kept, however old.
     pub engine_revisions: Vec<String>,

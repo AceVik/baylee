@@ -43,6 +43,13 @@ async fn soon<T>(what: &str, gw: &Gateway, mut look: impl FnMut() -> Option<T>) 
     panic!("never: {what}\n{}", gw.logs());
 }
 
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs()
+}
+
 fn native(variant: Variant) -> Identity {
     Identity::native(
         variant,
@@ -232,6 +239,87 @@ async fn a_newer_release_is_pushed_to_every_client() {
     told.update.available = None;
     house.gw.tell(&told);
     says(&mut lobby, None).await;
+}
+
+/// Once a newer release has waited two hours, no table begins that would hold
+/// it up further, neither while it is arranged nor when it is started; one of
+/// people or the house does. The tables it ends hear of it in time.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_release_that_has_waited_long_is_held_up_by_no_new_table() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut gw = common::spawn_gateway_with("supervised_closed", &supervised(run.path()));
+    let mut own = over_unix(&socket(run.path()), "/agent/ws").await;
+    say(&mut own, hello(&gw)).await;
+    assert!(matches!(hear(&mut own).await, Msg::AgentWelcome(_)));
+    let port = gw.port;
+    let post = |path: &str, bearer: &str, body: &str| http(port, "POST", path, Some(bearer), body);
+    let opened = |who: &str, more: &str| {
+        let player = common::login(port, who, who);
+        let deck = r#"{"name":"d","cards":["60 Forest"]}"#;
+        let (status, said) = post("/decks", &player, deck);
+        assert_eq!(status, 200, "{said}");
+        let deck = json_field(&said, "deck_id");
+        let table = format!(r#"{{"deck_id":"{deck}",{more}}}"#);
+        let (status, said) = post("/lobby/games", &player, &table);
+        assert_eq!(status, 200, "{said}");
+        (player, json_field(&said, "game_id").to_owned())
+    };
+    let ticket = |game: &str| baylee_protocol::chair_ticket_path(game, 1);
+    let updating = |(status, said): (u16, String)| {
+        let said: serde_json::Value = serde_json::from_str(&said).expect("an answer");
+        status == 503 && said["refusal"]["code"] == "updating"
+    };
+
+    // One table with a language model is arranged already.
+    let (early, arranged) = opened("early", r#""seats":2"#);
+    let (status, said) = post(&ticket(&arranged), &early, "{}");
+    assert_eq!(status, 200, "{said}");
+    let (status, said) = post(
+        &baylee_protocol::chair_redeem_path(&arranged, 1),
+        json_field(&said, "ticket"),
+        r#"{"display_name":"LLM-test","deck":{"name":"s","cards":["60 Swamp"]}}"#,
+    );
+    assert_eq!(status, 200, "{said}");
+    let ready = format!("/lobby/games/{arranged}/chair/ready");
+    assert_eq!(post(&ready, json_field(&said, "seat_token"), "{}").0, 204);
+
+    let mut told = Told::default();
+    told.update.stage = Stage::Ready;
+    told.update.closed = true;
+    told.update.ends_at = Some(unix_now() + 3600);
+    gw.tell(&told);
+    let (late, room) = opened("later", r#""seats":2"#);
+    soon("no language model sits down any more", &gw, || {
+        updating(post(&ticket(&room), &late, "{}")).then_some(())
+    })
+    .await;
+    let start = format!("/lobby/games/{arranged}/start");
+    assert!(updating(post(&start, &early, "{}")), "{}", gw.logs());
+    let (alone, playing) = opened("alone", r#""mode":"ai""#);
+    let says = soon("the supervisor hears of the game", &gw, || {
+        Says::read(run.path()).filter(|says| says.holds.is_some())
+    })
+    .await;
+    assert!(says.ready, "it knew what it was asked");
+
+    let lines = |who: &str| {
+        let (status, said) = http(port, "GET", "/lobby/games", Some(who), "");
+        assert_eq!(status, 200, "{said}");
+        let page: serde_json::Value = serde_json::from_str(&said).expect("a page");
+        page["lines"].as_array().cloned().unwrap_or_default()
+    };
+    assert!(lines(&alone).is_empty(), "an hour before");
+    told.update.ends_at = Some(unix_now() + 600);
+    gw.tell(&told);
+    // Its engine never came, so there is no record to go on from.
+    let said = soon("the table hears of its end", &gw, || {
+        Some(lines(&alone)).filter(|lines| !lines.is_empty())
+    })
+    .await;
+    assert_eq!(said.len(), 1, "once: {said:?}");
+    assert_eq!(said[0]["game_id"], *playing);
+    assert!(said[0]["text"].as_str().unwrap().contains("ends then"));
+    assert!(lines(&late).is_empty(), "a room is not playing");
 }
 
 /// Whoever runs the programs themselves has no switch here.

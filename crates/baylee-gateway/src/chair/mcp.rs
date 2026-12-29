@@ -166,6 +166,7 @@ impl Reservation {
         seat: usize,
         offer: Option<&str>,
     ) -> Result<ChairGrant, (StatusCode, Json<ErrorBody>)> {
+        super::updating(state)?;
         let seat_token = auth::new_token();
         let mut lobby = state.lobby.lock();
         let game = lobby

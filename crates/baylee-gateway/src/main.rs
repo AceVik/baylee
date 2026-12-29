@@ -489,9 +489,9 @@ fn err(status: StatusCode, message: &'static str) -> (StatusCode, Json<ErrorBody
             ban: None,
             terms_required: None,
             refused: None,
-            // One constant, whichever route met the hold.
-            refusal: (message == admission::HELD)
-                .then(|| Box::new(baylee_protocol::refusal::Refusal::new("maintenance"))),
+            // One constant each, whichever route met it.
+            refusal: admission::code(message)
+                .map(|code| Box::new(baylee_protocol::refusal::Refusal::new(code))),
         }),
     )
 }

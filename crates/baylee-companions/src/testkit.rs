@@ -31,6 +31,9 @@ pub fn pace() -> crate::supervisor::Pace {
         notes: ms(1000),
         trial_with_a_game: ms(2000),
         trial: ms(3_600_000),
+        closes: ms(3_600_000),
+        waits_most: ms(7_200_000),
+        said_before: ms(1000),
     }
 }
 
