@@ -31,7 +31,7 @@ pub(super) async fn run() {
         })
         .collect();
     match launch::command(&args).unwrap_or_else(|why| launch::refuse(&why)) {
-        launch::Command::Serve => {}
+        launch::Command::Serve => crate::supervised::bring_along().await,
         launch::Command::Help => {
             println!("{}", launch::USAGE);
             return;
@@ -50,6 +50,10 @@ pub(super) async fn run() {
         // The legality facts an AI runner checks its decks against, written
         // on the host for a host that lets no guest read them.
         launch::Command::PoolFacts(rest) => std::process::exit(factsexport::cli(rest).await),
+        launch::Command::Schema => {
+            crate::schema::print();
+            return;
+        }
     }
     // Transport diagnostics can reproduce malformed MCP requests and entire
     // WebSocket frames, including private table credentials. Use the
@@ -65,6 +69,9 @@ pub(super) async fn run() {
             })),
         )
         .init();
+    // From here on, so that a supervisor that goes while this one starts is
+    // noticed.
+    let supervised = crate::supervised::Supervised::from_env();
     let port: u16 = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse().ok())
@@ -92,7 +99,8 @@ pub(super) async fn run() {
     if std::env::var_os("BAYLEE_GUESTS").is_some() {
         tracing::warn!(
             "BAYLEE_GUESTS is read no more: the console or BAYLEE_AUTH_MODE decides who comes in \
-             (guests, central or mixed; unset is central)"
+             (guests, central or mixed; unset is guests until the gateway is linked to Baylee \
+             Central, then central)"
         );
     }
     let reconnect_secs =
@@ -183,7 +191,7 @@ pub(super) async fn run() {
     let (world, encounters) = crate::world::Hub::from_env().unwrap_or_else(|why| panic!("{why}"));
     let store_path = std::env::var("STORE_PATH")
         .map_or_else(|_| PathBuf::from("gateway-store.json"), PathBuf::from);
-    let db = open_database(&store_path).await;
+    let (db, hold) = open_database(&store_path, supervised.is_some()).await;
     // A version an admin published wins over the file and the default.
     let terms = match baylee_db::terms::current(&db).await {
         Ok(Some(published)) => Some(
@@ -309,7 +317,10 @@ pub(super) async fn run() {
         blocks: blocks::Blocks::default(),
         replay_jobs: replays::Jobs::new(replay_jobs, replay_timeout),
         social,
+        supervised,
+        hold,
     });
+    crate::engine::execution::follow_release(&state);
     // Before serving: a deck holding a blocked card must not slip into the
     // first game after a restart.
     state
@@ -325,6 +336,8 @@ pub(super) async fn run() {
     account::sweep_pictures(&state).await;
     // The running games kept before a restart, back in the lobby and waiting
     // for their engines, before the writer that keeps them starts.
+    // Before anybody is answered: a player who came back to a kept ranked game
+    // first would be told that it is gone, and Central would end the match.
     keep::restore(&state).await;
     keep::spawn(state.clone());
     spawn_cleanup(state.clone());
@@ -346,6 +359,7 @@ pub(super) async fn run() {
     // A pasted token's link first: whether Central's sign-in reaches this
     // gateway depends on it.
     central::restore(&state).await;
+    central::spawn_token_file(state.clone());
     central::spawn_sync(state.clone());
     central::spawn_web_play_look(state.clone());
     state
@@ -353,14 +367,14 @@ pub(super) async fn run() {
         .restore(&state.db)
         .await
         .unwrap_or_else(|e| panic!("auth mode: {e}"));
-    let mode = state.auth_mode.current();
+    let mode = state.auth_mode();
     if mode.central() && !state.connected() {
         tracing::warn!(
             mode = mode.as_str(),
             "this gateway takes Baylee Central's accounts and is not connected to Central \
-             (a token pasted into the console, or BAYLEE_CENTRAL_CONFIG_FILE): no Central \
-             sign-in reaches it yet, so it lets in {}; allow guests in the console or with \
-             BAYLEE_AUTH_MODE, or connect it",
+             (a token pasted into the console or in BAYLEE_CENTRAL_TOKEN_FILE, or \
+             BAYLEE_CENTRAL_CONFIG_FILE): no Central sign-in reaches it yet, so it lets in {}; \
+             allow guests in the console or with BAYLEE_AUTH_MODE, or connect it",
             if mode.guests() {
                 "guests only"
             } else {
@@ -389,15 +403,28 @@ pub(super) async fn run() {
     let app = router::build(&state);
 
     #[cfg(unix)]
-    if let Some(path) = std::env::var_os("BAYLEE_UNIX_SOCKET").filter(|p| !p.is_empty()) {
-        crate::serve_unix(std::path::Path::new(&path), app.clone());
+    if let Some(path) = unix_socket() {
+        crate::serve_unix(&path, app.clone());
     }
     state.central.bound(port);
     announce(address);
+    crate::supervised::start(&state, port);
+    crate::parts::start(state.clone());
     axum::serve(
         crate::connection::Accepting(listener),
         crate::connection::serving(app),
     )
     .await
     .expect("gateway serves");
+}
+
+/// Where the gateway listens on a unix socket: where the operator says, else,
+/// for a gateway that has a supervisor, in the directory both share.
+#[cfg(unix)]
+fn unix_socket() -> Option<PathBuf> {
+    let named = |name| std::env::var_os(name).filter(|value| !value.is_empty());
+    named("BAYLEE_UNIX_SOCKET").map(PathBuf::from).or_else(|| {
+        named(baylee_companions::wire::SUPERVISED_VAR)
+            .map(|run| baylee_companions::wire::socket(std::path::Path::new(&run)))
+    })
 }

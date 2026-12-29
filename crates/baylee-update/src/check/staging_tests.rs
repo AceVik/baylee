@@ -25,6 +25,16 @@ impl Dir {
         path
     }
 
+    /// An installation that stages into this folder.
+    fn install(&self) -> Install {
+        Install {
+            state: Some(self.0.clone()),
+            os: Os::Linux,
+            base: self.0.join("base"),
+            program: "baylee-client".into(),
+        }
+    }
+
     fn left(&self) -> Vec<String> {
         let mut names: Vec<_> = fs::read_dir(&self.0)
             .unwrap()
@@ -59,13 +69,67 @@ fn clearing_the_staging_takes_downloads_and_keeps_what_recovery_reads() {
     ] {
         dir.file(name);
     }
-    clear_staging(&dir.0, None);
+    clear_staging(&dir.install(), None);
     assert_eq!(
         dir.left(),
         ["failed.json", "journal.json", "notes.txt", "old"]
     );
     // Nothing there at all is no failure.
-    clear_staging(&dir.0.join("nowhere"), None);
+    clear_staging(&Dir::new("nowhere").install(), None);
+}
+
+/// What was staged before, and what has arrived of the archive wanted now,
+/// stay; an archive nobody wants any more goes.
+#[test]
+fn clearing_the_staging_keeps_the_older_package_and_the_archive_that_arrived() {
+    let dir = Dir::new("keep");
+    for name in [
+        "new/baylee",
+        "unpack/half",
+        "b-3.zip",
+        "b-2.zip",
+        "b-2.zip.part",
+    ] {
+        dir.file(name);
+    }
+    let staged = Staged {
+        version: "2.0.0".into(),
+        tag: "v2.0.0".into(),
+        page: String::new(),
+        asset: "b-2.zip".into(),
+        size: 1,
+    };
+    apply::write_json(&dir.0.join("staged.json"), &staged).unwrap();
+    clear_staging(&dir.install(), Some("b-3.zip"));
+    assert_eq!(dir.left(), ["b-3.zip", "new", "staged.json"]);
+    // The newer one takes its place whole, and its record with it.
+    dir.file("unpack/b-3/baylee-client");
+    let newer = Staged {
+        version: "3.0.0".into(),
+        ..staged
+    };
+    take_the_place(&dir.install(), &dir.0.join("unpack/b-3"), &newer).unwrap();
+    assert_eq!(apply::staged(&dir.install()), Some(newer));
+    assert!(dir.0.join("new/baylee-client").is_file());
+    assert!(!dir.0.join("new/baylee").exists());
+    // Stopped on the way there, nothing is staged.
+    let gone = take_the_place(
+        &dir.install(),
+        &dir.0.join("unpack/none"),
+        &staged_as("4.0.0"),
+    );
+    assert!(gone.is_err());
+    assert_eq!(apply::staged(&dir.install()), None);
+}
+
+fn staged_as(version: &str) -> Staged {
+    Staged {
+        version: version.into(),
+        tag: format!("v{version}"),
+        page: String::new(),
+        asset: String::new(),
+        size: 1,
+    }
 }
 
 /// Packs `files` as a tar.gz and unpacks it as the version `baylee-2`.
@@ -85,20 +149,15 @@ fn unpacked(name: &str, files: &[&str]) -> (Dir, io::Result<()>) {
         tar.append_data(&mut header, path, &b"x"[..]).unwrap();
     }
     tar.into_inner().unwrap().finish().unwrap();
-    let install = Install {
-        state: None,
-        os: Os::Linux,
-        base: dir.0.clone(),
-        program: "baylee-client".into(),
-    };
-    let result = unpack_into_new(
+    let result = unpack(
         &archive,
         Format::of_name("baylee-2.tar.gz").unwrap(),
         &dir.0.join("unpack"),
-        &dir.0.join("new"),
-        &install,
+        &dir.install(),
         "baylee-2",
-    );
+        None,
+    )
+    .and_then(|whole| fs::rename(whole, dir.0.join("new")));
     (dir, result)
 }
 
@@ -135,7 +194,8 @@ fn an_archive_of_another_shape_never_becomes_the_new_version() {
         ("buried", &["baylee-2/bin/baylee-client"]),
     ] {
         let (dir, result) = unpacked(name, files);
-        assert!(result.is_err(), "{name}");
+        let refused = result.map_err(|err| err.kind());
+        assert_eq!(refused, Err(io::ErrorKind::InvalidData), "{name}");
         assert!(!dir.0.join("new").exists(), "{name}");
     }
 }

@@ -54,12 +54,19 @@ pub(crate) struct LobbyPage {
     limit: usize,
     /// @description How many matching tables were skipped before this page.
     offset: usize,
+    /// @description The newest release this gateway knows of, when that is
+    /// newer than its own; absent otherwise. A client looks for its update.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release: Option<String>,
     /// @description Three exact numbers for the lobby's header (`players_online`,
     /// `tables_waiting`, `games_running`), pushed with every page so a client
     /// watching `GET /lobby/ws` never needs to poll `GET /lobby/stats`.
     stats: LobbyStats,
     /// @description How many tables the search matched, over every page.
     total: usize,
+    /// @description The release this gateway runs, e.g. `0.5.4`. A client older
+    /// than that looks for its update.
+    version: &'static str,
 }
 
 /// The lobby listing as one account sees it, whole.
@@ -79,6 +86,15 @@ pub(crate) async fn listing(state: &Shared, account_id: &str) -> LobbyListing {
         games: lobby.tables(account_id, &names),
         lines: state.board.lines(account_id),
     }
+}
+
+/// The newest release this gateway knows of, when it is newer than its own.
+///
+/// What its supervisor found; none where nobody looks after its updates. A
+/// change of it moves the lobby (`supervised::start`), which pushes it to
+/// every client, at a table too.
+fn known_release(state: &Shared) -> Option<String> {
+    crate::parts::update(state)?.available
 }
 
 /// One page of the listing, searched and counted.
@@ -106,8 +122,10 @@ pub(crate) async fn lobby_page(
         },
         limit: query.page(),
         offset: query.offset,
+        release: known_release(state),
         stats: super::current_stats(state),
         total,
+        version: baylee_build::VERSION,
     }
 }
 

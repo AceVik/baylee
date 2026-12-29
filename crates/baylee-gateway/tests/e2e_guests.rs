@@ -224,17 +224,18 @@ fn a_guest_that_signs_out_is_gone_with_its_decks() {
     );
 }
 
-/// The default mode, `central` (a blank `BAYLEE_AUTH_MODE` is unset): no
-/// guests, and the client is told before it offers. A session already made
-/// is the mode's no longer: it goes on.
+/// A gateway nobody set a mode for (a blank `BAYLEE_AUTH_MODE` is unset) and
+/// that is not linked to Baylee Central takes guests, for nobody else could
+/// come in. On `central` it takes none, and the client is told before it
+/// offers. A session already made is the mode's no longer: it goes on.
 #[test]
-fn the_default_takes_no_guests_and_says_so() {
-    let open = spawn_gateway_with("guests_open", &[("BAYLEE_AUTH_MODE", "guests".into())]);
+fn an_unlinked_gateway_takes_guests_and_one_on_central_says_it_does_not() {
+    let open = spawn_gateway_with("guests_open", &[("BAYLEE_AUTH_MODE", String::new())]);
     let (_, config) = http(open.port, "GET", "/auth/config", None, "");
     assert!(config.contains("\"guests_enabled\":true"), "{config}");
     assert!(config.contains("\"auth_mode\":\"guests\""), "{config}");
 
-    let closed = spawn_gateway_with("guests_closed", &[("BAYLEE_AUTH_MODE", String::new())]);
+    let closed = spawn_gateway_with("guests_closed", &[("BAYLEE_AUTH_MODE", "central".into())]);
     let (_, config) = http(closed.port, "GET", "/auth/config", None, "");
     assert!(config.contains("\"guests_enabled\":false"), "{config}");
     assert!(config.contains("\"auth_mode\":\"central\""), "{config}");

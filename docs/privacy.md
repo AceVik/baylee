@@ -755,12 +755,16 @@ administration from the client"):
 
 - **Accounts:** handle, whether a guest, since when, the UTC **day** they were
   here last, how many games and decks, the latest ten games with who else sat
-  there, and their bans with the reason. No sign-in name, address, e-mail or
-  deck, and no search by one.
+  there, their bans with the reason, and since 0.5.5 the decks they keep at this
+  gateway, by name and card. No sign-in name, address or e-mail, and no search by
+  one. A deck kept at Central is encrypted there and never here.
 - **Finished games:** kind, format, when, how long, how it ended, and the handles
-  at the table. A ranked chair has no name here. No card, no action, no chat.
-- **Sums** over a period. A commander or a colour identity that fewer than five
-  decks had is left out.
+  at the table; since 0.5.5 also which level or model an AI's chair had, and
+  every chair's colours, commander and deck list out of the game's record. A
+  ranked chair has no name here: an administrator of Central is told it by
+  Central, in their own client, with rating and rank, and the gateway does not
+  learn it. No action, no chat.
+- **Sums** over a period, since 0.5.5 with what a single deck had.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,
   never what was typed. A line said to a table is in memory for two minutes.
@@ -1160,6 +1164,8 @@ The card catalog (`crates/baylee-catalog`) and the art cache
 (`BAYLEE_ART_PATH`) hold Scryfall's card data and images, including artists'
 names, and nothing about players. Requests to Scryfall send the User-Agent
 `baylee/<version>` and a card or printing id, and nothing about who asked.
+A gateway that keeps itself up to date asks GitHub for the newest version and
+fetches it there: GitHub sees the gateway's address, and nothing of a player.
 
 ## The legacy import file
 
@@ -1305,8 +1311,9 @@ hashes, which stay in the file only.
     when scenery or event art is used. That request does not name any
     private design, account or table. This runs independently of the
     app updater. The host sees the IP address and time of the request.
-  - **Updates (#326, desktop only):** at start and every six hours the
-    client asks `api.github.com` for the list of releases, without an
+  - **Updates (#326, desktop only):** at start, every hour, and up to
+    eight times an hour while a new version is expected (for a day at most)
+    the client asks `api.github.com` for the list of releases, without an
     account or any identifier of the player: the request carries
     `User-Agent: Baylee/<version>` and the `ETag` of GitHub's previous
     answer, nothing else. When a newer release exists it downloads the
@@ -1321,12 +1328,14 @@ hashes, which stay in the file only.
     `$LOCALAPPDATA/baylee` on Windows, in a directory keyed by a hash of the
     canonical installed launch path. It holds the staged download, complete
     versioned payloads, activation records, and local process-coordination
-    files. The selected payload and its predecessor remain; older payloads
+    files. While a networked game holds an update back it also holds the
+    gateway's address and the id of that game, for a day at most. The
+    selected payload and its predecessor remain; older payloads
     are removed at a subsequent launch only when no runtime can use them.
     Interrupted recovery keeps its records and required files until it can
     finish. The original package stays untouched. None of this local state
     is uploaded. An Android build makes the same request for the list of
-    releases at start and every six hours and downloads nothing; a browser or
+    releases at the same times and downloads nothing; a browser or
     iOS build makes no updater request.
 - **No tracking:** the gateway sets only the sign-in cookie described above. No analytics or
   telemetry library is linked, and the CORS policy allows no credentials.

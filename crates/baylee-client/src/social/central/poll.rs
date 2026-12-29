@@ -101,9 +101,9 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
     let work = job.clone();
     let retries = bridge.retries.clone();
     let (send, receive) = mpsc::sync_channel(1);
-    if bridge.handle.submit(move |account| {
-        let reply = worker::run(account, &work, &retries);
-        let clock = account.clock_offset().map(|by| by - set_wrong());
+    if bridge.handle.submit(async move |account| {
+        let reply = worker::run(account, &work, &retries).await;
+        let clock = account.clock_offset().await.map(|by| by - set_wrong());
         let _ = send.send((reply, clock));
     }) {
         bridge.jobs.pop_front();

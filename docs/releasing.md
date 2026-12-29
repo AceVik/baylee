@@ -1601,6 +1601,59 @@ server itself takes packages only once set to `BAYLEE_DEPLOY_FROM=release`
 itself, 2 h 43 min to the drain in 0.4.1.
 `baylee-deploy stage <tag> --from-source` stays the way to go without it.
 
+### Who else takes it: every gateway that runs itself
+
+Since 0.5.5 a gateway started with nothing but a database (crate
+`baylee-companions`) takes this same package: its agent and engines come from
+the package of its own version, and it installs a newer one as soon as the
+plain release `v<version>` is published, on machines we do not know. What
+that asks of every release from now on:
+
+- **The manifest stays readable for older gateways.** They refuse another
+  `kind` or `schema`, an unknown field, and a package without `baylee-gateway`,
+  `baylee-agent`, `baylee-engine-server` and `baylee-engine-standard-loops`.
+  A change to any of these reaches nobody who runs an older gateway: they stop
+  being updated, and say why in their log.
+- **`baylee-gateway schema`, `--metadata` of the agent and the engines, and the
+  lines between supervisor and gateway** (`baylee_companions::wire`) keep their
+  meaning; a field may be added, none renamed or removed. The old supervisor
+  asks and starts the new programs.
+- **A migration says which release can still read what it leaves behind**
+  (`readable_by`, the full version, `0.5.5-beta.o1`; a pre-release sorts below
+  its number). Where the installed release cannot, nothing is installed by
+  itself: the administrator is asked for a backup and a yes.
+- **A release that turns out bad** is followed by a higher version; taking the
+  GitHub release back stops those who have not installed it yet. One that does
+  not come up on a machine is undone there and not tried again.
+
+One key, held in GitHub's environment `server-release`, stands between a
+download and every such machine: it protects against a forged, swapped, cut or
+older package, from whoever controls the network, a mirror or the release's
+files. It does not protect against somebody who controls the repository's
+tags and workflows or that environment, since GitHub then signs for them.
+
+**The gateway image.** `release.yml`'s `server-image` puts the same signed
+programs on a Debian (`deploy/gateway/Dockerfile`, its base pinned by digest)
+and pushes `ghcr.io/acevik/baylee-gateway:<version>` and `:latest`, on a tag
+only and after `publish-server`; nothing waits for it. The package must be
+made public once, by hand, in GitHub's package settings after the first push.
+`deploy/gateway/compose.yaml` starts it with a PostgreSQL that has no TCP
+port. The gateway in it installs newer releases into its state volume, so an
+old image is only where a first start begins. The base's digest is raised by
+hand for Debian's security fixes.
+
+**Not built: other systems.** There is one package, for x86_64 Linux; elsewhere
+a gateway starts what lies beside it and says so.
+
+- *aarch64 Linux*: the target in the package's names and in what a gateway
+  expects; the five build parts on `ubuntu-22.04-arm`; the engine profiles
+  trained there; and the twin-engine digest test across both processors,
+  before such a host may be paired for a ranked match.
+- *Windows*: the programs' `.exe` names, build parts of its own, a state
+  directory whose rights are checked by its own rules (`state.rs` refuses
+  there today), the agent on loopback behind its token alone since there is
+  no socket, and a decision about code signing.
+
 ### The server key, once
 
 The owner does this once, on their own machine, before the first tag with
@@ -1867,6 +1920,16 @@ path for the reboot's tests only). That service also brings a deploy hook,
 `50-baylee-backup` (`docs/deploy-hooks.md`), that takes a `vor-deploy`
 snapshot in `before-switch`: with it installed, a deploy does not switch
 without one.
+
+### Clients between the gateway and their own update
+
+The gateway may be live before the client's packages are published. Its
+clients learn the new version as they connect again and look for theirs until
+it is there, within a quarter of an hour for the first two hours and half an
+hour after that (`docs/client.md` §"Updating"). So nothing has to be announced or
+pressed, and the order stays free. A platform whose package joins the release
+later (Android's) is waited for in the same way, for a day after the release.
+A release that takes longer than a day is found by the hourly look.
 
 ### Where the gateway listens
 

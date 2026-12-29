@@ -593,6 +593,9 @@ pub mod store {
     /// The file the client's own settings live in.
     const SETTINGS: &str = "client-settings.json";
 
+    /// A page's alone.
+    pub fn load_the_page_again() {}
+
     /// Reads the settings JSON, or `None` if there is nothing to read.
     pub fn read() -> Option<String> {
         read_named(SETTINGS)
@@ -856,6 +859,13 @@ pub mod store {
     /// The `localStorage` key holding the settings JSON. Namespaced because a
     /// browser origin is shared with whatever else is served from it.
     const KEY: &str = "baylee:client-settings";
+
+    /// Loads the page again, which is a browser client's update.
+    pub fn load_the_page_again() {
+        if let Some(window) = web_sys::window() {
+            let _ = window.location().reload();
+        }
+    }
 
     /// Reads the settings JSON, or `None` if there is nothing to read.
     pub fn read() -> Option<String> {

@@ -153,8 +153,8 @@ pub(super) fn send(
             return target.unreadable();
         };
         let failed = target.reply.clone();
-        if !handle.submit(move |account| {
-            let Ok(snapshot) = account.deck_version(id, revision) else {
+        if !handle.submit(async move |account| {
+            let Ok(snapshot) = account.deck_version(id, revision).await else {
                 return target.unreadable();
             };
             if snapshot.id != id || snapshot.revision != revision {

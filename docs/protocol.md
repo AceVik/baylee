@@ -1055,8 +1055,9 @@ is no account yet:
 ```
 
 - `auth_mode` is who comes in: `guests`, `central` (Baylee Central's
-  accounts, the default) or `mixed`, as the console or `BAYLEE_AUTH_MODE`
-  chose it, and `guests` is whether its door is open
+  accounts) or `mixed`, as the console or `BAYLEE_AUTH_MODE` chose it, and
+  with nobody's choice `central` where the gateway is linked to Central and
+  `guests` where it is not, and `guests` is whether its door is open
   (`docs/central-login.md` §"Who a gateway lets in").
 
 - `name` is `BAYLEE_GATEWAY_NAME`, trimmed. It is **absent** when unset, and
@@ -2729,7 +2730,10 @@ and adds no knowledge after the fact.
 
 A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
-allowance closes the socket with code 1008. The lobby, spectator and chat
+allowance closes the socket with code 1008. A client that downloads an update
+beside a game sends its seat's socket a WebSocket ping a second, which counts
+as any frame and which the gateway, or behind Central's relay the gateway
+behind it, answers by itself. The lobby, spectator and chat
 sockets count their frames the same way. Beneath the frames, every socket a
 player opens is read at a pace, in whatever pieces a message comes: a seat's
 at 512 KiB a second at most, after 4 MiB at once; the chat's at 256 KiB, after
@@ -3744,15 +3748,24 @@ turns 13 and 16):
 **A running game outlives a restart of its gateway** (stopped, or killed),
 on the same engine build (`docs/proposals/games-survive-restarts.md`
 §"Step 3b"). From its record's first stored piece until it ends, the gateway
-keeps each running casual game in `running_game`: the room and who may open
+keeps each running casual game, and each ranked duel it plays alone, in
+`running_game`: the room and who may open
 each chair (seat token hashes, the session key each chair is bound to), at
 most five seconds behind the lobby (`crates/baylee-gateway/src/keep/`). A reissued seat token
 (`POST /lobby/games/{id}/seat`) is kept before it is handed out, and the
 route answers `503` when it could not be; the write is tried again at
 every sweep, and until it goes through a restart restores the token before
 the reissue. A stop writes every game once
-more after the holds and then nothing. Ranked duels, Tower runs, challenges,
-and a game whose record stopped being stored are not kept.
+more after the holds and then nothing. Tower runs, challenges, and a game
+whose record stopped being stored are not kept.
+
+A ranked duel's row names its match and assignment at Central and no account.
+It is kept once its engine says a link of `RESUMING_RANKED_LINK`: an older
+engine ends such a game instead of resuming it. The restarted gateway claims
+the match again, both players come back through Central as after a lost
+connection, and the question they are asked has its whole time again. A duel
+mirrored on two gateways has no row: Central's journal is its record
+(§"Engine control for a protected ranked assignment").
 
 At start, before it serves, the gateway reads every kept game back, running
 and waiting for an engine; the preset and the engine artifact are its
@@ -4545,7 +4558,8 @@ it advertises them (`Identity::hostable`: well formed, of its protocol or an
 older one, never a newer one), and the gateway orders one only for a game
 its record says that build played, resumed after a restart. Its table then
 speaks that build's protocol, so a client that has not updated yet goes on
-with it, and one that has is told the table is older. Ranked duels,
+with it, and one that has is told the table is older. A ranked duel goes on
+the same way, on one gateway or on two. New ranked duels,
 challenges, Tower runs and replay jobs are held to this build's protocol, as
 before. A seat bridge or a hosted model chair speaks its own build's
 protocol, so one newer than its table is refused like a client.
@@ -4691,8 +4705,8 @@ password, or confirms an address at a gateway. `POST /auth/register`, `POST
 /auth/login`, `POST /auth/password`, `GET /auth/confirm`, `POST
 /auth/confirm/resend` and the console's `POST /admin/accounts/{id}/password`
 are gone (`404`), and so is the mailer. Whom a gateway lets in is its
-operator's choice (`BAYLEE_AUTH_MODE`: `guests`, `central`, the default, or
-`mixed`; `docs/central-login.md` §"Who a gateway lets in"): a guest through
+operator's choice (`BAYLEE_AUTH_MODE`: `guests`, `central` or `mixed`; unset,
+`central` where the gateway is linked to Central, else `guests`; `docs/central-login.md` §"Who a gateway lets in"): a guest through
 `POST /auth/guest`, a Central account through `POST /auth/central/login` where
 the gateway is connected (`BAYLEE_CENTRAL_CONFIG_FILE`). `GET /auth/config`
 says which: `auth_mode`, `central`, `guests_enabled` and
@@ -5368,15 +5382,18 @@ above, the same bounds, the same headers.
 | `GET /manage/statistics/connections?days=` | lost connections, clocks that ran out, and how fast the games answered by the hour (median, 95 of 100) |
 | `GET /manage/statistics/ai?days=` | each level of the house AI and each language model against people and against AIs: games, wins, lengths, answers the house gave for it |
 | `GET /manage/statistics/modes?days=` | each kind of game a person sat in: begun, won, lost, given up, left |
-| `GET /manage/games?kind=&format=&player=&day=&before=` | the finished games, the newest first, 25 a page; `next` is the next page's `before` |
+| `GET /manage/games?kind=&format=&player=&name=&day=&before=` | the finished games, the newest first, 25 a page; `next` is the next page's `before`. A chair says who sat there: a handle, or which level of the house AI or which model (`mind`), and with which `colours` and `commander`. `player` is an account's id, `name` a part of a display name, `#tag` or both |
+| `GET /manage/games/{id}/decks` | every chair's commanders, deck and sideboard, a line for each name (`4 Forest`), out of the game's record: `404` where that is gone. `409` while the game is played: its decks are hidden cards, which only a followed table shows (§"What the administrator sees") |
 | `GET /manage/players?q=&offset=` | the accounts, guests among them, 50 a page: `Name#Tag`, since when, the UTC day they were here last, games, the ban in force. Searched by a part of the display name, `#tag` or both; a sign-in name is neither shown nor searched |
 | `GET /manage/players/{id}` | one of them: beside that how many decks, the latest ten games and the latest twenty bans |
+| `GET /manage/players/{id}/decks` | the decks it keeps at this gateway, those saved last first, at most 200, in the same lines. Decks an account keeps at Central are encrypted there and are read by nobody but their player |
 | `GET /manage/cards?q=` | the cards with the text in their English name, how far this build plays each, and the block in force |
 | `GET /manage/cards/blocks?offset=` | the blocks and their history, those in force first |
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
 | `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
-| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last |
+| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it |
+| `POST /manage/updates` | `{"mode"?, "yes"?}`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`; `yes` names the one version that changes the database for good and may be installed all the same. `204`, heeded within seconds and logged with the administrator's account; `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides or no such version waits |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
@@ -5424,9 +5441,15 @@ server cannot do it yet, and everything else works.
   before it such a game counts as `won`, and the count is `null`.
 - A ranked chair has a name only at Central. It is a chair without a person
   here: such a game counts in every sum but `players`, and is on nobody's page.
-- A commander or a colour identity that fewer than five decks had is not listed
-  (`listed_from`): it would tell of a person. Nor is a card in any list of
-  `/manage/statistics/cards` but `never`; the sums of a coverage hold it.
+  The client of an administrator **of Central** asks Central who sits in the
+  ranked games it shows (`Ask::Seated`, 50 at once, once each) and puts name,
+  tag, rating and rank in the chairs. The gateway is not told, and whoever
+  administers only the gateway sees the pseudonyms: that a host learns no name of
+  a ranked player is Central's promise to them.
+- What a single deck had is listed (`listed_from` is 1 since 0.5.5; before it a
+  commander, a colour identity or a card needed five): an administrator may know
+  who played what (owner, 28.12.2026). A share of wins still needs `share_from`
+  decided decks, because it says nothing of fewer.
 - Every sum of `/manage/statistics` is counted at most once a minute for a period
   of up to 30 days and once in ten for a longer one, in one read-only transaction
   whose queries end after a minute. Each has the period before beside it.
@@ -7898,6 +7921,13 @@ before it replaces the gateway (`baylee-deploy`, crate baylee-ops). A listing
 without the field comes from an older gateway and means `true`. It is an
 added field, not a new message, so `PROTOCOL_VERSION` does not move.
 
+A page also carries `version`, the release this gateway runs, and `release`,
+a newer one it knows of (absent when it knows none; no gateway looks for one
+yet). Both are optional and only a hint: a client older than what it reads
+there looks for its own update (`docs/client.md` §"Updating"), and takes
+nothing about that update from the gateway. The answers of the routes that
+change a room carry neither.
+
 Every listing, pushed or asked for, also carries `stats`, the three numbers
 of `GET /lobby/stats` below, so the lobby header needs no second request. A
 pushed page that would be byte-for-byte the one this socket was sent last is
@@ -8990,8 +9020,61 @@ gateway schema. Only a completed, authenticated engine record with a valid
 terminal turn and winner seats supplies a result. The host retries delivery
 across Central failures and gateway restarts. An interrupted launch, failed
 loading or aborted engine releases the assignment without charging either
-player a loss. The game-over view on each connected player's seat socket
+player a loss. A running match is not interrupted by a restart: it is resumed
+from its record, as long as the gateway is back within the
+five minutes Central waits for a single host. The game-over view on each connected player's seat socket
 comes directly from the engine. Central publishes the resulting ratings.
+
+### An update and the ranked matches that run
+
+A gateway that replaces itself (`docs/guide/gateway.md`) keeps its ranked
+matches. It offers its new engine at once and finishes each running match on
+the engine that began it.
+
+- **One gateway.** The match is resumed from its record, as above.
+- **Two gateways.** One host of a match may be away for as long as the other
+  one is there. So the two must not restart together, and a gateway restarts
+  for an update only while the other host of each of its mirrored matches is
+  connected. Both decide without speaking to each other: time is cut into
+  windows of five minutes, and a hash of the match and the window says which
+  of the two hosts has that window (`ranked/turn.rs`). A restart begins only
+  in a window's first three minutes. After thirty minutes the gateway stops
+  waiting for its turn, never for its partner.
+- **What a restart would end.** A match still being set up, one on an engine
+  that cannot resume it, and any other game that is not kept hold the restart
+  back. While an update is ready and such a game runs, the gateway offers no
+  ranked capacity, so it empties.
+- **The same opening, byte for byte.** Both hosts of a match vote on what their
+  engines did, and a difference ends it as disputed. So an engine that takes a
+  match up again is given the very bytes the first one was: for one gateway
+  those in the record's header, for two those in `ranked_run.opening`. Only the
+  build that began the match may make them again from the decks. Any other
+  gateway without them votes on nothing, not even against the match; its place
+  is empty when its lease ends, 45 seconds at most, and the other host leads
+  and gets a new second one (`ranked/replicate/inbox.rs`, `table`).
+- **A match that cannot go on.** One this gateway played alone is given back
+  to Central without a score within seconds when its record or its opening is
+  not there, or when the gateway's own agent comes in without its engine. A
+  gateway whose agents its operator starts waits 160 seconds for another one
+  that has it. Central lets no host give a mirrored match back; without either
+  host it ends the match after five minutes.
+- **What a returning player is told.** Central ends a match without a score
+  when its only host answers `403` with the error `no matching ranked seat` to
+  a player who comes back. Those words are part of the protocol, and this
+  gateway says them only of a game that is over or gone. A kept game is back before
+  anybody is answered. Until this gateway is the ranked host again it says
+  `503`; then it gives the chair, also while the game waits for its engine. A
+  game Central knows and this gateway has yet to begin is waited for. Where a
+  crash cut its start off it is `503`, until the decks are submitted again or
+  the match is given back after 90 seconds; the client only asks for its chair
+  once Central names a game, so for its players it is the latter. When Central
+  refuses the player, that is `401`, `409` or `503`.
+- **What it takes.** The engine that began the match is 0.5.5 or later: an
+  older one resumes no ranked duel, and an older gateway wrote down neither the
+  opening nor the match, so the first update to 0.5.5 waits for the last ranked
+  match. And Central keeps a running match when its host offers another build
+  (its `docs/ranked.md` §"A host that comes back updated"): that Central is
+  deployed before the first gateway of 0.5.5.
 
 ### Engine control for a protected ranked assignment
 

@@ -1,5 +1,5 @@
 //! The gateway's accounts: `GET /manage/players`, `GET /manage/players/{id}`,
-//! and a ban or its end. No sign-in name, address, e-mail or deck is in any of
+//! and a ban or its end. No sign-in name, address or e-mail is in any of
 //! it, and nobody is found by their sign-in name.
 
 use std::collections::BTreeMap;
@@ -245,8 +245,8 @@ pub(crate) struct ManagePlayer {
 /// @operation-id `manage_player`
 /// @summary One account of a gateway, for its administrator
 /// @description One account: what the list says of it, how many decks it keeps,
-/// its latest games and its bans. No address, e-mail, sign-in name or deck. A
-/// read is not logged.
+/// its latest games and its bans. No address, e-mail or sign-in name; its decks
+/// have a page of their own. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @path-param id: String format=uuid "The account's id at this gateway"

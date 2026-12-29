@@ -382,6 +382,7 @@ pub fn serve_lan(print_only: bool) -> Result<i32> {
         // No Central here: the phone comes in as a guest.
         .env("BAYLEE_AUTH_MODE", "guests")
         .env("BAYLEE_CATALOG_UPDATES", crate::stack::catalog_updates())
+        .env("BAYLEE_COMPANIONS", "off")
         .env("RUST_LOG", &rust_log)
         .stdout(log("gateway")?)
         .stderr(log("gateway")?)

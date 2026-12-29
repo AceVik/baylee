@@ -70,6 +70,7 @@ mod players;
 mod server;
 mod statistics;
 mod tables;
+pub(crate) mod updates;
 
 pub(crate) use games::unsettled;
 
@@ -142,6 +143,8 @@ pub(crate) struct Limits {
     sums: Sums,
     /// Who may count one.
     turns: Turns,
+    /// Held by whoever writes the choice about updates.
+    choosing: tokio::sync::Mutex<()>,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
 }
@@ -234,6 +237,7 @@ impl Limits {
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
             sums: Sums::default(),
             turns: Turns::new(connections),
+            choosing: tokio::sync::Mutex::default(),
             live: Held::new(),
             metrics: Held::new(),
         })
@@ -274,6 +278,7 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(notices::routes())
         .merge(tables::routes())
         .merge(server::routes())
+        .merge(updates::routes())
         .route_layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), guard))
         .route_layer(axum::middleware::map_response(sealed))

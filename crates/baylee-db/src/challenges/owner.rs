@@ -21,6 +21,13 @@ impl Owner {
         Self::scope(db, "/baylee/ranked/v1").await
     }
 
+    /// Try to be the one gateway of this schema that starts its own parts.
+    /// # Errors
+    /// Database connectivity or lock failure.
+    pub async fn acquire_gateway(db: &DatabaseConnection) -> Result<Option<Self>, DbErr> {
+        Self::scope(db, "/baylee/gateway/v1").await
+    }
+
     async fn scope(db: &DatabaseConnection, scope: &str) -> Result<Option<Self>, DbErr> {
         // Keep the same TLS, credentials and URL-configured search_path without
         // serializing them. A long-lived pool checkout would starve ordinary

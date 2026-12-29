@@ -275,6 +275,7 @@ enum Scenario {
     Migration,
     Ranked,
     Replicated,
+    Single,
     Runners,
     Carousel,
 }
@@ -286,6 +287,7 @@ impl Scenario {
             Self::Migration => "central_native_test",
             Self::Ranked => "central_ranked_test",
             Self::Replicated => "central_replica_test",
+            Self::Single => "central_single_test",
             Self::Runners => "central_runners_test",
             Self::Carousel => "central_carousel_test",
         }
@@ -302,6 +304,7 @@ fn integration(scenario: Scenario) {
             Scenario::Replicated => {
                 return ranked::replication::run(&runtime, &served, &store, &operator);
             }
+            Scenario::Single => return ranked::single::run(&runtime, &served, &store, &operator),
             Scenario::Runners => return ranked::runners::run(&runtime, &served, &store, &operator),
             Scenario::Carousel => {
                 return ranked::runners::carousel(&runtime, &served, &store, &operator);

@@ -71,3 +71,68 @@ fn an_account_that_0_5_0_saved_over_signs_in_with_its_newer_settings() {
     assert!(saved["chat"].get("sounds").is_none(), "the older name goes");
     assert!(saved["chat"].get("notices").is_some());
 }
+
+/// What 0.5.3 and 0.5.4 know of the order of triggers. They have to read an
+/// account a newer client saved, and what they do not know of has to be there
+/// still once they saved over it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct OlderTriggers {
+    pairs: Vec<Value>,
+    accept_known: bool,
+}
+
+#[test]
+fn what_this_client_keeps_about_triggers_outlives_an_older_ones_save() {
+    use baylee_client_core::triggerorder::{TriggerKey, rule::Reach};
+    let kept: Value = serde_json::json!({
+        "trigger_order": {
+            "pairs": ["c1.0>c2.0"],
+            "accept_known": false,
+            "rules": ["c1.0>c2.0>c3.1"],
+            "reach": "game",
+            "unsaid": true,
+            "skip_same": true,
+        }
+    });
+    let newer = strict("this", kept);
+    assert_eq!(newer.trigger_order.rules.len(), 1);
+    assert_eq!(newer.trigger_order.reach, Reach::Game);
+    let stored = own(&newer);
+
+    let mut older: OlderTriggers =
+        serde_json::from_value(stored["trigger_order"].clone()).expect("an older client reads it");
+    assert_eq!(older.pairs.len(), 1);
+    older.accept_known = true;
+    let mut submitted = stored.clone();
+    submitted["trigger_order"] = serde_json::to_value(older).expect("its own document");
+    let saved = baylee_account::saved_over(&stored, submitted).expect("one device");
+    let read = strict("this", saved);
+    let mut expected = newer.trigger_order.clone();
+    expected.accept_known = true;
+    assert_eq!(read.trigger_order, expected);
+    let key = |card| {
+        TriggerKey::Card(baylee_core::ids::AbilityRef::new(
+            baylee_core::ids::CardIndex::new(card),
+            0,
+        ))
+    };
+    assert_eq!(read.trigger_order.knows(key(1), key(2)), Some(true));
+}
+
+/// One entry nobody can read costs that entry, never the sign-in.
+#[test]
+fn an_unreadable_word_about_triggers_is_left_aside() {
+    use baylee_client_core::triggerorder::rule::Reach;
+    let stored = serde_json::json!({
+        "trigger_order": {
+            "rules": ["c1.0>c2.0", 7, "c1", {"of": "a later client"}],
+            "reach": "the whole tournament",
+            "unsaid": "yes",
+            "skip_same": [1],
+        }
+    });
+    let read = strict("a later one", stored).trigger_order;
+    assert_eq!(read.rules.len(), 1);
+    assert_eq!(read.reach, Reach::default());
+    assert!(!read.unsaid && !read.skip_same);
+}

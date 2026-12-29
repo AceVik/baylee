@@ -260,6 +260,7 @@ fn a_directory_that_is_not_one_set_of_terms_refuses_startup() {
         let dir = terms_dir(&format!("refused-{name}"), &files);
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
             .env_remove("DATABASE_URL")
+            .env("BAYLEE_COMPANIONS", "off")
             .env("PORT", "0")
             .env("BAYLEE_TERMS_PATH", &dir)
             .output()

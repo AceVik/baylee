@@ -141,8 +141,9 @@ impl Journal {
         }
         let (send, recv) = mpsc::sync_channel(1);
         let write = self.loaded.then(|| self.data.clone());
-        if owner.submit(move |account| {
+        if owner.submit(async move |account| {
             let answer = Cache::for_account(account)
+                .await
                 .and_then(|cache| match write {
                     Some(data) => cache.save(&data).map(|()| Saved::Written),
                     None => cache.load().map(Saved::Loaded),

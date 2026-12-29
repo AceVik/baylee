@@ -528,6 +528,22 @@ fn a_table_that_refused_the_protocol_is_never_dialled_again() {
     }
 }
 
+/// A table too new for this client says how far the client's own update is,
+/// and that the player has to fetch it only where that is so.
+#[test]
+fn a_table_that_is_too_new_says_how_far_this_clients_update_is() {
+    use baylee_client_core::updating::Updating;
+    let table = baylee_protocol::PROTOCOL_VERSION + 1;
+    let (mut app, _link, _dials) = app_with(LinkState::Refused { table }, ORDINARY);
+    for stands in [Updating::Awaited, Updating::Arriving, Updating::Ready] {
+        app.insert_resource(OwnUpdate(stands));
+        advance(&mut app, 1.0);
+        let note = app.world().resource::<Duel>().link_note.unwrap();
+        assert_eq!(note.phrase, stands.at_a_table());
+        assert_ne!(note.phrase, Phrase::ClientOutdated);
+    }
+}
+
 /// A table that comes back takes the notice off the bar and resets the
 /// schedule, so the *next* drop is dialled promptly rather than at the
 /// cap the last one ended on.

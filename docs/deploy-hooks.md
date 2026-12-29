@@ -178,6 +178,10 @@ deploy does not wait for running games while every one is kept:
   `/opt/baylee/engines/<rev>/`, each an ancestor of the release (a rollback
   keeps nothing: the older agent would refuse a newer engine and start none),
   and the current build and the kept ones fit the agent's sixteen engines.
+  A ranked duel this gateway plays alone counts as kept since 0.5.5, once its
+  engine can resume it. One mirrored on two gateways counts while its other
+  host is connected and goes on without this one meanwhile (`docs/protocol.md`
+  §"An update and the ranked matches that run").
   Otherwise it waits as before and says why. Waiting
   rooms are not kept: they hold the deploy as before, for at most
   `BAYLEE_DEPLOY_ROOM_GRACE` minutes.

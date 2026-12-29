@@ -18,6 +18,13 @@ pub struct TowerSeat {
     tower: Option<[u8; 16]>,
 }
 
+crate::clerk::wire::record!(TowerSeat {
+    game_id: Uuid,
+    seat: u32,
+    seat_token: zeroize::Zeroizing<String>,
+    tower: Option<[u8; 16]>,
+});
+
 impl TowerSeat {
     fn validate(&self, run: Uuid) -> Result<(), Error> {
         if self.seat != 0

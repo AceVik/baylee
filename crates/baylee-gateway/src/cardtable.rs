@@ -112,6 +112,18 @@ pub(crate) struct ConsoleCardTable {
     retry_secs: Option<i64>,
 }
 
+impl ConsoleCardTable {
+    /// It has no verdict on any card.
+    pub(crate) const fn empty(&self) -> bool {
+        self.cards == 0
+    }
+
+    /// The gateway keeps it by itself.
+    pub(crate) const fn kept(&self) -> bool {
+        self.kept
+    }
+}
+
 /// `null` where it cannot be read; the console's other numbers do not wait.
 pub(crate) async fn console(state: &Shared) -> Option<ConsoleCardTable> {
     let stand = keep::stand(state.catalog.as_ref()?)

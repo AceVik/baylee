@@ -2,7 +2,8 @@
 //! tolerant recovery path is deliberately independent of this operation.
 use super::{BUILTIN, DECKS, StoredDeck};
 use baylee_account::{
-    Account, Error,
+    Error,
+    clerk::Clerk,
     decks::{DeckDraft, DeckSource, ImportedDeck, ImportedVersion},
 };
 use sha2::{Digest, Sha256};
@@ -183,7 +184,7 @@ fn parse(bytes: &[u8], device: Uuid) -> Result<VecDeque<Snapshot>, Error> {
 
 impl Device {
     /// Read the file on the worker, then publish at most one private deck per job.
-    pub(in crate::lobby) fn step(&mut self, account: &mut Account) -> Result<bool, Error> {
+    pub(in crate::lobby) async fn step(&mut self, account: &mut Clerk) -> Result<bool, Error> {
         if self.rows.is_none() {
             self.rows = Some(read()?);
         }
@@ -196,12 +197,14 @@ impl Device {
             saved_at: row.saved_at,
             revision: row.revision,
         };
-        self.imported += account.import_decks_count(
-            row.key,
-            vec![ImportedDeck {
-                versions: vec![version],
-            }],
-        )?;
+        self.imported += account
+            .import_decks_count(
+                row.key,
+                vec![ImportedDeck {
+                    versions: vec![version],
+                }],
+            )
+            .await?;
         rows.pop_front();
         self.scanned += 1;
         Ok(rows.is_empty())

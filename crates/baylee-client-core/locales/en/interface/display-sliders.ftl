@@ -205,7 +205,7 @@ RowProfiles = Profiles
 RowCheckUpdates = Check automatically
 
 # Updates: what checking sends.
-HelpCheckUpdates = Asks GitHub at start and every six hours; GitHub sees your IP address and this version. Off: no request at all
+HelpCheckUpdates = Asks GitHub at start and every hour, and more often while a new version is expected; GitHub sees your IP address and this version. Off: no request at all
 
 # Updates: installing on its own.
 RowInstallUpdates = Install automatically

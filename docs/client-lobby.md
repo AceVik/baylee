@@ -1270,6 +1270,28 @@ passing line: which table, and the reason (`Lobby::hear_of_the_closed`,
 The page is not in the browser yet: the gateway refuses anything a web page
 sends there. The browser shows the popover.
 
+### Names, decks and what stays out
+
+Everything the page shows carries `Name#Tag` (owner, 28.12.2026):
+
+- **Ranked chairs** are named by Central. The page asks for the ranked games it
+  shows (`desk/seated.rs`, `AtCentral::Seated`), once each, where the account is
+  an administrator of Central, and puts the name, the rating and the rank in: on
+  the tables, on a table's page with each player's deck, among the players here,
+  in the finished games and on a person's page. A Central from before the
+  question leaves the pseudonym "Ranked player" and no error; who administers
+  the gateway alone is told below the list why.
+- **AI chairs** say which level of the house AI or which model sat there, once
+  the game's record is added up.
+- **A finished game** opens (`Detail::Game`): how it ended, who sat there with
+  which colours and commander, and every deck, card by card. A game whose record
+  is gone, and a gateway from before 0.5.5, show it without the decks.
+- **A player's page** lists the decks they keep at the gateway, and each opens.
+  Their ranked games are read at Central by the name and tag, which both have
+  the same.
+- **Left out** is what people write to each other in the chat, and the page says
+  so.
+
 ### What the administration says to players
 
 What the gateway's listing carries (`docs/protocol.md` §"What the administration

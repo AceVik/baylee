@@ -482,8 +482,10 @@ async fn a_finished_game_says_how_it_ended_and_who_sat_there() {
     run(
         db,
         "INSERT INTO game_tally (game_id) VALUES ('b'); \
-         INSERT INTO game_tally_seat (game_id, seat, who, name) \
-         VALUES ('b', 0, 'person', NULL), ('b', 1, 'house', 'expert')",
+         INSERT INTO game_tally_seat (game_id, seat, who, name, cards, answers, stood_in, \
+             clocks, lost, back, sat_down, away) \
+         VALUES ('b', 0, 'person', NULL, 60, 0, 0, 0, 0, 0, 0, false), \
+             ('b', 1, 'house', 'expert', 60, 0, 0, 0, 0, 0, 0, false)",
     )
     .await;
     let again = finished(db, &any(), &[], 10).await.expect("games");
@@ -514,6 +516,7 @@ async fn an_accounts_decks_are_told_with_their_cards() {
             format: sea_orm::ActiveValue::Set("modern".into()),
             cards: sea_orm::ActiveValue::Set(vec!["60 Forest".into()]),
             sideboard: sea_orm::ActiveValue::Set(vec!["1 Shock".into()]),
+            updated_at: sea_orm::ActiveValue::Set(time::OffsetDateTime::UNIX_EPOCH),
             ..Default::default()
         };
         baylee_db::entity::deck::Entity::insert(deck)

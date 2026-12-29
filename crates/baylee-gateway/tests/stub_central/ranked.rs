@@ -14,6 +14,8 @@ pub struct Reservation {
     /// What `HostRequest::AiSeats` is answered, or `None` to refuse it as a
     /// Central built before the question does.
     ai_seats: Option<u8>,
+    /// How long a host waits for the answer to its start.
+    start_takes: std::time::Duration,
 }
 
 /// A finished match, as the stub names it to its players.
@@ -145,9 +147,23 @@ impl Stub {
             voided: None,
             attempts: 0,
             ai_seats,
+            start_takes: std::time::Duration::ZERO,
         });
         id
     }
+
+    /// Central holds a started game for so long before its host hears of it.
+    pub fn ranked_start_takes(&self, long: std::time::Duration) {
+        let mut held = self.shared.ranked.lock().unwrap();
+        held.as_mut().expect("a match").start_takes = long;
+    }
+
+    /// The game the match was started with, as Central tells its players.
+    pub fn ranked_game(&self) -> Option<Uuid> {
+        let held = self.shared.ranked.lock().unwrap();
+        held.as_ref()?.assignment.game.map(Uuid::from_bytes)
+    }
+
     /// The match a game was started for.
     pub(super) fn ranked_match_of(&self, game: Uuid) -> Option<Uuid> {
         let held = self.shared.ranked.lock().unwrap();
@@ -277,6 +293,9 @@ pub(super) fn reply(shared: &Shared, request: HostRequest) -> Option<HostRespons
                     .all(|pool| pool.len() == 1 && pool[0].copies == 60)
             );
             r.assignment.game = Some(game);
+            let takes = r.start_takes;
+            drop(held);
+            std::thread::sleep(takes);
             Some(HostResponse::Done)
         }
         HostRequest::Finish {

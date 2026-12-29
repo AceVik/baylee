@@ -260,6 +260,41 @@ ManageCardTableFills = Empty: decks are not checked and no ranked games are host
 ManageCardTableByHand = Empty: decks are not checked and no ranked games are hosted. Updates are off: fill it with baylee-catalog.
 # Arguments: span
 ManageCardTableTrouble = The last download failed. Next attempt in { $span }.
+# The parts of a gateway, and what becomes of a newer version of it.
+ManageParts = Parts of this gateway
+ManagePart = Part
+ManagePartFrom = Where it comes from, what to do
+ManagePartAgent = Games (agent and engines)
+ManagePartRanked = Ranked games
+ManagePartCentral = Link to Baylee Central
+ManagePartAddress = Public address
+ManagePartDoor = Who comes in
+ManagePartStarting = Starting
+ManagePartRunning = Running
+ManagePartMissing = Missing
+ManagePartOff = Off
+ManagePartYours = Yours
+ManageUpdates = Updates
+ManageUpdatesInstall = Install by itself
+ManageUpdatesTell = Only tell me
+ManageUpdatesOff = Do not look
+ManageUpdatesTitle = Updates of this gateway
+ManageUpdatesBody = A newer version is downloaded, checked against Baylee’s signature and installed. Running games go on.
+ManageUpdatesLocked = Set on the server with BAYLEE_UPDATES.
+ManageUpdatesOwnBuild = You built this gateway yourself: a newer version is named here, and you install it.
+# Arguments: version
+ManageUpdateOut = Version { $version } is out
+# Arguments: version
+ManageUpdateReady = Version { $version } waits for running games
+# Arguments: version
+ManageUpdateAsks = Version { $version } waits for your yes
+# Arguments: version
+ManageUpdateAsksTitle = Install version { $version }?
+ManageUpdateAsksBody = It changes the database for good: the version before it cannot use it any more. Make a backup first.
+ManageUpdateAsksGo = Install
+ManageUpdatesSaved = The choice for updates is saved.
+# Arguments: version
+ManageUpdateAgreed = Version { $version } will be installed.
 ManageEnginesBusy = Engine places in use
 ManageNoEngineHost = No engine host is connected.
 # Arguments: count

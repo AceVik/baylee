@@ -13,6 +13,7 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
+use super::updates::{ManagePart, ManageUpdates};
 use crate::admin::Refusal;
 use crate::blocks::iso;
 use crate::metrics::{DayHistory, ErrorCounts};
@@ -74,6 +75,12 @@ pub(crate) struct ManageServer {
     /// @description The card table decks are checked against, `null` where it
     /// cannot be read.
     card_table: Option<crate::cardtable::ConsoleCardTable>,
+    /// @description The parts of this gateway, each with where it comes from
+    /// and, where something is missing, the remedy.
+    parts: Vec<ManagePart>,
+    /// @description How updates stand; `null` where the operator starts the
+    /// parts and installs the programs.
+    updates: Option<ManageUpdates>,
 }
 
 /// A disk.
@@ -184,5 +191,11 @@ async fn server(
         errors: day.errors,
         backup: backup().await,
         card_table: crate::cardtable::console(&state).await,
+        parts: crate::parts::rows(&state)
+            .await
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        updates: crate::parts::update(&state).map(Into::into),
     }))
 }

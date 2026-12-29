@@ -107,7 +107,8 @@ impl Out<'_, '_, '_> {
             self.commands,
             self.kit,
             def.label.text(self.lang),
-            Some(help.text(self.lang)),
+            // The lines under it say themselves what they do.
+            (row != Row::TriggerOrder).then(|| help.text(self.lang)),
             control,
             (scope != self.said).then(|| (storage, scope.tag().text(self.lang))),
         );

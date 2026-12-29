@@ -47,8 +47,7 @@ struct CardUseAsked {
     /// first, `won` and `lost` those with the highest and the lowest share of
     /// wins that have one, `cast` those cast most often, `faults` those in the
     /// most stopped or reported games, `never` those no counted deck ever held,
-    /// by name. All but `never` list only what at least five decks had in the
-    /// period.
+    /// by name. All but `never` list what a deck had in the period.
     #[serde(default)]
     list: List,
     /// @description Only those this gateway plays so far.
@@ -337,8 +336,7 @@ impl Table {
 /// or 365 UTC days: how many decks, how many of them won, how often a card was
 /// cast and used, and how many of its games stopped or were reported, for each
 /// card and for all of one coverage together, beside the same of as many days
-/// before. A card that fewer than five decks had in the period is in the sums and
-/// not listed. Added up from the finished games one by one in the background; no
+/// before. Added up from the finished games one by one in the background; no
 /// deck and no player is in it. Counted at most once a minute for each period,
 /// of 90 days or more every ten minutes. A read is not logged.
 /// @tag Administration

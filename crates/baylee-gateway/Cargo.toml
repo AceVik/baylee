@@ -22,6 +22,8 @@ path = "tests/e2e.rs"
 # server and one that seats cards from its environment is a table its
 # operator can stack in silence.
 dev-table = []
+# A signed package of a test's own instead of the release's.
+test-packages = ["baylee-companions/test-source"]
 
 [dependencies]
 # Its programs look cards up, so they hold the pool (`baylee-cards-pool`).
@@ -49,6 +51,9 @@ baylee-cards-index.workspace = true
 # Deals and runs booster drafts. Only a host links the print sheets.
 baylee-draft.workspace = true
 baylee-catalog.workspace = true
+# The supervisor that brings the agent and the engines along, and what it
+# and the gateway tell each other.
+baylee-companions.workspace = true
 baylee-core.workspace = true
 baylee-challenges.workspace = true
 baylee-db.workspace = true
@@ -136,6 +141,7 @@ baylee-seat.workspace = true
 # that plays its bridges in process too.
 baylee-seathost.workspace = true
 tempfile.workspace = true
+semver.workspace = true
 time = { workspace = true, features = ["macros"] }
 # Paused time, so a test of the record writer's retries does not wait them out.
 tokio = { workspace = true, features = ["test-util"] }

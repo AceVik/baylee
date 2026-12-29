@@ -330,11 +330,11 @@ impl Binding {
         let lifetime = Arc::new(());
         let still_seated = Arc::downgrade(&lifetime);
         let session = self.session.account.clone();
-        if self.session.account.submit(move |account| {
+        if self.session.account.submit(async move |account| {
             if still_seated.upgrade().is_none() || !session.is_active() {
                 return;
             }
-            let proof = match account.advent(advent::Request::Table { request }) {
+            let proof = match account.advent(advent::Request::Table { request }).await {
                 Ok(advent::Response::Table {
                     response: table::Response::Grant { proof },
                 }) => Ok(Some(proof)),

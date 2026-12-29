@@ -459,13 +459,61 @@ pub fn check_signed(
 ) -> Result<Manifest, Refused> {
     let manifest: Manifest = serde_json::from_slice(package.manifest)
         .map_err(|e| Refused::MalformedManifest(e.to_string()))?;
-    check_fields(&manifest, expect)?;
+    check_fields(&manifest, expect, &PROGRAMS)?;
     let archive = package.archive.ok_or(Refused::NoArchive)?;
-    let unpacked = unpack(archive, &manifest, dest);
+    unpack_only(archive, &manifest, dest, None)?;
+    Ok(manifest)
+}
+
+/// The manifest alone, checked as [`verify`] checks it (the signature before
+/// a byte is parsed, then every field), for a gateway that fetches its own
+/// package: it knows no commit to expect, since a self-built one may stand
+/// past the tag, so tag, version and signature decide and the signed commit
+/// is taken over. `needs` are the programs it wants of the package.
+///
+/// # Errors
+/// The first [`Refused`].
+pub fn signed_manifest(
+    manifest: &[u8],
+    signature: &[u8],
+    keys: &[VerifyingKey],
+    tag: &str,
+    glibc: Option<&str>,
+    needs: &[&str],
+) -> Result<Manifest, Refused> {
+    if keys.is_empty() {
+        return Err(Refused::NoKeys);
+    }
+    check_signature(manifest, signature, keys)?;
+    let manifest: Manifest =
+        serde_json::from_slice(manifest).map_err(|e| Refused::MalformedManifest(e.to_string()))?;
+    let commit = manifest.commit.clone();
+    let expect = Expect {
+        tag,
+        commit: &commit,
+        glibc,
+    };
+    check_fields(&manifest, &expect, needs)?;
+    Ok(manifest)
+}
+
+/// Unpacks `archive` as [`verify`] does, every byte of it held to the checked
+/// `manifest`, and writes only the programs in `keep` to `dest` (all of it
+/// for `None`), a directory that must not exist yet.
+///
+/// # Errors
+/// The first [`Refused`]; `dest` is removed again.
+pub fn unpack_only(
+    archive: &Path,
+    manifest: &Manifest,
+    dest: &Path,
+    keep: Option<&[&str]>,
+) -> Result<(), Refused> {
+    let unpacked = unpack(archive, manifest, dest, keep);
     if unpacked.is_err() {
         let _ = fs::remove_dir_all(dest);
     }
-    unpacked.map(|()| manifest)
+    unpacked
 }
 
 fn field(field: &'static str, found: &str, expected: &str) -> Result<(), Refused> {
@@ -481,8 +529,8 @@ fn field(field: &'static str, found: &str, expected: &str) -> Result<(), Refused
 }
 
 /// The manifest against what the deploy expects, and its names and digests
-/// against what a package may hold.
-fn check_fields(manifest: &Manifest, expect: &Expect<'_>) -> Result<(), Refused> {
+/// against what a package may hold; `needs` is what it must.
+fn check_fields(manifest: &Manifest, expect: &Expect<'_>, needs: &[&str]) -> Result<(), Refused> {
     field("kind", &manifest.kind, KIND)?;
     field("schema", &manifest.schema.to_string(), &SCHEMA.to_string())?;
     field("repository", &manifest.repository, REPOSITORY)?;
@@ -508,13 +556,13 @@ fn check_fields(manifest: &Manifest, expect: &Expect<'_>) -> Result<(), Refused>
         });
     }
     field("target", &manifest.target, TARGET)?;
-    let needs = glibc(&manifest.glibc).ok_or_else(|| Refused::Field {
+    let floor = glibc(&manifest.glibc).ok_or_else(|| Refused::Field {
         field: "glibc",
         found: manifest.glibc.clone(),
         expected: "a glibc version".into(),
     })?;
     if let Some(has) = expect.glibc {
-        let ok = glibc(has).is_some_and(|has| needs <= has);
+        let ok = glibc(has).is_some_and(|has| floor <= has);
         if !ok {
             return Err(Refused::GlibcTooNew {
                 needs: manifest.glibc.clone(),
@@ -554,9 +602,9 @@ fn check_fields(manifest: &Manifest, expect: &Expect<'_>) -> Result<(), Refused>
             "programs and trees of {total} bytes together"
         )));
     }
-    for needed in PROGRAMS {
-        if !names.contains(needed) {
-            return Err(Refused::Missing(needed.to_owned()));
+    for needed in needs {
+        if !names.contains(*needed) {
+            return Err(Refused::Missing((*needed).to_owned()));
         }
     }
     for profile in &manifest.engine_profiles {
@@ -726,7 +774,14 @@ fn io_refusal(what: &str) -> impl Fn(io::Error) -> Refused + '_ {
 /// Checks the archive's size and digest, then writes every program and
 /// every tree's file it holds to a new `dest`, each held to the manifest as
 /// it is written: programs at the top, a tree's files under `dest/<tree>/`.
-fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refused> {
+/// With `keep`, any other file is read and held to the manifest all the same,
+/// and not written.
+fn unpack(
+    archive: &Path,
+    manifest: &Manifest,
+    dest: &Path,
+    keep: Option<&[&str]>,
+) -> Result<(), Refused> {
     let mut file = fs::File::open(archive).map_err(io_refusal("opening the archive"))?;
     let meta = file.metadata().map_err(io_refusal("reading the archive"))?;
     if !meta.is_file() {
@@ -750,18 +805,7 @@ fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refuse
     file.rewind().map_err(io_refusal("reading the archive"))?;
 
     create_private_dir(dest).map_err(io_refusal("making the unpack directory"))?;
-    // Every file the archive must hold, by its path in it: a program at the
-    // top, a tree's file under its tree; and the mode it is written with.
-    let mut wanted: BTreeMap<String, (&FileId, u32)> = manifest
-        .programs
-        .iter()
-        .map(|program| (program.name.clone(), (program, 0o755)))
-        .collect();
-    for tree in &manifest.trees {
-        for file in &tree.files {
-            wanted.insert(format!("{}/{}", tree.name, file.name), (file, 0o644));
-        }
-    }
+    let wanted = files_of(manifest);
     let mut seen = BTreeSet::new();
     let gz = flate2::read::GzDecoder::new(io::BufReader::new(file));
     let mut tar = tar::Archive::new(gz);
@@ -804,20 +848,24 @@ fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refuse
         if entry.size() != want.size {
             return Err(Refused::ProgramSize(name));
         }
+        let kept = keep.is_none_or(|keep| keep.contains(&name.as_str()));
+        let mut sha = Sha256::new();
+        let bytes = (&mut entry).take(want.size);
         // Directories only this unpack made: the archive holds no link and
         // `dest` was empty, so nothing on the way points elsewhere.
-        let out = dest.join(&name);
-        if let Some(parent) = out.parent().filter(|p| *p != dest) {
-            fs::create_dir_all(parent).map_err(io_refusal("making a tree's directory"))?;
-        }
-        let mut written = create_file(&out, mode).map_err(io_refusal("writing a file"))?;
-        let mut sha = Sha256::new();
-        let copied = io::copy(
-            &mut (&mut entry).take(want.size),
-            &mut Tee(&mut written, &mut sha),
-        )
-        .map_err(|e| Refused::Entry(format!("{name} cut short ({e})")))?;
-        written.sync_all().map_err(io_refusal("writing a file"))?;
+        let cut = |e| Refused::Entry(format!("{name} cut short ({e})"));
+        let copied = if kept {
+            let out = dest.join(&name);
+            if let Some(parent) = out.parent().filter(|p| *p != dest) {
+                fs::create_dir_all(parent).map_err(io_refusal("making a tree's directory"))?;
+            }
+            let mut written = create_file(&out, mode).map_err(io_refusal("writing a file"))?;
+            let copied = copy(bytes, &mut Tee(&mut written, &mut sha)).map_err(cut)?;
+            written.sync_all().map_err(io_refusal("writing a file"))?;
+            copied
+        } else {
+            copy(bytes, &mut HashWriter(&mut sha)).map_err(cut)?
+        };
         if copied != want.size {
             return Err(Refused::ProgramSize(name));
         }
@@ -832,6 +880,25 @@ fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refuse
         }
     }
     Ok(())
+}
+
+/// Every file the archive must hold, by its path in it: a program at the
+/// top, a tree's file under its tree; and the mode it is written with.
+fn files_of(manifest: &Manifest) -> BTreeMap<String, (&FileId, u32)> {
+    let programs = manifest.programs.iter();
+    let mut wanted: BTreeMap<_, _> = programs
+        .map(|program| (program.name.clone(), (program, 0o755)))
+        .collect();
+    for tree in &manifest.trees {
+        for file in &tree.files {
+            wanted.insert(format!("{}/{}", tree.name, file.name), (file, 0o644));
+        }
+    }
+    wanted
+}
+
+fn copy(mut from: impl io::Read, to: &mut impl io::Write) -> io::Result<u64> {
+    io::copy(&mut from, to)
 }
 
 struct HashWriter<'a>(&'a mut Sha256);
