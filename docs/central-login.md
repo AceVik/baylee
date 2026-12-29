@@ -1268,7 +1268,7 @@ against whom, and what it does not.
 
 | Threat | Answer |
 | --- | --- |
-| Script of somebody else in this origin | `script-src 'self' 'wasm-unsafe-eval'`, no inline script, `default-src 'none'`, `nosniff`, and no string becomes a script (`require-trusted-types-for`; the one exception is the worker's own address). Nothing uploaded and nothing a gateway or Central answers is served at this origin. The page builds no HTML from anything it is sent: names, chat and card texts are drawn on the canvas, and the page's own notices are set as text. |
+| Script of somebody else in this origin | `script-src 'self' 'wasm-unsafe-eval'`, no inline script, `default-src 'none'`, `nosniff`, and no string becomes a script (`require-trusted-types-for`; the two exceptions are the workers' own addresses). Nothing uploaded and nothing a gateway or Central answers is served at this origin. The page builds no HTML from anything it is sent: names, chat and card texts are drawn on the canvas, and the page's own notices are set as text. |
 | **Whoever controls the static files of `play.baylee.app`** (our server, its deploy, the release's signing key) | **Gets the account of everybody who plays there meanwhile, the master key included.** Nothing in the page can stop it: the page is what they send. The digests in `index.html` tie the page's code to that one file, which catches a broken or mixed upload and not an attacker, who changes `index.html` as well. What stands against it lies outside the page: the files come from the signed release only, nothing else is served at this origin, and few may deploy it. An installed client is checked against the release's key and stays the safer place for an account. |
 | Script that runs here all the same | It can get the master key of whoever plays there, and with it every deck, chat and setting of that account, also those of later: the key stays the same until the account gets a new vault. Neither the worker nor the seal nor the session's end stands against that, since such code can do all the page can do, and ask what the page asks. The policy does not bound it either: it names where a script may connect to, not where it may send the browser, and Central and every approved gateway are places somebody else can read from. It is there against mistakes, not against such code. A password is not among what it learns, because none is ever typed here. |
 | A page on another origin | It cannot frame the page (`frame-ancestors 'none'`), hold on to its window (`Cross-Origin-Opener-Policy: same-origin`) or read its files (`Cross-Origin-Resource-Policy: same-origin`), and this page takes in nothing that does not allow it (`Cross-Origin-Embedder-Policy: require-corp`); storage and worker belong to this origin. It may open the page with something behind the `#`: see the next two rows. |
@@ -1299,8 +1299,31 @@ development page need it. It stays so in 0.5.5, and this is what follows:
 - The console and administration refuse every request a browser marks as a page's.
 
 **The Tower answers one page.** Its socket for a page takes this page's `Origin` and
-nobody else's, and only with a ticket Central gave the page's session, good once. Its
-token stays with the service. Another page that asks gets no socket at all.
+nobody else's, and only with a ticket Central gave the page's session, good once. The
+service exchanges the ticket for a token of its own and does not show it to the page.
+That hides nothing from whoever gets hold of a ticket: they can exchange it with Central
+themselves, before the page does, and have a bearer for the Tower for five minutes. It
+opens the Tower and nothing else. Another page that asks gets no socket at all.
+
+**What the server needs**, in this order (each step is described where it is named):
+
+1. Central with `page` in its configuration (`central:docs/operations.md`). Its listener
+   for the page is 127.0.0.1:28797 on a server; 28796 is the Tower's
+   (`scripts/server/tower.caddy`).
+2. The gateways the page may reach, from Central's registry, written by
+   `cargo tools web gateways` to `/etc/caddy/baylee-page-gateways`.
+3. The site block `scripts/server/play-app.caddy`, copied unchanged. Its files are those
+   of `play.caddy`, from the signed release.
+4. `cargo tools web site --gateways FILE`, which holds the page as it is served to the
+   block in this checkout.
+
+From then on the deployer does both by itself. A deploy hook writes the line anew
+(`docs/deploy-hooks.md` §"The gateways Baylee's own page may reach"). And where
+`/etc/caddy/sites/play-app.caddy` is installed, the deploy timer asks for the page over
+HTTP/2, in its first run after a deploy and then once an hour, and holds it to the block
+of the deployed release and to the line in the file. A page without its policy, or with
+another one, stands in the deploy's log and fails `baylee-deploy.service`, every minute
+until it is mended. No game waits for it.
 
 ## The official gateway's aliases
 

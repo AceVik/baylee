@@ -261,6 +261,30 @@ async fn a_page_opens_its_socket_by_one_ticket_and_no_other_page_does() {
         }
         assert_eq!(authority.shown.load(Ordering::SeqCst), asked);
 
+        // One address gets four sockets without a ticket and nobody else is kept out:
+        // the last entry is the proxy's, what stands before it is the caller's own.
+        let silent = |at: &'static str| {
+            let headers = [("origin", PAGE), ("x-forwarded-for", at)];
+            let origin = &origin;
+            async move { from_a_page(origin, &headers, None).await }
+        };
+        let mut held = Vec::new();
+        for _ in 0..4 {
+            held.push(silent("192.0.2.1").await.unwrap());
+        }
+        for at in ["192.0.2.1", "198.51.100.7, 192.0.2.1"] {
+            assert_eq!(silent(at).await.err(), Some(429), "{at}");
+        }
+        assert_eq!(silent("no address").await.err(), Some(400));
+        held.push(silent("192.0.2.2").await.unwrap());
+        for socket in held {
+            assert!(turned_away(socket).await);
+        }
+        assert!(
+            silent("192.0.2.1").await.is_ok(),
+            "its places are free again"
+        );
+
         // An account has two sockets, however they were opened.
         let _native = connect(&origin, &authority.tokens[0]).await;
         let third = from_a_page(&origin, &page, Some(give(0))).await.unwrap();

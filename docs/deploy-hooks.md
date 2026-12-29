@@ -297,6 +297,30 @@ What the dispatcher cannot check is the operator's to keep:
 - **Keep `before-switch` and `after-switch` short**; do the slow work in
   `prepare`.
 
+### The gateways Baylee's own page may reach
+
+A server that serves `play.baylee.app` writes its line of gateways anew with each
+deploy, from Central's registry. Only an operator's program can: the printer is
+Central's and reads Central's own document. As a hook:
+
+```sh
+#!/bin/sh
+# /etc/baylee/deploy-hooks.d/40-page-gateways (root:root 0755)
+# At prepare nothing has changed yet, so a line that is refused stops the deploy
+# and leaves everything as it was, the old line included.
+set -eu
+[ "$1" = prepare ] || exit 0
+/opt/baylee-central/bin/central-service --page-gateways-stdin \
+    < /etc/baylee-central/migrate.json |
+    /opt/baylee/bin/baylee-deploy page-gateways /etc/caddy/baylee-page-gateways
+```
+
+Put in the paths of your Central, its program and the document `--migrate-stdin`
+takes. `page-gateways` takes one line of gateways and nothing else, not an empty one
+either, and replaces the file whole or not at all. Caddy reads it with each request
+and needs no reload. Whether the page is then sent as it should be, the deployer asks
+by itself (`docs/central-login.md` §"Baylee's own page").
+
 ## Signed release tags
 
 `watch` deploys the newest `v*` tag, and `baylee-deploy stage <tag>` a named

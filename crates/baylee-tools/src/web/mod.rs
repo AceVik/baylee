@@ -8,13 +8,14 @@ mod keep;
 mod page;
 mod play;
 mod profile;
-mod site;
 mod table;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
+use baylee_ops::page_site;
 use chrome::{Browser, Tab};
 use clap::{Parser, Subcommand};
 use page::Server;
@@ -97,6 +98,14 @@ enum Task {
         /// `/etc/caddy/baylee-page-gateways`, or a file to copy there.
         file: PathBuf,
     },
+    /// Serve a built client on this machine under its page's own headers, for a
+    /// browser of your choice, until standard input ends.
+    Serve {
+        /// trunk's dist, built for `/play/`.
+        dist: PathBuf,
+        #[command(flatten)]
+        own: page::Own,
+    },
     /// Drive a built client by hand: orders on standard input, one a line
     /// (`docs/dev-tools.md`).
     Drive {
@@ -136,23 +145,15 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             software,
             picture,
         } => {
-            let server = Server::start(root, &dist)?;
             let program = chrome.map_or_else(chrome::find, Ok)?;
             let browser = Browser::start(&program, software)?;
             let patience = Duration::from_secs(seconds);
-            let mut walk = Walk {
-                server: &server,
+            smoke(
+                &Server::start(root, &dist)?,
                 browser,
                 patience,
-            };
-            walk.it_draws(picture.as_deref())?;
-            walk.a_plainer_browser_is_spoken_to()?;
-            walk.a_sign_in_nobody_began_here_is_dropped()?;
-            walk.a_sign_in_is_finished()?;
-            walk.one_tab_plays()?;
-            walk.a_phone_is_asked_first()?;
-            println!("web smoke: ok");
-            Ok(())
+                picture.as_deref(),
+            )
         }
         Task::Play {
             dist,
@@ -187,10 +188,21 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             let limit = Duration::from_secs(seconds);
             keep::keep(root, &dist, &program, limit, shots)
         }
-        Task::Site { origin, gateways } => site::check(root, &origin, gateways.as_deref()),
+        Task::Site { origin, gateways } => {
+            let caddy = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
+            let reached = page_site::check(&caddy, &origin, gateways.as_deref())?;
+            println!("{origin} is sent as play-app.caddy says, and may reach:\n{reached}");
+            Ok(())
+        }
         Task::Gateways { file } => {
             let printed = std::io::read_to_string(std::io::stdin())?;
-            site::keep(&printed, &file)
+            page_site::keep(&printed, &file)
+        }
+        Task::Serve { dist, own } => {
+            let server = Server::before(root, &dist, None, Some(own), HashMap::new())?;
+            println!("{}", server.url(server.door()));
+            std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())?;
+            Ok(())
         }
         Task::Drive {
             dist,
@@ -217,6 +229,28 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 .obey(std::io::stdin().lock())
         }
     }
+}
+
+/// Every walk of [`Walk`], one after the other in one browser.
+fn smoke(
+    server: &Server,
+    browser: Browser,
+    patience: Duration,
+    picture: Option<&Path>,
+) -> Result<()> {
+    let mut walk = Walk {
+        server,
+        browser,
+        patience,
+    };
+    walk.it_draws(picture)?;
+    walk.a_plainer_browser_is_spoken_to()?;
+    walk.a_sign_in_nobody_began_here_is_dropped()?;
+    walk.a_sign_in_is_finished()?;
+    walk.one_tab_plays()?;
+    walk.a_phone_is_asked_first()?;
+    println!("web smoke: ok");
+    Ok(())
 }
 
 /// What the client does of itself once it stands, it has done by then.

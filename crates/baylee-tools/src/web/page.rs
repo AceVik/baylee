@@ -93,7 +93,7 @@ impl Own {
                 "wss://tower.baylee.app/",
                 &format!("{}/", self.tower.replacen("http", "ws", 1)),
             )
-            .replace(super::site::GATEWAYS, &gateways.join(" "))
+            .replace(baylee_ops::page_site::GATEWAYS, &gateways.join(" "))
     }
 
     /// A file of the page, told where it stands and where Central is.
@@ -145,7 +145,7 @@ pub(super) struct Server {
 /// from `host`.
 fn headers(caddy: &str, host: &str) -> Result<String> {
     let mut out = String::new();
-    for (name, value) in super::site::named(caddy)? {
+    for (name, value) in baylee_ops::page_site::named(caddy)? {
         // The host here is loopback http, which no browser holds to https.
         if name != "Strict-Transport-Security" {
             let value = value.replace("{host}", host);

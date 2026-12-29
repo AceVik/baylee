@@ -1,0 +1,77 @@
+//! Whether Baylee's own page is still sent under its policy (`docs/central-login.md`
+//! §"Baylee's own page").
+//!
+//! The page holds accounts, and its policy hangs on two files a person can edit:
+//! Caddy's site block and the line with the gateways. A line break in that line is
+//! enough, and the page comes without a policy, looking as it always did. So the
+//! page is asked for as a browser asks, by the timer's first run after a deploy and
+//! then once an hour. What does not hold is said in the log and fails the run, each time
+//! until it is mended. No game waits for it and no deploy is taken back.
+
+use super::{Deploy, Run, Stop, read_trim, say, short};
+use crate::page_site;
+use std::{fs, path::Path, process::Command, time::Duration};
+
+const PAGE: &str = "https://play.baylee.app";
+/// How long a page that was found in order is taken to be.
+const KEEPS: Duration = Duration::from_hours(1);
+
+impl Deploy {
+    /// Asks for the page where it is installed, unless this release was found in
+    /// order less than an hour ago.
+    pub(super) fn page_is_sent(&self) -> Run {
+        let site = self.p.caddy.join("sites/play-app.caddy");
+        let Some(rev) = self.deployed_rev().filter(|_| site.is_file()) else {
+            return Ok(());
+        };
+        let stamp = self.p.state.join("page-in-order");
+        let since = fs::metadata(&stamp).and_then(|kept| kept.modified());
+        let lately = since.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < KEEPS));
+        if lately && read_trim(&stamp) == rev {
+            return Ok(());
+        }
+        let line = self.p.caddy.join("baylee-page-gateways");
+        let said = self.site_of(&rev).and_then(|caddy| {
+            page_site::check(&caddy, PAGE, Some(&line)).map_err(|why| format!("{why:#}"))
+        });
+        if let Err(why) = said {
+            say(&format!("{PAGE} IS NOT SENT AS IT SHOULD BE: {why}"));
+            say(&format!(
+                "  held to scripts/server/play-app.caddy of {} and to {}",
+                short(&rev),
+                line.display()
+            ));
+            return Err(Stop(1));
+        }
+        say(&format!("{PAGE} is sent under its policy"));
+        fs::write(&stamp, format!("{rev}\n")).map_err(|_| Stop(1))
+    }
+
+    /// The site block as the deployed release has it. The checkout itself may be a
+    /// release further, while games are still waited for.
+    fn site_of(&self, rev: &str) -> Result<String, String> {
+        let file = format!("{rev}:scripts/server/play-app.caddy");
+        let shown = Command::new("git")
+            .arg("-C")
+            .arg(&self.p.src)
+            .args(["show", &file])
+            .output()
+            .map_err(|why| why.to_string())?;
+        if !shown.status.success() {
+            return Err(String::from_utf8_lossy(&shown.stderr).trim().to_owned());
+        }
+        String::from_utf8(shown.stdout).map_err(|why| why.to_string())
+    }
+}
+
+/// `baylee-deploy page-gateways FILE < PRINTED`: what Central's printer says, put where
+/// Caddy reads it, for the deploy hook that asks Central.
+pub(super) fn take_gateways(file: &Path) -> Run {
+    let taken = std::io::read_to_string(std::io::stdin())
+        .map_err(Into::into)
+        .and_then(|printed| page_site::keep(&printed, file));
+    taken.map_err(|why| {
+        eprintln!("{}: {why:#}", file.display());
+        Stop(1)
+    })
+}

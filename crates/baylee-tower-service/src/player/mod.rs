@@ -26,6 +26,10 @@ pub struct Players {
     /// Sockets of a page that have not shown whose they are. Few of their own, so
     /// that nobody without a ticket takes an installed client's place.
     unproven: Arc<Semaphore>,
+    /// Which addresses those are of.
+    waiting: limits::Places,
+    /// Which addresses the requests are of that are being read.
+    asking: limits::Places,
     /// The one page whose sockets are taken.
     page: Option<String>,
 }
@@ -33,7 +37,8 @@ pub struct Players {
 impl Players {
     /// Configure one trusted Central and one canonical Tower origin. Does not listen.
     /// The listener must be private behind verified HTTPS in production; no forwarded
-    /// header can replace this explicit origin or select an identity endpoint.
+    /// header can replace this explicit origin or select an identity endpoint. The
+    /// address the proxy names decides only whose requests count together.
     /// # Errors
     /// Invalid destination or private-record budget.
     pub fn new(
@@ -55,6 +60,8 @@ impl Players {
             live: OnceLock::new(),
             connections: Mutex::new(std::collections::BTreeMap::new()),
             unproven: Arc::new(Semaphore::new(64)),
+            waiting: limits::Places::default(),
+            asking: limits::Places::default(),
             page: endpoint
                 .legacy_origin()
                 .is_some()

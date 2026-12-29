@@ -9,7 +9,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result, bail, ensure};
 
 /// Where the policy takes the gateways in.
-pub(super) const GATEWAYS: &str = "{file./etc/caddy/baylee-page-gateways}";
+pub const GATEWAYS: &str = "{file./etc/caddy/baylee-page-gateways}";
 /// The longest line Caddy is given: a policy the size of a browser's own limits
 /// for headers is no policy.
 const MOST_LINE: usize = 32 << 10;
@@ -18,7 +18,10 @@ const MOST_LINE: usize = 32 << 10;
 type Headers = Vec<(String, String)>;
 
 /// The headers of a snippet's one `header` block.
-pub(super) fn named(caddy: &str) -> Result<Headers> {
+///
+/// # Errors
+/// It has none, or no policy in it.
+pub fn named(caddy: &str) -> Result<Headers> {
     let block = caddy
         .split_once("\n\theader {\n")
         .and_then(|(_, rest)| rest.split_once("\n\t}\n"))
@@ -39,7 +42,10 @@ pub(super) fn named(caddy: &str) -> Result<Headers> {
 
 /// What `central-service --page-gateways-stdin` prints, if it is that and nothing
 /// else: one line, and for each gateway its origin with `https://` and `wss://`.
-pub(super) fn gateways(printed: &str) -> Result<&str> {
+///
+/// # Errors
+/// Anything else.
+pub fn gateways(printed: &str) -> Result<&str> {
     let line = printed.strip_suffix('\n').unwrap_or(printed);
     ensure!(line.len() <= MOST_LINE, "the line is too long for a header");
     let words: Vec<&str> = line.split(' ').collect();
@@ -54,7 +60,9 @@ pub(super) fn gateways(printed: &str) -> Result<&str> {
                     let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
                     !part.is_empty() && part.bytes().all(plain)
                 })
-                && port.parse::<u16>().is_ok_and(|port| port > 0)
+                && port
+                    .parse::<u16>()
+                    .is_ok_and(|number| number > 0 && number.to_string() == port)
                 && *socket == format!("wss://{host}"),
             "{page:?} {socket:?} is no gateway's origin with https and wss"
         );
@@ -63,7 +71,10 @@ pub(super) fn gateways(printed: &str) -> Result<&str> {
 }
 
 /// Puts the printed line where Caddy reads it, whole or not at all.
-pub(super) fn keep(printed: &str, file: &Path) -> Result<()> {
+///
+/// # Errors
+/// It is no such line, or the file cannot be written.
+pub fn keep(printed: &str, file: &Path) -> Result<()> {
     use std::io::Write as _;
     let line = gateways(printed)?;
     let folder = file.parent().context("a file in a folder")?;
@@ -152,9 +163,9 @@ fn compare(named: &[(String, String)], answer: &Answer, what: &str) -> Result<St
     Ok(reached)
 }
 
-/// Asks the page, its start script and its worker's script at `origin`, and says
-/// which gateways they may reach. The worker obeys the policy its own script comes
-/// with.
+/// Asks the page, its start script and its two workers' scripts at `origin`, and
+/// says which gateways they may reach. A worker obeys the policy its own script
+/// comes with.
 fn asked(caddy: &str, origin: &str, way: &Way, printed: Option<&str>) -> Result<String> {
     let named = named(caddy)?;
     let page = ask(&format!("{origin}/"), way)?;
@@ -166,6 +177,12 @@ fn asked(caddy: &str, origin: &str, way: &Way, printed: Option<&str>) -> Result<
             "the page may reach {reached:?}, not {wanted:?}"
         );
     }
+    let same_policy = |path: &str| -> Result<()> {
+        let script = ask(&format!("{origin}/play/{path}"), way)?;
+        let same = compare(&named, &script, path)?;
+        ensure!(same == reached, "{path} may reach {same:?}");
+        Ok(())
+    };
     for attribute in ["src", "data-account"] {
         let path = page
             .body
@@ -173,22 +190,24 @@ fn asked(caddy: &str, origin: &str, way: &Way, printed: Option<&str>) -> Result<
             .and_then(|(_, rest)| rest.split_once('"'))
             .map(|(path, _)| path)
             .with_context(|| format!("the page names no {attribute}"))?;
-        let script = ask(&format!("{origin}/play/{path}"), way)?;
-        let same = compare(&named, &script, path)?;
-        ensure!(same == reached, "{path} may reach {same:?}");
+        same_policy(path)?;
     }
+    same_policy("clock.js")?;
     Ok(reached)
 }
 
-/// `cargo tools web site`: the page at `origin` against the snippet of this
-/// checkout, and against the printed line where one is given.
-pub(super) fn check(root: &Path, origin: &str, printed: Option<&Path>) -> Result<()> {
-    let caddy = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
-    let printed = printed.map(std::fs::read_to_string).transpose()?;
+/// `cargo tools web site` and every deploy ([`crate::deploy`]): the page at `origin`
+/// against the snippet `caddy`, and against the printed line where one is given.
+/// Which gateways it may reach.
+///
+/// # Errors
+/// The page is not sent as the snippet says, or reaches other gateways.
+pub fn check(caddy: &str, origin: &str, printed: Option<&Path>) -> Result<String> {
+    let printed = printed
+        .map(|file| std::fs::read_to_string(file).with_context(|| file.display().to_string()))
+        .transpose()?;
     let origin = origin.trim_end_matches('/');
-    let reached = asked(&caddy, origin, &Way::default(), printed.as_deref())?;
-    println!("{origin} is sent as play-app.caddy says, and may reach:\n{reached}");
-    Ok(())
+    asked(caddy, origin, &Way::default(), printed.as_deref())
 }
 
 #[cfg(test)]
@@ -221,6 +240,10 @@ mod tests {
             "https://a.example/x wss://a.example/x",
             "http://a.example ws://a.example",
             "https://a.example:0 wss://a.example:0",
+            "https://a.example:08443 wss://a.example:08443",
+            "https://a.example:+8443 wss://a.example:+8443",
+            "https://a.example:65536 wss://a.example:65536",
+            "https://a.example: wss://a.example:",
             "https://a.example wss://a.example\nhttps://b.example wss://b.example\n",
             "https://a.example wss://a.example\r\n",
             "https://a.example  wss://a.example",
@@ -287,6 +310,7 @@ mod tests {
                 r#"<script src="/play/boot.js" data-account="/play/account-1.js"></script>"#,
             ),
             ("boot.js", "1"),
+            ("clock.js", "1"),
             ("account-1.js", "1"),
         ] {
             std::fs::write(page.join(name), body).unwrap();

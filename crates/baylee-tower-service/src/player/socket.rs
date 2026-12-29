@@ -1,6 +1,7 @@
 //! The socket changes transport, not authorization, ordering or mutation receipts.
 use super::{
     Failure, Players,
+    limits::{Held, caller},
     live::{Change, Changes},
 };
 use axum::{
@@ -18,6 +19,7 @@ use baylee_tower_api::{
 use central_api::{Token, tower_access::Identity};
 use sha2::{Digest as _, Sha256};
 use std::{
+    net::IpAddr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -30,7 +32,7 @@ const FLUSH: Duration = Duration::from_millis(300);
 /// before the pace can hold it back, so it is little.
 const READ_BUFFER: usize = 8 << 10;
 /// How long a page may take to show its ticket.
-const TICKET_TIME: Duration = Duration::from_secs(5);
+const TICKET_TIME: Duration = Duration::from_secs(2);
 
 #[cfg(test)]
 mod tests;
@@ -87,6 +89,8 @@ fn bounded(upgrade: WebSocketUpgrade) -> WebSocketUpgrade {
 struct Lease {
     players: Arc<Players>,
     account: Uuid,
+    /// Whose requests its own count with.
+    from: Option<IpAddr>,
     _slot: OwnedSemaphorePermit,
 }
 impl Lease {
@@ -94,6 +98,7 @@ impl Lease {
     fn take(
         players: &Arc<Players>,
         identity: &Identity,
+        from: Option<IpAddr>,
         slot: OwnedSemaphorePermit,
     ) -> Result<Self, Failure> {
         let account = Uuid::from_bytes(identity.account);
@@ -110,6 +115,7 @@ impl Lease {
         Ok(Self {
             players: Arc::clone(players),
             account,
+            from,
             _slot: slot,
         })
     }
@@ -140,24 +146,30 @@ async fn admit(
     {
         return Err(Failure::Invalid);
     }
+    let from = caller(headers)?;
+    let _place = players.asking.take(from)?;
     let _operation = players.slots.try_acquire().map_err(|_| Failure::Busy)?;
-    let slot = place(players, &players.sockets)?;
+    let slot = place(players, from, &players.sockets)?;
     let token = Token::from_bearer(
         crate::http::one(headers, "authorization").ok_or(Failure::Unauthorized)?,
     )
     .map_err(|_| Failure::Unauthorized)?;
     let identity = players.central.authenticate(&token).await?;
-    let lease = Lease::take(players, &identity, slot)?;
+    let lease = Lease::take(players, &identity, from, slot)?;
     Ok((token, identity, lease))
 }
 
 /// One of the sockets there may be `of` a kind.
-fn place(players: &Players, of: &Arc<Semaphore>) -> Result<OwnedSemaphorePermit, Failure> {
+fn place(
+    players: &Players,
+    from: Option<IpAddr>,
+    of: &Arc<Semaphore>,
+) -> Result<OwnedSemaphorePermit, Failure> {
     if !players
         .limits
         .lock()
         .map_err(|_| Failure::Unavailable)?
-        .global(Instant::now())
+        .request(from, Instant::now())
     {
         return Err(Failure::Busy);
     }
@@ -166,14 +178,18 @@ fn place(players: &Players, of: &Arc<Semaphore>) -> Result<OwnedSemaphorePermit,
         .map_err(|_| Failure::Busy)
 }
 
+/// A place among the sockets that have not shown a ticket, of all of them and of the
+/// few one address has.
+struct Waited {
+    _slot: OwnedSemaphorePermit,
+    _place: Held,
+    from: Option<IpAddr>,
+}
+
 /// Whether the configured page asks: its `Origin` once, byte for byte. A browser
 /// adds the cookies it has for this host to every socket, and the page has no say
 /// in it: they are not read and decide nothing.
-fn from_the_page(
-    players: &Players,
-    headers: &HeaderMap,
-    query: bool,
-) -> Result<OwnedSemaphorePermit, Failure> {
+fn from_the_page(players: &Players, headers: &HeaderMap, query: bool) -> Result<Waited, Failure> {
     let page = players.page.as_deref().ok_or(Failure::Invalid)?;
     if query
         || crate::http::one(headers, "origin") != Some(page)
@@ -182,14 +198,20 @@ fn from_the_page(
     {
         return Err(Failure::Invalid);
     }
-    place(players, &players.unproven)
+    let from = caller(headers)?;
+    let held = players.waiting.take(from)?;
+    Ok(Waited {
+        _slot: place(players, from, &players.unproven)?,
+        _place: held,
+        from,
+    })
 }
 
 /// Waits for a page's ticket and asks Central what it opens.
 async fn open(
     players: &Arc<Players>,
     socket: &mut WebSocket,
-    waited: OwnedSemaphorePermit,
+    waited: Waited,
 ) -> Result<(Token, Identity, Lease), Failure> {
     let first = tokio::time::timeout(TICKET_TIME, socket.recv()).await;
     let Ok(Some(Ok(Message::Text(shown)))) = first else {
@@ -204,8 +226,9 @@ async fn open(
     let slot = Arc::clone(&players.sockets)
         .try_acquire_owned()
         .map_err(|_| Failure::Busy)?;
+    let from = waited.from;
     drop(waited);
-    let lease = Lease::take(players, &identity, slot)?;
+    let lease = Lease::take(players, &identity, from, slot)?;
     Ok((token, identity, lease))
 }
 
@@ -311,7 +334,7 @@ async fn serve(
     players: Arc<Players>,
     token: Token,
     identity: Identity,
-    _lease: Lease,
+    lease: Lease,
 ) {
     let mut changes = players
         .live
@@ -342,11 +365,11 @@ async fn serve(
                 match message {
                     Some(Ok(Message::Binary(bytes))) => {
                         last_seen = Instant::now();
-                        exchange(&mut socket, &players, &token, account, &bytes, &mut watches).await
+                        exchange(&mut socket, &players, &token, &lease, &bytes, &mut watches).await
                     }
                     Some(Ok(Message::Text(text))) => {
                         last_seen = Instant::now();
-                        exchange(&mut socket, &players, &token, account, text.as_bytes(), &mut watches).await
+                        exchange(&mut socket, &players, &token, &lease, text.as_bytes(), &mut watches).await
                     }
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => { last_seen = Instant::now(); Ok(()) }
                     _ => break,
@@ -387,12 +410,12 @@ async fn exchange(
     socket: &mut WebSocket,
     players: &Players,
     token: &Token,
-    account: Uuid,
+    lease: &Lease,
     bytes: &[u8],
     watches: &mut Vec<Watch>,
 ) -> Result<(), Failure> {
     let frame = api::socket::decode(bytes).map_err(|_| Failure::Invalid)?;
-    let result = execute(players, token, account, &frame.request).await;
+    let result = execute(players, token, lease, &frame.request).await;
     if let Ok(response) = &result {
         watch(watches, &frame.request, response)?;
     }
@@ -414,13 +437,16 @@ async fn exchange(
 async fn execute(
     players: &Players,
     token: &Token,
-    account: Uuid,
+    lease: &Lease,
     request: &Request,
 ) -> Result<api::Response, Failure> {
+    let account = lease.account;
+    let _place = players.asking.take(lease.from)?;
     let _slot = players.slots.try_acquire().map_err(|_| Failure::Busy)?;
     {
         let mut limits = players.limits.lock().map_err(|_| Failure::Unavailable)?;
-        if !limits.global(Instant::now()) || !limits.account(account, Instant::now()) {
+        let now = Instant::now();
+        if !limits.request(lease.from, now) || !limits.account(account, now) {
             return Err(Failure::Busy);
         }
     }

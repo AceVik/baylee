@@ -2795,6 +2795,7 @@ dependencies = [
 name = "baylee-ops"
 version = "0.5.4-beta.o1"
 dependencies = [
+ "anyhow",
  "baylee-package",
  "baylee-pgo",
  "ed25519-dalek",
@@ -3110,6 +3111,7 @@ dependencies = [
  "baylee-client-e2e",
  "baylee-core",
  "baylee-media",
+ "baylee-ops",
  "baylee-pgo",
  "baylee-protocol",
  "baylee-update",
