@@ -482,3 +482,56 @@ fn the_confirm_key_pays_a_payment_window_by_staging_or_settling_a_covered_one() 
     assert_eq!(committed, None);
     assert_eq!(duel.outbox(), &[PlayerAction::PayWindow { steps: vec![] }]);
 }
+
+/// What a phone's keyboard writes into at a table (`SoftKeyboard::serve`): the
+/// name a question asks for, and a row of either filter builder.
+#[test]
+fn the_boxes_of_a_question_and_of_a_pile_say_that_they_have_the_caret() {
+    use crate::softkeys::{Place, SoftKeyboard};
+    use baylee_client_core::filterdialog::Act;
+    use baylee_core::types::{SupertypeSet, TypeSet};
+    use bevy::prelude::*;
+
+    let me = baylee_core::ids::PlayerId::new(0);
+    let mut app = App::new();
+    app.init_resource::<SoftKeyboard>()
+        .insert_resource(crate::Duel::default())
+        .add_systems(First, |mut keys: ResMut<SoftKeyboard>| {
+            *keys = SoftKeyboard::default();
+        })
+        .add_systems(Update, crate::input::browser_softkeys);
+    let mut served = |change: &dyn Fn(&mut crate::Duel)| {
+        change(&mut app.world_mut().resource_mut::<crate::Duel>());
+        app.update();
+        let served = app.world().resource::<SoftKeyboard>().served();
+        served.map(|it| (it.place, it.text.clone(), it.anchor))
+    };
+    assert_eq!(served(&|_| {}), None);
+
+    let row = served(&|duel| {
+        duel.browser.set_filter("t:elf");
+        duel.browser.toggle_builder();
+        duel.browser.in_builder(|panel| panel.edit(0));
+    });
+    assert_eq!(row, Some((Place::PileRow, "elf".into(), Some(0))));
+    assert_eq!(served(&|duel| duel.browser.close_builder()), None);
+
+    let asked = served(&|duel| {
+        duel.interaction = Some(baylee_client_core::Interaction::new(
+            baylee_engine::choice::Pending::ChooseCardName {
+                types: TypeSet::EMPTY,
+                excluded_types: TypeSet::EMPTY,
+                excluded_supertypes: SupertypeSet::EMPTY,
+                player: me,
+            },
+            me,
+        ));
+        duel.naming.search.field.set("t:elf", 2, None);
+    });
+    assert_eq!(asked, Some((Place::Chooser, "t:elf".into(), None)));
+    let row = served(&|duel| {
+        duel.naming.search.toggle_panel();
+        duel.naming.search.act(Act::Edit(0));
+    });
+    assert_eq!(row, Some((Place::PileRow, "elf".into(), Some(0))));
+}

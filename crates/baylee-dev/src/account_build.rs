@@ -125,7 +125,8 @@ pub(super) fn integrity(content: &[u8]) -> String {
     format!("sha384-{digest}")
 }
 
-fn digest(content: &[u8]) -> String {
+/// The name a file has by its content.
+pub(super) fn digest(content: &[u8]) -> String {
     let mut short = String::new();
     for byte in &Sha256::digest(content)[..8] {
         let _ = write!(short, "{byte:02x}");

@@ -123,12 +123,14 @@ the opening through the first decision on the gateway before publishing
 the client release.
 
 Run `cargo dev gate wasm` and then the browser client's own build
-(`trunk build …`, `cargo tools web smoke <dist>` and `cargo tools web keep
-<dist>`, `docs/dev/commands.md`) at the commit to be released. The full gate
+(`trunk build …`, `cargo tools web smoke <dist>`, `cargo tools web keep <dist>`
+and `cargo tools web type <dist>`, `docs/dev/commands.md`) at the commit to be
+released. The full gate
 leaves the browser out, the release builds it, and one line that only the
 desktop has costs the whole release run (0.5.3). `web keep` is the only check
 that reaches the page's own halves of the records, the replays, the newer films
-and the report's picture; neither the gate nor CI runs it.
+and the report's picture, and `web type` the only one that types by finger;
+neither the gate nor CI runs them.
 
 Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
 reaches a LAN party from other addresses, which neither the gate nor CI does
@@ -2106,6 +2108,25 @@ path for the reboot's tests only). That service also brings a deploy hook,
 `50-baylee-backup` (`docs/deploy-hooks.md`), that takes a `vor-deploy`
 snapshot in `before-switch`: with it installed, a deploy does not switch
 without one.
+
+### When a release changes the page's site block
+
+Baylee's own page is served by a block an operator installs, and the run that deploys a
+release then holds the page to that release's block (`docs/central-login.md` §"Baylee's
+own page"). So the block is installed while the release waits staged, before the switch.
+See whether it changed with
+`git diff <deployed>..<staged> -- scripts/server/play-app.caddy`, then as root, from the
+staged release's checkout:
+
+1. `install -m644 scripts/server/play-app.caddy /etc/caddy/sites/play-app.caddy`
+2. `caddy validate --config /etc/caddy/Caddyfile`
+3. `systemctl reload caddy`
+
+An hourly check that falls between this and the switch still asks for the running
+release's block: it fails that one run and says that the block is another release's. So
+write a change to the block such that the page of the release before runs under it too.
+The gateway's copy of the page has a block of its own (`play.caddy`), which the deployer
+does not check: install that one in the same step.
 
 ### Clients between the gateway and their own update
 

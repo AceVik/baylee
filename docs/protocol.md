@@ -2172,7 +2172,8 @@ redundant. Registering a socket moves the awaited seat off the reconnect
 window and onto the decision clock, and that happens after the frame has
 arrived and before any view is built — including the snapshot a resyncing
 player is sent, which is the one view in the system whose whole job is to
-tell a returning seat where it stands.
+tell a returning seat where it stands. That clock is a whole one, or at a
+ranked duel what is left of the question (§"Gateway-hosted ranked duels").
 
 ### Guarded answers on an ordinary seat socket
 
@@ -6921,7 +6922,9 @@ the network, a lid closed). No departure request is sent, so the gateway waits:
     `BAYLEE_RECONNECT_SECS` on the gateway (default **180 s**, owner
     10.10.2026; `10..=3600`). It counts from the **loss**
     (`Session::reconnect_deadline_ms`; the engine arms the seat's
-    `Deadline::StandIn` with what is left of it whenever the seat is asked),
+    `Deadline::StandIn` with what is left of it whenever the seat is asked;
+    a ranked duel also counts it across losses, §"Gateway-hosted ranked
+    duels"),
     and every seat still here is shown it live: `PlayerView::lost`
     (`LostSeat { seat, remaining_ms }`, relative to the view like
     `PlayerView::clocks`; `None` while paused) draws a banner over the table,
@@ -8726,11 +8729,12 @@ An expired heartbeat disappears from reads without waiting for a cleanup job.
 Requests are bounded to 16 KiB, responses to 1 MiB; body reading lasts at most
 three seconds and online identity lookup five seconds. Admission is limited to
 16 concurrent operations and 64 requests/second globally, of which one address gets
-four and 16, followed by 120/minute per authenticated account. The address is the
+four and 32, followed by 120/minute per authenticated account. The address is the
 last one in `X-Forwarded-For`, which the proxy on the same machine writes (nobody else
-reaches the listener); an IPv6 address counts by its /64, and a caller without the
-header is a program of this machine. The account budget table is bounded to 4096
-entries, the addresses' to the 64 of one second; credential refresh cannot reset
+reaches the listener); an IPv6 address counts by its /64, and the /48 around it gets
+half as much again as one address. A caller without the header is a program of this
+machine. The account budget table is bounded to 4096
+entries, the addresses' to the requests of one second; credential refresh cannot reset
 either. HTTP statuses are 400 malformed, 401 missing/invalid scope, 403 current
 terms, 404 missing/foreign run, 409 conflict/domain refusal, 413 body limit,
 426 incompatible wire version, 429 capacity and 503 authority/storage failure.
@@ -8753,7 +8757,7 @@ query and no Authorization; the cookies a browser adds are not read. The first
 message is a text of 64 digits, a one-use ticket of Central's
 (`page::PageSocket::Tower`), within two seconds. The service exchanges it for a
 Tower token of its own, which the page never sees, and goes on as above, `ready`
-first. Until then the socket is one of 64 unproven ones, at most four of one address,
+first. Until then the socket is one of 64 unproven ones, at most eight of one address,
 and takes no installed client's place. The HTTP routes take no page: the page asks for a game's place by
 this socket, before and after its gateway has given the seat.
 
@@ -9049,9 +9053,27 @@ question refuses it, and every seat stays on the clock), puts the person's
 seat on the idle guard (`HouseRules::ranked_with_ai_seats`,
 `idle_guard_seats`), and only a question left unanswered for thirty minutes
 (`IDLE_GUARD_SECS`) concedes for them. The AI keeps its five minutes. A
-dropped connection has a reconnect window. When both
+dropped connection has a reconnect window of one minute. When both
 connections are lost the host waits for recovery, then closes the abandoned
 game without awarding either seat a win.
+
+**A ranked clock counts across a reconnect.** For each seat and each question
+the host's engine adds up the time on the decision clock (or the idle guard)
+and the time on the reconnect window. A player who comes back is on what is
+left of the five minutes, and one who goes again is waited for as long as is
+left of the minute; `PlayerView::decision_remaining_ms`, `clocks` and `lost`
+carry the same numbers. A player who comes back with less than fifteen seconds
+has fifteen (`BACK_SECS`), once for a question. The next question starts both
+whole. The window still counts from the loss, so a player who was gone before
+they were asked is not waited for longer; what they were gone before that
+question is not taken from it. While both players are away neither clock runs,
+and a restart of the server starts both whole. This is the engine's
+(`EngineRunner::clocks`, `driver/allowance.rs`) for a match one host runs;
+Central counts the clocks of one that two hosts run together (§"Engine control
+for a protected ranked assignment"). At every other table both clocks start
+whole after each loss.
+The clocks are no input of the engine: the record says what was answered and
+who came and went, and replays the same.
 
 The gateway advertises eligible engine capacity to Central every 20 seconds.
 A single PostgreSQL session lock owns ranked launches and recovery in each

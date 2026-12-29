@@ -137,11 +137,15 @@ pub(in crate::lobby) fn login(
 /// Asks the worker once who is there. The form waits for as long as that
 /// takes.
 pub(in crate::lobby) fn attend(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
-    let Some(central) = &mut state.central else {
+    // Only looked at, because this runs in every frame: a lobby that is said to have
+    // changed is drawn anew, and what is new in every frame never gets its picture and
+    // loses the press that began on it.
+    let waits = |central: &super::State| central.handle.is_none() && !central.door.asked;
+    if !state.central.as_ref().is_some_and(waits) {
         return;
-    };
-    if central.handle.is_some() || std::mem::replace(&mut central.door.asked, true) {
-        return;
+    }
+    if let Some(central) = &mut state.central {
+        central.door.asked = true;
     }
     follow_the_link();
     knock(&mut state, &mailbox, Knock::Who);

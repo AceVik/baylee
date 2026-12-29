@@ -9,6 +9,8 @@ mod page;
 mod play;
 mod profile;
 mod table;
+mod typing;
+mod visit;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -106,6 +108,21 @@ enum Task {
         #[command(flatten)]
         own: page::Own,
     },
+    /// Type into a build by finger, on a phone's 844 × 390: a tap raises the
+    /// keyboard and the field stands above it, and composed words, accents,
+    /// emoji, corrections, a paste, Enter and Escape arrive.
+    Type {
+        /// trunk's dist, built for `/play/`.
+        dist: PathBuf,
+        #[arg(long)]
+        chrome: Option<PathBuf>,
+        /// For all of it, on a machine as slow as you have.
+        #[arg(long, default_value_t = 180)]
+        seconds: u64,
+        /// Where the picture of a failure goes.
+        #[arg(long, default_value = "target/web-shots")]
+        shots: PathBuf,
+    },
     /// Drive a built client by hand: orders on standard input, one a line
     /// (`docs/dev-tools.md`).
     Drive {
@@ -188,21 +205,21 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             let limit = Duration::from_secs(seconds);
             keep::keep(root, &dist, &program, limit, shots)
         }
-        Task::Site { origin, gateways } => {
-            let caddy = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
-            let reached = page_site::check(&caddy, &origin, gateways.as_deref())?;
-            println!("{origin} is sent as play-app.caddy says, and may reach:\n{reached}");
-            Ok(())
-        }
+        Task::Site { origin, gateways } => site(root, &origin, gateways.as_deref()),
         Task::Gateways { file } => {
             let printed = std::io::read_to_string(std::io::stdin())?;
             page_site::keep(&printed, &file)
         }
-        Task::Serve { dist, own } => {
-            let server = Server::before(root, &dist, None, Some(own), HashMap::new())?;
-            println!("{}", server.url(server.door()));
-            std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())?;
-            Ok(())
+        Task::Serve { dist, own } => serve(root, &dist, own),
+        Task::Type {
+            dist,
+            chrome,
+            seconds,
+            shots,
+        } => {
+            let program = chrome.map_or_else(chrome::find, Ok)?;
+            let limit = Duration::from_secs(seconds);
+            typing::typing(root, &dist, &program, limit, shots)
         }
         Task::Drive {
             dist,
@@ -229,6 +246,22 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 .obey(std::io::stdin().lock())
         }
     }
+}
+
+/// Holds the page at `origin` to the site block in this checkout.
+fn site(root: &Path, origin: &str, gateways: Option<&Path>) -> Result<()> {
+    let caddy = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
+    let reached = page_site::check(&caddy, origin, gateways)?;
+    println!("{origin} is sent as play-app.caddy says, and may reach:\n{reached}");
+    Ok(())
+}
+
+/// Serves `dist` as Baylee's own page until standard input ends.
+fn serve(root: &Path, dist: &Path, own: page::Own) -> Result<()> {
+    let server = Server::before(root, dist, None, Some(own), HashMap::new())?;
+    println!("{}", server.url(server.door()));
+    std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())?;
+    Ok(())
 }
 
 /// Every walk of [`Walk`], one after the other in one browser.

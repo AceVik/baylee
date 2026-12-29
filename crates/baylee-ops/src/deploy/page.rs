@@ -5,34 +5,37 @@
 //! Caddy's site block and the line with the gateways. A line break in that line is
 //! enough, and the page comes without a policy, looking as it always did. So the
 //! page is asked for as a browser asks, by the timer's first run after a deploy and
-//! then once an hour. What does not hold is said in the log and fails the run, each time
-//! until it is mended. No game waits for it and no deploy is taken back.
+//! then once an hour, ten seconds at most. What does not hold is said in the log and
+//! fails that run. No game waits for it, no deploy does and none is taken back.
 
 use super::{Deploy, Run, Stop, read_trim, say, short};
 use crate::page_site;
 use std::{fs, path::Path, process::Command, time::Duration};
 
 const PAGE: &str = "https://play.baylee.app";
-/// How long a page that was found in order is taken to be.
-const KEEPS: Duration = Duration::from_hours(1);
+/// How long after one answer, a bad one too, the page is not asked for again.
+const RESTS: Duration = Duration::from_hours(1);
 
 impl Deploy {
-    /// Asks for the page where it is installed, unless this release was found in
-    /// order less than an hour ago.
+    /// Asks for the page where it is installed, unless it was asked for less than an
+    /// hour ago under this release.
     pub(super) fn page_is_sent(&self) -> Run {
         let site = self.p.caddy.join("sites/play-app.caddy");
         let Some(rev) = self.deployed_rev().filter(|_| site.is_file()) else {
             return Ok(());
         };
-        let stamp = self.p.state.join("page-in-order");
+        let stamp = self.p.state.join("page-asked");
         let since = fs::metadata(&stamp).and_then(|kept| kept.modified());
-        let lately = since.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < KEEPS));
+        let lately = since.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < RESTS));
         if lately && read_trim(&stamp) == rev {
             return Ok(());
         }
+        // Before it is asked for: a run that is stopped meanwhile was one too.
+        fs::write(&stamp, format!("{rev}\n")).map_err(|_| Stop(1))?;
         let line = self.p.caddy.join("baylee-page-gateways");
-        let said = self.site_of(&rev).and_then(|caddy| {
-            page_site::check(&caddy, PAGE, Some(&line)).map_err(|why| format!("{why:#}"))
+        let block = self.site_of(&rev);
+        let said = block.as_ref().map_err(Clone::clone).and_then(|caddy| {
+            page_site::check(caddy, PAGE, Some(&line)).map_err(|why| format!("{why:#}"))
         });
         if let Err(why) = said {
             say(&format!("{PAGE} IS NOT SENT AS IT SHOULD BE: {why}"));
@@ -41,10 +44,15 @@ impl Deploy {
                 short(&rev),
                 line.display()
             ));
+            if let Ok(caddy) = &block
+                && fs::read_to_string(&site).is_ok_and(|installed| installed.trim() != caddy.trim())
+            {
+                say(&format!("  {} is another release's block", site.display()));
+            }
             return Err(Stop(1));
         }
         say(&format!("{PAGE} is sent under its policy"));
-        fs::write(&stamp, format!("{rev}\n")).map_err(|_| Stop(1))
+        Ok(())
     }
 
     /// The site block as the deployed release has it. The checkout itself may be a

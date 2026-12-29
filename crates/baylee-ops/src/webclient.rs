@@ -69,7 +69,12 @@ pub fn check(dist: &Path) -> Result<Size, String> {
         return Err("the browser client's page does not pin the scripts it starts".into());
     }
     read("boot.js")?;
-    read("clock.js")?;
+    let clock = page
+        .split_once(" data-clock=\"/play/")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(name, _)| name)
+        .ok_or("the browser client's page names no clock")?;
+    read(clock)?;
     let account = account(dist, &page)?;
     let bytes = read(wasm)?;
     let size = Size {
@@ -228,7 +233,7 @@ mod tests {
     fn dist(page: &str, wasm: usize) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("index.html"), page).unwrap();
-        for script in ["boot.js", "clock.js"] {
+        for script in ["boot.js", "clock-1.js"] {
             fs::write(dir.path().join(script), "").unwrap();
         }
         fs::write(dir.path().join("a_bg.wasm"), vec![0; wasm]).unwrap();
@@ -237,7 +242,7 @@ mod tests {
         dir
     }
 
-    const PAGE: &str = r#"<link rel="modulepreload" href="/play/wgsl.js" integrity="sha384-x"><script src="/play/boot.js" integrity="sha384-x" data-clock-integrity="sha384-x" data-integrity="sha384-x" data-megabytes="45" data-account="/play/account-1.js" data-account-integrity="sha384-x" data-wasm="/play/a_bg.wasm"></script>"#;
+    const PAGE: &str = r#"<link rel="modulepreload" href="/play/wgsl.js" integrity="sha384-x"><script src="/play/boot.js" integrity="sha384-x" data-clock="/play/clock-1.js" data-clock-integrity="sha384-x" data-integrity="sha384-x" data-megabytes="45" data-account="/play/account-1.js" data-account-integrity="sha384-x" data-wasm="/play/a_bg.wasm"></script>"#;
     const START: &str = r#"new URL("./c.js"); integrity: "sha384-x"; new URL("./c_bg.wasm"); integrity: "sha384-x""#;
 
     #[test]
@@ -278,6 +283,7 @@ mod tests {
         for of in [
             "boot.js\" integrity",
             "wgsl.js\" integrity",
+            "data-clock=",
             "data-clock-integrity",
             "data-account-integrity",
         ] {

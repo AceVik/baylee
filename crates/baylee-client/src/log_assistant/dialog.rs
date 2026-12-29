@@ -312,6 +312,7 @@ fn keys(
     desk: Option<Res<crate::report::ReportDesk>>,
     settings: Option<Res<ClientSettings>>,
     lines: entry::Lines<Editor>,
+    soft: Option<ResMut<crate::softkeys::SoftKeyboard>>,
 ) {
     if !q.open || desk.is_some_and(|d| d.holds_keyboard()) {
         typed.clear();
@@ -364,6 +365,13 @@ fn keys(
             q.limit(),
         );
         sync_edit(&mut q, &editor.text);
+    }
+    if let Some(mut soft) = soft
+        && q.open
+        && q.progress.is_none()
+    {
+        let kind = baylee_client_core::lobby::FieldKind::Message;
+        soft.serve(crate::softkeys::Place::Assistant, kind, &editor.text);
     }
 }
 

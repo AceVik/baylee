@@ -350,9 +350,11 @@ pub fn main(args: &[String]) -> i32 {
         ["finish", "--force"] => deploy
             .lock()
             .and_then(|_held| deploy.finish(true, From::Hand)),
-        ["watch"] => deploy.lock().and_then(|_held| {
+        // The page is asked for with the lock given back: a server that does not
+        // answer holds up no deploy. A run that failed says so first.
+        ["watch"] => deploy.lock().and_then(|held| {
             let watched = deploy.watch();
-            // A run that failed says so first.
+            drop(held);
             watched.and(deploy.page_is_sent())
         }),
         ["page-gateways", file] => page::take_gateways(Path::new(file)),

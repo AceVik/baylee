@@ -34,11 +34,15 @@ pub(super) fn run() -> Result<i32> {
     let root = Path::new(&source).join("../..");
     let account = account_build::lay_out(&staging, &root, ships)?;
     let read = |name: &str| fs::read(staging.join(name)).with_context(|| format!("read {name}"));
+    let clock = name_by_content(&staging, "clock", &read("clock.js")?)?;
     let updated = pin_the_start(
-        &name_the_account(&updated, &account)?,
+        &name_the_worker(
+            &name_the_worker(&updated, "account", &account)?,
+            "clock",
+            &clock,
+        )?,
         &read("boot.js")?,
         &read("wgsl.js")?,
-        &read("clock.js")?,
     )?;
     fs::write(&page, updated).with_context(|| format!("write {}", page.display()))?;
     let films = Path::new(&source).join("../baylee-client-table/src/vista/loops");
@@ -48,9 +52,22 @@ pub(super) fn run() -> Result<i32> {
     Ok(0)
 }
 
-/// Puts the script that starts the account's worker beside the game's program,
-/// where `web/boot.js` reads it.
-fn name_the_account(page: &str, start: &account_build::Start) -> Result<String> {
+/// Gives `<of>.js` the name of its content, as every file has that a browser may keep
+/// for good. A worker takes no digest: what `web/boot.js` checked under this name is
+/// what the worker then gets.
+fn name_by_content(staging: &Path, of: &str, script: &[u8]) -> Result<account_build::Start> {
+    let name = format!("{of}-{}.js", account_build::digest(script));
+    fs::rename(staging.join(format!("{of}.js")), staging.join(&name))
+        .with_context(|| format!("name {name}"))?;
+    Ok(account_build::Start {
+        name,
+        integrity: account_build::integrity(script),
+    })
+}
+
+/// Puts the script a worker starts with beside the game's program, where
+/// `web/boot.js` reads it: the account's and the clock's.
+fn name_the_worker(page: &str, of: &str, start: &account_build::Start) -> Result<String> {
     const ATTR: &str = " data-wasm=\"";
     let (before, after) = page.split_once(ATTR).context("missing wasm script")?;
     let base = after
@@ -58,17 +75,17 @@ fn name_the_account(page: &str, start: &account_build::Start) -> Result<String> 
         .and_then(|(url, _)| url.rsplit_once('/'))
         .map_or("", |(base, _)| base);
     Ok(format!(
-        "{before} data-account=\"{base}/{}\" data-account-integrity=\"{}\"{ATTR}{after}",
+        "{before} data-{of}=\"{base}/{}\" data-{of}-integrity=\"{}\"{ATTR}{after}",
         start.name, start.integrity
     ))
 }
 
 /// Puts the digests of the page's own scripts beside their names. The second is
 /// imported by the first, and an import takes its digest from a preload that
-/// stands before it. The third is a worker's, which the first fetches. All of the page's code then follows from this one file. That
+/// stands before it. All of the page's code then follows from this one file. That
 /// keeps a mixed or broken upload from running; whoever can change this file too
 /// is not stopped by it.
-fn pin_the_start(page: &str, boot: &[u8], wgsl: &[u8], clock: &[u8]) -> Result<String> {
+fn pin_the_start(page: &str, boot: &[u8], wgsl: &[u8]) -> Result<String> {
     const NAME: &str = "boot.js\"";
     let at = page.find(NAME).context("the page starts no boot.js")?;
     let tag = page[..at].rfind("<script ").context("boot.js has no tag")?;
@@ -76,11 +93,7 @@ fn pin_the_start(page: &str, boot: &[u8], wgsl: &[u8], clock: &[u8]) -> Result<S
     let (before, script) = page.split_at(tag);
     let script = script.replacen(
         NAME,
-        &format!(
-            "{NAME} integrity=\"{}\" data-clock-integrity=\"{}\"",
-            account_build::integrity(boot),
-            account_build::integrity(clock)
-        ),
+        &format!("{NAME} integrity=\"{}\"", account_build::integrity(boot)),
         1,
     );
     Ok(format!(
@@ -208,23 +221,37 @@ mod tests {
             integrity: "sha384-a".into(),
         };
         assert_eq!(
-            name_the_account(SCRIPT, &start).unwrap(),
+            name_the_worker(SCRIPT, "account", &start).unwrap(),
             r#"<script src="/play/boot.js" data-account="/play/account-1.js" data-account-integrity="sha384-a" data-wasm="/play/game_bg.wasm"></script>"#
         );
-        assert!(name_the_account("<script>", &start).is_err());
+        assert!(name_the_worker("<script>", "account", &start).is_err());
+    }
+
+    /// What the page names is there, under a name Caddy lets a browser keep.
+    #[test]
+    fn the_clock_has_the_name_of_its_content() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("clock.js"), "beat").unwrap();
+        let clock = name_by_content(dir.path(), "clock", b"beat").unwrap();
+        let hash = clock.name.strip_prefix("clock-").unwrap();
+        let hash = hash.strip_suffix(".js").unwrap();
+        assert!(hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(fs::read(dir.path().join(&clock.name)).unwrap(), b"beat");
+        assert!(!dir.path().join("clock.js").exists());
+        assert_eq!(clock.integrity, account_build::integrity(b"beat"));
     }
 
     #[test]
     fn the_page_pins_the_scripts_it_starts_with() {
-        let page = pin_the_start(&format!("<head>{SCRIPT}"), b"boot", b"wgsl", b"clock").unwrap();
-        let [boot, wgsl, clock] = [&b"boot"[..], b"wgsl", b"clock"].map(account_build::integrity);
+        let page = pin_the_start(&format!("<head>{SCRIPT}"), b"boot", b"wgsl").unwrap();
+        let [boot, wgsl] = [&b"boot"[..], b"wgsl"].map(account_build::integrity);
         assert_eq!(
             page,
             format!(
-                r#"<head><link rel="modulepreload" href="/play/wgsl.js" integrity="{wgsl}"><script src="/play/boot.js" integrity="{boot}" data-clock-integrity="{clock}" data-wasm="/play/game_bg.wasm"></script>"#
+                r#"<head><link rel="modulepreload" href="/play/wgsl.js" integrity="{wgsl}"><script src="/play/boot.js" integrity="{boot}" data-wasm="/play/game_bg.wasm"></script>"#
             )
         );
-        assert!(pin_the_start("<script>", b"boot", b"wgsl", b"clock").is_err());
+        assert!(pin_the_start("<script>", b"boot", b"wgsl").is_err());
     }
 
     /// Every bed and ending a page can ask for is among them.
