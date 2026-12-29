@@ -54,6 +54,9 @@ pub mod cosmetic_frames;
 pub(crate) mod cursor;
 // How the player paid for things, sent to the game's gateway for the Mana-AI (#574).
 pub(crate) mod account;
+// PLATFORM(android): Java calls it.
+#[cfg(target_os = "android")]
+mod activity;
 pub(crate) mod adventure_marks;
 /// The dev-control harness. Native dev builds only; see the module docs for
 /// why it is a compile-time feature rather than a runtime switch.

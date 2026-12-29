@@ -8,6 +8,7 @@
 mod android;
 #[cfg(all(target_os = "macos", feature = "android-agent"))]
 pub use android::agent::Follow;
+pub use android::{ACTIVITY, development};
 mod ios;
 mod output;
 
@@ -131,7 +132,7 @@ impl Platform {
             Self::Android => {
                 cargo
                     .args(["-p", "baylee-client-android", "--lib"])
-                    .envs(crate::mobile::android_env_for("26")?);
+                    .envs(crate::mobile::android_env_for(crate::mobile::ANDROID_API)?);
             }
             Self::Ios => {
                 cargo

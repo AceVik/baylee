@@ -395,20 +395,46 @@ wants them by hand, `eval "$(cargo dev android env)"`. Never put it in a shell
 profile: an `ANDROID_NDK_ROOT` left set in every terminal is how a desktop
 build picks up a cross compiler by accident.
 
-Beyond the SDK that was already here, this needs two things:
-`rustup target add aarch64-linux-android aarch64-apple-ios-sim` and
-`cargo install cargo-apk`.
+Beyond the SDK that was already here, this needs one thing:
+`rustup target add aarch64-linux-android aarch64-apple-ios-sim`.
 
 ## Android
 
 ```sh
 cargo dev android                          # LAN address, dev-control on
-cargo dev android --gateway http://10.0.2.2:28766 --run
-adb install -r target/debug/apk/baylee.apk
-adb shell am start -n local.baylee.client/android.app.NativeActivity
+cargo dev android --gateway http://127.0.0.1:28766 --run --device <adb serial>
+cargo dev android --id local.baylee.trial --env RUST_LOG=wgpu_hal=debug
 ```
 
-Four things about that are worth knowing before changing any of them.
+It prints the APK's path, `target/aarch64-linux-android/debug/apk/<id>.apk`,
+and the commands to install it and to reach it by hand. `--run` does it:
+`adb reverse` for the gateway's port, the install, the start.
+
+**One builder makes every APK**, `crates/baylee-dev/src/mobile_release/android.rs`:
+the release's, its training's, a trial's and this one. `cargo` builds the
+library, `aapt2` compiles the manifest and the icon, `jar` adds the library
+and `classes.dex`, `zipalign` and `apksigner` finish it. The four differ in
+their manifest only: a development client is debuggable, may dial a gateway
+without a certificate and has an id of its own (`local.baylee.client`, or
+`--id`), so it stands beside an installed Baylee and beside another branch's.
+It can never take `app.baylee.client`.
+
+Five things about that are worth knowing before changing any of them.
+
+**The package has one class**, `app.baylee.client.BayleeActivity`, a
+`NativeActivity` with five methods that have no body: Android hands the
+answer of its document picker, a link, its memory warning and the activity's
+end to methods of the activity's class, and `NativeActivity` keeps them to
+itself. Nobody compiles Java for it. `mobile_release/android/dex.rs` writes
+the 1 KB of `classes.dex` for exactly this class, and a test reads it back;
+the bodies are `crates/baylee-client/src/activity.rs`, found by their names
+(`Java_app_baylee_client_BayleeActivity_…`). The builder refuses a library
+that lacks one. To add a method, add it to both. Android calls them on its own
+thread, before the game is up and while it sleeps, so a body leaves what it
+was told in a static and does no more. The old name,
+`android.app.NativeActivity`, is still there as an `activity-alias` with the
+icon: an icon on a home screen names what it starts, and one placed before
+0.5.5 would vanish with the name.
 
 **An Android app never calls `main`.** It loads `libbaylee_client_android.so`
 and calls `android_main`, which is why `crates/baylee-client-android` exists at
@@ -421,7 +447,13 @@ links in no time. `#[bevy_main]` writes the entry point, and it needs bevy's
 compile at all, with six `cannot find type …Impl` errors and a
 `compile_error!` explaining why.
 
-**An Android app inherits no environment.** `BAYLEE_GATEWAY` and
+**An Android app inherits no environment.** A development client can be
+given one: `--env NAME=VALUE`, as often as needed, goes into the package as
+Android's own `wrap.sh`, which starts the process of a debuggable app (from
+Android 8.1). A client for a local Central takes
+`--env BAYLEE_CENTRAL_DEV_ENDPOINT=http://127.0.0.1:28790`, with
+`adb reverse tcp:28790 tcp:28790`, because it accepts no address but
+loopback. Everything else is compiled in: `BAYLEE_GATEWAY` and
 `BAYLEE_DEV_CONTROL` cannot be read at runtime there, so on Android and iOS
 they fall back to `option_env!` — compiled in, and *after* the two runtime
 lookups, so the iOS simulator's `SIMCTL_CHILD_…` still wins. Changing the
@@ -438,21 +470,22 @@ keeps touch input and the host OS keeps its original DPI.
 A table is played
 across and not down, and the activity is placed before a frame is ever drawn —
 so a client that asked for landscape once it was running would start portrait
-and turn. `[package.metadata.android.application.activity]` carries
-`orientation = "sensorLandscape"` (both landscape directions, neither portrait
+and turn. The manifest carries `screenOrientation="sensorLandscape"` (both
+landscape directions, neither portrait
 one, and the device's own rotation lock is not consulted); the iOS side is
-`UISupportedInterfaceOrientations` in `ios-sim-run.sh`'s plist, saying the
-same thing. The Android activity handles configuration changes for
-`orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density`
-(`0x1da0`). Switching a foldable between displays can change several of
-these at once. A recreated `NativeActivity` would re-enter `android_main`
-in a process that still has an event loop. Check the packaged manifest:
+`UISupportedInterfaceOrientations` in `mobile.rs`'s plist, saying the
+same thing.
 
-```sh
-"$ANDROID_HOME"/build-tools/*/aapt2 dump xmltree \
-    --file AndroidManifest.xml target/debug/apk/baylee.apk | grep -Ei 'orientation|configChanges'
-# android:screenOrientation(0x0101001e)=6      # 6 is sensorLandscape
-```
+**A process draws one game.** winit makes one event loop per process, and
+Android likes to keep a process and give it a new activity. So the activity
+takes every configuration change itself (`CHANGES` in the builder: a
+foldable's other display, the evening's dark mode, another language, a second
+SIM card), because Android would end it for one that is not named. Until 0.5.4
+switching to dark mode froze a running game. And when the activity does end,
+by *Quit* or by Android, the process ends with it
+(`BayleeActivity.onDestroy`): until 0.5.4 a client that was quit did not
+start again until Android had dropped its process
+(`RecreationAttempt` in the log).
 
 **The address depends on where the client runs**, and this is the part that is
 guessed wrong:
@@ -466,9 +499,9 @@ guessed wrong:
 
 `cargo dev serve-lan` starts the gateway (it needs `DATABASE_URL`, like any
 gateway) on every interface (`BAYLEE_BIND=0.0.0.0`, where a gateway started
-any other way listens on loopback alone) and one agent, and prints all four;
-`cargo apk run` applies the `reverse_port_forward` table in the shim's
-manifest, so over a cable there is nothing to bake at all.
+any other way listens on loopback alone) and one agent, and prints all four.
+Over a cable `--gateway http://127.0.0.1:28766` with `adb reverse` is always
+right.
 
 ### dev-control over the cable
 
@@ -479,19 +512,14 @@ curl -s localhost:28773/health
 
 28773 on this side because 28770 and 28772 are taken by clients running on this
 machine. Screenshots go to the one directory on the device the app may write
-to, and come back through `run-as` — which is what `debuggable = true` in the
-shim's manifest is for, rather than cosmetics:
+to, and come back through `run-as` — which is what a debuggable package is
+for, rather than cosmetics:
 
 ```sh
 curl -s -XPOST localhost:28773/screenshot \
      -d '{"path":"/data/data/local.baylee.client/files/shot.png"}'
 adb exec-out run-as local.baylee.client cat files/shot.png > shot.png
 ```
-
-A relaunch needs `adb shell am force-stop local.baylee.client` first. A
-NativeActivity process outlives its activity, so starting it again re-enters
-`android_main` in a process that already has an event loop, and bevy stops with
-`Failed to build event loop: RecreationAttempt`.
 
 **Install with `--no-incremental`.** `adb install -r` on a phone that supports
 it streams the APK and lets pages arrive on demand, and this one does not
@@ -623,12 +651,47 @@ likeliest to choose one that is off the screen. The client lets go of what it
 can fetch again at three moments: when Android warns (`onTrimMemory`, off the
 screen or before Android 14), when Android says memory is short in answer to a
 question asked every ten seconds (since Android 14 nobody warns the app that
-is being used), and right before the client leaves the screen, because
-afterwards no frame runs that could. All three send one message,
+is being used), and when the client loses the focus, which on a phone comes
+a few frames before it leaves the screen: freeing takes those frames, and
+afterwards none runs. All three send one message,
 `memory::LetGo` (`crates/baylee-client-table/src/memory.rs`), and every cache
 of pictures hears it: a picture on the screen stays, the rest goes and comes
 back from the disk the next time it is drawn. A new cache of pictures that a
 phone can fill has to hear it too. A material counts: it holds its picture.
+
+## Links and files
+
+**A `baylee:` link** starts the client or comes to the one that runs: the
+manifest has the intent filter, `singleTask` keeps it to one activity, and
+`activity.rs` hands the text to `links::arrived`, where every platform's links
+go. Any app and any page can send one, so nothing is taken but a `baylee:`
+address, its length is asked before it is copied, and the player is asked as
+on a desktop (`docs/client.md` §"Links from the website"). A link is not
+followed twice: a client that Android ended and brings back, or one opened from
+the list of recent apps, gets its old intent again and ignores it. Another app
+can claim the same scheme; Android then asks the player which to open. The
+pairing link is built for that: its secret is worth nothing without the code
+both screens show (`docs/proposals/deep-links.md`).
+
+```sh
+adb shell am start -a android.intent.action.VIEW -d "'baylee://open'"
+```
+
+**The file dialog** is Android's document picker (`filepick/android.rs`). It
+needs no permission: the player chooses one document and the client may read
+that one, never past the limit of what it is for. Only a `content:` address is
+opened, so no answer can point at one of the client's own files. The document
+is read on a thread of its own, because its app may have to download it. If
+Android ends the client while the picker is open, the answer finds no question
+and is dropped.
+
+**Nothing is saved as a file yet.** Android has no folder an app may simply
+write to, and its dialog for a new document (`ACTION_CREATE_DOCUMENT`) is not
+built. So a phone offers no *Save* (`can_save_files`): a deck's export is
+copied, and the account's own data comes from the website.
+
+**A profile picture that moves** stands still on a phone: a stranger's film is
+decoded in a second process only, and a phone starts none.
 
 ## Login and lobby motion
 

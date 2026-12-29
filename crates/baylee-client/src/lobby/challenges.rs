@@ -7,9 +7,7 @@ pub(super) mod draw;
 mod keys;
 pub(super) use draw::draw;
 #[cfg(not(target_arch = "wasm32"))]
-mod native;
-#[cfg(all(test, not(target_arch = "wasm32")))]
-pub(super) use native::answer_for_test;
+pub(super) mod native;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use native::{ask, returned, seated};
 #[cfg(feature = "dev-control")]
