@@ -25,7 +25,7 @@ use ed25519_dalek::SigningKey;
 use serde_json::Value;
 
 use super::chrome::OUTSIDE;
-use super::drive::Drive;
+use super::drive::{Drive, Look};
 use super::page::Server;
 use super::visit::{Visits, lies_on};
 
@@ -156,8 +156,13 @@ pub(super) fn keep(
     let began = Instant::now();
     let real = std::fs::read_to_string(root.join("crates/baylee-media/media-public.hex"))?;
     let newer = newer(dist)?;
-    let server = Server::before(root, dist, None, rekeyed(dist, &real)?)?;
-    let drive = Drive::before(server, program, SIZE, 1.0, shots)?;
+    let server = Server::before(root, dist, None, None, rekeyed(dist, &real)?)?;
+    let look = Look {
+        size: SIZE,
+        scale: 1.0,
+        software: false,
+    };
+    let drive = Drive::before(server, program, &look, shots)?;
     let mut visits = Visits {
         drive,
         began,

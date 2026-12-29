@@ -9,6 +9,10 @@ description = "Strict native Baylee Central transport and account data format"
 [lints]
 workspace = true
 
+[[test]]
+name = "transport"
+required-features = ["http"]
+
 [dev-dependencies]
 # A stand-in Central seals a made-up master key for a pairing (`clerk::tests`).
 central-crypto = { workspace = true }
@@ -16,8 +20,15 @@ baylee-media = { workspace = true, features = ["fixture-art"] }
 
 [features]
 default = []
-client = ["dep:central-client", "dep:baylee-tower-api", "dep:time", "dep:baylee-core", "dep:image", "dep:baylee-media"]
-tower-host = ["dep:baylee-tower-api", "dep:bytes", "dep:http-body-util", "dep:hyper", "dep:hyper-rustls", "dep:hyper-util", "dep:tokio"]
+# What the game puts to the account, and the types it is answered with. No key, no
+# session, no connection: a page's game is built with this alone, and the rest
+# runs in a worker of its own (`docs/central-login.md`).
+asks = ["dep:web-time", "dep:baylee-tower-api", "dep:image", "dep:baylee-media"]
+# The blocking transport to Central and the gateways.
+http = ["dep:ureq", "dep:httpdate"]
+# The account itself.
+client = ["asks", "http", "dep:central-client", "dep:time", "dep:baylee-core"]
+tower-host = ["http", "dep:baylee-tower-api", "dep:bytes", "dep:http-body-util", "dep:hyper", "dep:hyper-rustls", "dep:hyper-util", "dep:tokio"]
 
 [dependencies]
 baylee-media = { workspace = true, optional = true }
@@ -27,12 +38,12 @@ baylee-tower-api = { workspace = true, optional = true }
 central-client = { workspace = true, optional = true }
 serde.workspace = true
 flate2.workspace = true
-httpdate.workspace = true
+httpdate = { workspace = true, optional = true }
 serde_json.workspace = true
 sha2.workspace = true
 image = { workspace = true, features = ["webp"], optional = true }
 url.workspace = true
-web-time.workspace = true
+web-time = { workspace = true, optional = true }
 time = { workspace = true, features = ["parsing"], optional = true }
 uuid.workspace = true
 zeroize.workspace = true
@@ -44,12 +55,12 @@ hyper-util = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-ureq.workspace = true
+ureq = { workspace = true, optional = true }
 
 # A page has no sockets: `machine/page.rs` answers in `ureq`'s place, which then
 # needs no TLS of its own. Both `getrandom` releases need the browser's backend.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-ureq = { version = "3", default-features = false, features = ["json"] }
+ureq = { version = "3", default-features = false, features = ["json"], optional = true }
 js-sys = "0.3"
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = ["XmlHttpRequest", "XmlHttpRequestResponseType"] }

@@ -5018,10 +5018,13 @@ WebSignInWhy
 WebNoSignIn
 WebGetDesktop
 WebSignInStale
+WebSignInNotYours
+WebApprovedGateways
 WebSignedOut
 WebDecks
 WebNotHere
 WebDesktopOnly
+WebNoAdministration
 WebTermsChanged
 WebNoCookies
 WebReload

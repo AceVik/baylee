@@ -27,7 +27,6 @@ pub(in crate::lobby) fn open_import(
 
 /// Whether the Decks screen is up with nothing over it and no field typing:
 /// where a paste or a dropped file means "import this" (N-2).
-#[cfg(not(target_arch = "wasm32"))]
 fn decks_bare(state: &LobbyState) -> bool {
     !state.settings_open()
         && matches!(state.lobby.screen(), Screen::Table)
@@ -45,7 +44,6 @@ fn decks_bare(state: &LobbyState) -> bool {
 /// `.yaml` file dropped on the window, opens Import with the list in it
 /// (N-2) — natively only: a browser's canvas sees neither (S4-5), and there
 /// the Import sheet's own paste field is the door.
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::lobby) fn paste_or_drop(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mut drops: MessageReader<bevy::window::FileDragAndDrop>,

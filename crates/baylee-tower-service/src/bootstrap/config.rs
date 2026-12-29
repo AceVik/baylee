@@ -30,6 +30,9 @@ pub(super) struct Service {
     /// Numeric loopback only in explicit development; live Central otherwise.
     pub central: Option<String>,
     pub record_bytes: u64,
+    /// The origin of a developer's page, development only. Beside the live Central
+    /// it is Baylee's own (`Players::with_page`).
+    pub page: Option<String>,
     pub workers: Vec<Worker>,
     /// Separate local Courier and Central issuer credentials, mandatory in production.
     pub awards: Option<Awards>,
@@ -146,6 +149,7 @@ impl Service {
         if !self.listen.ip().is_loopback()
             || (!development && self.listen.port() == 0)
             || self.origin == endpoint.origin()
+            || (!development && self.page.is_some())
             || self.record_bytes == 0
             || self.record_bytes > MAX_RECORD_BYTES
             || self.workers.len() > 8

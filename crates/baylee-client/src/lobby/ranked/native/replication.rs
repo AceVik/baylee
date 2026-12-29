@@ -9,8 +9,8 @@ use baylee_account::{
         replica::{ConsentState, Fence, Phase, SeatRequest, SeatResponse, SeatStatus},
     },
 };
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::{sync::Arc, time::Duration};
+use web_time::Instant;
 
 pub(super) struct Route {
     queue: QueueState,

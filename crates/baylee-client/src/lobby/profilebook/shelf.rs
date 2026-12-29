@@ -609,7 +609,6 @@ fn step_line<'a>(group: Group<'a>, pen: &Pen, step: &'a str, takes: &'a str) -> 
 }
 
 /// The sleeve or playmat its owner laid behind the deck.
-#[cfg(not(target_arch = "wasm32"))]
 fn behind(c: &mut Commands, row: Entity, banner: Banner, (x, y, wide): (f32, f32, f32)) {
     let hold = c
         .spawn((
@@ -626,10 +625,6 @@ fn behind(c: &mut Commands, row: Entity, banner: Banner, (x, y, wide): (f32, f32
         .id();
     crate::lobby::deck_appearance::banner::attach(c, hold, (percent(100), px(6)), banner);
 }
-
-/// A browser has no session at Central, and so no sleeve to show.
-#[cfg(target_arch = "wasm32")]
-fn behind(_: &mut Commands, _: Entity, _: Banner, _: (f32, f32, f32)) {}
 
 /// What can be done with the pointed deck: what matters most first, the rest in
 /// columns under it, and at the end what takes it away.

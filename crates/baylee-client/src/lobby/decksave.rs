@@ -114,7 +114,6 @@ fn read_save(lang: Lang, result: &ehttp::Result<ehttp::Response>) -> Vec<Reply> 
 /// Sends a save the line let out, its answer coming back through the
 /// mailbox.
 fn send_save(state: &mut LobbyState, mailbox: &Mailbox, save: &DeckSave) {
-    #[cfg(not(target_arch = "wasm32"))]
     if state.has_central_account() {
         super::central::decks::autosave(state, mailbox, save);
         return;
@@ -153,7 +152,6 @@ pub(super) fn save_landed(
     else {
         return;
     };
-    #[cfg(not(target_arch = "wasm32"))]
     state
         .drafts
         .committed(sent.visit, &sent.draft, deck_id.as_deref());

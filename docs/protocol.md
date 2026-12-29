@@ -5327,8 +5327,8 @@ its own (`docs/central-login.md`). A player's session is never one, and
 shows or hides.
 
 1. `Origin` or any `Sec-Fetch-*` present: `403`. No page drives this door, and
-   no answer carries a CORS header. So the client in a browser does not have the
-   page yet.
+   no answer carries a CORS header. So the client in a browser has no
+   administration, on Baylee's own page either: it says so where the page would stand.
 2. A bearer this gateway does not know: `401`, and after ten of them from one
    address in five minutes `429`. Nothing else counts there, and a bearer it
    knows is looked at whatever else came from that address, so junk behind a
@@ -8742,10 +8742,14 @@ An expired heartbeat disappears from reads without waiting for a cleanup job.
 
 Requests are bounded to 16 KiB, responses to 1 MiB; body reading lasts at most
 three seconds and online identity lookup five seconds. Admission is limited to
-16 concurrent operations and 64 requests/second globally, followed by 120/minute
-per authenticated account. The account budget table is bounded to 4096 entries;
-credential refresh cannot reset it. No untrusted forwarded IP header influences
-admission. HTTP statuses are 400 malformed, 401 missing/invalid scope, 403 current
+16 concurrent operations and 64 requests/second globally, of which one address gets
+four and 32, followed by 120/minute per authenticated account. The address is the
+last one in `X-Forwarded-For`, which the proxy on the same machine writes (nobody else
+reaches the listener); an IPv6 address counts by its /64, and the /48 around it gets
+half as much again as one address. A caller without the header is a program of this
+machine. The account budget table is bounded to 4096
+entries, the addresses' to the requests of one second; credential refresh cannot reset
+either. HTTP statuses are 400 malformed, 401 missing/invalid scope, 403 current
 terms, 404 missing/foreign run, 409 conflict/domain refusal, 413 body limit,
 426 incompatible wire version, 429 capacity and 503 authority/storage failure.
 Failures contain no remote diagnostics. Every handled player response carries
@@ -8760,6 +8764,16 @@ confirms version 8. Each client frame contains a UUIDv7 transport `serial` and a
 ordinary `request`; `reply` echoes the serial and carries the ordinary response or
 a closed, value-free refusal. The serial is not the mutation's durable request ID.
 An uncertain mutation must keep its original request and revision on retry.
+
+`GET /v2/player/page/ws/8` is the same socket for Baylee's own page, which can send no
+header with one. It takes the `Origin` `https://play.baylee.app` and no other, no
+query and no Authorization; the cookies a browser adds are not read. The first
+message is a text of 64 digits, a one-use ticket of Central's
+(`page::PageSocket::Tower`), within two seconds. The service exchanges it for a
+Tower token of its own, which the page never sees, and goes on as above, `ready`
+first. Until then the socket is one of 64 unproven ones, at most eight of one address,
+and takes no installed client's place. The HTTP routes take no page: the page asks for a game's place by
+this socket, before and after its gateway has given the seat.
 
 The connection retains up to four selected reads (run, ranking, hosts and cohorts).
 `changed` carries a freshly authorized snapshot. Migration 015 emits transactional

@@ -1,0 +1,83 @@
+# Baylee's own page, https://play.baylee.app: the browser client with an account
+# (docs/central-login.md §"Baylee's own page").
+#
+# The files are those of play.caddy, from the same signed release: one build,
+# which names its files under /play/ and is a gateway's page there and Baylee's
+# own here. The page knows by its address which of the two it is
+# (`crates/baylee-client/web/boot.js`). Nothing else is served at this origin,
+# and nothing behind it answers: no gateway, no Central, no upload.
+#
+# Install (as root), unchanged; it is the whole site:
+#
+#   install -m644 scripts/server/play-app.caddy /etc/caddy/sites/play-app.caddy
+#   caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+#
+# /etc/caddy/baylee-page-gateways holds the gateways the page may reach, on one
+# line, as `central-service --page-gateways-stdin` prints it from Central's
+# registry (`https://… wss://…`). Caddy reads it with each request, so a new line
+# needs no reload; without the file the page reaches Central and no gateway.
+#
+# Write that file from the printer's output only, by way of
+#
+#   cargo tools web gateways FILE < PRINTED
+#
+# which takes one line of origins and nothing else. A line break in the middle
+# would make HTTP/2 leave the whole policy out, and nobody would be told. After the
+# installation and after every new line, from any machine:
+#
+#   cargo tools web site --gateways FILE
+#
+# asks https://play.baylee.app over HTTP/2 and holds the page, its start script and
+# its worker's to every header below.
+#
+# No `log` here, on purpose, as for play.caddy.
+
+play.baylee.app {
+	root * /opt/baylee/web/play
+
+	# The website sends the browser back to the bare address, with its answer
+	# behind the `#`: the page is served there and nothing leads away from it. The
+	# build's own names for its files begin with /play/.
+	uri strip_prefix /play
+
+	# As in play.caddy: what is named by its content is kept for good. Matched
+	# before the prefix is taken off.
+	@hashed path_regexp ^(/play)?/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|clock-[0-9a-f]{1,16}\.js|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path_regexp ^(/play)?/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|clock-[0-9a-f]{1,16}\.js|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
+	header @unhashed Cache-Control "no-cache"
+
+	@wasm path *.wasm
+	header @wasm Content-Type application/wasm
+
+	# What the page may do. The account's key is in this page's worker, so what
+	# its code could reach is written down address by address: Central's listener
+	# for this page, the gateways of the line above, Scryfall's three hosts and
+	# the folder of signed artwork. Never a scheme alone, never a `*`. No string
+	# becomes a script (`trusted-types`: the one policy is in boot.js and lets
+	# the addresses of its two workers through). No other page may hold this one in a frame,
+	# keep a hold on a window of it, or read one of its files, and it takes in
+	# nothing that does not allow it.
+	#
+	# The worker's script and program come with the same headers: a worker obeys
+	# the policy its own script came with.
+	#
+	# `no-referrer` holds for everything but the way to the website's consent
+	# page, whose link asks for `origin` itself (`baylee_account_page::leave`).
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://central.baylee.app/v1/page https://central.baylee.app/v1/page/ wss://central.baylee.app/v1/page/ wss://tower.baylee.app/v2/player/page/ws/8 {file./etc/caddy/baylee-page-gateways} https://cards.scryfall.io https://backs.scryfall.io https://api.scryfall.com https://raw.githubusercontent.com/AceVik/baylee/media-v1/; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=63072000"
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy require-corp
+		Cross-Origin-Resource-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=()"
+	}
+
+	encode zstd gzip
+	file_server {
+		precompressed zstd br
+	}
+}

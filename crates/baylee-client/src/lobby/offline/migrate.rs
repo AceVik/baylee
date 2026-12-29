@@ -7,8 +7,9 @@ use baylee_account::{
     decks::{DeckDraft, DeckSource, ImportedDeck, ImportedVersion},
 };
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeSet, VecDeque};
+#[cfg(not(target_arch = "wasm32"))]
 use std::{
-    collections::{BTreeSet, VecDeque},
     fs::{File, OpenOptions},
     io::{ErrorKind, Read, Write},
     path::Path,
@@ -29,6 +30,7 @@ pub(in crate::lobby) struct Device {
     pub(in crate::lobby) imported: usize,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn install_id(dir: &Path) -> Result<Uuid, Error> {
     let path = dir.join("offline-deck-source");
     match File::open(&path) {
@@ -62,6 +64,7 @@ fn install_id(dir: &Path) -> Result<Uuid, Error> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn stored_id(file: File) -> Result<Uuid, Error> {
     let mut bytes = Vec::new();
     file.take(17)
@@ -73,8 +76,34 @@ fn stored_id(file: File) -> Result<Uuid, Error> {
         .ok_or(Error::Rejected)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 const LIMIT: u64 = 64 * 1024 * 1024;
 
+/// Where this device's own decks are read, and the mark that says they came
+/// from here.
+// PLATFORM(browser): the browser keeps both as text, and one tab at a time plays.
+#[cfg(target_arch = "wasm32")]
+fn read() -> Result<VecDeque<Snapshot>, Error> {
+    use crate::settings::store;
+    const MARK: &str = "offline-deck-source";
+    let Some(decks) = store::read_named(DECKS) else {
+        return Ok(VecDeque::new());
+    };
+    let device = match store::read_named(MARK) {
+        Some(mark) => Uuid::try_parse(&mark)
+            .ok()
+            .filter(|id| id.get_version_num() == 7)
+            .ok_or(Error::Rejected)?,
+        None => {
+            let id = Uuid::now_v7();
+            store::keep_named(MARK, &id.to_string()).map_err(|_| Error::Unavailable)?;
+            id
+        }
+    };
+    parse(decks.as_bytes(), device)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn read() -> Result<VecDeque<Snapshot>, Error> {
     let path = crate::settings::store::path(DECKS).ok_or(Error::Unavailable)?;
     let file = match File::open(&path) {

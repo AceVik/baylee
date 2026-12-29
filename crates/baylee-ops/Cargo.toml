@@ -19,13 +19,12 @@ workspace = true
 baylee-pgo.workspace = true
 # The server package: its manifest, signature and archive.
 baylee-package.workspace = true
+anyhow.workspace = true
 getrandom.workspace = true
 serde_json.workspace = true
 # The server package and the web client's packing.
 ed25519-dalek.workspace = true
 flate2.workspace = true
-
-[dev-dependencies]
 tempfile.workspace = true
 
 # Native stand-ins for operational commands in integration tests. Not shipped;

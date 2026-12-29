@@ -5,9 +5,7 @@ use bevy::prelude::*;
 
 // PLATFORM-TODO(browser): sleeves and playmats of the players at the table. The gateway hands
 // them to any seat; the download and the check of a file still want a folder of the client's.
-#[cfg(not(target_arch = "wasm32"))]
 mod admission;
-#[cfg(not(target_arch = "wasm32"))]
 pub use admission::{Art, MatchLooks};
 mod framing;
 mod inlay;
@@ -321,7 +319,6 @@ pub fn install(app: &mut App) {
                 .after(crate::table::sync_zones)
                 .in_set(crate::DuelSet::Present),
         );
-    #[cfg(not(target_arch = "wasm32"))]
     app.init_resource::<MatchLooks>()
         .init_resource::<Art>()
         .add_systems(OnEnter(crate::DuelPhase::Closed), admission::leave)

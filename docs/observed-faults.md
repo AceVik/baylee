@@ -880,6 +880,12 @@ about the table itself rather than the rules, and both are fixed.
     something derived from `day`, because a sky that reddened in proportion to
     how much night was in it would be reddest at midnight.
 
+    *Drawn anew on 29.12.2026; the paragraphs above describe the first one.*
+    What stands behind the table now, and what it costs, is
+    `docs/client.md` §"The sky behind the table". Two sentences below no longer
+    hold: the game's own day and night overrules the hour, and the hour is the
+    player's, not UTC, because `wallclock` asks the device for its zone.
+
     Two things it deliberately is not. It is **not** Magic's day/night
     designation (CR 732): no card in the pool is daybound or nightbound,
     `baylee-view` carries no such state, and a client inventing one would put

@@ -76,7 +76,6 @@ fn offline_and_guest_sessions_never_offer_contacts_or_challenges_in_header() {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn activities_use_lobby_tiles_and_never_add_an_account_dependent_nav_tab() {
     let mut local = headless();
@@ -137,7 +136,6 @@ fn offline_play_and_create_table_sheet_hide_online_only_controls() {
     );
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     let mut offline = offline_app();
@@ -326,7 +324,6 @@ fn a_decks_history_requires_online_gateway_session() {
     );
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn central_guest_door_suppresses_challenges_and_keeps_play_shortcuts_and_brand_stop() {
     use crate::shellkit::focus::Stop;

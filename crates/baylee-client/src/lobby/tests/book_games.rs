@@ -402,7 +402,7 @@ fn how_long_a_large_book_takes_to_read() {
             .resource_mut::<LobbyState>()
             .read_book(chapter);
         looked_at(&mut app);
-        let begun = std::time::Instant::now();
+        let begun = web_time::Instant::now();
         for _ in 0..20 {
             read_once(app.world());
         }

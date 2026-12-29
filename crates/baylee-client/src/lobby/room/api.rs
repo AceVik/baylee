@@ -268,13 +268,11 @@ impl Sheet {
         self.pending = Some(Mutex::new(rx));
         self.failure = None;
         self.paste = None;
-        // A spawn failure disconnects the channel and follows the same
+        // Nobody who takes it up disconnects the channel and follows the same
         // redacted error path as an unavailable credential service.
-        let _ = std::thread::Builder::new()
-            .name("api-credential".into())
-            .spawn(move || {
-                let _ = tx.send(task(&config).map_err(|()| Phrase::ApiSeatKeyStore));
-            });
+        let _ = crate::beside::run("api-credential", async move || {
+            let _ = tx.send(task(&config).map_err(|()| Phrase::ApiSeatKeyStore));
+        });
     }
 
     fn check(&mut self) {

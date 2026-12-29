@@ -142,7 +142,9 @@ measurements were made; they are not current instructions.
 
 Trunk calls the internal `cargo dev web-staging` hook on the staged index.
 It moves the WebAssembly integrity digest to the bootstrap script before
-publication. The hook fails if Trunk's generated markup no longer matches.
+publication. The hook fails if Trunk's generated markup no longer matches. It also
+lays the page's films and music beside it, and the account's worker, which it builds
+(`docs/central-login.md` §"The account's worker in a page").
 
 `cargo tools web smoke <dist>` starts a built browser client in headless
 Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
@@ -163,9 +165,23 @@ tried by hand (`docs/client.md` §"In the browser").
 `cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
 the same browser and obeys one order per line on standard input, for looking at
 it and for measuring it: `go`, `drawn`, `click x y`, `drag`, `wheel`, `key`,
-`type`, `phone W H` (a finger for a pointer), `tap x y [SECONDS]`,
-`compose TEXT` (what an input method shows; `type` ends it), `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
+`type`, `typefile PATH` (what a file holds, and no log repeats), `phone W H` (a finger
+for a pointer), `tap x y [SECONDS]`, `compose TEXT` (what an input method shows; `type`
+ends it), `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
 protocol: reduced motion, a slow network), `log`, `complaints`, `files`, `quit`.
+`--own PORT` in place of `--gateway` serves it as Baylee's own page instead, at `/`
+and under the headers of `scripts/server/play-app.caddy`, against a Central on this
+machine (`--central`, `--listener`, `--site`; by default the addresses of `cargo dev
+stack up --central … --page PORT`) and the gateways named with `--gateways`.
+A second `web drive` with `--own PORT --served` opens another browser on the page the
+first one serves, for a second player.
+`web serve <dist> --own PORT` only serves the page like that and opens no browser, for
+Firefox and Safari, until its standard input ends.
+`web site [ORIGIN] [--gateways FILE]` asks the page as it is served, over HTTP/2, and
+holds every header to that snippet; `web gateways FILE` keeps the line of gateways
+that Central's printer writes, if it is one line and nothing else.
+The snippet itself is tried in a real Caddy with `BAYLEE_CADDY=/path/to/caddy cargo
+nextest run -p baylee-ops --run-ignored all -E 'test(real_caddy)'`.
 `watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
 beside the display's own refreshes, the time between them, the main thread's and
 the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.

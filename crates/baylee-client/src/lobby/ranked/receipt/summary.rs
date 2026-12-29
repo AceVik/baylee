@@ -7,7 +7,8 @@ use crate::{
     lobby::ranked::{native::RankedSocket, queue::deck_no_gain},
 };
 use bevy::prelude::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long the sheet waits for a rating before it says that none is in.
 /// Central is asked every three seconds, so this is several answers long.

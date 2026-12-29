@@ -151,14 +151,11 @@ pub(super) fn scope(state: &LobbyState) -> Option<String> {
     }
     // PLATFORM(browser): the account code is not in the page, which knows the
     // account by the name the server gives it.
-    #[cfg(not(target_arch = "wasm32"))]
     let account = state
         .central_handle()
         .and_then(|handle| handle.public_id)
         .map(|id| uuid::Uuid::from_bytes(id).to_string());
     // PLATFORM(browser): as above.
-    #[cfg(target_arch = "wasm32")]
-    let account: Option<String> = None;
     let account = account.or_else(|| {
         let me = state.lobby.me()?;
         (!me.handle.is_empty()).then(|| me.handle.clone())

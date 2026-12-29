@@ -5,7 +5,7 @@ use crate::lobby::ranked_profile::badge;
 use api::QueueState;
 use baylee_client_core::aiplayers::{Counted, Verdict};
 use bevy::prelude::*;
-use std::time::Instant;
+use web_time::Instant;
 
 mod summary;
 pub(super) use summary::bind;

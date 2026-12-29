@@ -139,7 +139,6 @@ pub(super) fn poll(
     // Absent in a headless test, which has no settings file to write to.
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
     if state.deck_import.stale(&state) {
         state.deck_import.reset();
     }
@@ -168,7 +167,6 @@ pub(super) fn poll(
         };
         for reply in replies {
             let reply = match reply {
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::LibrarySession(session, reply) => {
                     if !state
                         .central_handle()
@@ -232,7 +230,6 @@ pub(super) fn poll(
                 }
             }
             let reply = match reply {
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::SubmittedLook(selection, reply) => {
                     if !selection.admit(&mut state, &reply) {
                         continue;
@@ -247,7 +244,6 @@ pub(super) fn poll(
                 other => other,
             };
             match reply {
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::Central(result) => {
                     super::central::receive(&mut state, &mut prefs, &mailbox, result);
                 }
@@ -256,22 +252,16 @@ pub(super) fn poll(
                     super::central::pairing::receive(&mut state, &mut prefs, &mailbox, id, news);
                 }
                 Reply::Remote(_, _) | Reply::PrintingCatalog(_) | Reply::PoolLanguage(_, _) => {}
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::LibrarySession(_, _) => {}
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::PlayDeck(prepared) => prepared.send(&mut state, &mailbox),
                 // PLATFORM(browser): lent decks come with the account code.
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::PlayDecks(prepared) => prepared.send(&mut state, &mailbox),
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::SubmittedLook(_, _) => {}
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::DeckImport(update) => {
                     super::decks::migration::receive(&mut state, &mailbox, update);
                 }
                 Reply::VaultLogin(login) => state.vault_login = Some(login),
                 Reply::Event(event) => {
-                    #[cfg(not(target_arch = "wasm32"))]
                     if matches!(
                         event,
                         LobbyEvent::ChallengeSeated { .. }
@@ -337,7 +327,6 @@ pub(super) fn poll(
                     // request: after the sign-in the field holds the username the
                     // gateway answered, which is the name to offer next time even
                     // when an address was typed (#269).
-                    #[cfg(not(target_arch = "wasm32"))]
                     if matches!(
                         event,
                         LobbyEvent::LoggedIn { .. }
@@ -408,7 +397,6 @@ pub(super) fn poll(
                     }
                     if guest_deleted {
                         forget_the_guest(&mut state, &mut settings);
-                        #[cfg(not(target_arch = "wasm32"))]
                         if state.central_ready() {
                             super::central::back_from_a_session(&mut state);
                         }
@@ -456,7 +444,6 @@ pub(super) fn poll(
                 Reply::AutoSaveFailed { why } => {
                     super::decksave::save_failed(&mut state, &mailbox, why);
                 }
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::PrivateDeckReserved(save, id) => {
                     super::central::decks::create::reserved(&mut state, &mailbox, &save, id);
                 }
@@ -485,11 +472,12 @@ pub(super) fn poll(
                     }
                 }
                 Reply::BearerLost => {
-                    #[cfg(not(target_arch = "wasm32"))]
                     super::central::refresh_gateway(&state, &mailbox);
                     #[cfg(target_arch = "wasm32")]
                     super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
                 }
+                #[cfg(target_arch = "wasm32")]
+                Reply::CentralDoor(why) => super::central::at_the_door(&mut state, &mailbox, why),
                 #[cfg(target_arch = "wasm32")]
                 Reply::WebElsewhere => state.web.elsewhere = true,
                 #[cfg(target_arch = "wasm32")]
@@ -497,7 +485,6 @@ pub(super) fn poll(
                 // A bearer lives a minute or two, so a `401` may say no more
                 // than that one lapsed: a later token decides whether the
                 // session stands (`docs/central-login.md` §"Sessions").
-                #[cfg(not(target_arch = "wasm32"))]
                 Reply::Expired if state.central_ready() && state.lobby.central_bound() => {
                     super::central::refresh_gateway(&state, &mailbox);
                 }
@@ -516,7 +503,6 @@ pub(super) fn poll(
                     }
                     // Signed in at Central the list is what stands now
                     // (`front::Panel::of`), and the keys go with it.
-                    #[cfg(not(target_arch = "wasm32"))]
                     if state.central_ready() {
                         super::central::back_to_list(&mut state);
                     }
@@ -695,7 +681,6 @@ pub(super) fn poll(
         .filter(|followed| watch && followed.game == ticket.game_id)
         .map(|followed| (followed.tickets.clone(), followed.withheld));
     // Official challenge and Tower seats carry their own purpose-bound grant.
-    #[cfg(not(target_arch = "wasm32"))]
     let event_seat = if followed.is_some() {
         super::advent_table::HomeSeat::follow(&mut commands, &ticket, state.gateway_epoch);
         None
@@ -710,7 +695,6 @@ pub(super) fn poll(
     };
     match host {
         Ok(host) => {
-            #[cfg(not(target_arch = "wasm32"))]
             if let Some(seat) = event_seat {
                 commands.insert_resource(seat);
             }
@@ -1396,11 +1380,8 @@ mod tests {
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
         // Without a Central account Hub::Challenges renders the table
         // browser. Exercise a real hidden feed, as the Tower requires.
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            crate::lobby::central::restored_for_test(&mut state, Vec::new());
-            state.gateway_selected = true;
-        }
+        crate::lobby::central::restored_for_test(&mut state, Vec::new());
+        state.gateway_selected = true;
         state.gateway = "http://127.0.0.1:1".into();
         state
             .probes
@@ -1416,10 +1397,6 @@ mod tests {
         let _ = state.lobby.apply(LobbyEvent::Games(GameListing::default()));
         state.hub = Hub::Challenges;
         state.echoes.opened = true;
-        #[cfg(target_arch = "wasm32")]
-        {
-            state.read_book(Chapter::Decks);
-        }
         assert!(!state.showing_play());
 
         app.init_resource::<Mailbox>()

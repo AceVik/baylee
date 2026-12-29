@@ -20,8 +20,9 @@ use baylee_account::{
 use bevy::prelude::*;
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 type Seats = [Option<String>; 2];
 

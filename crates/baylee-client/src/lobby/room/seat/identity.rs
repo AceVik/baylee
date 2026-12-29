@@ -453,7 +453,6 @@ pub(super) fn draw(
     } else {
         commands.entity(first).add_child(title);
     }
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = &person
         && !seat.guest
     {

@@ -26,6 +26,15 @@ pub(super) struct Drive {
     shots: PathBuf,
 }
 
+/// How the browser shows the page.
+pub(super) struct Look {
+    pub(super) size: (u32, u32),
+    /// The device pixel ratio.
+    pub(super) scale: f64,
+    /// Drawn without a GPU.
+    pub(super) software: bool,
+}
+
 /// What the page's frames cost over a while, in milliseconds.
 #[derive(serde::Serialize)]
 pub(super) struct Cost {
@@ -83,23 +92,27 @@ impl Drive {
         dist: &Path,
         program: &Path,
         gateway: Option<SocketAddr>,
-        size: (u32, u32),
-        scale: f64,
+        own: Option<super::page::Own>,
+        look: &Look,
         shots: PathBuf,
     ) -> Result<Self> {
-        let server = Server::before(root, dist, gateway, HashMap::new())?;
-        Self::before(server, program, size, scale, shots)
+        let server = Server::before(root, dist, gateway, own, HashMap::new())?;
+        Self::before(server, program, look, shots)
     }
 
     /// As [`Self::start`], on a page's host that stands already.
     pub(super) fn before(
         server: Server,
         program: &Path,
-        size: (u32, u32),
-        scale: f64,
+        look: &Look,
         shots: PathBuf,
     ) -> Result<Self> {
-        let mut browser = Browser::start_sized(program, false, size, scale)?;
+        let Look {
+            size,
+            scale,
+            software,
+        } = *look;
+        let mut browser = Browser::start_sized(program, software, size, scale)?;
         let tab = browser.open("about:blank")?;
         let watch = json!({"source": WATCH});
         browser.call(Some(&tab), "Page.addScriptToEvaluateOnNewDocument", &watch)?;
@@ -170,7 +183,7 @@ impl Drive {
         let words: Vec<&str> = rest.split_whitespace().collect();
         match what {
             "go" => {
-                let url = self.server.url(&format!("/play/{rest}"));
+                let url = self.server.url(&format!("{}{rest}", self.server.door()));
                 self.browser.go(&self.tab, &url)?;
                 Ok(String::new())
             }
@@ -191,6 +204,14 @@ impl Drive {
             "type" => {
                 self.browser
                     .call(Some(&self.tab), "Input.insertText", &json!({"text": rest}))?;
+                Ok(String::new())
+            }
+            // A password of a stack on this machine, which no log repeats.
+            "typefile" => {
+                let text = std::fs::read_to_string(rest).context("nothing to type there")?;
+                let text = json!({"text": text.trim_end()});
+                self.browser
+                    .call(Some(&self.tab), "Input.insertText", &text)?;
                 Ok(String::new())
             }
             "size" => {

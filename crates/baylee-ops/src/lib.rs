@@ -10,6 +10,7 @@ pub use baylee_package as package;
 pub mod deploy;
 pub mod gateway;
 pub mod invite;
+pub mod page_site;
 pub mod pipeline;
 pub mod reboot;
 pub mod settings;

@@ -223,7 +223,6 @@ fn profile(
         ));
     }
     c.entity(bio).add_child(title);
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = &s.player
         && !s.guest
         && s.kind == SeatKind::Human

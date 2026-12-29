@@ -434,16 +434,11 @@ pub(crate) fn register(app: &mut App) {
         &[
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             &super::room::api::ORDER,
-            #[cfg(not(target_arch = "wasm32"))]
             &super::deck_appearance::ORDER,
-            #[cfg(not(target_arch = "wasm32"))]
             &super::advent::ORDER,
             &super::profilebook::ORDER,
-            #[cfg(not(target_arch = "wasm32"))]
             &super::ranked_profile::ORDER,
-            #[cfg(not(target_arch = "wasm32"))]
             &super::invites::ORDER,
-            #[cfg(not(target_arch = "wasm32"))]
             &super::invites::CONFIRM,
             #[cfg(not(target_arch = "wasm32"))]
             &super::manage::stops::PAGE,
@@ -461,7 +456,6 @@ pub(crate) fn register(app: &mut App) {
             &super::bans::ORDER,
             &crate::settingsui::keys::SETTINGS,
             &crate::settingsui::keys::PROFILE_SHEET,
-            #[cfg(not(target_arch = "wasm32"))]
             &super::ranked::ORDER,
             &super::echoes::keys::ORDER,
             &super::echoes::keys::CONFIRM,

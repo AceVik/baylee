@@ -11,17 +11,10 @@ pub(crate) struct LeagueMark {
 }
 
 impl LeagueMark {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn recorded(state: &LobbyState, deck: &DeckSummary, lang: Lang) -> Option<Self> {
         Self::from_preview(crate::lobby::ranked::recorded_deck(state, deck)?, lang)
     }
 
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn recorded(_: &LobbyState, _: &DeckSummary, _: Lang) -> Option<Self> {
-        None
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn from_preview(
         value: baylee_account::ranked::DeckPreview,
         lang: Lang,
@@ -38,7 +31,6 @@ impl LeagueMark {
         })
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn rating(value: baylee_account::ranked::DeckPreview, lang: Lang) -> String {
         let rank = crate::lobby::ranked::rank_name(value.rank, lang);
         let score = super::Phrase::RankedElo.fill(lang, &[&value.elo.to_string()]);
@@ -67,7 +59,7 @@ impl LeagueMark {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::lobby::deck_picker::choice_card;

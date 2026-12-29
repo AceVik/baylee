@@ -142,13 +142,13 @@ impl Journal {
         let (send, recv) = mpsc::sync_channel(1);
         let write = self.loaded.then(|| self.data.clone());
         if owner.submit(async move |account| {
-            let answer = Cache::for_account(account)
-                .await
-                .and_then(|cache| match write {
-                    Some(data) => cache.save(&data).map(|()| Saved::Written),
-                    None => cache.load().map(Saved::Loaded),
-                })
-                .unwrap_or(Saved::Failed);
+            let answer = match (Cache::for_account(account).await, write) {
+                (Some(cache), Some(data)) => cache.save(&data).await.map(|()| Saved::Written),
+                (Some(cache), None) => cache.load().await.map(Saved::Loaded),
+                (None, _) => None,
+            };
+            let answer = answer.unwrap_or(Saved::Failed);
+
             let _ = send.send(answer);
         }) {
             self.pending = Some(Mutex::new(recv));

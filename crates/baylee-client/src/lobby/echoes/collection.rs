@@ -1,7 +1,6 @@
 //! Permanent, account-owned cosmetics. Only Central supplies earned progress.
 use baylee_client_core::echoes::awards_api::{BadgeKind, Progress};
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex};
 
 pub(super) struct Collection {
@@ -9,9 +8,7 @@ pub(super) struct Collection {
     pub selected: BadgeKind,
     pub failed: bool,
     pub pending: bool,
-    #[cfg(not(target_arch = "wasm32"))]
     next_read: f64,
-    #[cfg(not(target_arch = "wasm32"))]
     inbox: Arc<Mutex<Option<Result<Progress, baylee_client_core::echoes::Error>>>>,
 }
 
@@ -22,15 +19,12 @@ impl Default for Collection {
             selected: BadgeKind::Victories,
             failed: false,
             pending: false,
-            #[cfg(not(target_arch = "wasm32"))]
             next_read: 0.0,
-            #[cfg(not(target_arch = "wasm32"))]
             inbox: Arc::default(),
         }
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Collection {
     pub fn refresh(&mut self) {
         self.next_read = 0.0;
@@ -48,7 +42,6 @@ impl Collection {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn poll(
     time: bevy::prelude::Res<bevy::prelude::Time>,
     mut state: bevy::prelude::ResMut<super::LobbyState>,
@@ -94,5 +87,5 @@ pub(super) fn poll(
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests;

@@ -4,7 +4,6 @@ use baylee_client_kit::fonts::mark_size;
 
 /// Only painted badges have a silhouette to illuminate. The procedural
 /// unranked glow is a white hotspot behind the small fallback glyphs.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn glow_art(art: Option<RankArt>) -> Option<RankArt> {
     art.filter(|badge| badge.is_placed())
 }
@@ -20,15 +19,12 @@ pub(super) fn spawn_borderless_glow_emblem(
     glow_field: SlotField,
     art_field: SlotField,
     fallback_field: SlotField,
-    #[cfg(not(target_arch = "wasm32"))] art: Option<RankArt>,
+    art: Option<RankArt>,
     fallback_glyph: char,
     accent: Color,
     size: f32,
 ) -> Entity {
-    #[cfg(not(target_arch = "wasm32"))]
     let has_art = art.is_some();
-    #[cfg(target_arch = "wasm32")]
-    let has_art = false;
 
     // Completely transparent, borderless container reserving exact `size × size`.
     let holder = commands
@@ -46,39 +42,34 @@ pub(super) fn spawn_borderless_glow_emblem(
         .id();
 
     // Animated silhouette-aware Shadow-Glow shader quad radiating softly past the emblem edges.
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let pad = (size * GLOW_PAD_RATIO).round();
-        let glow_target = glow_art(art);
-        let mut glow_ent = commands.spawn((
-            SeatSlot {
-                seat: seat_idx,
-                field: glow_field,
-            },
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(-pad),
-                right: Val::Px(-pad),
-                top: Val::Px(-pad),
-                bottom: Val::Px(-pad),
-                ..default()
-            },
-            if glow_target.is_some() {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            },
-            ZIndex(0),
-            Pickable::IGNORE,
-        ));
-        if let Some(target) = glow_target {
-            glow_ent.insert(RankGlow(target));
-        }
-        let glow_id = glow_ent.id();
-        commands.entity(holder).add_child(glow_id);
+    let pad = (size * GLOW_PAD_RATIO).round();
+    let glow_target = glow_art(art);
+    let mut glow_ent = commands.spawn((
+        SeatSlot {
+            seat: seat_idx,
+            field: glow_field,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(-pad),
+            right: Val::Px(-pad),
+            top: Val::Px(-pad),
+            bottom: Val::Px(-pad),
+            ..default()
+        },
+        if glow_target.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        },
+        ZIndex(0),
+        Pickable::IGNORE,
+    ));
+    if let Some(target) = glow_target {
+        glow_ent.insert(RankGlow(target));
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = glow_field;
+    let glow_id = glow_ent.id();
+    commands.entity(holder).add_child(glow_id);
 
     // Borderless fallback crest (only shown when no seasonal RankArt exists).
     let fallback = commands
@@ -126,7 +117,6 @@ pub(super) fn spawn_borderless_glow_emblem(
         Pickable::IGNORE,
     ));
     let art_entity = art_node.id();
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(art) = art {
         commands.entity(art_entity).insert(art);
     }
@@ -179,41 +169,38 @@ pub(super) fn spawn_portrait(
         size,
     });
 
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let mut frame_node = commands.spawn((
-            SeatSlot {
-                seat: seat_idx,
-                field: SlotField::PortraitFrameArt,
-            },
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-            if seat.player_frame.is_some() {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            },
-            ZIndex(1),
-            Pickable::IGNORE,
-        ));
-        if let Some(frame) = seat.player_frame {
-            frame_node.insert(frame);
-        }
-        let frame_entity = frame_node.id();
-        commands.entity(disc).add_child(frame_entity);
-        if let Some(frame) = seat.player_frame {
-            commands.queue(move |world: &mut World| {
-                if let Some(avatar) = world.get::<avatar::Avatar>(disc) {
-                    world
-                        .entity_mut(avatar.plate)
-                        .insert(UiTransform::from_scale(Vec2::splat(frame.portrait_scale())));
-                }
-            });
-        }
+    let mut frame_node = commands.spawn((
+        SeatSlot {
+            seat: seat_idx,
+            field: SlotField::PortraitFrameArt,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            ..default()
+        },
+        if seat.player_frame.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        },
+        ZIndex(1),
+        Pickable::IGNORE,
+    ));
+    if let Some(frame) = seat.player_frame {
+        frame_node.insert(frame);
+    }
+    let frame_entity = frame_node.id();
+    commands.entity(disc).add_child(frame_entity);
+    if let Some(frame) = seat.player_frame {
+        commands.queue(move |world: &mut World| {
+            if let Some(avatar) = world.get::<avatar::Avatar>(disc) {
+                world
+                    .entity_mut(avatar.plate)
+                    .insert(UiTransform::from_scale(Vec2::splat(frame.portrait_scale())));
+            }
+        });
     }
     disc
 }
@@ -237,7 +224,6 @@ pub(super) fn refresh(
             commands.entity(parent.parent()).insert_children(0, &[next]);
             continue;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if old.player_frame != seat.player_frame
             && let Some(face) = face
         {
@@ -246,7 +232,5 @@ pub(super) fn refresh(
                 .entity(face.plate)
                 .try_insert(UiTransform::from_scale(Vec2::splat(scale)));
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = face;
     }
 }

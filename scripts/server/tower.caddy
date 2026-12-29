@@ -9,6 +9,11 @@
 # (`baylee_tower_api::host::batch::MAX_FRAME_BYTES`); the service bounds
 # every route exactly, this is only the outer fence.
 #
+# The service gives one address only a part of its places and counts by the last entry
+# of X-Forwarded-For, which Caddy writes itself. Leave it so: no `header_up` for it, and
+# `trusted_proxies` in the global settings only for a proxy that is really in front of
+# this one. Caddy has no limit per address of its own without a plug-in.
+#
 # Install (as root): `install -m644 scripts/server/tower.caddy
 # /etc/caddy/sites/tower.caddy`, then `caddy validate --config
 # /etc/caddy/Caddyfile` and `systemctl reload caddy`.

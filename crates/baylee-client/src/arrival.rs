@@ -176,7 +176,6 @@ pub(crate) fn install(app: &mut App) {
         .add_systems(Update, cancel);
     #[cfg(feature = "dev-control")]
     app.init_resource::<DevPreview>();
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         PostUpdate,
         (
@@ -189,20 +188,6 @@ pub(crate) fn install(app: &mut App) {
         )
             .chain()
             .before(crate::rank_art::Dress)
-            .before(bevy::ui::UiSystems::Prepare),
-    );
-    #[cfg(target_arch = "wasm32")]
-    app.add_systems(
-        PostUpdate,
-        (
-            cover_requests,
-            lineup::sync,
-            login::update,
-            paint,
-            fit_a_phone,
-            lineup::motion::animate,
-        )
-            .chain()
             .before(bevy::ui::UiSystems::Prepare),
     );
     // After all presentation systems and deferred spawns. The scene is
@@ -268,7 +253,6 @@ fn close_table(
     mut prepared: ResMut<Prepared>,
 ) {
     commands.remove_resource::<crate::hud::hint::seat::TableTeams>();
-    #[cfg(not(target_arch = "wasm32"))]
     commands.remove_resource::<crate::lobby::ranked_profile::RoomDecks>();
     if journey.destination == Destination::Table {
         journey.destination = Destination::Hidden;
@@ -804,9 +788,7 @@ fn paint(
         Option<Res<UiScale>>,
     ),
     windows: Query<&Window, With<PrimaryWindow>>,
-    #[cfg(not(target_arch = "wasm32"))] socket: Option<
-        Res<crate::lobby::ranked::native::RankedSocket>,
-    >,
+    socket: Option<Res<crate::lobby::ranked::native::RankedSocket>>,
     #[cfg(feature = "dev-control")] dev_preview: Option<Res<DevPreview>>,
     orbit: Query<&login::Origin>,
     mut root: Query<(&mut Visibility, &mut BackgroundColor, &mut Node), With<Cover>>,
@@ -884,59 +866,49 @@ fn paint(
     }
 
     let (ranked_backdrop, ranked_tier, pill_label) = {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            #[cfg(feature = "dev-control")]
-            let dev_mode = dev_preview.as_deref().and_then(|p| p.mode);
-            #[cfg(not(feature = "dev-control"))]
-            let dev_mode: Option<()> = None;
+        #[cfg(feature = "dev-control")]
+        let dev_mode = dev_preview.as_deref().and_then(|p| p.mode);
+        #[cfg(not(feature = "dev-control"))]
+        let dev_mode: Option<()> = None;
 
-            if let Some(socket) = socket.as_deref() {
-                let tier = match theme.as_deref().map(|t| t.0) {
-                    Some(crate::feltmat::TableTheme::Ranked { tier }) => tier,
-                    _ => 11,
-                };
-                let label = format!(
-                    "{}  ·  {}",
-                    Phrase::RankedTitle.text(lang).to_uppercase(),
-                    crate::lobby::ranked::format_name(socket.format, lang).to_uppercase()
-                );
-                (true, tier, Some(label))
-            } else {
-                #[cfg(feature = "dev-control")]
-                match dev_mode {
-                    Some(DevPreviewMode::Ranked1v1) => {
-                        let label = format!(
-                            "{}  ·  {}",
-                            Phrase::RankedTitle.text(lang).to_uppercase(),
-                            crate::lobby::ranked::format_name(
-                                baylee_account::ranked::Format::Standard,
-                                lang
-                            )
-                            .to_uppercase()
-                        );
-                        (true, 7u8, Some(label))
-                    }
-                    Some(DevPreviewMode::Seats { count, .. }) => (
-                        false,
-                        11u8,
-                        Some(
-                            Phrase::RoomRulesPlayers.fill(lang, &["Commander", &count.to_string()]),
-                        ),
-                    ),
-                    Some(DevPreviewMode::Login { .. }) | None => (false, 11u8, None),
+        if let Some(socket) = socket.as_deref() {
+            let tier = match theme.as_deref().map(|t| t.0) {
+                Some(crate::feltmat::TableTheme::Ranked { tier }) => tier,
+                _ => 11,
+            };
+            let label = format!(
+                "{}  ·  {}",
+                Phrase::RankedTitle.text(lang).to_uppercase(),
+                crate::lobby::ranked::format_name(socket.format, lang).to_uppercase()
+            );
+            (true, tier, Some(label))
+        } else {
+            #[cfg(feature = "dev-control")]
+            match dev_mode {
+                Some(DevPreviewMode::Ranked1v1) => {
+                    let label = format!(
+                        "{}  ·  {}",
+                        Phrase::RankedTitle.text(lang).to_uppercase(),
+                        crate::lobby::ranked::format_name(
+                            baylee_account::ranked::Format::Standard,
+                            lang
+                        )
+                        .to_uppercase()
+                    );
+                    (true, 7u8, Some(label))
                 }
-                #[cfg(not(feature = "dev-control"))]
-                {
-                    let _ = (theme, dev_mode);
-                    (false, 11u8, None)
-                }
+                Some(DevPreviewMode::Seats { count, .. }) => (
+                    false,
+                    11u8,
+                    Some(Phrase::RoomRulesPlayers.fill(lang, &["Commander", &count.to_string()])),
+                ),
+                Some(DevPreviewMode::Login { .. }) | None => (false, 11u8, None),
             }
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = theme;
-            (false, 11u8, None::<String>)
+            #[cfg(not(feature = "dev-control"))]
+            {
+                let _ = (theme, dev_mode);
+                (false, 11u8, None)
+            }
         }
     };
 
@@ -1062,14 +1034,7 @@ fn paint(
         .filter(|f| assets.is_loaded_with_dependencies(f.bold.id()));
     let show_pill = fade > 0. && pill_label.is_some() && bold_ready.is_some();
     let pill_accent = if ranked_backdrop {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            crate::rank_art::RankArt::tier_metal(ranked_tier)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            GOLD_PILL
-        }
+        crate::rank_art::RankArt::tier_metal(ranked_tier)
     } else {
         GOLD_PILL
     };
@@ -1259,7 +1224,6 @@ fn cancel(
 mod tests {
     use super::*;
 
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn optional_scenery_only_delays_the_initial_reveal_and_has_a_deadline() {
         let mut journey = Journey {
