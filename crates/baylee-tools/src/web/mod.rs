@@ -8,6 +8,7 @@ mod keep;
 mod page;
 mod play;
 mod profile;
+mod site;
 mod table;
 
 use std::path::{Path, PathBuf};
@@ -79,6 +80,22 @@ enum Task {
         /// Where the pictures of the replay and of a failure go.
         #[arg(long, default_value = "target/web-shots")]
         shots: PathBuf,
+    },
+    /// Ask Baylee's own page over HTTP/2 and hold it to
+    /// `scripts/server/play-app.caddy`: every header, and which gateways the policy
+    /// lets it reach.
+    Site {
+        #[arg(default_value = "https://play.baylee.app")]
+        origin: String,
+        /// The line the policy is to hold, as `gateways` kept it.
+        #[arg(long, value_name = "FILE")]
+        gateways: Option<PathBuf>,
+    },
+    /// Keep the line of gateways that `central-service --page-gateways-stdin` prints
+    /// (standard input) for Caddy, if it is one line and nothing else.
+    Gateways {
+        /// `/etc/caddy/baylee-page-gateways`, or a file to copy there.
+        file: PathBuf,
     },
     /// Drive a built client by hand: orders on standard input, one a line
     /// (`docs/dev-tools.md`).
@@ -169,6 +186,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             let program = chrome.map_or_else(chrome::find, Ok)?;
             let limit = Duration::from_secs(seconds);
             keep::keep(root, &dist, &program, limit, shots)
+        }
+        Task::Site { origin, gateways } => site::check(root, &origin, gateways.as_deref()),
+        Task::Gateways { file } => {
+            let printed = std::io::read_to_string(std::io::stdin())?;
+            site::keep(&printed, &file)
         }
         Task::Drive {
             dist,

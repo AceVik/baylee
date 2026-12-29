@@ -164,6 +164,11 @@ machine (`--central`, `--listener`, `--site`; by default the addresses of `cargo
 stack up --central … --page PORT`) and the gateways named with `--gateways`.
 A second `web drive` with `--own PORT --served` opens another browser on the page the
 first one serves, for a second player.
+`web site [ORIGIN] [--gateways FILE]` asks the page as it is served, over HTTP/2, and
+holds every header to that snippet; `web gateways FILE` keeps the line of gateways
+that Central's printer writes, if it is one line and nothing else.
+The snippet itself is tried in a real Caddy with `BAYLEE_CADDY=/path/to/caddy cargo
+nextest run -p baylee-tools --run-ignored all -E 'test(real_caddy)'`.
 `watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
 beside the display's own refreshes, the time between them, the main thread's and
 the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.

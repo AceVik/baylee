@@ -17,6 +17,19 @@
 # registry (`https://… wss://…`). Caddy reads it with each request, so a new line
 # needs no reload; without the file the page reaches Central and no gateway.
 #
+# Write that file from the printer's output only, by way of
+#
+#   cargo tools web gateways FILE < PRINTED
+#
+# which takes one line of origins and nothing else. A line break in the middle
+# would make HTTP/2 leave the whole policy out, and nobody would be told. After the
+# installation and after every new line, from any machine:
+#
+#   cargo tools web site --gateways FILE
+#
+# asks https://play.baylee.app over HTTP/2 and holds the page, its start script and
+# its worker's to every header below.
+#
 # No `log` here, on purpose, as for play.caddy.
 
 play.baylee.app {

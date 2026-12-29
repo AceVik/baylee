@@ -8,7 +8,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use serde_json::Value;
 
 use super::table::Table;
@@ -86,10 +86,7 @@ impl Own {
                  wss://central.baylee.app/v1/page/",
                 &both(&self.listener),
             )
-            .replace(
-                "{file./etc/caddy/baylee-page-gateways}",
-                &gateways.join(" "),
-            )
+            .replace(super::site::GATEWAYS, &gateways.join(" "))
     }
 
     /// A file of the page, told where it stands and where Central is.
@@ -140,28 +137,16 @@ pub(super) struct Server {
 /// The headers of `play.caddy`'s one `header` block, as Caddy would send them
 /// from `host`.
 fn headers(caddy: &str, host: &str) -> Result<String> {
-    let block = caddy
-        .split_once("\n\theader {\n")
-        .and_then(|(_, rest)| rest.split_once("\n\t}\n"))
-        .map(|(block, _)| block)
-        .context("play.caddy has no header block")?;
     let mut out = String::new();
-    for line in block.lines() {
-        let (name, value) = line.trim().split_once(' ').context("a header line")?;
+    for (name, value) in super::site::named(caddy)? {
         // The host here is loopback http, which no browser holds to https.
-        if name == "Strict-Transport-Security" {
-            continue;
+        if name != "Strict-Transport-Security" {
+            let value = value.replace("{host}", host);
+            for part in [&name, ": ", &value, "\r\n"] {
+                out.push_str(part);
+            }
         }
-        let value = value.trim_matches('"').replace("{host}", host);
-        out.push_str(name);
-        out.push_str(": ");
-        out.push_str(&value);
-        out.push_str("\r\n");
     }
-    ensure!(
-        out.contains("Content-Security-Policy: "),
-        "play.caddy sets no policy"
-    );
     Ok(out)
 }
 
