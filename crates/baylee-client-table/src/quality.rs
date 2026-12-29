@@ -76,6 +76,15 @@ impl Default for InUse {
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TwoSamples(pub bool);
 
+/// How edges are smoothed on the table and in every other 3D view, the
+/// adventure's above all. The two part where only one of them is short of
+/// time, and where the table is drawn smaller than its window.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+struct Edges {
+    table: AntiAliasing,
+    elsewhere: AntiAliasing,
+}
+
 /// Whether ambient clocks pause (`Graphics::rests`): when hidden (minimised or
 /// occluded), or on an idle menu with ambient motion already disabled.
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +102,7 @@ pub struct WorldPosition(pub Option<(i16, i16)>);
 pub struct Watch {
     lobby_load: LoadWindow,
     table_load: LoadWindow,
+    world_load: LoadWindow,
     /// What was on screen when the load was last looked at.
     loaded: Option<(crate::DuelPhase, bool)>,
     last_input: f64,
@@ -127,11 +137,41 @@ impl Watch {
     pub fn hidden(&self) -> bool {
         self.hidden
     }
+
+    /// Takes a frame of `dt` seconds drawn at `pace` for the scene it shows,
+    /// if it says anything of what that scene costs (`interactive`).
+    fn measure(
+        &mut self,
+        dt: f32,
+        pace: Pace,
+        phase: crate::DuelPhase,
+        exploring: bool,
+        interactive: bool,
+    ) {
+        use crate::DuelPhase::{Closed, Opening};
+        let scene = Some((phase, exploring));
+        let loads = [
+            (&mut self.lobby_load, !exploring && phase == Closed),
+            // Beneath its cover a table loads, however long that takes.
+            (
+                &mut self.table_load,
+                !exploring && phase != Closed && phase != Opening,
+            ),
+            (&mut self.world_load, exploring),
+        ];
+        for (load, shown) in loads {
+            if self.loaded != scene {
+                load.arrive();
+            }
+            load.observe(dt, pace, interactive && shown);
+        }
+        self.loaded = scene;
+    }
 }
 
 /// A phone: never `Continuous` (iOS stops asking for frames, see
 /// `standalone::run`), and its own starting preset.
-const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub(crate) const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 /// Installs the pacer and the knobs' effects.
 pub struct QualityPlugin;
@@ -140,6 +180,7 @@ impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InUse>()
             .init_resource::<TwoSamples>()
+            .init_resource::<Edges>()
             .add_systems(Startup, ask_the_chip)
             .add_message::<crate::shellkit::hands::PadSign>()
             .insert_resource(Watch {
@@ -498,11 +539,12 @@ fn note_input(
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lively(pub bool);
 
-/// A screen changing, the front door's passage moving, or the game at the
-/// table moving (a new view or log line, a tear running) is
-/// activity: the settle clock starts again, as if the player had touched
+/// A screen changing, the front door's passage moving, the players coming in
+/// before a duel, or the game at the table moving (a new view or log line, a
+/// tear running) is activity: the settle clock starts again, as if the player had touched
 /// something. That is what brings a table at rest back to the full rate for
 /// the cards an opponent's move deals.
+#[allow(clippy::too_many_arguments)] // Bevy system: everything that can move
 fn note_motion(
     time: Res<Time<Real>>,
     mut watch: ResMut<Watch>,
@@ -521,8 +563,9 @@ fn note_motion(
     let game = duel.as_deref().map(table_motion);
     let playing = game.is_some_and(|g| g.tearing) || game != watch.game;
     watch.game = game;
+    let now = time.elapsed_secs_f64();
     if changed_screen || moving || playing || lively.0 {
-        watch.last_input = time.elapsed_secs_f64();
+        watch.last_input = now;
     }
 }
 
@@ -592,20 +635,18 @@ fn ask_the_chip(
     }
 }
 
-/// What gives a table relief: the size its scene is drawn at. A phone starts
-/// at three quarters, where a board's cards look as they do at the full size
-/// and a warm chip still has time enough. A further step makes their lines of
-/// text run together, so it waits until time is short, and one is taken back
-/// after a minute drawn at the full rate. A desktop starts at
-/// the window's own size, and a step has to make it faster. In a browser one
-/// step, the edges' samples: nobody has drawn a smaller scene there yet.
+/// What gives a table relief. On a phone it is the size its scene is drawn at.
+/// It starts at three quarters, where a board's cards look as they do at the
+/// full size and a warm chip still has time enough. A further step makes their
+/// lines of text run together, so it waits until time is short, and one is
+/// taken back after a minute drawn at the full rate. In a browser it is one
+/// step, the edges' samples: nobody has drawn a smaller scene there yet. A
+/// desktop has none and is not measured ([`pace`]).
 const fn table_load() -> LoadWindow {
     if MOBILE {
         LoadWindow::with_steps(SceneSize::RELIEF, 60.).relieved(1)
-    } else if around::WEB {
-        LoadWindow::with_steps(1, 12.)
     } else {
-        LoadWindow::with_steps(SceneSize::RELIEF, 60.).proving()
+        LoadWindow::with_steps(1, 12.)
     }
 }
 
@@ -619,6 +660,7 @@ fn resolve(
     two: Res<TwoSamples>,
     pass: Option<ResMut<ScenePass>>,
     mut drawn_at: Local<Option<f32>>,
+    mut edges: ResMut<Edges>,
     mut in_use: ResMut<InUse>,
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
@@ -633,8 +675,12 @@ fn resolve(
         ));
     }
     let dear = around::shades_every_sample();
-    let relief = watch.map_or(0, |w| w.table_load.level());
-    let scale = want.scene_size.scale(if around::WEB { 0 } else { relief });
+    // Each scene is relieved for itself: a duel does not pay for the woods
+    // that led to it.
+    let (table, world) = watch.map_or((0, false), |w| {
+        (w.table_load.level(), w.world_load.constrained())
+    });
+    let scale = want.scene_size.scale(if MOBILE { table } else { 0 });
     // Only when it changes, or the harness could not set it.
     if let Some(mut pass) = pass
         && *drawn_at != Some(scale)
@@ -642,19 +688,21 @@ fn resolve(
         pass.scale = scale;
         *drawn_at = Some(scale);
     }
-    want.anti_aliasing = smoothing(
-        want.anti_aliasing,
-        auto && (dear || (around::WEB && relief > 0)),
-        two.0,
-    );
-    if scale < 1.0 && want.anti_aliasing == AntiAliasing::Fxaa {
-        // A smaller scene is enlarged where FXAA would stand (`scenepass`).
-        want.anti_aliasing = if dear {
-            AntiAliasing::Off
+    let samples = !dear && crate::gpu::msaa(adapter.as_deref()) != Msaa::Off;
+    let edges_when = |short| smoothing(want.anti_aliasing, auto && (dear || short), two.0);
+    let on_the_table = edges_when(around::WEB && table > 0);
+    edges.set_if_neq(Edges {
+        // Where the size may change by itself the samples do not change with
+        // it: every pipeline of the table would be compiled for another number
+        // of them, and what has none is missing from the picture.
+        table: if scale < 1.0 || (MOBILE && samples && want.scene_size == SceneSize::Auto) {
+            on_a_smaller_scene(on_the_table, samples)
         } else {
-            AntiAliasing::Msaa4
-        };
-    }
+            on_the_table
+        },
+        elsewhere: edges_when(world),
+    });
+    want.anti_aliasing = edges_when(false);
     in_use.set_if_neq(InUse(want));
 }
 
@@ -666,6 +714,17 @@ fn smoothing(asked: AntiAliasing, dear: bool, two: bool) -> AntiAliasing {
         AntiAliasing::Fxaa
     } else {
         asked.on(two)
+    }
+}
+
+/// The same for a table drawn smaller than its window: it is enlarged where
+/// FXAA would stand (`scenepass`), so `samples` smooth its edges, or nothing
+/// does where there are none to be had.
+const fn on_a_smaller_scene(asked: AntiAliasing, samples: bool) -> AntiAliasing {
+    match asked {
+        AntiAliasing::Fxaa if samples => AntiAliasing::Msaa4,
+        AntiAliasing::Fxaa => AntiAliasing::Off,
+        _ => asked,
     }
 }
 
@@ -696,29 +755,31 @@ fn apply_present_mode(
     }
 }
 
-/// The table camera's multisampling and FXAA, whenever the setting changes
-/// or a table camera appears. A driver that cannot multisample keeps `Off`
-/// whatever is asked (`crate::gpu::msaa`).
+/// Each 3D camera's multisampling and FXAA, whenever the setting changes or a
+/// camera appears. A driver that cannot multisample keeps `Off` whatever is
+/// asked (`crate::gpu::msaa`).
 #[allow(clippy::type_complexity)]
 fn apply_anti_aliasing(
     mut commands: Commands,
-    in_use: Res<InUse>,
+    edges: Res<Edges>,
     adapter: Option<Res<RenderAdapterInfo>>,
-    mut cameras: Query<(Entity, &mut Msaa, Has<Fxaa>), With<Camera3d>>,
+    mut cameras: Query<
+        (Entity, &mut Msaa, Has<Fxaa>, Has<crate::table::TableCamera>),
+        With<Camera3d>,
+    >,
     added: Query<(), Added<Camera3d>>,
 ) {
-    if !in_use.is_changed() && added.is_empty() {
+    if !edges.is_changed() && added.is_empty() {
         return;
     }
-    let aa = in_use.0.anti_aliasing;
     let able = crate::gpu::msaa(adapter.as_deref()) != Msaa::Off;
-    let want = match aa.samples() {
-        _ if !able => Msaa::Off,
-        2 => Msaa::Sample2,
-        4 => Msaa::Sample4,
-        _ => Msaa::Off,
-    };
-    for (entity, mut msaa, has_fxaa) in &mut cameras {
+    for (entity, mut msaa, has_fxaa, table) in &mut cameras {
+        let aa = if table { edges.table } else { edges.elsewhere };
+        let want = match aa.samples() {
+            2 if able => Msaa::Sample2,
+            4 if able => Msaa::Sample4,
+            _ => Msaa::Off,
+        };
         if *msaa != want {
             *msaa = want;
         }
@@ -955,18 +1016,8 @@ fn pace(
     if MOBILE || around::WEB {
         let interactive =
             !hidden && !passive && is_focused && monitor_mhz.is_none_or(|hz| hz >= 55_000);
-        let dt = time.delta_secs();
         let phase = phase.as_ref().map_or_default(|p| *p.get());
-        let scene = Some((phase, exploring));
-        if watch.loaded != scene {
-            watch.loaded = scene;
-            watch.lobby_load.arrive();
-            watch.table_load.arrive();
-        }
-        // Beneath its cover a table loads, however long that takes.
-        let interactive = interactive && phase != crate::DuelPhase::Opening;
-        watch.lobby_load.observe(dt, pace, interactive && menu);
-        watch.table_load.observe(dt, pace, interactive && !menu);
+        watch.measure(time.delta_secs(), pace, phase, exploring, interactive);
     }
     let mode = update_mode_for_display(pace, waking, in_use.0.vsync, monitor_mhz);
     if winit.focused_mode != mode || winit.unfocused_mode != mode {
@@ -1038,6 +1089,75 @@ mod tests {
         assert_eq!(smoothing(Msaa4, false, true), Msaa4);
         assert_eq!(smoothing(Msaa2, false, false), Fxaa);
         assert_eq!(smoothing(Msaa2, false, true), Msaa2);
+    }
+
+    /// Only the table is drawn small, so only its camera takes samples for an
+    /// FXAA that has no place there; and the adventure's slow frames are the
+    /// adventure's own.
+    #[test]
+    fn the_table_and_the_adventure_are_smoothed_and_relieved_apart() {
+        use AntiAliasing::{Fxaa, Msaa2, Msaa4, Off};
+        assert_eq!(on_a_smaller_scene(Fxaa, true), Msaa4);
+        assert_eq!(on_a_smaller_scene(Fxaa, false), Off);
+        for asked in [Off, Msaa2, Msaa4] {
+            assert_eq!(on_a_smaller_scene(asked, true), asked);
+        }
+
+        let mut small = Graphics::of(baylee_client_core::graphics::Preset::Medium);
+        small.adjust(|g| {
+            g.anti_aliasing = Fxaa;
+            g.scene_size = SceneSize::ThreeQuarters;
+        });
+        let mut app = table_app(ClientSettings {
+            graphics: Some(small),
+            ..default()
+        });
+        app.init_resource::<ScenePass>();
+        let world = app
+            .world_mut()
+            .spawn((Camera3d::default(), Msaa::default()))
+            .id();
+        let table = app
+            .world_mut()
+            .spawn((
+                Camera3d::default(),
+                Msaa::default(),
+                crate::table::TableCamera,
+            ))
+            .id();
+        app.update();
+        let drawn = |app: &App, camera: Entity| {
+            let camera = app.world().entity(camera);
+            let samples = *camera.get::<Msaa>().unwrap();
+            (samples, camera.contains::<bevy::anti_alias::fxaa::Fxaa>())
+        };
+        assert_eq!(drawn(&app, table), (Msaa::Sample4, false));
+        assert_eq!(drawn(&app, world), (Msaa::Off, true));
+        assert_eq!(app.world().resource::<InUse>().0.anti_aliasing, Fxaa);
+
+        small.adjust(|g| g.scene_size = SceneSize::Full);
+        app.world_mut().resource_mut::<ClientSettings>().graphics = Some(small);
+        app.update();
+        assert_eq!(drawn(&app, table), (Msaa::Off, true));
+        assert_eq!(drawn(&app, world), (Msaa::Off, true));
+    }
+
+    #[test]
+    fn a_slow_adventure_leaves_the_table_as_it_was() {
+        use crate::DuelPhase::{Closed, Playing};
+        let mut watch = Watch::default();
+        let mut frames = |phase, exploring, rate: u8| {
+            for _ in 0..u16::from(rate) * 12 {
+                let dt = 1.0 / f32::from(rate);
+                watch.measure(dt, Pace::Fps(60), phase, exploring, true);
+            }
+            [&watch.lobby_load, &watch.table_load, &watch.world_load].map(LoadWindow::constrained)
+        };
+        assert_eq!(frames(Closed, true, 20), [false, false, true]);
+        // A duel out of the adventure is at a table.
+        assert_eq!(frames(Playing, false, 60), [false, false, true]);
+        assert_eq!(frames(Playing, false, 20), [false, true, true]);
+        assert_eq!(frames(Closed, false, 60), [false, true, true]);
     }
 
     /// Sixty pictures a second on a page: each is asked for in the middle of
