@@ -22,8 +22,7 @@ fn demon(e: &Engine<RegistryLookup>, id: ObjectId) -> bool {
 /// "Whenever you attack, target attacking Vampire that isn't a Demon becomes a
 /// Demon in addition to its other types. It gains "When this creature dies, draw
 /// a card and create a tapped 4/3 white and black Vampire Demon creature token
-/// with flying."" What it gains is not played here: it never triggers
-/// (`docs/observed-faults.md` 97), and the card is held for it.
+/// with flying.""
 #[test]
 fn clavileno_makes_a_demon_of_an_attacking_vampire() {
     let own = [clavileno(), index::CHILD_OF_NIGHT, index::GRIZZLY_BEARS];
@@ -45,6 +44,52 @@ fn clavileno_makes_a_demon_of_an_attacking_vampire() {
     assert!(demon(&e, child) && !demon(&e, leader));
     pass_until(&mut e, |e| e.state().turn.active == lk::P1);
     assert!(demon(&e, child), "it has no end");
+}
+
+/// What the Demon gained is said at its death, however long after.
+///
+/// `COMPAT(rules_revision 8)`: below it the ability was gone before the death was
+/// seen.
+#[test]
+fn the_demon_leaves_a_card_and_a_token_behind() {
+    for revision in [7, RULES_REVISION] {
+        let own = [clavileno(), index::CHILD_OF_NIGHT];
+        let hand = [index::LIGHTNING_BOLT];
+        let mut e = lk::game_at(revision, SEED, &own, &[], &hand, &[]);
+        let child = lk::obj(&e, lk::P0, index::CHILD_OF_NIGHT);
+        assert!(lk::attackers_offered(&mut e).contains(&child));
+        let attack = PlayerAction::DeclareAttackers {
+            attackers: vec![(child, Defender::Player(lk::P1))],
+        };
+        e.apply(lk::P0, attack).unwrap();
+        aim_at(&mut e, lk::P0, child);
+        lk::settle(&mut e);
+        assert!(demon(&e, child));
+        lk::next_main(&mut e, lk::P0);
+        let held = lk::cards_in_hand(&e, lk::P0);
+        assert!(lk::token_names(&e, lk::P0).is_empty());
+        lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+        lk::cast_at(&mut e, lk::P0, index::LIGHTNING_BOLT, &[child], &[]);
+        lk::settle(&mut e);
+        assert_eq!(lk::zone_of(&e, child), Zone::Graveyard);
+        let tokens = e.state().battlefield_seen().filter(|&id| {
+            let object = e.state().object(id).expect("on the battlefield");
+            object.token.is_some() && object.controller == lk::P0
+        });
+        let tokens: Vec<ObjectId> = tokens.collect();
+        if revision < 8 {
+            assert_eq!(lk::cards_in_hand(&e, lk::P0), held - 1, "the Bolt");
+            assert!(tokens.is_empty());
+            continue;
+        }
+        assert_eq!(lk::cards_in_hand(&e, lk::P0), held, "a card for the Bolt");
+        assert_eq!(tokens.len(), 1);
+        let token = e.state().object(tokens[0]).expect("the token");
+        let now = token.characteristics();
+        assert_eq!((now.power, now.toughness), (Some(4), Some(3)));
+        assert!(now.keywords.contains(KeywordSet::FLYING));
+        assert!(demon(&e, tokens[0]) && lk::tapped(&e, tokens[0]));
+    }
 }
 
 /// A team attacks together (CR 805.10a): the teammate's Child of Night is an

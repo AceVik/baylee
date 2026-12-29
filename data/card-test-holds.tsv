@@ -8,4 +8,3 @@
 cbf2b19e-32a3-489f-9979-ba2748c52845	Leyline of Vitality: wave 6 test never answers the opening-hand question (09.12.2026)
 e552cab2-cee0-4420-9419-4bada4b2f241	Gruul Charm: tested in wave 5, but promoting it rewrites its first mode from AddKeyword(CANT_BLOCK) to CantBlock, which changes old records; needs a rules revision (09.12.2026)
 17b4778b-82b1-4845-ad08-00f3ff66877b	Perpetual Timepiece: tested in wave 5, but promoting it rewrites ShuffleTargetsIntoOwnersLibraries to ShuffleTargetsIntoYourLibrary, which changes old records; needs a rules revision (09.12.2026)
-2b62a716-7831-4c76-8f2d-b99b04e33350	Clavileño, First of the Blessed: the ability its Demon gains never triggers, because the grant is dropped before the death is collected (docs/observed-faults.md 97, 29.12.2026)

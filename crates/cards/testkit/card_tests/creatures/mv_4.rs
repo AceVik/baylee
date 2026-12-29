@@ -151,6 +151,7 @@ mod firescreamer;
 mod flailing_drake;
 mod flailing_manticore;
 mod flame_elemental;
+mod flame_wreathed_phoenix;
 mod flametongue_kavu;
 mod flanking_troops;
 mod flayed_nim;
