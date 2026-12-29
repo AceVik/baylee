@@ -232,10 +232,6 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
     put(&world, &good, &names.archive, Answer::Whole(bent));
     refused(&world, "damaged", "0.5.5-t2: the package was refused").await;
 
-    let other = another_seed();
-    world.publish(&World::pack(T2, &built(T2), &other));
-    refused(&world, "wrongly signed", "knows no key it is signed with").await;
-
     // The first version's genuine files, offered under the second's names.
     let old = world.release(T1);
     let was = Names::of(T1);
@@ -280,6 +276,24 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
         .server
         .put("/releases", Answer::Redirect("http://127.0.0.1:9/".into()));
     refused(&world, "source away", "could not be asked").await;
+
+    // Last, since this gateway does not look at that version again.
+    world.list(&[T1, T2]);
+    let other = another_seed();
+    world.publish(&World::pack(T2, &built(T2), &other));
+    refused(&world, "wrongly signed", "knows no key it is signed with").await;
+    world.publish(&good);
+    let asked = world.server.asked().len();
+    look_again(&world).await;
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    let files: Vec<String> = world.server.asked()[asked..]
+        .iter()
+        .filter(|path| path.contains("0.5.5-t2"))
+        .cloned()
+        .collect();
+    saw(&format!(
+        "rightly signed again, asked to look anew: t2's files asked for: {files:?}"
+    ));
     world.leave().await;
 }
 
