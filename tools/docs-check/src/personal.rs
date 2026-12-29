@@ -87,8 +87,14 @@ fn finding(line: &str) -> Option<&'static str> {
     }
 }
 
-/// Every finding in the tracked text files of the checkout at `root`, as
-/// `file:line: kind`.
+/// A file of somebody else's crate, or the change to it: published by them and
+/// kept to the letter (`vendor/README.md`), so what it names is not ours.
+fn theirs(name: &str) -> bool {
+    name.starts_with("vendor/") && name != "vendor/README.md"
+}
+
+/// Every finding in the tracked text files of the checkout at `root` that are
+/// ours, as `file:line: kind`.
 ///
 /// # Errors
 /// When Git cannot list the files.
@@ -104,6 +110,9 @@ pub fn check(root: &Path) -> Result<Vec<String>, String> {
     }
     let mut found = Vec::new();
     for name in String::from_utf8_lossy(&listed.stdout).split_terminator('\0') {
+        if theirs(name) {
+            continue;
+        }
         // A link's target is tracked text of its own, or outside the tree.
         let path = root.join(name);
         if !path.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
@@ -126,6 +135,14 @@ pub fn check(root: &Path) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_copies_of_other_peoples_crates_are_left_out() {
+        assert!(theirs("vendor/opus-decoder/src/celt/mod.rs"));
+        assert!(theirs("vendor/opus-decoder-ecb22cf6.patch"));
+        assert!(!theirs("vendor/README.md"));
+        assert!(!theirs("src/vendor/notes.rs"));
+    }
 
     // The refused spellings are put together here, so that this file passes.
     #[test]
