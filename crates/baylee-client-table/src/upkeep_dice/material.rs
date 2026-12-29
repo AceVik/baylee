@@ -1,6 +1,6 @@
 //! Both the on-table cuts and the result chips come from the same font.
 use super::{BEVEL, model::Face, motion::Pose};
-use crate::markatlas;
+use baylee_dice::field;
 use bevy::{
     asset::RenderAssetUsages,
     image::ImageSampler,
@@ -23,10 +23,10 @@ pub(super) fn engraving() -> Image {
     for (i, face) in Face::ALL.into_iter().enumerate() {
         let id = font.charmap().map(face.glyph());
         let mark =
-            markatlas::render_glyph(&mut context, font, id, side as f32).expect("engraved outline");
+            field::render_glyph(&mut context, font, id, side as f32).expect("engraved outline");
         let p = mark.placement;
         let mut mask = vec![false; side * side];
-        markatlas::stamp(
+        field::stamp(
             &mut mask,
             side,
             &mark.data,
@@ -35,7 +35,7 @@ pub(super) fn engraving() -> Image {
             p.left,
             (side * 13 / 16) as i32 - p.top,
         );
-        let field = markatlas::signed_distance(&mask, side);
+        let field = field::signed_distance(&mask, side);
         for y in 0..CELL {
             for x in 0..CELL {
                 let j = 2 * (side * y + x);

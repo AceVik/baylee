@@ -35,6 +35,7 @@ repository = "https://github.com/AceVik/baylee"
 # Dependency policy: newest stable, pinned here once for the whole workspace.
 # Refresh with `cargo upgrade` (cargo-edit) + full CI run.
 [workspace.dependencies]
+baylee-dice = { path = "crates/baylee-dice" }
 baylee-world-protocol = { path = "crates/baylee-world-protocol" }
 baylee-world-engine = { path = "crates/baylee-world-engine" }
 baylee-world-model = { path = "crates/baylee-world-model" }
