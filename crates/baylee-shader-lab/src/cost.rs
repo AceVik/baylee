@@ -18,7 +18,7 @@ use naga::proc::TypeResolution;
 use naga::valid::FunctionInfo;
 use naga::{
     BinaryOperator, Block, Expression, Function, Handle, Literal, MathFunction, Module, Statement,
-    TypeInner,
+    TypeInner, UnaryOperator,
 };
 
 /// How often a value can change: never once compiled, never within a draw,
@@ -302,8 +302,11 @@ impl<'a> Counter<'a> {
                     condition,
                     accept,
                     reject,
-                } if settled(self.module, frame.function, *condition).is_some() => {
-                    let taken = settled(self.module, frame.function, *condition) == Some(true);
+                } if settled(self.module, frame.function, &block[..number], *condition)
+                    .is_some() =>
+                {
+                    let taken = settled(self.module, frame.function, &block[..number], *condition)
+                        == Some(true);
                     let (cost, left) = self.block(frame, if taken { accept } else { reject });
                     so_far = so_far.then(cost);
                     if left {
@@ -464,9 +467,15 @@ fn number(module: &Module, function: &Function, at: Handle<Expression>) -> Optio
 }
 
 /// The answer to a question the pipeline's own constants have answered
-/// already: a dressing this one does not draw.
-fn settled(module: &Module, function: &Function, at: Handle<Expression>) -> Option<bool> {
-    let settled = |at| settled(module, function, at);
+/// already: a dressing this one does not draw. `before` is the block up to
+/// where it is asked.
+fn settled(
+    module: &Module,
+    function: &Function,
+    before: &[Statement],
+    at: Handle<Expression>,
+) -> Option<bool> {
+    let settled = |at| settled(module, function, before, at);
     match function.expressions[at] {
         Expression::Literal(Literal::Bool(answer)) => Some(answer),
         Expression::Constant(constant) => {
@@ -476,24 +485,54 @@ fn settled(module: &Module, function: &Function, at: Handle<Expression>) -> Opti
                 _ => None,
             }
         }
-        Expression::Binary { op, left, right } => match op {
-            BinaryOperator::LogicalAnd => match (settled(left), settled(right)) {
-                (Some(false), _) | (_, Some(false)) => Some(false),
-                (Some(true), Some(true)) => Some(true),
-                _ => None,
-            },
-            BinaryOperator::LogicalOr => match (settled(left), settled(right)) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            },
-            BinaryOperator::Equal | BinaryOperator::NotEqual => {
-                let left = number(module, function, left)?;
-                let same = (left - number(module, function, right)?).abs() < f64::EPSILON;
-                Some(same == (op == BinaryOperator::Equal))
+        Expression::Unary {
+            op: UnaryOperator::LogicalNot,
+            expr,
+        } => settled(expr).map(|answer| !answer),
+        Expression::Binary {
+            op: op @ (BinaryOperator::Equal | BinaryOperator::NotEqual),
+            left,
+            right,
+        } => {
+            let left = number(module, function, left)?;
+            let same = (left - number(module, function, right)?).abs() < f64::EPSILON;
+            Some(same == (op == BinaryOperator::Equal))
+        }
+        // `a && b` and `a || b` reach the module as a nameless variable that
+        // an `if` on `a` sets, to `b` or to what `a` alone decides.
+        Expression::Load { pointer } => {
+            let Expression::LocalVariable(answer) = function.expressions[pointer] else {
+                return None;
+            };
+            if function.local_variables[answer].name.is_some() {
+                return None;
             }
-            _ => None,
-        },
+            before.iter().rev().find_map(|statement| {
+                let Statement::If {
+                    condition,
+                    accept,
+                    reject,
+                } = statement
+                else {
+                    return None;
+                };
+                let written = |block: &Block| match block.last() {
+                    Some(Statement::Store { pointer, value })
+                        if matches!(function.expressions[*pointer],
+                            Expression::LocalVariable(to) if to == answer) =>
+                    {
+                        Some(*value)
+                    }
+                    _ => None,
+                };
+                let (yes, no) = (written(accept)?, written(reject)?);
+                match settled(*condition) {
+                    Some(true) => settled(yes),
+                    Some(false) => settled(no),
+                    None => settled(yes).filter(|answer| settled(no) == Some(*answer)),
+                }
+            })
+        }
         _ => None,
     }
 }
@@ -571,24 +610,26 @@ mod tests {
     /// of it, and one that a uniform decides costs its dearer side.
     #[test]
     fn a_branch_this_pipeline_never_takes_is_free() {
-        let shader = |theme: &str| {
+        let shader = |theme: &str, asked: &str| {
             format!(
                 "@group(0) @binding(0) var<uniform> live: u32;
                 const THEME: u32 = {theme};
                 @fragment fn fragment(@location(0) x: f32) -> @location(0) vec4<f32> {{
-                    if (THEME == 1u && x > 0.0) {{ return vec4<f32>(sin(cos(tan(x)))); }}
+                    if ({asked}) {{ return vec4<f32>(sin(cos(tan(x)))); }}
                     return vec4<f32>(x);
                 }}"
             )
         };
-        assert_eq!(work(&shader("2u")), 0.0);
-        assert!(work(&shader("1u")) > 3.0);
-        assert!(
-            work(
-                &shader("live")
-                    .replace("const THEME: u32 = live", "")
-                    .replace("THEME", "live")
-            ) > 3.0
-        );
+        // An `&&` costs the store of its answer and no more.
+        for asked in [
+            "THEME == 1u",
+            "THEME == 1u && x > 0.0",
+            "x > 0.0 && THEME == 1u",
+        ] {
+            assert!(work(&shader("2u", asked)) < 3.0, "{asked}");
+            assert!(work(&shader("1u", asked)) > 6.0, "{asked}");
+        }
+        assert!(work(&shader("2u", "THEME != 1u || x > 0.0")) > 6.0);
+        assert!(work(&shader("2u", "live == 1u")) > 6.0);
     }
 }
