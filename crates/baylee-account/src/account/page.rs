@@ -20,6 +20,9 @@ const PATIENCE: Duration = Duration::from_secs(600);
 /// or when a session ends.
 const STAMP: usize = 8;
 
+/// A sign-in that waited and has its answer: when it was begun, and what it is.
+pub(crate) struct Begun([u8; STAMP], PageSignIn);
+
 /// An account that signed in from the page, and its name for the lobby's header.
 pub(crate) type FromThePage = (Account, Option<String>);
 
@@ -43,29 +46,31 @@ impl Account {
         field(fragment, "code").is_some()
     }
 
-    /// Finishes the sign-in that was put `away` with the `fragment` the browser
-    /// came back with. It counts once, whatever comes of it. `None` for an answer
-    /// to a sign-in that was not begun here: its code is spent, so that nobody
-    /// else signs in with it either.
+    /// The sign-in that was put `away`, if the `fragment` the browser came back
+    /// with answers it and no other.
+    pub(crate) fn begun(central: &Endpoint, away: &[u8], fragment: &str) -> Option<Begun> {
+        let (begun, away) = away.split_first_chunk::<STAMP>()?;
+        let sign_in = PageSignIn::take_up(central, away).ok()?;
+        same_state(&sign_in.address(), fragment).then_some(Begun(*begun, sign_in))
+    }
+
+    /// Spends the code of an answer to a sign-in that was not begun here, so that
+    /// nobody else signs in with it either. Whether that went through changes
+    /// nothing here.
+    pub(crate) fn not_begun_here(central: &Endpoint, fragment: &str) {
+        let _ = spend(&CentralHttp::new(central.clone()), fragment);
+    }
+
+    /// Finishes a sign-in with its answer. It counts once, whatever comes of it.
     ///
     /// # Errors
     /// `Rejected` for one that took too long and for what Central turns away.
     pub(crate) fn back_from_the_website(
         central: &Endpoint,
-        away: Option<&[u8]>,
+        Begun(begun, sign_in): Begun,
         fragment: &str,
-    ) -> Result<Option<FromThePage>, Error> {
+    ) -> Result<FromThePage, Error> {
         let http = CentralHttp::new(central.clone());
-        let begun = away.and_then(|away| {
-            let (begun, away) = away.split_first_chunk::<STAMP>()?;
-            let sign_in = PageSignIn::take_up(central, away).ok()?;
-            same_state(&sign_in.address(), fragment).then_some((*begun, sign_in))
-        });
-        let Some((begun, sign_in)) = begun else {
-            // Whether that went through changes nothing here.
-            let _ = spend(&http, fragment);
-            return Ok(None);
-        };
         let waited = seconds(now()).checked_sub(u64::from_be_bytes(begun));
         if waited.is_none_or(|waited| waited > PATIENCE.as_secs()) {
             let _ = spend(&http, fragment);
@@ -74,7 +79,7 @@ impl Account {
         let (session, account) = sign_in.redeem(&http, fragment)?;
         let arrived = PairedSession::new(http, session, account);
         let handle = arrived.profile_handle();
-        Ok(Some((arrived.accept()?, Some(handle))))
+        Ok((arrived.accept()?, Some(handle)))
     }
 
     /// A way into Central's push socket for a page, which can send no header with

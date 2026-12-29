@@ -261,11 +261,13 @@ fn an_answer_to_a_sign_in_begun_elsewhere_is_spent_and_said_so() {
             knock(&mut back, Knock::Who),
             Opened::Refused(Error::Rejected)
         ));
-        // And the player's own question is over with it.
-        assert!(!memory.has(Kept::SignIn));
+        // The player's own question waits for its own answer, which counts once.
+        assert_eq!(memory.has(Kept::SignIn), asked);
         if let Some(own) = own {
-            let mut late = come_back(&central, &memory, &central.consent(&own));
-            assert!(matches!(knock(&mut late, Knock::Who), Opened::NotYours));
+            let answer = central.consent(&own);
+            let mut late = come_back(&central, &memory, &answer);
+            assert!(matches!(knock(&mut late, Knock::Who), Opened::Signed(_)));
+            assert!(!memory.has(Kept::SignIn));
         }
     }
 }

@@ -78,7 +78,8 @@ impl<K: Keeper> Served<K> {
 
     /// The page was opened with `fragment` in its address. One with a code in it
     /// answers a sign-in: it finishes the one that waits, or, if it answers
-    /// another, is spent and signs nobody in. With any other the session that was
+    /// another, is spent and signs nobody in, and the one that waits goes on
+    /// waiting: anybody can send the player a link with a code in it. With any other the session that was
     /// kept is taken up, and a sign-in that waits goes on waiting. The fragment is
     /// the first thing this program hears, long before the game runs, because a
     /// code is good for a minute.
@@ -90,11 +91,15 @@ impl<K: Keeper> Served<K> {
             return self.take_up().await;
         }
         let away = self.keeper.take(Kept::SignIn).await;
+        let Some(begun) = away.and_then(|away| Account::begun(&self.central, &away, fragment))
+        else {
+            Account::not_begun_here(&self.central, fragment);
+            self.stands = Stands::Outside(Some(Opened::NotYours));
+            return;
+        };
         self.keeper.forget(Kept::SignIn).await;
-        let away = away.as_deref().map(Vec::as_slice);
-        match Account::back_from_the_website(&self.central, away, fragment) {
-            Ok(Some(account)) => self.enter(account).await,
-            Ok(None) => self.stands = Stands::Outside(Some(Opened::NotYours)),
+        match Account::back_from_the_website(&self.central, begun, fragment) {
+            Ok(account) => self.enter(account).await,
             Err(why) => self.stands = Stands::Outside(Some(Opened::Refused(why))),
         }
     }
