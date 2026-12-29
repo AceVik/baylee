@@ -24,8 +24,9 @@
 //!    interface over it at full size, in one pass.
 //! 5. Bevy's own copy to the window.
 //!
-//! Where the driver does not say that transient targets save memory and the
-//! scene has the window's size, the camera keeps Bevy's schedule.
+//! A phone's table is always drawn like this, and any other table whose scene is
+//! smaller than its window, which Bevy cannot draw. A desktop's keeps Bevy's
+//! schedule: it has nothing to win by ours.
 //!
 //! With every new Bevy, compare again: [`scene`] stands in for
 //! `main_opaque_pass_3d` and `main_transparent_pass_3d` (without skybox,
@@ -72,7 +73,7 @@ use bevy::render::render_resource::{
     TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType, TextureUsages,
     TextureViewId,
 };
-use bevy::render::renderer::{RenderAdapterInfo, RenderContext, RenderDevice, ViewQuery};
+use bevy::render::renderer::{RenderContext, RenderDevice, ViewQuery};
 use bevy::render::texture::{CachedTexture, TextureCache};
 use bevy::render::view::{
     ExtractedView, Msaa, NoIndirectDrawing, ViewTarget, prepare_view_targets,
@@ -126,7 +127,7 @@ impl TableScene {
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct ScenePass {
     /// In one pass of our own, or as Bevy draws a 3D view. `None`: whichever
-    /// suits the graphics chip ([`ScenePass::ours`]).
+    /// suits the device ([`ScenePass::ours`]).
     pub own: Option<bool>,
     /// The scene's size as a part of the window's, above 0 and at most 1.
     pub scale: f32,
@@ -142,12 +143,10 @@ impl Default for ScenePass {
 }
 
 impl ScenePass {
-    /// Ours where the scene is smaller than the window, which Bevy's schedule
-    /// cannot draw, and where the driver says that a target nobody reads
-    /// again costs it no memory. Elsewhere there is nothing to win by it.
-    fn ours(self, transient_saves_memory: Option<bool>) -> bool {
-        self.own
-            .unwrap_or(self.scale < 1.0 || transient_saves_memory == Some(true))
+    /// Ours on a phone, whose chip gains by it at every size, and where the
+    /// scene is smaller than the window.
+    fn ours(self, phone: bool) -> bool {
+        self.own.unwrap_or(phone || self.scale < 1.0)
     }
 }
 
@@ -173,7 +172,6 @@ fn scene_size(window: UVec2, scale: f32) -> UVec2 {
 fn choose_the_pass(
     mut commands: Commands,
     pass: Res<ScenePass>,
-    adapter: Option<Res<RenderAdapterInfo>>,
     mut cameras: Query<
         (
             Entity,
@@ -184,7 +182,7 @@ fn choose_the_pass(
         With<crate::table::TableCamera>,
     >,
 ) {
-    let ours = pass.ours(adapter.and_then(|it| it.transient_saves_memory));
+    let ours = pass.ours(crate::quality::MOBILE);
     for (entity, mut graph, scale, camera) in &mut cameras {
         if !pass.is_changed() && !camera.is_added() {
             continue;
@@ -216,6 +214,24 @@ struct SceneTargets {
 /// The view's scene is smaller than its window.
 fn drawn_smaller(view: ViewQuery<Option<&SceneTargets>>) -> bool {
     view.into_inner().is_some_and(|own| own.small.is_some())
+}
+
+/// A scene keeps the window's size until the pipeline that enlarges it is
+/// there, or some frames would be without a table. A phone asks for it at the
+/// full size already, before `Auto` takes its first step down.
+fn wait_for_the_enlarger(
+    pipelines: Res<PipelineCache>,
+    mut kinds: ResMut<SpecializedRenderPipelines<Enlarger>>,
+    enlarger: Res<Enlarger>,
+    mut views: Query<(&ExtractedView, &mut SceneScale)>,
+) {
+    for (view, mut scale) in &mut views {
+        let enlarger = kinds.specialize(&pipelines, &enlarger, view.target_format);
+        if pipelines.get_render_pipeline(enlarger).is_none() {
+            // The render world's own copy, new in every frame.
+            scale.0 = 1.0;
+        }
+    }
 }
 
 /// What `view.main_pass_viewport` tells the scene's shaders.
@@ -428,6 +444,10 @@ fn interface(
         let phase = phases.get(&ui_views.get(ui.0).ok()?.retained_view_entity)?;
         (!phase.items.is_empty()).then_some((ui.0, phase))
     });
+    if own.small.is_none() {
+        // It would keep a texture alive that nobody draws into any more.
+        *kept = None;
+    }
     let small = own.small.as_ref().and_then(|(small, pipeline)| {
         let pipeline = pipelines.get_render_pipeline(*pipeline)?;
         let view = &small.default_view;
@@ -547,7 +567,9 @@ impl Plugin for ScenePassPlugin {
             .add_systems(
                 Render,
                 (
-                    tell_the_size.in_set(RenderSystems::PrepareViews),
+                    (wait_for_the_enlarger, tell_the_size)
+                        .chain()
+                        .in_set(RenderSystems::PrepareViews),
                     hide_the_samples
                         .in_set(RenderSystems::PrepareViews)
                         .before(prepare_view_targets),
