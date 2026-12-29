@@ -61,10 +61,21 @@ pub fn title_the_hand(
                         bottom_right: px(0).into(),
                         ..card_radius(HAND_CARD_W)
                     },
-                    overflow: Overflow::clip_x(),
                     ..default()
                 },
                 BackgroundColor(palette::DOCK_GROUND.with_alpha(GROUND)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        // A name is cut to its parent's whole width, margins included, so the
+        // margins are the grandparent's.
+        commands.entity(name).with_children(|line| {
+            line.spawn((
+                Node {
+                    width: percent(100),
+                    overflow: Overflow::clip_x(),
+                    ..default()
+                },
                 Pickable::IGNORE,
             ))
             .with_child((
@@ -74,8 +85,8 @@ pub fn title_the_hand(
                 TextLayout::no_wrap(),
                 TextColor(palette::DOCK_INK),
                 Pickable::IGNORE,
-            ))
-            .id();
+            ));
+        });
         commands.entity(node).add_child(name);
         if shown.cost.is_empty() {
             continue;
