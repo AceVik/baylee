@@ -5020,6 +5020,7 @@ WebNoSignIn
 WebGetDesktop
 WebSignInStale
 WebSignInNotYours
+WebApprovedGateways
 WebSignedOut
 WebDecks
 WebNotHere

@@ -8,6 +8,7 @@ WebGetDesktop = Desktop-App holen
 
 WebSignInStale = Diese Anmeldung wurde schon benutzt oder hat zu lange gedauert. Bitte fang neu an.
 WebSignInNotYours = Diese Anmeldung wurde nicht in diesem Browser begonnen und deshalb verworfen. Hat dir jemand den Link geschickt, traue ihm nicht.
+WebApprovedGateways = Im Browser erreichst du die Gateways, die Baylee geprüft hat. Jedes andere erreichst du mit der installierten App.
 
 WebSignedOut = Du bist hier abgemeldet. Auf baylee.app bist du vielleicht noch angemeldet.
 

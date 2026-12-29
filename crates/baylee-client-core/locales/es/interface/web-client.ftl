@@ -8,6 +8,7 @@ WebGetDesktop = Obtener la aplicación de escritorio
 
 WebSignInStale = Ese inicio de sesión ya se usó o tardó demasiado. Empieza de nuevo.
 WebSignInNotYours = Ese inicio de sesión no se empezó en este navegador, así que se ha descartado. Si alguien te envió el enlace, no te fíes de él.
+WebApprovedGateways = En el navegador puedes usar los gateways que Baylee ha aprobado. Los demás, con la aplicación instalada.
 
 WebSignedOut = Has cerrado sesión aquí. Puede que sigas con la sesión abierta en baylee.app.
 

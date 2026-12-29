@@ -8,6 +8,7 @@ WebGetDesktop = Obter o aplicativo para desktop
 
 WebSignInStale = Esse login já foi usado ou demorou demais. Comece de novo.
 WebSignInNotYours = Esse login não foi iniciado neste navegador e por isso foi descartado. Se alguém enviou o link para você, não confie nele.
+WebApprovedGateways = No navegador você acessa os gateways aprovados pelo Baylee. Os outros, com o aplicativo instalado.
 
 WebSignedOut = Você saiu daqui. Talvez ainda esteja conectado em baylee.app.
 

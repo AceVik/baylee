@@ -16,6 +16,10 @@ WebSignInStale = That sign-in was already used or took too long. Please start ag
 # Opened with the answer to a sign-in somebody else began.
 WebSignInNotYours = That sign-in was not started in this browser, so it was thrown away. If you were sent the link, do not trust it.
 
+# Under the address field of the gateway list on Baylee's own page, which may ask
+# approved gateways only.
+WebApprovedGateways = In the browser you can reach the gateways Baylee has approved. The installed app reaches any other.
+
 # After signing out in a browser.
 WebSignedOut = You are signed out here. You may still be signed in at baylee.app.
 

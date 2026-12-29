@@ -8,6 +8,7 @@ WebGetDesktop = Scarica l'app desktop
 
 WebSignInStale = Questo accesso è già stato usato o ha richiesto troppo tempo. Ricomincia.
 WebSignInNotYours = Questo accesso non è stato iniziato in questo browser, quindi è stato scartato. Se qualcuno ti ha mandato il link, non fidarti.
+WebApprovedGateways = Nel browser puoi raggiungere i gateway approvati da Baylee. Gli altri si raggiungono con l’app installata.
 
 WebSignedOut = Qui sei disconnesso. Su baylee.app potresti essere ancora connesso.
 

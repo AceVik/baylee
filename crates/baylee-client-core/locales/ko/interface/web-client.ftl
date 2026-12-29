@@ -8,6 +8,7 @@ WebGetDesktop = 데스크톱 앱 받기
 
 WebSignInStale = 이미 사용했거나 시간이 너무 오래 걸린 로그인입니다. 다시 시작하세요.
 WebSignInNotYours = 이 로그인은 이 브라우저에서 시작한 것이 아니어서 폐기했습니다. 누군가 보낸 링크라면 믿지 마세요.
+WebApprovedGateways = 브라우저에서는 Baylee가 승인한 Gateway에 연결할 수 있습니다. 다른 Gateway는 설치한 앱으로 연결하세요.
 
 WebSignedOut = 여기서 로그아웃했습니다. baylee.app에는 아직 로그인되어 있을 수 있습니다.
 

@@ -8,6 +8,7 @@ WebGetDesktop = 获取桌面应用
 
 WebSignInStale = 此次登录已使用过或耗时过长。请重新开始。
 WebSignInNotYours = 此次登录并非在此浏览器中发起，已作废。如果链接是别人发来的，请不要相信。
+WebApprovedGateways = 在浏览器中可以连接 Baylee 已批准的网关。其他网关请使用已安装的应用。
 
 WebSignedOut = 你已在这里退出登录。你在 baylee.app 可能仍处于登录状态。
 

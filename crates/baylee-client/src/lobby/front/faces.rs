@@ -1429,6 +1429,11 @@ fn gateway_add_box(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
         });
     commands.entity(row).add_children(&[address, save]);
     commands.entity(add_box).add_child(row);
+    // The page's policy names the approved gateways, and the browser asks no other.
+    if crate::settings::page_origin().is_some() && super::super::central::here() {
+        let reach = surfaces::prose(commands, kit, Phrase::WebApprovedGateways.text(lang), true);
+        commands.entity(add_box).add_child(reach);
+    }
     if !state.central_admitting()
         && let Some(said) = status(commands, state, kit)
     {
