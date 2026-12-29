@@ -233,7 +233,8 @@ fn button_for(key: &'static str, screen: &Screen, kind: &str, turn: u32) -> &'st
         if answer == wanted {
             "south"
         } else if zone == Some("answers") {
-            ["right", "left", "left"][turn as usize % 3]
+            // Along the whole row, and back.
+            if (turn / 8) % 2 == 0 { "right" } else { "left" }
         } else {
             "bumper-right"
         }

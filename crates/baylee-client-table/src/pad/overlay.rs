@@ -119,7 +119,7 @@ fn disc(commands: &mut Commands, across: f32) -> Entity {
                 border_radius: BorderRadius::MAX,
                 ..default()
             },
-            BackgroundColor(DOCK_GROUND.with_alpha(0.92)),
+            BackgroundColor(DOCK_GROUND),
             BorderColor::all(DOCK_EDGE),
             Pickable::IGNORE,
         ))

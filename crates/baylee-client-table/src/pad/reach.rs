@@ -131,6 +131,27 @@ pub struct At {
 #[derive(Resource, Clone, Copy, PartialEq, Debug, Default)]
 pub struct Reached(pub Option<At>);
 
+impl Reached {
+    /// Whether the ring is on the shelf with the answers. The card under the
+    /// cursor is not what the player looks at then, and on a telephone its
+    /// preview lies over them.
+    #[must_use]
+    pub fn at_the_answers(self) -> bool {
+        self.0.is_some_and(|at| at.zone == Zone::Answers)
+    }
+
+    /// The ring on a control that is made up.
+    #[cfg(test)]
+    pub(crate) const fn on(control: Entity, zone: Zone) -> Self {
+        Self(Some(At {
+            control,
+            zone,
+            place: Rect::EMPTY,
+            question: 0,
+        }))
+    }
+}
+
 impl Zone {
     /// Its name for the harness.
     #[must_use]

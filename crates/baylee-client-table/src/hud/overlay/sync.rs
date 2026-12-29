@@ -9,6 +9,7 @@ type Lettering<'w> = (
     Option<Res<'w, Assets<Font>>>,
     Option<Res<'w, UiScale>>,
     crate::pad::InHand<'w>,
+    Option<Res<'w, crate::pad::reach::Reached>>,
 );
 
 /// The cards of the hand and the rows of the stack the question standing in
@@ -44,7 +45,7 @@ pub fn sync_overlay(
     windows: Query<&Window>,
     // With the font's own asset, which the text faces are fitted by: in one
     // parameter, because the system is at its limit of sixteen.
-    (fonts, font_assets, ui, hand): Lettering,
+    (fonts, font_assets, ui, hand, reached): Lettering,
     settings: Res<crate::settings::ClientSettings>,
     prefs: Res<crate::prefs::Prefs>,
     texts: Res<crate::cardtext::CardTexts>,
@@ -117,7 +118,8 @@ pub fn sync_overlay(
     // already speaks to the player, and above the rest of it because a table
     // that cannot hear you makes every other line on the bar moot.
     let link_note = duel.link_note.filter(|_| !over);
-    let hovered = duel.hovered.filter(|_| !over);
+    let answering = reached.is_some_and(|reached| reached.at_the_answers());
+    let hovered = duel.hovered.filter(|_| !over && !answering);
     let secret = Secret::of(&duel, hovered);
     let held =
         duel.hovered_log.is_none() && hovered.is_some_and(|id| motion.touch.reading.held(id));

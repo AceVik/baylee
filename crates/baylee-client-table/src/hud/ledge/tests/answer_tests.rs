@@ -852,3 +852,26 @@ fn a_controllers_button_is_seen_on_the_bright_answer() {
     assert!(inks.contains(&(sign, words)), "{inks:?}");
     assert_ne!(fill, words);
 }
+
+#[test]
+fn a_finger_sized_answer_names_a_controllers_button_and_no_key() {
+    let sign = baylee_client_kit::glyph::pad::button(
+        baylee_client_core::padmap::PadButton::North,
+        baylee_client_core::padfamily::PadFamily::Letters,
+    )
+    .to_string();
+    for (cap, drawn) in [("Space", false), (sign.as_str(), true)] {
+        let mut world = World::new();
+        let fonts = UiFonts::default();
+        Controls::touch(1.0).answer(
+            &mut world.commands(),
+            &fonts,
+            "Pass",
+            Weight::Candle,
+            Some(cap),
+        );
+        world.flush();
+        let mut texts = world.query::<&Text>();
+        assert_eq!(texts.iter(&world).any(|text| text.0 == cap), drawn, "{cap}");
+    }
+}
