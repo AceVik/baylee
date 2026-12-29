@@ -115,7 +115,9 @@ pub(super) fn serve(
     }
     let gateway = common::spawn_gateway_with(label, &environment);
     #[cfg(feature = "test-packages")]
-    let second = (label == OWN).then(|| common::spawn_gateway_with(label, &environment));
+    // It is not bridged: two gateways with the one credential would both
+    // speak as Central's own, and one without an agent offers no seat.
+    let second = (label == OWN).then(|| common::spawn_gateway_with(label, &environment[1..]));
     let gateway_address = format!("127.0.0.1:{}", gateway.port).parse().unwrap();
     let origin = format!("http://{gateway_address}");
     if let Some(tower) = &tower {
