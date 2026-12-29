@@ -5,6 +5,7 @@ use super::*;
 use crate::launch::{NEEDS_A_PROGRAM, run};
 use crate::testkit::{Answer, Release, Server, key, pace};
 use crate::wire::EXIT_NO_DATABASE;
+use crate::wire::Trouble;
 use baylee_package::{Names, release_tag};
 use serde_json::json;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -160,6 +161,11 @@ impl World {
     fn says(&self, version: &str, what: &str) -> bool {
         let said = self.told().update.result;
         said.is_some_and(|said| said.contains(version) && said.contains(what))
+    }
+
+    /// What stands in the way of the newer release, as a page is told it.
+    fn trouble(&self) -> Option<Trouble> {
+        self.told().update.trouble
     }
 
     /// What GitHub lists as released.
@@ -579,6 +585,35 @@ async fn a_release_without_a_way_back_waits_for_a_yes() {
         .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(world.log().iter().all(|l| !l.contains(NEW)));
+
+    // Neither a GitHub that does not answer nor something newer that nobody
+    // known signed takes the question away.
+    let asks = |w: &World| {
+        let update = w.told().update;
+        let asked = (update.available.as_deref(), update.stage, update.trouble);
+        assert_eq!(asked, (Some(NEW), Stage::Asks, None));
+    };
+    let said = |what: &'static str| {
+        move |w: &World| {
+            w.told()
+                .update
+                .result
+                .is_some_and(|said| said.contains(what))
+        }
+    };
+    world.server.put("/releases", Answer::Missing);
+    world
+        .until("nobody answers", said("could not be asked"))
+        .await;
+    asks(&world);
+    world.publish_as(THIRD, &ed25519_dalek::SigningKey::from_bytes(&[9; 32]));
+    world.list(&[LAST, NEW]);
+    world
+        .until("the other is looked at", said("not signed by Baylee"))
+        .await;
+    asks(&world);
+    world.list(&[NEW]);
+
     let state = world.at("state");
     let choice = |yes: &str| Choice {
         yes: Some(yes.into()),
@@ -937,6 +972,7 @@ async fn a_release_the_operator_s_program_cannot_check_is_left_alone() {
     // Many a look later.
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(says_so(&world), "{:?}", world.told().update.result);
+    assert_eq!(world.trouble(), Some(Trouble::Program));
     assert_eq!(world.count("gateway"), 3, "nobody was stopped for it");
     assert_eq!(world.fetched(LAST), 0);
     assert_eq!(world.record().trial.unwrap().version, NEW);
@@ -1008,6 +1044,7 @@ async fn a_damaged_signature_is_looked_at_again_and_taken_once_it_is_mended() {
             .until("it is looked at again", |w| w.looked_at(NEW) > before + 1)
             .await;
         assert!(world.says(NEW, damaged), "{cut}: {:?}", world.told().update);
+        assert_eq!(world.trouble(), Some(Trouble::Unsigned));
     }
     world.sign(NEW, |_| Answer::Whole(line(b"another manifest")));
     let before = world.looked_at(NEW);
@@ -1025,7 +1062,8 @@ async fn a_damaged_signature_is_looked_at_again_and_taken_once_it_is_mended() {
 }
 
 /// A release no known key signed is out, and then its signature gets a line of
-/// a known one.
+/// a known one. Anybody can publish the first, so the operator is not sent for
+/// another program.
 async fn signed_anew(look: Duration) -> (World, Going) {
     let other = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
     let world = World::new();
@@ -1036,8 +1074,14 @@ async fn signed_anew(look: Duration) -> (World, Going) {
     setup.pace.look = look;
     let going = go(setup);
     world
-        .until("the page says so", |w| w.says(NEW, NEEDS_A_PROGRAM))
+        .until("the page says so", |w| w.says(NEW, "not signed by Baylee"))
         .await;
+    let update = world.told().update;
+    assert_eq!(update.trouble, Some(Trouble::Unsigned));
+    let said = update.result.unwrap();
+    assert!(said.contains("there is nothing for you to do"), "{said}");
+    assert!(!said.contains("from you"), "{said}");
+    assert_eq!(world.fetched(NEW), 0);
     world.sign(NEW, by(&[&other, &key()]));
     (world, going)
 }
@@ -1046,6 +1090,11 @@ async fn is_taken(world: World, going: Going) {
     let up = |w: &World| w.record().trial.is_some_and(|t| t.up && t.version == NEW);
     world.until("the second runs", up).await;
     assert_eq!(world.fetched(NEW), 1);
+    world
+        .until("nothing stands in its way", |w| {
+            w.told().update.installed == NEW && w.trouble().is_none()
+        })
+        .await;
     going.stop().await;
 }
 

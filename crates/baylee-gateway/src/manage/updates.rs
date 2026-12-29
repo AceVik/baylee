@@ -14,7 +14,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Router, routing::post};
-use baylee_companions::wire::{Choice, Mode, Row, Stage, State as Doing, Update};
+use baylee_companions::wire::{Choice, Mode, Row, Stage, State as Doing, Trouble, Update};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -92,6 +92,14 @@ pub(crate) struct ManageUpdates {
     /// @description What came of the last look, download or installation, in
     /// English.
     result: Option<String>,
+    /// @description Why the version `available` names is not taken, `null`
+    /// where nothing stands in its way or only `result` can say it: `program`
+    /// (it is Baylee's, and the program the operator started knows no key it is
+    /// signed with: they fetch that anew) or `unsigned` (nobody known here
+    /// signed what is published, or it is damaged: nothing is installed and
+    /// nothing is asked of the operator).
+    /// @openapi enum: [program, unsigned]
+    trouble: Option<&'static str>,
     /// @description While `stage` is `ready`: when it is installed whatever is
     /// played then, `null` otherwise.
     /// @openapi format: date-time
@@ -125,6 +133,10 @@ impl From<Update> for ManageUpdates {
             },
             looked_at: moment(update.looked_at),
             result: update.result,
+            trouble: update.trouble.map(|trouble| match trouble {
+                Trouble::Program => "program",
+                Trouble::Unsigned => "unsigned",
+            }),
             installs_at: moment(update.ends_at),
             closed: update.closed,
         }
@@ -249,4 +261,26 @@ async fn choose(
         "administration: chose what becomes of a newer release"
     );
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page shows its own sentence for each of them, by this word.
+    #[test]
+    fn what_stands_in_a_releases_way_has_its_word() {
+        for (trouble, word) in [
+            (Some(Trouble::Program), "program".into()),
+            (Some(Trouble::Unsigned), "unsigned".into()),
+            (None, serde_json::Value::Null),
+        ] {
+            let update = Update {
+                trouble,
+                ..Update::default()
+            };
+            let said = serde_json::to_value(ManageUpdates::from(update)).unwrap();
+            assert_eq!(said["trouble"], word);
+        }
+    }
 }

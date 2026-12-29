@@ -1740,12 +1740,15 @@ that asks of every release from now on:
   field knows.** That program checks what it starts with the keys it was built
   with, and nobody but its operator replaces it. The signature file holds a
   signature a line, and one known key is enough (§"Rotating the server key").
-  A release without one is never installed there: the installed one goes on,
-  is not restarted for it, and page and log say once that this release needs a
-  newer program from the operator. A signature that is missing, cannot be read
-  or does not fit is called damaged instead. Either way the manifest and its
-  signature are read again at every look, so files that are mended, or signed
-  with one key more, are taken without a restart.
+  A release without one is never installed there: the installed one goes on
+  and is not restarted for it. Page and log say once that this release needs a
+  newer program from the operator, but only where the installed release knows a
+  key that signed it. Where it knows none either, the release may be anybody's:
+  it is called not signed by Baylee, and nothing is asked of the operator. A
+  signature that is missing, cannot be read or does not fit is called damaged.
+  Either way the manifest and its signature are read again at every look, so
+  files that are mended, or signed with one key more, are taken without a
+  restart.
 - **An update waits, but not for ever.** It waits for games a restart would end,
   for tables with a language model, for a replay being made and for a ranked
   match no other host plays. After two hours none of the first three is begun
@@ -1864,9 +1867,13 @@ read it (`baylee_package::check_signature`, whose tests pin each rule):
 
 A key leaves the list in two cases only. Either way its line goes from
 `scripts/server/server-release-keys` and its seed from the secret in the same
-step, and the gateways whose first program knows no other key say once that
-they need a newer program. They stay on their version until their operators
-fetch it, so put that into the release's notes and wherever operators read.
+step. The gateways whose first program knows no other key stay on their version
+until their operators fetch a newer program, so put that into the release's
+notes and wherever operators read. They ask for it themselves only where the
+installed release already knows a key that still signs. One that knows none
+cannot tell the new key from a stranger's, and says that what is published is
+not signed by Baylee. A second key that is listed before it is needed is what
+spares them that.
 
 - **Lost**: the secret and the backup are both gone, or the secret has to be
   set anew and there is no backup. Make a new key, and list it instead of the

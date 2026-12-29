@@ -780,7 +780,7 @@ impl Supervisor {
                 if first {
                     let said = format!("release {} was installed", self.setup.version);
                     tracing::info!("{said}");
-                    self.told.update.result = Some(said);
+                    self.told.update.came(said, None);
                 }
             }
             return None;
@@ -837,14 +837,18 @@ impl Supervisor {
                 available,
                 fetching,
                 result,
+                trouble,
             } => {
                 let update = &mut self.told.update;
                 if update.result.as_ref() != Some(&result) {
                     tracing::info!("updates: {result}");
                 }
                 update.looked_at = Some(unix_now());
-                update.available = available;
-                update.result = Some(result);
+                // The one that waits here stays the one that is spoken of: the
+                // stage and the yes are about it.
+                let waiting = self.next.as_ref().and_then(Next::release);
+                update.available = waiting.map(ToString::to_string).or(available);
+                update.came(result, trouble.filter(|_| waiting.is_none()));
                 let none = update.available.is_none() && self.next.is_none();
                 if fetching {
                     update.stage = Stage::Fetching;
@@ -859,7 +863,8 @@ impl Supervisor {
             News::Ready { held, bars } => {
                 let version = &held.version;
                 self.told.update.available = Some(version.to_string());
-                self.told.update.result = Some(format!("release {version} is here and checked"));
+                let said = format!("release {version} is here and checked");
+                self.told.update.came(said, None);
                 tracing::info!("release {version} is here and checked");
                 self.next = Some(Next::Release { held, bars });
                 self.judge();
@@ -1085,7 +1090,8 @@ impl Supervisor {
             self.record = before;
             self.waits(false);
             self.told.update.stage = Stage::Idle;
-            self.told.update.result = Some("the state directory takes no file".into());
+            let said = "the state directory takes no file".into();
+            self.told.update.came(said, None);
             return None;
         }
         self.stop_gateway().await;

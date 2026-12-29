@@ -749,6 +749,52 @@ fn a_sum_nobody_counted_yet_is_left_out() {
     assert!(tiles.iter().all(|tile| tile.change.is_none()));
 }
 
+/// The administrator is sent for another program only where the gateway knows
+/// that Baylee signed the release. Anybody can publish one that nobody known
+/// signed, and that asks nothing of them.
+#[test]
+fn only_a_release_of_baylee_s_asks_for_another_program() {
+    use crate::manage::server::Updates;
+    let wanted = Wanted::Gateway(Question::Server { hours: 24 });
+    let said = |lang, trouble: serde_json::Value| {
+        let mut desk = turned(Section::Server, MadeUp::default());
+        let Ok(Answered::Server(mut server)) = MadeUp::default().answer(&wanted) else {
+            panic!("no server");
+        };
+        let updates = serde_json::json!({
+            "mode": "install", "package": true, "installed": "0.5.5", "available": "0.5.6",
+            "stage": "idle", "trouble": trouble
+        });
+        server.updates = Some(serde_json::from_value::<Updates>(updates).unwrap());
+        desk.take(&wanted, Ok(Answered::Server(server)), 0.0);
+        let sheet = desk.sheet(lang, CLOCK, 0.0);
+        let out = Phrase::ManageUpdateOut.fill(lang, &["0.5.6"]);
+        let is_out = sheet.blocks.iter().any(|block| match block {
+            Block::Tiles(tiles) => tiles.iter().any(|tile| tile.note.as_ref() == Some(&out)),
+            _ => false,
+        });
+        let note = sheet.blocks.iter().find_map(|block| match block {
+            Block::Note(note, tone) => Some((note.clone(), *tone)),
+            _ => None,
+        });
+        (is_out, note)
+    };
+    for lang in Lang::ALL {
+        let source = "github.com/AceVik/baylee";
+        let (is_out, note) = said(lang, "program".into());
+        let (note, tone) = note.expect("it asks");
+        assert!(is_out && note.contains(source) && note.contains("0.5.6"));
+        assert_eq!(tone, Tone::Warn);
+        let (is_out, note) = said(lang, "unsigned".into());
+        let (note, tone) = note.expect("it says so");
+        assert!(!is_out && !note.contains(source) && note.contains("0.5.6"));
+        assert_eq!(tone, Tone::Quiet);
+        for other in [serde_json::Value::Null, "of a later release".into()] {
+            assert_eq!(said(lang, other), (true, None));
+        }
+    }
+}
+
 /// An empty card table stops ranked games and deck checks without another
 /// sign, so the tile says what it means and who fills it.
 #[test]

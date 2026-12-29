@@ -68,6 +68,27 @@ impl Failed {
     pub const fn passes(&self) -> bool {
         matches!(self, Self::Network(_))
     }
+
+    /// Whether what is published is not what somebody known here signed, or
+    /// not whole.
+    pub(crate) const fn unsigned(&self) -> bool {
+        matches!(
+            self,
+            Self::Before
+                | Self::Refused(
+                    Refused::NoSignature
+                        | Refused::MalformedSignature
+                        | Refused::BadSignature
+                        | Refused::UnknownKey
+                        | Refused::ArchiveSize { .. }
+                        | Refused::ArchiveDigest
+                        | Refused::Entry(_)
+                        | Refused::ProgramSize(_)
+                        | Refused::ProgramDigest(_)
+                        | Refused::Absent(_)
+                )
+        )
+    }
 }
 
 impl fmt::Display for Failed {
@@ -81,6 +102,12 @@ impl fmt::Display for Failed {
             ) => write!(
                 f,
                 "what is published is damaged or not all there yet ({why}); it is looked at again"
+            ),
+            Self::Refused(why @ Refused::UnknownKey) => write!(
+                f,
+                "what is published is not signed by Baylee, or is damaged ({why}): nothing is \
+                 installed, and there is nothing for you to do. Baylee's programs come from \
+                 github.com/AceVik/baylee alone, and this gateway checks the signature of each"
             ),
             Self::Refused(why) => write!(f, "the package was refused: {why}"),
             Self::Before => f.write_str("the same package as before, which was refused"),

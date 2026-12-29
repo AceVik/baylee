@@ -69,9 +69,10 @@ write it anew.
   see a short pause. A game that would end holds a new version up for a day at
   most. A version that does not run well on your machine is taken back by
   itself, and the page says why. Should the page say that a version needs a
-  newer program from you, download the gateway once more and start that. One
-  that is damaged or not all there yet is looked at again by itself. Where a
-  version changes the database for good, it asks you for a yes first. Under
+  newer program from you, [fetch the gateway anew](#a-newer-program-from-you)
+  and start that. What is damaged, not all there yet or not signed by Baylee is
+  not installed and asks nothing of you. Where a version changes the database
+  for good, it asks you for a yes first. Under
   *Administration*, *Server* you choose between *Install by itself*, *Only tell
   me* and *Do not look*; `BAYLEE_UPDATES` decides it for good.
 - **It hosts ranked matches** once it is linked, publicly reachable and its card
@@ -153,6 +154,36 @@ agent. See
 
 Never expose `baylee-engine-server` on its own: without the gateway's
 arguments it is an unauthenticated development harness.
+
+## A newer program from you
+
+The program you started is never replaced by an update, so one day the page may
+say that a version needs a newer one from you. Get it from
+`github.com/AceVik/baylee` and nowhere else, whoever tells you otherwise.
+
+With Docker, `docker compose pull` and `docker compose up -d` beside your
+compose file are all of it. The image is `ghcr.io/acevik/baylee-gateway`, which
+the release fills from the signed package below.
+
+Without Docker, take the package of that version and check it before you unpack
+it. OpenSSL has to answer `Signature Verified Successfully`, and the last line
+has to appear:
+
+```bash
+V=0.5.6-beta.o1                     # the version the page names
+B=baylee-server-$V-x86_64-unknown-linux-gnu
+for end in tar.gz manifest.json manifest.json.sig; do
+  curl -fLO "https://github.com/AceVik/baylee/releases/download/server/v$V/$B.$end"
+done
+KEY=$(curl -fsSL https://raw.githubusercontent.com/AceVik/baylee/main/scripts/server/server-release-keys | grep -v '^#' | head -n1)
+printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$KEY" > baylee.pem
+head -n1 "$B.manifest.json.sig" | cut -d' ' -f1 | base64 -d > signature
+openssl pkeyutl -verify -pubin -inkey baylee.pem -rawin -in "$B.manifest.json" -sigfile signature
+grep -q "$(sha256sum "$B.tar.gz" | cut -d' ' -f1)" "$B.manifest.json" && echo "the archive is the signed one"
+```
+
+Then unpack it (`tar -xzf "$B.tar.gz"`), put its `baylee-gateway` in the place
+of yours and start that. Your state directory and database stay as they are.
 
 ## Settings that matter
 

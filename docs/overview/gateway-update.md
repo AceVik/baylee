@@ -32,11 +32,14 @@ So the part that can replace programs talks to GitHub and to nobody else.
 A release for servers is a package with a list of its files and a digital
 signature over that list. The gateway knows the public key. A package that is
 not signed with the matching secret key, or in which one file differs, is not
-installed.
+installed. The page in the client says so, and nothing is asked of you:
+anybody can publish a thing that looks like a release.
 
 The program you started yourself is never replaced, so it knows only the keys
-it was built with. Should a release need a newer one, the page in the client
-says so: download the gateway once more and start that.
+it was built with. The release installed since may know a newer one. Only where
+that key signed a release and none of the older ones did, the page asks you for
+a newer program. [The guide](../guide/gateway.md#a-newer-program-from-you) says
+where it comes from and how you check it.
 
 ## Waiting for the right moment
 
