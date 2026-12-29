@@ -481,16 +481,22 @@ or goes on after a pause, and every 30 seconds while there is one
 a single-host match says (`RankedSingleHost`). It is said once, and goes when
 two hosts are back.
 
+While Central has the match paused, both players read the same sentence whatever
+the reason (`RankedVerifierHold`), and another one when the hosts disagree
+(`RankedReviewHold`). Each says that the match ends unrated after five minutes:
+the pause has that end in every case, and nobody's return moves it.
+
 A choice that Central refuses with `Conflict` waits for the next status
 (`net/replica.rs`). If only the generation was out of date and the match is
 still at the head the choice answers, the same command is sent again under the
 new one. Otherwise the choice is dropped and a fresh snapshot asks what there is
 to ask.
 
-It cannot be carried out twice. Central keeps every command of a match by its ID
-across generations and looks there before anything else: the same player, parent
-and body get the receipt of the first attempt, certified or not, and anything
-else under that ID is a conflict. So a certificate that comes between the
+It cannot be carried out twice. Central first checks the command's generation and
+refuses an old one. Then, before anything else, it looks for the command's ID among
+all commands of the match, whatever their generation: the same player, parent and
+body get the receipt of the first attempt, certified or not, and anything else
+under that ID is a conflict. So a certificate that comes between the
 refusal and the next attempt changes nothing but the head. Nor can it answer
 another question: it names the head the player saw it at, position and chain,
 which is every input of the match up to there. The engines ask the same there,
