@@ -2,7 +2,7 @@
 //! `scripts/server/play.caddy` gives it, and the few answers of a gateway the
 //! front door asks for.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -17,15 +17,21 @@ use crate::site::serve::{file, mime};
 /// The longest body a request here has any reason to carry.
 const MAX_BODY: u64 = 64 * 1024;
 
+/// Where a page sends its reports whose settings name `/sink`, and how long
+/// one may be: it carries a picture.
+const REPORTS: &str = "/sink/client/reports";
+const MAX_REPORT: u64 = 8 * 1024 * 1024;
+
 #[derive(Default)]
 struct Seen {
     files: usize,
     bytes: u64,
     /// How often the game itself was asked for.
     games: usize,
-    /// How many films went out, and whether they go out with one byte changed.
-    films: usize,
+    /// The films that went out, and whether they go out with one byte changed.
+    films: Vec<String>,
     forged: bool,
+    reports: Vec<Value>,
     missing: BTreeSet<String>,
     signed_in: Vec<Value>,
     cookies: usize,
@@ -45,6 +51,8 @@ struct Site {
     headers: String,
     /// A real gateway behind the page, in the place of the few answers here.
     gateway: Option<SocketAddr>,
+    /// What is sent in the place of the build's own files.
+    instead: HashMap<PathBuf, Vec<u8>>,
     seen: Mutex<Seen>,
 }
 
@@ -83,12 +91,18 @@ fn headers(caddy: &str, host: &str) -> Result<String> {
 
 impl Server {
     pub(super) fn start(root: &Path, dist: &Path) -> Result<Self> {
-        Self::before(root, dist, None)
+        Self::before(root, dist, None, HashMap::new())
     }
 
     /// As [`Self::start`], with everything outside `/play` answered by the
-    /// gateway at `gateway`, as Caddy hands it on.
-    pub(super) fn before(root: &Path, dist: &Path, gateway: Option<SocketAddr>) -> Result<Self> {
+    /// gateway at `gateway`, as Caddy hands it on, and with `instead` in the
+    /// place of the files of `dist` it names.
+    pub(super) fn before(
+        root: &Path,
+        dist: &Path,
+        gateway: Option<SocketAddr>,
+        instead: HashMap<PathBuf, Vec<u8>>,
+    ) -> Result<Self> {
         ensure!(
             dist.join("index.html").is_file(),
             "{} is no trunk build",
@@ -101,6 +115,10 @@ impl Server {
             dist: dist.canonicalize()?,
             headers: headers(&caddy, &format!("127.0.0.1:{port}"))?,
             gateway,
+            instead: instead
+                .into_iter()
+                .map(|(path, body)| Ok((path.canonicalize()?, body)))
+                .collect::<Result<_>>()?,
             seen: Mutex::default(),
         });
         let serving = Arc::clone(&site);
@@ -136,12 +154,17 @@ impl Server {
     pub(super) fn forges_films(&self, forged: bool) {
         let mut seen = self.site.seen.lock().expect("nothing panics holding it");
         seen.forged = forged;
-        seen.films = 0;
+        seen.films.clear();
     }
 
-    /// How many films the page was sent since then.
-    pub(super) fn films(&self) -> usize {
-        self.seen(|seen| seen.films)
+    /// The films the page was sent since then.
+    pub(super) fn films(&self) -> Vec<String> {
+        self.seen(|seen| seen.films.clone())
+    }
+
+    /// The reports the page sent.
+    pub(super) fn reports(&self) -> Vec<Value> {
+        self.seen(|seen| seen.reports.clone())
     }
 
     /// How often the game's WebAssembly was fetched.
@@ -204,6 +227,12 @@ impl Site {
         reader.read_line(&mut line)?;
         let mut head = line.clone();
         let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
+        let path = target.split('?').next().unwrap_or("/");
+        let most = if path == REPORTS {
+            MAX_REPORT
+        } else {
+            MAX_BODY
+        };
         let (mut length, mut known, mut packings) = (0, false, String::new());
         let mut wanted = String::new();
         loop {
@@ -224,12 +253,11 @@ impl Site {
                 value.clone_into(&mut wanted);
             }
             if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
-                length = value.trim().parse::<u64>()?.min(MAX_BODY);
+                length = value.trim().parse::<u64>()?.min(most);
             }
         }
         let mut body = Vec::new();
         reader.take(length).read_to_end(&mut body)?;
-        let path = target.split('?').next().unwrap_or("/");
         if let Some(gateway) = self.gateway
             && !path.starts_with("/play")
         {
@@ -250,9 +278,11 @@ impl Site {
             drop(seen);
             return send(stream, "404 Not Found", "text/plain", &self.headers, b"");
         };
+        let instead = self.instead.get(&found);
         // Packed beside itself, as `precompressed` hands it out.
         let packed = [("zstd", "zst"), ("br", "br")]
             .into_iter()
+            .filter(|_| instead.is_none())
             .find_map(|(name, ending)| {
                 let mut beside = found.clone().into_os_string();
                 beside.push(format!(".{ending}"));
@@ -263,7 +293,7 @@ impl Site {
                 ))
             });
         let (from, headers) = packed.unwrap_or_else(|| (found.clone(), self.headers.clone()));
-        let mut body = std::fs::read(from)?;
+        let mut body = instead.map_or_else(|| std::fs::read(from), |body| Ok(body.clone()))?;
         let film = rest.contains("/loops/");
         let mut seen = self.seen.lock().expect("nothing panics holding it");
         if film && seen.forged {
@@ -282,7 +312,7 @@ impl Site {
             send(stream, "200 OK", kind, &headers, &body)?;
             if film {
                 let mut seen = self.seen.lock().expect("nothing panics holding it");
-                seen.films += 1;
+                seen.films.push(rest.to_owned());
             }
             return Ok(());
         };
@@ -328,6 +358,14 @@ impl Site {
                 drop(seen);
                 let gone = format!("Set-Cookie: {COOKIE}; Max-Age=0\r\n");
                 send(stream, "401 Unauthorized", json, &gone, b"")
+            }
+            REPORTS => {
+                let report = serde_json::from_slice(body).unwrap_or(Value::Null);
+                let mut seen = self.seen.lock().expect("nothing panics holding it");
+                seen.reports.push(report);
+                drop(seen);
+                let taken = br#"{"report_id":"01890000-0000-7000-8000-000000000000"}"#;
+                send(stream, "201 Created", json, "", taken)
             }
             _ => send(stream, "404 Not Found", json, "", b"{}"),
         }
