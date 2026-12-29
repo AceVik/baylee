@@ -3,14 +3,17 @@
 // (`p.state.z > 0.5`, `p.state.w` = tier 0..11). One UI pass, zero textures.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
-/// As many as `baylee_client_core::passage` places.
-const MOTES: i32 = 28;
+/// Into how many columns and rows `baylee_client_core::passage` parts the
+/// picture.
+const LANES: u32 = 32u;
 struct PassageParams {
     scene: vec4<f32>,
     state: vec4<f32>,
     login: vec4<f32>,
     /// Where each mote is, how bright, and of which colour.
     motes: array<vec4<f32>, 28>,
+    /// Which motes a column (`x`) and a row (`y`) may show, a bit for each.
+    lanes: array<vec4<u32>, 32>,
 }
 @group(1) @binding(0) var<uniform> p: PassageParams;
 const TAU: f32 = 6.28318530718;
@@ -262,20 +265,21 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     }
     // Each mote travels from the outer darkness into the aperture, then
     // respawns faintly at the edge (`baylee_client_core::passage`, which says
-    // where each is). Past its reach there is nothing left of its tail.
+    // where each is, and in which columns and rows it can be seen: most
+    // pixels have none).
     let length_of_tail = 0.002 + flight * 0.027;
-    let reach = length_of_tail * 9.0;
-    for (var i = 0; i < MOTES; i += 1) {
-        let mote = p.motes[i];
+    let lane = min(vec2<u32>(in.uv * f32(LANES)), vec2<u32>(LANES - 1u));
+    var near = p.lanes[lane.x].x & p.lanes[lane.y].y;
+    while (near != 0u) {
+        let mote = p.motes[firstTrailingBit(near)];
+        near &= near - 1u;
         let delta = q - mote.xy;
-        if (dot(delta, delta) < reach * reach) {
-            let tangent = normalize(mote.xy);
-            let along = abs(dot(delta, tangent));
-            let across = abs(dot(delta, vec2<f32>(-tangent.y, tangent.x)));
-            let tail = exp(-along / length_of_tail - across / 0.0009);
-            let mote_alt = mix(vec3<f32>(0.41, 0.52, 0.85), league_col, ranked * 0.65);
-            c += mix(gold, mote_alt, mote.w) * tail * mote.z;
-        }
+        let tangent = normalize(mote.xy);
+        let along = abs(dot(delta, tangent));
+        let across = abs(dot(delta, vec2<f32>(-tangent.y, tangent.x)));
+        let tail = exp(-along / length_of_tail - across / 0.0009);
+        let mote_alt = mix(vec3<f32>(0.41, 0.52, 0.85), league_col, ranked * 0.65);
+        c += mix(gold, mote_alt, mote.w) * tail * mote.z;
     }
     // Three lights correspond to actual preparation milestones, not time.
     let below = q - vec2<f32>(0.0, 0.235);

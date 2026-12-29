@@ -337,6 +337,8 @@ fn pages() -> Vec<Scene> {
             .with("params.gem", &gem)
             .picture("painting", Picture::Painting([512, 512]))
     };
+    let fallen = passage::fall(16.0 / 9.0, 37.0, 0.0, 0.0);
+    let falling = passage::fall(16.0 / 9.0, 37.0, 0.5, 0.0);
     vec![
         Scene::new(
             "loading-login",
@@ -354,7 +356,8 @@ fn pages() -> Vec<Scene> {
         .with("p.scene", &[16.0 / 9.0, 37.0, 0.0, 0.0])
         .with("p.state", &[1.0, 1.0, 1.0, 5.0])
         .with("p.login", &[1.0, 1.0, 0.0, 0.0])
-        .with("p.motes", passage::motes(37.0, 0.0).as_flattened()),
+        .with("p.motes", fallen.motes.as_flattened())
+        .bits("p.lanes", fallen.lanes.as_flattened()),
         Scene::new(
             "loading-table-leaving",
             "baylee_client/shaders/loading.wesl",
@@ -363,7 +366,8 @@ fn pages() -> Vec<Scene> {
         .with("p.scene", &[16.0 / 9.0, 37.0, 0.5, 0.0])
         .with("p.state", &[3.0, 1.0, 0.0, 11.0])
         .with("p.login", &[1.0, 1.0, 0.0, 0.0])
-        .with("p.motes", passage::motes(40.0, 0.5).as_flattened()),
+        .with("p.motes", falling.motes.as_flattened())
+        .bits("p.lanes", falling.lanes.as_flattened()),
         Scene::new(
             "ambience",
             "baylee_client_table/shaders/ambience.wesl",

@@ -122,18 +122,20 @@ struct PassageParams {
     // Login emblem height, progress rail width, error, orbit radius (height units).
     // At the table x is layer opacity, y is the initial light-up.
     login: Vec4,
-    // At the table, where each mote is ([`Self::with_motes`]).
+    // At the table, where each mote is and which of them each column and row
+    // of the picture may show ([`Self::with_motes`]).
     motes: [Vec4; passage::MOTES],
+    lanes: [UVec4; passage::LANES],
 }
 
 impl PassageParams {
     /// With the motes where the dial's clock and the flight have them, which
     /// is the same for every pixel of the picture.
     fn with_motes(mut self) -> Self {
-        let [_, clock, flight, still] = self.scene.to_array();
-        // `loading.wesl`'s own `t`.
-        let t = clock + flight * flight * 12.0 * (1.0 - still);
-        self.motes = passage::motes(t, flight).map(Vec4::from_array);
+        let [aspect, clock, flight, still] = self.scene.to_array();
+        let fall = passage::fall(aspect, clock, flight, still);
+        self.motes = fall.motes.map(Vec4::from_array);
+        self.lanes = fall.lanes.map(UVec4::from_array);
         self
     }
 }
