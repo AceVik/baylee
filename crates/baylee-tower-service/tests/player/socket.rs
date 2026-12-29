@@ -261,7 +261,7 @@ async fn a_page_opens_its_socket_by_one_ticket_and_no_other_page_does() {
         }
         assert_eq!(authority.shown.load(Ordering::SeqCst), asked);
 
-        // One address gets four sockets without a ticket and nobody else is kept out:
+        // One address gets eight sockets without a ticket and nobody else is kept out:
         // the last entry is the proxy's, what stands before it is the caller's own.
         let silent = |at: &'static str| {
             let headers = [("origin", PAGE), ("x-forwarded-for", at)];
@@ -269,7 +269,7 @@ async fn a_page_opens_its_socket_by_one_ticket_and_no_other_page_does() {
             async move { from_a_page(origin, &headers, None).await }
         };
         let mut held = Vec::new();
-        for _ in 0..4 {
+        for _ in 0..8 {
             held.push(silent("192.0.2.1").await.unwrap());
         }
         for at in ["192.0.2.1", "198.51.100.7, 192.0.2.1"] {

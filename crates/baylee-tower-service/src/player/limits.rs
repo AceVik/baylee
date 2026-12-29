@@ -12,17 +12,20 @@ use uuid::Uuid;
 
 /// Requests a second, of everybody together and of one address.
 const ALL: u16 = 64;
-const EACH: u16 = 16;
-/// How many requests of one address are read at once, of the sixteen there are, and
-/// how many of its page's sockets may wait for their ticket, of the sixty-four.
-const AT_ONCE: u8 = 4;
+const EACH: u16 = 32;
+/// How many requests of one address are read at once, of the sixteen there are.
+pub(super) const ASKING: u16 = 4;
+/// How many page sockets of one address may wait for their ticket, of the sixty-four:
+/// a household or a school comes from one IPv4 address.
+pub(super) const WAITING: u16 = 8;
 
 /// Whose request it is: the last address in the last `X-Forwarded-For`, which the
 /// proxy in front wrote and nobody before it. The service listens on this machine
 /// alone (`bootstrap::config`), so nobody comes around that proxy. `None` without
 /// the header: a program of this machine, which only the common limits hold.
 ///
-/// An IPv6 address counts by its /64, which one line usually has whole.
+/// An IPv6 address counts by its /64, which one line usually has whole, and by the /48
+/// around that ([`counted`]).
 pub(super) fn caller(headers: &HeaderMap) -> Result<Option<IpAddr>, Failure> {
     let Some(line) = headers.get_all("x-forwarded-for").iter().next_back() else {
         return Ok(None);
@@ -32,30 +35,67 @@ pub(super) fn caller(headers: &HeaderMap) -> Result<Option<IpAddr>, Failure> {
         .and_then(|last| last.trim().parse().ok())
         .ok_or(Failure::Invalid)?;
     Ok(Some(match address.to_canonical() {
-        IpAddr::V6(address) => Ipv6Addr::from_bits(address.to_bits() & (u128::MAX << 64)).into(),
+        IpAddr::V6(address) => first(address, 64),
         address @ IpAddr::V4(_) => address,
     }))
 }
 
+fn first(address: Ipv6Addr, bits: u32) -> IpAddr {
+    Ipv6Addr::from_bits(address.to_bits() & (u128::MAX << (128 - bits))).into()
+}
+
+/// Who is counted: an address (`false`), or the IPv6 /48 around it (`true`), which a
+/// subscriber often has whole.
+type Counted = (IpAddr, bool);
+
+fn counted(from: IpAddr) -> impl Iterator<Item = Counted> {
+    let block = match from {
+        IpAddr::V6(address) => Some((first(address, 48), true)),
+        IpAddr::V4(_) => None,
+    };
+    std::iter::once((from, false)).chain(block)
+}
+
+/// Whether `from` and what is around it still have one of the `each` an address gets.
+/// A /48 gets half as much again, for whole streets can lie in one.
+fn has_left(counts: &BTreeMap<Counted, u16>, from: IpAddr, each: u16) -> bool {
+    counted(from).all(|of| {
+        let most = if of.1 { each + each / 2 } else { each };
+        counts.get(&of).is_none_or(|count| *count < most)
+    })
+}
+
 /// What each address has open. An entry goes with the last thing it counts, and what
 /// is open is bounded by the semaphore a place is taken beside.
-#[derive(Clone, Default)]
-pub(super) struct Places(Arc<Mutex<BTreeMap<IpAddr, u8>>>);
+#[derive(Clone)]
+pub(super) struct Places {
+    each: u16,
+    open: Arc<Mutex<BTreeMap<Counted, u16>>>,
+}
 
 /// One of the few places of an address, free again when dropped.
 pub(super) struct Held(Option<(Places, IpAddr)>);
 
 impl Places {
+    /// So many for each address.
+    pub(super) fn new(each: u16) -> Self {
+        Self {
+            each,
+            open: Arc::default(),
+        }
+    }
+
     pub(super) fn take(&self, from: Option<IpAddr>) -> Result<Held, Failure> {
         let Some(from) = from else {
             return Ok(Held(None));
         };
-        let mut open = self.0.lock().map_err(|_| Failure::Unavailable)?;
-        let count = open.entry(from).or_default();
-        if *count >= AT_ONCE {
+        let mut open = self.open.lock().map_err(|_| Failure::Unavailable)?;
+        if !has_left(&open, from, self.each) {
             return Err(Failure::Busy);
         }
-        *count += 1;
+        for of in counted(from) {
+            *open.entry(of).or_default() += 1;
+        }
         Ok(Held(Some((self.clone(), from))))
     }
 }
@@ -63,12 +103,15 @@ impl Places {
 impl Drop for Held {
     fn drop(&mut self) {
         if let Some((places, from)) = self.0.take()
-            && let Ok(mut open) = places.0.lock()
-            && let Some(count) = open.get_mut(&from)
+            && let Ok(mut open) = places.open.lock()
         {
-            *count -= 1;
-            if *count == 0 {
-                open.remove(&from);
+            for of in counted(from) {
+                if let Some(count) = open.get_mut(&of) {
+                    *count -= 1;
+                    if *count == 0 {
+                        open.remove(&of);
+                    }
+                }
             }
         }
     }
@@ -77,7 +120,7 @@ impl Drop for Held {
 pub(super) struct Limits {
     global: Window,
     /// Of the second `global` counts.
-    addresses: BTreeMap<IpAddr, u16>,
+    addresses: BTreeMap<Counted, u16>,
     accounts: BTreeMap<Uuid, Window>,
     swept: Instant,
 }
@@ -123,11 +166,12 @@ impl Limits {
             return false;
         }
         if let Some(from) = from {
-            let used = self.addresses.entry(from).or_default();
-            if *used >= EACH {
+            if !has_left(&self.addresses, from, EACH) {
                 return false;
             }
-            *used += 1;
+            for of in counted(from) {
+                *self.addresses.entry(of).or_default() += 1;
+            }
         }
         self.global.admit(now, SECOND, ALL)
     }
@@ -189,21 +233,45 @@ mod tests {
         let mut now = Instant::now();
         for _ in 0..2 {
             let loud = (0..1000).filter(|_| limits.request(Some(at("192.0.2.1")), now));
-            assert_eq!(loud.count(), 16);
-            for quiet in 2..5 {
+            assert_eq!(loud.count(), 32);
+            for quiet in 2..6 {
                 let quiet = Some(at(&format!("192.0.2.{quiet}")));
-                assert!((0..16).all(|_| limits.request(quiet, now)), "{quiet:?}");
+                assert!((0..8).all(|_| limits.request(quiet, now)), "{quiet:?}");
             }
             // The sixty-four are gone, and nobody after them leaves an entry.
             assert!(!limits.request(Some(at("192.0.2.9")), now));
-            assert_eq!(limits.addresses.len(), 4);
+            assert_eq!(limits.addresses.len(), 5);
             now += Duration::from_secs(1);
         }
     }
 
+    /// Whoever has a whole /48 has 65,536 addresses to ask from.
+    #[test]
+    fn a_whole_48_is_counted_too() {
+        let of = |line: u16| Some(at(&format!("2001:db8:1:{line:x}::")));
+        let mut limits = Limits::new();
+        let now = Instant::now();
+        let loud = (0..1000).filter(|line| limits.request(of(*line), now));
+        assert_eq!(loud.count(), 48);
+        assert!((0..16).all(|_| limits.request(Some(at("2001:db8:2::")), now)));
+
+        let places = Places::new(WAITING);
+        let held: Vec<_> = (0..1000)
+            .filter_map(|line| places.take(of(line)).ok())
+            .collect();
+        assert_eq!(held.len(), 12);
+        assert!(places.take(Some(at("2001:db8:2::"))).is_ok());
+        drop(held);
+        // Its first /64 has the same beginning as the /48 itself.
+        let held: Vec<_> = (0..99).filter_map(|_| places.take(of(0)).ok()).collect();
+        assert_eq!(held.len(), 8);
+        drop(held);
+        assert!(places.open.lock().unwrap().is_empty());
+    }
+
     #[test]
     fn a_place_of_an_address_is_free_again_and_leaves_nothing() {
-        let places = Places::default();
+        let places = Places::new(4);
         let one = Some(at("192.0.2.1"));
         let mut held: Vec<_> = (0..4).map(|_| places.take(one).ok().unwrap()).collect();
         assert!(places.take(one).is_err());
@@ -213,7 +281,7 @@ mod tests {
         held.push(places.take(one).ok().unwrap());
         assert!(places.take(one).is_err());
         drop(held);
-        assert!(places.0.lock().unwrap().is_empty());
+        assert!(places.open.lock().unwrap().is_empty());
     }
 
     /// A stranger may send the header too: the proxy sets its own in its place, or

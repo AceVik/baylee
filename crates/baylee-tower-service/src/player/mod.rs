@@ -60,8 +60,8 @@ impl Players {
             live: OnceLock::new(),
             connections: Mutex::new(std::collections::BTreeMap::new()),
             unproven: Arc::new(Semaphore::new(64)),
-            waiting: limits::Places::default(),
-            asking: limits::Places::default(),
+            waiting: limits::Places::new(limits::WAITING),
+            asking: limits::Places::new(limits::ASKING),
             page: endpoint
                 .legacy_origin()
                 .is_some()
