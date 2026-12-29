@@ -16,6 +16,13 @@ pub const T2: &str = "0.5.5-t2";
 /// `cargo dev`'s fixture image (`fixture.rs`), present wherever it ran.
 const IMAGE: &str = "ghcr.io/acevik/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
 
+const OLD_PROGRAMS: [&str; 4] = [
+    "baylee-gateway",
+    "baylee-agent",
+    "baylee-engine-server",
+    "baylee-engine-standard-loops",
+];
+
 /// The folder `cargo dev joint` built into.
 pub fn work() -> PathBuf {
     std::env::var_os("BAYLEE_JOINT")
@@ -231,6 +238,78 @@ impl World {
             .spawn()
             .expect("the gateway starts");
         self.child = Some(child);
+    }
+
+    /// The programs of the release before, run as its operator ran them: the
+    /// gateway with a token, and an agent of their own beside it.
+    pub fn start_old(&mut self) -> Child {
+        let old = self.dir.join("old");
+        std::fs::create_dir_all(&old).expect("a folder");
+        for name in OLD_PROGRAMS {
+            std::fs::copy(built("old").join(name), old.join(name)).expect("an old program");
+        }
+        let log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.log_path())
+            .expect("the log");
+        let spawn = |program: &str, more: &[(&str, String)]| {
+            Command::new(old.join(program))
+                .env_clear()
+                .envs(self.environment())
+                .envs(more.iter().cloned())
+                .current_dir(&self.dir)
+                .stdin(Stdio::null())
+                .stdout(log.try_clone().expect("the log"))
+                .stderr(log.try_clone().expect("the log"))
+                .spawn()
+                .expect("an old program starts")
+        };
+        let token = ("BAYLEE_AGENT_TOKEN", "joint-agent".to_owned());
+        let gateway = spawn(
+            "baylee-gateway",
+            &[
+                token.clone(),
+                ("BAYLEE_AUTH_MODE", "mixed".to_owned()),
+                ("STORE_PATH", self.dir.join("store").display().to_string()),
+            ],
+        );
+        let engine = |name: &str| old.join(name).display().to_string();
+        let agent = spawn(
+            "baylee-agent",
+            &[
+                token,
+                ("BAYLEE_GATEWAY", format!("http://127.0.0.1:{}", self.port)),
+                ("BAYLEE_ENGINE_BIN", engine("baylee-engine-server")),
+                ("BAYLEE_ENGINE_BINS", engine("baylee-engine-standard-loops")),
+            ],
+        );
+        self.child = Some(gateway);
+        agent
+    }
+
+    /// Stops the old gateway, then its agent, as a machine going down does,
+    /// and leaves its agent and engines where the new gateway will lie.
+    pub async fn stop_old(&mut self, mut agent: Child) {
+        let mut gateway = self.child.take().expect("started");
+        signal("-TERM", gateway.id());
+        self.wait("end of the old gateway", 60, || {
+            gateway.try_wait().expect("the gateway").map(drop)
+        })
+        .await;
+        signal("-TERM", agent.id());
+        self.wait("end of the old agent", 60, || {
+            agent.try_wait().expect("the agent").map(drop)
+        })
+        .await;
+        self.all_gone().await;
+        for name in &OLD_PROGRAMS[1..] {
+            std::fs::copy(
+                self.dir.join("old").join(name),
+                self.dir.join("bin").join(name),
+            )
+            .expect("an old program");
+        }
     }
 
     /// The same gateway as root in a container, its state in `state`. The
