@@ -25,7 +25,7 @@ use uuid::Uuid;
 #[path = "totp/mod.rs"]
 mod totp_support;
 
-const NAME: &str = "viktor";
+const NAME: &str = "vesper";
 const PASSWORD: &str = "a long enough password";
 const CONSOLE_TOKEN: &str = "the-gateways-admin-token-0123456789abcdef";
 /// An account the people pages ask for.

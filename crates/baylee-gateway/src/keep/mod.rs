@@ -53,6 +53,9 @@ pub(crate) struct Restart {
     /// How many ranked matches this host plays while their other one is away:
     /// a restart now would leave nobody at them. They wait, they are not lost.
     pub(crate) alone: usize,
+    /// How many ranked matches no other host plays. A restart brings them
+    /// back, but in the middle of a match that counts.
+    pub(crate) single: usize,
     /// What else a restart waits for (`ranked/turn.rs`).
     pub(crate) waits: Option<&'static str>,
     /// How many have a chair a seat bridge or a hosted model sits in: a
@@ -64,8 +67,14 @@ pub(crate) struct Restart {
 }
 
 impl Restart {
-    /// The running games of `lobby`.
-    pub(crate) fn of(lobby: &crate::lobby::Lobby) -> Self {
+    /// The running games of this gateway.
+    pub(crate) fn now(state: &Shared) -> Self {
+        let waits = crate::ranked::restart_waits(state);
+        Self::of(&state.lobby.lock(), waits)
+    }
+
+    /// The running games of `lobby`; `waits` is what else there is.
+    fn of(lobby: &crate::lobby::Lobby, waits: Option<&'static str>) -> Self {
         let revisions: std::collections::BTreeSet<String> = lobby
             .running()
             .filter_map(|game| game.execution.as_ref())
@@ -82,15 +91,12 @@ impl Restart {
                 .running()
                 .filter(|game| mirrored(game) == Some(false))
                 .count(),
-            waits: lobby.restart_waits,
-            bridged: lobby
+            single: lobby
                 .running()
-                .filter(|game| {
-                    game.seats
-                        .iter()
-                        .any(|chair| chair.delegate.is_some() || chair.hosted.is_some())
-                })
+                .filter(|game| game.ranked.is_some_and(|b| b.replica.is_none()))
                 .count(),
+            waits,
+            bridged: lobby.running().filter(|game| bridged(game)).count(),
             engine_revisions: revisions.into_iter().collect(),
         }
     }
@@ -101,6 +107,14 @@ impl Restart {
     /// the agents run, one this gateway stands by for another among them.
     pub(crate) fn holds(&self, on_agents: usize) -> Option<String> {
         self.ends(on_agents)
+            .or_else(|| {
+                (self.bridged > 0).then(|| {
+                    format!(
+                        "{} running games have a language model at the table",
+                        self.bridged
+                    )
+                })
+            })
             .or_else(|| {
                 (self.alone > 0)
                     .then(|| format!("{} ranked matches wait for their other host", self.alone))
@@ -117,10 +131,10 @@ impl Restart {
         if lost > 0 {
             return Some(format!("{lost} running games would end"));
         }
-        (self.bridged > 0).then(|| {
+        (self.single > 0).then(|| {
             format!(
-                "{} running games have a language model at the table",
-                self.bridged
+                "{} ranked matches are played on this gateway alone",
+                self.single
             )
         })
     }
@@ -129,14 +143,83 @@ impl Restart {
 /// Whether a newer release is here and waits for a game this gateway cannot
 /// bring back ([`Restart::ends`]): then it takes no new ranked match that
 /// could begin on the newer one a little later. Where every game is kept, nobody
-/// is refused, and a match both hosts of which update goes on being offered.
+/// is refused, and a match both hosts of which update goes on being offered. A
+/// table with a language model is no reason either: a match begun beside it is
+/// waited for no longer than it is.
 pub(crate) fn blocks_an_update(state: &Shared) -> bool {
     let ready = state.supervised.as_ref().is_some_and(|supervised| {
         supervised.told().borrow().update.stage == baylee_companions::wire::Stage::Ready
     });
     ready && {
         let on_agents = state.agents.lock().games();
-        Restart::of(&state.lobby.lock()).ends(on_agents).is_some()
+        Restart::now(state).ends(on_agents).is_some()
+    }
+}
+
+/// A chair of `game` is a seat bridge's or a hosted model's.
+fn bridged(game: &crate::lobby::LobbyGame) -> bool {
+    game.seats
+        .iter()
+        .any(|chair| chair.delegate.is_some() || chair.hosted.is_some())
+}
+
+/// Whether a table of `game`'s kind holds a newer release up: one a restart
+/// would end, or whose language models the next release does not answer. A
+/// ranked match is Central's to give away, and [`blocks_an_update`] says no
+/// to that.
+pub(crate) fn holds_an_update_up(game: &crate::lobby::LobbyGame) -> bool {
+    game.ranked.is_none() && (bridged(game) || !row::kept_kind(game))
+}
+
+/// Whether a newer release has waited so long that no new table of the kind
+/// [`holds_an_update_up`] names is opened.
+pub(crate) fn closed_to_new(state: &Shared) -> bool {
+    state
+        .supervised
+        .as_ref()
+        .is_some_and(|supervised| supervised.told().borrow().update.closed)
+}
+
+/// How long before a release is installed whatever is played, the tables it
+/// touches are told (`baylee_companions::supervisor::Pace::said_before`).
+const SAID_BEFORE: u64 = 15 * 60;
+
+/// What a table reads whose game the restart ends.
+const ENDS: &str = "This server installs an update in about 15 minutes, and this game ends then.";
+/// What one reads whose game goes on after it.
+const PAUSES: &str = "This server installs an update in about 15 minutes. This game stops then and \
+                      goes on a few minutes later.";
+
+/// Says at the tables a release waited for that it waits no longer, once, when
+/// that is [`SAID_BEFORE`] away: `said` is the end they were told of last.
+pub(crate) fn say_the_end(state: &Shared, ends_at: Option<u64>, said: &mut Option<u64>) {
+    let Some(end) = ends_at.filter(|end| crate::auth::now_secs() + SAID_BEFORE >= *end) else {
+        return;
+    };
+    if said.replace(end) == Some(end) {
+        return;
+    }
+    let mut told = 0;
+    {
+        let lobby = state.lobby.lock();
+        for game in lobby.running() {
+            let text = if !(resumable(game) || mirrored(game).is_some()) {
+                ENDS
+            } else if bridged(game) || game.ranked.is_some_and(|b| b.replica.is_none()) {
+                PAUSES
+            } else {
+                continue;
+            };
+            state.board.tell(game, text.to_owned());
+            told += 1;
+        }
+    }
+    if told > 0 {
+        tracing::info!(
+            told,
+            "the tables hear that the newer release waits no longer"
+        );
+        state.lobby_moved();
     }
 }
 

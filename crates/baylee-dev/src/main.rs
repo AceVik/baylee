@@ -25,6 +25,8 @@ mod shipping;
 mod stack;
 mod toolchain;
 mod tower;
+#[cfg(test)]
+mod vendored;
 mod web_staging;
 
 use clap::{Parser, Subcommand};
@@ -308,6 +310,10 @@ enum Gate {
     Features,
     /// Ensures verification hooks are absent from shipped feature graphs.
     ShippedFeatures,
+    /// The gateway with a real agent and real engines, from its first start to
+    /// a killed supervisor: builds the three and runs the ignored tests
+    /// `e2e_processes`. Before every release.
+    Processes,
     /// The browser client's crates for wasm32, warnings denied; part of landing.
     Wasm,
 }
@@ -326,6 +332,7 @@ fn gate_task(scope: gate::Scope, which: Option<Gate>) -> (&'static str, anyhow::
         Some(Gate::Touched { since }) => ("gate touched", gate::touched(since.as_deref())),
         Some(Gate::Features) => ("gate features", Ok(features::run())),
         Some(Gate::ShippedFeatures) => ("gate shipped-features", Ok(shipping::run())),
+        Some(Gate::Processes) => ("gate processes", gate::processes()),
         Some(Gate::Wasm) => ("gate wasm", Ok(gate::wasm())),
     }
 }

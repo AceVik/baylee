@@ -20,6 +20,7 @@ mod replica_table;
 pub(crate) mod replicate;
 mod turn;
 pub(crate) use delivery::worker;
+pub(crate) use turn::restart_waits;
 
 type Failure = (StatusCode, Json<ErrorBody>);
 type Table = tokio::sync::Mutex<[Option<Arrival>; 2]>;

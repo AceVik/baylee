@@ -137,6 +137,24 @@ directly.
   primary too. It wears the send button's picture (`LeadStop`). With none or
   several, the screen's own shortcut answers: Create, Start, New deck, Save.
 
+## What the player can choose
+
+Settings › Controls (`client-core/controls.rs`), kept with the device:
+
+| Row | Choices |
+| --- | --- |
+| Interface | automatic, for a mouse, for fingers. The last two hold the layout (`PinnedInput`) |
+| Controller buttons | automatic, A below, shapes, A right, dots |
+| Confirm with | automatic, the lower button, the right button |
+
+Automatic follows the controller: one with A on the right confirms on the right.
+A file in which nothing was chosen has no `controls` at all.
+
+The gear of every page wears the button that opens the settings while a
+controller is in hand, and the first time a controller opens them they stand on
+this section: a controller that says nothing about its maker may confirm on the
+wrong side.
+
 ## The focus goes to a side
 
 `Tab` follows each screen's written order. A direction goes to the control that

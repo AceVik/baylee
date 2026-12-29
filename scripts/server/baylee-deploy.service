@@ -7,6 +7,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=viktor
+# The deploy user (see above): put its login here before installing.
+User=<user>
 ExecStart=/usr/local/sbin/baylee-deploy watch
 Nice=10

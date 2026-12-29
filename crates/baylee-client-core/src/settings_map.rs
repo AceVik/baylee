@@ -307,6 +307,12 @@ pub enum Row {
     /// The text face instead of the print.
     TextFace,
     // Controls
+    /// Targets for a finger or for a pointer.
+    InputLayout,
+    /// How a controller's buttons are drawn.
+    PadPictures,
+    /// Which of its two face buttons confirms.
+    PadConfirms,
     /// The shell's shortcuts.
     ShellKeys,
     /// The table's keys.
@@ -703,6 +709,27 @@ pub const ROWS: &[RowDef] = &[
         P::HelpTextFace,
     ),
     def(
+        Row::InputLayout,
+        S::Controls,
+        D,
+        P::RowInputLayout,
+        P::HelpInputLayout,
+    ),
+    def(
+        Row::PadPictures,
+        S::Controls,
+        D,
+        P::RowPadPictures,
+        P::HelpPadPictures,
+    ),
+    def(
+        Row::PadConfirms,
+        S::Controls,
+        D,
+        P::RowPadConfirms,
+        P::HelpPadConfirms,
+    ),
+    def(
         Row::ShellKeys,
         S::Controls,
         A,
@@ -1085,6 +1112,9 @@ mod tests {
             Row::OneTapLands,
             Row::ArrangementBySeats,
             Row::PriorityCue,
+            Row::InputLayout,
+            Row::PadPictures,
+            Row::PadConfirms,
         ] {
             assert_eq!(of(row).scope, Scope::Device, "{row:?}");
         }

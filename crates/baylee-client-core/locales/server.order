@@ -183,6 +183,8 @@ TargetsMustHaveDifferentManaValues
 ReturnToTheDraft
 JoinTheRankedQueueToPlayAgain
 ReturnToAdventureToPlayAgain
+ThisGameEndsWithTheUpdate
+ThisGamePausesForTheUpdate
 NotOnePilePerDestination
 APileOutsideItsBounds
 NotEveryOfferedCardExactlyOnce

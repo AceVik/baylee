@@ -117,7 +117,7 @@ fn the_package_is_built_in_parts_on_the_glibc_floor_its_manifest_promises_and_se
     // No target CPU or other flags the server's own build would not have.
     assert!(!build.contains("RUSTFLAGS") && !build.contains("--target"));
     // The static trees are built there too, so the server builds nothing.
-    assert!(build.contains("targets: wasm32-unknown-unknown") && build.contains("trunk 0.21.14"));
+    assert!(build.contains("targets: wasm32-unknown-unknown") && build.contains("trunk 0.22.3"));
     assert!(build.contains("actions/setup-node@"));
 
     let pack = job(&workflow, "server-package");
@@ -148,7 +148,7 @@ fn the_package_is_built_in_parts_on_the_glibc_floor_its_manifest_promises_and_se
 
 /// The tag takes the package only from its version commit's run, proven
 /// first (`release verify-run --server`: a main push at this commit, every
-/// release job green, the parts built on GitHub's `ubuntu-22.04` or acenb's
+/// release job green, the parts built on GitHub's `ubuntu-22.04` or the laptop's
 /// 22.04 container), and checks it against the tag before `server-sign`
 /// sees it: the manifest must name this tag, version and commit.
 #[test]

@@ -45,9 +45,9 @@ allocated/reserved CUDA bytes: 2,274,077,184 / 2,696,937,472, with zero allocato
 retries; peak host PSS 3,579,414,528 bytes. Controller and worker exited.
 
 Current machine-readable pointer:
-`/home/ace/baylee-data/v5/ops-codex-20261028/active-training.json`.
+`~/baylee-data/v5/ops-codex-20261028/active-training.json`.
 The experiment directory is
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/full-model-ppo-pilot-01a188cc-2d9c-7328-9639-aaf5b5af02f7/`.
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/full-model-ppo-pilot-01a188cc-2d9c-7328-9639-aaf5b5af02f7/`.
 
 | Evidence | Current binding |
 | --- | --- |
@@ -62,7 +62,7 @@ The experiment directory is
 | Original R6 checkpoint | `e1-paired-gameplay-preparation-01a187df-d6ab-75fd-bda4-ebf073f2cf38/models/r6/net.pt` under the investigation root; SHA-256 `dac99a0c2bfa0612728e7909b56d75a6ec0b50cbb7538316cd8604c391f42827` |
 | Dataset | `pre-e3-conversion-admission-01a1884b-fb13-776b-8e14-47079f3a6013/dataset` under the investigation root |
 | Admission | `pre-e3-admission-recovery-01a1884d-10f6-76ae-a347-18aa5aa3c4ed/admission.json` under the investigation root |
-| Resource boundaries | Exclusive `/home/ace/baylee-data/v5/experiments/gpu-work.lock`; bounded CUDA allocation at 11 GiB and host memory at 20 GiB; inspect actual receipts for measured peaks |
+| Resource boundaries | Exclusive `~/baylee-data/v5/experiments/gpu-work.lock`; bounded CUDA allocation at 11 GiB and host memory at 20 GiB; inspect actual receipts for measured peaks |
 | Watcher | `baylee-full-ppo-01a188cc-watch.timer`, 30-second cadence, `execution/watchdog/config.json` |
 | Owning chat | `01a16325-d29f-7ad1-9625-cbb5bf2cb1a4`; success requires phase `complete` and `execution/result.json` |
 
@@ -70,7 +70,7 @@ After the pilot, its reviewed state was `complete-reviewed`, `training=false`.
 The current training pointer has since advanced to the research experiment
 described at the top of this note; the coverage experiment below is historical.
 The current CPU comparison is recorded in
-`/home/ace/baylee-data/v5/ops-codex-20261028/active-cpu-followup.json`. Inspect
+`~/baylee-data/v5/ops-codex-20261028/active-cpu-followup.json`. Inspect
 its actual `execution/status.json`, controller identity and stage receipts
 before taking any new action. The bounded follow-up compared candidate/R6
 on 16 fresh-seed development cases

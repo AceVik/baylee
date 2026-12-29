@@ -362,7 +362,12 @@ fn from_the_administration(notices: &mut Notices, state: &LobbyState) {
         .chain(
             lines
                 .iter()
-                .map(|line| (&line.id, true, What::ToTheTable(line.text.clone()))),
+                // What the gateway itself says there is in the player's words.
+                .map(|line| {
+                    let said =
+                        baylee_client_core::i18n::server_message(state.lobby.lang(), &line.text);
+                    (&line.id, true, What::ToTheTable(said))
+                }),
         );
     for (id, urgent, what) in news {
         if notices.told.contains(id) {

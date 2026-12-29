@@ -57,7 +57,8 @@ neuen ein. Einzelheiten stehen in
 Du kannst den Token auch in eine Datei legen: `central-token` im
 Zustandsverzeichnis des Gateways, nur für dessen Benutzer lesbar (`chmod 600`),
 oder wohin `BAYLEE_CENTRAL_TOKEN_FILE` zeigt. Das Gateway liest ihn nach wenigen
-Sekunden.
+Sekunden. Trennst du die Verbindung später in der Konsole, stellt die Datei sie
+erst wieder her, wenn du sie neu schreibst.
 
 ## 4. Was es von selbst tut
 
@@ -68,9 +69,16 @@ Sekunden.
   einer, prüft Baylees Signatur und installiert sie, sobald keine laufende
   Partie daran enden würde. Partien zwischen Menschen, auch
   Ranglistenspiele, gehen weiter, wo sie waren; die Spieler merken eine kurze
-  Pause. Ändert eine Version die Datenbank endgültig, fragt es dich vorher.
-  Unter *Administration*, *Server* wählst du zwischen *Von selbst installieren*,
-  *Nur Bescheid sagen* und *Nicht nachsehen*; `BAYLEE_UPDATES` legt es fest.
+  Pause. Eine Partie, die enden würde, hält eine neue Version höchstens einen
+  Tag auf. Läuft eine Version auf deinem Rechner nicht gut, nimmt das Gateway
+  sie von selbst zurück und schreibt auf die Seite, warum. Steht dort, dass eine
+  Version ein neueres Programm von dir braucht,
+  [hol das Gateway neu](#ein-neueres-programm-von-dir) und starte das. Was
+  beschädigt, noch nicht vollständig da oder nicht von Baylee signiert ist, wird
+  nicht installiert und verlangt nichts von dir. Ändert eine Version die
+  Datenbank endgültig, fragt es dich vorher. Unter *Administration*, *Server*
+  wählst du zwischen *Von selbst installieren*, *Nur Bescheid sagen* und *Nicht
+  nachsehen*; `BAYLEE_UPDATES` legt es fest.
 - **Es richtet Ranglistenspiele aus**, sobald es verbunden, öffentlich
   erreichbar und seine Kartentabelle voll ist. `BAYLEE_RANKED_HOST=off` schaltet
   das ab; deine Spieler kommen trotzdem in die Rangliste, auf anderen Gateways.
@@ -104,6 +112,11 @@ Spiel läuft in drei Arten von Prozessen:
 
 Unter systemd gilt: Ein Gateway, das seinen Agenten selbst mitbringt, führt die
 Partien in seiner eigenen Unit aus; ein `MemoryMax=` dort zählt sie mit.
+
+Programme, die du neben das Gateway legst, startet es nur, wenn sie niemand
+sonst auf dem Rechner dorthin gelegt haben kann: Sie und ihr Ordner gehören dem
+Benutzer des Gateways oder root, sind keine Links, und niemand sonst darf hinein
+schreiben. Das Startprotokoll nennt die Datei, an der es liegt.
 
 Diese Seite ist eine Anleitung. Maßgeblich sind
 [docs/protocol.md](../protocol.md) und der Abschnitt *Environment* in
@@ -147,6 +160,44 @@ Agenten. Siehe
 
 Stelle `baylee-engine-server` nie allein ins Netz: Ohne die Argumente des
 Gateways ist es ein Entwicklungswerkzeug ohne Anmeldung.
+
+## Ein neueres Programm von dir
+
+Das Programm, das du gestartet hast, wird nie von einem Update ersetzt. Deshalb
+kann eines Tages auf der Seite stehen, dass eine Version ein neueres von dir
+braucht. Hol es von `github.com/AceVik/baylee` und nirgends sonst, egal wer dir
+etwas anderes sagt.
+
+Mit Docker genügen `docker compose pull` und `docker compose up -d` neben deiner
+Compose-Datei. Das Abbild heißt `ghcr.io/acevik/baylee-gateway`; das Release
+füllt es aus dem signierten Paket, um das es unten geht.
+
+Ohne Docker nimmst du das Paket dieser Version und prüfst es, bevor du es
+entpackst. Drei Zeilen müssen erscheinen: `der Schlüssel ist von Baylee`,
+`Signature Verified Successfully` und `das Archiv ist das signierte`. Fehlt eine,
+starte nichts davon.
+
+```bash
+V=0.5.6-beta.o1                     # die Version, die auf der Seite steht
+B=baylee-server-$V-x86_64-unknown-linux-gnu
+for end in tar.gz manifest.json manifest.json.sig; do
+  curl -fLO "https://github.com/AceVik/baylee/releases/download/server/v$V/$B.$end"
+done
+read -r SIGNATURE KEY < "$B.manifest.json.sig"
+KEY=${KEY:-jsX4+DJ38w5pu6PoG4W2oj4FxM56KNj/vANGei/rb1g=}   # der erste Schlüssel signiert ohne seinen Namen
+curl -fsSL https://raw.githubusercontent.com/AceVik/baylee/main/scripts/server/server-release-keys \
+  | grep -qxF -- "$KEY" && echo "der Schlüssel ist von Baylee"
+printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$KEY" > baylee.pem
+echo "$SIGNATURE" | base64 -d > signature
+openssl pkeyutl -verify -pubin -inkey baylee.pem -rawin -in "$B.manifest.json" -sigfile signature
+SUM=$(sha256sum "$B.tar.gz" | cut -d' ' -f1)
+[ "${#SUM}" = 64 ] && grep -qF -- "$SUM" "$B.manifest.json" \
+  && grep -qF -- "\"version\": \"$V\"" "$B.manifest.json" && echo "das Archiv ist das signierte"
+```
+
+Dann entpackst du es (`tar -xzf "$B.tar.gz"`), legst sein `baylee-gateway` an
+die Stelle von deinem und startest das. Zustandsordner und Datenbank bleiben, wie
+sie sind.
 
 ## Wichtige Einstellungen
 

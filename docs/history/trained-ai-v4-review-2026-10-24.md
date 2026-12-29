@@ -3,7 +3,7 @@
 ## Ergebnis des ersten Laufs auf dem erweiterten main
 
 Basis: `88bc2b07f`, unveränderte Runtime unter
-`/home/ace/baylee-data/v4/experiments/main-refresh-20261024/runtime-final`.
+`~/baylee-data/v4/experiments/main-refresh-20261024/runtime-final`.
 Die Modellbasis hat 54,83 Millionen Parameter (`d=640`, acht Schichten,
 zehn Heads, H mit neun Slots, getrennter Arbeitszustand Z).
 Der neue Arbeitskartenpool umfasst 10.058 Karten. Das versionierte
@@ -72,7 +72,7 @@ kompensiert die Commander-Schwäche nicht. Die Haus-Baseline bleibt 30/64 bzw.
 Training auf vom Schüler selbst erzeugten Fehlersituationen.
 
 Die vollständigen Resultate stehen unter
-`/home/ace/baylee-data/v4/experiments/concept-review-20261024/evaluation/`.
+`~/baylee-data/v4/experiments/concept-review-20261024/evaluation/`.
 
 ## Gefundene Fehler und methodische Korrekturen
 
@@ -137,7 +137,7 @@ Die vollständigen Resultate stehen unter
    Übernahme seiner Gewichte.
 
 Reproduktionen und Logs:
-`/home/ace/baylee-data/v4/experiments/concept-fixed-20261024/{copy-replay,detonate-repro,jobs}`.
+`~/baylee-data/v4/experiments/concept-fixed-20261024/{copy-replay,detonate-repro,jobs}`.
 
 ## Konzeptentscheidung
 
@@ -187,7 +187,7 @@ keine universelle Magic-Spielstärke oder Phoenix-NPU-Tauglichkeit.
 
 ## Nächster Lauf
 
-Experiment: `/home/ace/baylee-data/v4/experiments/concept-fixed-20261024`.
+Experiment: `~/baylee-data/v4/experiments/concept-fixed-20261024`.
 Runtime eingefroren auf `8bb208a49`, Controller-PID beim Start 427933.
 Die GPU hat nach Abschluss des Kontrollvergleichs diesen Lauf übernommen.
 Das erste fertige Paket enthält 59 Partien/506.954 Frames, das zweite

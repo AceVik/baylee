@@ -109,7 +109,7 @@ enum Engine {
 }
 
 /// Rows one call of the shared net takes at most: the matches the runner
-/// plays at once on acenb (Central's `max_games` for the account).
+/// plays at once on the laptop (Central's `max_games` for the account).
 const ROWS_PER_CALL: usize = 4;
 
 impl Engine {
@@ -133,7 +133,7 @@ impl Engine {
         super::check_live_encoder(model)?;
         let hardware = HardwareConfig {
             accelerator,
-            // The FP32 graph, as on the CPU: on acenb's 780M through WebGPU
+            // The FP32 graph, as on the CPU: on the laptop's 780M through WebGPU
             // it chose as the CPU did at every one of 590 decisions of real
             // games (`hw_bench --mode parity`, 03.12.2026); an `fp16`
             // export beside it is not measured.

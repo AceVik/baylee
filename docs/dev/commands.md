@@ -16,6 +16,7 @@ cargo dev gate rules                          # while working: fmt, lint-rules, 
 cargo dev gate touched [<rev>]                # fmt + clippy on changed files only; not a gate
 DATABASE_URL=… cargo dev gate features        # non-default desktop and server features
 cargo dev gate shipped-features               # release graphs: verification hooks, workspace feature unification, Central server licence and advisory scope, Central grants copy
+DATABASE_URL=… cargo dev gate processes       # a gateway with a real agent and real engines, from the first start to a killed supervisor: builds the three, runs the ignored `e2e_processes`; before every release
 cargo dev central gate                        # same full gate with an owned synthetic PostgreSQL 18 fixture (Docker, else native: BAYLEE_FIXTURE_POSTGRES)
 cargo dev central gate --features             # same feature gate with an owned synthetic PostgreSQL 18 fixture
 cargo dev stack gate [--features] [--workspace] # full/feature gate with an owned native PostgreSQL 18 (no Docker)
@@ -60,7 +61,7 @@ cargo test -p baylee-engine --lib -- --exact engine::keyword_tests::no_card_clai
 cargo test -p baylee-engine --lib -- --list
 cargo test -p baylee-card-tests-instants-1 lightning_bolt          # one card's tests, in its crate
 cargo test -p 'baylee-card-tests-*'                               # every card test
-cargo build -p baylee-gateway -p baylee-agent && cargo build -p baylee-engine-server --no-default-features && cargo test -p baylee-gateway --test e2e e2e_processes:: -- --ignored
+cargo dev gate processes                                          # the gateway, an agent and engines as programs of their own
 cargo test -p baylee-catalog --test cardtext_provenance -- --ignored
 cargo bench -p baylee-engine --bench basics -- --quick   # vs docs/perf-baseline.md
 BAYLEE_ABILITY_LOG=<dir> cargo test -p baylee-engine -p 'baylee-card-tests-*' --lib   # which abilities fired, per test; BAYLEE_MUTATE=<card>:<index> takes one away (docs/verification-hooks.md)
@@ -185,7 +186,7 @@ BAYLEE_AGENT_TOKEN=<same> ./target/debug/baylee-agent
 ./target/debug/baylee-engine-server       # dev harness, loopback
 DATABASE_URL=… ./target/debug/baylee-gateway records export --out <new dir>   # anonymised complete game records (no game id, time or account) for training/balancing; the only input they may use (docs/privacy.md)
 BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway pool-facts --out <file>   # the legality facts (the /pool/facts table and the blocked cards) an AI runner's --facts file holds, written on a host that takes no guests; reads the database as it stands, opens no port, mode 0644 (docs/llm-seat.md §"Deck building")
-trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.21.14; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
+trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.22.3; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
 cargo tools web smoke <dist>              # that build in headless Chrome, behind play.caddy's headers: it draws, finishes a sign-in, one tab plays, a phone is asked first (--software as CI)
 cargo tools web keep <dist>               # that build over three visits, everything it asks for answered here: a game is kept, listed, watched and archived, a report carries a picture, a newer signed film is taken and a forged one refused
 cargo tools web play <dist> --gateway 127.0.0.1:PORT   # that build plays the first turns against the house on a test gateway of this machine (guests on)

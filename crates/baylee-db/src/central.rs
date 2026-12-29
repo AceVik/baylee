@@ -12,7 +12,7 @@ mod legacy;
 mod link;
 mod sessions;
 pub use legacy::{adopt, adopt_archived};
-pub use link::{StoredLink, clear_link, link, set_link};
+pub use link::{StoredLink, clear_link, link, set_link, unlinked_at};
 pub use sessions::{linked_account, projection, take_profile};
 
 /// Snapshot size admitted by the initial encrypted account-document format.

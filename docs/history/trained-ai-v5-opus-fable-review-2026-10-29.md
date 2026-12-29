@@ -108,10 +108,10 @@ Das alte Training ist inaktiv; das Nutzer-Gateway auf Port 28766 läuft weiter.
 ## Lokale Belege
 
 Konsultationen, eingefrorene Eingaben, Receipts und ursprüngliche Numerikprobe:
-`/home/ace/baylee-data/v5/advice/opus-fable-refactor-review-20261029-01a1871f-ac25-77b8-9f63-0fb636b49717/`.
+`~/baylee-data/v5/advice/opus-fable-refactor-review-20261029-01a1871f-ac25-77b8-9f63-0fb636b49717/`.
 
 Korrekturprüfung und erneute Numerikprobe:
-`/home/ace/baylee-data/v5/advice/ppo-logprob-stability-20261029-01a1872c-deeb-76b2-8411-5f08c93aaf19/verification.json`.
+`~/baylee-data/v5/advice/ppo-logprob-stability-20261029-01a1872c-deeb-76b2-8411-5f08c93aaf19/verification.json`.
 
 Der [Referenzbericht](trained-ai-v5-reference-2026-10-29.md) dokumentiert die
 256 Partien. Der [frühere Review](trained-ai-v5-round10-review-2026-10-29.md)

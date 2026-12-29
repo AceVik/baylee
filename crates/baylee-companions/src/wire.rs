@@ -10,9 +10,12 @@
 //!   directory, which the gateway writes and the supervisor reads.
 //! - **`baylee-gateway schema`** prints [`Schema`].
 //!
-//! The two sides may be of different releases: an installed update runs under
-//! the supervisor that was there before it. So a field is only ever added,
-//! with a default, and an unknown one is read over.
+//! The gateway and its supervisor are one program. The two that may be of
+//! different releases are a supervisor and the one that started it
+//! ([`crate::launch`]). They share [`LAUNCHED_VAR`], the exit codes and the
+//! record of what is installed, and nobody can change the first program of a
+//! machine from afar: a word of these is only ever added, and an unknown one
+//! read over.
 
 use baylee_protocol::execution::Identity;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -25,14 +28,30 @@ pub const SUPERVISED_VAR: &str = baylee_worker::SUPERVISED_ENV;
 /// Set for a supervised gateway that has a state directory: that directory,
 /// where [`Choice`] is kept.
 pub const SUPERVISED_STATE_VAR: &str = "BAYLEE_SUPERVISED_STATE";
+/// The keys the program that started a supervisor knows, as base64, a comma
+/// between two: a release none of them signed would never be started.
+pub const LAUNCHER_KEYS_VAR: &str = "BAYLEE_LAUNCHER_KEYS";
 /// Set when the supervisor went back to an older release: the database may
 /// hold later migrations, each of which said this release can read it.
 pub const LATER_SCHEMA_VAR: &str = "BAYLEE_LATER_SCHEMA";
+
+/// Set for a supervisor that another program started: its standard input is a
+/// pipe whose end is the order to stop, and it ends with [`EXIT_NEXT`] where
+/// another release is to take its place.
+pub const LAUNCHED_VAR: &str = "BAYLEE_LAUNCHED";
 
 /// A supervised gateway ends with this to be started again (it lost its hold
 /// on the database, say). Any other end is the operator's to see: the
 /// supervisor stops the parts and ends with the same code.
 pub const EXIT_AGAIN: i32 = 75;
+
+/// A supervisor that was started by another program ends with this once its
+/// parts have stopped: what the record names now is to be started.
+pub const EXIT_NEXT: i32 = 77;
+
+/// A gateway ends with this where its database is not to be had. Everything
+/// ends, for the operator to see, and it speaks against no release.
+pub const EXIT_NO_DATABASE: i32 = 69;
 
 /// The most a line or a file of these may weigh.
 pub const MOST_BYTES: u64 = 256 * 1024;
@@ -122,13 +141,27 @@ pub enum Stage {
     Idle,
     /// It is being fetched and checked.
     Fetching,
-    /// It is here, checked, and waits only for [`Says::holds`] to say
-    /// nothing: from now on the gateway takes no new ranked match, which
-    /// would hold it up.
+    /// It is here, checked, and waits for [`Says::holds`] to say nothing, or
+    /// for [`Update::ends_at`]: from now on the gateway takes no new ranked
+    /// match that would hold it up.
     Ready,
     /// It changes the database so that no way leads back: it is installed
     /// only once [`Choice::yes`] names it.
     Asks,
+}
+
+/// Why a newer release is not taken, for a page that says it in its reader's
+/// language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trouble {
+    /// It is Baylee's, by a key this program knows and the operator's own does
+    /// not: they fetch that one anew.
+    Program,
+    /// Nobody whose key is known here signed what is published, or it is
+    /// damaged. Anybody can publish such a thing, so it asks nothing of the
+    /// operator.
+    Unsigned,
 }
 
 /// How updates stand.
@@ -139,6 +172,9 @@ pub struct Update {
     pub mode: Mode,
     /// `BAYLEE_UPDATES` decides, and the page's switch is locked.
     pub locked: bool,
+    /// What is wrong that an administrator can mend, as one sentence: what was
+    /// chosen cannot be read ([`Choice::unread`]).
+    pub remedy: Option<String>,
     /// Whether this gateway is a package's, unchanged. Only such a one
     /// installs; any other hears of a newer release and no more.
     pub package: bool,
@@ -152,6 +188,23 @@ pub struct Update {
     pub looked_at: Option<u64>,
     /// What came of the last look, download or install, as one sentence.
     pub result: Option<String>,
+    /// The same where a newer release is out and is not taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
+    /// It has waited so long that no new table of a kind that a restart would
+    /// end is opened any more.
+    pub closed: bool,
+    /// When it is installed whatever is played then, in Unix seconds; only
+    /// while it is [`Stage::Ready`].
+    pub ends_at: Option<u64>,
+}
+
+impl Update {
+    /// What came of a step, and what stood in its way.
+    pub(crate) fn came(&mut self, result: String, trouble: Option<Trouble>) {
+        self.result = Some(result);
+        self.trouble = trouble;
+    }
 }
 
 /// Everything the supervisor tells the gateway, whole each time.
@@ -200,9 +253,15 @@ pub struct Says {
     /// would cost nobody one. The supervisor switches to a newer release on
     /// this answer alone and counts nothing itself.
     pub holds: Option<String>,
+    /// That a newer release is [`Stage::Ready`] was known when `holds` was
+    /// answered. An answer from before that is none to this question.
+    pub ready: bool,
     /// The source revisions of the engines its games are played on. A
     /// package whose commit is named here is kept, however old.
     pub engine_revisions: Vec<String>,
+    /// How many of the games since it started lost their engine because that
+    /// ended by itself.
+    pub broken: u64,
     /// Grows with each writing, so a gateway that stands still is seen to.
     pub beat: u64,
 }
@@ -236,6 +295,10 @@ pub struct Choice {
     /// The one version that may be installed although no way leads back from
     /// it ([`Stage::Asks`]).
     pub yes: Option<String>,
+    /// The file is there and says nothing this program understands: whatever
+    /// was chosen, it may have been against installing.
+    #[serde(skip)]
+    pub unread: bool,
 }
 
 impl Choice {
@@ -247,13 +310,26 @@ impl Choice {
     /// # Errors
     /// The write's.
     pub fn write(&self, state: &Path) -> io::Result<()> {
-        write_whole(&state.join(Self::FILE), self)
+        write_lasting(&state.join(Self::FILE), self)
     }
 
-    /// Reads it; an absent or unreadable one is no choice.
+    /// Reads it. An absent one is no choice; one that cannot be read, or holds
+    /// a word this program does not know, is [`Mode::Tell`].
     #[must_use]
     pub fn read(state: &Path) -> Self {
-        read_whole(&state.join(Self::FILE)).unwrap_or_default()
+        let path = state.join(Self::FILE);
+        let absent =
+            std::fs::symlink_metadata(&path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+        read_whole(&path).unwrap_or_else(|| {
+            if absent {
+                return Self::default();
+            }
+            Self {
+                mode: Some(Mode::Tell),
+                yes: None,
+                unread: true,
+            }
+        })
     }
 }
 
@@ -299,12 +375,31 @@ impl Schema {
 /// # Errors
 /// The write's or the rename's.
 pub fn write_whole(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    place(path, value, false)
+}
+
+/// The same for what must still be there, and whole, after a power cut.
+///
+/// # Errors
+/// As [`write_whole`].
+pub fn write_lasting(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    place(path, value, true)
+}
+
+fn place(path: &Path, value: &impl Serialize, lasting: bool) -> io::Result<()> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
     let dir = path.parent().unwrap_or(Path::new("."));
     // A temporary name of its own, 0600.
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(&bytes)?;
+    if lasting {
+        file.as_file().sync_all()?;
+    }
     file.persist(path).map_err(|e| e.error)?;
+    #[cfg(unix)]
+    if lasting {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
     Ok(())
 }
 
@@ -355,8 +450,28 @@ mod tests {
         says.write(dir.path()).unwrap();
         assert_eq!(Says::read(dir.path()), Some(says));
         assert_eq!(Choice::read(dir.path()), Choice::default());
-        std::fs::write(dir.path().join(Choice::FILE), "{\"mode\":\"sometimes\"}").unwrap();
-        assert_eq!(Choice::read(dir.path()), Choice::default());
+        let chosen = Choice {
+            mode: Some(Mode::Install),
+            ..Choice::default()
+        };
+        chosen.write(dir.path()).unwrap();
+        assert_eq!(Choice::read(dir.path()), chosen);
+    }
+
+    /// Whoever chose may have chosen against it.
+    #[test]
+    fn a_choice_nobody_can_read_installs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(Choice::FILE);
+        for text in ["{\"mode\":\"sometimes\"}", "{\"mode\":\"ins", "", "[]x"] {
+            std::fs::write(&path, text).unwrap();
+            let choice = Choice::read(dir.path());
+            assert_eq!(choice.mode, Some(Mode::Tell), "{text}");
+            assert!(choice.unread, "{text}");
+        }
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(Choice::read(dir.path()).unread);
     }
 
     #[test]

@@ -317,7 +317,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         }
         Action::ToDeckRows { save, names, out } => {
             let editions = std::env::var_os("BAYLEE_FORGE_EDITIONS").map_or_else(
-                || PathBuf::from("/Users/viktor/Projects/forge/forge-gui/res/editions"),
+                || {
+                    std::env::home_dir()
+                        .unwrap_or_default()
+                        .join("Projects/forge/forge-gui/res/editions")
+                },
                 PathBuf::from,
             );
             write_decks(&decks(&save)?, &names, &out, &codes(&editions)?)?;

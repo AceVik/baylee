@@ -887,7 +887,7 @@ mod tests {
             reason: "cheating".into(),
             until: Some(1_790_000_000),
             at: 1,
-            by: "viktor".into(),
+            by: "vesper".into(),
         };
         let (status, Json(body)) = ban_refusal(&ban);
         assert_eq!(status, StatusCode::FORBIDDEN);

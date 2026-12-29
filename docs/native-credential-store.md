@@ -6,20 +6,20 @@ archive; this adapter does not change that design or introduce another copy of
 the account password.
 
 Windows keeps `windows-native-keyring-store` 1.1.0 and macOS keeps
-`apple-native-keyring-store` 1.0.2 through `keyring-core` 1.0.1, with the same
+`apple-native-keyring-store` 1.0.3 through `keyring-core` 1.1.1, with the same
 provider defaults and credential names as before. The adapter builds entries
 from its own provider instance rather than replacing a process-global store.
 
-Linux uses the safe Rust API of GNOME `libsecret` 0.9.0 with GLib 0.22.10. The
+Linux uses the safe Rust API of GNOME `libsecret` 0.9.0 with GLib 0.22.11. The
 former keyring 4.2 default Linux provider pulled in the retired standalone
 zvariant/zbus_names graph (RUSTSEC-2026-0370, -0371 and -0372). Those dependencies
 are removed, not suppressed in `deny.toml`.
 
 | Platform | Direct provider dependencies | Library boundary |
 | --- | --- | --- |
-| Windows | keyring-core 1.0.1, windows-native-keyring-store 1.1.0 | Native Credential Manager, unchanged defaults |
-| macOS | keyring-core 1.0.1, apple-native-keyring-store 1.0.2 (`keychain`) | Native Keychain, unchanged defaults |
-| Linux | libsecret 0.9.0, GLib 0.22.10; existing futures-util and zeroize | libsecret-sys 0.9.0 and gio/GLib 0.22 safe bindings over system libraries |
+| Windows | keyring-core 1.1.1, windows-native-keyring-store 1.1.0 | Native Credential Manager, unchanged defaults |
+| macOS | keyring-core 1.1.1, apple-native-keyring-store 1.0.3 (`keychain`) | Native Keychain, unchanged defaults |
+| Linux | libsecret 0.9.0, GLib 0.22.11; existing futures-util and zeroize | libsecret-sys 0.9.0 and gio/GLib 0.22 safe bindings over system libraries |
 
 Each Linux operation opens its own Secret Service connection and requires the
 protocol's encrypted `dh-ietf1024-sha256-aes128-cbc-pkcs7` session before any

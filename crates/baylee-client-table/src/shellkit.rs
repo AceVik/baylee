@@ -103,6 +103,7 @@ impl Plugin for ShellKitPlugin {
                 Update,
                 (
                     face_follows_the_text_size,
+                    input_follows_the_settings,
                     hold_the_keyboard.after(crate::outside::TellTheTable),
                 ),
             )
@@ -198,6 +199,37 @@ fn face_follows_the_text_size(
     let step = face_step(settings.text_size);
     if mode.step != step {
         mode.step = step;
+    }
+}
+
+/// What Settings › Controls says about the device: a layout for fingers or for
+/// a mouse holds it there, and a controller's pictures and its button that
+/// confirms are no longer read off the controller. Written where a choice
+/// differs from the one before and nowhere else, so a layout that dev-control
+/// pinned stands until somebody chooses another.
+fn input_follows_the_settings(
+    settings: Option<Res<crate::settings::ClientSettings>>,
+    choice: Option<ResMut<hands::PadChoice>>,
+    mut held: Local<baylee_client_core::controls::Layout>,
+    mut commands: Commands,
+) {
+    use baylee_client_core::controls::Layout;
+    let Some(settings) = settings.filter(Res::is_changed) else {
+        return;
+    };
+    let now = settings.controls;
+    if let Some(mut choice) = choice {
+        choice.set_if_neq(hands::PadChoice {
+            family: now.pictures.family(),
+            side: now.confirms.side(),
+        });
+    }
+    if std::mem::replace(&mut *held, now.layout) != now.layout {
+        match now.layout {
+            Layout::Auto => commands.remove_resource::<size::PinnedInput>(),
+            Layout::Mouse => commands.insert_resource(size::PinnedInput(InputClass::Pointer)),
+            Layout::Touch => commands.insert_resource(size::PinnedInput(InputClass::Touch)),
+        }
     }
 }
 
@@ -528,6 +560,54 @@ mod tests {
             app.world().resource::<crate::face::FaceMode>().step,
             baylee_client_core::textface::Step::XL
         );
+    }
+
+    /// Each choice of Settings › Controls reaches what reads it, and
+    /// *Automatic* gives the layout back. A layout somebody else pinned is let
+    /// be while the choice is the same.
+    #[test]
+    fn the_settings_say_how_the_device_is_operated() {
+        use baylee_client_core::controls::{Confirms, Controls, Layout, Pictures};
+        use baylee_client_core::{padfamily::PadFamily, padmap::Side};
+        let mut app = App::new();
+        app.insert_resource(crate::settings::ClientSettings::default())
+            .init_resource::<hands::PadChoice>()
+            .insert_resource(size::PinnedInput(InputClass::Touch))
+            .add_systems(Update, input_follows_the_settings);
+        let pinned = |app: &App| app.world().get_resource::<size::PinnedInput>().map(|p| p.0);
+        let chosen = |app: &App| *app.world().resource::<hands::PadChoice>();
+        app.update();
+        assert_eq!(pinned(&app), Some(InputClass::Touch), "a pin of another");
+        assert_eq!(chosen(&app), hands::PadChoice::default());
+        for (controls, layout, choice) in [
+            (
+                Controls {
+                    layout: Layout::Mouse,
+                    pictures: Pictures::Shapes,
+                    confirms: Confirms::Right,
+                },
+                Some(InputClass::Pointer),
+                hands::PadChoice {
+                    family: Some(PadFamily::Shapes),
+                    side: Some(Side::Right),
+                },
+            ),
+            (
+                Controls {
+                    layout: Layout::Touch,
+                    ..Controls::default()
+                },
+                Some(InputClass::Touch),
+                hands::PadChoice::default(),
+            ),
+            (Controls::default(), None, hands::PadChoice::default()),
+        ] {
+            app.world_mut()
+                .resource_mut::<crate::settings::ClientSettings>()
+                .controls = controls;
+            app.update();
+            assert_eq!((pinned(&app), chosen(&app)), (layout, choice));
+        }
     }
 
     #[test]

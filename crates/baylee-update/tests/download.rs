@@ -36,6 +36,7 @@ fn quick(streams: usize) -> Tuning {
         attempts: 4,
         backoff: Duration::from_millis(10),
         stall: Duration::from_millis(400),
+        ..Tuning::default()
     }
 }
 

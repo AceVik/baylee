@@ -6,6 +6,7 @@
 //! holder's name (`ShellKeymap::bind`), and a second request takes it
 //! (Q19: refuse, then take); the table's keymap keeps its own rule.
 
+use baylee_client_core::controls::{Confirms, Layout, Pictures};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::prefs::{Action, Chord, Keymap};
 use baylee_client_core::settings_map::Row;
@@ -17,6 +18,7 @@ use crate::shellkit::controls::Weight;
 
 use super::View;
 use super::rows::Out;
+use super::sections::{index, labels};
 
 /// How an action's bindings read on one line.
 pub(crate) fn chords_of(keymap: &Keymap, action: Action, lang: Lang) -> String {
@@ -51,8 +53,60 @@ pub(crate) fn refusal(refused: Refused, lang: Lang) -> String {
     }
 }
 
-/// The section: shortcuts, then the table's keys, then Reset all.
+/// How this device is operated: the layout, and a controller's pictures and
+/// its button that confirms. None of it waits for an account.
+fn operated(out: &mut Out, view: &View) {
+    let lang = out.lang;
+    let now = view.settings.map_or_default(|s| s.controls);
+    let names = labels(
+        lang,
+        &[Phrase::InputAuto, Phrase::InputMouse, Phrase::InputTouch],
+    );
+    let control = out.seg(
+        "input-layout",
+        &names,
+        index(&Layout::ALL, &now.layout),
+        |i| Press::Settings(SettingsPress::InputLayout(Layout::ALL[i])),
+    );
+    out.row(Row::InputLayout, control);
+    let names = labels(
+        lang,
+        &[
+            Phrase::InputAuto,
+            Phrase::PadPicturesLetters,
+            Phrase::PadPicturesShapes,
+            Phrase::PadPicturesRight,
+            Phrase::PadPicturesDots,
+        ],
+    );
+    let control = out.seg(
+        "pad-pictures",
+        &names,
+        index(&Pictures::ALL, &now.pictures),
+        |i| Press::Settings(SettingsPress::PadPictures(Pictures::ALL[i])),
+    );
+    out.row(Row::PadPictures, control);
+    let names = labels(
+        lang,
+        &[
+            Phrase::InputAuto,
+            Phrase::PadConfirmsLower,
+            Phrase::PadConfirmsRight,
+        ],
+    );
+    let control = out.seg(
+        "pad-confirms",
+        &names,
+        index(&Confirms::ALL, &now.confirms),
+        |i| Press::Settings(SettingsPress::PadConfirms(Confirms::ALL[i])),
+    );
+    out.row(Row::PadConfirms, control);
+}
+
+/// The section: how the device is operated, the shortcuts, the table's keys,
+/// then Reset all.
 pub(crate) fn controls(out: &mut Out, view: &View) {
+    operated(out, view);
     let lang = out.lang;
     let prefs = view.prefs;
     let capturing = view.state.settings_capturing();

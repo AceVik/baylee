@@ -5123,7 +5123,7 @@ components:
       properties:
         part:
           type: string
-          description: "Which: `agent`, `card-table`, `ranked`, `central`, `address` or `who-comes-in`; more may follow."
+          description: "Which: `agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in` or `updates`; more may follow."
         state:
           type: string
           description: "What it is doing: `starting`, `running`, `missing`, `off` or `yours` (the operator runs it)."

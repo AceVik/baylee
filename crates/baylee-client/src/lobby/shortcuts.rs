@@ -359,8 +359,11 @@ pub(super) fn run_fired(
     focus: Option<Res<bevy::input_focus::InputFocus>>,
     tiles: Query<&super::focusing::TileOf>,
     pad: Option<Res<crate::pad::PadAsks>>,
+    mut shown: Local<bool>,
 ) {
-    let leaves = pad.is_some_and(|pad| pad.shell.contains(&Ask::Leave));
+    let asks = |ask| pad.as_deref().is_some_and(|pad| pad.shell.contains(&ask));
+    let leaves = asks(Ask::Leave);
+    let opens = asks(Ask::Act(ShellAction::OpenSettings));
     if leaves && state.settings.is_open() && !state.settings_over_table() {
         super::press::run(
             Press::Settings(SettingsPress::CloseSettings),
@@ -398,6 +401,12 @@ pub(super) fn run_fired(
                     settings: &mut settings,
                 },
             );
+            // The first time a controller opens the settings they show what is
+            // a controller's: which button confirms may be the wrong one.
+            if press == Press::Settings(SettingsPress::OpenSettings) && opens && !*shown {
+                *shown = true;
+                state.set_settings_section(client_core::settings_map::Section::Controls);
+            }
             if !closing {
                 break;
             }

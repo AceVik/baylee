@@ -66,7 +66,7 @@ checkpoints are retained separately; playing strength needs subsequent matched
 games. The controller runs the two arms sequentially, preserves failures and
 does not promote a model automatically.
 
-Local evidence roots under `/home/ace/baylee-data/v5/`:
+Local evidence roots under `~/baylee-data/v5/`:
 
 - `experiments/shadow-mixed-bc-eval-recovery2-20261027/`: completed gameplay,
   six independently recomputed paired reports, corrected evaluator identity.
