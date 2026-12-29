@@ -184,6 +184,7 @@ from sync and normal history pruning and remain until removed locally.
 | Account | Postgres `account` | until its player deletes it | `DELETE /account` |
 | Guest account | Postgres `account` (`guest`) | until its last session lapses, 29–30 days after its last request | the sweep, or signing out |
 | Browser sign-in (account, Central's `sid`, SHA-256 digests of the cookie's two halves) | Postgres `browser_session`, one row per account | until signing out or the sign-in's end, 12 h after the password at the latest | signing out, the next sign-in in a browser, the sweep, the account's deletion |
+| Sign-in on Baylee's own page (the session and the account's master key), sealed under a key the browser does not hand out | the browser's IndexedDB for `play.baylee.app` | until signing out or the session's end, 12 h after the sign-in at the latest | signing out, the next start after its end, clearing the site's data |
 | Session | Postgres `session_token` (hash only) | 12 h (account) / 30 days (guest), sliding | the sweep, use after expiry, signing out |
 | Baylee Central session | the gateway's memory only: the account, its `sid` and the digest of its bearer | until it ends, an hour at most without a later token | its end, or a restart |
 | A revoked `sid` | the gateway's memory only, with no account beside it | 1 h 30 s from when it was learned | that time, or a restart |
@@ -1267,7 +1268,12 @@ hashes, which stay in the file only.
   token included) and one per stored document
   (`baylee:preferences.json`, `baylee:offline-decks.json`,
   `baylee:card-text-<lang>.json`), for the origin the page came from, until the player clears the
-  site's data; a registered account's session stays in memory, as natively.
+  site's data. On Baylee's own page (`play.baylee.app`) also the sealed sign-in
+  above, deck drafts and match journals, sealed for the account they belong to, and,
+  in the tab's `sessionStorage` until it was followed, a `baylee:` link that opened
+  the page. The chat's archive stays in memory there and comes from Central again.
+  A page that a gateway serves keeps a registered account's session in memory, as
+  natively.
   One cookie of the gateway's own, `__Host-baylee-play`, carries a signed-in
   account over a reload: no script can read it, it goes to this host alone, and
   it ends with the sign-in. While a player is on baylee.app to sign in, the tab

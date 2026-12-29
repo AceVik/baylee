@@ -13185,7 +13185,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   good, any other failure redials after 0.5 s doubling to 15 s. Standalone
   gateway accounts unlock a password-encrypted local vault off the render
   thread before chat starts; session resume may require **Unlock chat**.
-  Guests and browser tabs keep chat keys/history only in memory. Normal
+  Guests and browser tabs keep chat keys/history only in memory; on Baylee's
+  own page Central keeps the history for the account, sealed. Normal
   startup never reads the OS keychain, and `BAYLEE_KEY_STORE=off` does not
   enable a plaintext chat fallback. The desktop migration removes old key
   sources without reading them. See [password-vault.md](password-vault.md) for the key

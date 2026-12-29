@@ -16,7 +16,7 @@ use baylee_account::clerk::{
     far::{Knock, Opened},
 };
 use baylee_account_page::AccountWorker;
-use baylee_client_core::Phrase;
+use baylee_client_core::{Phrase, deeplink::PairLink};
 use bevy::prelude::{Res, ResMut};
 use std::{
     cell::RefCell,
@@ -28,6 +28,33 @@ use web_sys::js_sys::{Array, Reflect};
 /// Where `web/boot.js` leaves the worker, what it said until then and where
 /// its script is.
 const LEFT: &str = "bayleeAccount";
+
+/// Where `web/boot.js` keeps the `baylee:` link that opened the page. It stays
+/// in this tab until it is followed: a sign-in on the website comes between.
+const LINK: &str = "baylee.link";
+
+fn kept() -> Option<web_sys::Storage> {
+    web_sys::window()?.session_storage().ok()?
+}
+
+/// Hands the link that opened the page to [`crate::links`].
+fn follow_the_link() {
+    if let Some(link) = kept().and_then(|kept| kept.get_item(LINK).ok()?) {
+        crate::links::arrived(link);
+    }
+}
+
+/// The link was followed, or could not be: the tab forgets it.
+pub(in crate::lobby) fn link_followed() {
+    if let Some(kept) = kept() {
+        let _ = kept.remove_item(LINK);
+    }
+}
+
+/// A page signs in by itself and is never paired: such a link ends here.
+pub(in crate::lobby) fn pair(_: &mut LobbyState, _: &Mailbox, link: PairLink) {
+    drop(link);
+}
 
 thread_local! {
     static HERE: Option<Here> = Here::left();
@@ -103,6 +130,7 @@ pub(in crate::lobby) fn attend(mut state: ResMut<LobbyState>, mailbox: Res<Mailb
     if central.handle.is_some() || std::mem::replace(&mut central.door.asked, true) {
         return;
     }
+    follow_the_link();
     knock(&mut state, &mailbox, Knock::Who);
 }
 

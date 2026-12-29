@@ -1380,7 +1380,6 @@ mod keyboard;
 pub(crate) mod lan;
 mod languages;
 mod library_ui;
-#[cfg(not(target_arch = "wasm32"))]
 mod links;
 #[cfg(all(
     test,

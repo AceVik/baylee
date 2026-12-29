@@ -40,9 +40,74 @@ struct Seen {
 /// The cookie a sign-in sets, as the gateway spells it on plain http.
 const COOKIE: &str = "baylee-play=5e55; Path=/; HttpOnly; SameSite=Strict";
 
+/// Baylee's own page on this machine: where it stands, and the addresses of a
+/// Central of this machine's (baylee-central `cargo xtask dev-site`). The build is one
+/// with `BAYLEE_ACCOUNT_LOCAL=1`.
+#[derive(Clone, Debug, clap::Args)]
+pub(super) struct Own {
+    /// Serve it as Baylee's own page at `http://127.0.0.1:PORT`.
+    #[arg(long = "own", value_name = "PORT", conflicts_with = "gateway")]
+    pub(super) port: Option<u16>,
+    /// Central itself.
+    #[arg(long, default_value = "http://127.0.0.1:28790")]
+    central: String,
+    /// Its listener for the page.
+    #[arg(long, default_value = "http://127.0.0.1:28796")]
+    listener: String,
+    /// The website.
+    #[arg(long, default_value = "http://127.0.0.1:28794")]
+    site: String,
+    /// The gateways the page may reach.
+    #[arg(long, value_delimiter = ',', default_value = "http://127.0.0.1:28766")]
+    gateways: Vec<String>,
+}
+
+impl Own {
+    /// The snippet's policy with this machine's addresses.
+    fn policy(&self, caddy: &str) -> String {
+        let both = |origin: &String| {
+            let host = origin.trim_start_matches("http://");
+            format!("http://{host} ws://{host}")
+        };
+        let gateways: Vec<String> = self.gateways.iter().map(both).collect();
+        caddy
+            .replace(
+                "https://central.baylee.app wss://central.baylee.app",
+                &both(&self.listener),
+            )
+            .replace(
+                "{file./etc/caddy/baylee-page-gateways}",
+                &gateways.join(" "),
+            )
+    }
+
+    /// A file of the page, told where it stands and where Central is.
+    fn told(&self, name: &str, body: Vec<u8>) -> Vec<u8> {
+        let (from, to) = match (name, self.port) {
+            ("boot.js", Some(port)) => (
+                "https://play.baylee.app".to_owned(),
+                format!("http://127.0.0.1:{port}"),
+            ),
+            ("index.html", _) => (
+                ".js\" data-wasm=".to_owned(),
+                format!(
+                    ".js?central={}&amp;page={}&amp;site={}\" data-wasm=",
+                    self.central, self.listener, self.site
+                ),
+            ),
+            _ => return body,
+        };
+        String::from_utf8_lossy(&body)
+            .replacen(&from, &to, 1)
+            .into_bytes()
+    }
+}
+
 struct Site {
     dist: PathBuf,
     headers: String,
+    /// Baylee's own page, and no gateway's.
+    own: Option<Own>,
     /// A real gateway behind the page, in the place of the few answers here.
     gateway: Option<SocketAddr>,
     seen: Mutex<Seen>,
@@ -83,23 +148,36 @@ fn headers(caddy: &str, host: &str) -> Result<String> {
 
 impl Server {
     pub(super) fn start(root: &Path, dist: &Path) -> Result<Self> {
-        Self::before(root, dist, None)
+        Self::before(root, dist, None, None)
     }
 
     /// As [`Self::start`], with everything outside `/play` answered by the
     /// gateway at `gateway`, as Caddy hands it on.
-    pub(super) fn before(root: &Path, dist: &Path, gateway: Option<SocketAddr>) -> Result<Self> {
+    pub(super) fn before(
+        root: &Path,
+        dist: &Path,
+        gateway: Option<SocketAddr>,
+        own: Option<Own>,
+    ) -> Result<Self> {
         ensure!(
             dist.join("index.html").is_file(),
             "{} is no trunk build",
             dist.display()
         );
-        let caddy = std::fs::read_to_string(root.join("scripts/server/play.caddy"))?;
-        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let own = own.filter(|own| own.port.is_some());
+        let caddy = match &own {
+            Some(own) => own.policy(&std::fs::read_to_string(
+                root.join("scripts/server/own-page.caddy"),
+            )?),
+            None => std::fs::read_to_string(root.join("scripts/server/play.caddy"))?,
+        };
+        let wanted = own.as_ref().and_then(|own| own.port).unwrap_or(0);
+        let listener = TcpListener::bind(("127.0.0.1", wanted))?;
         let port = listener.local_addr()?.port();
         let site = Arc::new(Site {
             dist: dist.canonicalize()?,
             headers: headers(&caddy, &format!("127.0.0.1:{port}"))?,
+            own,
             gateway,
             seen: Mutex::default(),
         });
@@ -116,6 +194,15 @@ impl Server {
 
     pub(super) fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
+    }
+
+    /// Where the page is opened.
+    pub(super) fn door(&self) -> &'static str {
+        if self.site.own.is_some() {
+            "/"
+        } else {
+            "/play/"
+        }
     }
 
     fn seen<T>(&self, read: impl FnOnce(&Seen) -> T) -> T {
@@ -235,6 +322,10 @@ impl Site {
         {
             return self.hand_on(stream, gateway, head, &body);
         }
+        if self.own.is_some() {
+            let rest = path.strip_prefix("/play").unwrap_or(path);
+            return self.file(stream, rest, &packings, &wanted);
+        }
         match path.strip_prefix("/play") {
             // A page of the same origin that loads nothing.
             Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
@@ -264,6 +355,9 @@ impl Site {
             });
         let (from, headers) = packed.unwrap_or_else(|| (found.clone(), self.headers.clone()));
         let mut body = std::fs::read(from)?;
+        if let (Some(own), Some(name)) = (&self.own, found.file_name()) {
+            body = own.told(&name.to_string_lossy(), body);
+        }
         let film = rest.contains("/loops/");
         let mut seen = self.seen.lock().expect("nothing panics holding it");
         if film && seen.forged {

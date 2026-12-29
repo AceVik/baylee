@@ -29,6 +29,10 @@ pub(super) fn lay_out(page: &Path, root: &Path, ships: bool) -> Result<String> {
     if ships {
         build.arg("--release");
     }
+    // For a developer's own Central; its release refuses such a page.
+    if std::env::var_os("BAYLEE_ACCOUNT_LOCAL").is_some() {
+        build.args(["--features", "local"]);
+    }
     if !run::succeeds(&mut build) {
         bail!("the account's worker does not build");
     }

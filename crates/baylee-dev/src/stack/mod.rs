@@ -90,6 +90,11 @@ enum Action {
         /// included; 0 publishes no tasks.
         #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u8).range(0..=24))]
         stock_days: u8,
+        /// With `--central`: let Baylee's own page, served at
+        /// `http://127.0.0.1:PORT` (`cargo tools web drive --own PORT`), sign
+        /// in, and make two players for it.
+        #[arg(long, value_name = "PORT", requires = "central")]
+        page: Option<u16>,
         /// Directory holding `pgdata`, staged binaries, logs and `stack.json`.
         #[arg(long, default_value = DEFAULT_STATE_DIR)]
         state_dir: PathBuf,
@@ -145,6 +150,7 @@ struct UpConfig {
     central_bridge_file: Option<PathBuf>,
     central: Option<PathBuf>,
     stock_days: u8,
+    page: Option<u16>,
     state_dir: PathBuf,
 }
 
@@ -192,9 +198,10 @@ impl Auth<'_> {
 }
 
 /// The loopback listeners `--central` adds to the stack.
-pub(super) const OWN_CENTRAL_PORTS: [u16; 5] = [
+pub(super) const OWN_CENTRAL_PORTS: [u16; 6] = [
     central::NATIVE_PORT,
     central::BROWSER_PORT,
+    central::PAGE_PORT,
     central::SITE_PORT,
     central::WEBSITE_PORT,
     tower::PORT,
@@ -222,6 +229,7 @@ pub(crate) fn run(options: Options) -> Result<i32> {
             central_bridge_file,
             central,
             stock_days,
+            page,
             state_dir,
         } => up(&UpConfig {
             monitor,
@@ -238,6 +246,7 @@ pub(crate) fn run(options: Options) -> Result<i32> {
             central_bridge_file,
             central,
             stock_days,
+            page,
             state_dir,
         }),
         Action::Down { state_dir } => down(&state_dir),
@@ -360,6 +369,7 @@ fn supervise(
                 gateway_origin: &gateway_origin,
                 tower_origin: &tower_origin,
                 tower_issuer: &credentials.issuer,
+                page: cfg.page,
             })?;
             children.extend(started);
             children.push(tower::start(

@@ -1,7 +1,6 @@
 //! What only the browser test starts (`examples/trial.rs` of
 //! `baylee-account-page`).
-use crate::{serve_from, store};
-use baylee_account::Endpoint;
+use crate::{local, serve_from, store};
 use js_sys::{Array, JSON, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast as _, prelude::*};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -12,7 +11,7 @@ fn scope() -> Result<DedicatedWorkerGlobalScope, JsValue> {
     Ok(js_sys::global().dyn_into()?)
 }
 
-/// [`crate::serve`] with the stand-in Central its own address names. Asked on
+/// [`crate::serve`] and a way to look into this worker's memory. Asked on
 /// the channel `memory`, it hands the test's server this worker's memory.
 #[wasm_bindgen]
 pub fn serve_trial(early: &Array) -> Result<(), JsValue> {
@@ -30,13 +29,7 @@ pub fn serve_trial(early: &Array) -> Result<(), JsValue> {
     shown.set_onmessage(Some(show.as_ref().unchecked_ref()));
     show.forget();
 
-    let address = scope()?.location().search();
-    let central = address.trim_start_matches("?central=");
-    // The stand-in is Central's listener for the page and the website too.
-    let central = Endpoint::development(central)
-        .and_then(|at| at.with_page(central, central))
-        .map_err(|error| error.to_string())?;
-    serve_from(central, early)
+    serve_from(local::central()?, early)
 }
 
 async fn show_memory() -> Result<(), JsValue> {

@@ -11,6 +11,8 @@
 //! runs the game's errands.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "local")]
+mod local;
 mod store;
 #[cfg(feature = "trial")]
 mod trial;
@@ -34,6 +36,18 @@ use zeroize::Zeroizing;
 /// How often it looks at the time (`Served::tick`).
 const LOOK_EVERY_MS: i32 = 1000;
 
+#[cfg(not(feature = "local"))]
+mod local {
+    //! There is one Central for players.
+    use baylee_account::Endpoint;
+    use wasm_bindgen::JsValue;
+
+    #[allow(clippy::unnecessary_wraps)] // a developer's may be named wrongly
+    pub(crate) fn central() -> Result<Endpoint, JsValue> {
+        Ok(Endpoint::live())
+    }
+}
+
 /// Serves the account at the live Central. `early` is what arrived before the
 /// module could hear it.
 ///
@@ -41,7 +55,7 @@ const LOOK_EVERY_MS: i32 = 1000;
 /// Outside a worker.
 #[wasm_bindgen]
 pub fn serve(early: &Array) -> Result<(), JsValue> {
-    serve_from(Endpoint::live(), early)
+    serve_from(local::central()?, early)
 }
 
 /// What the worker has to do.

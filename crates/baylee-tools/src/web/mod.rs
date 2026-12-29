@@ -74,6 +74,8 @@ enum Task {
         /// A gateway on this machine behind the page, `127.0.0.1:28766`.
         #[arg(long)]
         gateway: Option<std::net::SocketAddr>,
+        #[command(flatten)]
+        own: page::Own,
         #[arg(long, default_value_t = 1920)]
         width: u32,
         #[arg(long, default_value_t = 1080)]
@@ -81,6 +83,9 @@ enum Task {
         /// The device pixel ratio.
         #[arg(long, default_value_t = 1.0)]
         scale: f64,
+        /// Draw in software even where there is a GPU.
+        #[arg(long)]
+        software: bool,
         /// Where `shot` puts its pictures.
         #[arg(long, default_value = "target/web-shots")]
         shots: PathBuf,
@@ -128,17 +133,26 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 "only a gateway on this machine is played on"
             );
             let program = chrome.map_or_else(chrome::find, Ok)?;
-            let mut drive =
-                drive::Drive::start(root, &dist, &program, Some(gateway), play::SIZE, 1.0, shots)?;
+            let mut drive = drive::Drive::start(
+                root,
+                &dist,
+                &program,
+                Some(gateway),
+                None,
+                &play::LOOK,
+                shots,
+            )?;
             play::play(&mut drive, Duration::from_secs(seconds))
         }
         Task::Drive {
             dist,
             chrome,
             gateway,
+            own,
             width,
             height,
             scale,
+            software,
             shots,
         } => {
             ensure!(
@@ -146,8 +160,12 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 "only a gateway on this machine is driven"
             );
             let program = chrome.map_or_else(chrome::find, Ok)?;
-            let size = (width, height);
-            drive::Drive::start(root, &dist, &program, gateway, size, scale, shots)?
+            let look = drive::Look {
+                size: (width, height),
+                scale,
+                software,
+            };
+            drive::Drive::start(root, &dist, &program, gateway, Some(own), &look, shots)?
                 .obey(std::io::stdin().lock())
         }
     }

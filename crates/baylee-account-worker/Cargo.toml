@@ -13,9 +13,11 @@ workspace = true
 crate-type = ["cdylib"]
 
 [features]
-# A Central on this machine in place of the live one, and the sealed record by
-# hand. For the browser test only: no shipped page is built with it.
-trial = ["web-sys/BroadcastChannel", "web-sys/RequestInit", "web-sys/WorkerLocation"]
+# A Central on this machine in place of the live one (`src/local.rs`), for a
+# developer's page. No shipped page is built with it.
+local = ["web-sys/WorkerLocation"]
+# The sealed record by hand and a look into the memory, for the browser test.
+trial = ["local", "web-sys/BroadcastChannel", "web-sys/RequestInit"]
 
 [dependencies]
 baylee-account = { workspace = true, features = ["client"] }

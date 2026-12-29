@@ -1,6 +1,7 @@
 //! The account's program on a desktop or a phone: the thread `central-account`
 //! of the client itself. A page has a worker of its own instead (`page.rs`,
 //! which has the same names).
+pub(in crate::lobby) use super::pairing::follow as pair;
 use super::{
     Error, Handle, Job, LobbyEvent, LobbyState, Mailbox, Reply, Restored,
     line::{Line, Push},
@@ -101,6 +102,9 @@ pub(in crate::lobby) fn login(
             .apply(LobbyEvent::Failed(message(state.lobby.lang()).into()));
     }
 }
+
+/// A link is kept by nobody here: it waits in [`crate::links::Arrived`] alone.
+pub(in crate::lobby) const fn link_followed() {}
 
 /// What a signed-in account brings to the lobby, its thread started: a
 /// password's sign-in or a pairing's, with its `Name#tag` (or username) for

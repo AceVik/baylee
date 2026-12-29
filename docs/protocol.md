@@ -5297,8 +5297,8 @@ its own (`docs/central-login.md`). A player's session is never one, and
 shows or hides.
 
 1. `Origin` or any `Sec-Fetch-*` present: `403`. No page drives this door, and
-   no answer carries a CORS header. So the client in a browser does not have the
-   page yet.
+   no answer carries a CORS header. So the client in a browser has no
+   administration, on Baylee's own page either: it says so where the page would stand.
 2. A bearer this gateway does not know: `401`, and after ten of them from one
    address in five minutes `429`. Nothing else counts there, and a bearer it
    knows is looked at whatever else came from that address, so junk behind a

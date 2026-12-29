@@ -243,7 +243,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `fc1947f30ad57eafc26b0092dfd5c9f9e4196a8f`
+On 29.12.2026 Baylee pins Central `68fad5c5e40f00af41d7f9bf6a29536b1221cf3c`
 (its branch `claude/web-page-sign-in`) for the sign-in of Baylee's own page
 (baylee-central `docs/page-sign-in.md`). central-crypto gained two ways to put a
 key away and take it up again, for the page's reload, and nothing of its
@@ -1208,6 +1208,66 @@ to try again.
 Tested in `e2e_browser_sign_in` against a stub Central, and the page's half by
 `cargo tools web smoke`, the codes it must drop included: one no tab asked for,
 one with another state, one that comes after ten minutes.
+
+## Baylee's own page
+
+`https://play.baylee.app` is the browser client with an account: the files of the
+signed release, served by a site block that serves nothing else
+(`scripts/server/own-page.caddy`). How the account runs there is said above
+(§"The account's worker in a page"), how the player gets in stands in
+baylee-central's `docs/page-sign-in.md`. This section says what the page protects,
+against whom, and what it does not.
+
+**What is kept from whom**
+
+- **The master key, the session and a sign-in's secret** stay in the worker's memory
+  and in its sealed record. The game has no question whose answer holds one of them,
+  its module does not link the code that could, and the worker takes nothing from the
+  game but those questions. A fault in the game (a card's text, a picture, a file or a
+  message a stranger sent, read wrongly) can therefore put every question the player's
+  own client puts, for as long as the page is open, and no more. It cannot carry the
+  account away.
+- **Keys the game does get:** the chat identity and its archive's keys, the sealing
+  keys of deck drafts and of the local journals. Both are derived or random keys of
+  their own, and the master key does not follow from them. Moving them into the worker
+  comes later; until then a fault in the game may read chat.
+- **The sealed record is no protection against this origin's own code.** The browser
+  never hands out the Web Crypto key, but whatever runs at `https://play.baylee.app`
+  may use it, and so may a program that reads the browser's profile on the player's
+  machine. The owner decided on 29.12.2026 that this is worth the reload.
+- **On disk in a page:** the sealed record; deck drafts and journals, sealed; settings
+  and guest decks, as they always were. The chat's archive is held in memory only and
+  is fetched from Central again. Private artwork of other players is never written.
+
+| Threat | Answer |
+| --- | --- |
+| Script of somebody else in this origin | `script-src 'self' 'wasm-unsafe-eval'`, no inline script, `default-src 'none'`, `nosniff`. Nothing uploaded and nothing a gateway or Central answers is served at this origin. The page builds no HTML from anything it is sent: names, chat and card texts are drawn on the canvas, and the page's own notices are set as text. |
+| A changed file on our server | The game's and the worker's WebAssembly are fetched against a SHA-384 digest their start scripts name, and every file comes from the signed release. Whoever can change the start scripts as well can change everything: this is what a page is, and it is why the installed client stays the safer place for an account. |
+| Script that runs here all the same | It can act as the player while the page is open, and use the sealed record. It can send what it learns only to the addresses of the policy: Central, the gateways an administrator approved, Scryfall and the folder of signed artwork, never "any https". A password is not among what it learns, because none is ever typed here. |
+| A page on another origin | It cannot frame the page (`frame-ancestors 'none'`), hold on to its window (`Cross-Origin-Opener-Policy: same-origin`) or read its files (`Cross-Origin-Resource-Policy: same-origin`); storage and worker belong to this origin. It may open the page with something behind the `#`: see the next two rows. |
+| A forged way back from the website | The start script takes the fragment out before anything else runs. The worker takes a code only with the `state` it stored itself, once, within ten minutes, and Central gives the session only for the secret that never left the worker. So nobody is signed in as somebody else. |
+| A link that opens the page (`#baylee://…`) | Read as strictly as on the desktop (`deeplink::read`), and it never acts by itself: an invite, a gateway and a challenge are each shown first. A pairing link does nothing here. The link stays in the tab's `sessionStorage` until it was followed, because the sign-in may come between. |
+| A redirect of Central or a gateway | The transport follows none on the desktop. A browser tells only afterwards that it did; the answer is then thrown away, and the policy has already kept the request within the listed addresses. |
+| Two tabs, two devices | One tab holds the table and the account (`navigator.locks`). A desktop client and a page may both be signed in; whoever queues for Ranked first holds the seat. |
+| A stolen session of the page | It is good for the closed list of questions Central has for a page, renews every 30 minutes and ends after 12 hours. Administration, linking old accounts and changing the password are not on that list, and the player ends it from the account page. |
+
+**The gateways answer any page.** Every public route of a gateway sends
+`Access-Control-Allow-Origin: *`, and has for long: a gateway's own page and a
+development page need it. It stays so in 0.5.5, and this is what follows:
+
+- Any page a player visits can talk to any gateway that browser can reach, one on the
+  visitor's own network included, exactly as any program on that machine could. It
+  gets what a stranger gets: the gateway's public answers and, where guests are let
+  in, a guest's seat. Limits count by address, so such a page uses up its visitor's.
+- It gets nothing of the visitor. These routes know a bearer and nothing else: they
+  never send `Access-Control-Allow-Credentials` and never read a cookie, so a browser
+  adds nothing by itself. The three routes that do know a cookie (a sign-in on an
+  operator's page) answer their own origin alone
+  (`crates/baylee-gateway/tests/e2e_cors.rs`).
+- No bearer, ticket or key of ours ever reaches a foreign page: they are in this
+  page's memory and its worker's, and are sent in a header or in a socket's first
+  message, never in an address.
+- The console and administration refuse every request a browser marks as a page's.
 
 ## The official gateway's aliases
 

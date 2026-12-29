@@ -1411,8 +1411,8 @@ name have the colour of the player's league.
   it is known to play the same (exact, checked, unverified), the ways to
   watch it from every seat it offers, archiving, the consent for one's hand,
   and the opponent's own book. Below that stand the figures over all of them
-  and the way to the seasons. A browser has no session at Central and shows
-  the gateway's games only.
+  and the way to the seasons. A page that a
+  gateway serves has no session at Central and shows the gateway's games only.
 - **A visitor's games** are the ranked ones Central shows of an account that
   lets others see them (`player_games`), fifty at a time, over both pages. A
   reply is shown only in the book it was asked for, and every name is cleaned

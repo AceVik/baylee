@@ -139,7 +139,6 @@ impl Plugin for LobbyPlugin {
         // same frame. The resource is the links plugin's; a lobby without
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
-        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
             links::follow

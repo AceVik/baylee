@@ -113,6 +113,13 @@ const ownPage = location.origin === OWN_PAGE;
 // Nothing in the address is kept, before anything else runs: not a code, and
 // nothing a link brought. A developer's page keeps its query (`?gateway=`).
 const brought = location.hash;
+// A `baylee:` link that opened Baylee's own page (`#baylee://invite/…`) waits
+// in this tab, across a sign-in on the website, until the game has followed it
+// (`lobby/central/page.rs`). The game reads it as strictly as the desktop does.
+const linked = ownPage && brought.startsWith("#baylee:");
+if (linked) {
+  try { sessionStorage.setItem("baylee.link", brought.slice(1, 513)); } catch { /* no storage: the link is lost */ }
+}
 (() => {
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   if (brought || (location.search && !local)) {
@@ -573,7 +580,7 @@ if (reason) {
   window.addEventListener("baylee-render-failed", () => explain("render"), { once: true });
   // The account is there before the game is loaded: what the website sent the
   // browser back with is good for a minute.
-  if (ownPage) window.bayleeAccount = startAccount(brought);
+  if (ownPage) window.bayleeAccount = startAccount(linked ? "" : brought);
   if (touchFirst) await enoughMemory();
   // The session is there before the client asks for it.
   const signedIn = await cameBack;

@@ -43,6 +43,7 @@ pub(super) fn follow(
     // page firing links would otherwise bring back after every Cancel).
     if matches!(link, Link::Pair(_)) && state.pairing_up() {
         arrived.link = None;
+        super::central::link_followed();
         return;
     }
     if !at_rest(&state) {
@@ -86,7 +87,7 @@ pub(super) fn follow(
             }
         }
         Link::Pair(link) => {
-            pair(&mut state, &mailbox, link);
+            super::central::pair(&mut state, &mailbox, link);
             true
         }
         Link::Invite(link) => {
@@ -109,61 +110,8 @@ pub(super) fn follow(
     };
     if done {
         arrived.link = None;
+        super::central::link_followed();
     }
-}
-
-/// A pairing link: the sign-in from baylee.app, where nobody is signed in,
-/// over Central's sign-in. Anyone signed in (at Central, at a gateway, or
-/// playing offline) is told so, and the pairing then runs out on the page.
-fn pair(state: &mut LobbyState, mailbox: &Mailbox, link: baylee_client_core::deeplink::PairLink) {
-    // A link this client claimed already (a second click on the page, or
-    // the link again after the sign-in it gave): nothing to do, nothing to
-    // say.
-    if state.claimed_pairings.contains(link.handle()) {
-        return;
-    }
-    // Central's sign-in may stand already (the form a launch opens): the
-    // pairing comes over it.
-    let nobody = !state.central_ready()
-        && state.lobby.token().is_none()
-        && state.offline.is_none()
-        && matches!(state.lobby.screen(), Screen::SignIn { .. });
-    if !nobody {
-        // Already signed in inside the client and the link targets a gateway:
-        // preserve a clean fallback without re-pairing or dropping the target.
-        if let Some(origin) = link.gateway() {
-            let url = gateway_list::moved(origin).to_string();
-            if state.central_ready() {
-                if state.gateway_selected && state.gateway == url && state.lobby.token().is_some() {
-                    state.lobby.tell(Phrase::LinkGatewayKnown, &[&url]);
-                    return;
-                }
-                if matches!(state.lobby.screen(), Screen::SignIn { .. }) {
-                    if let Some(index) = state.gateways.iter().position(|g| g == &url) {
-                        if state.select_gateway(index) {
-                            http::probe_registration(state, mailbox);
-                            if !super::central::terms_pending(state) {
-                                super::central::admit(state, mailbox);
-                            }
-                        }
-                        return;
-                    }
-                    if state.gateways.len() >= ACCOUNT_GATEWAYS {
-                        state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
-                    } else {
-                        state.confirmation = Some(confirm::Destructive::AddGateway(url));
-                    }
-                    return;
-                }
-            }
-            let _ = propose(state, url);
-            return;
-        }
-        state.lobby.tell_refusal(Phrase::PairSignedIn, &[]);
-        return;
-    }
-    open_central(state);
-    super::central::pairing::start(state, mailbox, link);
 }
 
 /// Nothing is open over the lobby and nothing is under way: a question may
@@ -201,7 +149,7 @@ fn signed_out_at_the_door(state: &LobbyState) -> bool {
 }
 
 /// Central's sign-in, with `‹` back to the device's gateways.
-fn open_central(state: &mut LobbyState) {
+pub(super) fn open_central(state: &mut LobbyState) {
     if state.gateway_selected {
         state.leave_gateway();
     }
@@ -210,7 +158,7 @@ fn open_central(state: &mut LobbyState) {
 
 /// A gateway link: the question, or what stands before it. Answers whether
 /// the link is done with.
-fn propose(state: &mut LobbyState, url: String) -> bool {
+pub(super) fn propose(state: &mut LobbyState, url: String) -> bool {
     // The live gateway's former address is asked about, and saved, by
     // today's (`gateway_list::moved`), as a typed one is.
     let url = gateway_list::moved(&url).to_string();

@@ -23,6 +23,10 @@ pub const MOST_WASM: u64 = 265_000_000;
 /// Whoever comes back from the website has a minute, and it loads in that time.
 pub const MOST_ACCOUNT: u64 = 7_500_000;
 
+/// What a developer's worker says of itself (`local.rs` of
+/// `baylee-account-worker`): it asks the Central its address names.
+const DEVELOPERS: &[u8] = b"BAYLEE ACCOUNT WORKER FOR A CENTRAL ON THIS MACHINE";
+
 /// What a build came to.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Size {
@@ -94,12 +98,18 @@ fn account(dist: &Path, page: &str) -> Result<PathBuf, String> {
     }
     let wasm = named(&script, "new URL(\"./").ok_or("the account's worker names no WebAssembly")?;
     let file = dist.join(&wasm);
-    let is = fs::metadata(&file).map_err(|error| format!("{wasm}: {error}"))?;
-    if is.len() > MOST_ACCOUNT {
+    let program = fs::read(&file).map_err(|error| format!("{wasm}: {error}"))?;
+    if program
+        .windows(DEVELOPERS.len())
+        .any(|part| part == DEVELOPERS)
+    {
+        return Err("the account's worker is a developer's: it asks any Central it is told".into());
+    }
+    if program.len() as u64 > MOST_ACCOUNT {
         return Err(format!(
             "the account's worker is {} bytes, over its budget of {MOST_ACCOUNT} \
              (baylee_ops::webclient)",
-            is.len()
+            program.len()
         ));
     }
     Ok(file)
@@ -262,6 +272,17 @@ mod tests {
         let most = usize::try_from(MOST_ACCOUNT).unwrap();
         fs::write(large.path().join("c_bg.wasm"), vec![0; most + 1]).unwrap();
         assert!(check(large.path()).unwrap_err().contains("over its budget"));
+        let developers = dist(PAGE, 1);
+        fs::write(
+            developers.path().join("c_bg.wasm"),
+            [b"\0asm", DEVELOPERS].concat(),
+        )
+        .unwrap();
+        assert!(
+            check(developers.path())
+                .unwrap_err()
+                .contains("a developer's")
+        );
         let missing = PAGE.replace("a_bg", "b_bg");
         assert!(check(dist(&missing, 1).path()).is_err());
     }
