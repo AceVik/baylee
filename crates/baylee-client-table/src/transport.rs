@@ -23,7 +23,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{
-    WsReceiver, WsSender, drain_socket, fetch, fetch_blocking, fetch_limited, in_a_second, tls,
+    HEARS_PINGS, WsReceiver, WsSender, drain_socket, fetch, fetch_blocking, fetch_limited, in_a_second, tls,
     ws_connect, ws_connect_with_bearer, ws_connect_with_bearer_status,
 };
 
@@ -32,7 +32,7 @@ pub use ehttp::fetch;
 #[cfg(target_arch = "wasm32")]
 pub use ewebsock::WsReceiver;
 #[cfg(target_arch = "wasm32")]
-pub use page::{WsSender, drain_socket, fetch_limited, in_a_second, ws_connect};
+pub use page::{HEARS_PINGS, WsSender, drain_socket, fetch_limited, in_a_second, ws_connect};
 
 #[cfg(target_arch = "wasm32")]
 mod page;
@@ -146,6 +146,9 @@ mod native {
             bevy::log::error!(%err, "could not start an HTTP request");
         }
     }
+
+    /// Whether a server's pings are told of (`WsEvent::Message`): they are.
+    pub const HEARS_PINGS: bool = true;
 
     /// One bounded snapshot, so a continuously sending peer cannot keep a UI
     /// drain loop alive indefinitely.

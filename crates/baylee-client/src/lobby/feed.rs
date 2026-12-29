@@ -69,8 +69,8 @@ struct Link {
     /// Whether a listing has arrived on it. Until one has, this socket has
     /// not replaced the polling it exists to make unnecessary.
     delivered: bool,
-    /// Browsers consume control frames internally. Native clients also
-    /// receive the gateway's ping every 20 seconds, even in an idle lobby.
+    /// Natively the gateway's ping is heard every 20 seconds, even in an idle
+    /// lobby.
     silence: Silence,
 }
 
@@ -80,10 +80,11 @@ struct Silence(f32);
 impl Silence {
     /// A clean TCP close raises an event immediately. A vanished route
     /// does not. Allow two missed pings and five seconds of scheduling
-    /// slack before replacing a half-open connection.
-    fn expired(&mut self, elapsed: f32, heard: bool) -> bool {
+    /// slack before replacing a half-open connection. Where pings are not told of,
+    /// an idle lobby is as silent as a dead line, and nothing is concluded.
+    fn expired(&mut self, elapsed: f32, heard: bool, pings: bool) -> bool {
         self.0 = if heard { 0. } else { self.0 + elapsed };
-        self.0 >= 45.
+        pings && self.0 >= 45.
     }
 }
 
@@ -251,7 +252,8 @@ fn read(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let link = held.as_mut()?;
         let events = crate::transport::drain_socket(&link.receiver);
-        if link.silence.expired(time.delta_secs(), !events.is_empty()) {
+        let pings = crate::transport::HEARS_PINGS;
+        if (link.silence).expired(time.delta_secs(), !events.is_empty(), pings) {
             lost = true;
         }
         for event in events {
@@ -463,13 +465,15 @@ mod tests {
     fn a_quiet_lobby_survives_regular_pings_but_not_a_silent_half_open_socket() {
         let mut silence = super::Silence::default();
         for _ in 0..10 {
-            assert!(!silence.expired(19., false));
-            assert!(!silence.expired(1., true));
+            assert!(!silence.expired(19., false, true));
+            assert!(!silence.expired(1., true, true));
         }
-        assert!(!silence.expired(44., false));
+        assert!(!silence.expired(44., false, true));
         // Frames queued during a stall are consumed before timing out.
-        assert!(!silence.expired(80., true));
-        assert!(silence.expired(45., false));
+        assert!(!silence.expired(80., true, true));
+        assert!(silence.expired(45., false, true));
+        // A browser says nothing of the pings that came meanwhile.
+        assert!(!silence.expired(3600., false, false));
     }
 
     /// No socket address this client builds carries a secret (#294): the

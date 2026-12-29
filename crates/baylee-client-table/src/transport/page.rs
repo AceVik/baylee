@@ -1,5 +1,9 @@
 //! What the page adds to its browser's own requests and sockets.
 
+/// Whether a server's pings are told of: a browser answers them by itself and says
+/// nothing, so silence on a socket means nothing there.
+pub const HEARS_PINGS: bool = false;
+
 /// A request whose answer is of no use past `limit` bytes. The browser holds
 /// what it receives and hands it over whole, so a longer one is dropped here
 /// before anything is made of it.
