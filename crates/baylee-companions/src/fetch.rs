@@ -58,6 +58,16 @@ pub enum Failed {
     /// What came is not what was signed, or not for here. The same bytes are
     /// not asked for again.
     Refused(Refused),
+    /// It is still the package that was refused before.
+    Before,
+}
+
+impl Failed {
+    /// Whether the next try may well succeed.
+    #[must_use]
+    pub const fn passes(&self) -> bool {
+        matches!(self, Self::Network(_))
+    }
 }
 
 impl fmt::Display for Failed {
@@ -67,6 +77,7 @@ impl fmt::Display for Failed {
             Self::Network(why) => write!(f, "GitHub: {why}"),
             Self::Disk(why) => write!(f, "{why}"),
             Self::Refused(why) => write!(f, "the package was refused: {why}"),
+            Self::Before => f.write_str("the same package as before, which was refused"),
         }
     }
 }

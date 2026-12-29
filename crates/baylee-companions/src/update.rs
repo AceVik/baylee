@@ -23,7 +23,12 @@ pub(crate) enum News {
     /// The running version's package is in the store, or was not needed.
     Own,
     /// There is none, and why: one sentence.
-    NoOwn(String),
+    NoOwn {
+        /// Why.
+        why: String,
+        /// The next try may well bring it.
+        comes: bool,
+    },
     /// A look, or a step after it.
     Looked {
         /// A newer release that is out.
@@ -102,9 +107,7 @@ fn obtain(
         return Ok(None);
     }
     if store.refused(&signed) {
-        return Err(Failed::Network(
-            "the same package as before, which was refused".into(),
-        ));
+        return Err(Failed::Before);
     }
     source.package(store, &signed).map(Some)
 }
@@ -129,7 +132,10 @@ impl Errands {
             .await;
             let news = match &got {
                 Ok(()) => News::Own,
-                Err(why) => News::NoOwn(why.to_string()),
+                Err(why) => News::NoOwn {
+                    why: why.to_string(),
+                    comes: why.passes(),
+                },
             };
             if self.news.send(news).await.is_err() || got.is_ok() {
                 return;

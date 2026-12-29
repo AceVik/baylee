@@ -52,7 +52,7 @@ pub(crate) fn update(state: &Shared) -> Option<Update> {
 /// What became of the last look, download or installation, as a row of the
 /// page: there is where an administrator learns that a release was given up.
 pub(crate) fn updates(update: Update) -> Row {
-    let mut say = update.result.unwrap_or_default();
+    let mut say = update.remedy.or(update.result).unwrap_or_default();
     if update.closed {
         if !say.is_empty() {
             say.push_str("; ");

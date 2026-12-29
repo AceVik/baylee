@@ -18,7 +18,7 @@ use crate::store::{Held, Store};
 use crate::update::{Errands, News, Now, siblings, unix_now};
 use crate::wire::{
     Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, LAUNCHED_VAR, Mode, Row, SUPERVISED_STATE_VAR,
-    SUPERVISED_VAR, Says, Stage, State, Told, socket,
+    SUPERVISED_VAR, Says, Stage, State, Told, Update, socket,
 };
 use semver::Version;
 use std::ffi::{OsStr, OsString};
@@ -180,6 +180,20 @@ impl Setup {
             .unwrap_or_else(|| choice.mode.unwrap_or_default())
     }
 
+    /// Puts what was chosen into what the page shows.
+    fn heed(&self, choice: &Choice, update: &mut Update) {
+        update.mode = self.mode(choice);
+        let remedy = (choice.unread && self.fixed_mode().is_none()).then(|| {
+            "what was chosen here cannot be read, so a newer release is only named and not \
+             installed: choose again"
+                .to_owned()
+        });
+        if let Some(remedy) = remedy.as_ref().filter(|_| update.remedy.is_none()) {
+            tracing::warn!("updates, {}: {remedy}", Choice::FILE);
+        }
+        update.remedy = remedy;
+    }
+
     fn fixed_mode(&self) -> Option<Mode> {
         // Checked when the supervisor started.
         Mode::from_env(self.text(UPDATES_VAR).as_deref())
@@ -239,6 +253,12 @@ struct Supervisor {
     record: Record,
     told: Told,
     set: Set,
+    /// The package of this version is being fetched.
+    comes: bool,
+    /// What fetches it, where this run keeps packages.
+    errand: Option<Errands>,
+    /// What the agent is started from has to be looked at anew before.
+    stale: bool,
     gateway: Running,
     agent: Option<Running>,
     /// When the agent may be started, and the pause after the next fault.
@@ -291,7 +311,7 @@ pub(crate) async fn supervise(
         gateway: setup.gateway.clone(),
     });
     let mut told = Told::default();
-    told.update.mode = setup.mode(&choice);
+    setup.heed(&choice, &mut told.update);
     told.update.locked = setup.fixed_mode().is_some();
     told.update.result = given_up(&setup, &record);
     let token = token().map_err(|e| format!("no randomness for the agent's token: {e}"))?;
@@ -300,6 +320,7 @@ pub(crate) async fn supervise(
 
     let (news, mut heard) = mpsc::channel(8);
     let mut errands = Vec::new();
+    let mut fetches = None;
     let waits = store.is_some() && first.own.is_none();
     if let (Some(store), Some(state)) = (store, state) {
         let errand = Errands {
@@ -311,6 +332,7 @@ pub(crate) async fn supervise(
         if waits {
             errands.push(tokio::spawn(errand.clone().own()));
         }
+        fetches = Some(errand.clone());
         errands.push(tokio::spawn(errand.look(now.subscribe())));
     }
     let pause = setup.pace.again;
@@ -335,6 +357,9 @@ pub(crate) async fn supervise(
         record,
         told,
         set: first,
+        comes: waits,
+        errand: fetches,
+        stale: false,
         gateway,
         agent: None,
         due,
@@ -638,11 +663,38 @@ impl Supervisor {
             "the agent ended ({why}); it is started again in {} s",
             self.pause.as_secs()
         );
-        self.due = Instant::now() + self.pause;
-        self.pause = (self.pause * 2).min(self.setup.pace.again_most);
+        self.later();
+        self.stale = true;
         self.row(None);
         self.tell().await;
         None
+    }
+
+    fn later(&mut self) {
+        self.due = Instant::now() + self.pause;
+        self.pause = (self.pause * 2).min(self.setup.pace.again_most);
+    }
+
+    /// Puts the set together anew, which checks every package: the agent that
+    /// ended was started from what was checked hours ago. One that is not what
+    /// was signed any more is fetched again.
+    async fn looks_again(&mut self) {
+        let had = self.set.own.is_some();
+        let set = self.assembled().await;
+        self.take(set).await;
+        self.stale = !self.set.whole();
+        if had
+            && self.set.own.is_none()
+            && let Some(errand) = &self.errand
+        {
+            tracing::error!(
+                "the package of release {} is not what was signed any more and is fetched again",
+                self.setup.version
+            );
+            self.comes = true;
+            tokio::spawn(errand.clone().own());
+        }
+        self.row(None);
     }
 
     /// This release, on trial, does not come up.
@@ -698,6 +750,7 @@ impl Supervisor {
         match news {
             News::Own => {
                 self.due = self.due.min(Instant::now());
+                self.comes = false;
                 let set = self.assembled().await;
                 if self.agent.is_some() {
                     // Whether this is a package's program is known now, and an
@@ -719,8 +772,9 @@ impl Supervisor {
                 }
                 self.row(None);
             }
-            News::NoOwn(why) => {
+            News::NoOwn { why, comes } => {
                 self.due = self.due.min(Instant::now());
+                self.comes = comes;
                 tracing::warn!("release {}: {why}", self.setup.version);
                 self.row(Some(why));
             }
@@ -777,7 +831,7 @@ impl Supervisor {
             .state
             .as_deref()
             .map_or_else(Default::default, Choice::read);
-        self.told.update.mode = self.setup.mode(&choice);
+        self.setup.heed(&choice, &mut self.told.update);
         let Some(Next::Release { held, bars }) = &self.next else {
             // One from before this start may be on its way here again.
             if self.told.update.mode != Mode::Install {
@@ -840,11 +894,18 @@ impl Supervisor {
         let before = self.told.clone();
         let says = Says::read(self.run.path());
         if self.agent.is_none()
-            && self.set.whole()
+            && (self.set.whole() || self.stale)
             && Instant::now() >= self.due
             && let Some(says) = &says
         {
-            self.start_agent(says);
+            if self.stale {
+                self.looks_again().await;
+            }
+            if self.set.whole() {
+                self.start_agent(says);
+            } else {
+                self.later();
+            }
         }
         if let Some(end) = self.proves(says.as_ref()).await {
             return Some(end);
@@ -920,8 +981,7 @@ impl Supervisor {
             }
             Err(e) => {
                 tracing::error!("the agent does not start: {e}");
-                self.due = Instant::now() + self.pause;
-                self.pause = (self.pause * 2).min(self.setup.pace.again_most);
+                self.later();
             }
         }
     }
@@ -1112,6 +1172,8 @@ impl Supervisor {
             row.state = match (up, whole) {
                 (true, _) => State::Running,
                 (false, true) => State::Starting,
+                // The games of before the start wait for it.
+                (false, false) if self.comes => State::Starting,
                 (false, false) => State::Missing,
             };
         }

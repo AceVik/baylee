@@ -267,6 +267,19 @@ impl World {
     }
 }
 
+/// Publishes the first version and leaves only its gateway in `own`, as
+/// somebody who builds it alone has it.
+fn lone(world: &World) {
+    let built = world.publish(FIRST);
+    alone(world, &built);
+}
+
+fn alone(world: &World, built: &Path) {
+    let own = world.at("own");
+    std::fs::create_dir(&own).unwrap();
+    std::fs::copy(built.join("baylee-gateway"), own.join("baylee-gateway")).unwrap();
+}
+
 struct Going {
     stop: tokio::sync::oneshot::Sender<()>,
     task: tokio::task::JoinHandle<Result<i32, String>>,
@@ -364,10 +377,7 @@ async fn what_lies_beside_the_gateway_is_started_and_stopped_in_order() -> Many 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_lone_gateway_fetches_the_rest_and_a_killed_agent_comes_back() {
     let world = World::new();
-    let built = world.publish(FIRST);
-    // Only the gateway, as somebody who builds it alone has it.
-    std::fs::create_dir(world.at("own")).unwrap();
-    std::fs::copy(built.join("baylee-gateway"), world.at("own/baylee-gateway")).unwrap();
+    lone(&world);
     let going = go(world.setup(&world.at("own"), &[]));
     world
         .logged(&format!("agent {OLD} starts with 2 engines"))
@@ -531,8 +541,8 @@ async fn a_release_without_a_way_back_waits_for_a_yes() {
     assert!(world.log().iter().all(|l| !l.contains(NEW)));
     let state = world.at("state");
     let choice = |yes: &str| Choice {
-        mode: None,
         yes: Some(yes.into()),
+        ..Choice::default()
     };
     choice("0.5.6").write(&state).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -578,7 +588,7 @@ async fn who_only_wants_to_hear_of_it_only_hears_of_it() {
             crate::state::open(Some(world.at("state"))).unwrap();
             let tell = Choice {
                 mode: Some(Mode::Tell),
-                yes: None,
+                ..Choice::default()
             };
             tell.write(&world.at("state")).unwrap();
             own
@@ -688,6 +698,164 @@ async fn a_release_that_keeps_dying_gives_way_and_is_not_fetched_again() {
     world
         .until("the next one runs", |w| w.told().update.installed == LAST)
         .await;
+    going.stop().await;
+}
+
+/// What anybody could have put beside the gateway is not started, not even to
+/// ask what it is: the signed package runs in its place, and the page says
+/// why.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn programs_others_can_change_are_not_started() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new();
+    world.publish(FIRST);
+    let own = world.at("own");
+    let changed = Kind {
+        fault: "speaks",
+        ..FIRST
+    };
+    programs(&own, changed);
+    let open = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let set = || assemble(&world.setup(&own, &[]), None);
+    let asked = || {
+        let log = std::fs::read_to_string(own.join("asked")).unwrap_or_default();
+        log.lines().count()
+    };
+    assert!(set().whole());
+    assert_eq!(asked(), 3, "each says what it is");
+
+    open(&own, 0o777);
+    let none = set();
+    assert!(!none.whole() && none.engines.is_empty(), "{none:?}");
+    let note = none.note.unwrap();
+    assert!(
+        note.contains("may be written by others (chmod go-w)"),
+        "{note}"
+    );
+    assert_eq!(asked(), 3, "none of them ran");
+    open(&own, 0o755);
+    open(&own.join("baylee-engine-server"), 0o757);
+    assert_eq!(set().engines.len(), 1);
+    assert_eq!(asked(), 5, "the agent and the other engine");
+    open(&own.join("baylee-engine-server"), 0o755);
+    std::fs::rename(own.join("baylee-agent"), own.join("agent")).unwrap();
+    std::os::unix::fs::symlink(own.join("agent"), own.join("baylee-agent")).unwrap();
+    let none = set();
+    assert!(none.agent.is_none());
+    assert!(none.note.unwrap().contains("baylee-agent is a link"));
+
+    open(&own, 0o777);
+    let going = go(world.setup(&own, &[]));
+    world
+        .logged(&format!("agent {OLD} starts with 2 engines"))
+        .await;
+    let row = world.told().parts[0].clone();
+    assert_eq!(row.source, format!("release {OLD}"));
+    assert!(row.say.unwrap().contains("are not started"));
+    going.stop().await;
+}
+
+/// The games kept from before the start wait for the first download, so what
+/// is on its way does not count as missing; what is not published does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_being_fetched_is_not_missing() {
+    let state = |world: &World| world.told().parts.first().map(|row| row.state);
+    let world = World::new();
+    lone(&world);
+    let archive = |answer: fn(Vec<u8>) -> Answer| {
+        let names = baylee_package::Names::of(OLD);
+        let tag = baylee_package::release_tag(&format!("v{OLD}"));
+        let path = format!("/download/{tag}/{}", names.archive);
+        world.server.change(&path, answer);
+    };
+    archive(Answer::Half);
+    let going = go(world.setup(&world.at("own"), &[]));
+    world
+        .until("three tries", |world| {
+            world.fetched(OLD) >= 3 && {
+                let row = world.told().parts.first().cloned().unwrap_or_default();
+                row.say.is_some_and(|say| say.contains("GitHub: "))
+            }
+        })
+        .await;
+    assert_eq!(state(&world), Some(State::Starting));
+    archive(Answer::Whole);
+    world
+        .until("it runs", |world| state(world) == Some(State::Running))
+        .await;
+    going.stop().await;
+
+    let world = World::new();
+    programs(&world.at("built"), FIRST);
+    alone(&world, &world.at("built"));
+    let going = go(world.setup(&world.at("own"), &[]));
+    world
+        .until("it is missing", |world| {
+            state(world) == Some(State::Missing)
+        })
+        .await;
+    going.stop().await;
+}
+
+/// An agent that ended is not started from what somebody or a bad disk made of
+/// its package since: the signed one is fetched anew.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_started_again_is_checked_again() {
+    let world = World::new();
+    lone(&world);
+    let going = go(world.setup(&world.at("own"), &[]));
+    let starts = format!("agent {OLD} starts with 2 engines");
+    world.logged(&starts).await;
+    let package = world.at("state/packages").join(&world.packages()[0]);
+    let agent = package.join("baylee-agent");
+    let text = std::fs::read_to_string(&agent).unwrap();
+    let changed = text.replace(OLD, "9.9.9");
+    assert_ne!(text, changed);
+    std::fs::write(&agent, changed).unwrap();
+    world.wish("agent-ends", "");
+    world
+        .until("another agent", |world| world.count(&starts) == 2)
+        .await;
+    assert_eq!(world.count("agent 9.9.9"), 0);
+    assert_eq!(world.fetched(OLD), 2);
+    assert_eq!(std::fs::read_to_string(&agent).unwrap(), text);
+    going.stop().await;
+}
+
+/// What an administrator chose may have been against it, so nothing is
+/// installed while it cannot be read; the next choice is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_choice_that_cannot_be_read_installs_nothing_until_the_next_one() {
+    let world = World::new();
+    world.publish(FIRST);
+    world.publish(SECOND);
+    world.list(&[OLD, NEW]);
+    programs(&world.at("own"), FIRST);
+    crate::state::open(Some(world.at("state"))).unwrap();
+    let file = world.at("state").join(Choice::FILE);
+    std::fs::write(&file, "{\"mode\":\"whenever\"}").unwrap();
+    let going = go(world.setup(&world.at("own"), &[]));
+    world
+        .until("it is named", |world| {
+            world.told().update.available.as_deref() == Some(NEW)
+        })
+        .await;
+    let update = world.told().update;
+    assert_eq!(update.mode, Mode::Tell);
+    assert!(update.remedy.unwrap().ends_with("choose again"));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(world.fetched(NEW), 0);
+    let choice = Choice {
+        mode: Some(Mode::Install),
+        ..Choice::default()
+    };
+    choice.write(&world.at("state")).unwrap();
+    world
+        .logged(&format!("gateway {NEW} starts, later schema false"))
+        .await;
+    assert_eq!(world.told().update.remedy, None);
     going.stop().await;
 }
 

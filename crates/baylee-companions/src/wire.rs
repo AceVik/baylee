@@ -155,6 +155,9 @@ pub struct Update {
     pub mode: Mode,
     /// `BAYLEE_UPDATES` decides, and the page's switch is locked.
     pub locked: bool,
+    /// What is wrong that an administrator can mend, as one sentence: what was
+    /// chosen cannot be read ([`Choice::unread`]).
+    pub remedy: Option<String>,
     /// Whether this gateway is a package's, unchanged. Only such a one
     /// installs; any other hears of a newer release and no more.
     pub package: bool,
@@ -261,6 +264,10 @@ pub struct Choice {
     /// The one version that may be installed although no way leads back from
     /// it ([`Stage::Asks`]).
     pub yes: Option<String>,
+    /// The file is there and says nothing this program understands: whatever
+    /// was chosen, it may have been against installing.
+    #[serde(skip)]
+    pub unread: bool,
 }
 
 impl Choice {
@@ -275,10 +282,23 @@ impl Choice {
         write_lasting(&state.join(Self::FILE), self)
     }
 
-    /// Reads it; an absent or unreadable one is no choice.
+    /// Reads it. An absent one is no choice; one that cannot be read, or holds
+    /// a word this program does not know, is [`Mode::Tell`].
     #[must_use]
     pub fn read(state: &Path) -> Self {
-        read_whole(&state.join(Self::FILE)).unwrap_or_default()
+        let path = state.join(Self::FILE);
+        let absent =
+            std::fs::symlink_metadata(&path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+        read_whole(&path).unwrap_or_else(|| {
+            if absent {
+                return Self::default();
+            }
+            Self {
+                mode: Some(Mode::Tell),
+                yes: None,
+                unread: true,
+            }
+        })
     }
 }
 
@@ -399,8 +419,28 @@ mod tests {
         says.write(dir.path()).unwrap();
         assert_eq!(Says::read(dir.path()), Some(says));
         assert_eq!(Choice::read(dir.path()), Choice::default());
-        std::fs::write(dir.path().join(Choice::FILE), "{\"mode\":\"sometimes\"}").unwrap();
-        assert_eq!(Choice::read(dir.path()), Choice::default());
+        let chosen = Choice {
+            mode: Some(Mode::Install),
+            ..Choice::default()
+        };
+        chosen.write(dir.path()).unwrap();
+        assert_eq!(Choice::read(dir.path()), chosen);
+    }
+
+    /// Whoever chose may have chosen against it.
+    #[test]
+    fn a_choice_nobody_can_read_installs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(Choice::FILE);
+        for text in ["{\"mode\":\"sometimes\"}", "{\"mode\":\"ins", "", "[]x"] {
+            std::fs::write(&path, text).unwrap();
+            let choice = Choice::read(dir.path());
+            assert_eq!(choice.mode, Some(Mode::Tell), "{text}");
+            assert!(choice.unread, "{text}");
+        }
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(Choice::read(dir.path()).unread);
     }
 
     #[test]

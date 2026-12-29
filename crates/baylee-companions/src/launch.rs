@@ -32,6 +32,9 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
+/// From this exit code on a signal ended a process ([`crate::child`]).
+const KILLED: i32 = 128;
+
 /// Where packages and the record lie, or why this run goes without.
 #[derive(Debug)]
 pub(crate) struct Ground {
@@ -145,6 +148,12 @@ impl Launch {
                 }
             };
             drop(held);
+            if code >= KILLED {
+                // Its gateway is still storing its games: nobody may start
+                // beside it, and in a container it ends with this program.
+                tracing::error!("the supervisor of release {version} was killed");
+                order.within(self.setup.pace.gateway_stops).await;
+            }
             if code == EXIT_NEXT {
                 pause = self.setup.pace.again;
                 continue;
