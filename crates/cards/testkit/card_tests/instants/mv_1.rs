@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod a_good_day_to_die;
 mod abjure;
 mod about_face;
 mod an_offer_you_can_t_refuse;

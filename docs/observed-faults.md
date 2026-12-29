@@ -4440,3 +4440,21 @@ legacy copy per card.
 
 A watcher that leaves with the others is not part of it: every departure of one
 resolution is one batch to the triggers (CR 603.10a), in both forms.
+
+## Found while playing Clavileño, First of the Blessed, 2026-12-29
+
+### 97. An ability a creature was given for good is gone before its death is seen — KNOWN
+
+"It gains "When this creature dies, …"", with no end to the grant, never triggers.
+`forget_effects_on_moved_objects` (`engine/progress/lifetimes.rs`, run with the
+statics) drops an effect that lasts as long as the game (`Duration::Indefinitely`)
+as soon as the object it names has moved, and that is before `collect_triggers`
+reads the move. The same words with "until end of turn" trigger, because that
+effect waits for the end of the turn. Without the call Clavileño's Demon draws its
+card and leaves its token behind. Flame-Wreathed Phoenix is written the same way
+(by reading, not played).
+
+An effect that grants a triggered ability has to stay until the move is collected.
+The effects are part of the state hash, so this belongs to a rules revision.
+Clavileño stays `Generated` until then (`data/card-test-holds.tsv`); its test plays
+the rest of the card.

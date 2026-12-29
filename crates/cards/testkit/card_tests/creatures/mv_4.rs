@@ -126,6 +126,7 @@ mod donal_herald_of_wings;
 mod doubtless_one;
 mod dragon_whelp;
 mod dream_prowler;
+mod dueling_coach;
 mod dungeon_shade;
 mod ekundu_griffin;
 mod elven_warhounds;

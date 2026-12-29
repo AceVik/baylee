@@ -15,7 +15,7 @@ card!(
     oracle_id = "40961b23-b153-434a-aeb9-b9c2ff613dcb",
     scryfall_id = "7d29dfa1-9582-47bc-8f42-62b611bdcc4e",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Konstrari Charm",
         mana_cost = mana!("{R}{G}"),
@@ -44,7 +44,7 @@ card!(
                         duration: Duration::UntilEndOfTurn
                     }
                 ],
-                targets = Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE)))
+                targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
             ),
             mode!(&[Effect::mana(ManaColor::Colorless, 3)])
         ]

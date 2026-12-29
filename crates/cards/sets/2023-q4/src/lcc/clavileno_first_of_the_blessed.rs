@@ -10,7 +10,6 @@ use baylee_core::generated::subtypes;
 static TARGET1: Filter = Filter::And(&[
     Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::VAMPIRE),
-    Filter::ControlledByYou,
     Filter::Attacking,
     Filter::Not(&Filter::HasSubtype(subtypes::creature::DEMON)),
 ]);

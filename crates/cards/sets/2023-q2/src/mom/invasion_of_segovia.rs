@@ -17,7 +17,7 @@ card!(
     oracle_id = "7b3c0d89-55ed-43d7-a00a-7b060857ec4e",
     scryfall_id = "9df3e743-7bb8-482a-afd1-4d51119d416c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Invasion of Segovia",
@@ -59,10 +59,7 @@ card!(
                         whose: PlayerRel::You
                     },
                     &[Effect::UntapTarget],
-                    targets = Some(TargetReq::up_to(
-                        TargetSpec::Object(&Filter::YOUR_CREATURE),
-                        4
-                    ))
+                    targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 4))
                 ),
             ],
             castable_from_hand = false,

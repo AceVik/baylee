@@ -410,10 +410,17 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   asks something as it enters. Before, "put a +1/+1 counter on each of
 ///   them" and "sacrifice it at the beginning of the next end step" missed
 ///   those cards.
+/// - 8 (29.12.2026): a target is anybody's where the card does not say whose:
+///   A Good Day to Die, Clavileño, First of the Blessed, Dueling Coach, Epic
+///   Fight (the creature it doubles), Firefright Mage, Invasion of Segovia (its
+///   back face), Kenku Artificer, Konstrari Charm (its counters), Nori, Teller
+///   of Tales, Spirit Bonds and Szarel, Genesis Shepherd. Before, the player
+///   could choose only among their own. Earlier games keep the old definitions
+///   in `crates/cards/src/legacy`.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 7;
+pub const RULES_REVISION: u16 = 8;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {

@@ -368,7 +368,7 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
 3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026,
-7 from 24.12.2026).
+7 from 24.12.2026, 8 from 29.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -769,6 +769,14 @@ Razia's Purification and Single Combat. Below it one player's rest went before t
 next player was asked. All eight keep their old definitions in
 `crates/cards/src/legacy`, and no question is new.
 
+Revision 8 lets a player choose anybody's permanent where the card does not say
+whose (CR 115.1): A Good Day to Die, Clavileño, First of the Blessed, Dueling
+Coach, Epic Fight (the creature it doubles), Firefright Mage, Invasion of Segovia
+(its back face), Kenku Artificer, Konstrari Charm (its counters), Nori, Teller of
+Tales, Spirit Bonds and Szarel, Genesis Shepherd. Below it only the player's own
+were offered. All eleven keep their old definitions in `crates/cards/src/legacy`.
+No question is new, only longer: `ChooseTargets` offers more.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting
@@ -776,8 +784,8 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (7 until the next release; 1 shipped with 0.4.0, 2 with
-0.4.1, 3 with 0.4.2, 4 with 0.4.3, 5 and 6 with 0.5.0) may still
+has not shipped yet (8 until the next release; 1 shipped with 0.4.0, 2 with
+0.4.1, 3 with 0.4.2, 4 with 0.4.3, 5 and 6 with 0.5.0, 7 with 0.5.1) may still
 take further fixes; one that has shipped is closed, and a later fix is written
 for the next.
 
