@@ -284,16 +284,18 @@ fn air(p: vec2<f32>, aspect: f32, pixel: f32, t: f32) -> vec3<f32> {
         // The band is made of stars: there are more of them in it than the
         // light between them can hide.
         sky = sky + stars(p + 7.3, 9.0, min(0.05 + 1.15 * way, 0.80), pixel, t) * dark * (0.34 + 0.40 * way);
-        // A breath of aurora, low in the north.
-        if (budget > 0.0) {
-            let sway = field(vec2<f32>(p.x * 0.13 + t * (4.0 / HOUR), 0.37), 0.0).r - 0.5;
-            let foot = 0.50 + sway * 0.36;
-            let rise = foot - p.y;
-            if (rise > -0.03 && rise < 0.42) {
-                let rays = field(vec2<f32>(p.x * 0.85 + sway * 0.4 - t * (9.0 / HOUR), 0.83), pixel).r;
-                let veil = smoothstep(-0.03, 0.03, rise) * exp(-max(rise, 0.0) * 9.0) * (0.35 + 0.9 * rays);
-                sky = sky + mix(vec3<f32>(0.030, 0.120, 0.098), vec3<f32>(0.062, 0.050, 0.130), smoothstep(0.02, 0.24, rise))
-                    * veil * params.zenith.w * budget;
+        @if(!SIMPLE) {
+            // A breath of aurora, low in the north.
+            if (budget > 0.0) {
+                let sway = field(vec2<f32>(p.x * 0.13 + t * (4.0 / HOUR), 0.37), 0.0).r - 0.5;
+                let foot = 0.50 + sway * 0.36;
+                let rise = foot - p.y;
+                if (rise > -0.03 && rise < 0.42) {
+                    let rays = field(vec2<f32>(p.x * 0.85 + sway * 0.4 - t * (9.0 / HOUR), 0.83), pixel).r;
+                    let veil = smoothstep(-0.03, 0.03, rise) * exp(-max(rise, 0.0) * 9.0) * (0.35 + 0.9 * rays);
+                    sky = sky + mix(vec3<f32>(0.030, 0.120, 0.098), vec3<f32>(0.062, 0.050, 0.130), smoothstep(0.02, 0.24, rise))
+                        * veil * params.zenith.w * budget;
+                }
             }
         }
     }

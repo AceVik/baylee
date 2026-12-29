@@ -51,7 +51,7 @@ baylee_client_table/shaders/rank_glow                  1200   34
 baylee_client_table/shaders/ranked_aura                2120    0
 baylee_client_table/shaders/shell                       600    0
 baylee_client_table/shaders/shell_ui                    560    0
-baylee_client_table/shaders/sky                        4440    0
+baylee_client_table/shaders/sky                        2250   16
 baylee_client_table/shaders/vista                       510    7
 baylee_client_table/towerui/scenery/glint               250    0
 baylee_client_table/upkeep_dice/resin                   700    2

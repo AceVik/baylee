@@ -757,8 +757,8 @@ them and not finer ones.
 - No field is summed per pixel. Clouds, hills and Milky Way read one tiling
   512 × 512 picture of noise (`client-core::tilenoise`), painted at start a few
   rows a frame. Any shader may read it (`TileNoise`).
-- Effects `Low` builds a simpler pipeline (`SIMPLE`): one deck of cloud and no
-  look towards the light. A themed table builds another (`THEMED`); the
+- Effects `Low` builds a simpler pipeline (`SIMPLE`): one deck of cloud, no
+  look towards the light, no aurora. A themed table builds another (`THEMED`); the
   standard one holds nothing of either.
 
 Every drift is a whole number of tiles in an hour, because the renderer's clock

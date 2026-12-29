@@ -1583,3 +1583,88 @@ cargo run -p baylee-shader-lab --features card -- draw --tree before=../main --t
 A desktop card hides what a phone feels: texture reads are nearly free on it,
 bandwidth is not the limit, and it draws no tiles. The order below is this
 card's.
+
+## The sky behind the table (29 December 2026)
+
+The sky was the dearest thing in a duel's picture: on a Pixel 6 Pro about 15 of
+the frame's 27 million GPU cycles, on a desktop card at noon more than
+everything else in the opaque pass together. It summed its clouds from hashed
+noise in every pixel of the window, and the table was then painted over three
+quarters of them.
+
+RTX 4070 Ti at its idle clock (210 MHz), two seats against the house, GPU
+timestamps (`BAYLEE_DEV_GPU=1`, `/perf`), the opaque pass with the sky less the
+same pass with `/hide "sky"`:
+
+| Window | Hour | Before | After |
+| --- | --- | ---: | ---: |
+| 1920 × 1080 | noon | 2.63 ms | 0.25 ms |
+| 1920 × 1080 | night | 1.56 ms | 0.29 ms |
+| 844 × 390 | noon | 0.40 ms | 0.026 ms |
+| 844 × 390 | night | 0.215 ms | 0.034 ms |
+| 3840 × 2160 | noon, all passes | 10.4 ms | 1.1 ms |
+| 3840 × 2160 | night, all passes | 5.5 ms | 0.9 ms |
+
+The 1080p rows are the middle of seven pairs (single pairs 0.09 to 0.27 at noon,
+0.26 to 0.63 at night), the 4K rows of three (0.4 to 1.4). A small difference of
+two large numbers scatters; the sky alone does not. Over a whole window of
+1920 × 1080 at full clock (`shader-lab time`):
+
+| Hour | Before | After |
+| --- | ---: | ---: |
+| noon | 0.224 ms | 0.043 ms |
+| evening | 0.299 ms | 0.043 ms |
+| blue hour | not measured | 0.066 ms |
+| night | 0.118 ms | 0.065 ms |
+
+On the Pixel 6 Pro (frame time × clock, because the chip slows down when it has
+time left; opening hand, light profile, one run of 14 s each). Where a scene
+reaches 60 frames a second some waiting is in the number, so it is an upper
+bound; the full-size row is nearly free of that. The rows after the change are
+commit `2f1f84a68c`, before the last round of the picture; noon at full size was
+not measured:
+
+| Scene | Hour | Sky, Mcycles |
+| --- | --- | ---: |
+| full size, 4x, before (warmer: thermal status 3) | not noted | about 15 of 27 |
+| full size, 4x | night | 1.7 of 11.4 |
+| inner size 0.6, 4x | night | at most 0.65 of 8.65 |
+| inner size 0.6, 4x | noon | at most 0.3 of 8.2 |
+
+What did it, in the order of what it brought:
+
+1. **Drawn after the table.** Bevy keeps no order among opaque things. As
+   `AlphaMode::Mask` the sky is in the phase that follows them in the same
+   pass, its shader discards nothing, and the depth test throws a covered pixel
+   away before it is shaded: 24 % of the window's pixels instead of all of
+   them. Alone this took noon from 2.63 to 0.73 ms.
+2. **One picture instead of sums.** Clouds, hills and Milky Way read a tiling
+   512 × 512 picture of noise with mips, painted on the processor at start, four
+   rows a frame. A cloud is three to eight reads. On the Pixel the main
+   thread takes 10 to 11 ms a frame in the first seconds and 7.7 later, with
+   all other start-up work in that, so the painting is at most 3 ms a frame.
+3. **The hills first**, front to back: under the hand's glass nearly every pixel
+   is a hill, and a hill needs one to four reads.
+4. **No depth written**: nothing is drawn behind it.
+
+What was not done: a small texture of the clouds, refreshed a few times a
+second. The phone's numbers do not ask for it, and it would bring a second
+render target, a low resolution and a step at each refresh.
+
+The simple sky of effects `Low` is for software rendering, where every operation
+is the processor's; a software rasteriser starts at `Low`. On this card it costs
+what the full one does. On `llvmpipe` the sky alone was cheaper in each of seven
+pairs, by 31 to 58 % in six and 12 % in one (a shared machine, so the times
+themselves say little). In the client there, 1280 × 720 with the simple sky and
+frames counted over 7 s, four pairs each:
+
+| Hour | Frame with the sky | without | The sky |
+| --- | ---: | ---: | ---: |
+| noon | 94.5 to 96.3 ms | 84.3 to 88.6 ms | about 7 ms |
+| night | 97.4 to 98.8 ms | 85.8 to 88.4 ms | about 11 ms |
+
+What is dear there is the rest of the table.
+
+A trap on the way: with `dev-reload` a client takes a changed `sky.wesl` at
+once. If its uniform grew, the running binary no longer matches and the client
+stops with a graphics validation failure.

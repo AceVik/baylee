@@ -37,7 +37,7 @@ struct View { main_pass_viewport: vec4<f32> }
             panic!("expected composed WGSL")
         };
         crate::cardmat::testing::check_wgsl(&wgsl, "");
-        Ok(wgsl.to_string())
+        Ok(wgsl.clone())
     });
     let mut sky = None;
     for (path, source) in modules {

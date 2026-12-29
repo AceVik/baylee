@@ -203,7 +203,7 @@ impl SkyMaterial {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SkyKey {
     themed: bool,
-    /// One deck of cloud, and no look towards the light: for a device whose
+    /// One deck of cloud, no look towards the light, no aurora: for a device whose
     /// ambient effects are at `Low`, which is where a browser without a
     /// graphics card draws every pixel by hand.
     simple: bool,
