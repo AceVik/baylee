@@ -134,6 +134,7 @@ impl Match {
 
     /// Played on by one decision, then conceded; the result is Central's once
     /// and both players read it.
+    #[allow(clippy::needless_pass_by_value)]
     fn finish(self, f: &Fixture<'_>, route: SeatStatus) {
         let route = self.pass(f, &route);
         let concede = authority::intent(&route, &PlayerAction::Concede);
@@ -316,6 +317,8 @@ fn older(f: &Fixture<'_>, folder: &std::path::Path, owner_name: &str) -> Host {
     )
 }
 
+// One scenario, told in its order.
+#[allow(clippy::too_many_lines, clippy::nonminimal_bool)]
 fn old_host(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
     let f = Fixture {
         rt,
