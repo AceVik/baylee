@@ -1,4 +1,5 @@
 use super::*;
+use crate::rank_art::table::SeatFrame;
 
 #[test]
 fn provisional_seats_never_flash_and_late_profiles_get_a_layout_pass() {
@@ -374,7 +375,6 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
         .collect();
     assert_eq!(original_cards.len(), 2);
 
-    #[cfg(not(target_arch = "wasm32"))]
     let deck_plate = {
         use crate::rank_art::table::{LineupTrim, SeatFrame};
         for &plate in &original_cards {
@@ -409,12 +409,9 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
         .collect();
     assert_eq!(original_portraits.len(), 2);
     initial[1].handle = "Baylee#8819".into();
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        initial[0].player_frame = RankArt::frame("silver", Some(1), None);
-        initial[0].deck_badge = RankArt::badge("platinum", Some(1), true, None);
-        initial[0].deck_frame = RankArt::deck_frame("platinum", Some(1), None);
-    }
+    initial[0].player_frame = RankArt::frame("silver", Some(1), None);
+    initial[0].deck_badge = RankArt::badge("platinum", Some(1), true, None);
+    initial[0].deck_frame = RankArt::deck_frame("platinum", Some(1), None);
     initial[0].player_rank = "Diamant II".into();
     initial[0].player_elo = "1942 Elo".into();
     initial[0].season_stats = Some(SeasonStats {
@@ -448,16 +445,12 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     }
     system_state.apply(app.world_mut());
     assert_eq!(app.world().get::<Text>(name).unwrap().0, "Vik…");
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        use crate::rank_art::table::SeatFrame;
-        let frame = app
-            .world()
-            .get::<SeatFrame>(deck_plate)
-            .expect("same deck mount");
-        assert!(matches!(frame, SeatFrame::Deck(Some(_))));
-        assert!(*frame == SeatFrame::deck(initial[0].deck_badge));
-    }
+    let frame = app
+        .world()
+        .get::<SeatFrame>(deck_plate)
+        .expect("same deck mount");
+    assert!(matches!(frame, SeatFrame::Deck(Some(_))));
+    assert!(*frame == SeatFrame::deck(initial[0].deck_badge));
 
     for (index, disc) in original_portraits {
         if index == 0 {
@@ -466,7 +459,6 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
                 .get::<avatar::Avatar>(disc)
                 .expect("same avatar");
             assert_eq!(own.handle, "Vesper#4201");
-            #[cfg(not(target_arch = "wasm32"))]
             assert_eq!(
                 app.world().get::<UiTransform>(own.plate).unwrap().scale,
                 Vec2::splat(

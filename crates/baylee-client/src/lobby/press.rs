@@ -45,7 +45,6 @@ pub(crate) enum Press {
     Replays(super::replays::ReplaysPress),
     /// Central's global Daily and Weekly tasks.
     Challenges(baylee_client_core::challenges::Action),
-    #[cfg(not(target_arch = "wasm32"))]
     Ranked(super::ranked::Action),
     /// The global Tower authority's gateway-hosted expeditions.
     Echoes(super::echoes::Action),
@@ -68,12 +67,12 @@ pub(crate) enum SharedPress {
     CancelDestructive,
     /// The sign-in from baylee.app: cancel it, at any stage (also `Esc` and
     /// a tap beside its panel).
-    // Constructed by `confirm::draw_pairing`; Central pairing is desktop-only.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    // PLATFORM(browser): a page is never paired (`confirm::draw_pairing`).
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     PairCancel,
     /// The sign-in from baylee.app: yes to the account its question names.
-    // Constructed by `confirm::draw_pairing`; Central pairing is desktop-only.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    // PLATFORM(browser): as `PairCancel`.
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     PairSignIn,
     /// Nothing. Carried by the picker's own panel so a tap inside it is
     /// not also a tap on the shade behind it, which would close it.
@@ -160,7 +159,6 @@ impl SharedPress {
             SharedPress::CloseRefusal => state.lobby.close_refusal(),
             // A link's friend invite, said yes to: taken up at Central, the
             // question standing until Central answers.
-            #[cfg(not(target_arch = "wasm32"))]
             SharedPress::ConfirmDestructive
                 if matches!(
                     state.confirmation,
@@ -227,6 +225,7 @@ impl SharedPress {
             SharedPress::PairCancel => super::central::pairing::cancel(state),
             #[cfg(not(target_arch = "wasm32"))]
             SharedPress::PairSignIn => super::central::pairing::confirm(state),
+            // An installed client's alone: a page signs in at the website itself.
             #[cfg(target_arch = "wasm32")]
             SharedPress::PairCancel | SharedPress::PairSignIn => {}
             SharedPress::OpenMenu(menu) => {
@@ -284,7 +283,6 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         Press::Challenges(action) => super::challenges::press(action, cx),
         Press::Echoes(action) => super::echoes::press(action, cx),
         Press::Assist(action) => super::assistant::press(action, cx),
-        #[cfg(not(target_arch = "wasm32"))]
         Press::Ranked(action) => super::ranked::press(action, cx),
     }
 }

@@ -1,4 +1,5 @@
-use super::{Error, Request, Response, api, reply_to, validate_location};
+use super::{Error, Request, Response, api, reply_to};
+use crate::said::validate_location;
 use uuid::Uuid;
 
 #[test]

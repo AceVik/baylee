@@ -264,7 +264,6 @@ impl ReplaysPress {
 
 /// A settlement ID is not a replay ID. Only a game this account actually
 /// sees in the active gateway's library may open from its private profile.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn for_ranked(state: &LobbyState, game: Option<[u8; 16]>, seat: u8) -> Option<usize> {
     if !SHOWN
         || !state.can_use_server_replays()
@@ -280,7 +279,6 @@ pub(super) fn for_ranked(state: &LobbyState, game: Option<[u8; 16]>, seat: u8) -
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn refresh_for_ranked(state: &mut LobbyState, mailbox: &Mailbox) {
     if SHOWN && state.replays.online == Online::Unasked {
         ask_online(state, mailbox, 0);

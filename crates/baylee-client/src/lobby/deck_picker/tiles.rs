@@ -3,7 +3,7 @@
 use super::*;
 use crate::lobby::parts::clipped_line;
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests;
 
 /// A selection grid can live inside a sheet that owns its own actions (e.g.
@@ -102,7 +102,6 @@ enum Mode {
 
 /// Opening the picker and reading a locked deck use the same picture and
 /// typographic hierarchy as the options inside.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn trigger_card(
     commands: &mut Commands,
     kit: Kit,
@@ -128,7 +127,6 @@ pub(crate) fn trigger_card(
 }
 
 /// Passive presentation of the exact snapshot registered for matchmaking.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn locked_card(commands: &mut Commands, kit: Kit, deck: &DeckSummary) -> Entity {
     paint_tile(
         commands,

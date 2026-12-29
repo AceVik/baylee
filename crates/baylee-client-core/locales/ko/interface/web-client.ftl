@@ -7,6 +7,8 @@ WebNoSignIn = 여기서는 아직 브라우저로 로그인할 수 없습니다.
 WebGetDesktop = 데스크톱 앱 받기
 
 WebSignInStale = 이미 사용했거나 시간이 너무 오래 걸린 로그인입니다. 다시 시작하세요.
+WebSignInNotYours = 이 로그인은 이 브라우저에서 시작한 것이 아니어서 폐기했습니다. 누군가 보낸 링크라면 믿지 마세요.
+WebApprovedGateways = 브라우저에서는 Baylee가 승인한 Gateway에 연결할 수 있습니다. 다른 Gateway는 설치한 앱으로 연결하세요.
 
 WebSignedOut = 여기서 로그아웃했습니다. baylee.app에는 아직 로그인되어 있을 수 있습니다.
 
@@ -19,6 +21,7 @@ WebDecks = 여기서 저장한 덱은 이 Gateway에 남습니다. 계정의 덱
 WebNotHere = 랭크전, 친구, 채팅, 탑, 도전, 대림절 달력은 데스크톱 앱에서만 이용할 수 있습니다.
 
 WebDesktopOnly = 데스크톱 앱 전용
+WebNoAdministration = Gateway 관리는 데스크톱 앱에서만 할 수 있습니다.
 
 WebTermsChanged = 이 Gateway의 이용 약관이 새로 바뀌었습니다. baylee.app에서 다시 로그인해 읽고 동의하세요.
 

@@ -9,39 +9,12 @@
 
 // PLATFORM(browser): a page has no session at Central; the website does all of
 // this there.
-#[cfg(not(target_arch = "wasm32"))]
 mod desk;
-#[cfg(target_arch = "wasm32")]
-mod desk {
-    use super::{AccountPress, LobbyState};
-
-    pub(crate) const SESSIONS: bool = false;
-
-    /// Nothing is kept: there is nothing to ask.
-    #[derive(Default)]
-    pub(crate) struct Desk {}
-
-    impl Desk {
-        #[allow(clippy::unused_self)]
-        pub(crate) const fn chooses_name(&self) -> bool {
-            false
-        }
-    }
-
-    pub(super) fn press(_: AccountPress, state: &mut LobbyState) {
-        let Desk {} = state.account;
-    }
-    pub(crate) fn remove_picture(_: &mut LobbyState) {}
-    pub(crate) fn sign_out_others(_: &mut LobbyState) {}
-    pub(crate) fn take_name(_: &mut LobbyState, _: String) {}
-    pub(super) fn install(_: &mut bevy::prelude::App) {}
-}
 
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub(crate) use desk::show_sample;
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 pub(crate) use desk::tests::{all as sample, cut_a_sample};
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use desk::{CropView, Page, Photo, Work, ZoomSlider, cut_out, start_dragging, words};
 pub(crate) use desk::{Desk, SESSIONS, remove_picture, sign_out_others, take_name};
 
@@ -58,7 +31,6 @@ pub(crate) enum Site {
     Security,
     /// The download of everything, and deleting the account.
     // PLATFORM(browser): only the row of a Central session leads there.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Privacy,
 }
 
@@ -81,7 +53,6 @@ impl Site {
 /// What a control of the account page does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 // PLATFORM(browser): only `Open` is ever drawn there.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) enum AccountPress {
     /// Opens the website's page in the player's browser.
     Open(Site),

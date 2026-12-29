@@ -13,8 +13,9 @@ use bevy::prelude::*;
 use std::{
     collections::VecDeque,
     sync::{Mutex, mpsc},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 mod assets;
 mod calendar;
 pub(crate) mod collection;
@@ -438,8 +439,8 @@ impl Book {
 /// Seconds since the Unix epoch on this machine's clock, for the season hint
 /// only: Central's own clock (`Calendar::as_of`) rules once it answered.
 fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
@@ -458,7 +459,12 @@ impl SeasonMemo {
     /// The memo on disk; tests start with none and never read the real one.
     #[cfg(not(test))]
     fn load() -> Self {
-        let path = crate::artreader::cache_home().map(|dir| dir.join(Self::FILE));
+        // PLATFORM(browser): a page has no directory to keep it in.
+        #[cfg(target_arch = "wasm32")]
+        let home: Option<std::path::PathBuf> = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        let home = crate::artreader::cache_home();
+        let path = home.map(|dir| dir.join(Self::FILE));
         let window = path
             .as_deref()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -505,7 +511,7 @@ pub(super) fn install(app: &mut App) {
         .add_message::<ShowReward>()
         .add_message::<crate::advent_duel::AdventCommand>();
     seasonal::install(app);
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     assets::motion::install(app);
     app.add_systems(Update, (tick, assets::poll).chain().after(super::poll));
     app.add_systems(

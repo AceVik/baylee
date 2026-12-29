@@ -83,6 +83,74 @@ them pass bytes; how those travel is the caller's.
   account answers for as long as it runs. They cannot take the key or the session
   away with them.
 
+### The account's worker in a page
+
+`baylee-account-worker` is that program for a browser, `baylee-account-page` the
+game's end of it. They are two modules with memories of their own:
+
+- **The game's module links nothing that holds the key.** `baylee-account` is
+  split by feature: `asks` is what the game puts and is answered with, `http` the
+  transport, `client` the account itself. A game in a page may have `asks` alone, which
+  brings neither `central-client` nor `central-crypto` nor the transport; the worker
+  has `client`. `baylee-tools`' `page_tests` holds both to it.
+- **Start.** Baylee's own page, `https://play.baylee.app`, starts the worker, and no
+  other page does: one that a gateway serves signs its players in at that gateway
+  (`websign`). The origin is a constant of `web/boot.js`, which takes whatever the
+  address brought out of it, starts the worker and hands it that, all before the game
+  is loaded: a code is good for a minute, and a first visit loads for longer. The
+  worker's own script is `web/start.js`. It loads the module and calls `serve`, which
+  asks the live Central. No address comes from the page. A build for a developer
+  (`BAYLEE_ACCOUNT_LOCAL=1`) takes one, and says so in its program: a release is
+  refused with it.
+- **In the build.** `cargo dev web-staging` builds the worker with every page and lays
+  it beside the game as three files named by their content. `index.html` pins the
+  page's own two scripts and the worker's by their SHA-384 digests, and the worker's
+  script pins its module and its program, so all code follows from that one file. A
+  release whose page pins less, names no worker or has one that is too large is
+  refused (`baylee_ops::webclient`).
+- **Sign-in** (`Knock::{Who, Begin}`; `central:docs/page-sign-in.md`). The
+  player signs in on the website. The page only says that it wants to, and gets an
+  address to go to. What the browser brings back stands in the address's fragment;
+  the page's start script takes it out before anything else runs and hands it to the
+  worker, which alone compares it with what it had asked. Only a fragment with a
+  `code` is an answer; any other changes nothing. An answer to a sign-in that was not
+  begun here signs nobody in: its code is spent at Central at once, with a verifier
+  that does not fit, and the player reads that the sign-in was not theirs
+  (`Opened::NotYours`). A question counts once, whatever comes of it. The way to the
+  website is the page's one request that names where it comes from
+  (`baylee_account_page::leave`); the website asks its question only then.
+- **Across a reload.** The session and the master key, and a sign-in while the browser
+  is on the website, are one record each in IndexedDB (`store.rs`), sealed under a
+  Web Crypto key nobody can export and bound to the Central they are for. A record
+  that does not open is deleted. The sealed bytes alone are worth nothing. In the
+  session's record the master key is sealed once more, under a half that Central
+  gives to the living session only (`central:docs/page-sign-in.md`): once the
+  session has ended, a copy of the whole browser profile opens nothing. Code running
+  in this origin, or whoever reads the profile while the session lives, still gets
+  everything. The record goes at a sign-out, once Central says that the session has
+  ended, and once the end is past that Central named at the last renewal; a Central
+  that cannot be asked costs nobody the session.
+- **Only while somebody is there.** The game tells the worker once a minute that it is
+  used (`Far::used`): a key, the pointer, a finger, a running game, a search for a
+  Ranked opponent. The session is renewed every ten minutes only if that was said
+  since the last time. A page left open ends its session half an hour after its last
+  renewal, and the player signs in again.
+- **End.** The worker ends, and its memory with it, when the account is gone or
+  either side fails. A sign-out and a message it cannot read also end the session at
+  Central.
+- **Errands** (`clerk::errand`). What the game reads without its account, public pages
+  of Central and what a gateway shows, a second worker of the same module reads. It
+  is told no address, so it signs nobody in and holds no key: what strangers wrote is
+  not read beside it, and the account's answers do not wait for it.
+- **What Central has to allow** the page's origin: `POST`, and the headers
+  `authorization`, `content-type`, `baylee-central-protocol` and
+  `baylee-mat-framing`. It has to expose `Date` to it.
+- **What the page's content policy has to allow:** `script-src 'self'
+  'wasm-unsafe-eval'`, `worker-src 'self'` and Central under `connect-src`.
+
+`cargo dev account-page` runs it in a real browser: the page must get the same
+answers by the same requests as a desktop, and its memory must not hold the session.
+
 ## Who a gateway lets in
 
 Each gateway's operator chooses (owner's decision of 30.10.2026): its auth
@@ -159,6 +227,12 @@ handover is deliberately not printable. Its optional Tower recovery context must
 match the requested run; unrelated fields and Daily/Weekly context are refused.
 The native Echoes lobby uses this path for both entry and resumption.
 
+A page has no bearer to show and no way to the Tower but its socket
+(`Account::tower_socket`, `docs/protocol.md` §"Native live Tower transport"). There the
+game asks the Tower itself where the run is, before and after the account has done the
+gateway's part (`Account::tower_seat`), and the same comparison decides
+(`TowerPlay::confirmed`).
+
 A session of a Central account never asks Central anything once it is open: not
 on a request, not on a socket, not before a frame (§"Sessions"). Nobody's load
 reaches Central, so nobody's load can cost another account its session.
@@ -191,12 +265,16 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `cf42da7e0bc654b139ae264191d3d719dda6ff83`
-(its main branch, with #211 and #212) for what its own administrators are told of
+On 29.12.2026 Baylee pins Central `2840d69bd6d35a34e8af539acfe09d09f0a781f0`
+(its main branch, #216) for the sign-in of
+Baylee's own page (`central:docs/page-sign-in.md`). central-crypto gained a
+wrapper of the master key under Central's half, for the page's reload, and nothing
+of its arithmetic changed; its tree is `b2b9f42f3b57f86c1f61338596cb0bb049926f9c`.
+Migrations 000083 and 000084 go with it. From the same line comes what its own administrators are told of
 a ranked game once its operator allows it (`admin_ranked_players`): who sits in it
-(`Ask::Seated`) and what the two players wear. The versions Central locks are those
-of the pin below; what #211 adds are Central's own release tools, which nothing
-here uses. Its `SeatedGame` is read by the client alone.
+(`Ask::Seated`) and what the two players wear. Its `SeatedGame` is read by the
+client alone. The other versions Central locks are those of the pin below; what
+#211 adds are Central's own release tools, which nothing here uses.
 
 On 28.12.2026 Baylee pinned Central `e9c9ad83bc5d28af776754f0bf156205ed9cdda0`
 (its main branch, with #207, #208 and #209) for hosts that come back on another
@@ -1155,6 +1233,98 @@ to try again.
 Tested in `e2e_browser_sign_in` against a stub Central, and the page's half by
 `cargo tools web smoke`, the codes it must drop included: one no tab asked for,
 one with another state, one that comes after ten minutes.
+
+## Baylee's own page
+
+`https://play.baylee.app` is the browser client with an account: the files of the
+signed release, served by a site block that serves nothing else
+(`scripts/server/play-app.caddy`). How the account runs there is said above
+(§"The account's worker in a page"), how the player gets in stands in
+`central:docs/page-sign-in.md`. This section says what the page protects,
+against whom, and what it does not.
+
+**What is kept from whom**
+
+- **The master key, the session and a sign-in's secret** stay in the worker's memory
+  and in its sealed record. The game has no question whose answer holds one of them,
+  its module does not link the code that could, and the worker takes nothing from the
+  game but those questions. A fault in the game (a card's text, a picture, a file or a
+  message a stranger sent, read wrongly) can therefore put every question the player's
+  own client puts, for as long as the page is open, and no more. It cannot carry the
+  account away.
+- **Keys the game does get:** the chat identity and its archive's keys, the sealing
+  keys of deck drafts and of the local journals. Both are derived or random keys of
+  their own, and the master key does not follow from them. Moving them into the worker
+  comes later; until then a fault in the game may read chat.
+- **The sealed record is no protection against this origin's own code.** The browser
+  never hands out the Web Crypto key, but whatever runs at `https://play.baylee.app`
+  may use it, and so may a program that reads the browser's profile on the player's
+  machine while the session lives. Afterwards the record opens for nobody, because
+  Central has deleted its half. The owner decided on 29.12.2026 that this is worth
+  the reload.
+- **On disk in a page:** the sealed record; deck drafts and journals, sealed; settings
+  and guest decks, as they always were. The chat's archive is held in memory only and
+  is fetched from Central again. Private artwork of other players is never written.
+
+| Threat | Answer |
+| --- | --- |
+| Script of somebody else in this origin | `script-src 'self' 'wasm-unsafe-eval'`, no inline script, `default-src 'none'`, `nosniff`, and no string becomes a script (`require-trusted-types-for`; the two exceptions are the workers' own addresses). Nothing uploaded and nothing a gateway or Central answers is served at this origin. The page builds no HTML from anything it is sent: names, chat and card texts are drawn on the canvas, and the page's own notices are set as text. |
+| **Whoever controls the static files of `play.baylee.app`** (our server, its deploy, the release's signing key) | **Gets the account of everybody who plays there meanwhile, the master key included.** Nothing in the page can stop it: the page is what they send. The digests in `index.html` tie the page's code to that one file, which catches a broken or mixed upload and not an attacker, who changes `index.html` as well. What stands against it lies outside the page: the files come from the signed release only, nothing else is served at this origin, and few may deploy it. An installed client is checked against the release's key and stays the safer place for an account. |
+| Script that runs here all the same | It can get the master key of whoever plays there, and with it every deck, chat and setting of that account, also those of later: the key stays the same until the account gets a new vault. Neither the worker nor the seal nor the session's end stands against that, since such code can do all the page can do, and ask what the page asks. The policy does not bound it either: it names where a script may connect to, not where it may send the browser, and Central and every approved gateway are places somebody else can read from. It is there against mistakes, not against such code. A password is not among what it learns, because none is ever typed here. |
+| A page on another origin | It cannot frame the page (`frame-ancestors 'none'`), hold on to its window (`Cross-Origin-Opener-Policy: same-origin`) or read its files (`Cross-Origin-Resource-Policy: same-origin`), and this page takes in nothing that does not allow it (`Cross-Origin-Embedder-Policy: require-corp`); storage and worker belong to this origin. It may open the page with something behind the `#`: see the next two rows. |
+| A forged way back from the website: a player is to be signed in as somebody else | The start script takes the fragment out before anything else runs. The worker takes a code only with the `state` it stored itself, once, within ten minutes, and Central gives the session only for the verifier that never left the worker. A code that came with another `state` is spent at once, so that it is no use to anybody, and the player reads that the sign-in was not theirs. Whoever was signed in stays signed in. |
+| The question on the website put by somebody else's link | The consent page asks only after a navigation from this page's origin. That one link names it (`referrerpolicy="origin"`); every link the game opens for a player goes out with `noopener,noreferrer`, so a link in a chat never carries it. |
+| A link that opens the page (`#baylee://…`) | Read as strictly as on the desktop (`deeplink::read`), and it never acts by itself: an invite, a gateway and a challenge are each shown first. A pairing link does nothing here. The link stays in the tab's `sessionStorage` until it was followed, because the sign-in may come between. |
+| A redirect of Central or a gateway | The transport follows none on the desktop. A browser tells only afterwards that it did; the answer is then thrown away, and the policy has already kept the request within the listed addresses. |
+| Two tabs, two devices | One tab holds the table and the account (`navigator.locks`). A desktop client and a page may both be signed in; whoever queues for Ranked first holds the seat. |
+| A stolen session of the page | It is good for the closed list of questions Central has for a page, for 30 minutes from its last renewal and 12 hours in all. Administration, linking old accounts and changing the password are not on that list, and the player ends it from the account page. |
+| A page left open | Its session ends half an hour after the last renewal, and what was kept of it with it. |
+
+**The gateways answer any page.** Every public route of a gateway sends
+`Access-Control-Allow-Origin: *`, and has for long: a gateway's own page and a
+development page need it. It stays so in 0.5.5, and this is what follows:
+
+- Any page a player visits can talk to any gateway that browser can reach, one on the
+  visitor's own network included, exactly as any program on that machine could. It
+  gets what a stranger gets: the gateway's public answers and, where guests are let
+  in, a guest's seat. Limits count by address, so such a page uses up its visitor's.
+- It gets nothing of the visitor. These routes know a bearer and nothing else: they
+  never send `Access-Control-Allow-Credentials` and never read a cookie, so a browser
+  adds nothing by itself. The three routes that do know a cookie (a sign-in on an
+  operator's page) answer their own origin alone
+  (`crates/baylee-gateway/tests/e2e_cors.rs`).
+- No bearer, ticket or key of ours ever reaches a foreign page: they are in this
+  page's memory and its worker's, and are sent in a header or in a socket's first
+  message, never in an address.
+- The console and administration refuse every request a browser marks as a page's.
+
+**The Tower answers one page.** Its socket for a page takes this page's `Origin` and
+nobody else's, and only with a ticket Central gave the page's session, good once. The
+service exchanges the ticket for a token of its own and does not show it to the page.
+That hides nothing from whoever gets hold of a ticket: they can exchange it with Central
+themselves, before the page does, and have a bearer for the Tower for five minutes. It
+opens the Tower and nothing else. Another page that asks gets no socket at all.
+
+**What the server needs**, in this order (each step is described where it is named):
+
+1. Central with `page` in its configuration (`central:docs/operations.md`). Its listener
+   for the page is 127.0.0.1:28797 on a server; 28796 is the Tower's
+   (`scripts/server/tower.caddy`).
+2. The gateways the page may reach, from Central's registry, written by
+   `cargo tools web gateways` to `/etc/caddy/baylee-page-gateways`.
+3. The site block `scripts/server/play-app.caddy`, copied unchanged. Its files are those
+   of `play.caddy`, from the signed release.
+4. `cargo tools web site --gateways FILE`, which holds the page as it is served to the
+   block in this checkout.
+
+From then on the deployer does both by itself. A deploy hook writes the line anew
+(`docs/deploy-hooks.md` §"The gateways Baylee's own page may reach"). And where
+`/etc/caddy/sites/play-app.caddy` is installed, the deploy timer asks for the page over
+HTTP/2, in its first run after a deploy and then once an hour, and holds it to the block
+of the deployed release and to the line in the file. A page without its policy, or with
+another one, stands in the deploy's log and fails that run of `baylee-deploy.service`,
+again each hour until it is mended. No game and no deploy waits for it. `cargo tools web
+site` asks at once.
 
 ## The official gateway's aliases
 

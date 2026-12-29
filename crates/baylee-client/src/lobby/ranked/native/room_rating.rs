@@ -15,8 +15,9 @@ use bevy::prelude::*;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, Weak, mpsc},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 const CAPACITY: usize = 128;
 /// When a confirmed rating is asked again. It stays in use meanwhile.

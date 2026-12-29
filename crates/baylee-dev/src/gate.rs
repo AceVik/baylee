@@ -238,12 +238,25 @@ pub fn wasm() -> i32 {
         "baylee-client-kit",
         "baylee-client-table",
         "baylee-client",
-        "baylee-account",
+        "baylee-account-page",
     ] {
         command.args(["-p", krate]);
     }
-    // The account runs in a page's worker, which no other crate here builds.
-    command.args(["--features", "baylee-account/client"]);
+    let game = for_a_page(command);
+    if game != 0 {
+        return game;
+    }
+    // The account's worker is a program of its own. Checked beside the game it
+    // would lend the game's `baylee-account` the features that hold the key.
+    for_a_page(cargo_with([
+        "check",
+        "--locked",
+        "-p",
+        "baylee-account-worker",
+    ]))
+}
+
+fn for_a_page(mut command: std::process::Command) -> i32 {
     command.args(["--target", "wasm32-unknown-unknown"]);
     // Not RUSTFLAGS, which would take the place of the target's own.
     command.env("CARGO_BUILD_WARNINGS", "deny");

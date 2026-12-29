@@ -5834,6 +5834,8 @@ tables and running games. The narrow layout keeps the online count. Its
 popover separates gateway totals from seats on the current page. Unknown
 counts stay distinct from zero. For an administrator of the gateway the
 pill opens their page instead (`docs/client-lobby.md` §"Administration").
+In a page it never does, and the popover says that a gateway is administered from
+the desktop app.
 The other controls are the settings gear, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
@@ -13251,7 +13253,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   good, any other failure redials after 0.5 s doubling to 15 s. Standalone
   gateway accounts unlock a password-encrypted local vault off the render
   thread before chat starts; session resume may require **Unlock chat**.
-  Guests and browser tabs keep chat keys/history only in memory. Normal
+  Guests and browser tabs keep chat keys/history only in memory; on Baylee's
+  own page Central keeps the history for the account, sealed. Normal
   startup never reads the OS keychain, and `BAYLEE_KEY_STORE=off` does not
   enable a plaintext chat fallback. The desktop migration removes old key
   sources without reading them. See [password-vault.md](password-vault.md) for the key
@@ -14895,6 +14898,18 @@ has no route under `/play` and a test keeps it so
   stops the first; two would share one session and one table and take both away
   from each other. A page the browser brings back from its back cache starts
   over.
+- **A hidden page plays on.** The game takes a step with each frame, and a
+  browser asks a hidden page for none: a turn the player skips would keep the
+  table waiting, and a ranked game must hear every few seconds that its seat is
+  taken. So `boot.js` starts `web/clock.js` (named by its content, as every script a
+  worker starts with) in a worker, which beats four times a
+  second while the page is hidden, and each beat hands the game the frame it asked
+  the browser for (`playOnWhileHidden`). Such a frame draws nothing
+  (`standalone::page`). The page's own timers would not do, a browser slows them
+  to one a minute. A browser that freezes the page stops this clock too, as a
+  phone does that puts the browser away and a laptop that falls asleep. The first
+  frame afterwards is then ten seconds late or more, which every platform treats
+  as a lost line (`lifecycle`, `passing`): the client dials again and says so.
 - **A phone is asked first** (the owner's PM, 20.12.2026). The game took 1 to
   1.6 GB in a browser (measured that day at a phone's size, in Chrome and in
   WebKit on a Mac; since 29.12.2026 it is about 250 MB less in Chrome), and a phone without that throws the page away and loads it again. So
@@ -14938,7 +14953,7 @@ has no route under `/play` and a test keeps it so
   script of the page's origin can read it. Sockets open with tickets bought
   over `POST /ws-ticket` (#294), because a browser cannot put a header on a
   WebSocket.
-- **What a browser leaves out**, and says so where it would stand: Ranked,
+- **What a gateway's page leaves out**, and says so where it would stand: Ranked,
   friends, chat, the account's own deck collection (encrypted under a key that
   never reaches the page), the Tower, Daily and Weekly, Advent, Adventure, the
   assistant, language-model seats, updates. The table's chat is left out too
@@ -15031,6 +15046,30 @@ has no route under `/play` and a test keeps it so
   the game is followed by the views its socket brings the page. An error in the
   console, a file the build does not hold, a refusal at the table or the clock
   (`--seconds`) fails it, with a picture of where it stood.
+
+### Baylee's own page
+
+`https://play.baylee.app` is the same build, served by a site block of its own
+(`scripts/server/play-app.caddy`). `boot.js` tells by its address that no gateway
+stands behind it, and the client is then the desktop's: an account of Baylee Central,
+the gateways Central lists, friends and chat, invitations, the account's own decks,
+Ranked and the Tower. What protects the account, and against what, stands in
+`docs/central-login.md` §"Baylee's own page"; here is how it is put together.
+
+- **The account is not in the game.** `baylee-account-worker` is a second, small
+  program in a worker beside the game. It alone holds the session and the master key.
+  The game asks it by messages (`baylee-account`, `ToAccount`), and what the lobby
+  calls is one interface: a direct call on a desktop, a message in a page. The game's
+  own module does not link the code that could hold a key: a test of the gate reads
+  what each of the two links (`platform/page_tests.rs` in baylee-tools).
+- **Signing in** happens on baylee.app, as in a gateway's page. The code comes back
+  behind the `#`, `boot.js` takes it out before anything loads, and the worker trades
+  it for a session of twelve hours at most. A reload stays signed in.
+- **A link** (`baylee://…`) opens the page as `#baylee://…` and waits in the tab until
+  the player is signed in.
+- **What it leaves out**, and says so where it would stand: administration (in the
+  gateway's popover, for a page never asks who administers), Adventure,
+  language-model seats and updates.
 
 ## On a phone
 

@@ -4,25 +4,13 @@
 //! learnt the request. A title is the player's own text, so it is not sent
 //! to find out: the same question is asked without one first, and the title
 //! follows only once Central has answered it in this session.
+use super::RankedTableDecks as TableDecks;
 use super::{Account, Error};
 use crate::ranked::{
-    Format, Id,
-    replica::{SeatRequest, SeatResponse, TableDeck},
+    Id,
+    replica::{SeatRequest, SeatResponse},
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-
-/// What Central showed of a match's two decks.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TableDecks {
-    /// The format Central holds the match in.
-    pub format: Format,
-    /// Both chairs in seat order. The other chair's details are missing
-    /// until the game has started.
-    pub decks: [TableDeck; 2],
-    /// Central has taken this chair's title, or refused it for this match:
-    /// it is not sent again.
-    pub title_settled: bool,
-}
 
 /// Whether this session's Central has answered a request for table decks.
 #[derive(Debug, Default)]
@@ -123,6 +111,7 @@ impl Account {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ranked::{Format, replica::TableDeck};
 
     const MATCH: Id = [7; 16];
 

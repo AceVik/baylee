@@ -5,9 +5,10 @@
 //! thought about does not compile. What holds a connection crosses as the
 //! fields it was made from, and the other side makes the connection again.
 use crate::{
-    Admission, ChallengeSeat, CreatedInvite, Error, FriendInvites, NewInvite, Own, Part,
-    RankedDeck, RankedHostDocument, RankedPlay, RankedSeat, RankedTableDecks, SeatRefusal, Sent,
-    SignedIn, TowerHttp, TowerPlay, TowerSeat, Turned, advent, assistant, challenges, chat,
+    AccountSummary, Admission, ChallengeSeat, CreatedInvite, Error, FriendInvites, NewInvite, Own,
+    OwnPicture, Part, Polled, RankedDeck, RankedHostDocument, RankedPlay, RankedSeat,
+    RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TicketedSocket, TowerHttp, TowerPlay,
+    TowerSeat, Turned, advent, assistant, challenges, chat,
     decks::{DeckDraft, DeckSave, DeckSnapshot, DeckSummary, ImportedDeck, ImportedVersion},
     ranked::{self, replica},
     social, terms,
@@ -19,10 +20,6 @@ use central_api::{
     owner::{PlaySession, SessionInfo},
     picture::{Picture, PictureNotice, PictureRefusal, UploadBlock},
     presence, tower_awards,
-};
-use central_client::{
-    AccountSummary, OwnPicture,
-    assistant::{Polled, Started},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -140,6 +137,7 @@ plain!(
     assistant::Offer,
     assistant::Tier,
     awards::Awards,
+    awards::PlayerAwards,
     baylee_tower_api::Host,
     central_api::tower_access::Grant,
     challenges::Attempt,
@@ -153,7 +151,9 @@ plain!(
     DeckSummary,
     games::GameCursor,
     games::GamePage,
+    games::PlayerGames,
     EmailState,
+    crate::funding::Funding,
     Picture,
     PictureNotice,
     PictureRefusal,
@@ -302,6 +302,13 @@ impl Crosses for Instant {
     }
 }
 
+/// Whether both are the same Central. What came back from the page knows Central by
+/// its origin; where a page reaches one on this machine is the worker's to know.
+#[cfg(feature = "client")]
+pub(crate) fn same(one: &Endpoint, other: &Endpoint) -> bool {
+    one.origin() == other.origin()
+}
+
 /// Its origin, and whether it is the live one.
 impl Crosses for Endpoint {
     type Wire = (String, bool);
@@ -341,6 +348,7 @@ record!(RankedPlay {
     seat: RankedSeat,
     renew_at: Instant,
 });
+record!(TicketedSocket { url: String, ticket: Zeroizing<String> });
 record!(RankedHostDocument {
     offer: replica::HostConsentOffer,
     document: Option<terms::TermsDocument>,

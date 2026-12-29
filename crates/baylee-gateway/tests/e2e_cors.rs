@@ -100,3 +100,62 @@ fn no_answer_is_a_page_on_this_origin() {
         );
     }
 }
+
+/// Every route of the published contract, with its methods.
+fn routes() -> Vec<(String, String)> {
+    let contract = include_str!("../../../docs/api/gateway.openapi.yaml");
+    let mut routes = Vec::new();
+    let mut path = None;
+    for line in contract.lines() {
+        let Some(name) = line.strip_suffix(':') else {
+            continue;
+        };
+        if let Some(name) = name.strip_prefix("  ").filter(|name| name.starts_with('/')) {
+            // A parameter's value: no row anywhere has this name.
+            let filled = name.split('/').map(|part| {
+                if part.starts_with('{') {
+                    "019b0000-0000-7000-8000-000000000000"
+                } else {
+                    part
+                }
+            });
+            path = Some(filled.collect::<Vec<_>>().join("/"));
+        } else if let (Some(path), Some(method)) = (&path, name.strip_prefix("    "))
+            && ["get", "post", "put", "patch", "delete"].contains(&method)
+        {
+            routes.push((method.to_uppercase(), path.clone()));
+        }
+    }
+    routes
+}
+
+/// `*` means that any page may talk to a gateway, as any program can. It must
+/// never mean that a page talks as its visitor: no answer lets a browser add a
+/// cookie, none sets one, and one that comes all the same changes nothing.
+#[test]
+fn no_route_takes_a_cookie_from_another_page() {
+    let gw = spawn_gateway("cors_cookies");
+    let routes = routes();
+    assert!(routes.len() > 60, "{} routes read", routes.len());
+    let secret = "ab".repeat(32);
+    let cookie = format!("__Host-baylee-play={secret}; baylee-play={secret}");
+    for (method, path) in &routes {
+        let origin = ("Origin", "https://example.org");
+        let asked = ("Access-Control-Request-Method", method.as_str());
+        let answers = [
+            http_headers(gw.port, "OPTIONS", path, &[origin, asked]),
+            http_headers(gw.port, method, path, &[origin]),
+            http_headers(gw.port, method, path, &[origin, ("Cookie", &cookie)]),
+        ];
+        for (_, head) in &answers {
+            for never in ["access-control-allow-credentials", "set-cookie"] {
+                assert!(!head.contains(never), "{method} {path}: {head}");
+            }
+        }
+        let [_, (without, _), (with, _)] = answers;
+        assert!(
+            with == without || [with, without].contains(&429),
+            "{method} {path}: {without} without a cookie, {with} with one"
+        );
+    }
+}

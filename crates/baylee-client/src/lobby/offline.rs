@@ -40,7 +40,6 @@ const PORTRAITS: &str = "offline-portraits.json";
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod mcp;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migrate;
 mod rules;
 mod sets;

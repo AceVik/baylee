@@ -4,12 +4,12 @@ use super::{
     Zeroizing, select_device, social,
 };
 
-pub(super) fn prepare(
+pub(super) async fn prepare(
     handle: &Handle,
     session: &Session,
     records: &mut Vec<ChatDevice>,
     derived: DeviceKey,
-    load: impl Fn(&ChatDevice) -> Result<MemoryDisk, Error>,
+    load: impl AsyncFn(&ChatDevice) -> Result<MemoryDisk, Error>,
 ) -> Result<(ChatDevice, MemoryDisk), Error> {
     let device = select(records, &derived, session)?;
     let known = records.iter().any(|record| record.device == device.device);
@@ -17,15 +17,16 @@ pub(super) fn prepare(
         .iter()
         .find(|record| !record.retired && record.device != device.device);
     let base = if device.history.is_some() || legacy.is_none() {
-        load(&device)?
+        load(&device).await?
     } else {
-        migrate(legacy.ok_or(Error::Authentication)?, &device, &load)?
+        migrate(legacy.ok_or(Error::Authentication)?, &device, &load).await?
     };
     // Publish no replacement or retirement. An interrupted initial upload leaves
     // history=None; the next attempt reconstructs the same state from the old slot.
     if !known {
         handle
             .archive_chat_device(device.clone())
+            .await
             .map_err(super::account_err("filing this account's chat record"))?;
         records.push(device.clone());
     }
@@ -74,12 +75,12 @@ fn select(
     })
 }
 
-fn migrate(
+async fn migrate(
     legacy: &ChatDevice,
     next: &ChatDevice,
-    load: &impl Fn(&ChatDevice) -> Result<MemoryDisk, Error>,
+    load: &impl AsyncFn(&ChatDevice) -> Result<MemoryDisk, Error>,
 ) -> Result<MemoryDisk, Error> {
-    let mut base = load(legacy)?;
+    let mut base = load(legacy).await?;
     let previous = baylee_seal::DeviceSecrets::from_bytes(legacy.key.bytes());
     let current = baylee_seal::DeviceSecrets::from_bytes(next.key.bytes());
     if let Some(state) = base.read(social::disk::STATE_FILE) {

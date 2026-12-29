@@ -446,7 +446,6 @@ fn settings_scroll_by_wheel_and_swipe_and_keep_the_offset_after_an_edit() {
 /// Save is gone from the screen, and `Enter` writes nothing; mended, the
 /// file is written. In a scratch directory: a test never opens the
 /// player's own file.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn the_seat_panel_is_typed_into_and_saved_from_the_settings_screen() {
     use baylee_client_core::i18n::Phrase;
@@ -555,7 +554,6 @@ fn the_seat_panel_is_typed_into_and_saved_from_the_settings_screen() {
 /// it out of the box and hands it to the store. In a test the store is
 /// never the player's: the job is answered "unavailable" without a
 /// process run, and the box says so.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_key_typed_into_its_box_is_only_ever_drawn_as_dots() {
     use crate::seatpanel::KeyPress;
@@ -668,7 +666,6 @@ fn a_key_typed_into_its_box_is_only_ever_drawn_as_dots() {
 
 /// A failed credential-store check shows its error without leaving
 /// "Asking this machine's credential store…" standing beside it.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn credential_store_error_hides_the_asking_status_line() {
     use baylee_client_core::i18n::Phrase;
@@ -736,7 +733,6 @@ fn credential_store_error_hides_the_asking_status_line() {
 /// fields on its sheet — the first ones shown, Advanced's behind its
 /// disclosure; Close and Esc put the sheet away, and the list's row opens
 /// it again.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_profile_is_edited_on_its_sheet_with_advanced_behind_a_disclosure() {
     use baylee_client_core::llmseat::panel::{Act, Slot};
@@ -791,7 +787,6 @@ fn a_profile_is_edited_on_its_sheet_with_advanced_behind_a_disclosure() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn discarding_a_new_profile_clears_the_profile_sheet_modal_flag() {
     use baylee_client_core::llmseat::panel::Act;

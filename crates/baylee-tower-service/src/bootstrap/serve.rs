@@ -13,12 +13,15 @@ pub(super) async fn run(store: Store, service: Service, development: bool) -> Re
     }
     let shutdown = Shutdown::new()?;
     let endpoint = service.endpoint(development)?;
-    let players = Players::new(
+    let mut players = Players::new(
         store.clone(),
         &endpoint,
         &service.origin,
         service.record_bytes,
     )?;
+    if let Some(page) = &service.page {
+        players = players.with_page(page)?;
+    }
     let courier = if let Some(awards) = service.awards {
         let principal = store.authenticate_operator(awards.courier.digest()).await?;
         Some(Courier::new(

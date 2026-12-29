@@ -6,9 +6,7 @@ use baylee_client_core::challenges::{Action, State};
 pub(super) mod draw;
 mod keys;
 pub(super) use draw::draw;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) mod native;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) use native::{ask, returned, seated};
 #[cfg(feature = "dev-control")]
 mod visual_fixture;
@@ -20,13 +18,9 @@ pub(crate) struct Ui {
     pub(super) playing: Option<([u8; 16], String)>,
     /// An ended table awaiting Central's durable result delivery.
     pub(super) pending_result: bool,
-    #[cfg(not(target_arch = "wasm32"))]
     pending_task: Option<[u8; 16]>,
-    #[cfg(not(target_arch = "wasm32"))]
     returning: Option<([u8; 16], [u8; 16])>,
-    #[cfg(not(target_arch = "wasm32"))]
     session: Option<central::Handle>,
-    #[cfg(not(target_arch = "wasm32"))]
     inbox: Arc<Mutex<Option<native::Finished>>>,
 }
 
@@ -35,7 +29,6 @@ pub(super) fn install(app: &mut App) {
     crate::challenge_art::install(app);
     app.add_systems(Update, draw::presentation::count_down);
     app.add_systems(Update, stand_the_switch.after(poll).before(ui));
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         Update,
         native::tick
@@ -78,39 +71,34 @@ pub(super) fn current(state: &LobbyState) -> bool {
 }
 
 pub(super) fn press(action: Action, cx: super::press::Cx<'_, '_, '_, '_, '_>) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        cx.state.echoes.opened = false;
-        if matches!(
-            action,
-            Action::Select(_) | Action::Tower(baylee_client_core::tower::Action::Open)
-        ) {
-            cx.state.hub = Hub::Challenges;
-            cx.state.ensure_central_lobby(cx.mailbox);
-        }
-        if matches!(
-            action,
-            Action::Play | Action::Tower(baylee_client_core::tower::Action::Play)
-        ) && cx.state.lobby.awaiting().is_some()
-        {
-            cx.state
-                .lobby
-                .tell_refusal(Phrase::ChallengeLeaveTable, &[]);
-            return;
-        }
-        ask(cx.state, action);
-        if matches!(action, Action::Select(_) | Action::Back) {
-            cx.scrolled.set(List::Table, 0.0);
-        }
-        // Another board or page starts at its top; the page it stands on
-        // stays where the player reads it.
-        if matches!(
-            action,
-            Action::Select(_) | Action::Board(_) | Action::Page(_)
-        ) {
-            cx.scrolled.set(List::Standings, 0.0);
-        }
+    cx.state.echoes.opened = false;
+    if matches!(
+        action,
+        Action::Select(_) | Action::Tower(baylee_client_core::tower::Action::Open)
+    ) {
+        cx.state.hub = Hub::Challenges;
+        cx.state.ensure_central_lobby(cx.mailbox);
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = (action, cx);
+    if matches!(
+        action,
+        Action::Play | Action::Tower(baylee_client_core::tower::Action::Play)
+    ) && cx.state.lobby.awaiting().is_some()
+    {
+        cx.state
+            .lobby
+            .tell_refusal(Phrase::ChallengeLeaveTable, &[]);
+        return;
+    }
+    ask(cx.state, action);
+    if matches!(action, Action::Select(_) | Action::Back) {
+        cx.scrolled.set(List::Table, 0.0);
+    }
+    // Another board or page starts at its top; the page it stands on
+    // stays where the player reads it.
+    if matches!(
+        action,
+        Action::Select(_) | Action::Board(_) | Action::Page(_)
+    ) {
+        cx.scrolled.set(List::Standings, 0.0);
+    }
 }

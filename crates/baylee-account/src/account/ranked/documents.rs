@@ -1,36 +1,7 @@
-use super::{Account, Endpoint, Error, Fence, Id, SeatRequest, SeatResponse};
-use crate::{
-    ranked::replica::HostConsentOffer,
-    terms::{TermsDocument, TermsSubject},
+use super::{
+    Account, Error, Id, RankedHostDocument, RankedHostDocuments, SeatRequest, SeatResponse,
 };
-
-/// The operator named by Central and the exact, digest-checked text to show.
-#[derive(Clone, PartialEq, Eq)]
-pub struct RankedHostDocument {
-    /// Current host identity, function and the account's standing.
-    pub offer: HostConsentOffer,
-    /// Full verified terms, including translations, if this operator publishes any.
-    pub document: Option<TermsDocument>,
-}
-
-/// A participant's view of all operators who may receive match data. Bound to
-/// the Central account, match, generation and each exact document version.
-#[derive(Clone)]
-pub struct RankedHostDocuments {
-    /// Assigned hosting generation.
-    pub fence: Fence,
-    /// All named operators whom the UI must display.
-    pub hosts: Vec<RankedHostDocument>,
-    owner: Id,
-    endpoint: Endpoint,
-}
-
-crate::clerk::wire::record!(RankedHostDocuments {
-    fence: Fence,
-    hosts: Vec<RankedHostDocument>,
-    owner: Id,
-    endpoint: Endpoint,
-});
+use crate::{clerk::wire::same, ranked::replica::HostConsentOffer, terms::TermsSubject};
 
 impl Account {
     /// Fetch and verify participant-specific operator offers directly from Central.
@@ -62,7 +33,7 @@ impl Account {
 impl RankedHostDocuments {
     fn current(&self, account: &Account) -> Result<Vec<HostConsentOffer>, Error> {
         if self.owner != account.session.identity().account
-            || self.endpoint != *account.http.endpoint()
+            || !same(&self.endpoint, account.http.endpoint())
         {
             return Err(Error::Conflict);
         }
@@ -142,6 +113,7 @@ fn shown(assigned: &[HostConsentOffer], displayed: &[RankedHostDocument]) -> boo
 mod tests {
     use super::*;
     use crate::ranked::replica::{HostApproval, Role};
+    use crate::terms::TermsDocument;
 
     #[test]
     fn every_assigned_operator_and_its_actual_text_must_have_been_shown() {

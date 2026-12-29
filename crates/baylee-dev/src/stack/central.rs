@@ -36,6 +36,11 @@ pub(super) const SITE_PORT: u16 = 28792;
 /// The website as a browser opens it: what "Register" in the client links to.
 pub(super) const WEBSITE_PORT: u16 = 28794;
 
+/// Central's listener for Baylee's own page (`--page`).
+pub(super) const PAGE_PORT: u16 = 28796;
+/// The made-up players of a stack with that page: two, who can meet in Ranked.
+const PLAYERS: [(&str, &str); 2] = [("page_one", "PageOne"), ("page_two", "PageTwo")];
+
 /// Central's liveness route on its native listener.
 pub(super) const LIVE: &str = "/health/live";
 
@@ -337,6 +342,8 @@ pub(super) struct Launch<'a> {
     pub tower_origin: &'a str,
     /// The Tower authority's award credential, which Central must know.
     pub tower_issuer: &'a str,
+    /// Where Baylee's own page is served on this machine.
+    pub page: Option<u16>,
 }
 
 /// Provisions a fresh Central in the stack's PostgreSQL and starts the
@@ -391,6 +398,13 @@ fn provision(launch: &Launch<'_>) -> Result<Fresh> {
         .context("creating Central's roles and database")?;
 
     let password = crate::secret::hex(12)?;
+    let players: Vec<Value> = PLAYERS
+        .iter()
+        .filter(|_| launch.page.is_some())
+        .map(|(username, display_name)| {
+            json!({ "username": username, "display_name": display_name, "password": password })
+        })
+        .collect();
     let reply = provision::ask(
         launch.bin_dir,
         launch.logs_dir,
@@ -410,6 +424,7 @@ fn provision(launch: &Launch<'_>) -> Result<Fresh> {
                 "display_name": "DevAdmin",
                 "password": password,
             },
+            "players": players,
         }),
     )?;
     let applied: Vec<String> = serde_json::from_value(reply["migrations"].clone())
@@ -421,7 +436,8 @@ fn provision(launch: &Launch<'_>) -> Result<Fresh> {
         );
     }
     // A browser signs in only at a gateway the registry lists and an
-    // administrator approved, the official one too.
+    // administrator approved, the official one too, and Central gives a ranked
+    // match only to one that is approved for it.
     launch
         .pg
         .sql(
@@ -429,8 +445,8 @@ fn provision(launch: &Launch<'_>) -> Result<Fresh> {
             &format!(
                 "INSERT INTO central_identity.gateways (official, origin, name, version, website) \
                  VALUES (true, '{0}', 'Local stack', '1', '{0}/'); \
-                 INSERT INTO central_identity.gateway_approvals (gateway_id) \
-                 SELECT id FROM central_identity.gateways WHERE official;",
+                 INSERT INTO central_identity.gateway_approvals (gateway_id, ranked_verified) \
+                 SELECT id, true FROM central_identity.gateways WHERE official;",
                 launch.gateway_origin
             ),
         )
@@ -458,6 +474,9 @@ fn serve(launch: &Launch<'_>, fresh: &Fresh) -> Result<Vec<ManagedChild>> {
     )?;
     wait_http_ok(NATIVE_PORT, LIVE, &mut service, Duration::from_secs(20))?;
     wait_tcp(BROWSER_PORT, &mut service, Duration::from_secs(20))?;
+    if launch.page.is_some() {
+        wait_tcp(PAGE_PORT, &mut service, Duration::from_secs(20))?;
+    }
     children.push(service);
 
     let mut site = ManagedChild::spawn_with_input(
@@ -507,6 +526,7 @@ fn keep_secrets(launch: &Launch<'_>, fresh: &Fresh) -> Result<Linked> {
             "username": ACCOUNT,
             "password": fresh.password,
             "website": origin(WEBSITE_PORT),
+            "players": launch.page.map(|_| PLAYERS.map(|(username, _)| username)),
             "note": "A synthetic administrator on this local stack only; it is gone when the stack stops.",
         }))?,
     )?;
@@ -521,7 +541,7 @@ fn keep_secrets(launch: &Launch<'_>, fresh: &Fresh) -> Result<Linked> {
 
 /// `central-service --dev-accounts-stdin`'s settings.
 fn service_settings(launch: &Launch<'_>, fresh: &Fresh) -> Value {
-    json!({
+    let mut settings = json!({
         "endpoint": origin(NATIVE_PORT),
         "gateway": launch.gateway_origin,
         "tower_origin": launch.tower_origin,
@@ -545,7 +565,14 @@ fn service_settings(launch: &Launch<'_>, fresh: &Fresh) -> Value {
         // settings on the local website (`docs/client.md` §"The assistant").
         "assistant_fake": true,
         "web_play": true,
-    })
+    });
+    if let Some(page) = launch.page {
+        settings["page"] = json!({
+            "listen": format!("127.0.0.1:{PAGE_PORT}"),
+            "origin": origin(page),
+        });
+    }
+    settings
 }
 
 /// `central-web --config-stdin`'s settings: no secret in them.

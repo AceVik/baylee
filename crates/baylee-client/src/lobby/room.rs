@@ -29,7 +29,6 @@ mod rules;
 mod seat;
 pub(super) mod table_rules;
 pub(super) use seat::fit_set_faces;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) use seat::install_deck_frames;
 pub(super) use seat::motion;
 pub(super) use seat::reasons;
@@ -371,7 +370,6 @@ pub(crate) enum RoomPress {
     SaveRoom(bool),
     /// Apply a chosen deck directly to this seat.
     RoomDeck(usize, u32, usize),
-    #[cfg(not(target_arch = "wasm32"))]
     PreviewSeat(u32),
     /// Open the host's choice of formats and ban lists.
     OpenLists,
@@ -596,7 +594,6 @@ impl RoomPress {
                 let request = state.lobby.save_room(remove_password);
                 dispatch(state, mailbox, request);
             }
-            #[cfg(not(target_arch = "wasm32"))]
             RoomPress::PreviewSeat(seat) => {
                 if state.room_deck_seat == Some(seat)
                     && state.lobby.awaiting().is_some_and(|h| h.seat == seat)

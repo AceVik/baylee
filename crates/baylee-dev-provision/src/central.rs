@@ -48,6 +48,9 @@ pub(crate) struct Input {
     /// The Tower authority's award credential, 64 lowercase hex digits.
     issuer: String,
     account: Account,
+    /// Further accounts, of players who administer nothing.
+    #[serde(default)]
+    players: Vec<Account>,
 }
 
 #[derive(Deserialize)]
@@ -127,7 +130,9 @@ pub(crate) async fn run(input: Input) -> Result<Reply> {
     // account on a loopback database, not a registration to be priced.
     .with_registration_challenge(0, proof::MIN_MEMORY, Duration::ZERO)
     .with_legacy(legacy.clone());
-    enroll(&service, &endpoint, &input.account, &input.gateway).await?;
+    for account in std::iter::once(&input.account).chain(&input.players) {
+        enroll(&service, &endpoint, account, &input.gateway).await?;
+    }
     drop(service);
     let _ = legacy.close().await;
     let _ = store.close().await;

@@ -1,3 +1,4 @@
+use super::password::*;
 use super::*;
 
 fn fixture() -> (std::path::PathBuf, Session) {

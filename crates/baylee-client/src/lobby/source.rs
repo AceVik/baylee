@@ -307,9 +307,13 @@ pub(crate) fn take_opened_urls_for_test(app: &App) -> Vec<String> {
 }
 
 /// Hands `url` to the system's browser.
-#[cfg(not(test))]
-fn browse(url: &str) {
-    if let Err(err) = webbrowser::open(url) {
+pub(crate) fn browse(url: &str) {
+    // PLATFORM(browser): a page opens it itself, and tells it nothing of the player.
+    #[cfg(target_arch = "wasm32")]
+    let opened = baylee_account_page::leave::beside(url).map_err(|why| format!("{why:?}"));
+    #[cfg(not(target_arch = "wasm32"))]
+    let opened = webbrowser::open(url);
+    if let Err(err) = opened {
         warn!("could not open {url}: {err}");
     }
 }

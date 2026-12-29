@@ -601,6 +601,8 @@ on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
 ## Builds and the local gate (`baylee-build`, `cargo dev`)
 
 - `BAYLEE_BUILD_STAMP`: `none` builds a debug profile, or the profile `ci-release` (CI's optimized tests, never shipped), without its stamp (commit, branch, build number and date say `unknown` or `0`), so that a commit is no reason to compile `baylee-build` and everything above it again. `cargo dev gate` sets it for its test step (`target/gate`), CI's `test` and `test-release` jobs for theirs; every other release profile (`release`, `dist`, `package-check`) ignores it. Anything else, or unset: the build says what it is.
+- `BAYLEE_ACCOUNT_LOCAL`: set, a build of the browser client gets an account's worker that takes the address of a Central on this machine from its page (`docs/dev/commands.md`, `cargo dev stack up --central … --page`). The program says so, and no release is made of it (`baylee_ops::webclient`).
+- `BAYLEE_BROWSER`: the Chrome or Chromium `cargo dev account-page` starts, headless and with a profile of its own (`--browser`); unset, one found on the path or in `/Applications`. The command hands its test the built page as `BAYLEE_ACCOUNT_PAGE`.
 - `BAYLEE_SCCACHE`: `0` keeps `cargo dev gate`, `gate features` and `land` from compiling through sccache where it is installed.
 - `BAYLEE_GATE_ALL`: set, `cargo dev gate` and `cargo dev land` run every test, also the slow ones left out while their crate is untouched (`--all`).
 - `BAYLEE_PG_BIN`: optional directory containing `initdb`, `pg_ctl`, `psql` and `pg_isready` for `cargo dev stack` when PostgreSQL 18 is neither in a standard prefix nor on `PATH`.

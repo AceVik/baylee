@@ -8,64 +8,14 @@
 //! that gets no answer says nothing about the others.
 use super::Account;
 use crate::Error;
+use crate::said::{Own, Part, Sent, SignedIn};
 use central_api::email::{EmailRequest, EmailState};
 use central_api::export::AccountExport;
-use central_api::owner::{PlaySession, SessionInfo, SessionKind};
+use central_api::owner::SessionKind;
 use central_api::picture::PictureUpload;
-pub use central_api::picture::{PictureNotice, PictureReason, PictureRefusal, UploadBlock};
-pub use central_client::{AccountSummary, OwnPicture};
 use serde::Serialize;
 
-/// Where the account is signed in.
-#[derive(Debug)]
-pub struct SignedIn {
-    /// The client's session and the website's, the asking one first.
-    pub sessions: Vec<SessionInfo>,
-    /// The browsers that play at a gateway.
-    pub plays: Vec<PlaySession>,
-}
-
-/// What became of a picture that was sent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sent {
-    /// It is the account's picture now.
-    Stored,
-    /// No picture is taken from this account for now.
-    Blocked,
-    /// Central did not take the picture, and why.
-    Refused(PictureRefusal),
-}
-
-/// What Central said of one part of the page.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub enum Part<T> {
-    /// This is so.
-    Told(T),
-    /// This Central has it on its website alone.
-    #[default]
-    Website,
-    /// It gave no answer this time: nothing is known, and it may be asked
-    /// again.
-    Failed(Error),
-}
-
 impl<T> Part<T> {
-    /// What Central told, if it did.
-    pub const fn told(&self) -> Option<&T> {
-        match self {
-            Self::Told(value) => Some(value),
-            Self::Website | Self::Failed(_) => None,
-        }
-    }
-
-    /// [`Self::told`], to be changed.
-    pub const fn told_mut(&mut self) -> Option<&mut T> {
-        match self {
-            Self::Told(value) => Some(value),
-            Self::Website | Self::Failed(_) => None,
-        }
-    }
-
     const fn failed(&self) -> Option<Error> {
         match self {
             Self::Failed(error) => Some(*error),
@@ -74,31 +24,7 @@ impl<T> Part<T> {
     }
 }
 
-/// Everything the page shows, read at once.
-#[derive(Debug, Default)]
-pub struct Own {
-    /// The e-mail address and one that waits for its code.
-    pub email: Part<EmailState>,
-    /// Its names and its tag.
-    pub summary: Part<AccountSummary>,
-    /// The profile picture.
-    pub picture: Part<OwnPicture>,
-    /// Whether the public page is shown.
-    pub public_page: Part<bool>,
-    /// Where the account is signed in.
-    pub signed_in: Part<SignedIn>,
-}
-
 impl Own {
-    /// `Name#Tag`, as others see the player; the username while there is no
-    /// display name.
-    #[must_use]
-    pub fn handle(&self) -> Option<String> {
-        let summary = self.summary.told()?;
-        let name = summary.display_name.as_ref().unwrap_or(&summary.username);
-        Some(super::format_profile_handle(name.clone(), summary.tag))
-    }
-
     /// Whether any part was told.
     const fn told_any(&self) -> bool {
         self.email.told().is_some()
@@ -186,8 +112,12 @@ impl Account {
             email: part(silent, || {
                 self.session.email(&self.http, EmailRequest::Status)
             }),
-            summary: part(silent, || self.session.account_summary(&self.http)),
-            picture: part(silent, || self.session.own_picture(&self.http)),
+            summary: part(silent, || {
+                self.session.account_summary(&self.http).map(Into::into)
+            }),
+            picture: part(silent, || {
+                self.session.own_picture(&self.http).map(Into::into)
+            }),
             public_page: part(silent, || self.session.public_page(&self.http)),
             signed_in: part(silent, || self.signed_in()),
         };

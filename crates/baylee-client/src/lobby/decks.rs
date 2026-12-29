@@ -10,13 +10,11 @@
 
 mod filter;
 mod import;
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migration;
 pub(super) mod organizer;
 mod preview;
 mod undo;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) use import::paste_or_drop;
 pub(super) use import::{open_import, write_clipboard};
 pub(crate) use preview::rarity_dot_color;
@@ -166,7 +164,6 @@ pub(crate) enum DecksPress {
     Undo,
     /// The builder on a new deck.
     NewDeck,
-    #[cfg(not(target_arch = "wasm32"))]
     Migrate(migration::Action),
     /// The builder with the import dialog over it.
     Import,
@@ -403,7 +400,6 @@ impl DecksPress {
                     );
                 }
             }
-            #[cfg(not(target_arch = "wasm32"))]
             DecksPress::Migrate(action) => migration::press(state, mailbox, action),
             DecksPress::Import => {
                 let request = state.lobby.flush_delete();

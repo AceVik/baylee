@@ -7,6 +7,8 @@ WebNoSignIn = Ainda não é possível entrar por um navegador aqui. Use o aplica
 WebGetDesktop = Obter o aplicativo para desktop
 
 WebSignInStale = Esse login já foi usado ou demorou demais. Comece de novo.
+WebSignInNotYours = Esse login não foi iniciado neste navegador e por isso foi descartado. Se alguém enviou o link para você, não confie nele.
+WebApprovedGateways = No navegador você acessa os gateways aprovados pelo Baylee. Os outros, com o aplicativo instalado.
 
 WebSignedOut = Você saiu daqui. Talvez ainda esteja conectado em baylee.app.
 
@@ -19,6 +21,7 @@ WebDecks = Os decks salvos aqui ficam neste gateway. Os da sua conta são cripto
 WebNotHere = Ranqueadas, amigos, chat, a Torre, os desafios e o calendário do Advento estão só no aplicativo para desktop.
 
 WebDesktopOnly = Só no aplicativo para desktop
+WebNoAdministration = Só dá para administrar um gateway no aplicativo para desktop.
 
 WebTermsChanged = Este gateway tem novos termos de uso. Entre de novo em baylee.app para lê-los e aceitá-los.
 

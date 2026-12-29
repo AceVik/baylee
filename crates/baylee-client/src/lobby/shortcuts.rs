@@ -28,7 +28,6 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
             return ShellStack::default();
         }
         _ if state.settings.is_open() => Context::Settings,
-        #[cfg(not(target_arch = "wasm32"))]
         Screen::SignIn { .. } if state.hub == Hub::Ranked => Context::Play,
         Screen::SignIn { .. } if !state.central_ready() || state.showing_gateway_hub() => {
             Context::Front
@@ -39,9 +38,7 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
         Screen::Table if state.reads(Chapter::Decks) => Context::Decks,
         Screen::Table if state.reads(Chapter::Games) => Context::Replays,
         Screen::Table => match state.hub {
-            #[cfg(not(target_arch = "wasm32"))]
-            Hub::Ranked => Context::Play,
-            Hub::Play | Hub::Tables | Hub::Challenges => Context::Play,
+            Hub::Play | Hub::Tables | Hub::Ranked | Hub::Challenges => Context::Play,
             Hub::Gateways => Context::Front,
         },
     };
@@ -163,8 +160,8 @@ pub(super) fn write_stack(
     desk: Option<Res<crate::report::ReportDesk>>,
     chat: Option<Res<crate::social::ChatUi>>,
     reading: Option<Res<super::profilebook::Reading>>,
-    #[cfg(not(target_arch = "wasm32"))] appearance: Option<Res<super::deck_appearance::Page>>,
-    #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<super::advent::Book>>,
+    appearance: Option<Res<super::deck_appearance::Page>>,
+    advent: Option<Res<super::advent::Book>>,
     mut shell: ResMut<ShellStack>,
 ) {
     let held = journey.as_ref().is_some_and(|j| j.active())
@@ -174,7 +171,6 @@ pub(super) fn write_stack(
         || reading
             .as_deref()
             .is_some_and(super::profilebook::Reading::holds_keys);
-    #[cfg(not(target_arch = "wasm32"))]
     let held = held
         || appearance.is_some_and(|p| p.holds_keys())
         || advent.is_some_and(|book| book.holds_keys());
@@ -227,7 +223,6 @@ fn hub_sheet_open(state: &LobbyState) -> bool {
 /// a door there yet.
 #[allow(clippy::too_many_lines)] // one arm per action, read top to bottom
 pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press> {
-    #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked && state.ranked.show_decks {
         return None;
     }

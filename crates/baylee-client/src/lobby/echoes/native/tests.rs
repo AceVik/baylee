@@ -528,3 +528,39 @@ fn reopening_tower_after_medals_opens_the_expedition_instead_of_stale_medals() {
         "with an active run, Tower run opens back on the shop"
     );
 }
+
+/// Baylee's own page asks the Tower before and after the gateway's part, which
+/// needs an account.
+#[test]
+fn a_page_takes_no_seat_without_a_place_or_an_account() {
+    let mut state = LobbyState::default();
+    let run = with_run(&mut state).id;
+    let work = state.echoes.model.read(Uuid::now_v7(), Read::Run(run));
+    let place = |host| api::Location {
+        run,
+        revision: 1,
+        phase: api::Phase::Reserved,
+        host,
+        game: None,
+    };
+    let mut seating = seating::Seating::new(
+        Finished {
+            work: work.unwrap(),
+            response: None,
+            failure: None,
+            seat: None,
+        },
+        run,
+    );
+    assert_eq!(seating.question(), Some(api::Request::Locate { run }));
+    assert_eq!(seating.given(), Ok(false));
+    let nowhere = seating.heard(&place(None), None);
+    assert_eq!(nowhere, Err(Error::Conflict));
+    let host = api::Host {
+        id: Uuid::now_v7(),
+        name: "Host".into(),
+        origin: "https://gateway.example".into(),
+    };
+    assert_eq!(seating.heard(&place(Some(host)), None), Err(Error::Busy));
+    assert_eq!(seating.question(), Some(api::Request::Locate { run }));
+}

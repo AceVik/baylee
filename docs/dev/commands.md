@@ -30,6 +30,7 @@ DATABASE_URL=… cargo dev land [--check]       # full + features under the carg
 cargo dev --help                              # every development task (crates/baylee-dev); `cargo tools --help` the release/asset tools
 cargo dev e2e [filter…] [--jobs N]            # the client's end-to-end tests: a real dev-control client per test (docs/dev/e2e.md); local, not CI
 cargo dev lan-network [--sudo]                # the LAN party reached over a network of its own (Linux; docs/lan-party.md); before every release, by hand: neither gate nor CI runs it
+cargo dev account-page                        # the account's worker in a headless Chrome or Chromium (--browser, or BAYLEE_BROWSER), against a stand-in Central
 cargo dev api [check]                         # write (check) the API documents in docs/api/ from the servers' sources
 cargo dev api serve [--port 28768]            # those documents in Swagger UI, on 127.0.0.1 only
 ```
@@ -278,6 +279,19 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     Weekly Tower expedition, whose certification takes long. `status` shows
     each pass's last line; a failed pass is reported and the stack keeps
     running.
+
+  With `--page PORT` Central also listens for Baylee's own page
+  (`docs/central-login.md` §"Baylee's own page") on 28796 and takes it from
+  `http://127.0.0.1:PORT` alone. Build the page once for a developer's Central
+  (`BAYLEE_ACCOUNT_LOCAL=1 trunk build index.html --release --public-url /play/`
+  in `crates/baylee-client`) and serve it there with `cargo tools web drive
+  <dist> --own PORT`. Two made-up players, `page_one` and `page_two`, can sign in
+  at the website with the password in `<state>/central-account.json`; for a ranked
+  game between them build from a clean commit and with `BAYLEE_CATALOG_UPDATES=on`:
+  Central hands a match only to a gateway that names its build and has filled its
+  card table. Central's
+  website needs a Node that runs TypeScript (22.18 or later; some distributions
+  leave that part out).
 
   Ports: Central 28790, its browser API 28791, the site server 28792, the
   website 28794, Tower 28795, besides the gateway's 28766. They are fixed (the

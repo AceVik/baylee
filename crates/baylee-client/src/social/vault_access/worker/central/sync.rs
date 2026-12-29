@@ -1,23 +1,25 @@
-//! Bounded ciphertext snapshots. Filesystem work and Central uploads run on the account worker.
+//! Bounded ciphertext snapshots. Central uploads run on the account worker.
 #![forbid(unsafe_code)]
 use super::super::{Error, Social, social};
-use super::{ChatDevice, ContextGuard, Handle};
-use social::disk::{ChatDisk, DirDisk, MemoryDisk};
+use super::{
+    ChatDevice, Handle,
+    place::{Local, Place},
+};
+use social::disk::{ChatDisk, MemoryDisk};
 use std::{
     collections::BTreeMap,
-    path::Path,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 pub(crate) struct SyncState {
-    disk: Mutex<DirDisk>,
+    local: Mutex<Local>,
     batch: Mutex<()>,
-    _context: Arc<ContextGuard>,
-    folder: std::path::PathBuf,
+    _place: Arc<Place>,
     device: ChatDevice,
     handle: Handle,
     changed: AtomicU64,
@@ -31,16 +33,15 @@ pub(crate) struct SyncState {
 
 impl SyncState {
     pub(super) fn new(
-        context: Arc<ContextGuard>,
-        folder: std::path::PathBuf,
+        place: Arc<Place>,
+        local: Local,
         device: ChatDevice,
         handle: Handle,
     ) -> Arc<Self> {
         Arc::new(Self {
-            disk: Mutex::new(DirDisk::new(&folder)),
+            local: Mutex::new(local),
             batch: Mutex::new(()),
-            _context: context,
-            folder,
+            _place: place,
             device,
             handle,
             changed: AtomicU64::new(1),
@@ -67,18 +68,15 @@ impl SyncState {
     }
 
     fn capture(&self) -> Result<(u64, BTreeMap<String, Vec<u8>>), Error> {
-        let (generation, folder) = {
+        let (generation, files) = {
             let _batch = self.batch.lock().map_err(|_| Error::Io)?;
-            let _disk = self.disk.lock().map_err(|_| Error::Io)?;
+            let local = self.local.lock().map_err(|_| Error::Io)?;
             if self.local_failed.load(Ordering::Acquire) {
                 return Err(Error::Io);
             }
-            (
-                self.changed.load(Ordering::Acquire),
-                snapshot(&self.folder)?,
-            )
+            (self.changed.load(Ordering::Acquire), local.snapshot()?)
         };
-        Ok((generation, account_part(&self.device, folder)?))
+        Ok((generation, account_part(&self.device, files)?))
     }
 
     pub(crate) fn acknowledged(&self) -> Option<u64> {
@@ -153,6 +151,10 @@ impl SyncState {
             return;
         }
         self.queue(true);
+        // PLATFORM(browser): a page waits for nothing; the job goes on by itself.
+        if cfg!(target_arch = "wasm32") {
+            return;
+        }
         let until = Instant::now() + Duration::from_secs(30);
         let Ok(mut guard) = self.complete.0.lock() else {
             return;
@@ -187,15 +189,15 @@ pub(super) struct SyncDisk(pub(super) Arc<SyncState>);
 impl SyncDisk {
     fn change(
         &self,
-        operation: impl FnOnce(&mut DirDisk) -> Result<(), String>,
+        operation: impl FnOnce(&mut dyn ChatDisk) -> Result<(), String>,
     ) -> Result<(), String> {
         let result = self
             .0
-            .disk
+            .local
             .lock()
             .map_err(|_| Error::Io.to_string())
-            .and_then(|mut disk| {
-                let result = operation(&mut disk);
+            .and_then(|mut local| {
+                let result = operation(&mut local.disk);
                 if result.is_ok() {
                     self.0.changed.fetch_add(1, Ordering::Release);
                 } else {
@@ -218,13 +220,13 @@ impl Drop for SyncDisk {
 }
 impl ChatDisk for SyncDisk {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
-        self.0.disk.lock().ok()?.read(path)
+        self.0.local.lock().ok()?.disk.read(path)
     }
     fn list(&self, dir: &str) -> Vec<String> {
         self.0
-            .disk
+            .local
             .lock()
-            .map_or_else(|_| Vec::new(), |disk| disk.list(dir))
+            .map_or_else(|_| Vec::new(), |local| local.disk.list(dir))
     }
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.change(|disk| disk.write(path, bytes))
@@ -234,9 +236,10 @@ impl ChatDisk for SyncDisk {
     /// stop the history's synchronisation.
     fn keep(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.0
-            .disk
+            .local
             .lock()
             .map_err(|_| Error::Io.to_string())?
+            .disk
             .write(path, bytes)
     }
     fn append(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
@@ -246,7 +249,7 @@ impl ChatDisk for SyncDisk {
         self.change(|disk| disk.remove(path))
     }
     fn remove_all(&mut self) -> Result<(), String> {
-        self.change(ChatDisk::remove_all)
+        self.change(|disk| disk.remove_all())
     }
 }
 
@@ -263,93 +266,10 @@ pub(super) fn account_part(
         .map_err(|_| Error::Format)
 }
 
-pub(super) fn snapshot(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Error> {
-    let files = local_snapshot(folder)?;
-    if !files.is_empty() && !files.contains_key(social::disk::STATE_FILE) {
-        return Err(Error::Format);
-    }
-    Ok(files)
-}
-
-/// Startup needs to distinguish orphaned logs from filesystem errors. Never
-/// publish this directly. Only the strict snapshot above may be uploaded.
-pub(super) fn local_snapshot(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Error> {
-    check_directory(folder)?;
-    check_directory(&folder.join(social::disk::HISTORY_DIR))?;
-    let mut files = BTreeMap::new();
-    let state = folder.join(social::disk::STATE_FILE);
-    match std::fs::symlink_metadata(&state) {
-        Ok(meta) if meta.is_file() => {
-            files.insert(
-                social::disk::STATE_FILE.into(),
-                super::super::bounded_read(&state)?,
-            );
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return Err(Error::Io),
-    }
-    match std::fs::read_dir(folder.join(social::disk::HISTORY_DIR)) {
-        Ok(entries) => {
-            let mut total = files.values().map(Vec::len).sum::<usize>();
-            for (at, entry) in entries.enumerate() {
-                if at == social::MAX_CONVERSATIONS {
-                    return Err(Error::Format);
-                }
-                let entry = entry.map_err(|_| Error::Io)?;
-                if !entry.file_type().map_err(|_| Error::Io)?.is_file() {
-                    return Err(Error::Io);
-                }
-                let name = entry.file_name().into_string().map_err(|_| Error::Format)?;
-                if name.starts_with('.') {
-                    continue;
-                }
-                let Some(stem) = name.strip_suffix(".log") else {
-                    return Err(Error::Format);
-                };
-                if stem.len() != 16
-                    || !stem
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                {
-                    return Err(Error::Format);
-                }
-                let bytes = super::super::bounded_read(&entry.path())?;
-                total += bytes.len();
-                if total > 256 * 1024 * 1024 {
-                    return Err(Error::Format);
-                }
-                files.insert(social::disk::history_path(&name), bytes);
-            }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return Err(Error::Io),
-    }
-    Ok(files)
-}
-
-fn check_directory(path: &Path) -> Result<(), Error> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if !meta.is_dir() || meta.file_type().is_symlink() {
-                return Err(Error::Io);
-            }
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::MetadataExt as _;
-                if meta.file_attributes() & 0x400 != 0 {
-                    return Err(Error::Io);
-                }
-            }
-            Ok(())
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(Error::Io),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::super::{OsEntropy, Scope};
+    use super::super::place::snapshot;
     use super::*;
     use baylee_account::chat::DeviceKey;
     use std::sync::mpsc;
@@ -368,7 +288,7 @@ mod tests {
         let _cleanup = Cleanup(root.clone());
         std::fs::create_dir(&root).unwrap();
         let context = Arc::new(
-            ContextGuard::open(
+            Place::at(
                 &root,
                 Scope::new("af03", "https://gateway.example").unwrap(),
             )
@@ -384,8 +304,8 @@ mod tests {
             retired: false,
             history: None,
         };
-        let folder = context.directory().join("test-chat");
-        let state = SyncState::new(context, folder, device, Handle::unavailable_for_test());
+        let local = Local::at(root.join("test-chat"));
+        let state = SyncState::new(context, local, device, Handle::unavailable_for_test());
         let mut disk = SyncDisk(state.clone());
         assert_eq!(state.acknowledged(), Some(1));
         let batch = state.begin_batch().unwrap();

@@ -13,6 +13,13 @@ WebGetDesktop = Get the desktop app
 # Back from the website with a code that is spent, too old or not this tab's.
 WebSignInStale = That sign-in was already used or took too long. Please start again.
 
+# Opened with the answer to a sign-in somebody else began.
+WebSignInNotYours = That sign-in was not started in this browser, so it was thrown away. If you were sent the link, do not trust it.
+
+# Under the address field of the gateway list on Baylee's own page, which may ask
+# approved gateways only.
+WebApprovedGateways = In the browser you can reach the gateways Baylee has approved. The installed app reaches any other.
+
 # After signing out in a browser.
 WebSignedOut = You are signed out here. You may still be signed in at baylee.app.
 
@@ -30,6 +37,10 @@ WebNotHere = Ranked, friends, chat, the Tower, challenges and the Advent calenda
 
 # A short mark on what a browser leaves out.
 WebDesktopOnly = Only in the desktop app
+
+# In the menu of the gateway a page plays on, where an administrator's
+# client opens their page.
+WebNoAdministration = A gateway can only be administered from the desktop app.
 
 # The account has not accepted the terms in force; that happens on the website.
 WebTermsChanged = This gateway has new terms of use. Sign in again at baylee.app to read and accept them.
