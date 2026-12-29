@@ -10,6 +10,8 @@ description = "Strict native Baylee Central transport and account data format"
 workspace = true
 
 [dev-dependencies]
+# A stand-in Central seals a made-up master key for a pairing (`clerk::tests`).
+central-crypto = { workspace = true }
 baylee-media = { workspace = true, features = ["fixture-art"] }
 
 [features]

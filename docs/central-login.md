@@ -53,6 +53,32 @@ thread owns the clerk and runs one job at a time to its end, every question in
 it answered at once. A new question is one entry in the list in
 `crates/baylee-account/src/clerk.rs`.
 
+### The account in another program
+
+`clerk::far` lets the account live elsewhere, which the browser needs: there it
+is to run in a worker of its own. The game holds a `Far`, whose clerk puts the
+same questions, and the account's program holds a `Served`, which answers them,
+renews the session and asks every ten seconds whether it still lives. Between
+them pass bytes; how those travel is the caller's.
+
+- **One job at a time.** `Far::work` runs a job to its end. Whoever drives it
+  takes the next job only then, as the desktop's thread does.
+- **An account that is gone stays gone.** Signed out, revoked, or a message that
+  does not read: the job under way is dropped, and no later one starts.
+- **What may cross is named type by type** (`clerk::wire`). An answer that holds
+  a credential gets no public `Serialize` by it. What holds a connection crosses
+  without it, and the other side makes a new one.
+- **Nine questions stay in the account's own program** and are refused from
+  elsewhere: the eight of the administration page, which no gateway opens to a
+  browser, and `finish_migration`, which only a sign-in with a password needs.
+- **What crosses to the game, for now.** The master key and the Central session
+  never do. The chat identity (`chat_identity`, the keys in `chat_devices`), the
+  keys of the local vaults (`local_vault_key`) and the tokens of gateways, Ranked
+  hosts and the Tower do, because the game uses them itself. So whoever reads the
+  game's memory has the chats for good, and can ask for everything else the
+  account answers for as long as it runs. They cannot take the key or the session
+  away with them.
+
 ## Who a gateway lets in
 
 Each gateway's operator chooses (owner's decision of 30.10.2026): its auth

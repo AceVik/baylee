@@ -1,8 +1,10 @@
 //! The account's dedicated Tower connection; strict TLS and no arbitrary destination.
+use crate::clerk::wire::Crosses;
 use crate::{Endpoint, Error};
 use baylee_tower_api::{self as api, Request, Response};
 use central_api::tower_access::Grant;
 use std::io::Read;
+use zeroize::Zeroizing;
 
 /// Short-lived native Tower access, obtained only through [`crate::Account::tower`].
 /// Never a Central session or gateway credential; deliberately not printable.
@@ -35,7 +37,32 @@ impl TowerSocket {
     }
 }
 
+/// The grant and whom it is for; the connection is made again.
+impl Crosses for TowerHttp {
+    type Wire = TowerWire;
+    fn out(self) -> TowerWire {
+        self.fields()
+    }
+    fn back((central, account, grant): TowerWire) -> Result<Self, Error> {
+        let grant = crate::clerk::wire::read(&Zeroizing::back(grant)?)?;
+        Self::new(&Crosses::back(central)?, account, grant)
+    }
+}
+
+pub(crate) type TowerWire = (
+    (String, bool),
+    [u8; 16],
+    crate::clerk::wire::Hidden<Vec<u8>>,
+);
+
 impl TowerHttp {
+    pub(crate) fn fields(&self) -> TowerWire {
+        // Its token has no copy but the one that is written. Bytes that could
+        // not be written do not read either.
+        let grant = crate::clerk::wire::write(&self.grant).unwrap_or_default();
+        (self.central.clone().out(), self.account, grant.out())
+    }
+
     /// Open the same delegated authority over the versioned native socket route.
     /// This does not dial or move the credential into a URL.
     #[must_use]

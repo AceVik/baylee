@@ -64,7 +64,7 @@ pub struct RankedHost {
 /// among its live ones (`Ai::Work`, baylee-central `docs/ai-players.md` §4),
 /// which no ticket holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Claim {
+pub(crate) enum Claim {
     /// The account's queue entry.
     Ticket(Id),
     /// An AI account's match, by its id.
@@ -79,6 +79,22 @@ pub struct RankedConsent {
     assignment: Assignment,
     document: crate::terms::TermsDocument,
 }
+
+crate::clerk::wire::choice!(Claim as ClaimWire { Ticket(key: Id), Match(id: Id) });
+crate::clerk::wire::record!(RankedConsent {
+    key: Id,
+    assignment: Assignment,
+    document: crate::terms::TermsDocument,
+});
+crate::clerk::wire::record!(RankedHost {
+    endpoint: Endpoint,
+    claim: Claim,
+    assignment: Assignment,
+    fence: Fence,
+    bearer: replica::relay::Secret,
+    consent: Option<RankedConsent>,
+    renew_at: std::time::Instant,
+});
 
 impl RankedHost {
     /// This host requires a decision before the frozen deck may be submitted.
