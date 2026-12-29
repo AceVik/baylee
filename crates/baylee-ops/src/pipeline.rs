@@ -547,8 +547,11 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
         .iter()
         .map(|key| package::sign(key, &files.manifest))
         .collect();
-    package::check_signature(&files.manifest, signature.as_bytes(), &listed)
-        .map_err(|why| refused("the new signature", &why))?;
+    // Each program has to find the one key it may know.
+    for key in &listed {
+        package::check_signature(&files.manifest, signature.as_bytes(), &[*key])
+            .map_err(|why| refused("the new signature", &why))?;
+    }
     fs::write(dir.join(&files.names.signature), &signature)
         .map_err(|e| fail(&format!("{}: {e}", files.names.signature)))?;
     say(&format!(

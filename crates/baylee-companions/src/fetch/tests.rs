@@ -95,19 +95,26 @@ fn a_package_is_fetched_once_and_checked_each_time() {
 fn nothing_but_what_was_signed_for_this_version_is_taken() {
     let place = place();
     let manifest = place.release.path(&Names::of(VERSION).manifest);
-    let signature = place.release.path(&Names::of(VERSION).signature);
+    let signature_at = place.release.path(&Names::of(VERSION).signature);
 
     let other = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
     let forged = baylee_package::sign(&other, &place.release.manifest);
     place
         .server
-        .put(&signature, Answer::Whole(forged.into_bytes()));
+        .put(&signature_at, Answer::Whole(forged.into_bytes()));
     assert!(why(place.fetch()).contains("no pinned key"));
+    let damaged = baylee_package::sign(&key(), b"another manifest");
+    for signature in [Answer::Whole(damaged.into_bytes()), Answer::Missing] {
+        place.server.put(&signature_at, signature);
+        assert!(why(place.fetch()).contains("damaged or not all there yet"));
+    }
 
     // An older release's files under this version's names.
     let old = Release::pack("0.5.3", COMMIT, Path::new("/nowhere"), &key());
     place.server.put(&manifest, Answer::Whole(old.manifest));
-    place.server.put(&signature, Answer::Whole(old.signature));
+    place
+        .server
+        .put(&signature_at, Answer::Whole(old.signature));
     assert!(why(place.fetch()).contains("manifest's tag"));
 
     // Another archive of the right length.

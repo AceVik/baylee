@@ -1726,7 +1726,10 @@ that asks of every release from now on:
   signature a line, and one known key is enough (§"Rotating the server key").
   A release without one is never installed there: the installed one goes on,
   is not restarted for it, and page and log say once that this release needs a
-  newer program from the operator.
+  newer program from the operator. A signature that is missing, cannot be read
+  or does not fit is called damaged instead. Either way the manifest and its
+  signature are read again at every look, so files that are mended, or signed
+  with one key more, are taken without a restart.
 - **An update waits, but not for ever.** It waits for games a restart would end,
   for tables with a language model, for a replay being made and for a ranked
   match no other host plays. After two hours none of the first three is begun
@@ -1812,6 +1815,20 @@ Every key of the repository's list signs every release, a signature a line.
 key, and a seed whose key is not listed yet signs nothing. So a second key
 comes into the secret first and into the list second, and no tag in between
 fails.
+
+**The form of `<manifest>.sig` is for good**, since first programs in the field
+read it (`baylee_package::check_signature`, whose tests pin each rule):
+
+- A line is `<signature> <public key>`, both in base64. The key of 17.12.2026
+  alone signs without its name: the `baylee-deploy` of 0.5.4 reads one bare
+  signature and nothing else. A line without a name is held to that key only.
+- A name earns no trust. The line has to fit a pinned key, and one such line is
+  enough, whatever stands beside it. So a line may always be added, in a form
+  no old program can read too.
+- A line that is longer than 133 bytes, has a third word or is not base64
+  cannot be read, and only that line. No more than eight lines are read.
+- Where no line fits a pinned key: if every line names another key and fits
+  that one, the release is by an *unknown key*. Anything else is *damaged*.
 
 1. A new key: `baylee-server-package key --out <new file>`; its seed backed up
    offline like the first.

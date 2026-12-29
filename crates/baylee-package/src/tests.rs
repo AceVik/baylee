@@ -265,56 +265,158 @@ fn a_package_signed_by_another_key_is_refused() {
             TAG,
             COMMIT
         ),
-        Err(Refused::BadSignature)
+        Err(Refused::UnknownKey)
     );
 }
 
 /// While the key changes a release carries both signatures, and a program that
-/// knows one of the keys takes it, whichever that is.
+/// knows one of the keys takes it, whichever that is. Nothing beside the good
+/// line can take that away: this is how a key, or the form of a line, is
+/// changed under programs nobody replaces.
 #[test]
 fn a_package_signed_with_two_keys_is_taken_by_who_knows_one() {
-    let fixture = Fixture::new();
-    let both = sign(&key(1), &fixture.manifest) + &sign(&key(2), &fixture.manifest);
+    let manifest = b"manifest";
+    let [one, two] = [1, 2].map(|k| sign(&key(k), manifest));
+    let both = format!("{one}{two}");
     let checked = |signature: &str, known: u8| {
-        check_signature(
-            &fixture.manifest,
-            signature.as_bytes(),
-            &[key(9).verifying_key(), key(known).verifying_key()],
-        )
+        let known = [key(9).verifying_key(), key(known).verifying_key()];
+        check_signature(manifest, signature.as_bytes(), &known)
     };
     assert_eq!(checked(&both, 1), Ok(1));
     assert_eq!(checked(&both, 2), Ok(1));
-    assert_eq!(checked(&both, 3), Err(Refused::BadSignature));
-    let many = sign(&key(1), &fixture.manifest).repeat(MOST_SIGNATURES + 1);
-    assert_eq!(checked(&many, 1), Err(Refused::MalformedSignature));
-    let broken = both.clone() + "not base64!\n";
-    assert_eq!(checked(&broken, 1), Err(Refused::MalformedSignature));
+    assert_eq!(checked(&both, 3), Err(Refused::UnknownKey));
+    let elsewhere = sign(&key(1), b"another manifest");
+    let long = format!("{} \n", "A".repeat(LONGEST_LINE + 1));
+    for beside in [
+        two.as_str(),
+        "not base64!\n",
+        &two.replace('\n', " and more\n"),
+        &elsewhere,
+        &long,
+        "\n\n",
+    ] {
+        assert_eq!(checked(&format!("{beside}{one}"), 1), Ok(1), "{beside}");
+        assert_eq!(checked(&format!("{one}{beside}"), 1), Ok(1), "{beside}");
+    }
+    let mut bytes = b"\xff\xfe\n".to_vec();
+    bytes.extend(one.as_bytes());
+    let known = [key(1).verifying_key()];
+    assert_eq!(check_signature(manifest, &bytes, &known), Ok(0));
+}
+
+/// Only who is signed by strangers throughout is told to fetch another
+/// program. Whatever else does not fit is damaged, and may be mended.
+#[test]
+fn a_damaged_signature_is_told_from_one_of_an_unknown_key() {
+    let manifest = b"manifest";
+    let known = [key(1).verifying_key()];
+    let checked = |text: &str| check_signature(manifest, text.as_bytes(), &known).unwrap_err();
+    let [own, other] = [1, 2].map(|k| sign(&key(k), manifest));
+    let [bent, others_bent] = [1, 2].map(|k| sign(&key(k), b"another manifest"));
+    assert_eq!(checked(&other), Refused::UnknownKey);
+    assert_eq!(
+        checked(&format!("{other}{}", sign(&key(3), manifest))),
+        Refused::UnknownKey
+    );
+    // It names a key that is known, or none that made it.
+    let named = |line: &str, by: u8| {
+        let signature = line.split(' ').next().unwrap();
+        format!("{signature} {}\n", public_text(&key(by).verifying_key()))
+    };
+    for text in [
+        bent.clone(),
+        others_bent.clone(),
+        named(&other, 1),
+        named(&own, 2),
+        format!("{other}{bent}"),
+        format!("{other}{others_bent}"),
+    ] {
+        assert_eq!(checked(&text), Refused::BadSignature, "{text}");
+    }
+    // Cut short anywhere, it is never taken for a stranger's.
+    for end in 0..other.len() - 1 {
+        assert_ne!(checked(&other[..end]), Refused::UnknownKey, "{end}");
+    }
+    let more = other.replace('\n', " and more\n");
+    for text in ["", "\n", "not base64!\n", &more, &format!("{other}{more}")] {
+        assert_eq!(checked(text), Refused::MalformedSignature, "{text:?}");
+    }
+}
+
+/// A line without a name is held to the one key that signs so, and to no other
+/// a program may know.
+#[test]
+fn an_unnamed_signature_is_only_ever_the_first_key_s() {
+    let manifest = b"manifest";
+    let [first, second] = [1, 2].map(|k| key(k).verifying_key());
+    let unnamed = public_text(&first);
+    let line = |k: u8| sign_line(&key(k), manifest, &public_text(&key(k).verifying_key()));
+    let checked = |text: &str, keys: &[_]| check_lines(manifest, text.as_bytes(), keys, &unnamed);
+    assert!(!line(1).contains(' '));
+    assert_eq!(sign_line(&key(1), manifest, &unnamed), line(1));
+    assert!(sign_line(&key(2), manifest, &unnamed).contains(' '));
+    assert_eq!(checked(&line(1), &[second, first]), Ok(1));
+    // Signed by a key that is known, and it does not say so.
+    let damaged = Err(Refused::BadSignature);
+    assert_eq!(checked(&line(2), &[second, first]), damaged);
+    // By the first key, where that is not known any more.
+    assert_eq!(checked(&line(1), &[second]), damaged);
+    // The `baylee-deploy` of 0.5.4 decodes the whole file.
+    let text = line(1);
+    assert_eq!(STANDARD.decode(text.trim()).unwrap().len(), 64);
+}
+
+/// The key that signs without its name is one the pipeline signs with.
+#[test]
+fn the_key_without_a_name_is_listed() {
+    let listed = parse_keys(REPOSITORY_KEYS).unwrap();
+    assert!(
+        listed.contains(&public_key(UNNAMED).unwrap()),
+        "it left the list: `UNNAMED` goes with it, and every signature is named"
+    );
+}
+
+/// What is not read costs nothing, and takes nothing away from what is.
+#[test]
+fn no_more_lines_are_read_than_a_release_may_have() {
+    let manifest = b"manifest";
+    let known = [key(1).verifying_key()];
+    let [own, other] = [1, 2].map(|k| sign(&key(k), manifest));
+    let checked = |text: String| check_signature(manifest, text.as_bytes(), &known);
+    let others = |n: usize| other.repeat(n);
+    assert_eq!(checked(others(MOST_SIGNATURES - 1) + &own), Ok(0));
+    assert_eq!(checked(own.clone() + &others(100)), Ok(0));
+    assert_eq!(
+        checked(others(MOST_SIGNATURES) + &own),
+        Err(Refused::UnknownKey)
+    );
+    // A longer line would say the same, and is not looked into.
+    assert_eq!(own.trim_end().len(), LONGEST_LINE);
+    assert_eq!(
+        checked(own.replace(' ', "  ")),
+        Err(Refused::MalformedSignature)
+    );
+    assert!((own.len() * MOST_SIGNATURES) as u64 <= MOST_SIGNATURE_BYTES);
 }
 
 #[test]
 fn a_package_without_its_signature_or_with_a_broken_one_is_refused() {
     let fixture = Fixture::new();
     let keys = [key(1).verifying_key()];
-    assert_eq!(
-        fixture.verify_with(&fixture.manifest, None, &keys, TAG, COMMIT),
-        Err(Refused::NoSignature)
-    );
+    let checked = |signature: Option<&str>| {
+        fixture.verify_with(&fixture.manifest, signature, &keys, TAG, COMMIT)
+    };
+    assert_eq!(checked(None), Err(Refused::NoSignature));
     for broken in ["", "not base64!", &STANDARD.encode([0u8; 63])] {
         assert_eq!(
-            fixture.verify_with(&fixture.manifest, Some(broken), &keys, TAG, COMMIT),
+            checked(Some(broken)),
             Err(Refused::MalformedSignature),
             "{broken:?}"
         );
     }
     // Well formed, signs nothing.
     assert_eq!(
-        fixture.verify_with(
-            &fixture.manifest,
-            Some(&STANDARD.encode([0u8; 64])),
-            &keys,
-            TAG,
-            COMMIT
-        ),
+        checked(Some(&STANDARD.encode([0u8; 64]))),
         Err(Refused::BadSignature)
     );
 }
@@ -917,7 +1019,7 @@ fn a_gateway_takes_the_signed_commit_and_only_the_programs_it_needs() {
     assert_eq!(manifest.commit, COMMIT);
     assert_eq!(
         read(TAG, &sign(&key(2), &fixture.manifest), &NEEDS),
-        Err(Refused::BadSignature)
+        Err(Refused::UnknownKey)
     );
     assert!(matches!(
         read("v0.4.3", &signature, &NEEDS),

@@ -8,7 +8,7 @@ use baylee_package::{Manifest, Refused, file_id, signed_manifest, unpack_only};
 use ed25519_dalek::VerifyingKey;
 use semver::Version;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -35,6 +35,16 @@ pub struct Signed {
     pub bytes: Vec<u8>,
     /// And their signature.
     pub signature: Vec<u8>,
+}
+
+impl Signed {
+    /// Whether a program that knows `keys` would take it.
+    ///
+    /// # Errors
+    /// What such a program would say.
+    pub(crate) fn known_to(&self, keys: &[VerifyingKey]) -> Result<(), Refused> {
+        baylee_package::check_signature(&self.bytes, &self.signature, keys).map(drop)
+    }
 }
 
 /// A checked package. While one is held no other gateway of this user
@@ -65,6 +75,23 @@ impl Held {
             .is_some_and(|(manifest, signature)| {
                 baylee_package::check_signature(&manifest, &signature, keys).is_ok()
             })
+    }
+
+    /// Puts the signature of `signed`, the same package, in the place of its
+    /// own. For whoever holds the store for writing.
+    ///
+    /// # Errors
+    /// The file's.
+    pub(crate) fn sign_anew(&self, signed: &Signed) -> io::Result<()> {
+        let last = self.dir.join(SIGNATURE);
+        if fs::read(&last).is_ok_and(|had| had == signed.signature) {
+            return Ok(());
+        }
+        let new = self.dir.join(format!("{UNFINISHED}{SIGNATURE}"));
+        let mut file = File::create(&new)?;
+        file.write_all(&signed.signature)?;
+        file.sync_all()?;
+        fs::rename(&new, &last)
     }
 
     /// The signed digest of one of its programs.

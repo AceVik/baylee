@@ -55,7 +55,7 @@ pub enum Failed {
     Network(String),
     /// The disk is too full or refused.
     Disk(String),
-    /// What came is not what was signed, or not for here. The same bytes are
+    /// What came is not what was signed, or not for here. The same archive is
     /// not asked for again.
     Refused(Refused),
     /// It is still the package that was refused before.
@@ -76,6 +76,12 @@ impl fmt::Display for Failed {
             Self::NotThere => f.write_str("no package is published for this version"),
             Self::Network(why) => write!(f, "GitHub: {why}"),
             Self::Disk(why) => write!(f, "{why}"),
+            Self::Refused(
+                why @ (Refused::BadSignature | Refused::MalformedSignature | Refused::NoSignature),
+            ) => write!(
+                f,
+                "what is published is damaged or not all there yet ({why}); it is looked at again"
+            ),
             Self::Refused(why) => write!(f, "the package was refused: {why}"),
             Self::Before => f.write_str("the same package as before, which was refused"),
         }
@@ -179,7 +185,12 @@ impl Source {
             Ok(bytes)
         };
         let manifest = small(&names.manifest, baylee_package::MOST_MANIFEST_BYTES)?;
-        let signature = small(&names.signature, baylee_package::MOST_SIGNATURE_BYTES)?;
+        let signature = small(&names.signature, baylee_package::MOST_SIGNATURE_BYTES).map_err(
+            |why| match why {
+                Failed::NotThere => Failed::Refused(Refused::NoSignature),
+                why => why,
+            },
+        )?;
         store
             .signed(version, manifest, signature, glibc().as_deref())
             .map_err(Failed::Refused)
@@ -199,6 +210,8 @@ impl Source {
         if let Some(held) = store.held(&manifest.version)
             && held.manifest == *manifest
         {
+            // It may have been signed anew since, with a key more.
+            held.sign_anew(signed).map_err(disk)?;
             return Ok(held);
         }
         let mut part = writing.part(signed).map_err(disk)?;
