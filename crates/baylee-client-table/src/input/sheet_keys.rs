@@ -283,9 +283,17 @@ pub(super) fn arrange_keys(fired: Fired, duel: &mut Duel) -> bool {
         return false;
     };
     // The order of triggers is one column, so the keys up and down walk it,
-    // and with a row taken up they move it.
+    // and with a row taken up they move it. Folded it is out of sight, and
+    // they walk the table it was folded for.
     let held = i.arrangement().and_then(Arrangement::held);
     if i.orders_triggers() {
+        if duel
+            .trigger_sheet
+            .as_ref()
+            .is_some_and(|sheet| sheet.desk.folded)
+        {
+            return false;
+        }
         let step = i32::from(fired.has(Action::CursorDown) || fired.has(Action::NumberDown))
             - i32::from(fired.has(Action::CursorUp) || fired.has(Action::NumberUp));
         if step == 0 {

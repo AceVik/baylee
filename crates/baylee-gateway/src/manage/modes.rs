@@ -1,8 +1,10 @@
 //! What people play and how it goes: `GET /manage/statistics/modes`.
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Query, State};
-use axum::response::Json;
+use axum::response::{Json, Response};
 use axum::routing::get;
 use baylee_db::manage::modes::{self as store, Mode};
 use serde::Serialize;
@@ -11,7 +13,7 @@ use time::OffsetDateTime;
 use super::games::{KINDS, unsettled};
 use super::period::{Kept, PeriodAsked, period};
 use crate::Shared;
-use crate::admin::{Refusal, db_failed};
+use crate::admin::db_failed;
 use crate::blocks::iso;
 
 pub(super) fn routes() -> Router<Shared> {
@@ -96,15 +98,18 @@ fn counts(modes: &[Mode], kind: &str) -> Option<ModeCounts> {
 /// @query-params `$PeriodAsked`
 /// @return 200: `$ManageModes` "The period and the one before"
 /// @return 400: `$ErrorBody` "Another number of days"
+/// @return 500: `$ErrorBody` "It could not be counted"
+/// @return 503: `$ErrorBody` "It is still being counted: ask again after `Retry-After` seconds"
 /// @insert `ManageRefusals`
 async fn modes(
     State(state): State<Shared>,
     Query(asked): Query<PeriodAsked>,
-) -> Result<Json<Kept<ManageModes>>, Refusal> {
+) -> Result<Json<Kept<ManageModes>>, Response> {
     let days = period(asked.days)?;
-    let make = async {
+    let counting = Arc::clone(&state);
+    let make = async move {
         let at = OffsetDateTime::now_utc();
-        let [now, before] = store::of(&state.db, at, days, &unsettled(&state))
+        let [now, before] = store::of(&counting.db, at, days, &unsettled(&counting))
             .await
             .map_err(|e| db_failed(&e))?;
         let both = |kind| match (counts(&now, kind), counts(&before, kind)) {
@@ -122,5 +127,7 @@ async fn modes(
         })
     };
     let counts = &state.manage.sums.modes;
-    Ok(Json(Kept(counts.or(&state, days, days, make).await?)))
+    Ok(Json(Kept(
+        counts.or(&state.manage.turns, days, days, make).await?,
+    )))
 }

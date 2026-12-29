@@ -11,8 +11,6 @@
 //! four classes come from the **effective** width — logical pixels divided by
 //! the step's factor — so a larger step narrows the layout as it should.
 
-use bevy::input::mouse::MouseMotion;
-use bevy::input::touch::TouchInput;
 use bevy::prelude::*;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -287,8 +285,8 @@ impl Viewport {
 /// Finger or pointer (§2.7): decides target sizes and affordances.
 ///
 /// `Touch` from the start where [`touch_first`] says so, and on any platform
-/// after the first touch; `Pointer` otherwise, and again at the first mouse
-/// move (a tablet with a trackpad). The change lays every screen out anew, and
+/// after the first touch; `Pointer` otherwise, and again once a mouse is used
+/// (a tablet with a trackpad): [`crate::hands`] has the rules. The change lays every screen out anew, and
 /// a tap that causes it lands on a button that is no longer there, so a phone's
 /// browser has to start out right.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
@@ -338,45 +336,6 @@ pub fn touch_first() -> bool {
 /// on a desktop (`/input {"class":"touch"}`). Absent in a normal run.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PinnedInput(pub InputClass);
-
-/// Follows the last kind of input: a touch makes it Touch, a mouse move
-/// Pointer. Written only when it changes, so screens can rebuild on it, and
-/// never during a press: the first touch after a mouse would otherwise have
-/// every screen laid out anew between the finger's coming down and its
-/// lifting, and the tap lost with the button it was on. The frame of the
-/// lift still belongs to the tap it ends.
-pub fn follow_the_input(
-    mut touches: MessageReader<TouchInput>,
-    mut motion: MessageReader<MouseMotion>,
-    fingers: Option<Res<Touches>>,
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
-    pinned: Option<Res<PinnedInput>>,
-    mut class: ResMut<InputClass>,
-    mut next: Local<Option<InputClass>>,
-) {
-    let touched = touches.read().count() > 0;
-    let moved = motion.read().count() > 0;
-    if let Some(pinned) = pinned {
-        *next = None;
-        class.set_if_neq(pinned.0);
-        return;
-    }
-    if touched {
-        *next = Some(InputClass::Touch);
-    } else if moved && !Platform::current().is_mobile() {
-        *next = Some(InputClass::Pointer);
-    }
-    let pressing = fingers.is_some_and(|fingers| {
-        fingers.iter().next().is_some()
-            || fingers.any_just_released()
-            || fingers.any_just_canceled()
-    }) || mouse.is_some_and(|mouse| {
-        mouse.get_pressed().next().is_some() || mouse.get_just_released().next().is_some()
-    });
-    if !pressing && let Some(next) = next.take() {
-        class.set_if_neq(next);
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -503,6 +462,9 @@ mod tests {
     /// included, and are laid out for the new kind of input after it.
     #[test]
     fn the_input_class_never_changes_during_a_press() {
+        use crate::hands::follow_the_input;
+        use bevy::input::mouse::MouseMotion;
+        use bevy::input::touch::TouchInput;
         use bevy::input::touch::TouchPhase::{Canceled, Ended, Moved, Started};
         use bevy::input::{InputPlugin, InputSystems, mouse::MouseButtonInput};
         let mut app = App::new();

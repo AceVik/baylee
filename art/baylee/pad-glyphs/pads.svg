@@ -1,0 +1,282 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 5120" width="2048" height="5120">
+  <title>The buttons of a controller</title>
+  <defs>
+    <path id="1" d="M-28-48L12-80V80" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="2" d="M-42-38A43 43 0 1 1 30-8L-44 80H48" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="A" d="M-52 80L0-80L52 80M-34 28H34" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="B" d="M-42-80V80H10A42 42 0 0 0 10-4H-42M-42-80H4A38 38 0 0 1 4-4" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="L" d="M-38-80V80H46" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="R" d="M-44 80V-80H8A42 42 0 0 1 8 4H-44M2 4L50 80" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="T" d="M-54-80H54M0-80V80" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="X" d="M-50-80L50 80M50-80L-50 80" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="Y" d="M-52-80L0 6L52-80M0 6V80" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="Z" d="M-46-80H46L-46 80H48" fill="none" stroke="#000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <mask id="cut-letter-a" maskUnits="userSpaceOnUse" x="0" y="512" width="512" height="512">
+      <rect x="0" y="512" width="512" height="512" fill="#fff"/>
+      <use href="#A" transform="translate(256 768) scale(1.5)"/>
+    </mask>
+    <mask id="cut-letter-b" maskUnits="userSpaceOnUse" x="512" y="512" width="512" height="512">
+      <rect x="512" y="512" width="512" height="512" fill="#fff"/>
+      <use href="#B" transform="translate(768 768) scale(1.5)"/>
+    </mask>
+    <mask id="cut-letter-x" maskUnits="userSpaceOnUse" x="1024" y="512" width="512" height="512">
+      <rect x="1024" y="512" width="512" height="512" fill="#fff"/>
+      <use href="#X" transform="translate(1280 768) scale(1.5)"/>
+    </mask>
+    <mask id="cut-letter-y" maskUnits="userSpaceOnUse" x="1536" y="512" width="512" height="512">
+      <rect x="1536" y="512" width="512" height="512" fill="#fff"/>
+      <use href="#Y" transform="translate(1792 768) scale(1.5)"/>
+    </mask>
+    <mask id="cut-shape-cross" maskUnits="userSpaceOnUse" x="0" y="1024" width="512" height="512">
+      <rect x="0" y="1024" width="512" height="512" fill="#fff"/>
+      <path d="M166 1190L346 1370M346 1190L166 1370" fill="none" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <mask id="cut-shape-circle" maskUnits="userSpaceOnUse" x="512" y="1024" width="512" height="512">
+      <rect x="512" y="1024" width="512" height="512" fill="#fff"/>
+      <circle cx="768" cy="1280" r="104" fill="none" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <mask id="cut-shape-square" maskUnits="userSpaceOnUse" x="1024" y="1024" width="512" height="512">
+      <rect x="1024" y="1024" width="512" height="512" fill="#fff"/>
+      <path d="M1188 1188L1372 1188L1372 1372L1188 1372Z" fill="none" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <mask id="cut-shape-triangle" maskUnits="userSpaceOnUse" x="1536" y="1024" width="512" height="512">
+      <rect x="1536" y="1024" width="512" height="512" fill="#fff"/>
+      <path d="M1792 1146L1914 1356L1670 1356Z" fill="none" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <mask id="cut-cross" maskUnits="userSpaceOnUse" x="0" y="1536" width="512" height="512">
+      <rect x="0" y="1536" width="512" height="512" fill="#fff"/>
+      <circle cx="256" cy="1792" r="44"/>
+    </mask>
+    <mask id="cut-stick-left" maskUnits="userSpaceOnUse" x="512" y="2048" width="512" height="512">
+      <rect x="512" y="2048" width="512" height="512" fill="#fff"/>
+      <use href="#L" transform="translate(768 2304) scale(1.1)"/>
+    </mask>
+    <mask id="cut-stick-right" maskUnits="userSpaceOnUse" x="1024" y="2048" width="512" height="512">
+      <rect x="1024" y="2048" width="512" height="512" fill="#fff"/>
+      <use href="#R" transform="translate(1280 2304) scale(1.1)"/>
+    </mask>
+    <mask id="cut-press-left" maskUnits="userSpaceOnUse" x="1536" y="2048" width="512" height="512">
+      <rect x="1536" y="2048" width="512" height="512" fill="#fff"/>
+      <use href="#L" transform="translate(1792 2366) scale(1.1)"/>
+    </mask>
+    <mask id="cut-press-right" maskUnits="userSpaceOnUse" x="0" y="2560" width="512" height="512">
+      <rect x="0" y="2560" width="512" height="512" fill="#fff"/>
+      <use href="#R" transform="translate(256 2878) scale(1.1)"/>
+    </mask>
+    <mask id="cut-bumper-left-letters" maskUnits="userSpaceOnUse" x="512" y="2560" width="512" height="512">
+      <rect x="512" y="2560" width="512" height="512" fill="#fff"/>
+      <use href="#L" transform="translate(692 2824) scale(1)"/>
+      <use href="#B" transform="translate(852 2824) scale(1)"/>
+    </mask>
+    <mask id="cut-bumper-right-letters" maskUnits="userSpaceOnUse" x="1024" y="2560" width="512" height="512">
+      <rect x="1024" y="2560" width="512" height="512" fill="#fff"/>
+      <use href="#R" transform="translate(1196 2824) scale(1)"/>
+      <use href="#B" transform="translate(1356 2824) scale(1)"/>
+    </mask>
+    <mask id="cut-trigger-left-letters" maskUnits="userSpaceOnUse" x="1536" y="2560" width="512" height="512">
+      <rect x="1536" y="2560" width="512" height="512" fill="#fff"/>
+      <use href="#L" transform="translate(1722 2856) scale(1)"/>
+      <use href="#T" transform="translate(1882 2856) scale(1)"/>
+    </mask>
+    <mask id="cut-trigger-right-letters" maskUnits="userSpaceOnUse" x="0" y="3072" width="512" height="512">
+      <rect x="0" y="3072" width="512" height="512" fill="#fff"/>
+      <use href="#R" transform="translate(166 3368) scale(1)"/>
+      <use href="#T" transform="translate(326 3368) scale(1)"/>
+    </mask>
+    <mask id="cut-bumper-left-shapes" maskUnits="userSpaceOnUse" x="512" y="3072" width="512" height="512">
+      <rect x="512" y="3072" width="512" height="512" fill="#fff"/>
+      <use href="#L" transform="translate(692 3336) scale(1)"/>
+      <use href="#1" transform="translate(852 3336) scale(1)"/>
+    </mask>
+    <mask id="cut-bumper-right-shapes" maskUnits="userSpaceOnUse" x="1024" y="3072" width="512" height="512">
+      <rect x="1024" y="3072" width="512" height="512" fill="#fff"/>
+      <use href="#R" transform="translate(1196 3336) scale(1)"/>
+      <use href="#1" transform="translate(1356 3336) scale(1)"/>
+    </mask>
+    <mask id="cut-trigger-left-shapes" maskUnits="userSpaceOnUse" x="1536" y="3072" width="512" height="512">
+      <rect x="1536" y="3072" width="512" height="512" fill="#fff"/>
+      <use href="#L" transform="translate(1722 3368) scale(1)"/>
+      <use href="#2" transform="translate(1882 3368) scale(1)"/>
+    </mask>
+    <mask id="cut-trigger-right-shapes" maskUnits="userSpaceOnUse" x="0" y="3584" width="512" height="512">
+      <rect x="0" y="3584" width="512" height="512" fill="#fff"/>
+      <use href="#R" transform="translate(166 3880) scale(1)"/>
+      <use href="#2" transform="translate(326 3880) scale(1)"/>
+    </mask>
+    <mask id="cut-bumper-left-right" maskUnits="userSpaceOnUse" x="512" y="3584" width="512" height="512">
+      <rect x="512" y="3584" width="512" height="512" fill="#fff"/>
+      <use href="#L" transform="translate(772 3848) scale(1.05)"/>
+    </mask>
+    <mask id="cut-bumper-right-right" maskUnits="userSpaceOnUse" x="1024" y="3584" width="512" height="512">
+      <rect x="1024" y="3584" width="512" height="512" fill="#fff"/>
+      <use href="#R" transform="translate(1276 3848) scale(1.05)"/>
+    </mask>
+    <mask id="cut-trigger-left-right" maskUnits="userSpaceOnUse" x="1536" y="3584" width="512" height="512">
+      <rect x="1536" y="3584" width="512" height="512" fill="#fff"/>
+      <use href="#Z" transform="translate(1722 3880) scale(1)"/>
+      <use href="#L" transform="translate(1882 3880) scale(1)"/>
+    </mask>
+    <mask id="cut-trigger-right-right" maskUnits="userSpaceOnUse" x="0" y="4096" width="512" height="512">
+      <rect x="0" y="4096" width="512" height="512" fill="#fff"/>
+      <use href="#Z" transform="translate(166 4392) scale(1)"/>
+      <use href="#R" transform="translate(326 4392) scale(1)"/>
+    </mask>
+    <mask id="cut-menu" maskUnits="userSpaceOnUse" x="512" y="4096" width="512" height="512">
+      <rect x="512" y="4096" width="512" height="512" fill="#fff"/>
+      <path d="M672 4272L864 4272M672 4352L864 4352M672 4432L864 4432" fill="none" stroke="#000" stroke-width="40" stroke-linecap="round"/>
+    </mask>
+    <mask id="cut-view" maskUnits="userSpaceOnUse" x="1024" y="4096" width="512" height="512">
+      <rect x="1024" y="4096" width="512" height="512" fill="#fff"/>
+      <path d="M1168 4256L1316 4256L1316 4312M1168 4256L1168 4388L1220 4388M1244 4336L1392 4336L1392 4464L1244 4464Z" fill="none" stroke="#000" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/>
+    </mask>
+    <mask id="cut-plus" maskUnits="userSpaceOnUse" x="1536" y="4096" width="512" height="512">
+      <rect x="1536" y="4096" width="512" height="512" fill="#fff"/>
+      <path d="M1792 4240L1792 4464M1680 4352L1904 4352" fill="none" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <mask id="cut-minus" maskUnits="userSpaceOnUse" x="0" y="4608" width="512" height="512">
+      <rect x="0" y="4608" width="512" height="512" fill="#fff"/>
+      <path d="M144 4864L368 4864" fill="none" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g id="dot-lower">
+    <circle cx="256" cy="400" r="84"/>
+    <circle cx="400" cy="256" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="112" cy="256" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="256" cy="112" r="52" fill="none" stroke="#000" stroke-width="26"/>
+  </g>
+  <g id="dot-right">
+    <circle cx="768" cy="400" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="912" cy="256" r="84"/>
+    <circle cx="624" cy="256" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="768" cy="112" r="52" fill="none" stroke="#000" stroke-width="26"/>
+  </g>
+  <g id="dot-left">
+    <circle cx="1280" cy="400" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="1424" cy="256" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="1136" cy="256" r="84"/>
+    <circle cx="1280" cy="112" r="52" fill="none" stroke="#000" stroke-width="26"/>
+  </g>
+  <g id="dot-upper">
+    <circle cx="1792" cy="400" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="1936" cy="256" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="1648" cy="256" r="52" fill="none" stroke="#000" stroke-width="26"/>
+    <circle cx="1792" cy="112" r="84"/>
+  </g>
+  <g id="letter-a" mask="url(#cut-letter-a)">
+    <circle cx="256" cy="768" r="224"/>
+  </g>
+  <g id="letter-b" mask="url(#cut-letter-b)">
+    <circle cx="768" cy="768" r="224"/>
+  </g>
+  <g id="letter-x" mask="url(#cut-letter-x)">
+    <circle cx="1280" cy="768" r="224"/>
+  </g>
+  <g id="letter-y" mask="url(#cut-letter-y)">
+    <circle cx="1792" cy="768" r="224"/>
+  </g>
+  <g id="shape-cross" mask="url(#cut-shape-cross)">
+    <circle cx="256" cy="1280" r="224"/>
+  </g>
+  <g id="shape-circle" mask="url(#cut-shape-circle)">
+    <circle cx="768" cy="1280" r="224"/>
+  </g>
+  <g id="shape-square" mask="url(#cut-shape-square)">
+    <circle cx="1280" cy="1280" r="224"/>
+  </g>
+  <g id="shape-triangle" mask="url(#cut-shape-triangle)">
+    <circle cx="1792" cy="1280" r="224"/>
+  </g>
+  <g id="cross" mask="url(#cut-cross)">
+    <path d="M202 1582L310 1582L310 1738L466 1738L466 1846L310 1846L310 2002L202 2002L202 1846L46 1846L46 1738L202 1738Z" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+  </g>
+  <g id="cross-up">
+    <path d="M714 1582L822 1582L822 1738L978 1738L978 1846L822 1846L822 2002L714 2002L714 1846L558 1846L558 1738L714 1738Z" fill="none" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+    <path d="M714 1582L822 1582L822 1738L768 1792L714 1738Z"/>
+  </g>
+  <g id="cross-down">
+    <path d="M1226 1582L1334 1582L1334 1738L1490 1738L1490 1846L1334 1846L1334 2002L1226 2002L1226 1846L1070 1846L1070 1738L1226 1738Z" fill="none" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+    <path d="M1226 2002L1334 2002L1334 1846L1280 1792L1226 1846Z"/>
+  </g>
+  <g id="cross-left">
+    <path d="M1738 1582L1846 1582L1846 1738L2002 1738L2002 1846L1846 1846L1846 2002L1738 2002L1738 1846L1582 1846L1582 1738L1738 1738Z" fill="none" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+    <path d="M1582 1738L1582 1846L1738 1846L1792 1792L1738 1738Z"/>
+  </g>
+  <g id="cross-right">
+    <path d="M202 2094L310 2094L310 2250L466 2250L466 2358L310 2358L310 2514L202 2514L202 2358L46 2358L46 2250L202 2250Z" fill="none" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+    <path d="M466 2250L466 2358L310 2358L256 2304L310 2250Z"/>
+  </g>
+  <g id="stick-left" mask="url(#cut-stick-left)">
+    <circle cx="768" cy="2304" r="162"/>
+    <circle cx="768" cy="2304" r="216" fill="none" stroke="#000" stroke-width="28"/>
+  </g>
+  <g id="stick-right" mask="url(#cut-stick-right)">
+    <circle cx="1280" cy="2304" r="162"/>
+    <circle cx="1280" cy="2304" r="216" fill="none" stroke="#000" stroke-width="28"/>
+  </g>
+  <g id="press-left" mask="url(#cut-press-left)">
+    <circle cx="1792" cy="2366" r="170"/>
+    <path d="M1722 2078L1862 2078L1792 2168Z" stroke="#000" stroke-width="16" stroke-linejoin="round"/>
+  </g>
+  <g id="press-right" mask="url(#cut-press-right)">
+    <circle cx="256" cy="2878" r="170"/>
+    <path d="M186 2590L326 2590L256 2680Z" stroke="#000" stroke-width="16" stroke-linejoin="round"/>
+  </g>
+  <g id="bumper-left-letters" mask="url(#cut-bumper-left-letters)">
+    <path d="M552 2918L552 2800Q552 2688 664 2688L952 2688Q992 2688 992 2728L992 2918Q992 2950 960 2950L584 2950Q552 2950 552 2918Z"/>
+  </g>
+  <g id="bumper-right-letters" mask="url(#cut-bumper-right-letters)">
+    <path d="M1496 2918L1496 2800Q1496 2688 1384 2688L1096 2688Q1056 2688 1056 2728L1056 2918Q1056 2950 1088 2950L1464 2950Q1496 2950 1496 2918Z"/>
+  </g>
+  <g id="trigger-left-letters" mask="url(#cut-trigger-left-letters)">
+    <path d="M1592 3008L1592 2808Q1592 2600 1800 2600L1968 2600Q2008 2600 2008 2640L2008 3008Q2008 3040 1976 3040L1624 3040Q1592 3040 1592 3008Z"/>
+  </g>
+  <g id="trigger-right-letters" mask="url(#cut-trigger-right-letters)">
+    <path d="M456 3520L456 3320Q456 3112 248 3112L80 3112Q40 3112 40 3152L40 3520Q40 3552 72 3552L424 3552Q456 3552 456 3520Z"/>
+  </g>
+  <g id="bumper-left-shapes" mask="url(#cut-bumper-left-shapes)">
+    <path d="M552 3430L552 3312Q552 3200 664 3200L952 3200Q992 3200 992 3240L992 3430Q992 3462 960 3462L584 3462Q552 3462 552 3430Z"/>
+  </g>
+  <g id="bumper-right-shapes" mask="url(#cut-bumper-right-shapes)">
+    <path d="M1496 3430L1496 3312Q1496 3200 1384 3200L1096 3200Q1056 3200 1056 3240L1056 3430Q1056 3462 1088 3462L1464 3462Q1496 3462 1496 3430Z"/>
+  </g>
+  <g id="trigger-left-shapes" mask="url(#cut-trigger-left-shapes)">
+    <path d="M1592 3520L1592 3320Q1592 3112 1800 3112L1968 3112Q2008 3112 2008 3152L2008 3520Q2008 3552 1976 3552L1624 3552Q1592 3552 1592 3520Z"/>
+  </g>
+  <g id="trigger-right-shapes" mask="url(#cut-trigger-right-shapes)">
+    <path d="M456 4032L456 3832Q456 3624 248 3624L80 3624Q40 3624 40 3664L40 4032Q40 4064 72 4064L424 4064Q456 4064 456 4032Z"/>
+  </g>
+  <g id="bumper-left-right" mask="url(#cut-bumper-left-right)">
+    <path d="M552 3942L552 3824Q552 3712 664 3712L952 3712Q992 3712 992 3752L992 3942Q992 3974 960 3974L584 3974Q552 3974 552 3942Z"/>
+  </g>
+  <g id="bumper-right-right" mask="url(#cut-bumper-right-right)">
+    <path d="M1496 3942L1496 3824Q1496 3712 1384 3712L1096 3712Q1056 3712 1056 3752L1056 3942Q1056 3974 1088 3974L1464 3974Q1496 3974 1496 3942Z"/>
+  </g>
+  <g id="trigger-left-right" mask="url(#cut-trigger-left-right)">
+    <path d="M1592 4032L1592 3832Q1592 3624 1800 3624L1968 3624Q2008 3624 2008 3664L2008 4032Q2008 4064 1976 4064L1624 4064Q1592 4064 1592 4032Z"/>
+  </g>
+  <g id="trigger-right-right" mask="url(#cut-trigger-right-right)">
+    <path d="M456 4544L456 4344Q456 4136 248 4136L80 4136Q40 4136 40 4176L40 4544Q40 4576 72 4576L424 4576Q456 4576 456 4544Z"/>
+  </g>
+  <g id="menu" mask="url(#cut-menu)">
+    <circle cx="768" cy="4352" r="224"/>
+  </g>
+  <g id="view" mask="url(#cut-view)">
+    <circle cx="1280" cy="4352" r="224"/>
+  </g>
+  <g id="plus" mask="url(#cut-plus)">
+    <circle cx="1792" cy="4352" r="224"/>
+  </g>
+  <g id="minus" mask="url(#cut-minus)">
+    <circle cx="256" cy="4864" r="224"/>
+  </g>
+  <g id="small-left">
+    <path d="M694 4774L842 4774L842 4954L694 4954Z" fill="none" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+    <path d="M584 4784L584 4944" stroke="#000" stroke-width="88" stroke-linecap="round"/>
+    <path d="M952 4804L952 4924" stroke="#000" stroke-width="28" stroke-linecap="round"/>
+  </g>
+  <g id="small-right">
+    <path d="M1206 4774L1354 4774L1354 4954L1206 4954Z" fill="none" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+    <path d="M1096 4804L1096 4924" stroke="#000" stroke-width="28" stroke-linecap="round"/>
+    <path d="M1464 4784L1464 4944" stroke="#000" stroke-width="88" stroke-linecap="round"/>
+  </g>
+</svg>

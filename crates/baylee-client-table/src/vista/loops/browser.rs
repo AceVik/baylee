@@ -7,6 +7,7 @@
 // the packets, about a hundred thousand bytes each.
 
 mod paint;
+mod still;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -30,6 +31,7 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::js_sys::{Array, Object, Promise, Reflect};
 
 use self::paint::{Painter, caught, is_clean};
+pub(super) use self::still::install as stills;
 use super::download::Rendition;
 use super::{Film, Loop, Loops, Planes, Still};
 

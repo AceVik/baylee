@@ -203,11 +203,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The commit before, for the documentation check's list below.
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           components: rustfmt
       - run: cargo fmt --all -- --check
+      # Every page and section that a document or a comment names exists
+      # (`cargo tools docs check`). Here, because this job alone runs for every
+      # change, one to a document included. The list of known faults may not
+      # be longer than the commit before had it, on a pull request main's.
+      - run: cargo run --locked -q --release --manifest-path tools/docs-check/Cargo.toml -- . check --strict --since HEAD^1
+      - run: cargo test --locked -q --release --manifest-path tools/docs-check/Cargo.toml
 
   # Caches. The repository had 10 GB of Actions cache (25 GB since 29.10.2026,
   # when the package caches had pushed `tests-optimized` out twice) and each

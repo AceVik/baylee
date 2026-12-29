@@ -78,12 +78,26 @@ pub(crate) async fn game_cosmetics(
     }
     let events = super::event_looks::participant(game, viewer)
         && game.seats[viewer].account_id.as_deref() == Some(live.account());
+    let framing = super::event_looks::accepts_framing(&headers);
+    // By seat number, as the `json!` this replaced wrote them.
+    Ok((
+        super::event_looks::PRIVATE,
+        Json(dressed(game, events, framing)),
+    ))
+}
+
+/// What every seat of `game` wears, by its number: its deck's sleeve and
+/// playmat, and with `events` what its player presented here.
+pub(crate) fn dressed(
+    game: &crate::lobby::LobbyGame,
+    events: bool,
+    framing: bool,
+) -> BTreeMap<usize, cosmetics::SeatCosmetics> {
     // Seats with nothing set are left out rather than sent as empty objects:
     // a table where nobody uploaded anything is `{}`, and the client's answer
     // to "no entry" and to "an entry with no sleeve" has to be the same thing
     // anyway — draw the generated back.
     let mut seats = cosmetics::TableCosmetics::new();
-    let framing = super::event_looks::accepts_framing(&headers);
     for seat in &game.seats {
         let mut event = events
             .then(|| game.event_looks.get(game, seat.seat))
@@ -102,11 +116,7 @@ pub(crate) async fn game_cosmetics(
             seats.insert(seat.seat, worn);
         }
     }
-    // By seat number, as the `json!` this replaced wrote them.
-    Ok((
-        super::event_looks::PRIVATE,
-        Json(seats.into_iter().collect::<BTreeMap<_, _>>()),
-    ))
+    seats.into_iter().collect()
 }
 
 /// The names shown at each seat of a game, in seat order.

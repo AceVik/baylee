@@ -1,0 +1,33 @@
+# The colours of the drawn pictures: every `@name@` in a `*.svg.in` is one of
+# these. What each colour means is in docs/dev/style.md §"Diagrams". After a
+# change here or in a source: `cargo tools art diagrams`.
+
+[dark]
+bg = "#0b1322"
+frame = "#2a3a57"
+ink = "#e9edf5"
+muted = "#a3afc4"
+line = "#c3ccdc"
+steel = "#7ab8db"
+steel-fill = "#14283b"
+teal = "#54bfb5"
+teal-fill = "#0f2c33"
+gold = "#e0be7c"
+gold-fill = "#2a2619"
+violet = "#b9a2ff"
+violet-fill = "#211f45"
+
+[light]
+bg = "#f4f7fb"
+frame = "#b9c6d8"
+ink = "#14233a"
+muted = "#4c5d78"
+line = "#3a4a63"
+steel = "#2f6f96"
+steel-fill = "#e3eef6"
+teal = "#17776f"
+teal-fill = "#dff2ef"
+gold = "#8a6410"
+gold-fill = "#f8eed6"
+violet = "#5b46b8"
+violet-fill = "#ebe7fb"

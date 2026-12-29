@@ -558,7 +558,7 @@ impl Plugin for DuelPlugin {
         app.init_resource::<UiScale>().add_systems(
             PreUpdate,
             // The class and the canvas it asks for change in one frame.
-            hud::scale::follow_the_window.after(crate::shellkit::size::follow_the_input),
+            hud::scale::follow_the_window.after(crate::shellkit::hands::follow_the_input),
         );
         hud::scale::write_at_the_scale(app);
         arrangement::plugin(app);

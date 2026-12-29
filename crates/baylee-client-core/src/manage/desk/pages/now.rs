@@ -2,15 +2,17 @@
 
 use super::super::moments::seconds;
 use super::super::orders::Intent;
+use super::super::seated::{rated, with_rating};
 use super::super::{Answered, Question, Wanted};
 use super::{
     Act, Block, Cell, Column, Control, Cx, Detail, Fact, Page, Phrase, Plot, Row, Scale, Series,
     State, Table, Tile, Tone, by_day, danger, fact, format, halves, hue, kind, part, reasons,
 };
 use crate::manage::answers::{Agent, Metrics, Seat, Stage};
+use crate::manage::central::Rated;
 use crate::manage::games::Played;
 use crate::manage::tables::TableNow;
-use crate::manage::{GameSort, Live, game_rows, say};
+use crate::manage::{GameSort, Kind, Live, game_rows, say};
 
 /// A backup older than this is looked at.
 const BACKUP_OLD: u64 = 36 * 3600;
@@ -273,12 +275,21 @@ fn live<'a>(cx: &Cx<'a>) -> Result<&'a Live, State> {
     }
 }
 
-/// Who sits at `seat` of `seats`.
-fn sitter(cx: &Cx<'_>, seats: &[Seat], seat: u8) -> String {
+/// Who sits at `seat` of `seats`, at the table `game`.
+fn sitter(cx: &Cx<'_>, game: &str, seats: &[Seat], seat: u8) -> String {
     seats.get(usize::from(seat)).map_or_else(
         || Phrase::ManageSeat.fill(cx.lang, &[&(u16::from(seat) + 1).to_string()]),
-        |seat| say::sitter(cx.lang, seat),
+        |sits| cx.sitter(game, usize::from(seat), sits),
     )
+}
+
+/// Asks who plays the ranked games of `live`.
+fn asks_who_plays(cx: &Cx<'_>, live: &Live) {
+    let ranked = live
+        .tables
+        .iter()
+        .filter(|table| table.kind == Kind::Ranked);
+    cx.asks_who_sits(ranked.map(|table| table.id.as_str()));
 }
 
 /// How long something has been so at `now`, a moment of the server's.
@@ -292,6 +303,7 @@ pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let lang = cx.lang;
     controls.push(cx.find(Phrase::ManageFindGame));
     let live = live(cx)?;
+    asks_who_plays(cx, live);
     let sample = match cx.know(&Wanted::Metrics) {
         Some(Answered::Metrics(metrics)) => metrics.now.as_ref(),
         _ => None,
@@ -305,7 +317,7 @@ pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                 now.asked
                     .iter()
                     .map(|asked| {
-                        let who = sitter(cx, &row.seats, asked.seat);
+                        let who = sitter(cx, &row.id, &row.seats, asked.seat);
                         match since(cx, &live.at, &asked.since) {
                             Some(secs) => format!("{who} ({})", say::duration(lang, secs)),
                             None => who,
@@ -316,14 +328,20 @@ pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
             let away: Vec<String> = now.map_or_else(Vec::new, |now| {
                 now.away
                     .iter()
-                    .map(|away| sitter(cx, &row.seats, away.seat))
+                    .map(|away| sitter(cx, &row.id, &row.seats, away.seat))
                     .collect()
             });
             let people: Vec<String> = row
                 .seats
                 .iter()
-                .filter(|seat| !seat.free())
-                .map(|seat| say::sitter(lang, seat))
+                .enumerate()
+                .filter(|(_, seat)| !seat.free())
+                .map(|(at, seat)| {
+                    cx.seated(&row.id, at).map_or_else(
+                        || say::sitter(lang, seat),
+                        |player| with_rating(lang, player),
+                    )
+                })
                 .collect();
             let or_none = |list: Vec<String>, tone: Tone| {
                 if list.is_empty() {
@@ -396,6 +414,10 @@ pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         ..Table::default()
     })];
     blocks.push(Block::Note(cx.text(Phrase::ManageUnseenNote), Tone::Quiet));
+    blocks.push(Block::Note(cx.text(Phrase::ManageNoChat), Tone::Quiet));
+    if live.tables.iter().any(|table| table.kind == Kind::Ranked) {
+        blocks.extend(cx.why_nameless());
+    }
     if live.more_tables > 0 {
         blocks.push(Block::Note(
             Phrase::ManageMoreTables.fill_count(
@@ -471,6 +493,10 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
             row.answer_ms.map(|ms| say::millis(lang, ms)),
         ));
     }
+    if row.kind == Kind::Ranked {
+        cx.asks_who_sits([id]);
+    }
+    let ranked = (0..row.seats.len()).any(|at| cx.seated(id, at).is_some());
     let life = now.and_then(|now| now.life.as_ref());
     let chairs = row
         .seats
@@ -504,7 +530,7 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
             let name = if seat.free() {
                 Cell::unknown(lang)
             } else {
-                Cell::text(say::sitter(lang, seat))
+                Cell::text(cx.sitter(id, at, seat))
             };
             let mut cells = vec![
                 Cell::ordered((at + 1).to_string(), at as f64),
@@ -517,11 +543,25 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
                     |life| Cell::number(life.to_string(), f64::from(*life)),
                 ));
             }
+            let player = cx.seated(id, at);
+            if ranked {
+                let rating = |of: Option<Rated>| {
+                    of.map_or_else(|| Cell::unknown(lang), |of| Cell::text(rated(lang, of)))
+                };
+                let deck = player.and_then(|player| player.deck.as_ref());
+                cells.push(rating(player.and_then(|player| player.rating)));
+                cells.push(
+                    deck.and_then(|deck| deck.title.as_ref())
+                        .map_or_else(|| Cell::unknown(lang), Cell::text),
+                );
+                cells.push(rating(deck.and_then(|deck| deck.rating)));
+            }
             let person = seat
                 .account_id
                 .as_ref()
                 .filter(|id| uuid::Uuid::parse_str(id).is_ok());
             let mut line = Row::new(at.to_string(), cells);
+            line.opens = player.map(|player| super::ladder::account(player.account));
             if let Some(account) = person {
                 line.opens = Some(Act::Open(Detail::Player(account.clone())));
                 if now.is_some_and(|now| now.remove) {
@@ -547,6 +587,17 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
     ];
     if life.is_some() {
         columns.push(Column::number(cx.text(Phrase::ManageLife), 4.0));
+    }
+    if ranked {
+        columns.extend([
+            Column::text(cx.text(Phrase::ManageElo), 8.0).growing(0.6),
+            Column::text(cx.text(Phrase::ChairDeck), 9.0)
+                .growing(1.0)
+                .spare(1),
+            Column::text(cx.text(Phrase::ManageDeckElo), 8.0)
+                .growing(0.6)
+                .spare(2),
+        ]);
     }
     let end = if playing {
         Phrase::ManageEnd
@@ -599,6 +650,9 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
         searched: true,
         ..Table::default()
     }));
+    if row.kind == Kind::Ranked {
+        page.extend(cx.why_nameless());
+    }
     Ok(page)
 }
 

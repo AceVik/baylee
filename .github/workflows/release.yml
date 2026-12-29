@@ -483,7 +483,7 @@ jobs:
   # seed), and it signs only packages whose manifests name this version and
   # commit, on a tag the tag's version and `dist`.
   sign:
-    needs: [version, build, signer]
+    needs: [version, build, client-profile, signer]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: release

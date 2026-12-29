@@ -20,12 +20,16 @@ pub enum Refusal {
     Unfit,
     /// `403`: Central's word is not for this very order.
     Unproven,
-    /// `404`: it has no such page, or nothing of that name.
+    /// `404`, `405` or `501`: it has no such page, or nothing of that name.
     Missing,
     /// `409`: the thing is not, or no longer, as the order takes it.
     Conflict,
     /// `429`: a budget is spent.
     Busy,
+    /// `503` with a `Retry-After`: it is at work on the answer.
+    Working,
+    /// `500` or `503`: it is there and could not.
+    Failed,
     /// No answer that can be used.
     Unavailable,
 }
@@ -33,12 +37,13 @@ pub enum Refusal {
 const fn refused(status: u16) -> Option<Refusal> {
     match status {
         200 | 202 | 204 => None,
-        400 => Some(Refusal::Unfit),
+        400 | 422 => Some(Refusal::Unfit),
         401 => Some(Refusal::Session),
         403 => Some(Refusal::Unproven),
-        404 => Some(Refusal::Missing),
+        404 | 405 | 501 => Some(Refusal::Missing),
         409 => Some(Refusal::Conflict),
         429 => Some(Refusal::Busy),
+        500 | 503 => Some(Refusal::Failed),
         _ => Some(Refusal::Unavailable),
     }
 }
@@ -75,8 +80,11 @@ impl Administration {
             .header("Authorization", self.header().as_str())
             .call()
             .map_err(|_| Refusal::Unavailable)?;
-        if let Some(refusal) = refused(response.status().as_u16()) {
-            return Err(refusal);
+        let later = response.headers().contains_key("Retry-After");
+        match refused(response.status().as_u16()) {
+            Some(Refusal::Failed) if later => return Err(Refusal::Working),
+            Some(refusal) => return Err(refusal),
+            None => {}
         }
         let mut body = Vec::new();
         response
@@ -152,9 +160,14 @@ mod tests {
             ("401", Refusal::Session),
             ("403", Refusal::Unproven),
             ("404", Refusal::Missing),
+            ("405", Refusal::Missing),
+            ("422", Refusal::Unfit),
+            ("501", Refusal::Missing),
             ("409", Refusal::Conflict),
             ("429", Refusal::Busy),
+            ("500", Refusal::Failed),
             ("502", Refusal::Unavailable),
+            ("503", Refusal::Failed),
         ] {
             let (open, served) = answering(vec![said(status), said(status)]);
             assert_eq!(open.ask("/manage/sets"), Err(refusal), "{status}");
@@ -162,6 +175,17 @@ mod tests {
             assert_eq!(order, Err(refusal), "{status}");
             served.join().expect("the gateway");
         }
+    }
+
+    /// A sum takes longer than anybody waits for it (`docs/protocol.md`).
+    #[test]
+    fn a_gateway_still_at_work_is_no_gateway_that_failed() {
+        let (open, served) = answering(vec![
+            "HTTP/1.1 503 x\r\nRetry-After: 5\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+        ]);
+        let sum = open.ask("/manage/statistics/balance?days=365");
+        assert_eq!(sum, Err(Refusal::Working));
+        served.join().expect("the gateway");
     }
 
     #[test]

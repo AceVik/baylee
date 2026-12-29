@@ -13,6 +13,7 @@ use crate::{
 use baylee_account::ranked::{DeckPreview, Format, League, PreviewSource, Rank, Standing, Track};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::shelf::format_label;
+use baylee_client_core::manage::central::{Rated, SeatedPlayer};
 use baylee_client_kit::elide::ElideText;
 use bevy::prelude::*;
 
@@ -20,7 +21,8 @@ use bevy::prelude::*;
 struct Rating {
     rank: Rank,
     elo: i32,
-    placements: u8,
+    /// How many of the ten placement games are played, where that is known.
+    placements: Option<u8>,
 }
 
 impl From<&Standing> for Rating {
@@ -28,7 +30,7 @@ impl From<&Standing> for Rating {
         Self {
             rank: s.rank,
             elo: s.elo,
-            placements: s.placement_games,
+            placements: Some(s.placement_games),
         }
     }
 }
@@ -41,6 +43,14 @@ pub(in crate::lobby) struct Record {
     season: Option<[u32; 3]>,
     award: Option<(Rank, Track, Format)>,
 }
+
+/// What is known of the table beside its players' profiles: the rating the room
+/// goes by, the decks seen there, and the ranked game an administrator follows.
+pub(in crate::lobby) type TableTold<'w> = (
+    Option<Res<'w, crate::lobby::ranked::native::RoomRating>>,
+    Option<Res<'w, super::RoomDecks>>,
+    Option<Res<'w, crate::lobby::manage::watched::Watched>>,
+);
 
 #[derive(Default, PartialEq, Eq, Resource)]
 pub(in crate::lobby) struct Records(pub [Record; 8], pub [(String, String); 8]);
@@ -70,6 +80,30 @@ impl Record {
         view
     }
 
+    /// What Central tells an administrator of a player of the ranked game they
+    /// follow, with the best award of their public `profile`.
+    pub(in crate::lobby) fn seated(player: &SeatedPlayer, profile: Option<&Profile>) -> Self {
+        let rating = |of: Option<Rated>| {
+            of.map(|of| Rating {
+                rank: of.rank.unwrap_or(Rank {
+                    league: League::Unranked,
+                    division: None,
+                    champion_place: None,
+                }),
+                elo: of.elo,
+                placements: None,
+            })
+        };
+        let deck = player.deck.as_ref().and_then(|deck| rating(deck.rating));
+        Self {
+            player: rating(player.rating),
+            source: deck.is_some().then_some(PreviewSource::Recorded),
+            deck,
+            season: None,
+            award: Self::from_profile(profile, None, None).award,
+        }
+    }
+
     pub(super) fn from_profile(
         profile: Option<&Profile>,
         format: Option<Format>,
@@ -79,7 +113,7 @@ impl Record {
         let deck = preview.map(|p| Rating {
             rank: p.rank,
             elo: p.elo,
-            placements: p.placement_games,
+            placements: Some(p.placement_games),
         });
         let award = profile
             .and_then(|p| {
@@ -185,8 +219,9 @@ pub(in crate::lobby) fn mount(
             (info.deck, Track::Deck, deck_label),
         ] {
             if let Some(r) = rating {
-                let score = if r.rank.league == League::Unranked {
-                    format!("{}/10", r.placements)
+                let score = if let (League::Unranked, Some(played)) = (r.rank.league, r.placements)
+                {
+                    format!("{played}/10")
                 } else {
                     Phrase::RankedElo.fill(lang, &[&r.elo.to_string()])
                 };

@@ -22,7 +22,29 @@ pub struct TriggerFade {
 #[derive(Component)]
 pub struct TriggerVeil;
 
-/// The caption over the rows: what resolves first. The rail says the rest.
+/// The caption over the rows. Over the first it says that this one resolves
+/// first, and over any other how many stand further up.
+#[derive(Component)]
+pub struct TriggerEdge(Lang);
+
+impl TriggerEdge {
+    /// Says it anew where `above` rows have gone out of sight.
+    pub(super) fn tell(&self, above: usize, text: &mut Mut<Text>) {
+        if above == 0 {
+            let says = Phrase::TriggerOrderResolvesFirst.text(self.0);
+            if text.0 != says {
+                says.clone_into(&mut text.0);
+            }
+            return;
+        }
+        let says = Phrase::TriggerMoreAbove.fill(self.0, &[&above.to_string()]);
+        if text.0 != says {
+            text.0 = says;
+        }
+    }
+}
+
+/// What resolves first. The rail says the rest.
 pub(super) fn spawn_edge(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
     let row = commands
         .spawn((
@@ -31,8 +53,8 @@ pub(super) fn spawn_edge(commands: &mut Commands, drawn: &Drawn<'_>, look: Look)
                 padding: UiRect {
                     left: look.px(SIDE + look.rail() + GAP),
                     right: look.px(SIDE),
-                    top: look.px(6),
-                    bottom: look.px(2),
+                    top: look.px(if look.short { 2.0 } else { 6.0 }),
+                    bottom: look.px(if look.short { 0.0 } else { 2.0 }),
                 },
                 flex_shrink: 0.0,
                 ..default()
@@ -55,6 +77,7 @@ pub(super) fn spawn_edge(commands: &mut Commands, drawn: &Drawn<'_>, look: Look)
         false,
         false,
     );
+    commands.entity(words).insert(TriggerEdge(drawn.lang));
     commands.entity(row).add_child(words);
     row
 }

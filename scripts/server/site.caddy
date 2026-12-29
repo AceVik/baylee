@@ -116,3 +116,8 @@ handle @baylee_site {
 	encode zstd gzip
 	file_server
 }
+
+# The terms name who runs the gateway. The client asks for them here; search
+# engines and archives have no use for them.
+@baylee_terms path /terms /terms/*
+header @baylee_terms X-Robots-Tag "noindex, noarchive, nosnippet"

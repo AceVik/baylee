@@ -24,7 +24,7 @@ type Failure = (StatusCode, Json<ErrorBody>);
 pub(super) const PRIVATE: [(axum::http::HeaderName, &str); 1] =
     [(axum::http::header::CACHE_CONTROL, "private, no-store")];
 
-pub(super) fn accepts_framing(headers: &HeaderMap) -> bool {
+pub(crate) fn accepts_framing(headers: &HeaderMap) -> bool {
     let mut values = headers.get_all(advent::framing::CAPABILITY_HEADER).iter();
     matches!((values.next(), values.next()), (Some(value), None) if value.as_bytes() == b"1")
 }
@@ -98,10 +98,20 @@ impl Drop for Looks {
 fn denied() -> Failure {
     err(StatusCode::FORBIDDEN, "appearance unavailable at this seat")
 }
+/// One of the exchanges, where `spare` others are left free beside it.
+fn capacity_beside(
+    exchanges: &tokio::sync::Semaphore,
+    spare: u32,
+) -> Result<tokio::sync::SemaphorePermit<'_>, Failure> {
+    let mut taken = exchanges
+        .try_acquire_many(1 + spare)
+        .map_err(|_| err(StatusCode::TOO_MANY_REQUESTS, "appearance service busy"))?;
+    let one = taken.split(1);
+    drop(taken);
+    one.ok_or_else(|| err(StatusCode::TOO_MANY_REQUESTS, "appearance service busy"))
+}
 fn capacity() -> Result<tokio::sync::SemaphorePermit<'static>, Failure> {
-    EXCHANGES
-        .try_acquire()
-        .map_err(|_| err(StatusCode::TOO_MANY_REQUESTS, "appearance service busy"))
+    capacity_beside(&EXCHANGES, 0)
 }
 struct Viewer {
     seat: usize,
@@ -339,13 +349,34 @@ pub(crate) async fn art(
     Json(body): Json<EventArt>,
 ) -> Result<impl axum::response::IntoResponse, Failure> {
     let viewer = Viewer::read(&state, &id, &headers).await?;
+    read_art(&state, &id, &headers, &body, 0, |game| viewer.seated(game)).await
+}
+
+/// One page of what a seat of the game `id` wears, or what there is to read of
+/// it, for whoever `may_see` it: asked before the picture is fetched and again
+/// before it is given. It takes an exchange with Central only where `spare` are left
+/// to others.
+pub(crate) async fn read_art(
+    state: &Shared,
+    id: &str,
+    headers: &HeaderMap,
+    body: &EventArt,
+    spare: u32,
+    may_see: impl Fn(&LobbyGame) -> bool,
+) -> Result<
+    (
+        [(axum::http::HeaderName, &'static str); 1],
+        Json<advent::Response>,
+    ),
+    Failure,
+> {
     let worn_seat = usize::from(body.seat);
     let proof = {
         let lobby = state.lobby.lock();
         let table = lobby
             .games
-            .get(&id)
-            .filter(|g| viewer.seated(g))
+            .get(id)
+            .filter(|game| may_see(game))
             .ok_or_else(denied)?;
         table
             .event_looks
@@ -355,8 +386,8 @@ pub(crate) async fn art(
             .clone()
     };
     let digest = proof.digest();
-    let game = Uuid::parse_str(&id).map_err(|_| denied())?.into_bytes();
-    let _slot = capacity()?;
+    let game = Uuid::parse_str(id).map_err(|_| denied())?.into_bytes();
+    let _slot = capacity_beside(&EXCHANGES, spare)?;
     let bridge = state.central.get().ok_or_else(denied)?;
     let answer = bridge
         .casual_appearance(body.host_request(game, proof)?)
@@ -366,8 +397,8 @@ pub(crate) async fn art(
     let lobby = state.lobby.lock();
     let table = lobby
         .games
-        .get(&id)
-        .filter(|g| viewer.seated(g))
+        .get(id)
+        .filter(|game| may_see(game))
         .ok_or_else(denied)?;
     if table
         .event_looks
@@ -376,7 +407,7 @@ pub(crate) async fn art(
     {
         return Err(denied());
     }
-    if !accepts_framing(&headers) {
+    if !accepts_framing(headers) {
         response.omit_framing();
     }
     Ok((PRIVATE, Json(response)))
@@ -395,6 +426,25 @@ mod tests {
             variants: None,
             digest: None,
         }
+    }
+
+    /// Two administrators who follow tables leave an exchange to the players, and
+    /// a player finds the last one.
+    #[test]
+    fn who_only_watches_leaves_the_last_exchange_to_the_players() {
+        let exchanges = tokio::sync::Semaphore::new(3);
+        let first = capacity_beside(&exchanges, 1);
+        let second = capacity_beside(&exchanges, 1);
+        assert!(first.is_ok() && second.is_ok());
+        assert_eq!(exchanges.available_permits(), 1);
+        let third = capacity_beside(&exchanges, 1).err().map(|(code, _)| code);
+        assert_eq!(third, Some(StatusCode::TOO_MANY_REQUESTS));
+        assert_eq!(exchanges.available_permits(), 1, "a refusal keeps none");
+        let player = capacity_beside(&exchanges, 0);
+        assert!(player.is_ok());
+        assert!(capacity_beside(&exchanges, 0).is_err());
+        drop((first, second, player));
+        assert_eq!(exchanges.available_permits(), 3);
     }
 
     #[test]
