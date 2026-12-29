@@ -91,12 +91,12 @@ Both kinds use the same marks:
 
 | Mark | Means |
 | --- | --- |
-| rounded box | a running program |
+| rounded box | a running program, or one step in a picture of steps |
 | hexagon | the rules engine |
 | cylinder | stored data |
 | dashed frame | one operator's machines |
 | solid arrow | connects to, or leads to |
-| dotted arrow | starts |
+| dotted arrow | starts, or begins again |
 | steel blue | on the player's device |
 | teal | at a gateway |
 | gold | at Baylee Central |

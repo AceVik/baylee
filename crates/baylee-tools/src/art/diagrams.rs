@@ -50,9 +50,8 @@ pub fn run(root: &Path, args: &Args) -> Result<()> {
 
 /// Every picture the sources give, by file name.
 fn stamped(folder: &Path) -> Result<BTreeMap<String, String>> {
-    let palettes: Palettes = toml::from_str(
-        &fs::read_to_string(folder.join("palette.toml")).context("the palettes")?,
-    )?;
+    let palettes: Palettes =
+        toml::from_str(&fs::read_to_string(folder.join("palette.toml")).context("the palettes")?)?;
     let mut pictures = BTreeMap::new();
     for name in names(folder)? {
         let Some(stem) = name.strip_suffix(SOURCE) else {
