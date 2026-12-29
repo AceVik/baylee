@@ -33,6 +33,7 @@ const PLAYERS: usize = 1;
 /// of a player's, led by the player's if `players_leads`.
 fn mixed(f: &Fixture<'_>, official: bool, players_leads: bool) -> (Match, SeatStatus) {
     let entered = entries(f);
+    let _host = f.register("across_host_one");
     let (mut table, route, live) = begin_beside(
         f,
         entered,
