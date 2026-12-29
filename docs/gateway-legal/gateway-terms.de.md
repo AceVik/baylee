@@ -1,5 +1,5 @@
-<!-- version: 2026-12-23 -->
-<!-- updated: 2026-12-23 -->
+<!-- version: 2026-12-29 -->
+<!-- updated: 2026-12-29 -->
 
 # Nutzungsbedingungen dieses Gateways
 
@@ -125,7 +125,10 @@ gerade spielt, an welchem Tisch und mit wem, und die letzten Partien eines
 Kontos. Administratoren können einer laufenden Partie folgen, auch wenn der
 Gastgeber keine Zuschauer erlaubt, und der Tisch erfährt davon nichts. Auch
 sie sehen nur, was ein Zuschauer sieht: den offenen Tisch, keine Hand,
-nichts Verdecktes und keinen Chat.
+nichts Verdecktes und keinen Chat. Zu beendeten Partien sehen sie auch Farben
+und Kommandeur jedes Platzes. Decklisten, Hände und Verdecktes sehen sie nur,
+wenn der Betreiber das einschaltet und in seinen Datenschutzhinweisen nennt,
+den Chat nie.
 
 ## 10. Änderungen
 
