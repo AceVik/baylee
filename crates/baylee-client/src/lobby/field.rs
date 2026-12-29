@@ -347,10 +347,10 @@ pub(super) fn text_field_hinted(
         .spawn((
             Node {
                 width: percent(100),
-                min_height: px(metrics.tap),
+                min_height: px(metrics.field.0),
                 overflow: Overflow::clip_x(),
                 align_items: AlignItems::Center,
-                padding: UiRect::axes(px(metrics.pad * 0.72), px(2)),
+                padding: UiRect::axes(px(metrics.field.1), px(2)),
                 // Constant 1 px border whether or not it has the caret, so that
                 // taking the caret rings the box instead of shifting its text.
                 border: UiRect::all(px(1)),
@@ -562,7 +562,7 @@ fn icon_button(
         Color::NONE
     };
     let size = if metrics.finger {
-        metrics.tap
+        metrics.tap.min(metrics.field.0)
     } else {
         (metrics.tap - 8.0).max(24.0)
     };

@@ -517,6 +517,7 @@ pub(crate) fn lobby_metrics_of(m: crate::shellkit::metrics::ShellMetrics) -> Met
         head: m.head,
         small: m.small,
         tap: m.control,
+        field: Metrics::field_of(&m),
         pad: m.pad,
         gap: m.gap,
         finger: m.touch(),

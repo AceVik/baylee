@@ -28,6 +28,7 @@ struct Root;
 #[derive(Component)]
 pub(crate) struct VaultList;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum Press {
     Open,
     Close,

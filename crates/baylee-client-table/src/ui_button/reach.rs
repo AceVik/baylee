@@ -16,6 +16,11 @@ use bevy::ui::{CalculatedClip, ComputedStackIndex, ComputedUiTargetCamera, UiGlo
 /// small it is drawn.
 pub const REACH: f32 = crate::shellkit::tokens::HIT;
 
+/// What answers a press by a component of its own and is no [`UiButton`]: the
+/// lobby's and the chat's controls. A finger beside it presses it as well.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Reachable;
+
 /// A button that reaches further than the others: the one a turn is sent
 /// with.
 #[derive(Component, Clone, Copy, Debug)]
@@ -59,7 +64,7 @@ struct Buttons<'w, 's> {
             &'static ComputedUiTargetCamera,
             (Option<&'static Reaches>, Option<&'static Pickable>),
         ),
-        With<UiButton>,
+        Or<(With<UiButton>, With<Reachable>)>,
     >,
     /// What answers a finger itself and is no button.
     #[allow(clippy::type_complexity)] // a Bevy query
@@ -108,7 +113,9 @@ impl Buttons<'_, '_> {
             let Some(off) = within(miss(at, centre, size), size, reach) else {
                 continue;
             };
-            let edge = at.clamp(centre - size * 0.5, centre + size * 0.5);
+            // A pixel inside: a box that clips ends where its last button does.
+            let half = (size * 0.5 - Vec2::ONE).max(Vec2::ZERO);
+            let edge = at.clamp(centre - half, centre + half);
             if clip.is_some_and(|clip| !clip.contains_point(edge)) {
                 continue;
             }

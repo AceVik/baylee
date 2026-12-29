@@ -25,6 +25,7 @@ pub(crate) struct RowMenu;
 
 /// A press in the row menu.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum RowPress {
     CopyShare,
     Watch,

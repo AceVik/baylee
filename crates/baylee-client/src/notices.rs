@@ -71,6 +71,7 @@ pub(crate) enum What {
 
 /// A press on a notice, in the lane or in the bell's list.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum NoticePress {
     /// A card's body: to what it is about.
     Open(u64),
