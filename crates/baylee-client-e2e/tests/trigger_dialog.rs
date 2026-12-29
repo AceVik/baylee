@@ -327,6 +327,29 @@ fn the_last_minute() {
     });
 }
 
+/// The same with an order that may lose, and which the player would lose by
+/// as the triggers came, too: two lines beside the clock, on the sheet and on
+/// its bar.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn the_last_minute_of_an_order_that_may_lose() {
+    let cards = [("Swamp", 1), ("Soul Warden", 1), ("Soul's Attendant", 1)];
+    let launch = launch(&cards, "0:Maggot Carrier;0:Plains")
+        .env("BAYLEE_DEV_SEAT_LIFE", "0:1;1:20")
+        .env("BAYLEE_DEV_CLOCK", "55");
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Maggot Carrier")?;
+        put(client, "Maggot Carrier", 1)?;
+        client.wait_until("the last minute", |s| s.shows("dann wie sie kamen:"))?;
+        client.settled()?.expect_shows("du kannst verlieren")?;
+        at_every_size(client, "clock-loses")?;
+        client.click(press(FOLD))?;
+        client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
+        at_every_size(client, "clock-loses-folded")
+    });
+}
+
 /// The cards on the stack, the first to resolve first.
 fn on_the_stack(screen: &Screen) -> Vec<String> {
     let stack = screen.at("/view/stack");

@@ -2632,10 +2632,12 @@ trigger with its handle, ability, twin, source and what it is about). The same
 question comes again with every view, and the next one may give out the same handles.
 
 The triggers may be another player's, whom this one decides for
-(`Sheet::for_another`: a controlled turn, or the captain of two heads). They are read
-from that player's chair, the head says for whom, and nothing of the asked player's
-own answers, learns or counts. Where that player is an opponent the sheet suggests
-nothing and warns of nothing.
+(`Sheet::for_another`). In a controlled turn all of them are: they are read from that
+player's chair, and where that is an opponent the sheet suggests nothing and warns of
+nothing. The captain of two heads is asked as themselves for what triggered for both
+(CR 805), and a row does not say for whom: what it comes from does, while it is in
+play. The head says for whom the player decides, and unless every trigger is certain
+to be their own (`Sheet::is_own`) nothing of theirs answers, learns or counts.
 
 The suggestion is `client-core::triggerorder`'s, from what is public and in the
 same order every time, by three kinds of knowledge, a heavier one never undone by
@@ -2684,7 +2686,8 @@ A row is its place on the rail, the card, its sentence with what it does in the
 brighter ink, and a mark each for optional, a target or a mode still to be chosen,
 and remembered. What it is about is named only where the rows differ in it. The
 rail ends in an arrowhead; where the player falls its place is a skull, and what the
-game never comes to is dimmed. The arrows and the grip show on the row pointed at or
+game never comes to is dimmed. Where that is only feared, for not everything is
+certain, skull, crossed circle and dimming are paler (`outlook::feared`). The arrows and the grip show on the row pointed at or
 the keyboard's. The rows stand close together where they would only just not fit,
 and from seven rows (`sheet::MANY`) each says only what it does. A row moves by
 dragging (`triggers::drag`), by its arrows, or from the keyboard; a finger carries it
@@ -2712,7 +2715,11 @@ head in one line.
 order on show is sent `BEFORE_ZERO` earlier, unless it gives something away, which
 only the player may do; it is kept nowhere and counted nowhere. In the last minute
 the sheet says beside the clock which of the two will happen
-(`triggersheet::at_zero`).
+(`triggersheet::at_zero`), and in the head's red where the player loses, or may, with
+the order they came in. An answer the table refused is followed by the order on show
+once more, just before zero. One that is merely late is not: it may be there already,
+and an answer carries no word of which question it is for, so another would meet the
+next one. The sheet then says that they go as they came.
 
 **The button says what it does** (`Sheet::pressing`). It sends, and is one word where
 the answer reaches as far as it always does; otherwise the reach stands behind it.
