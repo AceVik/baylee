@@ -226,6 +226,7 @@ fn chip(commands: &mut Commands, tab: &Tab, on: bool, accent: Color) -> Entity {
                 justify_content: JustifyContent::Center,
                 column_gap: zpx(4.0),
                 min_width: fpx(0.0),
+                min_height: fpx(0.0),
                 padding: UiRect::new(zpx(6.0), zpx(6.0), zpx(2.0), zpx(0.0)),
                 border: UiRect::bottom(zpx(2.0)),
                 border_radius: BorderRadius::top(zpx(5.0)),

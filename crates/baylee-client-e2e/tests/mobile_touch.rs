@@ -1,4 +1,5 @@
 //! Native contacts on a scaled landscape canvas. No real gateway or account.
+use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
 use std::time::Duration;
 
@@ -141,16 +142,23 @@ fn help_is_readable_without_pressing_or_swiping_the_button() {
 #[test]
 #[ignore = "opens an offline room to exercise tap and drag team assignment"]
 fn teams_by_tap_and_by_drag() {
-    team_gestures(Viewport::PHONE, 366.);
+    team_gestures(Viewport::PHONE, 390.);
 }
 
 #[test]
 #[ignore = "checks the eight-seat board at 2404 × 1080 with a density of 390 dpi"]
 fn teams_on_a_wide_phone() {
-    team_gestures(Viewport::new("wide-phone", 986, 443), 416.);
+    team_gestures(Viewport::new("wide-phone", 986, 443), 443.);
 }
 
-fn team_gestures(view: Viewport, footer_top: f32) {
+/// Where a finger meets a seat's picture. The middle of the seat's own
+/// target can lie under the controls beside the name.
+fn portrait(screen: &Screen, seat: u8) -> Result<(f32, f32)> {
+    let target = screen.locate(&press(format!("Room(Inspect({seat}))")))?;
+    Ok((target.x + 24., target.centre().1))
+}
+
+fn team_gestures(view: Viewport, foot: f32) {
     e2e::run_with(phone_launch().viewport(view), |client| {
         phone(client)?;
         client.tap(press("Front(PlayOffline)"))?;
@@ -160,41 +168,55 @@ fn team_gestures(view: Viewport, footer_top: f32) {
         client.tap(press("Play(Open)"))?;
         client.wait_until("eight seats", |s| s.control("Room(Inspect(7))").is_some())?;
         client.settled()?;
-        client.tap(press("Room(Inspect(0))"))?;
+        let (x, y) = portrait(&client.settled()?, 0)?;
+        client.tap(at(x, y))?;
         client.tap(press("Room(SeatTeam(0, 0, 1))"))?;
-        client.wait_until("first team", |s| s.shows("Team 1   P1"))?;
+        client.wait_until("first team", |s| s.shows("1   P1"))?;
         let before = client.settled()?;
-        let (sx, sy) = before.locate(&press("Room(Inspect(1))"))?.centre();
+        let (sx, sy) = portrait(&before, 1)?;
         let (dx, dy) = before.locate(&press("Room(TeamTarget(1))"))?.centre();
         client.touch_start(1, sx, sy)?;
         client.touch_move(1, sx.midpoint(dx), sy.midpoint(dy))?;
         client.touch_move(1, dx, dy)?;
         client.touch_end(1, dx, dy)?;
-        let room = client.wait_until("team after dragging", |s| s.shows("Team 1   P1 · P2"))?;
+        let room = client.wait_until("team after dragging", |s| s.shows("1   P1 · P2"))?;
         ensure!(room.control("Room(CloseDetail)").is_none());
         client.screenshot("teams")?;
-        client.tap(press("Room(Inspect(1))"))?;
+        let (x, y) = portrait(&client.settled()?, 1)?;
+        client.tap(at(x, y))?;
         client.tap(press("Room(SeatTeam(0, 1, 0))"))?;
         client.wait_until("one seat remains", |s| {
-            s.shows("Team 1   P1") && !s.shows("Team 1   P1 · P2")
+            s.shows("1   P1") && !s.shows("1   P1 · P2")
         })?;
         // Start on a seat control rather than a portrait. This swipe must
         // scroll the room without opening the seat swap dialog.
-        let last = press("Room(Position(7))");
-        let (x, y) = client.settled()?.locate(&last)?.centre();
-        ensure!(y < footer_top, "seat dot starts offscreen at {y}");
-        client.touch_start(1, x, y)?;
-        client.touch_move(1, x, y - 25.)?;
-        client.touch_move(1, x, y - 160.)?;
-        client.touch_end(1, x, y - 160.)?;
-        let lower = client.settled()?;
-        // Wide touch tables can already fit both rows. On a taller list,
-        // the swipe must have brought the last deck control into view.
-        let deck = lower.locate(&press("Room(RoomDeckPicker(7))"))?;
-        ensure!(
-            deck.bottom() <= footer_top,
-            "last deck still clipped at {deck:?}"
-        );
+        let picker = press("Room(RoomDeckPicker(7))");
+        let mut lower = client.settled()?;
+        for _ in 0..4 {
+            if lower
+                .locate(&picker)
+                .is_ok_and(|deck| deck.bottom() <= foot)
+            {
+                break;
+            }
+            let (x, y) = (0..8)
+                .filter_map(|seat| {
+                    let dot = lower
+                        .locate(&press(format!("Room(Position({seat}))")))
+                        .ok()?;
+                    Some(dot.centre())
+                })
+                .filter(|(_, y)| *y < foot - 20.)
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .context("no seat dot to start the swipe on")?;
+            client.touch_start(1, x, y)?;
+            client.touch_move(1, x, y - 25.)?;
+            client.touch_move(1, x, y - 160.)?;
+            client.touch_end(1, x, y - 160.)?;
+            lower = client.settled()?;
+        }
+        let deck = lower.locate(&picker)?;
+        ensure!(deck.bottom() <= foot, "last deck still clipped at {deck:?}");
         ensure!(lower.control("Room(CloseDetail)").is_none());
         client.screenshot("lower-row")?;
         // A scroll must relinquish the contact so the next tap reaches

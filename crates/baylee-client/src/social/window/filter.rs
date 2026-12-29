@@ -106,7 +106,11 @@ fn controls(
         .spawn((
             Node {
                 display: Display::Grid,
-                grid_template_columns: vec![RepeatedGridTrack::flex(2, 1.0)],
+                // A phone's low glass has the width for all of them in two rows.
+                grid_template_columns: vec![RepeatedGridTrack::flex(
+                    if super::super::zoom::a_sheet() { 4 } else { 2 },
+                    1.0,
+                )],
                 row_gap: zpx(6.0),
                 column_gap: zpx(6.0),
                 ..default()
@@ -133,6 +137,10 @@ fn controls(
                 Text::new(phrase.text(lang)),
                 tf(fonts, z(12.5)),
                 Node {
+                    // The box's whole width: a hyphen is a place to break,
+                    // and a text that may shrink breaks there first.
+                    flex_grow: 1.0,
+                    flex_basis: px(0.0),
                     min_width: zpx(0.0),
                     ..default()
                 },
@@ -303,7 +311,11 @@ pub(super) fn filter_dialog(
                     Val::Auto
                 },
                 bottom: Val::Percent(16.0),
-                width: zpx(410.0),
+                width: zpx(if super::super::zoom::a_sheet() {
+                    900.0
+                } else {
+                    410.0
+                }),
                 max_width: Val::Percent(90.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: zpx(6.0),

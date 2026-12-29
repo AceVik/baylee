@@ -180,6 +180,7 @@ pub(crate) fn install(app: &mut App) {
             lineup::sync,
             login::update,
             paint,
+            fit_a_phone,
             lineup::motion::animate,
         )
             .chain()
@@ -194,6 +195,7 @@ pub(crate) fn install(app: &mut App) {
             lineup::sync,
             login::update,
             paint,
+            fit_a_phone,
             lineup::motion::animate,
         )
             .chain()
@@ -1101,6 +1103,56 @@ fn paint(
             0.38 * fade,
         )));
         bg.set_if_neq(BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.72 * fade)));
+    }
+}
+
+/// On a phone's low canvas the lines under the dial would reach into it and
+/// be too small to read, and the button too small to press: the steps give up
+/// their line, and the button stands in the lower left corner beside the words.
+fn fit_a_phone(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    scale: Option<Res<UiScale>>,
+    mut words: Query<(&Words, &mut Node), Without<Exit>>,
+    mut pill: Query<&mut TextFont, With<ModePillText>>,
+    mut exit: Query<&mut Node, (With<Exit>, Without<Words>)>,
+) {
+    let Ok(window) = windows.single() else { return };
+    let low = crate::hud::scale::space(window, scale.as_deref()).y < 500.0;
+    let set = |node: &mut Mut<Node>, wanted: Node| {
+        if **node != wanted {
+            **node = wanted;
+        }
+    };
+    for (word, mut node) in &mut words {
+        if word.0 == 2 {
+            let display = if low { Display::None } else { Display::Flex };
+            let wanted = Node {
+                display,
+                ..node.clone()
+            };
+            set(&mut node, wanted);
+        }
+    }
+    let size = if low { 14.0 } else { 11.5 }.into();
+    for mut font in &mut pill {
+        if font.font_size != size {
+            font.font_size = size;
+        }
+    }
+    for mut node in &mut exit {
+        let mut wanted = node.clone();
+        (wanted.position_type, wanted.left, wanted.bottom) = if low {
+            (PositionType::Absolute, px(0), px(0))
+        } else {
+            (PositionType::Relative, Val::Auto, Val::Auto)
+        };
+        wanted.min_height = if low {
+            px(crate::shellkit::tokens::HIT / crate::hud::scale::PHONE_UNIT)
+        } else {
+            Val::Auto
+        };
+        wanted.align_items = AlignItems::Center;
+        set(&mut node, wanted);
     }
 }
 

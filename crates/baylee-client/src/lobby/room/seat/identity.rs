@@ -543,7 +543,10 @@ pub(super) fn draw(
         ))
         .id();
     commands.entity(header).add_child(inspect);
-    frame::affordance(commands, portrait_slot, kit, game.yours);
+    // A low card's picture is too small to carry the marks as well.
+    if !chair.low {
+        frame::affordance(commands, portrait_slot, kit, game.yours);
+    }
     if !kit.m.touch() {
         commands
             .entity(inspect)

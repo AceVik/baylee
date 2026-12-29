@@ -361,7 +361,7 @@ fn stretch(commands: &mut Commands, id: Entity) -> Entity {
     commands.entity(id).entry::<Node>().and_modify(|mut n| {
         n.flex_grow = 1.0;
         n.flex_basis = zpx(0.0);
-        n.min_height = zpx(32.0);
+        n.min_height = fpx(32.0);
         n.align_items = AlignItems::Center;
         n.justify_content = JustifyContent::Center;
     });
@@ -579,12 +579,17 @@ fn sync(
             ZIndex(1),
             Node {
                 // A question is a narrower sheet than a page of settings.
+                // On a phone's low glass a page is wide, so that its answers
+                // stand on the screen with it.
                 width: zpx(if matches!(sheet, Sheet::Confirm(_)) {
                     440.0
+                } else if super::zoom::a_sheet() {
+                    820.0
                 } else {
                     560.0
                 }),
-                max_height: Val::Percent(88.0),
+                max_width: Val::Percent(96.0),
+                max_height: Val::Percent(if super::zoom::a_sheet() { 96.0 } else { 88.0 }),
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(zpx(tokens::RADIUS_PANEL)),

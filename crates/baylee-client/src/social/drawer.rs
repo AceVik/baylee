@@ -2002,6 +2002,7 @@ fn sync_drawer(
                         column_gap: zpx(8.0),
                         flex_grow: 1.0,
                         min_width: zpx(0.0),
+                        min_height: fpx(0.0),
                         ..default()
                     },
                     BackgroundColor(Color::NONE),
@@ -2352,7 +2353,14 @@ fn sync_drawer(
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: zpx(8.0),
-                padding: UiRect::axes(gutter, zpx(12.0)),
+                padding: UiRect::axes(
+                    if super::zoom::a_sheet() {
+                        px(0)
+                    } else {
+                        gutter
+                    },
+                    zpx(12.0),
+                ),
                 border: UiRect::top(zpx(1.0)),
                 flex_shrink: 0.0,
                 ..default()
@@ -2405,9 +2413,14 @@ fn sync_drawer(
             zpx(0.0),
         ))
         .id();
-    commands
-        .entity(root)
-        .add_children(&[head, middle, foot, rim]);
+    let root = &mut commands.entity(root);
+    if super::zoom::a_sheet() {
+        // On a phone's low glass the foot would take half of the list.
+        root.add_children(&[head, middle, rim]);
+        commands.entity(list).add_child(foot);
+    } else {
+        root.add_children(&[head, middle, foot, rim]);
+    }
 }
 
 /// What the drawer was last drawn from: the machine's revision, the search

@@ -39,6 +39,14 @@ impl Found {
         Ok(())
     }
 
+    /// The same for a place that never comes to rest, at one size.
+    fn glance(&mut self, client: &mut Client, place: &str) -> Result<()> {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        client.screenshot(&format!("{place}-{}", PHONES[0].name))?;
+        self.measure(&client.screen()?, place, PHONES[0]);
+        Ok(())
+    }
+
     fn measure(&mut self, screen: &Screen, place: &str, view: Viewport) {
         let mut seen = Vec::new();
         for (index, node) in screen.nodes().iter().enumerate() {
@@ -163,8 +171,17 @@ fn offline_places() {
         client.wait_until("four chairs", |s| s.control("Room(Inspect(3))").is_some())?;
         client.settled()?;
         found.look(client, "room")?;
-        go(client, "Room(Inspect(1))")?;
+        // On its picture: under a phone's middle of a seat stands its life.
+        let seat = client.locate(&press("Room(Inspect(1))"))?;
+        client.click(at(seat.x + 24.0, seat.centre().1))?;
+        client.wait_until("the seat's sheet", |s| {
+            s.control("Room(CloseDetail)").is_some()
+        })?;
+        client.settled()?;
         found.look(client, "seat")?;
+        go(client, "Room(CloseDetail)")?;
+        go(client, "Room(Inspect(1))")?;
+        found.look(client, "start")?;
         found.told(client)
     });
 }
@@ -242,8 +259,7 @@ fn account_places() {
         client
             .devctl()
             .post("seed", &json!({"arrival_preview": "ranked_1v1"}))?;
-        client.settled()?;
-        found.look(client, "arrival")?;
+        found.glance(client, "arrival")?;
         client
             .devctl()
             .post("seed", &json!({"arrival_preview": "clear"}))?;
@@ -281,8 +297,7 @@ fn chat_places() {
         found.look(client, "chat")?;
         go(client, "Gear")?;
         found.look(client, "chat-channels")?;
-        client.press("Escape")?;
-        client.settled()?;
+        go(client, "FilterDone")?;
         go(client, "Header(Friends)")?;
         found.look(client, "friends")?;
         found.told(client)

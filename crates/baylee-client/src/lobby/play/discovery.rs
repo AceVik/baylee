@@ -7,10 +7,11 @@ pub(super) const GAP: f32 = 8.;
 
 /// Fixed virtual-list pitch, including the gap between entries.
 pub(in crate::lobby) const fn row_stride(frame: ShellFrame) -> f32 {
-    if matches!(frame, ShellFrame::Phone | ShellFrame::Compact) {
-        80.
-    } else {
-        84.
+    match frame {
+        // Three lines of a phone's text, held to its floor in points.
+        ShellFrame::Phone => 100.,
+        ShellFrame::Compact => 80.,
+        _ => 84.,
     }
 }
 
