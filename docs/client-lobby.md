@@ -481,6 +481,12 @@ or goes on after a pause, and every 30 seconds while there is one
 a single-host match says (`RankedSingleHost`). It is said once, and goes when
 two hosts are back.
 
+A choice that Central refuses with `Conflict` waits for the next status
+(`net/replica.rs`). If only the generation was out of date and the match is
+still at the head the choice answers, the same command is sent again under the
+new one: Central counts it once. Otherwise the choice is dropped and a fresh
+snapshot asks what there is to ask.
+
 ## LAN party
 
 People on one network play together without an account (`docs/lan-party.md` is
