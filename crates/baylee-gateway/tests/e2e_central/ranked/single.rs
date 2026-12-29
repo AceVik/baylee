@@ -82,7 +82,12 @@ impl Table {
 
     /// Reads `player`'s socket up to the question `wanted` is about.
     #[track_caller]
-    pub(in super::super) fn asked(&mut self, rt: &Runtime, player: usize, wanted: impl Fn(&Pending) -> bool) {
+    pub(in super::super) fn asked(
+        &mut self,
+        rt: &Runtime,
+        player: usize,
+        wanted: impl Fn(&Pending) -> bool,
+    ) {
         let socket = &mut self.sockets[player];
         let mut others = Vec::new();
         let asked = rt.block_on(async {
