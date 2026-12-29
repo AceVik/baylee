@@ -178,8 +178,8 @@ impl SnapshottableState for LiveMemory4 {
             "live memory checksum mismatch"
         );
         let mut h = Vec::with_capacity(len);
-        for word in bytes[HEADER..].chunks_exact(size_of::<f32>()) {
-            h.push(f32::from_le_bytes(word.try_into()?));
+        for &word in bytes[HEADER..].as_chunks::<{ size_of::<f32>() }>().0 {
+            h.push(f32::from_le_bytes(word));
         }
         let snapshot = Self {
             h_states: BTreeMap::from([(seat, h)]),

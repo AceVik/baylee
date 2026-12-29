@@ -339,6 +339,7 @@ const fn depth_graph(k: u8) -> u8 {
 }
 
 /// A verified model directory: everything a player needs besides sessions.
+#[derive(Clone)]
 struct ModelFiles {
     model_dir: PathBuf,
     rule_roots: Option<Arc<structure::RuleRoots>>,

@@ -67,7 +67,7 @@ struct Cli {
     #[arg(long, default_value_t = 64)]
     inference_batch: usize,
 
-    /// Latent thinking depth `K` (`1, 2, 4, 8`).
+    /// Decision depth K (G3 uses 3, 5, 7 or 11).
     #[arg(long)]
     thinking_steps: Option<u8>,
 
@@ -252,7 +252,7 @@ fn main() -> anyhow::Result<()> {
         PolicyMode4::Tactical,
         0.0,
         cli.thinking_steps,
-        hw.clone(),
+        hw,
     )
     .context("initializing NpuMuxService4")?;
     let init_ms = t_start.elapsed().as_millis();
@@ -296,12 +296,14 @@ fn main() -> anyhow::Result<()> {
     )?;
     let run_elapsed = t_run.elapsed();
     let summary = mux.summary();
+    let hw = mux.hardware();
 
     #[allow(clippy::cast_precision_loss)]
     let report = serde_json::json!({
         "model": cli.model,
         "resolved_model": hw.resolve_model_dir(&cli.model),
         "accelerator": hw.effective_accelerator().as_str(),
+        "device": hw.device,
         "intra_threads": hw.recommended_intra_threads(cli.worker_slots),
         "init_ms": init_ms,
         "run_ms": run_elapsed.as_millis(),

@@ -110,12 +110,13 @@ impl NetWorkerPoolExt for NpuWorkerPool4 {
         hardware: &HardwareConfig,
     ) -> anyhow::Result<Self> {
         ensure!(worker_slots > 0, "worker_slots must be > 0");
-        let shared_net = BatchedNet4::load_with_hardware(
+        let shared_net = BatchedNet4::load_driver_at(
             model_path,
             batch_limits,
-            CatalogPolicy4::Superset,
+            CatalogPolicy4::Superset.into(),
             hardware,
             worker_slots,
+            thinking_steps,
         )?;
         Self::from_shared_net(
             &shared_net,
@@ -226,20 +227,27 @@ impl NetMuxServiceExt for NpuMuxService4 {
         thinking_steps: Option<u8>,
         hardware: HardwareConfig,
     ) -> anyhow::Result<Self> {
-        let workers = NpuWorkerPool4::load_shared_with_hardware(
+        ensure!(worker_slots > 0, "worker_slots must be > 0");
+        let shared_net = BatchedNet4::load_driver_at(
             model_path,
-            worker_slots,
             batch_limits,
+            CatalogPolicy4::Superset.into(),
+            &hardware,
+            worker_slots,
+            thinking_steps,
+        )?;
+        let workers = NpuWorkerPool4::from_shared_net(
+            &shared_net,
+            worker_slots,
             policy_mode,
             temperature,
             thinking_steps,
-            &hardware,
         )?;
         let mut config = MuxConfig4::new(swap_dir, workers.d_model());
         config.worker_slots = worker_slots;
         config.max_hot_sessions = max_hot_sessions;
         config.max_hot_ram_bytes = max_hot_ram_bytes;
-        config.hardware = hardware;
+        config.hardware = shared_net.driver_config().cloned().unwrap_or(hardware);
         Self::with_workers(workers, config)
     }
 }

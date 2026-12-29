@@ -526,14 +526,18 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
   on `cuda-toolkit[curand]` because the ONNX provider requires `libcurand.so.10`.
   `seat4 ranked` (Baylee AI in Ranked) takes any provider `baylee-driver`
   knows (`webgpu`, `migraphx`, `openvino`, … or `auto`) when the binary is
-  built with it, strictly and sharing a net across matches. For WebGPU build
+  built with it. An explicit accelerator pins one shared net to that provider.
+  The G3 ranked runner defaults to `auto` when unset or empty. It measures
+  the compiled native NPU and GPU paths at the configured depth, trying
+  WebGPU and then CPU only if necessary. Explicit `cpu` retains per-match
+  sessions. The default for earlier ranked models remains CPU. For WebGPU build
   with `onnx-webgpu` and include the directory of `libwebgpu_dawn.so` on
   `LD_LIBRARY_PATH`. For G3 K11 on the Radeon laptop select `BAYLEE_EP=migraphx`
   with the ROCm and ORT provider directories on `LD_LIBRARY_PATH`
   (see `docs/trained-ai.md` §"Baylee AI in Ranked (seat4 ranked)").
   `BAYLEE_MIGRAPHX_WORKERS` is 1 (default) or 2 K11 sessions, plus one K0.
   `BAYLEE_MIGRAPHX_LARGE=1` is experimental and requires one worker and
-  separate verified large graphs. Leave it off on acenb.
+  separate verified large graphs. Leave it off on the Radeon laptop.
   `BAYLEE_LIVE_SWAP_DIR` opts a ranked MIGraphX process into lossless paging
   of per-seat recurrent state. Use an absolute private path on local disk
   under the service's state directory. Unset disables this pool.

@@ -54,6 +54,7 @@ use super::{
 };
 
 mod fixed;
+mod g3;
 
 /// The most sessions one lane serves from.
 pub const MAX_SERVERS: usize = 64;
@@ -308,7 +309,8 @@ impl BatchedNet4 {
 
     /// Opens a supported V4/V5 model directory configured for `hardware` and
     /// `worker_slots`, resolving `fp16` vs `fp32` model directories and adaptive
-    /// intra-op thread topology automatically.
+    /// intra-op thread topology automatically. G3 Auto compares complete
+    /// observation and decision calls at the default depth in FP32.
     ///
     /// # Errors
     /// When the ONNX model or metadata cannot be loaded.
@@ -319,6 +321,46 @@ impl BatchedNet4 {
         hardware: &baylee_driver::HardwareConfig,
         worker_slots: usize,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::load_driver_at(path, limits, catalog.into(), hardware, worker_slots, None)
+    }
+
+    pub(crate) fn load_driver_at(
+        path: &Path,
+        limits: BatchLimits4,
+        catalog: super::CatalogRead4,
+        hardware: &HardwareConfig,
+        worker_slots: usize,
+        depth: Option<u8>,
+    ) -> anyhow::Result<Arc<Self>> {
+        if hardware.accelerator == AcceleratorKind::Auto
+            && let Some(default_depth) = identity::declared_g3_depth(path)?
+        {
+            return Ok(Self::load_g3_auto(
+                path,
+                limits,
+                catalog,
+                hardware,
+                worker_slots,
+                depth.unwrap_or(default_depth),
+            )?
+            .model);
+        }
+        Self::check_dynamic_driver(limits, hardware)?;
+        let (model, depth, session) =
+            super::ModelFiles::open_with_hardware(path, catalog, hardware, worker_slots)?;
+        let net = Self::driver(model, limits, hardware, worker_slots);
+        net.start_lane(&mut net.lanes(), depth, session)?;
+        Ok(Arc::new(net))
+    }
+
+    pub(crate) fn driver_config(&self) -> Option<&HardwareConfig> {
+        match &self.provider {
+            Provider::Driver(hw, _) | Provider::MiGraphX { hw, .. } => Some(hw),
+            Provider::Threads => None,
+        }
+    }
+
+    fn check_dynamic_driver(limits: BatchLimits4, hardware: &HardwareConfig) -> anyhow::Result<()> {
         anyhow::ensure!(
             hardware.effective_accelerator() != AcceleratorKind::MiGraphX,
             "MIGraphX requires fixed input shapes, use load_migraphx_g3"
@@ -327,9 +369,16 @@ impl BatchedNet4 {
             limits.max_rows >= 1 && limits.token_budget >= 1,
             "a batch needs at least one row and one token"
         );
-        let (model, depth, session) =
-            super::ModelFiles::open_with_hardware(path, catalog.into(), hardware, worker_slots)?;
-        let net = Self {
+        Ok(())
+    }
+
+    fn driver(
+        model: super::ModelFiles,
+        limits: BatchLimits4,
+        hardware: &HardwareConfig,
+        worker_slots: usize,
+    ) -> Self {
+        Self {
             model,
             limits,
             provider: Provider::Driver(hardware.clone(), worker_slots),
@@ -337,9 +386,7 @@ impl BatchedNet4 {
             intra: IntraOp4::SINGLE,
             lanes: Mutex::new(BTreeMap::new()),
             groups: Mutex::default(),
-        };
-        net.start_lane(&mut net.lanes(), depth, session)?;
-        Ok(Arc::new(net))
+        }
     }
 
     /// Open G3's observation and K11 graphs on `MIGraphX`. Each lane

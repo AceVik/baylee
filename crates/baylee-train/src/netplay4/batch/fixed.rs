@@ -1,4 +1,4 @@
-//! A MIGraphX worker owns one session per compiled shape. FIFO matters here:
+//! A `MIGraphX` worker owns one session per compiled shape. FIFO matters here:
 //! there is no packing advantage to sorting B=1 rows by their sizes.
 use super::{BatchedNet4, Job, LaneCounters, Provider, Queue, migraphx};
 use crate::netplay4::inference::{Extents, StepRow, run_rows_with_shape};

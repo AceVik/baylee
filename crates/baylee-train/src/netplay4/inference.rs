@@ -9,6 +9,7 @@
 
 use std::borrow::Cow;
 
+use anyhow::Context as _;
 use baylee_driver::rowdump::{DumpTensor, TensorData};
 use ort::session::{Session, SessionInputValue};
 use ort::value::Tensor;
@@ -18,6 +19,7 @@ use crate::carddsl::CARD_DSL_WIDTH;
 use crate::features4::{EncodedCandidates4, EncodedState4, MAX_SEATS, SEAT_FEAT_WIDTH};
 
 mod fixed;
+mod probe;
 pub(super) mod repeated;
 
 type Inputs<'a> = Vec<(Cow<'a, str>, SessionInputValue<'a>)>;
@@ -540,24 +542,38 @@ pub(super) fn run_rows_with_shape(
         stacked_inputs(rows, d_model, shape)?
     };
     let outputs = session.run(inputs).map_err(ort_error)?;
-    let (_, h_out) = outputs["h_out"]
+    let (_, h_out) = outputs
+        .get("h_out")
+        .context("missing h_out")?
         .try_extract_tensor::<f32>()
         .map_err(ort_error)?;
-    let (_, cand_logits) = outputs["cand_logits"]
+    let (_, cand_logits) = outputs
+        .get("cand_logits")
+        .context("missing cand_logits")?
         .try_extract_tensor::<f32>()
         .map_err(ort_error)?;
-    let (_, pair_logits) = outputs["pair_logits"]
+    let (_, pair_logits) = outputs
+        .get("pair_logits")
+        .context("missing pair_logits")?
         .try_extract_tensor::<f32>()
         .map_err(ort_error)?;
-    let (_, scalar_pred) = outputs["scalar_pred"]
+    let (_, scalar_pred) = outputs
+        .get("scalar_pred")
+        .context("missing scalar_pred")?
         .try_extract_tensor::<f32>()
         .map_err(ort_error)?;
-    let (_, value) = outputs["value"]
+    let (_, value) = outputs
+        .get("value")
+        .context("missing value")?
         .try_extract_tensor::<f32>()
         .map_err(ort_error)?;
     let slots = RECURRENT_SLOTS * d_model;
     anyhow::ensure!(
-        h_out.len() == b * slots && cand_logits.len() == b * c && pair_logits.len() == b * p,
+        h_out.len() == b * slots
+            && cand_logits.len() == b * c
+            && pair_logits.len() == b * p
+            && scalar_pred.len() == b
+            && value.len() == b,
         "the graph answered a call of {b} rows in other shapes"
     );
     let embeddings = match (
@@ -598,8 +614,8 @@ pub(super) fn run_rows_with_shape(
             h_out: h_out[i * slots..(i + 1) * slots].to_vec(),
             cand_logits: output_row(cand_logits, i, c, r.candidates),
             pair_logits: output_row(pair_logits, i, p, r.pairs),
-            scalar_pred: scalar_pred.get(i).copied().unwrap_or(0.0),
-            value: value.get(i).copied().unwrap_or(0.5),
+            scalar_pred: scalar_pred[i],
+            value: value[i],
             embeddings: embeddings.map(|(state, cands, pairs)| StepEmbeddings4 {
                 state: state[i * d_model..(i + 1) * d_model].to_vec(),
                 candidates: output_row(cands, i, c * d_model, r.candidates * d_model),

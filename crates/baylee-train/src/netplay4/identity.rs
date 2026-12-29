@@ -158,7 +158,7 @@ fn paths(path: &Path) -> (PathBuf, PathBuf) {
 }
 
 /// The SHA-256 of the file at `path`; a failure names the path.
-fn file_digest(path: &Path) -> anyhow::Result<String> {
+pub(super) fn file_digest(path: &Path) -> anyhow::Result<String> {
     let reading = || format!("reading {}", path.display());
     let mut file = std::fs::File::open(path).with_context(reading)?;
     let mut hasher = Sha256::new();
@@ -201,12 +201,31 @@ pub(super) fn verify_depth_graph(
     Ok(())
 }
 
-pub(super) fn read_model(path: &Path) -> anyhow::Result<(PathBuf, Value, ModelIdentity)> {
+fn read_metadata(path: &Path) -> anyhow::Result<(PathBuf, Value, Vec<u8>)> {
     let (graph, metadata) = paths(path);
     let bytes = std::fs::read(&metadata)
         .with_context(|| format!("reading the model metadata {}", metadata.display()))?;
     let meta: Value = serde_json::from_slice(&bytes)
         .with_context(|| format!("parsing the model metadata {}", metadata.display()))?;
+    Ok((graph, meta, bytes))
+}
+
+/// Route Auto before resolving any legacy precision subdirectories. The
+/// selected loader still validates the complete model and its catalog.
+pub(super) fn declared_g3_depth(path: &Path) -> anyhow::Result<Option<u8>> {
+    let (_, meta, _) = read_metadata(path)?;
+    if !super::thinking::graph_depths(&meta)?.contains(&11) {
+        return Ok(None);
+    }
+    Ok(Some(u8::try_from(
+        meta["thinking_steps"]
+            .as_u64()
+            .context("missing thinking_steps")?,
+    )?))
+}
+
+pub(super) fn read_model(path: &Path) -> anyhow::Result<(PathBuf, Value, ModelIdentity)> {
+    let (graph, meta, bytes) = read_metadata(path)?;
     let (encoder_version, model_version, model_family) = contract(&meta)?;
     let critic_semantics = super::critic::read_semantics(&meta)?;
     let source_checkpoint_sha256 = meta["source_checkpoint_sha256"].as_str().map(str::to_owned);
@@ -473,6 +492,7 @@ mod tests {
             meta["graphs"][depth.to_string()] = json!(name);
         }
         // Stale G3 files cannot alter the graph mapping of a legacy export.
+        assert_eq!(super::declared_g3_depth(dir).unwrap(), None);
         let old = inspect_model_identity(dir).unwrap();
         assert_eq!(
             old.depth_graph_sha256.keys().copied().collect::<Vec<_>>(),
@@ -495,6 +515,7 @@ mod tests {
         );
         std::fs::copy(dir.join("model.k3.onnx"), dir.join("model.onnx")).unwrap();
         let g3 = inspect_model_identity(dir).unwrap();
+        assert_eq!(super::declared_g3_depth(dir).unwrap(), Some(3));
         assert_eq!(
             g3.depth_graph_sha256.keys().copied().collect::<Vec<_>>(),
             [0, 3, 5, 7, 11]

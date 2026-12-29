@@ -4170,6 +4170,56 @@ r1 with the bundle in the team formats:
 Team win rates that count every row as a game count each 3v3 game three times and each 4v4 game four times. Their intervals are that much
 too narrow.
 
+## Optional G3 download and device selection
+
+The `baylee-ai-pack` archive contains the FP32 G3 inference export. It stores shared
+blocks once across K0, K3, K5, K7, K11, the default graph, metadata and rule catalog.
+Only those eight files are installed. Model weights stay outside the client build.
+The package excludes training checkpoints, optimizer state and game records.
+
+```text
+cargo run -p baylee-driver --features model-pack --bin g3_pack -- pack EXPORT FILE
+cargo run -p baylee-driver --features model-pack --bin g3_pack -- verify FILE MANIFEST_SHA256
+cargo run -p baylee-driver --features model-pack --bin g3_pack -- install FILE MANIFEST_SHA256 NEW_DIR
+cargo run -p baylee-driver --features model-pack --bin g3_pack -- download HTTPS_URL MANIFEST_SHA256 NEW_DIR
+cargo run -p baylee-train --features onnx-coreml,onnx-webgpu --example g3_device -- NEW_DIR 11
+```
+
+Only `download` contacts the package host. Distribute the manifest digest through a
+trusted release channel independent of the file. A LAN peer cannot select a trusted
+digest or URL. Use a fresh directory under a private parent. Installation verifies
+the manifest, blocks and final files before publishing the directory. Allow space
+for both the download and expanded files. A caller with seekable browser storage
+can extract one verified file at a time with `copy_verified_file`.
+
+The last command probes an installed model offline with an exact catalog. Change
+the provider features for the target build. `BatchedNet4::load_g3_auto` binds the
+same FP32 export for every candidate. Each runs a synthetic observation and then
+the chosen decision depth using the resulting recurrent state. After one warmup,
+five complete pairs must return finite outputs and a stable legal choice.
+The lowest median time wins, with the slowest sample breaking ties. Native
+NPU and GPU compete in one group. Only if none works does the driver try
+WebGPU, then CPU when allowed. It releases a candidate before opening the next
+and rechecks a winner that needs reopening. An initialization benchmark cannot
+predict every board size or establish playing strength.
+
+Automatic accelerator probes check ONNX Runtime's operator assignments on both
+graphs. The selected provider must own the matrix products. The host can still
+handle work such as shape operations. A provider may also schedule some work
+internally on another device. For example, the two Core ML settings allow the
+CPU alongside either the GPU or the Neural Engine. A selected provider reports
+the requested device class. It does not prove exclusive physical device use.
+The pinned MIGraphX deployment retains its stricter ban on CPU nodes.
+An optional new output file after the depth gives a JSON receipt separate from
+diagnostics printed by the vendor libraries.
+
+Run selection off the render thread, once per shared model and decision depth.
+The host for offline and LAN games will own the model and pass only each seat's
+view and pending choice to it. The game client's download and seat controls, the
+host adapter and browser inference are still pending. Native ONNX Runtime WebGPU
+uses Dawn. Browser WebGPU needs a browser runtime. Cross-compiling the archive
+and selector only tests the portable Rust code.
+
 ## Baylee AI in Ranked (`seat4 ranked`)
 
 `seat4 ranked` is the ranked runner (`baylee_seat::ranked::cli`, `docs/llm-seat.md` §"The ranked runner"; the same flags as
@@ -4203,7 +4253,8 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   hands that match over too and makes no further offer.
 - **Pace.** A real decision is not answered sooner than `--min-think-ms` after the frame that completed its question, so a person can
   follow; a pass, a step of paying mana and a forced answer go at once (`LiveSeat4::paced`).
-- **Where it runs.** On the CPU by default (`BAYLEE_EP` unset, empty or `cpu`), sessions of its own for every match. With `BAYLEE_EP`
+- **Where it runs.** G3 defaults to measured selection (`BAYLEE_EP` unset, empty or `auto`) before signing in. The shared
+  model opens K0 and the requested depth. Older models default to per-match CPU sessions, also available via explicit `cpu`. With `BAYLEE_EP`
   naming an accelerator the build carries, `baylee-driver` opens one net for the whole process on it (`BatchedNet4::load_with_hardware`,
   the FP32 graph, at most four rows a call, both depth graphs opened before the first offer) and every match's player is built on it
   (`NetPlayer4::shared`). The provider is strict: one the build lacks or that does not start stops the runner instead of playing on the

@@ -15,8 +15,8 @@
 //! trained net (`v1::SeatMind`), and none is borrowed. People see Baylee AI
 //! through Central's badge, kind `net`.
 //!
-//! **Where the net runs.** By default on the CPU, a set of sessions of its own
-//! for every match, loaded as the match begins. With `BAYLEE_EP` naming an
+//! **Where the net runs.** G3 measures the available devices on startup.
+//! Older models default to CPU sessions per match. With `BAYLEE_EP` naming an
 //! accelerator this build carries, the driver (`baylee_driver`) opens one net
 //! for the whole process on it, strictly (a provider that does not start
 //! stops the runner rather than playing on the CPU unseen), and every
@@ -118,22 +118,51 @@ struct LivePool {
 const ROWS_PER_CALL: usize = 4;
 
 impl Engine {
-    /// The engine `BAYLEE_EP` asks for: the CPU when it is unset, empty or
-    /// `cpu`; otherwise the driver's provider, strictly, so a provider this
-    /// build lacks or that does not start is an error here. `auto` takes the
-    /// first provider this build carries, the CPU only when it carries none.
-    fn from_env(model: &Path, policy: &super::Policy) -> anyhow::Result<Self> {
+    /// G3 defaults to measuring both lanes before accepting games. Older
+    /// models keep the per-match CPU default. Explicit providers stay pinned.
+    fn from_env(
+        selected: &super::model_selection::Selected,
+        policy: &super::Policy,
+    ) -> anyhow::Result<Self> {
+        let model = selected.model.as_path();
         let swap = std::env::var_os("BAYLEE_LIVE_SWAP_DIR");
         let raw = match std::env::var("BAYLEE_EP") {
             Ok(raw) => raw,
             Err(std::env::VarError::NotPresent) => String::new(),
             Err(err) => return Err(err).context("BAYLEE_EP"),
         };
-        let accelerator = if raw.trim().is_empty() {
+        let accelerator = if raw.trim().is_empty() && !selected.uses_g3_depths() {
             AcceleratorKind::Cpu
         } else {
-            AcceleratorKind::from_str(&raw)?.resolve_auto()
+            AcceleratorKind::from_str(&raw)?
         };
+        if accelerator == AcceleratorKind::Auto && selected.uses_g3_depths() {
+            ensure!(swap.is_none(), "live paging requires explicit MIGraphX");
+            super::check_live_encoder(model)?;
+            let winner = BatchedNet4::load_g3_auto(
+                model,
+                BatchLimits4::for_rows(ROWS_PER_CALL),
+                policy.catalog,
+                &HardwareConfig {
+                    accelerator,
+                    ..HardwareConfig::default()
+                },
+                1,
+                policy.thinking_steps,
+            )?;
+            eprintln!(
+                "G3 auto {:?}, measured {:?}, rejected {}",
+                winner.target,
+                winner.measured,
+                winner.rejected.len()
+            );
+            return Ok(Self::Driver {
+                net: winner.model,
+                accelerator: winner.target.provider,
+                pool: None,
+            });
+        }
+        let accelerator = accelerator.resolve_auto();
         if let Some(dir) = &swap {
             ensure!(
                 accelerator == AcceleratorKind::MiGraphX && std::path::Path::new(dir).is_absolute(),
@@ -154,18 +183,23 @@ impl Engine {
             graceful_cpu_fallback: false,
             ..HardwareConfig::default()
         };
+        let limits = BatchLimits4::for_rows(ROWS_PER_CALL);
         let net = if accelerator == AcceleratorKind::MiGraphX {
             BatchedNet4::load_migraphx_g3(model, policy.catalog, &hardware, policy.thinking_steps)?
-        } else {
-            BatchedNet4::load_with_hardware(
+        } else if selected.uses_g3_depths() {
+            BatchedNet4::load_g3_with_hardware(
                 model,
-                BatchLimits4::for_rows(ROWS_PER_CALL),
+                limits,
                 policy.catalog,
                 &hardware,
                 1,
+                policy.thinking_steps,
             )?
+        } else {
+            let net = BatchedNet4::load_with_hardware(model, limits, policy.catalog, &hardware, 1)?;
+            net.open_lanes([0, policy.thinking_steps])?;
+            net
         };
-        net.open_lanes([0, policy.thinking_steps])?;
         let pool = if let Some(dir) = swap {
             let mut cfg = baylee_driver::MuxConfig4::new(
                 dir.into(),
@@ -227,8 +261,8 @@ impl NetPilot {
             "strict raw requires the exact compiled card catalog"
         );
         let policy = args.policy(catalog, selected.uses_g3_depths());
-        let engine = Engine::from_env(&selected.model, &policy)
-            .context("open the net where BAYLEE_EP says")?;
+        let engine =
+            Engine::from_env(&selected, &policy).context("open the net where BAYLEE_EP says")?;
         let first = match &engine {
             Engine::Cpu => {
                 let mut brain =
@@ -537,7 +571,7 @@ fn played<B: Brain4>(core: &LiveSeat4<B>, me: PlayerId, dials: u32) -> Played {
 struct Args {
     #[command(flatten)]
     ranked: RankedArgs,
-    /// Share a MIGraphX net and runner credential with another ranked account.
+    /// Share a `MIGraphX` net and runner credential with another ranked account.
     /// Repeat with a distinct existing state directory for each account.
     #[arg(long, num_args=2, value_names=["HANDLE","STATE"], action=clap::ArgAction::Append)]
     share_account: Vec<String>,

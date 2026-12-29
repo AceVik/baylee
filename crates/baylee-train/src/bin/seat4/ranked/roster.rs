@@ -1,6 +1,6 @@
 //! One immutable pilot can serve several accounts with the same policy.
 //! Each ranked runner owns its sign-in, deck shelf and matches. Each match
-//! constructs its own NetPlayer4 and recurrent state in NetPilot::fly.
+//! constructs its own `NetPlayer4` and recurrent state in `NetPilot::fly`.
 use super::{Pilot, RankedArgs};
 use anyhow::{Context as _, ensure};
 use baylee_seat::{ranked::cli, stop::Stoppers};
@@ -20,7 +20,7 @@ pub(super) fn accounts(primary: &RankedArgs, extra: &[String]) -> anyhow::Result
         primary.transcripts.is_none() && primary.decks.is_none() && primary.games.is_none(),
         "a shared runner uses per-account state defaults and no game limit"
     );
-    for pair in extra.chunks_exact(2) {
+    for pair in extra.as_chunks::<2>().0 {
         let mut account = primary.clone();
         account.account.clone_from(&pair[0]);
         account.state = Some(PathBuf::from(&pair[1]));

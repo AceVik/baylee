@@ -146,6 +146,10 @@ required-features = ["play"]
 name = "probe_refusal"
 required-features = ["play"]
 
+[[example]]
+name = "g3_device"
+required-features = ["onnx"]
+
 [[bin]]
 name = "deck_lab"
 path = "src/bin/deck_lab/main.rs"
