@@ -4,7 +4,7 @@ use sea_orm::{ConnectionTrait, DbErr, QueryResult, Statement};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{END, PLAYED, SAT, iso};
+use super::{END, PLAYED, SAT, iso, settled};
 
 /// The most games a page holds.
 pub const MAX_PAGE: u32 = 50;
@@ -85,7 +85,8 @@ fn game(row: &QueryResult) -> Result<Game, DbErr> {
 
 /// The finished games `sought` finds, the newest first, at most `limit` of
 /// them ([`MAX_PAGE`]). One that has no end is finished too unless it is among
-/// `running`, the games being played here: its engine or the gateway stopped.
+/// `unsettled`, the games being played here and those whose end is still being
+/// written: its engine or the gateway stopped.
 ///
 /// # Errors
 ///
@@ -93,7 +94,7 @@ fn game(row: &QueryResult) -> Result<Game, DbErr> {
 pub async fn finished(
     db: &impl ConnectionTrait,
     sought: &Sought,
-    running: &[String],
+    unsettled: &[String],
     limit: u32,
 ) -> Result<Vec<Game>, DbErr> {
     let limit = i64::from(limit.clamp(1, MAX_PAGE));
@@ -111,7 +112,7 @@ pub async fn finished(
                   FROM {SAT} x LEFT JOIN account o ON o.id = x.account_id \
                   WHERE x.game_id = p.game_id) AS chairs \
                  FROM {PLAYED} p \
-                 WHERE (p.ended_at IS NOT NULL OR p.game_id <> ALL($1::text[])) \
+                 WHERE {settled} \
                  AND ($2::text IS NULL OR p.kind = $2) \
                  AND ($3::text IS NULL OR p.format = $3) \
                  AND ($4::uuid IS NULL OR p.game_id IN \
@@ -121,11 +122,12 @@ pub async fn finished(
                  AND ($6::text IS NULL OR (p.started_at, p.game_id) < \
                     (SELECT b.started_at, b.game_id FROM {PLAYED} b WHERE b.game_id = $6)) \
                  ORDER BY p.started_at DESC, p.game_id DESC LIMIT $7",
+                settled = settled("$1"),
                 started = iso!("p.started_at"),
                 ended = iso!("p.ended_at"),
             ),
             [
-                running.to_vec().into(),
+                unsettled.to_vec().into(),
                 sought.kind.clone().into(),
                 sought.format.clone().into(),
                 sought.player.into(),

@@ -5427,6 +5427,10 @@ server cannot do it yet, and everything else works.
   ledgers, and all else is `unknown`; `kinds_since` says when that was. A
   fight of the Tower is kept by its authority, and counted here once, when it
   ends.
+- A game is listed and counted as over once its whole end is in the store. The
+  last piece of its record says when it ended, and a second statement who won and
+  why; until then it is neither among the finished games nor in a sum, and
+  nothing is added up from its record.
 - `given_up` is a game whose winners were left because everybody else conceded.
   The engine says so (`GameEnded.reason` `Conceded`) since the same release;
   before it such a game counts as `won`, and the count is `null`.
