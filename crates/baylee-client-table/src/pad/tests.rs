@@ -13,6 +13,8 @@ use crate::shellkit::InputClass;
 use crate::shellkit::hands::Hands;
 use crate::{Duel, DuelPhase};
 
+mod table;
+
 /// One frame of these tests, in milliseconds.
 const FRAME: u64 = 50;
 
@@ -27,6 +29,7 @@ impl Bench {
     fn new(phase: DuelPhase) -> Self {
         let mut app = App::new();
         app.add_plugins((InputPlugin, TimePlugin, bevy::state::app::StatesPlugin))
+            .add_plugins(crate::ui_button::UiButtonPlugin)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
                 FRAME,
             )))

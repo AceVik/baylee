@@ -796,3 +796,59 @@ fn a_reveal_land_asks_in_words_and_declines_with_a_button_of_its_own() {
     assert_eq!(row[0].0, Says::Answer(PromptAction::Confirm));
     assert_eq!(row[1..], [none]);
 }
+
+/// With a controller in hand an answer wears the button that gives it, on the
+/// side the player confirms on, and none where the ring has to go to it.
+#[test]
+fn an_answer_wears_the_controllers_button() {
+    use baylee_client_core::padfamily::PadFamily;
+    use baylee_client_core::padmap::{PadButton, Side};
+    use baylee_client_core::prefs::Action;
+    let family = PadFamily::Letters;
+    let sign = |of| Some(baylee_client_kit::glyph::pad::button(of, family).to_string());
+    let asked = [
+        Some(Action::Confirm),
+        Some(Action::Cancel),
+        Some(Action::HoldForTurn),
+        None,
+    ];
+    let mut choice = crate::pad::PadChoice::default();
+    assert_eq!(
+        signs_for((family, choice), asked),
+        [sign(PadButton::North), sign(PadButton::East), None, None]
+    );
+    choice.side = Some(Side::Right);
+    assert_eq!(
+        signs_for((family, choice), asked)[1],
+        sign(PadButton::South),
+        "back changes places with accept"
+    );
+}
+
+/// The sign has no box under it, so on the bright button it is drawn in the
+/// ink of the words and not in the button's own colour.
+#[test]
+fn a_controllers_button_is_seen_on_the_bright_answer() {
+    let mut world = World::new();
+    let sign = baylee_client_kit::glyph::pad::button(
+        baylee_client_core::padmap::PadButton::North,
+        baylee_client_core::padfamily::PadFamily::Letters,
+    )
+    .to_string();
+    answer(
+        &mut world.commands(),
+        &UiFonts::default(),
+        "Pass",
+        Weight::Candle,
+        Some(&sign),
+    );
+    world.flush();
+    let inks: Vec<(String, Color)> = world
+        .query::<(&Text, &TextColor)>()
+        .iter(&world)
+        .map(|(text, ink)| (text.0.clone(), ink.0))
+        .collect();
+    let (fill, _, words) = Weight::Candle.colours();
+    assert!(inks.contains(&(sign, words)), "{inks:?}");
+    assert_ne!(fill, words);
+}

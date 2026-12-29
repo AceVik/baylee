@@ -231,6 +231,115 @@ fn a_controller_that_is_pulled_gives_the_hand_back() {
     });
 }
 
+/// A whole duel with a controller and nothing else, from the first hand to the
+/// result and back into the lobby. Each kind of question is photographed the
+/// first time it is asked.
+fn a_whole_duel(launch: Launch, fingers: bool, seed: &str) {
+    let launch = launch.env("BAYLEE_DEV_SEED", seed);
+    e2e::run_with(launch, |client| {
+        if fingers {
+            laid_out_for_fingers(client)?;
+        }
+        client.play_the_house()?;
+        client.pad_connect("Wireless Controller", Some(0x054c))?;
+        client.pad_press("trigger-left")?;
+        let mut met = BTreeSet::new();
+        let played = client.play_with(Plays::Controller, WHOLE_DUEL, |client, screen| {
+            let Some((kind, _)) = question(screen) else {
+                return Ok(());
+            };
+            let turn = screen.at("/view/turn").as_u64().unwrap_or(0);
+            if met.insert(kind.to_owned())
+                || kind == "Priority" && met.insert(format!("{turn}")) && turn < 5
+            {
+                // The answers are drawn and the ring has come to them.
+                std::thread::sleep(Duration::from_millis(500));
+                client.screenshot(&format!("turn-{turn}-{kind}"))?;
+            }
+            Ok(())
+        })?;
+        eprintln!("{played:?}");
+        client.wait_until("the result", |s| s.control("End(Leave)").is_some())?;
+        std::thread::sleep(Duration::from_secs(4));
+        client.settled()?;
+        client.screenshot("result")?;
+        client.pad_press("east")?;
+        client.wait_until("the lobby again", |s| {
+            s.at_rest() && s.at("/phase") == "Closed" && s.control("End(Leave)").is_none()
+        })?;
+        Ok(())
+    });
+}
+
+/// A button takes about a second here, more than a key: the way to an answer
+/// is walked.
+const WHOLE_DUEL: Duration = Duration::from_mins(15);
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_plays_a_whole_duel_at_a_desk() {
+    a_whole_duel(Launch::new(), false, "4242");
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_plays_a_whole_duel_on_a_phone() {
+    a_whole_duel(Launch::new().viewport(Viewport::PHONE), true, "311");
+}
+
+/// The table's own menus: the parts it is divided into, the menu round the
+/// stick, the skip's ring and the game's menu.
+fn the_tables_own_menus(launch: Launch, fingers: bool) {
+    e2e::run_with(launch.env("BAYLEE_DEV_SEED", "4242"), |client| {
+        if fingers {
+            laid_out_for_fingers(client)?;
+        }
+        client.play_the_house()?;
+        client.pad_connect("Xbox Wireless Controller", Some(0x045e))?;
+        client.pad_press("trigger-left")?;
+        client.wait_until("the ring on Keep", |s| s.at("/hands/answer") == "Keep")?;
+        client.screenshot("keep")?;
+        std::thread::sleep(Duration::from_millis(500));
+        client.pad_press("south")?;
+        client.wait_until("the first turn", |s| {
+            question(s).is_some_and(|(kind, _)| kind == "Priority")
+        })?;
+        client.settled()?;
+        let mut zones = BTreeSet::new();
+        for _ in 0..6 {
+            client.pad_press("bumper-right")?;
+            let screen = client.settled()?;
+            if let Some(zone) = screen.at("/hands/zone").as_str()
+                && zones.insert(zone.to_owned())
+            {
+                client.screenshot(&format!("zone-{zone}"))?;
+            }
+        }
+        ensure!(zones.contains("answers") && zones.len() > 1, "{zones:?}");
+        client.pad_press("menu")?;
+        client.wait_until("the ring in the game menu", |s| {
+            s.at("/hands/zone") == "over"
+        })?;
+        client.settled()?;
+        client.pad_press("down")?;
+        client.settled()?;
+        client.screenshot("menu")?;
+        client.pad_press("east")?;
+        client.wait_until("the menu is shut", |s| s.at("/hands/zone").is_null())?;
+        client.pad_down("trigger-left")?;
+        client.pad_stick("left", 1.0, 0.0)?;
+        std::thread::sleep(Duration::from_millis(400));
+        client.screenshot("wheel")?;
+        client.pad_stick("left", 0.0, 0.0)?;
+        client.pad_up("trigger-left")?;
+        client.pad_down("trigger-right")?;
+        std::thread::sleep(Duration::from_millis(450));
+        client.screenshot("skip")?;
+        client.pad_up("trigger-right")?;
+        Ok(())
+    });
+}
+
 /// Settings › Controls, reached and changed with a controller: after "Confirm
 /// with: right button" the right button confirms and the lower one goes back.
 fn the_controls_page(launch: Launch, fingers: bool) {
@@ -293,4 +402,16 @@ fn a_controller_sets_its_buttons_on_a_tablet() {
         Launch::new().viewport(Viewport::new("tablet", 1180, 820)),
         true,
     );
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_finds_everything_on_the_table_at_a_desk() {
+    the_tables_own_menus(Launch::new(), false);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_finds_everything_on_the_table_on_a_phone() {
+    the_tables_own_menus(Launch::new().viewport(Viewport::PHONE), true);
 }

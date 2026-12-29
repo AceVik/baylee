@@ -286,6 +286,8 @@ pub(super) struct Believed<'w, 's> {
         Option<Res<'w, crate::shellkit::InputClass>>,
         Option<Res<'w, crate::shellkit::hands::Hands>>,
         Option<Res<'w, crate::pad::Pads>>,
+        Option<Res<'w, crate::pad::reach::Reached>>,
+        Query<'w, 's, &'static crate::hud::PromptButton>,
     ),
     /// Every way out of a finished game, and which of them the keyboard can
     /// see.
@@ -666,7 +668,8 @@ fn exits_json(believed: &Believed) -> String {
 /// `/state.hands`: what the input in use is, what the layout is made for, and
 /// which buttons a controller's prompts show.
 fn hands_json(believed: &Believed) -> String {
-    let (class, hands, pads) = &believed.hands;
+    let (class, hands, pads, reached, answers) = &believed.hands;
+    let reached = reached.as_deref().and_then(|reached| reached.0);
     let family = pads
         .as_deref()
         .and_then(crate::pad::Pads::family)
@@ -676,6 +679,11 @@ fn hands_json(believed: &Believed) -> String {
         "in_hand": hands.as_deref().map(|hands| hands.name()),
         "pad": family,
         "skip": pads.as_deref().and_then(crate::pad::Pads::filling),
+        // Where the ring stands at the table, and the answer it stands on.
+        "zone": reached.map(|at| at.zone.name()),
+        "answer": reached
+            .and_then(|at| answers.get(at.control).ok())
+            .map(|answer| format!("{:?}", answer.action)),
     })
     .to_string()
 }

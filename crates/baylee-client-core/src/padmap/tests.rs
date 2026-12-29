@@ -31,9 +31,10 @@ fn the_side_changes_accept_and_back_only() {
 }
 
 fn questions() -> impl Iterator<Item = AtTable> {
-    (0..4).map(|bits| AtTable {
+    (0..8).map(|bits| AtTable {
         aims: bits & 1 != 0,
         number: bits & 2 != 0,
+        sheet: bits & 4 != 0,
     })
 }
 

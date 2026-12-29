@@ -13,7 +13,9 @@
 //! No renderer and no clock here. [`reader`] turns a controller's state into
 //! presses, steps and holds.
 
+pub mod asks;
 pub mod reader;
+pub mod wheel;
 
 use crate::padfamily::PadFamily;
 use crate::prefs::Action;
@@ -239,6 +241,9 @@ pub struct AtTable {
     pub aims: bool,
     /// The question is a number.
     pub number: bool,
+    /// A sheet holds the answer, where `Confirm` ticks a row and
+    /// [`Action::Primary`] is what sends.
+    pub sheet: bool,
 }
 
 /// What a door opens at the table; `shifted` while [`Door::Shift`] is held.
@@ -254,6 +259,7 @@ pub const fn at_table(door: Door, shifted: bool, now: AtTable) -> Option<Action>
         Door::Third => Action::UndoDraft,
         // The whole run of equal questions at once, as `⇧Enter` does.
         Door::Send if shifted => Action::ConfirmTargetBatch,
+        Door::Send if now.sheet => Action::Primary,
         Door::Send => Action::Confirm,
         Door::Legend => Action::HandDrawer,
         Door::Read => Action::ToggleTextView,

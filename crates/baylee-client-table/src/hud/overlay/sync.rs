@@ -8,6 +8,7 @@ type Lettering<'w> = (
     Res<'w, UiFonts>,
     Option<Res<'w, Assets<Font>>>,
     Option<Res<'w, UiScale>>,
+    crate::pad::InHand<'w>,
 );
 
 /// The cards of the hand and the rows of the stack the question standing in
@@ -43,7 +44,7 @@ pub fn sync_overlay(
     windows: Query<&Window>,
     // With the font's own asset, which the text faces are fitted by: in one
     // parameter, because the system is at its limit of sixteen.
-    (fonts, font_assets, ui): Lettering,
+    (fonts, font_assets, ui, hand): Lettering,
     settings: Res<crate::settings::ClientSettings>,
     prefs: Res<crate::prefs::Prefs>,
     texts: Res<crate::cardtext::CardTexts>,
@@ -619,7 +620,9 @@ pub fn sync_overlay(
             let has_back =
                 pictured.is_some_and(|card| baylee_cards::sides::has_back_image(card.index));
             let reverse = far_face(key, has_back);
-            let turn = super::preview_keys::turn(reading, reverse.is_some() || held);
+            // No button of a controller turns the card.
+            let turn = super::preview_keys::turn(reading, reverse.is_some() || held)
+                .filter(|_| hand.signs().is_none());
             let guidance = hovered
                 .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
             // What only an administrator's preview says: the others see a blank.

@@ -16,7 +16,11 @@
 //!   and a held question guard themselves against a button as against a key.
 
 pub mod lead;
+pub mod letters;
+pub mod overlay;
+pub mod reach;
 pub mod shell;
+pub mod wheel;
 
 use std::collections::BTreeMap;
 
@@ -38,6 +42,40 @@ use crate::shellkit::hands::{self, PadSign};
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Harness;
 
+/// The controller in hand, for what is drawn: its maker's signs, and which
+/// button confirms on it.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct InHand<'w> {
+    hands: Option<Res<'w, hands::Hands>>,
+    choice: Option<Res<'w, PadChoice>>,
+}
+
+/// A controller's maker and the player's choice of buttons.
+pub type Signs = (PadFamily, PadChoice);
+
+impl InHand<'_> {
+    /// `None` while the player uses anything else.
+    #[must_use]
+    pub fn signs(&self) -> Option<Signs> {
+        let family = self.hands.as_ref()?.pad()?;
+        Some((family, self.choice.as_deref().copied().unwrap_or_default()))
+    }
+}
+
+/// The picture of the button that does `action` at the table. Most deeds have
+/// none, because the ring goes to them and Accept presses them.
+#[must_use]
+pub fn sign((family, choice): Signs, action: Action) -> Option<String> {
+    use baylee_client_kit::glyph::pad::button;
+    let (door, shifted) = padmap::door_of(action)?;
+    let sign = |door: Door| button(door.button(choice.side(family)), family);
+    Some(if shifted {
+        [sign(Door::Shift), sign(door)].iter().collect()
+    } else {
+        sign(door).to_string()
+    })
+}
+
 /// The controllers, and what the frame's leading one says.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Pads {
@@ -49,6 +87,11 @@ pub struct Pads {
     family: PadFamily,
     /// What this frame says.
     heard: Heard,
+    /// The one in hand was unplugged, or the window went behind another: what
+    /// is no longer held was not let go of.
+    broke: bool,
+    /// Whether the table has the buttons, and not a page or a sheet over it.
+    at_table: bool,
 }
 
 impl Pads {
@@ -66,6 +109,12 @@ impl Pads {
         }
         self.heard.skipped = None;
         self.heard.filling = None;
+    }
+
+    /// Whether the buttons are the table's now.
+    #[must_use]
+    pub const fn at_table(&self) -> bool {
+        self.at_table
     }
 
     /// How far the skip's ring is filled ([`Heard::filling`]).
@@ -115,6 +164,9 @@ pub fn install(app: &mut App) {
             ),
         );
     lead::install(app);
+    reach::install(app);
+    overlay::install(app);
+    letters::install(app);
 }
 
 /// Bevy's name for a place on the controller.
@@ -182,16 +234,18 @@ fn read_pads(
         if pads.leads == Some(left) {
             pads.leads = None;
             pads.heard = Heard::default();
+            pads.broke = true;
             signs.write(PadSign::Lost);
         }
     }
     let front = windows.single().is_ok_and(crate::quality::in_front);
     let now = clock.elapsed_secs_f64();
     let mut all = Heard::default();
-    let mut used = None;
+    let (mut used, mut broke) = (None, false);
     for (entity, pad, name, harness) in &connected {
         let reader = pads.readers.entry(entity).or_default();
         if !front && !harness {
+            broke = true;
             reader.forget();
             continue;
         }
@@ -205,6 +259,7 @@ fn read_pads(
         all = together(all, heard);
     }
     pads.heard = all;
+    pads.broke |= broke;
     if let Some((entity, family)) = used {
         pads.leads = Some(entity);
         pads.family = family;
@@ -218,6 +273,7 @@ fn together(a: Heard, b: Heard) -> Heard {
         pressed: a.pressed.and(b.pressed),
         held: a.held.and(b.held),
         way: a.way.or(b.way),
+        tilt: if a.tilt == (0.0, 0.0) { b.tilt } else { a.tilt },
         read: a.read.or(b.read),
         skipped: a.skipped.or(b.skipped),
         filling: a.filling.or(b.filling),
@@ -354,6 +410,8 @@ fn asked(duel: &crate::Duel) -> AtTable {
     AtTable {
         aims: question.is_some_and(|i| i.offers_seats() || i.is_combat()),
         number: question.is_some_and(baylee_client_core::Interaction::edits_number),
+        sheet: duel.browser.answers_here(duel.interaction.as_ref())
+            || crate::modesheet::standing(duel).is_some(),
     }
 }
 
@@ -367,6 +425,11 @@ fn decide(
     mut asks: ResMut<PadAsks>,
     mut keys: ResMut<shell::PadKeys>,
     mut steps: MessageWriter<Steer>,
+    (reached, mut reaches, mut wheel): (
+        Res<reach::Reached>,
+        MessageWriter<reach::Reach>,
+        ResMut<wheel::Wheel>,
+    ),
     mut standing: Local<Standing>,
 ) {
     if !asks.table.is_empty() || !asks.shell.is_empty() {
@@ -379,7 +442,15 @@ fn decide(
         pads.drop_the_skip();
     }
     let ripe = standing.ripe(now);
+    if pads.at_table != table.is_some() {
+        pads.at_table = table.is_some();
+    }
     let heard = pads.heard;
+    let opens = Door::Shift.button(choice.side(pads.family));
+    let mut turned = *wheel;
+    let broke = std::mem::take(&mut pads.broke) || table.is_none();
+    asks.table.extend(turned.turn(&heard, opens, broke, now));
+    wheel.set_if_neq(turned);
     if heard.pressed.is_empty()
         && heard.way.is_none()
         && heard.read.is_none()
@@ -392,14 +463,25 @@ fn decide(
     let doors = heard.pressed.iter().filter_map(|b| Door::of(b, side));
     if let Some(duel) = table {
         let now = asked(duel);
-        let ripe = |door: &Door| ripe || *door != Door::Send;
-        asks.table.extend(
-            doors
-                .filter(ripe)
-                .filter_map(|door| padmap::at_table(door, shifted, now)),
-        );
-        asks.table
-            .extend(heard.way.map(|way| padmap::way_at_table(way, now)));
+        for door in doors {
+            match reach::at_control(door, shifted, reached.0, duel) {
+                // An answer that has only just come up is not what the button
+                // was pressed for.
+                _ if !ripe
+                    && (door == Door::Send || door == Door::Accept && reached.0.is_some()) => {}
+                Some(reach) => {
+                    reaches.write(reach);
+                }
+                None => asks.table.extend(padmap::at_table(door, shifted, now)),
+            }
+        }
+        if let Some(way) = heard.way.filter(|_| !turned.has_the_stick()) {
+            if reached.0.is_some() && reach::holds(duel).is_none() {
+                reaches.write(reach::Reach::Step(way));
+            } else {
+                asks.table.push(padmap::way_at_table(way, now));
+            }
+        }
         asks.table
             .extend(heard.read.and_then(padmap::read_at_table));
         asks.table.extend(heard.skipped.map(Skipped::action));

@@ -220,6 +220,78 @@ fn play_or_pass(screen: &Screen, of: &Value, standing: &mut Standing) -> &'stati
     }
 }
 
+/// "Skip the turn", with a controller: held, and not pressed.
+const HOLD: &str = "trigger-right, held";
+
+/// The button of a controller for what `key` does. Where the keyboard has a key
+/// of its own, *Yes* or *no attack*, a controller goes to the answer that is
+/// drawn and presses it.
+fn button_for(key: &'static str, screen: &Screen, kind: &str, turn: u32) -> &'static str {
+    let zone = screen.at("/hands/zone").as_str();
+    let answer = screen.at("/hands/answer").as_str().unwrap_or_default();
+    let to = |wanted: &str| {
+        if answer == wanted {
+            "south"
+        } else if zone == Some("answers") {
+            ["right", "left", "left"][turn as usize % 3]
+        } else {
+            "bumper-right"
+        }
+    };
+    let points = matches!(
+        kind,
+        "Priority"
+            | "ChooseAttackers"
+            | "DiscardChoice"
+            | "MulliganBottom"
+            | "LegendChoice"
+            | "ChooseCards"
+            | "ChooseTargets"
+    );
+    // A block with the creature that is nearest, and none where it cannot.
+    if kind == "ChooseBlockers" {
+        return match turn {
+            0 => "up",
+            1 => "south",
+            turn if turn % 5 == 2 => "north",
+            _ => to("DeclareNothing"),
+        };
+    }
+    // The ring is not where the cards are: back to them first.
+    let aside = points && zone.is_some_and(|zone| zone != "tray");
+    let taken = match kind {
+        "Priority" => screen.at("/armed").is_null() && zone.is_none(),
+        _ => zone.is_some() && !points,
+    };
+    match key {
+        SKIP => HOLD,
+        "K" => to("Keep"),
+        "Y" => to("Yes"),
+        "N" => to("No"),
+        "O" => to("DeclareNothing"),
+        "Escape" => "east",
+        "C" => "view",
+        "A" | "D" | "E" | "S" | "W" if aside => "east",
+        "A" => "left",
+        "D" => "right",
+        "S" => "down",
+        "W" | "ArrowUp" => "up",
+        "E" => "south",
+        "Enter" if taken => "south",
+        "Space" | "Enter" => "north",
+        _ => ["south", "north", "right", "down"][turn as usize % 4],
+    }
+}
+
+/// What the seat is played with.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Plays {
+    /// The keyboard, and the mouse for a card no key comes to.
+    Keyboard,
+    /// A controller and nothing else.
+    Controller,
+}
+
 impl Client {
     /// Plays the seat this client sits in until the game is over, at most
     /// `limit` long. `between` is called with every new question before it is
@@ -228,6 +300,16 @@ impl Client {
     /// Every key goes to `game.log` beside the client's own logs.
     pub fn play_to_the_end(
         &mut self,
+        limit: Duration,
+        between: impl FnMut(&mut Self, &Screen) -> Result<()>,
+    ) -> Result<Played> {
+        self.play_with(Plays::Keyboard, limit, between)
+    }
+
+    /// The same with what `hands` says.
+    pub fn play_with(
+        &mut self,
+        hands: Plays,
         limit: Duration,
         mut between: impl FnMut(&mut Self, &Screen) -> Result<()>,
     ) -> Result<Played> {
@@ -290,13 +372,19 @@ impl Client {
                     "{KEYS_FOR_ONE_QUESTION} keys did not answer {mark}: {of}"
                 ));
             }
-            if let Some((x, y)) = by_hand(&screen, kind, of, standing.keys) {
+            if hands == Plays::Keyboard
+                && let Some((x, y)) = by_hand(&screen, kind, of, standing.keys)
+            {
                 let _ = writeln!(log, "{seconds:7.1} {mark}: a press at {x:.0},{y:.0}");
                 standing.keys += 1;
                 self.click(at(x, y))?;
                 continue;
             }
             let key = next_key(&screen, kind, of, &mut standing);
+            let key = match hands {
+                Plays::Keyboard => key,
+                Plays::Controller => button_for(key, &screen, kind, standing.keys),
+            };
             let on = screen.hovered().map_or_else(String::new, |card| {
                 let hand = screen.cards_in("hand").any(|c| c.object == card);
                 format!(
@@ -307,10 +395,14 @@ impl Client {
             let _ = writeln!(log, "{seconds:7.1} {mark}: {key}{on}");
             standing.keys += 1;
             played.keys += 1;
-            self.press(match key {
-                SKIP => Key::named("Tab").shift(),
-                key => key.into(),
-            })?;
+            match (hands, key) {
+                (Plays::Controller, HOLD) => {
+                    self.pad_hold("trigger-right", Duration::from_millis(1700))?;
+                }
+                (Plays::Controller, button) => self.pad_press(button)?,
+                (Plays::Keyboard, SKIP) => self.press(Key::named("Tab").shift())?,
+                (Plays::Keyboard, key) => self.press(key)?,
+            }
         };
         played.took = began.elapsed();
         let _ = writeln!(log, "{played:#?}");
