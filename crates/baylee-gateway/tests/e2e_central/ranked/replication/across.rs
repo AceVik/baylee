@@ -328,7 +328,35 @@ fn old_host(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseCo
     let _two = f.register("across_host_two");
     let new = f.host("across_host_one");
     let old = older(&f, &folder, "across_host_two");
-    std::thread::sleep(Duration::from_secs(20));
+    // As long as this build's host was given, and the reason if it is not enough.
+    let ready = sea_orm::Statement::from_sql_and_values(
+        sea_orm::DbBackend::Postgres,
+        "SELECT capacity::int8 AS capacity FROM central_identity.ranked_hosts WHERE host_id=$1",
+        [uuid::Uuid::from_bytes(old.registered.id).into()],
+    );
+    let until = Instant::now() + Duration::from_secs(65);
+    while Instant::now() < until
+        && !rt
+            .block_on(db.query_one_raw(ready.clone()))
+            .unwrap()
+            .is_some_and(|row| row.try_get::<i64>("", "capacity").unwrap() > 0)
+    {
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    let log = old.registered.gateway.logs();
+    for line in log
+        .lines()
+        .filter(|line| {
+            ["agent", "ranked", "central", "Central", "WARN", "ERROR"]
+                .iter()
+                .any(|word| line.contains(word))
+                && !line.contains("sqlx")
+                && !line.contains("migrat")
+        })
+        .take(40)
+    {
+        saw(&format!("old gateway: {line}"));
+    }
     let offered = db.query_all_raw(sea_orm::Statement::from_string(
         sea_orm::DbBackend::Postgres,
         "SELECT host_id::text AS host, capacity::int8 AS capacity, \
