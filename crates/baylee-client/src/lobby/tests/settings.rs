@@ -1880,8 +1880,10 @@ fn how_the_device_is_operated_is_pressed_saved_and_reset() {
     // A finger's page has no reset, but the way back to the others.
     press(
         &mut app,
-        Press::Settings(SettingsPress::InputLayout(Layout::Auto)),
+        Press::Settings(SettingsPress::InputLayout(Layout::Mouse)),
     );
+    app.update();
+    app.update();
     press(
         &mut app,
         Press::Settings(SettingsPress::ResetSection(Section::Controls)),

@@ -714,6 +714,16 @@ fn scope_badge(commands: &mut Commands, kit: Kit, scope: Scope, lang: Lang) -> E
     badge
 }
 
+/// Whether the hand at this device has no use for a row: a finger for the
+/// keys, a mouse for how a finger plays a land.
+pub(crate) fn unseen(row: settings_map::Row, kit: Kit) -> bool {
+    match row {
+        settings_map::Row::ShellKeys | settings_map::Row::TableKeys => kit.m.touch(),
+        settings_map::Row::OneTapLands => !kit.m.touch(),
+        _ => false,
+    }
+}
+
 /// The search's results: each row with its section as a crumb; a press
 /// shows that section.
 fn results(out: &mut Out, view: &View, query: &str) {
@@ -723,11 +733,7 @@ fn results(out: &mut Out, view: &View, query: &str) {
     found.retain(|row| {
         view.state.settings_offered(settings_map::of(*row).section)
             && crate::account::drawn(*row, view.state)
-            && !(out.kit.m.touch()
-                && matches!(
-                    row,
-                    settings_map::Row::ShellKeys | settings_map::Row::TableKeys
-                ))
+            && !unseen(*row, out.kit)
     });
     if found.is_empty() {
         let none = out.words(Phrase::SettingsNoMatch.text(lang), true);

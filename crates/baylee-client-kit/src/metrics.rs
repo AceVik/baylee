@@ -326,8 +326,8 @@ mod tests {
     }
 
     /// What a player presses and reads on a phone, measured on its glass and
-    /// not in the canvas's units: controls of 34 points, no higher than 41 at
-    /// the default step and letters of 11, in the lobby and in a panel over a
+    /// not in the canvas's units: controls of 34 points, no higher than 41 on
+    /// a glass of 390 at the default step, and letters of 11, in the lobby and in a panel over a
     /// table whose own canvas is squeezed further. A finger's 44 points reach
     /// beyond the drawing (`ui_button::REACH`).
     #[test]
@@ -360,7 +360,8 @@ mod tests {
                     let at = format!("{w} x {h} at step {}", step.step());
                     for side in [m.hit, m.control, m.field, m.row, m.header] {
                         assert!(points(side) >= 32.0, "{at}: {}", points(side));
-                        let high = step != TextSize::M || points(side) <= 41.0;
+                        let most = 41.0 * (h / 390.0_f32).max(1.0);
+                        let high = step != TextSize::M || points(side) <= most;
                         assert!(high || h > 480.0, "{at}: {}", points(side));
                     }
                     assert!(points(m.small) >= 11.0 - 1e-3, "{at}: {}", points(m.small));

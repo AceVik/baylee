@@ -344,12 +344,14 @@ fn arrangement_rows(out: &mut Out, table: &baylee_client_core::tableview::TableV
         Press::Settings(SettingsPress::FollowControl),
     );
     out.row(Row::FollowControl, control);
-    let control = out.toggle(
-        "one-tap-lands",
-        table.one_tap_lands,
-        Press::Settings(SettingsPress::OneTapLands),
-    );
-    out.row(Row::OneTapLands, control);
+    if !super::unseen(Row::OneTapLands, out.kit) {
+        let control = out.toggle(
+            "one-tap-lands",
+            table.one_tap_lands,
+            Press::Settings(SettingsPress::OneTapLands),
+        );
+        out.row(Row::OneTapLands, control);
+    }
     let mut lines = Vec::new();
     // The widest value a seat count's stepper can show: it keeps that room,
     // so its `+` never moves and its value is never cut.

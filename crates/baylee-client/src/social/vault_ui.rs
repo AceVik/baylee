@@ -556,7 +556,11 @@ fn draw(
                     fpx(44.0)
                 },
                 min_width: least(),
-                align_items: AlignItems::Center,
+                align_items: if marked {
+                    AlignItems::Center
+                } else {
+                    AlignItems::default()
+                },
                 justify_content: JustifyContent::Center,
                 padding: if marked {
                     UiRect::horizontal(zpx(10.0))

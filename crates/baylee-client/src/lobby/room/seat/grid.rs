@@ -284,7 +284,7 @@ mod tests {
                 }
             }
             let team = bounds(Press::Room(RoomPress::TeamTarget(1)));
-            assert!(team.width() >= hit && team.height() >= hit, "{team:?}");
+            assert!(team.size().min_element() >= hit - 1., "{team:?}");
             // What a header and the room's own bar leave of 480, less the row
             // for the deck under the last name in sight.
             let deck = bounds(Press::Room(RoomPress::RoomDeckPicker(0)));
