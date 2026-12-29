@@ -300,6 +300,10 @@ fn led_astray(app: &mut App, screen: &str) -> Vec<String> {
                 continue;
             };
             ring(app, at);
+            // One that cannot be pressed now lets go of it before any arrow.
+            if here(app) != Some(stop) {
+                continue;
+            }
             typed(app, code, key, &[]);
             let now = here(app).map(|stop| stop.id);
             if now.is_some_and(|now| now != stop.id) {
@@ -320,6 +324,9 @@ fn an_arrow_key_leads_the_focus_nowhere_new() {
     let long = "A paragraph of the terms.\n\n".repeat(80);
     let mut app = super::front_terms::stale_in(front_door(desk), false, &long);
     let mut astray = led_astray(&mut app, "the terms");
+    // The walk ends on whichever control the client keeps last.
+    let accept = place(&mut app, "accept", 0).expect("the terms' own button");
+    ring(&mut app, accept);
     typed(&mut app, KeyCode::Enter, Key::Enter, &[]);
     let sheet = super::front_terms::sheet(&app);
     assert!(
