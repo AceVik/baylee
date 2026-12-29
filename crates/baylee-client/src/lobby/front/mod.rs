@@ -981,7 +981,7 @@ pub(super) fn stage(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
-    height: f32,
+    view: Vec2,
 ) -> (Entity, Option<Entity>) {
     let (width, max_width) = card_width(kit);
     let widths = Widths::of(kit);
@@ -1024,7 +1024,7 @@ pub(super) fn stage(
     let panels = [Some(cast.shown), cast.going];
     let mut anchor = None;
     for panel in panels.into_iter().flatten() {
-        let (card, hangs) = card(commands, state, panel, kit, scrolled_to, music_on, height);
+        let (card, hangs) = card(commands, state, panel, kit, scrolled_to, music_on, view);
         commands.entity(stage).add_child(card);
         anchor = anchor.or(hangs);
     }
@@ -1039,6 +1039,7 @@ pub(super) fn card_shadow() -> BoxShadow {
 
 /// One panel: smoked cut-glass optics, multi-layer elevation shadow,
 /// and the face it shows. Answers also with what an open menu hangs from.
+/// `view` is the window's size, on a phone what the left pane leaves of it.
 fn card(
     commands: &mut Commands,
     state: &LobbyState,
@@ -1046,7 +1047,7 @@ fn card(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
-    height: f32,
+    view: Vec2,
 ) -> (Entity, Option<Entity>) {
     let side = kit.m.pad * 1.2;
     let card = commands
@@ -1119,11 +1120,12 @@ fn card(
                 };
                 let room = if kit.m.frame == Frame::Phone {
                     // The page's own edge, and the legal line under it.
-                    super::gateway::Room::Phone(
-                        height - legal_line(kit) - PHONE_AROUND - head - around,
-                    )
+                    super::gateway::Room::Phone {
+                        width: view.x - 2.0 * side - 2.0,
+                        height: view.y - legal_line(kit) - PHONE_AROUND - head - around,
+                    }
                 } else {
-                    super::gateway::Room::Desk { height }
+                    super::gateway::Room::Desk { height: view.y }
                 };
                 anchor = super::gateway::face(commands, inner, state, kit, scrolled_to, room);
             }
@@ -1227,9 +1229,10 @@ pub(super) fn front_door(
     assets: Option<&AssetServer>,
     cloud: Option<&super::memorial::CloudArt>,
     music_on: bool,
-    height: f32,
+    view: Vec2,
     kept_community: Option<&crate::shellkit::retain::Kept>,
 ) {
+    let height = view.y;
     let phone = kit.m.frame == Frame::Phone;
     let full = door::full_colophon(kit, height);
     let page = commands
@@ -1277,7 +1280,15 @@ pub(super) fn front_door(
     let logo = assets.map_or_else(Handle::default, |a| a.load("brand/baylee-logo.png"));
     let logo_width = logo_width(kit.m, height, full);
     let brand = door::front_logo(commands, state, logo, logo_width);
-    let (stage, anchor) = stage(commands, state, cast, kit, scrolled_to, music_on, height);
+    // On a phone the logo and four controls of a finger's size, one of them the
+    // language with its flag, stand at the left of the panel.
+    let left_pane = (kit.m.control * 5.0).max(logo_width + 8.0);
+    let room = if phone {
+        Vec2::new(view.x - 2.0 * kit.m.body - left_pane - kit.m.gap, height)
+    } else {
+        view
+    };
+    let (stage, anchor) = stage(commands, state, cast, kit, scrolled_to, music_on, room);
     if let Some(super::menus::ShellMenu::Gateway(at)) = state.menu
         && let Some(anchor) = anchor
     {
@@ -1312,9 +1323,7 @@ pub(super) fn front_door(
         let left = commands
             .spawn((
                 Node {
-                    // Four controls of a finger's size, one of them the
-                    // language with its flag.
-                    width: px_fixed((kit.m.control * 5.0).max(logo_width + 8.0)),
+                    width: px_fixed(left_pane),
                     flex_shrink: 0.0,
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -2009,7 +2018,7 @@ mod tests {
             None,
             None,
             false,
-            height,
+            Vec2::new(width, height),
             None,
         );
         app.world_mut().flush();
@@ -2112,7 +2121,7 @@ mod tests {
                 None,
                 None,
                 false,
-                720.0,
+                Vec2::new(1280.0, 720.0),
                 None,
             );
             app.world_mut().flush();

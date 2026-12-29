@@ -510,9 +510,11 @@ fn a_long_list_scrolls_in_a_frame_that_keeps_its_height() {
 }
 
 /// Every sentence and every number stands whole in its card, in every
-/// language, at a desk and on a phone.
+/// language, at a desk and on a phone: with the largest text and on a small
+/// one, too, where the cards stand one under the other.
 #[test]
 fn every_language_fits_the_cards() {
+    use crate::shellkit::TextSize;
     use crate::shellkit::header::testing::bounds;
     let theirs = baylee_view::VIEW_VERSION;
     let busy = |ranked| {
@@ -534,11 +536,17 @@ fn every_language_fits_the_cards() {
         ("https://down.example", Probe::Silent),
     ];
     let mut wrong = Vec::new();
-    for shape in [
-        (1920.0, 1080.0, InputClass::Pointer),
-        (844.0, 390.0, InputClass::Touch),
+    for (shape, step) in [
+        ((1920.0, 1080.0, InputClass::Pointer), TextSize::M),
+        ((844.0, 390.0, InputClass::Touch), TextSize::M),
+        ((844.0, 390.0, InputClass::Touch), TextSize::Xl),
+        ((720.0, 450.0, InputClass::Touch), TextSize::M),
     ] {
         let mut app = door(shape);
+        app.insert_resource(crate::settings::ClientSettings {
+            text_size: step,
+            ..default()
+        });
         app.world_mut()
             .resource_mut::<LobbyState>()
             .uses
@@ -582,7 +590,9 @@ fn every_language_fits_the_cards() {
                         && at.max.x <= place.max.x + 0.5
                         && at.max.y <= place.max.y + 0.5;
                     if !inside {
-                        wrong.push(format!("{lang:?} {shape:?} {words:?}: {at:?} in {place:?}"));
+                        wrong.push(format!(
+                            "{lang:?} {shape:?} {step:?} {words:?}: {at:?} in {place:?}"
+                        ));
                     }
                 }
             }
@@ -603,14 +613,15 @@ fn a_phone_s_panel_ends_over_the_legal_line() {
     for shape in [
         (844.0, 390.0, InputClass::Touch),
         (915.0, 412.0, InputClass::Touch),
+        (720.0, 450.0, InputClass::Touch),
     ] {
-        for step in [TextSize::S, TextSize::M, TextSize::L] {
+        for step in [TextSize::S, TextSize::M, TextSize::Xl] {
             let mut app = door(shape);
             app.insert_resource(crate::settings::ClientSettings {
                 text_size: step,
                 ..default()
             });
-            for many in [0, 1, 4, 5, 6, 9, 20] {
+            for many in [0, 1, 4, 5, 6, 20] {
                 choosing(&mut app, many);
                 for _ in 0..40 {
                     app.update();
@@ -627,6 +638,17 @@ fn a_phone_s_panel_ends_over_the_legal_line() {
                     .map(|(at, _)| at)
                     .collect();
                 assert!(!notices.is_empty(), "the legal line");
+                let page = world
+                    .query::<(&Scrollable, &ComputedNode)>()
+                    .iter(world)
+                    .find(|(list, _)| list.0 == List::Table)
+                    .map(|(_, node)| node.content_size.y - node.size().y)
+                    .expect("the page");
+                if page > 1.0 {
+                    told.push(format!(
+                        "{shape:?} {step:?} {many}: the page scrolls {page}"
+                    ));
+                }
                 let panel = bounds(world, panel);
                 for notice in notices {
                     let notice = bounds(world, notice);

@@ -817,7 +817,7 @@ pub(super) fn ui(
                 assets.as_deref(),
                 cloud.as_deref(),
                 music_on,
-                height,
+                Vec2::new(width, height),
                 kept_community.as_ref(),
             );
             super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
@@ -839,7 +839,7 @@ pub(super) fn ui(
                 assets.as_deref(),
                 cloud.as_deref(),
                 music_on,
-                height,
+                Vec2::new(width, height),
                 kept_community.as_ref(),
             );
             super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);

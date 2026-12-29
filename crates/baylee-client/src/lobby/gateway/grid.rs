@@ -17,19 +17,32 @@ const THREE_ROWS_FROM: f32 = 960.0;
 /// The room a card's shadow and its ring need inside a list that clips.
 const AIR: f32 = 4.0;
 
+/// The least width, at the plain text size, that holds what a card says on a
+/// phone in every language, and what the list's bar takes beside the cards.
+const CARD_ON_A_PHONE: f32 = 290.0;
+const BAR: f32 = 16.0;
+
 /// How many cards stand beside each other: two, except where a card would be
 /// narrower than its own words.
-pub(super) fn columns(kit: Kit) -> usize {
-    if kit.m.frame == Class::Compact { 1 } else { 2 }
+fn columns(kit: Kit, room: face::Room) -> usize {
+    let narrow = match room {
+        face::Room::Phone { width, .. } => {
+            (width - gap(kit, 2) - BAR) * 0.5 < CARD_ON_A_PHONE * kit.m.factor
+        }
+        face::Room::Desk { .. } => kit.m.frame == Class::Compact,
+    };
+    if narrow { 1 } else { 2 }
 }
 
 /// The room between two cards.
-fn gap(kit: Kit) -> f32 {
-    kit.m.scaled(match kit.m.frame {
-        Class::Phone => 7.0,
+fn gap(kit: Kit, columns: usize) -> f32 {
+    kit.m.scaled(if columns == 1 {
         // One under the other: a tab stands out into it.
-        Class::Compact => 14.0,
-        _ => 10.0,
+        14.0
+    } else if kit.m.frame == Class::Phone {
+        7.0
+    } else {
+        10.0
     })
 }
 
@@ -47,14 +60,15 @@ pub(super) fn grid(
     room: face::Room,
 ) -> (Entity, Option<Entity>) {
     let cards = state.gateway_cards();
-    let (columns, gap) = (columns(kit), gap(kit));
+    let columns = columns(kit, room);
+    let gap = gap(kit, columns);
     let size = card::Size::of(kit);
     let high = size.height;
     #[allow(clippy::cast_precision_loss)] // a screenful
     let tall = |rows: usize| rows as f32 * high + (rows.max(1) - 1) as f32 * gap;
     let rows = cards.len().div_ceil(columns);
     let (scrolls, sight) = match room {
-        face::Room::Phone(room) => {
+        face::Room::Phone { height: room, .. } => {
             let all = (cards.len() + 1).div_ceil(columns);
             // Two rows are the least that is a list: with less room the page
             // scrolls as well.

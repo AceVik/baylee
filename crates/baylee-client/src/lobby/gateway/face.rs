@@ -26,8 +26,8 @@ fn column(commands: &mut Commands, gap: Val) -> Entity {
 /// The room there is for the panel.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::lobby) enum Room {
-    /// This much between the window's upper edge and the legal line.
-    Phone(f32),
+    /// This much inside the panel, down to the legal line.
+    Phone { width: f32, height: f32 },
     /// A window this high, whose page scrolls when it has to.
     Desk { height: f32 },
 }
@@ -45,7 +45,8 @@ pub(in crate::lobby) fn face(
 ) -> Option<Entity> {
     let lang = state.lobby.lang();
     let phone = kit.m.frame == Class::Phone;
-    let title = title_row(commands, state, kit);
+    let apart = titles_apart(state, kit, room);
+    let title = title_row(commands, state, kit, apart);
     commands.entity(card).add_child(title);
     if let Some(world) = local_world(commands, state, kit) {
         commands.entity(card).add_child(world);
@@ -81,7 +82,10 @@ pub(in crate::lobby) fn face(
             commands.entity(list).add_child(search);
         }
         let room = match room {
-            Room::Phone(room) => Room::Phone(room - over_the_cards(state, kit)),
+            Room::Phone { width, height } => Room::Phone {
+                width,
+                height: height - over_the_cards(state, kit, apart),
+            },
             desk @ Room::Desk { .. } => desk,
         };
         let (grid, hangs) = grid::grid(commands, state, kit, scrolled_to, room);
@@ -106,9 +110,12 @@ pub(in crate::lobby) fn face(
 
 /// How much of a phone's panel stands over its cards: the title, what a
 /// developer's own world and a refusal take, and the search.
-fn over_the_cards(state: &LobbyState, kit: Kit) -> f32 {
+fn over_the_cards(state: &LobbyState, kit: Kit, apart: bool) -> f32 {
     let row = kit.m.scaled(6.0);
     let mut over = kit.m.hit + 2.0 * row;
+    if apart {
+        over += kit.m.hit + row;
+    }
     if state.stack_gateway.is_some() {
         over += kit.m.control + row;
     }
@@ -121,7 +128,18 @@ fn over_the_cards(state: &LobbyState, kit: Kit) -> f32 {
     over
 }
 
-fn title_row(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+/// The least room, at the plain text size, that holds the title and the way back
+/// to the sign-in beside each other in every language.
+const TITLE_IN_ONE: f32 = 560.0;
+
+/// Whether the way back to the sign-in stands in a row of its own under the
+/// title, on a phone too narrow for both.
+fn titles_apart(state: &LobbyState, kit: Kit, room: Room) -> bool {
+    matches!(room, Room::Phone { width, .. } if width < TITLE_IN_ONE * kit.m.factor)
+        && state.central_off()
+}
+
+fn title_row(commands: &mut Commands, state: &LobbyState, kit: Kit, apart: bool) -> Entity {
     let lang = state.lobby.lang();
     let title = super::super::parts::title_lockup(
         commands,
@@ -146,6 +164,8 @@ fn title_row(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
     let right = commands
         .spawn((
             Node {
+                width: if apart { percent(100) } else { auto() },
+                justify_content: JustifyContent::SpaceBetween,
                 margin: UiRect::left(auto()),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(10.0),
