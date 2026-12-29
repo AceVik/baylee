@@ -87,6 +87,26 @@ fn part<'a>(value: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
+/// How long a maintenance lasts. What became of the games stands beside it once
+/// one points at it, and in a copy: it is too long for the table.
+fn maintenance(lang: Lang, lasts: String, ends_games: bool) -> Cell {
+    let games = if ends_games {
+        Phrase::ManageGamesEnd
+    } else {
+        Phrase::ManageGamesKept
+    };
+    let games = format!(
+        "{}: {}",
+        Phrase::ManageGamesThen.text(lang),
+        games.text(lang)
+    );
+    Cell {
+        copied: Some(format!("{lasts} · {games}")),
+        hint: Some(games),
+        ..Cell::text(lasts)
+    }
+}
+
 /// The value it gave, in words.
 fn value(lang: Lang, order: &Ordered) -> Cell {
     let Some(value) = order.value.as_deref() else {
@@ -112,18 +132,12 @@ fn value(lang: Lang, order: &Ordered) -> Cell {
         }
         .map(|phrase| phrase.text(lang).to_owned()),
         "log.level" => minutes(),
-        "maintenance.begin" => minutes().map(|lasts| {
-            let games = if part(value, "end_games") == Some("true") {
-                Phrase::ManageGamesEnd
-            } else {
-                Phrase::ManageGamesKept
-            };
-            format!(
-                "{lasts} · {}: {}",
-                Phrase::ManageGamesThen.text(lang),
-                games.text(lang)
-            )
-        }),
+        "maintenance.begin" => {
+            return minutes().map_or_else(
+                || Cell::text(value),
+                |lasts| maintenance(lang, lasts, part(value, "end_games") == Some("true")),
+            );
+        }
         _ => None,
     };
     Cell::text(said.unwrap_or_else(|| value.to_owned()))
@@ -266,11 +280,7 @@ mod tests {
                     "",
                     "starts_in=10 minutes=60 end_games=true",
                 ),
-                (
-                    "maintenance planned",
-                    "–",
-                    "1 h 0 min · Running games: Are ended",
-                ),
+                ("maintenance planned", "–", "1 h 0 min"),
             ),
             (
                 order("of.tomorrow", "it", "so"),
@@ -279,6 +289,18 @@ mod tests {
         ] {
             let (deed, about, value) = said(&of);
             assert_eq!((&*deed, &*about, &*value), words);
+        }
+    }
+
+    /// The table has no room for it, so it stands beside the value.
+    #[test]
+    fn a_maintenance_says_what_became_of_the_games() {
+        for (end_games, games) in [(true, "Are ended"), (false, "Go on")] {
+            let words = format!("starts_in=10 minutes=60 end_games={end_games}");
+            let cell = value(Lang::En, &order("maintenance.begin", "", &words));
+            let games = format!("Running games: {games}");
+            assert_eq!(cell.hint.as_ref(), Some(&games));
+            assert_eq!(cell.copied, Some(format!("1 h 0 min · {games}")));
         }
     }
 }

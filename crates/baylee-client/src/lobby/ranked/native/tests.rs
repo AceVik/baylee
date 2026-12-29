@@ -1115,11 +1115,7 @@ fn a_search_an_administrator_keeps_out_says_until_when_and_why() {
         assert!(worker.intent.is_none() && !worker.busy);
     }
     // One that is refused without it is no longer said to be kept out.
-    finish(
-        &mut worker,
-        0,
-        Reply::Queue(joins(), Err(Error::Rejected)),
-    );
+    finish(&mut worker, 0, Reply::Queue(joins(), Err(Error::Rejected)));
     assert_eq!(worker.barred, None);
 }
 

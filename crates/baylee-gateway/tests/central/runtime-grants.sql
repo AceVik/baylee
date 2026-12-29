@@ -61,6 +61,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.pairings TO central_run
 -- Both tables are new, so the previous release's role check does not see them.
 GRANT SELECT, INSERT, DELETE ON central_identity.play_codes, central_identity.play_sessions TO central_runtime;
 GRANT UPDATE (expires_at, website_session) ON central_identity.play_sessions TO central_runtime;
+-- Signing in from Baylee's own page (docs/page-sign-in.md, migration 000084):
+-- the runtime stores a code's digest, seals it once and deletes it at the first
+-- redeem, issues and spends socket tickets, and notes which ranked tickets the
+-- page has. All three tables are new too.
+GRANT SELECT, INSERT, DELETE ON central_identity.page_codes, central_identity.socket_tickets,
+  central_identity.ranked_page_tickets TO central_runtime;
+GRANT UPDATE (sealed, session_digest) ON central_identity.page_codes TO central_runtime;
 -- Reports (docs/reports.md): the runtime files them and their parts once,
 -- triages them by column, and deletes them (the trash's purge and the
 -- sweep); it never changes a report's words, a part or the history.

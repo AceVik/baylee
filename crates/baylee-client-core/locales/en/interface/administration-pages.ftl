@@ -1040,7 +1040,7 @@ NoticeMaintenanceEnds = From then on no new game starts, and games in rooms and 
 # What was ordered at the gateway, and how it ended.
 ManageDoor = From
 ManageDoorClient = Game client
-ManageDoorConsole = Console on the server
+ManageDoorConsole = Console
 ManageResult = Result
 ManageNotCarriedOut = Not carried out
 ManageEndNotSaid = Not known

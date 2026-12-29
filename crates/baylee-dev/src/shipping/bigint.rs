@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::{collections::BTreeSet, process::Command, time::Instant};
 
-const CENTRAL_REV: &str = "6d7b8ec29bb8c6d9e4e2469fccdb25494bdf2db4";
+const CENTRAL_REV: &str = "d87de8b2bbba379862fc17328664cc6ef2b653e9";
 const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 /// Checks the immutable sources and every possible consumer of the exception.

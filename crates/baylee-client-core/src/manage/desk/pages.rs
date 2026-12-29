@@ -128,9 +128,7 @@ fn page(
         (None, Section::Orders) => audit::orders(cx, controls),
         (None, Section::Seasons) => seasons::seasons(cx),
         // `Section::TO_COME`: no list names them and nothing leads here.
-        (None, Section::Services) => {
-            Err(State::Empty(cx.text(Phrase::ManageMissing)))
-        }
+        (None, Section::Services) => Err(State::Empty(cx.text(Phrase::ManageMissing))),
     }
 }
 

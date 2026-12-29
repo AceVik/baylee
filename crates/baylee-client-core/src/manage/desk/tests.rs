@@ -17,6 +17,7 @@ use crate::manage::made_up::stand::{MadeUp, NOW, pages};
 use crate::manage::{Kind, Stage};
 
 mod machine;
+mod seasons;
 mod today;
 
 const CLOCK: Clock = Clock {

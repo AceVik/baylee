@@ -91,7 +91,14 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
     let mut entries: Vec<&Entry> = calendar.entries.iter().collect();
     entries.sort_by_key(|entry| {
         let over = entry.ends_at <= cx.clock.now;
-        (over, if over { -entry.starts_at } else { entry.starts_at })
+        (
+            over,
+            if over {
+                -entry.starts_at
+            } else {
+                entry.starts_at
+            },
+        )
     });
     let rows = entries
         .iter()
