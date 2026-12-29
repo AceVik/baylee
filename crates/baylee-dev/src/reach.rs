@@ -676,6 +676,11 @@ mod tests {
         // A binary started by its path, and a walk over every crate.
         reaches("crates/baylee-agent/src/lib.rs", "baylee-gateway");
         reaches("crates/baylee-view/src/lib.rs", "baylee-tools");
+        // The client's shaders, whose work the lab's budget holds.
+        reaches(
+            "crates/baylee-client-table/src/shaders/felt.wesl",
+            "baylee-shader-lab",
+        );
         // A dev-dependency carries as a dependency does.
         reaches("crates/baylee-seathost/src/lib.rs", "baylee-gateway");
     }
