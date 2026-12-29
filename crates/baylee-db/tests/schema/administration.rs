@@ -427,7 +427,11 @@ async fn the_finished_games_are_found_by_what_is_said_of_them() {
         named: Some(players::Sought::parse(text)),
         ..any()
     };
-    assert_eq!(find(called("AD")).await, ["t", "b", "a"], "a part of a name");
+    assert_eq!(
+        find(called("AD")).await,
+        ["t", "b", "a"],
+        "a part of a name"
+    );
     assert_eq!(find(called("ben")).await, ["d", "a"]);
     assert_eq!(find(called("%")).await, [""; 0], "a letter like any other");
     assert_eq!(
@@ -534,7 +538,10 @@ async fn an_accounts_decks_are_told_with_their_cards() {
     let names: Vec<_> = kept.iter().map(|deck| &*deck.name).collect();
     assert_eq!(names, ["Elves", "Burn"], "the one saved last first");
     assert_eq!(kept[0].updated_at, "2027-01-14T00:00:00Z");
-    assert_eq!((&kept[0].cards[0], &kept[0].sideboard[0]), (&"60 Forest".to_owned(), &"1 Shock".to_owned()));
+    assert_eq!(
+        (&kept[0].cards[0], &kept[0].sideboard[0]),
+        (&"60 Forest".to_owned(), &"1 Shock".to_owned())
+    );
     assert!(decks::of(db, id(BEN)).await.expect("decks").is_empty());
     sandbox.close().await;
 }

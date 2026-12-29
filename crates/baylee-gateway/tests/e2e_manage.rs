@@ -659,6 +659,15 @@ async fn a_followed_table_is_dressed_as_its_players_see_it() {
     let playing = linked(&house.gw, &house.stub, ADMIN);
     let (own, seat) = house.game(&playing, "");
     let _own = common::dial_seat(port, &own, &seat).await;
+    // `linked` gave the stub another account for them, so they sign in anew.
+    let admin = house.admin();
+    let live = house.read(&admin, "/manage/live");
+    let acts = live["acts"].as_array().expect("a list");
+    let mine = acts
+        .iter()
+        .find(|act| act["id"] == own)
+        .expect("their game");
+    assert_eq!(mine["watch"], "seated");
     assert_eq!(
         house
             .get(Some(&admin), &format!("/manage/games/{own}/looks"))
