@@ -58,6 +58,9 @@ pub(crate) struct Known {
     pub(crate) unit: Option<bool>,
     /// Since when one is being made.
     pub(crate) since: Option<String>,
+    /// Whether the server's helper is to tell of them and has not yet: it does
+    /// once a minute, and what it wrote is gone when the server starts anew.
+    pub(crate) awaited: bool,
 }
 
 /// What is known now.
@@ -71,7 +74,12 @@ pub(crate) async fn known() -> Known {
         None => None,
     };
     let now = OffsetDateTime::now_utc().unix_timestamp();
-    joined(unit, stamp, STAMP.is_some(), now)
+    let silent = UNIT.is_some() && unit.is_none();
+    Known {
+        // A stamp that is named speaks for itself, there or gone.
+        awaited: silent && STAMP.is_none(),
+        ..joined(unit, stamp, STAMP.is_some(), now)
+    }
 }
 
 /// The last backup alone.
@@ -115,6 +123,7 @@ fn joined(unit: Option<Unit>, stamp: Option<BackupNow>, named: bool, now: i64) -
         last: of_unit.or(stamp),
         unit: looked_now.then_some(unit.there),
         since: unit.since.filter(|_| looked_now).and_then(moment),
+        awaited: false,
     }
 }
 

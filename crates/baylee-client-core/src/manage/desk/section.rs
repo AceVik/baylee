@@ -13,7 +13,7 @@ pub enum Side {
 
 /// What sections are about: the page's first choice, at the same places for a
 /// gateway and for Central.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Group {
     /// How it is, and what wants somebody.
     Today,
@@ -39,6 +39,18 @@ impl Group {
         Self::Machine,
         Self::History,
     ];
+
+    /// The heading its sections stand under in the list: three on either side,
+    /// in the order they are used, and none over the page one comes to first.
+    #[must_use]
+    pub const fn heading(self) -> Option<Self> {
+        match self {
+            Self::Today => None,
+            Self::Play | Self::Cards => Some(Self::Play),
+            Self::People => Some(Self::People),
+            Self::Machine | Self::History => Some(Self::Machine),
+        }
+    }
 
     /// Its name on that side.
     #[must_use]
@@ -356,6 +368,26 @@ mod tests {
                 let names: BTreeSet<&str> = of_side().map(|section| section.name(lang)).collect();
                 assert_eq!(names.len(), of_side().count(), "{lang:?}");
             }
+        }
+    }
+
+    #[test]
+    fn three_headings_stand_over_either_side_and_none_over_its_first_page() {
+        for side in [Side::Gateway, Side::Central] {
+            let of_side = || {
+                Section::ALL
+                    .into_iter()
+                    .filter(move |section| section.side() == side)
+            };
+            let bare: Vec<Section> = of_side()
+                .filter(|section| section.group().heading().is_none())
+                .collect();
+            let first = of_side().next().expect("one");
+            assert_eq!(bare, [first], "{side:?}");
+            let headings: std::collections::BTreeSet<Group> = of_side()
+                .filter_map(|section| section.group().heading())
+                .collect();
+            assert_eq!(headings.len(), 3, "{side:?}");
         }
     }
 

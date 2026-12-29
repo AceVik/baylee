@@ -2102,8 +2102,9 @@ paths:
         Maintenance, limits, switches, log, upkeep, model profiles,
         updates, restarts and backups: one word of a closed list, each with a
         token Central signed at that moment for this order with these values. For
-        one that changes which programs run here Central asks for a password entered
-        within half an hour. Logged with the administrator's account at Central.
+        one that changes which programs run here, a limit or a switch, or that ends
+        games Central asks for a password entered within half an hour. Logged with
+        the administrator's account at Central.
       operationId: manage_order
       tags:
       - Administration
@@ -19037,6 +19038,84 @@ components:
       - games
       - next
       description: "`GET /manage/games`."
+    ManageHands:
+      type: object
+      properties:
+        restarts:
+          type: array
+          items:
+            type: string
+          description: "The parts that can be started anew: `agent` (with the engines, the gateway around it) and `gateway`; empty where nobody here takes such an order."
+        waits:
+          type: boolean
+          description: >-
+            Whether a restart waits for the games it would end. Where it does not, it is
+            refused while there are any.
+        updates:
+          type: boolean
+          description: Whether updates can be looked for, installed, held back and taken back.
+        backup:
+          type: boolean
+          description: Whether a backup can be started.
+        backup_unit:
+          type:
+          - boolean
+          - "null"
+          description: >-
+            Whether this server has a service that makes backups, as its helper says;
+            `null` where nobody says.
+        backup_awaited:
+          type: boolean
+          description: "Whether the server's helper is to say how the backups stand and has not yet: nothing is known of them then, for better or worse."
+        backup_since:
+          type:
+          - string
+          - "null"
+          description: Since when a backup is being made.
+          format: date-time
+        running:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The games running now.
+        waited_for:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "Of them, those a restart waits for: it would end them, or they are ranked matches or have a language model at the table."
+        refused:
+          anyOf:
+          - $ref: "#/components/schemas/OrderRefused"
+          - type: "null"
+          description: The last of these orders, where it was refused.
+      required:
+      - restarts
+      - waits
+      - updates
+      - backup
+      - backup_unit
+      - backup_awaited
+      - backup_since
+      - running
+      - waited_for
+      - refused
+      description: What can be ordered here of whoever starts this gateway's programs.
+    ManageHeld:
+      type: object
+      properties:
+        version:
+          type: string
+          description: Its version.
+        since:
+          type:
+          - string
+          - "null"
+          description: Since when.
+          format: date-time
+      required:
+      - version
+      - since
+      description: A release that is not installed because an administrator said so.
     ManageLimit:
       type: object
       properties:
@@ -19465,11 +19544,19 @@ components:
           - string
           - "null"
           description: "One sentence for the operator, in English: the remedy where something is missing."
+        set:
+          type:
+          - string
+          - "null"
+          description: >-
+            The settings that would do it, a `NAME=value` a line, where one answer is right
+            for everybody. Never a secret.
       required:
       - part
       - state
       - source
       - say
+      - set
       description: One part of the gateway, for whoever runs it.
     ManagePeople:
       type: object
@@ -19634,6 +19721,7 @@ components:
       - update
       - update_program
       - update_asks
+      - update_held
       - errors
       - answers
       - engine
@@ -19726,6 +19814,11 @@ components:
           description: >-
             How updates stand; `null` where the operator starts the parts and installs the
             programs.
+        hands:
+          $ref: "#/components/schemas/ManageHands"
+          description: >-
+            What can be ordered here of whoever starts this gateway's programs, and what a
+            restart would come upon.
       required:
       - at
       - started_at
@@ -19742,6 +19835,7 @@ components:
       - card_table
       - parts
       - updates
+      - hands
       description: "`GET /manage/server`."
     ManageSet:
       type: object
@@ -20005,6 +20099,9 @@ components:
         backups:
           type: boolean
           description: Whether they do.
+        backup_awaited:
+          type: boolean
+          description: Whether the server's helper is to say how the backups stand and has not yet.
         since:
           type: string
           description: Since when `starts`, `orders`, `new_errors` and `peak` are.
@@ -20043,6 +20140,7 @@ components:
       - disk
       - backup
       - backups
+      - backup_awaited
       - since
       - starts
       - orders
@@ -20112,6 +20210,25 @@ components:
         closed:
           type: boolean
           description: "It has waited two hours: no new table is opened that a restart would end, or that a language model sits at."
+        back:
+          type:
+          - string
+          - "null"
+          description: >-
+            The release that ran before and can be gone back to from here (`go_back`),
+            `null` where there is none.
+        held:
+          anyOf:
+          - $ref: "#/components/schemas/ManageHeld"
+          - type: "null"
+          description: >-
+            The release an administrator holds back, until they install it or a newer one
+            is out; `null` where none is.
+        waiting:
+          anyOf:
+          - $ref: "#/components/schemas/ManageWaiting"
+          - type: "null"
+          description: "What was ordered and waits for a moment no game would mind. `stage` is `idle` meanwhile: no newer release goes in."
       required:
       - mode
       - locked
@@ -20124,6 +20241,9 @@ components:
       - trouble
       - installs_at
       - closed
+      - back
+      - held
+      - waiting
       description: How updates of this gateway stand.
     ManageUpkeep:
       type: object
@@ -20142,6 +20262,28 @@ components:
       - running
       - tasks
       description: The store's upkeep, in `GET /manage/settings`.
+    ManageWaiting:
+      type: object
+      properties:
+        order:
+          type: string
+          description: "The order's word: `go_back` or `restart_part`."
+        what:
+          type: string
+          description: The version gone back to, or the part (`agent`, `gateway`).
+        until:
+          type:
+          - string
+          - "null"
+          description: >-
+            When it is done whatever is played then; `null` for a restart, which ends no
+            game and is given up after an hour.
+          format: date-time
+      required:
+      - order
+      - what
+      - until
+      description: An order that starts programs anew and waits for running games.
     MatComposition:
       type: object
       additionalProperties: false
@@ -20849,6 +20991,39 @@ components:
       - profile
       additionalProperties: false
       description: The profile to seat, and the deck it plays.
+    OrderRefused:
+      type: object
+      properties:
+        at:
+          type: string
+          description: When.
+          format: date-time
+        order:
+          type: string
+          description: The order's word.
+        why:
+          type: string
+          description: Why not; more may follow.
+          enum:
+          - unknown
+          - busy
+          - operator
+          - "off"
+          - built
+          - barred
+          - failed
+          - withdrawn
+          - gone
+          - unreachable
+          - games
+          - often
+          - disk
+          - silent
+      required:
+      - at
+      - order
+      - why
+      description: An order whoever starts this gateway's programs did not carry out.
     Ordered:
       type: object
       properties:

@@ -7096,3 +7096,12 @@ ManageNothingNewer
 ManageBackupRuns
 ManageBackupNever
 ManageBackupNoUnit
+ManageUpdatesSet
+ManageRestartAgainst
+ManageUpdatesExcept
+ManageCopySetting
+ManageDatabaseSlowest
+ManageNotKnownYet
+ManageBackupAwaited
+ManageDoorShut
+ManageDoorNotAll

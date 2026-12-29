@@ -1,6 +1,6 @@
 //! What an administrator of Baylee Central does to an account, an AI player and a
-//! gateway from here (Central's `docs/administration.md` §"What an administrator
-//! orders"), and the question before each.
+//! gateway from here, and the question before each: `central:docs/administration.md`
+//! §"What an administrator orders (29 December 2026)".
 
 use central_api::admin::client::Change;
 use central_api::ranked::bar::{MAX_BAR_REASON, valid_reason};

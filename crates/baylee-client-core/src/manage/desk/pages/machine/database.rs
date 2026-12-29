@@ -36,18 +36,20 @@ pub(super) fn database(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     page.extend(old.map(|old| Block::Note(old, Tone::Warn)));
     page.push(Block::Tiles(tiles(cx, database)));
     let mut makes = None;
-    let time = match cx.at_gateway(Question::Server { hours: cx.hours() }) {
+    let times = match cx.at_gateway(Question::Server { hours: cx.hours() }) {
         Ok(Answered::Server(server)) => {
             let hands = server.hands.as_ref();
             makes = hands;
             page.extend(refused(cx, hands, true));
             controls.extend(hands.map(|hands| start(cx, database, hands)));
-            charts::database(cx, server)
+            let (usual, slowest) = charts::database(cx, server);
+            halves(usual, slowest)
         }
         Ok(_) => Block::State(State::Loading),
         Err(state) => Block::State(state),
     };
-    page.push(halves(time, backup(cx, database.backup.as_ref(), makes)));
+    page.push(backup(cx, database.backup.as_ref(), makes));
+    page.push(times);
     page.push(Block::Table(largest(cx, database)));
     page.push(Block::Table(statements(cx, database)));
     Ok(page)
@@ -147,6 +149,9 @@ fn backup(cx: &Cx<'_>, backup: Option<&Backup>, hands: Option<&Hands>) -> Block 
             (Some(runs), _) => Block::Facts(vec![runs]),
             (None, Some(true)) => Block::Note(cx.text(Phrase::ManageBackupNever), Tone::Warn),
             (None, Some(false)) => Block::Note(cx.text(Phrase::ManageBackupNoUnit), Tone::Warn),
+            (None, None) if hands.is_some_and(|hands| hands.backup_awaited) => {
+                Block::Note(cx.text(Phrase::ManageBackupAwaited), Tone::Quiet)
+            }
             (None, None) => Block::Note(cx.text(Phrase::ManageBackupUntold), Tone::Warn),
         };
     };

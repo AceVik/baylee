@@ -75,7 +75,9 @@ fn a_remedy_that_is_cut_in_its_line_is_whole_on_its_page() {
     press(&mut desk, opens);
     let blocks = desk.sheet(Lang::En, CLOCK, 0.0).blocks;
     let whole = blocks.iter().any(|block| match block {
-        Block::Words { text, .. } => text.ends_with("leave BAYLEE_REGISTRATION open"),
+        Block::Words { text, .. } => {
+            text == "Players with a Baylee account cannot come in yet · BAYLEE_AUTH_MODE=mixed"
+        }
         _ => false,
     });
     assert!(whole, "{blocks:?}");
@@ -84,7 +86,7 @@ fn a_remedy_that_is_cut_in_its_line_is_whole_on_its_page() {
 #[test]
 fn one_light_says_how_the_gateway_is() {
     let blocks = front(today());
-    assert_eq!(status(&blocks).text, "3 things need your attention.");
+    assert_eq!(status(&blocks).text, "4 things need your attention.");
     assert_eq!(status(&blocks).tone, Tone::Bad);
     let mild = Today {
         notices: today().notices.into_iter().filter(|n| !n.grave).collect(),
@@ -237,6 +239,16 @@ fn the_figures_stand_beside_those_of_yesterday() {
         ..today()
     });
     assert_eq!(tile(&untold, "Last backup").tone, Tone::Warn);
+    // The server has only just started and its helper has not looked yet.
+    let first = front(Today {
+        backups: false,
+        backup: None,
+        backup_awaited: true,
+        ..today()
+    });
+    let first = tile(&first, "Last backup");
+    assert_eq!(first.note.as_deref(), Some("Not known yet"));
+    assert_eq!(first.tone, Tone::Plain);
 }
 
 #[test]

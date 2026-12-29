@@ -83,6 +83,10 @@ struct Way {
 /// What can be ordered here of whoever starts this gateway's programs.
 /// @openapi
 #[derive(Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing of the server and none rules another out"
+)]
 pub(crate) struct ManageHands {
     /// @description The parts that can be started anew: `agent` (with the
     /// engines, the gateway around it) and `gateway`; empty where nobody here
@@ -99,6 +103,9 @@ pub(crate) struct ManageHands {
     /// @description Whether this server has a service that makes backups, as
     /// its helper says; `null` where nobody says.
     backup_unit: Option<bool>,
+    /// @description Whether the server's helper is to say how the backups stand
+    /// and has not yet: nothing is known of them then, for better or worse.
+    backup_awaited: bool,
     /// @description Since when a backup is being made.
     /// @openapi format: date-time
     backup_since: Option<String>,
@@ -141,6 +148,7 @@ pub(super) fn hands(state: &Shared, backups: Known) -> ManageHands {
         updates: supervised,
         backup: helper && backups.unit != Some(false),
         backup_unit: backups.unit,
+        backup_awaited: backups.awaited,
         backup_since: backups.since,
         running: restart.running,
         waited_for: restart.waited_for(on_agents),

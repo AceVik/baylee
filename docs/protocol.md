@@ -5502,9 +5502,10 @@ where it is not possible as things are, `429` where it was ordered too often.
 `hands` in `GET /manage/server` says what can be ordered, how many games are
 running and how many of them a restart waits for, whether it `waits` for them
 (the supervisor does; the helper refuses while there are any), whether the server
-has a service that makes backups (`backup_unit`, `null` where no helper says) and
-since when one is being made (`backup_since`), and why the last
-of these orders was `refused`: `unknown`, `busy`, `operator`, `off`, `built`,
+has a service that makes backups (`backup_unit`, `null` where no helper says),
+whether a helper is to say it and has not yet (`backup_awaited`, for the first
+minute after the server started; `GET /manage/today` has it too), since when one
+is being made (`backup_since`), and why the last of these orders was `refused`: `unknown`, `busy`, `operator`, `off`, `built`,
 `barred`, `failed`, `withdrawn`, `gone`, `unreachable`, `games`, `often`, `disk` or
 `silent`.
 

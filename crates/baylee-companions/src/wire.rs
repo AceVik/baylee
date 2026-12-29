@@ -89,6 +89,9 @@ pub struct Row {
     pub source: String,
     /// One sentence with the remedy, where something is missing.
     pub say: Option<String>,
+    /// The settings that would do it, a `NAME=value` a line, where one answer
+    /// is right for everybody.
+    pub set: Option<String>,
 }
 
 /// The release whose signed package was checked here, and the engines of it

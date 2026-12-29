@@ -21,7 +21,7 @@ ManageSectionAudit = Audit log
 # Baylee Central. The first is `ManageToday`.
 ManageGroupPlay = Play
 ManageGroupPeople = People
-ManageGroupMachine = Machine
+ManageGroupMachine = Server
 ManageGroupNetwork = Network
 ManageGroupHistory = History
 ManageSectionServices = Services and updates
@@ -618,6 +618,14 @@ ManageSinceMoment = since { $moment }
 ManageSinceHere = Since you were last here ({ $moment })
 # Arguments: moment
 ManageSinceDay = Since { $moment }
+# Arguments: version
+ManageUpdatesExcept = except version { $version }
+ManageCopySetting = Copy setting
+ManageDatabaseSlowest = Slowest database answer
+ManageNotKnownYet = Not known yet
+ManageBackupAwaited = Not known yet. The server's helper says once a minute how its backups stand; if this stays, baylee-orders-state.timer is not running there.
+ManageDoorShut = Players with a Baylee account cannot come in yet
+ManageDoorNotAll = Not everybody with a Baylee account may come in
 ManageNothingNew = Nothing has happened.
 # Arguments: version
 ManageStarted = Started again, version { $version }
@@ -861,7 +869,7 @@ ManageAiGamesTitle = How many games a day may { $player } play?
 ManageAiGamesBody = Now: { $now }. At most { $most }, and 0 for none.
 # Arguments: player
 ManageAiGamesDone = The games a day of { $player } are changed.
-ManageStopHosting = End ranked hosting
+ManageStopHosting = End ranked
 # Arguments: gateway
 ManageStopHostingTitle = Take ranked matches away from “{ $gateway }”?
 # Arguments: count
@@ -939,8 +947,8 @@ ManageNewSeconds = New value, in seconds
 ManageLimitChanged = “{ $name }” is changed.
 ManageSwitches = Switches
 ManageSwitchChat = Friends and chat
-ManageSwitchCardTable = Keep the card table up to date
-ManageSwitchBanLists = Keep the Highlander list up to date
+ManageSwitchCardTable = Renew the card table
+ManageSwitchBanLists = Renew the Highlander list
 ManageChatOffBody = Everyone loses the connection to friends and chat until it is switched on again. Nothing is deleted.
 ManageReadingOffBody = The gateway keeps what it has and no longer looks for a newer one.
 ManageSwitchOnBody = It works again at once.
@@ -1148,6 +1156,9 @@ ManageNeverLooked = not yet
 ManageVersionBefore = Version before
 ManageCanGoBack = You can go back to it
 ManageNoWayBack = Nothing to go back to
+ManageUpdatesSet = Set updates
+# Arguments: count
+ManageRestartAgainst = { $count } of them rule a restart out
 # Arguments: count
 ManageRestartHeldUp = A restart waits for { $count }
 # Arguments: count

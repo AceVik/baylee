@@ -325,6 +325,10 @@ fn room_left(cx: &Cx<'_>, today: &Today) -> Tile {
 fn backup(cx: &Cx<'_>, today: &Today) -> Tile {
     let lang = cx.lang;
     let label = cx.text(Phrase::ManageLastBackup);
+    if today.backup_awaited && today.backup.is_none() {
+        return Tile::new(label, Cell::unknown(lang).text)
+            .noted(cx.text(Phrase::ManageNotKnownYet));
+    }
     if !today.backups {
         return Tile::new(label, Cell::unknown(lang).text)
             .noted(cx.text(Phrase::ManageToldOfNone))

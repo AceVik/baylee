@@ -1,5 +1,5 @@
 //! The ladder's seasons and the tasks' calendar, as Central tells them to one of its
-//! administrators (Central's `docs/administration.md` §"The seasons and the tasks"). Read,
+//! administrators (`central:docs/administration.md` §"The seasons and the tasks"). Read,
 //! never changed from here.
 
 use super::Id;

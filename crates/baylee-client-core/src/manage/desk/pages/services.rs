@@ -113,7 +113,12 @@ fn tiles(cx: &Cx<'_>, server: &Server) -> Vec<Tile> {
         if hands.restarts.is_empty() {
             return tile;
         }
-        tile.noted(Phrase::ManageRestartHeldUp.fill(lang, &[&count(hands.waited_for)]))
+        let held_up = if hands.waits {
+            Phrase::ManageRestartHeldUp
+        } else {
+            Phrase::ManageRestartAgainst
+        };
+        tile.noted(held_up.fill(lang, &[&count(hands.waited_for)]))
     }));
     tiles.extend(server.card_table.map(|table| card_table(cx, table)));
     tiles
@@ -126,6 +131,18 @@ fn newer(cx: &Cx<'_>, updates: &Updates) -> Tile {
         cx.text(Phrase::ManageUpdates),
         cx.text(update_mode(updates.mode)),
     );
+    // Held back it is out as well: said together, as either alone would
+    // contradict the other.
+    if let Some(held) = &updates.held
+        && updates.mode == UpdateMode::Install
+        && updates.stage == UpdateStage::Idle
+        && updates
+            .available
+            .as_ref()
+            .is_none_or(|out| *out == held.version)
+    {
+        return tile.noted(Phrase::ManageUpdatesExcept.fill(lang, &[&held.version]));
+    }
     // What nobody known signed is no version that is out.
     let out = updates.available.as_ref();
     if let Some(version) = out.filter(|_| updates.trouble != Some(UpdateTrouble::Unsigned)) {
@@ -306,7 +323,7 @@ fn update_controls(
     }
     controls.push(
         Control::press(
-            cx.text(Phrase::ManageUpdates),
+            cx.text(Phrase::ManageUpdatesSet),
             Act::Ask(Intent::Updates { mode: updates.mode }),
         )
         .unless(locked()),
@@ -349,21 +366,37 @@ fn parts(cx: &Cx<'_>, server: &Server) -> Table {
             "yours" => (cx.text(Phrase::ManagePartYours), Tone::Plain),
             other => (other.to_owned(), Tone::Plain),
         };
-        let more = [Some(&part.source), part.say.as_ref()]
+        let set = part.set.as_ref().filter(|set| !set.is_empty());
+        // Ranked games name settings for one reason alone, their door: that is
+        // said in the reader's language, all else in the gateway's own words.
+        let door = set.filter(|_| part.part == "ranked").map(|set| {
+            cx.text(if set.contains("BAYLEE_AUTH_MODE=") {
+                Phrase::ManageDoorShut
+            } else {
+                Phrase::ManageDoorNotAll
+            })
+        });
+        let more = [Some(&part.source), door.as_ref().or(part.say.as_ref())]
             .into_iter()
             .flatten()
             .filter(|text| !text.is_empty())
             .map(String::as_str)
+            .chain(set.into_iter().flat_map(|set| set.lines()))
             .collect::<Vec<_>>()
             .join(" · ");
-        Row::new(
+        let more = begun(&more);
+        let mut row = Row::new(
             part.part.clone(),
             vec![
                 Cell::text(name),
                 Cell::text(state).meant(tone),
                 Cell::text(more),
             ],
-        )
+        );
+        row.presses.extend(set.map(|set| {
+            Control::press(cx.text(Phrase::ManageCopySetting), Act::Words(set.clone()))
+        }));
+        row
     });
     let rows = std::iter::once(itself)
         .chain(others)
@@ -383,6 +416,19 @@ fn parts(cx: &Cx<'_>, server: &Server) -> Table {
         rows,
         per_page: 12,
         ..Table::default()
+    }
+}
+
+/// `text` with a capital: the gateway's sentences begin as in its log, small.
+/// An address or a setting stays as it is.
+fn begun(text: &str) -> String {
+    let word = text.split_whitespace().next().unwrap_or_default();
+    let mut letters = text.chars();
+    match letters.next() {
+        Some(first) if word.chars().all(char::is_alphabetic) => {
+            first.to_uppercase().chain(letters).collect()
+        }
+        _ => text.to_owned(),
     }
 }
 

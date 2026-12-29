@@ -396,7 +396,7 @@ second near the time, since fill-in happens inside the account's own status
 poll. Leave stays in its place, greyed while its answer comes.
 
 Central refuses the search of a player whom one of its administrators keeps out of
-ranked matches (Central's `docs/administration.md` §"Kept out of ranked matches").
+ranked matches (`central:docs/administration.md` §"Kept out of ranked matches").
 The worker then asks why (`ranked::Request::Barred`, after a refused join alone), and
 the desk says until when and the reason in the place of a refusal, without *Retry*,
 until the next search. A Central that does not know the question leaves the refusal
@@ -1211,7 +1211,11 @@ client"; the page hides and shows, the gateway decides.
   gateways, history.
 - **Six groups lie over the sections**, the same six places for a gateway and for
   Central (`section::Group`): today, play, people, cards (Central: AI players),
-  machine (Central: network) and history.
+  the server (Central: network) and history. The list draws three small headings of
+  them on either side (`Group::heading`): play with the cards, people, and the
+  server with what was ordered there; the page one comes to first stands over them.
+  In a window lower than 500 points the list is its icons alone, with a line where
+  a heading would be and the name in a tooltip, and the page says its own name.
 - **One period for the page**: 7, 30 or 90 days, or a year; for what the machine
   measures the last hour, six or twenty-four, and 7 or 90 days at a gateway that
   says it keeps them. It stays when the section changes.
@@ -1269,8 +1273,11 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   games going on is what is chosen until somebody chooses the other. The questions
   of all orders about the gateway itself are in `desk/own.rs`.
 - **Services and updates** (`pages/services.rs`) shows the version that runs, what
-  becomes of a newer one, the version before, the gateway's parts with their
-  remedies, the card table and the builds of the engines. A version is looked for,
+  becomes of a newer one (and which one it passes over, where one is held back), the
+  version before, the gateway's parts, the card table and the builds of the engines.
+  A part that is missing says in plain words what that means, then the setting that
+  mends it, where one is right for everybody, with a button that copies it (`set` in
+  `GET /manage/server`). A version is looked for,
   installed, held back or left for the one before, and the gateway or its agent is
   restarted; only what is possible as things are has a button, and what waits for
   games is said and can be called off where it is a way back. Before anybody goes
@@ -1281,7 +1288,9 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   order was refused stands on the page for a day, in the reader's language. Where
   nobody takes these orders (`hands` in `GET /manage/server`) the buttons are not
   there and one sentence says why. A backup is started on the page of the database,
-  which also says that one is being made, and how one is set up where there is none.
+  which also says that one is being made, how one is set up where there is none, and
+  that nothing is known yet while the server's helper has not looked. How long the
+  database usually takes and how long at worst are two charts, each on its own scale.
 - **What Central's administrators order there** (`desk/central_orders.rs`,
   0.5.5) stands where its subject does: an account's page signs it out everywhere,
   excludes it from ranked matches for 1 day to a year with a reason its player

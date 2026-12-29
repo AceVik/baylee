@@ -1318,6 +1318,7 @@ impl Supervisor {
             state: State::Starting,
             source,
             say,
+            set: None,
         }];
         self.told.update.installed = self.setup.version.to_string();
         self.told.update.package = self.now.borrow().package;

@@ -99,6 +99,7 @@ fn a_server_s_helper_restarts_and_backs_up_and_its_refusal_is_shown() {
             "updates": false,
             "backup": true,
             "backup_unit": null,
+            "backup_awaited": true,
             "backup_since": null,
             "running": 0,
             "waited_for": 0,
@@ -178,12 +179,23 @@ fn how_the_backup_stands_is_read_from_what_the_helper_wrote() {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("a clock")
         .as_secs();
+    // Until its helper has looked for the first time nothing is known, which is
+    // not the same as that nobody makes any.
+    let server = desk.house.read(&admin, "/manage/server?hours=1");
+    let today = desk.house.read(&admin, "/manage/today");
+    assert_eq!(server["hands"]["backup_awaited"], true);
+    assert_eq!(today["backup_awaited"], true);
+    assert_eq!(server["hands"]["backup_unit"], Value::Null);
+    assert_eq!(server["hands"]["backup"], true, "it can be asked for one");
+
     let shows = |told: Value| {
         let path = helper.dir.path().join("out/backup.json");
         std::fs::write(path, told.to_string()).expect("it is told");
         let server = desk.house.read(&admin, "/manage/server?hours=1");
         let today = desk.house.read(&admin, "/manage/today");
         assert_eq!(server["backup"], today["backup"]);
+        assert_eq!(server["hands"]["backup_awaited"], false);
+        assert_eq!(today["backup_awaited"], false);
         (server, today["backups"].clone())
     };
     let (server, told_of) = shows(json!({

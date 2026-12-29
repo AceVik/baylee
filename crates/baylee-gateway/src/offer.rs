@@ -50,7 +50,12 @@ pub(crate) enum Not {
     /// A maintenance is under way or about to begin.
     Maintenance,
     /// It lets no Baylee account in, or not everybody.
-    Door,
+    Door {
+        /// Whether Baylee accounts come in at all.
+        central: bool,
+        /// Whether everybody with one does.
+        open: bool,
+    },
     /// The card table has no verdict on every ranked format.
     CardTable,
     /// The engine: there is none another host could have.
@@ -75,9 +80,10 @@ impl Not {
             Self::Maintenance => {
                 "no new game starts during the maintenance an administrator ordered".into()
             }
-            Self::Door => "Baylee accounts must be let in: set BAYLEE_AUTH_MODE to central or \
-                           mixed and leave BAYLEE_REGISTRATION open"
-                .into(),
+            Self::Door { central: false, .. } => {
+                "players with a Baylee account cannot come in yet".into()
+            }
+            Self::Door { .. } => "not everybody with a Baylee account may come in".into(),
             Self::CardTable => "it waits for the card table".into(),
             Self::Engine(NoRanked::NoRelease) => format!(
                 "it waits for the signed package of release {}",
@@ -97,6 +103,22 @@ impl Not {
     }
 }
 
+impl Not {
+    /// The settings that would let it, a line each, where one answer is right
+    /// for everybody.
+    pub(crate) fn set(&self) -> Option<String> {
+        let Self::Door { central, open } = self else {
+            return None;
+        };
+        let lines = [
+            (!central).then_some("BAYLEE_AUTH_MODE=mixed"),
+            (!open).then_some("BAYLEE_REGISTRATION=open"),
+        ];
+        let lines: Vec<&str> = lines.into_iter().flatten().collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
+    }
+}
+
 /// What this gateway offers for ranked matches now, or why nothing.
 pub(crate) async fn ranked(state: &Shared) -> Result<Ranked, Not> {
     if !*HOSTS_RANKED {
@@ -112,9 +134,10 @@ pub(crate) async fn ranked(state: &Shared) -> Result<Ranked, Not> {
     if state.maintenance.no_match() {
         return Err(Not::Maintenance);
     }
-    if !state.auth_mode().central() || state.registration != crate::registration::Registration::Open
-    {
-        return Err(Not::Door);
+    let central = state.auth_mode().central();
+    let open = state.registration == crate::registration::Registration::Open;
+    if !(central && open) {
+        return Err(Not::Door { central, open });
     }
     if !timeout(Duration::from_secs(4), state.pool_table())
         .await
@@ -195,6 +218,19 @@ pub(crate) async fn advertise(state: &Shared) {
 mod tests {
     use super::*;
     use baylee_cardtext::{CardLine, PoolFacts, PoolFactsBody};
+
+    #[test]
+    fn a_shut_door_names_the_settings_that_open_it_and_no_other_reason_does() {
+        let door = |central, open| Not::Door { central, open };
+        let mixed = "BAYLEE_AUTH_MODE=mixed";
+        assert_eq!(door(false, true).set().as_deref(), Some(mixed));
+        let open = "BAYLEE_REGISTRATION=open";
+        assert_eq!(door(true, false).set().as_deref(), Some(open));
+        let both = door(false, false).set().expect("both");
+        assert_eq!(both.lines().collect::<Vec<_>>(), [mixed, open]);
+        assert_ne!(door(false, true).say(), door(true, false).say());
+        assert_eq!(Not::Unlinked.set(), None);
+    }
 
     #[test]
     fn a_gateway_without_a_whole_card_table_offers_no_ranked_game() {

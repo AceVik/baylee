@@ -49,6 +49,10 @@ pub struct Server {
 /// restart would come upon.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing of the server and none rules another out"
+)]
 pub struct Hands {
     /// The parts that can be started anew: `agent` and `gateway`, or nothing.
     pub restarts: Vec<String>,
@@ -62,6 +66,8 @@ pub struct Hands {
     /// Whether the server has a service that makes backups; none where nobody
     /// says.
     pub backup_unit: Option<bool>,
+    /// Whether somebody is to say it and has not yet.
+    pub backup_awaited: bool,
     /// Since when a backup is being made.
     pub backup_since: Option<String>,
     /// The games running now.
@@ -96,6 +102,10 @@ pub struct Part {
     pub source: String,
     /// What to do about it, in the gateway's own words.
     pub say: Option<String>,
+    /// The settings that would do it, a line each; none where it depends, and
+    /// from a gateway older than this.
+    #[serde(default)]
+    pub set: Option<String>,
 }
 
 /// What happens to a newer version of a gateway.

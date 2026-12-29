@@ -738,7 +738,7 @@ fn settings(
 pub(super) const fn icon(act: &Act) -> Option<char> {
     match act {
         Act::Back => Some(glyph::ARROW_LEFT),
-        Act::Copy(_) => Some(glyph::COPY),
+        Act::Copy(_) | Act::Words(_) => Some(glyph::COPY),
         Act::Link(_) => Some('\u{f08e}'),
         Act::Follow(_) => Some(glyph::EYE),
         Act::Retry => Some(glyph::REFRESH),

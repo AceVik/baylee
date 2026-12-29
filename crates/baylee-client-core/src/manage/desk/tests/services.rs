@@ -278,14 +278,16 @@ fn a_backup_that_runs_was_never_made_or_has_no_unit_is_said_so() {
     assert!(!facts(&of(Some(true), None)).contains("A backup is being made"));
 
     // Of no backup at all.
-    let none = |unit| {
+    let none = |unit, awaited| {
         let mut desk = turned(Section::Database, MadeUp::default());
         for (wanted, change) in [(Wanted::Gateway(Question::Database), true), (SERVER, false)] {
             let mut answered = MadeUp::default().answer(&wanted).expect("made up");
             match &mut answered {
                 Answered::Database(database) if change => database.backup = None,
                 Answered::Server(server) => {
-                    server.hands.as_mut().expect("made up").backup_unit = unit;
+                    let hands = server.hands.as_mut().expect("made up");
+                    hands.backup_unit = unit;
+                    hands.backup_awaited = awaited;
                 }
                 _ => {}
             }
@@ -293,9 +295,66 @@ fn a_backup_that_runs_was_never_made_or_has_no_unit_is_said_so() {
         }
         facts(&desk.sheet(Lang::En, CLOCK, 0.0))
     };
-    assert!(none(Some(true)).contains("no run of it is known yet"));
-    assert!(none(Some(false)).contains("Set one up as baylee-backup.service"));
-    assert!(none(None).contains("Let pg_dump run every day"));
+    assert!(none(Some(true), false).contains("no run of it is known yet"));
+    assert!(none(Some(false), false).contains("Set one up as baylee-backup.service"));
+    assert!(none(None, false).contains("Let pg_dump run every day"));
+    let first = none(None, true);
+    assert!(first.contains("Not known yet"), "{first}");
+    assert!(!first.contains("pg_dump"), "{first}");
+}
+
+#[test]
+fn what_is_missing_is_said_in_plain_words_with_its_setting_to_copy() {
+    let mut desk = turned(Section::Services, MadeUp::default());
+    let parts = |sheet: Sheet| {
+        let table = sheet.blocks.into_iter().find_map(|block| match block {
+            Block::Table(table) if table.id == "parts" => Some(table),
+            _ => None,
+        });
+        table.expect("the parts").rows
+    };
+    // The reader's language, not the gateway's.
+    let german = parts(desk.sheet(Lang::De, CLOCK, 0.0));
+    let said = german.iter().find(|row| row.key == "ranked");
+    let said = &said.expect("ranked").cells[2].text;
+    assert!(said.starts_with("Spieler mit einem Baylee-Konto"), "{said}");
+    let rows = parts(desk.sheet(Lang::En, CLOCK, 0.0));
+    let of = |key: &str| rows.iter().find(|row| row.key == key).expect("the part");
+    assert_eq!(of("address").cells[2].text, "https://play.example.org");
+    let row = of("ranked");
+    let [Control::Press { text, act, .. }] = &row.presses[..] else {
+        panic!("one button: {:?}", row.presses);
+    };
+    assert_eq!(text, "Copy setting");
+    let effects = press(&mut desk, act.clone());
+    assert_eq!(effects, [Effect::Copy("BAYLEE_AUTH_MODE=mixed".into())]);
+}
+
+#[test]
+fn updates_that_install_themselves_name_the_version_they_pass_over() {
+    let tile = |change: fn(&mut Server)| {
+        let sheet = services(change);
+        let tiles = sheet.blocks.iter().find_map(|block| match block {
+            Block::Tiles(tiles) => Some(tiles.clone()),
+            _ => None,
+        });
+        let tile = tiles.into_iter().flatten().find(|of| of.label == "Updates");
+        let tile = tile.expect("the updates");
+        (tile.value.clone(), tile.note.clone().unwrap_or_default())
+    };
+    let but = tile(|server| {
+        let updates = newer(server);
+        updates.stage = UpdateStage::Idle;
+        updates.held = Some(held());
+    });
+    let said = "except version 0.5.6".to_owned();
+    assert_eq!(but, ("Install by itself".into(), said));
+    let out = tile(|server| {
+        let updates = newer(server);
+        updates.stage = UpdateStage::Idle;
+        updates.held = None;
+    });
+    assert_eq!(out.1, "Version 0.5.6 is out");
 }
 
 /// A backup is ordered where backups are read about, and only where somebody

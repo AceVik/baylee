@@ -467,7 +467,7 @@
   "parts": [
     {"part": "agent", "state": "running", "source": "release 0.5.2", "say": null},
     {"part": "card-table", "state": "running", "source": "Scryfall", "say": null},
-    {"part": "ranked", "state": "missing", "source": "", "say": "Baylee accounts must be let in: set BAYLEE_AUTH_MODE to central or mixed and leave BAYLEE_REGISTRATION open"},
+    {"part": "ranked", "state": "missing", "source": "", "say": "players with a Baylee account cannot come in yet", "set": "BAYLEE_AUTH_MODE=mixed"},
     {"part": "central", "state": "running", "source": "a gateway token", "say": null},
     {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null},
     {"part": "who-comes-in", "state": "running", "source": "BAYLEE_AUTH_MODE", "say": "guests"},

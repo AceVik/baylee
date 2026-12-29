@@ -183,10 +183,10 @@ pub(super) fn orders(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                 Column::text(cx.text(Phrase::ManageValue), 8.0)
                     .growing(1.0)
                     .spare(1),
-                Column::text(cx.text(Phrase::ManageResult), 6.0)
+                Column::text(cx.text(Phrase::ManageResult), 12.0)
                     .growing(0.4)
                     .spare(2),
-                Column::text(cx.text(Phrase::ManageDoor), 6.0)
+                Column::text(cx.text(Phrase::ManageDoor), 8.0)
                     .growing(0.4)
                     .spare(3),
             ],

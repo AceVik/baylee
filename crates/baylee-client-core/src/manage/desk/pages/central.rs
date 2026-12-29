@@ -802,8 +802,8 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
                 Column::text(cx.text(Phrase::ManageAddress), 10.0)
                     .growing(1.4)
                     .spare(4),
-                Column::text(cx.text(Phrase::ManageState), 8.5).growing(0.4),
-                Column::text(cx.text(Phrase::ManageSeen), 7.0)
+                Column::text(cx.text(Phrase::ManageState), 9.5).growing(0.4),
+                Column::text(cx.text(Phrase::ManageSeen), 9.5)
                     .growing(0.5)
                     .spare(1),
                 Column::number(cx.text(Phrase::ManageTabPlayers), 5.0).spare(2),

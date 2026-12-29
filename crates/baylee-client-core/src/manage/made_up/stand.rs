@@ -434,7 +434,7 @@ impl MadeUp {
             "orders": "all",
             "stats": {
                 "gateway": {"name": "Baylee Test Gateway",
-                            "version": "0.4.3", "commit": "", "build": "9001", "uptime_secs": 273_000},
+                            "version": "0.5.2", "commit": "", "build": "9001", "uptime_secs": 273_000},
                 "accounts": {"registered": 1284, "created": {"today_utc": 7, "last_7d": 61}},
                 "guests": {"live": 19},
                 "online": {"players": players, "in_lobby": players - games * 2, "seated": games * 2},

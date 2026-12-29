@@ -41,6 +41,9 @@ pub(crate) struct ManagePart {
     /// @description One sentence for the operator, in English: the remedy
     /// where something is missing.
     say: Option<String>,
+    /// @description The settings that would do it, a `NAME=value` a line, where
+    /// one answer is right for everybody. Never a secret.
+    set: Option<String>,
 }
 
 impl From<Row> for ManagePart {
@@ -56,6 +59,7 @@ impl From<Row> for ManagePart {
             },
             source: row.source,
             say: row.say,
+            set: row.set,
         }
     }
 }
