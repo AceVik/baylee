@@ -88,6 +88,25 @@ pub struct BodyMention {
 }
 
 impl Body {
+    /// The body as it is shown and kept: without the password an invitation carries.
+    #[must_use]
+    pub fn kept(&self) -> Self {
+        let mut kept = self.clone();
+        if let Some(super::Attachment::Table(to)) = &mut kept.attachment {
+            to.key = None;
+        }
+        kept
+    }
+
+    /// The table or draft it invites to.
+    #[must_use]
+    pub fn invitation(&self) -> Option<&super::Invitation> {
+        match &self.attachment {
+            Some(super::Attachment::Table(to)) => Some(to),
+            _ => None,
+        }
+    }
+
     /// A received body as it may be drawn (§4.2 step 5): the text cleaned
     /// ([`text::clean`]), and spans kept only when they lie inside the text,
     /// in order, without overlapping, and the text needed no cleaning (a
@@ -126,12 +145,17 @@ impl Body {
                 (links, mentions)
             }
         };
+        // Such a line keeps no evidence for a report, so it says nothing of its own.
+        let attachment = self.attachment.filter(|attachment| match attachment {
+            super::Attachment::Table(to) => to.valid() && to.words() == text,
+            _ => true,
+        });
         Some(Self {
             text,
             links,
             mentions,
             emote: self.emote,
-            attachment: self.attachment,
+            attachment,
         })
     }
 

@@ -581,7 +581,8 @@ The waiting pod shows its chairs; the host starts it whenever they like, and
 the house fills the open ones. While a chair is open, everybody in the pod can
 invite friends: *Invite a friend…* opens the list of friends, where *Invite to
 my table* means the draft. The invite comes as one to a table does, as a notice
-and in the list of friends, and opens a locked pod without its password. A
+and in the list of friends, and opens a locked pod without its password if the
+inviter set or typed that password in this run; otherwise it is asked for. A
 gateway that does not say `doors` in `GET /lobby/draft` has neither passwords
 nor invites, and the page shows neither.
 

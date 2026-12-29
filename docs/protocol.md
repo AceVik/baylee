@@ -6374,7 +6374,9 @@ an older gateway sends none, and that client lists it from its next
 `snapshot`. An owner who leaves or is deleted hands the group to the member who
 joined first; a group nobody is left in is deleted.
 
-**Table invites** live ten minutes in the gateway's memory.
+**Table invites** live ten minutes in the gateway's memory. They are for
+players without a Central session: a client with one invites by a private
+message (`docs/central-chat-sync.md`), and the gateway sees only the join.
 `POST /lobby/games/{id}/join` takes an additive `invite: "<id>"`: a live
 `join` invite for the caller and this room stands in for the room's password
 and is spent by the join (`invite_gone {answer:"accepted"}` to both). Any

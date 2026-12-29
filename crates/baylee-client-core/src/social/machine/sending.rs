@@ -105,7 +105,7 @@ impl Social {
             conv: conv.clone(),
             id: sealing::uuid_v7(at, rng),
         };
-        self.put_own_line(&key, at, body.clone(), false);
+        self.put_own_line(&key, at, body.kept(), false);
         if let Conv::Group { id } = conv {
             self.last_group = Some(id.clone());
         }
@@ -414,11 +414,17 @@ impl Social {
                 guest: self.me.guest,
             },
             mine: true,
-            body: p.body,
+            body: p.body.kept(),
             evidence: None,
             unchecked: false,
         };
         self.append_history(&p.key.conv, &record, rng, out);
+        if p.body.invitation().is_some()
+            && let Some(friend) = p.key.conv.partner(&self.me.tag)
+        {
+            let handle = self.person_of(friend).handle;
+            self.tell_the_inviter(ChatPhrase::Invited, handle, at, out);
+        }
     }
 
     pub(super) fn refused(
