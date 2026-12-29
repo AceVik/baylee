@@ -1,56 +1,125 @@
-//! Letters nobody reads any more are given back.
+//! What the letters keep in memory.
 //!
 //! Bevy draws every letter once for each size it is shown in, into a picture of 512 pixels square
-//! for that font and size, and keeps both the picture and its pixels for good: the pixels
-//! because the next letter is drawn beside them. An evening through the lobby and a table filled
-//! more than a hundred such pictures, a megabyte each on both sides, most of them for lines that
-//! had long gone. A picture no line points into is dropped here, and a line that comes back has
-//! its letters drawn again.
+//! for that font and size, and keeps the picture for good, with its pixels in the client's memory
+//! because the next letter is drawn beside the others there. That is a megabyte on each side for
+//! every font and size: more than a hundred of them after a lobby and a table, most of them for
+//! lines that had long gone.
+//!
+//! So a picture no line points into is dropped, and a line that comes back has its letters drawn
+//! again. One whose letters have not changed for a while gives its pixels away and stays on the
+//! graphics card. A letter that comes later finds no room in it and gets a second picture, which
+//! keeps its pixels: a font and size never has more than that one on both sides.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use bevy::prelude::*;
-use bevy::text::{FontAtlasKey, FontAtlasSet, TextLayoutInfo};
+use bevy::text::{FontAtlas, FontAtlasKey, FontAtlasSet, TextLayoutInfo};
 use bevy::time::common_conditions::on_real_timer;
 
 /// How often the lines are looked through. What is unread twice in a row goes, so that a line
 /// taken down and set up again at once costs nothing.
-const EVERY: Duration = Duration::from_secs(4);
+const EVERY: Duration = Duration::from_secs(1);
+
+/// After how many looks without a new letter a picture gives its pixels away.
+const SETTLED: u8 = 3;
+
+/// A line whose letters' pixels are read by the client itself. They stay while it stands.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct ReadsLetters;
+
+/// What the last look found of one font and size.
+#[derive(Default)]
+struct Seen {
+    unread: bool,
+    letters: usize,
+    still: u8,
+}
 
 pub(super) fn install(app: &mut App) {
     // Before anything is laid out in this frame: what the last one showed is all there is.
-    app.add_systems(First, forget.run_if(on_real_timer(EVERY)));
+    app.add_systems(First, tidy.run_if(on_real_timer(EVERY)));
 }
 
-fn forget(
+fn tidy(
     mut fonts: ResMut<FontAtlasSet>,
-    lines: Query<&TextLayoutInfo>,
-    mut unread: Local<HashSet<FontAtlasKey>>,
+    mut images: ResMut<Assets<Image>>,
+    mut lines: Query<(&TextLayoutInfo, Has<ReadsLetters>, Option<&mut Text>)>,
+    mut seen: Local<HashMap<FontAtlasKey, Seen>>,
+    // No longer drawn into, but lines still point into them.
+    mut retired: Local<Vec<Handle<Image>>>,
 ) {
-    let read: HashSet<AssetId<Image>> = lines
-        .iter()
-        .flat_map(|line| &line.glyphs)
-        .map(|glyph| glyph.atlas_info.texture)
-        .collect();
-    let now: HashSet<FontAtlasKey> = fonts
-        .iter()
-        .filter(|(_, pictures)| pictures.iter().all(|p| !read.contains(&p.texture.id())))
-        .map(|(key, _)| *key)
-        .collect();
-    for key in now.intersection(&unread) {
-        fonts.remove(key);
+    // The pictures lines point into, and whether somebody wants the pixels.
+    let mut read: HashMap<AssetId<Image>, bool> = HashMap::new();
+    for (line, wants, _) in &lines {
+        for glyph in &line.glyphs {
+            *read.entry(glyph.atlas_info.texture).or_default() |= wants;
+        }
     }
-    *unread = now;
+    retired.retain(|picture| read.contains_key(&picture.id()));
+    // Untracked: to say a picture changed would send it to the renderer again.
+    let images = images.bypass_change_detection();
+    let mut again = HashSet::new();
+    fonts.retain(|key, pictures| {
+        let seen = seen.entry(*key).or_default();
+        let wanted: Vec<bool> = pictures
+            .iter()
+            .filter_map(|picture| read.get(&picture.texture.id()).copied())
+            .collect();
+        if wanted.is_empty() {
+            return !std::mem::replace(&mut seen.unread, true);
+        }
+        seen.unread = false;
+        if wanted.contains(&true) {
+            let whole = |picture: &FontAtlas| {
+                let image = images.get(&picture.texture);
+                image.is_some_and(|image| image.data.is_some())
+            };
+            if pictures.iter().all(whole) {
+                return true;
+            }
+            // Settled before that line came. It is laid out once more, with new letters.
+            again.extend(pictures.iter().map(|picture| picture.texture.id()));
+            retired.extend(pictures.drain(..).map(|picture| picture.texture));
+            return false;
+        }
+        let letters = pictures.iter().map(|p| p.glyph_to_atlas_index.len()).sum();
+        if std::mem::replace(&mut seen.letters, letters) != letters {
+            seen.still = 0;
+            return true;
+        }
+        seen.still = seen.still.saturating_add(1);
+        if seen.still >= SETTLED {
+            let settled = pictures.len().max(2) - 1;
+            for picture in &pictures[..settled] {
+                if let Some(image) = images.get_mut_untracked(&picture.texture) {
+                    image.data = None;
+                }
+            }
+        }
+        true
+    });
+    seen.retain(|key, _| fonts.contains_key(key));
+    if again.is_empty() {
+        return;
+    }
+    for (line, wants, text) in &mut lines {
+        let mut its = line.glyphs.iter().map(|glyph| glyph.atlas_info.texture);
+        if wants
+            && its.any(|picture| again.contains(&picture))
+            && let Some(mut text) = text
+        {
+            text.set_changed();
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::ecs::system::RunSystemOnce;
-    use bevy::text::{
-        FontAtlas, FontHinting, FontSmoothing, GlyphAtlasInfo, PositionedGlyph, TextLayoutInfo,
-    };
+    use bevy::ecs::system::SystemId;
+    use bevy::text::{FontHinting, FontSmoothing, GlyphAtlasInfo, GlyphCacheKey, PositionedGlyph};
 
     fn key(size: f32) -> FontAtlasKey {
         FontAtlasKey {
@@ -82,43 +151,145 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_size_no_line_shows_goes_and_one_that_is_read_stays() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>()
-            .init_resource::<FontAtlasSet>();
-        let forget = app.world_mut().register_system(forget);
-        let mut pictures = Vec::new();
-        for size in [14.0, 20.0] {
-            let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+    struct Table {
+        app: App,
+        tidy: SystemId,
+    }
+
+    impl Table {
+        fn new() -> Self {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+                .init_asset::<Image>()
+                .init_resource::<FontAtlasSet>();
+            let tidy = app.world_mut().register_system(tidy);
+            Self { app, tidy }
+        }
+
+        /// Another picture for the letters of this size, with `letters` in it.
+        fn picture(&mut self, size: f32, letters: u16) -> AssetId<Image> {
+            let world = self.app.world_mut();
+            let mut images = world.resource_mut::<Assets<Image>>();
             let picture =
                 FontAtlas::new(&mut images, UVec2::splat(512), FontSmoothing::AntiAliased);
-            pictures.push(picture.texture.id());
-            let mut fonts = app.world_mut().resource_mut::<FontAtlasSet>();
-            fonts.insert(key(size), vec![picture]);
+            let id = picture.texture.id();
+            let mut fonts = world.resource_mut::<FontAtlasSet>();
+            fonts.entry(key(size)).or_default().push(picture);
+            for letter in 0..letters {
+                assert!(self.draw(size, letter));
+            }
+            id
         }
-        let shown = app.world_mut().spawn(line(pictures[0])).id();
-        let kept = |app: &mut App| {
-            app.world_mut().run_system(forget).unwrap();
-            app.update();
-            let images = app.world().resource::<Assets<Image>>();
-            [0, 1].map(|n| images.get(pictures[n]).is_some())
-        };
-        assert_eq!(kept(&mut app), [true, true], "one look is not enough");
-        assert_eq!(kept(&mut app), [true, false]);
+
+        /// Draws a letter into the last picture of this size, if it has room.
+        fn draw(&mut self, size: f32, letter: u16) -> bool {
+            let world = self.app.world_mut();
+            world.resource_scope(|world, mut fonts: Mut<FontAtlasSet>| {
+                let mut images = world.resource_mut::<Assets<Image>>();
+                let mut glyph = Image::default();
+                glyph.resize(bevy::render::render_resource::Extent3d {
+                    width: 8,
+                    height: 8,
+                    depth_or_array_layers: 1,
+                });
+                let pictures = fonts.get_mut(&key(size)).unwrap();
+                let letter = GlyphCacheKey { glyph_id: letter };
+                let last = pictures.last_mut().unwrap();
+                last.add_glyph(&mut images, letter, &glyph, Vec2::ZERO, true)
+                    .is_ok()
+            })
+        }
+
+        fn look(&mut self, times: usize) {
+            for _ in 0..times {
+                self.app.world_mut().run_system(self.tidy).unwrap();
+                self.app.update();
+            }
+        }
+
+        /// Whether the picture is there, and whether its pixels are.
+        fn has(&self, picture: AssetId<Image>) -> (bool, bool) {
+            let image = self.app.world().resource::<Assets<Image>>().get(picture);
+            (image.is_some(), image.is_some_and(|i| i.data.is_some()))
+        }
+    }
+
+    #[test]
+    fn a_size_no_line_shows_goes_and_one_that_is_read_stays() {
+        let mut table = Table::new();
+        let [read, unread] = [14.0, 20.0].map(|size| table.picture(size, 1));
+        let shown = table.app.world_mut().spawn(line(read)).id();
+        table.look(1);
+        assert!(table.has(unread).0, "one look is not enough");
+        table.look(1);
+        assert_eq!([read, unread].map(|p| table.has(p).0), [true, false]);
 
         // The line goes, and comes back before the second look.
-        app.world_mut().despawn(shown);
-        assert_eq!(kept(&mut app), [true, false]);
-        let again = app.world_mut().spawn(line(pictures[0])).id();
-        assert_eq!(kept(&mut app), [true, false]);
-        app.world_mut().despawn(again);
-        assert_eq!(kept(&mut app), [true, false]);
-        assert_eq!(kept(&mut app), [false, false]);
-        let fonts = app
-            .world_mut()
-            .run_system_once(|f: Res<FontAtlasSet>| f.len());
-        assert_eq!(fonts.unwrap(), 0);
+        table.app.world_mut().despawn(shown);
+        table.look(1);
+        let again = table.app.world_mut().spawn(line(read)).id();
+        table.look(1);
+        table.app.world_mut().despawn(again);
+        table.look(1);
+        assert!(table.has(read).0);
+        table.look(1);
+        assert!(!table.has(read).0);
+        assert!(table.app.world().resource::<FontAtlasSet>().is_empty());
+    }
+
+    #[test]
+    fn settled_letters_give_their_pixels_away_and_a_later_one_gets_a_second_picture() {
+        let mut table = Table::new();
+        let first = table.picture(14.0, 2);
+        table.app.world_mut().spawn(line(first));
+        table.look(3);
+        assert!(table.draw(14.0, 7), "still open: one more letter");
+        table.look(3);
+        assert_eq!(table.has(first), (true, true), "that one started it over");
+        table.look(1);
+        assert_eq!(table.has(first), (true, false), "the picture itself stays");
+
+        // Bevy tries it for the next letter, is refused, and makes another.
+        assert!(!table.draw(14.0, 8));
+        let second = table.picture(14.0, 1);
+        table.app.world_mut().spawn(line(second));
+        table.look(9);
+        assert_eq!(table.has(first), (true, false));
+        assert_eq!(
+            table.has(second),
+            (true, true),
+            "the next letter has a place"
+        );
+    }
+
+    #[test]
+    fn a_line_that_reads_its_letters_finds_their_pixels() {
+        let mut table = Table::new();
+        let kept = table.picture(30.0, 1);
+        table.app.world_mut().spawn((line(kept), ReadsLetters));
+        let settled = table.picture(14.0, 1);
+        let plain = table.app.world_mut().spawn(line(settled)).id();
+        table.look(6);
+        assert_eq!(table.has(kept), (true, true));
+        assert_eq!(table.has(settled), (true, false));
+
+        // A reader that comes after that is laid out again, with letters of its own.
+        let world = table.app.world_mut();
+        let late = world.spawn((line(settled), ReadsLetters, Text::new("a")));
+        let late = late.id();
+        world.clear_trackers();
+        world.run_system(table.tidy).unwrap();
+        let text = world.entity(late).get_ref::<Text>().unwrap();
+        assert!(text.is_changed());
+        assert!(!world.resource::<FontAtlasSet>().contains_key(&key(14.0)));
+        let fresh = table.picture(14.0, 1);
+        table.app.world_mut().entity_mut(late).insert(line(fresh));
+        table.look(6);
+        assert_eq!(table.has(fresh), (true, true));
+        // The plain line still points into the first one, for as long as it stands.
+        assert!(table.has(settled).0);
+        table.app.world_mut().despawn(plain);
+        table.look(1);
+        assert!(!table.has(settled).0);
     }
 }

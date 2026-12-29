@@ -14719,10 +14719,13 @@ has no route under `/play` and a test keeps it so
 - **What a page has in memory** (29.12.2026). Its WebAssembly memory grows and never
   shrinks, so what counts is the most it ever holds at once. A picture from a
   file goes to the graphics card whole (`pixels.rs`), and so does every picture and
-  mesh the client makes and does not change. Bevy keeps the letters on both sides:
-  a picture of a megabyte for every font and size, for good. `pixels/letters.rs`
-  looks every four seconds which of them a line still shows and drops the rest, on
-  every platform. The rules themselves are in the module once: whoever wants a local
+  mesh the client makes and does not change. Bevy would keep the letters on both
+  sides, a picture of a megabyte for every font and size, for good.
+  `pixels/letters.rs` looks once a second, on every platform: a picture no line
+  points into goes, and one whose letters have not changed for three looks keeps
+  only its side on the graphics card. A letter that comes later opens a second
+  picture. Whoever reads the pixels of a line's letters marks the line
+  (`pixels::ReadsLetters`, the lobby's gilded wish). The rules themselves are in the module once: whoever wants a local
   game takes it from `baylee_engine_local::session::open`, because a crate that names
   `LocalGame<D>` compiles them again, which is 4 MB.
 - **Work beside the frames** (23.12.2026, `beside.rs`). A page has one thread, so
