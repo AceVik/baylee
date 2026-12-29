@@ -136,6 +136,7 @@ rules for code and commits. Questions are welcome in the
 | What you see | What to do |
 | --- | --- |
 | A library such as `alsa` or `libudev` is not found | Install the Linux packages above. |
+| The client stops at once and names a library, such as `libxkbcommon-x11` | Install the libraries listed for [Linux](../guide/install.md#linux). |
 | "The journey is on hold" as soon as an offline game starts | Build `baylee-engine-local` with the same `--release`. |
 | The compiler is killed, or the computer stands still | Too little memory. Add `-j 2` to the command. |
 | The disk fills up | `cargo clean` removes everything that was built. |

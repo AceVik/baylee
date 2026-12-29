@@ -71,6 +71,7 @@ depictions) are counted, not named: they are the ones Vintage bans.
 | `.claude/hooks/*.py` | `cargo tools hooks card-test-debt`, `require-card-tests` |
 | `art/baylee/lantern.py` | `cargo tools art lantern` (native glTF generation) |
 | none | `cargo tools art lobby-table [--check]` (the shapes of the things on the lobby's table; `art/baylee/lobby/README.md`) |
+| none | `cargo tools art diagrams [--check]` (the drawn diagrams of the documentation, in their colours for dark and light; `docs/dev/style.md`) |
 | `scripts/perf/gpu-intervals.rs` (built by hand with `rustc`) | `cargo tools perf gpu-intervals TABLE [PROCESS]` (sums an exported Metal GPU trace; `docs/perf-client.md`) |
 | `scripts/server/baylee-deploy`, `baylee-invite`, `baylee-reboot` and their JSON reader | `baylee-deploy`, `baylee-reboot`, and `baylee-invite`, which since the open beta (10.11.2026) only says the closed beta's keys are gone (crate baylee-ops) |
 | `scripts/macos-runner/runner.sh` | `baylee-macos-runner` (crate baylee-runner) |

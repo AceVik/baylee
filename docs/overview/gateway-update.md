@@ -50,9 +50,10 @@ Some games cannot do that, or would suffer from it. The update waits for them:
 - a run through the Tower or a daily challenge, two ways to play alone;
 - a ranked match that is played on this gateway only.
 
-After two hours no new game of the first two kinds begins. After a day the
-update is installed all the same; the tables it touches are told a quarter of
-an hour before. In a ranked match both players have five minutes to come back.
+After two hours no new game of the first two kinds begins, and no replay is
+prepared. After a day the update is installed all the same; the tables it
+touches are told a quarter of an hour before. In a ranked match both players
+have five minutes to come back.
 
 Where it can, Baylee Central gives a ranked match to two gateways with different
 owners: one runs the table, the other plays the same game along and checks it.
