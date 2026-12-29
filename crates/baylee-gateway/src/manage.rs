@@ -14,7 +14,7 @@
 //! and bans (`players`), cards, their blocks and the sets (`cards`),
 //! announcements and lines to a table (`notices`), how the tables stand and
 //! taking a person out of a waiting room (`tables`), and a day of the machine
-//! (`server`).
+//! (`machine`).
 //! Who may come in, the link to Central, sign-ins, tokens, model keys and terms
 //! are not here, nothing here deletes anything, and nothing here reads a hand,
 //! a chat line, a deck or an address.
@@ -64,6 +64,7 @@ mod connections;
 mod decks;
 mod games;
 mod looks;
+mod machine;
 mod modes;
 mod notices;
 mod orders;
@@ -71,7 +72,6 @@ mod own;
 mod people;
 mod period;
 mod players;
-mod server;
 mod statistics;
 mod tables;
 pub(crate) mod updates;
@@ -309,7 +309,7 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(cards::routes())
         .merge(notices::routes())
         .merge(tables::routes())
-        .merge(server::routes())
+        .merge(machine::routes())
         .merge(own::routes())
         .route_layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), guard))

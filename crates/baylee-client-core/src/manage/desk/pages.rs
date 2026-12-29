@@ -19,10 +19,10 @@ mod central;
 mod decks;
 mod games;
 mod ladder;
+mod machine;
 mod now;
 mod people;
 mod reports;
-mod server;
 mod statistics;
 mod wins;
 
@@ -106,7 +106,7 @@ fn page(
         (None, Section::Connections) => statistics::connections(cx),
         (None, Section::Ai) => wins::ai(cx),
         (None, Section::Notices) => people::notices(cx, controls),
-        (None, Section::Server) => server::server(cx, controls),
+        (None, Section::Server) => machine::server(cx, controls),
         (None, Section::Central) => central::central(cx),
         (None, Section::Ladder) => ladder::ladder(cx, controls),
         (None, Section::Matches) => ladder::matches(cx, controls),
