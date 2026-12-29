@@ -392,3 +392,57 @@ fn the_players_choice_stands_before_the_makers() {
     assert_eq!(bench.press(PadButton::South), [Action::Cancel]);
     assert_eq!(bench.hands(), Hands::Pad(PadFamily::Letters));
 }
+
+/// What a phone hears of a controller plays the table as on any computer: the
+/// first press is not lost, the cross is an axis, and the triggers are heard as
+/// Android sends them. The pictures follow the maker's number.
+#[test]
+fn a_controller_on_android_plays_the_table() {
+    use crate::pad::android::{Controllers, Device, Do, Said};
+    let mut bench = Bench::new(DuelPhase::Playing);
+    let pad = bench.app.world_mut().spawn_empty().id();
+    let mut phone = Controllers::default();
+    let mut says = |bench: &mut Bench, said: &[Said]| {
+        let mut todo = phone.late();
+        todo.extend(said.iter().flat_map(|said| phone.hears(7, *said)));
+        if phone.asks() {
+            todo.extend(phone.listed(&[Device {
+                id: 7,
+                sources: 0x0100_0611,
+                name: "Xbox Wireless Controller".into(),
+                vendor: 0x045e,
+                product: 0x0b13,
+            }]));
+        }
+        for one in todo {
+            let world = bench.app.world_mut();
+            match one {
+                Do::Connect(device) => {
+                    let known = GamepadConnectionEvent::new(pad, device.connected());
+                    world.write_message(known);
+                }
+                Do::Change(_, change) => {
+                    world.write_message(change.of(pad));
+                }
+                Do::Drop(_) => panic!("nobody unplugged it"),
+            }
+        }
+        bench.app.update();
+        bench.app.world().resource::<PadAsks>().table.clone()
+    };
+    says(&mut bench, &[Said::Key(96, true)]);
+    says(&mut bench, &[Said::Key(96, false)]);
+    bench.wait(8);
+    assert_eq!(bench.hands(), Hands::Pad(PadFamily::Letters));
+    let left = says(&mut bench, &[Said::Axis(15, -1.0), Said::Axis(16, 0.0)]);
+    assert_eq!(left, [Action::CursorLeft]);
+    says(&mut bench, &[Said::Axis(15, 0.0)]);
+    let accept = says(&mut bench, &[Said::Key(96, true)]);
+    assert_eq!(accept, [Action::ActivateCard]);
+    says(&mut bench, &[Said::Key(96, false)]);
+    // The trigger as an axis, held for the next phase.
+    says(&mut bench, &[Said::Axis(18, 1.0), Said::Axis(22, 1.0)]);
+    bench.wait(14);
+    let skip = says(&mut bench, &[Said::Axis(18, 0.0), Said::Axis(22, 0.0)]);
+    assert_eq!(skip, [Action::NextPhase]);
+}

@@ -15,6 +15,7 @@
 //!   ([`crate::shellkit::keys`]). So a text field, a sheet, an empty attack
 //!   and a held question guard themselves against a button as against a key.
 
+pub mod android;
 pub mod lead;
 pub mod letters;
 pub mod overlay;

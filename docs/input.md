@@ -61,9 +61,27 @@ The table's prompt bar and its keycaps still show keys only.
 
 ### Where it comes from
 
-`bevy_gilrs` reads controllers on Windows, macOS, Linux and in a browser. A
-telephone has no reader yet. Whatever writes Bevy's raw gamepad events is
-enough: `read_pads` does not ask where they come from.
+`bevy_gilrs` reads controllers on Windows, macOS, Linux and in a browser, and a
+reader of our own does on Android. iOS has none yet. Whatever writes Bevy's raw
+gamepad events is enough: `read_pads` does not ask where they come from.
+
+**On Android** a button comes as a key and a stick as an axis, both through
+winit, whose copy in `vendor/winit` hands the axes on (`vendor/README.md` says
+why). `hud/scale/android/pads.rs` hears them and asks Android's `InputDevice`
+for the name and the maker's number, and `pad/android.rs` holds what the numbers
+mean and can be tested without a phone:
+
+- The cross counts as keys and as axes, a trigger as a key and as either of its
+  two axes. Sent twice over, it is one button.
+- The right stick is `AXIS_Z` and `AXIS_RZ`, as Android's guide has it. The lower
+  button is Android's A: its own tables see to the place for the controllers it
+  knows.
+- The cross of a controller that sends it as keys looks like a keyboard's
+  arrows. Such a key is taken from the keyboard once Android has said that its
+  device is a controller.
+- An unplugged controller is noticed within two seconds, by asking again.
+
+**Not tried on a device yet** (29.12.2026): no controller was at hand.
 
 A window behind others hears nothing, and a button that was already down as the
 window comes forward counts only once it was let go. Of several controllers only
