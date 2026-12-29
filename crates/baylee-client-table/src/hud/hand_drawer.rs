@@ -102,8 +102,15 @@ pub(crate) fn raise_of(duel: &Duel, object: baylee_core::ids::ObjectId) -> f32 {
             .iter()
             .any(|card| card.id == object && (card.playable || card.reachable))
     });
-    let raise = LIFT + if playable { PLAYABLE_RAISE } else { 0.0 };
-    -raise * (1.0 - eased(duel.hand_shown))
+    // The chosen card rises out of the row by itself: with both, the bar would
+    // lie over its name.
+    let chosen = duel.armed.as_ref().is_some_and(|a| a.object == object);
+    let more = match (chosen, playable) {
+        (true, _) => PLAYABLE_RAISE - super::hand::ARMED_RAISE,
+        (false, true) => PLAYABLE_RAISE,
+        (false, false) => 0.0,
+    };
+    -(LIFT + more) * (1.0 - eased(duel.hand_shown))
 }
 
 /// Never infer an empty hand from a missing view or a hidden hand. The

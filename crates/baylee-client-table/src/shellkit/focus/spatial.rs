@@ -211,7 +211,7 @@ impl Room<'_, '_> {
     }
 
     /// The step from `from`, first within its innermost list.
-    fn step(&self, from: Entity, way: Way, stops: &[(Entity, Stop)]) -> Option<Entity> {
+    pub(crate) fn step<T>(&self, from: Entity, way: Way, stops: &[(Entity, T)]) -> Option<Entity> {
         let start = self.rect(from)?;
         let around = self.lists(from);
         let placed: Vec<(Entity, Rect, Vec<Entity>)> = stops
@@ -259,7 +259,7 @@ impl Room<'_, '_> {
     }
 
     /// Scrolls every list `entity` stands in until it is seen.
-    fn reveal(&mut self, entity: Entity, moved: &mut MessageWriter<ListScrolled>) {
+    pub(crate) fn reveal(&mut self, entity: Entity, moved: &mut MessageWriter<ListScrolled>) {
         for list in self.lists(entity) {
             let (Ok(control), Ok(view)) = (self.boxes.get(entity), self.boxes.get(list)) else {
                 continue;

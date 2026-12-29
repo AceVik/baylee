@@ -165,6 +165,11 @@ fn come_back(app: &mut App, way: &str) {
     }
 }
 
+fn holds_a_card(app: &App) -> bool {
+    let order = duel(app).interaction.as_ref().and_then(|i| i.arrangement());
+    order.is_some_and(|order| order.held().is_some())
+}
+
 /// Every kind, every way out, every way back: aside and back again, with the
 /// choice as it was and not a word to the game.
 #[test]
@@ -179,6 +184,12 @@ fn every_way_out_puts_the_question_aside_and_loses_nothing() {
                 "the shelf's door",
             ] {
                 let mut app = table(half_built(&question));
+                if way == "Esc" && holds_a_card(&app) {
+                    // A card of an order taken up is put down first.
+                    leave(&mut app, way);
+                    assert!(duel(&app).browser.is_open(), "{kind}: Esc left it");
+                    assert!(!holds_a_card(&app), "{kind}: still held");
+                }
                 let before = draft(&app);
                 if way == "G" && duel(&app).writes_into_a_chooser() {
                     // A letter of the name being looked for.
@@ -308,6 +319,26 @@ fn a_new_view_and_a_lost_link_keep_the_choice() {
             duel.receive_question(question.clone(), None);
             same(&duel, "a lost link");
         }
+    }
+}
+
+/// A card in the dialog that the question does not offer is no press beside
+/// it: the dialog stays, the choice stays, and the player is told why.
+#[test]
+fn a_card_that_is_not_offered_leaves_the_dialog_standing() {
+    for Asked { kind, question, .. } in dialogs() {
+        let mut app = table(half_built(&question));
+        let before = draft(&app);
+        let stranger = ObjectId::new(4711, 0);
+        let row = app
+            .world_mut()
+            .spawn(crate::hud::TrayCard { object: stranger })
+            .id();
+        click(&mut app, row);
+        assert!(duel(&app).browser.is_open(), "{kind}: it was put aside");
+        assert_eq!(draft(&app), before, "{kind}");
+        assert!(duel(&app).last_error.is_some(), "{kind}: nobody said why");
+        assert_eq!(duel(&app).outbox(), &[], "{kind}");
     }
 }
 

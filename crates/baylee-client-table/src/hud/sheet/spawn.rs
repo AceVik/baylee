@@ -27,6 +27,8 @@ pub(super) fn spawn_sheet(
     dismissible: bool,
     fresh: bool,
     standing: Option<Placement>,
+    // A controller in hand goes to a row and presses it, so no row has a key.
+    pad: Option<crate::pad::Signs>,
 ) -> Entity {
     // A bubble is the same piece of paper with something else written on it:
     // the grain, the border, the shadow, the nub and the opening are all the
@@ -213,7 +215,12 @@ pub(super) fn spawn_sheet(
     for at in shown {
         let index = split.option(at);
         let legend = match rows[index].mark {
-            RowMark::Send { .. } => baylee_client_core::prefs::Chord::key("Enter").display(),
+            RowMark::Send { .. } => match pad {
+                Some(pad) => crate::pad::sign(pad, baylee_client_core::prefs::Action::Confirm)
+                    .unwrap_or_default(),
+                None => baylee_client_core::prefs::Chord::key("Enter").display(),
+            },
+            _ if pad.is_some() => String::new(),
             _ if ticking => {
                 numbered += 1;
                 if numbered <= abilitysheet::PAGE {
@@ -246,7 +253,7 @@ pub(super) fn spawn_sheet(
         commands.entity(sheet).add_child(row);
     }
 
-    spawn_foot(commands, fonts, lang, armed, ticking, sheet);
+    spawn_foot(commands, fonts, lang, (armed, ticking), pad, sheet);
     sheet
 }
 
@@ -465,8 +472,8 @@ fn spawn_foot(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
-    armed: Option<usize>,
-    ticking: bool,
+    (armed, ticking): (Option<usize>, bool),
+    pad: Option<crate::pad::Signs>,
     sheet: Entity,
 ) {
     /// The footer's own size, a little under the rows'.
@@ -531,7 +538,9 @@ fn spawn_foot(
             Pickable::IGNORE,
         ))
         .id();
-    if let Some(digit) = armed.and_then(digit_of) {
+    if pad.is_some() {
+        // The ring is on the row, and Accept takes it.
+    } else if let Some(digit) = armed.and_then(digit_of) {
         let key = cap(
             commands,
             fonts,
@@ -581,7 +590,7 @@ fn spawn_foot(
     let key = cap(
         commands,
         fonts,
-        &baylee_client_core::prefs::Chord::key("Escape").display(),
+        &way_out(pad),
         palette::MUTED,
         // The same grey as the words beside it, so the cap and its sentence
         // are one aside instead of a black key with a quiet label.
@@ -598,6 +607,12 @@ fn spawn_foot(
     commands.entity(foot).add_child(right);
 
     commands.entity(sheet).add_child(foot);
+}
+
+/// What shuts the sheet: the key, or the button of the controller in hand.
+fn way_out(pad: Option<crate::pad::Signs>) -> String {
+    pad.and_then(|pad| crate::pad::sign(pad, baylee_client_core::prefs::Action::Cancel))
+        .unwrap_or_else(|| baylee_client_core::prefs::Chord::key("Escape").display())
 }
 
 /// The digit drawn on the row at `at`, wherever on its page that is.

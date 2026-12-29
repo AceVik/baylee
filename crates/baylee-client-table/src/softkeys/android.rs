@@ -20,7 +20,7 @@ use zeroize::Zeroizing;
 /// NativeActivity routes those to the game queue. Hand just those back to
 /// the editor so its selection and IME stay in sync. What the soft keyboard
 /// did take never comes here, so nothing is typed twice.
-pub(crate) fn forward_keypad(
+fn forward_keypad(
     keys: bevy::prelude::Res<SoftKeyboard>,
     mut events: bevy::prelude::MessageReader<bevy::input::keyboard::KeyboardInput>,
 ) {
@@ -148,10 +148,13 @@ struct Sample {
     height: u32,
 }
 
-impl SoftKeyboard {
+impl super::Hold<'_> {
     /// Integer keypad for life and mulligans, time keypad with a colon for clocks.
     pub fn open_number(&mut self, value: &str, time: bool) {
-        self.inner.start(if time { 0x24 } else { 2 }, value);
+        if self.may_open() {
+            let input = if time { 0x24 } else { 2 };
+            self.keys.inner.start(input, value);
+        }
     }
 }
 
@@ -160,11 +163,42 @@ impl Inner {
         self.session.as_ref().map_or(0, |s| s.height)
     }
 
+    pub(super) fn install(app: &mut bevy::prelude::App) {
+        app.add_systems(bevy::prelude::Update, forward_keypad);
+    }
+
+    // A field that reads keys is not served here yet: `SoftKeyboard::serve` says
+    // which it is, and `browser_actions::strokes` would turn this editor's text
+    // into its keys as it does a page's. The chat takes the text whole instead.
+    pub(super) const SERVES_KEYS: bool = false;
+
+    pub(super) fn yields(&mut self) {
+        self.close();
+    }
+    pub(super) fn reopens(&mut self) -> bool {
+        false
+    }
+    pub(super) fn wants_fields(&mut self) -> bool {
+        false
+    }
+    pub(super) fn fields_are(
+        &mut self,
+        _fields: Vec<bevy::prelude::Rect>,
+        _caret: Option<bevy::prelude::Rect>,
+    ) {
+    }
+    pub(super) fn tapped_beside(&mut self) -> Option<bevy::prelude::Vec2> {
+        None
+    }
+    pub(super) fn rest(&mut self) {}
+
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
         let input = match kind {
             FieldKind::Password | FieldKind::NewPassword | FieldKind::Secret => 0x81,
             FieldKind::Url => 0x11,
             FieldKind::Name | FieldKind::Username => 0x80001, // no autocorrect
+            // Sentences with a capital, and corrected.
+            FieldKind::Prose | FieldKind::Message => 0xC001,
         };
         self.start(input, value);
     }

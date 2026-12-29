@@ -481,7 +481,7 @@ pub(super) fn browser_click(
         // A hidden card is read and never played: whoever is shown it holds
         // no seat.
         if duel.hidden_card(card.object).is_none() {
-            activate_card(duel, card.object);
+            super::activation::activate_row(duel, card.object);
         }
         return true;
     }

@@ -31,9 +31,10 @@ fn the_side_changes_accept_and_back_only() {
 }
 
 fn questions() -> impl Iterator<Item = AtTable> {
-    (0..4).map(|bits| AtTable {
-        aims: bits & 1 != 0,
-        number: bits & 2 != 0,
+    (0..12).map(|kind| AtTable {
+        aims: kind & 1 != 0,
+        sheet: kind & 2 != 0,
+        counts: [Counts::Nothing, Counts::Number, Counts::Rows][kind / 4],
     })
 }
 

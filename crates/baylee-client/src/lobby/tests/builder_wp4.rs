@@ -368,3 +368,41 @@ fn the_deck_list_groups_and_folds() {
     );
     assert!(presses(&mut app).contains(&Press::Build(BuildPress::RemoveRow(0))));
 }
+
+/// A row of the filter builder has no field of the page's: it reads keys, and
+/// says that it has the caret so that a phone's keyboard writes them.
+#[test]
+fn a_row_of_the_filter_is_served_and_takes_the_keys() {
+    use crate::softkeys::{Place, SoftKeyboard};
+    use baylee_client_core::filterdialog::FilterPanel;
+    let mut app = builder_at(844.0, 390.0);
+    let served = |app: &App| app.world().resource::<SoftKeyboard>().served().cloned();
+    assert_eq!(served(&app), None);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let builder = state.lobby.builder_mut();
+        builder.set_text("t:elf");
+        if builder.panel().is_none() {
+            builder.toggle_panel();
+        }
+        builder.in_panel(|panel: &mut FilterPanel| panel.edit(0));
+    }
+    app.update();
+    let row = served(&app).unwrap();
+    assert_eq!((row.place, &*row.text), (Place::BuilderRow, "elf"));
+    assert_eq!((row.cursor, row.anchor), (3, Some(0)), "all of it selected");
+    // What an input method writes comes as one key with all of its words.
+    key(
+        &mut app,
+        KeyboardInput {
+            key_code: KeyCode::Unidentified(bevy::input::keyboard::NativeKeyCode::Unidentified),
+            logical_key: Key::Character("エルフ".into()),
+            state: bevy::input::ButtonState::Pressed,
+            text: Some("エルフ".into()),
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        },
+    );
+    app.update();
+    assert_eq!(served(&app).unwrap().text, "エルフ");
+}

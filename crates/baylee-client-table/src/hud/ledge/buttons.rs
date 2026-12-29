@@ -390,7 +390,11 @@ pub fn answer_sized(
         }
     }
     if let Some(legend) = cap {
-        let (cap_fill, cap_edge, cap_ink) = weight.cap_colours();
+        let (cap_fill, cap_edge, mut cap_ink) = weight.cap_colours();
+        // A controller's button has no box under it to stand out from.
+        if crate::hud::is_pad_sign(legend) {
+            cap_ink = ink;
+        }
         let key = keycap(commands, fonts, legend, cap_fill, cap_ink, cap_edge, CAP_PT);
         commands.entity(button).add_child(key);
     }
@@ -425,12 +429,11 @@ pub(super) fn armed_row(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
-    prefs: &crate::prefs::Prefs,
+    caps: &[Option<String>],
     (row, back): (Entity, Entity),
     words: &super::overlay::ArmedWords,
     controls: Controls,
 ) {
-    let caps = keys_for(prefs, &[], true, false);
     let cancel = super::overlay::ArmedWords {
         text: Phrase::ArmedCancel.text(lang).to_string(),
         cost: None,
@@ -443,7 +446,13 @@ pub(super) fn armed_row(
     .enumerate()
     {
         let (_, _, ink) = weight.colours();
-        let button = controls.answer(commands, fonts, "", weight, caps[i].as_deref());
+        let button = controls.answer(
+            commands,
+            fonts,
+            "",
+            weight,
+            caps.get(i).and_then(Option::as_deref),
+        );
         commands.entity(button).insert(MenuButton { action });
         // The phrase splits at its `{0}`; one with none, or a deed with no
         // price to quote, is one piece and the pips are skipped. A cost is
@@ -498,6 +507,10 @@ fn keep_label_on_one_line(commands: &mut Commands, label: Entity) {
 /// [`KEYCAP_SIDE`] is a floor and not a width: a cap grows with its legend,
 /// so `F6` sits in the 20-pixel square and `⇧Tab` does not.
 pub(super) fn cap_width(legend: &str) -> f32 {
+    if legend.chars().all(baylee_client_kit::glyph::pad::is_one) {
+        #[allow(clippy::cast_precision_loss)] // one or two
+        return legend.chars().count() as f32 * CAP_PT * crate::hud::PAD_SIGN;
+    }
     (CAP_PT * KEYCAP_SIDE).max(super::text_width(legend, CAP_PT, true) + 2.0 * CAP_PT * 0.45)
 }
 

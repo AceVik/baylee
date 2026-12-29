@@ -429,12 +429,23 @@ fn fight(seats: usize, name: &str) {
         found.look_at(client, &format!("{name}-attack"), &PHONES)?;
         client.resize(between())?;
         // The first at the one, and at a larger table the second at another.
-        for (index, creature) in ["Craw Wurm", "Air Elemental"].into_iter().enumerate() {
+        for (index, (creature, listed)) in [
+            ("Craw Wurm", "Tatzelwurm"),
+            ("Air Elemental", "Luftelementar"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             if index > 0 && seats > 2 && !under_a_mouse() {
                 poke(client, text("Solide 2"))?;
                 client.settled()?;
             }
-            poke(client, on_the_glass(&client.screen()?, creature)?)?;
+            // A desk's list of attackers lies over the board.
+            if under_a_mouse() {
+                poke(client, text(listed))?;
+            } else {
+                poke(client, on_the_glass(&client.screen()?, creature)?)?;
+            }
             client.settled()?;
         }
         found.look_at(client, &format!("{name}-attack-aimed"), &PHONES)?;
@@ -721,7 +732,12 @@ fn table_places() {
         poke(client, press("ToggleLog"))?;
         client.settled()?;
         found.look_at(client, "log", &PHONES)?;
-        poke(client, press("ToggleLog"))?;
+        if under_a_mouse() {
+            // Its own cross asks for the same as the door it came from.
+            client.press("L")?;
+        } else {
+            poke(client, press("ToggleLog"))?;
+        }
         client.settled()?;
         poke(client, press("ToggleGameMenu"))?;
         client.settled()?;

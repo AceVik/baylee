@@ -1,11 +1,12 @@
 //! The system's own keyboard for the chat's boxes, where the system does the
-//! typing (`crate::softkeys`): a tap in a box raises it, what it writes goes
-//! into the box, and the open window stands on it instead of under it.
+//! typing and serves no field that reads keys (`crate::softkeys`): a tap in a
+//! box raises it, what it writes goes into the box, and the open window stands
+//! on it instead of under it.
 
 #[allow(clippy::wildcard_imports)] // the chat's own vocabulary
 use super::*;
 use crate::shellkit::InputClass;
-use crate::softkeys::{SoftKey, SoftKeyboard};
+use crate::softkeys::{Owner, SoftKey, SoftKeyboard};
 use baylee_client_core::lobby::FieldKind;
 use baylee_client_core::social::{ComposerKey, ComposerOutcome};
 use baylee_client_core::textbuf::TextBuffer;
@@ -34,7 +35,7 @@ pub(super) fn soft_keys(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
 ) {
-    if !SoftKeyboard::owns_typing() {
+    if !SoftKeyboard::owns_typing() || SoftKeyboard::serves_keys() {
         return;
     }
     if ui.asked && !ui.typing {
@@ -44,22 +45,35 @@ pub(super) fn soft_keys(
     if want != ui.keyboard {
         ui.keyboard = want;
         // What the last box's keyboard still had to say is not this box's.
-        keys.close();
-        drop(keys.drain());
+        keys.by(Owner::Chat).close();
+        keys.discard();
         if want.is_some() {
-            keys.open(FieldKind::Name, written(&host, &ui));
+            keys.by(Owner::Chat)
+                .open(kind(ui.field), written(&host, &ui));
         }
         return;
     }
     if want.is_none() {
         return;
     }
+    let mut keys = keys.by(Owner::Chat);
+    if keys.returned() {
+        keys.open(kind(ui.field), written(&host, &ui));
+    }
     for key in keys.drain() {
         match take(&mut host, &mut ui, key) {
             After::Goes => {}
-            After::Anew => keys.open(FieldKind::Name, written(&host, &ui)),
+            After::Anew => keys.open(kind(ui.field), written(&host, &ui)),
             After::Lowers => keys.close(),
         }
+    }
+}
+
+/// What the keyboard should know about a box.
+fn kind(field: Field) -> FieldKind {
+    match field {
+        Field::Composer => FieldKind::Message,
+        Field::Find | Field::History | Field::Entry => FieldKind::Name,
     }
 }
 

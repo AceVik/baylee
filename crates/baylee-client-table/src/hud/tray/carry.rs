@@ -21,6 +21,7 @@ pub type TrayAside<'w> = (
     Option<Res<'w, crate::prefs::Prefs>>,
     Option<Res<'w, crate::shellkit::InputClass>>,
     Option<Res<'w, triggers::drag::TriggerDrag>>,
+    Option<Res<'w, crate::shellkit::hands::Hands>>,
 );
 
 /// What the pointer had made of each row when [`sync_tray`] last tore the

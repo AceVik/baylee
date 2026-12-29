@@ -385,7 +385,8 @@ pub fn softkeys(
         }
         return;
     }
-    if state.focused && *epoch != state.epoch {
+    let mut keys = keys.by(crate::softkeys::Owner::Log);
+    if state.focused && (*epoch != state.epoch || keys.returned()) {
         *epoch = state.epoch;
         keys.open(
             baylee_client_core::lobby::FieldKind::Name,

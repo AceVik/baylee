@@ -150,6 +150,25 @@ fn press_in_a_question(duel: &mut Duel, object: ObjectId) -> Answer {
     Answer::Refused
 }
 
+/// A press on a card in the dialog. In a question it answers or does nothing:
+/// a card that is not offered is no press beside the dialog.
+pub(super) fn activate_row(duel: &mut Duel, object: ObjectId) -> Answer {
+    if !duel.standing().needs_an_answer() {
+        return activate_card(duel, object);
+    }
+    if answer_with(duel, object) {
+        return Answer::Took;
+    }
+    let offered = duel
+        .interaction
+        .as_ref()
+        .is_some_and(|i| i.selectable().contains(&object));
+    if !offered {
+        duel.say_held(baylee_client_core::guard::Held::NotOffered);
+    }
+    Answer::Refused
+}
+
 /// The one way a card becomes an action: play it when the engine offers
 /// that, otherwise select it for the pending choice. Clicks and the
 /// keyboard cursor both end here, so they can never disagree.

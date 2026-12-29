@@ -1401,8 +1401,7 @@ fn collect_projection(
         .iter()
         .any(|message| matches!(message, HostMessage::View(..)));
     if last_position != host.ranked_cursor() {
-        duel.outbox.clear();
-        duel.seat_settings_outbox.clear();
+        duel.drop_the_outbox();
     }
     (messages, new_view)
 }
@@ -1993,8 +1992,7 @@ fn flush_outbox(
         if !duel.outbox.is_empty() || !duel.seat_settings_outbox.is_empty() {
             let answer = |action: &PlayerAction| matches!(action, PlayerAction::YesNo(_));
             let dropped = duel.outbox.iter().any(answer);
-            duel.outbox.clear();
-            duel.seat_settings_outbox.clear();
+            duel.drop_the_outbox();
             if dropped && let Some(answers) = duel.life_answers.as_mut() {
                 answers.not_sent();
             }

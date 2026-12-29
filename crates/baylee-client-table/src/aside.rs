@@ -138,6 +138,17 @@ impl Duel {
         }
     }
 
+    /// Drops what waits to be sent, which never left: the question it would
+    /// have answered is the player's again.
+    pub(crate) fn drop_the_outbox(&mut self) {
+        let answer = self.outbox.iter().any(crate::answers_the_question);
+        self.outbox.clear();
+        self.seat_settings_outbox.clear();
+        if answer && let Some(asked) = self.interaction.as_mut() {
+            asked.take_back_sent();
+        }
+    }
+
     /// Says why something stays, in one sentence, where there is one.
     pub fn say_held(&mut self, held: Held) {
         if let Some(sentence) = held.sentence() {

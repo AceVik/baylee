@@ -630,8 +630,22 @@ pub(super) fn keys_beside_a_box(
         .collect()
 }
 
+/// The same for a controller ([`crate::pad::sign`]).
+pub(super) fn signs_for(
+    pad: crate::pad::Signs,
+    actions: impl IntoIterator<Item = Option<baylee_client_core::prefs::Action>>,
+) -> Vec<Option<String>> {
+    actions
+        .into_iter()
+        .map(|action| crate::pad::sign(pad, action?))
+        .collect()
+}
+
 /// What a button does, as the action whose key does it too.
-const fn action_of(says: &Says, held: bool) -> Option<baylee_client_core::prefs::Action> {
+pub(super) const fn action_of(
+    says: &Says,
+    held: bool,
+) -> Option<baylee_client_core::prefs::Action> {
     match says {
         Says::Answer(action) => baylee_client_core::ledge::shortcut_for(*action),
         Says::Command(super::MenuAction::KeepWatching) => {

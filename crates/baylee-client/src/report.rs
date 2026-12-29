@@ -390,6 +390,7 @@ fn keys(
     focus: Option<Res<bevy::input_focus::InputFocus>>,
     visible: Option<Res<bevy::input_focus::InputFocusVisible>>,
     stops: Query<&crate::shellkit::focus::Stop>,
+    soft: Option<ResMut<crate::softkeys::SoftKeyboard>>,
 ) {
     desk.swallow = false;
     keys::take_the_paste(&mut desk);
@@ -430,6 +431,11 @@ fn keys(
     if closed {
         desk.open = false;
         desk.swallow = true;
+    } else if let Some(mut soft) = soft
+        && !(elsewhere || desk.form.confirming || desk.form.status == Status::Sending)
+    {
+        let kind = baylee_client_core::lobby::FieldKind::Prose;
+        soft.serve(crate::softkeys::Place::Report, kind, &desk.form.text);
     }
 }
 

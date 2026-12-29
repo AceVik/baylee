@@ -581,10 +581,7 @@ impl Plugin for DuelPlugin {
         add_present_systems(app);
         #[cfg(target_os = "android")]
         hud::scale::android::install(app);
-        #[cfg(target_os = "ios")]
-        softkeys::ios::install(app);
-        #[cfg(target_os = "android")]
-        app.add_systems(Update, softkeys::forward_keypad);
+        softkeys::install(app);
         app.init_resource::<UiScale>().add_systems(
             PreUpdate,
             // The class and the canvas it asks for change in one frame.
@@ -719,7 +716,6 @@ impl Plugin for DuelPlugin {
             .init_resource::<combatlines::FocusAssets>()
             // Shared with the lobby, which may already have installed it: the
             // table has one text field of its own, the browser's filter box.
-            .init_resource::<softkeys::SoftKeyboard>()
             .add_message::<DuelCommand>()
             .add_message::<crate::OpeningFormat>()
             .add_message::<DuelReport>()

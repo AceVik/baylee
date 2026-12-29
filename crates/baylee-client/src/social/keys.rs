@@ -8,6 +8,7 @@
 //! Who else may hold the keys asks [`super::ChatUi::holds_keyboard`]: the
 //! table's `KeyClaims`, the shell's `KitHolds`, its walker and its stack.
 
+use baylee_client_core::lobby::FieldKind;
 use baylee_client_core::prefs::Action;
 use baylee_client_core::social::{
     ChatPhrase, ChatTab, ChatView, ComposerKey, ComposerOutcome, Intent,
@@ -19,6 +20,7 @@ use bevy::ui::RelativeCursorPosition;
 
 use super::window::{self, ChatPress, ChatSurface, Older, OlderPress, older};
 use super::{ChatUi, Entry, Field, OsEntropy, SocialHost, now_ms};
+use crate::softkeys::{Place, SoftKeyboard};
 use crate::{Duel, DuelPhase};
 
 /// A clipboard read under way for a paste.
@@ -27,7 +29,7 @@ pub(crate) struct Paste(Option<bevy::clipboard::ClipboardRead>);
 
 /// Installs the keys.
 pub(crate) fn install(app: &mut App) {
-    app.init_resource::<crate::softkeys::SoftKeyboard>();
+    app.init_resource::<SoftKeyboard>();
     app.add_message::<KeyboardInput>()
         .init_resource::<Paste>()
         .add_systems(PreUpdate, unswallow.after(bevy::input::InputSystems))
@@ -44,6 +46,7 @@ pub(crate) fn install(app: &mut App) {
                     .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
+                has_the_caret.run_if(profile_allows_keys),
                 walking
                     .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
@@ -223,7 +226,7 @@ fn typing(
         return;
     }
     // The system's keyboard writes: a real one's keys reach the text by it.
-    if ui.keyboard.is_some() && crate::softkeys::SoftKeyboard::owns_typing() {
+    if ui.keyboard.is_some() && SoftKeyboard::owns_typing() {
         typed.clear();
         return;
     }
@@ -321,6 +324,47 @@ fn typing(
                 && let Some(machine) = host.machine.as_mut()
             {
                 machine.composer_mut().typed(&printable);
+            }
+        }
+    }
+}
+
+/// Says which of the chat's boxes has the caret, for a keyboard on the screen
+/// and an input method ([`SoftKeyboard::serve`]): the one [`typing`] fills.
+pub(super) fn has_the_caret(
+    host: Res<SocialHost>,
+    ui: Res<ChatUi>,
+    desk: Option<Res<crate::report::ReportDesk>>,
+    questions: Option<Res<crate::log_assistant::dialog::Held>>,
+    soft: Option<ResMut<SoftKeyboard>>,
+) {
+    let Some(mut soft) = soft.filter(|_| SoftKeyboard::serves_keys()) else {
+        return;
+    };
+    if !ui.typing
+        || !host.active()
+        || ui.sheet.is_some()
+        || questions.is_some_and(|held| held.0)
+        || desk.is_some_and(|desk| desk.holds_keyboard())
+    {
+        return;
+    }
+    match ui.field {
+        Field::Composer => {
+            if let Some(machine) = host.machine() {
+                let words = machine.composer().buffer();
+                soft.serve(Place::Chat, FieldKind::Message, words);
+            }
+        }
+        Field::Find => soft.serve(Place::ChatFind, FieldKind::Name, &ui.find),
+        Field::History => {
+            if let Some(words) = &ui.history_find {
+                soft.serve(Place::ChatHistory, FieldKind::Name, words);
+            }
+        }
+        Field::Entry => {
+            if let Some((_, words)) = &ui.entry {
+                soft.serve(Place::ChatEntry, FieldKind::Name, words);
             }
         }
     }

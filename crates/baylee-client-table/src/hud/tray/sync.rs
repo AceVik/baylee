@@ -74,6 +74,8 @@ pub struct TrayRevision {
     lit: Vec<(ObjectId, crate::Reach)>,
     /// A finger points here, and wants larger targets.
     touch: bool,
+    /// A controller is in hand, which no key's cap is for.
+    pad: bool,
 
     /// The text-face latch, which turns every thumbnail over at once.
     faces: bool,
@@ -156,7 +158,11 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, (syntax, prefs, input, drag)): (TrayRows, ResMut<TrayCarry>, TrayAside),
+    (rows, mut carry, (syntax, prefs, input, drag, hands)): (
+        TrayRows,
+        ResMut<TrayCarry>,
+        TrayAside,
+    ),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -181,6 +187,7 @@ pub fn sync_tray(
         builder: duel.browser.builder().cloned(),
     };
     let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
+    let pad = hands.is_some_and(|hands| hands.pad().is_some());
     let raw_syntax = syntax.is_some_and(|s| s.open);
     let syntax_open = raw_syntax && browser.sheet.open() && duel.browser.builder().is_none();
     let stack_open = super::stack::holds_its_column(&duel, settings.stack_panel_at);
@@ -241,6 +248,7 @@ pub fn sync_tray(
         && revision.arrangement.as_ref() == arrangement
         && revision.trigger_sheet == duel.trigger_sheet
         && revision.touch == touch
+        && revision.pad == pad
         && revision.lit == lit
         && revision.faces == faces_always
         && revision.texts == texts.generation()
@@ -279,6 +287,7 @@ pub fn sync_tray(
     revision.arrangement = arrangement.cloned();
     revision.trigger_sheet.clone_from(&duel.trigger_sheet);
     revision.touch = touch;
+    revision.pad = pad;
     revision.lit.clone_from(&lit);
     revision.faces = faces_always;
     revision.texts = texts.generation();
@@ -377,17 +386,21 @@ pub fn sync_tray(
         ),
         settings.zone_browser,
     );
-    let mut keys = prefs.as_deref().map_or_default(|prefs| SaidKeys {
-        none_asked: false,
-        hint: keys_hint(prefs, lang),
-        none: none_keys(
-            prefs,
-            duel.browser.is_typing(),
-            duel.interaction
-                .as_ref()
-                .is_some_and(|it| it.pick_count() > 0),
-        ),
-    });
+    // A controller goes to a row and presses it: no key says how.
+    let mut keys = prefs
+        .as_deref()
+        .filter(|_| !pad)
+        .map_or_default(|prefs| SaidKeys {
+            none_asked: false,
+            hint: keys_hint(prefs, lang),
+            none: none_keys(
+                prefs,
+                duel.browser.is_typing(),
+                duel.interaction
+                    .as_ref()
+                    .is_some_and(|it| it.pick_count() > 0),
+            ),
+        });
     keys.none_asked = duel.none_is_asked();
     let tray = spawn_tray(
         &mut commands,
