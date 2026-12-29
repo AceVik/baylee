@@ -19,13 +19,17 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
 
+/// The made-up pairing link: its handle and its secret.
+pub(super) const LINK: ([u8; 32], [u8; 32]) = (HANDLE, SECRET);
 const HANDLE: [u8; 32] = [7; 32];
 const SECRET: [u8; 32] = [9; 32];
 const ENDS_AT: i64 = 4_000_000_000;
+/// The session, by which it is looked for where it must not be.
+pub(super) const TOKEN: &str = "made-up-session-of-the-stand-in";
 /// A `UUIDv7`, as every account has.
 pub(super) const OWN: Id = [3, 3, 3, 3, 3, 3, 0x73, 3, 0x83, 3, 3, 3, 3, 3, 3, 3];
 const IDENTITY: Identity = Identity {
@@ -43,6 +47,11 @@ struct Kept {
     presence: Choice,
     revoked: bool,
     asked: Vec<serde_json::Value>,
+    /// The next request finds Central busy; when one did, and how long it was
+    /// until the one after.
+    busy: bool,
+    turned_away: Option<Instant>,
+    waited: Option<Duration>,
 }
 
 pub(super) struct Central {
@@ -67,6 +76,9 @@ impl Central {
             presence: Choice::Online,
             revoked: false,
             asked: Vec::new(),
+            busy: false,
+            turned_away: None,
+            waited: None,
         };
         kept.start_over();
         let kept = Arc::new(Mutex::new(kept));
@@ -93,7 +105,7 @@ impl Central {
     /// Signs the made-up account in, as a paired client is. Each sign-in finds
     /// the account as it was made.
     pub(super) fn account(&self) -> Account {
-        self.kept.lock().unwrap().start_over();
+        self.start_over();
         let claim = Account::claim_pairing(self.endpoint.clone(), &HANDLE, &SECRET).unwrap();
         assert!(claim.approved().unwrap());
         let account = claim.redeem().unwrap().accept().unwrap();
@@ -101,9 +113,42 @@ impl Central {
         account
     }
 
+    pub(super) fn endpoint(&self) -> Endpoint {
+        self.endpoint.clone()
+    }
+
     /// Ends the session from outside, as a sign-in elsewhere does.
     pub(super) fn revoke(&self) {
         self.kept.lock().unwrap().revoked = true;
+    }
+
+    /// Turns the next request away as a busy Central does.
+    pub(super) fn be_busy_once(&self) {
+        let mut kept = self.kept.lock().unwrap();
+        (kept.busy, kept.waited) = (true, None);
+    }
+
+    /// How long the account waited before it asked the busy Central again.
+    pub(super) fn waited(&self) -> Option<Duration> {
+        self.kept.lock().unwrap().waited
+    }
+
+    /// Forgets the sign-in's own requests, which a page makes itself.
+    pub(super) fn forget_the_sign_in(&self) {
+        let mut kept = self.kept.lock().unwrap();
+        let from = kept
+            .asked
+            .iter()
+            .position(|asked| asked["operation"] == "terms_status")
+            .map_or(0, |at| at + 1);
+        kept.asked.drain(..from);
+    }
+
+    /// Every sign-in finds the account as it was made.
+    pub(super) fn start_over(&self) {
+        let mut kept = self.kept.lock().unwrap();
+        kept.start_over();
+        kept.asked.clear();
     }
 
     /// What was asked since the sign-in, without the ciphertext no two runs
@@ -162,11 +207,11 @@ impl Kept {
                     .seal_for_pairing(&secret, &self.client, &binding)
                     .unwrap();
                 Response::PairSession {
-                    token: SignedToken::new(Zeroizing::new("made-up".into())).unwrap(),
+                    token: SignedToken::new(Zeroizing::new(TOKEN.into())).unwrap(),
                     identity: IDENTITY,
                     username: "ada".into(),
                     display_name: Some("Ada".into()),
-                    tag: Some(1234),
+                    tag: Some(0x1234),
                     sealed: sealed.to_vec(),
                     expires_at: ENDS_AT,
                 }
@@ -221,8 +266,29 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
         }
         head.push(byte[0]);
     }
-    let length = String::from_utf8(head)
-        .unwrap()
+    let head = String::from_utf8(head).unwrap();
+    // A page is another origin: the browser asks first whether it may.
+    let origin = head
+        .lines()
+        .find_map(|line| {
+            Some(
+                line.split_once(": ")
+                    .filter(|(name, _)| name.eq_ignore_ascii_case("origin"))?
+                    .1,
+            )
+        })
+        .map_or_else(String::new, |origin| {
+            format!(
+                "Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Allow-Methods: POST\r\n\
+                 Access-Control-Allow-Headers: authorization, content-type, {}, {}\r\n",
+                central_api::PROTOCOL_HEADER,
+                central_api::advent::framing::CAPABILITY_HEADER
+            )
+        });
+    if head.starts_with("OPTIONS ") {
+        return reply(stream, "204 No Content", &origin, &[]);
+    }
+    let length = head
         .lines()
         .find_map(|line| {
             let (name, value) = line.split_once(':')?;
@@ -233,6 +299,13 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     let mut body = vec![0; length];
     stream.read_exact(&mut body).unwrap();
     let mut kept = kept.lock().unwrap();
+    if let Some(at) = kept.turned_away.take() {
+        kept.waited = Some(at.elapsed());
+    }
+    if std::mem::take(&mut kept.busy) {
+        kept.turned_away = Some(Instant::now());
+        return reply(stream, "429 Too Many Requests", &origin, &[]);
+    }
     kept.asked.push(serde_json::from_slice(&body).unwrap());
     let answer = serde_json::from_slice(&body)
         .ok()
@@ -241,9 +314,14 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     let (status, body) = answer.map_or(("401 Unauthorized", Vec::new()), |response| {
         ("200 OK", serde_json::to_vec(&response).unwrap())
     });
+    reply(stream, status, &origin, &body);
+}
+
+fn reply(mut stream: TcpStream, status: &str, origin: &str, body: &[u8]) {
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{origin}Content-Length: {}\r\n\
+         Connection: close\r\n\r\n",
         body.len()
     );
-    let _ = stream.write_all(&[head.as_bytes(), &body].concat());
+    let _ = stream.write_all(&[head.as_bytes(), body].concat());
 }

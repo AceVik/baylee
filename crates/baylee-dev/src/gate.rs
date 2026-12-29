@@ -195,10 +195,12 @@ pub fn wasm() -> i32 {
         "baylee-client-table",
         "baylee-client",
         "baylee-account",
+        "baylee-account-page",
+        "baylee-account-worker",
     ] {
         command.args(["-p", krate]);
     }
-    // The account runs in a page's worker, which no other crate here builds.
+    // The account runs in a page's worker, which the client does not link.
     command.args(["--features", "baylee-account/client"]);
     command.args(["--target", "wasm32-unknown-unknown"]);
     // Not RUSTFLAGS, which would take the place of the target's own.

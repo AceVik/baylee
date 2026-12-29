@@ -1,0 +1,159 @@
+//! What the browser keeps across a reload: one record, sealed.
+//!
+//! It is sealed with AES-256-GCM under a Web Crypto key made for that one record
+//! and never extractable, bound to what the caller names, and both lie in
+//! `IndexedDB`. This is how Central's website keeps the chat identity
+//! (baylee-central `docs/central-chat.md`), and it buys the same: the sealed
+//! bytes alone are worth nothing, but whoever runs code in this origin, or reads
+//! the browser's profile, where the key lies beside them, has everything.
+//!
+//! Nothing calls it yet outside the browser test. What it is for is the session,
+//! and Central's SDK cannot put one away.
+#![cfg_attr(not(feature = "trial"), allow(dead_code))]
+
+use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
+use wasm_bindgen::{JsCast as _, prelude::*};
+use wasm_bindgen_futures::JsFuture;
+use web_sys::{
+    Crypto, CryptoKey, IdbDatabase, IdbFactory, IdbObjectStore, IdbOpenDbRequest, IdbRequest,
+    IdbTransactionMode, SubtleCrypto, WorkerGlobalScope,
+};
+use zeroize::Zeroizing;
+
+const DATABASE: &str = "baylee-account";
+const TABLE: &str = "kept";
+/// The one record's name.
+const RECORD: &str = "session";
+const DOMAIN: &[u8] = b"baylee/kept-session/v1\0";
+const NONCE: usize = 12;
+
+/// Keeps `plain`, in place of whatever was kept. It is given back only for the
+/// same `bound`.
+///
+/// # Errors
+/// The browser keeps nothing for this page.
+pub(crate) async fn keep(plain: &Zeroizing<Vec<u8>>, bound: &[u8]) -> Result<(), JsValue> {
+    let crypto = crypto()?;
+    let subtle = crypto.subtle();
+    let kind = object(&[("name", "AES-GCM".into()), ("length", 256.into())])?;
+    let uses = Array::of2(&"encrypt".into(), &"decrypt".into());
+    let key = JsFuture::from(subtle.generate_key_with_object(&kind, false, &uses)?).await?;
+    let nonce = Uint8Array::new_with_length(u32::try_from(NONCE).unwrap_or(0));
+    crypto.get_random_values_with_array_buffer_view(&nonce)?;
+    let sealing = subtle.encrypt_with_object_and_u8_array(
+        &method(&nonce, bound)?,
+        key.unchecked_ref::<CryptoKey>(),
+        plain,
+    )?;
+    let sealed = JsFuture::from(sealing).await?;
+    let record = object(&[("key", key), ("nonce", nonce.into()), ("sealed", sealed)])?;
+    let table = table(IdbTransactionMode::Readwrite).await?;
+    done(&table.put_with_key(&record, &RECORD.into())?).await?;
+    Ok(())
+}
+
+/// What was kept for `bound`. A record for anything else, or one that does not
+/// open, is deleted.
+pub(crate) async fn take(bound: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+    let table = table(IdbTransactionMode::Readonly).await.ok()?;
+    let record = done(&table.get(&RECORD.into()).ok()?).await.ok()?;
+    if record.is_undefined() {
+        return None;
+    }
+    if let Ok(plain) = open(&crypto().ok()?.subtle(), &record, bound).await {
+        return Some(plain);
+    }
+    let _ = forget().await;
+    None
+}
+
+/// Forgets it, at a sign-out and when the session has ended.
+///
+/// # Errors
+/// The browser keeps nothing for this page.
+pub(crate) async fn forget() -> Result<(), JsValue> {
+    let table = table(IdbTransactionMode::Readwrite).await?;
+    done(&table.delete(&RECORD.into())?).await?;
+    Ok(())
+}
+
+async fn open(
+    subtle: &SubtleCrypto,
+    record: &JsValue,
+    bound: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, JsValue> {
+    let part = |name: &str| Reflect::get(record, &name.into());
+    let key: CryptoKey = part("key")?.dyn_into()?;
+    let nonce: Uint8Array = part("nonce")?.dyn_into()?;
+    let sealed = Uint8Array::new(&part("sealed")?).to_vec();
+    let opening =
+        subtle.decrypt_with_object_and_u8_array(&method(&nonce, bound)?, &key, &sealed)?;
+    let plain = Uint8Array::new(&JsFuture::from(opening).await?);
+    let own = Zeroizing::new(plain.to_vec());
+    plain.fill(0, 0, plain.length());
+    Ok(own)
+}
+
+fn method(nonce: &Uint8Array, bound: &[u8]) -> Result<Object, JsValue> {
+    let bound = Uint8Array::from([DOMAIN, bound].concat().as_slice());
+    object(&[
+        ("name", "AES-GCM".into()),
+        ("iv", nonce.into()),
+        ("additionalData", bound.into()),
+    ])
+}
+
+fn object(fields: &[(&str, JsValue)]) -> Result<Object, JsValue> {
+    let object = Object::new();
+    for (name, value) in fields {
+        Reflect::set(&object, &(*name).into(), value)?;
+    }
+    Ok(object)
+}
+
+fn scope() -> Result<WorkerGlobalScope, JsValue> {
+    Ok(js_sys::global().dyn_into::<WorkerGlobalScope>()?)
+}
+
+fn crypto() -> Result<Crypto, JsValue> {
+    scope()?.crypto()
+}
+
+async fn table(mode: IdbTransactionMode) -> Result<IdbObjectStore, JsValue> {
+    let databases: IdbFactory = scope()?
+        .indexed_db()?
+        .ok_or_else(|| JsValue::from_str("no storage"))?;
+    let opening: IdbOpenDbRequest = databases.open_with_u32(DATABASE, 1)?;
+    let make = Closure::once({
+        let opening = opening.clone();
+        move || -> Result<(), JsValue> {
+            let database: IdbDatabase = opening.result()?.dyn_into()?;
+            database.create_object_store(TABLE).map(drop)
+        }
+    });
+    opening.set_onupgradeneeded(Some(make.as_ref().unchecked_ref()));
+    let database: IdbDatabase = done(&opening).await?.dyn_into()?;
+    let within = database.transaction_with_str_and_mode(TABLE, mode)?;
+    // It closes once this transaction is through.
+    database.close();
+    within.object_store(TABLE)
+}
+
+/// The request's result, once the browser has it.
+async fn done(request: &IdbRequest) -> Result<JsValue, JsValue> {
+    let answer = Promise::new(&mut |well: Function, ill: Function| {
+        let well = Closure::once_into_js({
+            let request = request.clone();
+            move || {
+                well.call1(
+                    &JsValue::NULL,
+                    &request.result().unwrap_or(JsValue::UNDEFINED),
+                )
+            }
+        });
+        let ill = Closure::once_into_js(move || ill.call0(&JsValue::NULL));
+        request.set_onsuccess(Some(well.unchecked_ref()));
+        request.set_onerror(Some(ill.unchecked_ref()));
+    });
+    JsFuture::from(answer).await
+}

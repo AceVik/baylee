@@ -1,15 +1,18 @@
 //! A clerk's questions, put to a real account at a stand-in Central: once in
 //! this program and once in another, which here is another thread.
+mod browser;
 mod central;
+mod job;
 
 use super::{
     Ask, Asked, Clerk,
-    far::{CHECK_EVERY, Far, Message, RENEW_EVERY, Served},
+    far::{CHECK_EVERY, Far, Knock, Message, Opened, RENEW_EVERY, Served},
     wire::{self, Crosses},
 };
-use crate::{Account, Admission, Endpoint, Error, GatewayDeckImport, TowerHttp, terms};
+use crate::{Admission, Endpoint, Error, GatewayDeckImport, TowerHttp};
 use central::Central;
 use central_api::{Token, presence::Choice, tower_access::Grant};
+use job::job;
 use std::{
     pin::pin,
     sync::{
@@ -34,11 +37,11 @@ impl Wake for Bell {
 }
 
 /// The account's program: another thread, with nothing but bytes between.
-fn elsewhere(account: Account) -> (Far, Receiver<Message>) {
+fn elsewhere(served: impl FnOnce() -> Served + Send + 'static) -> (Far, Receiver<Message>) {
     let (to_account, asked) = mpsc::channel::<Message>();
     let (say, said) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut served = Served::new(account);
+        let mut served = served();
         while served.lives() {
             let answer = match asked.recv_timeout(Duration::from_millis(5)) {
                 Ok(message) => served.hear(&message),
@@ -54,6 +57,11 @@ fn elsewhere(account: Account) -> (Far, Receiver<Message>) {
         let _ = to_account.send(message);
     });
     (far, said)
+}
+
+fn signed_in(central: &Central) -> (Far, Receiver<Message>) {
+    let account = central.account();
+    elsewhere(move || Served::new(account))
 }
 
 /// What a page does with a job: it hears what comes and looks when woken.
@@ -72,40 +80,6 @@ fn run(far: &Far, said: &Receiver<Message>, job: impl Future<Output = ()>) -> bo
             far.hear(&message);
         }
     }
-}
-
-/// A job of several questions, with an argument or an answer of every shape.
-async fn job(clerk: &mut Clerk, answers: &mut Vec<String>) {
-    let mut note = |answer: String| answers.push(answer);
-    note(format!("{:?}", clerk.public_id().await));
-    note(clerk.endpoint_origin().await);
-    note(format!("{:?}", clerk.presence_choice().await));
-    note(format!("{:?}", clerk.set_presence(Choice::Offline).await));
-    note(format!("{:?}", clerk.presence_choice().await));
-    let preferences = serde_json::json!({"theme": "dusk", "none": null});
-    let gateways = vec!["https://gate.example".into()];
-    note(format!(
-        "{:?}",
-        clerk.save(Some(preferences), Some(gateways)).await
-    ));
-    let (one, other) = ([1; 32], [2; 32]);
-    note(format!("{:?}", clerk.local_vault_key(one).await));
-    note(format!("{:?}", clerk.local_vault_key(other).await));
-    note(format!(
-        "{:?}",
-        clerk.chat_identity().await.map(|key| *key.bytes())
-    ));
-    let subject = terms::TermsSubject::Gateway {
-        origin: "https://gate.example".into(),
-    };
-    let version = terms::TermsVersion {
-        version: "v2".into(),
-        digest: [4; 32],
-    };
-    note(format!("{:?}", clerk.accept_terms(subject, version).await));
-    // The stand-in does not know this one: a refusal crosses too.
-    note(format!("{:?}", clerk.own_awards().await.map(drop)));
-    note(format!("{:?}", clerk.check_active().await));
 }
 
 #[test]
@@ -130,7 +104,7 @@ fn an_account_elsewhere_answers_as_one_in_this_program() {
         "{here:?}"
     );
 
-    let (far, said) = elsewhere(central.account());
+    let (far, said) = signed_in(&central);
     let mut there = Vec::new();
     assert!(run(&far, &said, job(&mut far.clerk(), &mut there)));
     assert_eq!(here, there);
@@ -141,7 +115,7 @@ fn an_account_elsewhere_answers_as_one_in_this_program() {
 #[test]
 fn a_question_that_stays_in_the_accounts_program_is_refused_elsewhere() {
     let central = Central::new();
-    let (far, said) = elsewhere(central.account());
+    let (far, said) = signed_in(&central);
     let mut clerk = far.clerk();
     let gateway = || String::from("https://gate.example");
     assert!(run(&far, &said, async {
@@ -186,6 +160,119 @@ fn an_account_that_is_gone_drops_the_job_and_every_later_one() {
 }
 
 #[test]
+fn a_page_signs_in_by_a_pairing_and_only_step_by_step() {
+    let central = Central::new();
+    let endpoint = central.endpoint();
+    let (far, said) = elsewhere(move || Served::at_the_door(endpoint));
+    let link = || {
+        let (handle, secret) = central::LINK;
+        Knock::Claim((Zeroizing::new(handle), Zeroizing::new(secret)))
+    };
+    let mut clerk = far.clerk();
+    assert!(run(&far, &said, async {
+        for early in [
+            Knock::Approved,
+            Knock::Redeem,
+            Knock::Accept,
+            Knock::Decline,
+        ] {
+            let refused = far.knock(early).await;
+            assert!(matches!(refused, Opened::Refused(Error::Rejected)));
+        }
+        let Opened::Claimed(code) = far.knock(link()).await else {
+            panic!("the claim");
+        };
+        assert_eq!(code.len(), 7, "{code}");
+        assert!(matches!(far.knock(Knock::Accept).await, Opened::Refused(_)));
+        assert!(matches!(
+            far.knock(Knock::Approved).await,
+            Opened::Approved(true)
+        ));
+        let Opened::Redeemed(who) = far.knock(Knock::Redeem).await else {
+            panic!("the session");
+        };
+        assert_eq!(who, "Ada#1234 (ada)");
+        let Opened::Signed(handle) = far.knock(Knock::Accept).await else {
+            panic!("the account");
+        };
+        assert_eq!(handle, "Ada#1234");
+        assert!(matches!(far.knock(link()).await, Opened::Refused(_)));
+        assert_eq!(clerk.public_id().await, central::OWN);
+    }));
+}
+
+#[test]
+fn a_player_who_says_no_leaves_no_session() {
+    let central = Central::new();
+    let mut served = Served::at_the_door(central.endpoint());
+    let (send, sent) = mpsc::channel::<Message>();
+    let far = Far::new(move |message| send.send(message).unwrap());
+    let mut context = Context::from_waker(std::task::Waker::noop());
+    let (handle, secret) = central::LINK;
+    let link = (Zeroizing::new(handle), Zeroizing::new(secret));
+    for knock in [Knock::Claim(link), Knock::Redeem, Knock::Decline] {
+        let mut step = pin!(far.knock(knock));
+        assert!(step.as_mut().poll(&mut context).is_pending());
+        far.hear(&served.hear(&sent.recv().unwrap()).unwrap());
+        assert!(!matches!(
+            step.poll(&mut context),
+            Poll::Pending | Poll::Ready(Opened::Refused(_))
+        ));
+    }
+    assert_eq!(central.asked().last().unwrap()["operation"], "logout");
+    // And the next link may be claimed.
+    let (handle, secret) = central::LINK;
+    let link = (Zeroizing::new(handle), Zeroizing::new(secret));
+    let mut again = pin!(far.knock(Knock::Claim(link)));
+    assert!(again.as_mut().poll(&mut context).is_pending());
+    far.hear(&served.hear(&sent.recv().unwrap()).unwrap());
+    assert!(matches!(
+        again.poll(&mut context),
+        Poll::Ready(Opened::Claimed(_))
+    ));
+}
+
+#[test]
+fn a_session_that_ends_before_the_yes_is_refused_and_leads_back() {
+    let central = Central::new();
+    let endpoint = central.endpoint();
+    let (far, said) = elsewhere(move || Served::at_the_door(endpoint));
+    let link = || {
+        let (handle, secret) = central::LINK;
+        Knock::Claim((Zeroizing::new(handle), Zeroizing::new(secret)))
+    };
+    assert!(run(&far, &said, async {
+        far.knock(link()).await;
+        assert!(matches!(
+            far.knock(Knock::Redeem).await,
+            Opened::Redeemed(_)
+        ));
+        central.revoke();
+        assert!(matches!(
+            far.knock(Knock::Accept).await,
+            Opened::Refused(Error::Rejected)
+        ));
+        assert!(matches!(far.knock(link()).await, Opened::Claimed(_)));
+    }));
+}
+
+#[test]
+fn a_question_to_nobody_ends_the_program() {
+    let central = Central::new();
+    let mut served = Served::at_the_door(central.endpoint());
+    let (send, sent) = mpsc::channel::<Message>();
+    let far = Far::new(move |message| send.send(message).unwrap());
+    let mut clerk = far.clerk();
+    let mut context = Context::from_waker(std::task::Waker::noop());
+    let mut question = pin!(clerk.public_id());
+    assert!(question.as_mut().poll(&mut context).is_pending());
+    far.hear(&served.hear(&sent.recv().unwrap()).unwrap());
+    assert!(question.poll(&mut context).is_pending());
+    assert!(!far.lives() && !served.lives());
+    assert!(central.asked().is_empty());
+}
+
+#[test]
 fn the_session_is_renewed_when_it_is_due() {
     let central = Central::new();
     let mut served = Served::new(central.account());
@@ -205,7 +292,7 @@ fn the_session_is_renewed_when_it_is_due() {
 #[test]
 fn signing_out_ends_the_session_at_central() {
     let central = Central::new();
-    let (far, said) = elsewhere(central.account());
+    let (far, said) = signed_in(&central);
     far.sign_out();
     far.hear(&said.recv_timeout(Duration::from_secs(10)).unwrap());
     assert!(!far.lives());
@@ -221,7 +308,10 @@ fn a_message_that_does_not_read_is_no_answer_and_no_panic() {
     let mut served = Served::new(central.account());
     assert!(served.hear(b"[1").is_some());
     assert!(!served.lives());
-    assert!(served.hear(b"[1").is_none());
+    // Whoever still asks is told so again, and does not wait for ever.
+    let far = Far::new(|_| ());
+    far.hear(&served.hear(b"[1").unwrap());
+    assert!(!far.lives());
 }
 
 #[test]

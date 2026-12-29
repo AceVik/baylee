@@ -2,6 +2,7 @@
 //! shell scripts: `cargo dev <task>` (the alias is in `.cargo/config.toml`).
 //! Each task keeps what its script learned; the comments say why a step has
 //! the shape it has. Every task runs from the checkout's root.
+mod account_page;
 mod api;
 mod central;
 mod changes;
@@ -124,6 +125,8 @@ enum Task {
         #[arg(long)]
         print: bool,
     },
+    /// The account's worker in a headless browser, with a stand-in Central.
+    AccountPage(account_page::AccountPage),
     /// The isolated Secret Service round trip of `baylee-keyring` (Linux).
     KeyringLinux {
         /// Internal: the half that runs inside the private session bus.
@@ -421,6 +424,7 @@ fn main() -> ExitCode {
             } => ("ios-sim", mobile::ios_sim(&device, &gateway, devctl)),
             Task::ServeLan { print } => ("serve-lan", mobile::serve_lan(print)),
             Task::WebStaging => ("web-staging", web_staging::run()),
+            Task::AccountPage(task) => ("account-page", account_page::run(&task)),
             Task::KeyringLinux { inside, args } => ("keyring-linux", keyring::run(inside, &args)),
             Task::LanNetwork { sudo } => ("lan-network", lan_network::run(sudo)),
             Task::Central { check } => central_task(check),

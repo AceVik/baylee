@@ -879,6 +879,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-account-page"
+version = "0.5.4-beta.o1"
+dependencies = [
+ "baylee-account",
+ "central-api",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "zeroize",
+]
+
+[[package]]
+name = "baylee-account-worker"
+version = "0.5.4-beta.o1"
+dependencies = [
+ "baylee-account",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "zeroize",
+]
+
+[[package]]
 name = "baylee-advent"
 version = "0.5.4-beta.o1"
 dependencies = [

@@ -83,6 +83,34 @@ them pass bytes; how those travel is the caller's.
   account answers for as long as it runs. They cannot take the key or the session
   away with them.
 
+### The account's worker in a page
+
+`baylee-account-worker` is that program for a browser, `baylee-account-page` the
+game's end of it. **Neither is in a build yet**: the browser client links no
+account at all, which `baylee-tools`' `page_tests` holds it to.
+
+- **Start.** `web/start.js` is the one script written by hand. It loads the module
+  and calls `serve`, which waits at the live Central's door. No address comes from
+  the page.
+- **Sign-in.** Only by a pairing the website approves (`clerk::far::Knock`), step by
+  step and in order. A page never takes a password.
+- **End.** The worker ends, and its memory with it, when the account is gone or
+  either side fails. Only a sign-out ends the session at Central as well.
+- **What a reload loses.** Everything, for now: Central's SDK cannot put a session
+  away and take it up again. The place for it is ready (`store.rs`): one record in
+  IndexedDB under a Web Crypto key nobody can export, bound to what it was kept for,
+  deleted when it does not open. The sealed bytes alone are worth nothing. Code
+  running in this origin, or whoever reads the browser's profile, where the key lies
+  beside them, still gets everything.
+- **What Central has to allow** the page's origin: `POST`, and the headers
+  `authorization`, `content-type`, `baylee-central-protocol` and
+  `baylee-mat-framing`.
+- **What the page's content policy has to allow:** `script-src 'self'
+  'wasm-unsafe-eval'`, `worker-src 'self'` and Central under `connect-src`.
+
+`cargo dev account-page` runs it in a real browser: the page must get the same
+answers by the same requests as a desktop, and its memory must not hold the session.
+
 ## Who a gateway lets in
 
 Each gateway's operator chooses (owner's decision of 30.10.2026): its auth

@@ -6,8 +6,11 @@
 //! between them is bytes; how they travel is the caller's, `postMessage` in a
 //! page and a channel in the tests. Both are of one release, so a message that
 //! does not read is no older version: the account counts as lost.
-use super::{Answered, Asked, Clerk, Said, wire};
-use crate::{Account, Error};
+use super::{
+    Answered, Asked, Clerk, Said,
+    wire::{self, Crosses, choice},
+};
+use crate::{Account, Endpoint, Error, PairedSession, PairingClaim};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,
@@ -32,10 +35,60 @@ pub const RENEW_EVERY: Duration = Duration::from_mins(10);
 /// renewing yet).
 pub const RENEW_RETRY: Duration = Duration::from_mins(1);
 
+/// What the game asks while nobody is signed in. A page signs in as a client
+/// paired on the website does: no password is ever typed here.
+pub enum Knock {
+    /// Claims the pairing a link names, by its handle and its one-time secret.
+    Claim((Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>)),
+    /// Whether the player approved it on the website.
+    Approved,
+    /// Takes the approved pairing's session.
+    Redeem,
+    /// The player says that this is their account.
+    Accept,
+    /// The player says no.
+    Decline,
+}
+
+/// The answer to a [`Knock`]. Nothing of it can sign in.
+pub enum Opened {
+    /// The six characters the website shows beside its button.
+    Claimed(String),
+    /// Whether it is approved.
+    Approved(bool),
+    /// Whom the session signs in as, for the player's question.
+    Redeemed(String),
+    /// Signed in, and the account's `Name#tag`. From here on it answers a
+    /// clerk.
+    Signed(String),
+    /// The session has ended again.
+    Declined,
+    /// It did not go through, or was not its turn.
+    Refused(Error),
+}
+
+choice!(Knock as KnockWire {
+    Claim(link: (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>)),
+    Approved,
+    Redeem,
+    Accept,
+    Decline,
+});
+choice!(Opened as OpenedWire {
+    Claimed(code: String),
+    Approved(yes: bool),
+    Redeemed(who: String),
+    Signed(handle: String),
+    Declined,
+    Refused(why: Error),
+});
+
 /// What the game sends.
 #[derive(Serialize, Deserialize)]
 #[allow(clippy::large_enum_variant)] // one at a time, never stored in number
 enum ToAccount {
+    /// Something before the sign-in, and its number.
+    Knock(u64, KnockWire),
     /// A question and its number.
     Ask(u64, Asked),
     /// The player signs out.
@@ -46,16 +99,25 @@ enum ToAccount {
 #[derive(Serialize, Deserialize)]
 #[allow(clippy::large_enum_variant)] // as above
 enum ToGame {
+    /// The answer to the knock of that number.
+    Opened(u64, OpenedWire),
     /// The answer to the question of that number.
     Said(u64, Answered),
     /// The account is gone: signed out, revoked, or unreadable.
     Gone,
 }
 
+/// An answer that arrived.
+#[allow(clippy::large_enum_variant)] // as above
+enum Heard {
+    Opened(Opened),
+    Said(Said),
+}
+
 struct State {
     send: Box<dyn Fn(Message)>,
     asked: u64,
-    answer: Option<Said>,
+    answer: Option<Heard>,
     gone: bool,
     waker: Option<Waker>,
 }
@@ -85,24 +147,24 @@ impl Far {
 
     /// A message of the account's program arrived.
     pub fn hear(&self, message: &[u8]) {
-        match wire::read(message) {
-            Ok(ToGame::Said(number, answer)) => {
-                let mut state = self.0.borrow_mut();
-                // The answer to a job that was dropped is nobody's.
-                if number != state.asked {
-                    return;
-                }
-                let Ok(answer) = answer.back() else {
-                    drop(state);
-                    return self.lose();
-                };
-                state.answer = Some(answer);
-                let waker = state.waker.take();
-                drop(state);
-                waker.into_iter().for_each(Waker::wake);
-            }
-            Ok(ToGame::Gone) | Err(_) => self.lose(),
+        let (number, answer) = match wire::read(message) {
+            Ok(ToGame::Said(number, answer)) => (number, answer.back().map(Heard::Said)),
+            Ok(ToGame::Opened(number, answer)) => (number, Opened::back(answer).map(Heard::Opened)),
+            Ok(ToGame::Gone) | Err(_) => return self.lose(),
+        };
+        let mut state = self.0.borrow_mut();
+        // The answer to a job that was dropped is nobody's.
+        if number != state.asked {
+            return;
         }
+        let Ok(answer) = answer else {
+            drop(state);
+            return self.lose();
+        };
+        state.answer = Some(answer);
+        let waker = state.waker.take();
+        drop(state);
+        waker.into_iter().for_each(Waker::wake);
     }
 
     /// The account's program is gone, or said so. No question is answered any
@@ -148,16 +210,37 @@ impl Far {
         .await
     }
 
+    /// Asks before the sign-in. Nobody asks this and a clerk at once.
+    pub async fn knock(&self, knock: Knock) -> Opened {
+        let number = self.next();
+        self.send(&ToAccount::Knock(number, knock.out()));
+        match Answer(self.clone()).await {
+            Heard::Opened(opened) => opened,
+            Heard::Said(_) => {
+                self.lose();
+                std::future::pending().await
+            }
+        }
+    }
+
     /// Puts one question. The answer never comes once the account is gone.
-    pub(super) fn put(&self, asked: Asked) -> Answer {
-        let number = {
-            let mut state = self.0.borrow_mut();
-            state.asked += 1;
-            state.answer = None;
-            state.asked
-        };
+    pub(super) async fn put(&self, asked: Asked) -> Said {
+        let number = self.next();
         self.send(&ToAccount::Ask(number, asked));
-        Answer(self.clone())
+        match Answer(self.clone()).await {
+            Heard::Said(said) => said,
+            Heard::Opened(_) => {
+                self.lose();
+                std::future::pending().await
+            }
+        }
+    }
+
+    fn next(&self) -> u64 {
+        let mut state = self.0.borrow_mut();
+        state.asked += 1;
+        state.answer = None;
+        state.asked
     }
 
     fn send(&self, message: &ToAccount) {
@@ -172,11 +255,11 @@ impl Far {
 }
 
 /// The answer to the last question.
-pub(super) struct Answer(Far);
+struct Answer(Far);
 
 impl Future for Answer {
-    type Output = Said;
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Said> {
+    type Output = Heard;
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Heard> {
         let mut state = self.0.0.borrow_mut();
         if let Some(answer) = state.answer.take() {
             return Poll::Ready(answer);
@@ -188,53 +271,133 @@ impl Future for Answer {
 
 /// The account's end: it answers what arrives and keeps the session alive.
 pub struct Served {
-    account: Option<Account>,
+    stands: Stands,
     check_at: Instant,
     renew_at: Instant,
+}
+
+/// How far the sign-in has come.
+enum Stands {
+    Outside(Endpoint),
+    Claimed(Endpoint, Box<PairingClaim>),
+    Redeemed(Endpoint, Box<PairedSession>),
+    In(Box<Account>),
+    Gone,
 }
 
 impl Served {
     /// Serves a signed-in account.
     #[must_use]
     pub fn new(account: Account) -> Self {
+        Self::standing(Stands::In(Box::new(account)))
+    }
+
+    /// Waits for a sign-in at `central`.
+    #[must_use]
+    pub fn at_the_door(central: Endpoint) -> Self {
+        Self::standing(Stands::Outside(central))
+    }
+
+    fn standing(stands: Stands) -> Self {
         let now = Instant::now();
         Self {
-            account: Some(account),
+            stands,
             check_at: now + CHECK_EVERY,
             renew_at: now + RENEW_EVERY,
         }
     }
 
-    /// Whether there is still an account to serve.
+    /// Whether there is still an account to serve, or one may come.
     #[must_use]
     pub const fn lives(&self) -> bool {
-        self.account.is_some()
+        !matches!(self.stands, Stands::Gone)
     }
 
-    /// Answers one message; there is nothing to say to a sign-out but that the
-    /// account is gone.
+    /// Answers one message. To a sign-out, and to whatever comes after it, the
+    /// answer is that the account is gone.
     pub fn hear(&mut self, message: &[u8]) -> Option<Message> {
-        let account = self.account.as_mut()?;
-        let answer = match wire::read(message) {
-            Ok(ToAccount::Ask(number, asked)) => asked
+        if !self.lives() {
+            return self.gone();
+        }
+        let answer = match (wire::read(message), &mut self.stands) {
+            (Ok(ToAccount::Ask(number, asked)), Stands::In(account)) => asked
                 .back()
                 .and_then(|ask| account.answer(ask).out())
                 .and_then(|answer| wire::write(&ToGame::Said(number, answer))),
-            Ok(ToAccount::SignOut) => {
-                if let Some(account) = self.account.take() {
+            (Ok(ToAccount::Knock(number, knock)), _) => Knock::back(knock)
+                .map(|knock| self.knock(knock).unwrap_or_else(Opened::Refused))
+                .and_then(|opened| wire::write(&ToGame::Opened(number, opened.out()))),
+            (Ok(ToAccount::SignOut), _) => {
+                if let Stands::In(account) = std::mem::replace(&mut self.stands, Stands::Gone) {
                     let _ = account.logout();
                 }
                 Err(Error::Rejected)
             }
-            Err(error) => Err(error),
+            // A question to nobody, or no message at all.
+            (Ok(ToAccount::Ask(..)) | Err(_), _) => Err(Error::Rejected),
         };
         answer.map_or_else(|_| self.gone(), Some)
+    }
+
+    /// One step of the sign-in. A step out of its turn is refused and changes
+    /// nothing. A no, and a pairing or session that came to nothing, lead back
+    /// outside, where another link may be claimed.
+    fn knock(&mut self, knock: Knock) -> Result<Opened, Error> {
+        match knock {
+            Knock::Claim((handle, secret)) => {
+                let (Stands::Outside(central) | Stands::Claimed(central, _)) = &self.stands else {
+                    return Err(Error::Rejected);
+                };
+                let central = central.clone();
+                let claim = Account::claim_pairing(central.clone(), &handle, &secret)?;
+                let code = claim.comparison_code();
+                self.stands = Stands::Claimed(central, Box::new(claim));
+                Ok(Opened::Claimed(code))
+            }
+            Knock::Approved => match &self.stands {
+                Stands::Claimed(_, claim) => claim.approved().map(Opened::Approved),
+                _ => Err(Error::Rejected),
+            },
+            Knock::Redeem => {
+                let Stands::Claimed(central, _) = &self.stands else {
+                    return Err(Error::Rejected);
+                };
+                let central = central.clone();
+                let outside = Stands::Outside(central.clone());
+                let Stands::Claimed(_, claim) = std::mem::replace(&mut self.stands, outside) else {
+                    return Err(Error::Rejected);
+                };
+                let paired = claim.redeem()?;
+                let who = paired.who();
+                self.stands = Stands::Redeemed(central, Box::new(paired));
+                Ok(Opened::Redeemed(who))
+            }
+            Knock::Accept | Knock::Decline => {
+                let Stands::Redeemed(central, _) = &self.stands else {
+                    return Err(Error::Rejected);
+                };
+                let outside = Stands::Outside(central.clone());
+                let Stands::Redeemed(_, paired) = std::mem::replace(&mut self.stands, outside)
+                else {
+                    return Err(Error::Rejected);
+                };
+                if matches!(knock, Knock::Decline) {
+                    let _ = paired.decline();
+                    return Ok(Opened::Declined);
+                }
+                let handle = paired.profile_handle();
+                *self = Self::new(paired.accept()?);
+                Ok(Opened::Signed(handle))
+            }
+        }
     }
 
     /// The time is `now`: renews the session and asks whether it lives, each
     /// when it is due. Says so once it has ended.
     pub fn tick(&mut self, now: Instant) -> Option<Message> {
-        let account = self.account.as_ref()?;
+        let Stands::In(account) = &self.stands else {
+            return None;
+        };
         if now >= self.check_at {
             if account.check_active() == Err(Error::Rejected) {
                 return self.gone();
@@ -254,7 +417,7 @@ impl Served {
 
     /// The keys are wiped with the account.
     fn gone(&mut self) -> Option<Message> {
-        self.account = None;
+        self.stands = Stands::Gone;
         wire::write(&ToGame::Gone).ok()
     }
 }
