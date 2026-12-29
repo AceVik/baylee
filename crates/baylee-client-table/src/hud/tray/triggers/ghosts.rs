@@ -13,13 +13,14 @@ use crate::hud::LifeCell;
 use baylee_core::ids::PlayerId;
 
 /// What one seat's total would come to.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 struct Total {
     player: PlayerId,
     mark: Option<char>,
     before: String,
     after: String,
-    falls: bool,
+    /// The player is out, in this ink: paler where they only may be.
+    falls: Option<Color>,
 }
 
 /// What the sheet has worked out and the table tells. Written with the sheet.
@@ -55,7 +56,7 @@ impl Telling {
                     mark,
                     before: before.to_string(),
                     after: after.to_string(),
-                    falls: m.falls,
+                    falls: m.falls.then(|| outlook::feared(drawn, palette::DOCK_INK)),
                 })
             })
             .collect();
@@ -229,8 +230,8 @@ fn spawn_total(
     }
     let before = format!("{} \u{2192}", total.before);
     let before = say(commands, pen, &before, (13.0, SOFT), false, false);
-    let after = if total.falls {
-        mark(commands, pen, '\u{f54c}', 13.0, palette::DOCK_INK)
+    let after = if let Some(ink) = total.falls {
+        mark(commands, pen, '\u{f54c}', 13.0, ink)
     } else {
         say(
             commands,

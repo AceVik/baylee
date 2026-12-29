@@ -11,6 +11,8 @@ pub(super) struct Outlook {
     pub forecast: Forecast,
     /// Whether any row says anything, so the column is worth its room.
     pub speaks: bool,
+    /// By row: what is open about it is the player's to choose.
+    choices: Vec<bool>,
 }
 
 /// One line of it: a player, or every opponent at once.
@@ -41,21 +43,38 @@ const COLUMN: f32 = 186.0;
 const SMALLER: f32 = 1.5;
 
 /// How wide this letter is written at most, near enough to lay a column out
-/// by: a little over half as wide as it is high, and an East Asian one, whose
-/// face is drawn larger, wider than that.
+/// by: the interface's Latin and Cyrillic letters in eight widths against
+/// their size, and an East Asian one as wide as it is high.
 const fn letter(c: char, size: f32) -> f32 {
-    if c >= '\u{1100}' {
-        size * 1.2
-    } else {
-        size * 0.57
-    }
+    let share = match c {
+        '\u{2e80}'.. => 1.02,
+        ' ' | '\'' | '\u{2019}' => 0.18,
+        'i' | 'l' | 'j' | 'I' | '.' | ',' | ':' | '-' | '\u{b7}' => 0.29,
+        'f' | 'r' | 't' | 'J' | '1' | '\u{433}' => 0.36,
+        'c' | 'e' | 's' | 'v' | 'x' | 'y' | 'z' => 0.45,
+        // The broad ones, of Cyrillic too: \u{416} \u{41c} \u{424} \u{428}
+        // \u{429} \u{42b} \u{42e} like an M, the others like a w.
+        'm' | 'M' | 'W' | '\u{416}' | '\u{41c}' | '\u{424}' | '\u{428}' | '\u{429}' | '\u{42b}'
+        | '\u{42e}' => 0.92,
+        'w' | '\u{2026}' | '\u{414}' | '\u{418}' | '\u{419}' | '\u{41d}' | '\u{426}'
+        | '\u{436}' | '\u{43c}' | '\u{444}' | '\u{448}' | '\u{449}' | '\u{44b}' | '\u{44e}' => 0.75,
+        'A'..='Z' | '\u{410}'..='\u{42f}' => 0.62,
+        _ => 0.53,
+    };
+    size * share * crate::hud::UI_SCALE
 }
 
-/// A short name of broad letters is wider than their mean.
+/// A name of a few broad letters is wider than their mean.
 const SLACK: f32 = 4.0;
 
-fn wide(text: &str, size: f32) -> f32 {
-    SLACK + text.chars().map(|c| letter(c, size)).sum::<f32>()
+/// How wide a player's name is written at most.
+pub(super) fn wide(text: &str, size: f32) -> f32 {
+    SLACK + known(text, size)
+}
+
+/// The same of the interface's own words, whose letters are known.
+pub(super) fn known(text: &str, size: f32) -> f32 {
+    text.chars().map(|c| letter(c, size)).sum()
 }
 
 /// As much of a name as there is room for, and that it goes on.
@@ -88,7 +107,15 @@ impl Outlook {
             .steps
             .iter()
             .any(|step| step.open || step.never || !step.moved.is_empty());
-        Self { forecast, speaks }
+        let choices = runs
+            .iter()
+            .map(|run| run.iter().any(|one| drawn.sheet.waits_for_a_choice(*one)))
+            .collect();
+        Self {
+            forecast,
+            speaks,
+            choices,
+        }
     }
 
     /// The width of the column: its widest entry's, or nothing where there is
@@ -105,7 +132,49 @@ impl Outlook {
             .flat_map(|step| told(drawn, &step.moved))
             .map(|told| wide(&told.who, size(look) - SMALLER) + PART)
             .fold(0.0, f32::max);
-        (name + CHANGE + PART + RESULT).clamp(NARROWEST, COLUMN)
+        let figures = name + CHANGE + PART + RESULT;
+        let open = self
+            .forecast
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| step.open)
+            .map(|(place, _)| wide(self.open_words(drawn, place).0, size(look) - SMALLER))
+            .fold(0.0, f32::max);
+        figures.max(open).clamp(NARROWEST, COLUMN)
+    }
+
+    /// What stands where an open row has no number, and why it has none.
+    fn open_words(&self, drawn: &Drawn<'_>, place: usize) -> (&'static str, &'static str) {
+        let (says, why) = if self.choices.get(place).copied().unwrap_or_default() {
+            (Phrase::TriggerForecastChoice, Phrase::TriggerForecastOpen)
+        } else {
+            (
+                Phrase::TriggerForecastOpenCell,
+                Phrase::TriggerForecastUnknown,
+            )
+        };
+        (says.text(drawn.lang), why.text(drawn.lang))
+    }
+
+    /// About how wide the end of it is, in the foot.
+    pub fn total_width(&self, drawn: &Drawn<'_>) -> f32 {
+        const GAPS: f32 = 16.0;
+        /// A mark, a total before and one after it.
+        const SUM: f32 = 72.0;
+        let lines = told(drawn, &self.forecast.total);
+        let sums: f32 = lines
+            .iter()
+            .take(3)
+            .map(|told| wide(&told.who, 12.0) + SUM + GAPS)
+            .sum();
+        // How it ends, or how much is open.
+        let words = if self.forecast.ending == Ending::GoesOn && self.forecast.open == 0 {
+            0.0
+        } else {
+            140.0
+        };
+        sums + words
     }
 
     /// Whether the asking player is out once this row has resolved.
@@ -113,7 +182,7 @@ impl Outlook {
         self.forecast.steps.get(place).is_some_and(|step| {
             step.moved
                 .iter()
-                .any(|m| m.falls && m.who == drawn.grid.view.seat)
+                .any(|m| m.falls && m.who == drawn.sheet.table().me)
         })
     }
 
@@ -127,7 +196,7 @@ impl Outlook {
 }
 
 /// A player by the name the table gives them.
-fn name_of(drawn: &Drawn<'_>, who: PlayerId) -> String {
+pub(super) fn name_of(drawn: &Drawn<'_>, who: PlayerId) -> String {
     if who == drawn.grid.view.seat {
         return Phrase::You.text(drawn.lang).to_owned();
     }
@@ -140,10 +209,10 @@ fn name_of(drawn: &Drawn<'_>, who: PlayerId) -> String {
         .map_or_else(String::new, |seat| seat.display_name.clone())
 }
 
-/// The lines for what moved: me first, and the opponents as one where the
+/// The lines for what moved: whose triggers they are first, and the opponents as one where the
 /// same happens to all of them.
 fn told(drawn: &Drawn<'_>, moved: &[Moved]) -> Vec<Told> {
-    let me = drawn.grid.view.seat;
+    let me = drawn.sheet.table().me;
     let mut lines: Vec<Told> = moved
         .iter()
         .filter(|m| m.who == me)
@@ -207,7 +276,12 @@ fn in_words(drawn: &Drawn<'_>, moved: &[Moved]) -> Vec<String> {
             said.push(Phrase::TriggerForecastCards.fill(lang, &[&who, &m.cards.to_string()]));
         }
         if m.falls {
-            said.push(Phrase::TriggerForecastFalls.fill(lang, &[&who]));
+            let falls = if drawn.sheet.is_certain() {
+                Phrase::TriggerForecastFalls
+            } else {
+                Phrase::TriggerForecastMayFall
+            };
+            said.push(falls.fill(lang, &[&who]));
         }
     }
     said
@@ -266,12 +340,28 @@ fn put_out(figures: &mut Vec<Figure>, told: &Told) {
     });
 }
 
-/// The ink of a skull: red where it is the asking player's.
+/// The ink of a skull: red where it is the player's whose triggers they are.
 fn fallen(drawn: &Drawn<'_>, moved: &Moved) -> Color {
-    if moved.who == drawn.grid.view.seat {
-        RED
+    feared(
+        drawn,
+        if moved.who == drawn.sheet.table().me {
+            RED
+        } else {
+            palette::DOCK_INK
+        },
+    )
+}
+
+/// How much of its ink a mark keeps that says what may happen.
+const FEARED: f32 = 0.55;
+
+/// The ink of a mark for what an order leads to: whole where that is known,
+/// and paler where the player only may fall.
+pub(super) fn feared(drawn: &Drawn<'_>, ink: Color) -> Color {
+    if drawn.sheet.is_certain() {
+        ink
     } else {
-        palette::DOCK_INK
+        ink.with_alpha(FEARED)
     }
 }
 
@@ -323,9 +413,14 @@ pub(super) fn spawn_step(
     let size = size(look);
     let mut hint = Vec::new();
     if step.never {
-        hint.push(Phrase::TriggerForecastNever.text(drawn.lang).to_owned());
+        let never = if drawn.sheet.is_certain() {
+            Phrase::TriggerForecastNever
+        } else {
+            Phrase::TriggerForecastMayNever
+        };
+        hint.push(never.text(drawn.lang).to_owned());
         let row = line(commands, look, PART, JustifyContent::FlexEnd);
-        let glyph = mark(commands, pen, '\u{f05e}', size, SOFT);
+        let glyph = mark(commands, pen, '\u{f05e}', size, feared(drawn, SOFT));
         commands.entity(row).add_child(glyph);
         commands.entity(column).add_child(row);
     }
@@ -350,19 +445,15 @@ pub(super) fn spawn_step(
     }
     hint.extend(in_words(drawn, &step.moved));
     if step.open {
-        hint.push(Phrase::TriggerForecastOpen.text(drawn.lang).to_owned());
+        let (says, why) = outlook.open_words(drawn, place);
+        hint.push(why.to_owned());
         let row = line(commands, look, PART, JustifyContent::FlexEnd);
-        // It begins where a change would, so it stands in the grid.
-        let cell = cell(
-            commands,
-            look,
-            CHANGE + PART + RESULT,
-            JustifyContent::FlexStart,
-        );
+        // It ends where a number would.
+        let cell = cell(commands, look, look.outlook, JustifyContent::FlexEnd);
         let open = say(
             commands,
             pen,
-            Phrase::TriggerForecastOpenCell.text(drawn.lang),
+            says,
             (size - SMALLER, SOFT.with_alpha(0.8)),
             false,
             false,
@@ -509,11 +600,33 @@ pub(super) fn spawn_total(
     let forecast = &outlook.forecast;
     let lang = drawn.lang;
     let mut hint = vec![Phrase::TriggerForecast.text(lang).to_owned()];
+    // Only what is known to the end is said for certain.
+    let of = |certain, may| {
+        if drawn.sheet.is_certain() {
+            certain
+        } else {
+            may
+        }
+    };
     let ending = match forecast.ending {
+        // "You win" would be said to somebody else.
+        _ if drawn.sheet.for_an_opponent().is_some() => None,
         Ending::GoesOn => None,
-        Ending::Won => Some(('\u{f091}', Phrase::TriggerForecastWon, palette::CANDLE)),
-        Ending::Lost => Some(('\u{f54c}', Phrase::TriggerForecastLost, RED)),
-        Ending::Drawn => Some(('\u{f24e}', Phrase::TriggerForecastDrawn, palette::DOCK_INK)),
+        Ending::Won => Some((
+            '\u{f091}',
+            of(Phrase::TriggerForecastWon, Phrase::TriggerForecastMayWin),
+            palette::CANDLE,
+        )),
+        Ending::Lost => Some((
+            '\u{f54c}',
+            of(Phrase::TriggerForecastLost, Phrase::TriggerForecastMayLose),
+            RED,
+        )),
+        Ending::Drawn => Some((
+            '\u{f24e}',
+            of(Phrase::TriggerForecastDrawn, Phrase::TriggerForecastMayDraw),
+            palette::DOCK_INK,
+        )),
     };
     let lines = told(drawn, &forecast.total);
     let room = if look.narrow || ending.is_some() {
@@ -566,6 +679,41 @@ pub(super) fn spawn_total(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The letters are written no wider than a column is laid out for, by the
+    /// shipped faces, and the estimate is not far off either.
+    #[test]
+    fn a_word_is_written_no_wider_than_it_is_reckoned() {
+        for file in ["Regular", "Medium", "Bold"] {
+            let path = format!(
+                "{}/../baylee-client/assets/fonts/AlegreyaSans-{file}.ttf",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let data = std::fs::read(path).unwrap();
+            let font = swash::FontRef::from_index(&data, 0).unwrap();
+            let metrics = font.glyph_metrics(&[]).scale(12.0 * crate::hud::UI_SCALE);
+            for word in [
+                "\u{423}\u{432}\u{435}\u{440}\u{435}\u{43d}\u{43d}\u{44b}\u{439} 1",
+                "\u{41a}\u{430}\u{436}\u{434}\u{44b}\u{439} \u{43f}\u{440}\u{43e}\u{442}\u{438}\u{432}\u{43d}\u{438}\u{43a}",
+                "Confirm\u{e9} 1",
+                "Jeder Gegner",
+                "Ogni avversario",
+                "Wahl offen",
+                "MWMWMW",
+                "Remember",
+            ] {
+                let drawn: f32 = word
+                    .chars()
+                    .map(|c| metrics.advance_width(font.charmap().map(c)))
+                    .sum();
+                let reckoned = known(word, 12.0);
+                assert!(
+                    drawn <= reckoned + SLACK && reckoned <= 1.25 * drawn,
+                    "{word}: {drawn} in {file}, reckoned {reckoned}"
+                );
+            }
+        }
+    }
 
     /// A name is written whole where it fits, and else says that it goes on;
     /// what is left of it always fits.
