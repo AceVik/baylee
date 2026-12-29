@@ -411,7 +411,7 @@ fn admit(state: &mut LobbyState, mut finished: Finished) {
         if let Some(refused) = refused
             && let Ok(mut inbox) = worker.inbox.lock()
         {
-            *inbox = Some(refused);
+            *inbox = Some(*refused);
         }
         return;
     }

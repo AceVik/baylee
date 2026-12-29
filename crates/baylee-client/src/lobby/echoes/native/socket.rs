@@ -75,16 +75,16 @@ impl Live {
         run: uuid::Uuid,
         handle: Option<&central::Handle>,
         connection: &Connection,
-    ) -> Result<(), Finished> {
+    ) -> Result<(), Box<Finished>> {
         match self.enqueue(done.work.clone(), handle, connection) {
             Ok(()) => {
                 self.seating = Some(Seating::new(done, run));
                 Ok(())
             }
-            Err(error) => Err(Finished {
+            Err(error) => Err(Box::new(Finished {
                 failure: Some(error),
                 ..done
-            }),
+            })),
         }
     }
 
@@ -179,7 +179,7 @@ impl Live {
                     self.frame(text.as_bytes(), handle, &mut updates)
                 }
                 WsEvent::Closed | WsEvent::Error(_) => Err(Error::Unavailable),
-                _ => Ok(()),
+                WsEvent::Message(_) => Ok(()),
             };
             if let Err(error) = result {
                 self.failed(error, &mut updates);

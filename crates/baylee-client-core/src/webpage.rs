@@ -230,7 +230,10 @@ mod tests {
         // Its address alone tells Baylee's own page from a gateway's; a developer's
         // has to be told.
         assert!(own_page(own, false) && own_page(local, true));
-        for foreign in ["https://play.baylee.app.example.org", "http://play.baylee.app"] {
+        for foreign in [
+            "https://play.baylee.app.example.org",
+            "http://play.baylee.app",
+        ] {
             assert!(!own_page(Some(foreign), false) && !own_page(Some(foreign), true));
         }
         assert!(!own_page(local, false) && !own_page(None, true));
