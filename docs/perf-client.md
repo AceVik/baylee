@@ -1552,7 +1552,9 @@ and the automatic quality of phones and browsers has a third, smaller step for
 them (`FilmOnly`), which was not measured either. Effects `Low` and reduced motion
 leave them out.
 
-## The phone (29 December 2026)
+## The phone
+
+Measured on 29 December 2026.
 
 A Pixel 6 Pro (Mali-G78, Android 17, 3120 × 1440, 60 Hz), over wireless `adb`
 and off the charger or on a wireless one. `release` with `dev-control`, but
@@ -1615,7 +1617,9 @@ on either. A table opened in 7.8 s against 8.5 s, once each.
 **Open:** the rate after ten minutes of play, memory (2.2 GB in all at a table,
 1.5 GB of it the graphics chip's), the shipped profile, and any other phone.
 
-## One shader at a time (29 December 2026)
+## One shader at a time
+
+Measured on 29 December 2026.
 
 `/perf` says what a frame costs, `/hide` what one kind of drawing adds to it.
 Neither resolves a shader that takes a tenth of a millisecond, a passive window
@@ -1650,7 +1654,9 @@ A desktop card hides what a phone feels: texture reads are nearly free on it,
 bandwidth is not the limit, and it draws no tiles. The order below is this
 card's.
 
-## The sky behind the table (29 December 2026)
+## The sky behind the table
+
+Measured on 29 December 2026.
 
 The sky was the dearest thing in a duel's picture: on a Pixel 6 Pro about 15 of
 the frame's 27 million GPU cycles, on a desktop card at noon more than
