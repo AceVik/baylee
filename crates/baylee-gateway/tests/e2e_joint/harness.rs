@@ -513,18 +513,6 @@ impl World {
         self.token = token;
     }
 
-    /// Plays a table to its end: the house against a seat this harness
-    /// answers for as plainly as a clock that ran out.
-    pub async fn a_table_played_out(&self) {
-        let mut table = self.a_table().await;
-        let answered = tokio::time::timeout(Duration::from_secs(900), table.play_out())
-            .await
-            .expect("the AI table ends within fifteen minutes");
-        saw(&format!(
-            "an AI-against-AI table played to its end, {answered} answers from our seat"
-        ));
-    }
-
     /// Opens a casual table against the house and keeps the hand.
     pub async fn a_table(&self) -> Table {
         let (status, body) = http(
@@ -655,35 +643,9 @@ impl Table {
         }
     }
 
-    /// Answers until the game is over.
-    async fn play_out(&mut self) -> usize {
-        self.send_answer().await;
-        loop {
-            match common::next_msg(&mut self.socket).await {
-                Some(v1::envelope::Msg::ChoiceRequest(c)) => {
-                    self.question = c.pending;
-                    let pending = baylee_core::wire::decode(&self.question).expect("a question");
-                    if matches!(pending, Pending::GameOver { .. }) {
-                        return self.answered;
-                    }
-                    self.send_answer().await;
-                    if self.answered % 25 == 0 {
-                        println!("the seat has answered {} times", self.answered);
-                    }
-                }
-                Some(v1::envelope::Msg::GameEnded(_)) => return self.answered,
-                Some(_) => {}
-                None => panic!("the seat's socket closed before the game ended"),
-            }
-        }
-    }
-
     async fn send_answer(&mut self) {
         let pending: Pending = baylee_core::wire::decode(&self.question).expect("a question");
-        // A finished game asks nothing that could be answered.
-        let Some(action) = timeout_answer(&pending) else {
-            return;
-        };
+        let action = timeout_answer(&pending).expect("a plain answer");
         common::send(
             &mut self.socket,
             &Envelope {

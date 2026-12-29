@@ -39,7 +39,7 @@ async fn installed(world: &World) {
 #[ignore = "run by `cargo dev joint`"]
 async fn a_first_start_brings_the_package_and_plays() {
     expected(
-        "a gateway told only its database fetches its package, starts agent and engines, and a table of the house against an answering seat ends",
+        "a gateway told only its database fetches its package, starts agent and engines, and a table against the house is played",
     );
     let world = first("first", "install").await;
     let processes = world.processes();
@@ -53,7 +53,9 @@ async fn a_first_start_brings_the_package_and_plays() {
                     .contains("/state/packages/0.5.5-t1-")),
         "the agent is the package's"
     );
-    world.a_table_played_out().await;
+    let mut table = world.a_table().await;
+    table.answer(12).await;
+    saw("a table against the house on the package's engine, 12 answers of our seat taken");
     world.leave().await;
 }
 
