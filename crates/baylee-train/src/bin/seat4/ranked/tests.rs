@@ -22,6 +22,61 @@ use tokio_tungstenite::tungstenite::Message;
 
 const ME: PlayerId = PlayerId::new(0);
 
+fn ranked_args(extra: &[&str]) -> Result<Args, clap::Error> {
+    use clap::Parser as _;
+    let base = [
+        "ranked",
+        "--model",
+        "missing",
+        "--account",
+        "test",
+        "--token-key",
+        "test",
+    ];
+    Args::try_parse_from(base.into_iter().chain(extra.iter().copied()))
+}
+
+#[test]
+fn ranked_depth_follows_the_export_unless_explicit() {
+    let default = ranked_args(&[]).unwrap();
+    let measured = super::super::Policy::measured();
+    assert_eq!(default.policy(CatalogPolicy4::Exact, false), measured);
+    assert_eq!(
+        default.policy(CatalogPolicy4::Exact, true),
+        super::super::Policy {
+            thinking_steps: 3,
+            ..measured
+        }
+    );
+    for k in [3, 5, 7, 11] {
+        let args = ranked_args(&["--thinking-steps", &k.to_string()]).unwrap();
+        assert_eq!(args.policy(CatalogPolicy4::Exact, true).thinking_steps, k);
+    }
+    // Keep an explicit K2 for model validation, even when it is the legacy default.
+    let explicit = ranked_args(&["--thinking-steps", "2"]).unwrap();
+    assert_eq!(
+        explicit.policy(CatalogPolicy4::Exact, true).thinking_steps,
+        2
+    );
+    for invalid in ["0", "12"] {
+        assert!(ranked_args(&["--thinking-steps", invalid]).is_err());
+    }
+}
+
+#[test]
+fn ranked_strict_k11_has_no_tactical_groups_and_reports_the_selected_depth() {
+    let args = ranked_args(&["--strict-raw-policy", "--thinking-steps", "11"]).unwrap();
+    let mut pilot = pilot("baylee");
+    pilot.policy = args.policy(CatalogPolicy4::Exact, true);
+    assert!(pilot.policy.raw && pilot.policy.tactics_rules.is_empty());
+    assert!(pilot.told().contains("depth 11 on cpu"));
+    let core = LiveSeat4::new(Script::default(), DeckList::default(), ME);
+    let record = pilot.record(&core, 0, &[], "ended");
+    assert_eq!(record["thinking_steps"], 11);
+    assert_eq!(record["strict_raw"], true);
+    assert_eq!(record["rule_groups"], "");
+}
+
 #[test]
 fn strict_failure_never_requests_house_handover() {
     assert!(failure(true, "failed".to_owned()).is_err());
@@ -33,7 +88,10 @@ fn strict_failure_never_requests_house_handover() {
 
 #[test]
 fn member_head_requires_strict_policy_before_loading() {
-    let result = NetPilot::new(Path::new("missing"), "baylee", false, Some("member".into()));
+    assert!(ranked_args(&["--strict-member-head", "member"]).is_err());
+    let mut args = ranked_args(&[]).unwrap();
+    args.strict_member_head = Some("member".into());
+    let result = NetPilot::new(&args);
     assert!(result.err().unwrap().to_string().contains("strict raw"));
 }
 
@@ -495,8 +553,9 @@ fn pilot(label: &str) -> NetPilot {
         label: "r1-4eb".into(),
         sha256: "0".repeat(64),
         profile: profile_for(label).unwrap(),
-        catalog: CatalogPolicy4::Drift,
-        strict_raw: false,
+        policy: ranked_args(&[])
+            .unwrap()
+            .policy(CatalogPolicy4::Drift, false),
         member_head: None,
         unread: compat::Unread::default(),
         broken: Mutex::new(None),

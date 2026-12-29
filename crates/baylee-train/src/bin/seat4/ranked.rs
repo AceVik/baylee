@@ -4,9 +4,8 @@
 //!
 //! The runner signs in with its runner token, offers the account's decks,
 //! takes each match's admission and keeps its sessions as it does for the
-//! house; [`NetPilot`] only plays a match's seat, at what Baylee AI is
-//! measured at ([`super::Policy::measured`]: greedy, the tactical layer with
-//! the bundle, depth K). The net's recurrent memory is the game it saw from
+//! house. [`NetPilot`] plays each match with one policy and depth selected
+//! before the first offer. The net's recurrent memory is the game it saw from
 //! its opening, so a socket that drops, an observation that fails, or a
 //! first socket that opens mid-game (a runner that restarted) hands the seat
 //! over ([`Piloted::HandOver`]), and the runner's house fallback plays the
@@ -72,7 +71,7 @@ pub fn profile_for(label: &str) -> anyhow::Result<String> {
     Ok(profile)
 }
 
-/// The trained net at what it is measured at, flying an AI account's seats.
+/// The trained net flying an AI account's seats.
 pub struct NetPilot {
     /// The export directory, canonical.
     model: PathBuf,
@@ -82,9 +81,8 @@ pub struct NetPilot {
     sha256: String,
     /// The runner's key ([`profile_for`]).
     profile: String,
-    /// How its card catalog binds to this build's.
-    catalog: CatalogPolicy4,
-    strict_raw: bool,
+    /// The same policy for startup, every match, and the ranked records.
+    policy: super::Policy,
     member_head: Option<PathBuf>,
     /// This build's cards it does not read as it was trained.
     unread: compat::Unread,
@@ -117,7 +115,7 @@ impl Engine {
     /// `cpu`; otherwise the driver's provider, strictly, so a provider this
     /// build lacks or that does not start is an error here. `auto` takes the
     /// first provider this build carries, the CPU only when it carries none.
-    fn from_env(model: &Path, catalog: CatalogPolicy4) -> anyhow::Result<Self> {
+    fn from_env(model: &Path, policy: &super::Policy) -> anyhow::Result<Self> {
         let raw = match std::env::var("BAYLEE_EP") {
             Ok(raw) => raw,
             Err(std::env::VarError::NotPresent) => return Ok(Self::Cpu),
@@ -144,11 +142,11 @@ impl Engine {
         let net = BatchedNet4::load_with_hardware(
             model,
             BatchLimits4::for_rows(ROWS_PER_CALL),
-            catalog,
+            policy.catalog,
             &hardware,
             1,
         )?;
-        net.open_lanes([0, baylee_train_ops::measured::THINKING_STEPS])?;
+        net.open_lanes([0, policy.thinking_steps])?;
         Ok(Self::Driver { net, accelerator })
     }
 
@@ -162,29 +160,14 @@ impl Engine {
 }
 
 impl NetPilot {
-    /// The net in `model`, under the key `net:<net_label>`: its catalog
-    /// bound the closest way this build allows (exact, else the strict
-    /// superset, else drift), and loaded once here, so a model that cannot
-    /// play never offers.
-    ///
-    /// # Errors
-    /// A label Central would not take, or a model that does not load.
-    /// Construct a pilot with optional fail-closed raw policy.
-    ///
-    /// # Errors
-    /// Rejects an incompatible catalog or model.
-    pub fn new(
-        model: &Path,
-        net_label: &str,
-        strict_raw: bool,
-        member_head: Option<PathBuf>,
-    ) -> anyhow::Result<Self> {
+    /// Resolve and check the policy and graphs before the first offer.
+    fn new(args: &Args) -> anyhow::Result<Self> {
         ensure!(
-            strict_raw || member_head.is_none(),
+            args.strict_raw_policy || args.strict_member_head.is_none(),
             "member head requires strict raw policy"
         );
-        let profile = profile_for(net_label)?;
-        let selected = super::model_selection::Selected::fixed(model)?;
+        let profile = profile_for(&args.net_label)?;
+        let selected = super::model_selection::Selected::fixed(&args.model)?;
         let compared = compat::compare(&selected.model).context("compare the model's catalog")?;
         let catalog = if digest(&compared.model)? == digest(&compared.compiled)? {
             CatalogPolicy4::Exact
@@ -196,20 +179,27 @@ impl NetPilot {
         let unread = compat::Unread::of(&compared);
         drop(compared);
         ensure!(
-            !strict_raw || catalog == CatalogPolicy4::Exact,
+            !args.strict_raw_policy || catalog == CatalogPolicy4::Exact,
             "strict raw requires the exact compiled card catalog"
         );
-        let engine = Engine::from_env(&selected.model, catalog)
+        let policy = args.policy(catalog, selected.uses_g3_depths());
+        let engine = Engine::from_env(&selected.model, &policy)
             .context("open the net where BAYLEE_EP says")?;
         let first = match &engine {
-            Engine::Cpu => load(&selected.model, catalog, strict_raw),
-            Engine::Driver { net, .. } => shared(net, catalog, strict_raw),
-        }
-        .context("load the net")?;
+            Engine::Cpu => {
+                let mut brain =
+                    super::load_brain(&policy, &selected.model).context("load the net")?;
+                brain
+                    .prepare_duel_graphs()
+                    .context("open the ranked CPU graphs")?;
+                brain
+            }
+            Engine::Driver { net, .. } => super::configure_brain(&policy, NetPlayer4::shared(net))?,
+        };
         drop(seat_core(
             first,
-            strict_raw,
-            member_head.as_deref(),
+            policy.raw,
+            args.strict_member_head.as_deref(),
             DeckList::default(),
             PlayerId::new(0),
         )?);
@@ -218,9 +208,8 @@ impl NetPilot {
             label: selected.label,
             sha256: selected.model_sha256,
             profile,
-            catalog,
-            strict_raw,
-            member_head,
+            policy,
+            member_head: args.strict_member_head.clone(),
             unread,
             broken: Mutex::new(None),
             engine,
@@ -230,15 +219,17 @@ impl NetPilot {
     /// What the runner's start log says of the net.
     #[must_use]
     pub fn told(&self) -> String {
-        if self.strict_raw {
+        if self.policy.raw {
             return format!(
-                "seat4 {}: net {} (net.pt {}) strict raw greedy, exact catalog; failures abort without runner house fallback",
+                "seat4 {}: net {} (net.pt {}) strict raw greedy, exact catalog, depth {} on {}. Failures abort without runner house fallback",
                 baylee_build::short(),
                 self.label,
-                &self.sha256[..12.min(self.sha256.len())]
+                &self.sha256[..12.min(self.sha256.len())],
+                self.policy.thinking_steps,
+                self.engine.name(),
             );
         }
-        let reads = match self.catalog {
+        let reads = match self.policy.catalog {
             CatalogPolicy4::Exact => "this build's own catalog".to_owned(),
             CatalogPolicy4::Superset => format!(
                 "an older export on a newer catalog (superset, {} cards appended)",
@@ -255,7 +246,7 @@ impl NetPilot {
             baylee_build::short(),
             self.label,
             &self.sha256[..12.min(self.sha256.len())],
-            baylee_train_ops::measured::THINKING_STEPS,
+            self.policy.thinking_steps,
             match &self.engine {
                 Engine::Cpu => "on the CPU, sessions of its own for every match".to_owned(),
                 Engine::Driver { .. } => format!(
@@ -298,11 +289,11 @@ impl NetPilot {
             "model": self.label,
             "model_sha256": self.sha256,
             "profile": self.profile,
-            "thinking_steps": baylee_train_ops::measured::THINKING_STEPS,
-            "rule_groups": baylee_train_ops::measured::RULE_GROUPS,
-            "catalog": self.catalog,
+            "thinking_steps": self.policy.thinking_steps,
+            "rule_groups": self.policy.tactics_rules,
+            "catalog": self.policy.catalog,
             "engine": self.engine.name(),
-            "strict_raw": self.strict_raw,
+            "strict_raw": self.policy.raw,
             "member_head":core.member_counts().map(|(choices,ties)| serde_json::json!({
                 "onnx_sha256":baylee_train::live4::MEMBER_GRAPH_SHA256,
                 "choices":choices,"top_score_ties":ties,"tie_break":"last_maximum_in_menu_order"
@@ -314,34 +305,6 @@ impl NetPilot {
             "report": core.report(),
         })
     }
-}
-
-/// What Baylee AI plays at, its catalog bound by `catalog`; with
-/// `strict_raw`, the raw net alone.
-fn measured(catalog: CatalogPolicy4, strict_raw: bool) -> super::Policy {
-    let mut policy = super::Policy {
-        catalog,
-        raw: strict_raw,
-        ..super::Policy::measured()
-    };
-    if strict_raw {
-        policy.tactics_rules.clear();
-    }
-    policy
-}
-
-/// The measured net in `model` on CPU sessions of its own.
-fn load(model: &Path, catalog: CatalogPolicy4, strict_raw: bool) -> anyhow::Result<NetPlayer4> {
-    super::load_brain(&measured(catalog, strict_raw), model)
-}
-
-/// A measured player on the process's shared `net`.
-fn shared(
-    net: &Arc<BatchedNet4>,
-    catalog: CatalogPolicy4,
-    strict_raw: bool,
-) -> anyhow::Result<NetPlayer4> {
-    super::configure_brain(&measured(catalog, strict_raw), NetPlayer4::shared(net))
 }
 
 /// The seat `brain` plays as at `seat` with `deck`: opening required, and
@@ -391,7 +354,7 @@ impl Pilot for NetPilot {
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
             let match_id = uuid::Uuid::from_bytes(seat.link.assignment().match_id);
-            let (catalog, strict_raw) = (self.catalog, self.strict_raw);
+            let strict_raw = self.policy.raw;
             let member_head = self.member_head.clone();
             let me = PlayerId::new(seat.link.assignment().seat);
             let deck = seat.deck.bridge.list.clone();
@@ -399,9 +362,10 @@ impl Pilot for NetPilot {
             let loaded = match &self.engine {
                 Engine::Cpu => {
                     let model = self.model.clone();
+                    let policy = self.policy.clone();
                     tokio::task::spawn_blocking(move || {
                         seat_core(
-                            load(&model, catalog, strict_raw)?,
+                            super::load_brain(&policy, &model)?,
                             strict_raw,
                             member_head.as_deref(),
                             deck,
@@ -410,17 +374,18 @@ impl Pilot for NetPilot {
                     })
                     .await
                 }
-                Engine::Driver { net, .. } => {
-                    Ok(shared(net, catalog, strict_raw).and_then(|brain| {
-                        seat_core(brain, strict_raw, member_head.as_deref(), deck, me)
-                    }))
-                }
+                Engine::Driver { net, .. } => Ok(super::configure_brain(
+                    &self.policy,
+                    NetPlayer4::shared(net),
+                )
+                .and_then(|brain| seat_core(brain, strict_raw, member_head.as_deref(), deck, me))),
             };
             let Ok(Ok(mut core)) = loaded else {
                 let why = "the net's model could not be loaded";
                 self.break_with(why);
                 seat.transcript.write_value(
-                    &serde_json::json!({ "net": { "model": self.label, "failure": why } }),
+                    &serde_json::json!({ "net": { "model": self.label, "failure": why,
+                        "thinking_steps": self.policy.thinking_steps } }),
                 );
                 return failure(strict_raw, why.to_owned());
             };
@@ -516,6 +481,10 @@ struct Args {
     /// `model.onnx.json`, `card_structure.json` and `net.pt`).
     #[arg(long)]
     model: PathBuf,
+    /// G3 supports 3 (default), 5, 7 or 11 steps. Older models default to
+    /// the measured depth and support 1..=8.
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=11))]
+    thinking_steps: Option<u8>,
     /// The account key's label: Central holds the account as
     /// `net:<label>`. A key for the account, not for one export, so the
     /// account keeps its rating as the champion moves on; the export's own
@@ -530,18 +499,31 @@ struct Args {
     strict_member_head: Option<PathBuf>,
 }
 
+impl Args {
+    fn policy(&self, catalog: CatalogPolicy4, g3: bool) -> super::Policy {
+        let mut policy = super::Policy {
+            catalog,
+            raw: self.strict_raw_policy,
+            ..super::Policy::measured()
+        };
+        // The model validates explicit choices when opening the net.
+        policy.thinking_steps =
+            self.thinking_steps
+                .unwrap_or(if g3 { 3 } else { policy.thinking_steps });
+        if policy.raw {
+            policy.tactics_rules.clear();
+        }
+        policy
+    }
+}
+
 /// `seat4 ranked …`: the net loaded and checked first, then the ranked
 /// runner, which arms the stop signals and does the rest
 /// ([`baylee_seat::ranked::cli::run`]).
 pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(std::env::args_os().skip(1));
     // The net plays where `BAYLEE_EP` says (`Engine::from_env`).
-    let pilot = NetPilot::new(
-        &args.model,
-        &args.net_label,
-        args.strict_raw_policy,
-        args.strict_member_head,
-    )?;
+    let pilot = NetPilot::new(&args)?;
     eprintln!("{}", pilot.told());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

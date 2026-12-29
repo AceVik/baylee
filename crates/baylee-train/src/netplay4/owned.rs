@@ -24,11 +24,14 @@ pub(super) fn session<'a>(
     }
 }
 
-#[cfg(feature = "deck-lab")]
+#[cfg(any(feature = "live-seat", feature = "deck-lab"))]
 impl super::NetPlayer4 {
     /// Open the observation and decision graphs before a fixed-depth duel.
     /// Do not run any rows or initialize either seat.
-    pub(crate) fn prepare_duel_graphs(&mut self) -> anyhow::Result<()> {
+    ///
+    /// # Errors
+    /// Requires dedicated sessions, a fixed decision depth and both valid graphs.
+    pub fn prepare_duel_graphs(&mut self) -> anyhow::Result<()> {
         let super::Backend::Owned(sessions) = &mut self.backend else {
             anyhow::bail!("expected dedicated duel sessions");
         };
@@ -49,7 +52,7 @@ impl super::NetPlayer4 {
     }
 }
 
-#[cfg(all(test, feature = "deck-lab"))]
+#[cfg(all(test, any(feature = "live-seat", feature = "deck-lab")))]
 mod tests {
     use super::super::{Backend, NetPlayer4, depth_graph};
 

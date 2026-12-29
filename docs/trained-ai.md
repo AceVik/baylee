@@ -1530,7 +1530,7 @@ once by the initial scores. Scalar and blocker-pair heads remain unchanged.
 The four budgets are 3, 5, 7 and 11. K0 observes only. A shorter budget
 has a different clock, so a K3 trace is not a prefix of K11. Export
 produces exactly five graphs with the `deliberation_v2` confidence contract.
-The Rust offline players validate the complete graph set and select the
+The Rust players validate the complete graph set and select the
 requested graph directly. The default decision budget is 3. Older graphs
 keep their existing depth mapping.
 
@@ -4185,9 +4185,12 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
 - **The key.** Central holds the account as kind `net` with the profile `net:<--net-label>`, by default `net:baylee`: a key for the
   account, not for one export, so Baylee AI keeps one rating as the champion moves on. The export's own name (its directory's) and the
   digest of its `net.pt` go into every match's record instead.
-- **What plays.** What Baylee AI is measured at, the policy a `seat4` started with no policy flags plays (`Policy::measured`, a test holds
-  the two equal): greedy, the tactical layer with the 18-group bundle, depth K from `baylee_train_ops::measured`. No raw policy, no
-  temperature, no search student. The export's card catalog is bound the closest way this build allows, exact, else the strict superset,
+- **Depth.** `--thinking-steps K` sets the decision depth for every match. G3 supports 3 (default), 5, 7 and 11. Older exports
+  support 1 through 8 and default to `baylee_train_ops::measured::THINKING_STEPS`. The runner checks the observation graph
+  and selected decision graph before offering a seat. The start line and match records report the chosen depth.
+- **What plays.** By default the net plays greedily with the 18 measured tactical rule groups. The optional
+  [strict raw pilot](#ranked-strict-raw-pilot) plays without those groups and requires an exact catalog. For example, add
+  `--strict-raw-policy --thinking-steps 11` for strict G3 at K11. The ordinary pilot binds the catalog by exact match, else strict superset,
   else drift (§"Card catalog compatibility"), and the start line says which: `r1-4eb` on the catalog of 27 November binds only by drift,
   1,095 cards withdrawn and 14,141 appended since its export. The net is loaded once at start (about 12 s and 1.1 GB on the build PC), so a
   model that does not load never offers, and again for each match, one brain a match: `max_games` 1 or 2. With `BAYLEE_EP`
@@ -4305,9 +4308,9 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
 `seat4 ranked --strict-raw-policy` opts into a fail-closed raw policy; the
 ordinary ranked pilot retains its measured policy and existing handover.
 The model's card-structure catalog must exactly match the compiled engine.
-Encoder 10 is accepted by the current live wire contract; encoders 8 and 9
-still need additional wire context. This is a contract, not a guarantee that
-an export built against an older catalog will load.
+The current live wire accepts encoders 10 and 11. Encoders 8 and 9 still need
+additional wire context. G3 uses encoder 11 and cannot use the optional E10
+`--strict-member-head`.
 
 This strict implementation accepts neural scalar, subset and single-choice
 answers. In E10, a selected single-choice group is resolved by rescoring that
