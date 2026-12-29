@@ -22,6 +22,7 @@
 
 #[cfg(feature = "dev-control")]
 mod dev;
+pub(crate) mod games;
 #[cfg(feature = "dev-control")]
 pub(crate) use dev::feed as dev_feed;
 
@@ -43,6 +44,7 @@ use baylee_update::relocate::{self, Destination, Moved, SystemTrash, Trash};
 use baylee_update::service::{Command, Report, Service, Settings};
 use baylee_update::{VerifyingKey, Version, sign};
 use bevy::prelude::*;
+use games::Games;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -231,6 +233,8 @@ struct Updater {
     allowed: AtomicBool,
     /// "Remind me later": keep a staged update, skip installing on this quit.
     deferred: AtomicBool,
+    /// The networked games this player still has a seat at.
+    games: Games,
 }
 
 /// What the updater says before Bevy's logger exists: [`begin`] runs before
@@ -384,6 +388,7 @@ fn begun() -> Begun {
         notes.info(format!("updates: begun {ms} ms after the process started"));
     }
     let updater = Updater {
+        games: Games::beside(build.install.as_ref().ok()),
         service: Mutex::new(service),
         install: build.install.ok(),
         version: build.version.to_string(),
@@ -418,7 +423,8 @@ impl Plugin for NativeUpdatePlugin {
         let Some(running) = begun.running else {
             return;
         };
-        app.insert_resource(running.place)
+        app.insert_resource(running.updater.games.clone())
+            .insert_resource(running.place)
             .insert_resource(running.mover)
             .insert_resource(running.notice)
             .insert_resource(running.updater)
@@ -924,15 +930,23 @@ impl Drop for Updater {
         };
         let allowed =
             self.allowed.load(Ordering::Relaxed) && !self.deferred.load(Ordering::Relaxed);
-        if let Some(outcome) = exit_with(install, &self.version, allowed, self.dev) {
+        let waits = self.games.at_exit();
+        if let Some(outcome) = exit_with(install, &self.version, allowed, self.dev, waits) {
             info!("updates: {outcome}");
         }
     }
 }
 
-/// What the exit does, apart from Bevy: installs what is staged, if it may.
-/// Returns what to log, `None` when nothing was staged.
-pub(crate) fn exit_with(install: &Install, from: &str, allowed: bool, dev: bool) -> Option<String> {
+/// What the exit does, apart from Bevy: installs what is staged, if it may and
+/// no game `waits` for this version to come back. Returns what to log, `None`
+/// when nothing was staged.
+pub(crate) fn exit_with(
+    install: &Install,
+    from: &str,
+    allowed: bool,
+    dev: bool,
+    waits: bool,
+) -> Option<String> {
     let staged = apply::staged(install)?;
     if dev {
         return Some(format!(
@@ -943,6 +957,12 @@ pub(crate) fn exit_with(install: &Install, from: &str, allowed: bool, dev: bool)
     if !allowed {
         return Some(format!(
             "{} is staged; automatic updates are off",
+            staged.version
+        ));
+    }
+    if waits {
+        return Some(format!(
+            "{} is staged; it waits for a game that still runs",
             staged.version
         ));
     }

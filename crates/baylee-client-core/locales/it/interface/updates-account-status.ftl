@@ -121,3 +121,7 @@ NewerGatewayArriving = Questo gateway usa una versione più recente. La tua è i
 NewerGatewayReady = Questo gateway usa una versione più recente. La tua è pronta: riavvia Baylee.
 UpdateExpecting = La versione { $version } è in preparazione e arriverà da sola
 PageReload = Ricarica
+UpdateReadyAfterGame = Aggiornamento { $version } pronto – si installa all’uscita dopo la tua partita
+UpdateWaitsForGame = Il tuo aggiornamento è pronto. Aspetta la partita in corso e si installa quando esci dopo di essa.
+UpdatePreparing = La versione { $version } è in preparazione
+NewerGatewayPreparing = Questo gateway usa una versione più recente. La tua è in preparazione.

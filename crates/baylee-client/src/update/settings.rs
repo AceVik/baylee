@@ -416,10 +416,7 @@ pub(super) fn show_settings(
                     checked.as_deref(),
                 ),
                 Some(Asked::Found) => with_checked(
-                    notice
-                        .shown
-                        .as_ref()
-                        .map_or_default(|shown| shown.headline(lang)),
+                    notice.headline(lang).unwrap_or_default(),
                     checked.as_deref(),
                 ),
             },

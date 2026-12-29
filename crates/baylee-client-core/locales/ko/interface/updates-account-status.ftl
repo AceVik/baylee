@@ -118,3 +118,7 @@ NewerGatewayArriving = 이 Gateway는 더 새로운 버전입니다. 업데이�
 NewerGatewayReady = 이 Gateway는 더 새로운 버전입니다. 업데이트가 준비되었습니다. Baylee를 다시 시작하세요.
 UpdateExpecting = 버전 { $version } 준비 중이며 자동으로 받습니다
 PageReload = 새로고침
+UpdateReadyAfterGame = Update { $version } 준비 완료 – 게임이 끝난 뒤 종료할 때 설치됩니다
+UpdateWaitsForGame = 업데이트가 준비되었습니다. 진행 중인 게임이 끝난 뒤 종료할 때 설치됩니다.
+UpdatePreparing = 버전 { $version } 준비 중입니다
+NewerGatewayPreparing = 이 Gateway는 더 새로운 버전입니다. 사용 중인 기기용 업데이트를 준비하고 있습니다.

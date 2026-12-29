@@ -93,6 +93,7 @@ fn without_an_updater(page: bool, gateway: Option<&str>) -> Updating {
 /// How far this client's own update is.
 fn stand(notice: &UpdateNotice) -> Updating {
     match &notice.shown {
+        Some(Shown::Ready { .. }) if notice.waits => Updating::AfterGame,
         Some(Shown::Ready { .. }) => Updating::Ready,
         Some(Shown::Fetching { stage, .. }) if *stage != Fetch::Paused => Updating::Arriving,
         // Found, and the player's to fetch.
@@ -271,6 +272,16 @@ mod tests {
             page: page.clone(),
             why: Why::Off,
         };
+        let waiting = |waits| UpdateNotice {
+            shown: Some(Shown::Ready {
+                version: "0.5.5".into(),
+                page: String::new(),
+            }),
+            waits,
+            ..UpdateNotice::default()
+        };
+        assert_eq!(stand(&waiting(false)), Updating::Ready);
+        assert_eq!(stand(&waiting(true)), Updating::AfterGame);
         let ready = Shown::Ready {
             version: version.clone(),
             page: page.clone(),

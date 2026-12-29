@@ -160,7 +160,8 @@ pub(crate) fn metrics(
 /// is something to say and it was not hidden, and once hidden gone. During a
 /// game none stands, whatever became of the update: the menu's line says it
 /// there. Once the game is over a ready update's restart offer stands at the
-/// top, over the result.
+/// top, over the result; while a networked game still goes on for this player
+/// it is offered nowhere.
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -185,6 +186,8 @@ pub(super) fn show_toast(
     let in_lobby = phase.as_ref().is_none_or(|p| *p.get() == DuelPhase::Closed);
     // Switched off in Settings › Notifications: the bell and Updates say it.
     let wanted = prefs.is_none_or(|p| p.all().chat.notices.of(Kind::Updates).shows());
+    // No restart is offered while a networked game waits for this version.
+    let wanted = wanted && !notice.waits;
     let at_table = phase.is_some_and(|p| *p.get() == DuelPhase::Finished)
         && wanted
         && !notice.hidden
@@ -637,8 +640,7 @@ pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
             shown.headline(lang),
             words::percent_text(lang, progress)
         ),
-        (Some(shown), _) => shown.headline(lang),
-        (None, _) => String::new(),
+        _ => notice.headline(lang).unwrap_or_default(),
     }
 }
 

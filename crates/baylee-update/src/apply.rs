@@ -296,7 +296,11 @@ impl From<io::Error> for ApplyError {
 
 /// Writes `value` as JSON at `path` whole or not at all: a temporary file,
 /// flushed to disk, renamed over the old one.
-pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+///
+/// # Errors
+///
+/// The write's, the flush's or the rename's; the old file then stands.
+pub fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let tmp = path.with_extension("json.tmp");
     let mut file = fs::File::create(&tmp)?;
     file.write_all(&serde_json::to_vec_pretty(value).map_err(io::Error::other)?)?;

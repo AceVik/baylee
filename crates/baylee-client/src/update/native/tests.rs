@@ -15,6 +15,7 @@ fn updater(install: &Install, allowed: bool) -> Updater {
         dev: false,
         allowed: AtomicBool::new(allowed),
         deferred: AtomicBool::new(false),
+        games: Games::beside(Some(install)),
     }
 }
 
@@ -27,6 +28,38 @@ fn clearing_the_world_as_quit_does_installs_the_update() {
     let mut world = World::new();
     world.insert_resource(updater(&install, true));
     world.clear_all();
+    assert_eq!(program(&base), "new");
+    let _ = fs::remove_dir_all(base);
+}
+
+/// Quit, or ⌘Q, in the middle of a networked game: the version that comes
+/// back is the one the table knows. The exit after the game installs.
+#[test]
+fn a_networked_game_that_goes_on_leaves_the_update_staged() {
+    use baylee_client_core::updating::games::RANKED;
+    let (base, install) = installed();
+    stage(&install);
+    let quit = |updater: Updater| {
+        let mut world = World::new();
+        world.insert_resource(updater);
+        world.clear_all();
+    };
+    let at_a_table = updater(&install, true);
+    at_a_table
+        .games
+        .change(|kept| kept.sits(RANKED, "match", games::now()));
+    at_a_table.games.wait(true);
+    quit(at_a_table);
+    assert_eq!(program(&base), "old");
+    assert!(apply::staged(&install).is_some(), "kept for later");
+    // Started again and closed at the front door, with nobody signed in.
+    quit(updater(&install, true));
+    assert_eq!(program(&base), "old");
+
+    let after = updater(&install, true);
+    after.games.change(|kept| kept.over(RANKED, "match"));
+    after.games.wait(false);
+    quit(after);
     assert_eq!(program(&base), "new");
     let _ = fs::remove_dir_all(base);
 }
@@ -131,7 +164,7 @@ fn the_exit_installs_and_the_next_start_says_so_once() {
         "a staged update is announced before any check"
     );
 
-    let said = exit_with(&install, "0.1.0-beta.2", true, false).expect("something staged");
+    let said = exit_with(&install, "0.1.0-beta.2", true, false, false).expect("something staged");
     assert!(said.starts_with("installed 0.1.0-beta.3"), "{said}");
     assert_eq!(program(&base), "new");
 
@@ -163,7 +196,7 @@ fn the_exit_installs_and_the_next_start_says_so_once() {
 fn a_development_build_never_installs() {
     let (base, install) = installed();
     stage(&install);
-    let said = exit_with(&install, "0.1.0-beta.2", true, true).expect("something staged");
+    let said = exit_with(&install, "0.1.0-beta.2", true, true, false).expect("something staged");
     assert!(said.contains("development build"), "{said}");
     assert_eq!(program(&base), "old");
     assert!(
@@ -183,7 +216,7 @@ fn a_development_build_never_installs() {
 fn installing_off_leaves_the_update_staged() {
     let (base, install) = installed();
     stage(&install);
-    let said = exit_with(&install, "0.1.0-beta.2", false, false).expect("something staged");
+    let said = exit_with(&install, "0.1.0-beta.2", false, false, false).expect("something staged");
     assert!(said.contains("off"), "{said}");
     assert_eq!(program(&base), "old");
     assert!(apply::staged(&install).is_some());
@@ -193,7 +226,10 @@ fn installing_off_leaves_the_update_staged() {
 #[test]
 fn nothing_staged_is_nothing_to_do() {
     let (base, install) = installed();
-    assert_eq!(exit_with(&install, "0.1.0-beta.2", true, false), None);
+    assert_eq!(
+        exit_with(&install, "0.1.0-beta.2", true, false, false),
+        None
+    );
     assert_eq!(
         on_start(&build(&install, false), &mut Notes::default()),
         UpdateNotice::default()

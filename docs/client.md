@@ -14030,6 +14030,32 @@ of the window. During a game nothing stands and nothing restarts (owner,
 the table's menu has a line, "Update X ready – installs when you quit". A
 download, a failure or a link never stands over a table either.
 
+**A networked game holds it back.** A table speaks its engine's protocol to
+its end (`docs/proposals/games-survive-restarts.md`), and an update does not
+say which protocol it speaks. A client that installed one on the way out of
+a networked game could come back and be refused its own seat, in ranked a
+forfeit. So while this player has such a seat a quit leaves the update
+staged, no restart is offered, and the line reads "Update X ready – installs
+when you quit after your game". The rules are
+`client-core::updating::games`, the lobby's part is `lobby/resume/games.rs`:
+
+- A game counts from the moment its table opens (`Opening`, `Playing`),
+  whatever its connection does, and until its result. A house game in this
+  client does not (it resumes from its record), nor does watching one, nor a
+  table that refused this client's version already.
+- It is written to `games.json` beside the staged update, so that a client
+  that was killed at the table, one closed at the front door and another one
+  on the same installation wait too. With an update ready the lobby asks the
+  gateway for the account's own seats (`GET /lobby/seats`) after the
+  sign-in, after every table and once a minute while it waits. Ranked
+  matches are not in that list: Central's queue says whether one goes on.
+- A seat this client has not sat at for 24 hours holds nothing. An empty
+  table is held for as long and then ends (`HOLD_SECS`).
+- `restart_keeps_a_networked_seat`: away from the table the update goes in
+  all the same when the seat's gateway already runs that very release and
+  still speaks this client's protocol. Never for a ranked match, whose
+  gateway Central chooses, and never at the table itself.
+
 **Leaving** (`lobby/resume.rs`, `restart_on_request`). "Restart to update"
 writes where the player is to `resume.json` beside the settings (`0600`,
 atomically), leaves the relaunch helper behind with the handoff on its

@@ -467,9 +467,10 @@ pub struct Folds {
 }
 
 impl Shown {
-    /// The notice in one line: the table menu's, the settings' status.
+    /// The notice in one line, a waiting game apart
+    /// ([`UpdateNotice::headline`]).
     #[must_use]
-    pub fn headline(&self, lang: Lang) -> String {
+    fn headline(&self, lang: Lang) -> String {
         match self {
             Self::Fetching { version, stage, .. } => match stage {
                 Fetch::Downloading => Phrase::UpdateDownloadingLine,
@@ -557,6 +558,9 @@ pub struct UpdateNotice {
     /// The release that is awaited: a gateway named it, or it is published
     /// without this platform's package. It comes by itself.
     pub expecting: Option<String>,
+    /// The ready update waits: this player still has a seat at a networked
+    /// game that the new version might not be let into.
+    pub waits: bool,
     /// When the last check ended.
     pub checked: Option<web_time::SystemTime>,
     /// The version running now.
@@ -671,6 +675,17 @@ impl UpdateNotice {
         if news {
             self.hidden = false;
         }
+    }
+
+    /// The notice in one line: the table menu's, the settings' and the bell's.
+    #[must_use]
+    pub fn headline(&self, lang: Lang) -> Option<String> {
+        self.shown.as_ref().map(|shown| match shown {
+            Shown::Ready { version, .. } if self.waits => {
+                Phrase::UpdateReadyAfterGame.fill(lang, &[version])
+            }
+            shown => shown.headline(lang),
+        })
     }
 
     /// The version a details panel says is running: what `native` set, or

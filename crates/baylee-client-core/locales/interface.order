@@ -6575,3 +6575,7 @@ NewerGatewayArriving
 NewerGatewayReady
 UpdateExpecting
 PageReload
+UpdateReadyAfterGame
+UpdateWaitsForGame
+UpdatePreparing
+NewerGatewayPreparing

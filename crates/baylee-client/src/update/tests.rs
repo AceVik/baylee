@@ -1515,6 +1515,32 @@ fn pause_resume_cancel_and_remind_later_buttons_act() {
     assert_eq!(toasts(&mut app), 0);
 }
 
+/// While a networked game still waits for this version no restart is offered,
+/// in the lobby or over a result, and the line says when it installs.
+#[test]
+fn a_ready_update_that_waits_for_a_game_is_one_true_line() {
+    let mut app = headless();
+    let line = |app: &App| card::menu_text(app.world().resource::<UpdateNotice>(), Lang::En);
+    let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+    notice.shown = Some(ready());
+    notice.waits = true;
+    for at in [DuelPhase::Closed, DuelPhase::Playing, DuelPhase::Finished] {
+        phase(&mut app, at);
+        assert_eq!(toasts(&mut app), 0, "{at:?}");
+        assert_eq!(
+            line(&app),
+            Phrase::UpdateReadyAfterGame.fill(Lang::En, &["0.1.0-beta.3"])
+        );
+    }
+    app.world_mut().resource_mut::<UpdateNotice>().waits = false;
+    phase(&mut app, DuelPhase::Closed);
+    assert_eq!(toasts(&mut app), 1);
+    assert_eq!(
+        line(&app),
+        Phrase::UpdateReady.fill(Lang::En, &["0.1.0-beta.3"])
+    );
+}
+
 /// Collapsible What's new and Details folds toggle cleanly, and Copy
 /// details copies diagnostics to the clipboard on a failed card.
 #[test]
