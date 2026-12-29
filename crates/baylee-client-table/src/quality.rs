@@ -506,7 +506,7 @@ fn note_input(
     mut motions: MessageReader<MouseMotion>,
     mut wheels: MessageReader<MouseWheel>,
     mut touches: MessageReader<TouchInput>,
-    held: Option<Res<Touches>>,
+    held: (Option<Res<Touches>>, Option<Res<crate::pad::Pads>>),
     mut pads: MessageReader<crate::shellkit::hands::PadSign>,
     mut gestures: (
         MessageReader<PinchGesture>,
@@ -526,8 +526,11 @@ fn note_input(
         + gestures.1.read().count()
         + gestures.2.read().count()
         + gestures.3.read().count();
-    // A finger that rests on the glass sends nothing, and is still there.
-    let held = held.is_some_and(|held| held.iter().next().is_some());
+    // A finger that rests on the glass sends nothing, and is still there; so
+    // is the thumb on a stick that is held over.
+    let (glass, stick) = held;
+    let held = glass.is_some_and(|held| held.iter().next().is_some())
+        || stick.is_some_and(|pads| pads.in_hand());
     if touched > 0 || held {
         watch.last_input = time.elapsed_secs_f64();
     }
@@ -538,6 +541,11 @@ fn note_input(
 /// rate for as long as that takes.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lively(pub bool);
+
+/// On whatever moves once for longer than a few seconds without anybody
+/// touching anything: while it is there the window keeps the full rate.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct OnTheMove;
 
 /// A screen changing, the front door's passage moving, the players coming in
 /// before a duel, or the game at the table moving (a new view or log line, a
@@ -552,6 +560,8 @@ fn note_motion(
     front: Option<Res<crate::vista::FrontScene>>,
     duel: Option<Res<crate::Duel>>,
     lively: Res<Lively>,
+    journey: Option<Res<crate::journey::Journey>>,
+    shows: Query<(), With<OnTheMove>>,
 ) {
     let changed_screen = phase.is_some_and(|p| p.is_changed());
     let scene = front.map(|f| (f.stage, f.entering, f.portal));
@@ -564,7 +574,8 @@ fn note_motion(
     let playing = game.is_some_and(|g| g.tearing) || game != watch.game;
     watch.game = game;
     let now = time.elapsed_secs_f64();
-    if changed_screen || moving || playing || lively.0 {
+    let shown = !shows.is_empty() || journey.is_some_and(|it| it.moving(now));
+    if changed_screen || moving || playing || lively.0 || shown {
         watch.last_input = now;
     }
 }
@@ -1244,6 +1255,40 @@ mod tests {
                 (Pace::Fps(60), false)
             );
         }
+    }
+
+    /// The players' entrance lasts five seconds, a promotion as long, and a
+    /// thumb on a stick says nothing new: none of them is a table at rest.
+    #[test]
+    fn what_moves_for_long_is_not_at_rest() {
+        let mut app = table_app(ClientSettings::default());
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs(1),
+        ));
+        app.update();
+        app.update();
+        let untouched = |app: &mut App, seconds: u8| {
+            for _ in 0..seconds {
+                app.update();
+            }
+            let now = app.world().resource::<Time<Real>>().elapsed_secs_f64();
+            now - app.world().resource::<Watch>().last_input
+        };
+        assert!(untouched(&mut app, 5) > 4.0);
+
+        let show = app.world_mut().spawn(OnTheMove).id();
+        assert!(untouched(&mut app, 5) < 0.1);
+        app.world_mut().despawn(show);
+        assert!(untouched(&mut app, 5) > 4.0);
+
+        let now = app.world().resource::<Time<Real>>().elapsed_secs_f64();
+        app.insert_resource(crate::journey::Journey {
+            destination: crate::journey::Destination::Table,
+            lineup_since: Some(now + 1.0),
+            ..default()
+        });
+        assert!(untouched(&mut app, 5) < 0.1, "they come in");
+        assert!(untouched(&mut app, 5) > 3.0, "all there, and waiting");
     }
 
     /// Focused caps, reduced paces, `VBlank`-locked `Continuous` modes on 60 Hz
