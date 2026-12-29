@@ -42,6 +42,7 @@
 use crate::deploy::build::{Build, WORLD_BINARIES, copy_tree};
 use crate::package::{self, Built, Expect, Names, Package, Refused};
 use crate::sh::{Run, Stop, log, out_quiet};
+use ed25519_dalek::{SigningKey, VerifyingKey};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -468,6 +469,25 @@ fn selftest(dir: &Path, tag: &str, commit: &str) -> Run {
     Ok(())
 }
 
+/// Whether the secret's keys, by their public halves, are exactly those the
+/// repository lists: with one more no server takes what it signs, and with one
+/// fewer the release never reaches a gateway whose operator's program knows
+/// that one alone (docs/releasing.md §"Who else takes it").
+fn signed_for_all(keys: &[VerifyingKey], listed: &[VerifyingKey]) -> Result<(), String> {
+    if let Some(key) = keys.iter().find(|key| !listed.contains(key)) {
+        return Err(format!(
+            "{SEED}'s public key {} is not in scripts/server/server-release-keys; no server would take what it signs",
+            package::public_text(key)
+        ));
+    }
+    listed.iter().find(|key| !keys.contains(key)).map_or(Ok(()), |key| {
+        Err(format!(
+            "scripts/server/server-release-keys lists {} and {SEED} has no seed for it: gateways that know that key alone would never take this release (docs/releasing.md §\"Rotating the server key\")",
+            package::public_text(key)
+        ))
+    })
+}
+
 fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
     let mut seed = std::env::var(SEED).unwrap_or_default();
     if seed.trim().is_empty() {
@@ -489,18 +509,9 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
             ));
         }
     };
-    for key in &keys {
-        if !listed.contains(&key.verifying_key()) {
-            return Err(fail(&format!(
-                "{SEED}'s public key {} is not in scripts/server/server-release-keys; no server would take what it signs",
-                package::public_text(&key.verifying_key())
-            )));
-        }
-    }
-    let public: Vec<_> = keys
-        .iter()
-        .map(|key| package::public_text(&key.verifying_key()))
-        .collect();
+    let public: Vec<_> = keys.iter().map(SigningKey::verifying_key).collect();
+    signed_for_all(&public, &listed).map_err(|why| fail(&why))?;
+    let public: Vec<_> = public.iter().map(package::public_text).collect();
     let public = public.join(" and ");
     let files = files(dir, tag)?;
     let checked = with_scratch(|scratch| {
@@ -634,4 +645,21 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     let mut file = options.open(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_release_is_signed_with_every_listed_key_and_no_other() {
+        let [old, new, other] =
+            [1, 2, 3].map(|seed| SigningKey::from_bytes(&[seed; 32]).verifying_key());
+        assert_eq!(signed_for_all(&[old], &[old]), Ok(()));
+        assert_eq!(signed_for_all(&[old, new], &[new, old]), Ok(()));
+        let why = signed_for_all(&[new], &[new, old]).unwrap_err();
+        assert!(why.contains(&package::public_text(&old)), "{why}");
+        let why = signed_for_all(&[old, other], &[old]).unwrap_err();
+        assert!(why.contains(&package::public_text(&other)), "{why}");
+    }
 }

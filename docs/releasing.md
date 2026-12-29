@@ -1807,7 +1807,9 @@ The owner does this once, on their own machine, before the first tag with
 2. Its public key added to `/etc/baylee/server-release-keys` on the server
    (both keys, one a line) and in front of the repository's list; land it.
 3. The new seed put into the secret below the old one, one a line: every tag
-   from then on is signed by both, a signature a line.
+   from then on is signed by both, a signature a line. `sign` refuses a
+   release that any key of the repository's list has not signed, so a tag
+   between this step and the one before gets no server package.
 4. Once a package signed by both has been deployed, the old line may go from
    the server's own file. **It stays in the repository's list and its seed in
    the secret** for as long as a gateway may be running whose first program
