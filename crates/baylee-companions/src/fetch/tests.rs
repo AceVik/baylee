@@ -181,6 +181,68 @@ fn a_half_that_does_not_fit_is_fetched_anew() {
     place.fetch().unwrap();
 }
 
+/// A source that gives halves of different pieces in turn costs two downloads,
+/// and no more, also of a gateway that is started again in between.
+#[test]
+fn halves_that_never_fit_are_given_up() {
+    let mut place = place();
+    let archive = place.archive();
+    let whole = place.release.archive.clone();
+    let mut bent = whole.clone();
+    bent[3] ^= 1;
+    for round in 0..2 {
+        place.server.put(&archive, Answer::Half(bent.clone()));
+        assert!(why(place.fetch()).contains("cut short"), "round {round}");
+        place.store = Store::open(place.state.path(), place.source.keys().to_vec()).unwrap();
+        place.server.put(&archive, Answer::Whole(whole.clone()));
+        let said = why(place.fetch());
+        assert_eq!(said.contains("fetched anew"), round == 0, "{said}");
+    }
+    let signed = place.source.signed(&place.store, VERSION).unwrap();
+    assert!(place.store.refused(&signed));
+    // Only the note is left, and no doubt beside it.
+    let noted: Vec<_> = std::fs::read_dir(place.state.path().join("packages"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with(".doubted-") || name.starts_with(".part-"))
+        .collect();
+    assert_eq!(noted, Vec::<String>::new());
+}
+
+/// Nor is one longer than was signed fetched for ever.
+#[test]
+fn an_archive_that_never_ends_is_given_up() {
+    let place = place();
+    let mut long = place.release.archive.clone();
+    long.push(0);
+    place.server.put(&place.archive(), Answer::Whole(long));
+    assert!(why(place.fetch()).contains("does not end"));
+    assert!(why(place.fetch()).contains("was refused"));
+    let signed = place.source.signed(&place.store, VERSION).unwrap();
+    assert!(place.store.refused(&signed));
+}
+
+/// Two manifests may say the same in other bytes. The signature of one does
+/// not fit the other, so the package that is here keeps its own.
+#[test]
+fn a_manifest_of_the_same_words_and_other_bytes_is_another() {
+    let place = place();
+    drop(place.fetch().unwrap());
+    let names = Names::of(VERSION);
+    let mut other = place.release.manifest.clone();
+    other.push(b'\n');
+    let signature = baylee_package::sign(&key(), &other).into_bytes();
+    let put = |name: &str, bytes| {
+        place
+            .server
+            .put(&place.release.path(name), Answer::Whole(bytes));
+    };
+    put(&names.manifest, other);
+    put(&names.signature, signature);
+    drop(place.fetch().unwrap());
+    assert!(place.store.held(VERSION).is_some(), "it is still whole");
+}
+
 /// Nor is one that was refused asked for again by a gateway started again.
 #[test]
 fn a_refused_archive_stays_refused_for_a_day() {

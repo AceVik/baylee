@@ -4,7 +4,7 @@
 //! it may weigh.
 
 use crate::store::{Held, Part, Signed, Store};
-use baylee_package::{Manifest, Names, REPOSITORY_KEYS, Refused, release_tag};
+use baylee_package::{Names, REPOSITORY_KEYS, Refused, release_tag};
 use ed25519_dalek::VerifyingKey;
 use std::fmt;
 use std::io::{self, Read, Write as _};
@@ -208,7 +208,7 @@ impl Source {
         let writing = store.writing().map_err(disk)?;
         let manifest = &signed.manifest;
         if let Some(held) = store.held(&manifest.version)
-            && held.manifest == *manifest
+            && held.is_of(signed)
         {
             // It may have been signed anew since, with a key more.
             held.sign_anew(signed).map_err(disk)?;
@@ -228,21 +228,23 @@ impl Source {
             .sum();
         room(&part.path, (size - part.came).saturating_add(kept))?;
         if part.came < size {
-            self.archive(manifest, &mut part)?;
+            self.archive(store, signed, &mut part)?;
         }
         let placed = writing.unpack(signed, &part.path);
         drop(part.file);
         match placed {
             Ok(held) => {
                 let _ = std::fs::remove_file(&part.path);
+                store.trust(signed);
                 Ok(held)
             }
             Err(Refused::Io(why)) => Err(Failed::Disk(why)),
             Err(why) => {
                 let _ = std::fs::remove_file(&part.path);
-                if resumed {
+                if resumed && !doubted(store, signed) {
                     // The two halves may not have been of one piece: that says
-                    // nothing yet about what is published.
+                    // nothing yet about what is published. A second time it
+                    // does, or each look would download it all again.
                     return Err(Failed::Network(format!(
                         "what was gone on with did not hold ({why}), and is fetched anew"
                     )));
@@ -254,8 +256,9 @@ impl Source {
     }
 
     /// Fetches what is missing of the archive.
-    fn archive(&self, manifest: &Manifest, part: &mut Part) -> Result<(), Failed> {
+    fn archive(&self, store: &Store, signed: &Signed, part: &mut Part) -> Result<(), Failed> {
         let disk = |e: io::Error| Failed::Disk(e.to_string());
+        let manifest = &signed.manifest;
         let size = manifest.archive.size;
         let (from, body) = self.get(&manifest.version, &manifest.archive.name, part.came, None)?;
         if from == 0 && part.came > 0 {
@@ -275,6 +278,10 @@ impl Source {
             if part.came + n as u64 > size {
                 // Nothing of it is of use.
                 part.restart().map_err(disk)?;
+                if doubted(store, signed) {
+                    writing_refuses(store, signed);
+                    return Err(Failed::Refused(Refused::ArchiveDigest));
+                }
                 return Err(Failed::Network("the archive does not end".into()));
             }
             if Instant::now() > until {
@@ -385,6 +392,14 @@ fn writing_refuses(store: &Store, signed: &Signed) {
     if let Err(e) = store.refuse(signed) {
         tracing::warn!("a refused package cannot be noted: {e}");
     }
+}
+
+/// [`Store::doubt`]; where that cannot be noted it is always the first time.
+fn doubted(store: &Store, signed: &Signed) -> bool {
+    store.doubt(signed).unwrap_or_else(|e| {
+        tracing::warn!("a doubtful package cannot be noted: {e}");
+        false
+    })
 }
 
 /// Whether `needs` bytes fit beside `file`, with [`SPARE`] left over.
