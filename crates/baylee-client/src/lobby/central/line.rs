@@ -15,8 +15,6 @@ pub(super) struct Line {
     /// The session lives.
     pub(super) active: AtomicBool,
     /// The program leaves the Central session open when it stops.
-    // PLATFORM(browser): a page loaded again takes its session up by itself.
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     pub(super) stays: AtomicBool,
     /// Whether the push socket is connected.
     pub(super) ws_live: AtomicBool,

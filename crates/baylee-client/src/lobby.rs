@@ -1331,6 +1331,18 @@ enum Expect {
     HostedProfiles,
 }
 
+/// The client stops and the player does not leave: the account stays signed in.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn stays_signed_in(world: &World) {
+    let state = world.get_resource::<LobbyState>();
+    if let Some(handle) = state
+        .and_then(|state| state.central.as_ref())
+        .and_then(|central| central.handle.as_ref())
+    {
+        handle.stay_signed_in();
+    }
+}
+
 pub(crate) mod advent;
 #[cfg_attr(target_arch = "wasm32", path = "lobby/advent_table/page.rs")]
 mod advent_table;

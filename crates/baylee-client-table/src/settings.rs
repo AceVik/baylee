@@ -433,13 +433,13 @@ pub fn gateway_url() -> String {
         // What an earlier build remembered of such an address, which a link
         // could have planted.
         store::remove_key("baylee:gateway");
-        if let Some(url) = baylee_client_core::webpage::named_gateway(origin.as_deref(), &query) {
-            return trim_url(&url);
-        }
-        origin.map_or_else(
-            || "http://127.0.0.1:28766".to_string(),
-            |origin| trim_url(&origin),
-        )
+        // Baylee's own page has its account beside it (`web/boot.js`).
+        let own = web_sys::window().is_some_and(|window| window.get("bayleeAccount").is_some());
+        trim_url(&baylee_client_core::webpage::first_gateway(
+            origin.as_deref(),
+            &query,
+            own,
+        ))
     }
 }
 

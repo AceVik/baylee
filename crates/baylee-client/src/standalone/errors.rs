@@ -47,8 +47,13 @@ fn render_error(error: &RenderError, main: &mut World, _: &mut World) -> RenderE
         error!("{reason}");
         #[cfg(not(test))]
         crate::report::record_render_failure(reason);
+        // PLATFORM(browser): the page offers to be loaded again, and the player is
+        // still signed in then.
         #[cfg(target_arch = "wasm32")]
-        notify_page("baylee-render-failed");
+        {
+            crate::lobby::stays_signed_in(main);
+            notify_page("baylee-render-failed");
+        }
         main.write_message(AppExit::error());
     }
     RenderErrorPolicy::StopRendering

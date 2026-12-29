@@ -338,6 +338,9 @@ async fn run(worker: AccountWorker, jobs: mpsc::Receiver<Job>, line: Arc<Line>) 
                 // hears that.
                 Ok(job) => drop(worker.submit(job)),
                 Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) if line.stays.load(Ordering::Acquire) => {
+                    return line.end();
+                }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     worker.far().sign_out();
                     // Its last word comes when the session has ended at

@@ -66,6 +66,20 @@ pub fn named_gateway(origin: Option<&str>, query: &str) -> Option<String> {
         .flatten()
 }
 
+/// The gateway a page starts on: the one a developer named, or the one that served
+/// it. Baylee's own page (`own`) is served by none and starts where an installed
+/// client does, a developer's at the gateway of this machine.
+#[must_use]
+pub fn first_gateway(origin: Option<&str>, query: &str, own: bool) -> String {
+    const LOCAL: &str = "http://127.0.0.1:28766";
+    let served = if own {
+        (!served_locally(origin)).then_some(crate::lobby::gateway_list::PINNED)
+    } else {
+        origin
+    };
+    named_gateway(origin, query).unwrap_or_else(|| served.unwrap_or(LOCAL).to_string())
+}
+
 /// The website a sign-in goes to: baylee.app, or on a developer's page another
 /// one of this machine (`?website=…`).
 #[must_use]
@@ -192,6 +206,27 @@ pub fn resumed(answer: Option<(u16, &[u8])>, lang: Lang) -> Resumed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Baylee's own page is no gateway: it starts at the live one, whoever sent
+    /// the player there with whatever address.
+    #[test]
+    fn a_page_starts_at_its_gateway_and_baylees_own_at_the_live_one() {
+        let (own, local) = (
+            Some("https://play.baylee.app"),
+            Some("http://127.0.0.1:28799"),
+        );
+        let elsewhere = "?gateway=https://gate.example";
+        let live = crate::lobby::gateway_list::PINNED;
+        assert_eq!(first_gateway(own, elsewhere, true), live);
+        assert_eq!(first_gateway(own, elsewhere, false), own.unwrap());
+        assert_eq!(first_gateway(local, "", true), "http://127.0.0.1:28766");
+        assert_eq!(first_gateway(local, "", false), local.unwrap());
+        assert_eq!(
+            first_gateway(local, elsewhere, true),
+            "https://gate.example"
+        );
+        assert_eq!(first_gateway(None, "", false), "http://127.0.0.1:28766");
+    }
 
     #[test]
     fn only_a_page_off_this_machine_is_a_developers() {

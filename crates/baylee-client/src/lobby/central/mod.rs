@@ -159,8 +159,9 @@ impl Handle {
         self.line.ready_seq.fetch_add(1, Ordering::AcqRel);
     }
     /// A client restarting into an update stays signed in: signing out at Central
-    /// ends the gateway's session too, and the next client takes that one up.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    /// ends the gateway's session too, and the next client takes that one up. So
+    /// does a page whose picture failed: it asks to be loaded again.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) fn stay_signed_in(&self) {
         self.line.stays.store(true, Ordering::Release);
     }

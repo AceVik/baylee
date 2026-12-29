@@ -98,8 +98,15 @@ impl Page {
             return Err(JsValue::from_str("redirected"));
         }
         let mut answer = Response::builder().status(asked.status()?);
-        for name in ["Content-Type", "Date"] {
-            if let Some(value) = asked.get_response_header(name)? {
+        // A gateway's answer hides its date, and the browser complains about a
+        // question for what is hidden.
+        let shown = asked.get_all_response_headers()?.to_ascii_lowercase();
+        for name in ["content-type", "date"] {
+            if shown
+                .lines()
+                .any(|line| line.split(':').next() == Some(name))
+                && let Some(value) = asked.get_response_header(name)?
+            {
                 answer = answer.header(name, value);
             }
         }
