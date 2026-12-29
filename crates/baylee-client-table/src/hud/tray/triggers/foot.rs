@@ -194,7 +194,18 @@ fn why_not(drawn: &Drawn<'_>, why: &NoRule) -> String {
 /// The height of what stands in the foot's line of buttons. The four parts of
 /// the reach are held in a line of their own, and are a finger's inside it.
 const fn high(look: Look) -> f32 {
-    if look.touch { look.finger + 2.0 } else { 36.0 }
+    if look.touch {
+        look.finger + rim(look)
+    } else {
+        36.0
+    }
+}
+
+/// What the line round the reach takes of its height. However small the sheet
+/// is drawn, a line is no thinner than a pixel of the screen, and a finger is
+/// 44 of them.
+const fn rim(look: Look) -> f32 {
+    (look.finger / 22.0).max(2.0)
 }
 
 /// The side of one part of the reach.
