@@ -40,11 +40,10 @@ ignore = [
     # even with its own defaults off. Remove this when the migrator drops
     # that feature. The ban below restricts chrono to its database adapters.
     "RUSTSEC-2026-0543",
-    # `curve25519-dalek 5.0.0` is upgraded to `5.1.0` in Cargo.lock; only
-    # `curve25519-dalek 4.1.3` remains, pinned to `^4` by `central-crypto` ->
-    # `opaque-ke 4.0.1` / `voprf 0.5.0` with no patched stable 4.x release.
-    # The advisory affects 4.0.0-4.1.3 only when compiled with nightly Rust on
-    # AVX-512 CPUs, and Baylee compiles exclusively on stable Rust.
+    # `curve25519-dalek`'s AVX-512 arithmetic, repaired in the 5.1.1 and the
+    # 4.1.4 of Cargo.lock (4.x comes with `central-crypto` -> `opaque-ke 4.0.1`
+    # / `voprf 0.5.0`). The advisory still names 5.1.0 as the only repaired
+    # line; rustsec/advisory-db#3838 adds 4.1.4. Remove this once it is merged.
     "RUSTSEC-2026-0620",
 ]
 
@@ -112,7 +111,6 @@ skip-tree = [
     { crate = "tokio-tungstenite@0.29.0", depth = 6, reason = "axum 0.8's ws: tungstenite 0.29, rand 0.9, getrandom 0.3" },
     { crate = "tungstenite@0.24.0", depth = 4, reason = "ewebsock 0.8: rand 0.8, thiserror 1" },
     { crate = "jni@0.21.1", depth = 4, reason = "cpal 0.17: jni-sys 0.3, windows-sys 0.45 and its targets 0.42" },
-    { crate = "file-id@0.2.3", depth = 4, reason = "notify's file-id: windows-sys 0.60 and its targets 0.53" },
     { crate = "hashbrown@0.15.5", depth = 2, reason = "petgraph 0.8: hashbrown 0.15, foldhash 0.1" },
     { crate = "zerocopy@0.7.35", depth = 2, reason = "re_rav1d (the AVIF decoder): zerocopy 0.7" },
     { crate = "strum@0.26.3", depth = 2, reason = "re_rav1d (the AVIF decoder): strum 0.26" },
@@ -122,7 +120,6 @@ skip-tree = [
 skip = [
     { crate = "base64@0.22.1", reason = "axum 0.8 and sqlx 0.9" },
     { crate = "rustc-hash@1.1.0", reason = "naga and wgpu-core 30" },
-    { crate = "hashbrown@0.16.1", reason = "bevy_platform, accesskit, gpu-allocator, sqlx; indexmap and wgpu are on 0.17" },
     { crate = "itertools@0.14.0", reason = "bevy_render, bevy_curve, sea-orm" },
     { crate = "ordered-float@4.6.0", reason = "sea-query 1.0" },
     { crate = "downcast-rs@1.2.1", reason = "wayland-backend" },
