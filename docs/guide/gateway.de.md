@@ -73,10 +73,11 @@ erst wieder her, wenn du sie neu schreibst.
   Tag auf. Läuft eine Version auf deinem Rechner nicht gut, nimmt das Gateway
   sie von selbst zurück und schreibt auf die Seite, warum. Steht dort, dass eine
   Version ein neueres Programm von dir braucht, lade das Gateway noch einmal
-  herunter und starte das. Ändert eine Version
-  die Datenbank endgültig, fragt es dich vorher.
-  Unter *Administration*, *Server* wählst du zwischen *Von selbst installieren*,
-  *Nur Bescheid sagen* und *Nicht nachsehen*; `BAYLEE_UPDATES` legt es fest.
+  herunter und starte das. Ist eine beschädigt oder noch nicht vollständig da,
+  sieht es von selbst wieder nach. Ändert eine Version die Datenbank endgültig,
+  fragt es dich vorher. Unter *Administration*, *Server* wählst du zwischen *Von
+  selbst installieren*, *Nur Bescheid sagen* und *Nicht nachsehen*;
+  `BAYLEE_UPDATES` legt es fest.
 - **Es richtet Ranglistenspiele aus**, sobald es verbunden, öffentlich
   erreichbar und seine Kartentabelle voll ist. `BAYLEE_RANKED_HOST=off` schaltet
   das ab; deine Spieler kommen trotzdem in die Rangliste, auf anderen Gateways.
