@@ -15,8 +15,10 @@ use baylee_companions::wire::{
 };
 use baylee_protocol::execution::{Identity, Variant};
 use baylee_protocol::v1::{self, envelope::Msg};
+use futures_util::StreamExt as _;
 use std::path::Path;
 use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
 
 /// What a gateway is given to have a supervisor.
 fn supervised(run: &Path) -> Vec<(&'static str, String)> {
@@ -191,6 +193,43 @@ async fn a_supervised_gateway_tells_its_administrator_how_it_stands() {
     assert_eq!(chosen.yes.as_deref(), Some("9.9.10"));
     assert_eq!(chosen.mode, Some(Mode::Tell), "one does not undo the other");
     assert!(house.gw.logs().contains("updates.choose"));
+}
+
+/// What the supervisor finds reaches a client that is already here, without
+/// its asking: it fetches its own update then.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newer_release_is_pushed_to_every_client() {
+    let run = tempfile::tempdir().expect("a directory");
+    let house = House::with("supervised_newer", &supervised(run.path()));
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let url = common::lobby_url(house.port(), &player, "");
+    let mut lobby = common::dial(&url).await.expect("the lobby answers");
+    // The lobby moves for other reasons too: read on until it says `wanted`.
+    let mut says = async |wanted: Option<&str>| {
+        let read = async {
+            loop {
+                let frame = lobby.next().await.expect("open").expect("readable");
+                let Message::Text(text) = frame else { continue };
+                let page: serde_json::Value = serde_json::from_str(&text).expect("a page");
+                if page["release"].as_str() == wanted {
+                    return;
+                }
+            }
+        };
+        let within = tokio::time::timeout(common::WAIT_BUDGET, read).await;
+        within.unwrap_or_else(|_| panic!("never {wanted:?}\n{}", house.gw.logs()));
+    };
+    says(None).await;
+
+    let mut told = Told::default();
+    told.update.available = Some("9.9.10".into());
+    house.gw.tell(&told);
+    says(Some("9.9.10")).await;
+
+    // Taken back, it is no longer said.
+    told.update.available = None;
+    house.gw.tell(&told);
+    says(None).await;
 }
 
 /// Whoever runs the programs themselves has no switch here.
