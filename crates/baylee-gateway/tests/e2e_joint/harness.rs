@@ -68,6 +68,8 @@ pub struct World {
     pub server: Server,
     seed: String,
     pub port: u16,
+    /// The administration's own listener.
+    pub admin_port: u16,
     account: uuid::Uuid,
     pub token: String,
     child: Option<Child>,
@@ -95,10 +97,11 @@ impl World {
         }
         let database = format!("joint_{tag}");
         sql(&admin, &format!("CREATE DATABASE {database}")).await;
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .expect("a port")
-            .port();
+        // Both held until both are chosen, so that they differ.
+        let [port, admin_port] = [(); 2]
+            .map(|()| std::net::TcpListener::bind("127.0.0.1:0").expect("a port"))
+            .each_ref()
+            .map(|held| held.local_addr().expect("an address").port());
         Self {
             name,
             dir,
@@ -107,6 +110,7 @@ impl World {
             server: Server::start(),
             seed: STANDARD.encode(random()),
             port,
+            admin_port,
             account: uuid::Uuid::now_v7(),
             token: String::new(),
             child: None,
@@ -193,6 +197,11 @@ impl World {
             ("BAYLEE_TERMS_PATH", "off".into()),
             ("BAYLEE_LAB_ACCOUNTS", self.account.to_string()),
             ("BAYLEE_ADMIN_TOKEN", ADMIN.into()),
+            // One console per world: they run side by side.
+            (
+                "BAYLEE_ADMIN_BIND",
+                format!("127.0.0.1:{}", self.admin_port),
+            ),
             ("NO_PROXY", "127.0.0.1,localhost".into()),
             ("HTTPS_PROXY", "http://127.0.0.1:9".into()),
         ]
@@ -573,12 +582,18 @@ impl World {
     pub fn release_of(&self, version: &str) -> (Option<u32>, Option<u32>) {
         let package = self.dir.join(format!("state/packages/{version}-"));
         let package = package.to_string_lossy().into_owned();
+        // Not the run that asks a package's gateway for its schema.
+        let served = |id: u32| {
+            std::fs::read(format!("/proc/{id}/cmdline"))
+                .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == 1)
+        };
         let all: Vec<u32> = self
             .processes()
             .iter()
-            .filter(|(_, program)| {
+            .filter(|(id, program)| {
                 program.to_string_lossy().starts_with(&package)
                     && program.ends_with("baylee-gateway")
+                    && served(*id)
             })
             .map(|(id, _)| *id)
             .collect();
@@ -610,7 +625,7 @@ impl World {
 
     /// The administration's figures, the parts' rows among them.
     pub fn admin_stats(&self) -> String {
-        let (status, body) = http(self.port, "GET", "/admin/stats", Some(ADMIN), "");
+        let (status, body) = http(self.admin_port, "GET", "/admin/stats", Some(ADMIN), "");
         assert_eq!(status, 200, "{body}");
         let stats: serde_json::Value = serde_json::from_str(&body).expect("json");
         stats["parts"].to_string()

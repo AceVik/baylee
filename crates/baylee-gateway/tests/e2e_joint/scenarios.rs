@@ -172,7 +172,18 @@ async fn look_again(world: &World) -> usize {
 }
 
 async fn refused(world: &World, case: &str, says: &str) {
-    let from = look_again(world).await;
+    let mut from = look_again(world).await;
+    // A download gone on with that does not hold is fetched anew at the next
+    // look, which is asked for rather than waited out.
+    for _ in 0..200 {
+        let log = world.log();
+        if log[from..].contains("is fetched anew") {
+            from = look_again(world).await;
+        } else if log[from..].contains(says) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
     let line = world
         .wait(&format!("{case}: a line with {says:?}"), 120, || {
             world.log()[from..]
@@ -328,7 +339,7 @@ async fn a_version_that_does_not_come_up_is_taken_back_and_not_tried_again() {
     world.list(&[T1, T2]);
     world.choose("install");
     let line = world
-        .wait("the way back", 420, || world.line("does not come up"))
+        .wait("the way back", 420, || world.line("did not come up here"))
         .await;
     saw(&line);
     world.up(T1, 120).await;
