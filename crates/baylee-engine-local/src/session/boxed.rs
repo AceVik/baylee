@@ -27,9 +27,6 @@ pub trait Game: Send + Sync {
     fn resume_point(&self) -> ResumePoint;
     fn hash(&self) -> String;
     fn busy(&self) -> bool;
-    // PLATFORM(browser): as `LocalGame::enable_search`.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn enable_search(&mut self);
 }
 
 impl<D: LoopDetection> Game for LocalGame<D> {
@@ -62,10 +59,6 @@ impl<D: LoopDetection> Game for LocalGame<D> {
     }
     fn busy(&self) -> bool {
         Self::busy(self)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    fn enable_search(&mut self) {
-        Self::enable_search(self);
     }
 }
 
@@ -100,10 +93,16 @@ impl Game for Box<dyn Game> {
     fn busy(&self) -> bool {
         (**self).busy()
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    fn enable_search(&mut self) {
-        (**self).enable_search();
+}
+
+/// The game as a program's own tables have it: the house searches as at a hosted table.
+fn at_a_table<D: LoopDetection + 'static>(mut game: LocalGame<D>) -> Box<dyn Game> {
+    // PLATFORM-TODO(browser): a page has no worker for it yet, and on the frame's own thread a
+    // searched answer would hold the page for up to a second. The house plays without it there.
+    if !cfg!(target_arch = "wasm32") {
+        game.enable_search();
     }
+    Box::new(game)
 }
 
 /// [`LocalGame::with_detection`] with the capability the preset asks for.
@@ -115,14 +114,14 @@ pub fn open(
     record_name: String,
 ) -> Option<Box<dyn Game>> {
     Some(match preset.house_rules.loop_policy {
-        LoopPolicy::Off => Box::new(LocalGame::<NoLoopDetection>::with_detection(
+        LoopPolicy::Off => at_a_table(LocalGame::<NoLoopDetection>::with_detection(
             preset,
             seat,
             names,
             record_name,
         )?),
         LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
-            Box::new(LocalGame::<DetectLoops>::with_detection(
+            at_a_table(LocalGame::<DetectLoops>::with_detection(
                 preset,
                 seat,
                 names,
@@ -146,7 +145,7 @@ pub fn reopen(
         .house_rules
         .loop_policy;
     Ok(match policy {
-        LoopPolicy::Off => Box::new(LocalGame::<NoLoopDetection>::resume_with_detection(
+        LoopPolicy::Off => at_a_table(LocalGame::<NoLoopDetection>::resume_with_detection(
             record,
             record_name,
             seat,

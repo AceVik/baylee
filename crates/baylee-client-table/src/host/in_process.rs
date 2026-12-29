@@ -33,17 +33,11 @@ pub fn install_resumed(
     Ok(installed(host))
 }
 
-/// Puts the engine behind the renderer's non-blocking seam. On the worker
-/// the house searches as at a hosted table.
+/// Puts the engine behind the renderer's non-blocking seam.
 fn installed(host: LocalHost<Box<dyn Game>>) -> crate::InstalledHost {
-    // PLATFORM-TODO(browser): a page has no worker for it yet, and on the frame's own thread a
-    // searched answer would hold the page for up to a second. The house plays without it there.
+    // PLATFORM-TODO(browser): a page has no worker for it yet; it runs on the frame's own thread.
     #[cfg(not(target_arch = "wasm32"))]
-    let host = {
-        let mut host = host;
-        host.game.enable_search();
-        super::background::BackgroundHost::new(host)
-    };
+    let host = super::background::BackgroundHost::new(host);
     crate::InstalledHost(Box::new(host))
 }
 
