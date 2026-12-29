@@ -56,9 +56,13 @@ const UNCHANGED: Duration = Duration::from_hours(11_323 * 24);
 const STAMPS: &str = "ci-ws";
 
 /// Which of `target/<profile>/build/<package>` are ours, and so cached here:
-/// every workspace package is `baylee-…`, but for `xtask`.
+/// every workspace package is `baylee-…`, but for `xtask`, and a patched copy
+/// of somebody else's crate (`vendor/`) counts as ours. `rust-cache` keeps
+/// nothing that lies in the repository, and cargo judges the copy by the
+/// dates of its files: without this every run compiled wgpu and Bevy's
+/// renderer again.
 pub fn is_ours(package: &str) -> bool {
-    package.starts_with("baylee-") || package == "xtask"
+    package.starts_with("baylee-") || matches!(package, "xtask" | "wgpu-hal")
 }
 
 /// What `prepare` dates: the tracked files and directories the two trees

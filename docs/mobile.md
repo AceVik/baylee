@@ -852,6 +852,14 @@ Measured on 14.09.2026 on this machine:
   which carries the tombstone and the suggested fix: a
   `starts_with("PowerVR")` in `get_pixel10_driver_version` would cover the
   family, the way the Adreno and Mali checks beside it already do.
+- **ARM's Mali driver refuses a descriptor pool that has free sets**, and
+  wgpu 30.0.0 to 30.0.2 ends the process for it (`entered unreachable code`,
+  `wgpu-hal` `vulkan/descriptor.rs:208`). On a Pixel 6 Pro (Mali-G78, Android
+  17) every table died 7 to 17 seconds after entering it, in every version
+  from 0.4.4 to 0.5.4 by their lock files; no emulator shows it, since none
+  has that driver. The client is built with a patched copy
+  (`vendor/README.md`). `RUST_LOG=wgpu_hal::vulkan::descriptor=debug` in the
+  package's environment logs each pool that is set aside.
 - **The same driver cannot resolve 4x multisampling either**, and that one is
   worth knowing before it costs somebody a day. `Msaa` defaults to
   `Sample4`; on a tiler the end-of-pass resolve is where tile memory is
