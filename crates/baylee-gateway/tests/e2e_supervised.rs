@@ -219,6 +219,22 @@ async fn says(lobby: &mut common::Socket, wanted: Option<&str>) {
     assert!(within.is_ok(), "the lobby never named {wanted:?}");
 }
 
+/// A gateway says that it is at work for as long as it is there, whatever
+/// became of its supervisor: nobody is started beside one that still stores its
+/// games.
+#[tokio::test]
+async fn a_gateway_says_that_it_is_at_work_until_it_is_gone() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut gw = common::spawn_gateway_with("supervised_at_work", &supervised(run.path()));
+    let held = || {
+        let file = std::fs::File::open(run.path().join(".at-work")).expect("the lock");
+        matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+    };
+    assert!(held());
+    gw.crash();
+    assert!(!held());
+}
+
 /// What the supervisor finds reaches a client that is already here, without
 /// its asking: it fetches its own update then.
 #[tokio::test(flavor = "multi_thread")]

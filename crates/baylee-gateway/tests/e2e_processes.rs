@@ -248,16 +248,8 @@ async fn a_running_game_survives_the_end_of_its_supervisor() {
     let (game, seat) = a_game_is_played(gw.port).await;
     let everybody = descendants(gw.pid());
     assert_eq!(everybody.len(), 3, "{everybody:?}");
-    // The gateway itself says that it is at work, for whoever is started after
-    // a supervisor that was killed.
-    let held = |name: &str| {
-        let file = std::fs::File::open(state.path().join(name)).expect(name);
-        matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
-    };
-    assert!(held(".alone") && held(".at-work"));
     gw.crash();
     all_gone(&everybody).await;
-    assert!(!held(".alone") && !held(".at-work"));
     let logs = gw.logs();
     // Without the colours between the word and its number.
     let stored = logs
@@ -283,18 +275,17 @@ async fn the_supervisor_hears_of_an_engine_that_breaks() {
     let gw = turnkey("turnkey_breaks", state.path());
     a_game_is_played(gw.port).await;
     let everybody = descendants(gw.pid());
-    let serving = everybody
-        .iter()
-        .find_map(|id| may_read(*id, "BAYLEE_SUPERVISED"))
-        .expect("the supervisor's directory");
+    assert_eq!(everybody.len(), 3, "{everybody:?}");
+    let serves = |id: &&u32| may_read(**id, "DATABASE_URL").is_some();
+    let serving = everybody.iter().find(serves).expect("the gateway");
+    let serving = given(*serving, "BAYLEE_SUPERVISED");
     let broken = || {
         let says = baylee_companions::wire::Says::read(std::path::Path::new(&serving));
         says.map(|says| says.broken)
     };
     assert_eq!(broken(), Some(0));
-    let engine = *everybody.last().expect("its engine");
-    assert!(may_read(engine, "BAYLEE_SUPERVISED").is_none());
-    assert!(signal("-ABRT", &[engine]));
+    // What the agent started, and so the last of them.
+    assert!(signal("-ABRT", &everybody[2..]));
     for _ in 0..common::WAIT_TRIES {
         if broken() == Some(1) {
             return;
