@@ -474,8 +474,10 @@ fn waits_out(table: &Match, f: &Fixture<'_>, route: &SeatStatus, loss: Loss) {
 }
 
 /// The leader belongs to one of the two players and the other host is lost:
-/// nothing goes on with a player's own host alone. (The official gateway, which
-/// counts as nobody's, is not covered.)
+/// nothing goes on with a player's own host alone. Central leads with a host of
+/// neither player where there is one, so here the two hosts are the players'
+/// own, one each. (The official gateway, which counts as nobody's, is not
+/// covered.)
 fn players_leader(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
     let f = Fixture {
         rt,
@@ -484,14 +486,12 @@ fn players_leader(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
         db,
     };
     let entered = entries(&f);
-    let _neutral = f.register("across_host_two");
-    let (mut table, route, live) =
-        begin_on(&f, entered, ["across_one", "across_host_two"], Some(1));
+    let (mut table, route, live) = begin_on(&f, entered, ["across_one", "across_two"]);
     drop(live);
-    assert_eq!(table.primary, 0, "the player's host has the lead");
-    saw("the leader's gateway is one player's own");
+    saw("the two hosts are the two players' own");
     let loss = Loss::now();
-    killed(&mut table, 1);
+    let lost = 1 - table.primary;
+    killed(&mut table, lost);
     waits_out(&table, &f, &route, loss);
     said_stretches(&table, &f, loss);
 }
@@ -599,11 +599,25 @@ fn three_stops(rt: &Runtime, served: &Served, store: &AccountStore, db: &Databas
         }
     }
     let votes = witnesses::votes(rt, db, table.id(), pair[lost]);
-    std::thread::sleep(Duration::from_secs(90));
-    assert!(
-        stretches(&table, &f).iter().any(|s| s.until.is_none()),
-        "after the third stop it does not make two again"
-    );
+    // Both players keep asking, or the match is void for two who are away.
+    let until = Instant::now() + Duration::from_secs(90);
+    while Instant::now() < until {
+        for player in &table.players {
+            let route = authority::status(player, table.id());
+            assert_eq!(
+                route.phase,
+                Phase::Playing,
+                "generation {} position {}",
+                route.fence.generation,
+                route.head.position
+            );
+        }
+        assert!(
+            stretches(&table, &f).iter().any(|s| s.until.is_none()),
+            "after the third stop it does not make two again"
+        );
+        std::thread::sleep(Duration::from_secs(2));
+    }
     saw(&format!(
         "90 s after its third return: still one host; its votes {votes} -> {}",
         witnesses::votes(rt, db, table.id(), pair[lost])

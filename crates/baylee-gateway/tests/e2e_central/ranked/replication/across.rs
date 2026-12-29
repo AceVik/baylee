@@ -70,35 +70,17 @@ pub(super) fn begin(f: &Fixture<'_>) -> (Match, SeatStatus, Connected) {
     let entered = entries(f);
     let _one = f.register("across_host_one");
     let _two = f.register("across_host_two");
-    begin_on(f, entered, ["across_host_one", "across_host_two"], None)
+    begin_on(f, entered, ["across_host_one", "across_host_two"])
 }
 
-/// The match on two hosts of `owners`, who have their accounts already. A
-/// `stalled` host's gateway stands still while the match is assigned, so that
-/// the other, heard from last, is given the lead.
+/// The match on two hosts of `owners`, who have their accounts already.
 pub(super) fn begin_on(
     f: &Fixture<'_>,
     (homes, players): ([super::Registered; 2], [Player; 2]),
     owners: [&str; 2],
-    stalled: Option<usize>,
 ) -> (Match, SeatStatus, Connected) {
     let hosts = owners.map(|owner| f.host(owner));
-    let stall = |signal: &str| {
-        if let Some(host) = stalled {
-            let pid = hosts[host].gateway_pid().to_string();
-            let sent = std::process::Command::new("kill")
-                .args([signal, &pid])
-                .status()
-                .unwrap();
-            assert!(sent.success());
-        }
-    };
-    stall("-STOP");
-    if stalled.is_some() {
-        std::thread::sleep(Duration::from_secs(12));
-    }
     let assignments = authority::join(&players);
-    stall("-CONT");
     let match_id = assignments[0].match_id;
     assert_eq!(assignments[1].match_id, match_id);
     let route = authority::status(&players[0], match_id);
