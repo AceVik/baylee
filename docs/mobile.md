@@ -731,6 +731,32 @@ did not exercise a signed-in Android session.
 
 ## What is verified, and what is not
 
+### Every feature, as it was played
+
+On 29.12.2026, on an **emulator** (API 35, half resolution) with made-up
+accounts at a local stack. The Pixel 6 Pro was not reachable, so none of this
+has been seen on it.
+
+| Feature | Played | Not played |
+| --- | --- | --- |
+| Account | sign-in, the gateway's terms, a real keyboard's password | |
+| Casual tables | two devices at one table, seated and ready; a game against the house AI, the app killed in the middle and the seat taken up again | a whole game between two devices; watching |
+| Chat | friend request, presence, private messages between two devices; the table's window | a message at the table |
+| Draft | pod, three picks, Home and back, leaving it | a match with the drafted deck |
+| Decks | list from a file, text pasted from the clipboard, saved, found on a second device | |
+| Deck appearance | the page | a sleeve, playmat or banner: a new account owns none |
+| Ranked | the queue joined and left, standings, the profile's pages | a Ranked game |
+| Tower | expedition, purchase, item equipped, duel, spoils | |
+| Daily | won | Weekly, Advent |
+| Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running | accepting somebody else's invite |
+| Settings | changed, found again on a new device | |
+| Profile pictures | chosen, cropped, saved; another player's in the list, at the seat and before the game | |
+| Administration | tables, players, ladder | the other sections |
+| Records and replays | the phone's own and a hosted game's, from the list and from the end screen | |
+| House AI offline | several turns, Home and back | |
+| Report | sent from the table | |
+| Newer signed films, others' sleeves and playmats | | a local stack has none |
+
 On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
 in landscape over wireless debugging. Login, offline setup and the table
 lobby rendered correctly. The PowerVR driver aborted with
@@ -920,6 +946,18 @@ On the API 35 Pixel Fold, switch between the inner (2208 × 1840) and
 cover (2092 × 1080) displays with the create-table dialog open. The
 dialog should reflow in both directions without restarting the process.
 The same PID and dialog survived an unfold and refold on 37.3.10.
+
+**The game table can take the emulator down.** On 29.12.2026 the first frame
+of a table ended the emulator with `VK_ERROR_DEVICE_LOST` in four runs of
+four. Started with `MVK_CONFIG_LOG_LEVEL=3 MVK_CONFIG_DEBUG=1` in its
+environment and drawn at half size (`adb shell wm size 672x1496`, `wm density
+240`) it held in most runs, not in all. No phone is known to do this. On a loaded machine `adb shell input text` drops
+letters; type in pieces and look before you press.
+
+A client against `cargo dev stack up --central` needs `adb reverse` for the
+gateway, for Central, for its website **and for the Tower service**, which the
+client dials at its own address: without the last one the Tower says that it
+does not answer.
 
 Software rendering is much slower and does not provide useful timing
 measurements. The API 35 ranchu bridge crashed while naming a Vulkan
