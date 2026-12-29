@@ -432,7 +432,8 @@ async fn a_player_who_comes_back_while_the_game_starts_gets_the_chair() {
 }
 
 /// A gateway that died while the match was started has a game Central knows
-/// and nobody ever saw. It is not gone: both players still begin it.
+/// and nobody ever saw. It is not gone: decks submitted again begin it, and
+/// without them it is given back after 90 seconds.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_start_that_was_cut_off_is_no_lost_seat() {
     let stub = stub_central::Stub::serve(Duration::ZERO);

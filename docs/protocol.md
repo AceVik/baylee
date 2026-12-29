@@ -9033,9 +9033,11 @@ the engine that began it.
   says `403` only of a game that is over or gone. A kept game is back before
   anybody is answered. Until this gateway is the ranked host again it says
   `503`; then it gives the chair, also while the game waits for its engine. A
-  game Central knows and this gateway has yet to begin is waited for, or is
-  `503` where a crash cut its start off. When Central refuses the player, that
-  is `401`, `409` or `503`.
+  game Central knows and this gateway has yet to begin is waited for. Where a
+  crash cut its start off it is `503`, until the decks are submitted again or
+  the match is given back after 90 seconds; the client only asks for its chair
+  once Central names a game, so for its players it is the latter. When Central
+  refuses the player, that is `401`, `409` or `503`.
 - **What it takes.** The engine that began the match is 0.5.5 or later: an
   older one resumes no ranked duel, and an older gateway wrote down neither the
   opening nor the match, so the first update to 0.5.5 waits for the last ranked

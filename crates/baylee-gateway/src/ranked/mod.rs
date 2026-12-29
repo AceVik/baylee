@@ -436,7 +436,8 @@ async fn claim(
 /// player's. A kept game is back before the gateway answers anybody
 /// (`keep::restore`). Central knows a game from [`HostRequest::Start`] on, and
 /// the lobby a moment later: [`launch`] holds the match's table until then.
-/// Where it was cut off in between, the players can still begin that game.
+/// Where it was cut off in between, nobody has begun the game: whoever submits
+/// the decks again does, or it is given back 90 seconds later (`delivery`).
 async fn chair_of(
     state: &Shared,
     account: &str,
