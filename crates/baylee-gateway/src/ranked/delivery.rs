@@ -1,7 +1,8 @@
 //! One owner per database offers ranked matches (`offer.rs`) and replays
 //! private terminal evidence. No request from a player can create a result.
 use super::{HostRequest, HostResponse, Ordering, Shared};
-use std::time::Duration;
+use baylee_db::ranked::Run;
+use std::{collections::HashMap, time::Duration};
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
 pub(crate) struct Worker(tokio::task::JoinHandle<()>);
@@ -114,9 +115,27 @@ async fn monitor(state: &Shared, owner: &mut baylee_db::challenges::Owner) -> Lo
     }
 }
 
+/// Whether a match with neither a running game nor a result is given back to
+/// Central without a score, so that its players are free again.
+///
+/// Once started here it has nothing left to wait for: it ended without a
+/// result, or a restart could not take it up again. `gone` is how long this
+/// worker has found it so, and `run` was read after the last look, so a result
+/// stored meanwhile is seen. Until the start its players are still sitting
+/// down.
+const fn given_back(run: &Run, gone: Duration) -> bool {
+    run.outcome.is_none()
+        && if run.launched {
+            gone.as_secs() >= 10
+        } else {
+            run.absent_seconds >= 90
+        }
+}
+
 async fn reconcile(state: &Shared) {
     let mut timer = interval(Duration::from_secs(3));
     timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut gone: HashMap<uuid::Uuid, tokio::time::Instant> = HashMap::new();
     loop {
         timer.tick().await;
         let Some(bridge) = state.central.get() else {
@@ -137,12 +156,28 @@ async fn reconcile(state: &Shared) {
                     game: *run.game.as_bytes(),
                     outcome,
                 })
-            } else if !living && run.absent_seconds >= 90 {
-                Some(HostRequest::Void {
-                    match_id: *run.match_id.as_bytes(),
-                })
-            } else {
+            } else if living {
+                gone.remove(&run.match_id);
                 None
+            } else {
+                // Counted from the first look at a started one: a match that
+                // starts right now is in the lobby by the next.
+                let gone_for = if run.launched {
+                    gone.entry(run.match_id)
+                        .or_insert_with(tokio::time::Instant::now)
+                        .elapsed()
+                } else {
+                    Duration::ZERO
+                };
+                // Earlier matches of this batch may have kept Central busy
+                // for as long as this one took to end with a result.
+                let Ok(now) = baylee_db::ranked::now(&state.db, run.match_id).await else {
+                    continue;
+                };
+                now.is_some_and(|now| given_back(&now, gone_for))
+                    .then_some(HostRequest::Void {
+                        match_id: *run.match_id.as_bytes(),
+                    })
             };
             if let Some(request) = request {
                 let answer = bridge.ranked(request).await;
@@ -160,6 +195,7 @@ async fn reconcile(state: &Shared) {
                     {
                         tracing::warn!(%error,"ranked delivery acknowledgement could not be stored");
                     }
+                    gone.remove(&run.match_id);
                     continue;
                 }
             }
@@ -167,5 +203,38 @@ async fn reconcile(state: &Shared) {
                 tracing::warn!(%error,"ranked delivery could not advance");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_started_match_that_is_gone_is_given_back_at_once() {
+        let run = |launched, absent_seconds| Run {
+            match_id: uuid::Uuid::nil(),
+            game: uuid::Uuid::nil(),
+            launched,
+            absent_seconds,
+            outcome: None,
+        };
+        let [soon, later] = [9, 10].map(Duration::from_secs);
+        assert!(given_back(&run(true, 0), later));
+        assert!(!given_back(&run(true, 600), soon), "only just looked at");
+        assert!(
+            !given_back(&run(true, 0), Duration::ZERO),
+            "it starts right now"
+        );
+        assert!(
+            !given_back(&run(false, 89), later),
+            "its players still sit down"
+        );
+        assert!(given_back(&run(false, 90), Duration::ZERO));
+        let ended = Run {
+            outcome: Some(central_api::ranked::Outcome::Draw),
+            ..run(true, 600)
+        };
+        assert!(!given_back(&ended, later), "it was stored meanwhile");
     }
 }

@@ -99,7 +99,8 @@ pub(super) async fn run() {
     if std::env::var_os("BAYLEE_GUESTS").is_some() {
         tracing::warn!(
             "BAYLEE_GUESTS is read no more: the console or BAYLEE_AUTH_MODE decides who comes in \
-             (guests, central or mixed; unset is central)"
+             (guests, central or mixed; unset is guests until the gateway is linked to Baylee \
+             Central, then central)"
         );
     }
     let reconnect_secs =
@@ -334,6 +335,8 @@ pub(super) async fn run() {
     account::sweep_pictures(&state).await;
     // The running games kept before a restart, back in the lobby and waiting
     // for their engines, before the writer that keeps them starts.
+    // Before anybody is answered: a player who came back to a kept ranked game
+    // first would be told that it is gone, and Central would end the match.
     keep::restore(&state).await;
     keep::spawn(state.clone());
     spawn_cleanup(state.clone());
@@ -368,9 +371,9 @@ pub(super) async fn run() {
         tracing::warn!(
             mode = mode.as_str(),
             "this gateway takes Baylee Central's accounts and is not connected to Central \
-             (a token pasted into the console, or BAYLEE_CENTRAL_CONFIG_FILE): no Central \
-             sign-in reaches it yet, so it lets in {}; allow guests in the console or with \
-             BAYLEE_AUTH_MODE, or connect it",
+             (a token pasted into the console or in BAYLEE_CENTRAL_TOKEN_FILE, or \
+             BAYLEE_CENTRAL_CONFIG_FILE): no Central sign-in reaches it yet, so it lets in {}; \
+             allow guests in the console or with BAYLEE_AUTH_MODE, or connect it",
             if mode.guests() {
                 "guests only"
             } else {

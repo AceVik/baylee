@@ -60,6 +60,21 @@ pub(super) fn assignments(
     leader.seed
 }
 
+/// How many votes of `host` Central holds in the match.
+pub(super) fn votes(rt: &Runtime, db: &DatabaseConnection, match_id: Id, host: Id) -> i64 {
+    let query = Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "SELECT count(*) AS votes FROM central_identity.ranked_witnesses
+         WHERE match_id=$1 AND host_id=$2",
+        [
+            Uuid::from_bytes(match_id).into(),
+            Uuid::from_bytes(host).into(),
+        ],
+    );
+    let row = rt.block_on(db.query_one_raw(query)).unwrap().unwrap();
+    row.try_get("", "votes").unwrap()
+}
+
 pub(super) fn quorum(rt: &Runtime, db: &DatabaseConnection, status: &SeatStatus, pair: [Id; 2]) {
     assert_ne!(pair[0], pair[1]);
     let ids = pair.map(Uuid::from_bytes);

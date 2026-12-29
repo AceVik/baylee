@@ -5214,7 +5214,7 @@ dependencies = [
 [[package]]
 name = "central-api"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -5227,7 +5227,7 @@ dependencies = [
 [[package]]
 name = "central-client"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5239,7 +5239,7 @@ dependencies = [
 [[package]]
 name = "central-crypto"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "argon2",
  "base64ct",
@@ -5265,7 +5265,7 @@ dependencies = [
 [[package]]
 name = "central-funding"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "central-api",
  "form_urlencoded",
@@ -5279,7 +5279,7 @@ dependencies = [
 [[package]]
 name = "central-http"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5310,7 +5310,7 @@ dependencies = [
 [[package]]
 name = "central-identity"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5328,7 +5328,7 @@ dependencies = [
 [[package]]
 name = "central-mail"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "central-api",
  "getrandom 0.4.4",
@@ -5341,7 +5341,7 @@ dependencies = [
 [[package]]
 name = "central-migration"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "sea-orm",
 ]
@@ -5349,7 +5349,7 @@ dependencies = [
 [[package]]
 name = "central-outbound"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "ureq",
 ]
@@ -5357,7 +5357,7 @@ dependencies = [
 [[package]]
 name = "central-picture"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "sha2 0.11.3",
 ]
@@ -5365,12 +5365,12 @@ dependencies = [
 [[package]]
 name = "central-policy"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 
 [[package]]
 name = "central-postgres"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b25eb082cfbcd3bdb7ce518da926c3d39ef0041b#b25eb082cfbcd3bdb7ce518da926c3d39ef0041b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=33b0961a3de7c9e80fffde1b915fc138eca82b36#33b0961a3de7c9e80fffde1b915fc138eca82b36"
 dependencies = [
  "central-api",
  "central-crypto",

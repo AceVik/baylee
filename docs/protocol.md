@@ -9025,6 +9025,37 @@ the engine that began it.
   that cannot resume it, and any other game that is not kept hold the restart
   back. While an update is ready and such a game runs, the gateway offers no
   ranked capacity, so it empties.
+- **The same opening, byte for byte.** Both hosts of a match vote on what their
+  engines did, and a difference ends it as disputed. So an engine that takes a
+  match up again is given the very bytes the first one was: for one gateway
+  those in the record's header, for two those in `ranked_run.opening`. Only the
+  build that began the match may make them again from the decks. Any other
+  gateway without them votes on nothing, not even against the match; its place
+  is empty when its lease ends, 45 seconds at most, and the other host leads
+  and gets a new second one (`ranked/replicate/inbox.rs`, `table`).
+- **A match that cannot go on.** One this gateway played alone is given back
+  to Central without a score within seconds when its record or its opening is
+  not there, or when the gateway's own agent comes in without its engine. A
+  gateway whose agents its operator starts waits 160 seconds for another one
+  that has it. Central lets no host give a mirrored match back; without either
+  host it ends the match after five minutes.
+- **What a returning player is told.** Central ends a match without a score
+  when its only host answers `403` with the error `no matching ranked seat` to
+  a player who comes back. Those words are part of the protocol, and this
+  gateway says them only of a game that is over or gone. A kept game is back before
+  anybody is answered. Until this gateway is the ranked host again it says
+  `503`; then it gives the chair, also while the game waits for its engine. A
+  game Central knows and this gateway has yet to begin is waited for. Where a
+  crash cut its start off it is `503`, until the decks are submitted again or
+  the match is given back after 90 seconds; the client only asks for its chair
+  once Central names a game, so for its players it is the latter. When Central
+  refuses the player, that is `401`, `409` or `503`.
+- **What it takes.** The engine that began the match is 0.5.5 or later: an
+  older one resumes no ranked duel, and an older gateway wrote down neither the
+  opening nor the match, so the first update to 0.5.5 waits for the last ranked
+  match. And Central keeps a running match when its host offers another build
+  (its `docs/ranked.md` §"A host that comes back updated"): that Central is
+  deployed before the first gateway of 0.5.5.
 
 ### Engine control for a protected ranked assignment
 

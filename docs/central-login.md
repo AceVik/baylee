@@ -161,7 +161,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 26.12.2026 Baylee pins Central `b25eb082cfbcd3bdb7ce518da926c3d39ef0041b`
+On 28.12.2026 Baylee pins Central `33b0961a3de7c9e80fffde1b915fc138eca82b36`
+(its main branch, with #207, #208 and #209) for hosts that come back on another
+build and keep their running ranked matches (`docs/protocol.md` §"An update and
+the ranked matches that run"). The crates the client and the gateway use are
+unchanged from the pin below, the central-crypto tree and the migrations among
+them; only the server the tests start is another. Central's own lock file moved
+with #209, its Ristretto packages did not.
+
+On 26.12.2026 Baylee pinned Central `b25eb082cfbcd3bdb7ce518da926c3d39ef0041b`
 (Central's branch `claude/admin-suite` on top of #205) for the order tokens of a
 gateway's administrators (`GatewayOrderToken`), for whether an account is one of
 them (`GatewayAdministrator`) and for what Central's own administrators ask from
@@ -1333,23 +1341,37 @@ play, recovery and evaluation pipeline. The runner sets the test-process-only
 `BAYLEE_CENTRAL_CHALLENGES_ONLY=1`; neither production server reads it. The default
 integration mode still runs every existing scenario.
 
-`cargo dev central integration --ranked-only` runs three synthetic Standard
-duels against separate PostgreSQL databases. One has a single verified host.
-In the second, two AI accounts play each other on a single verified host,
-each through a ranked runner with a house mind (`docs/llm-seat.md` §"The
-ranked runner"); `--ai-players-only` runs that one alone. The third
-uses independently operated gateways running actual `baylee-agent` and
+`cargo dev central integration --ranked-only` runs five scenarios of synthetic
+Standard duels against separate PostgreSQL databases. One has a single verified
+host. In another the single host goes away in the middle of the match and comes
+back, and the match goes on at the same decision. In the third, two AI accounts
+play each other on a single verified host, each through a ranked runner with a
+house mind (`docs/llm-seat.md` §"The ranked runner"), and in the fourth such an
+account fills a person's search; `--ai-players-only` runs these two alone. The
+fifth uses independently operated gateways running actual `baylee-agent` and
 `baylee-engine-server` processes. Run this check on a clean Git commit with
 build stamping enabled so the agents advertise the same identifiable rules build.
 
 Each player approves the named recipients and their published terms. The
-replicated scenario commits a mulligan, kills its primary gateway, waits for
-the real lease to expire and compares both players' recovered hands. A third
-verified operator receives private replay data after both participants approve
+replicated scenario commits a mulligan, restarts first one gateway and then the
+other while the match goes on, kills its primary gateway, waits for the real
+lease to expire and compares both players' recovered hands. A third verified
+operator receives private replay data after both participants approve
 it. On Linux the clients use two distinct loopback addresses so the test can
 check which addresses Central and the serving gateway see on real sockets.
-Both scenarios verify the original lobby sessions, player and deck results,
-and public standings. The default integration run includes both.
+The first scenario and this one verify the original lobby sessions, player and
+deck results, and public standings. The default integration run includes all
+five.
+
+`--next <folder>` updates those hosts instead of only restarting them: they come
+back as the `baylee-gateway`, `baylee-agent` and `baylee-engine-server` in the
+folder, a clean build of another commit, whose agent still has this build's
+engine (the runner names the folder to the test process in
+`BAYLEE_E2E_NEXT`). The hosts then offer the new build to Central while their matches go on
+on the old one. It needs a Central that keeps a running match when its host's
+build changes. To make the folder, build the three programs in a clone of this
+repository with one more commit; two builds in one target folder overwrite each
+other, so copy the first build's programs out before the second.
 
 For an explicitly requested interactive demo, set `BAYLEE_CENTRAL_DEMO=1`
 with `--challenges-only`, an owned `BAYLEE_CENTRAL_UI_READY` path and
