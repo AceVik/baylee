@@ -386,22 +386,25 @@ fn both_gone(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseC
     ));
     let just = clocks(&table, "just after the move");
     let mut paused = None;
+    let mut pause_clock = None;
     timeline(&table, loss, Duration::from_secs(480), |status| {
         if status.phase == Phase::Paused && paused.is_none() {
             paused = Some(loss.after());
         }
         assert_eq!(status.head.position, route.head.position);
-        if status.phase == Phase::Paused && status.clock.is_some() && paused.is_some() {
-            assert_eq!(
-                just,
-                table
-                    .players
-                    .each_ref()
-                    .map(|p| authority::status(p, table.id())
-                        .clock
-                        .map(|c| c.decision_secs)),
-                "no decision time runs in the pause"
-            );
+        // In the pause Central gives back what it charged since the hosts'
+        // last common pulse, and then nothing runs.
+        if status.phase == Phase::Paused && status.clock.is_some() {
+            let seen = status.clock.map(|c| c.decision_secs);
+            match pause_clock {
+                None => {
+                    saw(&format!(
+                        "clocks in the pause: {seen:?} (after the move {just:?})"
+                    ));
+                    pause_clock = seen;
+                }
+                Some(first) => assert_eq!(seen, Some(first), "no time runs in the pause"),
+            }
         }
         status.phase == Phase::Void
     });
