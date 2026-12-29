@@ -195,41 +195,43 @@ async fn a_supervised_gateway_tells_its_administrator_how_it_stands() {
     assert!(house.gw.logs().contains("updates.choose"));
 }
 
+/// Reads the lobby on until it names `wanted` as the newest release; it moves
+/// for other reasons too.
+async fn says(lobby: &mut common::Socket, wanted: Option<&str>) {
+    let read = async {
+        loop {
+            let frame = lobby.next().await.expect("open").expect("readable");
+            let Message::Text(text) = frame else { continue };
+            let page: serde_json::Value = serde_json::from_str(&text).expect("a page");
+            if page["release"].as_str() == wanted {
+                return;
+            }
+        }
+    };
+    let within = tokio::time::timeout(common::WAIT_BUDGET, read).await;
+    assert!(within.is_ok(), "the lobby never named {wanted:?}");
+}
+
 /// What the supervisor finds reaches a client that is already here, without
 /// its asking: it fetches its own update then.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_newer_release_is_pushed_to_every_client() {
     let run = tempfile::tempdir().expect("a directory");
-    let house = House::with("supervised_newer", &supervised(run.path()));
+    let mut house = House::with("supervised_newer", &supervised(run.path()));
     let player = linked(&house.gw, &house.stub, PLAYER);
     let url = common::lobby_url(house.port(), &player, "");
     let mut lobby = common::dial(&url).await.expect("the lobby answers");
-    // The lobby moves for other reasons too: read on until it says `wanted`.
-    let mut says = async |wanted: Option<&str>| {
-        let read = async {
-            loop {
-                let frame = lobby.next().await.expect("open").expect("readable");
-                let Message::Text(text) = frame else { continue };
-                let page: serde_json::Value = serde_json::from_str(&text).expect("a page");
-                if page["release"].as_str() == wanted {
-                    return;
-                }
-            }
-        };
-        let within = tokio::time::timeout(common::WAIT_BUDGET, read).await;
-        within.unwrap_or_else(|_| panic!("never {wanted:?}\n{}", house.gw.logs()));
-    };
-    says(None).await;
+    says(&mut lobby, None).await;
 
     let mut told = Told::default();
     told.update.available = Some("9.9.10".into());
     house.gw.tell(&told);
-    says(Some("9.9.10")).await;
+    says(&mut lobby, Some("9.9.10")).await;
 
     // Taken back, it is no longer said.
     told.update.available = None;
     house.gw.tell(&told);
-    says(None).await;
+    says(&mut lobby, None).await;
 }
 
 /// Whoever runs the programs themselves has no switch here.
