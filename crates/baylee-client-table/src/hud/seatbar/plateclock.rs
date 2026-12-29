@@ -18,9 +18,8 @@
 //! tree is rebuilt on [`super::BarRevision`] and this one never is, so a
 //! rebuild of a plate cannot drop its clock for a frame either.
 //!
-//! **Once a second.** [`tick_plate_clocks`] counts
-//! [`Duel::seat_clocks`](crate::Duel::seat_clocks) down every frame past
-//! change detection and writes a `Text`, a `TextColor` or a `Node` only
+//! **Once a second.** [`tick_plate_clocks`] reads
+//! [`Duel::seat_clocks`](crate::Duel::seat_clocks) every frame and writes a `Text`, a `TextColor` or a `Node` only
 //! when what it holds differs: a count that has not crossed a whole second
 //! writes nothing, and a camera standing still moves nothing.
 
@@ -190,7 +189,7 @@ pub fn sync_plate_clocks(
     }
 }
 
-/// Counts every seat's clock down and stands each beside its plate.
+/// Writes what every seat's clock has left and stands each beside its plate.
 ///
 /// Hidden where the seat is on no clock, and wherever its plate is not
 /// drawn ([`attached::plate_beside`] says `None`: a tear, a shelf off
@@ -199,8 +198,7 @@ pub fn sync_plate_clocks(
 #[allow(clippy::type_complexity)] // two disjoint queries over one clock's parts
 #[allow(clippy::too_many_arguments)] // a Bevy system
 pub fn tick_plate_clocks(
-    time: Res<Time>,
-    mut duel: ResMut<Duel>,
+    duel: Res<Duel>,
     shown: Res<crate::table::ShownRig>,
     settings: Res<crate::settings::ClientSettings>,
     windows: Query<&Window>,
@@ -208,13 +206,6 @@ pub fn tick_plate_clocks(
     mut clocks: Query<(&PlateClock, &mut Node, &mut UiTransform)>,
     mut inks: Query<(&PlateClockInk, &mut Text, &mut TextColor)>,
 ) {
-    // Past change detection, as `count_down_the_decision` counts its own: a
-    // clock ticking is not the duel changing.
-    if !duel.clock_paused() {
-        duel.bypass_change_detection()
-            .seat_clocks
-            .advance(time.delta_secs());
-    }
     let lens = shown.rig().zip(windows.single().ok()).map(|(rig, window)| {
         crate::table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref()))
     });
@@ -350,7 +341,6 @@ mod tests {
         duel.view = Some(view);
         app.insert_resource(duel)
             .insert_resource(ShownRig::standing(rig))
-            .insert_resource(Time::<()>::default())
             .init_resource::<crate::settings::ClientSettings>()
             .insert_resource(UiFonts {
                 text: default(),
@@ -455,9 +445,7 @@ mod tests {
 
         // A second and a half later: written once, as 2:59.
         let tick = |app: &mut App, secs: f32| {
-            app.world_mut()
-                .resource_mut::<Time<()>>()
-                .advance_by(std::time::Duration::from_secs_f32(secs));
+            crate::passing::later(app.world_mut(), secs);
             app.update();
         };
         let changed = |app: &mut App| app.world().resource::<Wrote>().0;

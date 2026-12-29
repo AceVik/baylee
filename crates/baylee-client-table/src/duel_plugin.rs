@@ -659,6 +659,8 @@ impl Plugin for DuelPlugin {
             .init_resource::<table::CameraPose>()
             .init_resource::<dial::DialReport>()
             .init_resource::<Reconnect>()
+            .init_resource::<crate::passing::Passing>()
+            .add_systems(First, crate::passing::tell_the_clocks)
             .add_message::<bevy::window::AppLifecycle>()
             .init_resource::<sheen::Sheen>()
             .init_resource::<touch::Touched>()
