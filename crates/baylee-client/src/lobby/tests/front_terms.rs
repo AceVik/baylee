@@ -38,7 +38,11 @@ fn doc(markdown: &str) -> TermsDoc {
 /// A lobby a new guest has just signed in to, at a gateway whose terms it
 /// has not accepted: the sheet is up, its text arrived.
 fn signed_in_stale(guest: bool, markdown: &str) -> App {
-    let mut app = headless();
+    stale_in(headless(), guest, markdown)
+}
+
+/// The same in a lobby that is there already.
+pub(super) fn stale_in(mut app: App, guest: bool, markdown: &str) -> App {
     app.insert_resource(crate::settings::ClientSettings::default());
     app.add_systems(
         PreUpdate,
@@ -129,7 +133,7 @@ fn switching_language_on_the_sheet_asks_for_the_text_again() {
     assert!(matches!(sheet(&app), Sheet::Reading(r) if r.doc == german));
 }
 
-fn sheet(app: &App) -> Sheet {
+pub(super) fn sheet(app: &App) -> Sheet {
     app.world().resource::<LobbyState>().terms.sheet().clone()
 }
 

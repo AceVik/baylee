@@ -823,7 +823,7 @@ pub fn sync_scene(
     if *visible != *last_visible {
         last_visible.clone_from(visible);
         if let Some(textures) = textures.as_deref_mut() {
-            textures.touch_visible(visible);
+            textures.touch_visible(crate::textures::Surface::Table, visible);
         }
     }
 }

@@ -469,3 +469,36 @@ fn a_pairing_link_may_carry_a_target_gateway_origin() {
         assert_eq!(read(&bad, Origins::AlsoLoopback), None, "{bad}");
     }
 }
+
+/// What an Android intent carries is any app's: only one of our links that
+/// the player follows now is handed on, and a long text is not even copied.
+#[test]
+fn an_intent_gives_up_only_a_link_of_ours() {
+    let given = |flags: i32, text: &str| {
+        let length = i32::try_from(text.len()).expect("short");
+        let mut copied = false;
+        let link = of_intent(flags, length, || {
+            copied = true;
+            Ok::<_, ()>(text.to_owned())
+        });
+        (link.expect("it was read"), copied)
+    };
+    let link = "baylee://open".to_owned();
+    // `FLAG_ACTIVITY_NEW_TASK`, as the home screen and a browser send it.
+    assert_eq!(given(0x1000_0000, &link), (Some(link.clone()), true));
+    assert_eq!(given(0x1010_0000, &link), (None, false), "last time's");
+    for other in [
+        "https://baylee.app",
+        "baylee",
+        "bayleex://open",
+        "",
+        "BAYLEE:",
+    ] {
+        assert_eq!(given(0, other).0, None, "{other:?}");
+    }
+    let longest = format!("baylee:{}", "a".repeat(MAX_LEN - 7));
+    assert_eq!(given(0, &longest), (Some(longest.clone()), true));
+    assert_eq!(given(0, &format!("{longest}a")), (None, false));
+    assert_eq!(of_intent(0, -1, || Err(())), Ok(None), "no length at all");
+    assert_eq!(of_intent(0, 5, || Err("Java threw")), Err("Java threw"));
+}

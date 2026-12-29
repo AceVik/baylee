@@ -164,6 +164,18 @@ pub(super) fn given_away(waiting: &[Waiting], table: &Table, order: &[usize]) ->
     (search.ending(order) < best).then(|| reason(best))
 }
 
+/// Whether the search has been through every order and none is better than
+/// this one.
+pub(super) fn is_the_best(waiting: &[Waiting], table: &Table, order: &[usize]) -> bool {
+    if kinds_of(waiting).is_empty() {
+        return true;
+    }
+    search(waiting, table).is_some_and(|mut search| {
+        let best = search.value(&mut vec![0; search.kinds.len()], true);
+        search.ending(order) == best
+    })
+}
+
 /// Whether nobody's game ends on the way, whatever the order.
 pub(super) fn ends_nobody(waiting: &[Waiting], table: &Table) -> bool {
     // Every total only moves by what is listed, so the lowest it can reach

@@ -41,6 +41,11 @@ fn tap_key(app: &mut App, code: KeyCode) {
 /// readback timeout before using the form.
 fn open_form(app: &mut App) {
     tap_key(app, KeyCode::F8);
+    form_is_up(app);
+}
+
+/// Waits for the form that a key has just opened.
+pub(super) fn form_is_up(app: &mut App) {
     app.update();
     assert!(desk(app).open, "F8 opened the form");
     for _ in 0..32 {

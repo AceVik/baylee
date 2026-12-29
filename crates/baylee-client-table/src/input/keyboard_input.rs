@@ -17,6 +17,7 @@ pub struct KeyClaims<'w, 's> {
     log_search: Option<ResMut<'w, crate::hud::log_search::LogSearch>>,
     clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
+    pad: Option<Res<'w, crate::pad::PadAsks>>,
 }
 
 impl KeyClaims<'_, '_> {
@@ -29,6 +30,19 @@ impl KeyClaims<'_, '_> {
         self.outside
             .as_deref()
             .is_some_and(|outside| outside.hold_the_table())
+    }
+
+    /// What the keys and the controller ask of the table in this frame.
+    fn fired(
+        &self,
+        keys: &ButtonInput<KeyCode>,
+        logical: Option<&ButtonInput<Key>>,
+        prefs: &crate::prefs::Prefs,
+        duel: &Duel,
+    ) -> Fired {
+        Fired::of_layout(keys, logical, prefs.keymap())
+            .with_pad(self.pad.as_deref())
+            .for_table(duel)
     }
 
     fn log_keys(
@@ -98,7 +112,7 @@ pub fn keyboard(
         typed.clear();
         return;
     }
-    let fired = Fired::of_layout(&keys, logical.as_deref(), prefs.keymap()).for_table(&duel);
+    let fired = claims.fired(&keys, logical.as_deref(), &prefs, &duel);
     if claims.log_keys(&keys, &mut typed, &mut duel, fired) {
         return;
     }

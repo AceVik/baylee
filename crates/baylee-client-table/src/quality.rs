@@ -132,6 +132,7 @@ pub struct QualityPlugin;
 impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InUse>()
+            .add_message::<crate::shellkit::hands::PadSign>()
             .insert_resource(Watch {
                 behind: watched_from_behind(),
                 ..default()
@@ -431,6 +432,7 @@ fn note_input(
     mut motions: MessageReader<MouseMotion>,
     mut wheels: MessageReader<MouseWheel>,
     mut touches: MessageReader<TouchInput>,
+    mut pads: MessageReader<crate::shellkit::hands::PadSign>,
     mut gestures: (
         MessageReader<PinchGesture>,
         MessageReader<RotationGesture>,
@@ -444,6 +446,7 @@ fn note_input(
         + motions.read().count()
         + wheels.read().count()
         + touches.read().count()
+        + pads.read().count()
         + gestures.0.read().count()
         + gestures.1.read().count()
         + gestures.2.read().count()

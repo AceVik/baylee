@@ -162,6 +162,17 @@ pub struct CardTextures {
     arrived: HashSet<ImageKey>,
     /// Bumped whenever `arrived` or `failed` changes — see [`Self::epoch`].
     epoch: u64,
+    /// What each [`Surface`] last said it shows, for [`Self::let_go`].
+    looked_at: [Vec<ImageKey>; 2],
+}
+
+/// Who tells the cache what is on screen ([`CardTextures::touch_visible`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Surface {
+    /// The zone dialog's rows.
+    Sheet,
+    /// The table, the hand and the stack.
+    Table,
 }
 
 impl CardTextures {
@@ -188,6 +199,7 @@ impl CardTextures {
             failed: HashMap::new(),
             arrived: HashSet::new(),
             epoch: 0,
+            looked_at: [Vec::new(), Vec::new()],
         }
     }
 
@@ -222,6 +234,7 @@ impl CardTextures {
         self.handles.retain(|key, _| *key == BACK_KEY);
         self.failed.retain(|key, _| *key == BACK_KEY);
         self.arrived.retain(|key| *key == BACK_KEY);
+        self.looked_at = [Vec::new(), Vec::new()];
         self.issued = 0;
         self.epoch = self.epoch.wrapping_add(1);
     }
@@ -487,15 +500,40 @@ impl CardTextures {
             // there to draw. Leaving the key in `arrived` would tell the board
             // to build a material around a texture that has to be fetched
             // again, which is the invisible card this set exists to prevent.
-            if self.arrived.remove(&evicted) {
+            // Nor is it known any more not to come: the retry goes by the
+            // handle, so a failure kept without one would never be tried again.
+            let arrived = self.arrived.remove(&evicted);
+            let failed = self.failed.remove(&evicted).is_some();
+            if arrived || failed {
                 self.epoch += 1;
             }
         }
     }
 
-    /// Keeps a quarter of what the cache may hold, the youngest: what is on
-    /// screen is touched every frame ([`Self::touch_visible`]), so it stays.
+    /// Keeps a quarter of what the cache may hold: first what is on screen,
+    /// then what is still on its way, then the youngest.
+    ///
+    /// On screen is what somebody beside the cache holds, for not every
+    /// surface tells it what it shows. A material dropped a moment ago holds
+    /// its picture until the frame is over, though, so what the surfaces did
+    /// tell it comes before the rest.
     pub fn let_go(&mut self) {
+        let mut held: Vec<ImageKey> = self
+            .handles
+            .iter()
+            .filter(|(key, handle)| {
+                let coming = !self.arrived.contains(*key) && !self.failed.contains_key(*key);
+                coming || crate::memory::shown(handle)
+            })
+            .map(|(key, _)| *key)
+            .collect();
+        held.sort_unstable();
+        let looked_at = self.looked_at.iter().flatten();
+        let looked_at: Vec<ImageKey> = looked_at
+            .filter(|key| held.binary_search(key).is_ok())
+            .copied()
+            .collect();
+        self.budget.touch_all(held.into_iter().chain(looked_at));
         let evicted = self.budget.shrink_to(self.budget.budget() / 4);
         self.drop_all(evicted);
     }
@@ -519,8 +557,14 @@ impl CardTextures {
     /// (256 MB holds some 2250 `Small` textures and a duel wants a few dozen)
     /// and harmless for the wrong reason: not because the list was right, but
     /// because the queue has never been long enough to reach the end of it.
-    pub fn touch_visible(&mut self, visible: &[ImageKey]) {
+    ///
+    /// Each says so when it changes, so the cache keeps the answer: when the
+    /// system asks for memory, that is what [`Self::let_go`] spares first.
+    pub fn touch_visible(&mut self, surface: Surface, visible: &[ImageKey]) {
         self.budget.touch_all(visible.iter().copied());
+        let known = &mut self.looked_at[surface as usize];
+        known.clear();
+        known.extend_from_slice(visible);
     }
 
     /// Requests are counted so a test can assert that a redraw of an unchanged
@@ -655,7 +699,15 @@ pub struct Preload {
     swept: usize,
     in_flight: Vec<Handle<Image>>,
     queue: std::collections::VecDeque<ImageKey>,
+    /// Seconds left in which nothing is fetched ahead ([`PRELOAD_REST`]).
+    rest: f32,
 }
+
+/// How long nothing is fetched ahead once the system asked for memory, in
+/// seconds the client is awake. To begin again at once would fetch what was
+/// just let go of. A system that stays short of memory asks again before it
+/// is over.
+const PRELOAD_REST: f32 = 30.0;
 
 impl Preload {
     /// Queues a key, unless it has been queued before.
@@ -664,10 +716,19 @@ impl Preload {
             self.queue.push_back(key);
         }
     }
+
+    /// Fetches nothing ahead for a while, and after it all that is wanted
+    /// and not `here`.
+    fn rest(&mut self, here: impl Fn(ImageKey) -> bool) {
+        self.queue.clear();
+        self.queued.retain(|key| here(*key));
+        self.swept = 0;
+        self.rest = PRELOAD_REST;
+    }
 }
 
-/// The system is short of memory: the cache shrinks, and nothing more is
-/// fetched on the chance that it will be looked at.
+/// The system is short of memory: the cache shrinks, and for a while nothing
+/// is fetched on the chance that it will be looked at.
 pub(crate) fn let_go(
     mut asked: MessageReader<crate::memory::LetGo>,
     mut textures: ResMut<CardTextures>,
@@ -678,7 +739,7 @@ pub(crate) fn let_go(
     }
     textures.let_go();
     if let Some(mut preload) = preload {
-        preload.queue.clear();
+        preload.rest(|key| textures.handles.contains_key(&key));
     }
 }
 
@@ -707,7 +768,22 @@ pub fn drive_preloads(
     duel: Res<crate::Duel>,
     mut textures: ResMut<CardTextures>,
     assets: Res<AssetServer>,
+    time: Res<Time>,
 ) {
+    // Retire finished loads.
+    let settled = |h: &Handle<Image>| {
+        matches!(
+            assets.get_load_state(h),
+            Some(bevy::asset::LoadState::Loaded | bevy::asset::LoadState::Failed(_))
+        )
+    };
+    if preload.in_flight.iter().any(settled) {
+        preload.in_flight.retain(|h| !settled(h));
+    }
+    if preload.rest > 0.0 {
+        preload.rest -= time.delta_secs();
+        return;
+    }
     let mut want = |key: ImageKey| {
         if !preload.queued.contains(&key) {
             preload.want(key);
@@ -803,17 +879,6 @@ pub fn drive_preloads(
                 preload.want(key);
             }
         }
-    }
-
-    // Retire finished loads.
-    let settled = |h: &Handle<Image>| {
-        matches!(
-            assets.get_load_state(h),
-            Some(bevy::asset::LoadState::Loaded | bevy::asset::LoadState::Failed(_))
-        )
-    };
-    if preload.in_flight.iter().any(settled) {
-        preload.in_flight.retain(|h| !settled(h));
     }
 
     // Keep the pipe full.
@@ -926,6 +991,9 @@ fn solid_texture(rgba: [u8; 4]) -> Image {
         RenderAssetUsages::RENDER_WORLD,
     )
 }
+
+#[cfg(test)]
+mod let_go_tests;
 
 #[cfg(test)]
 mod tests {

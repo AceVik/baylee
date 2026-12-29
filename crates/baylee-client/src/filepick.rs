@@ -77,6 +77,8 @@ pub(crate) enum Answer {
 #[derive(Debug, Default)]
 pub(crate) struct Desk {
     ask: Option<(Kind, &'static str)>,
+    /// What the screen that asked still waits for.
+    awaited: Option<Kind>,
     answer: Option<(Kind, Answer)>,
 }
 
@@ -84,14 +86,39 @@ impl Desk {
     /// Opens the dialog under `title`, unless one is open.
     pub(crate) fn ask(&mut self, kind: Kind, title: &'static str) {
         self.answer = None;
+        self.awaited = Some(kind);
         self.ask = Some((kind, title));
+    }
+
+    /// Whether whoever asked for this kind still waits: on a quiet frame no
+    /// screen has to [`Self::leave`].
+    pub(crate) fn awaits(&self, kind: Kind) -> bool {
+        self.awaited == Some(kind)
+    }
+
+    /// The screen that asked is left. The system's dialog cannot be taken
+    /// back, and a document may be slow to read, but what comes of it now is
+    /// nobody's: not the same screen's either, when it is opened again.
+    pub(crate) fn leave(&mut self, kind: Kind) {
+        if self.awaits(kind) {
+            *self = Self::default();
+        }
+    }
+
+    /// Brings the answer, if somebody waits for it.
+    fn bring(&mut self, kind: Kind, answer: Answer) -> bool {
+        let awaited = self.awaits(kind);
+        if awaited {
+            self.answer = Some((kind, answer));
+        }
+        awaited
     }
 
     /// The answer to the last [`Self::ask`] for this kind, once.
     pub(crate) fn take(&mut self, kind: Kind) -> Option<Answer> {
-        self.answer
-            .take_if(|(of, _)| *of == kind)
-            .map(|(_, answer)| answer)
+        let (_, answer) = self.answer.take_if(|(of, _)| *of == kind)?;
+        self.awaited = None;
+        Some(answer)
     }
 
     /// Whether [`Self::take`] would answer, for a reader that must not mark
@@ -102,7 +129,14 @@ impl Desk {
 
     #[cfg(test)]
     pub(crate) fn answer_for_test(&mut self, kind: Kind, answer: Answer) {
-        self.answer = Some((kind, answer));
+        self.awaited = Some(kind);
+        assert!(self.bring(kind, answer));
+    }
+
+    /// The answer to a question asked before; whether anybody waited for it.
+    #[cfg(test)]
+    pub(crate) fn late_for_test(&mut self, kind: Kind, answer: Answer) -> bool {
+        self.bring(kind, answer)
     }
 }
 
@@ -172,7 +206,7 @@ mod dialog {
     target_arch = "wasm32"
 ))]
 mod dialog {
-    use super::{Answer, Kind, without_a_file};
+    use super::{Answer, Kind, bring, without_a_file};
     use crate::lobby::LobbyState;
     use bevy::prelude::*;
     use bevy::window::{PrimaryWindow, RawHandleWrapper};
@@ -251,12 +285,20 @@ mod dialog {
             return;
         };
         let answer = answer.unwrap_or_else(|| without_a_file(now - *since));
-        state.files.answer = Some((*kind, answer));
+        bring(&mut state, *kind, answer);
         open_now.0 = None;
     }
 
     pub(super) fn install(app: &mut App) {
         app.init_non_send::<Open>().add_systems(Update, run);
+    }
+}
+
+/// Hands the answer to the screen that asked. One nobody waits for changes
+/// nothing the lobby draws.
+fn bring(state: &mut ResMut<crate::lobby::LobbyState>, kind: Kind, answer: Answer) {
+    if state.bypass_change_detection().files.bring(kind, answer) {
+        state.set_changed();
     }
 }
 
@@ -299,6 +341,30 @@ mod tests {
         desk.answer_for_test(Kind::Deck, Answer::TooLarge);
         desk.ask(Kind::Deck, "Import");
         assert!(!desk.answered(Kind::Deck));
+    }
+
+    /// The dialog outlives the screen it was opened from, and a document from
+    /// far away arrives when it likes.
+    #[test]
+    fn an_answer_that_comes_after_its_screen_was_left_is_nobodys() {
+        let mut desk = Desk::default();
+        desk.ask(Kind::Deck, "Import");
+        desk.leave(Kind::Picture);
+        assert!(desk.awaits(Kind::Deck), "another screen was left");
+        desk.leave(Kind::Deck);
+        assert!(!desk.bring(Kind::Deck, Answer::Nothing));
+        assert_eq!(desk.take(Kind::Deck), None);
+        // One that was there already goes as well.
+        desk.ask(Kind::Deck, "Import");
+        assert!(desk.bring(Kind::Deck, Answer::Nothing));
+        desk.leave(Kind::Deck);
+        assert_eq!(desk.take(Kind::Deck), None);
+        // The next question is the next one's.
+        desk.ask(Kind::Picture, "Picture");
+        assert!(!desk.bring(Kind::Deck, Answer::Nothing));
+        assert!(desk.bring(Kind::Picture, Answer::Nothing));
+        assert_eq!(desk.take(Kind::Picture), Some(Answer::Nothing));
+        assert!(!desk.bring(Kind::Picture, Answer::Nothing), "answered once");
     }
 
     /// Only on Linux can the system have no dialog, and only an answer

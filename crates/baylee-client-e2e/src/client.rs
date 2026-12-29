@@ -25,6 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod pad;
 mod touch;
 
 /// How a client is started. Everything has a default; a test names only

@@ -831,6 +831,17 @@ pub fn resolve(
     None
 }
 
+/// Whether an action may be asked for by something that is no key, given what
+/// is open: a controller's button writes no text, so a field and a type-ahead
+/// let it through, and a menu and a sheet hold it as they hold a key.
+#[must_use]
+pub fn allows(stack: Stack, action: ShellAction) -> bool {
+    let context = action.context();
+    !stack.menu
+        && (context == Context::Global || stack.screen == Some(context))
+        && (!stack.modal || action.passes_modal())
+}
+
 /// Digits and `?` keep their bare meanings on a type-ahead composite.
 fn digit_or_question(press: &KeyPress) -> bool {
     press.code.starts_with("Digit") || press.ch.as_deref() == Some("?")
