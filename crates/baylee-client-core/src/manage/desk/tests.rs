@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use super::moments::Clock;
 use super::orders::{Deed, Intent, Reach};
+use super::own::Own;
 use super::section::{Rights, Section, Side};
 use super::sheet::{self, Block, Control, State, Tone, Weight};
 use super::wanted::{Answered, Answers, AtCentral, Trouble, Wanted};
@@ -735,6 +736,27 @@ fn what_cannot_be_undone_stands_apart_from_what_can() {
     }
 }
 
+/// Whether the gateway carries `own` out. One more has to be named here, and
+/// `true` only once `carry` has a line for it.
+fn carries(own: &Own) -> bool {
+    match own {
+        Own::Maintenance { .. }
+        | Own::EndMaintenance
+        | Own::Limit { .. }
+        | Own::Switch { .. }
+        | Own::Model { .. }
+        | Own::Upkeep { .. }
+        | Own::Log { .. }
+        | Own::Look
+        | Own::Install { .. }
+        | Own::Hold { .. }
+        | Own::Stay { .. }
+        | Own::Back { .. }
+        | Own::Restart { .. }
+        | Own::Backup { .. } => true,
+    }
+}
+
 /// The gateway answers every other order about itself with `404`
 /// (`baylee-gateway/src/manage/own.rs`, `carry`): a page that offers one more
 /// comes with what carries it out.
@@ -772,12 +794,11 @@ fn only_what_the_gateway_carries_out_is_offered_about_itself() {
             if let Act::Ask(intent) = act
                 && intent.reach() == Reach::Gateway
             {
-                // `Own` has no word for what `carry` still answers with `404`:
-                // a threshold of one's own.
-                let carried = matches!(
-                    intent,
-                    Intent::Updates { .. } | Intent::UpdateYes { .. } | Intent::Own(_)
-                );
+                let carried = match intent {
+                    Intent::Updates { .. } | Intent::UpdateYes { .. } => true,
+                    Intent::Own(own) => carries(own),
+                    _ => false,
+                };
                 assert!(carried, "{name} offers {intent:?}");
                 offered += 1;
             }
