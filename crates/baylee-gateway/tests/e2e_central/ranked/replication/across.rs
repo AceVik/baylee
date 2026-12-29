@@ -20,7 +20,7 @@ use baylee_engine::{
     win::Victor,
 };
 use baylee_protocol::v1::envelope::Msg;
-use baylee_view::PlayerView;
+use baylee_view::{PlayerView, Step};
 use central_postgres::LegacyStore;
 use sea_orm::ConnectionTrait as _;
 use std::{
@@ -355,6 +355,19 @@ impl Match {
     pub(super) fn passed_once(&self, f: &Fixture<'_>, route: &SeatStatus, passer: usize) {
         let (live, views) = self.sit(f, route);
         drop(live);
+        // A pass that ends a turn hands the priority back to the passer, who
+        // is the next turn's player and in its upkeep.
+        let view = &views[passer];
+        if Self::asked_seat(&views) == passer
+            && view.active == view.seat
+            && view.step == Step::Upkeep
+        {
+            saw(&format!(
+                "the pass ended the turn: turn {} begins",
+                view.turn
+            ));
+            return;
+        }
         assert_eq!(Self::asked_seat(&views), 1 - passer);
     }
 
