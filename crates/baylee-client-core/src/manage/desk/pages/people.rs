@@ -195,6 +195,9 @@ fn here(cx: &Cx<'_>) -> Page {
             Tone::Warn,
         ));
     }
+    if ranked.clone().next().is_some() {
+        blocks.extend(cx.why_nameless());
+    }
     Ok(blocks)
 }
 

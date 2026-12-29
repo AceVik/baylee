@@ -1290,8 +1290,10 @@ Everything the page shows carries `Name#Tag` (owner, 28.12.2026):
   an administrator of Central, and puts the name, the rating and the rank in: on
   the tables, on a table's page with each player's deck, among the players here,
   in the finished games and on a person's page. A Central from before the
-  question leaves the pseudonym "Ranked player" and no error; who administers
-  the gateway alone is told below the list why.
+  question leaves the pseudonym "Ranked player" and no error. Below the list
+  stands why there are no names (`Cx::why_nameless`): to who administers the
+  gateway alone, and where Central's operator has not switched them on
+  (`switched_off`, Central's `admin_ranked_players`, off by default).
 - **AI chairs** say which level of the house AI or which model sat there, once
   the game's record is added up.
 - **A finished game** opens (`Detail::Game`): how it ended, who sat there with

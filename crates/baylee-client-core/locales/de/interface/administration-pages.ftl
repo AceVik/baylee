@@ -273,6 +273,7 @@ ManageCutOff = Abgebrochen
 ManageOtherEnd = Anderes
 ManageFindFinished = Spieler nach Namen suchen…
 ManageRankedNoNames = Wer ein Ranglistenspiel spielt, weiß Baylee Central und nennt es nur seinen eigenen Administratoren.
+ManageRankedNamesOff = Der Betreiber von Baylee Central hat die Namen in Ranglistenspielen nicht freigegeben.
 ManageNoChat = Hier ist alles über Spiele und Spieler zu lesen, außer dem, was sich Leute im Chat schreiben.
 ManageNoDecksKept = Die Karten dieses Spiels sind nicht mehr gespeichert.
 ManageDeckElo = Deck-Elo

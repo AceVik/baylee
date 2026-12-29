@@ -12,8 +12,8 @@ use super::super::desk::sheet::Block;
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
-    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAME_DECKS, GAMES, MODES,
-    PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
+    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAME_DECKS, GAMES,
+    MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
@@ -510,7 +510,7 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
     if let (AtCentral::Statistics(days), Answer::Statistics { statistics }) = (asked, &mut answer) {
         reach_back(statistics, i64::from(*days));
     }
-    if let (AtCentral::Seated(asked), Answer::Seated { games }) = (asked, &mut answer) {
+    if let (AtCentral::Seated(asked), Answer::Seated { games, .. }) = (asked, &mut answer) {
         seated(asked, games);
     }
     Ok(answer)

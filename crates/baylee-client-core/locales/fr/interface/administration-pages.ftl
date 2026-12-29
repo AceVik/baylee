@@ -273,6 +273,7 @@ ManageCutOff = Interrompue
 ManageOtherEnd = Autre
 ManageFindFinished = Chercher un joueur par nom…
 ManageRankedNoNames = Baylee Central sait qui joue un duel classé et ne le dit qu’à ses propres administrateurs.
+ManageRankedNamesOff = L’opérateur de Baylee Central n’a pas activé les noms dans les duels classés.
 ManageNoChat = Tout ce qui concerne les parties et les joueurs se lit ici, sauf ce que les gens s’écrivent dans le chat.
 ManageNoDecksKept = Les cartes de cette partie ne sont plus enregistrées.
 ManageDeckElo = Elo du deck

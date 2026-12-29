@@ -265,6 +265,7 @@ ManageCutOff = 中断
 ManageOtherEnd = その他
 ManageFindFinished = 名前でプレイヤーを検索…
 ManageRankedNoNames = ランク戦の対戦者はBaylee Centralだけが知っていて、Centralの管理者にだけ名前を伝えます。
+ManageRankedNamesOff = Baylee Centralの運営者がランク戦の名前の表示を有効にしていません。
 ManageNoChat = ここでは対戦とプレイヤーのすべてを見られます。ただし、チャットで交わされた文章は除きます。
 ManageNoDecksKept = この対戦のカードはもう記録に残っていません。
 ManageDeckElo = デッキElo

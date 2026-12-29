@@ -91,6 +91,9 @@ pub enum Answer {
     Seated {
         /// Those Central knows.
         games: Vec<Seated>,
+        /// Whether Central's operator lets no administrator see it.
+        #[serde(default)]
+        switched_off: bool,
     },
     /// Accounts.
     Accounts {

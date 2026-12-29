@@ -415,6 +415,9 @@ pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     })];
     blocks.push(Block::Note(cx.text(Phrase::ManageUnseenNote), Tone::Quiet));
     blocks.push(Block::Note(cx.text(Phrase::ManageNoChat), Tone::Quiet));
+    if live.tables.iter().any(|table| table.kind == Kind::Ranked) {
+        blocks.extend(cx.why_nameless());
+    }
     if live.more_tables > 0 {
         blocks.push(Block::Note(
             Phrase::ManageMoreTables.fill_count(
@@ -647,6 +650,9 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
         searched: true,
         ..Table::default()
     }));
+    if row.kind == Kind::Ranked {
+        page.extend(cx.why_nameless());
+    }
     Ok(page)
 }
 

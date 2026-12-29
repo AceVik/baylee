@@ -453,9 +453,20 @@ fn centrals_answers_are_read() {
             .flat_map(|game| &game.players)
             .any(|player| player.ai.is_some())
     );
-    let Answer::Seated { games } = answer(told::SEATED) else {
+    let Answer::Seated {
+        games,
+        switched_off: false,
+    } = answer(told::SEATED)
+    else {
         panic!("who sits in a ranked game");
     };
+    let kept_back = Answer::read(serde_json::json!({
+        "answer": "seated", "games": [], "switched_off": true,
+    }));
+    assert!(matches!(
+        kept_back,
+        Ok(Answer::Seated { games, switched_off: true }) if games.is_empty()
+    ));
     let [person, model] = &games[0].players[..] else {
         panic!("two players");
     };

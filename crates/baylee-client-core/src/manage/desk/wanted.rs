@@ -483,11 +483,31 @@ impl Answers {
     pub fn seated(&self, game: Id) -> Option<&Seated> {
         self.slots.iter().find_map(|slot| match slot.answer()? {
             Answered::Central(answer) => match &**answer {
-                Answer::Seated { games } => games.iter().find(|seated| seated.game == game),
+                Answer::Seated { games, .. } => games.iter().find(|seated| seated.game == game),
                 _ => None,
             },
             _ => None,
         })
+    }
+
+    /// Whether Central's operator keeps from its administrators who sits in a
+    /// ranked game: it said so, and has named nobody since.
+    pub(super) fn seated_kept_back(&self) -> bool {
+        let mut kept_back = false;
+        for slot in &self.slots {
+            if let Some(Answered::Central(answer)) = slot.answer()
+                && let Answer::Seated {
+                    games,
+                    switched_off,
+                } = &**answer
+            {
+                if !games.is_empty() {
+                    return false;
+                }
+                kept_back |= switched_off;
+            }
+        }
+        kept_back
     }
 
     fn slot(&mut self, wanted: &Wanted) -> &mut Slot {

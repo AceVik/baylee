@@ -4335,8 +4335,8 @@ administrator sees"). They see no chat, and nothing they send is read.
   no switch for the hidden cards. A gateway from before them answers `404`, and
   the table shows its plain backs. In a ranked match the gateway knows neither
   the names nor the looks; Baylee Central tells both to its own administrators
-  (`Ask::Seated`, and `TableLooks` with `AssetScope::Equipped`), whom the client
-  asks there. Who administers the gateway alone sees the pseudonyms.
+  (`Ask::Seated`, and `TableLooks` with `AssetScope::Equipped`), where its
+  operator set `admin_ranked_players`, and the client asks there. Who administers the gateway alone sees the pseudonyms.
 - Watching this way is not logged, as no reading by an administrator is
   (owner, 18.12.2026).
 
@@ -5457,7 +5457,9 @@ server cannot do it yet, and everything else works.
   here: such a game counts in every sum but `players`, and is on nobody's page.
   The client of an administrator **of Central** asks Central who sits in the
   ranked games it shows (`Ask::Seated`, 50 at once, once each) and puts name,
-  tag, rating and rank in the chairs. The gateway is not told, and whoever
+  tag, rating and rank in the chairs. Until Central's operator switches this on
+  (`admin_ranked_players`), the answer is no game and `"switched_off": true`, and
+  the page says so. The gateway is not told, and whoever
   administers only the gateway sees the pseudonyms: that a host learns no name of
   a ranked player is Central's promise to them.
 - What a single deck had is listed (`listed_from` is 1 since 0.5.5; before it a

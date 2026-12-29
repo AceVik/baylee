@@ -16,11 +16,11 @@ use super::front::door::CommunityRow;
 use super::header::RetainedHeader;
 use super::shell::{LobbyRoot, RankedDesk};
 use crate::DuelPhase;
-use crate::net::{Administrators, PendingTicket, Tickets, Unseen};
+use crate::net::{PendingTicket, Tickets, Unseen};
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
 use crate::ui_button::{Clicks, UiButton};
 use crate::wallclock;
-use baylee_account::Following;
+use baylee_account::{Administration, Following};
 use baylee_client_core::administrator::Withheld;
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::manage::desk::moments::Clock;
@@ -215,15 +215,18 @@ impl Page {
     }
 }
 
+/// The session at the gateway behind the game followed unseen, as it stands: for
+/// what else its table asks there, what its seats wear
+/// ([`super::advent_table::HomeSeat::follow`]).
+#[derive(Resource, Clone)]
+pub(super) struct Administrators(
+    pub(super) Arc<dyn Fn() -> Option<Arc<Administration>> + Send + Sync>,
+);
+
 /// The game `game`, followed unseen: the first dial takes the ticket already
 /// bought, every later one asks for another, with Central's word of that
 /// moment. Holding it keeps the administrator's session.
-fn followed(
-    game: &str,
-    first: Following,
-    asks: mpsc::SyncSender<Ask>,
-    session: Administrators,
-) -> Unseen {
+fn followed(game: &str, first: Following, asks: mpsc::SyncSender<Ask>) -> Unseen {
     let withheld = match &first {
         first if first.everything => None,
         first if first.switched_off() => Some(Withheld::SwitchedOff),
@@ -254,7 +257,6 @@ fn followed(
     Unseen {
         game: game.to_owned(),
         tickets,
-        session,
         withheld,
     }
 }
@@ -602,7 +604,12 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
 }
 
 /// Takes in what came back.
-fn hear(time: Res<Time>, state: Option<ResMut<LobbyState>>, mut page: ResMut<Page>) {
+fn hear(
+    mut commands: Commands,
+    time: Res<Time>,
+    state: Option<ResMut<LobbyState>>,
+    mut page: ResMut<Page>,
+) {
     let now = time.elapsed_secs_f64();
     let mut state = state;
     let lang = state.as_deref().map_or_default(|state| state.lobby.lang());
@@ -612,45 +619,52 @@ fn hear(time: Res<Time>, state: Option<ResMut<LobbyState>>, mut page: ResMut<Pag
         .as_mut()
         .and_then(Worker::said)
     {
-        take(&mut page, state.as_deref_mut(), lang, now, said);
+        if let Some(session) = take(&mut page, state.as_deref_mut(), lang, now, said) {
+            commands.insert_resource(session);
+        }
     }
 }
 
-fn take(page: &mut Page, state: Option<&mut LobbyState>, lang: Lang, now: f64, said: Said) {
+/// Takes in one answer; the session behind a game followed from here on.
+fn take(
+    page: &mut Page,
+    state: Option<&mut LobbyState>,
+    lang: Lang,
+    now: f64,
+    said: Said,
+) -> Option<Administrators> {
     match said {
         Said::Read(wanted, answer) => page.desk.take(&wanted, answer, now),
         Said::Done(done) => page.desk.carried(done, lang, now),
         Said::Followed(game, ticket) => {
             if page.following.as_deref() != Some(game.as_str()) {
-                return;
+                return None;
             }
             page.following = None;
             match ticket {
-                Ok(following) => sit_unseen(page, state, now, &game, following),
+                Ok(following) => return sit_unseen(page, state, now, &game, following),
                 Err(trouble) => fails(page, trouble, lang, now),
             }
         }
     }
+    None
 }
 
-/// Opens the followed game's table.
+/// Opens the followed game's table; the session behind it.
 fn sit_unseen(
     page: &mut Page,
     state: Option<&mut LobbyState>,
     now: f64,
     game: &str,
     following: Following,
-) {
-    let worker = page.worker.as_ref();
-    let (Some(state), Some((asks, session))) = (
-        state,
-        worker.map(|worker| (worker.acts(), worker.session())),
-    ) else {
-        return;
-    };
+) -> Option<Administrators> {
+    let (state, worker) = (state?, page.worker.as_ref()?);
+    let (asks, session) = (worker.acts(), worker.session());
     if state.lobby.watch_table(game) {
-        state.unseen = Some(followed(game, following, asks, session));
+        state.unseen = Some(followed(game, following, asks));
+        Some(session)
     } else {
         fails(page, Trouble::Busy, state.lobby.lang(), now);
+        None
     }
 }

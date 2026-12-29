@@ -737,8 +737,9 @@ at Central on any other.
   and which player is being asked and for how long (owner, 25.12.2026). They see
   the table as its players do: names, ratings and ranks, portraits and avatars,
   sleeves and playmats (owner, 28.12.2026); in a ranked match Baylee Central tells
-  these to its own administrators, and to nobody who administers the gateway
-  alone. No chat.
+  these to its own administrators where its operator switched that on
+  (`admin_ranked_players`, off until its privacy notice names it), and to nobody
+  who administers the gateway alone. No chat.
   Not a game they play in or one of their own draft, nor a match of two gateways,
   a Tower run, an
   Adventure or a challenge. Nobody at the table is shown that they do, and
@@ -768,7 +769,8 @@ administration from the client"):
   every chair's colours and commander and, with that same setting, its deck
   list, out of the game's record. A ranked chair has no name here: an
   administrator of Central is told it by Central, in their own client, with
-  rating and rank, and the gateway does not learn it. No action, no chat.
+  rating and rank, under the same switch of Central's as above, and the gateway
+  does not learn it. No action, no chat.
 - **Sums** over a period, since 0.5.5 with what a single deck had.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,

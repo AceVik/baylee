@@ -6,13 +6,10 @@ use super::{
     LobbyState,
     advent::{DecodeCasual, ForgetMatch, LoadScoped},
     central,
+    manage::Administrators,
     ranked::native::RankedSocket,
 };
-use crate::{
-    DuelPhase,
-    event_cosmetics::MatchLooks,
-    net::{Administrators, SeatTicket},
-};
+use crate::{DuelPhase, event_cosmetics::MatchLooks, net::SeatTicket};
 use baylee_account::{
     Error, Eyes, GatewayHttp,
     advent::{self, AssetMeta, AssetScope, Equipment, Id, Kind, SeatLooks},
@@ -79,7 +76,7 @@ impl Pass {
         match self {
             Self::Seat(http, bearer) => ask(http, Eyes::Seat(bearer.as_str())),
             Self::Follows(session) => {
-                let session = session().ok_or(Error::Unavailable)?;
+                let session = (session.0)().ok_or(Error::Unavailable)?;
                 let (http, eyes) = session.eyes();
                 ask(http, eyes)
             }
@@ -112,17 +109,25 @@ impl HomeSeat {
     }
 
     /// The looks of the table of `ticket`, which an administrator follows.
-    pub(super) fn followed(
-        ticket: &SeatTicket,
-        epoch: u64,
-        session: Administrators,
-    ) -> Option<Self> {
+    fn followed(ticket: &SeatTicket, epoch: u64, session: Administrators) -> Option<Self> {
         Some(Self {
             pass: Pass::Follows(session),
             origin: ticket.gateway.clone(),
             epoch,
             game: Uuid::parse_str(&ticket.game_id).ok()?,
         })
+    }
+
+    /// The same once the session behind the followed game is at hand: the
+    /// administration leaves it as a resource ([`Administrators`]).
+    pub(super) fn follow(commands: &mut Commands, ticket: &SeatTicket, epoch: u64) {
+        let ticket = ticket.clone();
+        commands.queue(move |world: &mut World| {
+            let session = world.get_resource::<Administrators>().cloned();
+            if let Some(home) = session.and_then(|of| Self::followed(&ticket, epoch, of)) {
+                world.insert_resource(home);
+            }
+        });
     }
 
     pub(super) fn from_ticket(ticket: &SeatTicket, epoch: u64) -> Option<Self> {
@@ -500,6 +505,7 @@ pub(super) fn install(app: &mut App) {
 }
 fn clear_home(mut commands: Commands) {
     commands.remove_resource::<HomeSeat>();
+    commands.remove_resource::<Administrators>();
 }
 
 #[cfg(test)]
@@ -542,7 +548,14 @@ mod tests {
             seat_token: String::new(),
             watch: true,
         };
-        let home = HomeSeat::followed(&ticket, 4, Arc::new(|| None)).unwrap();
+        let mut world = World::new();
+        HomeSeat::follow(&mut world.commands(), &ticket, 4);
+        world.flush();
+        assert!(!world.contains_resource::<HomeSeat>(), "nobody administers");
+        world.insert_resource(Administrators(Arc::new(|| None)));
+        HomeSeat::follow(&mut world.commands(), &ticket, 4);
+        world.flush();
+        let home = world.resource::<HomeSeat>();
         assert!(home.follows(&ticket.gateway, 4, game));
         assert!(!home.follows("http://127.0.0.1:49135", 4, game));
         assert!(!home.follows(&ticket.gateway, 5, game));

@@ -289,6 +289,7 @@ ManageCutOff = Прервана
 ManageOtherEnd = Другое
 ManageFindFinished = Найти игрока по имени…
 ManageRankedNoNames = Кто играет рейтинговую дуэль, знает Baylee Central и сообщает это только своим администраторам.
+ManageRankedNamesOff = Оператор Baylee Central не включил показ имён в рейтинговых дуэлях.
 ManageNoChat = Здесь видно всё об играх и игроках, кроме того, что люди пишут друг другу в чате.
 ManageNoDecksKept = Карты этой игры больше не хранятся.
 ManageDeckElo = Elo колоды

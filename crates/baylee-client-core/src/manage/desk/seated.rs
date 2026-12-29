@@ -5,6 +5,7 @@
 
 use central_api::admin::games::MAX_SEATED;
 
+use super::sheet::{Block, Tone};
 use super::wanted::{AtCentral, Wanted};
 use super::{Cx, say};
 use crate::i18n::{Lang, Phrase};
@@ -33,6 +34,19 @@ impl<'a> Cx<'a> {
         for games in unknown.chunks(MAX_SEATED) {
             self.wants(&Wanted::Central(AtCentral::Seated(games.to_vec())));
         }
+    }
+
+    /// Why the players of ranked games have no names on this page, where that is
+    /// somebody's doing.
+    pub(super) fn why_nameless(&self) -> Option<Block> {
+        let why = if self.desk.rights.central != Some(true) {
+            Phrase::ManageRankedNoNames
+        } else if self.desk.answers.seated_kept_back() {
+            Phrase::ManageRankedNamesOff
+        } else {
+            return None;
+        };
+        Some(Block::Note(self.text(why), Tone::Quiet))
     }
 
     /// Who sits in the chair `seat` of the ranked `game`, where Central said.

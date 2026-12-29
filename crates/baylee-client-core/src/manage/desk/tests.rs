@@ -9,8 +9,9 @@ use super::section::{Rights, Section, Side};
 use super::sheet::{Block, Control, State, Tone, Weight};
 use super::wanted::{Answered, Answers, AtCentral, Trouble, Wanted};
 use super::{Act, Desk, Detail, Effect};
-use crate::i18n::Lang;
+use crate::i18n::{Lang, Phrase};
 use crate::manage::asks::{Order, Question, Sought};
+use crate::manage::central::Answer;
 use crate::manage::games::Played;
 use crate::manage::made_up::stand::{MadeUp, NOW, pages};
 use crate::manage::{Kind, Stage};
@@ -404,6 +405,29 @@ fn who_plays_a_ranked_game_is_told_by_central() {
             told.contains("Ranked player") || told.contains("No name yet"),
             "{act:?}: {told}"
         );
+
+        // One whose operator has not switched the names on says so, and the page
+        // repeats it.
+        let mut desk = ranked(&act);
+        for _ in 0..8 {
+            let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+            for wanted in desk.due(&wants, 0.0) {
+                let answer = match wanted {
+                    Wanted::Central(AtCentral::Seated(_)) => {
+                        Ok(Answered::Central(Box::new(Answer::Seated {
+                            games: Vec::new(),
+                            switched_off: true,
+                        })))
+                    }
+                    _ => MadeUp::default().answer(&wanted),
+                };
+                desk.take(&wanted, answer, 0.0);
+            }
+        }
+        let told = words(&desk, Lang::En).join("|");
+        let why = Phrase::ManageRankedNamesOff.text(Lang::En);
+        assert!(told.contains(why), "{act:?}: {told}");
+        assert!(!told.contains("Merlin#1001"), "{act:?}: {told}");
 
         // Who is an administrator of the gateway alone does not ask.
         let mut desk = Desk::default();

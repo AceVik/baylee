@@ -129,7 +129,7 @@ pub(super) fn learn(
     }
     match state.heard() {
         Some(Ok(answer)) => {
-            let Ok(Answer::Seated { games }) = Answer::read(answer) else {
+            let Ok(Answer::Seated { games, .. }) = Answer::read(answer) else {
                 return;
             };
             state.seated = games.into_iter().find(|seated| seated.game == game);
@@ -156,7 +156,7 @@ mod tests {
 
     fn games() -> Vec<Seated> {
         match serde_json::from_str(SEATED) {
-            Ok(Answer::Seated { games }) => games,
+            Ok(Answer::Seated { games, .. }) => games,
             _ => panic!("who sits in a ranked game"),
         }
     }
