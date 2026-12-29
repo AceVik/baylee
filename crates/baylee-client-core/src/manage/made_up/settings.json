@@ -139,7 +139,7 @@
   },
   "log": {
     "parts": ["gateway", "play", "chat", "central", "models"],
-    "raised": { "part": "central", "until": "2026-12-28T12:20:00Z" }
+    "raised": { "part": "central", "until": "2026-12-24T18:52:00Z" }
   },
   "models": [
     {

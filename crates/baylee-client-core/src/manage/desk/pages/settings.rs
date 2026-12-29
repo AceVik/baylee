@@ -212,7 +212,8 @@ fn switched(cx: &Cx<'_>, switches: &[Switch]) -> Table {
                 vec![
                     Cell::text(own::switch(cx.lang, &switch.key)),
                     stands(cx, switch.on),
-                    hand(cx, switch.locked, switch.by.as_ref(), switch.since.as_ref()),
+                    // When is on the audit's page; here is no room for it.
+                    hand(cx, switch.locked, switch.by.as_ref(), None),
                 ],
             );
             let turn = Own::Switch {
@@ -228,9 +229,9 @@ fn switched(cx: &Cx<'_>, switches: &[Switch]) -> Table {
         id: "switches",
         title: Some(cx.text(Phrase::ManageSwitches)),
         columns: vec![
-            Column::text(cx.text(Phrase::ManageSetting), 10.0).growing(2.0),
+            Column::text(cx.text(Phrase::ManageSetting), 13.0).growing(2.0),
             Column::text(cx.text(Phrase::ManageState), 4.0).growing(0.3),
-            Column::text(cx.text(Phrase::ManageBy), 7.0).spare(1),
+            Column::text(cx.text(Phrase::ManageBy), 6.5).spare(1),
         ],
         rows,
         per_page: 8,
@@ -332,8 +333,8 @@ fn logged(cx: &Cx<'_>, log: &Log) -> Table {
         id: "log",
         title: Some(cx.text(Phrase::ManageLogDetail)),
         columns: vec![
-            Column::text(cx.text(Phrase::ManageLogPart), 10.0).growing(2.0),
-            Column::text(cx.text(Phrase::ManageState), 7.0).growing(0.6),
+            Column::text(cx.text(Phrase::ManageLogPart), 13.0).growing(2.0),
+            Column::text(cx.text(Phrase::ManageState), 7.0).growing(0.3),
         ],
         rows,
         per_page: 8,
