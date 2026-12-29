@@ -11962,7 +11962,8 @@ goes through `Prefs::edit`, a borrow that marks the value dirty when it is
 dropped — a `pub` field would let one caller forget, and the symptom would be
 a setting that survives until the next restart and then silently reverts.
 Writes are debounced, so dragging a slider costs one request rather than
-twenty.
+twenty. One still waiting when the client is closed or leaves a phone's screen
+goes out in that frame (`leaving::on_leaving`).
 
 **The shipped defaults are a round an account takes once.** A fresh account
 starts on the owner's own stops and automation, read off his account on the
@@ -14976,6 +14977,18 @@ has no route under `/play` and a test keeps it so
   nowhere, that one tab plays, and that a phone is asked before it downloads
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
+- **What the page keeps.** `cargo tools web keep <dist>` visits a build three
+  times. First it is offered a forged media catalog, which it has to refuse
+  while its own film runs, and plays some turns offline. Then a signed catalog
+  one revision on is there: the page has to keep it with its films, and list and
+  show the replay of the game. On the third visit the media host answers
+  nothing, the kept film has to run, the game goes into the archive, and a
+  report arrives with its picture. Nothing leaves the machine: the browser hands
+  the media host's requests to the test. Nobody but the media key's owner signs a
+  catalog the page accepts, so the test serves the build with a key of its own in
+  that one's place (`web/keep.rs`); the build has no switch for it. It has to be
+  built from the checkout the tool runs in. The release's own checklist has it
+  ([releasing.md](releasing.md) §"Cutting one").
 - **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
   first opens the page with one byte of every film changed, of which it may draw
   no picture, and again with the films as they are, which have to run. Then it

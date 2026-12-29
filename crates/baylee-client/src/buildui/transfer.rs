@@ -328,9 +328,12 @@ pub(crate) fn act(
             chosen(&mut state, &mut scrolled, answer);
         }
     }
+    let importing = matches!(state.lobby.builder().transfer(), Some(Transfer::Import(_)));
+    if !importing && state.files.awaits(Kind::Deck) {
+        state.bypass_change_detection().files.leave(Kind::Deck);
+    }
     if state.files.answered(Kind::Deck)
         && let Some(answer) = state.files.take(Kind::Deck)
-        && matches!(state.lobby.builder().transfer(), Some(Transfer::Import(_)))
     {
         chosen(&mut state, &mut scrolled, answer);
     }

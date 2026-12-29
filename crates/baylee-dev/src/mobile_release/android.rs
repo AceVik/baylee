@@ -112,10 +112,7 @@ pub fn development(
     environment: &[(String, String)],
     apk: &Path,
 ) -> Result<()> {
-    ensure!(
-        valid_id(id) && id != RELEASE_ID,
-        "a development client needs an application id of its own, not {id:?}"
-    );
+    let id = own_id(id)?;
     let sdk = Sdk::load()?;
     signing::preflight_debug(&sdk)?;
     let folder = apk.parent().context("no folder for the APK")?;
@@ -163,6 +160,16 @@ fn wrapper(environment: &[(String, String)]) -> Result<String> {
 
 /// Android's rule for an application id: two or more names of letters,
 /// digits and `_`, each beginning with a letter.
+/// The id of a development client, which stands beside the player's and never
+/// in its place.
+fn own_id(id: &str) -> Result<&str> {
+    ensure!(
+        valid_id(id) && id != RELEASE_ID,
+        "a development client needs an application id of its own, not {id:?}"
+    );
+    Ok(id)
+}
+
 fn valid_id(id: &str) -> bool {
     id.contains('.')
         && id.split('.').all(|name| {
@@ -666,12 +673,15 @@ mod tests {
             "a.b\"",
             "",
         ] {
-            assert!(
-                development(id, Path::new("none"), &[], Path::new("none")).is_err(),
-                "{id}"
-            );
+            assert!(own_id(id).is_err(), "{id:?}");
+            // Before the SDK is looked for and anything is written.
+            let nowhere = Path::new("none");
+            let refused = development(id, nowhere, &[], nowhere).unwrap_err();
+            assert!(refused.to_string().contains("of its own"), "{refused}");
         }
-        assert!(valid_id("local.baylee.client") && valid_id("local.baylee.lane_2"));
+        for id in ["local.baylee.client", "local.baylee.lane_2"] {
+            assert_eq!(own_id(id).unwrap(), id);
+        }
     }
 
     #[test]

@@ -562,3 +562,91 @@ fn an_unrelated_mouse_release_cannot_consume_a_fingers_click() {
     assert_eq!(actions(&app), [Action(1)]);
     assert!(app.world().get::<Pressed>(button).is_none());
 }
+
+/// A window with one explained button under every finger, and Bevy's own
+/// picking from the touch to the light.
+fn lit_by_a_finger() -> (App, Entity, Entity) {
+    use bevy::picking::backend::{HitData, PointerHits};
+    use bevy::picking::hover::PickingInteraction;
+    use bevy::picking::{InteractionPlugin, PickingPlugin, PickingSystems, input::PointerInputPlugin};
+    use bevy::window::{PrimaryWindow, WindowEvent, WindowFocused};
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        bevy::input::InputPlugin,
+        PickingPlugin,
+        InteractionPlugin,
+        PointerInputPlugin,
+    ))
+    .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(16),
+    ))
+    .add_message::<WindowEvent>()
+    .add_message::<WindowFocused>();
+    super::install(&mut app);
+    let window = app
+        .world_mut()
+        .spawn((Window::default(), PrimaryWindow))
+        .id();
+    let button = app
+        .world_mut()
+        .spawn((
+            UiButton,
+            PickingInteraction::default(),
+            crate::hud::Hint("What it does".to_owned()),
+        ))
+        .id();
+    app.add_systems(
+        PreUpdate,
+        (move |fingers: Query<&PointerId>, mut hits: MessageWriter<PointerHits>| {
+            for finger in fingers.iter().filter(|id| id.is_touch()) {
+                let hit = HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
+                hits.write(PointerHits::new(*finger, vec![(button, hit)], 0.0));
+            }
+        })
+        .in_set(PickingSystems::Backend),
+    );
+    app.update();
+    (app, window, button)
+}
+
+/// A finger's button is dark again once the finger is gone, after a tap and
+/// after a hold that read its help.
+#[test]
+fn no_button_stays_lit_under_a_finger_that_left() {
+    use bevy::input::touch::{TouchInput, TouchPhase};
+    use bevy::picking::hover::PickingInteraction;
+    use bevy::window::WindowEvent;
+    for (what, frames, end) in [
+        ("a tap", 3, TouchPhase::Ended),
+        ("a hold", 40, TouchPhase::Ended),
+        ("a cancelled hold", 40, TouchPhase::Canceled),
+    ] {
+        let (mut app, window, button) = lit_by_a_finger();
+        let mut finger = |app: &mut App, phase| {
+            let touch = TouchInput {
+                phase,
+                position: Vec2::new(20.0, 20.0),
+                window,
+                force: None,
+                id: 7,
+            };
+            app.world_mut().write_message(touch);
+            app.world_mut().write_message(WindowEvent::from(touch));
+            app.update();
+        };
+        finger(&mut app, TouchPhase::Started);
+        for _ in 0..frames {
+            app.update();
+        }
+        let light = |app: &App| *app.world().get::<PickingInteraction>(button).unwrap();
+        assert_eq!(light(&app), PickingInteraction::Pressed, "{what}: no light");
+        finger(&mut app, end);
+        app.update();
+        assert_eq!(light(&app), PickingInteraction::None, "{what}: still lit");
+        assert!(app.world().get::<Pressed>(button).is_none(), "{what}");
+        assert!(!app.world().get::<Hovered>(button).unwrap().0, "{what}");
+        app.update();
+        assert_eq!(light(&app), PickingInteraction::None, "{what}: lit again");
+    }
+}
