@@ -853,13 +853,17 @@ dependencies = [
  "bytes",
  "central-api",
  "central-client",
+ "central-crypto",
  "flate2",
+ "getrandom 0.2.17",
+ "getrandom 0.4.4",
  "http-body-util",
  "httpdate",
  "hyper",
  "hyper-rustls",
  "hyper-util",
  "image",
+ "js-sys",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -868,6 +872,9 @@ dependencies = [
  "ureq",
  "url",
  "uuid",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
  "zeroize",
 ]
 
@@ -6850,8 +6857,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]
