@@ -66,7 +66,7 @@ pub struct World {
     pub server: Server,
     seed: String,
     pub port: u16,
-    pub lab: uuid::Uuid,
+    account: uuid::Uuid,
     pub token: String,
     child: Option<Child>,
     contained: bool,
@@ -105,7 +105,7 @@ impl World {
             server: Server::start(),
             seed: STANDARD.encode(random()),
             port,
-            lab: uuid::Uuid::now_v7(),
+            account: uuid::Uuid::now_v7(),
             token: String::new(),
             child: None,
             contained: false,
@@ -184,7 +184,6 @@ impl World {
             ("BAYLEE_BIND", "127.0.0.1".into()),
             ("PORT", self.port.to_string()),
             // Who may play here, and nothing fetched from anybody else.
-            ("BAYLEE_LAB_ACCOUNTS", self.lab.to_string()),
             ("BAYLEE_CATALOG_UPDATES", "off".into()),
             ("BAYLEE_BANLIST_UPDATES", "off".into()),
             ("BAYLEE_ART_PATH", "off".into()),
@@ -509,43 +508,21 @@ impl World {
 
     /// An account the gateway knows, made once its database is there.
     pub async fn sign_in(&mut self) {
-        let (token, insert) = common::session_sql(self.lab, "joint", "Joint");
+        let (token, insert) = common::session_sql(self.account, "joint", "Joint");
         sql(&self.url(), &insert).await;
-        // A lab table checks its decks as ranked does, against the card table.
-        common::ranked::seed_at(&self.url()).await;
         self.token = token;
     }
 
-    /// Plays one table of the house against the house to its end.
-    pub async fn a_table_of_two_house_seats(&self) {
-        let seat = serde_json::json!({"pilot": "house", "level": "steady",
-            "deck": {"name": "Forests", "cards": ["60 Forest"]}});
-        let body = serde_json::json!({"format": "standard", "tag": "joint",
-            "seats": [seat.clone(), seat]});
-        let (status, answer) = http(
-            self.port,
-            "POST",
-            "/lab/tables",
-            Some(&self.token),
-            &body.to_string(),
-        );
-        assert_eq!(status, 200, "{answer}");
-        let opened: serde_json::Value = serde_json::from_str(&answer).expect("json");
-        let id = opened["id"]
-            .as_str()
-            .or(opened["game_id"].as_str())
-            .expect("an id")
-            .to_owned();
-        let path = format!("/lab/tables/{id}");
-        let ended = self
-            .wait("end of the AI table", 180, || {
-                let (_, body) = http(self.port, "GET", &path, Some(&self.token), "");
-                let now: serde_json::Value = serde_json::from_str(&body).ok()?;
-                assert_ne!(now["state"], "gone", "{now}");
-                (now["state"] == "over").then_some(now)
-            })
-            .await;
-        saw(&format!("an AI-against-AI table over: {ended}"));
+    /// Plays a table to its end: the house against a seat this harness
+    /// answers for as plainly as a clock that ran out.
+    pub async fn a_table_played_out(&self) {
+        let mut table = self.a_table().await;
+        let answered = tokio::time::timeout(Duration::from_secs(300), table.play_out())
+            .await
+            .expect("the AI table ends within five minutes");
+        saw(&format!(
+            "an AI-against-AI table played to its end, {answered} answers from our seat"
+        ));
     }
 
     /// Opens a casual table against the house and keeps the hand.
@@ -673,22 +650,42 @@ impl Table {
     /// Answers what is asked, plainly, and waits for the next question.
     pub async fn answer(&mut self, times: usize) {
         for _ in 0..times {
-            let pending: Pending = baylee_core::wire::decode(&self.question).expect("a question");
-            let action = timeout_answer(&pending).expect("a plain answer");
-            common::send(
-                &mut self.socket,
-                &Envelope {
-                    msg: Some(v1::envelope::Msg::PlayerAction(v1::PlayerActionMsg {
-                        game_id: String::new(),
-                        seat_token: String::new(),
-                        action: baylee_core::wire::encode(&action),
-                    })),
-                },
-            )
-            .await;
+            self.send_answer().await;
             self.question = asked(&mut self.socket).await;
-            self.answered += 1;
         }
+    }
+
+    /// Answers until the game is over.
+    async fn play_out(&mut self) -> usize {
+        self.send_answer().await;
+        loop {
+            match common::next_msg(&mut self.socket).await {
+                Some(v1::envelope::Msg::ChoiceRequest(c)) => {
+                    self.question = c.pending;
+                    self.send_answer().await;
+                }
+                Some(v1::envelope::Msg::GameEnded(_)) => return self.answered,
+                Some(_) => {}
+                None => panic!("the seat's socket closed before the game ended"),
+            }
+        }
+    }
+
+    async fn send_answer(&mut self) {
+        let pending: Pending = baylee_core::wire::decode(&self.question).expect("a question");
+        let action = timeout_answer(&pending).expect("a plain answer");
+        common::send(
+            &mut self.socket,
+            &Envelope {
+                msg: Some(v1::envelope::Msg::PlayerAction(v1::PlayerActionMsg {
+                    game_id: String::new(),
+                    seat_token: String::new(),
+                    action: baylee_core::wire::encode(&action),
+                })),
+            },
+        )
+        .await;
+        self.answered += 1;
     }
 
     /// Sits down again after the gateway was replaced: the question must be
