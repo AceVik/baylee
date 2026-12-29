@@ -192,6 +192,20 @@ pub fn sync_scene(
             .map_or(id, |board| board.drawn_object(id))
     });
 
+    // What the row under the pointer on the trigger sheet comes from and is
+    // about.
+    let trigger_lit: Vec<ObjectId> = duel
+        .triggers
+        .lit
+        .objects
+        .iter()
+        .map(|id| {
+            duel.board
+                .as_ref()
+                .map_or(*id, |board| board.drawn_object(*id))
+        })
+        .collect();
+
     // The snapshot the faces below were built from: rules text is projected,
     // so a face is only stale when the game state that produced it moved on.
     let seq = duel.view.as_ref().map_or(0, |v| v.seq);
@@ -272,6 +286,7 @@ pub fn sync_scene(
         if log_focus
             .as_deref()
             .is_some_and(|focus| focus.contains(placement.object))
+            || trigger_lit.contains(&placement.object)
         {
             glow |= crate::cardmat::glow::LOG_REFERENCE;
         }

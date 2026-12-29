@@ -2,6 +2,10 @@
 //! (CR 603.3b): a suggestion the player only has to confirm, why it is so,
 //! and what the player taught it.
 //!
+//! [`forecast`] says what an order leads to, [`rule`] and [`book`] keep what
+//! the player no longer wants to be asked, and [`ways`] are the orders one
+//! press brings.
+//!
 //! The player decides. The suggestion is made from what is public, by three
 //! kinds of knowledge in order of weight, and a heavier one is never undone
 //! by a lighter one:
@@ -18,14 +22,18 @@
 //! Everything speaks in **resolution order**: the first of a list resolves
 //! first. Which end of the wire that is, is the client's to translate.
 
+pub mod book;
 pub mod facts;
+pub mod forecast;
 pub mod memory;
 pub(crate) mod outcome;
 mod plan;
+pub mod rule;
 mod rules;
 pub mod sheet;
 #[cfg(test)]
 mod tests;
+pub mod ways;
 
 use crate::i18n::Phrase;
 use baylee_core::ids::{AbilityRef, ObjectId, PlayerId};

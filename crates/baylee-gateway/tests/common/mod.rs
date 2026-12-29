@@ -50,7 +50,11 @@ pub struct Gateway {
     scoped: String,
     cwd: std::path::PathBuf,
     stderr_path: std::path::PathBuf,
-    env: Vec<(String, String)>,
+    /// What the test gave it, for the next start too.
+    pub env: Vec<(String, String)>,
+    /// The program a [`Gateway::restart`] starts: this build's, unless a test
+    /// updates the gateway to another.
+    pub program: std::path::PathBuf,
 }
 
 impl Gateway {
@@ -88,6 +92,25 @@ impl Gateway {
             );
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+    }
+
+    /// Says `told` to a gateway a test is the supervisor of (its environment
+    /// names a run directory in `BAYLEE_SUPERVISED`).
+    pub fn tell(&mut self, told: &baylee_companions::wire::Told) {
+        use std::io::Write as _;
+        let pipe = self.child.stdin.as_mut().expect("a supervised gateway");
+        pipe.write_all(told.line().as_bytes()).expect("it listens");
+    }
+
+    /// The code the process ends with by itself.
+    pub fn ends_with(&mut self) -> Option<i32> {
+        for _ in 0..WAIT_TRIES {
+            if let Some(status) = self.child.try_wait().expect("asked") {
+                return status.code();
+            }
+            std::thread::sleep(WAIT_STEP);
+        }
+        panic!("the gateway still runs: {}", self.logs());
     }
 
     /// Crash this fixture's owned process while keeping its isolated store for inspection.
@@ -337,7 +360,9 @@ pub fn spawn_gateway_with(label: &str, env: &[(&str, String)]) -> Gateway {
         .iter()
         .map(|(key, value)| ((*key).to_owned(), value.clone()))
         .collect();
+    let program = std::path::PathBuf::from(env!("CARGO_BIN_EXE_baylee-gateway"));
     let child = gateway_command(&Place {
+        program: &program,
         cwd: &cwd,
         port_file: &port_file,
         store_path: &store_path,
@@ -363,6 +388,7 @@ pub fn spawn_gateway_with(label: &str, env: &[(&str, String)]) -> Gateway {
         cwd,
         stderr_path,
         env,
+        program,
     };
     gateway.wait_up();
     gateway
@@ -371,6 +397,7 @@ pub fn spawn_gateway_with(label: &str, env: &[(&str, String)]) -> Gateway {
 /// Where a gateway process runs and what it is told: everything a second
 /// start of the same gateway needs ([`Gateway::restart`]).
 struct Place<'a> {
+    program: &'a std::path::Path,
     cwd: &'a std::path::Path,
     port_file: &'a std::path::Path,
     store_path: &'a std::path::Path,
@@ -384,6 +411,7 @@ struct Place<'a> {
 /// The gateway's command line and environment, at `place`.
 fn gateway_command(place: &Place<'_>) -> std::process::Command {
     let Place {
+        program,
         cwd,
         port_file,
         store_path,
@@ -394,7 +422,7 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         env,
     } = place;
     let loud = std::env::var("GATEWAY_DEBUG").is_ok();
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"));
+    let mut command = std::process::Command::new(program);
     command
         // Started from an empty directory of its own: a gateway reads nothing
         // from where it was started (the house deck once came from a
@@ -450,6 +478,18 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         // auth mode's own tests name theirs; a blank one is the default.
         .env("BAYLEE_AUTH_MODE", "mixed")
         .env_remove("BAYLEE_GUESTS")
+        // A test that stands in for the supervisor speaks on this pipe
+        // ([`Gateway::tell`]); any other gateway reads nothing.
+        .stdin(
+            if env
+                .iter()
+                .any(|(k, _)| k == baylee_companions::wire::SUPERVISED_VAR)
+            {
+                std::process::Stdio::piped()
+            } else {
+                std::process::Stdio::null()
+            },
+        )
         .env("RUST_LOG", if loud { "info" } else { "off" })
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .stdout(if loud {
@@ -486,6 +526,7 @@ impl Gateway {
         }
         let _ = std::fs::remove_file(&self.port_file);
         self.child = gateway_command(&Place {
+            program: &self.program,
             cwd: &self.cwd,
             port_file: &self.port_file,
             store_path: &self.store_path,

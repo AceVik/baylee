@@ -218,6 +218,12 @@ enum Central {
         /// runner").
         #[arg(long, conflicts_with_all = ["challenges_only", "ranked_only"])]
         ai_players_only: bool,
+        /// A folder with `baylee-gateway`, `baylee-agent` and
+        /// `baylee-engine-server` of another clean build: the ranked hosts
+        /// are updated to it in the middle of their matches, not only
+        /// restarted.
+        #[arg(long)]
+        next: Option<PathBuf>,
         #[arg(long)]
         cargo_config: Option<PathBuf>,
         /// End early once this file exists.
@@ -460,6 +466,7 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
             challenges_only,
             ranked_only,
             ai_players_only,
+            next,
             cargo_config,
             cancel_file,
             exercise_failure,
@@ -478,6 +485,7 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
                 } else {
                     central::Only::Everything
                 },
+                next.as_deref(),
             ),
         ),
         Central::Chat {

@@ -130,11 +130,18 @@ fn a_ranked_key_needs_a_clean_stamp_of_a_whole_revision() {
     for other in [
         changed(|i| i.cards = format!("cards@{REVISION}")),
         changed(|i| i.schema = SCHEMA + 1),
-        changed(|i| i.protocol -= 1),
+        changed(|i| i.protocol += 1),
         changed(|i| i.variant = Variant::Tower),
     ] {
         assert_eq!(other.ranked_compatibility(), None);
     }
+    // An older release's engine keeps the key its running matches were given.
+    let older = changed(|i| i.protocol -= 1);
+    assert!(older.ranked_compatibility().is_some());
+    assert_ne!(
+        older.ranked_compatibility(),
+        identity().ranked_compatibility()
+    );
 }
 
 #[test]

@@ -8,6 +8,7 @@
 //! ([`MAX_PAIRS`]): the oldest teaching goes first.
 
 use super::TriggerKey;
+use super::rule::{Reach, Rules};
 use baylee_core::ids::{AbilityRef, CardIndex};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -32,6 +33,24 @@ pub struct TriggerMemory {
     /// Goes on without asking when every part of a question has been
     /// answered before. Off unless the player turns it on.
     pub accept_known: bool,
+    /// Combinations that are sorted without asking in every game.
+    pub rules: Rules,
+    /// What the control beside Confirm stands on when a question opens.
+    pub reach: Reach,
+    /// No note when a rule has answered. The negative of what the settings
+    /// show, so that an account from before it says the note is on.
+    #[serde(deserialize_with = "read_switch")]
+    pub unsaid: bool,
+    /// Goes on without asking where the order makes no difference
+    /// (`Sheet::makes_no_difference`). Off unless the player turns it on.
+    #[serde(deserialize_with = "read_switch")]
+    pub skip_same: bool,
+}
+
+/// A switch, off where what is written is none.
+fn read_switch<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    let written = serde_json::Value::deserialize(deserializer)?;
+    Ok(written.as_bool().unwrap_or_default())
 }
 
 impl TriggerMemory {
@@ -46,10 +65,10 @@ impl TriggerMemory {
         self.pairs.len()
     }
 
-    /// Whether nothing is taught.
+    /// Whether nothing is taught, neither a pair nor a rule.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.pairs.is_empty()
+        self.pairs.is_empty() && self.rules.is_empty()
     }
 
     /// Whether `a` goes before `b`, if the player ever said.
@@ -97,6 +116,19 @@ impl TriggerMemory {
         learned
     }
 
+    /// Teaches a whole order as pairs: what is left of a rule that ends. A
+    /// long one is kept as its neighbours, or it would push out everything
+    /// else that was taught.
+    pub fn teach_order(&mut self, order: &[TriggerKey]) {
+        const WHOLE: usize = 8;
+        for (i, first) in order.iter().enumerate() {
+            let reach = if order.len() <= WHOLE { order.len() } else { 1 };
+            for then in order.iter().skip(i + 1).take(reach) {
+                self.teach(*first, *then);
+            }
+        }
+    }
+
     fn teach(&mut self, first: TriggerKey, then: TriggerKey) {
         self.pairs.retain(|pair| {
             !(pair.first == first && pair.then == then || pair.first == then && pair.then == first)
@@ -126,9 +158,11 @@ impl TriggerMemory {
         true
     }
 
-    /// Forgets everything taught, and keeps what the player allowed.
+    /// Forgets everything taught, the rules with it, and keeps what the
+    /// player allowed.
     pub fn forget(&mut self) {
         self.pairs.clear();
+        self.rules.clear();
     }
 }
 
@@ -323,7 +357,7 @@ mod tests {
         let text = serde_json::to_string(&memory).unwrap();
         assert_eq!(
             text,
-            r#"{"pairs":["c7.0>t3.1","c9.0>c7.0"],"accept_known":false}"#
+            r#"{"pairs":["c7.0>t3.1","c9.0>c7.0"],"accept_known":false,"rules":[],"reach":"suggest","unsaid":false,"skip_same":false}"#
         );
         assert_eq!(
             serde_json::from_str::<TriggerMemory>(&text).unwrap(),

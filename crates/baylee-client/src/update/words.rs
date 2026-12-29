@@ -280,6 +280,7 @@ pub fn diagnostics(notice: &UpdateNotice, now: SystemTime) -> String {
             Fetch::Unpacking => "unpacking",
         }
         .to_owned(),
+        Some(Shown::Ready { .. }) if notice.waits => "ready, waiting for a game".to_owned(),
         Some(Shown::Ready { .. }) => "ready".to_owned(),
         Some(Shown::Available { why, .. }) => format!("available ({why:?})"),
         Some(Shown::Updated { .. }) => "updated".to_owned(),

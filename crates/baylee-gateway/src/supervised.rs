@@ -125,6 +125,7 @@ pub(crate) fn start(state: &Shared, port: u16) {
     tokio::spawn(async move {
         let mut beat = 0;
         let mut release = None;
+        let mut newer = None;
         loop {
             beat += 1;
             let says = says(&state, port, beat).await;
@@ -132,7 +133,15 @@ pub(crate) fn start(state: &Shared, port: u16) {
                 tracing::warn!("the supervisor cannot be told how this gateway stands: {e}");
             }
             let _ = tokio::time::timeout(SAYS_EVERY, told.changed()).await;
-            let now = told.borrow_and_update().release.clone();
+            let (now, available) = {
+                let told = told.borrow_and_update();
+                (told.release.clone(), told.update.available.clone())
+            };
+            if available != newer {
+                // Every client reads it in the listing (`routes::listing`).
+                newer = available;
+                state.lobby_moved();
+            }
             if now != release {
                 if let Some(now) = &now {
                     tracing::info!(

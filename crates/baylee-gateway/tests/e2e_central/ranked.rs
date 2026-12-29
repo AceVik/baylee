@@ -28,6 +28,8 @@ mod relay;
 pub(super) mod replication;
 #[path = "ranked/runners.rs"]
 pub(super) mod runners;
+#[path = "ranked/single.rs"]
+pub(super) mod single;
 
 #[test]
 #[ignore = "requires owned PostgreSQL 18 fixture from cargo dev central integration --ranked-only"]

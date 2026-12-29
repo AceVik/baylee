@@ -84,7 +84,14 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
             Err(why)
         } else if !execution::matches(game.execution.as_ref(), &hello) {
             Err("engine does not match the reserved execution identity".to_owned())
-        } else if resuming && hello.link < baylee_protocol::RESUMING_LINK {
+        } else if resuming
+            && hello.link
+                < if game.ranked.is_some() {
+                    baylee_protocol::RESUMING_RANKED_LINK
+                } else {
+                    baylee_protocol::RESUMING_LINK
+                }
+        {
             // It would read past the record and start the game anew.
             Err("this engine cannot pick a game up from its record".to_owned())
         } else if game

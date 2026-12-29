@@ -1603,7 +1603,7 @@ itself, 2 h 43 min to the drain in 0.4.1.
 
 ### Who else takes it: every gateway that runs itself
 
-Since 0.5.4 a gateway started with nothing but a database (crate
+Since 0.5.5 a gateway started with nothing but a database (crate
 `baylee-companions`) takes this same package: its agent and engines come from
 the package of its own version, and it installs a newer one as soon as the
 plain release `v<version>` is published, on machines we do not know. What
@@ -1619,7 +1619,7 @@ that asks of every release from now on:
   meaning; a field may be added, none renamed or removed. The old supervisor
   asks and starts the new programs.
 - **A migration says which release can still read what it leaves behind**
-  (`readable_by`, the full version, `0.5.4-beta.o1`; a pre-release sorts below
+  (`readable_by`, the full version, `0.5.5-beta.o1`; a pre-release sorts below
   its number). Where the installed release cannot, nothing is installed by
   itself: the administrator is asked for a backup and a yes.
 - **A release that turns out bad** is followed by a higher version; taking the
@@ -1925,11 +1925,11 @@ without one.
 
 The gateway may be live before the client's packages are published. Its
 clients learn the new version as they connect again and look for theirs until
-it is there, within ten minutes for the first two hours and half an hour
-after that (`docs/client.md` §"Updating"). So nothing has to be announced or
+it is there, within a quarter of an hour for the first two hours and half an
+hour after that (`docs/client.md` §"Updating"). So nothing has to be announced or
 pressed, and the order stays free. A platform whose package joins the release
-later (Android's) is waited for in the same way. A release that takes longer
-than a day is found by the hourly look.
+later (Android's) is waited for in the same way, for a day after the release.
+A release that takes longer than a day is found by the hourly look.
 
 ### Where the gateway listens
 

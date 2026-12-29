@@ -1561,11 +1561,13 @@ pub(super) fn version_news(
 /// The bell's line about it.
 fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update::UpdateNotice>) {
     let lang = state.lobby.lang();
-    let line = version_news(update).map(|shown| Notice {
-        glyph: crate::hud::glyph::DOWNLOAD,
-        text: shown.headline(lang),
-        detail: None,
-        about: client_core::notices::About::Update,
+    let line = version_news(update).and(update).and_then(|notice| {
+        notice.headline(lang).map(|text| Notice {
+            glyph: crate::hud::glyph::DOWNLOAD,
+            text,
+            detail: None,
+            about: client_core::notices::About::Update,
+        })
     });
     if state.update_notice != line {
         state.update_notice = line;

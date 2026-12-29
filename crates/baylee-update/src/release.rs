@@ -212,6 +212,35 @@ pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<O
         })
 }
 
+/// When a release was published, in seconds since 1970, from what the API says
+/// of it: `2026-12-24T09:04:11Z`. Nothing for any other form.
+#[must_use]
+pub fn published_secs(published: &str) -> Option<u64> {
+    let (date, time) = published.trim().strip_suffix('Z')?.split_once('T')?;
+    let three = |text: &str, by: char| {
+        let mut parts = text.split(by).map(|part| part.parse::<u64>().ok());
+        let read = (parts.next()??, parts.next()??, parts.next()??);
+        parts.next().is_none().then_some(read)
+    };
+    let (year, month, day) = three(date, '-')?;
+    let (hour, minute, second) = three(time.split('.').next()?, ':')?;
+    if !(1970..=9999).contains(&year)
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    // Days since 1970, with the year begun in March so that a leap day is its
+    // last (H. Hinnant, "chrono-Compatible Low-Level Date Algorithms").
+    let year = if month <= 2 { year - 1 } else { year };
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = year * 365 + year / 4 - year / 100 + year / 400 + of_year - 719_468;
+    Some(((days * 24 + hour) * 60 + minute) * 60 + second)
+}
+
 fn files_for(release: &Release, version: &Version, target: &str) -> Option<Files> {
     let name = archive_name(&version.to_string(), target);
     let find = |wanted: &str| release.assets.iter().find(|a| a.name == wanted).cloned();
@@ -575,5 +604,23 @@ mod tests {
         let cut = trim_notes(Some(&long)).unwrap();
         assert!(cut.len() <= NOTES_LIMIT + 4, "{}", cut.len());
         assert!(cut.ends_with("changelog\n…"), "{}", &cut[cut.len() - 20..]);
+    }
+
+    #[test]
+    fn the_time_of_a_release_is_read_as_the_api_writes_it() {
+        for (text, secs) in [
+            ("1970-01-01T00:00:00Z", Some(0)),
+            ("2000-02-29T12:00:00Z", Some(951_825_600)),
+            ("2000-03-01T00:00:00Z", Some(951_868_800)),
+            ("2026-12-24T08:04:11Z", Some(1_798_099_451)),
+            ("2026-12-31T23:59:59.25Z", Some(1_798_761_599)),
+            ("2026-13-01T00:00:00Z", None),
+            ("2026-12-24T08:04Z", None),
+            ("2026-12-24T08:04:11+01:00", None),
+            ("99999999999999-12-24T08:04:11Z", None),
+            ("soon", None),
+        ] {
+            assert_eq!(published_secs(text), secs, "{text}");
+        }
     }
 }

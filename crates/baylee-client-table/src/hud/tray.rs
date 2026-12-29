@@ -632,6 +632,8 @@ pub struct TrayRevision {
     /// drawn lit for a card the engine has stopped offering is a click that
     /// answers with a refusal.
     lit: Vec<(ObjectId, crate::Reach)>,
+    /// A finger points here, and wants larger targets.
+    touch: bool,
 
     /// The text-face latch, which turns every thumbnail over at once.
     faces: bool,
@@ -714,7 +716,7 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, (syntax, prefs)): (TrayRows, ResMut<TrayCarry>, TrayAside),
+    (rows, mut carry, (syntax, prefs, input, drag)): (TrayRows, ResMut<TrayCarry>, TrayAside),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -723,7 +725,13 @@ pub fn sync_tray(
         return;
     };
     let browser = super::BrowserGate {
-        sheet: super::SheetOwner::of(&duel.browser),
+        // What was answered without the player is not shown to them for the
+        // moment its answer is on its way.
+        sheet: if duel.triggers.goes_unseen() {
+            super::SheetOwner::Shut
+        } else {
+            super::SheetOwner::of(&duel.browser)
+        },
         ticked: duel.browser.ticked().clone(),
         filter: duel.browser.filter_field().clone(),
         typing: duel.browser.is_typing(),
@@ -732,6 +740,7 @@ pub fn sync_tray(
         view: settings.zone_view,
         builder: duel.browser.builder().cloned(),
     };
+    let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     let syntax_open = raw_syntax && browser.sheet.open() && duel.browser.builder().is_none();
     let stack_open = super::stack::holds_its_column(&duel, settings.stack_panel_at);
@@ -790,6 +799,7 @@ pub fn sync_tray(
         && revision.aim == aim
         && revision.arrangement.as_ref() == arrangement
         && revision.trigger_sheet == duel.trigger_sheet
+        && revision.touch == touch
         && revision.lit == lit
         && revision.faces == faces_always
         && revision.texts == texts.generation()
@@ -826,6 +836,7 @@ pub fn sync_tray(
     revision.aim = aim;
     revision.arrangement = arrangement.cloned();
     revision.trigger_sheet.clone_from(&duel.trigger_sheet);
+    revision.touch = touch;
     revision.lit.clone_from(&lit);
     revision.faces = faces_always;
     revision.texts = texts.generation();
@@ -890,7 +901,10 @@ pub fn sync_tray(
     }
     let window =
         super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
+    let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
+    let size = triggers::Size::of(window * ui, ui, mode.step.factor());
     let (place, maximised) = tray_placement(
+        duel.trigger_sheet.is_some().then_some(size),
         &duel.browser,
         duel.interaction.as_ref(),
         view,
@@ -936,7 +950,18 @@ pub fn sync_tray(
         &lit,
         duel.pool_facts.as_deref(),
         duel.list_shelf.as_deref(),
-        duel.trigger_sheet.as_ref(),
+        duel.trigger_sheet.as_ref().map(|sheet| {
+            let stand = triggers::Stand {
+                place,
+                seen: window * ui,
+                zoom: size.zoom,
+                ui,
+                touch,
+                scroll_y,
+                held: drag.as_deref().and_then(triggers::drag::TriggerDrag::held),
+            };
+            (sheet, stand)
+        }),
         &keys,
     );
     super::add_child_if_alive(&mut commands, root, tray);
@@ -1028,10 +1053,12 @@ pub type TrayRows<'w, 's> = Query<
 >;
 
 /// What [`sync_tray`] reads beside its rows: whether the `?` syntax sheet is
-/// open, and the player's key map, which the footer names its keys from.
+/// open, whether a finger or a mouse points, and the player's key map, which the footer names its keys from.
 pub type TrayAside<'w> = (
     Option<Res<'w, TraySyntax>>,
     Option<Res<'w, crate::prefs::Prefs>>,
+    Option<Res<'w, crate::shellkit::InputClass>>,
+    Option<Res<'w, triggers::drag::TriggerDrag>>,
 );
 
 /// What the pointer had made of each row when [`sync_tray`] last tore the
@@ -1247,7 +1274,13 @@ pub fn dim_the_table(
     // screen spawns a veil of its own and this is what paints it, so the
     // two surfaces that dim this table dim it by the same arithmetic at the
     // same rate rather than by two fades that could disagree.
-    let target = if duel.browser.dims_the_table() || duel.ending().is_some() {
+    // A sheet folded to its bar is out of the way so the table can be read.
+    let folded = duel.triggers.goes_unseen()
+        || duel
+            .trigger_sheet
+            .as_ref()
+            .is_some_and(|sheet| sheet.desk.folded);
+    let target = if (duel.browser.dims_the_table() && !folded) || duel.ending().is_some() {
         1.0
     } else {
         0.0
@@ -1515,6 +1548,7 @@ fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
 /// (September 2026)"). A sheet opened by hand can use the entire band left
 /// of the stack and recover a position chosen by the player.
 fn tray_placement(
+    sorts: Option<triggers::Size>,
     browser: &Browser,
     interaction: Option<&baylee_client_core::Interaction>,
     view: &PlayerView,
@@ -1533,7 +1567,9 @@ fn tray_placement(
     } else {
         (full_band, 0.0)
     };
-    let mut place = if browser.compact_targets(view, interaction) {
+    let mut place = if let Some(size) = sorts {
+        triggers::placement(band, size)
+    } else if browser.compact_targets(view, interaction) {
         compact_target_placement(
             band,
             interaction.map_or(0, |choice| choice.selectable().len()),

@@ -336,10 +336,15 @@ async fn the_numbers_count_what_happened_and_name_nobody() {
         "{stats}"
     );
 
-    // Aggregates only: no name, username or id of anybody anywhere in it.
-    for leak in ["alice", "Alice", "bob", "Visitor", "token", "#"] {
+    // Aggregates only: no name, username or id of anybody anywhere in it. The
+    // parts tell the operator where a token goes, and hold none.
+    let mut rest = stats.clone();
+    let parts = rest.as_object_mut().unwrap().remove("parts");
+    assert!(parts.is_some_and(|parts| !parts.to_string().contains("bgt_")));
+    for leak in ["alice", "Alice", "bob", "Visitor", "#"] {
         assert!(!body.contains(leak), "{leak} in {body}");
     }
+    assert!(!rest.to_string().contains("token"), "{rest}");
     agent.abort();
 }
 
@@ -873,10 +878,9 @@ fn a_console_that_could_be_misread_stops_the_start() {
 }
 
 /// Who comes in, chosen in the console (`docs/central-login.md` §"Who a
-/// gateway lets in"): the default, `central`, until an admin chooses; a
-/// choice is in force at the next sign-in, kept in the database across a
-/// start, and audited; a session made before goes on. Unconnected and on
-/// `central`, the gateway says it lets nobody in.
+/// gateway lets in"): the default, `guests` where the gateway is not linked,
+/// until an admin chooses; a choice is in force at the next sign-in, kept in
+/// the database across a start, and audited; a session made before goes on.
 #[test]
 #[allow(clippy::too_many_lines)] // one scenario, read top to bottom
 fn the_console_chooses_who_comes_in() {
@@ -888,16 +892,16 @@ fn the_console_chooses_who_comes_in() {
     };
     let guest = |c: &Console| http(c.gw.port, "POST", "/auth/guest", None, "{}");
     let first = read(&c);
-    assert_eq!(first["mode"], "central", "{first}");
+    assert_eq!(first["mode"], "guests", "{first}");
     assert_eq!(first["source"], "default", "{first}");
     assert_eq!(first["set_by"], serde_json::Value::Null, "{first}");
-    assert_eq!(first["connected"], false, "nobody comes in: {first}");
+    assert_eq!(first["connected"], false, "nobody else could: {first}");
     let (_, stats) = admin(&c, "GET", "/admin/stats", "");
     let stats: serde_json::Value = serde_json::from_str(&stats).unwrap();
-    assert_eq!(stats["gateway"]["auth_mode"], "central", "{stats}");
+    assert_eq!(stats["gateway"]["auth_mode"], "guests", "{stats}");
     assert_eq!(stats["gateway"]["auth_mode_source"], "default", "{stats}");
-    assert_eq!(stats["guests"]["enabled"], false, "{stats}");
-    assert_eq!(guest(&c).0, 403);
+    assert_eq!(stats["guests"]["enabled"], true, "{stats}");
+    assert_eq!(guest(&c).0, 200);
 
     for body in [
         r#"{"mode":"guest"}"#,
@@ -933,7 +937,7 @@ fn the_console_chooses_who_comes_in() {
     let (_, config) = http(c.gw.port, "GET", "/auth/config", None, "");
     assert!(config.contains("\"auth_mode\":\"guests\""), "{config}");
 
-    // Back to the default: a guest already in stays, the next is refused.
+    // Baylee accounts only: a guest already in stays, the next is refused.
     let (status, body) = admin(&c, "PUT", "/admin/auth-mode", r#"{"mode":"central"}"#);
     assert_eq!(status, 200, "{body}");
     assert_eq!(http(c.gw.port, "GET", "/me", Some(&early), "").0, 200);

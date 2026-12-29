@@ -56,9 +56,34 @@ mod m20261219_000042_browser_sessions;
 mod m20261223_000043_format_lists;
 mod m20261225_000044_administration;
 mod m20261226_000045_tallies;
+mod m20261227_000046_ranked_opening;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
+
+/// [`Migrator`] on a database that a later release has migrated: it applies
+/// what is missing of its own and reads over what it does not know, where the
+/// plain one refuses the database.
+pub(crate) struct Tolerant;
+
+#[async_trait::async_trait]
+impl MigratorTrait for Tolerant {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        Migrator::migrations()
+    }
+
+    async fn get_migration_models<C>(
+        db: &C,
+    ) -> Result<Vec<sea_orm_migration::seaql_migrations::Model>, DbErr>
+    where
+        C: sea_orm::ConnectionTrait,
+    {
+        let known = names();
+        let mut applied = Migrator::get_migration_models(db).await?;
+        applied.retain(|migration| known.contains(&migration.version));
+        Ok(applied)
+    }
+}
 
 /// Every migration's name, in order (`baylee-gateway schema`).
 #[must_use]
@@ -123,6 +148,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261223_000043_format_lists::Migration),
             Box::new(m20261225_000044_administration::Migration),
             Box::new(m20261226_000045_tallies::Migration),
+            Box::new(m20261227_000046_ranked_opening::Migration),
         ]
     }
 }

@@ -610,6 +610,107 @@ fn a_download_yields_to_the_games_connection_and_carries_on_after_it() {
     );
 }
 
+/// The switches are read while a download runs: installing or checking switched
+/// off stops it with what has arrived, switched on again it goes on from there,
+/// and one connection instead of several is enough from then on.
+#[test]
+fn a_switch_set_during_a_download_is_heard_at_once() {
+    let on = Settings::default();
+    for off in [
+        Settings {
+            install: false,
+            ..on
+        },
+        Settings { check: false, ..on },
+    ] {
+        let origin = Origin::start();
+        let (path, bytes) = publish(&origin);
+        origin.set_pace(Duration::from_millis(60));
+        let (_, install, _) = installed(OS, OLD, "dl-switch");
+        let service = service(&origin, &install, quick(2));
+        until_received(&service, 32 * 1024, &mut Vec::new());
+        service.send(Command::Settings(off));
+        let reports = until_done(&service);
+        assert!(
+            matches!(
+                reports.last(),
+                Some(Report::Done(Outcome::Available {
+                    why: Manual::Off,
+                    ..
+                }))
+            ),
+            "{reports:?}"
+        );
+        let left = names_in(&install);
+        assert!(left.iter().any(|n| is_part(n)), "{left:?}");
+        let asked = origin.requests_for(&path).len();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(origin.requests_for(&path).len(), asked, "{off:?}");
+
+        origin.set_pace(Duration::ZERO);
+        service.send(Command::Settings(on));
+        service.send(Command::CheckNow);
+        let reports = until_done(&service);
+        let resumed = reports.iter().any(|r| {
+            matches!(r, Report::Stage(Stage::Downloading(r))
+                if r.reused_bytes > 0 && r.reused_bytes < bytes.len() as u64)
+        });
+        assert!(resumed, "{reports:?}");
+        assert!(apply::staged(&install).is_some());
+    }
+}
+
+/// A client that quits in the middle: the folder is free a moment later, and
+/// what arrived is there for the next start.
+#[test]
+fn a_client_that_quits_leaves_the_folder_at_once() {
+    let origin = Origin::start();
+    publish(&origin);
+    origin.set_pace(Duration::from_millis(60));
+    let (_, install, _) = installed(OS, OLD, "dl-quit");
+    let service = service(&origin, &install, quick(2));
+    until_received(&service, 32 * 1024, &mut Vec::new());
+    let lock = std::fs::File::open(install.stage().join("mutation.lock")).unwrap();
+    assert!(lock.try_lock().is_err(), "the download has it");
+    service.quit();
+    let begun = Instant::now();
+    while lock.try_lock().is_err() {
+        assert!(begun.elapsed() < Duration::from_secs(1));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let left = names_in(&install);
+    assert!(left.iter().any(|n| is_part(n)), "{left:?}");
+}
+
+/// "Parallel downloads" switched off in the middle.
+#[test]
+fn a_download_shared_by_several_connections_ends_on_one() {
+    let origin = Origin::start();
+    publish(&origin);
+    origin.set_pace(Duration::from_millis(60));
+    let (_, install, _) = installed(OS, OLD, "dl-single");
+    let service = service(&origin, &install, quick(3));
+    until_received(&service, 32 * 1024, &mut Vec::new());
+    service.send(Command::Settings(Settings {
+        parallel: false,
+        ..Settings::default()
+    }));
+    let reports = until_done(&service);
+    assert!(
+        matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))),
+        "{reports:?}"
+    );
+    let streams: Vec<_> = reports
+        .iter()
+        .filter_map(|r| match r {
+            Report::Stage(Stage::Downloading(r)) => Some(r.streams),
+            _ => None,
+        })
+        .collect();
+    let end = &streams[streams.len() * 2 / 3..streams.len() - 1];
+    assert!(end.iter().all(|n| *n <= 1), "{streams:?}");
+}
+
 /// Not a check: serves a release of a real one's size for ten minutes, for a
 /// client whose frames are measured while it downloads (`docs/client.md`
 /// §"Updating", `BAYLEE_UPDATE_INTO`). Says where, and the key to trust. The
@@ -622,7 +723,8 @@ fn serves_a_release_of_real_size_to_a_client() {
     let origin = Origin::start();
     let bare = serde_json::json!([
         {"tag_name": format!("v{NEWER}"), "draft": false, "prerelease": true,
-         "html_url": format!("{}/page/v{NEWER}", origin.base), "body": "", "assets": []},
+         "html_url": format!("{}/page/v{NEWER}", origin.base), "body": "", "assets": [],
+         "published_at": support::published(Duration::ZERO)},
     ]);
     origin.file("/releases", bare.to_string().into_bytes());
     let public = base64::prelude::BASE64_STANDARD.encode(key().verifying_key());
