@@ -1344,7 +1344,7 @@ production launch procedure.
 
 Tests: `cargo test -p baylee-account --all-features` covers actual loopback
 transport boundaries, account schema and preference conflicts.
-`cargo dev central db` owns an isolated PostgreSQL 18.6 container and
+`cargo dev central db` owns an isolated PostgreSQL 18.7 container and
 runs the entire database schema suite, including source isolation, snapshot races,
 immutable linking, revocation, verifier retirement/backfill and source retention.
 Its optional `-GatewayTests @('e2e_account', 'e2e_admin', 'e2e_social_messages')`

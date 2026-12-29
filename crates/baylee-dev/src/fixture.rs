@@ -19,14 +19,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The official multi-architecture PostgreSQL image `18.6-alpine3.24`,
+/// The official multi-architecture PostgreSQL image `18.7-alpine3.25`,
 /// pinned by digest rather than a moving tag, from the repository's own copy
 /// on GitHub's registry (the same digest as on Docker Hub and Amazon's
 /// mirror; `docs/releasing.md` §"The PostgreSQL test image"): Docker Hub
 /// refused GitHub's runners on 16.12.2026 ("too many failed login
 /// attempts", and CI's Central job with them), and Amazon's mirror one of
 /// CI's test jobs on 19.12.2026 ("Data limit exceeded").
-pub const POSTGRES_IMAGE: &str = "ghcr.io/acevik/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
+pub const POSTGRES_IMAGE: &str = "ghcr.io/acevik/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d";
 const LABEL: &str = "baylee.central.test";
 
 /// The variable that chooses the fixture's PostgreSQL: `docker`, `native`,
