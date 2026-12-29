@@ -594,6 +594,15 @@ fn reflections_keep_phase_across_resolutions_and_do_not_mark_hidden_backs() {
     assert_eq!(back.params.finish_phase.to_bits(), 0);
 }
 
+/// What a card shader does for a card that was given a sweep, and for no
+/// other: the block behind `sweep_rate`, up to the brace that closes it.
+fn only_a_swept_card(src: &str) -> &str {
+    let (_, block) = src
+        .split_once("\n    if params.sweep_rate > 0.0 {\n")
+        .expect("the sweep stands behind its rate");
+    block.split_once("\n    }\n").expect("the block closes").0
+}
+
 /// The sheen crosses a card once, the right way, and only when a card
 /// has been given one.
 ///
@@ -628,10 +637,9 @@ fn the_sheen_crosses_once_from_the_bottom_right() {
         ("card.wesl", include_str!("../shaders/card.wesl")),
         ("card_ui.wesl", include_str!("../shaders/card_ui.wesl")),
     ] {
+        assert_eq!(src.matches("sweep_amount(uv, phase)").count(), 1, "{which}");
         assert!(
-            src.contains(
-                "let travel = select(0.0, sweep_amount(uv, phase), params.sweep_rate > 0.0);"
-            ),
+            only_a_swept_card(src).contains("sweep_amount(uv, phase)"),
             "{which} draws a sheen on cards that were given none"
         );
         // And the sheen is all that is left of the metal. The coating
@@ -694,14 +702,18 @@ fn a_door_replaces_the_arrival_band_rather_than_joining_it() {
         ("card.wesl", include_str!("../shaders/card.wesl")),
         ("card_ui.wesl", include_str!("../shaders/card_ui.wesl")),
     ] {
+        let (_, swept) = only_a_swept_card(src)
+            .split_once("if params.sweep_door == DOOR_NONE {")
+            .unwrap_or_else(|| panic!("{which} asks for no door"));
+        let (plain, door) = swept
+            .split_once("} else {")
+            .unwrap_or_else(|| panic!("{which} draws band and door as one"));
         assert!(
-            src.contains("let plain = select(0.0, travel, door == DOOR_NONE);"),
+            plain.contains("sweep_amount(") && !door.contains("sweep_amount("),
             "{which} lays the arrival band under a door"
         );
         assert!(
-            src.contains(
-                "let door = select(DOOR_NONE, params.sweep_door, params.sweep_rate > 0.0);"
-            ),
+            door.contains("door_layer(") && src.matches("door_layer(uv").count() == 1,
             "{which} draws a door on a card that was given no sweep"
         );
     }
@@ -908,12 +920,13 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
         let flats: Vec<&str> = lines
             .iter()
             .copied()
-            .filter(|l| l.starts_with("let flat") || l.starts_with("flat ="))
+            .filter(|l| l.contains(" flat = ") || l.starts_with("flat ="))
             .collect();
         assert_eq!(
             flats,
             [
-                "let flat = select(params.tint, vec4<f32>(text_face(uv, params.face), 1.0), (params.face & FACE_ON) != 0u);"
+                "var flat = params.tint;",
+                "flat = vec4<f32>(text_face(uv, params.face), 1.0);"
             ],
             "{which} stands something else in for a print"
         );
@@ -928,7 +941,10 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
             .unwrap_or_else(|| panic!("{which} no longer finishes the print"));
         assert_eq!(
             writes(&lines[..finished]),
-            ["var color = mix(flat, sampled, params.has_art);"],
+            [
+                "var color = sampled;",
+                "color = mix(flat, sampled, params.has_art);"
+            ],
             "{which} writes to the print before its finish"
         );
         let after = writes(&lines[finished + 1..]);
@@ -965,9 +981,11 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
             .collect::<Vec<_>>();
         assert_eq!(
             veiled,
-            [
-                "color = veiled(color, uv, veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time), t);"
-            ],
+            ["color = veiled(color, uv, amounts, t);"],
+            "{which} lays a passing state on the print twice"
+        );
+        assert!(
+            lines.contains(&"let amounts = veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time);"),
             "{which} lays a passing state on the print from something but its veil"
         );
 
