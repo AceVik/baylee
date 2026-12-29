@@ -99,3 +99,10 @@ TriggerZeroOffered = затем как пришли
 TriggerMoreAbove = Выше: { $count }
 TriggerForAnother = Вы решаете за игрока { $who }.
 TriggerRuleOrdered = Порядок: { $order }
+TriggerZeroLoses =
+    затем как пришли:
+    поражение
+TriggerZeroMayLose =
+    затем как пришли:
+    возможно поражение
+TriggerForecastMayNever = Партия может закончиться раньше

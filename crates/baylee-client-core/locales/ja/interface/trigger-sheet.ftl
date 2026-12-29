@@ -94,3 +94,10 @@ TriggerZeroOffered = 時間切れで来た順
 TriggerMoreAbove = 上にあと{ $count }件
 TriggerForAnother = { $who }の代わりに決めます。
 TriggerRuleOrdered = 並べました：{ $order }
+TriggerZeroLoses =
+    時間切れで来た順：
+    敗北
+TriggerZeroMayLose =
+    時間切れで来た順：
+    負けるかもしれません
+TriggerForecastMayNever = その前に対戦が終わるかもしれません

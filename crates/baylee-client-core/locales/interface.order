@@ -6686,3 +6686,6 @@ TriggerZeroOffered
 TriggerMoreAbove
 TriggerForAnother
 TriggerRuleOrdered
+TriggerZeroLoses
+TriggerZeroMayLose
+TriggerForecastMayNever

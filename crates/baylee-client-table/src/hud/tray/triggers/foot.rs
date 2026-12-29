@@ -137,7 +137,10 @@ pub(super) fn spawn_foot(
         Some(spawn_anyway(commands, drawn, look, false))
     } else {
         // What another player's triggers do is nothing to keep.
-        (drawn.sheet.for_another().is_none()).then(|| spawn_reach(commands, drawn, look, pile))
+        drawn
+            .sheet
+            .is_own()
+            .then(|| spawn_reach(commands, drawn, look, pile))
     };
     if let Some(left) = left {
         commands.entity(acts).add_child(left);
@@ -429,7 +432,7 @@ pub(super) fn spawn_confirm(
     // The common case is one word: what the player always does is not said,
     // unless it lays a rule. Nobody lays one without having read it. Where the
     // reach has no words of its own the button has them.
-    let unsaid = !slim && drawn.sheet.for_another().is_none() && worded(drawn, look).is_none();
+    let unsaid = !slim && drawn.sheet.is_own() && worded(drawn, look).is_none();
     let says = if takes {
         Phrase::TriggerSortTake.text(lang).to_owned()
     } else if reach.rules()

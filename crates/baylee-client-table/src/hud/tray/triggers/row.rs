@@ -156,15 +156,22 @@ pub(super) fn spawn_rows(
                 commands.entity(slot).add_child(step);
             }
             if state.never {
-                spawn_spent(commands, slot, look);
+                // What may still resolve is dimmed half as much.
+                let left = if drawn.sheet.is_certain() {
+                    SPENT
+                } else {
+                    f32::midpoint(SPENT, 1.0)
+                };
+                spawn_spent(commands, slot, look, left);
             }
             commands.entity(list).add_child(slot);
         }
     }
 }
 
-/// Dims the row and its place, and leaves what is said beside it alone.
-fn spawn_spent(commands: &mut Commands, slot: Entity, look: Look) {
+/// Dims the row and its place to what is `left` of them, and leaves what is
+/// said beside it alone.
+fn spawn_spent(commands: &mut Commands, slot: Entity, look: Look, left: f32) {
     let spent = commands
         .spawn((
             Node {
@@ -175,7 +182,7 @@ fn spawn_spent(commands: &mut Commands, slot: Entity, look: Look) {
                 bottom: px(0),
                 ..default()
             },
-            BackgroundColor(palette::DOCK_GROUND.with_alpha(1.0 - SPENT)),
+            BackgroundColor(palette::DOCK_GROUND.with_alpha(1.0 - left)),
             Pickable::IGNORE,
         ))
         .id();
@@ -285,8 +292,9 @@ fn spawn_row(
     let side = if look.close { 24.0 } else { 28.0 };
     let size = if look.close { 12.5 } else { 14.0 };
     // Where the player falls the place is a skull: nothing below it counts.
+    let falls = outlook::feared(drawn, RED);
     let number = if state.fatal {
-        mark(commands, drawn.pen(look), '\u{f54c}', size, RED)
+        mark(commands, drawn.pen(look), '\u{f54c}', size, falls)
     } else {
         say(
             commands,
@@ -309,7 +317,7 @@ fn spawn_row(
                 ..default()
             },
             BackgroundColor(palette::DOCK_GROUND.with_alpha(1.0)),
-            BorderColor::all(if state.fatal { RED } else { SOFT }),
+            BorderColor::all(if state.fatal { falls } else { SOFT }),
             Pickable::IGNORE,
         ))
         .add_child(number)

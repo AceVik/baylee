@@ -61,8 +61,13 @@ pub enum AtZero {
     /// The order on show is sent.
     Shown,
     /// The table takes the triggers as they came: the order on show gives
-    /// something away, and only the player may do that.
+    /// something away, and only the player may do that, or the table refused
+    /// it once already.
     Offered,
+    /// The same, and the player loses with the order they came in.
+    Loses,
+    /// The same, as far as is known.
+    MayLose,
 }
 
 /// The note over the table: how many triggers were sorted without asking.
@@ -113,13 +118,25 @@ struct Sent {
     /// Seconds since.
     waited: f32,
     /// It was refused, or nothing came of it: the player decides on the
-    /// sheet, and nothing is sent for them again.
+    /// sheet, and no rule answers for them again.
     returned: bool,
+    /// The table said no. Only then is it sure that the question still
+    /// stands: an answer that is merely late may be there already, and
+    /// another one would meet the next question.
+    refused: bool,
+    /// The clock sent it.
+    by_clock: bool,
 }
 
 impl Sent {
     fn is_for(&self, view: Option<&baylee_view::PlayerView>) -> bool {
         view.is_some_and(|view| self.question.stands_in(view))
+    }
+
+    /// Whether the clock may send the order on show once more: once, and only
+    /// where the table refused what the player or a rule sent.
+    const fn leaves_the_clock_a_turn(&self) -> bool {
+        self.refused && !self.by_clock
     }
 }
 
@@ -237,12 +254,16 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
         if !sent.is_for(duel.view.as_ref()) {
             duel.triggers.sent = None;
             duel.trigger_sheet = None;
-        } else if !sent.returned {
-            if sent.waited < ANSWER_SECS && duel.last_error.is_none() {
+        } else if !sent.refused {
+            let refused = duel.last_error.is_some();
+            if !refused && !sent.returned && sent.waited < ANSWER_SECS {
                 return;
             }
-            if let Some(sent) = duel.triggers.sent.as_mut() {
+            if (refused || !sent.returned)
+                && let Some(sent) = duel.triggers.sent.as_mut()
+            {
                 sent.returned = true;
+                sent.refused = refused;
             }
         }
     }
@@ -325,17 +346,31 @@ fn send(duel: &mut Duel, sender: Sender) {
 #[must_use]
 pub fn at_zero(duel: &Duel) -> Option<AtZero> {
     duel.clock.left()?;
-    Some(if gives_away(duel) {
-        AtZero::Offered
-    } else {
-        AtZero::Shown
+    let comes = duel
+        .triggers
+        .sent
+        .as_ref()
+        .is_none_or(|sent| !sent.returned || sent.leaves_the_clock_a_turn());
+    if comes && !gives_away(duel) {
+        return Some(AtZero::Shown);
+    }
+    let sheet = duel.trigger_sheet.as_ref();
+    Some(match sheet.filter(|sheet| sheet.loses(sheet.offered())) {
+        None => AtZero::Offered,
+        Some(sheet) if sheet.is_certain() => AtZero::Loses,
+        Some(_) => AtZero::MayLose,
     })
 }
 
 /// Sends the order on show just before the clock runs out, for what the
 /// player sees is what they get.
 fn beat_the_clock(duel: &mut Duel) {
-    if duel.triggers.sent.is_none()
+    let its_turn = duel
+        .triggers
+        .sent
+        .as_ref()
+        .is_none_or(Sent::leaves_the_clock_a_turn);
+    if its_turn
         && duel.clock.left().is_some_and(|left| left <= BEFORE_ZERO)
         && at_zero(duel) == Some(AtZero::Shown)
     {
@@ -364,6 +399,8 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
         unasked: matches!(sender, Sender::Unasked(_)),
         waited: 0.0,
         returned: false,
+        refused: false,
+        by_clock: sender == Sender::Clock,
     });
     if sender == Sender::Player {
         let rule = sheet.rule_for(&chosen).ok();
@@ -390,7 +427,7 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
     let abilities = sheet.abilities(&chosen);
     // What was sent before and came to nothing is counted already, and what
     // the clock sent is nobody's order.
-    if !returned && sender != Sender::Clock && sheet.for_another().is_none() {
+    if !returned && sender != Sender::Clock && sheet.is_own() {
         let brought = sheet.brings(&chosen);
         let by_rule = matches!(sender, Sender::Unasked(_));
         duel.triggers.change(|book| {
@@ -674,7 +711,7 @@ pub fn choose_reach(duel: &mut Duel, reach: Reach) -> bool {
         return false;
     };
     // What another player's triggers do is nothing to keep.
-    if sheet.for_another().is_some() && reach != Reach::Once {
+    if !sheet.is_own() && reach != Reach::Once {
         return false;
     }
     sheet.desk.reach = reach;
@@ -793,4 +830,4 @@ pub fn walk_to(duel: &mut Duel, to: usize) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

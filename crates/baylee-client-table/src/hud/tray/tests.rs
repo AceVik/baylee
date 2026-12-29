@@ -1117,6 +1117,19 @@ fn cards_offered_from_outside_the_game_have_a_tab_of_that_name() {
 }
 
 fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entity {
+    let place = Placement::centred(band_in(Vec2::new(1280.0, 720.0)));
+    spawn_test_sheet(app, view, syntax_open, place, None)
+}
+
+/// The same, with the sheet of the triggers the duel is asked to order where
+/// it is told how that stands.
+pub(super) fn spawn_test_sheet(
+    app: &mut App,
+    view: &PlayerView,
+    syntax_open: bool,
+    place: Placement,
+    stand: Option<triggers::Stand>,
+) -> Entity {
     bevy::tasks::IoTaskPool::get_or_init(Default::default);
     if app.world().get_resource::<Assets<Image>>().is_none() {
         app.init_asset::<Image>();
@@ -1136,7 +1149,6 @@ fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entit
         settings: &faces_settings,
         widths,
     };
-    let place = Placement::centred(band_in(Vec2::new(1280.0, 720.0)));
     let mut queue = bevy::ecs::world::CommandQueue::default();
     let built = {
         let duel_ref = app.world().resource::<crate::Duel>();
@@ -1160,7 +1172,7 @@ fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entit
             &[],
             None,
             None,
-            None,
+            duel_ref.trigger_sheet.as_ref().zip(stand),
             &SaidKeys::default(),
         )
     };

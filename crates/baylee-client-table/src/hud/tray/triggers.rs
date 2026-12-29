@@ -78,9 +78,17 @@ pub struct TriggerRow {
 #[derive(Component)]
 pub struct TriggerClock;
 
-/// What becomes of the question then, in this language.
+/// What becomes of the question then, in this language: the first line of it,
+/// or the second, which says that the player loses.
 #[derive(Component)]
-pub struct TriggerAtZero(Lang);
+pub struct TriggerAtZero(Lang, usize);
+
+/// The clock and what stands beside it, or `under` it where there is little
+/// room. Two lines are beside it everywhere: three would not fit.
+#[derive(Component)]
+pub struct TriggerClockLine {
+    under: bool,
+}
 
 /// The part of the sheet between its head and its foot.
 #[derive(Component)]
@@ -694,7 +702,8 @@ const RADIUS: f32 = 8.0;
 pub fn tell_the_time(
     duel: Res<crate::Duel>,
     mut cells: Query<(&mut Text, &mut TextColor), With<TriggerClock>>,
-    mut thens: Query<(&mut Text, &TriggerAtZero), Without<TriggerClock>>,
+    mut thens: Query<(&mut Text, &mut TextColor, &TriggerAtZero), Without<TriggerClock>>,
+    mut lines: Query<(&mut Node, &TriggerClockLine)>,
 ) {
     use crate::triggersheet::{AtZero, at_zero};
     use baylee_client_core::decisionclock::{ClockText, Urgency};
@@ -702,15 +711,37 @@ pub fn tell_the_time(
         .clock
         .urgency()
         .is_none_or(|urgency| urgency == Urgency::Calm);
-    for (mut text, lang) in &mut thens {
-        let says = match at_zero(&duel) {
-            _ if calm => "",
-            None => "",
-            Some(AtZero::Shown) => Phrase::TriggerZeroShown.text(lang.0),
-            Some(AtZero::Offered) => Phrase::TriggerZeroOffered.text(lang.0),
-        };
+    let zero = (!calm && !thens.is_empty())
+        .then(|| at_zero(&duel))
+        .flatten();
+    let phrase = zero.map(|zero| match zero {
+        AtZero::Shown => Phrase::TriggerZeroShown,
+        AtZero::Offered => Phrase::TriggerZeroOffered,
+        AtZero::Loses => Phrase::TriggerZeroLoses,
+        AtZero::MayLose => Phrase::TriggerZeroMayLose,
+    });
+    let loses = matches!(zero, Some(AtZero::Loses | AtZero::MayLose));
+    for (mut text, mut ink, TriggerAtZero(lang, line)) in &mut thens {
+        let says = phrase.map_or("", |phrase| phrase.text(*lang));
+        let says = says.lines().nth(*line).unwrap_or_default();
         if text.0 != says {
             says.clone_into(&mut text.0);
+        }
+        // In the colour of the head, which warns of the order on show.
+        let want = if loses { RED } else { SOFT };
+        if ink.0 != want {
+            ink.0 = want;
+        }
+    }
+    for (mut node, line) in &mut lines {
+        let (direction, align) = match (loses, line.under) {
+            (true, _) => (FlexDirection::Row, AlignItems::Center),
+            (false, true) => (FlexDirection::Column, AlignItems::FlexEnd),
+            (false, false) => (FlexDirection::Row, AlignItems::Baseline),
+        };
+        if (node.flex_direction, node.align_items) != (direction, align) {
+            node.flex_direction = direction;
+            node.align_items = align;
         }
     }
     for (mut text, mut ink) in &mut cells {
@@ -763,30 +794,4 @@ pub fn light_the_table(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// In every window, on whatever canvas, the sheet is written at least as
-    /// large as on a phone, and the player's larger step always makes it
-    /// larger or leaves it.
-    #[test]
-    fn the_sheet_is_never_written_too_small_to_read() {
-        for (seen, ui) in [
-            ((844.0, 390.0), 0.5),
-            ((720.0, 900.0), 0.56),
-            ((960.0, 700.0), 0.75),
-            ((1280.0, 720.0), 1.0),
-            ((1920.0, 1080.0), 1.0),
-            ((3840.0, 2160.0), 2.0),
-        ] {
-            let mut before = 0.0;
-            for step in [0.8, 0.9, 1.0, 1.15, 1.3] {
-                let size = Size::of(seen.into(), ui, step);
-                let least = READABLE * step.min(1.0) - 0.001;
-                assert!(size.zoom * ui >= least, "{seen:?} at {step}");
-                assert!(size.zoom >= before, "{seen:?} at {step}");
-                before = size.zoom;
-            }
-        }
-    }
-}
+mod tests;

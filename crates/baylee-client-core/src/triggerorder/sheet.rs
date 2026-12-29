@@ -136,6 +136,40 @@ fn table_from(view: &PlayerView, statics: Option<&GameStatic>, me: PlayerId) -> 
     }
 }
 
+/// The other head of the asked player's team where they have a trigger here,
+/// and whether every trigger is the asked player's own.
+///
+/// In Two-Headed Giant the captain orders what triggered for both heads
+/// (CR 805), and a row does not say for whom. What it comes from does, while
+/// it is in play; what has left is nobody's for certain, for its owner need
+/// not have controlled it.
+fn heads_of(view: &PlayerView, table: &Table) -> (Option<PlayerId>, bool) {
+    if !view.two_headed_giant() {
+        return (None, true);
+    }
+    let heads: Vec<Option<PlayerId>> = view
+        .trigger_order
+        .iter()
+        .map(|trigger| {
+            let StackItem::Ability { source, .. } = trigger.item else {
+                return None;
+            };
+            view.battlefield
+                .iter()
+                .find(|object| object.id == source)
+                .map(|object| object.controller)
+        })
+        .collect();
+    let partner = heads.iter().flatten().copied().find(|head| {
+        *head != table.me
+            && table
+                .players
+                .iter()
+                .any(|player| player.seat == *head && player.ally)
+    });
+    (partner, heads.iter().all(|head| *head == Some(table.me)))
+}
+
 /// What the player's own permanents would do if a trigger set them off.
 fn followers_of(view: &PlayerView, reading: &Reading<'_>) -> Vec<Follower> {
     view.battlefield
@@ -338,8 +372,12 @@ pub const MANY: usize = 7;
 pub struct Sheet {
     /// The question this is for.
     question: Question,
-    /// The triggers are another player's, whom the asked one decides for.
-    for_another: bool,
+    /// The player besides the asked one who has triggers here, and whom the
+    /// asked one decides for.
+    for_another: Option<PlayerId>,
+    /// Every trigger is the asked player's own, for certain. Only then does
+    /// anything of theirs answer, learn or count.
+    own: bool,
     /// And that player is an opponent.
     hostile: bool,
     /// By place: something in play changes what its numbers come to.
@@ -398,8 +436,10 @@ impl Sheet {
             return None;
         }
         let me = resource_player(view);
-        let for_another = me != view.seat;
         let table = table_from(view, Some(statics), me);
+        let (partner, all_mine) = heads_of(view, &table);
+        let own = me == view.seat && all_mine;
+        let for_another = if me == view.seat { partner } else { Some(me) };
         let sides = doubt::Sides::of(&table);
         let reading_of = |trigger: Option<&OrderedTrigger>| Reading {
             me,
@@ -441,9 +481,9 @@ impl Sheet {
         }
         let none = TriggerMemory::default();
         // What the player taught is about their own triggers.
-        let memory = if for_another { &none } else { memory };
+        let memory = if own { memory } else { &none };
         // What is best for an opponent is nobody's advice to give.
-        let hostile = for_another
+        let hostile = me != view.seat
             && !table
                 .players
                 .iter()
@@ -474,7 +514,7 @@ impl Sheet {
                 && (ends_nobody || (certain && outcome::is_the_best(&waiting, &table, order)))
         };
         let ruled = ruling(&waiting, &suggestion.order, |rules| match rules {
-            _ if for_another => None,
+            _ if !own => None,
             Reach::Game => book.rules(&game),
             _ => Some(&memory.rules),
         });
@@ -493,14 +533,11 @@ impl Sheet {
             }
         });
         let unasked = suggestion.goes_unasked(memory) && harmless(&suggestion.order);
-        let reach = if for_another {
-            Reach::Once
-        } else {
-            memory.reach
-        };
+        let reach = if own { memory.reach } else { Reach::Once };
         Some(Self {
             question: Question::of(view),
             for_another,
+            own,
             hostile,
             open: rows
                 .iter()
@@ -518,10 +555,10 @@ impl Sheet {
             indifferent: rows.iter().all(|t| t.twin == rows[0].twin) || (certain && ends_nobody),
             certain,
             skips_same: memory.skip_same && certain && ends_nobody,
-            counted: if for_another {
-                Counted::default()
-            } else {
+            counted: if own {
                 book.counted(&game, &keys)
+            } else {
+                Counted::default()
             },
             ruled,
             usual: reach,
@@ -599,6 +636,15 @@ impl Sheet {
             return None;
         }
         outcome::given_away(&self.waiting, &self.table, &self.places(order))
+    }
+
+    /// Whether the player whose triggers these are is out with this order, as
+    /// far as is known ([`Self::is_certain`]). Nobody is told so of an
+    /// opponent.
+    #[must_use]
+    pub fn loses(&self, order: &[ObjectId]) -> bool {
+        let rows: Vec<Vec<ObjectId>> = order.iter().map(|one| vec![*one]).collect();
+        !self.hostile && self.forecast(&rows).ending == forecast::Ending::Lost
     }
 
     /// What a press on "Confirm" does with this order.
@@ -889,12 +935,18 @@ impl Sheet {
         &self.question
     }
 
-    /// The player whose triggers these are, where the asked one decides for
-    /// somebody else (CR 724, CR 805). Nothing is answered for them, kept or
-    /// counted then.
+    /// The player besides the asked one who has triggers here: one they
+    /// decide for (CR 724), or the other head of their team (CR 805).
     #[must_use]
-    pub fn for_another(&self) -> Option<PlayerId> {
-        self.for_another.then_some(self.table.me)
+    pub const fn for_another(&self) -> Option<PlayerId> {
+        self.for_another
+    }
+
+    /// Whether every trigger is the asked player's own, for certain. Nothing
+    /// is answered for them, kept or counted where one is not.
+    #[must_use]
+    pub const fn is_own(&self) -> bool {
+        self.own
     }
 
     /// The player whose triggers these are, where that is an opponent.
@@ -1016,7 +1068,7 @@ impl Sheet {
 
     /// What the player's answer taught. Answers whether it taught anything.
     pub fn teach(&self, chosen: &[ObjectId], memory: &mut TriggerMemory) -> bool {
-        !self.for_another && memory.learn(&self.keys_of(&self.suggested), &self.keys_of(chosen))
+        self.own && memory.learn(&self.keys_of(&self.suggested), &self.keys_of(chosen))
     }
 }
 
@@ -1125,7 +1177,8 @@ mod tests {
     fn a_sheet() -> Sheet {
         Sheet {
             question: Question::default(),
-            for_another: false,
+            for_another: None,
+            own: true,
             hostile: false,
             shaky: Vec::new(),
             waiting: Vec::new(),

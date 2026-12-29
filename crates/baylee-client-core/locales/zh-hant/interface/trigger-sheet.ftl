@@ -94,3 +94,10 @@ TriggerZeroOffered = 到時按原順序
 TriggerMoreAbove = 上方還有{ $count }個
 TriggerForAnother = 你代{ $who }決定。
 TriggerRuleOrdered = 已排列：{ $order }
+TriggerZeroLoses =
+    到時按原順序：
+    你輸掉遊戲
+TriggerZeroMayLose =
+    到時按原順序：
+    你可能輸掉遊戲
+TriggerForecastMayNever = 在此之前遊戲可能已結束

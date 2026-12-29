@@ -283,36 +283,52 @@ fn end(commands: &mut Commands, look: Look, justify: JustifyContent) -> Entity {
 }
 
 /// The time left, and with it what happens once it has run out: beside it, or
-/// under it where it shares its line.
+/// `under` it where it shares its line. [`tell_the_time`] writes both.
 fn clock(commands: &mut Commands, drawn: &Drawn<'_>, look: Look, under: bool) -> Entity {
     let pen = drawn.pen(look);
     let cell = say(commands, pen, "", (15.0, palette::CANDLE), true, false);
     commands.entity(cell).insert(TriggerClock);
     let words = if under { 11.0 } else { 12.5 };
-    let then = say(commands, pen, "", (words, SOFT), false, false);
-    commands.entity(then).insert(TriggerAtZero(drawn.lang));
-    commands
+    let then = [0, 1].map(|line| {
+        let then = say(commands, pen, "", (words, SOFT), false, false);
+        commands
+            .entity(then)
+            .insert(TriggerAtZero(drawn.lang, line));
+        then
+    });
+    let says = commands
         .spawn((
-            if under {
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::FlexEnd,
-                    margin: UiRect::right(look.px(6)),
-                    flex_shrink: 0.0,
-                    ..default()
-                }
-            } else {
-                Node {
-                    align_items: AlignItems::Baseline,
-                    column_gap: look.px(6),
-                    margin: UiRect::right(look.px(6)),
-                    flex_shrink: 0.0,
-                    ..default()
-                }
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                ..default()
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[cell, then])
+        .add_children(&then)
+        .id();
+    commands
+        .spawn((
+            TriggerClockLine { under },
+            Node {
+                flex_direction: if under {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
+                align_items: if under {
+                    AlignItems::FlexEnd
+                } else {
+                    AlignItems::Baseline
+                },
+                column_gap: look.px(6),
+                margin: UiRect::right(look.px(6)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[cell, says])
         .id()
 }
 
@@ -436,7 +452,13 @@ pub(super) fn spawn_head(
         let under = line(commands, look, GAP, JustifyContent::Center);
         let before = end(commands, look, JustifyContent::FlexStart);
         let after = end(commands, look, JustifyContent::FlexEnd);
-        commands.entity(after).add_child(clock);
+        // As high as the tools: two lines beside the clock stand out of it
+        // above and below, and the head stays as it is.
+        commands
+            .entity(after)
+            .add_child(clock)
+            .entry::<Node>()
+            .and_modify(move |mut node| node.height = look.px(look.key()));
         commands.entity(under).add_children(&[before, tools, after]);
         commands.entity(head).add_child(under);
     } else {

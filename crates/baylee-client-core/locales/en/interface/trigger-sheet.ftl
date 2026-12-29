@@ -282,3 +282,16 @@ TriggerForAnother = You decide for { $who }.
 # A note over the table: a rule has ordered these cards, the first to resolve first.
 # Arguments: order
 TriggerRuleOrdered = Ordered: { $order }
+
+# Beside the clock, in two lines: what happens when the time runs out, and what comes of it.
+TriggerZeroLoses =
+    then as they came:
+    you lose
+
+# Beside the clock, in two lines: what happens when the time runs out, and what comes of it.
+TriggerZeroMayLose =
+    then as they came:
+    you may lose
+
+# A row below the one that may end the game.
+TriggerForecastMayNever = The game may be over before this

@@ -349,6 +349,68 @@ fn anothers_triggers_are_read_as_theirs_and_answered_by_nobody_else() {
     assert_eq!(plain(&view).for_another(), None);
 }
 
+/// The captain of two heads is asked as themselves for what triggered for
+/// both (CR 805). Where a permanent of the other head's is among it, or one
+/// that is gone and no longer says whose it was, no rule answers and nothing
+/// is learned; where all of it is the captain's, their rule speaks as ever.
+#[test]
+fn a_captain_answers_by_themselves_only_for_their_own_triggers() {
+    let names = ["Soul Warden", "Essence Warden"];
+    let mut memory = ruling_that(&names, &[0, 1]);
+    memory.skip_same = true;
+    memory.accept_known = true;
+    let heads = |controllers: [Option<u8>; 2]| {
+        let mut view = asked_of(4, &names, 30, 30);
+        view.awaiting = Some(view.seat);
+        view.decision_player = Some(view.seat);
+        view.active_partner = Some(PlayerId::new(2));
+        for (at, controller) in (1..).zip(controllers) {
+            if let Some(controller) = controller {
+                let mut source = lies(at, names[at as usize - 1]);
+                source.controller = PlayerId::new(controller);
+                view.battlefield.push(source);
+            }
+        }
+        view
+    };
+    let of = |view: &PlayerView| {
+        Sheet::of(view, &at_the_table(4, true), &memory, &Book::default()).expect("a sheet")
+    };
+    let turned =
+        |sheet: &Sheet| -> Vec<ObjectId> { sheet.suggested().iter().rev().copied().collect() };
+
+    let own = of(&heads([Some(0), Some(0)]));
+    assert!(own.is_own() && own.for_another().is_none());
+    assert!(!matches!(own.ruled(), Ruled::Silent), "their rule speaks");
+    assert!(own.teach(&turned(&own), &mut TriggerMemory::default()));
+
+    let partner = Some(PlayerId::new(2));
+    for (controllers, who) in [
+        ([Some(0), Some(2)], partner),
+        ([Some(2), Some(2)], partner),
+        ([Some(0), None], None),
+    ] {
+        let sheet = of(&heads(controllers));
+        assert!(!sheet.is_own(), "{controllers:?}");
+        assert_eq!(sheet.for_another(), who, "{controllers:?}");
+        assert_eq!(sheet.for_an_opponent(), None);
+        assert_eq!(sheet.ruled(), &Ruled::Silent, "{controllers:?}");
+        assert!(!sheet.goes_unasked() && !sheet.skips_same() && !sheet.offers_a_rule());
+        assert_eq!(sheet.usual_reach(), Reach::Once);
+        let mut learns = TriggerMemory::default();
+        assert!(!sheet.teach(&turned(&sheet), &mut learns));
+        assert!(learns.is_empty(), "{controllers:?}");
+    }
+
+    // Without a second head every trigger asked about is the player's, and
+    // whoever has its source by now says nothing.
+    let mut alone = asked(&names, 30, 30);
+    let mut taken = lies(1, names[0]);
+    taken.controller = PlayerId::new(1);
+    alone.battlefield.push(taken);
+    assert!(sheet(&alone, &memory).is_own());
+}
+
 /// Two heads have one life, and a partner loses with the player: "each
 /// player" hits the whole side, and no plate is taken for a sum.
 #[test]

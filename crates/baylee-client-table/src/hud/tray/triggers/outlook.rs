@@ -342,10 +342,26 @@ fn put_out(figures: &mut Vec<Figure>, told: &Told) {
 
 /// The ink of a skull: red where it is the player's whose triggers they are.
 fn fallen(drawn: &Drawn<'_>, moved: &Moved) -> Color {
-    if moved.who == drawn.sheet.table().me {
-        RED
+    feared(
+        drawn,
+        if moved.who == drawn.sheet.table().me {
+            RED
+        } else {
+            palette::DOCK_INK
+        },
+    )
+}
+
+/// How much of its ink a mark keeps that says what may happen.
+const FEARED: f32 = 0.55;
+
+/// The ink of a mark for what an order leads to: whole where that is known,
+/// and paler where the player only may fall.
+pub(super) fn feared(drawn: &Drawn<'_>, ink: Color) -> Color {
+    if drawn.sheet.is_certain() {
+        ink
     } else {
-        palette::DOCK_INK
+        ink.with_alpha(FEARED)
     }
 }
 
@@ -397,9 +413,14 @@ pub(super) fn spawn_step(
     let size = size(look);
     let mut hint = Vec::new();
     if step.never {
-        hint.push(Phrase::TriggerForecastNever.text(drawn.lang).to_owned());
+        let never = if drawn.sheet.is_certain() {
+            Phrase::TriggerForecastNever
+        } else {
+            Phrase::TriggerForecastMayNever
+        };
+        hint.push(never.text(drawn.lang).to_owned());
         let row = line(commands, look, PART, JustifyContent::FlexEnd);
-        let glyph = mark(commands, pen, '\u{f05e}', size, SOFT);
+        let glyph = mark(commands, pen, '\u{f05e}', size, feared(drawn, SOFT));
         commands.entity(row).add_child(glyph);
         commands.entity(column).add_child(row);
     }

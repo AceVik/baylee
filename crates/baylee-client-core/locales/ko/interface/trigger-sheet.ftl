@@ -94,3 +94,10 @@ TriggerZeroOffered = 이후 들어온 순서로
 TriggerMoreAbove = 위에 { $count }개
 TriggerForAnother = { $who } 대신 결정합니다.
 TriggerRuleOrdered = 정렬함: { $order }
+TriggerZeroLoses =
+    이후 들어온 순서로:
+    패배
+TriggerZeroMayLose =
+    이후 들어온 순서로:
+    패배할 수 있음
+TriggerForecastMayNever = 그 전에 게임이 끝날 수 있습니다

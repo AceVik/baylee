@@ -77,7 +77,7 @@ fn asked(rows: Vec<OrderedTrigger>) -> Duel {
     }
 }
 
-fn world(duel: Duel, preferences: Preferences) -> World {
+pub(crate) fn world(duel: Duel, preferences: Preferences) -> World {
     let mut prefs = crate::prefs::Prefs::default();
     *prefs.edit() = preferences;
     let mut world = World::new();
@@ -328,7 +328,7 @@ fn a_sheet_goes_with_its_question() {
 }
 
 /// A question of these cards' triggers, about the player, at these totals.
-fn at_life(names: &[&str], mine: i32, theirs: i32) -> Duel {
+pub(crate) fn at_life(names: &[&str], mine: i32, theirs: i32) -> Duel {
     let rows = names.iter().zip(0..).map(|(name, at)| row(at, name, ME));
     let mut duel = asked(rows.collect());
     for seat in &mut duel.view.as_mut().expect("a view").seats {
@@ -775,7 +775,7 @@ fn what_could_not_be_sent_leaves_the_answer_to_the_player() {
 /// and the sheet says so; without a clock there is nothing to say.
 #[test]
 fn the_clock_never_sends_an_order_that_gives_the_game_away() {
-    let mut world = world(at_life(&[ANKH, GEOPEDE], 2, 1), Preferences::default());
+    let mut world = world(at_life(&[GEOPEDE, ANKH], 2, 1), Preferences::default());
     runs_of(&mut world, 1);
     assert_eq!(at_zero(world.resource::<Duel>()), None);
     assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
@@ -786,6 +786,136 @@ fn the_clock_never_sends_an_order_that_gives_the_game_away() {
     assert!(go(&mut world.resource_mut::<Duel>(), Way::Suggested));
     runs_of(&mut world, 1);
     assert_eq!(sent(&world), 1);
+}
+
+/// Where the player loses with the order the triggers came in, that is what
+/// happens at zero, and it is said: for certain only where it is.
+#[test]
+fn the_clock_says_that_the_order_they_came_in_loses() {
+    let carrier = "Maggot Carrier";
+    let attendant = "Soul's Attendant";
+    for (names, (mine, theirs), says) in [
+        (&[ANKH, GEOPEDE][..], (2, 1), AtZero::Loses),
+        (&[carrier, "Soul Warden"], (1, 20), AtZero::Loses),
+        (
+            &[carrier, "Soul Warden", attendant],
+            (1, 20),
+            AtZero::MayLose,
+        ),
+    ] {
+        let mut world = world(at_life(names, mine, theirs), Preferences::default());
+        with_seconds_left(&mut world, 9.0);
+        runs_of(&mut world, 1);
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Came));
+        assert_eq!(at_zero(world.resource::<Duel>()), Some(says), "{names:?}");
+    }
+}
+
+fn refused(world: &mut World) {
+    use baylee_client_core::i18n::Phrase;
+    world.resource_mut::<Duel>().last_error = Some(baylee_client_core::i18n::Refusal::Said(
+        Phrase::PlanLandGone,
+    ));
+}
+
+/// An answer the table refused leaves the clock its turn: what the sheet says
+/// about the end is what happens then, and it happens once.
+#[test]
+fn a_refused_answer_goes_once_more_at_zero_and_never_again() {
+    let mut world = ruled(ANKH, GEOPEDE, at_life(&[ANKH, GEOPEDE], 20, 20));
+    with_seconds_left(&mut world, 30.0);
+    runs_of(&mut world, 2);
+    assert_eq!(sent(&world), 1);
+    refused(&mut world);
+    runs_of(&mut world, 2);
+    assert!(!world.resource::<Duel>().triggers.goes_unseen());
+    assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+    let shown = pile(&world);
+    runs_of(&mut world, 2);
+    assert_eq!(sent(&world), 1, "there is time");
+    assert_eq!(at_zero(world.resource::<Duel>()), Some(AtZero::Shown));
+
+    with_seconds_left(&mut world, BEFORE_ZERO - 0.1);
+    runs_of(&mut world, 3);
+    assert_eq!(sent(&world), 2);
+    assert_eq!(
+        world.resource::<Duel>().outbox()[1],
+        PlayerAction::Arrange { piles: vec![shown] }
+    );
+    assert_eq!(answered(&world), 1, "counted once");
+
+    refused(&mut world);
+    runs_of(&mut world, 3);
+    assert_eq!(sent(&world), 2);
+    assert_eq!(at_zero(world.resource::<Duel>()), Some(AtZero::Offered));
+}
+
+/// An answer that is only late may be there already: another would meet the
+/// next question. None is sent, and the sheet does not say that one will be,
+/// until the table has refused the first.
+#[test]
+fn a_late_answer_is_not_sent_twice_and_the_clock_says_so() {
+    let mut world = ruled(ANKH, GEOPEDE, at_life(&[ANKH, GEOPEDE], 20, 20));
+    world.init_resource::<Time>();
+    with_seconds_left(&mut world, 30.0);
+    runs_of(&mut world, 2);
+    world
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs_f32(ANSWER_SECS + 0.5));
+    world.run_system_once(keep_the_book).unwrap();
+    runs_of(&mut world, 2);
+    assert!(!world.resource::<Duel>().triggers.goes_unseen());
+    assert_eq!(at_zero(world.resource::<Duel>()), Some(AtZero::Offered));
+    with_seconds_left(&mut world, BEFORE_ZERO - 0.1);
+    runs_of(&mut world, 3);
+    assert_eq!(sent(&world), 1);
+
+    refused(&mut world);
+    runs_of(&mut world, 3);
+    assert_eq!(sent(&world), 2);
+}
+
+/// What triggered for the other head of a team is asked about every time and
+/// kept nowhere, though the captain is asked as themselves (CR 805).
+#[test]
+fn a_captain_keeps_nothing_of_the_other_heads_triggers() {
+    for (heads, own) in [([ME, ME], true), ([ME, THEM], false), ([THEM, THEM], false)] {
+        let mut duel = at_life(&[ANKH, GEOPEDE], 20, 20);
+        let view = duel.view.as_mut().expect("a view");
+        view.awaiting = Some(ME);
+        view.decision_player = Some(ME);
+        view.active_partner = Some(THEM);
+        for (at, head) in (1..).zip(heads) {
+            view.battlefield
+                .push(baylee_client_core::test_support::token(
+                    at,
+                    head.get(),
+                    "Its source",
+                    1,
+                    1,
+                ));
+        }
+        for seat in &mut duel.statics.as_mut().expect("the seats").seats {
+            seat.team = Some(0);
+        }
+        let mut world = ruled(ANKH, GEOPEDE, duel);
+        let before = memory(&world);
+        runs_of(&mut world, 3);
+        assert_eq!(sent(&world), 0, "{heads:?}");
+        assert_eq!(sheet(&world).is_own(), own, "{heads:?}");
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+        let kept = choose_reach(&mut world.resource_mut::<Duel>(), Reach::Always);
+        assert_eq!(kept, own, "{heads:?}");
+        answer(&mut world);
+        runs_of(&mut world, 1);
+        assert_eq!(sent(&world), 1);
+        assert_eq!(memory(&world) != before, own, "{heads:?}");
+        let duel = world.resource::<Duel>();
+        let game = game(duel).expect("a game");
+        let keys = [ANKH, GEOPEDE].map(|name| Some(TriggerKey::Card(card(name))));
+        let counted = duel.triggers.book().expect("a book").counted(&game, &keys);
+        assert_eq!(counted.in_all, u32::from(own), "{heads:?}");
+    }
 }
 
 /// Triggers of a player this one decides for are asked about every time,

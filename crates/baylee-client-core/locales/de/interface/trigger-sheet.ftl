@@ -94,3 +94,10 @@ TriggerZeroOffered = dann wie sie kamen
 TriggerMoreAbove = Weiter oben: { $count }
 TriggerForAnother = Du entscheidest für { $who }.
 TriggerRuleOrdered = Geordnet: { $order }
+TriggerZeroLoses =
+    dann wie sie kamen:
+    du verlierst
+TriggerZeroMayLose =
+    dann wie sie kamen:
+    du kannst verlieren
+TriggerForecastMayNever = Vorher kann die Partie vorbei sein
