@@ -74,15 +74,16 @@ pub(crate) fn row_answers(row: Row, signed_in: bool) -> bool {
 impl Out<'_, '_, '_> {
     /// A row from the map: its label and help, its tag where it is kept
     /// elsewhere than the panel's head says, and `control` — or, for the
-    /// account's row before sign-in, "Sign in to change": in words on the
-    /// section's first, with a lock on the others.
+    /// account's row before sign-in, "Sign in to change": on a phone in
+    /// words on the section's first alone, with a lock on the others.
     pub(crate) fn row(&mut self, row: Row, control: Entity) -> Entity {
         let def = settings_map::of(row);
         let control = if self.answers(row) {
             control
         } else {
             self.commands.entity(control).try_despawn();
-            if std::mem::replace(&mut self.asked, true) {
+            let asked = std::mem::replace(&mut self.asked, true);
+            if asked && self.kit.m.on_a_phones_glass() {
                 super::section_icon(self.commands, self.kit, LOCK, self.kit.m.small, false)
             } else {
                 controls::label(
@@ -118,7 +119,13 @@ impl Out<'_, '_, '_> {
             self.kit,
             def.label.text(self.lang),
             // The lines under it say themselves what they do.
-            (row != Row::TriggerOrder).then(|| help.text(self.lang)),
+            (row != Row::TriggerOrder).then(|| {
+                if help == Phrase::HelpTextSize && self.kit.m.touch() {
+                    help.without_its_key(self.lang)
+                } else {
+                    help.text(self.lang)
+                }
+            }),
             control,
             (scope != self.said).then(|| (storage, scope.tag().text(self.lang))),
         );
