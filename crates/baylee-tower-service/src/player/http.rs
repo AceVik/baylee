@@ -28,6 +28,10 @@ pub(super) fn router(players: Arc<Players>) -> Router {
             api::socket::PATH,
             get(super::socket::upgrade).layer(from_fn_with_state(PACE, keep_pace)),
         )
+        .route(
+            api::socket::PAGE_PATH,
+            get(super::socket::page).layer(from_fn_with_state(PACE, keep_pace)),
+        )
         .with_state(players)
 }
 

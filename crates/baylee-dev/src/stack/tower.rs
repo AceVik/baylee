@@ -57,6 +57,7 @@ pub(super) fn start(
     bin_dir: &Path,
     logs_dir: &Path,
     gateway_origin: &str,
+    page: Option<u16>,
     credentials: &Credentials,
 ) -> Result<ManagedChild> {
     let engine = staged_exe(bin_dir, "baylee-engine-tower");
@@ -84,7 +85,13 @@ pub(super) fn start(
         reply["stages"],
         started.elapsed().as_secs_f32()
     );
-    let config = service_config(&pg.url(DATABASE), &reply["cohort"], &engine, credentials);
+    let config = service_config(
+        &pg.url(DATABASE),
+        &reply["cohort"],
+        &engine,
+        page,
+        credentials,
+    );
     let mut service = ManagedChild::spawn_with_input(
         "baylee-tower-service",
         Command::new(staged_exe(bin_dir, "baylee-tower-service")).env("RUST_LOG", "info"),
@@ -106,6 +113,7 @@ fn service_config(
     database_url: &str,
     cohort: &Value,
     engine: &Path,
+    page: Option<u16>,
     credentials: &Credentials,
 ) -> Value {
     json!({
@@ -117,6 +125,7 @@ fn service_config(
             "origin": central::origin(PORT),
             "central": central::origin(central::NATIVE_PORT),
             "record_bytes": RECORD_BYTES,
+            "page": page.map(central::origin),
             "workers": [{
                 "cohort": cohort,
                 "artifact": engine,
@@ -145,6 +154,7 @@ pub(super) fn config_for_test(cohort: &str) -> Value {
         "postgres://postgres:secret@127.0.0.1:1/baylee_tower",
         &json!(cohort),
         Path::new("/stack/bin/baylee-engine-tower"),
+        None,
         &credentials,
     )
 }

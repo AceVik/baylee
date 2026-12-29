@@ -377,6 +377,7 @@ fn supervise(
                 bin_dir,
                 logs_dir,
                 &gateway_origin,
+                cfg.page,
                 &credentials,
             )?);
             Some((link, credentials.host))
