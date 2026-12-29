@@ -284,7 +284,6 @@ pub(super) fn card(
 ) -> (Entity, Entity) {
     let size = Size::of(kit);
     let look = kit.look();
-    let lang = kit.lang();
     let item = u16::try_from(nth).unwrap_or(u16::MAX);
     let first = card.mark.is_some();
     let rim = if first {
@@ -292,7 +291,6 @@ pub(super) fn card(
     } else {
         look.plate.rim
     };
-    let ground = look.plate.row[0];
     let face = commands
         .spawn((
             Node {
@@ -311,43 +309,14 @@ pub(super) fn card(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(ground),
+            BackgroundColor(look.plate.row[0]),
             BorderColor::all(rim),
             crate::ui_button::OwnTouch,
             motion::OfGateway(card.url.clone()),
             keys::card_stop(item),
         ))
         .id();
-    if live {
-        commands.entity(face).insert((
-            Pickable::default(),
-            bevy::picking::hover::PickingInteraction::default(),
-            Press::Front(FrontPress::SelectGateway(card.at)),
-            crate::shellkit::controls::button_surface_gradient(
-                look,
-                crate::shellkit::controls::Weight::Secondary,
-                false,
-            ),
-            crate::shellkit::surfaces::elevation_control(),
-            crate::ambience::Feel::tinting_to(ground, look.plate.row[1]),
-            crate::ambience::FeelBorder {
-                rest: rim,
-                hot: look.accent.with_alpha(0.95),
-                press: look.accent,
-            },
-            crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(look),
-            crate::shellkit::sheen::Sheen,
-        ));
-    } else {
-        commands.entity(face).insert((
-            Pickable::default(),
-            bevy::picking::hover::PickingInteraction::default(),
-            crate::shellkit::controls::Disabled,
-            crate::shellkit::surfaces::elevation_control_disabled(),
-            super::super::hint::HoverHint(Phrase::VeilTalking.text(lang).to_string()),
-        ));
-    }
+    surface(commands, face, kit, rim, live.then_some(card.at));
     let crest = crest::crest(
         commands,
         size.crest,
@@ -392,6 +361,43 @@ pub(super) fn card(
         commands.entity(cell).add_child(tab);
     }
     (cell, dots)
+}
+
+/// What a card's face does under a pointer and a press: it goes to the gateway
+/// `goes_to` in the list, or waits while another one is being asked.
+fn surface(commands: &mut Commands, face: Entity, kit: Kit, rim: Color, goes_to: Option<usize>) {
+    let look = kit.look();
+    let ground = look.plate.row[0];
+    if let Some(at) = goes_to {
+        commands.entity(face).insert((
+            Pickable::default(),
+            bevy::picking::hover::PickingInteraction::default(),
+            Press::Front(FrontPress::SelectGateway(at)),
+            crate::shellkit::controls::button_surface_gradient(
+                look,
+                crate::shellkit::controls::Weight::Secondary,
+                false,
+            ),
+            crate::shellkit::surfaces::elevation_control(),
+            crate::ambience::Feel::tinting_to(ground, look.plate.row[1]),
+            crate::ambience::FeelBorder {
+                rest: rim,
+                hot: look.accent.with_alpha(0.95),
+                press: look.accent,
+            },
+            crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(look),
+            crate::shellkit::sheen::Sheen,
+        ));
+    } else {
+        commands.entity(face).insert((
+            Pickable::default(),
+            bevy::picking::hover::PickingInteraction::default(),
+            crate::shellkit::controls::Disabled,
+            crate::shellkit::surfaces::elevation_control_disabled(),
+            super::super::hint::HoverHint(Phrase::VeilTalking.text(kit.lang()).to_string()),
+        ));
+    }
 }
 
 /// Hover without hold: pointing explains the thing, and a press goes on to

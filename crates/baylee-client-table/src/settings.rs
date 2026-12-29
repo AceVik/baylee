@@ -1174,6 +1174,7 @@ mod tests {
                 top: 300.0,
             }),
             last_username: "player@example.invalid".to_string(),
+            default_gateway: Some("https://example.test".into()),
             gateway_uses: {
                 let mut uses = baylee_client_core::lobby::gateway_use::GatewayUses::default();
                 uses.record("https://example.test");
@@ -1317,6 +1318,7 @@ mod tests {
              resets every launch"
         );
         assert_eq!(read.last_username, "player@example.invalid");
+        assert_eq!(read.default_gateway, written.default_gateway);
         assert_eq!(read.gateway_uses, written.gateway_uses);
         assert_eq!(
             read.music, written.music,

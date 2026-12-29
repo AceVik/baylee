@@ -102,26 +102,7 @@ pub(super) fn grid(
         let none = nothing_found(commands, state, kit);
         commands.entity(whole).add_child(none);
     }
-    let list = commands
-        .spawn((
-            motion::Grid { columns, gap },
-            Node {
-                display: Display::Grid,
-                width: percent(100),
-                flex_shrink: 0.0,
-                grid_template_columns: vec![RepeatedGridTrack::minmax(
-                    u16::try_from(columns).unwrap_or(1),
-                    MinTrackSizingFunction::Px(0.0),
-                    MaxTrackSizingFunction::Fraction(1.0),
-                )],
-                grid_auto_rows: vec![GridTrack::px(high)],
-                column_gap: px(gap),
-                row_gap: px(gap),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
+    let list = cells(commands, columns, gap, high);
     let live = picker_ready(state);
     let mut anchor = None;
     for (nth, at) in cards.into_iter().enumerate() {
@@ -152,49 +133,7 @@ pub(super) fn grid(
             .and_modify(move |mut node| node.height = px(kit.m.control));
     }
     if scrolls {
-        let height = sight + 2.0 * AIR + size.tab;
-        commands
-            .entity(list)
-            .entry::<Node>()
-            .and_modify(move |mut node| {
-                node.flex_grow = 1.0;
-                node.padding = UiRect {
-                    // The first card's tab stands out over its edge.
-                    top: px(AIR + size.tab),
-                    ..UiRect::all(px_fixed(AIR))
-                };
-                node.overflow = Overflow::scroll_y();
-            });
-        commands.entity(list).remove::<Pickable>().insert((
-            Scrollable(List::Gateways),
-            ScrollPosition(Vec2::new(0.0, scrolled_to.get(List::Gateways))),
-        ));
-        // The frame holds the height; the scrollbar's host fills it and puts
-        // the track beside the cards. What the cards need for their shadows
-        // is taken from the room around, so that they stand in line with the
-        // rest of the panel.
-        let frame = commands
-            .spawn((
-                Node {
-                    height: px(height),
-                    flex_shrink: 0.0,
-                    flex_direction: FlexDirection::Column,
-                    margin: UiRect {
-                        top: px(-AIR - size.tab),
-                        ..UiRect::all(px_fixed(-AIR))
-                    },
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let _ = super::super::scrollbars::attach(
-            commands,
-            frame,
-            list,
-            super::super::front::faces::field_metrics(kit),
-        );
-        super::super::scrollbars::keep_hour(commands, frame, kit.m.hour);
+        let frame = scrolling(commands, kit, list, sight, size.tab, scrolled_to);
         commands.entity(whole).add_child(frame);
     } else {
         commands.entity(whole).add_child(list);
@@ -203,6 +142,85 @@ pub(super) fn grid(
         commands.entity(whole).add_child(add);
     }
     (whole, anchor)
+}
+
+/// Lets the cards of `list` scroll in a frame that shows `sight` of them, and
+/// answers with the frame.
+fn scrolling(
+    commands: &mut Commands,
+    kit: Kit,
+    list: Entity,
+    sight: f32,
+    tab: f32,
+    scrolled_to: &Scrolled,
+) -> Entity {
+    commands
+        .entity(list)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.flex_grow = 1.0;
+            node.padding = UiRect {
+                // The first card's tab stands out over its edge.
+                top: px(AIR + tab),
+                ..UiRect::all(px_fixed(AIR))
+            };
+            node.overflow = Overflow::scroll_y();
+        });
+    commands.entity(list).remove::<Pickable>().insert((
+        Scrollable(List::Gateways),
+        ScrollPosition(Vec2::new(0.0, scrolled_to.get(List::Gateways))),
+    ));
+    // The frame holds the height; the scrollbar's host fills it and puts the
+    // track beside the cards. What the cards need for their shadows is taken
+    // from the room around, so that they stand in line with the rest of the
+    // panel.
+    let frame = commands
+        .spawn((
+            Node {
+                height: px(sight + 2.0 * AIR + tab),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Column,
+                margin: UiRect {
+                    top: px(-AIR - tab),
+                    ..UiRect::all(px_fixed(-AIR))
+                },
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let _ = super::super::scrollbars::attach(
+        commands,
+        frame,
+        list,
+        super::super::front::faces::field_metrics(kit),
+    );
+    super::super::scrollbars::keep_hour(commands, frame, kit.m.hour);
+    frame
+}
+
+/// The empty grid the cards go into, `columns` beside each other.
+fn cells(commands: &mut Commands, columns: usize, gap: f32, high: f32) -> Entity {
+    commands
+        .spawn((
+            motion::Grid { columns, gap },
+            Node {
+                display: Display::Grid,
+                width: percent(100),
+                flex_shrink: 0.0,
+                grid_template_columns: vec![RepeatedGridTrack::minmax(
+                    u16::try_from(columns).unwrap_or(1),
+                    MinTrackSizingFunction::Px(0.0),
+                    MaxTrackSizingFunction::Fraction(1.0),
+                )],
+                grid_auto_rows: vec![GridTrack::px(high)],
+                column_gap: px(gap),
+                row_gap: px(gap),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 /// "+ Add a gateway": quieter than a card, for it is none.

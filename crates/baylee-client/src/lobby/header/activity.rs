@@ -120,10 +120,8 @@ pub(super) fn refresh(
     }
 }
 
-/// The real totals come from one snapshot. Do not mix a stale /info
-/// probe or a partial list of chairs into the online count.
-pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
-    let lang = kit.lang();
+/// The menu's panel, and the column in it that scrolls.
+fn sheet(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
     let phone = kit.m.frame == ShellFrame::Phone;
     let card = commands
         .spawn((
@@ -162,6 +160,40 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         ))
         .id();
     commands.entity(card).add_child(content);
+    (card, content)
+}
+
+/// One of the menu's buttons: an equal part of the row at its foot.
+fn act(commands: &mut Commands, foot: Entity, kit: Kit, sign: char, does: Phrase, on: HeaderPress) {
+    let button = controls::button_compact_wide(
+        commands,
+        kit,
+        Some(sign),
+        does.text(kit.lang()),
+        Weight::Secondary,
+        Live::Yes,
+        Press::Header(on),
+    );
+    let part = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                min_width: px_fixed(0.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(button)
+        .id();
+    commands.entity(foot).add_child(part);
+}
+
+/// The real totals come from one snapshot. Do not mix a stale /info
+/// probe or a partial list of chairs into the online count.
+pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+    let lang = kit.lang();
+    let (card, content) = sheet(commands, kit);
     let here = state
         .displayed_gateways()
         .iter()
@@ -194,30 +226,6 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
             Pickable::IGNORE,
         ))
         .id();
-    let act = |commands: &mut Commands, sign, phrase: Phrase, press| {
-        let button = controls::button_compact_wide(
-            commands,
-            kit,
-            Some(sign),
-            phrase.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Press::Header(press),
-        );
-        let half = commands
-            .spawn((
-                Node {
-                    flex_grow: 1.,
-                    flex_basis: px_fixed(0.),
-                    min_width: px_fixed(0.),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .add_child(button)
-            .id();
-        commands.entity(foot).add_child(half);
-    };
     if down {
         let reconnecting = text(
             commands,
@@ -228,6 +236,8 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         commands.entity(content).add_child(reconnecting);
         act(
             commands,
+            foot,
+            kit,
             glyph::UNDO,
             Phrase::ShellRetryNow,
             HeaderPress::RetryNow,
@@ -260,6 +270,8 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         others(commands, content, kit, state);
         act(
             commands,
+            foot,
+            kit,
             '\u{f0ec}',
             Phrase::ShellSwitchGateway,
             HeaderPress::SwitchGateway,

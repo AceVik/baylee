@@ -394,6 +394,20 @@ fn panel(commands: &mut Commands, state: &LobbyState, kit: Kit, some: bool) -> E
         let hint = surfaces::prose(commands, kit, Phrase::GatewayNoneSavedHint.text(lang), true);
         commands.entity(panel).add_children(&[head, hint]);
     }
+    let row = address_row(commands, state, kit, some);
+    commands.entity(panel).add_child(row);
+    // The page's policy names the approved gateways, and the browser asks no other.
+    if crate::settings::page_origin().is_some() && super::super::central::here() {
+        let reach = surfaces::prose(commands, kit, Phrase::WebApprovedGateways.text(lang), true);
+        commands.entity(panel).add_child(reach);
+    }
+    panel
+}
+
+/// The address field and its buttons; the one that sends the panel away only
+/// where there are cards behind it (`some`).
+fn address_row(commands: &mut Commands, state: &LobbyState, kit: Kit, some: bool) -> Entity {
+    let lang = state.lobby.lang();
     let address = field(
         commands,
         state,
@@ -475,13 +489,7 @@ fn panel(commands: &mut Commands, state: &LobbyState, kit: Kit, some: bool) -> E
         commands.entity(row).add_child(cancel);
     }
     commands.entity(row).add_child(save);
-    commands.entity(panel).add_child(row);
-    // The page's policy names the approved gateways, and the browser asks no other.
-    if crate::settings::page_origin().is_some() && super::super::central::here() {
-        let reach = surfaces::prose(commands, kit, Phrase::WebApprovedGateways.text(lang), true);
-        commands.entity(panel).add_child(reach);
-    }
-    panel
+    row
 }
 
 /// The panel's button is grey while the field is empty. The field draws what

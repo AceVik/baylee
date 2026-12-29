@@ -1639,9 +1639,11 @@ account preferences; tokens and passwords are not stored with them.
 
 One card a gateway (`lobby/gateway/card.rs`), all of one size, two beside each
 other and three rows in sight before the list scrolls. A window too narrow for
-two (`Frame::Compact`) has one column. On a phone the title and the search
-stay, the cards scroll in the room between them and the legal line, and the way
-to another gateway scrolls with them. The panel is 800 wide where a form is 720
+two (`Frame::Compact`) has one column, and so has a phone whose cards would be
+narrower than their words, which is a small one or the largest text
+(`gateway/grid.rs::columns`). On a phone the title and the search stay, the
+cards scroll in the room between them and the legal line, and the way to
+another gateway scrolls with them. The panel is 800 wide where a form is 720
 (`front::Widths`); the stage goes from one to the other with the panels.
 
 - **The crest** is Baylee's mark for the official gateway and drawn from the

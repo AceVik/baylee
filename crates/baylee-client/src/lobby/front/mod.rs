@@ -1113,21 +1113,7 @@ fn card(
     } else {
         match panel {
             Panel::Gateway => {
-                let around = side * (0.72 + 0.76) + 2.0;
-                let head = if state.central_ready() {
-                    kit.m.header
-                } else {
-                    0.0
-                };
-                let room = if kit.m.frame == Frame::Phone {
-                    // The page's own edge, and the legal line under it.
-                    super::gateway::Room::Phone {
-                        width: view.x - 2.0 * side - 2.0,
-                        height: view.y - legal_line(kit) - PHONE_AROUND - head - around,
-                    }
-                } else {
-                    super::gateway::Room::Desk { height: view.y }
-                };
+                let room = gateways_room(state, kit, side, view);
                 anchor = super::gateway::face(commands, inner, state, kit, scrolled_to, room);
             }
             Panel::SignIn => faces::sign_in(commands, inner, state, kit, music_on),
@@ -1155,6 +1141,25 @@ fn card(
         .id();
     commands.entity(card).add_child(shade);
     (card, anchor)
+}
+
+/// What the choice of the gateway may fill inside its panel, whose padding is
+/// `side`.
+fn gateways_room(state: &LobbyState, kit: Kit, side: f32, view: Vec2) -> super::gateway::Room {
+    if kit.m.frame != Frame::Phone {
+        return super::gateway::Room::Desk { height: view.y };
+    }
+    let around = side * (0.72 + 0.76) + 2.0;
+    let head = if state.central_ready() {
+        kit.m.header
+    } else {
+        0.0
+    };
+    // The page's own edge, and the legal line under it.
+    super::gateway::Room::Phone {
+        width: view.x - 2.0 * side - 2.0,
+        height: view.y - legal_line(kit) - PHONE_AROUND - head - around,
+    }
 }
 
 /// The page's own edge over and under a panel on a phone.

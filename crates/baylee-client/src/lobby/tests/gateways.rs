@@ -650,6 +650,22 @@ fn a_phone_s_panel_ends_over_the_legal_line() {
                     ));
                 }
                 let panel = bounds(world, panel);
+                let controls: Vec<Entity> = world
+                    .query::<(Entity, &crate::shellkit::focus::Stop)>()
+                    .iter(world)
+                    .filter(|(_, stop)| ["music", "settings", "quit"].contains(&stop.id))
+                    .map(|(at, _)| at)
+                    .collect();
+                let controls: Vec<Rect> =
+                    controls.into_iter().map(|at| bounds(world, at)).collect();
+                let one = controls.iter().all(|at| {
+                    (at.center().y - controls[0].center().y).abs() < 1.0
+                        && at.min.x >= 0.0
+                        && at.max.x <= panel.min.x
+                });
+                if !one || controls.len() != 3 {
+                    told.push(format!("{shape:?} {step:?} {many}: controls {controls:?}"));
+                }
                 for notice in notices {
                     let notice = bounds(world, notice);
                     if panel.max.y > notice.min.y || panel.min.y < 0.0 {

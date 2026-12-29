@@ -622,6 +622,13 @@ pub(in crate::lobby) fn header_controls(
     );
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         commands.entity(cluster).add_child(test);
+    } else if kit.m.frame == Frame::Phone {
+        // The left pane is cut to these four. Broken by a fraction of a point,
+        // the way out stood behind the links of the row below.
+        commands
+            .entity(cluster)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_wrap = FlexWrap::NoWrap);
     }
     let lang_btn = lang_dropdown(commands, state, kit, table);
     let settings = header_icon_btn(

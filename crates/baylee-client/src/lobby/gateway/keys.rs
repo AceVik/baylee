@@ -237,6 +237,10 @@ pub(super) fn menus_open(
     }
 }
 
+/// Where the ring goes back to when the menu shuts; nowhere, if the card it
+/// belongs to is not on screen.
+pub(in crate::lobby) struct GoesBack(Option<Stop>);
+
 /// The menu takes the keyboard when it opens and gives it back to the card
 /// it was opened on. It is hidden until it has its place, and the walker takes
 /// the ring off what nobody can see, so it has the keys once it is shown.
@@ -246,7 +250,7 @@ pub(in crate::lobby) fn menu_has_the_keys(
     seen: Query<&InheritedVisibility>,
     mut focus: ResMut<InputFocus>,
     mut remembered: ResMut<Remembered>,
-    mut from: Local<Option<Option<Stop>>>,
+    mut from: Local<Option<GoesBack>>,
 ) {
     let of = match state.menu {
         Some(menus::ShellMenu::Gateway(at)) => Some(at),
@@ -268,12 +272,12 @@ pub(in crate::lobby) fn menu_has_the_keys(
             let ringed = remembered
                 .0
                 .filter(|stop| on_a_card(stop) && card.is_some_and(|card| card.item == stop.item));
-            *from = Some(ringed.or(card));
+            *from = Some(GoesBack(ringed.or(card)));
             focus.set(entity, FocusCause::Navigated);
             remembered.0 = Some(*stop);
         }
     } else if of.is_none()
-        && let Some(back) = from.take()
+        && let Some(GoesBack(back)) = from.take()
     {
         let to = back.and_then(|back| stops.iter().find(|(_, stop)| **stop == back));
         if let Some((entity, stop)) = to {

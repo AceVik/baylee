@@ -127,6 +127,7 @@ fn offline_the_link_asks_for_this_devices_list() {
     let answer = Reply::Gateway {
         url,
         probe: Probe::Older,
+        millis: None,
     };
     app.world()
         .resource::<Mailbox>()
