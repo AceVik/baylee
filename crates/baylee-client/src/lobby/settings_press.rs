@@ -112,6 +112,12 @@ pub(crate) enum SettingsPress {
     NoticeText,
     /// Graphics: the ring's lean (D20).
     TableLean(baylee_client_core::tableview::RingLean),
+    /// Controls: whether the interface is made for a finger or a mouse.
+    InputLayout(baylee_client_core::controls::Layout),
+    /// Controls: the pictures of a controller's buttons.
+    PadPictures(baylee_client_core::controls::Pictures),
+    /// Controls: the button of a controller that confirms.
+    PadConfirms(baylee_client_core::controls::Confirms),
     /// Who proposes the lands a spell taps (a device row).
     ManaPayment(baylee_client_core::tableview::ManaPayment),
     /// Graphics: where a visit stands (D21).
@@ -257,6 +263,15 @@ impl SettingsPress {
                 let differs = s.table.lean != lean;
                 s.table.lean = lean;
                 differs
+            }),
+            SettingsPress::InputLayout(layout) => device(settings, |s| {
+                std::mem::replace(&mut s.controls.layout, layout) != layout
+            }),
+            SettingsPress::PadPictures(pictures) => device(settings, |s| {
+                std::mem::replace(&mut s.controls.pictures, pictures) != pictures
+            }),
+            SettingsPress::PadConfirms(confirms) => device(settings, |s| {
+                std::mem::replace(&mut s.controls.confirms, confirms) != confirms
             }),
             SettingsPress::ManaPayment(payment) => device(settings, |s| {
                 let differs = s.mana_payment != payment;
@@ -577,6 +592,9 @@ impl SettingsPress {
             | SettingsPress::TableLean(_)
             | SettingsPress::ManaPayment(_)
             | SettingsPress::VisitCamera(_)
+            | SettingsPress::InputLayout(_)
+            | SettingsPress::PadPictures(_)
+            | SettingsPress::PadConfirms(_)
             | SettingsPress::Arrangement(_)
             | SettingsPress::FollowTurn
             | SettingsPress::FollowControl

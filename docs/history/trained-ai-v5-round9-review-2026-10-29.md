@@ -28,7 +28,7 @@ No causal conclusion about the quality or usefulness of LLM data follows.
 The independent audit rehashed 737 distinct files, verified 725 run input pins,
 32 new and 48 reused native jobs, reconstructed all five aggregates and
 recomputed all seven paired reports. Evidence:
-`/home/ace/baylee-data/v5/ops-codex-20261028/review-round9/completed-audit.json`.
+`~/baylee-data/v5/ops-codex-20261028/review-round9/completed-audit.json`.
 The monitor event `cpu_review:de4f6f1c647ab4b0:terminal` was recorded as reviewed.
 
 ## Follow-up underway
@@ -43,7 +43,7 @@ Its physical `train` directory does not admit these records to training.
 
 The bounded diagnostic has an identity-bound completion/failure monitor and
 retains its inputs and logs under
-`/home/ace/baylee-data/v5/ops-codex-20261028/diagnose-round9/`.
+`~/baylee-data/v5/ops-codex-20261028/diagnose-round9/`.
 It was started alongside the existing round-10 GPU controller. The current
 GPU run remains limited through round 12, and the user gateway is unchanged.
 
@@ -116,5 +116,5 @@ started and no checkpoint has been promoted.
 Evidence and the revised design are recorded in
 `ops-codex-20261028/diagnose-round9/completed-audit.json`,
 `mixture-exposure-audit.json` and `next-learning-decision-20261029.json` under
-`/home/ace/baylee-data/v5/`. Event
+`~/baylee-data/v5/`. Event
 `cpu_review:aedc48a0864e382e:terminal` is reviewed and deduplicated.

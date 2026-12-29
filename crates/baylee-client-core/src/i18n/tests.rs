@@ -136,8 +136,8 @@ fn a_seat_named_for_the_pronoun_is_not_named_twice() {
     assert_eq!(own_seat_name(Lang::De, "Du"), "Du");
     // A real name still gets the pronoun in front of it: at a table of
     // six, "You" alone does not say which chair.
-    assert_eq!(own_seat_name(Lang::En, "Viktor"), "You (Viktor)");
-    assert_eq!(own_seat_name(Lang::De, "Viktor"), "Du (Viktor)");
+    assert_eq!(own_seat_name(Lang::En, "Vesper"), "You (Vesper)");
+    assert_eq!(own_seat_name(Lang::De, "Vesper"), "Du (Vesper)");
     // The languages do not borrow each other's pronoun — a German table
     // whose host still names the seat in English is two claims, not one.
     assert_eq!(own_seat_name(Lang::De, "You"), "Du (You)");

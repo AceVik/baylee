@@ -193,7 +193,10 @@ impl Visits {
         self.tell("a tap beside puts the keyboard away, and the words stay");
 
         self.obey(&["key Enter ctrl", "sleep 1"])?;
-        ensure!(self.field()?.id.is_none(), "the question keeps the keyboard");
+        ensure!(
+            self.field()?.id.is_none(),
+            "the question keeps the keyboard"
+        );
         self.obey(&["key Enter"])?;
         let report = self.until_some("send a report", |drive| {
             Ok(drive.server().reports().into_iter().next())

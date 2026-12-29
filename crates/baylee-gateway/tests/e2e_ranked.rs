@@ -495,6 +495,18 @@ async fn a_ranked_match_outlives_a_lost_database_connection() {
 /// Both players are given their chairs of `game` back, one gives up, and the
 /// match is scored once.
 async fn ends_scored(gw: &common::Gateway, stub: &stub_central::Stub, id: uuid::Uuid, game: &str) {
+    let [mut first, mut second] = chairs_again(gw, stub, id, game).await;
+    ready_and_asked(&mut first, &mut second).await;
+    one_concedes(gw, stub, &mut first).await;
+}
+
+/// The same chairs of `game` for the same two players, with new sessions.
+pub(super) async fn chairs_again(
+    gw: &common::Gateway,
+    stub: &stub_central::Stub,
+    id: uuid::Uuid,
+    game: &str,
+) -> [common::Socket; 2] {
     let path = format!("/ranked/{id}/play");
     let back = serde_json::json!({"game": game}).to_string();
     let mut seats = Vec::new();
@@ -517,10 +529,15 @@ async fn ends_scored(gw: &common::Gateway, stub: &stub_central::Stub, id: uuid::
         let token = common::json_field(&grant, "seat_token");
         seats.push(common::dial_seat(gw.port, game, token).await);
     }
-    let [first, second] = &mut seats[..] else {
-        panic!("two seats");
-    };
-    ready_and_asked(first, second).await;
+    seats.try_into().unwrap_or_else(|_| panic!("two seats"))
+}
+
+/// The first player gives the match up, which is scored once.
+pub(super) async fn one_concedes(
+    gw: &common::Gateway,
+    stub: &stub_central::Stub,
+    first: &mut common::Socket,
+) {
     assert_eq!(
         gw.scalar("SELECT count(*) FROM ranked_run WHERE launched"),
         1
@@ -660,7 +677,11 @@ pub(crate) async fn depart_lobby_and_concede(
 }
 
 /// Both tables are open, and the first player is asked something.
-async fn ready_and_asked(first: &mut common::Socket, second: &mut common::Socket) {
+/// Both have drawn the table; what the first is asked.
+pub(super) async fn ready_and_asked(
+    first: &mut common::Socket,
+    second: &mut common::Socket,
+) -> Vec<u8> {
     for socket in [&mut *first, second] {
         common::send(
             socket,
@@ -672,14 +693,14 @@ async fn ready_and_asked(first: &mut common::Socket, second: &mut common::Socket
     }
     tokio::time::timeout(common::WAIT_BUDGET, async {
         while let Some(msg) = common::next_msg(first).await {
-            if matches!(msg, Msg::ChoiceRequest(_)) {
-                return;
+            if let Msg::ChoiceRequest(asked) = msg {
+                return asked.pending;
             }
         }
         panic!("ranked seat closed before first decision");
     })
     .await
-    .unwrap();
+    .unwrap()
 }
 
 async fn concede(seat: &mut common::Socket) {

@@ -48,7 +48,7 @@ fn state(unit: &str) -> R<Value> {
 fn main() -> R<()> {
     let args = std::env::args().collect::<Vec<_>>();
     let stage = Path::new(args.get(1).ok_or("STAGE required")?);
-    let units = Path::new("/home/ace/.config/systemd/user");
+    let units = Path::new("/home/user/.config/systemd/user");
     let id = uuid::Uuid::now_v7();
     let history = stage
         .join("unit-backups/historical")

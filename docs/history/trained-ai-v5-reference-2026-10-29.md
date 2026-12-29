@@ -91,11 +91,11 @@ noch nicht die geplante Kontextreparatur oder deren Spielstärke.
 ## Lokale Belege
 
 Run root:
-`/home/ace/baylee-data/v5/ops-codex-20261028/full-coverage-reference-20261029/run-01a185f4-9d19-7270-a9b3-7c8d6dbbb312/`
+`~/baylee-data/v5/ops-codex-20261028/full-coverage-reference-20261029/run-01a185f4-9d19-7270-a9b3-7c8d6dbbb312/`
 mit `summary.json`, `derived-r6-final.json`, Jobs und Chunk-Replays.
 
 Audit root:
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/`
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/`
 mit `audit-reference.py`, `reference-audit.json`, `reference-fallback-audit.json`
 und `r1-move-01a18665-1952-75d2-a1dd-93f000faed08/{results,verification}.json`.
 Monitor-Ereignis: `cpu_review:9bb1fec221cfe055:terminal`.

@@ -287,6 +287,32 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
         kids.push(del_btn);
     }
 
+    // A phone's header has room for one of them: the rest stand in its menu.
+    if phone && deck.limited().is_none() {
+        let busy = env.state.lobby.busy();
+        let what = [Phrase::ImportDeck, Phrase::ExportDeck, Phrase::Delete]
+            .map(|p| p.text(lang))
+            .join(" \u{b7} ");
+        let hint = if busy {
+            format!("{what} \u{2014} {}", Phrase::SavingDeck.text(lang))
+        } else {
+            what
+        };
+        kids.push(tool_icon_button(
+            commands,
+            kit,
+            mark::MORE,
+            !busy,
+            hint,
+            &[],
+            (
+                Press::Build(BuildPress::ToggleMoreMenu),
+                stop("delete"),
+                super::focus::MenuOpener(BuildMenu::Header),
+            ),
+        ));
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     if deck.limited().is_none() {
         let signed_in = env.state.central_handle().is_some_and(|h| h.is_active());

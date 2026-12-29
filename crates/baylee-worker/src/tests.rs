@@ -88,3 +88,13 @@ fn liveness_never_renews_startup_or_operation_deadlines() {
     }
     assert_eq!(working.observe(ALIVE, ms(22)), Err(Failure::Operation));
 }
+
+/// A compose file passes an unset variable on as an empty one, and an agent
+/// that took it for a supervisor's would hear no signal to stop.
+#[test]
+fn an_empty_variable_names_no_supervisor() {
+    use std::ffi::OsStr;
+    assert!(!super::named(None));
+    assert!(!super::named(Some(OsStr::new(""))));
+    assert!(super::named(Some(OsStr::new("1"))));
+}

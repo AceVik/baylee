@@ -7,17 +7,24 @@
 //! program that was started is that supervisor ([`bring_along`]).
 
 use crate::Shared;
-use baylee_companions::wire::{SUPERVISED_VAR, Says, Told};
+use baylee_companions::wire::{SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, Told};
+use parking_lot::Mutex;
 use std::io::{BufRead as _, Read as _};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
-/// Where a part is to be brought along, this process becomes the supervisor
-/// and never returns; otherwise it serves, as the caller goes on to do.
+/// Where a part is to be brought along, this process becomes the supervisor,
+/// or the parent of a newer release's, and never returns; otherwise it serves,
+/// as the caller goes on to do.
 pub(crate) async fn bring_along() {
-    use baylee_companions::supervisor::{Setup, run};
+    use baylee_companions::{launch::run, supervisor::Setup};
     if std::env::var_os(SUPERVISED_VAR).is_some_and(|v| !v.is_empty()) {
+        // Until this process is gone nobody starts another beside it, not even
+        // where its supervisor was killed and it still stores its games.
+        let state = std::env::var_os(SUPERVISED_STATE_VAR).map(PathBuf::from);
+        std::mem::forget(state.as_deref().and_then(baylee_companions::locks::at_work));
         return;
     }
     let setup = match Setup::here() {
@@ -29,7 +36,12 @@ pub(crate) async fn bring_along() {
     // installed on their machine all the same.
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "baylee_companions=info,error".into());
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        // A terminal that was closed takes no line, which is no reason to end
+        // in the middle of stopping.
+        .log_internal_errors(false)
+        .init();
     let code = run(setup, crate::record::stopped())
         .await
         .unwrap_or_else(|why| {
@@ -51,6 +63,8 @@ pub(crate) struct Supervised {
     run: PathBuf,
     /// The newest line. Whoever shows the parts or picks an engine reads it.
     told: watch::Receiver<Told>,
+    /// Since when it has said that a newer release is ready.
+    ready: Arc<Mutex<Option<Instant>>>,
     /// Becomes true when the supervisor closed its pipe, or is gone.
     ended: watch::Receiver<bool>,
 }
@@ -62,6 +76,8 @@ impl Supervised {
         let run = std::env::var_os(SUPERVISED_VAR).filter(|v| !v.is_empty())?;
         let (tell, told) = watch::channel(Told::default());
         let (end, ended) = watch::channel(false);
+        let ready = Arc::new(Mutex::new(None));
+        let since = ready.clone();
         std::thread::Builder::new()
             .name("supervisor".into())
             .spawn(move || {
@@ -75,6 +91,13 @@ impl Supervised {
                         Ok(n) if n > 0 => {
                             let said = std::str::from_utf8(&line).ok().and_then(Told::read);
                             if let Some(said) = said {
+                                // First, for whoever reads that it is ready
+                                // asks since when.
+                                if said.update.stage == Stage::Ready {
+                                    since.lock().get_or_insert_with(Instant::now);
+                                } else {
+                                    *since.lock() = None;
+                                }
                                 tell.send_replace(said);
                             } else {
                                 tracing::warn!("the supervisor said something unreadable");
@@ -91,8 +114,14 @@ impl Supervised {
         Some(Self {
             run: PathBuf::from(run),
             told,
+            ready,
             ended,
         })
+    }
+
+    /// Since when a newer release waits to be installed, if one does.
+    pub(crate) fn ready_since(&self) -> Option<Instant> {
+        *self.ready.lock()
     }
 
     /// What the supervisor said last; changes are waited for on it.
@@ -126,6 +155,7 @@ pub(crate) fn start(state: &Shared, port: u16) {
         let mut beat = 0;
         let mut release = None;
         let mut newer = None;
+        let mut said_the_end = None;
         loop {
             beat += 1;
             let says = says(&state, port, beat).await;
@@ -133,10 +163,16 @@ pub(crate) fn start(state: &Shared, port: u16) {
                 tracing::warn!("the supervisor cannot be told how this gateway stands: {e}");
             }
             let _ = tokio::time::timeout(SAYS_EVERY, told.changed()).await;
-            let (now, available) = {
+            let (now, available, ends_at) = {
                 let told = told.borrow_and_update();
-                (told.release.clone(), told.update.available.clone())
+                let update = &told.update;
+                (
+                    told.release.clone(),
+                    update.available.clone(),
+                    update.ends_at,
+                )
             };
+            crate::keep::say_the_end(&state, ends_at, &mut said_the_end);
             if available != newer {
                 // Every client reads it in the listing (`routes::listing`).
                 newer = available;
@@ -161,25 +197,33 @@ pub(crate) fn start(state: &Shared, port: u16) {
 }
 
 async fn says(state: &Shared, port: u16, beat: u64) -> Says {
+    // Before anything is counted: the answer is one to this question.
+    let ready = state
+        .supervised
+        .as_ref()
+        .is_some_and(|supervised| supervised.ready_since().is_some());
     let ok = matches!(
         tokio::time::timeout(PROBE, state.db.ping()).await,
         Ok(Ok(()))
     );
-    let (agents, on_agents) = {
+    let (agents, on_agents, broken) = {
         let agents = state.agents.lock();
         (
             agents.connected.len(),
-            agents.connected.values().map(|a| a.games.len()).sum(),
+            agents.games(),
+            agents.broken.len() as u64,
         )
     };
-    let restart = crate::keep::Restart::of(&state.lobby.lock());
+    let restart = crate::keep::Restart::now(state);
     Says {
         build: baylee_build::short().into(),
         port,
         ok,
         agents,
         holds: restart.holds(on_agents),
+        ready,
         engine_revisions: restart.engine_revisions,
+        broken,
         beat,
     }
 }

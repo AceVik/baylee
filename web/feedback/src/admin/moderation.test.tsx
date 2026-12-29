@@ -17,7 +17,7 @@ const BAN: AccountBan = {
   reason: "spam in names",
   until: null,
   at: "2026-10-12T10:00:00Z",
-  by: "viktor",
+  by: "vesper",
 };
 
 const changes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
@@ -138,7 +138,7 @@ describe("banning", () => {
     const changed = vi.fn<() => void>();
     const user = userEvent.setup();
     render(<AccountActions lang="en" target={{ ...alice, ban: BAN }} onChanged={changed} />);
-    expect(screen.getByText("Banned permanently by viktor: spam in names")).toBeTruthy();
+    expect(screen.getByText("Banned permanently by vesper: spam in names")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ban" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Lift ban" }));
     const dialog = screen.getByRole("alertdialog");
@@ -162,7 +162,7 @@ describe("banning", () => {
         onChanged={() => undefined}
       />,
     );
-    const line = screen.getByText(/^Banned until .* by viktor: spam in names$/);
+    const line = screen.getByText(/^Banned until .* by vesper: spam in names$/);
     expect(line.textContent).toContain("2999");
   });
 });
@@ -303,12 +303,12 @@ describe("on the admin pages", () => {
     });
     const user = userEvent.setup();
     render(<Admin lang="en" section="accounts" id={ID} />);
-    expect(await screen.findByText("Banned permanently by viktor: spam in names")).toBeTruthy();
+    expect(await screen.findByText("Banned permanently by vesper: spam in names")).toBeTruthy();
     expect(screen.getByText("banned")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Lift ban" }));
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Lift ban" }));
     await waitFor(() => {
-      expect(screen.queryByText("Banned permanently by viktor: spam in names")).toBeNull();
+      expect(screen.queryByText("Banned permanently by vesper: spam in names")).toBeNull();
     });
     expect(screen.getByRole("button", { name: "Ban" })).toBeTruthy();
     expect(calls.filter((c) => c.method === "GET" && c.url === `/ui/api/admin/accounts/${ID}`).length).toBeGreaterThan(1);

@@ -456,7 +456,9 @@ pub(super) fn create_sheet(
     let giant = draft.template == Template::TwoHeadedGiant;
     let players = if giant {
         controls::label(commands, kit, "2 vs 2", kit.m.text, tokens::INK)
-    } else if stacked {
+    } else if kit.m.frame == ShellFrame::Compact {
+        // Seven counts do not fit an upright page; a phone held sideways
+        // has the width, and one tap instead of six.
         controls::stepper(
             commands,
             kit,

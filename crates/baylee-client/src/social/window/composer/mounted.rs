@@ -199,8 +199,8 @@ impl ContextBar {
                     ChatPress::DismissQuote
                 },
                 Node {
-                    width: zpx(28.),
-                    height: zpx(27.),
+                    width: fpx(28.),
+                    height: fpx(27.),
                     flex_shrink: 0.,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -260,6 +260,7 @@ impl ContextBar {
                 Node {
                     flex_shrink: 0.,
                     align_items: AlignItems::Center,
+                    min_height: least(),
                     padding: UiRect::horizontal(zpx(8.)),
                     border_radius: BorderRadius::all(zpx(6.)),
                     ..default()

@@ -31,8 +31,8 @@ uv pip check --python tools/trainer/.venv/bin/python
 ```
 
 The active research checkout uses
-`/home/ace/Projects/baylee-ai-payment/tools/trainer/.venv/bin/python`.
-The old `/home/ace/Projects/baylee/tools/trainer/.venv` remains at 2.14.0
+`~/Projects/baylee-ai-payment/tools/trainer/.venv/bin/python`.
+The old `~/Projects/baylee/tools/trainer/.venv` remains at 2.14.0
 because historical immutable manifests seal files under that exact path.
 New attempts must name and seal the new environment, worker and lockfile.
 Do not substitute it into an old manifest or assume bit-identical optimizer
@@ -59,7 +59,7 @@ separately by the existing CUDA tests. These are compatibility checks, not
 evidence of faster training or stronger play.
 
 Migration verification on 30 October 2026 is retained under
-`/home/ace/baylee-data/v5/ops-codex-20261028/torch-215-migration-01a18cc3-f303-76d0-82bd-f4df25dcf719/`:
+`~/baylee-data/v5/ops-codex-20261028/torch-215-migration-01a18cc3-f303-76d0-82bd-f4df25dcf719/`:
 
 - CPU discovery: 285 tests, 278 passed and seven expected CUDA opt-in skips,
   including v4/v5 ONNX export parity. The new compiler test was added afterwards.
@@ -83,7 +83,7 @@ Migration verification on 30 October 2026 is retained under
 ## Current operational pointer
 
 Last reviewed: 30 October 2026. Working checkout:
-`/home/ace/Projects/baylee-ai-payment`, branch
+`~/Projects/baylee-ai-payment`, branch
 `codex/pytorch-215-migration`, rebased on `origin/main` at `5bae245c0`.
 The earlier research changes are already on main. The owner authorized pushing
 the PyTorch migration as a PR and continuing Terra replay collection; model
@@ -91,18 +91,18 @@ promotion remains separate. Always check actual status before acting on this sna
 
 | Item | Authoritative pointer and interpretation |
 | --- | --- |
-| Terra collection handover | `/home/ace/baylee-data/v5/ops-codex-20261028/active-terra-weekly-queue.json` is published when the new independent queue starts. Follow its root, `queue-status.json`, `quota-latest.json`, `stats.json` and live systemd/process identities. Ten games, Terra low versus Terra low, human house decks, BC demonstrations from both seats. No automatic GPU training, quota-reset restart or promotion. The handover explains how to stop and inspect it |
-| Research collection and downstream work | `/home/ace/baylee-data/v5/ops-codex-20261028/active-research-collection.json` names `failure-terminal-breadth-continuation-01a18b20-6cb0-713c-af18-0a8d80e1ba10/`, now `complete-reviewed`. All ten continuation cases were recorded. The combined original schedule has 16 assigned attempts: 15 recorded and one retained deadline unknown, with no duplicate or unstarted cases. Outcomes: four natural wins, nine losses, one learner loop, one recorded opponent failure and the deadline unknown. Native conversion/admission now verifies 14 histories, 14,902 frames and 3,479 genuine choices; neither unknown receives targets. No retry/refill or automatic PPO. Follow actual stage receipts before launching anything |
-| Current checkpoint phase | `/home/ace/baylee-data/v5/ops-codex-20261028/active-training.json` names `research-breadth-export-validation-recovery-01a18bdd-9c30-7bfb-bfc7-d8cb904a8725/validation/execution`, now `complete-reviewed`. Native compatibility validation accepts only the proven legacy E7 default `global_feat_width: 80`; all other config fields, sealed graphs, research-critic semantics and 47 numerical checks passed. Its processes exited and watcher stopped. No Torch/export/optimizer rerun was needed. The preceding breadth update retained eight updates, 465 choices, 2,043 frames and 311 changed tensors, final KL 0.00105115049. Its matched gameplay comparison is complete; no net benefit or promotion is established |
+| Terra collection handover | `~/baylee-data/v5/ops-codex-20261028/active-terra-weekly-queue.json` is published when the new independent queue starts. Follow its root, `queue-status.json`, `quota-latest.json`, `stats.json` and live systemd/process identities. Ten games, Terra low versus Terra low, human house decks, BC demonstrations from both seats. No automatic GPU training, quota-reset restart or promotion. The handover explains how to stop and inspect it |
+| Research collection and downstream work | `~/baylee-data/v5/ops-codex-20261028/active-research-collection.json` names `failure-terminal-breadth-continuation-01a18b20-6cb0-713c-af18-0a8d80e1ba10/`, now `complete-reviewed`. All ten continuation cases were recorded. The combined original schedule has 16 assigned attempts: 15 recorded and one retained deadline unknown, with no duplicate or unstarted cases. Outcomes: four natural wins, nine losses, one learner loop, one recorded opponent failure and the deadline unknown. Native conversion/admission now verifies 14 histories, 14,902 frames and 3,479 genuine choices; neither unknown receives targets. No retry/refill or automatic PPO. Follow actual stage receipts before launching anything |
+| Current checkpoint phase | `~/baylee-data/v5/ops-codex-20261028/active-training.json` names `research-breadth-export-validation-recovery-01a18bdd-9c30-7bfb-bfc7-d8cb904a8725/validation/execution`, now `complete-reviewed`. Native compatibility validation accepts only the proven legacy E7 default `global_feat_width: 80`; all other config fields, sealed graphs, research-critic semantics and 47 numerical checks passed. Its processes exited and watcher stopped. No Torch/export/optimizer rerun was needed. The preceding breadth update retained eight updates, 465 choices, 2,043 frames and 311 changed tensors, final KL 0.00105115049. Its matched gameplay comparison is complete; no net benefit or promotion is established |
 | Completed behavior comparison | `research-breadth-paired-gameplay-01a18bf8-87a9-740e-a8f4-218d44a77c60/reviewed-events/1f92fce8c7a2bee4e4e248e4-operator-review.json` records `complete-reviewed`. All 32 fixed attempts were assigned, 16 per arm. Paired known utility: one better, one worse, nine equal, five unresolved. Eleven of 12 comparable canonical histories differ; all 12 comparable source histories reproduce the original. Source/candidate natural wins are four each, with different outcome denominators. The owned service, groups and watcher are stopped |
-| Completed CPU diagnostic | `/home/ace/baylee-data/v5/ops-codex-20261028/active-cpu-followup.json` names `research-breadth-source-state-diagnostic-01a18c36-1364-7587-afcb-b0bdae5ea827/`, now `reviewed-complete`. Full source replay passed on 726 choices/2,915 frames, maximum logprob error 0.0000131131. None of the inspected divergence or late loop points was in an update loss window. The candidate remains likely to repeat earlier Fireball proposals on their original histories. No optimizer/gameplay or strength claim; service and watcher stopped |
-| Completed performance probe | `/home/ace/baylee-data/v5/ops-codex-20261028/active-performance-probe.json` is `complete-reviewed`; its fixed-weight CPU-hint probe performed no updates or model writes |
-| Operational decisions | `/home/ace/baylee-data/v5/ops-codex-20261028/next-actions.json`; read the newest named experiment and its receipts, rather than historical PID fields elsewhere in that file |
-| Evidence root | `/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/` |
+| Completed CPU diagnostic | `~/baylee-data/v5/ops-codex-20261028/active-cpu-followup.json` names `research-breadth-source-state-diagnostic-01a18c36-1364-7587-afcb-b0bdae5ea827/`, now `reviewed-complete`. Full source replay passed on 726 choices/2,915 frames, maximum logprob error 0.0000131131. None of the inspected divergence or late loop points was in an update loss window. The candidate remains likely to repeat earlier Fireball proposals on their original histories. No optimizer/gameplay or strength claim; service and watcher stopped |
+| Completed performance probe | `~/baylee-data/v5/ops-codex-20261028/active-performance-probe.json` is `complete-reviewed`; its fixed-weight CPU-hint probe performed no updates or model writes |
+| Operational decisions | `~/baylee-data/v5/ops-codex-20261028/next-actions.json`; read the newest named experiment and its receipts, rather than historical PID fields elsewhere in that file |
+| Evidence root | `~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/` |
 | Old continuous BC controller | `baylee-continuous-v5-training.service` intentionally stopped; `stop-complete.json` under the evidence root certifies cleanup. Do not resume this recipe because of a delayed monitor event |
 | Preserved interrupted BC state | `preserved-round11-last.pt` and `checkpoint-audit.json` under the evidence root: round 11, step 1800, incomplete round; SHA-256 `ee976bc3e03b783c112a20da6314b5f324dc7527f628e2e8f2a9d51beb2c655c` |
 | Current research direction | No demonstrated net gain from the bounded PPO trials. Source-state diagnosis confirms probability shifts at positions absent from the update windows; the old loop is not locally repaired. The owner requests outcome-independent imitation from both winning and losing LLM seats and applied card/mechanic learning. The research plan specifies separate loss5 outcome-weighting, value-gradient and relational-task ablations. New main's cards/mechanics require a separately validated catalog/engine transition; no silent resume or immediate long run. All existing diagnostic cases remain reused training/development material |
-| GPU exclusion | `/home/ace/baylee-data/v5/experiments/gpu-work.lock`; every CUDA stage, including probes/export, uses this exact shared lock |
+| GPU exclusion | `~/baylee-data/v5/experiments/gpu-work.lock`; every CUDA stage, including probes/export, uses this exact shared lock |
 | User game service | Preserve the existing gateway on `127.0.0.1:28766`, its agent, engines, live model and active games; training does not require restarting it |
 | Quota-limited external collection | The Flash hold/probe is recorded in `next-actions.json`; a clean bounded probe permits technical review, not automatic restart of the large collector |
 
@@ -745,7 +745,7 @@ cat /proc/sys/kernel/random/boot_id
 cat /proc/PID/stat
 ps -p PID -o pid,ppid,pgid,stat,args
 nvidia-smi
-df -h /home/ace/baylee-data
+df -h ~/baylee-data
 ```
 
 `/proc/PID/stat` field 22 is the creation tick count; use the native identity
@@ -792,7 +792,7 @@ Use the actual run's reviewed manifest; this structural example is not a recipe:
     "command": ["/absolute/pinned-worker", "--its-reviewed-arguments"],
     "timeout_seconds": 1700,
     "memory_gib": 16,
-    "gpu_lock": "/home/ace/baylee-data/v5/experiments/gpu-work.lock",
+    "gpu_lock": "~/baylee-data/v5/experiments/gpu-work.lock",
     "inputs": ["/absolute/sealed-input"],
     "required_outputs": ["/absolute/new-uuidv7-run/publication/net.pt"]
   }]
@@ -1241,7 +1241,7 @@ Observe the run only after the actual controller starts; a pipeline writes
 run's state and never starts or repairs a trainer:
 
 ```text
-/absolute/pinned/monitor_ops4 --root /home/ace/baylee-data/v5/ops-codex-20261028 --check
+/absolute/pinned/monitor_ops4 --root ~/baylee-data/v5/ops-codex-20261028 --check
 ```
 
 The `watch_run4 arm/check` wake to an owning chat was removed on 08.12.2026,

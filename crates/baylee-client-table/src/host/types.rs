@@ -160,6 +160,12 @@ pub trait DuelHost: Send + Sync + 'static {
         0
     }
 
+    /// Whether the last dial that reached the server found no such table
+    /// (`404`), which ends the schedule sooner (`reconnect::Retry::found`).
+    fn table_is_gone(&self) -> bool {
+        false
+    }
+
     /// How much longer than at its quickest the way to the table and back takes
     /// now, in milliseconds: what else is on the line gets in its way. `None`
     /// for the first seconds of measuring ([`Self::measure`]), while the

@@ -209,7 +209,14 @@ fn updates(cx: &Cx<'_>, updates: &Updates) -> Tile {
             UpdateStage::Ready => (Phrase::ManageUpdateReady, Tone::Plain),
             UpdateStage::Idle => (Phrase::ManageUpdateOut, Tone::Plain),
         };
-        return tile.noted(said.fill(lang, &[version])).meant(tone);
+        let latest = updates.installs_at.as_deref().and_then(seconds);
+        let said = match latest.filter(|_| updates.stage == UpdateStage::Ready) {
+            Some(at) => {
+                Phrase::ManageUpdateReadyUntil.fill(lang, &[version, &cx.clock.moment(lang, at)])
+            }
+            None => said.fill(lang, &[version]),
+        };
+        return tile.noted(said).meant(tone);
     }
     if updates.mode == UpdateMode::Install && !updates.package {
         return tile.noted(cx.text(Phrase::ManageUpdatesOwnBuild));
@@ -260,6 +267,7 @@ fn parts(cx: &Cx<'_>, parts: &[Part]) -> Table {
                 "central" => cx.text(Phrase::ManagePartCentral),
                 "address" => cx.text(Phrase::ManagePartAddress),
                 "who-comes-in" => cx.text(Phrase::ManagePartDoor),
+                "updates" => cx.text(Phrase::ManageUpdates),
                 other => other.to_owned(),
             };
             let (state, tone) = match part.state.as_str() {

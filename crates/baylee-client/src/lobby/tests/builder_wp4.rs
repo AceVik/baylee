@@ -185,6 +185,27 @@ fn each_size_class_has_its_shape() {
         found.contains(&Press::Build(BuildPress::AddFromPool(1, false))),
         "the pool"
     );
+    // Import and Export have no room in its header; its menu has them.
+    assert!(!found.contains(&Press::Build(BuildPress::OpenImport)));
+    press(&mut phone, Press::Build(BuildPress::ToggleMoreMenu));
+    let menu = presses(&mut phone);
+    for held in [
+        BuildPress::OpenImport,
+        BuildPress::OpenExport,
+        BuildPress::ClearDeck,
+    ] {
+        assert!(menu.contains(&Press::Build(held)), "{held:?}");
+    }
+    press(&mut phone, Press::Build(BuildPress::ToggleMoreMenu));
+    // A deck is imported into an empty one above all.
+    let mut state = phone.world_mut().resource_mut::<LobbyState>();
+    state.lobby.builder_mut().remove_at(0, Zone::Main);
+    phone.update();
+    press(&mut phone, Press::Build(BuildPress::ToggleMoreMenu));
+    let menu = presses(&mut phone);
+    assert!(menu.contains(&Press::Build(BuildPress::OpenImport)));
+    assert!(!menu.contains(&Press::Build(BuildPress::ClearDeck)));
+    press(&mut phone, Press::Build(BuildPress::ToggleMoreMenu));
     assert!(
         found.contains(&Press::Build(BuildPress::OpenStatsSheet)),
         "the deck rail"

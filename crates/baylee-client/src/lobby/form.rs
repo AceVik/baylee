@@ -18,11 +18,11 @@ const CAPTION_W: f32 = 124.0;
 /// Font Awesome's warning triangle.
 const WARNING: char = '\u{f071}';
 
-/// Table controls on the 720-high canvas. At a 390-point window height each
-/// 60-unit target is still 32.5 points across. Enlarging the controls alone
-/// preserves the four columns and leaves portrait and card art unscaled.
+/// Table controls on the 720-high canvas of a tablet. Enlarging the controls
+/// alone preserves the four columns and leaves portrait and card art
+/// unscaled. A phone's own sizes are in points already and stay.
 pub(crate) fn table_controls(mut kit: Kit) -> Kit {
-    if kit.m.touch() {
+    if kit.m.touch() && kit.m.frame != Frame::Phone {
         kit.m.hit = kit.m.hit.max(60.);
         kit.m.control = kit.m.control.max(60.);
         kit.m.small = kit.m.small.max(15.);
@@ -43,7 +43,7 @@ pub(super) fn table_targets(kit: Kit, mut fields: super::Metrics) -> (Kit, super
 
 /// A separate corner target can use more room than a row of eight presets.
 pub(crate) fn table_sheet(mut kit: Kit) -> Kit {
-    if kit.m.touch() {
+    if kit.m.touch() && kit.m.frame != Frame::Phone {
         kit.m.hit = kit.m.hit.max(72.);
     }
     kit

@@ -12,7 +12,7 @@ use crate::Shared;
 use crate::authmode::Source;
 use crate::offer::{self, Not};
 use baylee_companions::parts::{Whose, plan};
-use baylee_companions::wire::{Row, State, Update};
+use baylee_companions::wire::{Mode, Row, State, Update};
 use std::fmt::Write as _;
 use std::time::Duration;
 
@@ -47,6 +47,31 @@ pub(crate) fn update(state: &Shared) -> Option<Update> {
     let told = state.supervised.as_ref()?.told();
     let update = told.borrow().update.clone();
     Some(update)
+}
+
+/// What became of the last look, download or installation, as a row of the
+/// page: there is where an administrator learns that a release was given up.
+pub(crate) fn updates(update: Update) -> Row {
+    let mut say = update.remedy.or(update.result).unwrap_or_default();
+    if update.closed {
+        if !say.is_empty() {
+            say.push_str("; ");
+        }
+        say.push_str(
+            "it has waited two hours, so no new table is opened that a restart would end or that \
+             a language model sits at",
+        );
+    }
+    row(
+        "updates",
+        if update.mode == Mode::Off {
+            State::Off
+        } else {
+            State::Running
+        },
+        format!("version {}", update.installed),
+        Some(say).filter(|say| !say.is_empty()),
+    )
 }
 
 /// What is started beside the gateway: the supervisor's rows, or, without

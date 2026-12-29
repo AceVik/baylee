@@ -1,0 +1,15 @@
+RowInputLayout = Interface
+HelpInputLayout = Grandes zones pour les doigts ou compactes pour la souris. Automatique suit ce que vous avez utilisé en dernier
+InputAuto = Automatique
+InputMouse = Souris
+InputTouch = Tactile
+RowPadPictures = Boutons de manette
+HelpPadPictures = Dessin des boutons. Automatique reconnaît la manette
+PadPicturesLetters = A en bas
+PadPicturesShapes = Formes
+PadPicturesRight = A à droite
+PadPicturesDots = Points
+RowPadConfirms = Confirmer avec
+HelpPadConfirms = Le bouton qui choisit. L’autre des deux revient en arrière
+PadConfirmsLower = Bouton du bas
+PadConfirmsRight = Bouton droit

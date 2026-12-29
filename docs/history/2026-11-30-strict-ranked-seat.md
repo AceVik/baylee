@@ -67,7 +67,7 @@ established. Consequently `--strict-member-head` deliberately fails before
 starting Ranked; it does not load or run this head. Group choices remain
 fail-closed. Do not treat the ONNX parity check as a live seat qualification.
 
-## Verification on acenb
+## Verification on the laptop
 
 The subsequent host replay used the original engine commit `12a98cea80` and
 fed its serialized envelopes into each seat's real `TableMemory` from
@@ -87,4 +87,4 @@ The original engine accepted it and reached state hash `f9e53a6ce6c0d558`.
 The action differed from the teacher's. The prefix contained 22 earlier
 differences between seat proposals and the actions actually replayed.
 The test ended on acceptance. The local receipts, model bindings and audit
-sources are in `/home/ace/baylee-training/member-tablememory-acenb-01`.
+sources are in `~/baylee-training/member-tablememory-acenb-01`.

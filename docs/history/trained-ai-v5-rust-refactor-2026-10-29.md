@@ -30,7 +30,7 @@ v3 reports and benchmark quantiles use native implementations. Their distinct
 rounding and summation conventions have explicit compatibility tests.
 
 The language rule is global for all coding agents, including Claude,
-Gemini/Antigravity and Codex. It is recorded in `/home/ace/AGENTS.md` and each
+Gemini/Antigravity and Codex. It is recorded in `~/AGENTS.md` and each
 installed agent's global instruction file, with repository instructions for
 other checkouts. Python is allowed only for PyTorch and its direct tests;
 TypeScript only for web applications and web-specific tooling.
@@ -46,7 +46,7 @@ record still has no fabricated outcome and is ineligible for training. See
 
 Run: `refactor-investigations-20261029/`
 `e1-head-pilot-recovery-01a187b3-cdb9-7199-8a5e-4563371c4a70` below
-`/home/ace/baylee-data/v5/ops-codex-20261028/`.
+`~/baylee-data/v5/ops-codex-20261028/`.
 
 Both arms started from the identical twelve-layer d640 R6 checkpoint. Only
 policy heads were trainable. The repaired arm added 819,840 zero-initialized

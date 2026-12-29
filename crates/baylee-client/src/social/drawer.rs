@@ -8,7 +8,7 @@
 //! (`Action::Friends`), `/friends` and the chat's head open it too.
 
 use super::friend_table::Visit;
-use super::zoom::{z, zpx};
+use super::zoom::{fpx, least, rim, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::presence::Choice;
@@ -902,7 +902,7 @@ fn sync_door(
     mut drawn: Local<Option<(usize, bool, bool, u8)>>,
     zoom: Res<super::zoom::Zoom>,
 ) {
-    let _zoom = super::zoom::Scope::new(zoom.0);
+    let _zoom = super::zoom::Scope::new(*zoom);
     let on_table = phase.as_ref().is_some_and(|p| {
         matches!(
             *p.get(),
@@ -1155,8 +1155,7 @@ fn small_button(
 /// and says `why` under the pointer.
 ///
 /// Under a pointer the kit's hit wrapper is let down to its face: a
-/// request's row keeps its height, and the drawer has no finger to serve
-/// until the chat is drawn on a phone, where the wrapper stays.
+/// request's row keeps its height, and the wrapper stays for a finger.
 fn kit_button(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -1278,8 +1277,8 @@ fn icon_button(
             UiButton,
             press,
             Node {
-                width: zpx(24.0),
-                height: zpx(24.0),
+                width: fpx(24.0),
+                height: fpx(24.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
@@ -1482,7 +1481,7 @@ pub(crate) fn text_box(
             TextColor(tokens::INK),
             Node {
                 flex_grow: 1.0,
-                padding: UiRect::axes(zpx(8.0), zpx(5.0)),
+                padding: UiRect::axes(zpx(8.0), rim(12.0, 5.0)),
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 ..default()
@@ -1542,7 +1541,7 @@ fn sync_drawer(
     // A world without the chat's plugin has no kit sizes of its own: a
     // table's, as before the first window is measured.
     let shell = shell.map_or_else(super::zoom::Shell::at_table, |shell| *shell);
-    let _zoom = super::zoom::Scope::new(zoom.0);
+    let _zoom = super::zoom::Scope::new(*zoom);
     let mut roots = roots;
     // Drawn while the chat is up, open or not: it slides in and out
     // (`slide_the_drawer`) with its rows standing.
@@ -2003,6 +2002,7 @@ fn sync_drawer(
                         column_gap: zpx(8.0),
                         flex_grow: 1.0,
                         min_width: zpx(0.0),
+                        min_height: least(),
                         ..default()
                     },
                     BackgroundColor(Color::NONE),
@@ -2353,7 +2353,14 @@ fn sync_drawer(
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: zpx(8.0),
-                padding: UiRect::axes(gutter, zpx(12.0)),
+                padding: UiRect::axes(
+                    if super::zoom::a_sheet() {
+                        px(0)
+                    } else {
+                        gutter
+                    },
+                    zpx(12.0),
+                ),
                 border: UiRect::top(zpx(1.0)),
                 flex_shrink: 0.0,
                 ..default()
@@ -2406,9 +2413,14 @@ fn sync_drawer(
             zpx(0.0),
         ))
         .id();
-    commands
-        .entity(root)
-        .add_children(&[head, middle, foot, rim]);
+    let root = &mut commands.entity(root);
+    if super::zoom::a_sheet() {
+        // On a phone's low glass the foot would take half of the list.
+        root.add_children(&[head, middle, rim]);
+        commands.entity(list).add_child(foot);
+    } else {
+        root.add_children(&[head, middle, foot, rim]);
+    }
 }
 
 /// What the drawer was last drawn from: the machine's revision, the search

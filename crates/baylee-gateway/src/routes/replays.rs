@@ -534,7 +534,7 @@ fn just_ended(state: &Shared, game_id: &str) -> bool {
 /// @return 413: `$ErrorBody` "The game's record is over 8 mebibytes compressed"
 /// @return 429: `$ErrorBody` "More than 6 tapes a minute, or 2 at once, for the account"
 /// @return 502: `$ErrorBody` "The tape passed 32 mebibytes compressed, or its engine failed or went away"
-/// @return 503: `$ErrorBody` "Replays are off (`BAYLEE_REPLAY_JOBS=0`), as many are being made as the gateway allows, no agent has room, admission is held, or the account store is unavailable"
+/// @return 503: `$ErrorBody` "Replays are off (`BAYLEE_REPLAY_JOBS=0`), as many are being made as the gateway allows, no agent has room, admission is held, an update is about to be installed (`refusal`), or the account store is unavailable"
 /// @return 504: `$ErrorBody` "No tape within the job's time (`BAYLEE_REPLAY_JOB_SECS`, 60 s by default)"
 pub(crate) async fn replay_tape(
     State(state): State<Shared>,
@@ -550,6 +550,13 @@ pub(crate) async fn replay_tape(
         return Err(err(
             StatusCode::SERVICE_UNAVAILABLE,
             "replays are off on this server",
+        ));
+    }
+    // An update that has waited long would wait for the job too.
+    if crate::keep::closed_to_new(&state) {
+        return Err(err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::admission::UPDATING,
         ));
     }
     let db_down = |e: sea_orm::DbErr| crate::db_down(&anyhow::Error::from(e));

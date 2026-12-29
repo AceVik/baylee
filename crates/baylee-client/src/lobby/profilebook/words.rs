@@ -286,6 +286,7 @@ pub(super) fn field<'a>(
             tap: pen.least(32.0, if pen.touch { 44.0 } else { 26.0 }),
             pad: pen.px(12.0),
             gap: pen.px(9.0),
+            finger: pen.touch,
             hour: Hour::Paper,
         };
         let look = FieldLook {

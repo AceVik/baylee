@@ -215,6 +215,7 @@ ManageUpdatesLocked = 서버에서 BAYLEE_UPDATES로 정해져 있습니다.
 ManageUpdatesOwnBuild = 직접 빌드한 Gateway입니다. 새 버전은 여기에 알려 주기만 하며 설치는 직접 해야 합니다.
 ManageUpdateOut = 버전 { $version } 출시
 ManageUpdateReady = 버전 { $version }: 진행 중인 게임을 기다리는 중
+ManageUpdateReadyUntil = 버전 { $version }: 진행 중인 게임을 기다리는 중 (늦어도 { $time }까지)
 ManageUpdateAsks = 버전 { $version }: 동의를 기다리는 중
 ManageUpdateAsksTitle = 버전 { $version }을(를) 설치할까요?
 ManageUpdateAsksBody = 데이터베이스가 되돌릴 수 없게 바뀌어 이전 버전에서는 더 이상 쓸 수 없습니다. 먼저 백업하세요.

@@ -20,6 +20,21 @@ pub const REPORT_ENV: &str = "BAYLEE_WORK_REPORT";
 /// is the supervisor's pipe, and the end of that pipe is the order to stop
 /// (`baylee-companions`). No other signal is.
 pub const SUPERVISED_ENV: &str = "BAYLEE_SUPERVISED";
+/// The line a supervisor writes into an agent's pipe before it closes it. An
+/// end without it means that the supervisor is gone, and the gateway may still
+/// be storing its games.
+pub const STOP_WORD: &str = "stop";
+
+/// Whether a gateway's supervisor started this process. An empty variable is
+/// an unset one, as for every other of ours.
+#[must_use]
+pub fn supervised() -> bool {
+    named(std::env::var_os(SUPERVISED_ENV).as_deref())
+}
+
+fn named(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|value| !value.is_empty())
+}
 /// One complete outer operation is starting.
 pub const BUSY: u8 = 1;
 /// Initialization or one complete outer operation has finished.

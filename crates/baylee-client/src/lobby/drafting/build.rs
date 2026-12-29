@@ -217,6 +217,7 @@ pub(in crate::lobby) fn press(state: &mut LobbyState, action: BuildPress) -> boo
         | P::FinishRename
         | P::DeleteBuildDeck
         | P::ToggleHeaderMenu
+        | P::ToggleMoreMenu
         | P::SaveFormatVariant
         | P::LoadFormatVariant(_)
         | P::DeleteFormatVariant(_)

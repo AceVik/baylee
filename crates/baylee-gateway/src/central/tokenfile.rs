@@ -5,7 +5,8 @@
 //! It is taken exactly as one pasted into the console is (`link::link_with`),
 //! while the gateway runs too, so nobody has to restart it. The file must be
 //! its owner's alone: a token in it opens this gateway's sign-ins. What the
-//! console did later than the file was written stands.
+//! console did later than the file was written stands, the removal of the link
+//! included, over a restart too: only a file written anew links again.
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -125,9 +126,14 @@ async fn take(state: &Shared, text: &str, written: i64) -> Result<(), (bool, Str
     let stored = baylee_db::central::link(&state.db)
         .await
         .map_err(|e| (true, e.to_string()))?;
-    if stored
-        .is_some_and(|stored| stored.set_at >= written || stored.token == *token.to_secret_bytes())
-    {
+    let stands = match stored {
+        Some(stored) => stored.set_at >= written || stored.token == *token.to_secret_bytes(),
+        None => baylee_db::central::unlinked_at(&state.db)
+            .await
+            .map_err(|e| (true, e.to_string()))?
+            .is_some_and(|at| at >= written),
+    };
+    if stands {
         return Ok(());
     }
     super::link::link_with(state, &token, "the token's file")

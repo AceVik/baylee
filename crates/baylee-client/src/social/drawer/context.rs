@@ -33,7 +33,7 @@ pub(super) fn sync_context_menu(
         },
         Divider,
     }
-    let _zoom = zoom::Scope::new(zoom.0);
+    let _zoom = zoom::Scope::new(*zoom);
     let Some(target) = ui.drawer_menu.as_ref().filter(|_| ui.drawer) else {
         for root in &roots {
             commands.entity(root).try_despawn();
@@ -364,6 +364,7 @@ pub(super) fn sync_context_menu(
                         press,
                         Node {
                             width: Val::Percent(100.0),
+                            min_height: zoom::least(),
                             flex_direction: FlexDirection::Row,
                             align_items: AlignItems::Center,
                             flex_shrink: 0.0,
