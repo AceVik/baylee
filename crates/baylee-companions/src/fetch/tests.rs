@@ -1,6 +1,8 @@
 use super::*;
 use crate::parts::PACKAGE_PROGRAMS;
 use crate::testkit::{Answer, Release, Server, key};
+use baylee_update::check::Checker;
+use baylee_update::download::Tuning;
 
 const VERSION: &str = "0.5.4-beta.o1";
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -57,7 +59,7 @@ impl Place {
         std::fs::read_dir(self.state.path().join("packages"))
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name != ".writing")
+            .filter(|name| name != ".writing" && !name.starts_with(".refused-"))
             .collect()
     }
 }
@@ -121,23 +123,103 @@ fn nothing_but_what_was_signed_for_this_version_is_taken() {
     assert_eq!(asked.iter().filter(|p| **p == place.archive()).count(), 1);
 }
 
+/// The gateway may be started again in the middle: the store is opened anew
+/// each time here, as it is then.
 #[test]
-fn half_an_archive_and_an_endless_one_leave_nothing_behind() {
+fn half_an_archive_is_gone_on_with_and_never_begun_anew() {
+    let mut place = place();
+    let archive = place.archive();
+    let whole = place.release.archive.clone();
+    let again = |place: &mut Place| {
+        place.store = Store::open(place.state.path(), place.source.keys().to_vec()).unwrap();
+    };
+    place.server.put(&archive, Answer::Half(whole.clone()));
+    for _ in 0..2 {
+        assert!(why(place.fetch()).contains("cut short"));
+        again(&mut place);
+    }
+    place.server.put(&archive, Answer::Whole(whole.clone()));
+    place.fetch().unwrap();
+    assert_eq!(place.left(), [format!("{VERSION}-0123456789ab")]);
+    let (asked, from) = (place.server.asked(), place.server.from());
+    let of_it: Vec<_> = asked
+        .iter()
+        .zip(from)
+        .filter(|(path, _)| **path == archive)
+        .map(|(_, from)| from)
+        .collect();
+    let half = whole.len() / 2;
+    assert_eq!(of_it, [0, half, half + (whole.len() - half) / 2]);
+}
+
+#[test]
+fn a_half_that_does_not_fit_is_fetched_anew() {
     let place = place();
     let archive = place.archive();
-    place
-        .server
-        .put(&archive, Answer::Half(place.release.archive.clone()));
+    let whole = place.release.archive.clone();
+    // Whoever answers sends it whole all the same.
+    place.server.put(&archive, Answer::Half(whole.clone()));
     assert!(why(place.fetch()).contains("cut short"));
-    assert_eq!(place.left(), Vec::<String>::new());
+    place.server.put(&archive, Answer::Unranged(whole.clone()));
+    drop(place.fetch().unwrap());
+    place.sweep_all();
 
-    place.server.put(&archive, Answer::Endless);
+    // Another half: that proves nothing about what is published.
+    let mut bent = whole.clone();
+    bent[3] ^= 1;
+    place.server.put(&archive, Answer::Half(bent));
+    assert!(why(place.fetch()).contains("cut short"));
+    place.server.put(&archive, Answer::Whole(whole));
+    assert!(why(place.fetch()).contains("fetched anew"));
+    place.fetch().unwrap();
+}
+
+/// Nor is one that was refused asked for again by a gateway started again.
+#[test]
+fn a_refused_archive_stays_refused_for_a_day() {
+    let place = place();
+    let mut bent = place.release.archive.clone();
+    bent[3] ^= 1;
+    place.server.put(&place.archive(), Answer::Whole(bent));
+    assert!(matches!(place.fetch(), Err(Failed::Refused(_))));
+    let store = Store::open(place.state.path(), place.source.keys().to_vec()).unwrap();
+    let signed = place.source.signed(&store, VERSION).unwrap();
+    assert!(store.refused(&signed));
+    let note = std::fs::read_dir(place.state.path().join("packages"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.display().to_string().contains(".refused-"))
+        .unwrap();
+    let old = std::time::SystemTime::now() - Duration::from_hours(25);
+    std::fs::File::options()
+        .write(true)
+        .open(note)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    assert!(!store.refused(&signed));
+}
+
+#[test]
+fn an_answer_that_does_not_end_is_given_up() {
+    let place = place();
+    place.server.put(&place.archive(), Answer::Endless);
     assert!(why(place.fetch()).contains("does not end"));
-    assert_eq!(place.left(), Vec::<String>::new());
-
     let manifest = place.release.path(&Names::of(VERSION).manifest);
     place.server.put(&manifest, Answer::Endless);
     assert!(why(place.fetch()).contains("does not end"));
+    // Nor does one that only drips keep the next look from coming.
+    place.server.put(&manifest, Answer::Drips);
+    let began = Instant::now();
+    assert!(why(place.fetch()).contains("timeout"));
+    place.server.put("/releases", Answer::Drips);
+    let mut checker = Checker::new(place.source.releases.clone(), VERSION);
+    checker.tune(Tuning {
+        list_within: Duration::from_secs(1),
+        ..Tuning::default()
+    });
+    assert!(checker.releases().is_err());
+    assert!(began.elapsed() < Duration::from_secs(10));
 }
 
 #[test]

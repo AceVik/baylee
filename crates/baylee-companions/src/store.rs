@@ -10,13 +10,21 @@ use semver::Version;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 const MANIFEST: &str = "manifest.json";
 const SIGNATURE: &str = "manifest.json.sig";
 /// Held shared by whoever runs a package's programs.
 const USERS: &str = ".users";
-/// What an unfinished package or download is called until it is whole.
+/// What an unfinished package is called until it is whole.
 const UNFINISHED: &str = ".new-";
+/// What of an archive has come so far, by the archive's signed digest.
+const PART: &str = ".part-";
+/// An archive that was not what was signed, the same way.
+const REFUSED: &str = ".refused-";
+/// How long half an archive is worth going on with, and a refusal stands:
+/// after that somebody's bad line may have become a good one.
+const LASTS: Duration = Duration::from_hours(24);
 
 /// The signed pair a package begins with, checked.
 #[derive(Clone, Debug)]
@@ -116,7 +124,10 @@ impl Store {
         lock.lock()?;
         // What an earlier fetch left behind; nobody else is at one now.
         for entry in fs::read_dir(&self.dir)?.flatten() {
-            if entry.file_name().to_string_lossy().starts_with(UNFINISHED) {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let aged = name.starts_with(PART) || name.starts_with(REFUSED);
+            if name.starts_with(UNFINISHED) || (aged && !recent(&entry.path())) {
                 let path = entry.path();
                 let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
             }
@@ -125,6 +136,26 @@ impl Store {
             store: self,
             _lock: lock,
         })
+    }
+
+    fn about(&self, kind: &str, signed: &Signed) -> PathBuf {
+        self.dir
+            .join(format!("{kind}{}", signed.manifest.archive.sha256))
+    }
+
+    /// Notes that the archive of `signed` is not what was signed, for every
+    /// later run too.
+    ///
+    /// # Errors
+    /// The note's.
+    pub fn refuse(&self, signed: &Signed) -> io::Result<()> {
+        File::create(self.about(REFUSED, signed)).map(drop)
+    }
+
+    /// Whether it was refused lately.
+    #[must_use]
+    pub fn refused(&self, signed: &Signed) -> bool {
+        recent(&self.about(REFUSED, signed))
     }
 
     /// The package of `version`, every program of it checked.
@@ -231,16 +262,44 @@ pub struct Writing<'a> {
     _lock: File,
 }
 
-impl Writing<'_> {
-    /// An empty file for a download, on the store's own disk; gone when it is
-    /// dropped.
+/// An archive on its way. It stays when the fetch, or the whole gateway, ends
+/// before it is whole, and the next fetch goes on from there.
+#[derive(Debug)]
+pub struct Part {
+    /// Where it lies.
+    pub path: PathBuf,
+    /// Written at its end.
+    pub file: File,
+    /// How much of it is there.
+    pub came: u64,
+}
+
+impl Part {
+    /// Begins anew.
     ///
     /// # Errors
-    /// It cannot be made.
-    pub fn download(&self) -> io::Result<tempfile::NamedTempFile> {
-        tempfile::Builder::new()
-            .prefix(UNFINISHED)
-            .tempfile_in(&self.store.dir)
+    /// The file's.
+    pub fn restart(&mut self) -> io::Result<()> {
+        self.file.set_len(0)?;
+        self.came = 0;
+        Ok(())
+    }
+}
+
+impl Writing<'_> {
+    /// What has come of the archive of `signed`, on the store's own disk.
+    ///
+    /// # Errors
+    /// It cannot be made or opened.
+    pub fn part(&self, signed: &Signed) -> io::Result<Part> {
+        let path = self.store.about(PART, signed);
+        let mut options = File::options();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let file = options.open(&path)?;
+        let came = file.metadata()?.len();
+        Ok(Part { path, file, came })
     }
 
     /// Puts the package in `archive` into the store.
@@ -314,6 +373,13 @@ impl Writing<'_> {
             }
         }
     }
+}
+
+/// Whether the file is there and was written lately.
+fn recent(path: &Path) -> bool {
+    fs::metadata(path)
+        .and_then(|about| about.modified())
+        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < LASTS))
 }
 
 /// A small file whole; one larger than it may be is an error.

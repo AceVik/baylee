@@ -163,6 +163,29 @@ async fn a_gateway_with_only_a_database_brings_its_own_agent() {
     all_gone(&everybody).await;
 }
 
+/// A supervisor that an older release's program started stops with its pipe,
+/// and nobody is left; killed, neither.
+#[tokio::test]
+#[ignore = "needs programs built first; see the module header"]
+async fn a_supervisor_that_was_started_by_another_goes_with_it() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let mut gw = turnkey("turnkey_launched", state.path());
+    assert!(gw.stop());
+    gw.env
+        .push((baylee_companions::wire::LAUNCHED_VAR.into(), "1".into()));
+    gw.restart();
+    let (game, seat) = a_game_is_played(gw.port).await;
+    let everybody = descendants(gw.pid());
+    assert_eq!(everybody.len(), 3, "{everybody:?}");
+    gw.hang_up();
+    assert_eq!(gw.ends_with(), Some(0));
+    all_gone(&everybody).await;
+
+    gw.restart();
+    let mut ws = common::dial_seat(gw.port, &game, &seat).await;
+    is_asked(&mut ws).await;
+}
+
 /// systemd signals every process of a service at once. The game is stored
 /// all the same, and goes on when the service is back.
 #[tokio::test]

@@ -10,9 +10,12 @@
 //!   directory, which the gateway writes and the supervisor reads.
 //! - **`baylee-gateway schema`** prints [`Schema`].
 //!
-//! The two sides may be of different releases: an installed update runs under
-//! the supervisor that was there before it. So a field is only ever added,
-//! with a default, and an unknown one is read over.
+//! The gateway and its supervisor are one program. The two that may be of
+//! different releases are a supervisor and the one that started it
+//! ([`crate::launch`]). They share [`LAUNCHED_VAR`], the exit codes and the
+//! record of what is installed, and nobody can change the first program of a
+//! machine from afar: a word of these is only ever added, and an unknown one
+//! read over.
 
 use baylee_protocol::execution::Identity;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -29,10 +32,23 @@ pub const SUPERVISED_STATE_VAR: &str = "BAYLEE_SUPERVISED_STATE";
 /// hold later migrations, each of which said this release can read it.
 pub const LATER_SCHEMA_VAR: &str = "BAYLEE_LATER_SCHEMA";
 
+/// Set for a supervisor that another program started: its standard input is a
+/// pipe whose end is the order to stop, and it ends with [`EXIT_NEXT`] where
+/// another release is to take its place.
+pub const LAUNCHED_VAR: &str = "BAYLEE_LAUNCHED";
+
 /// A supervised gateway ends with this to be started again (it lost its hold
 /// on the database, say). Any other end is the operator's to see: the
 /// supervisor stops the parts and ends with the same code.
 pub const EXIT_AGAIN: i32 = 75;
+
+/// A supervisor that was started by another program ends with this once its
+/// parts have stopped: what the record names now is to be started.
+pub const EXIT_NEXT: i32 = 77;
+
+/// A gateway ends with this where its database is not to be had. Everything
+/// ends, for the operator to see, and it speaks against no release.
+pub const EXIT_NO_DATABASE: i32 = 69;
 
 /// The most a line or a file of these may weigh.
 pub const MOST_BYTES: u64 = 256 * 1024;
@@ -247,7 +263,7 @@ impl Choice {
     /// # Errors
     /// The write's.
     pub fn write(&self, state: &Path) -> io::Result<()> {
-        write_whole(&state.join(Self::FILE), self)
+        write_lasting(&state.join(Self::FILE), self)
     }
 
     /// Reads it; an absent or unreadable one is no choice.
@@ -299,12 +315,31 @@ impl Schema {
 /// # Errors
 /// The write's or the rename's.
 pub fn write_whole(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    place(path, value, false)
+}
+
+/// The same for what must still be there, and whole, after a power cut.
+///
+/// # Errors
+/// As [`write_whole`].
+pub fn write_lasting(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    place(path, value, true)
+}
+
+fn place(path: &Path, value: &impl Serialize, lasting: bool) -> io::Result<()> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
     let dir = path.parent().unwrap_or(Path::new("."));
     // A temporary name of its own, 0600.
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(&bytes)?;
+    if lasting {
+        file.as_file().sync_all()?;
+    }
     file.persist(path).map_err(|e| e.error)?;
+    #[cfg(unix)]
+    if lasting {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
     Ok(())
 }
 

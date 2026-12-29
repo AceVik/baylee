@@ -10,8 +10,8 @@ use crate::stub_central::{Stub, linked};
 use baylee_client_core::manage::asks::Order;
 use baylee_client_core::manage::server::{Server, UpdateMode, UpdateStage};
 use baylee_companions::wire::{
-    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, Mode, Release, SUPERVISED_STATE_VAR, SUPERVISED_VAR,
-    Says, Stage, Told, Update, socket,
+    Choice, EXIT_AGAIN, EXIT_NO_DATABASE, LATER_SCHEMA_VAR, Mode, Release, SUPERVISED_STATE_VAR,
+    SUPERVISED_VAR, Says, Stage, Told, Update, socket,
 };
 use baylee_protocol::execution::{Identity, Variant};
 use baylee_protocol::v1::{self, envelope::Msg};
@@ -274,7 +274,7 @@ async fn a_database_has_one_supervised_gateway_and_one_that_loses_it_starts_agai
     let second = tempfile::tempdir().expect("a directory");
     let env = [(SUPERVISED_VAR, second.path().display().to_string())];
     let (code, words) = tokio::task::block_in_place(|| another_on(&gw, &env));
-    assert_eq!(code, Some(1), "{words}");
+    assert_eq!(code, Some(EXIT_NO_DATABASE), "{words}");
     assert!(
         words.contains("another gateway runs on this database"),
         "{words}"
@@ -289,6 +289,24 @@ async fn a_database_has_one_supervised_gateway_and_one_that_loses_it_starts_agai
     assert_eq!(gw.ends_with(), Some(EXIT_AGAIN), "{}", gw.logs());
     gw.restart();
     assert_eq!(http(gw.port, "GET", "/health", None, "").0, 200);
+}
+
+/// A release on trial is not blamed for a database that is not there.
+#[test]
+fn a_supervised_gateway_says_when_its_database_is_not_to_be_had() {
+    let there = tempfile::tempdir().expect("a directory");
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
+        .current_dir(there.path())
+        .env("PORT", "0")
+        // Nobody listens on port 1 of this machine.
+        .env("DATABASE_URL", "postgres://baylee@127.0.0.1:1/baylee")
+        .env("BAYLEE_AGENT_TOKEN", "another")
+        .env(SUPERVISED_VAR, there.path())
+        .stdin(std::process::Stdio::piped())
+        .output()
+        .expect("it starts");
+    let words = String::from_utf8_lossy(&done.stderr);
+    assert_eq!(done.status.code(), Some(EXIT_NO_DATABASE), "{words}");
 }
 
 /// An update may be taken back: the release before starts on the database the

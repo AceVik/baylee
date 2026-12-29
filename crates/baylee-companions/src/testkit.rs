@@ -9,6 +9,30 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// How long things take in the tests: a new release has four seconds to come
+/// up, and has shown enough two seconds after a game was played on it.
+#[must_use]
+pub fn pace() -> crate::supervisor::Pace {
+    let ms = Duration::from_millis;
+    crate::supervisor::Pace {
+        tick: ms(20),
+        look: ms(300),
+        retry: ms(100),
+        retry_most: ms(400),
+        first_word: ms(5000),
+        healthy: ms(4000),
+        again: ms(50),
+        again_most: ms(400),
+        steady: ms(10_000),
+        gateway_stops: ms(5000),
+        part_stops: ms(5000),
+        notes: ms(1000),
+        trial_with_a_game: ms(2000),
+        trial: ms(3_600_000),
+    }
+}
 
 /// What the server does with a path.
 #[derive(Clone, Debug)]
@@ -19,6 +43,10 @@ pub enum Answer {
     Half(Vec<u8>),
     /// Never stops sending.
     Endless,
+    /// Sends a byte now and then, and never all of them.
+    Drips,
+    /// Sends it whole whatever part of it was asked for.
+    Unranged(Vec<u8>),
     /// Sends the caller elsewhere.
     Redirect(String),
 }
@@ -32,6 +60,8 @@ pub struct Server {
     pub base: String,
     paths: Paths,
     asked: Arc<Mutex<Vec<String>>>,
+    /// From which byte on, for each of `asked`.
+    from: Arc<Mutex<Vec<usize>>>,
 }
 
 impl Server {
@@ -47,6 +77,7 @@ impl Server {
             base,
             paths: Arc::default(),
             asked: Arc::default(),
+            from: Arc::default(),
         };
         let own = server.clone();
         std::thread::spawn(move || {
@@ -75,6 +106,15 @@ impl Server {
         self.asked.lock().unwrap().clone()
     }
 
+    /// From which byte on each of [`Self::asked`] was.
+    ///
+    /// # Panics
+    /// As [`Self::put`].
+    #[must_use]
+    pub fn from(&self) -> Vec<usize> {
+        self.from.lock().unwrap().clone()
+    }
+
     fn answer(&self, stream: TcpStream) -> Option<()> {
         let mut reader = BufReader::new(stream.try_clone().ok()?);
         let mut stream = stream;
@@ -83,33 +123,60 @@ impl Server {
             if reader.read_line(&mut first).ok()? == 0 {
                 return None;
             }
+            let mut from = 0;
             loop {
                 let mut line = String::new();
                 if reader.read_line(&mut line).ok()? <= 2 {
                     break;
                 }
+                let line = line.trim().to_ascii_lowercase();
+                if let Some(range) = line.strip_prefix("range: bytes=") {
+                    from = range.trim_end_matches('-').parse().ok()?;
+                }
             }
             let path = first.split(' ').nth(1)?.to_owned();
             let answer = self.paths.lock().unwrap().get(&path).cloned();
             self.asked.lock().unwrap().push(path);
+            self.from.lock().unwrap().push(from);
             let head = |status: &str, more: &str| format!("HTTP/1.1 {status}\r\n{more}\r\n");
             let length = |n: usize| format!("Content-Length: {n}\r\n");
+            let begin = |bytes: &[u8]| {
+                let all = bytes.len();
+                if from == 0 {
+                    head("200 OK", &length(all))
+                } else {
+                    let range = format!("Content-Range: bytes {from}-{}/{all}\r\n", all - 1);
+                    head("206 Partial Content", &(length(all - from) + &range))
+                }
+            };
             match answer {
                 None => stream
                     .write_all(head("404 Not Found", &length(0)).as_bytes())
                     .ok()?,
                 Some(Answer::Whole(bytes)) => {
+                    stream.write_all(begin(&bytes).as_bytes()).ok()?;
+                    stream.write_all(&bytes[from..]).ok()?;
+                }
+                Some(Answer::Unranged(bytes)) => {
                     stream
                         .write_all(head("200 OK", &length(bytes.len())).as_bytes())
                         .ok()?;
                     stream.write_all(&bytes).ok()?;
                 }
                 Some(Answer::Half(bytes)) => {
-                    stream
-                        .write_all(head("200 OK", &length(bytes.len())).as_bytes())
-                        .ok()?;
-                    stream.write_all(&bytes[..bytes.len() / 2]).ok()?;
+                    stream.write_all(begin(&bytes).as_bytes()).ok()?;
+                    let rest = &bytes[from..];
+                    stream.write_all(&rest[..rest.len() / 2]).ok()?;
                     return None;
+                }
+                Some(Answer::Drips) => {
+                    stream
+                        .write_all(head("200 OK", "Connection: close\r\n").as_bytes())
+                        .ok()?;
+                    loop {
+                        stream.write_all(b" ").ok()?;
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
                 }
                 Some(Answer::Endless) => {
                     stream

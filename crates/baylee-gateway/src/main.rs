@@ -263,18 +263,21 @@ async fn open_database(
         .and_then(|p| p.parse().ok())
         .unwrap_or(baylee_db::DEFAULT_POOL);
 
-    let db = baylee_db::open(&url, pool)
-        .await
-        .unwrap_or_else(|e| panic!("{e:#}"));
+    // Neither end speaks against the release that starts here, which may be on
+    // trial (`baylee_companions::launch`).
+    let without = |why: String| -> ! {
+        tracing::error!("{why}");
+        eprintln!("baylee-gateway: {why}");
+        std::process::exit(baylee_companions::wire::EXIT_NO_DATABASE);
+    };
+    let db = match baylee_db::open(&url, pool).await {
+        Ok(db) => db,
+        Err(e) if supervised => without(format!("{e:#}")),
+        Err(e) => panic!("{e:#}"),
+    };
     let hold = if supervised {
-        match hold::Hold::take(&db).await {
-            Ok(hold) => Some(hold),
-            Err(why) => {
-                tracing::error!("{why}");
-                eprintln!("baylee-gateway: {why}");
-                std::process::exit(1);
-            }
-        }
+        let held = hold::Hold::take(&db).await;
+        Some(held.unwrap_or_else(|why| without(why)))
     } else {
         None
     };

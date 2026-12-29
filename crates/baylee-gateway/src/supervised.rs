@@ -13,10 +13,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tokio::sync::watch;
 
-/// Where a part is to be brought along, this process becomes the supervisor
-/// and never returns; otherwise it serves, as the caller goes on to do.
+/// Where a part is to be brought along, this process becomes the supervisor,
+/// or the parent of a newer release's, and never returns; otherwise it serves,
+/// as the caller goes on to do.
 pub(crate) async fn bring_along() {
-    use baylee_companions::supervisor::{Setup, run};
+    use baylee_companions::{launch::run, supervisor::Setup};
     if std::env::var_os(SUPERVISED_VAR).is_some_and(|v| !v.is_empty()) {
         return;
     }
