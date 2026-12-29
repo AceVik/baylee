@@ -395,8 +395,7 @@ impl VistaArt {
 
 /// Puts the two poster frames, [`interior::WORLD`] and [`interior::TAVERN`],
 /// in memory under `embedded://baylee_client_table/stills/`. They are the
-/// client's `assets/scenes` files, which the browser fetches by name, so
-/// this crate holds no copy of them.
+/// client's `assets/scenes` files, so this crate holds no copy of them.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn embed_stills(registry: &bevy::asset::io::embedded::EmbeddedAssetRegistry) {
     macro_rules! still {
@@ -430,17 +429,13 @@ impl Plugin for VistaPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         embed_stills(app.world().resource());
         let assets = app.world().resource::<AssetServer>();
-        let art = VistaArt(vec![
-            assets.load(interior::WORLD),
-            // The browser's lobby requests this portrait when it is revealed.
-            #[cfg(not(target_arch = "wasm32"))]
-            assets.load("scenes/baylee-cloud.png"),
-            assets.load("brand/baylee-logo.png"),
-            // In the browser the tavern is a separate 7.6 MB transfer.
-            // The interior loads it itself when the player signs in.
-            #[cfg(not(target_arch = "wasm32"))]
-            assets.load(interior::TAVERN),
-        ]);
+        let mut first = vec![interior::WORLD, "brand/baylee-logo.png"];
+        // PLATFORM(browser): each is a transfer of its own there. The lobby asks for the
+        // portrait when it is revealed, and the interior for the tavern at sign-in.
+        if !cfg!(target_arch = "wasm32") {
+            first.extend(["scenes/baylee-cloud.png", interior::TAVERN]);
+        }
+        let art = VistaArt(first.into_iter().map(|path| assets.load(path)).collect());
         app.insert_resource(art).init_resource::<Moving>();
         if cfg!(target_arch = "wasm32") {
             app.add_systems(Update, interior::reveal.after(paint));

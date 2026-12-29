@@ -14,11 +14,14 @@ use jni::{
 };
 use std::sync::mpsc::{self, Receiver, Sender};
 
+mod memory;
+
 pub(crate) fn install(app: &mut App) {
     let (send, receive) = mpsc::channel();
     app.init_resource::<SafeEdges>()
         .insert_non_send(Measurements { send, receive })
-        .add_systems(PreUpdate, refresh.before(follow_the_window));
+        .add_systems(PreUpdate, refresh.before(follow_the_window))
+        .add_systems(PreUpdate, memory::watch.before(crate::memory::hear));
 }
 
 struct Measurements {
@@ -66,9 +69,7 @@ fn refresh(
 }
 
 /// Keep all window and editor access on the activity's main thread.
-pub(crate) fn on_ui(
-    action: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<()> + Send + 'static,
-) {
+pub fn on_ui(action: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<()> + Send + 'static) {
     let Some(app) = ANDROID_APP.get() else { return };
     let activity = app.clone();
     app.run_on_java_main_thread(Box::new(move || {

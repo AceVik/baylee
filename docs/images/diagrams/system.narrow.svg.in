@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 1376" width="400" height="1376" role="img" aria-labelledby="t d">
+<title id="t">The whole Baylee system</title>
+<desc id="d">Three places. On your device the client draws the table and can start a rules engine of its own for offline games. A gateway, the public one or anybody's, runs the lobby and stores decks and game records in PostgreSQL; an agent starts one rules engine process per game, and agent and engines connect to the gateway. Baylee Central, one for everybody, holds accounts, the ranked queue and ratings, and the website. The client signs in at Central, then talks to a gateway for the lobby and for the game; the gateway asks Central to check sign-ins and to host ranked matches.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;fill:@ink@}
+.h{font-size:20px;font-weight:600}
+.s{font-size:15.5px;fill:@muted@}
+.f{font-size:14.5px;font-weight:600;letter-spacing:.02em}
+.l{font-size:15.5px;font-weight:600}
+.k{font-size:14.5px;fill:@muted@}
+.n{font-size:15px;font-weight:700;text-anchor:middle}
+.frame{fill:none;stroke:@frame@;stroke-width:1.5;stroke-dasharray:6 5}
+.steel{fill:@steel-fill@;stroke:@steel@;stroke-width:2}
+.teal{fill:@teal-fill@;stroke:@teal@;stroke-width:2}
+.gold{fill:@gold-fill@;stroke:@gold@;stroke-width:2}
+.violet{fill:@violet-fill@;stroke:@violet@;stroke-width:2}
+.a{fill:none;stroke:@line@;stroke-width:2;marker-end:url(#arrow)}
+.st{fill:none;stroke:@line@;stroke-width:2;stroke-dasharray:3 5;marker-end:url(#arrow)}
+.chip{fill:@bg@;stroke:@line@;stroke-width:1.5}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="@line@"/></marker></defs>
+<rect width="400" height="1376" rx="14" fill="@bg@"/>
+
+<!-- central -->
+<rect class="frame" x="12" y="12" width="376" height="232" rx="12"/>
+<text class="f" x="28" y="38" style="fill:@gold@">BAYLEE CENTRAL · ONE FOR EVERYBODY</text>
+<rect class="gold" x="28" y="52" width="344" height="98" rx="10"/>
+<text class="h" x="44" y="82">Central</text>
+<text class="s" x="44" y="108">accounts and sign-in, friends, ranked</text>
+<text class="s" x="44" y="130">queue and ratings, the website</text>
+<path class="a" d="M124 150V166"/>
+<path class="gold" d="M34 178v38a90 11 0 0 0 180 0v-38a90 11 0 0 0-180 0a90 11 0 0 0 180 0"/>
+<text class="l" x="124" y="214" text-anchor="middle">PostgreSQL</text>
+
+<!-- your device -->
+<rect class="frame" x="12" y="316" width="322" height="330" rx="12"/>
+<text class="f" x="28" y="342" style="fill:@steel@">YOUR DEVICE</text>
+<rect class="steel" x="28" y="356" width="290" height="150" rx="10"/>
+<text class="h" x="44" y="386">Client</text>
+<text class="s" x="44" y="412">draws the table, sends your</text>
+<text class="s" x="44" y="434">answers to the engine.</text>
+<text class="s" x="44" y="464">Your seat is sent opponents'</text>
+<text class="s" x="44" y="486">hands only as numbers.</text>
+<path class="st" d="M118 506V546"/>
+<text class="k" x="130" y="531">starts</text>
+<path class="violet" d="M50 548H186L208 590L186 632H50L28 590z"/>
+<text class="l" x="118" y="586" text-anchor="middle">Rules engine</text>
+<text class="k" x="118" y="608" text-anchor="middle">for offline games</text>
+
+<!-- a gateway -->
+<rect class="frame" x="12" y="718" width="376" height="440" rx="12"/>
+<text class="f" x="28" y="744" style="fill:@teal@">A GATEWAY</text>
+<rect class="teal" x="28" y="758" width="344" height="140" rx="10"/>
+<text class="h" x="44" y="788">Gateway</text>
+<text class="s" x="44" y="814">the public one, or your own:</text>
+<text class="s" x="44" y="836">lobby, decks, tables, chat, replays;</text>
+<text class="s" x="44" y="858">passes game messages on unopened</text>
+<text class="l" x="44" y="882" style="fill:@teal@">no game runs inside it</text>
+<path class="a" d="M96 898V930"/>
+<path class="teal" d="M28 944v62a68 11 0 0 0 136 0v-62a68 11 0 0 0-136 0a68 11 0 0 0 136 0"/>
+<text class="l" x="96" y="984" text-anchor="middle">PostgreSQL</text>
+<text class="k" x="96" y="1005" text-anchor="middle">decks, records</text>
+<rect class="teal" x="226" y="940" width="146" height="74" rx="10"/>
+<text class="h" x="242" y="970">Agent</text>
+<text class="k" x="242" y="994">starts engines</text>
+<path class="a" d="M320 940V900"/>
+<text class="k" x="308" y="925" text-anchor="end">connects</text>
+<path class="st" d="M320 1014V1052"/>
+<text class="k" x="332" y="1038">starts</text>
+<path class="violet" d="M184 1054H350L372 1098L350 1142H184L162 1098z" opacity=".4" transform="translate(7 7)"/>
+<path class="violet" d="M184 1054H350L372 1098L350 1142H184L162 1098z"/>
+<text class="l" x="267" y="1094" text-anchor="middle">Rules engine</text>
+<text class="k" x="267" y="1116" text-anchor="middle">one process per game</text>
+<path class="a" d="M196 1054V900"/>
+<text class="k" x="188" y="1038" text-anchor="end">connects</text>
+
+<!-- between the places -->
+<path class="a" d="M280 356V152"/>
+<circle class="chip" cx="280" cy="280" r="14"/><text class="n" x="280" y="285">1</text>
+<path class="a" d="M250 506V756"/>
+<circle class="chip" cx="250" cy="682" r="14"/><text class="n" x="250" y="687">2</text>
+<path class="a" d="M298 506V756"/>
+<circle class="chip" cx="298" cy="682" r="14"/><text class="n" x="298" y="687">3</text>
+<path class="a" d="M358 758V152"/>
+<circle class="chip" cx="358" cy="480" r="14"/><text class="n" x="358" y="485">4</text>
+
+<!-- what the marks mean -->
+<line x1="12" y1="1180" x2="388" y2="1180" stroke="@frame@" stroke-width="1"/>
+<circle class="chip" cx="26" cy="1206" r="11"/><text class="n" x="26" y="1211" style="font-size:13px">1</text>
+<text class="k" x="46" y="1211">sign in</text>
+<circle class="chip" cx="128" cy="1206" r="11"/><text class="n" x="128" y="1211" style="font-size:13px">2</text>
+<text class="k" x="148" y="1211">lobby</text>
+<circle class="chip" cx="218" cy="1206" r="11"/><text class="n" x="218" y="1211" style="font-size:13px">3</text>
+<text class="k" x="238" y="1211">the game</text>
+<circle class="chip" cx="26" cy="1238" r="11"/><text class="n" x="26" y="1243" style="font-size:13px">4</text>
+<text class="k" x="46" y="1243">checks sign-ins, hosts ranked matches</text>
+<rect x="14" y="1270" width="30" height="20" rx="5" fill="none" stroke="@line@" stroke-width="1.6"/>
+<text class="k" x="54" y="1285">a running program</text>
+<path d="M210 1280l7-10h18l7 10l-7 10h-18z" class="violet"/>
+<text class="k" x="252" y="1285">the rules engine</text>
+<path d="M16 1307v14a13 4 0 0 0 26 0v-14a13 4 0 0 0-26 0a13 4 0 0 0 26 0" fill="none" stroke="@line@" stroke-width="1.6"/>
+<text class="k" x="54" y="1319">stored data</text>
+<rect class="frame" x="210" y="1304" width="32" height="20" rx="5"/>
+<text class="k" x="252" y="1319">one operator</text>
+<path class="a" d="M14 1348H44"/>
+<text class="k" x="54" y="1353">connects to</text>
+<path class="st" d="M210 1348H240"/>
+<text class="k" x="252" y="1353">starts</text>
+</svg>

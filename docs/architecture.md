@@ -1,5 +1,8 @@
 # Architecture
 
+[Documentation](README.md) › For developers. New here? [The whole system](overview/system.md)
+says the same in one picture.
+
 Baylee is a Cargo workspace: a deterministic rules engine, the servers that
 host it (gateway, agent, one engine process per game, the feedback service),
 and the Bevy client for desktop, mobile and the browser. Accounts live in
@@ -201,7 +204,7 @@ See [the host protocol](protocol.md#gateway-hosted-ranked-duels) and
 
 - An agent spawns one `baylee-engine-server` per game, which dials the gateway. gateway→agent `StartEngine`; engine→gateway `EngineHello`/`SeatFrame`/`GameEnded`/`GameRecordChunk`/`RecordFlushed`; gateway→engine `GameSetup`/`SeatAttached`/`SeatFrame`/`FlushRecord`; seat sockets forwarded byte for byte.
 - An engine must attach within 30 seconds. Failed setup, pre-hello exit and lost agent ownership close the exact assignment. An agent control connection has a 90-second silence deadline; on disconnect or SIGTERM/Ctrl-C the agent stops and reaps its own engines before redialling/exiting. Player socket disconnects retain their separate reconnect/hold semantics.
-- The gateway links neither `baylee-engine` nor `baylee-gamehost`; its e2e tests pull `baylee-engine`, `baylee-engine-server`, `baylee-gamehost` (to replay a record), `baylee-client-core` (to build a report as the client does), `baylee-view` and `baylee-feedback` as dev-dependencies only. No agent → `POST /lobby/games` is 503.
+- No game runs in the gateway, and it decodes no seat's frames. It links `baylee-engine` and `baylee-gamehost` for two things: to check a finished solution of an Advent puzzle (`routes/advent.rs`, `verify_solution`), and for the types of a record's lines. Its e2e tests also pull `baylee-engine-server`, `baylee-client-core` (to build a report as the client does), `baylee-view` and `baylee-feedback` as dev-dependencies only. No agent → `POST /lobby/games` is 503.
 - `SeatFrame { seat, envelope }` nests an encoded player `Envelope` the gateway never decodes; keep that shape.
 - A replay is an engine job, not a game (`replays.rs`, `docs/protocol.md` §"Replays"): `StartEngine` with a `replay-…` id, then `ProjectRecord` (the stored record, which goes only to that engine) and `TapeChunk`s back. `records::for_projection` has one caller (`replays.rs`), `for_seated` one (`report.rs`); the seat comes from `game_record_seat`, never the request.
 - Secrets: `BAYLEE_AGENT_TOKEN` on `/agent/ws`, per-game token on `/engine/ws`, seat token on `/games/{id}/ws`; not interchangeable. A secret never rides in a socket's address (#294): the session or seat token buys a single-use ticket over `POST /ws-ticket` (`Authorization`), and `/lobby/ws` and `/games/{id}/ws` open with `?ticket=` (`wsticket::Tickets`, memory only, never logged). After its secret each peer states `PROTOCOL_VERSION` (a hello field for agent and engine; `?protocol=` on the seat socket, built only by `baylee_protocol::seat_socket_path`, which takes the ticket), and the gateway refuses a mismatch in one sentence (`version_refusal`), so gateway, agent, engine and clients ship as one build. A seat socket is bounded in size (`MAX_SEAT_FRAME`) and rate (`seatrate::Allowance`, GCRA, measured against a real client in #284); a flood is closed with 1008, never dropped frame by frame. `docs/protocol.md` §"Which side checks the protocol".

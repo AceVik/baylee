@@ -188,6 +188,7 @@ BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway 
 trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.21.14; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
 cargo tools web smoke <dist>              # that build in headless Chrome, behind play.caddy's headers: it draws, finishes a sign-in, one tab plays, a phone is asked first (--software as CI)
 cargo tools web play <dist> --gateway 127.0.0.1:PORT   # that build plays the first turns against the house on a test gateway of this machine (guests on)
+cargo dev android --run --device <serial>  # build the client as an APK, install and start it (--id for a second one, --env NAME=VALUE; docs/mobile.md)
 adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
 ```

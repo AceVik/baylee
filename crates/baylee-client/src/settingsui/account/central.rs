@@ -137,7 +137,12 @@ pub(super) fn picture(out: &mut Out, view: &View) {
     } else if let Some(Part::Failed(error)) = mine {
         sentence(out, words(*error).text(lang), tokens::MUTED);
     } else if desk.photo.is_none() && desk.takes_pictures() {
-        sentence(out, Phrase::PictureDropHint.text(lang), tokens::MUTED);
+        let hint = if crate::filepick::takes_drops() {
+            Phrase::PictureDropHint
+        } else {
+            Phrase::PictureKinds
+        };
+        sentence(out, hint.text(lang), tokens::MUTED);
     }
     if let Some(own) = own {
         taken_down(out, own);
@@ -379,14 +384,6 @@ pub(super) fn rows(out: &mut Out, view: &View) {
     }
     said(out, view, Row::SignedIn, &own.signed_in);
 
-    let save = waiting_button(
-        out,
-        view,
-        ("export", 0),
-        Phrase::ExportSave,
-        Weight::Secondary,
-        AccountPress::Export,
-    );
     // The website's file holds the private details and the reports as well.
     let there = out.button_item(
         "export",
@@ -395,8 +392,21 @@ pub(super) fn rows(out: &mut Out, view: &View) {
         Weight::Secondary,
         act(AccountPress::Open(Site::Privacy)),
     );
-    let both = pair(out, &[save, there]);
-    out.row(Row::DataExport, both);
+    // A phone has no folder an app may put it in; the website still gives it.
+    let ways = if crate::buildui::transfer::can_save_files() {
+        let save = waiting_button(
+            out,
+            view,
+            ("export", 0),
+            Phrase::ExportSave,
+            Weight::Secondary,
+            AccountPress::Export,
+        );
+        pair(out, &[save, there])
+    } else {
+        there
+    };
+    out.row(Row::DataExport, ways);
     said(out, view, Row::DataExport, &Part::Told(()));
 }
 

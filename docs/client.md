@@ -5029,9 +5029,12 @@ driven by a tape instead of a socket.
 
 - **`ReplayHost`** (`src/replay/host.rs`) is a `DuelHost` with `watching()`
   true, a `submit` that sends nothing and a `ready()` answered by the duel's
-  one `Curtain`. Its tape is made off the frame: a kept record is projected on
-  an owned desktop worker (`src/host/process/projection.rs`, sharing the native
-  projector in `src/replay/projection.rs`), a
+  one `Curtain`. Its tape is made off the frame (`src/replay/projection.rs`): a
+  kept record is projected on an owned desktop worker
+  (`src/host/process/projection.rs`), on a thread on a phone, and in a page
+  moment by moment on its one thread, which stands still for 12 ms at most and
+  then draws (`baylee_engine_local::replay::project_beside`). All three run the
+  same projection (`baylee_gamehost::replay::Steps`) with the same checks. A
   hosted tape is `POST {gateway}/replays/{game}/tape` with the session (the
   last three kept in memory for the session, nothing on disk; a `502` asked
   once more), a tape or record file opened with `BAYLEE_REPLAY`. Its `seq`
@@ -5074,7 +5077,8 @@ driven by a tape instead of a socket.
   the gateway masks it; a local record holds every hand.
 - **The library** (`src/lobby/replays.rs`; its page is the Games chapter of the
   player's book, docs/client-lobby.md §"The profile as a book")
-  lists this computer's kept records and the account's hosted games
+  lists this device's kept records (a desktop's and an Android phone's; the
+  browser and iOS keep none yet, `replays::SHOWN`) and the account's hosted games
   (`GET /replays`, a page of 20, *Older online games*), grouped by month, newest
   first, filtered by source (All, Against the house, Online, Archived),
   result and a query over players and commanders. Nothing is deleted from
@@ -5992,9 +5996,11 @@ device has taken the first decoded one. A refusal, then or later, leaves the
 still.
 The page fetches the film from beside itself, behind everything else it loads
 (`assets/loops/<SHA-256>.<ending>`, laid out by `cargo dev web-staging` and kept
-by the browser for good; same origin, so the policy is unchanged), reads at most
-the approved length, and compares length and SHA-256 with the catalog it was
-built with before a byte of the container is read. It takes the 2160p60 film
+by the browser for good), or a newer one from the folder signed artwork is
+published in, for the next visit (`docs/dev/media.md`). It reads at most the
+approved length, and compares length and SHA-256 with the signed catalog before
+a byte of the container is read, also when the film comes out of the browser's
+store. It takes the 2160p60 film
 where the machine decodes AV1 or HEVC in hardware; other machines (there the
 browser's software decoder would take the page's own processors), phones and a
 machine with 4 GB of memory or less, where the browser tells, take the 720p30
@@ -12220,8 +12226,11 @@ the place it was taken included
 
 `filepick` opens the dialog on the main thread, as macOS asks, and polls it
 once a frame. On Linux the desktop portal shows it, without GTK; where no
-portal answers, the page says that dropping the file still works. Phones have
-no dialog yet, so the button leads to the website. In the browser the page
+portal answers, the page says that dropping the file still works. Android
+shows its document picker instead ([mobile.md](mobile.md) §"Links and files");
+on a phone nothing can be dropped, so no hint speaks of it
+(`filepick::takes_drops`). iOS has no dialog yet, so the button leads to the
+website. In the browser the page
 has no session at Central: it shows the handle and the way to the website.
 
 ## The interface's own words
@@ -12969,7 +12978,8 @@ answer ignored. PNG encoding and local-record compression run on the compute
 pool; encoding does not delay drawing the form. Send waits for record
 preparation and, when selected, screenshot preparation. The PNG is at most
 1280 pixels wide, smaller until it is under 900 kB, and dropped if it never
-is. A browser build links no encoder and takes none.
+is. In a browser the picture is scaled and written by the browser itself
+(`report/shot/page.rs`), so the page links no encoder for it.
 
 **A game hosted here, and a client signed in nowhere.** `LocalHost` plays
 through `Session::new_recorded`, so a game against the house is recorded
@@ -12987,7 +12997,8 @@ tore in the middle of an append back to its whole lines
 (`bugreport::read_back`), removes one with nothing past its header, and
 leaves alone a file another running client holds. The crash courier does
 not carry the record: a record leaves only with a report it was ticked
-for. A browser keeps none. `gather` packs the record once per opening (`LocalRecord::pack`:
+for. A page keeps its records in the same names and bounds in its browser's
+store (`records/page.rs`; §"In the browser", "What the page keeps"). `gather` packs the record once per opening (`LocalRecord::pack`:
 gzip and base64 then, never per keystroke) and the form offers it in a box
 ticked at every opening (`ReportForm::opened`; owner, 10.10.2026: every
 box starts ticked and the player takes out what should stay home; a record
@@ -13363,7 +13374,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   disc its face when it is spawned and again only when `Portraits` changes.
   The header's account pill is the disc, the name, and the tag quieter
   after it.
-- **Profile pictures** (owner, 19.11.2026; desktop only, `src/portraits.rs`,
+- **Profile pictures** (owner, 19.11.2026; not in the browser, and on a phone
+  one that moves shows its still, because its film is decoded in a second
+  process only (`portraits/still_only.rs`); `src/portraits.rs`,
   decisions in `client-core::portrait`). A picture uploaded on Baylee
   Central's website is drawn in every disc of its account, moving where it
   moves; a disc without one keeps its monogram, and so does every failure,
@@ -14440,9 +14453,14 @@ in, the list on screen is the account's, and before 30.10.2026 a Central
 sign-in wrote it into the device's settings, where it stayed after signing
 out.
 
-**Not yet.** Phones (no release build; on a phone a verified `https` link
-is the safer road), and Wayland raising the window (the launcher carries
-the activation token; winit 0.30 cannot apply it to a window that exists).
+**On Android** a link is an intent, which starts the activity or comes to the
+one that runs (`src/activity.rs`; [mobile.md](mobile.md) §"Links and files").
+A verified `https` link would be the safer road there, because any app may
+claim `baylee:`, and is not built.
+
+**Not yet.** iOS (no release build), and Wayland raising the window (the
+launcher carries the activation token; winit 0.30 cannot apply it to a window
+that exists).
 
 ### Signing in from the website
 
@@ -14608,7 +14626,7 @@ without the other. So:
 
   ```rust
   // PLATFORM(browser): a page has no second process.
-  // PLATFORM-TODO(browser): replays are left out; one record store unites them.
+  // PLATFORM-TODO(browser): the account's own decks are left out until a page may hold their key.
   ```
 
   `PLATFORM` marks a difference the platform needs, `PLATFORM-TODO` one that is
@@ -14763,7 +14781,8 @@ has no route under `/play` and a test keeps it so
   then the bare address leads to baylee.app.
 - **The policy.** `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
   style-src 'self'; connect-src 'self' wss://{host}` and the three Scryfall
-  hosts (`images::SCRYFALL_CDN`, `SCRYFALL_BACKS_CDN`, `SCRYFALL_API`), plus
+  hosts (`images::SCRYFALL_CDN`, `SCRYFALL_BACKS_CDN`, `SCRYFALL_API`) and the
+  one folder newer signed artwork is published in (`docs/dev/media.md`), plus
   `object-src`, `base-uri`, `form-action` and `frame-ancestors` shut.
   `'wasm-unsafe-eval'` compiles the client and allows no JavaScript `eval`.
   So the page carries nothing inline: its stylesheet is `web/page.css`, and
@@ -14856,6 +14875,32 @@ has no route under `/play` and a test keeps it so
   early, because a page's timer can only ask for the next one. The graphics
   card: WebGPU keeps its name back and WebGL tells it, so a new player's
   machine starts at the same level as in the desktop client.
+- **What the page keeps** (29.12.2026, `files.rs`). The settings and a guest's
+  token are in `localStorage`. Whole files, the records of games against the
+  house, lie in the origin's private file system. `files::Shelf` is a folder of
+  such files with the same calls on every platform, all of them asynchronous,
+  because a page cannot wait for its browser. A write takes the file's place
+  when it is complete, so closing the tab in the middle of one leaves the file
+  as it was. One write is under way at a time and the steps played meanwhile go
+  into the next, so a tab closed in the middle of a game loses the last moment
+  of its record at most. Only pages of the same origin can read these files, the
+  browser counts them against the site's quota, and clearing the site's data
+  deletes them. The page never asks for storage that the browser may not clear:
+  Firefox would ask the player for it. Where there is no such store (a private
+  window in Firefox, blocked site data) or it is full, a record is not kept and
+  the game goes on.
+- **What a page has in memory** (29.12.2026). Its WebAssembly memory grows and never
+  shrinks, so what counts is the most it ever holds at once. A picture from a
+  file goes to the graphics card whole (`pixels.rs`), and so does every picture and
+  mesh the client makes and does not change. Bevy would keep the letters on both
+  sides, a picture of a megabyte for every font and size, for good.
+  `pixels/letters.rs` looks once a second, on every platform: a picture no line
+  points into goes, and one whose letters have not changed for three looks keeps
+  only its side on the graphics card. A letter that comes later opens a second
+  picture. Whoever reads the pixels of a line's letters marks the line
+  (`pixels::ReadsLetters`, the lobby's gilded wish). The rules themselves are in the module once: whoever wants a local
+  game takes it from `baylee_engine_local::session::open`, because a crate that names
+  `LocalGame<D>` compiles them again, which is 4 MB.
 - **Work beside the frames** (23.12.2026, `beside.rs`). A page has one thread, so
   what the desktop hands to its thread pool would stand in the way of the next
   frame. `Beside` runs the same work in slices of 2 ms between the frames of a page.

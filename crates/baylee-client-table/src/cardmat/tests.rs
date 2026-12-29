@@ -26,6 +26,44 @@ fn game_materials_do_not_reuse_previous_games_print_references() {
     );
 }
 
+/// The system is short of memory: a material no card wears goes, and with
+/// it its hold on the card's picture.
+#[test]
+fn a_material_no_card_wears_is_let_go() {
+    let mut app = App::new();
+    app.init_resource::<UiCardMaterials>()
+        .init_resource::<Assets<CardUiMaterial>>()
+        .add_message::<crate::memory::LetGo>()
+        .add_systems(Update, let_go);
+    let (worn, kept) =
+        app.world_mut()
+            .resource_scope(|world, mut assets: Mut<Assets<CardUiMaterial>>| {
+                let mut cache = world.resource_mut::<UiCardMaterials>();
+                let mut made = |finish| {
+                    cache.get(
+                        CardLook::flat(Color::WHITE, finish),
+                        None,
+                        Color::WHITE,
+                        &mut assets,
+                    )
+                };
+                (
+                    made(FinishTreatment::Foil),
+                    made(FinishTreatment::Etched).id(),
+                )
+            });
+    let held = |app: &App| {
+        let cache = app.world().resource::<UiCardMaterials>();
+        cache.made.values().map(Handle::id).collect::<Vec<_>>()
+    };
+    app.update();
+    assert_eq!(held(&app).len(), 2, "nothing was asked");
+    app.world_mut().write_message(crate::memory::LetGo);
+    app.update();
+    assert_eq!(held(&app), [worn.id()]);
+    assert_ne!(worn.id(), kept);
+}
+
 /// A permanent of a given type, with nothing else on it.
 ///
 /// Spelled out here rather than borrowed from `client-core`'s builders,

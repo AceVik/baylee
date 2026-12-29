@@ -21,13 +21,7 @@ use bevy::prelude::{Commands, World};
 mod chat;
 
 /// Where `portraits` go: the pictures' work (`crate::portraits`).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(super) type Pictures = crate::portraits::PictureWork;
-
-/// Phones draw no pictures yet: a resource no one inserts.
-#[cfg(any(target_os = "android", target_os = "ios"))]
-#[derive(bevy::prelude::Resource)]
-pub(super) struct Pictures;
 
 /// A fixed time, so two runs of a scenario draw the same rows.
 const SEEDED_AT_MS: u64 = 1_790_000_000_000;
@@ -423,7 +417,6 @@ pub(super) fn answer(
     } else {
         0
     };
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let portraits = if seed.portraits.is_empty() {
         0
     } else {
@@ -441,11 +434,6 @@ pub(super) fn answer(
             Ok(laid) => laid,
             Err(why) => return format!("{{\"error\":\"{why}\"}}"),
         }
-    };
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    let portraits = {
-        let _ = pictures;
-        0
     };
     format!(
         "{{\"ok\":true,\"frames\":{social},\"stack\":{stack},\"away\":{away},\"portraits\":{portraits}}}"
@@ -487,7 +475,6 @@ fn tell(lobby: Option<&mut LobbyState>, left: Option<i64>) {
 /// What a seed's word for a picture asks: `"still"` or `"moving"` (a
 /// fixture), or a real key's 32 hex digits, `":moving"` after them for one
 /// that moves (fetched from the development Central's website).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn seeded(kind: &str) -> Option<crate::portraits::Seeded> {
     use crate::portraits::Seeded;
     match kind {
@@ -505,12 +492,10 @@ fn seeded(kind: &str) -> Option<crate::portraits::Seeded> {
 
 /// The moving picture a seed lays in: the client's test fixture (256 px,
 /// six frames of `testsrc2`, nobody's picture).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const MOVING: &[u8] = include_bytes!("../../tests/data/picture-moving.avif");
 
 /// The still a seed lays in: 256 px of rings in two of the felt's colours,
 /// made here, as a PNG like Central's master.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn still() -> Vec<u8> {
     let image = image::RgbaImage::from_fn(256, 256, |x, y| {
         let (dx, dy) = (i64::from(x) - 128, i64::from(y) - 96);
