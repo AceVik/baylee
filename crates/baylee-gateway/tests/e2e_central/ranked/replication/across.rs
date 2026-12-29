@@ -309,6 +309,36 @@ impl Match {
         assert_eq!(Self::asked_seat(&views), 1 - passer);
     }
 
+    /// Waits until no stretch on one host is open.
+    fn two_again(&self, f: &Fixture<'_>) {
+        let query = sea_orm::Statement::from_sql_and_values(
+            sea_orm::DbBackend::Postgres,
+            "SELECT count(*)::int8 AS n FROM central_identity.ranked_alone
+             WHERE match_id=$1 AND until_position IS NULL",
+            [uuid::Uuid::from_bytes(self.id()).into()],
+        );
+        let began = Instant::now();
+        while f
+            .rt
+            .block_on(f.db.query_one_raw(query.clone()))
+            .unwrap()
+            .unwrap()
+            .try_get::<i64>("", "n")
+            .unwrap()
+            > 0
+        {
+            assert!(
+                began.elapsed() < Duration::from_secs(150),
+                "still on one host"
+            );
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        saw(&format!(
+            "two hosts after {:.0} s",
+            began.elapsed().as_secs_f64()
+        ));
+    }
+
     /// The journal's rows for one command: 1 is exactly once.
     pub(super) fn rows(&self, f: &Fixture<'_>, request: &SeatRequest) -> i64 {
         let SeatRequest::Submit { command_id, .. } = request else {
@@ -501,6 +531,10 @@ fn move_without_standby(
             "position {next} once: one row, the head stands there"
         ));
     }
+    // After a minute away the match may be on one host; the next case begins
+    // with two again, or nothing would pause.
+    table.two_again(&f);
+    let route = authority::status(&table.players[0], table.id());
     let route = receipted_then_paused(&f, &mut table, &route);
     table.finish(&f, route);
 }
