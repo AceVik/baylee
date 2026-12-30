@@ -16,6 +16,9 @@ pub struct GrantedRevision {
     pad: bool,
 }
 
+// Planechase, lane D: the planar roll (`GrantedActionKind::RollPlanarDie`) has
+// its button on the plane's plate and is left out of this menu's offers.
+
 /// Current offers belong only to this seat's priority, including mana payment.
 pub fn granted_offers(duel: &Duel) -> &[GrantedActionOffer] {
     duel.interaction

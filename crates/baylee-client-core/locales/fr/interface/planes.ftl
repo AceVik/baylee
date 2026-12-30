@@ -1,19 +1,16 @@
-PlanePractice = Planechase · Entraînement
-PlaneIntro = Deux joueurs sur un appareil. Chaque phase principale commence avec six manas. Seule la taille des mains est indiquée.
 PlaneRoll = Lancer le dé
-PlaneNext = Tour suivant
-PlaneWalk = Transplaner
-PlaneChaos = Chaos
-PlaneBlank = Face vierge
-PlaneTest = Essayer sans lancer
-PlaneChoose = Ciblez une créature.
-PlaneDraw = Piochez une carte.
-PlaneKrosa = Toutes les créatures gagnent +2/+2. En cas de chaos, vous pouvez ajouter un mana de chaque couleur.
-PlaneHippo = Toutes les créatures gagnent −5/−0. En cas de chaos, vous pouvez détruire la créature ciblée si sa force est de 0 ou moins.
-PlanePan = Piochez une carte à votre arrivée et en cas de chaos. Piochez une carte supplémentaire à votre étape de pioche.
-PlaneLow = Mana insuffisant. Passez au tour suivant.
-PlaneGone = Détruite
 PlaneDice = Quatre faces vierges, une de chaos et une de transplanage. Le premier lancer est gratuit. Chaque lancer coûte ensuite un mana de plus.
-PlaneDestroy = Détruire cette créature ?
-PlaneGrant = Ajouter cinq manas ?
-PlaneSafe = Force supérieure à 0. La créature reste en jeu.
+PlaneFaceBlank = Face vierge
+PlaneFaceChaos = Chaos
+PlaneFaceWalk = Transplaner
+
+# Planechase, lane D: translate what follows; it is still English.
+
+PlaneRollFree = Free
+PlaneRollWhy = Only in your main phase, while the stack is empty.
+PlaneController = Controlled by { $player }
+LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
+LogPlanarRoll = { $player } rolled the planar die: { $face }
+LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
+LogPlaneswalked = { $player } planeswalked to { $plane }
+LogPlaneStart = The game starts on { $plane }

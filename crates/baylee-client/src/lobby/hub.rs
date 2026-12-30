@@ -261,7 +261,6 @@ impl HubPress {
                     state.shut_the_book();
                 }
                 if state.hub != hub {
-                    state.planes = None;
                     state.hub = hub;
                     scrolled.set(List::Table, 0.0);
                     if hub != Hub::Gateways {

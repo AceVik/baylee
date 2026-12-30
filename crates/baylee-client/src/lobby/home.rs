@@ -134,7 +134,6 @@ pub(super) fn takes_the_book(state: &LobbyState) -> bool {
     matches!(state.lobby.screen(), Screen::Table)
         && (state.room_away || !strips::in_the_room(&state.lobby, false))
         && !state.settings_open()
-        && state.planes.is_none()
         && !state.draft.visible(state)
 }
 
@@ -236,7 +235,6 @@ pub(super) fn come_back(state: &mut LobbyState) -> bool {
     if !escapes(state) {
         return false;
     }
-    state.planes = None;
     if state.hub == Hub::Play {
         if state.book.deep {
             state.book.back = true;

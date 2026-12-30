@@ -241,7 +241,6 @@ impl ReplaysPress {
                 state.replays.seats = Seats::default();
             }
             Self::GoPlay => {
-                state.planes = None;
                 state.hub = Hub::Tables;
             }
             Self::Watch(i) => watch(state, i, None),

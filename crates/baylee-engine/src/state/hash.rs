@@ -136,6 +136,7 @@ impl GameState {
             granted_actions,
             endable_effect_groups,
             next_granted_action,
+            planar,
             next_damage_batch,
             damage_sources,
             source_memory,
@@ -465,6 +466,11 @@ impl GameState {
             h.u16(1383);
             owed_tokens.hash(&mut h);
         }
+        // A game without planes writes nothing, so its hash is the one it had.
+        if let Some(planar) = planar {
+            h.u16(1384);
+            planar.hash(&mut h);
+        }
         h.finish()
     }
 
@@ -588,6 +594,7 @@ impl GameState {
         // that differ only in what is shielded are two states.
         hash_shields(&mut h, self, &position);
         hash_granted_actions(&mut h, self, &position);
+        hash_planar(&mut h, self, &position);
         hash_waiting_turn_effects(&mut h, self, &position);
         hash_attack_tap_rules(&mut h, self, &position);
         hash_source_references(&mut h, self, &position);
@@ -2015,6 +2022,21 @@ fn hash_waiting_turn_effects(
     h.u8(255);
 }
 
+/// The planes as part of the rules-visible situation: which one is face up,
+/// under whom, what the next roll costs and what a planeswalk turns up next.
+/// Nothing without the mode.
+fn hash_planar(h: &mut Hasher, state: &GameState, position: &impl Fn(ObjectId) -> u32) {
+    let Some(planar) = &state.planar else {
+        return;
+    };
+    h.u8(255);
+    h.u16(1384);
+    planar.deck.hash(h);
+    h.u32(planar.face_up.map_or(u32::MAX, position));
+    planar.controller.hash(h);
+    planar.rolls.hash(h);
+}
+
 fn hash_granted_actions(h: &mut Hasher, state: &GameState, position: &impl Fn(ObjectId) -> u32) {
     state.granted_actions.len().hash(h);
     for grant in &state.granted_actions {
@@ -2055,6 +2077,12 @@ fn hash_granted_actions(h: &mut Hasher, state: &GameState, position: &impl Fn(Ob
                 h.u16(535);
                 h.u32(position(target.object));
                 h.u32(target.version);
+            }
+            // Never stored: the roll is offered on the spot. Its tag keeps
+            // the two apart should it ever be.
+            crate::choice::GrantedActionKind::RollPlanarDie => {
+                h.u8(255);
+                h.u16(1385);
             }
         }
     }

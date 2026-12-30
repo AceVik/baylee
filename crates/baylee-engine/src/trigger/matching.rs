@@ -2183,6 +2183,10 @@ fn matches(
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
         }
+        // Planechase, lane A: a planar roll is a die roll too, so `DieRolled`
+        // without a `min_result` and `DiceRolledOnce` hear
+        // `GameEvent::PlanarDieRolled`; what reads a result does not (CR
+        // 901.9d).
         (Trigger::DieRolled { who, min_result }, GameEvent::DiceRolled { player, result, .. }) => {
             min_result.is_none_or(|min| *result >= u32::from(min))
                 && eval::players_for_source(*who, state, you, Some(source))
@@ -2467,6 +2471,10 @@ fn matches(
         (Trigger::AtOnce { .. } | Trigger::ManaAbilityResolves(_), _) => {
             super::at_once::matches(trigger, event, batch, state, you, context)
         }
+        // Planechase, lane A: `ChaosEnsues` hears a chaos face, and
+        // `PlaneswalkedTo` a `Planeswalked` to its own plane that left one
+        // behind (CR 901.5). `PlaneswalkedAway` is queued from the plane that
+        // is turned down, before it is gone.
         _ => false,
     }
 }

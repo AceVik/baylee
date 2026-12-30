@@ -3,6 +3,7 @@ use crate::objects::{CardIdentity, RulesFace, StackText};
 use crate::seats::LossCause;
 use crate::turn::{DayNight, Phase, Step};
 use baylee_core::ids::{AbilityRef, Defender, ObjectId, PlayerId, PrintRef, SeatSet};
+use baylee_core::planar::PlanarFace;
 use serde::{Deserialize, Serialize};
 
 // ----------------------------------------------------------------------- log
@@ -585,6 +586,23 @@ pub enum LogEvent {
         /// How often the Ring has tempted them this game, this time included.
         count: u8,
     },
+    /// A player rolled the planar die (CR 901.9).
+    PlanarDieRolled {
+        /// The player who rolled.
+        player: PlayerId,
+        /// The face it shows.
+        face: PlanarFace,
+    },
+    /// The table is on another plane: a player planeswalked (CR 701.31), or
+    /// the first plane was turned up as the game began (CR 901.5).
+    Planeswalked {
+        /// The planar controller.
+        player: PlayerId,
+        /// The plane now face up.
+        plane: LogObject,
+        /// Whether the game starts on it, so that nobody planeswalked.
+        first: bool,
+    },
 }
 
 impl LogEvent {
@@ -605,6 +623,7 @@ impl LogEvent {
             | Self::BecameMonarch { .. }
             | Self::TookInitiative { .. }
             | Self::DiceRolled { .. }
+            | Self::PlanarDieRolled { .. }
             | Self::CoinFlipped { .. }
             | Self::Lost { .. }
             | Self::GameOver { .. }
@@ -625,7 +644,8 @@ impl LogEvent {
             | Self::TurnedFaceUp { object: o }
             | Self::Voted { object: o, .. }
             | Self::VotedOption { source: o, .. }
-            | Self::Transformed { object: o } => out.push(o),
+            | Self::Transformed { object: o }
+            | Self::Planeswalked { plane: o, .. } => out.push(o),
             Self::Drew { cards, .. }
             | Self::Revealed { cards, .. }
             | Self::CardsKept { cards, .. }
@@ -675,6 +695,7 @@ impl LogEvent {
             | Self::BecameMonarch { .. }
             | Self::TookInitiative { .. }
             | Self::DiceRolled { .. }
+            | Self::PlanarDieRolled { .. }
             | Self::CoinFlipped { .. }
             | Self::Lost { .. }
             | Self::GameOver { .. }
@@ -695,7 +716,8 @@ impl LogEvent {
             | Self::TurnedFaceUp { object: o }
             | Self::Voted { object: o, .. }
             | Self::VotedOption { source: o, .. }
-            | Self::Transformed { object: o } => out.push(o),
+            | Self::Transformed { object: o }
+            | Self::Planeswalked { plane: o, .. } => out.push(o),
             Self::Drew { cards, .. }
             | Self::Revealed { cards, .. }
             | Self::CardsKept { cards, .. }

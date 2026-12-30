@@ -7740,6 +7740,19 @@ pub enum Effect {
         /// How many cards stay on top.
         keep: u8,
     },
+    // Planechase.
+    /// "Planeswalk" (CR 701.31): the planar controller puts the face-up
+    /// plane on the bottom of the planar deck and turns its top card face
+    /// up. Without a planar deck it does nothing.
+    Planeswalk,
+    /// "Reveal the top N cards of your planar deck. Each of the revealed
+    /// cards' chaos abilities triggers. Then put the revealed cards on the
+    /// bottom of your planar deck in any order" (*Pools of Becoming*;
+    /// CR 311.7).
+    ChaosOfRevealedPlanes {
+        /// How many cards are revealed.
+        count: u8,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

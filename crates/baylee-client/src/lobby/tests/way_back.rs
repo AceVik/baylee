@@ -42,7 +42,6 @@ pub(super) enum Page {
     Tower,
     Gateways,
     Draft,
-    Planes,
     Settings,
     History,
     Bans,
@@ -69,7 +68,7 @@ pub(super) enum Page {
     RoomSheet,
 }
 
-pub(super) const PAGES: [Page; 39] = [
+pub(super) const PAGES: [Page; 38] = [
     Page::Home,
     Page::Step,
     Page::StepHouse,
@@ -84,7 +83,6 @@ pub(super) const PAGES: [Page; 39] = [
     Page::Tower,
     Page::Gateways,
     Page::Draft,
-    Page::Planes,
     Page::Settings,
     Page::History,
     Page::Bans,
@@ -215,7 +213,7 @@ pub(super) fn go(app: &mut App, page: Page) {
             state.room_away = true;
         }
         match page {
-            Page::Home | Page::Draft | Page::Planes => state.hub = Hub::Play,
+            Page::Home | Page::Draft => state.hub = Hub::Play,
             Page::Step => state.hub = Hub::Tables,
             Page::StepHouse => {
                 state.hub = Hub::Tables;
@@ -263,10 +261,8 @@ pub(super) fn go(app: &mut App, page: Page) {
             _ => lay_over(state, page),
         }
     }
-    match page {
-        Page::Draft => pretend(app, Press::Draft(crate::lobby::drafting::Action::Open)),
-        Page::Planes => pretend(app, Press::Planes(crate::lobby::planes::Press::Open)),
-        _ => {}
+    if page == Page::Draft {
+        pretend(app, Press::Draft(crate::lobby::drafting::Action::Open));
     }
     for _ in 0..3 {
         app.update();
@@ -460,14 +456,8 @@ fn every_page_leads_back_to_the_game() {
 fn the_walk_misses_nothing_that_can_lie_over_the_table() {
     let mut seen = std::collections::BTreeSet::new();
     for page in PAGES {
-        // The room's sheets need a room, and the practice opens to nobody who
-        // holds a ticket.
-        let at = if page == Page::Planes {
-            At::Game
-        } else {
-            At::Room
-        };
-        let mut app = lobby(at, DESKTOP);
+        // The room's sheets need a room.
+        let mut app = lobby(At::Room, DESKTOP);
         go(&mut app, page);
         seen.extend(up(state(&app)));
     }

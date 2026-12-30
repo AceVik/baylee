@@ -187,6 +187,8 @@ impl GameState {
             granted_actions: Vec::new(),
             endable_effect_groups: Vec::new(),
             next_granted_action: 0,
+            // Planechase, lane A: the mode's deck, shuffled after the libraries.
+            planar: None,
             next_damage_batch: 0,
             damage_sources: Vec::new(),
             source_memory: crate::sources::SourceMemory::default(),

@@ -322,8 +322,7 @@ pub const UNDO: char = '\u{f2ea}';
 pub const LAYERS: char = '\u{f5fd}';
 
 /// `f0ac` — fa-globe (Font Awesome 6 Free, solid; checked in
-/// `fa-solid-900.ttf` cmap): the planes, on the way to the Planechase
-/// practice.
+/// `fa-solid-900.ttf` cmap): Central among the pages an administrator runs.
 pub const GLOBE: char = '\u{f0ac}';
 
 #[cfg(test)]

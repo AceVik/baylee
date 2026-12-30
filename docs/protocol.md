@@ -338,6 +338,19 @@ leaves a returning commander in exile. The trained AI's encoder 7 parts a group
 of permanents by them from rules revision 6 on, by goaded and returning from
 revision 7, so a record from before converts as it did.
 
+## The planar die and a planeswalk (view 119)
+
+A table that plays [Planechase](planechase.md) tells two lines more, both public:
+`LogEvent::PlanarDieRolled` names the player and the face (blank, chaos or
+planeswalk; a planar roll has no number, CR 901.9d), and `LogEvent::Planeswalked`
+the plane that is up now, with `first` for the one a game starts on, where
+nobody planeswalked (CR 901.5). A seat that may roll finds the roll among its
+offers, `GrantedActionKind::RollPlanarDie`, with its price as that offer's cost.
+
+No field is new. The plane is an object of type Plane in the planar controller's
+`command` list, for seats and watchers alike, and no worker that sends the
+version-113 layout plays such a table.
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
@@ -8437,8 +8450,33 @@ artifact does not fall back to another policy. The older numeric protobuf
 `HouseRules.loop_policy` retains 0 = break and 1 = draw, adds 2 = Off, and refuses
 unknown numbers. Missing numeric fields retain their legacy meaning.
 
-The game engine has no planar deck or planar die. A room must not advertise
-Planechase. The [local practice board](planechase.md) has no wire actions.
+### Table modes
+
+`RoomSetup.modes` is what a host switched on beside the game type; every mode
+goes with every type and with every other mode. It is left out when there is
+none, so a table without modes is the bytes it always was.
+
+| Field | Mode |
+| --- | --- |
+| `planechase.sets` | [Planechase](planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
+| `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
+
+- **No table starts with a mode yet**: the gateway answers a `configure` that
+  asks for one with `400`.
+- **A gateway from before a mode drops it** and sends the room back without it.
+  A client compares that answer with what it asked for. For the same reason a
+  field a build does not know is no error, and a set it does not know reads as
+  `Unknown`, which no table starts with: a client reads the whole table list at
+  once, and one newer table in it must not cost the rest.
+- **A room cannot name the cards.** The game's preset carries the modes as
+  `HouseRules.modes` and the planar deck beside them as
+  `HouseRules.planar_deck`, sorted, so a record holds the exact deck and a later
+  build that has more planes replays it. The engine shuffles it, and its order
+  is in no view, log line or fork.
+- **A ranked duel plays no mode**: the preset is refused
+  (`PresetError::RankedWithModes`), and `HouseRules::is_ranked` says no.
+- **The engine has to know them.** One whose link revision is below
+  `TABLE_MODES_LINK` (5) would ignore the field and start a plain table.
 
 ### A mixed table
 

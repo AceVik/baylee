@@ -196,6 +196,9 @@ impl GameState {
             GrantedActionKind::EndContinuousEffects { target } => {
                 self.end_continuous_effect_group(id, target);
             }
+            // Planechase, lane A: `crate::planar` rolls the die. Nothing
+            // offers it yet, and no stored grant ever has this kind.
+            GrantedActionKind::RollPlanarDie => {}
         }
         true
     }

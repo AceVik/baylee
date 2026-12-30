@@ -378,6 +378,9 @@ pub fn sync_granted_activated(state: &mut GameState, lookup: &impl CardLookup) {
     }
     let mut has_battlefield_grant = false;
     for effect in state.effects.iter() {
+        // Planechase, lane B: `GrantsUnearthManaCost` is listed here with its
+        // siblings and gets an arm below, which is `GrantsUnearth`'s with the
+        // card's own mana cost, for creature cards.
         if matches!(
             effect.modifier,
             Modifier::GrantsEncoreManaCost
