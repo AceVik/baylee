@@ -74,7 +74,7 @@ EchoesRunSortFamilyTip = Ordina per famiglia oggetto
 EchoesRunSortRarityTip = Ordina per rarità
 EchoesRunGroupsTip = Raggruppa oggetti
 EchoesFreezeShelfTip = Congela scaffale – conserva gli oggetti invenduti per la prossima visita
-EchoesThawShelfTip = Scaffale congelato – clicca per scongelare
+EchoesThawShelfTip = Scaffale congelato – premi per scongelare
 EchoesDeckButtonTip = Modifica deck ({ $count } carte)
 EchoesRetireTip = Abbandona – termina questa spedizione
 EchoesNotEnoughGold = Oro insufficiente
@@ -89,7 +89,7 @@ EchoesRewardNeedMore =
         [one] Scegli ancora 1 carta per continuare
        *[other] Scegli ancora { $count } carte per continuare
     }
-EchoesRewardMaxSelected = Selezione piena – clicca prima una carta selezionata per deselezionarla
+EchoesRewardMaxSelected = Selezione piena – deseleziona prima una carta
 EchoesRewardEarnedGold = +{ $gold } oro
 EchoesRewardGoldBreakdownTip = Mostra dettaglio oro
 EchoesRewardSourceDuel = Completamento duello

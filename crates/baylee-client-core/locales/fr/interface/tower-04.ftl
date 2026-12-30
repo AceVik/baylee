@@ -74,7 +74,7 @@ EchoesRunSortFamilyTip = Trier par famille d’objet
 EchoesRunSortRarityTip = Trier par rareté
 EchoesRunGroupsTip = Grouper les objets
 EchoesFreezeShelfTip = Figer l’étal – conserver les invendus pour la prochaine visite
-EchoesThawShelfTip = Étal figé – cliquez pour le libérer
+EchoesThawShelfTip = Étal figé – appuyez pour le libérer
 EchoesDeckButtonTip = Modifier le deck ({ $count } cartes)
 EchoesRetireTip = Abandonner cette expédition
 EchoesNotEnoughGold = Pas assez d’or
@@ -89,7 +89,7 @@ EchoesRewardNeedMore =
         [one] Choisissez encore 1 carte pour continuer
        *[other] Choisissez encore { $count } cartes pour continuer
     }
-EchoesRewardMaxSelected = Sélection complète – cliquez d’abord sur une carte sélectionnée pour la désélectionner
+EchoesRewardMaxSelected = Sélection complète – désélectionnez d’abord une carte
 EchoesRewardEarnedGold = +{ $gold } or
 EchoesRewardGoldBreakdownTip = Afficher le détail de l’or
 EchoesRewardSourceDuel = Fin du duel

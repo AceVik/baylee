@@ -229,13 +229,13 @@ BuildViewCompact = Compact view
 BuildSortCriterionTip = Choose sort criterion
 
 # The tooltip of the pool's sort direction button, ascending.
-BuildSortDirAscTip = Sort direction: Ascending (click for Descending)
+BuildSortDirAscTip = Sort direction: Ascending (press for Descending)
 
 # The tooltip of the pool's sort direction button, descending.
-BuildSortDirDescTip = Sort direction: Descending (click to unset)
+BuildSortDirDescTip = Sort direction: Descending (press to unset)
 
 # The tooltip of the pool's sort direction button, in the default order.
-BuildSortDirUnsetTip = Sort direction: Default order (click for Ascending)
+BuildSortDirUnsetTip = Sort direction: Default order (press for Ascending)
 
 # The heading of the deck's saved format variants.
 BuildVariantsTitle = Format variants of this deck

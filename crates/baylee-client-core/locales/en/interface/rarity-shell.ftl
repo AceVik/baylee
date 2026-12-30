@@ -254,7 +254,7 @@ ShellDeckRecord = Deck record
 ShellProfileGames = Games
 ShellProfileStreak = Best streak
 ShellProfileNoGames = No games recorded yet
-ShellProfileActions = Click your handle for account actions
+ShellProfileActions = Press your handle for account actions
 
 # The text-size row (Display & Interface).
 ShellTextSize = Text size

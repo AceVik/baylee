@@ -98,7 +98,7 @@ EchoesRunSortFamilyTip = Sort by item family
 EchoesRunSortRarityTip = Sort by rarity
 EchoesRunGroupsTip = Group items
 EchoesFreezeShelfTip = Freeze shelf — keep unsold items for your next visit
-EchoesThawShelfTip = Shelf frozen — click to unfreeze
+EchoesThawShelfTip = Shelf frozen — press to unfreeze
 # Arguments: count
 EchoesDeckButtonTip = Edit deck ({ $count } cards)
 EchoesRetireTip = Retire — abandon this expedition
@@ -117,7 +117,7 @@ EchoesRewardNeedMore = { $count ->
     [one] Choose 1 more card to continue
    *[other] Choose { $count } more cards to continue
     }
-EchoesRewardMaxSelected = Selection full — click a selected card to deselect it first
+EchoesRewardMaxSelected = Selection full — deselect a card first
 # Arguments: gold
 EchoesRewardEarnedGold = +{ $gold } gold
 EchoesRewardGoldBreakdownTip = Show gold breakdown

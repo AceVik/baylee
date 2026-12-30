@@ -84,10 +84,10 @@ OpeningHandBattlefieldAsk = Opening hand: begin the game with this card on the b
 OpeningHandRevealAsk = Opening hand: reveal this card from your opening hand?
 
 # Click a card in your hand
-HintClickHand = Click a card in your hand
+HintClickHand = Choose a card in your hand
 
 # Click what you are choosing
-HintClickBoard = Click what you are choosing
+HintClickBoard = Choose directly on the table
 
 # Type to narrow the list
 HintTypeToFilter = Type to narrow the list

@@ -71,7 +71,7 @@ EchoesRunSortFamilyTip = 아이템 계열별 정렬
 EchoesRunSortRarityTip = 희귀도순 정렬
 EchoesRunGroupsTip = 아이템 그룹화
 EchoesFreezeShelfTip = 진열대 고정 – 팔리지 않은 아이템을 다음 방문까지 유지
-EchoesThawShelfTip = 진열대 고정됨 – 클릭하여 고정 해제
+EchoesThawShelfTip = 진열대 고정됨 – 눌러서 고정 해제
 EchoesDeckButtonTip = Deck 편집 (카드 { $count }장)
 EchoesRetireTip = 중단 – 이 탐험 포기
 EchoesNotEnoughGold = 골드 부족
@@ -85,7 +85,7 @@ EchoesRewardNeedMore =
     { $count ->
        *[other] 계속하려면 카드 { $count }장을 더 선택하세요
     }
-EchoesRewardMaxSelected = 선택이 가득 찼습니다 – 먼저 선택한 카드를 클릭해 해제하세요
+EchoesRewardMaxSelected = 선택이 가득 찼습니다 – 먼저 선택한 카드를 해제하세요
 EchoesRewardEarnedGold = 골드 +{ $gold }
 EchoesRewardGoldBreakdownTip = 골드 내역 보기
 EchoesRewardSourceDuel = 대결 완료

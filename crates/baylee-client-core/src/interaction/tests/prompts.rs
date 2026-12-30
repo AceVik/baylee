@@ -1023,7 +1023,7 @@ fn a_payment_window_says_what_it_is_instead_of_your_move() {
     for turn in [Turn::Mine, Turn::Theirs] {
         assert_eq!(
             i.prompt().headline(Lang::En, turn, None, true),
-            "You owe mana. Click a land to swap it in or out; nothing taps until you pay."
+            "You owe mana. Choose a land to swap it in or out; nothing taps until you pay."
         );
         assert_eq!(
             i.prompt().headline(Lang::De, turn, None, true),
