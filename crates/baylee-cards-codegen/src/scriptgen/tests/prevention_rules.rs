@@ -329,6 +329,33 @@ fn source_only_damage_prevention_preserves_command_and_battlefield_zone_boundari
 }
 
 #[test]
+fn an_attacking_recipient_does_not_limit_the_kind_of_damage() {
+    let rule = |what| {
+        read(&format!(
+            "Name:Shield Captain\nTypes:Creature Soldier\nPT:3/3\n\
+        R:Event$ DamageDone | ValidTarget$ Creature.YouCtrl+attacking+Other | IsCombat$ True | Prevent$ True | Description$ Prevent all {what} that would be dealt to other attacking creatures you control."
+        ))
+    };
+    assert!(rule("damage").abilities[0].contains("Modifier::PreventDamageFrom("));
+    assert!(rule("combat damage").abilities[0].contains("Modifier::PreventCombatDamageFrom("));
+}
+
+#[test]
+fn preventing_the_hit_differs_from_preventing_one_point_per_counter() {
+    let rule = |description| {
+        read(&format!(
+            "Name:Glass Sentinel\nTypes:Creature Spirit\nPT:1/1\n\
+        R:Event$ DamageDone | ValidTarget$ Card.Self+counters_GE1_P1P1 | ReplaceWith$ Spend | PreventionEffect$ True | AlwaysReplace$ True | Description$ {description}\n\
+        SVar:Spend:DB$ RemoveCounter | Defined$ ReplacedTarget | CounterType$ P1P1 | CounterNum$ ReplaceCount$DamageAmount"
+        ))
+    };
+    assert!(rule("If damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove that many +1/+1 counters from it.")
+        .abilities[0].contains("Modifier::PreventDamageRemovingCounters"));
+    assert!(rule("For each 1 damage that would be dealt to this creature, remove a +1/+1 counter from it and prevent that 1 damage.")
+        .abilities[0].contains("Modifier::CountersPreventDamage"));
+}
+
+#[test]
 fn counter_damage_prevention_and_refusals() {
     let direct_self = read(
         "Name:PrismMorph\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\n\

@@ -12,7 +12,7 @@ card!(
     scryfall_id = "28c1b84a-a21b-4df1-9fc9-5b387fb56810",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Selvala, Explorer Returned",
         mana_cost = mana!("{1}{G}{W}"),

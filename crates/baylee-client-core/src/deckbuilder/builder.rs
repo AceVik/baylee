@@ -1468,12 +1468,13 @@ impl DeckBuilder {
     /// printing may still require an extra choice before it can be added.
     #[must_use]
     pub fn can_add(&self, slot: usize, zone: Zone) -> bool {
+        self.limited_add(slot, zone) && self.room_in_zone(slot, zone)
+    }
+
+    fn room_in_zone(&self, slot: usize, zone: Zone) -> bool {
         let Some(card) = self.pool.get(slot) else {
             return false;
         };
-        if !self.limited_add(slot, zone) {
-            return false;
-        }
         // The realm's only copy limit is the owned stock. It applies
         // to spells and basic lands alike.
         if self.adventure() {
@@ -1509,9 +1510,15 @@ impl DeckBuilder {
         if !self.can_add(slot, zone) {
             return false;
         }
-        let Some(card) = self.pool.get(slot) else {
+        let Some(print) = self.accepted_print(slot, zone, print) else {
             return false;
         };
+        self.put_copy(slot, zone, print);
+        true
+    }
+
+    fn accepted_print(&self, slot: usize, zone: Zone, print: PrintChoice) -> Option<PrintChoice> {
+        let card = self.pool.get(slot)?;
         let print = self
             .limited()
             .and_then(|limits| limits.stock.get(&card.index))
@@ -1524,8 +1531,15 @@ impl DeckBuilder {
                 .circled_colors
                 .is_some_and(|pair| !self.circles_allowed(pair))
         {
-            return false;
+            return None;
         }
+        let entries = self.entries(zone);
+        (entries.len() < MAX_DECK_LINES
+            || entries.iter().any(|e| e.slot == slot && e.print == print))
+        .then_some(print)
+    }
+
+    fn put_copy(&mut self, slot: usize, zone: Zone, print: PrintChoice) {
         let entries = match zone {
             Zone::Main => &mut self.main,
             Zone::Side => &mut self.side,
@@ -1536,9 +1550,6 @@ impl DeckBuilder {
         {
             entry.count += 1;
         } else {
-            if entries.len() >= MAX_DECK_LINES {
-                return false;
-            }
             entries.push(Entry {
                 slot,
                 count: 1,
@@ -1551,7 +1562,6 @@ impl DeckBuilder {
         self.last_added.insert(0, slot);
         self.last_added.truncate(LAST_ADDED);
         self.sort_zone(zone);
-        true
     }
 
     /// Removes one copy, dropping the row when the last one goes.
@@ -2421,25 +2431,40 @@ impl DeckBuilder {
 
     // -------------------------------------------------- between the zones
 
+    /// A move uses a copy already owned. Check the destination before taking
+    /// anything out of the source, including its limit on distinct printings.
+    #[must_use]
+    pub fn can_move_entry(&self, at: usize, from: Zone, to: Zone) -> bool {
+        self.moving_copy(at, from, to).is_some()
+    }
+
+    fn moving_copy(&self, at: usize, from: Zone, to: Zone) -> Option<(usize, PrintChoice)> {
+        let entry = self.entries(from).get(at)?;
+        let slot = entry.slot;
+        if from == to
+            || self.fixed_commander(slot)
+            || !self.limited_room(to)
+            || !self.room_in_zone(slot, to)
+        {
+            return None;
+        }
+        Some((slot, self.accepted_print(slot, to, entry.print.clone())?))
+    }
+
     /// Moves one copy of an entry to the other zone, printing and all.
     ///
     /// Not remove-then-add at the call site, because that would drop the
     /// chosen printing: a foil moved to the sideboard has to arrive as the
     /// same piece of cardboard it left as.
     pub fn move_entry(&mut self, at: usize, from: Zone, to: Zone) -> bool {
-        // Refusing a full limited destination must not first remove the card
-        // from its source. Ownership itself is unchanged by a move.
-        if from == to || !self.limited_room(to) {
-            return false;
-        }
-        let Some(entry) = self.entries(from).get(at) else {
+        let Some((slot, print)) = self.moving_copy(at, from, to) else {
             return false;
         };
-        let (slot, print) = (entry.slot, entry.print.clone());
         if !self.remove_at(at, from) {
             return false;
         }
-        self.add_print(slot, to, print)
+        self.put_copy(slot, to, print);
+        true
     }
 
     // ---------------------------------------------------------- the wire

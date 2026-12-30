@@ -187,6 +187,7 @@ fn elsewhere(state: &LobbyState, outside: Option<&crate::outside::OuterKeys>) ->
 /// Reads the keys while the book is in front.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn keys(
+    hand: Option<Res<crate::lobby::carry::Hand>>,
     mut keys: MessageReader<KeyboardInput>,
     codes: Option<Res<ButtonInput<KeyCode>>>,
     outside: Option<Res<crate::outside::OuterKeys>>,
@@ -200,7 +201,10 @@ pub(super) fn keys(
         Option<ResMut<InputFocusVisible>>,
     ),
 ) {
-    if !reading.in_front() || elsewhere(&state, outside.as_deref()) {
+    if hand.is_some_and(|h| h.cancelled)
+        || !reading.in_front()
+        || elsewhere(&state, outside.as_deref())
+    {
         keys.clear();
         return;
     }

@@ -22,7 +22,7 @@ card!(
     oracle_id = "3c86541c-3601-4a38-8872-39705e41303a",
     scryfall_id = "3f440fa1-5387-41d6-a80f-5b19dbb21514",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rise of the Witch-king",
         mana_cost = mana!("{2}{B}{G}"),

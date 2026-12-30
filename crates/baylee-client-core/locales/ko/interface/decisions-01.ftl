@@ -145,3 +145,5 @@ NounCardsToTop =
     { $count ->
        *[other] 내 서고 맨 위에 놓을 카드
     }
+
+ChoiceToGiveControl = { $player } 님이 { $object }의 조종권을 넘김

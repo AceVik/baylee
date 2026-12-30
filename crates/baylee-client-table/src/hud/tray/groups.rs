@@ -71,6 +71,18 @@ fn words_of(heading: Heading, cards: usize, ctx: &GridCtx<'_>) -> String {
     }
 }
 
+/// A fixed heading over one of two scrolling lists.
+pub(super) fn pile_heading(commands: &mut Commands, zone: BrowseZone, ctx: &GridCtx<'_>) -> Entity {
+    let heading = Heading::Pile(zone);
+    let group = Group {
+        heading: Some(heading),
+        cards: ctx.browser.tab_count(zone, ctx.view),
+        folded: None,
+        lines: vec![],
+    };
+    spawn_heading(commands, &group, heading, ctx)
+}
+
 /// A run's name, then a rule that runs out to the right.
 fn spawn_heading(
     commands: &mut Commands,

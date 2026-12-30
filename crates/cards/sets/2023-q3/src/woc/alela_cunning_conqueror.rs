@@ -10,7 +10,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::FAERIE),
     Filter::ControlledByYou,
 ]);
@@ -22,7 +21,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Alela, Cunning Conqueror",
         mana_cost = mana!("{2}{U}{B}"),

@@ -3261,7 +3261,8 @@ SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
     assert!(
         odd_cast.abilities[0]
             .contains("Condition::Not(&Condition::AmountIsEven(Amount::RememberedManaValue))")
-            && odd_cast.abilities[0].contains("Effect::DrawCards { amount: Amount::Fixed(1) }"),
+            && odd_cast.abilities[0].contains("zone: ZoneSel::LibraryYou")
+            && odd_cast.abilities[0].contains("Effect::draw(1)"),
         "{:?}",
         odd_cast.abilities
     );

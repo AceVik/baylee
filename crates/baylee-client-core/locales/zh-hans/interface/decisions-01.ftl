@@ -145,3 +145,5 @@ NounCardsToTop =
     { $count ->
        *[other] 张要置于你牌库顶的牌
     }
+
+ChoiceToGiveControl = { $player } 交出 { $object } 的操控权

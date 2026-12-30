@@ -1,4 +1,8 @@
 #[cfg(test)]
+#[path = "arrange_tests.rs"]
+mod arrange_tests;
+
+#[cfg(test)]
 #[path = "tactical_tests.rs"]
 mod tactical_tests;
 
@@ -130,7 +134,11 @@ mod tests {
                 panic!("name action")
             };
             let printed = &baylee_cards::by_index(card).unwrap().faces[usize::from(face)];
-            assert!(!printed.supertypes.contains(baylee_core::types::SupertypeSet::BASIC));
+            assert!(
+                !printed
+                    .supertypes
+                    .contains(baylee_core::types::SupertypeSet::BASIC)
+            );
             nonbasic_land |= printed.types.intersects(TypeSet::LAND);
         }
         assert!(nonbasic_land, "a nonbasic land remains a legal name");

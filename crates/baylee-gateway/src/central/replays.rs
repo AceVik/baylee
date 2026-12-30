@@ -2,9 +2,12 @@
 //! fallback tag can belong to somebody else at Central. Never use a
 //! local name to decide that an account is public.
 use super::Bridge;
-use central_api::ranked::{Format, Id, PLAYED_PAGE, export::Verdict};
+use central_api::{
+    profile::parse_canonical_handle,
+    ranked::{HostRequest, HostResponse, PLAYED_PAGE, PublicPlayedMatch},
+    wire::{Request, Response},
+};
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -44,73 +47,8 @@ impl Profiles {
     }
 }
 
-// Separate operations so an older Central can reject them without
-// changing the meaning of any existing, closed wire type.
-#[derive(Serialize)]
-#[serde(tag = "operation", rename_all = "snake_case")]
-enum Question<'a> {
-    GatewayPlayers { accounts: Vec<Id> },
-    RankedHost { request: HostQuestion<'a> },
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum HostQuestion<'a> {
-    PublicPlayed { handle: &'a str, before: Option<Id> },
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "result", rename_all = "snake_case", deny_unknown_fields)]
-enum Answer {
-    GatewayPlayers { players: Vec<Player> },
-    RankedHost { response: HostAnswer },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-enum HostAnswer {
-    PublicPlayed { matches: Vec<Rated>, more: bool },
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Player {
-    account: Id,
-    handle: String,
-}
-
-/// A finished ranked match this gateway hosted. Only Central can
-/// associate its pseudonymous chair with a public player.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Rated {
-    game: Id,
-    pub(crate) seat: u8,
-    // The local recording supplies the date and the book shows only the change.
-    #[serde(rename = "day")]
-    _day: i64,
-    #[serde(rename = "elo")]
-    _elo: i32,
-    pub(crate) format: Format,
-    pub(crate) result: Verdict,
-    pub(crate) delta: i32,
-    pub(crate) opponent: Opponent,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Opponent {
-    pub(crate) handle: Option<String>,
-    pub(crate) ai: bool,
-}
-
-fn canonical(handle: &str) -> bool {
-    central_api::profile::parse_handle(handle)
-        .is_ok_and(|(name, tag)| central_api::profile::handle(name, tag) == handle)
-}
-
 impl Bridge {
-    async fn book_answer(&self, question: Question<'_>) -> Option<Answer> {
+    async fn book_answer(&self, question: Request) -> Option<Response> {
         let _queued = self.pending.try_acquire().ok()?;
         let _turn = self.in_flight.acquire().await.ok()?;
         self.transport
@@ -147,9 +85,8 @@ impl Bridge {
             return names;
         }
         let accounts = missing.iter().map(|id| *id.as_bytes()).collect();
-        let Some(Answer::GatewayPlayers { players }) = self
-            .book_answer(Question::GatewayPlayers { accounts })
-            .await
+        let Some(Response::GatewayPlayers { players }) =
+            self.book_answer(Request::GatewayPlayers { accounts }).await
         else {
             return names;
         };
@@ -157,7 +94,9 @@ impl Bridge {
         let mut requested = missing.iter();
         for player in players {
             let id = Uuid::from_bytes(player.account);
-            if !requested.any(|account| *account == id) || !canonical(&player.handle) {
+            if !requested.any(|account| *account == id)
+                || parse_canonical_handle(&player.handle).is_err()
+            {
                 return names;
             }
             verified.insert(id, player.handle);
@@ -171,14 +110,17 @@ impl Bridge {
 
     /// Bounded like the seated replay list. Never guess a game id from
     /// day, result or position in the public ranked history.
-    pub(crate) async fn public_ranked(&self, handle: &str) -> BTreeMap<String, Rated> {
+    pub(crate) async fn public_ranked(&self, handle: &str) -> BTreeMap<String, PublicPlayedMatch> {
         let mut found = BTreeMap::new();
         let mut before = None;
         for _ in 0..8 {
-            let request = HostQuestion::PublicPlayed { handle, before };
-            let Some(Answer::RankedHost {
-                response: HostAnswer::PublicPlayed { matches, more },
-            }) = self.book_answer(Question::RankedHost { request }).await
+            let request = HostRequest::PublicPlayed {
+                handle: handle.to_owned(),
+                before,
+            };
+            let Some(Response::RankedHost {
+                response: HostResponse::PublicPlayed { matches, more },
+            }) = self.book_answer(Request::RankedHost { request }).await
             else {
                 return BTreeMap::new();
             };
@@ -192,7 +134,7 @@ impl Bridge {
                         .opponent
                         .handle
                         .as_deref()
-                        .is_some_and(|s| !canonical(s))
+                        .is_some_and(|s| parse_canonical_handle(s).is_err())
                 {
                     return BTreeMap::new();
                 }

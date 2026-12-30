@@ -10,6 +10,32 @@ struct CounterTotalScope {
 }
 
 impl Tx<'_> {
+    /// The second target receives the counters. Their number comes from
+    /// the first target, and only if the exile actually happened.
+    pub(super) fn counters_from_exiled_card(&self, effects: &mut Vec<String>) {
+        let [exile, counters] = effects.as_slice() else {
+            return;
+        };
+        if !exile.starts_with("Effect::exile(")
+            || !counters.starts_with("Effect::WithSecondTarget(&[Effect::AddCounter {")
+        {
+            return;
+        }
+        let Some(said) = self.rule_sentence() else {
+            return;
+        };
+        let counters = if said.contains("power of the card you exiled") {
+            counters.replace("Amount::TargetPower", "Amount::RememberedPower")
+        } else if said.contains("mana value of the permanent exiled this way") {
+            counters.replace("Amount::TargetCmc", "Amount::RememberedManaValue")
+        } else {
+            return;
+        };
+        *effects = vec![format!(
+            "Effect::CaptureAffected {{ first: &[{exile}], then: &[{counters}] }}"
+        )];
+    }
+
     pub(super) fn counter_total_amount(&mut self, def: &str, static_only: bool) -> Option<String> {
         let (filter, kind, scope) = self.counter_total_parts(def, !static_only, false)?;
         let controller = scope

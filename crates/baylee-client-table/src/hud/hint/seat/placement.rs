@@ -22,6 +22,7 @@ pub(in crate::hud::hint) fn area(
 /// on the bottom strip gets the space above it. A tall mid-table card can
 /// move to either side before it has to shrink.
 fn fit(owner: Rect, size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
+    // Stay beside the source even when it lies outside the available room.
     let lo = area.min + Vec2::splat(EDGE);
     let hi = area.max - Vec2::splat(EDGE);
     let mut best = None;
@@ -49,12 +50,45 @@ fn fit(owner: Rect, size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
     best
 }
 
-/// A pinned card has no cursor to avoid. Use the center of the safe area,
-/// leaving its close button in reach even with a tall, decorated profile.
-fn centered(size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
-    let room = area.size() - Vec2::splat(EDGE * 2.);
-    let scale = (room / size).min_element().min(1.);
-    (scale > 0.).then_some((area.center(), scale))
+/// Reserve the hand first, then consider all four sides of the decision.
+pub fn beside(owner: Rect, size: Vec2, safe: Rect, question: Option<Rect>) -> Option<(Vec2, f32)> {
+    let limit = (safe.width() / (3. * size.x)).min(1.);
+    let size = size * limit;
+    let try_in = |r: Rect| fit(owner, size, r).map(|(center, k)| (center, k * limit));
+    let Some(q) = question
+        .map(|q| q.intersect(safe))
+        .filter(|q| !q.is_empty())
+    else {
+        return try_in(safe);
+    };
+    [
+        Rect {
+            min: safe.min,
+            max: safe.max.with_y(q.min.y),
+        },
+        Rect {
+            min: safe.min,
+            max: safe.max.with_x(q.min.x),
+        },
+        Rect {
+            min: safe.min.with_x(q.max.x),
+            max: safe.max,
+        },
+        Rect {
+            min: safe.min.with_y(q.max.y),
+            max: safe.max,
+        },
+    ]
+    .into_iter()
+    .filter_map(try_in)
+    .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// The sheet meets the safe edge and fills the available height in landscape.
+pub fn sheet(size: Vec2, safe: Rect) -> Option<(Vec2, f32)> {
+    let k = (safe.size() / size).min_element();
+    (k > 0. && k.is_finite())
+        .then_some((Vec2::new(safe.max.x - size.x * k * 0.5, safe.center().y), k))
 }
 
 fn fade_shade(panel: &Panel, shades: &mut Query<&mut BackgroundColor>, amount: f32) {
@@ -94,6 +128,8 @@ pub(in crate::hud::hint) fn move_tree(
     }
 }
 
+use super::face::{OriginalInk, reveal};
+
 /// Wait for measured glyphs, then anchor once at the real transformed edge
 /// of the owner. Never feed an animated size back into the anchor.
 #[allow(clippy::too_many_arguments)] // a Bevy system
@@ -105,6 +141,9 @@ pub(crate) fn place(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut shades: Query<&mut BackgroundColor>,
+    duel: Option<Res<crate::Duel>>,
+    questions: Query<Entity, With<crate::hud::ledge::drawer::DrawerZoom>>,
+    mut inks: Query<(&mut TextColor, Option<&OriginalInk>)>,
     children: Query<&Children>,
     mut transforms: Query<(&ComputedNode, &mut UiGlobalTransform)>,
     mut panels: Query<(
@@ -145,24 +184,38 @@ pub(crate) fn place(
         return;
     }
     let anchor = if panel.shade.is_some() {
-        centered(size, safe)
+        sheet(size, safe)
     } else {
+        let mut room = safe;
+        if duel.as_ref().is_some_and(|d| d.view.is_some()) {
+            room.max.y -= crate::hud::HAND_ZONE_H;
+        }
+        let question = questions
+            .iter()
+            .filter_map(|e| transforms.get(e).ok())
+            .map(|(n, t)| hint_bounds(n, t))
+            .reduce(|a, b| a.union(b));
         transforms
             .get(panel.source)
             .ok()
             .filter(|(owner, _)| owner.size().min_element() > 0.)
-            .and_then(|(owner, position)| fit(hint_bounds(owner, position), size, safe))
+            .and_then(|(owner, position)| {
+                beside(hint_bounds(owner, position), size, room, question)
+            })
     };
     let Some((center, fit)) = anchor else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
-    let at = center - size * 0.5;
+
     if panel.progress < 1. {
-        panel.progress = motion::step(panel.progress, motion::ZOOM_IN, time.delta_secs(), still);
+        panel.progress = motion::step(panel.progress, 0.12, time.delta_secs(), still);
+        reveal(&mut commands, entity, panel.progress, &children, &mut inks);
     }
     fade_shade(&panel, &mut shades, panel.progress);
-    let scale = fit * motion::opening(panel.progress).min(1.);
+    let scale = fit;
+    let center = center + Vec2::Y * 6. * (1. - panel.progress);
+    let at = center - size * 0.5;
     if node.left != px(at.x) || node.top != px(at.y) {
         node.left = px(at.x);
         node.top = px(at.y);
@@ -182,14 +235,13 @@ mod tests {
 
     #[test]
     fn a_pinned_card_and_its_buttons_fit_even_a_tall_profile_between_cutouts() {
-        let safe = Rect::from_corners(Vec2::new(90., 10.), Vec2::new(1440., 700.));
-        for size in [Vec2::new(792., 415.), Vec2::new(792., 790.)] {
-            let (at, scale) = centered(size, safe).unwrap();
+        let safe = Rect::from_corners(Vec2::new(44., 0.), Vec2::new(800., 390.));
+        for size in [Vec2::new(920., 652.), Vec2::new(920., 720.)] {
+            let (at, scale) = sheet(size, safe).unwrap();
             let rect = Rect::from_center_size(at, size * scale);
-            assert_eq!(at, safe.center());
-            assert!(rect.min.cmpge(safe.min + Vec2::splat(EDGE - 0.1)).all());
-            assert!(rect.max.cmple(safe.max - Vec2::splat(EDGE - 0.1)).all());
-            assert!(scale * 80. >= 44.);
+            assert!(rect.max.abs_diff_eq(safe.max, 0.01));
+            assert!(rect.min.x >= safe.min.x && rect.min.y.abs() < 0.01);
+            assert!(scale * 84. >= 44.);
         }
     }
 

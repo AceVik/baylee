@@ -28,8 +28,6 @@ mod receipt;
 pub(crate) use api::replica::TableDeck as SeatDeck;
 pub(super) use receipt::movement;
 mod seat_decks;
-mod standing_preview;
-pub(super) use standing_preview::StandingPreview;
 #[cfg(feature = "dev-control")]
 pub(crate) mod visual_fixture;
 pub(super) use draw::draw;
@@ -445,11 +443,7 @@ pub(super) fn install(app: &mut App) {
     );
     app.add_systems(
         PostUpdate,
-        (
-            standing_preview::place,
-            draw::scroll_self_into_view,
-            draw::update_scroll_edges,
-        )
+        (draw::scroll_self_into_view, draw::update_scroll_edges)
             .chain()
             .after(bevy::ui::UiSystems::Layout)
             .before(bevy::ui::UiSystems::PostLayout),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "b278baec-573a-4864-9bc5-4941ceb5adb2",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mordant Dragon",
         mana_cost = mana!("{3}{R}{R}{R}"),
@@ -39,7 +39,7 @@ card!(
             Trigger::DealsCombatDamageToPlayer(&Filter::This),
             &[Effect::MayDo {
                 effects: &[Effect::DealDamage {
-                    amount: Amount::SourcePower,
+                    amount: Amount::EventAmount,
                     target: TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE)
                 }]
             }],

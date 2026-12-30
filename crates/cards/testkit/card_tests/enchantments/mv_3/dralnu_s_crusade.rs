@@ -73,3 +73,8 @@ fn dralnu_s_crusade_pumps_the_goblins_on_both_sides_of_the_table_and_no_other_cr
          subtype would have pumped this one too"
     );
 }
+
+#[test]
+fn dralnu_s_crusade_includes_a_kindred_artifact() {
+    super::legends_kit::kindred_statics(baylee_core::generated::index::DRALNU_S_CRUSADE, 3);
+}

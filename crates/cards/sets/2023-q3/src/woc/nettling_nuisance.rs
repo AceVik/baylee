@@ -9,7 +9,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::FAERIE),
     Filter::ControlledByYou,
 ]);
@@ -20,7 +19,7 @@ card!(
     scryfall_id = "5826d347-9160-4471-af6f-ae6712048301",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nettling Nuisance",
         mana_cost = mana!("{2}{B}"),

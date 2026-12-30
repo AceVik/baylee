@@ -175,6 +175,7 @@ fn balduvian_dead_still_pays_when_its_ability_is_countered() {
 fn below_revision_1_balduvian_dead_is_a_two_three_without_the_token_ability() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(0)
         .battlefield(
             0,
             &[

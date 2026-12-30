@@ -62,6 +62,10 @@ impl Tx<'_> {
         let saved_in_chain = std::mem::replace(&mut self.in_chain_resolution, true);
         let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain))
             .and_then(|()| self.hold_to_several_players(chain));
+        if result.is_some() && !saved_in_chain {
+            self.order_draw_and_discard(&mut chain.effects);
+            self.counters_from_exiled_card(&mut chain.effects);
+        }
         self.in_chain_resolution = saved_in_chain;
         self.wave28_remembered_target_player = saved_wave28_rem_player;
         self.wave28_chain_has_object_target = saved_wave28_obj_tgt;
@@ -1272,6 +1276,14 @@ impl Tx<'_> {
             }
         };
 
+        // A later target (for instance the defending creature to tap)
+        // must not take the attacking creature's place in Filter::Reference.
+        let refers_to_attacker = matches!(api.as_str(), "PutCounter" | "Pump")
+            && matches!(
+                p.peek("Defined"),
+                Some("TriggeredAttackerLKICopy" | "TriggeredAttacker")
+            )
+            && self.later_line_targets(sub.as_deref());
         let mut wrap_in_second_target = false;
         let mut wave27c_multi_wrap: Option<super::wave27c::MultiTargetAction> = None;
         let effects = if !second_target_here
@@ -3488,20 +3500,32 @@ impl Tx<'_> {
                 effects
             }
         };
-        // A remembered-object condition gates the payment question as well as
-        // the zone change: do not ask any player to pay when no captured object
-        // matches. Other lines retain their established condition/payment order.
+        // The condition on "if ..., you may discard" or "counter ... unless"
+        // gates the offer itself, just as a condition on a remembered card
+        // gates both its price and the zone change.
         let condition_outside_unless = unless.is_some()
-            && ((self.capture_scope.is_some()
-                && api == "ChangeZoneAll"
-                && matches!(
-                    p.peek("ConditionDefined"),
-                    Some("Remembered" | "RememberedLKI")
-                ))
+            && ((matches!(api.as_str(), "Draw" | "Discard" | "Counter")
+                && p.has("ConditionPresent"))
+                || (self.capture_scope.is_some()
+                    && api == "ChangeZoneAll"
+                    && matches!(
+                        p.peek("ConditionDefined"),
+                        Some("Remembered" | "RememberedLKI")
+                    ))
                 || (matches!(
                     p.peek("ConditionDefined"),
                     Some("TriggeredCardLKICopy" | "TriggeredCard")
                 ) && (p.has("ConditionPresent") || p.has("ConditionNotPresent"))));
+        // "You may return up to one target" allows a second refusal
+        // when the spell resolves, after the target was named.
+        let effects = if api == "ChangeZone" && second_target_here
+            && self.rule_sentence().is_some_and(|s| s.contains("you may return up to one target creature card from your graveyard to your hand"))
+        {
+            vec![format!("Effect::IfTargetMatches {{ filter: &Filter::InZone(ZoneRef::Graveyard), \
+                then: &[Effect::MayDo {{ effects: &[{}] }}] }}", effects.join(", "))]
+        } else {
+            effects
+        };
         Self::wave29_top_claim_benign_line_flags(&api, &mut p);
         let saved_cond_single_obj = std::mem::replace(
             &mut self.single_object_target,
@@ -3556,7 +3580,12 @@ impl Tx<'_> {
         } else {
             effects
         };
-        let effects = if wrap_in_second_target && !effects.is_empty() {
+        let effects = if refers_to_attacker && !effects.is_empty() {
+            vec![format!(
+                "Effect::WithEventObject(&[{}])",
+                effects.join(", ")
+            )]
+        } else if wrap_in_second_target && !effects.is_empty() {
             vec![format!(
                 "Effect::WithSecondTarget(&[{}])",
                 effects.join(", ")
@@ -3828,6 +3857,23 @@ impl Tx<'_> {
         target: Option<&str>,
         effects: Vec<String>,
     ) -> Option<Vec<String>> {
+        if api == "Pump"
+            && p.peek("ConditionPresent") == Some("Card.HasCounters")
+            && p.peek("ConditionCompare") == Some("GE1")
+            && self
+                .rule_sentence()
+                .is_some_and(|s| s.contains("if it has a counter on it"))
+        {
+            p.take("ConditionPresent");
+            p.take("ConditionCompare");
+            if !p.exhausted() {
+                return None;
+            }
+            return Some(vec![format!(
+                "Effect::IfTargetMatches {{ filter: &Filter::HasAnyCounter, then: &[{}] }}",
+                effects.join(", ")
+            )]);
+        }
         if Self::is_discarded_artifact_untap(api, p) {
             for key in ["ConditionDefined", "ConditionPresent", "ConditionCompare"] {
                 p.take(key);
@@ -5111,7 +5157,16 @@ impl Tx<'_> {
                     p.take("TargetMin");
                     p.take("TargetMax");
                     spec = format!("TargetSpec::ObjectOfEachOpponent(&{filter_name})");
-                    chain.target_up_to = Some(u8::MAX);
+                    // A missing candidate skips that opponent. It does not
+                    // make the other opponents' targets optional (CR 603.3d).
+                    if self.rule_sentence().is_some_and(|text| {
+                        text.contains("for each opponent, destroy target ")
+                            || text.contains("for each opponent, goad target ")
+                    }) {
+                        chain.target_range = Some((1, u8::MAX));
+                    } else {
+                        chain.target_up_to = Some(u8::MAX);
+                    }
                 } else if (multi_target_ok
                     && p.peek("TargetsForEachPlayer") == Some("True")
                     && self.try_one_per_player_target(p, valid, &mut spec, chain)?)
@@ -6010,7 +6065,30 @@ impl Tx<'_> {
             "NameCard" => self.name_card_effect(p, target, targets_here)?,
             "DealDamage" => {
                 let num_dmg = p.take("NumDmg")?;
-                let damage_source = p.take("DamageSource");
+                let mut damage_source = p.take("DamageSource");
+                // "It deals" refers to the attacker even when the ability
+                // is printed on the equipment (CR 120.2b).
+                if damage_source.is_none()
+                    && self.trigger_mode.as_deref() == Some("AttackerBlocked")
+                    && p.peek("Defined") == Some("TriggeredDefendingPlayer")
+                    && self
+                        .rule_sentence()
+                        .is_some_and(|s| s.contains("becomes blocked, it deals"))
+                {
+                    damage_source = Some("TriggeredAttackerLKICopy".into());
+                }
+                // The other line already names the controller. This one
+                // has the target the player actually chose.
+                if targets_here
+                    && target == Some("TargetSpec::AnyTarget")
+                    && p.peek("Defined") == Some("You")
+                    && p.peek("DamageMap") == Some("True")
+                    && self
+                        .rule_sentence()
+                        .is_some_and(|s| s.contains("to you and any target"))
+                {
+                    p.take("Defined");
+                }
                 let no_prevention = match p.take("NoPrevention").as_deref() {
                     None | Some("False") => false,
                     Some("True") => true,
@@ -6376,6 +6454,16 @@ impl Tx<'_> {
                     let n = if zero_kicked_damage {
                         self.kicked_branch_used.set(true);
                         "Amount::Fixed(0)".to_string()
+                    } else if self.trigger_mode.as_deref() == Some("DamageDone")
+                        && self
+                            .svars
+                            .get(&num_dmg)
+                            .is_some_and(|v| v.trim() == "Count$CardPower")
+                        && self
+                            .rule_sentence()
+                            .is_some_and(|s| s.contains("deal that much damage"))
+                    {
+                        "Amount::EventAmount".to_string()
                     } else {
                         self.amount_or_count_ext(&num_dmg)?
                     };
@@ -6880,6 +6968,16 @@ impl Tx<'_> {
                         .collect()
                 };
                 let emit_target = || -> Vec<String> {
+                    if let [(first, n), (second, m)] = specs.as_slice()
+                        && n == m
+                        && self
+                            .oracle
+                            .ends_with("Put a +0/+1 counter or a +1/+0 counter on target creature.")
+                    {
+                        return vec![format!(
+                            "Effect::PutCounterChoice {{ target: TargetSpec::Object(&Filter::CREATURE), choices: &[{first}, {second}], amount: {n} }}"
+                        )];
+                    }
                     specs
                         .iter()
                         .map(|(kind, n)| {
@@ -7228,6 +7326,11 @@ impl Tx<'_> {
                     && !no_regen
                 {
                     p.take("Defined");
+                    if self.rule_sentence().is_some_and(|text| {
+                        text.contains(" and destroy that artifact if it's on the battlefield")
+                    }) {
+                        return Some(vec!["Effect::DestroyTargetedAbilitySource".to_string()]);
+                    }
                     return Some(vec!["Effect::DestroyCounteredAbilitySource".to_string()]);
                 }
                 if !self.on_a_spell

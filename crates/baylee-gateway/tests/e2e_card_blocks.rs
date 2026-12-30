@@ -208,7 +208,7 @@ fn led(name: &str) -> Value {
     let leader = baylee_cards::pool::rows()
         .iter()
         .find(|c| c.commander && c.identity == "G")
-        .map(|c| c.english_name.to_string())
+        .map(|c| c.english_name.clone())
         .expect("this pool has a green commander");
     json!({
         "name": name, "format": "commander", "commanders": [leader],

@@ -41,3 +41,8 @@ fn frenetic_raptor_prevents_all_beasts_from_blocking() {
     assert!(keywords(&engine, opp_beast).contains(KeywordSet::CANT_BLOCK));
     assert!(!keywords(&engine, opp_bear).contains(KeywordSet::CANT_BLOCK));
 }
+
+#[test]
+fn frenetic_raptor_includes_a_kindred_artifact() {
+    super::legends_kit::kindred_static(baylee_core::generated::index::FRENETIC_RAPTOR);
+}

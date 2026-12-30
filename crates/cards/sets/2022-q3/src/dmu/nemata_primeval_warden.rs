@@ -22,7 +22,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::REACH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nemata, Primeval Warden",
         mana_cost = mana!("{2}{B}{G}"),
@@ -40,10 +40,10 @@ card!(
             controller_lki: Some(PlayerRel::EachOpponent),
             damaged_by: DamagedByScope::Any,
             link_to_source: false,
-            rider: GraveyardExileRider::CreateToken {
+            rider: GraveyardExileRider::WhenExiled(&[Effect::CreateTokenN {
                 token: &generated_tokens::SAPROLING_1_1_GREEN,
-                count: 1
-            }
+                amount: Amount::Fixed(1)
+            }])
         }),
         activated!(
             cost!("{G}", Sacrifice(&COST1)),

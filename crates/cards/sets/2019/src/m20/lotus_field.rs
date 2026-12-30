@@ -5,7 +5,7 @@
 //! Oracle: {T}: Add three mana of any one color.
 //! Set: SOC #385 — Secrets of Strixhaven Commander | Scryfall ID: ee5ac47c-e8b6-400e-b91e-a7cd0f952cf1 | Oracle ID: 134d5b82-7940-4b33-a922-7f9d1f403e50
 // IMPLEMENTED — hexproof, enters tapped, an ETB that sacrifices two lands
-// (one `SacrificeFilter` per land, in the order the card prints them), and
+// at once, and
 // {T} for three mana of one colour chosen as the ability resolves.
 
 use baylee_cards_dsl::prelude::*;
@@ -24,16 +24,11 @@ card!(
     abilities = &[
         triggered!(
             Trigger::ETB,
-            &[
-                Effect::SacrificeFilter {
-                    who: PlayerRel::You,
-                    filter: &Filter::LAND,
-                },
-                Effect::SacrificeFilter {
-                    who: PlayerRel::You,
-                    filter: &Filter::LAND,
-                },
-            ]
+            &[Effect::SacrificeAmountForPlayers {
+                who: PlayerRel::You,
+                filter: &Filter::LAND,
+                amount: Amount::Fixed(2),
+            },]
         ),
         mana_ability!(&[Effect::mana_choice_dynamic(
             ALL_MANA_COLORS,

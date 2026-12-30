@@ -35,10 +35,7 @@ card!(
             }]
         ),
         static_ability!(
-            Filter::And(&[
-                Filter::CREATURE,
-                Filter::HasSubtype(subtypes::creature::SQUIRREL)
-            ]),
+            Filter::HasSubtype(subtypes::creature::SQUIRREL),
             Modifier::ModifyPT(2, 2),
             condition = Some(Condition::GraveyardCountAtLeast(7))
         ),

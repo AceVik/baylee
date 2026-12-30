@@ -173,6 +173,15 @@ impl Tx<'_> {
         }
         let scope = match p.take("IsCombat").as_deref() {
             None => DamageScope::All,
+            // "Attacking" qualifies the recipient. The damage itself may
+            // also come from a spell or ability during combat.
+            Some("True")
+                if self.rule_sentence().is_some_and(|text| {
+                    text.starts_with("prevent all damage that would be dealt to other attacking ")
+                }) =>
+            {
+                DamageScope::All
+            }
             Some("True") => DamageScope::CombatOnly,
             Some("False") => DamageScope::NoncombatOnly,
             Some(_) => {
@@ -880,7 +889,13 @@ impl Tx<'_> {
         let perm_alts: Vec<&str> = alts.into_iter().filter(|&a| a != "You").collect();
 
         if has_you {
-            let affected_filter = if perm_alts.is_empty() {
+            // "You or a permanent" prevents damage to each independently.
+            // "You and/or one or more creatures" shares a single budget.
+            let separate = !perm_alts.is_empty()
+                && self.rule_sentence().is_some_and(|s| {
+                    s.contains("damage to you or a permanent you control, prevent ")
+                });
+            let affected_filter = if perm_alts.is_empty() || separate {
                 // PreventDamagePerSource checks `applies_to` for Object targets
                 // and `include_you` for `you`, so `You`-only shields must match
                 // zero permanents (`Filter::Not(&Filter::Any)`).
@@ -893,10 +908,12 @@ impl Tx<'_> {
  sources: &{src_ref}, include_you: true, combat_only: {combat_only}, \
  amount: {amount_expr} }}{cond})"
             ));
-            return Some(());
+            if !separate {
+                return Some(());
+            }
         }
 
-        let affected_filter = self.prevention_permanent_target(&valid_target)?;
+        let affected_filter = self.prevention_permanent_target(&perm_alts.join(","))?;
         self.body.abilities.push(format!(
             "static_ability!({affected_filter}, Modifier::PreventDamageToAffectedPerSource {{ \
  sources: &{src_ref}, combat_only: {combat_only}, amount: {amount_expr} }}{cond})"
@@ -1143,9 +1160,20 @@ impl Tx<'_> {
         {
             return self.deny("a persistent spell prevention with another zone or result".into());
         }
-        self.body.abilities.push(format!(
-            "static_ability!(Filter::This, Modifier::CountersPreventDamage({kind}))"
-        ));
+        // A counter can enable prevention of the entire event, even
+        // when there are fewer counters than damage (CR 609.3, 615.1).
+        let modifier = if required_kind.is_some()
+            && self.rule_sentence().is_some_and(|text| {
+                text.contains(" while it has a ")
+                    && text.contains("prevent that damage and remove that many ")
+            }) {
+            format!("Modifier::PreventDamageRemovingCounters {{ kind: {kind}, then: None }}")
+        } else {
+            format!("Modifier::CountersPreventDamage({kind})")
+        };
+        self.body
+            .abilities
+            .push(format!("static_ability!(Filter::This, {modifier})"));
         Some(())
     }
 

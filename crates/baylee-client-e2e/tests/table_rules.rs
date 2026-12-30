@@ -291,36 +291,37 @@ fn table_value_editors_align_and_confirm_without_opening_a_room() {
         })?;
         client.open_the_tables()?;
         client.click(press("Play(CreateTable)"))?;
+        client.click(press("Play(Details)"))?;
         client.wait_until("table settings", |s| {
             s.control("Shared(Focus(TableLife))").is_some()
         })?;
         let screen = client.settled()?;
         let life = press("Shared(Focus(TableLife))");
         let clock = press("Shared(Focus(TableTime))");
-        let mulligans = press("Shared(Focus(TableMulligans))");
         let a = screen.locate(&life)?;
-        let b = screen.locate(&clock)?;
-        let c = screen.locate(&mulligans)?;
-        for r in [b, c] {
-            anyhow::ensure!(
-                (r.x - a.x).abs() <= 1. && (r.w - a.w).abs() <= 1.,
-                "number fields should share a column: {a:?}, {r:?}"
-            );
-        }
+        let b = screen.locate(&press("Play(MulliganPreset(6))"))?;
+        let c = screen.locate(&clock)?;
         anyhow::ensure!(
-            a.y < b.y && b.y < c.y && ((b.y - a.y) - (c.y - b.y)).abs() <= 2.,
+            (c.x - a.x).abs() <= 1. && (c.w - a.w).abs() <= 1.,
+            "number fields should share a column: {a:?}, {c:?}"
+        );
+        anyhow::ensure!(
+            a.y < b.y && b.y < c.y && ((b.y - a.y) - (c.y - b.y)).abs() <= 6.,
             "number rows should be evenly spaced: {a:?}, {b:?}, {c:?}"
         );
-        for (field, entry) in [(life, "37"), (clock, "77"), (mulligans, "8")] {
+        for (field, entry) in [(clock, "77"), (life.clone(), "1000")] {
             client.click(field)?;
             client.type_text(entry)?;
             client.press(Key::named("Enter"))?;
         }
         let invalid = client.settled()?;
-        invalid.expect_shows("Gib 0 bis 7 freie Mulligans ein.")?;
+        invalid.expect_shows("Gib 1 bis 999")?;
+        client.click(life)?;
+        client.type_text("37")?;
+        client.press(Key::named("Enter"))?;
         client.click(press("Play(MulliganPreset(6))"))?;
         let valid = client.settled()?;
-        valid.expect_not_shown("Gib 0 bis 7 freie Mulligans ein.")?;
+        valid.expect_not_shown("Gib 1 bis 999")?;
         valid.expect_shows("37")?;
         valid.expect_shows("1:17")?;
         valid.expect_not_shown("Gib 10 Sekunden")?;
@@ -350,6 +351,7 @@ fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str)
         |client| {
             client.play_offline()?;
             client.click(press("Play(CreateTable)"))?;
+            client.click(press("Play(Details)"))?;
             client.scroll(press("Play(LifePreset(40))"), 12.0)?;
             client.settled()?.expect_shows(title)?;
             client.settled()?.expect_shows(off)?;

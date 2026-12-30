@@ -3,6 +3,10 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod dinosaur_stampede;
+mod for_the_ancestors;
+mod storm_king_s_thunder;
+
 mod abolish;
 mod absorb;
 mod aerial_predation;

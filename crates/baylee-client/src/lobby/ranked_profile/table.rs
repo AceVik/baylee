@@ -1,6 +1,9 @@
 //! Public competitive history and the deck brought to this table.
 use super::{Book, MatchDeck, Profile, model};
 use crate::hud::UiFonts;
+use crate::hud::hint::seat::face;
+use crate::insignia::{Insignia, Motif};
+use crate::rank_art::table::SeatFrame;
 use crate::{
     hud::{
         glyph,
@@ -11,6 +14,7 @@ use crate::{
     rank_art::{RankArt, table::Standing as Decoration},
 };
 use baylee_account::ranked::{DeckPreview, Format, League, PreviewSource, Rank, Standing, Track};
+use baylee_client_core::awards::Medal;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::shelf::format_label;
 use baylee_client_core::manage::central::{Rated, SeatedPlayer};
@@ -23,6 +27,7 @@ struct Rating {
     elo: i32,
     /// How many of the ten placement games are played, where that is known.
     placements: Option<u8>,
+    record: Option<[u32; 2]>,
 }
 
 impl From<&Standing> for Rating {
@@ -31,6 +36,7 @@ impl From<&Standing> for Rating {
             rank: s.rank,
             elo: s.elo,
             placements: Some(s.placement_games),
+            record: (s.games > 0).then_some([s.games, s.wins]),
         }
     }
 }
@@ -92,6 +98,7 @@ impl Record {
                 }),
                 elo: of.elo,
                 placements: None,
+                record: None,
             })
         };
         let deck = player.deck.as_ref().and_then(|deck| rating(deck.rating));
@@ -114,6 +121,7 @@ impl Record {
             rank: p.rank,
             elo: p.elo,
             placements: Some(p.placement_games),
+            record: None,
         });
         let award = profile
             .and_then(|p| {
@@ -155,259 +163,104 @@ impl Record {
     }
 }
 
+#[cfg(test)]
+mod checks;
+
+#[cfg(test)]
+pub(crate) fn install_links(app: &mut App) {
+    app.init_resource::<super::Page>()
+        .add_systems(Update, (doors::links, doors::open).chain());
+}
+pub(super) mod doors;
+mod draw;
+#[cfg(feature = "dev-control")]
+pub(crate) mod sample;
+mod visit;
+#[cfg(feature = "dev-control")]
+use visit::show;
+pub(crate) use visit::{Preview, Published};
+pub(super) use visit::{inspect, rise};
+
+#[allow(clippy::too_many_arguments)]
 pub(in crate::lobby) fn mount(
     mut commands: Commands,
     records: Res<Records>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
+    duel: Option<Res<crate::Duel>>,
+    book: Option<Res<Book>>,
+    state: Option<Res<crate::lobby::LobbyState>>,
+    host: Option<Res<crate::social::SocialHost>>,
+    names: Query<&face::NameRow>,
     mut rows: Query<(Entity, Ref<Ranks>, &mut Node, Option<&ReadingScale>)>,
 ) {
     for (entity, row, mut node, reading) in &mut rows {
-        if !row.is_added() && !records.is_changed() && !settings.is_changed() {
+        if !row.is_added()
+            && !records.is_changed()
+            && !settings.is_changed()
+            && !book.as_ref().is_some_and(Res::is_changed)
+        {
             continue;
         }
         let at = usize::from(row.0.get());
-        let info = records.0.get(at).copied().unwrap_or_default();
-        let caption = records
-            .1
-            .get(at)
-            .filter(|(name, format)| !name.is_empty() || !format.is_empty());
+        let Some(info) = records.0.get(at).copied() else {
+            continue;
+        };
+        let (name, format) = &records.1[at];
+        let key = duel
+            .as_ref()
+            .and_then(|d| d.display_statics())
+            .and_then(|s| s.seats.iter().find(|s| s.player == row.0 && !s.guest))
+            .map(|s| s.display_name.as_str());
+        let commanders: Vec<_> = duel
+            .as_ref()
+            .and_then(|d| d.view.as_ref())
+            .and_then(|v| v.seats.iter().find(|s| s.player == row.0))
+            .into_iter()
+            .flat_map(|s| &s.commanders)
+            .map(|c| c.name.clone())
+            .collect();
+        let mut card = Preview {
+            key: key.map(str::to_owned),
+            deck: name.clone(),
+            format: format.clone(),
+            commanders,
+            record: Some(info),
+            ..default()
+        };
+        if let Some(book) = &book {
+            card.complete(book, state.as_deref(), host.as_deref());
+        }
+        if let Ok(row) = names.get(entity) {
+            card.arrange(
+                &mut commands,
+                *row,
+                book.as_deref(),
+                reading.map_or(1., |r| r.0),
+            );
+        }
         commands.entity(entity).despawn_children();
-        node.display = if info == Record::default() && caption.is_none() {
+        node.display = if !names.contains(entity)
+            && info == Record::default()
+            && name.is_empty()
+            && format.is_empty()
+            && card.commanders.is_empty()
+        {
             Display::None
         } else {
             Display::Flex
         };
-        if node.display == Display::None {
-            continue;
-        }
-        let lang = Lang::of(&settings.lang);
-        let scale = reading.map_or(1., |r| r.0);
-        node.flex_direction = FlexDirection::Column;
-        node.row_gap = px(5. * scale);
-        if let Some((name, format)) = caption {
-            deck_line(
+        if node.display == Display::Flex {
+            let lang = Lang::of(&settings.lang);
+            draw::record(
                 &mut commands,
                 entity,
                 &fonts,
                 lang,
-                scale,
-                (name, format),
-                info.season,
-            );
-        }
-        if info == Record::default() {
-            continue;
-        }
-        let tiles = commands
-            .spawn((
-                Node {
-                    width: percent(100),
-                    column_gap: px(5. * scale),
-                    ..default()
-                },
-                ChildOf(entity),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let deck_label = match info.source {
-            None | Some(PreviewSource::Recorded) => Phrase::PlateDeckRank,
-            Some(_) => Phrase::PlateEstimated,
-        };
-        for (rating, track, title) in [
-            (info.player, Track::Player, Phrase::PlatePlayerRank),
-            (info.deck, Track::Deck, deck_label),
-        ] {
-            if let Some(r) = rating {
-                let score = if let (League::Unranked, Some(played)) = (r.rank.league, r.placements)
-                {
-                    format!("{played}/10")
-                } else {
-                    Phrase::RankedElo.fill(lang, &[&r.elo.to_string()])
-                };
-                tile(
-                    &mut commands,
-                    tiles,
-                    &fonts,
-                    lang,
-                    scale,
-                    (title, r.rank, track, score),
-                );
-            }
-        }
-        if let Some((rank, track, format)) = info.award {
-            tile(
-                &mut commands,
-                tiles,
-                &fonts,
-                lang,
-                scale,
-                (
-                    Phrase::PlateTopAward,
-                    rank,
-                    track,
-                    model::format_name(format, lang).to_string(),
-                ),
+                reading.map_or(1., |r| r.0),
+                &card,
+                book.as_deref(),
             );
         }
     }
-}
-
-fn deck_line(
-    commands: &mut Commands,
-    parent: Entity,
-    fonts: &UiFonts,
-    lang: Lang,
-    scale: f32,
-    (name, format): (&str, &str),
-    season: Option<[u32; 3]>,
-) {
-    let row = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                column_gap: px(8. * scale),
-                align_items: AlignItems::Center,
-                padding: UiRect::axes(px(6. * scale), px(4. * scale)),
-                border_radius: BorderRadius::all(px(6. * scale)),
-                ..default()
-            },
-            BackgroundColor(palette::DIALOG_INK.with_alpha(0.055)),
-            Pickable::IGNORE,
-            ChildOf(parent),
-        ))
-        .id();
-    commands.spawn((
-        Text::new(glyph::LIBRARY.to_string()),
-        icon_tf(fonts, 12. * scale),
-        TextColor(palette::DIALOG_INK.with_alpha(0.78)),
-        Pickable::IGNORE,
-        ChildOf(row),
-    ));
-    let format = if format.is_empty() {
-        String::new()
-    } else {
-        format_label(lang, format)
-    };
-    let title = match (format.as_str(), name) {
-        ("", name) => name.to_owned(),
-        (_, "") => format,
-        _ => format!("{format} · {name}"),
-    };
-    let clip = commands
-        .spawn((
-            Node {
-                min_width: px(0),
-                flex_grow: 1.,
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            Pickable::IGNORE,
-            ChildOf(row),
-        ))
-        .id();
-    commands.spawn((
-        ElideText::new(&title),
-        Text::new(title),
-        TextLayout::no_wrap(),
-        TextColor(palette::DIALOG_INK),
-        tf_bold(fonts, 11.5 * scale),
-        Pickable::IGNORE,
-        ChildOf(clip),
-    ));
-    if let Some(stats) = season {
-        for (total, word) in stats.into_iter().zip([
-            Phrase::ArrivalWinsShort,
-            Phrase::ArrivalLossesShort,
-            Phrase::ArrivalDrawsShort,
-        ]) {
-            commands.spawn((
-                Node {
-                    flex_shrink: 0.,
-                    ..default()
-                },
-                Text::new(format!("{total} {}", word.text(lang))),
-                TextLayout::no_wrap(),
-                TextColor(palette::DIALOG_INK.with_alpha(0.80)),
-                tf(fonts, 10.5 * scale),
-                Pickable::IGNORE,
-                ChildOf(row),
-            ));
-        }
-    }
-}
-
-fn tile(
-    commands: &mut Commands,
-    row: Entity,
-    fonts: &UiFonts,
-    lang: Lang,
-    scale: f32,
-    data: (Phrase, Rank, Track, String),
-) {
-    let (label, rank, track, value) = data;
-    let tier = crate::feltmat::ranked_tier_index(rank.league);
-    let metal = RankArt::tier_metal(tier);
-    let gem = RankArt::tier_gem(tier);
-    let tile = commands
-        .spawn((
-            Node {
-                flex_grow: 1.,
-                flex_basis: px(0),
-                min_width: px(0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(9)),
-                padding: UiRect::axes(px(2), px(5)),
-                ..default()
-            },
-            BackgroundColor(metal.with_alpha(0.048)),
-            BorderColor::all(metal.with_alpha(0.35)),
-            Pickable::IGNORE,
-            ChildOf(row),
-        ))
-        .id();
-    let text = |c: &mut Commands, words: String, font: TextFont, ink: Color| {
-        c.spawn((
-            Text::new(words),
-            font,
-            TextLayout::justify(Justify::Center),
-            TextColor(ink),
-            Pickable::IGNORE,
-            ChildOf(tile),
-        ));
-    };
-    text(
-        commands,
-        label.text(lang).into(),
-        tf(fonts, 9.5 * scale),
-        palette::DIALOG_INK.with_alpha(0.90),
-    );
-    if let Some(badge) = model::badge(rank, track) {
-        commands.spawn((
-            badge,
-            Node {
-                width: px(46. * scale),
-                height: px(46. * scale),
-                flex_shrink: 0.,
-                ..default()
-            },
-            Pickable::IGNORE,
-            ChildOf(tile),
-        ));
-    }
-    text(
-        commands,
-        model::rank_name(rank, lang),
-        tf_bold(fonts, 11. * scale),
-        metal.mix(&palette::DIALOG_INK, 0.56),
-    );
-    text(
-        commands,
-        value,
-        tf_bold(fonts, 10. * scale),
-        gem.mix(&palette::DIALOG_INK, 0.58),
-    );
 }

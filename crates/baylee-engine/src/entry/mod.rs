@@ -19,6 +19,7 @@ pub use choices::{advance, answer, next_question};
 pub(crate) use choices::{advance, answer, next_question};
 use commit::{finish, sacrifice};
 use copying::{answer_copy, copy_question};
+pub(crate) use counters::drain_all_counters;
 pub(crate) use departure::refresh_after_departure;
 pub(crate) use equilibrium::after_entry;
 pub(crate) use tapping::handles as is_orientation_modifier;

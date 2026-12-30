@@ -656,6 +656,7 @@ pub(super) fn asks(
 fn drawer_row_clicks(
     mut clicks: MessageReader<bevy::picking::events::PointerClick>,
     targets: Query<&DrawerRowTarget>,
+    people: Query<&crate::shellkit::avatar::PersonLink>,
     parents: Query<&ChildOf>,
     mut ui: ResMut<ChatUi>,
     mut at: ResMut<DrawerMenuAt>,
@@ -687,6 +688,12 @@ fn drawer_row_clicks(
         let mut current = Some(click.entity);
         for _ in 0..6 {
             let Some(entity) = current else { break };
+            if people
+                .get(entity)
+                .is_ok_and(|p| !p.guest && crate::shellkit::avatar::valid_handle(&p.handle))
+            {
+                break;
+            }
             if let Ok(target) = targets.get(entity) {
                 ui.row_menu = None;
                 ui.drawer_menu = Some(target.0.clone());

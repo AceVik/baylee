@@ -22,7 +22,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
     copies = CopyLimit::Any,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cid, Timeless Artificer",
         mana_cost = mana!("{2}{W}{U}"),
@@ -42,7 +42,6 @@ card!(
             Filter::Or(&[
                 Filter::And(&[Filter::CREATURE, Filter::ARTIFACT, Filter::ControlledByYou]),
                 Filter::And(&[
-                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::HERO),
                     Filter::ControlledByYou
                 ])

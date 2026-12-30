@@ -408,6 +408,23 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             }
             None
         }
+        Effect::DestroyLandsWithoutCreatureRegeneration => {
+            use baylee_core::types::TypeSet;
+            let lands: Vec<_> = state
+                .battlefield_seen()
+                .filter(|&id| {
+                    state
+                        .object(id)
+                        .is_some_and(|o| o.characteristics().types.contains(TypeSet::LAND))
+                })
+                .collect();
+            sba::destroy_all_allowing_regeneration(state, &lands, |state, id| {
+                state
+                    .object(id)
+                    .is_some_and(|o| !o.characteristics().types.contains(TypeSet::CREATURE))
+            });
+            None
+        }
         Effect::DestroyAll { filter, .. } | Effect::DestroyAllWithManaValue { filter, .. } => {
             let (no_regen, value) = match op {
                 Effect::DestroyAll { no_regen, .. } => (no_regen, None),

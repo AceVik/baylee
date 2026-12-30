@@ -8,8 +8,8 @@
 
 use super::lines::{TriggerFade, TriggerVeil};
 use super::{GAP, PLATE_RADIUS, SIDE, SOFT, TriggerBody, TriggerRow};
+use crate::grasp::{self, GLIDE, Pointers, Press, Turn};
 use crate::hud::scrolled;
-use crate::hud::tray::grasp::{self, GLIDE, Pointers, Press, Turn};
 use crate::hud::tray::{TrayBand, TrayPanel, TrayScroll};
 use baylee_client_core::triggerorder::sheet::Page;
 use baylee_core::ids::ObjectId;

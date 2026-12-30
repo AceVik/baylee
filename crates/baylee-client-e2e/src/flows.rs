@@ -107,6 +107,7 @@ impl Client {
             self.click(press("Play(CreateTable)"))?;
             self.click(press(format!("Play(Players({seats}))")))?;
             if let Some(life) = life {
+                self.click(press("Play(Details)"))?;
                 self.click(press(format!("Play(LifePreset({life}))")))?;
             }
             self.click(press("Play(Open)"))?;

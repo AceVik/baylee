@@ -69,3 +69,6 @@ HandRequestedByTeammate = { $player } demande à voir votre main
 HandSharingActiveWithTeammate = Main partagée avec { $player }
 HandShareAllContinuous = Partager la main avec tous les coéquipiers (toute la partie)
 HandShareAllOnce = Montrer la main actuelle à tous les coéquipiers (une fois)
+
+LogCardsChosenControlYou = { $you_subject } avez choisi de céder le contrôle de { $cards }
+LogCardsChosenControl = { $player } a choisi de céder le contrôle de { $cards }

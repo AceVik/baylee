@@ -15,13 +15,11 @@ static GRAVE_CHOICE1: Filter = Filter::Or(&[
 ]);
 
 static COUNTERS2: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::ELF),
     Filter::ControlledByYou,
 ]);
 
 static TRIGGER3: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::ELF),
     Filter::ControlledByYou,
 ]);
@@ -31,7 +29,7 @@ card!(
     oracle_id = "d0cc7e79-69dc-4f9d-9eed-1848f8ddb1be",
     scryfall_id = "e7c5f681-0145-45e9-b943-ca9784cfdea0",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Harald Unites the Elves",
         mana_cost = mana!("{2}{B}{G}"),

@@ -16,6 +16,7 @@ fn lord_of_tresserhorn() -> CardIndex {
 fn lord_of_tresserhorn_etb_loses_life_sacrifices_two_creatures_opponent_draws_and_regenerates() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(
             0,
             &[
@@ -33,8 +34,6 @@ fn lord_of_tresserhorn_etb_loses_life_sacrifices_two_creatures_opponent_draws_an
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
-    let bears = on_battlefield(&engine, p0, grizzly_bears()).unwrap();
-    let giant = on_battlefield(&engine, p0, HILL_GIANT).unwrap();
     let life_before = life(&engine, p0);
     let opp_hand_before = engine.state().zones.list(ZoneLocation::Hand(p1)).len();
 
@@ -53,28 +52,25 @@ fn lord_of_tresserhorn_etb_loses_life_sacrifices_two_creatures_opponent_draws_an
         )
         .unwrap();
 
-    // First creature sacrifice.
+    // Keep the Lord and sacrifice both other creatures together.
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
     });
+    assert!(matches!(
+        engine.pending(),
+        Pending::ChooseCards {
+            min: 1,
+            max: 1,
+            prompt: ChoicePrompt::KeepCreatures,
+            ..
+        }
+    ));
+    let keep = on_battlefield(&engine, p0, lord_of_tresserhorn()).unwrap();
     engine
         .apply(
             p0,
             PlayerAction::ChooseObjects {
-                objects: vec![bears],
-            },
-        )
-        .unwrap();
-
-    // Second creature sacrifice.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { .. })
-    });
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseObjects {
-                objects: vec![giant],
+                objects: vec![keep],
             },
         )
         .unwrap();

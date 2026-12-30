@@ -5,7 +5,14 @@ For the current review rule see [the advisory scope](../central-login.md#bigint-
 
 ## Bigint advisory scope
 
-On 30.12.2026 Baylee pins Central `01eb08554553fb9b631dacef276f94b8857bc402`
+On 30.12.2026 Baylee pins Central `90f9f9eaf24b599de2c861a0c0c766d4298c1480`
+(its main branch, #229) for another player's book: past seasons, deck covers, the
+public names at a gateway's table and the ranked games a gateway hosted. The
+central-crypto tree `e6245bb832b1498dd71a54096dbbd4a78cd7cc6c` differs from the one
+before in its description and in the paths its comments name, not in code, OPAQUE
+suite or bigint dependencies.
+
+On 30.12.2026 Baylee pinned Central `01eb08554553fb9b631dacef276f94b8857bc402`
 for device sign-in and password proof on a live session. The central-crypto
 tree `375b4b55ac9f809f8f1a863c941cd4e6d1d6a2b2` adds the device message,
 Ed25519 verification and a borrow of the master key. Its manifest, OPAQUE

@@ -56,6 +56,7 @@ mod goblin_cannon;
 mod goblin_charbelcher;
 mod grafted_skullcap;
 mod gruul_war_plow;
+mod heart_shaped_herb;
 mod hearthhull_the_worldseed;
 mod hedron_archive;
 mod helm_of_possession;

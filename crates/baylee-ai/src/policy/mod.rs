@@ -1719,6 +1719,7 @@ impl HeuristicAgent {
             matches!(
                 e,
                 Effect::DestroyAll { .. }
+                    | Effect::DestroyLandsWithoutCreatureRegeneration
                     | Effect::PutAllInLibrary { .. }
                     | Effect::ReturnAllToHand {
                         opponents_only: false,
@@ -2441,6 +2442,9 @@ impl HeuristicAgent {
             }
             let (filter, opponents_only, check_indest, dmg) = match effect {
                 Effect::DestroyAll { filter, .. } => (*filter, false, true, None),
+                Effect::DestroyLandsWithoutCreatureRegeneration => {
+                    (&Filter::LAND, false, true, None)
+                }
                 Effect::ExileAll { filter, .. } | Effect::PutAllInLibrary { filter, .. } => {
                     (*filter, false, false, None)
                 }

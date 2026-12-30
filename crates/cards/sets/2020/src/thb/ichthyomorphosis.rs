@@ -12,7 +12,7 @@ card!(
     oracle_id = "816e13c6-79d8-431f-a04e-15c423baf7b3",
     scryfall_id = "e4763b6c-6471-41bd-b3e4-785564bcf06f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ichthyomorphosis",
         mana_cost = mana!("{2}{U}"),
@@ -28,10 +28,7 @@ card!(
         ),
         static_ability!(
             Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
-            Modifier::BecomeType {
-                types: TypeSet::CREATURE,
-                subtype: subtypes::creature::FISH
-            }
+            Modifier::ReplaceCreatureTypes(subtypes::creature::FISH)
         ),
         static_ability!(
             Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),

@@ -69,3 +69,6 @@ HandRequestedByTeammate = { $player } möchte deine Hand sehen
 HandSharingActiveWithTeammate = Hand wird mit { $player } geteilt
 HandShareAllContinuous = Hand dauerhaft mit allen Teammitgliedern teilen
 HandShareAllOnce = Aktuelle Hand allen Teammitgliedern einmalig zeigen
+
+LogCardsChosenControlYou = { $you_subject } hast { $cards } gewählt, um die Kontrolle darüber abzugeben
+LogCardsChosenControl = { $player } hat { $cards } gewählt, um die Kontrolle darüber abzugeben

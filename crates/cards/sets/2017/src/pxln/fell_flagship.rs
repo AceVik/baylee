@@ -12,7 +12,7 @@ card!(
     index = index::FELL_FLAGSHIP,
     oracle_id = "e5afa88a-8bde-47fe-a890-3759f807360f",
     scryfall_id = "2774bdb6-7a02-43c9-9e6f-75d0b09570ca",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fell Flagship",
         mana_cost = mana!("{3}"),
@@ -25,7 +25,6 @@ card!(
         crew!(3),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::PIRATE),
                 Filter::ControlledByYou
             ]),

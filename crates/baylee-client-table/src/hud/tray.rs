@@ -28,12 +28,12 @@ pub mod bar;
 mod carry;
 pub mod chips;
 mod chosen;
+mod compare;
 mod controls;
 pub mod drag;
 mod few;
 pub(super) mod figures;
 mod footer;
-mod grasp;
 mod groups;
 mod head;
 pub mod helper;
@@ -99,6 +99,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/carry.rs"),
     include_str!("tray/chips.rs"),
     include_str!("tray/chosen.rs"),
+    include_str!("tray/compare.rs"),
     include_str!("tray/controls.rs"),
     include_str!("tray/drag.rs"),
     include_str!("tray/few.rs"),
@@ -106,7 +107,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/figures/gauges.rs"),
     include_str!("tray/figures/odds.rs"),
     include_str!("tray/footer.rs"),
-    include_str!("tray/grasp.rs"),
+    include_str!("../grasp.rs"),
     include_str!("tray/groups.rs"),
     include_str!("tray/head.rs"),
     include_str!("tray/paper.rs"),

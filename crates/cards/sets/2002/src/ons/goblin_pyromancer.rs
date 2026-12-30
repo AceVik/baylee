@@ -43,10 +43,9 @@ card!(
                 step: StepKind::End,
                 whose: PlayerRel::EachPlayer
             },
-            &[Effect::destroy_all(&Filter::And(&[
-                Filter::CREATURE,
-                Filter::HasSubtype(subtypes::creature::GOBLIN)
-            ]))]
+            &[Effect::destroy_all(&Filter::HasSubtype(
+                subtypes::creature::GOBLIN
+            ))]
         ),
     ],
 );

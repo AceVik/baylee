@@ -21,6 +21,7 @@ pub(crate) enum Action {
     Open,
     Group(usize),
     File(usize),
+    Into(usize, usize),
     Save,
     Close,
 }
@@ -64,6 +65,28 @@ impl Action {
                     .lobby
                     .set_field(Field::DeckTags, &labels.tags.join(", "));
             }
+            Self::Into(index, at) => {
+                let Some(deck) = state.lobby.decks().get(index) else {
+                    return;
+                };
+                let Some((group, _)) = groups(state, prefs.all()).into_iter().nth(at) else {
+                    return;
+                };
+                let folder = match group {
+                    Group::Folder(name) => name,
+                    Group::Unfiled => String::new(),
+                    _ => return,
+                };
+                let mut labels = prefs
+                    .all()
+                    .deck_labels
+                    .get(&deck.id)
+                    .cloned()
+                    .unwrap_or_default();
+                labels.folder = folder;
+                write_labels(state, prefs, &deck.id, labels);
+                state.decks.filing.open = false;
+            }
             Self::Save => save(state, prefs),
             Self::Close => close(state),
         }
@@ -81,13 +104,17 @@ pub(in crate::lobby) fn save(state: &mut LobbyState, prefs: &mut crate::prefs::P
     let (Some(id), Some(labels)) = (&state.decks.filing.editing, draft(state)) else {
         return;
     };
-    if state.lobby.decks().iter().any(|d| d.id == *id) && state.lobby.staged_delete() != Some(id) {
+    write_labels(state, prefs, id, labels);
+    close(state);
+}
+
+fn write_labels(state: &LobbyState, prefs: &mut crate::prefs::Prefs, id: &str, labels: Labels) {
+    if state.lobby.decks().iter().any(|d| d.id == id) && state.lobby.staged_delete() != Some(id) {
         prefs.edit().edit_labels(id, |slot| {
             slot.folder = labels.folder;
             slot.tags = labels.tags;
         });
     }
-    close(state);
 }
 
 pub(in crate::lobby) fn close(state: &mut LobbyState) {

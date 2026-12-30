@@ -515,12 +515,13 @@ pub(super) fn board_row(
     parent: Entity,
     kit: Kit,
     row: &api::Row,
-    ordinal: usize,
+    placement: (usize, Option<usize>),
     i: usize,
     is_self: bool,
 ) {
     let lang = kit.lang();
     let standing = &row.standing;
+    let (ordinal, total) = placement;
     let position = standing.rank.champion_place.map_or(ordinal, usize::from);
     let medal = parts::medal(position);
     let base_bg = if is_self {
@@ -577,8 +578,8 @@ pub(super) fn board_row(
             },
             FeelShadow,
             Sheen,
-            HoverHint(hover_profile_preview(row, lang)),
-            super::StandingPreview::new(row, position, kit.m, lang),
+            Name::new(hover_profile_preview(row, lang)),
+            crate::lobby::ranked_profile::table::Preview::standing(row, position, total, lang),
             Pickable::default(),
         ))
         .id();

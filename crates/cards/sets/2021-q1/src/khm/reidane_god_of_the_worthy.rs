@@ -26,7 +26,7 @@ card!(
     scryfall_id = "3606519e-5677-4c21-a34e-be195b6669fa",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Reidane, God of the Worthy",
@@ -56,10 +56,18 @@ card!(
             supertypes = SupertypeSet::LEGENDARY,
             abilities = &[
                 static_ability!(
-                    Filter::ControlledByYou,
+                    Filter::Not(&Filter::Any),
                     Modifier::PreventDamagePerSource {
                         sources: &Filter::ControlledByOpponent,
                         include_you: true,
+                        combat_only: false,
+                        amount: Amount::Fixed(1)
+                    }
+                ),
+                static_ability!(
+                    Filter::ControlledByYou,
+                    Modifier::PreventDamageToAffectedPerSource {
+                        sources: &Filter::ControlledByOpponent,
                         combat_only: false,
                         amount: Amount::Fixed(1)
                     }

@@ -9,6 +9,8 @@ use std::collections::HashMap;
 pub enum SeatFrame {
     /// An absent or unplaced profile leaves the normal team rim alone.
     Player(Option<RankArt>),
+    /// A complete, symmetric panel without an adjoining deck tile.
+    Card(RankArt),
     /// Decks without a confirmed rating use an uncoloured card mount.
     Deck(Option<RankArt>),
 }
@@ -41,6 +43,7 @@ impl LineupTrim {
 
 fn design(frame: SeatFrame, still: bool, lineup: LineupTrim) -> Option<PaletteParams> {
     let (art, mode) = match frame {
+        SeatFrame::Card(art) => (Some(art), 1.),
         SeatFrame::Player(art) => (art, 2.),
         SeatFrame::Deck(art) => (art, 3.),
     };

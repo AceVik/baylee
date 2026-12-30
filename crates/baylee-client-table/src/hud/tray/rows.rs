@@ -231,7 +231,12 @@ fn spawn_title(
 }
 
 /// The card's price, drawn and not spelled.
-fn spawn_cost(commands: &mut Commands, fonts: &UiFonts, face: &CardFace, pip: f32) -> Entity {
+pub(super) fn spawn_cost(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    face: &CardFace,
+    pip: f32,
+) -> Entity {
     let pips = commands
         .spawn((
             Node {
@@ -300,7 +305,7 @@ fn spawn_says(commands: &mut Commands, fonts: &UiFonts, says: &str, stand: Stand
 }
 
 /// A creature's numbers, or a planeswalker's.
-fn stats_of(face: &CardFace) -> Option<String> {
+pub(super) fn stats_of(face: &CardFace) -> Option<String> {
     Some(match face.stats? {
         Stats::PowerToughness {
             power, toughness, ..
@@ -424,7 +429,7 @@ pub(super) fn zone_label(
     let name = zone.label_in(view, interaction).text(lang).to_string();
     let named = match zone.seat() {
         None => name,
-        Some(seat) if seat == view.seat => name,
+        Some(seat) if seat == view.seat && browser.sides().is_none() => name,
         Some(seat) => {
             let who = seat_name(lang, Some(statics), seat);
             Phrase::BrowseZoneOf.fill(lang, &[&name, &who])
@@ -519,11 +524,22 @@ pub(super) fn spawn_picture(
     stores: &mut Stores<'_, '_, '_>,
 ) -> Entity {
     let small = width <= TRAY_TILE_MAX;
-    let sized = |size| BrowseRow {
-        art: row.art.map(|art| ImageKey { size, ..art }),
+    let normal = || BrowseRow {
+        art: row.art.map(|art| ImageKey {
+            size: ArtSize::Normal,
+            ..art
+        }),
         ..row.clone()
     };
-    let mut draw = |commands: &mut Commands, row: &BrowseRow| {
+    let large = !small
+        && row.art.is_some_and(|key| {
+            !stores.textures.has_failed(ImageKey {
+                size: ArtSize::Normal,
+                ..key
+            })
+        });
+    let missing = row.art.is_none_or(|key| stores.textures.has_failed(key));
+    let draw = |commands: &mut Commands, row: &BrowseRow, stores: &mut Stores<'_, '_, '_>| {
         spawn_thumb(
             commands,
             ctx.lang,
@@ -536,11 +552,35 @@ pub(super) fn spawn_picture(
             width,
         )
     };
-    let picture = draw(commands, row);
+    let picture = if missing && large {
+        draw(commands, &normal(), stores)
+    } else if missing
+        && (ctx.browser.compares() || ctx.browser.gathers())
+        && ctx.browser.can_read(ctx.view, row.id)
+        && let Some(face) = facts_of(row, ctx.view, ctx.faces)
+    {
+        // A token or an unavailable print still has a face. Use the same
+        // one as the preview, and only for a card the seat can read.
+        spawn_card_art(
+            commands,
+            ctx.lang,
+            stores.textures.card_back(),
+            Some(&face),
+            width,
+            width * TRAY_THUMB_H / TRAY_THUMB_W,
+            crate::face::Detail::Compact,
+            ctx.fonts,
+            CardLook::flat(palette::DIALOG, finish_of(ctx.statics, row.art)),
+            stores.cards.as_deref_mut(),
+            &ctx.faces.widths,
+        )
+    } else {
+        draw(commands, row, stores)
+    };
     commands.entity(picture).insert(super::drag::TrayPicture);
-    if !small && row.art.is_some() {
+    if large && !missing {
         // The large picture over the small one, which is there at once.
-        let large = draw(commands, &sized(ArtSize::Normal));
+        let large = draw(commands, &normal(), stores);
         commands
             .entity(large)
             .entry::<Node>()

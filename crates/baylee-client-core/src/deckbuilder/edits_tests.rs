@@ -158,6 +158,25 @@ fn one_copy_leaves_the_row_it_is_taken_from_and_the_last_takes_the_row() {
 }
 
 #[test]
+fn a_full_destination_keeps_the_source_copy_and_its_printing() {
+    let mut deck = builder();
+    assert!(deck.add(0, Zone::Main));
+    for _ in 0..4 {
+        assert!(deck.add(0, Zone::Side));
+    }
+    let original = deck.entries(Zone::Main).to_vec();
+    let before = deck.changes();
+    assert!(!deck.can_move_entry(0, Zone::Main, Zone::Side));
+    assert!(!deck.move_entry(0, Zone::Main, Zone::Side));
+    assert_eq!(deck.entries(Zone::Main), original);
+    assert_eq!(deck.changes(), before);
+    assert!(deck.remove_at(0, Zone::Side));
+    assert!(deck.can_move_entry(0, Zone::Main, Zone::Side));
+    assert!(deck.move_entry(0, Zone::Main, Zone::Side));
+    assert_eq!(deck.count_of(0, Zone::Side), 4);
+}
+
+#[test]
 fn the_last_cards_added_are_kept_newest_first_and_once_each() {
     let mut b = builder();
     for slot in [0, 1, 2, 0, 3] {

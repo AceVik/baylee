@@ -148,7 +148,7 @@ pub use game_type::{
     Role, SameDeck, SpecialGameType, TraitorSettings, TraitorTable, star_enemies,
 };
 mod modes;
-pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableModes};
+pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableMode, TableModes};
 mod opening;
 pub use opening::{AdventureStart, AdventureToken, SeatOpening};
 mod scenario;

@@ -13,11 +13,11 @@ use baylee_core::generated::subtypes;
 static COUNTED1: Filter = Filter::Or(&[
     Filter::And(&[
         Filter::HasSubtype(subtypes::artifact::EQUIPMENT),
-        Filter::AttachedToSource,
+        Filter::AttachedTo(&Filter::This),
     ]),
     Filter::And(&[
         Filter::HasSubtype(subtypes::enchantment::AURA),
-        Filter::AttachedToSource,
+        Filter::AttachedTo(&Filter::This),
     ]),
 ]);
 
@@ -32,7 +32,7 @@ card!(
     scryfall_id = "ec5e2680-8b42-4571-ab45-4936aec51901",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Kellan, the Fae-Blooded",

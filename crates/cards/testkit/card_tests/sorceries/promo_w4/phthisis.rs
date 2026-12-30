@@ -18,6 +18,7 @@ fn phthisis_destroys_and_drains_power_plus_toughness_and_suspends() {
 
     // Case 1: cast from hand against 4/4 Fangren Hunter (loses 8) and indestructible 3/3 (loses 6).
     let mut cast = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(
             0,
             &[
@@ -72,6 +73,7 @@ fn phthisis_destroys_and_drains_power_plus_toughness_and_suspends() {
 
     // Case 2: suspend for {1}{B} with 5 time counters -> casts free on turn 11 upkeep.
     let mut susp = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[swamp(), swamp()])
         .battlefield(1, &[fangren_hunter()])
         .hand(0, &[phthisis()])
@@ -90,6 +92,7 @@ fn phthisis_destroys_and_drains_power_plus_toughness_and_suspends() {
         assert!(walk_to_own_main(&mut susp, p0));
     }
 
+    accept_free_cast(&mut susp, p0);
     pass_until(&mut susp, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });

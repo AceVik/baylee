@@ -13,7 +13,7 @@ card!(
     index = index::REPLICATING_RING,
     oracle_id = "1ff00f5b-4bf9-4724-8bb5-6b9a9eb0ec7f",
     scryfall_id = "f1e6e3a2-5145-4898-990e-150e090f5206",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Replicating Ring",
         mana_cost = mana!("{3}"),

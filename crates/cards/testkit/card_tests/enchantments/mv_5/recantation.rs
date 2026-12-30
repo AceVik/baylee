@@ -10,6 +10,7 @@ fn recantation_adds_verse_counter_and_bounces_target_permanent() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, island())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[recantation(), island()])
         .battlefield(1, &[gray_ogre()])
         .start();
@@ -29,7 +30,7 @@ fn recantation_adds_verse_counter_and_bounces_target_permanent() {
 
     let bear_id = on_battlefield(&engine, p1, gray_ogre()).expect("ogre on bf");
     tap_all_mana(&mut engine, p0);
-    activate(&mut engine, p0, recantation(), 1);
+    activate(&mut engine, p0, recantation(), 0);
     if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
         engine
             .apply(

@@ -57,6 +57,13 @@ fn title(d: &Drawing<'_>) -> Option<String> {
     if d.compact() {
         return None;
     }
+    if let Some(piles) = d.browser.sides() {
+        return Some(
+            piles
+                .map(|zone| zone_label(d.lang, zone, d.view, d.statics, d.browser, d.interaction))
+                .join("  ·  "),
+        );
+    }
     let alone = d.browser.alone();
     match alone {
         Some(zone) => Some(zone_label(
@@ -277,7 +284,7 @@ fn spawn_words(commands: &mut Commands, d: &Drawing<'_>, phone: bool) -> Entity 
         palette::DIALOG_INK,
     );
     commands.entity(upper).add_child(text);
-    if d.browser.peek().is_some() {
+    if d.browser.peek().is_some() && d.browser.sides().is_none() {
         let note = spawn_way_back(commands, d, small);
         commands.entity(upper).add_child(note);
     }

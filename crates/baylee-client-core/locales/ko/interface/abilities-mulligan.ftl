@@ -145,3 +145,5 @@ ExertAttacker = 이 공격생물을 분전시키시겠습니까? 당신의 다�
 ExertNamedAttacker = { $card } 분전을 선택하시겠습니까? 당신의 다음 언탭단에 언탭되지 않습니다.
 
 SearchAndShuffleAsk = 서고를 찾아본 뒤 섞을까요?
+
+OrderBothEnds = 각 카드를 서고 맨 위 또는 맨 밑에 놓으세요. 각 더미를 위에서 아래로 정렬하세요.

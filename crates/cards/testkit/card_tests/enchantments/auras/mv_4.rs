@@ -22,6 +22,7 @@ mod living_terrain;
 mod mammoth_harness;
 mod merseine;
 mod mind_whip;
+mod one_with_the_stars;
 mod patriarch_s_desire;
 mod pattern_of_rebirth;
 mod serra_s_embrace;

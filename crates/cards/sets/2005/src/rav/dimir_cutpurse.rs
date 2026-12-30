@@ -23,11 +23,11 @@ card!(
     abilities = &[triggered!(
         Trigger::DealsCombatDamageToPlayer(&Filter::This),
         &[
-            Effect::draw(1),
             Effect::DiscardForPlayers {
                 who: PlayerRel::DamagedPlayer,
                 count: 1
-            }
+            },
+            Effect::draw(1)
         ]
     ),],
 );

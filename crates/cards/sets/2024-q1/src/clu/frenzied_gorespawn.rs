@@ -12,7 +12,7 @@ card!(
     oracle_id = "197809b7-1ddb-4329-8d82-7651696538a8",
     scryfall_id = "fb8719b0-69d7-4d43-8d9b-fa268358a9b8",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frenzied Gorespawn",
         mana_cost = mana!("{3}{B}{R}"),
@@ -27,10 +27,10 @@ card!(
             &[Effect::Goad {
                 target: TargetSpec::ObjectOfEachOpponent(&Filter::CREATURE)
             }],
-            targets = Some(TargetReq::up_to(
-                TargetSpec::ObjectOfEachOpponent(&Filter::CREATURE),
-                255
-            ))
+            targets = Some(TargetReq {
+                min: 1,
+                ..TargetReq::up_to(TargetSpec::ObjectOfEachOpponent(&Filter::CREATURE), 255)
+            })
         ),
         triggered!(
             Trigger::AttackersDeclaredAtTarget {

@@ -70,7 +70,6 @@ CreateLife = 起始生命
 CreateMulligans = 免費調度次數
 CreateLoops = 循環
 TableLifeRange = 輸入 1 至 999 點生命。
-TableMulliganRange = 輸入 0 至 7 次免費調度。
 TableTimeFormat = 77 s、1:17 或 1 min 17 s · 輸入 0 表示不限時
 TablePerDecision = 每次決定
 TableTimeRange = 輸入 10 秒至 60 分鐘，例如 1:17。輸入 0 表示不限時。

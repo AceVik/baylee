@@ -114,19 +114,23 @@ pub(super) fn name(game: &GameSummary, kit: Kit, i: u8) -> String {
     let Some(s) = game.seats.get(usize::from(i)) else {
         return String::new();
     };
+    format!("P{} · {}", i + 1, occupant(s, kit.lang()))
+}
+
+pub(in crate::lobby) fn occupant(
+    s: &client_core::lobby::GameSeat,
+    lang: client_core::Lang,
+) -> String {
     let label = if s.kind == SeatKind::Ai {
-        crate::lobby::ai_name(kit.lang(), s.ai.as_deref().unwrap_or("steady")).to_string()
+        crate::lobby::ai_name(lang, s.ai.as_deref().unwrap_or("steady"))
     } else {
         let handle = s
             .player
             .as_deref()
-            .unwrap_or_else(|| Phrase::PlaceAvailable.text(kit.lang()));
-        handle
-            .rsplit_once('#')
-            .map_or(handle, |(n, _)| n)
-            .to_string()
+            .unwrap_or_else(|| Phrase::PlaceAvailable.text(lang));
+        handle.rsplit_once('#').map_or(handle, |(n, _)| n)
     };
-    format!("P{} · {}", i + 1, seat::display_name(&label, 16))
+    seat::display_name(label, 16)
 }
 
 pub(super) fn bound(state: &LobbyState, s: &client_core::lobby::GameSeat) -> bool {
@@ -136,6 +140,64 @@ pub(super) fn bound(state: &LobbyState, s: &client_core::lobby::GameSeat) -> boo
             .is_some_and(client_core::lobby::hosted::HostedChair::standing)
         || state.llm.planned(s.seat).is_some()
         || (crate::lobby::lan::alone(state) && s.kind == SeatKind::Human && !s.you)
+}
+
+fn blocked(state: &LobbyState, game: &GameSummary, from: u8, to: u8) -> Option<Phrase> {
+    let layout = game.places.as_ref()?;
+    if layout.pinned(from) || layout.pinned(to) {
+        Some(Phrase::PlaceFixed)
+    } else if [from, to]
+        .iter()
+        .any(|&i| bound(state, &game.seats[usize::from(i)]))
+    {
+        Some(Phrase::PlaceBound)
+    } else if layout
+        .offers
+        .iter()
+        .any(|o| o.involves(from) || o.involves(to))
+    {
+        Some(Phrase::PlaceWaiting)
+    } else {
+        None
+    }
+}
+
+/// Exactly the host's Assign and lock button, including its revision.
+pub(in crate::lobby) fn assign(
+    state: &LobbyState,
+    from: u8,
+    to: u8,
+    revision: u64,
+) -> Result<Press, Phrase> {
+    let game = host_game(state).ok_or(Phrase::PlaceChanged)?;
+    if game
+        .places
+        .as_ref()
+        .is_none_or(|layout| layout.revision != revision)
+        || from == to
+        || usize::from(to) >= game.seats.len()
+        || game
+            .seats
+            .get(usize::from(from))
+            .is_none_or(client_core::lobby::GameSeat::open)
+    {
+        return Err(Phrase::PlaceChanged);
+    }
+    if let Some(reason) = blocked(state, game, from, to) {
+        return Err(reason);
+    }
+    if state.lobby.room_dirty() {
+        return Err(Phrase::PlaceSaveFirst);
+    }
+    if state.lobby.busy() || state.team_batch.is_some() {
+        return Err(Phrase::VeilTalking);
+    }
+    Ok(press(Action::Submit(SeatCommand {
+        from,
+        to,
+        revision,
+        action: Move::Place,
+    })))
 }
 
 fn custom(game: &GameSummary, i: u8) -> bool {
@@ -525,16 +587,7 @@ fn destination_actions(
         .offers
         .iter()
         .any(|o| o.involves(p.from) || o.involves(to));
-    let blocked = if layout.pinned(p.from) || layout.pinned(to) {
-        Some(Phrase::PlaceFixed)
-    } else if bound(state, source) || bound(state, target) {
-        Some(Phrase::PlaceBound)
-    } else if pending {
-        Some(Phrase::PlaceWaiting)
-    } else {
-        None
-    };
-    if let Some(reason) = blocked {
+    if let Some(reason) = blocked(state, game, p.from, to) {
         let note = parts::glyph_line(c, kit, parts::LOCK, reason.text(lang), tokens::GOLD);
         c.entity(actions).add_child(note);
     } else if !source.open() {
@@ -617,6 +670,9 @@ fn row(c: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit, game: &Ga
         None,
         press(Action::Destination(i)),
     );
+    if game.yours {
+        c.entity(group).insert(crate::lobby::carry::Target::Seat(i));
+    }
     // Both glyphs share the same target, including the first frame after selection.
     c.entity(button).entry::<Node>().and_modify(|mut node| {
         node.width = percent(100);

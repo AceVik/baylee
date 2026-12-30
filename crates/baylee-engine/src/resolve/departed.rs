@@ -56,6 +56,13 @@ impl Skip {
     #[allow(clippy::too_many_lines)] // every question by name, so that none is forgotten
     fn of(op: &AwaitingOp) -> Self {
         match op {
+            AwaitingOp::JointPayment(payments) => {
+                if payments.selected.is_some() {
+                    Skip::Nothing
+                } else {
+                    Skip::Unpaid
+                }
+            }
             AwaitingOp::CounterPlacementChoice
             | AwaitingOp::ShieldCounterChoice
             | AwaitingOp::DamageClearingChoice
@@ -180,6 +187,8 @@ impl Skip {
             | AwaitingOp::KeepOneOfEach(_)
             | AwaitingOp::DiscardChain { .. }
             | AwaitingOp::ExileHands { .. }
+            | AwaitingOp::JointChoice(_)
+            | AwaitingOp::AlsoChooseLand { .. }
             | AwaitingOp::DestroyChosen { .. }
             | AwaitingOp::SacrificeFilter { .. }
             | AwaitingOp::PutCountersOnChosenControlled { .. }
@@ -260,6 +269,7 @@ impl Skip {
             | AwaitingOp::DiscardDestination { .. }
             | AwaitingOp::PeekBottom { .. }
             | AwaitingOp::PutTargetsInLibraryOrder { .. }
+            | AwaitingOp::LibraryEnds(_)
             | AwaitingOp::ChooseCardExArrangeBottom(_) => Skip::Arranged,
             AwaitingOp::DamageShieldSource { .. }
             | AwaitingOp::ShieldFromChosenSource { .. }

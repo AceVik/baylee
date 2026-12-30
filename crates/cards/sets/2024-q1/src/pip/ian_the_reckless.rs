@@ -18,7 +18,7 @@ card!(
     scryfall_id = "4cd46b6a-eb20-4ffa-94e0-47d1d2d46087",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ian the Reckless",
         mana_cost = mana!("{1}{R}"),
@@ -34,7 +34,7 @@ card!(
             effects: &[
                 Effect::DealDamage {
                     amount: Amount::SourcePower,
-                    target: TargetSpec::Player(PlayerRel::You)
+                    target: TargetSpec::AnyTarget
                 },
                 Effect::DealDamage {
                     amount: Amount::SourcePower,

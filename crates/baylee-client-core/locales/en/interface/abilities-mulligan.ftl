@@ -466,3 +466,6 @@ ExertAttacker = Exert this attacker? It won’t untap during your next untap ste
 ExertNamedAttacker = Exert { $card }? It won’t untap during your next untap step.
 
 SearchAndShuffleAsk = Search your library and shuffle it afterward?
+
+# The owner chooses a library end for each permanent and orders both piles.
+OrderBothEnds = Put each card on the top or bottom of your library. Order each pile from the top down.

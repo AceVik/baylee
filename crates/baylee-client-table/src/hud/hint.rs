@@ -109,6 +109,40 @@ pub struct Rest {
     answered: bool,
 }
 
+#[derive(Default)]
+/// The dwell over a player and the crossing to their card.
+pub struct SeatRest {
+    subject: Option<(Entity, PlayerId)>,
+    since: f32,
+    left: Option<f32>,
+    opened: bool,
+}
+
+impl SeatRest {
+    fn read(
+        &mut self,
+        over: Option<(Entity, PlayerId)>,
+        on_paper: bool,
+        now: f32,
+        delay: f32,
+    ) -> Option<(Entity, PlayerId)> {
+        if let Some((entity, player)) = over {
+            if self.subject.is_none_or(|(_, old)| old != player) {
+                self.since = now;
+                self.opened = false;
+            }
+            self.opened |= now - self.since >= delay;
+            self.subject = Some((entity, player));
+            self.left = None;
+        } else if on_paper {
+            self.left = None;
+        } else if !self.opened || now - *self.left.get_or_insert(now) >= 0.22 {
+            self.subject = None;
+        }
+        self.subject.filter(|_| self.opened)
+    }
+}
+
 /// Shows the hovered control's hint after a short rest, and hides it when
 /// nothing named is under the pointer. [`place`] stands it beside the control.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system
@@ -137,6 +171,12 @@ pub fn show_hint(
     mut lines: Query<(&mut Text, &mut Node)>,
     mut requested: ResMut<seat::Request>,
     mut rest: Local<Rest>,
+    mut dwell: Local<SeatRest>,
+    paper: Query<
+        &bevy::picking::hover::PickingInteraction,
+        Or<(With<seat::face::Paper>, With<seat::face::BookLink>)>,
+    >,
+    fingers: Option<Res<Touches>>,
 ) {
     use bevy::picking::hover::PickingInteraction;
     let under = hints
@@ -154,6 +194,19 @@ pub fn show_hint(
     });
     let active = active.filter(|_| !touch.is_some_and(|input| input.active()));
     let subject = active.and_then(|(entity, _, _, seat, _)| seat.map(|s| (entity, s.0)));
+    let now = time.as_ref().map_or(0., |t| t.elapsed_secs());
+    let delay = if time.is_some() && from_pointer {
+        HINT_PAUSE
+    } else {
+        0.
+    };
+    let over_card = paper.iter().any(|i| *i != PickingInteraction::None);
+    let subject = if fingers.is_some_and(|t| t.iter().next().is_some()) {
+        *dwell = SeatRest::default();
+        None
+    } else {
+        dwell.read(subject, over_card, now, delay)
+    };
     requested.set_if_neq(seat::Request(subject));
     let active = active.filter(|(_, hint, _, seat, _)| seat.is_none() && !hint.0.is_empty());
     let Ok((mut state, mut seen, children)) = bubble.single_mut() else {
@@ -162,7 +215,6 @@ pub fn show_hint(
         }
         return;
     };
-    let now = time.as_ref().map_or(0.0, |time| time.elapsed_secs());
     let pause = if time.is_some() { HINT_PAUSE } else { 0.0 };
     let Some((control, hint, interaction, _, button)) = active else {
         let redrawn = state.shown.is_some_and(|shown| !hints.contains(shown));

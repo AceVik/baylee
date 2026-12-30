@@ -401,13 +401,15 @@ fn collections<'a>(mut group: Group<'a>, all: &'a [Collection], pen: &Pen) -> Gr
                 n.to_string(),
                 (At::Right(end), y),
             );
-            pen.row(
+            let target = pen.row(
                 c,
                 row,
                 (0.0, 0.0, w, pen.px(high)),
                 Lead::Press(organizer::Action::Group(at).press()),
                 Point::plain(&format!("{name}, {n}")),
             );
+            c.entity(target)
+                .insert(crate::lobby::carry::Target::Folder(at));
         });
     }
     group

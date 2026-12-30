@@ -78,6 +78,7 @@ pub(crate) fn deck_row(
             Press::Build(BuildPress::InspectRow(at)),
             hover.clone(),
             DeckRowAt(order),
+            crate::lobby::carry::Row(entry.slot, zone),
         ))
         .id();
     let thumb = print(

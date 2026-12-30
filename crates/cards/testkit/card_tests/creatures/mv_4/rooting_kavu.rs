@@ -33,6 +33,7 @@ fn in_exile(engine: &Engine<RegistryLookup>, seat: PlayerId, card: CardIndex) ->
 #[test]
 fn rooting_kavu_exiles_self_on_death_and_shuffles_creature_cards_only() {
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(
             0,
             &[
@@ -100,6 +101,7 @@ fn rooting_kavu_exiles_self_on_death_and_shuffles_creature_cards_only() {
 fn rooting_kavu_declined_or_left_graveyard_before_resolution_does_not_shuffle() {
     // Case 1: declining MayDo leaves Kavu in graveyard and does not shuffle creatures.
     let mut e1 = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[rooting_kavu(), grizzly_bears()])
         .start();
     keep_mulligans(&mut e1);
@@ -120,6 +122,7 @@ fn rooting_kavu_declined_or_left_graveyard_before_resolution_does_not_shuffle() 
 
     // Case 2: Kavu leaves graveyard and returns as a new object (CR 400.7) before trigger resolves.
     let mut e2 = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[rooting_kavu(), grizzly_bears()])
         .start();
     keep_mulligans(&mut e2);
@@ -146,8 +149,6 @@ fn rooting_kavu_declined_or_left_graveyard_before_resolution_does_not_shuffle() 
             baylee_engine::event::Cause::Effect,
         );
     }
-    pass_until(&mut e2, |e| matches!(e.pending(), Pending::YesNo { .. }));
-    e2.apply(P0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut e2, stack_is_empty);
 
     assert!(

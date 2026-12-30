@@ -163,3 +163,5 @@ ExertAttacker = Diesen Angreifer erschöpfen? Er enttappt in deinem nächsten En
 ExertNamedAttacker = { $card } erschöpfen? Die Kreatur enttappt in deinem nächsten Enttappsegment nicht.
 
 SearchAndShuffleAsk = Möchtest du deine Bibliothek durchsuchen und anschließend mischen?
+
+OrderBothEnds = Lege jede Karte oben oder unten in deine Bibliothek. Sortiere beide Stapel von oben nach unten.

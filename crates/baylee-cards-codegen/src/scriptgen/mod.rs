@@ -121,7 +121,7 @@ mod planes;
 mod player_count;
 mod prevention;
 mod printed;
-mod printed_creature;
+pub(crate) mod printed_creature;
 mod protection52;
 mod put_into_graveyard;
 mod regeneration;
@@ -640,6 +640,7 @@ struct ScriptFlags {
 
 #[allow(clippy::struct_excessive_bools)]
 struct Tx<'a> {
+    rules: &'a [(char, String)],
     svars: &'a BTreeMap<String, String>,
     script_name: &'a str,
     oracle: &'a str,
@@ -1087,6 +1088,7 @@ impl<'a> Tx<'a> {
     ) -> Self {
         let f = Self::scan_script_flags(script);
         Self {
+            rules: &script.rules,
             svars: &script.svars,
             script_name: &script.script_name,
             oracle: &script.oracle,

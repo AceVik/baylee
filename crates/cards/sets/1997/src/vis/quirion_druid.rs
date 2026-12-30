@@ -30,7 +30,7 @@ card!(
             ),
             Effect::continuous(
                 &Filter::This,
-                Modifier::AddColor(ColorSet::from_slice(&[Color::Green])),
+                Modifier::SetColor(ColorSet::from_slice(&[Color::Green])),
                 Duration::Indefinitely
             ),
             Effect::continuous(&Filter::This, Modifier::SetPT(2, 2), Duration::Indefinitely)

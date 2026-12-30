@@ -15,17 +15,14 @@ static COST1: Filter = Filter::And(&[
     Filter::ControlledByYou,
 ]);
 
-static SAC2: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::HUMAN),
-]);
+static SAC2: Filter = Filter::HasSubtype(subtypes::creature::HUMAN);
 
 card!(
     index = index::RAVENOUS_DEMON,
     oracle_id = "18932bb9-e054-4ad6-80c8-d2f177312da0",
     scryfall_id = "6aef77b3-4b38-4902-9f7a-dc18b5bb9da9",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Ravenous Demon",

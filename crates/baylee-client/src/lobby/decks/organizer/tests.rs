@@ -59,3 +59,38 @@ fn moving_a_deck_uses_its_id_even_if_a_background_refresh_changes_the_order() {
     assert_eq!(state.lobby.field(Field::DeckTags), "");
     assert!(state.decks.filing.editing.is_none());
 }
+
+#[test]
+fn filing_a_deck_by_drop_keeps_its_tags_and_ignores_smart_collections() {
+    let mut state = LobbyState::default();
+    state.lobby.apply(LobbyEvent::LoggedIn {
+        token: "test".into(),
+        username: None,
+    });
+    state.read_book(Chapter::Decks);
+    state.lobby.apply(LobbyEvent::Decks(vec![
+        DeckSummary {
+            id: "a".into(),
+            ..default()
+        },
+        DeckSummary {
+            id: "b".into(),
+            ..default()
+        },
+    ]));
+    let mut prefs = crate::prefs::Prefs::default();
+    prefs
+        .edit()
+        .edit_labels("a", |l| l.tags = vec!["Cats".into()]);
+    prefs
+        .edit()
+        .edit_labels("b", |l| l.folder = "League".into());
+    let folder = groups(&state, prefs.all())
+        .iter()
+        .position(|(g, _)| matches!(g, Group::Folder(_)))
+        .unwrap();
+    Action::Into(0, folder).handle(&mut state, &mut prefs);
+    Action::Into(0, 1).handle(&mut state, &mut prefs);
+    assert_eq!(prefs.all().deck_labels["a"].tags, ["Cats"]);
+    assert_eq!(prefs.all().deck_labels["a"].folder, "League");
+}

@@ -1,7 +1,6 @@
 Archenemy = 魔王战
 ArchenemySeat = 魔王座位
 ArchenemyLife = 魔王生命
-AllyLife = 每位盟友的生命
 ArchenemyRules = 不使用阴谋牌。魔王先手，击败所有盟友即获胜。盟友击败魔王即获胜。盟友共享回合，但各自拥有独立的生命和法术力。队长代表全队宣告攻击和阻挡。
 AllyLeader = 队长
 ArchenemyAlly = 盟友
@@ -9,6 +8,5 @@ DeclaresAttacks = 宣告攻击
 DeclaresBlocks = 宣告阻挡
 AlliesTurn = 盟友回合
 ArchenemyTurn = 魔王的回合
-ArchenemySameDeck = 所有人使用相同套牌
 OpeningAction = 使用一张起手牌，或让过
 OpeningPass = 没有可用的起手动作。请继续。

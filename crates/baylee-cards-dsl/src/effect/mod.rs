@@ -100,6 +100,27 @@ impl DamageRider {
         Self(ops)
     }
 
+    /// Queue the follow-up for "When damage is prevented this way".
+    /// The trigger remembers the source and amount of the prevented damage.
+    ///
+    /// # Panics
+    /// If this is not a single untargeted trigger remembering the source.
+    #[must_use]
+    pub const fn when_prevented(op: &'static [Effect; 1]) -> Self {
+        assert!(matches!(
+            op[0],
+            Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::Always,
+                once: true,
+                condition: None,
+                targets: None,
+                remember: TriggerRemember::EventObject,
+                ..
+            }
+        ));
+        Self(op.as_slice())
+    }
+
     /// The printed instructions for execution and DSL traversal.
     #[must_use]
     pub const fn instruction(self) -> &'static [Effect] {
@@ -7744,6 +7765,16 @@ pub enum Effect {
         /// How many cards are revealed.
         count: u8,
     },
+    /// Destroy the source of the targeted ability after trying to counter it.
+    /// Unlike `DestroyCounteredAbilitySource`, the ability can still resolve
+    /// (Ouphe Vandals, CR 609.3).
+    DestroyTargetedAbilitySource,
+    /// Destroy all lands. Only creatures destroyed this way cannot be
+    /// regenerated (Catastrophe).
+    DestroyLandsWithoutCreatureRegeneration,
+    /// No creature untaps during the target player's next untap step,
+    /// including creatures controlled by other players (Blinding Beam).
+    CreaturesDontUntapDuringTargetPlayersNextUntap,
 }
 
 /// What [`Effect::Conjure`] brings into the game.

@@ -165,7 +165,7 @@ fn name_card_lobotomy_suite_unlock() {
         cranial.abilities[0].contains(
             "zone: ChooseZone::Graveyard(PlayerRel::Chosen), filter: &Filter::NamedBySource, min: 0, max: Amount::Fixed(0), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::Exile"
         ) && cranial.abilities[0].contains(
-            "zone: ChooseZone::Hand(PlayerRel::Chosen), filter: &Filter::NamedBySource, min: 0, max: Amount::Fixed(0), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::Exile"
+            "zone: ChooseZone::Hand(PlayerRel::Chosen), filter: &Filter::NamedBySource, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::Exile, not_chosen_movement: ChooseMove::None"
         ),
         "{}",
         cranial.abilities[0]
@@ -190,7 +190,7 @@ fn name_card_lobotomy_suite_unlock() {
             && lost_legacy.abilities[0]
                 .contains("excluded_types: TypeSet::LAND.union(TypeSet::ARTIFACT)")
             && lost_legacy.abilities[0].contains(
-                "zone: ChooseZone::Hand(PlayerRel::Chosen), filter: &Filter::NamedBySource, min: 0, max: Amount::Fixed(u8::MAX as u32), reveal_chosen: false, movement: ChooseMove::Exile, not_chosen_movement: ChooseMove::None"
+                "zone: ChooseZone::Hand(PlayerRel::Chosen), filter: &Filter::NamedBySource, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::Exile, not_chosen_movement: ChooseMove::None"
             )
             && lost_legacy.abilities[0].contains(
                 "Effect::DrawCardsFor { who: PlayerRel::Chosen, amount: Amount::RememberedCount }"

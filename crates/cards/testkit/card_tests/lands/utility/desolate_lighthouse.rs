@@ -10,6 +10,7 @@ use super::*;
 fn desolate_lighthouse_loots_with_mana_and_tap() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(93, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[desolate_lighthouse(), island(), mountain(), forest()])
         .start();
     keep_mulligans(&mut engine);
@@ -39,7 +40,7 @@ fn desolate_lighthouse_loots_with_mana_and_tap() {
     };
     assert_eq!(player, p0);
     assert_eq!((min, max), (1, 1));
-    assert_eq!(prompt, ChoicePrompt::Generic);
+    assert_eq!(prompt, ChoicePrompt::Discard);
 
     engine
         .apply(

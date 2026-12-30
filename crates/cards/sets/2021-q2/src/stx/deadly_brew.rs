@@ -22,7 +22,7 @@ card!(
     oracle_id = "b831d3f8-07ce-4172-ba29-213cac414c9a",
     scryfall_id = "3e5493c3-0be2-467c-82f0-3ee1ca909d0c",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deadly Brew",
         mana_cost = mana!("{B}{G}"),

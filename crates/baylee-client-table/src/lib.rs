@@ -96,6 +96,7 @@ pub mod floormat;
 pub mod free;
 pub mod frontal;
 pub mod gpu;
+pub mod grasp;
 pub mod hand_order;
 /// What the harness's environment says below it.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]

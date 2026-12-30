@@ -8,13 +8,13 @@ use baylee_core::generated::subtypes;
 
 static BLOCKER1: Filter = Filter::And(&[
     Filter::CREATURE,
-    Filter::PowerAtMostAmount(&Amount::CountOf {
+    Filter::Not(&Filter::PowerAtLeastAmount(&Amount::CountOf {
         filter: &Filter::And(&[
             Filter::HasSubtype(subtypes::land::ISLAND),
             Filter::ControlledByYou,
         ]),
         zone: ZoneSel::Battlefield,
-    }),
+    })),
 ]);
 
 card!(
@@ -22,7 +22,7 @@ card!(
     oracle_id = "c282581f-3d77-47ce-ac92-ed6217754e38",
     scryfall_id = "12ae69b3-afa5-4763-a0c8-c3d9d96f6ddc",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kraken of the Straits",
         mana_cost = mana!("{5}{U}{U}"),

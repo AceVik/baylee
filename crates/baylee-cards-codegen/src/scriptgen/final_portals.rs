@@ -26,7 +26,7 @@ impl Tx<'_> {
         if !p.exhausted() {
             return self.deny("static ability `S: Mode$ ReduceCost`".into());
         }
-        let filter = self.filter_expr(&valid)?;
+        let filter = self.spell_cost_filter(&valid)?;
         let modifier = format!("Modifier::SpellsCostLess({amount})");
         self.body
             .abilities

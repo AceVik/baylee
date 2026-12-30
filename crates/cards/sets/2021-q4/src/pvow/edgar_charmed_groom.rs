@@ -17,7 +17,7 @@ card!(
     scryfall_id = "63ba8eef-b834-4031-b0a1-0f8505d53813",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Edgar, Charmed Groom",
@@ -30,7 +30,6 @@ card!(
             abilities = &[
                 static_ability!(
                     Filter::And(&[
-                        Filter::CREATURE,
                         Filter::HasSubtype(subtypes::creature::VAMPIRE),
                         Filter::Another,
                         Filter::ControlledByYou

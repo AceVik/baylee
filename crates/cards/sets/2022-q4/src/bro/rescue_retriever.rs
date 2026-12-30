@@ -20,7 +20,7 @@ card!(
     scryfall_id = "598def2c-003c-4aa4-ac7c-44ffd9639fdc",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rescue Retriever",
         mana_cost = mana!("{3}{W}{W}"),
@@ -45,7 +45,7 @@ card!(
                 Filter::ControlledByYou,
                 Filter::Another
             ]),
-            Modifier::PreventCombatDamageFrom(&Filter::Any)
+            Modifier::PreventDamageFrom(&Filter::Any)
         ),
     ],
 );

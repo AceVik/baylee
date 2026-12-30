@@ -21,7 +21,7 @@ card!(
     oracle_id = "a5fdc358-25de-4a5b-b965-53a01df6019c",
     scryfall_id = "c0ad6f84-8ede-4411-9979-cefee255fa70",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hungry Lynx",
         mana_cost = mana!("{1}{G}"),
@@ -33,7 +33,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::CAT),
                 Filter::ControlledByYou
             ]),

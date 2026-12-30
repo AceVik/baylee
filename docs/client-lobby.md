@@ -1,15 +1,5 @@
 # Account entry, collection and deck history
 
-## Hidden teams
-
-The Create table sheet offers each division of the chosen chairs into
-two or more teams, including single seats. Choose the sizes and how many
-cards at the top of each library can carry the team (X, initially 10).
-Changing the chair count keeps X and offers a fitting division. Choosing
-Two-Headed Giant clears the deal. Star and Traitor have their own rules
-for sides. The waiting room and table list show the sizes and X. No
-player chooses a team in this room.
-
 ## Device sign-in
 
 After the first password sign-in on a supported device, the lobby
@@ -357,8 +347,9 @@ page refreshes 15 seconds after the last result. An unchanged page keeps
 its rows. A failed background read keeps the last result and retries
 after 30 seconds. Changing a filter takes priority over an outstanding
 read. A changed page boundary invalidates later cursors and the page count.
-Each row opens its player's public profile. Hovering over a row previews the
-rank, Elo, placement progress and public record beside the pointer.
+Each row opens its player's public profile. Hovering over a row shows the
+player card with the standing for that track. A position includes the total
+only when the last page establishes it.
 An unnamed account stays anonymous in the profile.
 
 ### AI players
@@ -628,7 +619,10 @@ nor invites, and the page shows neither.
 Every card of the pack is on the page at once; a phone shows them in one row
 that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
-Enter, a double click or a second tap. The own pool stands beside the pack,
+Enter, a double click or a second tap. Dragging a card onto the pool or the
+compact Pool button chooses and takes it in one gesture. The picture goes
+once to the last pick or the button, even if the answer is late. A pack that has
+already moved on cancels the gesture. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
 of it large. The large picture of a card of the pack stands over the pool and
 leaves the whole pack free. While a pick is on its way the button says so and the other
@@ -638,7 +632,8 @@ says so and nothing is sent again by itself.
 
 After the last pack the deck builder opens with the suggested deck. What is
 not in the deck is the sideboard; the basic lands stand first and never run
-out. *Suggest lands* fills the deck up to 40 and can be undone for five
+out. Drag a pool card into the main deck or a deck card back to the pool
+or Sideboard to move one copy. *Suggest lands* fills the deck up to 40 and can be undone for five
 seconds. *Suggest* brings the suggested deck back and asks first if you
 changed it. *Ready* asks once and is final. Changes stay while you look into
 the library, close the page or start the client again. If the time runs out, a changed deck of at
@@ -666,14 +661,99 @@ timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
 
-Archenemy seats three or four. The host chooses the solo chair (the first
-by default) and can change the two starting totals independently. The
-sheet explains that allies share a turn and that this game has no schemes.
-The format, a common deck, five basic lands and Planechase can be combined.
+### Creating a table
 
-The 2HG template seats two pairs, initially seats 1 and 2 against 3 and 4.
+The Create-table page (`lobby/play/create.rs`) asks four questions, each with
+answers of its own, and draws the table they come to beside them.
+
+1. **What are we playing?** One type. A line under the tiles says what the
+   type under the pointer or the focus is. What a type alone asks for follows
+   directly under it, with a line that says what the answer means: into how many
+   teams, a Traitor table's Baron's life and rounds of truce, how hidden teams
+   are cut and how deep a team card lies, how far an Emperor's spells reach,
+   who is the archenemy and their life. Draft, Sealed and Chaos Draft open the
+   draft's own page with that product chosen and the password kept. They stand
+   as links at the end of the question's line, and on a phone, where that line
+   has no room, as tiles behind the types. The arrow keys choose along the types
+   but only walk along these three, and Enter follows the one it stands on.
+2. **With which decks?** A format, or decks of any. Several at once are chosen on
+   the sheet of formats and ban lists. The format sets the starting life.
+3. **What is added?** The table modes, any number of them: Planechase, five
+   basic lands and Same deck. Without one to offer the question is not asked.
+4. **Details**: life, mulligans, clock, repetitions, spectators and bans, folded
+   to one line until it is pressed. Unfolded, that line goes.
+
+The page offers the types and the modes that the gateway in use names in
+`GET /info` (`game_types`, `table_modes`, [protocol](protocol.md) §"Table
+modes"), and offline what this build plays (`Hosts` in
+`client_core::lobby::gateway_info`). A gateway that names no types hosts the
+ordinary ones. What is not named is not shown. Which packs a gateway opens is
+in its list of sets, so the page asks for that list as it opens (`Desk::opens`):
+Sealed and Chaos Draft stand there once the answer names them.
+
+How many seats a type takes, how it divides them, which modes go with it and
+whether a host opens it is core's table (`GameType`). The page's rows in
+`client_core::lobby::play::kinds` add the order, the words and the picture. A
+new type is one entry in that list and its two phrases: the entry makes the
+`Kind`, and tile, picture, filter, marks and what the room is asked for follow
+from it. A type with settings of its own names them in its entry as well
+(`KindRow::own`), and `client_core::lobby::play::own` says for each what it is
+called, how it is asked, what its answers are and what the room is sent. The
+page draws them all by one function (`create/questions.rs::own_settings`), and
+the waiting room and the list read the same words (`own_words`). More than four
+types stand in two rows of lower tiles.
+`every_table_the_rows_offer_is_one_core_accepts` plays every combination the
+rows offer through `RoomSetup::validate`.
+
+Hidden teams are cut in every way the chairs allow, the even ones first. Another
+number of chairs keeps the depth and takes a fitting cut. An Emperor table's
+official range plays no plane and ends a loop in a draw, so the page shuts both
+choices and says why. With the wide range they come back as they were.
+An Archenemy table seats three or four. The host gives the crown to a chair, his
+own at first, and the picture of the table moves it there. The life of the page
+is each ally's, and the archenemy has twice that until the host sets another
+number. It is played without schemes and goes with every mode.
+
+Changing the type keeps everything that still fits. A number of seats or a
+starting life that does not is said once beside its place and comes back with a
+type that takes it (`TableDraft::wished`).
+
+**Same as last time** in the page's head brings back the type, the seats, the
+decks, the modes and the details of the table this device opened last, less
+what the gateway in use does not have. The settings file keeps it
+(`last_table`), without the table's name and password.
+
+From 1280 pixels the page has two columns. The table on the left
+(`create/seats.rs`) is UI nodes only: a disc for every seat in its team's
+colour, an arc from the player to each opponent, a band between a pair that
+shares its turns, and under them the plane while Planechase is on. A seat walks
+to a new place in 220 ms, and at once with reduced motion. The questions scroll
+on their own when the details are unfolded. A narrower window stands the same
+parts under each other. The foot says the table in one sentence
+(`TableDraft::sentence`).
+
+A phone held sideways has no foot. The table, its name, the sentence and the
+button that opens it stay at the left, and the questions scroll at the right,
+types and modes in rows that move sideways (`create/strip.rs`). Name and
+password open by a tap on the name, at the top, where the phone's keyboard does
+not reach. While they are folded no field holds the caret.
+
+The same words and pictures follow the table. Its waiting room says the
+sentence under its name (`play::table_sentence`) with a picture for each mode,
+and its line in the list has a small table of its type and the modes' pictures
+(`create/marks.rs`). The filters name a type or a mode while one of the listed
+tables has it (`Chip::offered`).
+
+Teams are no field of a room's setup: the page deals them seat by seat once its
+room is open (`Lobby::take_pending_setup`), as the waiting room would. A type
+with a name of its own (Star, Traitor, Hidden Teams, Emperor, Archenemy) is only
+taken while no chair is on a team, so a room that has teams gives them up first.
+
+### Teams
+
+Two-Headed Giant seats two pairs, initially seats 1 and 2 against 3 and 4.
 The host can reassign chairs in the waiting room. Start waits for two
-teams of two. The template offers 30 shared life or 60 for Commander
+teams of two. It starts at 30 shared life, or at 60 for Commander,
 and keeps individual starting boards editable. Leaving 2HG restores solo
 chairs. Assigning teams at any other table keeps individual turns and life.
 
@@ -691,6 +771,13 @@ assignment choices. A background refresh preserves the drag across a redraw.
 A release during the refresh waits for the response and is cancelled if
 the room, host, source seat or team assignments changed.
 
+Before play the host can also drag an occupied place on the seat map or in
+the seating list onto another place. The portrait comes along with the
+player's name and the seat number. This uses the same assignment and lock
+as the seating controls, including a swap when both places are occupied.
+A changed seating revision cancels the move. The create form only sets up
+the chairs. Players take places in the waiting room.
+
 The gateway-agent picker appears on open seats only after the gateway
 lists profiles available to this host, including temporarily unavailable
 ones. Its header counts ready agents. Each row names the model and provider.
@@ -701,8 +788,8 @@ Refresh asks the gateway again and suspends orders until its answer.
 On touch the room header explains the portrait and seat-map gestures. The
 info symbol opens seat details and the host's grip also starts a team drag.
 Tapping a team instead opens its roster, so the host can assign or remove
-players without dragging. The create-table form shows the selected template's
-description, spectator access, numeric ranges and clock examples inline.
+players without dragging. The details of a new table show spectator access,
+numeric ranges and clock examples inline.
 Table buttons use at least 60 canvas units and the close target uses 72,
 giving 32.5 and 39 logical points respectively at 844 × 390 in landscape.
 With five to eight seats the wide touch layout tightens vertical spacing.
@@ -1224,7 +1311,8 @@ fixture's account then hosts a waiting room with one guest and two open
 chairs (`ranked/visual_fixture.rs`, `host_room`), which is the room page and
 a chair's sheet (`Room(OpenChair(0, 2))`) with no gateway behind them.
 `{"hosted_room":"eight"}` instead gives eight long names, long deck titles
-and two teams. Without a local Central endpoint these rooms show synthetic
+and two teams. `{"hosted_room":"filling"}` is a Two-Headed Giant table with
+Planechase and five lands, three of its four chairs taken. Without a local Central endpoint these rooms show synthetic
 public ranks to exercise the avatar frames, podium and division art.
 
 The isolated native check is `cargo dev central client --monitor 1 --challenges`.
@@ -1504,6 +1592,21 @@ shortest listing there is. Nothing but these two lists is read from it there.
 The native client opens a player's profile from the account menu, an occupied
 human seat, the portrait in a contacts row, a chat author's menu or a named
 leaderboard entry.
+
+### The player card
+
+A seat, a contact, a chat author and a leaderboard row share the card
+with the table's plates and chips. Rest the pointer there to read it.
+Follow the pointer onto the card to press its book button. A right click
+on the player also opens the book. Hold a name on a touch screen, or hold
+a plate to pin the card and use its book button.
+
+The public profile supplies the player's standing. The selected deck's
+own record supplies its frame. A name alone cannot identify another
+player's deck. The card adds medals and a current winning streak when
+the public answers arrive. It compares finished duels on this device
+by full handle. It leaves out unknown figures. A private profile adds
+no history to what the table already shows.
 
 ### The profile as a book
 
@@ -1980,6 +2083,9 @@ unsaved edits. Historical dates identify when a version was superseded.
 
 On **My decks**, the star marks a favourite and the copy button creates a
 separate deck. The folder button edits a private folder and up to eight tags.
+Drag a deck by its row to file it while keeping its tags. Its cover follows
+the pointer. Folders off the page appear at the page number or in place of
+the bookmarks. A deck already in a folder can also go to Unfiled.
 Search accepts folder names and tags, including an exact `#tag` query.
 Collections combine a folder, a tag or a live condition with the current
 filters. The winning collection requires at least three games and a win
@@ -2010,7 +2116,12 @@ written each frame. Small card images load only inside a scroller's visible clip
 with four new requests per frame and a bounded 256-image reuse cache.
 
 Catalog rows expose explicit main-deck and sideboard additions. Deck rows keep
-quantity, printing and zone-transfer actions together. A printing edit preserves
+quantity, printing and zone-transfer actions together. Drag a search result
+to Main, Sideboard or Commander. The tabs and the open list light up in
+place. The header offers any destination out of sight. Drag a deck row to
+move one copy, or return it to the catalog to remove it. Dropping a
+commander on Main removes the role and keeps the card. The counts change
+on release. A printing edit preserves
 all copies and notes in that row and records the exact image identity. If a gateway
 has no catalog, the client can retrieve printing and finish metadata from Scryfall;
 unavailable finishes are disabled. Deck name and search share the account fields'

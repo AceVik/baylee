@@ -77,22 +77,6 @@ struct PaletteSurface(PlayerId, bool);
 #[derive(Component)]
 pub struct TablePortrait;
 
-pub(crate) fn detail_frame(commands: &mut Commands, parent: Entity, player: PlayerId) {
-    commands.spawn((
-        PaletteSurface(player, true),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(-1),
-            right: px(-1),
-            top: px(-1),
-            bottom: px(-1),
-            ..default()
-        },
-        Pickable::IGNORE,
-        ChildOf(parent),
-    ));
-}
-
 #[derive(Component)]
 struct PortraitFrame {
     player: PlayerId,

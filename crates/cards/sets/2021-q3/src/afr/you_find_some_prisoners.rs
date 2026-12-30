@@ -12,7 +12,7 @@ card!(
     oracle_id = "467c526a-02a7-405d-98de-c632ea83519b",
     scryfall_id = "0f2a95ae-feb2-42c3-99b4-9ea7a491d326",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "You Find Some Prisoners",
         mana_cost = mana!("{1}{R}"),
@@ -35,7 +35,7 @@ card!(
                     found: RevealUntilFound::Exile,
                     rest: RevealUntilRest::Exile,
                     then: &[Effect::ChooseCardEx {
-                        chooser: PlayerRel::Chosen,
+                        chooser: PlayerRel::You,
                         zone: ChooseZone::Found,
                         filter: &Filter::Any,
                         min: 1,

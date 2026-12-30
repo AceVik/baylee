@@ -28,10 +28,7 @@ card!(
     ),],
     abilities = &[
         static_ability!(
-            Filter::And(&[
-                Filter::CREATURE,
-                Filter::HasSubtype(subtypes::creature::NIGHTMARE)
-            ]),
+            Filter::HasSubtype(subtypes::creature::NIGHTMARE),
             Modifier::ModifyPT(1, 1)
         ),
         activated!(

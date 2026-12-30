@@ -59,24 +59,30 @@ impl Summary {
             seats.clone()
         };
         let mut details = Vec::new();
-        details.extend(model::hidden_teams_label(lang, &game.setup));
-        details.extend(model::emperor_label(lang, &game.setup));
-        if game.setup.two_headed_giant {
-            details.push(Phrase::TemplateGiant.text(lang).to_owned());
+        let kind = Kind::of_game(game);
+        if kind != Kind::FreeForAll {
+            details.push(kind.row().name.text(lang).to_owned());
+            details.extend(model::own::own_words(lang, game, false));
         }
         details.extend(client_core::lobby::tablerules::table_words(lang, game));
-        details.push(
-            model::archenemy_label(lang, &game.setup).unwrap_or_else(|| {
-                model::life_label(lang, game.setup.starting_life, game.setup.two_headed_giant)
-            }),
-        );
+        details.push(model::life_label(
+            lang,
+            game.setup.starting_life,
+            game.setup.two_headed_giant,
+        ));
         if let Some(clock) = game.clock {
             details.push(model::table_clock_label(lang, &lobby.clocks(), clock));
         }
         if ai != 0 {
             details.push(Phrase::PlayAiCount.fill(lang, &[&ai.to_string()]));
         }
-        let rules = details.join(" · ");
+        let mut rules = details.join(" · ");
+        for row in client_core::lobby::play::MODES {
+            if game.setup.modes.has(row.mode) {
+                rules.push_str(" · ");
+                rules.push_str(row.name.text(lang));
+            }
+        }
         let mut hint = format!("{name}\n{} · {seats}", status.text(lang));
         if let Some(host) = host {
             hint.push_str(" · ");
@@ -147,6 +153,11 @@ pub(super) fn table_row(
     commands
         .entity(row)
         .insert(crate::lobby::hint::HoverHint(info.hint));
+    let marks = client_core::lobby::play::Marks::of(game);
+    if kit.m.frame != ShellFrame::Compact {
+        let mark = create::marks::kind(commands, kit, &marks, 40.);
+        commands.entity(row).add_child(mark);
+    }
     let words = commands
         .spawn((
             Node {
@@ -180,6 +191,8 @@ pub(super) fn table_row(
         ))
         .id();
     commands.entity(heading).add_children(&[icon, title]);
+    let modes = create::marks::modes(commands, kit, &marks, 20., false);
+    commands.entity(heading).add_children(&modes);
     let detail = controls::label(commands, kit, &info.subtitle, kit.m.small, tokens::MUTED);
     commands.entity(words).add_children(&[heading, detail]);
     commands.entity(row).add_child(words);

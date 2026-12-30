@@ -31,6 +31,7 @@ pub(super) fn under_the_keyboard(duel: crate::Duel) -> (App, Entity) {
             listed: cards.clone(),
             cards,
             across: 1,
+            right: None,
         })
         .add_message::<KeyboardInput>()
         .init_resource::<Keystrokes>()
@@ -97,6 +98,8 @@ fn plays(app: &mut App, window: Entity, keys: &[&str]) {
             "Up" => KeyCode::ArrowUp,
             "Down" => KeyCode::ArrowDown,
             "Right" => KeyCode::ArrowRight,
+            "Left" => KeyCode::ArrowLeft,
+            "d" => KeyCode::KeyD,
             "0" => KeyCode::Digit0,
             "j" => KeyCode::KeyJ,
             "n" => KeyCode::KeyN,
@@ -134,6 +137,71 @@ fn searching(min: u8) -> (App, Entity) {
     let mut duel = duel_searching(min);
     duel.browser.start_typing();
     under_the_keyboard(duel)
+}
+
+#[test]
+fn comparing_from_the_keyboard_does_not_take_a_card_until_the_pair_stands() {
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    let mut game = duel_searching(1);
+    game.view = Some(
+        ViewBuilder::new(2)
+            .with_graveyard(
+                0,
+                vec![printed(1, 0, "Forest", 1), printed(2, 0, "Island", 2)],
+            )
+            .build(),
+    );
+    game.browser.stand_on(Spot::Row(obj(1)));
+    let (mut app, window) = under_the_keyboard(game);
+    plays(&mut app, window, &["Ctrl+d"]);
+    assert!(duel(&app).browser.gathers());
+    assert_eq!(duel(&app).browser.compared(), [obj(1)]);
+    plays(&mut app, window, &["Right", "Space", "Enter"]);
+    assert!(duel(&app).hovered.is_none());
+    assert!(duel(&app).browser.compares());
+    assert_eq!(picked(&app), []);
+    assert!(duel(&app).outbox().is_empty());
+    plays(&mut app, window, &["Left", "Space"]);
+    assert_eq!(duel(&app).hovered, Some(obj(1)));
+    plays(&mut app, window, &["Space", "Enter"]);
+    assert_eq!(picked(&app), [obj(1)]);
+    a_key(
+        &mut app,
+        window,
+        KeyCode::Equal,
+        Key::Character("+".into()),
+        Some("+"),
+    );
+    assert!(duel(&app).browser.gathers());
+    assert_eq!(duel(&app).browser.compared(), [obj(1), obj(2)]);
+    plays(&mut app, window, &["Ctrl+d", "Left", "Enter"]);
+    assert!(duel(&app).browser.compares());
+    assert_eq!(duel(&app).browser.compared(), [obj(2), obj(1)]);
+    assert_eq!(picked(&app), [obj(1)]);
+    plays(&mut app, window, &["Esc"]);
+    assert!(!duel(&app).browser.compares());
+    assert!(duel(&app).browser.is_open());
+    assert_eq!(picked(&app), [obj(1)]);
+    plays(&mut app, window, &["Ctrl+d", "Esc"]);
+    assert!(!duel(&app).browser.gathers());
+    assert_eq!(picked(&app), [obj(1)]);
+    assert!(duel(&app).outbox().is_empty());
+}
+
+#[test]
+fn the_horizontal_keys_cross_between_lists_and_stop_at_a_shorter_list() {
+    let (mut app, window) = searching(1);
+    app.world_mut().insert_resource(TrayOrder {
+        right: Some(3),
+        cards: (1..=5).map(obj).collect(),
+        across: 1,
+        ..TrayOrder::default()
+    });
+    plays(&mut app, window, &["Down", "Down", "Down", "Right"]);
+    assert_eq!(duel(&app).browser.spot(), Some(Spot::Row(obj(5))));
+    plays(&mut app, window, &["Left"]);
+    assert_eq!(duel(&app).browser.spot(), Some(Spot::Row(obj(2))));
+    assert_eq!(picked(&app), []);
 }
 
 /// A tutor without a mouse: `Enter` leaves the box for the first card, takes

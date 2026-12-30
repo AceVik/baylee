@@ -26,6 +26,17 @@ GuardNoneSure = Really none?
 # In the dialog's list of piles: the top cards of a library this seat knows.
 BrowseKnown = Known
 
+# The scales, the two columns and the strip above the list.
+BrowseCompare = Compare cards
+BrowseEndCompare = End comparison
+BrowseSides = Show piles side by side
+BrowseGather = Which cards do you want to compare? Choose 2 to 4.
+BrowseGatherTwo = Which two cards do you want to compare?
+# Arguments: card
+BrowseCompareWith = Compare { $card } with …
+BrowseCompareMore = Add another card
+BrowseCompareRemove = Remove from comparison
+
 # The button that lets the dialog fill the table, on hover, and the way back.
 BrowseGrow = Make it large
 BrowseShrink = Back to its size

@@ -1754,6 +1754,20 @@ impl GameState {
                         );
                     }
                 }
+                baylee_cards_dsl::GraveyardExileRider::WhenExiled(effects) => {
+                    if !self.has_left(r_ctrl) {
+                        let mut trigger = crate::trigger::PendingTrigger::reflexive(
+                            r_src,
+                            r_ctrl,
+                            ts,
+                            crate::text_changes::TextChangeMap::IDENTITY,
+                            effects,
+                            None,
+                        );
+                        trigger.source_version = r_src_ver;
+                        self.reflexive.push(trigger);
+                    }
+                }
                 baylee_cards_dsl::GraveyardExileRider::GainLife(amount) => {
                     if amount > 0 && !self.has_left(r_ctrl) {
                         self.change_life(r_ctrl, i32::from(amount), Cause::Effect);

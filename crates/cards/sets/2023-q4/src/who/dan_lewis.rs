@@ -18,7 +18,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::DoctorsCompanion,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dan Lewis",
         mana_cost = mana!("{1}{R}"),

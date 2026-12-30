@@ -37,3 +37,38 @@ fn cleansing_meditation_without_threshold_does_not_return_enchantments() {
     pass_until(&mut e, stack_is_empty);
     assert_eq!(kit2::zone_of(&e, ench), Zone::Graveyard);
 }
+
+#[test]
+fn copy_enchantment_cannot_copy_an_enchantment_returning_with_it() {
+    use legends_kit as lk;
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at_with(
+            revision,
+            SEED,
+            &[index::GLORIOUS_ANTHEM, index::COPY_ENCHANTMENT],
+            &[],
+            &[index::CLEANSING_MEDITATION],
+            &[],
+            lk::decline_optional_target,
+        );
+        let anthem = lk::obj(&e, P0, index::GLORIOUS_ANTHEM);
+        seed_graveyard(&mut e, P0, 7);
+        lk::float(&mut e, P0, &[(ManaColor::White, 3)]);
+        lk::cast_until_asked(&mut e, P0, index::CLEANSING_MEDITATION);
+        if revision == 8 {
+            assert!(matches!(e.pending(),Pending::ChooseTargets{options,..} if options==&[anthem]));
+        } else {
+            assert!(matches!(
+                e.pending(),
+                Pending::ChooseCards {
+                    prompt: ChoicePrompt::EntryOrder,
+                    ..
+                }
+            ));
+            lk::choose(&mut e, &[anthem]);
+            lk::settle(&mut e);
+            assert_eq!(lk::obj(&e, P0, index::GLORIOUS_ANTHEM), anthem);
+            assert!(on_battlefield(&e, P0, index::COPY_ENCHANTMENT).is_some());
+        }
+    }
+}

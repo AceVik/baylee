@@ -68,3 +68,6 @@ HandRequestedByTeammate = { $player } 請求查看你的手牌
 HandSharingActiveWithTeammate = 正與 { $player } 分享手牌
 HandShareAllContinuous = 與所有隊友分享手牌（整場遊戲）
 HandShareAllOnce = 向所有隊友展示目前手牌（一次）
+
+LogCardsChosenControlYou = { $you_subject } 選擇交出 { $cards } 的操控權
+LogCardsChosenControl = { $player } 選擇交出 { $cards } 的操控權

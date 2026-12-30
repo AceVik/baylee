@@ -9,4 +9,5 @@ mod denying_wind;
 mod dragonstorm;
 mod infinite_diversity;
 mod plague_wind;
+mod skull_storm;
 mod volley_of_boulders;

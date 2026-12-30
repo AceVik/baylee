@@ -47,7 +47,8 @@ fn wave28b_devotion_chroma_and_af_life_lost() {
     );
     let bt_text = blood_tribute.abilities.join("\n");
     assert!(
-        bt_text.contains("Effect::GainLife { amount: Amount::Half { base: &Amount::LifeTotal(PlayerRel::Chosen), round_up: true } }"),
+        bt_text.contains("Effect::IfKicked")
+            && bt_text.contains("Effect::GainLife { amount: Amount::ThisWay(ThisWay::LifeLost) }"),
         "{bt_text}"
     );
 }

@@ -646,6 +646,35 @@ fn replicate_is_floated_before_the_cast() {
 }
 
 #[test]
+fn library_orders_keep_every_chosen_card_once() {
+    let v = view(0, &[20, 20], vec![]);
+    let cards = vec![obj(7), obj(9)];
+    for piles in [
+        vec![ArrangePile::all_of(ArrangePlace::LibraryTop, 2)],
+        vec![ArrangePile::all_of(ArrangePlace::LibraryBottom, 2)],
+        vec![
+            ArrangePile::up_to(ArrangePlace::LibraryTop, 2),
+            ArrangePile::up_to(ArrangePlace::LibraryBottom, 2),
+        ],
+    ] {
+        let count = piles.len();
+        let pending = Pending::Arrange {
+            player: PlayerId::new(0),
+            cards: cards.clone(),
+            piles,
+            prompt: ArrangePrompt::Order,
+        };
+        let PlayerAction::Arrange { piles } = agent().act(&v, &pending) else {
+            panic!("expected an order");
+        };
+        assert_eq!(piles.len(), count);
+        let mut answer: Vec<_> = piles.into_iter().flatten().collect();
+        answer.sort_unstable();
+        assert_eq!(answer, cards);
+    }
+}
+
+#[test]
 fn the_delve_question_is_a_cost_and_the_agent_pays_it() {
     let graveyard: Vec<ObjectId> = (10..17).map(obj).collect();
     let v = view(0, &[20, 20], vec![]);

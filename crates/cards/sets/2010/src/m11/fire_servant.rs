@@ -7,8 +7,16 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static SOURCE1: Filter = Filter::Or(&[
-    Filter::And(&[Filter::HasType(TypeSet::INSTANT), Filter::ControlledByYou]),
-    Filter::And(&[Filter::HasType(TypeSet::SORCERY), Filter::ControlledByYou]),
+    Filter::And(&[
+        Filter::HasType(TypeSet::INSTANT),
+        Filter::HasColor(ColorSet::from_slice(&[Color::Red])),
+        Filter::ControlledByYou,
+    ]),
+    Filter::And(&[
+        Filter::HasType(TypeSet::SORCERY),
+        Filter::HasColor(ColorSet::from_slice(&[Color::Red])),
+        Filter::ControlledByYou,
+    ]),
 ]);
 
 card!(
@@ -16,7 +24,7 @@ card!(
     oracle_id = "dbf64afa-ace6-44b9-b47f-750c7e52cc29",
     scryfall_id = "f3af0acc-258e-4979-bab7-7792006ec7bc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fire Servant",
         mana_cost = mana!("{3}{R}{R}"),

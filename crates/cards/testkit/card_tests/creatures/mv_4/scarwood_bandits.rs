@@ -7,6 +7,79 @@ fn scarwood_bandits() -> CardIndex {
     card_index("7fcc8aab-6f7b-4474-b4e4-58cf4a119b22")
 }
 
+#[test]
+fn leaving_during_the_offer_skips_the_payer_or_ends_the_offer() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    let other = PlayerId::new(2);
+    for (leaver, paying) in [(P1, false), (other, false), (P1, true), (other, true)] {
+        let mut e = Duel::table(SEED, forest(), 3)
+            .at_revision(RULES_REVISION)
+            .battlefield(0, &[scarwood_bandits()])
+            .battlefield(1, &[index::FOREST, index::FOREST])
+            .battlefield(2, &[index::SOL_RING])
+            .start();
+        keep_mulligans(&mut e);
+        reach_main_phase(&mut e, P0);
+        let ring = lk::obj(&e, other, index::SOL_RING);
+        lk::float(&mut e, P0, &[(ManaColor::Green, 3)]);
+        activate(&mut e, P0, scarwood_bandits(), 0);
+        lk::aim(&mut e, &[ring], &[]);
+        lk::go_on(&mut e);
+        assert!(matches!(e.pending(),Pending::YesNo{player,..} if *player==P1));
+        if paying {
+            e.apply(P1, PlayerAction::YesNo(true)).unwrap();
+            assert!(matches!(e.pending(),Pending::Priority{player,..} if *player==P1));
+        }
+        e.apply(leaver, PlayerAction::Concede).unwrap();
+        if leaver == P1 {
+            lk::may(&mut e, other, false);
+            lk::settle(&mut e);
+            assert_eq!(e.state().object(ring).unwrap().controller, P0);
+        } else {
+            assert!(!matches!(e.pending(), Pending::YesNo { .. }));
+            assert!(stack_is_empty(&e));
+            lk::settle(&mut e);
+        }
+    }
+}
+
+#[test]
+fn the_second_opponent_can_pay_after_the_first_declines() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    let other = PlayerId::new(2);
+    for revision in [8, RULES_REVISION] {
+        let mut e = Duel::table(SEED, forest(), 3)
+            .at_revision(revision)
+            .battlefield(0, &[scarwood_bandits()])
+            .battlefield(2, &[index::SOL_RING])
+            .start();
+        keep_mulligans(&mut e);
+        reach_main_phase(&mut e, P0);
+        let ring = lk::obj(&e, other, index::SOL_RING);
+        for seat in [P0, P1, other] {
+            lk::float(&mut e, seat, &[(ManaColor::Green, 3)]);
+        }
+        activate(&mut e, P0, scarwood_bandits(), 0);
+        lk::aim(&mut e, &[ring], &[]);
+        lk::go_on(&mut e);
+        lk::may(&mut e, P1, false);
+        assert_eq!(
+            matches!(e.pending(),Pending::YesNo{player,..} if *player==other),
+            revision >= 9
+        );
+        if revision >= 9 {
+            lk::may(&mut e, other, true);
+        }
+        lk::settle(&mut e);
+        assert_eq!(
+            e.state().object(ring).unwrap().controller,
+            if revision >= 9 { other } else { P0 }
+        );
+    }
+}
+
 fn grizzly_bears() -> CardIndex {
     card_index("14c8f55d-d177-4c25-a931-ebeb9e6062a0")
 }

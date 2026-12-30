@@ -16,6 +16,7 @@ fn pursuit_of_knowledge() -> CardIndex {
 #[test]
 fn pursuit_of_knowledge_removes_three_study_counters_and_sacrifices_to_draw_seven() {
     let mut engine = Duel::new(SEED, plains())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[pursuit_of_knowledge()])
         .start();
     keep_mulligans(&mut engine);
@@ -42,7 +43,7 @@ fn pursuit_of_knowledge_removes_three_study_counters_and_sacrifices_to_draw_seve
     engine.refresh_offer();
 
     let hand_before = engine.state().zones.list(ZoneLocation::Hand(P0)).len();
-    activate(&mut engine, P0, pursuit_of_knowledge(), 0);
+    activate(&mut engine, P0, pursuit_of_knowledge(), 1);
     pass_until(&mut engine, stack_is_empty);
 
     assert!(

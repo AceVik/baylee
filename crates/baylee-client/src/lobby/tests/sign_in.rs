@@ -237,6 +237,7 @@ fn the_front_door_says_where_the_source_is() {
                     rooms_waiting: None,
                     players_online: None,
                     ranked: false,
+                    hosts: baylee_client_core::lobby::gateway_info::Hosts::default(),
                 }),
             );
         }
@@ -305,6 +306,7 @@ fn the_source_line_is_a_link_and_a_code_only_for_a_plain_address() {
                     rooms_waiting: None,
                     players_online: None,
                     ranked: false,
+                    hosts: baylee_client_core::lobby::gateway_info::Hosts::default(),
                 }),
             );
         }
@@ -353,6 +355,7 @@ fn the_about_sheet_links_the_gateways_impressum_only_when_it_is_a_plain_https_ad
             rooms_waiting: None,
             players_online: None,
             ranked: false,
+            hosts: baylee_client_core::lobby::gateway_info::Hosts::default(),
         })
     };
     let count = |app: &mut App| {
@@ -1188,6 +1191,7 @@ fn gateway_info(name: Option<&str>, version: &str, view: u32) -> Probe {
         games_running: None,
         rooms_waiting: None,
         ranked: false,
+        hosts: baylee_client_core::lobby::gateway_info::Hosts::default(),
     })
 }
 

@@ -894,7 +894,15 @@ fn paint_board(
             paint_notice(commands, board.list, kit, notice);
             for (i, row) in entries.iter().enumerate() {
                 let is_self = is_own_row(row, own_id, own_handle.as_deref());
-                board_row(commands, board.list, kit, row, offset + i + 1, i, is_self);
+                board_row(
+                    commands,
+                    board.list,
+                    kit,
+                    row,
+                    (offset + i + 1, (!next).then_some(offset + entries.len())),
+                    i,
+                    is_self,
+                );
             }
             painted.rows = Some((entries.to_vec(), offset, notice, own_id, own_handle));
             painted.seasons = None;

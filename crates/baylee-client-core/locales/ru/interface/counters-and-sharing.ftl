@@ -71,3 +71,6 @@ HandRequestedByTeammate = { $player } просит показать вашу р�
 HandSharingActiveWithTeammate = Рука видна игроку { $player }
 HandShareAllContinuous = Показывать руку всем союзникам (всю игру)
 HandShareAllOnce = Показать текущую руку всем союзникам (один раз)
+
+LogCardsChosenControlYou = { $you_subject } выбрали { $cards } для передачи контроля
+LogCardsChosenControl = { $player } выбирает { $cards } для передачи контроля

@@ -31,6 +31,7 @@
 //! copies of a selection cannot disagree if there is only one.
 
 pub mod chips;
+pub mod compare;
 mod field;
 pub mod figures;
 mod follow;
@@ -46,6 +47,7 @@ mod row;
 mod rows;
 pub mod seen;
 mod shown_hands;
+mod sides;
 pub mod spot;
 mod zone;
 
@@ -170,6 +172,12 @@ pub struct Browser {
     figures: Option<u8>,
     /// The assistant beside the list.
     helper: helper::Helper,
+    /// The cards laid side by side ([`compare`]).
+    compare: compare::Compare,
+    /// Two piles share a list when the player joins them or space is short.
+    joined: bool,
+    narrow: bool,
+    phone: bool,
     /// The card whose chances they count beside the lands'.
     pointed: Option<ObjectId>,
     typing: bool,
@@ -235,6 +243,9 @@ impl Browser {
     /// when they are asked for: eight libraries are eight hundred cards.
     #[must_use]
     pub fn shows(&self, zone: BrowseZone) -> bool {
+        if let Some(piles) = self.sides() {
+            return piles.contains(&zone);
+        }
         if let Some(peek) = self.peek {
             return peek == zone;
         }
@@ -244,6 +255,9 @@ impl Browser {
     /// The one pile the list shows, when it shows one alone.
     #[must_use]
     pub fn alone(&self) -> Option<BrowseZone> {
+        if self.sides().is_some() {
+            return None;
+        }
         self.peek
             .or_else(|| self.tabs.first().copied().filter(|_| self.tabs.len() == 1))
     }
@@ -392,18 +406,10 @@ impl Browser {
 
     /// Where the sheet stands this time.
     ///
-    /// A sheet the player opened is where they last dragged it, because that
-    /// is what dragging it means. A sheet a *question* opened is **centred,
-    /// every time**, and never reads the store at all.
-    ///
-    /// That second rule is the owner's W1, and the measurement says why a
-    /// clamp was not enough: the remembered rectangle was 854 wide at
-    /// `left: 437`, which is centred in a 1728-pixel band and 164 pixels left
-    /// of centre in the 2056-pixel one it was drawn in. [`Placement::fit`]
-    /// brings a rectangle *inside* a band and has no opinion about the middle
-    /// of it, so a placement remembered from a smaller window stays where it
-    /// was and simply looks misplaced. Nobody dragged that sheet anywhere; it
-    /// was put there by a window that is not this one.
+    /// A sheet the player opened is where they last dragged it. One a question
+    /// opened is centred here; where its kind was last put is kept as shares
+    /// of the band beside this ([`habit`]), so that a rectangle from another
+    /// window never decides it.
     #[must_use]
     pub fn placement(&self, band: (f32, f32), stored: Option<Placement>) -> Placement {
         self.placement_holding(band, stored, f32::INFINITY)
@@ -445,7 +451,9 @@ impl Browser {
         else {
             return false;
         };
-        if options.is_empty()
+        if self.compares()
+            || self.gathers()
+            || options.is_empty()
             || options.len() > 4
             || !player_options.is_empty()
             || !self.filter().is_empty()
@@ -524,6 +532,7 @@ impl Browser {
         self.open = Opening::Shut;
         self.typing = false;
         self.forget_helper();
+        self.end_compare();
         self.reads_as_before();
         // The lock belongs to the question, and the question is over. Kept
         // any longer it would pin the next sheet the player opened by hand to

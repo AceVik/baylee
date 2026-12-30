@@ -129,6 +129,23 @@ impl GameState {
 
     pub(crate) fn remember_team_start(&mut self) {
         use crate::zone::ZoneLocation;
+        if !matches!(self.variant, Some(VariantState::Archenemy(_))) {
+            return;
+        }
+        let untapped: Vec<PlayerId> = self
+            .battlefield_seen()
+            .filter_map(|id| self.object(id))
+            .filter(|object| {
+                object
+                    .status
+                    .contains(crate::object::Status::UNTAPPED_AT_TURN_START)
+                    && object
+                        .characteristics()
+                        .types
+                        .contains(baylee_core::types::TypeSet::LAND)
+            })
+            .map(|object| object.controller)
+            .collect();
         let Some(VariantState::Archenemy(table)) = &mut self.variant else {
             return;
         };
@@ -138,19 +155,9 @@ impl GameState {
             start.hand =
                 u32::try_from(self.zones.list(ZoneLocation::Hand(p.id)).len()).unwrap_or(u32::MAX);
         }
-        for &id in self.zones.list(ZoneLocation::Battlefield) {
-            if let Some(object) = self.arena.get(id)
-                && object
-                    .status
-                    .contains(crate::object::Status::UNTAPPED_AT_TURN_START)
-                && object
-                    .characteristics()
-                    .types
-                    .contains(baylee_core::types::TypeSet::LAND)
-            {
-                let start = &mut table.start[usize::from(object.controller.get())];
-                start.lands = start.lands.saturating_add(1);
-            }
+        for controller in untapped {
+            let start = &mut table.start[usize::from(controller.get())];
+            start.lands = start.lands.saturating_add(1);
         }
     }
 

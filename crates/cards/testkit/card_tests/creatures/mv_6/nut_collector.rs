@@ -59,3 +59,8 @@ fn nut_collector_creates_squirrel_on_upkeep_and_pumps_squirrels_with_threshold()
 
     assert_eq!(pt(&e, squirrel), (3, 3));
 }
+
+#[test]
+fn nut_collector_includes_a_kindred_artifact() {
+    super::legends_kit::kindred_static(baylee_core::generated::index::NUT_COLLECTOR);
+}

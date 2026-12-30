@@ -13,7 +13,7 @@ card!(
     scryfall_id = "6351adc8-2e44-4e5c-ae58-975b7332155e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kagha, Shadow Archdruid",
         mana_cost = mana!("{2}{B}{G}"),
