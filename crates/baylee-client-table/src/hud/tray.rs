@@ -33,6 +33,7 @@ pub mod drag;
 mod few;
 mod figures;
 mod footer;
+mod grasp;
 mod groups;
 mod head;
 pub mod helper;
@@ -104,6 +105,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/figures/gauges.rs"),
     include_str!("tray/figures/odds.rs"),
     include_str!("tray/footer.rs"),
+    include_str!("tray/grasp.rs"),
     include_str!("tray/groups.rs"),
     include_str!("tray/head.rs"),
     include_str!("tray/helper.rs"),

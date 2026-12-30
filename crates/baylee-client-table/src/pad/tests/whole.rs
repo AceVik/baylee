@@ -12,6 +12,7 @@ use bevy::window::WindowResolution;
 use super::super::reach::{Reached, Zone, found};
 use super::*;
 use crate::hud;
+use crate::test_hand::show_what_is_not_hidden;
 
 /// A window as a desk has it, in which nothing is scaled.
 const SIZE: UVec2 = UVec2::new(1600, 1000);
@@ -79,17 +80,6 @@ pub(super) fn whole_in(duel: Duel, size: UVec2) -> Bench {
         },
     ));
     Bench::with_a_pad(app, window)
-}
-
-/// Bevy hands visibility down with its renderer, which is not here.
-fn show_what_is_not_hidden(mut nodes: Query<(&Visibility, &mut InheritedVisibility)>) {
-    for (own, mut seen) in &mut nodes {
-        seen.set_if_neq(if *own == Visibility::Hidden {
-            InheritedVisibility::HIDDEN
-        } else {
-            InheritedVisibility::VISIBLE
-        });
-    }
 }
 
 impl Bench {
