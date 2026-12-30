@@ -114,6 +114,20 @@ impl NetPlayer4 {
                 .as_mut()
                 .and_then(|student| student.next(view, pending)),
         };
+        if planned.is_none()
+            && let Some(action) = crate::planar::roll(view, pending, teams)
+        {
+            self.coverage.record(p_kind, SourceKind4::House);
+            return only(Answer4 {
+                action,
+                value: 0.5,
+                provenance: StepProvenance4 {
+                    source: SourceKind4::House,
+                    ..StepProvenance4::default()
+                },
+                target: TeacherTarget4::default(),
+            });
+        }
         if let Some(action) = planned {
             self.coverage.record(p_kind, SourceKind4::Forced);
             return RootDecision4 {

@@ -76,7 +76,7 @@ pub(crate) async fn configure(
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        if game.lab.is_some() && body.setup.two_headed_giant {
+        if game.lab.is_some() && (body.setup.two_headed_giant || !body.setup.modes.is_none()) {
             return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
         }
         if game

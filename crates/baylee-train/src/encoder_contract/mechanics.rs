@@ -473,11 +473,118 @@ fn a_ballot_tells_identical_permanents_apart(encoder: Encoder) {
     assert!(!left.contains(&voted), "the ring with both votes is exiled");
 }
 
+fn the_planar_roll_is_encoded_but_only_the_house_decides_it(encoder: Encoder) {
+    use baylee_cards::decks::{DevZone, apply_room_setup, deal_named, from_lines, preset_for};
+    use baylee_core::{
+        ids::GrantedActionId,
+        preset::{RoomSetup, SeatController},
+    };
+    use baylee_gamehost::Session;
+    let deck = from_lines("woods", &["40 Forest".into()], &[], &[]).unwrap();
+    let mut blank = false;
+    let mut trigger = false;
+    for seed in 0..64 {
+        let mut preset = preset_for(seed, &deck, &deck);
+        preset.house_rules.starting_player = Some(0);
+        for seat in &mut preset.seats {
+            seat.controller = SeatController::Open;
+        }
+        let mut setup = RoomSetup::default();
+        setup.modes.five_lands = true;
+        apply_room_setup(&mut preset, &setup).unwrap();
+        deal_named(&mut preset, "Shiv", DevZone::Plane).unwrap();
+        let session = Session::new(&preset).unwrap();
+        let mut table = super::Table { preset, session };
+        table.reach_main(P0);
+        let (pending, view) = encoder.view_for(&table.session, P0);
+        let (state, mut candidates) = encoder.encode(&view, &pending, None);
+        let plane = view
+            .command
+            .iter()
+            .flatten()
+            .find(|o| o.types.contains(TypeSet::PLANE))
+            .unwrap();
+        let row = state.find_entity(plane.id).expect("the plane has a row");
+        let rules = &state.entity_rule_refs[row];
+        assert!(!rules.is_empty() && rules.iter().all(|r| crate::planar::plane_rule(&r.key)));
+        let action = PlayerAction::TakeGrantedAction {
+            id: GrantedActionId::PLANAR_ROLL,
+        };
+        let candidate = candidates
+            .candidates
+            .iter()
+            .find(|c| c.action.as_ref() == Some(&action))
+            .unwrap();
+        assert_eq!(usize::try_from(candidate.entity_idx).unwrap(), row);
+        assert_eq!(candidate.card_id, state.entity_card_ids[row]);
+        assert_eq!(
+            crate::planar::roll(&view, &pending, &[]),
+            Some(action.clone())
+        );
+        let house = crate::features4::SourceKind4::House;
+        assert!(crate::planar::verified(
+            &view,
+            &pending,
+            &[],
+            &action,
+            house
+        ));
+        assert!(!crate::planar::verified(
+            &view,
+            &pending,
+            &[],
+            &PlayerAction::PassPriority,
+            house
+        ));
+        crate::planar::mask(&mut candidates);
+        assert!(
+            candidates
+                .candidates
+                .iter()
+                .all(|c| c.action.as_ref() != Some(&action))
+        );
+        assert!(
+            candidates
+                .candidates
+                .iter()
+                .any(|c| matches!(c.action, Some(PlayerAction::PlayLand { .. })))
+        );
+        table.session.act(P0, action).unwrap();
+        let (next, after) = encoder.view_for(&table.session, P0);
+        assert_ne!(
+            crate::features4::view_only_state_hash(&view, &pending),
+            crate::features4::view_only_state_hash(&after, &next)
+        );
+        if after.stack.is_empty() {
+            blank = true;
+            assert!(crate::planar::roll(&after, &next, &[]).is_none());
+        } else if after.stack.iter().any(|o| o.controller == P0) {
+            let (stack, responses) = encoder.encode(&after, &next, None);
+            assert!(!responses.candidates.is_empty());
+            trigger |= after.stack.iter().any(|o| {
+                let i = stack.find_entity(o.id).expect("the trigger has a row");
+                stack.entity_rule_refs[i]
+                    .iter()
+                    .any(|r| r.key.starts_with("a/") && crate::planar::plane_rule(&r.key))
+            });
+        }
+        if blank && trigger {
+            return;
+        }
+    }
+    panic!("expected both a blank and a trigger");
+}
+
 /// One test per encoder and question, so a failure names both.
 macro_rules! per_encoder {
     ($($module:ident => $encoder:expr),* $(,)?) => {$(
         mod $module {
             use super::*;
+
+            #[test]
+            fn the_planar_roll_is_encoded_but_only_the_house_decides_it() {
+                super::the_planar_roll_is_encoded_but_only_the_house_decides_it($encoder);
+            }
 
             #[test]
             fn foretell_is_offered_like_suspend_and_the_engine_takes_it() {

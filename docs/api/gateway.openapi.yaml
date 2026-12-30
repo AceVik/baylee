@@ -17364,6 +17364,11 @@ components:
           minimum: 0
           maximum: 4294967295
           description: The view shape this build was compiled with.
+        table_modes:
+          $ref: "#/components/schemas/TableModes"
+          description: >-
+            Modes and planar sets offered to ordinary rooms. A gateway without this field
+            offers none.
         source:
           type: string
           description: Where this build's source is (AGPL §13).
@@ -17406,6 +17411,7 @@ components:
       required:
       - protocol_version
       - view_version
+      - table_modes
       - source
       - impressum
       - registration

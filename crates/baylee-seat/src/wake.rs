@@ -643,6 +643,7 @@ fn nothing_but_mana(view: &PlayerView, legal: &LegalActions) -> bool {
     legal.lands.is_empty()
         && legal.castable.is_empty()
         && legal.suspendable.is_empty()
+        && legal.granted_actions.is_empty()
         && legal.foretellable.is_empty()
         && reachable_abilities(view, legal).is_empty()
         && reachable_foretell(view, legal).is_empty()
@@ -1193,7 +1194,8 @@ fn bound_to_this_step(view: &PlayerView, legal: &LegalActions) -> bool {
 /// [`reachable_foretell`], [`reachable_suspend`]).
 #[must_use]
 pub fn offering(view: &PlayerView, legal: &LegalActions) -> bool {
-    !reachable(view, legal).is_empty()
+    !legal.granted_actions.is_empty()
+        || !reachable(view, legal).is_empty()
         || !reachable_abilities(view, legal).is_empty()
         || !reachable_foretell(view, legal).is_empty()
         || !reachable_suspend(view, legal).is_empty()

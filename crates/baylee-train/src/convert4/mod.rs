@@ -297,5 +297,13 @@ use streaming::{ReplaySummary, Targets};
 pub use team_hands::TeamHands;
 pub use value_prefix::{ValueCut, decision_inputs};
 
+fn training_table(preset: &baylee_core::preset::GamePreset) -> Result<(), String> {
+    if preset.house_rules.modes.is_none() {
+        Ok(())
+    } else {
+        Err("games with table modes are excluded from training".into())
+    }
+}
+
 #[cfg(test)]
 mod tests;

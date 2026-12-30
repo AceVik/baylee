@@ -304,7 +304,9 @@ pub(super) fn pack(
             anyhow::ensure!((1..=7).contains(&r.role), "invalid rule relation");
             match roots.roots.get(&r.key) {
                 Some(&node) => row.push((node, r.role)),
-                None if roots.unknown.contains(&r.key) => left_out += 1,
+                None if roots.unknown.contains(&r.key) || crate::planar::plane_rule(&r.key) => {
+                    left_out += 1;
+                }
                 None => return Err(UnrepresentedRule(r.key.clone()).into()),
             }
         }

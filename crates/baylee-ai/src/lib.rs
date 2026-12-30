@@ -454,6 +454,9 @@ impl HeuristicAgent {
                 ability_index,
             };
         }
+        if let Some(action) = self.planar_roll(view, legal) {
+            return action;
+        }
         if let Some(action) = self.spell_or_mana(view, legal) {
             return action;
         }

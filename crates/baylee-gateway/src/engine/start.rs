@@ -63,6 +63,9 @@ fn start(
             return Err("game does not need an engine");
         }
         let preset = game.preset.as_ref().ok_or("no game preset")?;
+        if game.ranked.is_some() && !preset.house_rules.modes.is_none() {
+            return Err("a ranked duel plays without table modes");
+        }
         let variant = execution::standard_variant(preset.house_rules.loop_policy);
         let mut agents = state.agents.lock();
         let pinned = game.execution.as_ref().filter(|identity| {

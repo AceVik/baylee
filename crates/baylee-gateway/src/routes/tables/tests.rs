@@ -6,6 +6,8 @@ use crate::blocks::{Block, Blocks};
 use crate::lobby::{LobbySeat, SeatKind};
 use baylee_core::preset::SeatController;
 
+mod modes;
+
 fn deck(cards: &[&str], commanders: &[&str]) -> Deck {
     Deck {
         id: "deck".into(),

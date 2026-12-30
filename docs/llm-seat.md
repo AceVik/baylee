@@ -364,6 +364,15 @@ effort `none` (their model pages, 28.11.2026), so a GPT-6 profile on
 `api.openai.com` answers `json_schema`: with `tools` and any other effort
 its first call can be refused, and the seat then plays the house.
 
+## Tables with modes
+
+An API or MCP seat reads the same board. The narrator names the face-up
+plane and its controller, gives its full text on first sight, and names
+the die faces and the current price in the roll option. Each head pays
+for its own rolls. When the mana is still in lands, one menu answer can
+tap them and roll. The regular log tells the seat the result and any
+change of plane. Five basic lands are visible before the mulligan.
+
 ## An agent over MCP
 
 For casual games the desktop also has an in-process

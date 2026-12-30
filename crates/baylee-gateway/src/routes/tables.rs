@@ -383,6 +383,22 @@ fn table_preset(
     preset.house_rules = game.house_rules.clone();
     baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+    if !game.setup.modes.is_none() {
+        let cards = preset
+            .house_rules
+            .planar_deck
+            .iter()
+            .chain(preset.seats.iter().flat_map(|s| &s.starting_battlefield));
+        if let Some(block) = blocks
+            .among(
+                cards.map(|entry| entry.card.get()),
+                time::OffsetDateTime::now_utc(),
+            )
+            .first()
+        {
+            return Err(crate::blocks::refusal(block, "table setup"));
+        }
+    }
     preset
         .validate()
         .map_err(|why| err_saying(StatusCode::CONFLICT, why.to_string()))?;

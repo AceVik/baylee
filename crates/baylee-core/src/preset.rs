@@ -831,12 +831,15 @@ impl AIProfile {
     /// took "discard two cards" for a rummage and named one, and the rest was
     /// made up in the order of its hand.
     pub const FULL_DISCARDS: u16 = 41;
+    /// The house rolls the planar die and counts lands already in play
+    /// when deciding whether to keep its opening hand.
+    pub const TABLE_MODES: u16 = 42;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::FULL_DISCARDS;
+    pub const GENERATION: u16 = Self::TABLE_MODES;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

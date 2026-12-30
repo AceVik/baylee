@@ -34,6 +34,8 @@ pub struct StallMemory(Arc<Mutex<Option<Given>>>);
 /// One priority action, as [`StallMemory`] keeps it.
 #[derive(Debug)]
 struct Given {
+    /// A blank free roll changes only the next offer (CR 901.9).
+    roll_price: Option<u32>,
     /// [`position`] of the view it was given from.
     position: u64,
     /// The view's question number.
@@ -97,9 +99,14 @@ impl HeuristicAgent {
             return action;
         }
         let here = position(view);
+        let roll_price = match pending {
+            Pending::Priority { legal, .. } => crate::granted::price(legal),
+            _ => None,
+        };
         let mut last = self.stall.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(given) = last.as_ref()
             && given.position == here
+            && given.roll_price == roll_price
             && given.action == action
         {
             if given.seq == view.seq {
@@ -110,6 +117,7 @@ impl HeuristicAgent {
             return PlayerAction::PassPriority;
         }
         *last = Some(Given {
+            roll_price,
             position: here,
             seq: view.seq,
             action: action.clone(),

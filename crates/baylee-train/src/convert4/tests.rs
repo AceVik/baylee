@@ -1609,3 +1609,32 @@ fn a_diverging_record_keeps_its_exact_prefix_and_the_recorded_outcome() {
         "{error}"
     );
 }
+#[test]
+fn records_with_modes_are_left_out_of_training() {
+    use crate::convert::{self, Refused};
+    use baylee_cards::decks::{apply_room_setup, from_lines, preset_for};
+    use baylee_core::preset::{RoomSetup, TableModes};
+    let deck = from_lines("woods", &["40 Forest".into()], &[], &[]).unwrap();
+    for lands in [false, true] {
+        let mut game = preset_for(7, &deck, &deck);
+        let mut setup = RoomSetup::default();
+        setup.modes.five_lands = lands;
+        if !lands {
+            setup.modes.planechase = TableModes::supported().planechase;
+        }
+        apply_room_setup(&mut game, &setup).unwrap();
+        let mut table =
+            baylee_gamehost::Session::new_recorded(&game, baylee_gamehost::record::this_build())
+                .unwrap();
+        let record = table.take_record();
+        assert!(matches!(
+            convert::convert(&record, convert::Keep::default()),
+            Err(Refused::TableModes)
+        ));
+        assert!(matches!(
+            crate::convert3::convert(&record, convert::Keep::default()),
+            Err(Refused::TableModes)
+        ));
+        assert!(super::extract_game4(&record, 1, false).is_err_and(|e| e.contains("table modes")));
+    }
+}

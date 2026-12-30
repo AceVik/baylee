@@ -34,6 +34,9 @@ impl Replica {
         }
         let preset: GamePreset =
             serde_json::from_slice(&setup.preset_json).map_err(|_| "invalid protected preset")?;
+        if !preset.house_rules.modes.is_none() {
+            return Err("a ranked duel plays without table modes");
+        }
         if !ranked_duel(&preset) || preset.validate().is_err() {
             return Err("unsupported protected rules");
         }

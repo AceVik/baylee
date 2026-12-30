@@ -14,6 +14,38 @@ use std::fmt::Write as _;
 /// counted.
 const ZONE_NAMES: usize = 12;
 
+/// Keep the plane above the board even on a delta wake. The command
+/// zone supplies its printed text to the usual first-sight list.
+pub(super) fn modes(table: &Table<'_>, out: &mut String) {
+    let view = table.view;
+    if let Some(plane) = view
+        .command
+        .iter()
+        .flatten()
+        .find(|o| o.types.contains(TypeSet::PLANE))
+    {
+        let _ = writeln!(
+            out,
+            "Planechase. The plane is {}. {} controls its abilities, including chaos.",
+            plane.name,
+            Table::player_id(plane.controller)
+        );
+    }
+    if view.turn <= 1
+        && !view.seats.is_empty()
+        && view.seats.iter().all(|seat| {
+            baylee_cards::decks::basic_lands().iter().all(|land| {
+                view.battlefield_of(seat.player)
+                    .any(|o| o.card.is_some_and(|c| Some(c.index) == *land))
+            })
+        })
+    {
+        out.push_str(
+            "Each player has all five basic lands in play. They do not use up your land play.\n",
+        );
+    }
+}
+
 /// One line per seat: life, library, hand, graveyard, pool, commanders.
 pub(super) fn seats(table: &Table<'_>, out: &mut String) {
     let view = table.view;

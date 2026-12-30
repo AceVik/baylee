@@ -576,7 +576,16 @@ impl<B: Brain4> LiveSeat4<B> {
                 .is_none(),
                 "brain returned an invalid offered answer"
             );
-            if self.strict_raw {
+            if self.strict_raw
+                && (answer.draw.is_some()
+                    || !crate::planar::verified(
+                        view.as_ref(),
+                        &question.pending,
+                        &self.teams,
+                        &answer.action,
+                        answer.provenance.source,
+                    ))
+            {
                 validate_strict_raw(
                     &question.pending,
                     &answer,

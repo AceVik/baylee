@@ -196,6 +196,7 @@ pub(crate) async fn info(State(state): State<Shared>) -> Json<Info> {
         name: state.display_name.clone(),
         protocol_version: baylee_protocol::PROTOCOL_VERSION,
         view_version: baylee_view::VIEW_VERSION,
+        table_modes: baylee_core::preset::TableModes::supported(),
         source: state.source_url.clone(),
         impressum: state.impressum_url.clone(),
         registration: state.registration,
@@ -226,6 +227,9 @@ pub(crate) struct Info {
     protocol_version: u32,
     /// @description The view shape this build was compiled with.
     view_version: u32,
+    /// @description Modes and planar sets offered to ordinary rooms. A
+    /// gateway without this field offers none.
+    table_modes: baylee_core::preset::TableModes,
     /// @description Where this build's source is (AGPL §13).
     source: String,
     /// @description The operator's legal notice (Impressum), `null` when it
