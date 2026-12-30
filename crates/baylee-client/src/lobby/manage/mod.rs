@@ -37,6 +37,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 mod blocks;
 mod draw;
 mod gauges;
+mod keys;
 mod lines;
 mod paint;
 mod plot;
@@ -64,6 +65,8 @@ const RIGHT_LATER: f64 = 60.0;
 pub(crate) enum Action {
     /// The `×`, `Esc`, or a press beside the page.
     Close,
+    /// Ask for current readings without repeating an order.
+    Refresh,
     /// A press on the page itself, which closes nothing.
     Nothing,
     /// Something of the page's own.
@@ -186,6 +189,8 @@ impl Page {
         };
         if self.sheet.as_ref().is_none_or(|(said, _)| *said != saying) {
             let sheet = self.desk.sheet(lang, clock, now);
+            #[cfg(any(test, feature = "dev-control"))]
+            let sheet = seed::preview(self.made_up.as_ref(), sheet, lang);
             // The same words leave everything as it stands.
             let sheet = match self.sheet.take() {
                 Some((_, was)) if *was == sheet => was,
@@ -298,7 +303,12 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             Update,
-            (act.before(FocusSystems), typed.after(FocusSystems)),
+            (
+                keys::turn.after(super::shortcuts::write_stack).before(act),
+                keys::shortcuts.before(act),
+                act.before(FocusSystems),
+                typed.after(FocusSystems),
+            ),
         )
         .add_systems(
             Update,
@@ -499,6 +509,15 @@ fn act(
                 return;
             }
             Action::Nothing => continue,
+            Action::Refresh => {
+                if !page.asks_something()
+                    && !page.right_ended()
+                    && let Some(sheet) = page.sheet().cloned()
+                {
+                    page.desk.refresh(&sheet);
+                }
+                continue;
+            }
             Action::Pointed(chart) => match page.opens(chart) {
                 Some(act) => act,
                 None => continue,

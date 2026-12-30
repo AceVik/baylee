@@ -122,7 +122,7 @@ pub(super) fn draw(
         let legend = legend(commands, kit, room.lang, plot, &axis);
         commands.entity(plate).add_child(legend);
     }
-    let small = kit.m.small * 0.94;
+    let small = kit.m.small * if kit.m.touch() { 1.0 } else { 0.94 };
     // What stands at the side: the height's values, or a field's rows.
     let side: Vec<(String, f32)> = if field {
         let rows = plot.series.len() as f32;
@@ -142,7 +142,7 @@ pub(super) fn draw(
         .map(|(text, _)| wide(text, small))
         .fold(0.0_f32, f32::max)
         + kit.m.scaled(8.0);
-    let line = small * baylee_client_kit::fonts::UI_SCALE * 1.2;
+    let line = (small * baylee_client_kit::fonts::UI_SCALE * 1.25).ceil();
     let beside = commands
         .spawn((
             Node {
@@ -154,7 +154,13 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .with_children(|beside| {
+            let mut last = None::<f32>;
             for (text, share) in &side {
+                let center = share * high;
+                if last.is_some_and(|y| (y - center).abs() < line + 1.0) {
+                    continue;
+                }
+                last = Some(center);
                 beside
                     .spawn((
                         Node {
@@ -183,7 +189,9 @@ pub(super) fn draw(
         .places
         .iter()
         .map(|(_, short)| wide(short, small))
-        .fold(0.0_f32, f32::max);
+        .fold(0.0_f32, f32::max)
+        * 1.12
+        + 4.0;
     let across = room.wide - blocks::rim(kit) - gutter;
     let over = (widest * 0.5 - across / count.max(1) as f32 * 0.5)
         .max(0.0)
@@ -199,7 +207,8 @@ pub(super) fn draw(
                 padding: UiRect {
                     right: px_fixed(over),
                     // The highest value's name stands half over the picture.
-                    top: px_fixed(if field { 0.0 } else { line * 0.4 }),
+                    top: px_fixed(if field { 0.0 } else { line * 0.5 }),
+                    bottom: px_fixed(if field { 0.0 } else { line * 0.5 }),
                     ..default()
                 },
                 ..default()

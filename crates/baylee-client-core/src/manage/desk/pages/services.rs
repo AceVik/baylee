@@ -19,6 +19,8 @@ use crate::manage::server::{
     CardTable, Hands, Server, UpdateMode, UpdateStage, UpdateTrouble, Updates,
 };
 
+mod descriptions;
+
 /// How long it is told that an order was refused, in seconds.
 const TOLD: u64 = 86_400;
 
@@ -345,8 +347,7 @@ fn update_controls(
 }
 
 /// The gateway and its parts, each with where it comes from and what to do
-/// about it. Those two are the gateway's own sentences, as its log has them; a
-/// part or a state this client has no word for is shown by the gateway's.
+/// about it. Keep settings verbatim, including what the copy button takes.
 fn parts(cx: &Cx<'_>, server: &Server) -> Table {
     let itself = Row::new(
         "gateway",
@@ -376,7 +377,13 @@ fn parts(cx: &Cx<'_>, server: &Server) -> Table {
                 Phrase::ManageDoorNotAll
             })
         });
-        let more = [Some(&part.source), door.as_ref().or(part.say.as_ref())]
+        let source = descriptions::source(cx.lang, &part.source);
+        let reason = door.or_else(|| {
+            part.say
+                .as_deref()
+                .map(|say| descriptions::reason(cx.lang, say))
+        });
+        let more = [Some(&source), reason.as_ref()]
             .into_iter()
             .flatten()
             .filter(|text| !text.is_empty())
@@ -384,7 +391,6 @@ fn parts(cx: &Cx<'_>, server: &Server) -> Table {
             .chain(set.into_iter().flat_map(|set| set.lines()))
             .collect::<Vec<_>>()
             .join(" · ");
-        let more = begun(&more);
         let mut row = Row::new(
             part.part.clone(),
             vec![
@@ -416,19 +422,6 @@ fn parts(cx: &Cx<'_>, server: &Server) -> Table {
         rows,
         per_page: 12,
         ..Table::default()
-    }
-}
-
-/// `text` with a capital: the gateway's sentences begin as in its log, small.
-/// An address or a setting stays as it is.
-fn begun(text: &str) -> String {
-    let word = text.split_whitespace().next().unwrap_or_default();
-    let mut letters = text.chars();
-    match letters.next() {
-        Some(first) if word.chars().all(char::is_alphabetic) => {
-            first.to_uppercase().chain(letters).collect()
-        }
-        _ => text.to_owned(),
     }
 }
 

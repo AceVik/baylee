@@ -421,6 +421,13 @@ impl Desk {
         self.changed();
     }
 
+    /// Read the visible page again, keeping its last answers while it loads.
+    pub fn refresh(&mut self, sheet: &Sheet) {
+        for wanted in &sheet.wants {
+            self.answers.refresh(wanted);
+        }
+    }
+
     /// When the reader was here last, before this visit ([`Visit::since`]).
     pub fn last_here(&mut self, since: Option<i64>) {
         if self.since != since {
@@ -866,10 +873,21 @@ impl Desk {
     pub fn sheet(&self, lang: Lang, clock: Clock, now: f64) -> Sheet {
         let cx = Cx::new(self, lang, clock);
         let (controls, blocks) = pages::blocks(&cx);
-        let blocks = blocks
+        let mut blocks: Vec<_> = blocks
             .into_iter()
             .map(|block| self.arranged(block, lang))
             .collect();
+        if blocks.is_empty() {
+            blocks.push(Block::State(State::Empty(
+                Phrase::ManageNothingYet.text(lang).to_owned(),
+            )));
+        }
+        if self.older && self.section.side() == Side::Gateway {
+            blocks.push(Block::Note(
+                Phrase::ManageVersionUnavailable.text(lang).to_owned(),
+                Tone::Quiet,
+            ));
+        }
         let wants = cx.wants.into_inner();
         let (mut oldest, mut trouble) = (None::<f64>, None);
         for slot in wants.iter().filter_map(|wanted| self.answers.of(wanted)) {
@@ -977,6 +995,9 @@ impl<'a> Cx<'a> {
         }
         Err(match slot.and_then(Slot::trouble) {
             None => State::Loading,
+            Some(Trouble::Missing) if wanted.side() == Side::Gateway => {
+                State::Refused(self.text(Phrase::ManageVersionUnavailable), false)
+            }
             Some(trouble) => State::Refused(
                 self.text(trouble.phrase()),
                 !matches!(

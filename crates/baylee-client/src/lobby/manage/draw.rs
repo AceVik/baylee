@@ -26,6 +26,8 @@ use bevy::prelude::*;
 use bevy::text::{FontFeatureTag, FontFeatures};
 use std::sync::Arc;
 
+mod header;
+
 /// The page's size before the zoom, where the window has it.
 const SIZE: Vec2 = Vec2::new(1560.0, 960.0);
 
@@ -38,6 +40,8 @@ pub(super) struct Root;
 pub(super) enum Slot {
     /// The list of sections.
     Rail,
+    /// The phone's back button, title and search.
+    Header,
     /// The controls over the page.
     Tools,
     /// That what stands here is not from now.
@@ -234,8 +238,14 @@ pub(super) fn metrics_of(
     if ui.is_some_and(|ui| ui.0 < SMALL) {
         step = TextSize::Xl;
     }
-    let metrics =
+    let mut metrics =
         crate::lobby::header::kit_metrics(size.x, size.y, step, input.copied().unwrap_or_default());
+    if metrics.on_a_phones_glass() {
+        // Adjacent rows need separate targets even at their shared edge.
+        let scale = ui.map_or(1.0, |ui| ui.0);
+        metrics.hit = (44.0 / scale).ceil();
+        metrics.field = metrics.hit;
+    }
     (metrics, size)
 }
 
@@ -318,11 +328,12 @@ pub(super) fn draw(
         drawn.shell = Some(shell);
     }
     let slot = |which: Slot| {
-        fresh
-            .iter()
-            .find(|(s, _)| *s == which)
-            .map(|(_, e)| *e)
-            .or_else(|| slots.iter().find(|(_, s)| **s == which).map(|(e, _)| e))
+        // While replacing the frame the query still sees the old entities.
+        // A phone-only slot must disappear with its frame.
+        if fresh.is_empty() {
+            return slots.iter().find(|(_, s)| **s == which).map(|(e, _)| e);
+        }
+        fresh.iter().find(|(s, _)| *s == which).map(|(_, e)| *e)
     };
     let Some(sheet) = page.sheet() else { return };
     let rail = (page.desk.sections(), sheet.section);
@@ -347,6 +358,10 @@ pub(super) fn draw(
         && let Some(at) = slot(Slot::Tools)
     {
         commands.entity(at).despawn_children();
+        if let Some(head) = slot(Slot::Header) {
+            commands.entity(head).despawn_children();
+            header::fill(&mut commands, head, kit, sheet, page.desk.find());
+        }
         over_the_page(
             &mut commands,
             at,
@@ -438,17 +453,7 @@ fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot
         .entity(surface)
         .entry::<Node>()
         .and_modify(move |mut node| node.height = px_fixed(height));
-    let header = SheetHeader::new(name)
-        .icon(glyph::SHIELD)
-        .close((Action::Close, stops::on_page("close")));
-    let head = surfaces::dialog_header(commands, kit, header);
-    if phone {
-        let pad = kit.m.pad;
-        commands
-            .entity(head)
-            .entry::<Node>()
-            .and_modify(move |mut node| node.padding = UiRect::horizontal(px_fixed(pad)));
-    }
+    let mut slots = Vec::new();
     let as_of = commands
         .spawn((
             Slot::AsOf,
@@ -463,7 +468,19 @@ fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(head).insert_children(1, &[as_of]);
+    let head = if phone {
+        let (bar, inside) = header::bar(commands, kit, name, as_of);
+        slots.push((Slot::Header, inside));
+        bar
+    } else {
+        let header = SheetHeader::new(name)
+            .icon(glyph::SHIELD)
+            .close((Action::Close, stops::on_page("close")));
+        let head = surfaces::dialog_header(commands, kit, header);
+        let refresh = header::refresh(commands, kit);
+        commands.entity(head).insert_children(1, &[as_of, refresh]);
+        head
+    };
 
     let (rail, side) = rail_frame(commands, kit, plan);
     let tools = commands
@@ -473,14 +490,14 @@ fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot
                 width: percent(100),
                 // As high with a search in it as without: what is under it
                 // starts at one height in every section.
-                min_height: px_fixed(
-                    kit.m.hit.max(kit.m.control)
-                        + kit.m.scaled(if phone { 4.0 } else { 12.0 })
-                        + 1.0,
-                ),
-                padding: UiRect::axes(px_fixed(kit.m.pad), kit.m.px(if phone { 2.0 } else { 6.0 })),
+                min_height: px_fixed(if phone {
+                    0.0
+                } else {
+                    kit.m.hit.max(kit.m.control) + kit.m.scaled(12.0) + 1.0
+                }),
+                padding: UiRect::axes(px_fixed(kit.m.pad), kit.m.px(if phone { 0.0 } else { 6.0 })),
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(12.0),
+                column_gap: kit.m.px(if phone { 6.0 } else { 12.0 }),
                 row_gap: kit.m.px(4.0),
                 flex_wrap: FlexWrap::Wrap,
                 flex_shrink: 0.0,
@@ -505,7 +522,7 @@ fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot
             Pickable::IGNORE,
         ))
         .id();
-    let (body, band) = body_frame(commands, kit);
+    let (body, band, scroller) = body_frame(commands, kit);
     let said = commands
         .spawn((
             Slot::Said,
@@ -534,8 +551,17 @@ fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[tools, stale, band, said])
         .id();
+    if phone {
+        commands
+            .entity(scroller)
+            .insert_children(0, &[stale, tools]);
+        commands.entity(main).add_children(&[band, said]);
+    } else {
+        commands
+            .entity(main)
+            .add_children(&[tools, stale, band, said]);
+    }
     let row = commands
         .spawn((
             Node {
@@ -552,14 +578,15 @@ fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot
     commands.entity(surface).add_children(&[head, row]);
     let root = surfaces::scrim(commands, kit, tokens::z::SHEET + 1, Action::Close, surface);
     commands.entity(root).insert(Root);
-    vec![
+    slots.extend([
         (Slot::Rail, rail),
         (Slot::Tools, tools),
         (Slot::Stale, stale),
         (Slot::Body, body),
         (Slot::Said, said),
         (Slot::AsOf, as_of),
-    ]
+    ]);
+    slots
 }
 
 /// The list of sections, and under it the way to another gateway.
@@ -606,6 +633,7 @@ fn rail_frame(commands: &mut Commands, kit: Kit, plan: Plan) -> (Entity, Entity)
         .and_modify(|mut node| node.flex_grow = 1.0);
     if plan.folded {
         controls::attach_tooltip(commands, switch, kit, leads);
+        commands.entity(switch).insert(controls::FocusTooltip);
     }
     let beside = if plan.folded { 4.0 } else { 8.0 };
     let foot = commands
@@ -642,7 +670,7 @@ fn rail_frame(commands: &mut Commands, kit: Kit, plan: Plan) -> (Entity, Entity)
 }
 
 /// The scrolling page: the column its parts stand in, and what holds it.
-fn body_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
+fn body_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity, Entity) {
     let phone = kit.m.frame == Frame::Phone;
     let body = commands
         .spawn((
@@ -682,7 +710,7 @@ fn body_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
         n.flex_grow = 1.0;
         n.flex_basis = px_fixed(0.0);
     });
-    (body, band)
+    (body, band, scroller)
 }
 
 /// The sections, those of the gateway before Central's, each side with small
@@ -876,6 +904,10 @@ fn over_the_page(
     section: Section,
     find: &str,
 ) {
+    if kit.m.frame == Frame::Phone {
+        header::tools(commands, at, kit, plan.body, controls);
+        return;
+    }
     // A folded list does not say it.
     let name = commands
         .spawn((
@@ -1031,7 +1063,7 @@ pub(super) fn reveal(
     stops: Query<(&Stop, &ComputedNode, &UiGlobalTransform)>,
     parents: Query<&ChildOf>,
     mut lists: Lists<'_, '_, Stop>,
-    mut last: Local<Option<Stop>>,
+    mut last: Local<Option<(Entity, Stop)>>,
 ) {
     let focused = focus
         .filter(|_| visible.is_some_and(|visible| visible.0))
@@ -1042,10 +1074,14 @@ pub(super) fn reveal(
         *last = None;
         return;
     };
-    if stop.table != stops::PAGE.name || *last == Some(*stop) || control.size().y <= 0.0 {
+    let here = (entity, *stop);
+    if (stop.table != stops::PAGE.name && stop.table != stops::QUESTION.name)
+        || *last == Some(here)
+        || control.size().y <= 0.0
+    {
         return;
     }
-    *last = Some(*stop);
+    *last = Some(here);
     let mut up = entity;
     while let Ok(parent) = parents.get(up) {
         up = parent.parent();

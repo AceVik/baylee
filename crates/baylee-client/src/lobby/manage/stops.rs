@@ -8,15 +8,15 @@ use crate::shellkit::focus::{Stop, TabOrder};
 pub(crate) const PAGE: TabOrder = TabOrder {
     name: "manage",
     stops: &[
-        "close", "rail", "switch", "tool0", "tool1", "tool2", "tool3", "tool4", "tool5", "tool6",
-        "tool7", "find", "head0", "rows0", "foot0", "head1", "rows1", "foot1", "head2", "rows2",
-        "foot2", "head3", "rows3", "foot3", "head4", "rows4", "foot4", "head5", "rows5", "foot5",
-        "head6", "rows6", "foot6", "head7", "rows7", "foot7", "head8", "rows8", "foot8", "head9",
-        "rows9", "foot9", "head10", "rows10", "foot10", "head11", "rows11", "foot11", "head12",
-        "rows12", "foot12", "head13", "rows13", "foot13", "head14", "rows14", "foot14", "head15",
-        "rows15", "foot15", "head16", "rows16", "foot16", "head17", "rows17", "foot17", "head18",
-        "rows18", "foot18", "head19", "rows19", "foot19", "head20", "rows20", "foot20", "head21",
-        "rows21", "foot21", "head22", "rows22", "foot22", "head23", "rows23", "foot23",
+        "close", "refresh", "rail", "switch", "tool0", "tool1", "tool2", "tool3", "tool4", "tool5",
+        "tool6", "tool7", "find", "head0", "rows0", "foot0", "head1", "rows1", "foot1", "head2",
+        "rows2", "foot2", "head3", "rows3", "foot3", "head4", "rows4", "foot4", "head5", "rows5",
+        "foot5", "head6", "rows6", "foot6", "head7", "rows7", "foot7", "head8", "rows8", "foot8",
+        "head9", "rows9", "foot9", "head10", "rows10", "foot10", "head11", "rows11", "foot11",
+        "head12", "rows12", "foot12", "head13", "rows13", "foot13", "head14", "rows14", "foot14",
+        "head15", "rows15", "foot15", "head16", "rows16", "foot16", "head17", "rows17", "foot17",
+        "head18", "rows18", "foot18", "head19", "rows19", "foot19", "head20", "rows20", "foot20",
+        "head21", "rows21", "foot21", "head22", "rows22", "foot22", "head23", "rows23", "foot23",
     ],
     modal: true,
 };
@@ -47,6 +47,13 @@ const FEET: [&str; 24] = [
     "foot19", "foot20", "foot21", "foot22", "foot23",
 ];
 const PICKS: [&str; 3] = ["pick0", "pick1", "pick2"];
+
+/// The page controls belonging to a table's focused control.
+pub(super) fn footer(id: &str) -> Option<&'static str> {
+    FEET.iter()
+        .enumerate()
+        .find_map(|(i, foot)| [HEADS[i], ROWS[i], *foot].contains(&id).then_some(*foot))
+}
 
 /// A control of the page.
 pub(super) const fn on_page(id: &'static str) -> Stop {

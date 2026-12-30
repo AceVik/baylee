@@ -124,6 +124,45 @@ fn close() -> Act {
 }
 
 #[test]
+fn a_controller_can_focus_the_search_and_leave_a_question_alone() {
+    use crate::pad::PadAsks;
+    use crate::shellkit::focus::FocusReport;
+    use baylee_client_core::padmap::Ask as Button;
+    use bevy::input_focus::InputFocusVisible;
+
+    let mut app = app();
+    app.init_resource::<InputFocusVisible>()
+        .insert_resource(FocusReport {
+            table: Some(stops::PAGE.name),
+            ..default()
+        })
+        .insert_resource(PadAsks {
+            shell: vec![Button::Lead(None)],
+            ..default()
+        })
+        .add_systems(Update, keys::shortcuts.before(act));
+    stood(&mut app, "tables");
+    let search = app.world().resource::<InputFocus>().get().expect("search");
+    assert_eq!(app.world().get::<Field>(search), Some(&Field::Find));
+    assert!(app.world().resource::<InputFocusVisible>().0);
+    app.world_mut().resource_mut::<InputFocus>().clear();
+    does(&mut app, Act::Open(Detail::Table("game-0".into())));
+    let order = {
+        let world = app.world_mut();
+        world
+            .query::<&Action>()
+            .iter(world)
+            .find(|a| matches!(a, Action::Do(Act::Ask(Intent::Close { .. }))))
+            .cloned()
+            .expect("the running game can be ended")
+    };
+    presses(&mut app, &order);
+    assert!(page(&app).asks_something());
+    let focus = app.world().resource::<InputFocus>().get().expect("reason");
+    assert_eq!(app.world().get::<Field>(focus), Some(&Field::Reason));
+}
+
+#[test]
 fn an_account_sees_the_sections_of_its_rights_and_no_other() {
     let mut app = app();
     stood(&mut app, "overview");
