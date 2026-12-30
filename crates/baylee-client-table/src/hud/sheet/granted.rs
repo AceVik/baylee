@@ -13,7 +13,7 @@ pub struct GrantedRevision {
     lang: Lang,
     generation: u64,
     seq: Option<u64>,
-    pad: bool,
+    bare: bool,
 }
 
 // Planechase, lane D: the planar roll (`GrantedActionKind::RollPlanarDie`) has
@@ -196,7 +196,7 @@ pub fn sync_granted_sheet(
         duel.granted_menu = menu;
     }
     let lang = Lang::of(&settings.lang);
-    let pad = hand.signs().is_some();
+    let bare = hand.marks() != crate::pad::Marks::Keys;
     let generation = faces.generation();
     let seq = duel.view.as_ref().map(|v| v.seq);
     let offers = granted_offers(&duel);
@@ -208,7 +208,7 @@ pub fn sync_granted_sheet(
             && r.lang == lang
             && r.generation == generation
             && r.seq == seq
-            && r.pad == pad
+            && r.bare == bare
     }) {
         return;
     }
@@ -218,7 +218,7 @@ pub fn sync_granted_sheet(
         lang,
         generation,
         seq,
-        pad,
+        bare,
     });
     for entity in &existing {
         commands.entity(entity).try_despawn();
@@ -293,7 +293,7 @@ pub fn sync_granted_sheet(
         lang,
         sheet,
         offers,
-        pad,
+        bare,
     );
     spawn_granted_footer(
         &mut commands,
@@ -311,11 +311,11 @@ fn spawn_granted_rows(
     lang: Lang,
     sheet: Entity,
     offers: &[GrantedActionOffer],
-    pad: bool,
+    bare: bool,
 ) {
     for (index, offer) in offers.iter().enumerate() {
         let digit = digit_of(index).unwrap_or('·').to_string();
-        let digit = if pad { String::new() } else { digit };
+        let digit = if bare { String::new() } else { digit };
         let face = offer.ability.and_then(|a| faces.face(a.card, 0));
         let mut blocks = Vec::new();
         if let Some(face) = face {

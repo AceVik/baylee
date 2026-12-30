@@ -635,8 +635,9 @@ pub struct TrayRevision {
     lit: Vec<(ObjectId, crate::Reach)>,
     /// A finger points here, and wants larger targets.
     touch: bool,
-    /// A controller is in hand, which no key's cap is for.
-    pad: bool,
+    /// No key's cap is for the player: a controller is in hand or a finger
+    /// points.
+    bare: bool,
 
     /// The text-face latch, which turns every thumbnail over at once.
     faces: bool,
@@ -748,7 +749,7 @@ pub fn sync_tray(
         builder: duel.browser.builder().cloned(),
     };
     let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
-    let pad = hands.is_some_and(|hands| hands.pad().is_some());
+    let bare = touch || hands.is_some_and(|hands| hands.pad().is_some());
     let raw_syntax = syntax.is_some_and(|s| s.open);
     let syntax_open = raw_syntax && browser.sheet.open() && duel.browser.builder().is_none();
     let stack_open = super::stack::holds_its_column(&duel, settings.stack_panel_at);
@@ -808,7 +809,7 @@ pub fn sync_tray(
         && revision.arrangement.as_ref() == arrangement
         && revision.trigger_sheet == duel.trigger_sheet
         && revision.touch == touch
-        && revision.pad == pad
+        && revision.bare == bare
         && revision.lit == lit
         && revision.faces == faces_always
         && revision.texts == texts.generation()
@@ -846,7 +847,7 @@ pub fn sync_tray(
     revision.arrangement = arrangement.cloned();
     revision.trigger_sheet.clone_from(&duel.trigger_sheet);
     revision.touch = touch;
-    revision.pad = pad;
+    revision.bare = bare;
     revision.lit.clone_from(&lit);
     revision.faces = faces_always;
     revision.texts = texts.generation();
@@ -945,10 +946,11 @@ pub fn sync_tray(
         ),
         settings.zone_browser,
     );
-    // A controller goes to a row and presses it: no key says how.
+    // A controller goes to a row and presses it, and so does a finger: no key
+    // says how.
     let keys = prefs
         .as_deref()
-        .filter(|_| !pad)
+        .filter(|_| !bare)
         .map_or_default(|prefs| SaidKeys {
             hint: keys_hint(prefs, lang),
             none: none_keys(

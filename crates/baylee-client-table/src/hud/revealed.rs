@@ -104,8 +104,8 @@ pub struct RevealRevision {
     /// Stepped aside for a decision sheet standing in its place.
     yielding: bool,
     lang: Option<Lang>,
-    /// The controller whose button the close answer names.
-    pad: Option<crate::pad::Signs>,
+    /// What the close answer is marked with.
+    marks: crate::pad::Marks,
     /// The window, in whole pixels.
     window: (i32, i32),
     /// How many of its own cards' pictures have arrived, so a card whose
@@ -184,7 +184,7 @@ pub fn sync(
     let window = crate::hud::scale::window_space(&windows, ui.as_deref())
         .unwrap_or(Vec2::new(1280.0, 720.0));
     let lang = Lang::of(&settings.lang);
-    let pad = hand.signs();
+    let marks = hand.marks();
     let next = RevealRevision {
         number: shown.map(|r| r.number),
         waiting: duel.reveals.waiting(),
@@ -194,7 +194,7 @@ pub fn sync(
         window: (window.x as i32, window.y as i32),
         arrivals: shown.map_or(0, |r| arrived(r, &textures)),
         faces: faces.revision(&settings),
-        pad,
+        marks,
     };
     if *revision == next && standing.is_empty() == shown.is_none() {
         return;
@@ -224,15 +224,8 @@ pub fn sync(
             lang,
             window,
             folded: next.folded,
-            cancel_cap: match pad {
-                Some(pad) => crate::pad::sign(pad, baylee_client_core::prefs::Action::Cancel),
-                None => prefs.as_deref().and_then(|p| {
-                    p.keymap()
-                        .chords(baylee_client_core::prefs::Action::Cancel)
-                        .first()
-                        .map(baylee_client_core::prefs::Chord::display)
-                }),
-            },
+            cancel_cap: marks.of(prefs.as_deref(), baylee_client_core::prefs::Action::Cancel),
+            finger: marks == crate::pad::Marks::Bare,
         },
         &fonts,
         &mut |commands, link, width| {
@@ -325,6 +318,8 @@ struct Paper<'a> {
     folded: bool,
     /// `Esc`'s cap, for the foot's close.
     cancel_cap: Option<String>,
+    /// A finger enlarges a card by resting on it.
+    finger: bool,
 }
 
 /// The sheet: a full-width band over the shelf, where the decision sheet
@@ -352,7 +347,12 @@ fn spawn_sheet(
         detail: if paper.waiting > 0 {
             vec![Phrase::RevealedWaiting.fill(paper.lang, &[&paper.waiting.to_string()])]
         } else {
-            vec![Phrase::RevealedHint.text(paper.lang).to_string()]
+            let enlarge = if paper.finger {
+                Phrase::ChoiceHold
+            } else {
+                Phrase::RevealedHint
+            };
+            vec![enlarge.text(paper.lang).to_string()]
         },
         source: None,
         folded: paper.folded,

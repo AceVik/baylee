@@ -3,6 +3,7 @@
 
 #[allow(clippy::wildcard_imports)] // the sheet's own vocabulary
 use super::*;
+use crate::pad::Marks;
 
 /// One sheet, built.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -27,8 +28,9 @@ pub(super) fn spawn_sheet(
     dismissible: bool,
     fresh: bool,
     standing: Option<Placement>,
-    // A controller in hand goes to a row and presses it, so no row has a key.
-    pad: Option<crate::pad::Signs>,
+    // A controller goes to a row and presses it, and a finger presses it at
+    // once, so only a keyboard's rows have their digits.
+    marks: Marks,
 ) -> Entity {
     // A bubble is the same piece of paper with something else written on it:
     // the grain, the border, the shadow, the nub and the opening are all the
@@ -215,12 +217,13 @@ pub(super) fn spawn_sheet(
     for at in shown {
         let index = split.option(at);
         let legend = match rows[index].mark {
-            RowMark::Send { .. } => match pad {
-                Some(pad) => crate::pad::sign(pad, baylee_client_core::prefs::Action::Confirm)
+            RowMark::Send { .. } => match marks {
+                Marks::Keys => baylee_client_core::prefs::Chord::key("Enter").display(),
+                Marks::Pad(_) | Marks::Bare => marks
+                    .of(None, baylee_client_core::prefs::Action::Confirm)
                     .unwrap_or_default(),
-                None => baylee_client_core::prefs::Chord::key("Enter").display(),
             },
-            _ if pad.is_some() => String::new(),
+            _ if marks != Marks::Keys => String::new(),
             _ if ticking => {
                 numbered += 1;
                 if numbered <= abilitysheet::PAGE {
@@ -253,7 +256,7 @@ pub(super) fn spawn_sheet(
         commands.entity(sheet).add_child(row);
     }
 
-    spawn_foot(commands, fonts, lang, (armed, ticking), pad, sheet);
+    spawn_foot(commands, fonts, lang, (armed, ticking), marks, sheet);
     sheet
 }
 
@@ -473,7 +476,7 @@ fn spawn_foot(
     fonts: &UiFonts,
     lang: Lang,
     (armed, ticking): (Option<usize>, bool),
-    pad: Option<crate::pad::Signs>,
+    marks: Marks,
     sheet: Entity,
 ) {
     /// The footer's own size, a little under the rows'.
@@ -492,6 +495,11 @@ fn spawn_foot(
     /// works.
     const FOOT_AIR: f32 = 6.0;
 
+    // It names keys and buttons, and a finger has neither: it presses the row,
+    // and the table beside the sheet to be rid of it.
+    if marks == Marks::Bare {
+        return;
+    }
     let hair = rule(commands, 8.0);
     commands.entity(sheet).add_child(hair);
     let foot = commands
@@ -538,7 +546,7 @@ fn spawn_foot(
             Pickable::IGNORE,
         ))
         .id();
-    if pad.is_some() {
+    if marks != Marks::Keys {
         // The ring is on the row, and Accept takes it.
     } else if let Some(digit) = armed.and_then(digit_of) {
         let key = cap(
@@ -590,7 +598,7 @@ fn spawn_foot(
     let key = cap(
         commands,
         fonts,
-        &way_out(pad),
+        &way_out(marks),
         palette::MUTED,
         // The same grey as the words beside it, so the cap and its sentence
         // are one aside instead of a black key with a quiet label.
@@ -610,8 +618,9 @@ fn spawn_foot(
 }
 
 /// What shuts the sheet: the key, or the button of the controller in hand.
-fn way_out(pad: Option<crate::pad::Signs>) -> String {
-    pad.and_then(|pad| crate::pad::sign(pad, baylee_client_core::prefs::Action::Cancel))
+fn way_out(marks: Marks) -> String {
+    marks
+        .of(None, baylee_client_core::prefs::Action::Cancel)
         .unwrap_or_else(|| baylee_client_core::prefs::Chord::key("Escape").display())
 }
 

@@ -296,7 +296,7 @@ fn tower_item_ability_sheet_separates_rarity_from_name_and_shows_portrait() {
         true,
         true,
         None,
-        None,
+        crate::pad::Marks::Keys,
     );
     world.flush();
     assert!(world.get_entity(sheet).is_ok());
@@ -335,7 +335,8 @@ fn tower_item_ability_sheet_separates_rarity_from_name_and_shows_portrait() {
 /// With a controller in hand the ring goes to a row and Accept takes it: no
 /// row has a digit, and the way out is named by the controller's own button.
 #[test]
-fn a_controller_is_told_no_digit() {
+fn a_controller_and_a_finger_are_told_no_digit() {
+    use crate::pad::Marks;
     use baylee_client_core::padfamily::PadFamily;
     let rows = [0, 1].map(|answer| SheetRow {
         answer,
@@ -344,7 +345,7 @@ fn a_controller_is_told_no_digit() {
         line: Some("Draw a card.".to_string()),
         mark: RowMark::Key,
     });
-    let texts = |pad| {
+    let texts = |marks| {
         let mut world = World::new();
         spawn::spawn_sheet(
             &mut world.commands(),
@@ -366,7 +367,7 @@ fn a_controller_is_told_no_digit() {
             true,
             true,
             None,
-            pad,
+            marks,
         );
         world.flush();
         let mut texts = world.query::<&Text>();
@@ -375,14 +376,24 @@ fn a_controller_is_told_no_digit() {
             .map(|text| text.0.clone())
             .collect::<Vec<_>>()
     };
-    let keys = texts(None);
+    let keys = texts(Marks::Keys);
     assert!(keys.iter().any(|text| text == "2"), "{keys:?}");
     let pad = (PadFamily::Letters, crate::pad::PadChoice::default());
-    let signs = texts(Some(pad));
+    let signs = texts(Marks::Pad(pad));
     let back = crate::pad::sign(pad, baylee_client_core::prefs::Action::Cancel);
     assert!(signs.iter().any(|text| Some(text) == back.as_ref()));
     let digits = |text: &String| text == "1" || text == "2" || text == "Esc";
     assert!(!signs.iter().any(digits), "{signs:?}");
     let picks = Phrase::SheetDigitPicks.text(Lang::En);
     assert!(!signs.iter().any(|text| text == picks), "{signs:?}");
+    // A finger presses the row, and the table beside the sheet to be rid of it.
+    let bare = texts(Marks::Bare);
+    assert!(bare.iter().any(|text| text == "Draw a card."), "{bare:?}");
+    let closes = Phrase::SheetCloses.text(Lang::En);
+    assert!(
+        !bare
+            .iter()
+            .any(|text| digits(text) || text == picks || text == closes),
+        "{bare:?}"
+    );
 }

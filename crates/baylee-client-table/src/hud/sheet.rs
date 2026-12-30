@@ -556,8 +556,8 @@ pub struct SheetRevision {
     armed: Option<usize>,
     fingerprint: Vec<String>,
     lang: Option<Lang>,
-    /// The controller whose buttons it names, while one is in hand.
-    pad: Option<crate::pad::Signs>,
+    /// What its rows are marked with.
+    marks: crate::pad::Marks,
     /// How many printings had text when this was drawn.
     ///
     /// The same term `HudRevision` carries and for the same reason: what a
@@ -1005,12 +1005,12 @@ pub fn sync_ability_sheet(
     (settings, hand): (Res<crate::settings::ClientSettings>, crate::pad::InHand),
 ) {
     let lang = Lang::of(&settings.lang);
-    let pad = hand.signs();
+    let marks = hand.marks();
     // Every row is worked out below, a payment plan and a printed sentence
     // each: only where something they are read from has changed.
     let same_words = revision.object.is_none()
         || (revision.lang == Some(lang)
-            && revision.pad == pad
+            && revision.marks == marks
             && revision.texts == faces.generation());
     if same_words && !duel.is_changed() {
         return;
@@ -1062,7 +1062,7 @@ pub fn sync_ability_sheet(
         && revision.pick == open.picked
         && revision.armed == open.armed
         && revision.lang == Some(lang)
-        && revision.pad == pad
+        && revision.marks == marks
         && revision.fingerprint == open.fingerprint
         && revision.texts == faces.generation()
     {
@@ -1091,7 +1091,7 @@ pub fn sync_ability_sheet(
     revision.pick = open.picked;
     revision.armed = open.armed;
     revision.lang = Some(lang);
-    revision.pad = pad;
+    revision.marks = marks;
     revision.fingerprint.clone_from(&open.fingerprint);
     revision.texts = faces.generation();
 
@@ -1141,7 +1141,7 @@ pub fn sync_ability_sheet(
         open.dismissible,
         fresh,
         standing,
-        pad,
+        marks,
     );
     let nub = spawn_trim(&mut commands, &sheets, fresh, standing);
     // Order *is* the drawing: the paper, then the tail lying across the

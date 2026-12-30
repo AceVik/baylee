@@ -528,7 +528,7 @@ pub fn sync_drawer(
         next.lines.retain(|line| line.text != said);
     }
     next.pad = hand.signs().is_some();
-    if !next.controls.gestures && !next.pad {
+    if hand.marks() == crate::pad::Marks::Keys {
         next.fold_cap = prefs
             .keymap()
             .chords(baylee_client_core::prefs::Action::FoldDecision)

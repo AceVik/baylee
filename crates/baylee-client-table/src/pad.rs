@@ -54,6 +54,34 @@ pub struct Harness;
 pub struct InHand<'w> {
     hands: Option<Res<'w, hands::Hands>>,
     choice: Option<Res<'w, PadChoice>>,
+    density: Option<Res<'w, crate::shellkit::InputClass>>,
+}
+
+/// What a control at the table is marked with, beside its words.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Marks {
+    /// The keys that do the same.
+    #[default]
+    Keys,
+    /// The controller's buttons.
+    Pad(Signs),
+    /// Nothing: a finger presses the control itself.
+    Bare,
+}
+
+impl Marks {
+    /// What the control that does `action` is marked with.
+    #[must_use]
+    pub fn of(self, prefs: Option<&crate::prefs::Prefs>, action: Action) -> Option<String> {
+        match self {
+            Self::Keys => {
+                let key = prefs?.keymap().chords(action).first();
+                key.map(baylee_client_core::prefs::Chord::display)
+            }
+            Self::Pad(pad) => sign(pad, action),
+            Self::Bare => None,
+        }
+    }
 }
 
 /// A controller's maker and the player's choice of buttons.
@@ -65,6 +93,20 @@ impl InHand<'_> {
     pub fn signs(&self) -> Option<Signs> {
         let family = self.hands.as_ref()?.pad()?;
         Some((family, self.choice.as_deref().copied().unwrap_or_default()))
+    }
+
+    /// What the controls are marked with.
+    #[must_use]
+    pub fn marks(&self) -> Marks {
+        if let Some(pad) = self.signs() {
+            return Marks::Pad(pad);
+        }
+        let density = self.density.as_deref().copied().unwrap_or_default();
+        let hands = self.hands.as_deref().copied().unwrap_or(hands::Hands::Keys);
+        match hands.shown(density) {
+            hands::Shown::Nothing => Marks::Bare,
+            hands::Shown::Key | hands::Shown::Button(_) => Marks::Keys,
+        }
     }
 }
 
