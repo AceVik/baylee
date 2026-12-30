@@ -2,7 +2,7 @@
 //! a press and a key go to. What goes in is what a window says, and what comes
 //! out is what is seen, what the answer holds and what is sent.
 
-use super::super::drag::{self, CardDrag, DropGap, Lifted};
+use super::super::drag::{self, CardDrag, DropGap, Lifted, TrayPicture};
 use super::super::settle::{self, CardSpots};
 use super::*;
 use crate::hud::ArrangeTray;
@@ -122,6 +122,7 @@ pub(super) fn table(duel: crate::Duel, size: Vec2, input: InputClass) -> Table {
                     crate::input::keyboard,
                     crate::input::pointer_hover,
                     crate::input::pointer,
+                    crate::aside::let_a_reason_go,
                 )
                     .chain()
                     .before(crate::hud::sync_overlay),
@@ -199,13 +200,38 @@ impl Table {
         self.seen::<TrayCard>(|card| card.object == id(n))[0]
     }
 
-    /// How many times as large as laid out it is drawn.
-    pub(super) fn drawn(&mut self, n: u32) -> f32 {
+    /// How many times as large as laid out the card is drawn, and its picture.
+    pub(super) fn drawn(&mut self, n: u32) -> (f32, f32) {
         let world = self.app.world_mut();
-        let mut cards = world.query::<(&TrayCard, &UiGlobalTransform)>();
+        let mut cards = world.query::<(Entity, &TrayCard)>();
         let mut cards = cards.iter(world);
-        let (_, at) = cards.find(|(card, _)| card.object == id(n)).expect("shown");
-        at.to_scale_angle_translation().0.x
+        let (card, _) = cards.find(|(_, card)| card.object == id(n)).expect("shown");
+        let mut next = vec![card];
+        let picture = loop {
+            let node = next.pop().expect("a card has its picture");
+            if world.get::<TrayPicture>(node).is_some() {
+                break node;
+            }
+            let inside = world.get::<Children>(node);
+            next.extend(inside.into_iter().flatten());
+        };
+        let scale = |node| {
+            let at = world.get::<UiGlobalTransform>(node).expect("laid out");
+            at.to_scale_angle_translation().0.x
+        };
+        (scale(card), scale(picture))
+    }
+
+    /// Where that sentence is read.
+    pub(super) fn reads(&mut self, sentence: Phrase) -> Vec<Rect> {
+        let lang = Lang::of(
+            &self
+                .app
+                .world()
+                .resource::<crate::settings::ClientSettings>()
+                .lang,
+        );
+        self.seen::<Text>(|text| text.0 == sentence.text(lang))
     }
 
     /// The card that stands `nth` in the list, counted from nothing.

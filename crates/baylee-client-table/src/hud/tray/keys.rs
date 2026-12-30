@@ -34,6 +34,9 @@ pub struct SaidKeys {
     pub hint: Option<String>,
     /// "None of them" was pressed once, and asks whether it is meant.
     pub none_asked: bool,
+    /// Why the last press changed nothing, on a phone, where the dialog lies
+    /// over the shelf that says it elsewhere.
+    pub refused: Option<String>,
 }
 
 /// Whether the zone browser's `?` search syntax sheet is open.

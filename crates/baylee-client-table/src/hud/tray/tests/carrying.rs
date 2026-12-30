@@ -188,11 +188,6 @@ fn a_carry_is_given_up() {
             assert!(!table.drag().carries(), "{name}: {size} {input:?}");
             assert_eq!(table.lies(TOP), [1, 2, 3], "{name}");
             assert_eq!(table.asked().carried(), None, "{name}");
-            if !touch {
-                table.wait(400);
-                let read = table.duel().hovered;
-                assert_eq!(read, None, "{name}: it only glides away from under it");
-            }
             if name != "the finger's end" {
                 hand.travels(&mut table.app, from);
                 assert_eq!(table.lies(TOP), [1, 2, 3], "{name}: it stays given up");
@@ -209,6 +204,44 @@ fn a_carry_is_given_up() {
                 assert!(!table.duel().question_is_aside(), "Esc was the card's");
             }
         }
+    }
+}
+
+/// A card that glides home from under the mouse is not one the mouse went to:
+/// no large card opens where it was let go of.
+#[test]
+fn a_card_that_glides_home_is_not_read() {
+    for beside in [true, false] {
+        let mut table = table(scry(3), DESK, InputClass::Pointer);
+        let mut prefs = table.app.world_mut().resource_mut::<crate::prefs::Prefs>();
+        prefs.edit().reduce_motion = false;
+        let from = table.card(1).center();
+        let to = if beside {
+            Vec2::new(from.x, DESK.y - 8.0)
+        } else {
+            table.pile(BOTTOM).center()
+        };
+        let mut hand = table.hand(false);
+        table.takes_hold(&mut hand, from, false);
+        hand.travels(&mut table.app, to);
+        table.wait(700);
+        assert!(table.drag().carries());
+        table.key(KeyCode::Escape, Key::Escape);
+        // The hand is never quite still, and a mouse that moves is listened
+        // to.
+        let mut read = Vec::new();
+        for step in 0..25_u8 {
+            if step < 6 {
+                hand.goes(&mut table.app, to + Vec2::X * f32::from(step % 2));
+            } else {
+                table.wait(16);
+            }
+            read.push(table.duel().hovered.map(ObjectId::slot));
+        }
+        assert!(
+            read.iter().all(Option::is_none),
+            "beside {beside}: {read:?}"
+        );
     }
 }
 
@@ -360,12 +393,60 @@ fn a_card_that_may_not_be_chosen_stays_and_says_why() {
     }
 }
 
+/// What was refused lies where it was, and is not drawn as if it were held.
+/// The reason is read in the dialog itself on a phone, where it covers the
+/// shelf, and goes once it is no longer true.
+#[test]
+fn a_reason_is_read_and_goes_when_it_is_over() {
+    for (size, input, touch) in HANDS {
+        let mut table = table(choose(6, 6, 2), size, input);
+        for card in [1, 2] {
+            let from = table.card(card).center();
+            let mut hand = table.hand(touch);
+            hand.presses(&mut table.app, from);
+            hand.lets_go(&mut table.app);
+            table.wait(100);
+        }
+        assert_eq!(table.picked(), [1, 2], "{size} {input:?}");
+        assert_eq!(table.says(), None);
+        let from = table.card(3).center();
+        let tray = table.seen::<TakenTray>(|_| true)[0];
+        let mut hand = table.hand(touch);
+        table.takes_hold(&mut hand, from, touch);
+        hand.travels(&mut table.app, tray.center());
+        table.wait(100);
+        assert_eq!(table.says(), Some(Phrase::GuardFull));
+        assert_eq!(table.drawn(3), (1.0, 1.0), "{size} {input:?}");
+        assert_eq!(table.card(3).center(), from, "{size} {input:?}");
+        let tray = table.seen::<TakenTray>(|_| true)[0];
+        let read = table.reads(Phrase::GuardFull);
+        let here = read.iter().filter(|at| tray.contains(at.center())).count();
+        assert_eq!(here, usize::from(size == PHONE), "{read:?} in {tray:?}");
+        hand.lets_go(&mut table.app);
+        table.is_at_rest();
+        assert_eq!(table.says(), Some(Phrase::GuardFull), "it stays to be read");
+
+        let from = table.card(2).center();
+        let mut hand = table.hand(touch);
+        hand.presses(&mut table.app, from);
+        hand.lets_go(&mut table.app);
+        table.wait(100);
+        assert_eq!(table.picked(), [1]);
+        assert_eq!(table.says(), None, "{size} {input:?}: one more may");
+        assert_eq!(table.reads(Phrase::GuardFull), []);
+    }
+}
+
 /// A finger that rests on a card is shown that it comes along from here on,
 /// whether the list scrolls or not. A mouse has only pressed it.
 #[test]
 fn a_card_lifts_under_a_finger_that_rests() {
-    let touched = [(scry(2), true), (choose(60, 60, 3), true), (scry(2), false)];
-    for (duel, touch) in touched {
+    let hands = [
+        (scry(2), true, true),
+        (choose(60, 60, 3), true, false),
+        (scry(2), false, true),
+    ];
+    for (duel, touch, whole) in hands {
         let input = if touch {
             InputClass::Touch
         } else {
@@ -376,13 +457,16 @@ fn a_card_lifts_under_a_finger_that_rests() {
         let at = table.card(first).center();
         let mut hand = table.hand(touch);
         hand.presses(&mut table.app, at);
-        assert!((table.drawn(first) - 1.0).abs() < 0.001, "not at once");
+        assert_eq!(table.drawn(first), (1.0, 1.0), "not at once");
         table.wait(220);
-        assert_eq!(table.drawn(first) > 1.02, touch);
+        // What is lifted is what will be carried: of a row its picture.
+        let (card, picture) = table.drawn(first);
+        assert_eq!(picture > 1.02, touch);
+        assert_eq!(card > 1.02, touch && whole);
         assert!(!table.drag().carries());
         hand.lets_go(&mut table.app);
         table.wait(50);
-        assert!((table.drawn(first) - 1.0).abs() < 0.001, "it lies again");
+        assert_eq!(table.drawn(first), (1.0, 1.0), "it lies again");
     }
 }
 

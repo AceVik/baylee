@@ -446,7 +446,11 @@ pub(super) fn add_present_systems(app: &mut App) {
                         .after(hud::sync_tray),
                     // The bar of a question put aside, and before it what
                     // opens that question again in its last seconds.
-                    crate::aside::reopen_in_time.before(hud::sync_tray),
+                    (
+                        crate::aside::reopen_in_time,
+                        crate::aside::let_a_reason_go.before(hud::sync_overlay),
+                    )
+                        .before(hud::sync_tray),
                     crate::zonehelp::carry.before(hud::sync_tray),
                     hud::tray::helper::count_the_wait.after(hud::sync_tray),
                     hud::tray::stand::lay_out_the_dialog.before(hud::sync_tray),

@@ -88,6 +88,10 @@ pub(super) fn spawn_thumb_column(
         let asked = commands.spawn(line(words, palette::DIALOG_INK)).id();
         commands.entity(column).add_child(asked);
     }
+    if let Some(refused) = &d.keys.refused {
+        let refused = commands.spawn(line(refused.clone(), palette::DANGER)).id();
+        commands.entity(column).add_child(refused);
+    }
     let answers = spawn_answers(commands, d, it, ANSWER);
     commands.entity(column).add_children(&answers);
     column

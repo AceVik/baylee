@@ -96,13 +96,25 @@ fn a_few_cards_are_not_shrunk_past_reading() {
         statics: Some(statics()),
         ..Default::default()
     };
+    duel.board = Some(baylee_client_core::board::BoardModel::from_view(
+        &view,
+        baylee_client_core::board::Openings::none(),
+        &[],
+        crate::cardart::registry(),
+    ));
     duel.receive_view(view);
     duel.browser.open();
     duel.browser.toggle_figures();
     let mut table = table(duel, PHONE, crate::shellkit::InputClass::Touch);
     table.wait(60);
-    for card in 1..=4 {
-        let wide = table.card(card).width();
-        assert!(wide >= TRAY_BIG_THUMB_W, "{card} is {wide} wide");
-    }
+    let wide: Vec<_> = table
+        .seen::<TrayCard>(|_| true)
+        .iter()
+        .map(Rect::width)
+        .collect();
+    assert_eq!(wide.len(), 4, "{wide:?}");
+    assert!(
+        wide.iter().all(|wide| *wide >= TRAY_BIG_THUMB_W),
+        "{wide:?}"
+    );
 }

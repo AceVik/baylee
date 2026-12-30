@@ -33,8 +33,10 @@ use std::time::Duration;
 /// How long a finger rests on a card before it takes it along. Shorter than
 /// the hold that reads something: this one shows at once what it does.
 const HOLD: Duration = Duration::from_millis(180);
-/// What is held stands this much larger.
+/// What is held stands this much larger, and by no more than so many pixels:
+/// a row is as wide as its list, and would stand far out of it.
 const LIFTED: f32 = 1.05;
+const LIFTED_BY: f32 = 12.0;
 /// The least and the most a carried picture is wide, with a pointer and on a
 /// phone.
 const PICTURE: (f32, f32) = (84.0, 132.0);
@@ -748,6 +750,8 @@ fn among(cards: &[(ObjectId, Rect)], card: ObjectId, middle: Vec2, high: f32) ->
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Placed<'w, 's> {
     lifted: Query<'w, 's, Entity, With<Lifted>>,
+    chosen: Query<'w, 's, (Entity, &'static TrayTaken)>,
+    pictures: Query<'w, 's, (), With<TrayPicture>>,
     cards: Query<'w, 's, (Entity, &'static TrayCard, &'static UiTransform)>,
     trays: Query<'w, 's, (Entity, &'static ArrangeTray)>,
     heads: Query<'w, 's, (Entity, &'static PileHead)>,
@@ -764,11 +768,31 @@ impl Placed<'_, '_> {
         Some(Rect::from_center_size(place.translation, node.size()))
     }
 
-    /// The card of the list with its middle.
-    fn card(&self, object: ObjectId) -> Option<(Entity, Vec2)> {
+    /// What will be carried of this card ([`Ground::node_of`]).
+    fn of(&self, (what, object): (What, ObjectId)) -> Option<Entity> {
+        if what == What::Taken {
+            let mut chosen = self.chosen.iter();
+            let (node, _) = chosen.find(|(_, card)| card.object == object)?;
+            return Some(node);
+        }
         let mut cards = self.cards.iter();
-        let (entity, ..) = cards.find(|(_, card, _)| card.object == object)?;
-        Some((entity, self.middle(entity)?))
+        let (row, ..) = cards.find(|(_, card, _)| card.object == object)?;
+        if what == What::Ordered {
+            return Some(row);
+        }
+        let mut next = vec![row];
+        while let Some(node) = next.pop() {
+            if self.pictures.contains(node) {
+                return Some(node);
+            }
+            let children = self
+                .inside
+                .get(node)
+                .ok()
+                .and_then(|(children, _)| children);
+            next.extend(children.into_iter().flatten());
+        }
+        None
     }
 
     /// The middle of a node.
@@ -841,6 +865,12 @@ impl Placed<'_, '_> {
     }
 }
 
+/// How many times as large something `wide` stands while it is held, where
+/// one of the interface's units is `unit` wide.
+fn lifted(wide: f32, unit: f32) -> f32 {
+    1.0 + (LIFTED - 1.0).min(LIFTED_BY * unit / wide.max(1.0))
+}
+
 /// Draws what is carried under the pointer. After the layout has set it into
 /// its gap and before anything reads where it is, so it is seen nowhere else,
 /// in the frame of a redraw no more than in any other.
@@ -861,10 +891,12 @@ pub fn draw_the_carried(
     }
     let pixels = Pixels::of(&windows, ui.as_deref());
     let Some(carried) = drag.carried else {
-        if let Some((_, object)) = pressed.card.filter(|_| pressed.lifts)
-            && let Some((card, middle)) = placed.card(object)
+        let lifts = pressed.lifts && !pressed.done;
+        if let Some(node) = pressed.card.filter(|_| lifts).and_then(|it| placed.of(it))
+            && let Some(rect) = placed.rect(node)
         {
-            placed.draw(card, middle, LIFTED);
+            let larger = lifted(rect.width(), pixels.window * pixels.ui);
+            placed.draw(node, rect.center(), larger);
         }
         return;
     };
@@ -877,15 +909,15 @@ pub fn draw_the_carried(
     else {
         return;
     };
+    let unit = pixels.window * pixels.ui;
     let (to, scale) = if carried.what == What::Ordered {
-        (at - carried.grab, LIFTED)
+        (at - carried.grab, lifted(home.width(), unit))
     } else {
         let (least, most) = if FINGER.get().phone {
             PICTURE_ON_A_PHONE
         } else {
             PICTURE
         };
-        let unit = pixels.window * pixels.ui;
         let own = home.width().max(1.0);
         let scale = own.clamp(least * unit, most * unit) / own;
         // Over a finger, which would cover it.

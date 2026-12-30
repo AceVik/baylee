@@ -11308,7 +11308,9 @@ covered with words but in the corners.
 large as all of them can, the dialog no higher than they need, the keyboard on
 the first; where that is smaller than an ordinary tile (several piles on a
 phone, the statistics beside them) they are tiles in a list that scrolls. The
-shape of a handful is remembered apart from the shape of a list. **An order** (`Pending::Arrange`) is answered by moving cards, and
+shape of a handful is remembered apart from the shape of a list.
+
+**An order** (`Pending::Arrange`) is answered by moving cards, and
 `client-core::arrange` is its whole model: every card starts in the first pile
 that takes them all, so a player who is content sends at once. A few of them
 lie in trays side by side, "top" and "bottom" for a scry, each card with the
@@ -11330,10 +11332,12 @@ come along. What is common with the rows of the trigger sheet is one module
   where it lay.
 - *A choice changes when the card is let go of*: into the tray of what is
   chosen, which lights up under it, or out of it. A card that may not be
-  chosen, or one too many, does not come along, and the shelf says why. That
-  tray has no order of its own: some cards put what is chosen on a library in
-  the order it was picked, and no question says that it does, so the dialog
-  claims nothing about it.
+  chosen, or one too many, does not come along, and the shelf says why; on a
+  phone, where the dialog covers the shelf, the column at the thumb does. The
+  reason goes with the next card taken or put back (`aside::let_a_reason_go`).
+  That tray has no order of its own: some cards put what is chosen on a
+  library in the order it was picked, and no question says that it does, so
+  the dialog claims nothing about it.
 - *Nothing is answered by it.* The click that ends a carry is no click,
   neither in the dialog nor at the table behind it. `Esc`, a second finger, a
   window that is left, the dialog put aside and another question put the card
