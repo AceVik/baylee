@@ -74,6 +74,11 @@ handle_path /play/* {
 	# The WebAssembly lies packed beside itself, harder than `encode` has the
 	# time for (baylee_ops::webclient::pack); the rest is packed as it goes out.
 	encode zstd gzip
+	# Keep public plane files across releases of the page (docs/dev/media.md).
+	@plane path /assets/planes/*.avif /assets/planes/*.mp4
+	file_server @plane {
+		root /opt/baylee/media
+	}
 	file_server {
 		precompressed zstd br
 	}

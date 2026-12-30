@@ -1,5 +1,13 @@
 # Publishing signed media
 
+[Documentation](../README.md) › Releases and tools
+
+**What this is.** The publication procedure for public scenery and private
+cosmetics. **For** maintainers and operators of the browser client.
+
+**In short.** Review the final bytes, raise the media revision and let
+the media workflow sign the inventory. Upload plane files before merging.
+
 ## Does this change need a new client?
 
 First ship a client that understands the catalog and contains the dedicated
@@ -12,6 +20,7 @@ that first rollout, use the following decision table.
 | New or replacement sleeve or playmat in an existing format | No | Approve the final rendition digests in a new catalog, then make the exact files available to eligible accounts through Central. |
 | New login or gateway selection animation | No | Replace the public `world` movies and publish a new catalog. |
 | New lobby animation | No | Replace the public `tavern` movies and publish a new catalog. |
+| Replacement plane in the same six formats | No, after the first client with catalog v2 | [Stage the public files](#public-planechase-worlds) before publishing the new inventory. |
 | Different first frame for a fresh offline installation | Yes | Update the matching embedded PNG and ship the client. |
 | New decoder, unsupported layout, catalog format or verification key | Yes | Coordinate the client change and the migration before switching content. |
 | Scryfall images or player avatars | Outside this catalog | Validate the external format, size and decoding limits separately. Never add their digests as Baylee artwork. |
@@ -22,6 +31,93 @@ its own tools and signs a catalog containing the revision and hashes. The
 client verifies the catalog and the complete selected file before decoding.
 Copying a file onto a server or attaching an individual signature alone
 cannot make it eligible.
+
+### Public Planechase worlds
+
+Each plane has two sizes. Each size has a single-image AVIF for the
+poster and fallback, an AVIF sequence for AV1 and a video-only HEVC
+`hvc1` MP4. All films have 144 frames at 24 fps. See the
+[recipe and prompts](../../art/baylee/planes/README.md) and
+[byte counts](../../art/baylee/planes/sizes.md).
+
+| Use | Dimensions | Limits per file |
+| --- | --- | --- |
+| Desktop | 1280 × 720 | 150 KiB still, 4 MiB film |
+| Phone, Low still | 768 × 432 | 80 KiB still, 1,500,000 bytes per film |
+
+#### Set up each play site once
+
+The [page](../../scripts/server/play-app.caddy) and the
+[gateway page](../../scripts/server/play.caddy) serve
+`/play/assets/planes/<sha256>.avif` and `.mp4` from
+`/opt/baylee/media/assets/planes/`. This tree survives the replacement of
+`web/play`. Use a directory writable only by the publisher and readable by
+Caddy. Install the matching site blocks, validate and reload
+[as for a page release](../releasing.md#when-a-release-changes-the-pages-site-block).
+The browser uses its own origin. The native client and publication check
+use `https://play.baylee.app`. Both transports refuse redirects. An
+operator who omits the files leaves that page with its ordinary table.
+
+#### Prepare and upload
+
+1. For a new set of encodes, follow the recipe through `cargo tools planes pack`.
+   Review the artwork, motion, first frames, cuts and sizes. The pack contains
+   `planes.tsv`, `sizes.md` and a flat `public/` directory. Only the table
+   and size report go into Git. For an already reviewed pack start at step 3.
+2. Replace [the plane table](../../media/planes.tsv) and the size report.
+   Raise [the revision](../../media/revision) once. Leave the private
+   approval list alone. Each row, sorted by Oracle ID, holds the ID,
+   six lowercase SHA-256 digests, six decimal byte lengths in the same
+   order and the English card name. Order by desktop then small, and within
+   each size by poster, AV1, HEVC. The catalog accepts at most 128 planes.
+3. Check the directory against this checkout. Below, `PACK` means the
+   pack directory and `PLAY_HOST` the operator's upload destination.
+   Copy only the contents of `public/` to each site. Preserve old files
+   so cached catalogs keep working. Never upload originals or job records.
+
+   ```sh
+   cargo tools planes check PACK/public
+   rsync -rt --checksum PACK/public/ PLAY_HOST:/opt/baylee/media/assets/planes/
+   cargo tools planes online
+   ```
+
+4. Both checks require all 240 files. Each checks byte length and SHA-256
+   before the client's parsers see any bytes. The online check requests the
+   files at their final public URLs. Check a gateway mirror locally with
+   `cargo tools planes check /opt/baylee/media/assets/planes`.
+5. Run the revision checks below. Merge only after the upload passes.
+   Verify both published inventories and repeat `cargo tools planes online`.
+   Test cold and warm caches, offline restart, Low and a phone at the table.
+
+#### Client contract for the first rollout
+
+Use `baylee_media::PLANE_CATALOG` (`catalog-v2.bin`) for the current
+inventory and a separate prior cache name. Keep the existing signature
+and revision checks. Use `catalog().plane(oracle)` after loading the saved
+or refreshed catalog. The reviewed table is compiled into the release
+floor. A verified newer catalog can replace a painting without a client
+release. Do not use the private `approved` list or a second compiled TSV
+lookup for planes.
+
+Request only the face-up plane. Select `Rendition::Poster`, `Av1` or
+`Hevc`, or the corresponding `SmallPoster`, `SmallAv1` or `SmallHevc`.
+Use the small still on Low. For a phone film require a hardware decoder.
+Use `plane.file(slot)`, `slot.file_name(file)` and `PLANE_PATH`, prefixed
+with `PLANE_ORIGIN` on native. Bound every read by `file.length`, require
+exact length and the full digest on cache hits and downloads
+(`file.matches(bytes)` or the page's asynchronous SHA-256), then enforce
+`slot.dimensions()` when decoding. A failed movie leaves the verified
+poster in place. A failed poster leaves the ordinary table.
+
+In `baylee-client-table`, remove the `build.rs` copy of the TSV and the
+column lookup in `media.rs`. Change `CURRENT` and `PRIOR` there and the
+intercepted URL and storage name in `baylee-tools/src/web/keep.rs`
+together. Change only the plane URLs in `media/native.rs` and
+`media/page.rs`. Pass the selected size through `plane_still` and
+`poster`, including the browser bitmap and canvas. In
+`planeworld/pictures.rs` remove the `warm` pass and its caller. Pass the
+size from the graphics setting and decoder choice into `Movie::read`
+in `vista/loops/plane.rs` for the exact track check.
 
 ### Private sleeves and playmats
 
@@ -134,6 +230,7 @@ Each `prepare` needs a new directory. Rebuild after changing any input.
 
 ```sh
 cargo test --locked -p baylee-media --features operator
+cargo tools planes online
 cargo build --locked --profile tools -p baylee-media --features operator --bin media-publish --bin media-deploy
 target/tools/media-publish prepare target/media-preview
 target/tools/media-deploy
@@ -155,7 +252,7 @@ target/tools/media-publish check target/media-preview
 ## Publish and verify
 
 The [media workflow](../../.github/workflows/media.yml) runs on pushes to
-`main` changing the revision, approval list or source movies. An application
+`main` changing the revision, approval list, plane table or source movies. An application
 tag or key-only change does not trigger it. A manual run **publishes**.
 
 ```sh
@@ -163,11 +260,15 @@ gh workflow run media.yml --repo AceVik/baylee --ref main
 gh run list --repo AceVik/baylee --workflow media.yml --branch main --limit 3
 ```
 
-The build checks the previous signed catalog. Only `media-publish sign`
+The build checks the previous signed catalogs and every hosted plane file.
+Only `media-publish sign`
 receives the seed, in a job that first checks the program against the SHA-256
 the build names ([releasing](../releasing.md#signing)). A separate job
-publishes `catalog.bin` and eight public
-movies to `media-v1`, retaining older URLs. Retry conflicts from current `main`.
+publishes `catalog-v2.bin`, `catalog.bin` and the eight login and lobby
+movies to `media-v1`, retaining older URLs. The two inventories have the
+same revision, scenes and private approvals. Only v2 carries the plane
+entries. The first upgrade accepts a branch with v1 alone. Retry conflicts
+from current `main`.
 
 Before releasing the client, use tools built from the published commit.
 Expect `publish=false` and a successful signature and content check.
@@ -176,7 +277,9 @@ Expect `publish=false` and a successful signature and content check.
 target/tools/media-deploy
 target/tools/media-publish prepare target/media-live
 curl --fail --silent --show-error --max-filesize 300K --output target/media-live/catalog.bin https://raw.githubusercontent.com/AceVik/baylee/media-v1/catalog.bin
+curl --fail --silent --show-error --max-filesize 300K --output target/media-live/catalog-v2.bin https://raw.githubusercontent.com/AceVik/baylee/media-v1/catalog-v2.bin
 target/tools/media-publish check target/media-live
+cargo tools planes online
 ```
 
 This checks the live catalog against local movies. Also test a fresh client

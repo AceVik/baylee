@@ -1,4 +1,5 @@
 use super::*;
+use baylee_cards_pool as _;
 use ed25519_dalek::{Signer, SigningKey};
 
 // Public deterministic fixture, unrelated to the operator's release key.
@@ -14,6 +15,7 @@ fn sample() -> Catalog {
             digest: [i as u8 + 1; 32],
         }),
         artwork: vec![[9; 32], [10; 32]],
+        planes: Vec::new(),
     }
 }
 
@@ -76,8 +78,8 @@ fn empty_and_full_lists_are_valid_and_larger_inputs_are_bounded() {
         catalog.artwork.push(item);
     }
     let mut full = sign(&catalog, &key()).unwrap();
-    assert_eq!(full.len(), MAX_SIGNED_BYTES);
-    assert_eq!(MAX_SIGNED_BYTES, 262_520);
+    assert_eq!(full.len(), V1_MAX);
+    assert_eq!(V1_MAX, 262_520);
     assert_eq!(check(&full).unwrap(), catalog);
     full.push(0);
     assert_eq!(check(&full), Err(Error::Format));
@@ -109,7 +111,7 @@ fn every_field_is_authenticated_and_weak_keys_are_refused() {
 fn signed_but_malformed_data_is_rejected() {
     for (offset, value, error) in [
         (0, b'x', Error::Format), // different domain
-        (13, 2, Error::Format),   // unsupported version
+        (13, 3, Error::Format),   // unsupported version
         (22, 3, Error::Scene),    // too big
         (25, 0, Error::Scene),    // zero size
         (311, 3, Error::Format),  // count exceeds payload
@@ -161,4 +163,144 @@ fn sha256_and_hex_match_standard_values() {
     for text in ["", "f", "fff", " g", "gg", "é", " 1", "1\n"] {
         assert_eq!(from_hex::<1>(text), Err(Error::Hex));
     }
+}
+
+#[test]
+fn each_registered_plane_has_just_its_own_world() {
+    use baylee_core::types::TypeSet;
+    use std::collections::BTreeMap;
+
+    // The planar deck skips partial cards. A painting still belongs to
+    // such a card, so compare against the entire registered pool.
+    let cards = baylee_cards::registered()
+        .filter(|card| card.faces[0].types.contains(TypeSet::PLANE))
+        .map(|card| (card.oracle_id, card.faces[0].name))
+        .collect::<BTreeMap<_, _>>();
+    let worlds = baseline()
+        .planes
+        .iter()
+        .map(|world| (world.oracle.as_str(), world.name.as_str()))
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(cards.len(), 40);
+    assert_eq!(worlds, cards);
+    for def in baylee_cards::planes() {
+        assert_eq!(
+            baseline().plane(def.oracle_id).unwrap().name,
+            def.faces[0].name
+        );
+    }
+    assert!(baseline().plane("missing").is_none());
+}
+
+fn world(id: u16) -> Plane {
+    Plane {
+        name: format!("{id:064}"),
+        oracle: format!("15b979de-c8ee-4664-9ca7-{id:012}"),
+        files: std::array::from_fn(|i| Scene {
+            length: Rendition::ALL[i].limit(),
+            digest: digest(format!("{id}-{i}").as_bytes()),
+        }),
+    }
+}
+
+#[test]
+fn the_signed_plane_table_is_bounded_and_authenticated() {
+    let mut catalog = sample();
+    catalog.planes.push(world(1));
+    let mut encoded = body();
+    encoded[13] = 2;
+    encoded.push(1);
+    let plane = &catalog.planes[0];
+    encoded.extend(plane.oracle.as_bytes());
+    encoded.push(64);
+    encoded.extend(plane.name.as_bytes());
+    for (slot, file) in Rendition::ALL.into_iter().zip(plane.files) {
+        assert!(!catalog.permits(&file.digest));
+        assert_eq!(file, plane.file(slot));
+        encoded.extend(file.length.to_be_bytes());
+        encoded.extend(file.digest);
+    }
+    let mut bytes = authenticated(encoded.clone());
+    assert_eq!(sign(&catalog, &key()).unwrap(), bytes);
+    assert_eq!(check(&bytes).unwrap(), catalog);
+    bytes[body().len() + 1] ^= 1;
+    assert_eq!(check(&bytes), Err(Error::Signature));
+    for (offset, byte) in [
+        (0, 0),
+        (0, 129),
+        (1, b'/'),
+        (37, 0),
+        (37, 65),
+        (38, b'\n'),
+        (102, 1),
+    ] {
+        let mut bad = encoded.clone();
+        bad[body().len() + offset] = byte;
+        assert!(check(&authenticated(bad)).is_err());
+    }
+    encoded.pop();
+    assert_eq!(check(&authenticated(encoded)), Err(Error::Format));
+    catalog.planes = (1..=128).map(world).collect();
+    catalog.artwork = (1..=8192_u32).map(|i| digest(&i.to_be_bytes())).collect();
+    catalog.artwork.sort_unstable();
+    let full = sign(&catalog, &key()).unwrap();
+    assert_eq!(full.len(), MAX_SIGNED_BYTES);
+    assert_eq!(check(&full).unwrap(), catalog);
+    catalog.planes.push(world(129));
+    assert_eq!(sign(&catalog, &key()), Err(Error::Plane));
+}
+
+#[test]
+fn ambiguous_or_oversized_plane_files_are_refused() {
+    let mut catalog = sample();
+    catalog.planes = vec![world(1), world(2)];
+    for i in 0..6 {
+        let mut bad = catalog.clone();
+        bad.planes[1].files[i].length += 1;
+        assert_eq!(bad.validate(), Err(Error::Plane));
+        bad.planes[1].files[i].length = 0;
+        assert_eq!(bad.validate(), Err(Error::Plane));
+    }
+    for hash in [
+        [0; 32],
+        catalog.scenes[0].digest,
+        catalog.artwork[0],
+        catalog.planes[0].files[5].digest,
+    ] {
+        let mut bad = catalog.clone();
+        bad.planes[1].files[0].digest = hash;
+        assert_eq!(bad.validate(), Err(Error::Plane));
+    }
+    catalog.planes.reverse();
+    assert_eq!(catalog.validate(), Err(Error::Plane));
+    let source = include_str!("../../../media/planes.tsv");
+    let line = source.lines().next().unwrap();
+    for text in [
+        String::new(),
+        format!("{line}\n{line}"),
+        format!("{line}\tx"),
+        line.to_uppercase(),
+        line.replace('\t', " "),
+    ] {
+        assert!(Plane::parse(&text).is_err());
+    }
+}
+
+#[test]
+fn the_whole_file_must_match_before_decoding() {
+    let mut file = Scene {
+        length: 4,
+        digest: digest(b"safe"),
+    };
+    assert!(file.matches(b"safe"));
+    assert!(!file.matches(b"SAFE"));
+    assert!(!file.matches(b"safe!"));
+    file.length += 1;
+    assert!(!file.matches(b"safe"));
+    let stem = hex(&file.digest);
+    assert_eq!(Rendition::SmallHevc.file_name(file), format!("{stem}.mp4"));
+    assert_eq!(
+        Rendition::SmallPoster.file_name(file),
+        format!("{stem}.avif")
+    );
 }

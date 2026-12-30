@@ -2757,6 +2757,9 @@ dependencies = [
 name = "baylee-media"
 version = "0.5.4-beta.o1"
 dependencies = [
+ "baylee-cards",
+ "baylee-cards-pool",
+ "baylee-core",
  "ed25519-dalek",
  "getrandom 0.4.4",
  "libc",
@@ -3148,6 +3151,7 @@ dependencies = [
  "alias_record",
  "anyhow",
  "base64 0.23.1",
+ "baylee-avif",
  "baylee-banlists",
  "baylee-cards-codegen",
  "baylee-cards-index",
