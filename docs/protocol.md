@@ -4250,7 +4250,7 @@ same (owner, 23.12.2026), older ones included:
 - The tape, the share and the archive of a game go by the same answer: the
   seat is the one Central names, never the request's. Hidden cards follow
   the rule every replay follows (§"Sharing a seat's hidden cards").
-- To anybody else a ranked game is `404`, like one that does not exist, and
+- On the seated routes, to anybody else a ranked game is `404`, like one that does not exist, and
   so is any game whose record links nobody.
 - Only a game whose record links nobody is taken from Central's answer. Any
   other says itself who sat there.
@@ -4261,6 +4261,57 @@ same (owner, 23.12.2026), older ones included:
 - When Central gives no answer, the list falls back to the list without ranked
   games. That concerns the person who asked and nobody else. At most 4,096 of
   a person's ranked games are named, the newest.
+
+### Watching a public player's games
+
+`GET /players/{handle}/replays?after=…&limit=20` takes the full Central
+handle (encode the # as `%23`). A signed-in, registered visitor sees the
+finished games this gateway recorded for that public profile. Both this
+list and the tape below require a bearer (`401` without it, `403` for a
+guest). A missing or private profile, a missing or ineligible game and a
+page with no visible game give the same `404`. An older gateway's `404`
+also means there is nothing to offer here. The gateway limits the two
+lookups together to 60 a minute per account and per address and four at
+once (`429`).
+
+- A game must start at or after the one stored `player_replay_cutoff`.
+  The gateway writes `player_replay` with the opening record only for
+  ranked duels and open rooms that allow spectators. A locked room, even
+  one allowing spectators, and an invitation-only rematch never qualify.
+  The record must be complete, the game over and the result known. Closing
+  a game for a report or by moderation never counts as a played result.
+- For a room the gateway asks Central (`GatewayPlayers`) to confirm
+  the exact account and current public handle. Central requires evidence
+  of play here, such as a live admission or a finished ranked match.
+  Without confirmation a player has no room list and appears unnamed
+  in other players' rooms. For ranked games the official host asks Central
+  for that public handle's finished matches here (`HostRequest::PublicPlayed`,
+  up to 4,096 as for the seated list).
+  Only an unlinked ranked record with the matching game id and result
+  qualifies. As for settlement it must have reached a turn.
+  A missing answer grants no access. Room profile answers are kept for
+  at most 30 seconds from the request.
+- `games` runs by finishing time and then game id, both descending.
+  `limit` is clamped to 1–25. Pass `next` as `after` until `next` is
+  null. A cursor must itself be a visible game of that player.
+- Each entry gives `game`, the finishing `day` (UTC), `format` if known,
+  `kind` (`room` or `ranked`), `game_type`, enabled `modes`, the player's
+  zero-based `seat`, `result` (`won`, `lost` or `draw`), ranked
+  `elo_change`, `seats` in order and `watchable` (service on and record
+  within the size limit). A seat says `who` (`player`, `house` or
+  `model`) and `name` (public handle or null). A private, deleted or
+  unknown opponent appears as a player without a name. AI seats always
+  show their kind. No deck details or sharing decisions travel in the list.
+
+`POST /players/{handle}/replays/{game}/tape` takes an empty body.
+It checks the same rules afresh, then checks the roster again before
+delivery. It uses the same queue, per-account job budget, size limits,
+timeouts and gzip JSON Lines as `POST /replays/{game}/tape`. The only
+perspective is `public`, with the same names as the visitor's list.
+Even a visitor who played gets no hand or private question here. A role,
+team or card appears only when the table reveals it to spectators.
+Sharing and archiving affect only the seated routes. Both visitor
+responses carry `Cache-Control: private, no-store`.
 
 ### Archiving a game
 

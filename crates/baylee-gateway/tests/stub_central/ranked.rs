@@ -51,6 +51,54 @@ pub struct History {
 /// The stub's page: small, so that a few games need several.
 const PLAYED: usize = 2;
 
+pub(super) fn book(shared: &Shared, body: &[u8]) -> Option<serde_json::Value> {
+    use serde_json::json;
+    let request: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let mut public = shared.public.lock().unwrap();
+    match request["operation"].as_str()? {
+        "gateway_players" => {
+            let accounts = shared.accounts.lock().unwrap();
+            let ids = request["accounts"].as_array()?;
+            assert!((1..=8).contains(&ids.len()));
+            let players: Vec<_> = ids
+                .iter()
+                .filter_map(|id| {
+                    let key = public
+                        .iter()
+                        .find(|k| accounts.get(k).is_some_and(|a| json!(a.as_bytes()) == *id))?;
+                    Some(json!({"account":id, "handle":handle_of(*key)}))
+                })
+                .collect();
+            let mut withdraw = shared.withdraw.lock().unwrap();
+            if let Some(key) = *withdraw
+                && players.iter().any(|p| p["handle"] == handle_of(key))
+            {
+                public.remove(&key);
+                *withdraw = None;
+            }
+            Some(json!({"result":"gateway_players", "players":players}))
+        }
+        "ranked_host" => {
+            let query = &request["request"]["public_played"];
+            let handle = query["handle"].as_str()?;
+            let key = public.iter().find(|k| handle_of(**k) == handle)?;
+            let history = shared.history.lock().unwrap();
+            let games: Vec<_> = history.finished.iter().rev().filter_map(|played| {
+                let seat = played.keys.iter().position(|k| k == key)?;
+                let other = played.keys[1 - seat];
+                let ai = played.ai & (1 << (1 - seat)) != 0;
+                let opponent = (ai || public.contains(&other)).then(|| handle_of(other));
+                Some(json!({"game":played.game.as_bytes(),"seat":seat,"day":20100,
+                    "format":"standard","result":"won","delta":12,"elo":1512,"opponent":{"handle":opponent,"ai":ai}}))
+            }).collect();
+            Some(
+                json!({"result":"ranked_host","response":{"public_played":{"matches":games,"more":false}}}),
+            )
+        }
+        _ => None,
+    }
+}
+
 /// What the player of session `key` is called.
 pub fn handle_of(key: u8) -> String {
     format!("Rival{key}#{:04x}", 0x1000 + u32::from(key))
@@ -62,6 +110,18 @@ impl Stub {
         let ai = 0;
         let finished = Finished { game, keys, ai };
         self.shared.history.lock().unwrap().finished.push(finished);
+    }
+
+    /// An AI played this seat in the last match.
+    pub fn ranked_ai(&self, seat: u8) {
+        self.shared
+            .history
+            .lock()
+            .unwrap()
+            .finished
+            .last_mut()
+            .unwrap()
+            .ai = 1 << seat;
     }
 
     pub fn played_is(&self, names: Names) {

@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use super::Perspectives;
 
+pub use baylee_protocol::player_replays::{
+    PlayerReplay, PlayerReplaySeat, PlayerReplays, ReplayKind, ReplayParticipant, ReplayResult,
+};
+
 // ------------------------------------------------------------ the wire
 
 /// `GET /replays?offset=…&limit=…`: a page of the account's seated games,

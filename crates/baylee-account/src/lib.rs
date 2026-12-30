@@ -31,6 +31,7 @@ pub mod decks;
 #[cfg(feature = "http")]
 mod http;
 pub mod reports;
+pub use baylee_protocol::player_replays;
 
 #[cfg(any(feature = "asks", feature = "tower-host"))]
 pub use baylee_tower_api as tower_api;

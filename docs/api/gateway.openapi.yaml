@@ -7890,6 +7890,173 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/players/{handle}/replays":
+    get:
+      summary: Finished games shown in a player's public profile
+      description: >-
+        A registered visitor sees ranked games and open rooms on this gateway, newest
+        first. Other people are named only with a public profile.
+      operationId: player_replays
+      tags:
+      - Replays
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        description: Full Name%23tag handle
+        schema:
+          type: string
+      - name: after
+        in: query
+        required: false
+        description: Last game on the preceding page.
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        description: Page size, default 20, at most 25.
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerReplays"
+        "400":
+          description: Invalid query
+          content:
+            text/plain:
+              schema:
+                type: string
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - A guest, banned account or outstanding terms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No visible game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many lookups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/players/{handle}/replays/{game}/tape":
+    post:
+      summary: Watch a finished game as a spectator
+      description: >-
+        No body or perspective choice. Rechecks visibility and returns the public gzip
+        JSON Lines tape, never a seat view.
+      operationId: player_replay_tape
+      tags:
+      - Replays
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        description: Full Name%23tag handle
+        schema:
+          type: string
+      - name: game
+        in: path
+        required: true
+        description: Game id in that player's list
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Unexpected request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - A guest, banned account or outstanding terms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No visible game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: Record exceeds 8 MiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many lookups or replay jobs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "502":
+          description: Tape exceeds 32 MiB or projection failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - The account store is unavailable
+            - Replay service unavailable or busy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "504":
+          description: Replay timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /replays:
     get:
       summary: The hosted games the account sat at
@@ -21432,6 +21599,106 @@ components:
       - outgoing
       - blocked
       description: A player as the caller sees them, and how the two stand.
+    PlayerReplay:
+      type: object
+      properties:
+        game:
+          type: string
+          description: Gateway game id.
+        day:
+          type: string
+          description: UTC calendar day the game ended.
+          format: date
+        format:
+          type:
+          - string
+          - "null"
+          description: Common deck format, absent at a mixed table.
+        kind:
+          $ref: "#/components/schemas/ReplayKind"
+          description: Where the game was played.
+        game_type:
+          type: string
+          description: Game type from the public table settings.
+          enum:
+          - Duel
+          - FreeForAll
+          - Teams
+          - TwoHeadedGiant
+          - Star
+          - Traitor
+          - Emperor
+          - Archenemy
+          - HiddenTeams
+        modes:
+          type: array
+          items:
+            type: string
+          description: Enabled modes (five_lands, same_deck, planechase).
+        seat:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Seat of the person whose games were requested.
+        result:
+          $ref: "#/components/schemas/ReplayResult"
+          description: Result from that seat.
+        elo_change:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: Change to the player's rating in a ranked game.
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlayerReplaySeat"
+          description: Players and opponents, in seat order starting at zero.
+        watchable:
+          type: boolean
+          description: Whether this gateway offers a tape of the game.
+      required:
+      - game
+      - day
+      - kind
+      - game_type
+      - modes
+      - seat
+      - result
+      - seats
+      - watchable
+      description: One finished game as it appears in the player's book.
+    PlayerReplaySeat:
+      type: object
+      properties:
+        who:
+          $ref: "#/components/schemas/ReplayParticipant"
+          description: Kind of participant.
+        name:
+          type:
+          - string
+          - "null"
+          description: A public handle. Use the neutral label for the kind when absent.
+      required:
+      - who
+      description: One chair of a public game.
+    PlayerReplays:
+      type: object
+      properties:
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlayerReplay"
+          description: Finished games on this gateway, newest first.
+        next:
+          type:
+          - string
+          - "null"
+          description: Pass this game id back as `after` for the next page.
+      required:
+      - games
+      description: A visitor's page of finished games.
     PlayerShown:
       type: object
       properties:
@@ -22542,6 +22809,12 @@ components:
       - build
       - seats
       description: One listed game.
+    ReplayKind:
+      type: string
+      enum:
+      - room
+      - ranked
+      description: The table that made the recording.
     ReplayListing:
       type: object
       properties:
@@ -22559,6 +22832,20 @@ components:
       - games
       - total
       description: "`GET /replays`'s answer."
+    ReplayParticipant:
+      type: string
+      enum:
+      - player
+      - house
+      - model
+      description: The labels a visitor may see.
+    ReplayResult:
+      type: string
+      enum:
+      - won
+      - lost
+      - draw
+      description: A finished game's result for one player.
     ReplaySeat:
       type: object
       properties:

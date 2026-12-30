@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 
 mod challenges;
 mod link;
+pub(crate) mod replays;
 mod routes;
 mod sync;
 mod tokenfile;
@@ -46,6 +47,7 @@ const ADVENT_TURN: Duration = Duration::from_secs(2);
 const PENDING: usize = 256;
 
 pub(crate) struct Bridge {
+    profiles: replays::Profiles,
     http: CentralHttp,
     transport: transport::Transport,
     credential: Token,
@@ -414,6 +416,7 @@ impl Bridge {
             metadata,
             legacy,
             in_flight: tokio::sync::Semaphore::new(IN_FLIGHT),
+            profiles: replays::Profiles::default(),
             pending: tokio::sync::Semaphore::new(PENDING),
             sync: tokio::sync::Notify::new(),
             registered: std::sync::atomic::AtomicBool::new(false),

@@ -1395,6 +1395,8 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 | Mana comparison counts, model, mode, client, format, seat count, disagreement samples and terms version | gateway Postgres `mana_compare` | with the game record, without a time limit | removing the record deletes the batches. Account deletion clears the pseudonymous player key (`mana_compare::forget_player`) |
 | A seat's choice to show its hidden cards in that game's replays (`shared`; no row = the default: yes for a game recorded from the beta.7 deploy on, no before) | gateway Postgres `game_record_share` (game, seat, yes/no, when) | with the record, also after the account is deleted (the seat is anonymous then) | nothing; the player changes it (`PUT /replays/{game}/share`) |
 | The moment from which an unsaid choice reads yes (the beta.7 deploy) | gateway Postgres `replay_share_cutoff` (one time) | indefinitely | nothing |
+| First eligible recording for visitors | gateway Postgres `player_replay_cutoff` (one time) | indefinitely | nothing |
+| Public settings at the opening of a ranked duel or open table | gateway Postgres `player_replay` (game id, game type, enabled modes) | with the record | nothing |
 | A game an account archived in its replay list | gateway Postgres `replay_archived` (account id, game id, when) | while archived, at most until the account is deleted | unarchiving, or the account's deletion |
 | Whose seat bridge played a seat of a recorded game | gateway Postgres `game_record_seat.delegated_by` (the host's account id; `account_id` stays `NULL`) | until that account is deleted | the account's deletion sets it to `NULL`; the record stays |
 | Report count per account (a host's seat bridge's report counted on the host's) | gateway memory | an hour | the limiter itself; a report the service did not take is not counted |
@@ -1533,13 +1535,27 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 - **Replays** (`docs/protocol.md` §"Replays") read a record only to hand it
   to an engine on the engine link, which plays it again and sends back a
   projection: what one seat (or a spectator) was shown, never the record. A
-  replay is a projection, never the record. A seat's tape goes only to the
-  account `game_record_seat` names for that seat; the public tape only to an
-  account that sat at the game. No tape is stored, on the gateway or on a
+  replay is a projection, never the record. The seated routes require a
+  seat the account played. No tape is stored, on the gateway or on a
   device, and the job's log names no account. `GET /replays` shows a seated
   account the current handles of the people it sat with, as the table
   showed them, and a former player's seat as "Former player" once that
-  account is gone. Which seats' hidden cards a tape holds is each seat's
+  account is gone.
+- **Visitors to a public profile** must be signed in and cannot be guests.
+  From the feature's deployment, a finished ranked game or an open room
+  that allowed spectators can appear there. Private and invitation-only
+  tables, live games and games closed by moderation or for a report stay
+  out. Visitors see the game id, UTC day, format, table settings, seats,
+  result and ranked rating change, and can watch the spectator view.
+  Central receives the requested handle for ranked history and linked
+  account ids for room profile checks. Room profile answers stay in
+  gateway memory for up to 30 seconds. The gateway checks again for each
+  tape. People without public profiles appear unnamed as opponents.
+  AI seats stay recognisable. No visitor receives a private view, even
+  when everyone shares. Making the profile private removes its list and
+  name within a minute. A game can still appear under a public opponent.
+- **Sharing with the table.** Which seats' hidden cards a seated player's
+  tape holds is each seat's
   own choice, made per game in the end-of-game dialog or the Replays list
   (`game_record_share`; by default **shared** in a game recorded from the
   beta.7 deploy on, where the box is ticked and a player unticks it, and

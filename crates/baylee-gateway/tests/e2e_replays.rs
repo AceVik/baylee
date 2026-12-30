@@ -13,6 +13,8 @@
 
 use crate::common;
 
+mod players;
+
 use std::collections::BTreeSet;
 use std::io::Read as _;
 
@@ -109,16 +111,28 @@ async fn ended(gw: &Gateway, game: &str) {
 /// Two accounts, `60 Island` against `60 Swamp`, a room, both ready, the
 /// host starts: the game's id and each seat's token.
 fn start_two_seats(port: u16, alice: &str, bob: &str) -> (String, String, String) {
+    room_with_two_seats(port, alice, bob, "", None)
+}
+
+fn room_with_two_seats(
+    port: u16,
+    alice: &str,
+    bob: &str,
+    lock: &str,
+    watchers: Option<bool>,
+) -> (String, String, String) {
     let decks = [
         make_deck(port, alice, "Island"),
         make_deck(port, bob, "Swamp"),
     ];
-    let create = format!("{{\"deck_id\":\"{}\",\"mode\":\"open\"}}", decks[0]);
+    let create =
+        json!({"deck_id":decks[0],"mode":"open","password":lock,"allow_spectators":watchers})
+            .to_string();
     let (status, body) = http(port, "POST", "/lobby/games", Some(alice), &create);
     assert_eq!(status, 200, "create open game: {body}");
     let game = json_field(&body, "game_id").to_string();
     let seat_a = json_field(&body, "seat_token").to_string();
-    let join = format!("{{\"deck_id\":\"{}\"}}", decks[1]);
+    let join = json!({"deck_id":decks[1],"password":lock}).to_string();
     let (status, body) = http(
         port,
         "POST",
@@ -157,8 +171,14 @@ fn start_two_seats(port: u16, alice: &str, bob: &str) -> (String, String, String
 /// which the gateway stores as `NULL`; the list's `turn` is asked about, so
 /// the game is played far enough to have one.
 async fn two_humans_to_the_end(gw: &Gateway, alice: &str, bob: &str) -> String {
+    finish_two_seats(gw, start_two_seats(gw.port, alice, bob)).await
+}
+
+async fn finish_two_seats(
+    gw: &Gateway,
+    (game, seat_a, seat_b): (String, String, String),
+) -> String {
     let port = gw.port;
-    let (game, seat_a, seat_b) = start_two_seats(port, alice, bob);
     let mut ws_a = common::dial_seat(port, &game, &seat_a).await;
     let mut ws_b = common::dial_seat(port, &game, &seat_b).await;
     let mut views = [ViewReader::default(), ViewReader::default()];

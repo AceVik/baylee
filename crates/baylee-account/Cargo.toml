@@ -32,6 +32,7 @@ dev-software = ["client", "baylee-quick/dev-software"]
 tower-host = ["http", "dep:baylee-tower-api", "dep:bytes", "dep:http-body-util", "dep:hyper", "dep:hyper-rustls", "dep:hyper-util", "dep:tokio"]
 
 [dependencies]
+baylee-protocol.workspace = true
 baylee-media = { workspace = true, optional = true }
 baylee-core = { workspace = true, optional = true }
 central-api.workspace = true
