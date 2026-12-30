@@ -249,14 +249,19 @@ fn button_for(key: &'static str, screen: &Screen, kind: &str, turn: u32) -> &'st
             | "ChooseCards"
             | "ChooseTargets"
     );
-    // A block with the creature that is nearest, and none where it cannot.
+    // The ring begins in the sheet: a block with the first creature there, and
+    // none where it cannot.
     if kind == "ChooseBlockers" {
         return match turn {
-            0 => "up",
-            1 => "south",
-            turn if turn % 5 == 2 => "north",
+            0 => "south",
+            turn if turn % 5 == 1 => "north",
             _ => to("DeclareNothing"),
         };
+    }
+    // An attack and a target likewise, and the table's own cards only when the
+    // sheet does not do it.
+    if matches!(kind, "ChooseAttackers" | "ChooseTargets") && zone == Some("over") && turn < 12 {
+        return ["south", "north", "right", "south", "north", "down"][turn as usize % 6];
     }
     // The ring is not where the cards are: back to them first.
     let aside = points && zone.is_some_and(|zone| zone != "tray");

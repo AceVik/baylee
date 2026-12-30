@@ -181,7 +181,7 @@ pub enum Door {
     Skip,
     /// The left stick pressed: the legend, the hand.
     Legend,
-    /// The right stick pressed: the card as text.
+    /// The right stick pressed: the card's picture, held open.
     Read,
     /// The small left button.
     View,
@@ -275,10 +275,14 @@ pub const fn at_table(door: Door, shifted: bool, now: AtTable) -> Option<Action>
         Door::Send if now.sheet => Action::Primary,
         Door::Send => Action::Confirm,
         Door::Legend => Action::HandDrawer,
-        Door::Read => Action::ToggleTextView,
+        Door::Read if shifted => Action::ToggleTextView,
         Door::View if now.aims => Action::CombatFocusNext,
         Door::View => Action::FocusNextSeat,
-        Door::Previous | Door::Next | Door::Shift | Door::Skip | Door::Menu => return None,
+        // The table's own: the parts of it, the menus, and the picture of the
+        // card the focus rests on.
+        Door::Previous | Door::Next | Door::Shift | Door::Skip | Door::Menu | Door::Read => {
+            return None;
+        }
     })
 }
 
@@ -466,7 +470,7 @@ pub const fn door_of(action: Action) -> Option<(Door, bool)> {
         Action::ConfirmTargetBatch => (Door::Send, true),
         Action::NextPhase | Action::NextTurn => (Door::Skip, false),
         Action::HandDrawer => (Door::Legend, false),
-        Action::ToggleTextView => (Door::Read, false),
+        Action::ToggleTextView => (Door::Read, true),
         Action::CombatFocusNext | Action::FocusNextSeat => (Door::View, false),
         _ => return None,
     })

@@ -144,6 +144,12 @@ fn a_gesture_is_only_suggested_on_touch_and_with_an_actual_card() {
     let mut help = |draft: &DrawerRevision| draft.gestures(&mut world.commands(), &fonts, Lang::De);
     assert!(help(&mouse).is_none());
     assert!(help(&finger).is_some());
+    // With a controller in hand the same sheet says nothing of a finger, and
+    // says it again when the finger is back.
+    finger.by_pad = true;
+    assert!(help(&finger).is_none());
+    finger.by_pad = false;
+    assert!(help(&finger).is_some());
     finger.faces.clear();
     assert!(help(&finger).is_none());
 }

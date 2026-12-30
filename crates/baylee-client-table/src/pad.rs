@@ -16,6 +16,7 @@
 //!   and a held question guard themselves against a button as against a key.
 
 pub mod android;
+pub mod glance;
 pub mod lead;
 pub mod letters;
 pub mod overlay;
@@ -79,6 +80,13 @@ pub fn sign((family, choice): Signs, action: Action) -> Option<String> {
     } else {
         sign(door).to_string()
     })
+}
+
+/// The picture of the button that holds a card's picture open.
+#[must_use]
+pub fn reads((family, choice): Signs) -> String {
+    let button = Door::Read.button(choice.side(family));
+    baylee_client_kit::glyph::pad::button(button, family).to_string()
 }
 
 /// The controllers, and what the frame's leading one says.
@@ -186,6 +194,9 @@ pub fn install(app: &mut App) {
     reach::install(app);
     overlay::install(app);
     letters::install(app);
+    app.init_resource::<glance::Glance>()
+        .init_resource::<glance::Looked>()
+        .add_systems(Update, glance::look.before(crate::hud::sync_overlay));
 }
 
 /// Bevy's name for a place on the controller.
@@ -333,6 +344,9 @@ struct Standing {
     passed: Option<Vec<ObjectId>>,
     /// The question is the same pass again.
     passes_on: bool,
+    /// It has not been looked at yet whether the question is a list that
+    /// begins on its first row.
+    comes: bool,
 }
 
 impl Standing {
@@ -342,6 +356,7 @@ impl Standing {
         if another {
             self.of = Some(of);
             self.since = now;
+            self.comes = true;
             self.passes_on = self
                 .passed
                 .take()
@@ -380,6 +395,7 @@ fn passes(duel: &crate::Duel) -> Option<Vec<ObjectId>> {
 /// Where the player is, as far as the buttons care.
 #[derive(bevy::ecs::system::SystemParam)]
 struct Where<'w, 's> {
+    hands: Option<Res<'w, hands::Hands>>,
     phase: Option<Res<'w, State<crate::DuelPhase>>>,
     duel: Option<Res<'w, crate::Duel>>,
     outside: Option<Res<'w, crate::outside::OuterKeys>>,
@@ -473,8 +489,93 @@ fn asked(duel: &crate::Duel) -> AtTable {
     }
 }
 
+/// Whether the question is a list of its own rows on none of which it stands:
+/// a player who has a controller in hand sees neither a focus nor the button
+/// that sends then.
+fn stands_nowhere(duel: &crate::Duel) -> bool {
+    use baylee_client_core::padmap::asks::{Begins, begins};
+    let Some(question) = duel.interaction.as_ref().filter(|i| i.is_mine()) else {
+        return false;
+    };
+    let prompt = duel
+        .view
+        .as_ref()
+        .map_or_else(|| question.prompt(), |view| question.prompt_in(view));
+    begins(&prompt) == Begins::Itself
+        && asked(duel).counts == Counts::Nothing
+        && question.arrangement().is_none()
+        && question.chosen_index().is_none()
+}
+
+/// The ring, the menu round the stick and the picture, which the buttons of a
+/// frame change.
+type Shown<'w> = (
+    Res<'w, reach::Reached>,
+    ResMut<'w, reach::Went>,
+    MessageWriter<'w, reach::Reach>,
+    ResMut<'w, wheel::Wheel>,
+    ResMut<'w, glance::Glance>,
+);
+
+/// Turns the picture on by one frame. Says whether *back* puts it away: held
+/// open, it is what the button closes, and nothing under it.
+fn pictures(
+    glance: &mut ResMut<glance::Glance>,
+    table: Option<&crate::Duel>,
+    does: glance::Does,
+    back: bool,
+    now: f64,
+) -> bool {
+    let closes = glance.held() && back;
+    let mut looks = **glance;
+    match table {
+        Some(duel) => looks.turn(
+            does,
+            (duel.question_number, duel.board.as_ref().map(|b| b.seq)),
+            now,
+        ),
+        None => looks = glance::Glance::default(),
+    }
+    glance.set_if_neq(looks);
+    closes
+}
+
+/// What the frame means for the picture of the card the focus rests on.
+/// `steps` says that the directions are the focus's and not the menu's.
+fn does(heard: &Heard, side: padmap::Side, steps: bool) -> glance::Does {
+    use glance::Does;
+    let mut doors = heard
+        .pressed
+        .iter()
+        .map(|button| Door::of(button, side))
+        // Held, it changes what the next one does.
+        .filter(|door| *door != Some(Door::Shift))
+        .peekable();
+    let shifted = heard.held.has(Door::Shift.button(side));
+    if doors.peek().is_some() {
+        return if doors.all(|door| matches!(door, Some(Door::Previous | Door::Next))) {
+            Does::Moves
+        } else if heard.pressed.has(Door::Read.button(side)) {
+            // With the other one held it turns the card into its text.
+            if shifted { Does::Reads } else { Does::Holds }
+        } else {
+            Does::Acts
+        };
+    }
+    if heard.way.is_some() && steps {
+        Does::Moves
+    } else if heard.read.is_some() {
+        Does::Reads
+    } else if heard.skipped.is_some() || !steps {
+        Does::Acts
+    } else {
+        Does::Nothing
+    }
+}
+
 /// Turns what was heard into what is asked for, where the player is.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+#[allow(clippy::too_many_lines)] // one reading of a frame, at the table and off it
 fn decide(
     mut pads: ResMut<Pads>,
     place: Where,
@@ -483,12 +584,7 @@ fn decide(
     mut asks: ResMut<PadAsks>,
     mut keys: ResMut<shell::PadKeys>,
     mut steps: MessageWriter<Steer>,
-    (reached, mut went, mut reaches, mut wheel): (
-        Res<reach::Reached>,
-        ResMut<reach::Went>,
-        MessageWriter<reach::Reach>,
-        ResMut<wheel::Wheel>,
-    ),
+    (reached, mut went, mut reaches, mut wheel, mut glance): Shown,
     mut standing: Local<Standing>,
 ) {
     if !asks.table.is_empty() || !asks.shell.is_empty() {
@@ -516,6 +612,23 @@ fn decide(
     asks.table
         .extend(deed.filter(|deed| ripe || wheel::only_opens(*deed)));
     wheel.set_if_neq(turned);
+    let in_hand = place
+        .hands
+        .as_deref()
+        .is_some_and(|hands| hands.pad().is_some());
+    if in_hand && let Some(duel) = table.filter(|_| std::mem::take(&mut standing.comes)) {
+        // It begins on its first row, as the ring does on a question with
+        // buttons, and Send is heard once it has been seen.
+        let first = stands_nowhere(duel).then(|| padmap::way_at_table(Way::Down, asked(duel)));
+        asks.table.extend(first);
+    }
+    let closes = pictures(
+        &mut glance,
+        table,
+        does(&heard, side, !turned.has_the_stick()),
+        heard.pressed.has(Door::Back.button(side)),
+        now,
+    );
     if heard.pressed.is_empty()
         && heard.way.is_none()
         && heard.read.is_none()
@@ -541,7 +654,7 @@ fn decide(
                 Door::Accept => went.lost.is_none_or(|lost| now - lost >= guard),
                 _ => true,
             };
-            if !hears {
+            if !hears || closes && door == Door::Back {
                 continue;
             }
             went.lost = None;

@@ -32,6 +32,22 @@ pub fn name(deed: Action, lang: Lang) -> &'static str {
     }
 }
 
+/// What a deed does, in the few words the middle of the menu has room for.
+#[must_use]
+pub fn does(deed: Action) -> Option<Phrase> {
+    Some(match deed {
+        Action::HoldForStack => Phrase::WheelStackDoes,
+        Action::HoldForTurn => Phrase::WheelTurnDoes,
+        Action::AutoPassStack => Phrase::WheelPassStackDoes,
+        Action::AutoPassTurns => Phrase::WheelPassTurnsDoes,
+        Action::Remember => Phrase::WheelRememberDoes,
+        Action::ChatOpen => Phrase::WheelChatDoes,
+        Action::ToggleLog => Phrase::WheelLogDoes,
+        Action::ToggleBrowser => Phrase::WheelZonesDoes,
+        _ => return None,
+    })
+}
+
 /// How far a stick is pushed before it chooses, and how far it must be back
 /// before it no longer does.
 const CHOOSES: f32 = 0.55;
@@ -64,6 +80,17 @@ pub fn wedge((x, y): (f32, f32), was: Option<usize>) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The middle says in three short lines what the chosen deed does.
+    #[test]
+    fn every_deed_says_what_it_does_in_few_words() {
+        for lang in Lang::ALL {
+            for deed in WHEEL {
+                let says = does(deed).expect("a sentence").text(lang);
+                assert!(says.chars().count() <= 44, "{lang:?}: {says}");
+            }
+        }
+    }
 
     /// Two lines of a wedge hold some thirty-six letters.
     #[test]

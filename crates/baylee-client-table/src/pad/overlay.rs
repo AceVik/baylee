@@ -1,17 +1,19 @@
 //! What a controller sees at the table: the ring on the control it stands on,
 //! the menu round the stick, and how far the skip has been held.
 
-use std::f32::consts::{FRAC_PI_4, TAU};
+use std::f32::consts::TAU;
 
 use baylee_client_core::Lang;
 use baylee_client_core::padmap::Skipped;
-use baylee_client_core::padmap::wheel::{WHEEL, name as wheel_name};
 use baylee_client_core::prefs::Action;
 use bevy::prelude::*;
 use bevy::ui::{
     AngularColorStop, BackgroundGradient, ComputedNode, ConicGradient, UiGlobalTransform,
     UiPosition,
 };
+
+mod badge;
+pub(super) mod menu;
 
 use super::reach::Reached;
 use super::reach::drawn_at;
@@ -33,10 +35,6 @@ pub struct Sign(pub Color);
 /// would not be heard yet, so that one that comes too soon explains itself.
 const WAITS: f32 = 0.45;
 
-/// The menu, as it was drawn.
-#[derive(Component, Clone, Copy, PartialEq)]
-struct Menu(Wheel);
-
 /// The skip's ring, and the part of it that fills.
 #[derive(Component)]
 struct Skips(Skipped);
@@ -47,16 +45,16 @@ struct Fills;
 const OFF: f32 = 3.0;
 const LINE: f32 = 2.5;
 
-/// How far the deeds stand from the middle, and the ground under them.
-const FAR: f32 = 150.0;
-const GROUND: f32 = 460.0;
-const DEED_W: f32 = 140.0;
-const DEED_H: f32 = 40.0;
+/// The window, and how large the interface is drawn in it.
+type Scaled<'w, 's> = (
+    Option<Res<'w, UiScale>>,
+    Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+);
 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<wheel::Wheel>().add_systems(
         PostUpdate,
-        (ring, sends, menu, skip).before(bevy::ui::UiSystems::Layout),
+        (ring, sends, badge::badges, menu::menu, skip).before(bevy::ui::UiSystems::Layout),
     );
 }
 
@@ -177,73 +175,6 @@ fn middle() -> impl Bundle {
         },
         above(z::TOOLTIP - 1),
     )
-}
-
-/// The eight deeds round the middle, the chosen one lit.
-fn menu(
-    wheel: Res<Wheel>,
-    fonts: Option<Res<UiFonts>>,
-    settings: Option<Res<crate::settings::ClientSettings>>,
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    standing: Query<(Entity, &Menu)>,
-    mut commands: Commands,
-) {
-    if standing
-        .iter()
-        .any(|(_, menu)| wheel.open && menu.0 == *wheel)
-    {
-        return;
-    }
-    for (menu, _) in &standing {
-        commands.entity(menu).despawn();
-    }
-    let Some(fonts) = fonts.filter(|_| wheel.open) else {
-        return;
-    };
-    let lang = settings.map_or(Lang::En, |settings| Lang::of(&settings.lang));
-    // A telephone is lower than the menu is at a desk.
-    let high = windows.single().map_or(720.0, Window::height);
-    let by = (high / (GROUND + 16.0)).min(1.0);
-    let ground = disc(&mut commands, GROUND * by);
-    for (at, deed) in WHEEL.into_iter().enumerate() {
-        #[allow(clippy::cast_precision_loss)] // one of eight
-        let (aside, up) = (at as f32 * FRAC_PI_4).sin_cos();
-        let (x, y) = (GROUND / 2.0 + aside * FAR, GROUND / 2.0 - up * FAR);
-        let lit = wheel.at == Some(at);
-        let (ink, fill) = if lit {
-            (DOCK_GROUND, CANDLE)
-        } else {
-            (DOCK_INK, Color::NONE)
-        };
-        let face = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px((x - DEED_W / 2.0) * by),
-                    top: px((y - DEED_H / 2.0) * by),
-                    width: px(DEED_W * by),
-                    min_height: px(DEED_H * by),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    padding: UiRect::all(px(4.0)),
-                    border_radius: BorderRadius::all(px(8.0)),
-                    ..default()
-                },
-                BackgroundColor(fill),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let text = words(
-            &mut commands,
-            &fonts,
-            wheel_name(deed, lang),
-            (15.0 * by).max(12.0),
-            ink,
-        );
-        commands.entity(face).add_child(text);
-        commands.entity(ground).add_child(face);
-    }
-    commands.spawn((Menu(*wheel), middle())).add_child(ground);
 }
 
 /// How far round the ring is, of the stage it is at.

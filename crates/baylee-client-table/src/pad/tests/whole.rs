@@ -3,6 +3,8 @@
 //! What goes in are a controller's buttons, and what comes out is what is sent
 //! to the game.
 
+use baylee_client_core::Lang;
+use baylee_client_core::i18n::Phrase;
 use baylee_engine::choice::{Pending, PlayerAction};
 use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
 use bevy::window::WindowResolution;
@@ -16,6 +18,11 @@ const SIZE: UVec2 = UVec2::new(1600, 1000);
 
 /// Everything the table draws in the interface, and a controller.
 pub(super) fn whole(duel: Duel) -> Bench {
+    whole_in(duel, SIZE)
+}
+
+/// The same in a window of `size`.
+pub(super) fn whole_in(duel: Duel, size: UVec2) -> Bench {
     let (mut app, fonts) = crate::shellkit::header::testing::layout_app();
     crate::ui_button::install(&mut app);
     app.add_plugins(bevy::state::app::StatesPlugin)
@@ -50,14 +57,14 @@ pub(super) fn whole(duel: Duel) -> Bench {
         .world_mut()
         .spawn((
             Window {
-                resolution: WindowResolution::new(SIZE.x, SIZE.y).with_scale_factor_override(1.0),
+                resolution: WindowResolution::new(size.x, size.y).with_scale_factor_override(1.0),
                 ..default()
             },
             PrimaryWindow,
         ))
         .id();
     let target_info = Some(RenderTargetInfo {
-        physical_size: SIZE,
+        physical_size: size,
         scale_factor: 1.0,
     });
     app.world_mut().spawn((
@@ -124,6 +131,39 @@ impl Bench {
             .map(|(_, ink, sign)| ink.0.alpha() / sign.0.alpha())
             .collect();
         (ring, signs)
+    }
+
+    /// The doors whose signs are drawn anywhere.
+    pub(super) fn buttons(&mut self) -> Vec<&'static str> {
+        use crate::pad::overlay::Sign;
+        let world = self.app.world_mut();
+        let signs = (
+            world.resource::<Pads>().family().expect("one is in hand"),
+            *world.resource(),
+        );
+        let drawn: Vec<String> = world
+            .query_filtered::<&Text, With<Sign>>()
+            .iter(world)
+            .map(|text| text.0.clone())
+            .collect();
+        [
+            ("accept", Action::ActivateCard),
+            ("send", Action::Confirm),
+            ("back", Action::Cancel),
+        ]
+        .into_iter()
+        .filter(|(_, action)| {
+            crate::pad::sign(signs, *action).is_some_and(|sign| drawn.contains(&sign))
+        })
+        .map(|(name, _)| name)
+        .collect()
+    }
+
+    /// Whether these words are drawn anywhere.
+    pub(super) fn says(&mut self, phrase: Phrase) -> bool {
+        let words = phrase.text(Lang::En);
+        let world = self.app.world_mut();
+        world.query::<&Text>().iter(world).any(|t| t.0 == words)
     }
 
     /// The part of the table the ring is in and the words it stands on.

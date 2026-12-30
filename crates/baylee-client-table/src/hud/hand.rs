@@ -684,6 +684,9 @@ pub(super) enum PreviewAt {
     /// the zone browser, an entry in the stack panel. The panel stands beside
     /// the pointer instead, the way an ordinary tooltip does.
     Pointer(Vec2),
+    /// A card anywhere that a controller's focus rests on: at a side of the
+    /// table, where it covers as little of the middle as it can.
+    Resting(Rect),
     /// A hover with no pointer behind it: the keyboard cursor names a card
     /// without standing anywhere, so the panel falls back to the middle.
     Loose,
@@ -704,11 +707,13 @@ impl PreviewAt {
     /// divides; a hand card's place is the HUD's own already.
     pub(super) fn in_ui(self, scale: f32) -> Self {
         let scale = scale.max(f32::EPSILON);
+        let of = |rect: Rect| Rect {
+            min: rect.min / scale,
+            max: rect.max / scale,
+        };
         match self {
-            Self::Card(rect) => Self::Card(Rect {
-                min: rect.min / scale,
-                max: rect.max / scale,
-            }),
+            Self::Card(rect) => Self::Card(of(rect)),
+            Self::Resting(rect) => Self::Resting(of(rect)),
             Self::Pointer(at) => Self::Pointer(at / scale),
             other => other,
         }
@@ -932,11 +937,56 @@ pub(super) fn preview_place(
             window.y - HAND_ZONE_H - 10.0 - panel.y,
         )),
         PreviewAt::Card(rect) => beside(rect, panel, low, high, window),
+        PreviewAt::Resting(rect) => return at_a_side(rect, panel, window, keep_out),
         // The pointer is a rectangle of no size: the same arithmetic, with
         // the gap measured from the one point there is.
         PreviewAt::Pointer(p) => beside(Rect::from_corners(p, p), panel, low, high, window),
     };
     keep_out.map_or(place, |out| clear_of(place, panel, out, low, high))
+}
+
+/// Beside `card`, and out of the middle of the table, where both boards meet
+/// and the questions stand: at the card's own edge where that is clear of it,
+/// else pushed out to one side. The card and `keep_out` are left free before
+/// the middle is.
+fn at_a_side(card: Rect, panel: Vec2, window: Vec2, keep_out: Option<Rect>) -> Vec2 {
+    /// How far the middle reaches to either side, of the window's width.
+    const MIDDLE: f32 = 0.17;
+    let (low, high) = band(panel, window);
+    let y = (card.center().y - panel.y / 2.0).clamp(low.y, high.y);
+    let half = window.x / 2.0;
+    let (from, to) = (half - MIDDLE * window.x, half + MIDDLE * window.x);
+    let left_of = |edge: f32| edge - PREVIEW_GAP - panel.x;
+    let right_of = |edge: f32| edge + PREVIEW_GAP;
+    let mut places = vec![
+        left_of(card.min.x),
+        right_of(card.max.x),
+        left_of(card.min.x.min(from)),
+        right_of(card.max.x.max(to)),
+    ];
+    if let Some(out) = keep_out {
+        places.extend([
+            left_of(out.min.x.min(card.min.x)),
+            right_of(out.max.x.max(card.max.x)),
+        ]);
+    }
+    let cost = |x: f32| {
+        let place = Rect::from_corners(Vec2::new(x, y), Vec2::new(x, y) + panel);
+        let shares = |other: Rect| {
+            let both = place.intersect(other);
+            if both.is_empty() { 0.0 } else { both.width() }
+        };
+        let middle = Rect::new(from, 0.0, to, window.y);
+        8.0 * (shares(card) + keep_out.map_or(0.0, shares))
+            + 3.0 * shares(middle)
+            + (place.center().x - card.center().x).abs()
+    };
+    let x = places
+        .into_iter()
+        .map(|x| x.clamp(low.x, high.x))
+        .min_by(|a, b| cost(*a).total_cmp(&cost(*b)))
+        .unwrap_or(low.x);
+    Vec2::new(x, y)
 }
 
 /// Do two rectangles share any area at all?

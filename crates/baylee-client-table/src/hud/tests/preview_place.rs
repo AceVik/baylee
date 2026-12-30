@@ -30,6 +30,44 @@ fn the_panel_never_lands_under_the_pointer_that_opened_it() {
     }
 }
 
+/// A controller's focus rests on a card, and its picture stands beside it and
+/// out of the middle, where the boards meet: for a card in hand, on either
+/// board, under an open sheet, at a desk and on a telephone.
+#[test]
+fn a_resting_picture_leaves_the_middle_free() {
+    let phone = (Vec2::new(1558.0, 720.0), Vec2::new(322.0, 452.0));
+    for (window, panel) in [
+        (WINDOW, PANEL),
+        (Vec2::new(1440.0, 900.0), Vec2::new(396.0, 548.0)),
+        phone,
+    ] {
+        let sheet = Rect::from_center_size(
+            Vec2::new(window.x / 2.0, window.y * 0.45),
+            Vec2::new(620.0, 400.0),
+        );
+        for keep_out in [None, Some(sheet)] {
+            for across in 1_u8..20 {
+                for down in [0.12, 0.45, 0.9] {
+                    let at = Vec2::new(f32::from(across) / 20.0, down) * window;
+                    let card = Rect::from_center_size(at, Vec2::new(70.0, 100.0));
+                    let place = preview_place(PreviewAt::Resting(card), panel, window, keep_out);
+                    let drawn = Rect::from_corners(place, place + panel);
+                    let clear = |other: Rect| drawn.intersect(other).is_empty();
+                    let told = format!("{window}: {card:?} {keep_out:?} -> {drawn:?}");
+                    assert!(clear(card), "over the card: {told}");
+                    assert!(keep_out.is_none_or(clear), "over the sheet: {told}");
+                    let inner = Rect::from_center_size(
+                        window / 2.0,
+                        Vec2::new(window.x * 0.33, window.y * 2.0),
+                    );
+                    assert!(clear(inner), "over the middle: {told}");
+                    assert!(drawn.min.x >= 0.0 && drawn.max.x <= window.x, "{told}");
+                }
+            }
+        }
+    }
+}
+
 /// Whatever it is anchored to, the panel stays inside the part of the
 /// window a player can see it in — which is the whole of it now bar the
 /// hand at the bottom.

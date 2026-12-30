@@ -241,6 +241,8 @@ pub struct DrawerRevision {
     /// ([`fight_in_the_bar`]).
     bar: bool,
     controls: Controls,
+    /// A controller is in hand: no sentence speaks of a finger.
+    by_pad: bool,
     /// The fold control's key cap, which a player may rebind.
     fold_cap: Option<String>,
     /// What the name chooser draws beside its box, while a name is asked.
@@ -517,6 +519,7 @@ pub fn sync_drawer(
             *room = (*room - rise).max(64.);
         }
     }
+    next.by_pad = hand.signs().is_some();
     next.bar = Controls::of(&duel, Some(&input), ui.as_deref()).phone;
     // The bar tells it: a line over the bar lay on the lands.
     if next.bar
@@ -1377,6 +1380,7 @@ fn reading(
         if marked { Vec::new() } else { chosen }
     };
     DrawerRevision {
+        by_pad: false,
         decision_id: duel
             .interaction
             .as_ref()
