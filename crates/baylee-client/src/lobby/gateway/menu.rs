@@ -14,6 +14,7 @@ pub(in crate::lobby) fn draw(
     kit: Kit,
     anchor: Entity,
     at: usize,
+    scroll: &Scrolled,
 ) {
     let Some(card) = card::Card::of(state, at) else {
         return;
@@ -42,7 +43,7 @@ pub(in crate::lobby) fn draw(
         press(GatewayPress::Forget),
     ));
     let head = head(commands, kit, &card);
-    menus::draw_headed(commands, root, kit, anchor, Some(head), items);
+    menus::draw_headed(commands, root, kit, anchor, head, items, scroll);
 }
 
 /// What the card has no room for. Under a finger there is no pointer to ask
@@ -172,6 +173,8 @@ impl GatewayPress {
         let Some(url) = state.displayed_gateways().get(at).cloned() else {
             return;
         };
+        // A pointer's press shuts every menu (`clicks`), a key's does not.
+        state.menu = None;
         match self {
             Self::CopyAddress => state.clipboard_out = Some(url),
             Self::Default(first) => {

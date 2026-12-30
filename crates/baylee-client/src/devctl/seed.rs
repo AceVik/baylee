@@ -373,8 +373,10 @@ pub(super) fn answer(
         return r#"{"error":"expected login:0..3, login:reveal, ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
     }
     tell(lobby.as_deref_mut(), seed.maintenance);
-    if let (Some(gateways), Some(lobby)) = (&seed.gateways, lobby.as_deref_mut()) {
-        lobby.stage_gateways(gateways, &seed.gateways_open);
+    if let (Some(gateways), Some(lobby)) = (&seed.gateways, lobby.as_deref_mut())
+        && !lobby.stage_gateways(gateways, &seed.gateways_open)
+    {
+        return "{\"error\":\"gateways are laid out only where nobody is signed in\"}".to_owned();
     }
     let mut social = 0;
     if seed.chat_preview

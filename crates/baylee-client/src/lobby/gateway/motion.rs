@@ -59,15 +59,59 @@ struct Seen {
     off: Vec2,
     /// How long it has been on its way there.
     gliding: f32,
+    /// The pass it was last on screen in.
+    pass: u32,
+}
+
+impl Seen {
+    fn at(nth: usize) -> Self {
+        Self {
+            age: 0.0,
+            nth,
+            off: Vec2::ZERO,
+            gliding: GLIDE,
+            pass: 0,
+        }
+    }
 }
 
 /// What has been seen, by address.
 #[derive(Resource, Default)]
 pub(super) struct Moves {
     cards: HashMap<String, Seen>,
-    bars: HashMap<String, f32>,
+    /// How long a card's bars have been growing, and the pass they were last
+    /// on screen in.
+    bars: HashMap<String, (f32, u32)>,
     /// A card with the room beside and under it, as last laid out.
     stride: Vec2,
+    /// How often [`play`] has gone over the list. At rest it does not.
+    pass: u32,
+    /// Everything stood in its place at the end of the last pass.
+    rests: bool,
+}
+
+/// A card or a bar that stands anew, or a card laid out anew: a way is as long
+/// as a card is wide.
+type Stood = Or<(
+    Changed<Comes>,
+    Changed<Grows>,
+    (With<Comes>, Changed<ComputedNode>),
+)>;
+
+/// What is on the page now and was not before, or is gone.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct Turns<'w, 's> {
+    stood: Query<'w, 's, (), Stood>,
+    cards_gone: RemovedComponents<'w, 's, Comes>,
+    bars_gone: RemovedComponents<'w, 's, Grows>,
+}
+
+impl Turns<'_, '_> {
+    fn any(&mut self) -> bool {
+        // Both are read, or what one of them says would be news next time.
+        let gone = self.cards_gone.read().count() + self.bars_gone.read().count();
+        gone > 0 || !self.stood.is_empty()
+    }
 }
 
 /// The way of something that comes to rest.
@@ -81,42 +125,48 @@ fn place(nth: usize, columns: usize) -> Vec2 {
 }
 
 /// Writes this frame's places. Before the layout, so a card that was only
-/// just stood up is never seen where it does not belong yet.
-#[allow(clippy::type_complexity)] // the three kinds of thing that move
+/// just stood up is never seen where it does not belong yet. Once everything
+/// stands, nothing is gone over until the page changes.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)] // a Bevy system
 pub(super) fn play(
     time: Res<Time>,
     reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
     door: Res<crate::lobby::front::FrontMotion>,
     mut moves: ResMut<Moves>,
+    mut turns: Turns,
     grids: Query<&Grid>,
     mut cards: Query<(&Comes, &ComputedNode, &mut UiTransform, &mut Visibility), Without<Grows>>,
     mut bars: Query<(&Grows, &mut UiTransform), Without<Comes>>,
 ) {
+    if !turns.any() && moves.rests {
+        return;
+    }
     let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
     let step = time.delta_secs().min(0.05);
     let Moves {
         cards: seen,
         bars: grown,
         stride,
+        pass,
+        rests,
     } = &mut *moves;
+    *pass = pass.wrapping_add(1);
+    *rests = true;
     let grid = grids.iter().next().copied().unwrap_or(Grid {
         columns: 1,
         gap: 0.0,
     });
     // The list on its way in from the account's side: its cards wait for it.
     let waits = door.moving() && door.progress() > 1.0 - THROUGH;
-    seen.retain(|url, _| cards.iter().any(|(card, ..)| card.url == *url));
     for (card, node, mut transform, mut shown) in &mut cards {
         let laid = node.size() * node.inverse_scale_factor();
         if laid.x > 0.0 {
             *stride = laid + grid.gap;
         }
-        let known = seen.entry(card.url.clone()).or_insert(Seen {
-            age: 0.0,
-            nth: card.nth,
-            off: Vec2::ZERO,
-            gliding: GLIDE,
-        });
+        let known = seen
+            .entry_ref(card.url.as_str())
+            .or_insert_with(|| Seen::at(card.nth));
+        known.pass = *pass;
         if known.nth != card.nth {
             // From where it is now, not from where it was going.
             let left = known.off * (1.0 - ease(known.gliding / GLIDE));
@@ -134,6 +184,7 @@ pub(super) fn play(
         #[allow(clippy::cast_precision_loss)] // at most IN_TURN
         let begins = card.nth.min(IN_TURN) as f32 * AFTER;
         let come = ease((known.age - begins) / CARD);
+        *rests &= known.age >= begins + CARD && known.gliding >= GLIDE;
         let away = known.off * *stride * (1.0 - ease(known.gliding / GLIDE));
         transform.set_if_neq(UiTransform {
             translation: Val2::px(away.x, away.y + 12.0 * (1.0 - come)),
@@ -146,19 +197,21 @@ pub(super) fn play(
             Visibility::Inherited
         });
     }
-    let now: Vec<&str> = bars.iter().map(|(bar, _)| bar.url.as_str()).collect();
-    grown.retain(|url, _| now.contains(&url.as_str()));
-    if !waits {
-        for age in grown.values_mut() {
-            *age += step;
-        }
-    }
+    seen.retain(|_, card| card.pass == *pass);
     for (bar, mut transform) in &mut bars {
-        let age = grown.entry(bar.url.clone()).or_insert(0.0);
+        let (age, last) = grown
+            .entry_ref(bar.url.as_str())
+            .or_insert_with(|| (0.0, *pass));
+        // The bars of one card are as old as each other.
         if still {
             *age = f32::MAX;
+        } else if *last != *pass && !waits {
+            *age += step;
         }
-        let up = ease((*age - f32::from(bar.nth) * NEXT_BAR) / BAR);
+        *last = *pass;
+        let begins = f32::from(bar.nth) * NEXT_BAR;
+        *rests &= *age >= begins + BAR;
+        let up = ease((*age - begins) / BAR);
         transform.set_if_neq(UiTransform {
             // It stands on its foot: what it is short of goes at the top.
             translation: Val2::new(px_fixed(0.0), px_fixed(bar.high * (1.0 - up) * 0.5)),
@@ -166,6 +219,7 @@ pub(super) fn play(
             ..default()
         });
     }
+    grown.retain(|_, (_, last)| *last == *pass);
 }
 
 #[cfg(test)]
@@ -234,6 +288,46 @@ mod tests {
                     .is_newer_than(tick, app.world().read_change_tick())
             });
         assert!(!written, "nothing moves for ever");
+    }
+
+    /// A list at rest costs nothing: nobody goes over it until a card comes,
+    /// goes or changes places, and then until all of them stand again.
+    #[test]
+    fn a_list_at_rest_is_left_alone() {
+        for still in [false, true] {
+            let mut app = app();
+            app.insert_resource(baylee_client_kit::motion::ReduceMotion(still));
+            let passes = |app: &mut App, frames: u32| {
+                let before = app.world().resource::<Moves>().pass;
+                for _ in 0..frames {
+                    app.update();
+                }
+                app.world().resource::<Moves>().pass - before
+            };
+            let first = cell(&mut app, "https://a.example", 0);
+            let second = cell(&mut app, "https://b.example", 1);
+            app.world_mut().spawn((
+                Grows {
+                    url: "https://a.example".to_owned(),
+                    nth: 3,
+                    high: 10.0,
+                },
+                UiTransform::default(),
+            ));
+            passes(&mut app, 40);
+            assert!(rests(&app, first) && rests(&app, second));
+            assert_eq!(passes(&mut app, 20), 0, "motion reduced: {still}");
+
+            app.world_mut().get_mut::<Comes>(first).expect("it").nth = 1;
+            app.world_mut().get_mut::<Comes>(second).expect("it").nth = 0;
+            assert!(passes(&mut app, 1) == 1 && passes(&mut app, 40) < 40);
+            assert!(rests(&app, first) && rests(&app, second));
+            app.world_mut().despawn(second);
+            assert!(passes(&mut app, 3) > 0);
+            let seen = &app.world().resource::<Moves>().cards;
+            assert!(!seen.contains_key("https://b.example"), "it is forgotten");
+            assert_eq!(passes(&mut app, 20), 0);
+        }
     }
 
     /// Whoever wants no motion sees the cards and the bars where they belong

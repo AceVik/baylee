@@ -1757,22 +1757,30 @@ another gateway scrolls with them. The panel is 800 wide where a form is 720
 - **A card's menu** (three dots, right click, a resting finger, the context
   key): copy the address, make it the default or no longer, remove it, which
   asks once. The default is a setting of this device
-  (`ClientSettings::default_gateway`); nothing goes there by itself.
+  (`ClientSettings::default_gateway`); nothing goes there by itself. The ring
+  goes back to the card, wherever that stands then. What the menu says over its
+  items can be long: where the window is too low for it, it scrolls
+  (`menus::draw_headed`).
 - **Adding** is the last card, or a button under the list where the row is
   full. It opens a panel with the field (on a phone in the list's place),
   which stands open by itself where nothing is saved. Its button is grey while
   the field is empty. The search is there from `gateway_list::SEARCH_FROM`
-  gateways on.
+  gateways on. Saving one ends it, so what was just saved is seen.
 - **Keyboard and controller:** the cards are one stop of the front door's tab
   order. Left and right go card by card, up and down row by row
   (`gateway/keys.rs`), Enter goes in, the next Tab is the dots of that card.
-  A controller goes by what lies where.
+  A controller goes by what lies where. A browser's keyboard on a touch screen
+  has Enter's meaning on its action key (`keyboard::submit_gateway`); on Android
+  and iOS that key puts the keyboard away, as in every field of the client.
 - **Motion** (`gateway/motion.rs`): the cards come in one after the other in
   under 0.3 s, a card glides to a new place, the bars grow when the answer is
-  there. Nothing repeats, and with reduced motion nothing of it runs.
+  there. Nothing repeats, and with reduced motion nothing of it runs. A list
+  at rest is not gone over until a card comes, goes or changes places.
 - **The header's menu** shows the chosen gateway and the next few of the
   account's other ones (five, three on a phone) as small cards of the same make
   (`card::small`); a press on one goes there, *Switch gateway* to all of them.
+  A guest is asked first, because it ends there (#269), and a yes goes on to
+  the gateway that was pressed.
   What else it does stands side by side at its foot. It shows the two version
   numbers, and the whole builds in their tooltip. While it says that the
   gateway does not answer, no toast says it too (`menu_says_it`).
@@ -1781,7 +1789,9 @@ Every state by hand, in the harness and with nothing asked of any address:
 `/seed {"gateways":[{"url":"official","players":12,"ranked":true,"millis":40},
 {"name":"Mondhain","last":true},{"says":"silent"}],"gateways_open":"menu"}`
 (`gateway/staged.rs`; `says` is `asking`, `silent`, `old`, `new` or `ancient`,
-`gateways_open` is `menu`, `add` or, in the lobby, `header`).
+`gateways_open` is `menu`, `add` or, in the lobby, `header`). It answers with an
+error where somebody is signed in, whose list and session are not a fixture's,
+and nothing of it is written to the settings file.
 
 ### The signed-in home
 

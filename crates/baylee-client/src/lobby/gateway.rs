@@ -23,7 +23,7 @@ mod words;
 pub(super) use face::{Room, face};
 #[cfg(test)]
 pub(super) use grid::ROWS_IN_SIGHT;
-pub(super) use keys::{Rested, begin, menu_has_the_keys};
+pub(super) use keys::{Rested, begin, menu_has_the_keys, on_show};
 pub(super) use menu::{GatewayPress, draw as menu};
 pub(super) use stack::stack_gateway;
 #[cfg(feature = "dev-control")]

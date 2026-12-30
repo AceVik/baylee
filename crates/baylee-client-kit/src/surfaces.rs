@@ -1623,6 +1623,8 @@ pub fn menu<'a, B: Bundle>(
                 .spawn((
                     Node {
                         height: px_fixed(1.0),
+                        // Also in a menu that scrolls, where all shrinks.
+                        flex_shrink: 0.0,
                         margin: UiRect::axes(kit.m.px(6.0), kit.m.px(4.0)),
                         ..default()
                     },

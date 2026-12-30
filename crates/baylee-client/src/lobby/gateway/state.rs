@@ -18,7 +18,11 @@ pub(crate) struct Picker {
     /// The panel with the address field is open.
     pub(crate) adding: bool,
     /// A gateway saved just now, which the keyboard then stands on.
-    pub(super) fresh: Option<String>,
+    pub(in crate::lobby) fresh: Option<String>,
+    /// The gateways are laid out for a look ([`super::staged`]) and are not
+    /// written down as this device's.
+    #[cfg(feature = "dev-control")]
+    pub(in crate::lobby) staged: bool,
 }
 
 impl Picker {
@@ -365,6 +369,8 @@ impl LobbyState {
             self.lobby.set_field(Field::Gateway, "");
         }
         self.picker.adding = false;
+        // A search that does not find it would hide what was just saved.
+        self.lobby.set_field(Field::GatewaySearch, "");
         self.picker.fresh = Some(url.clone());
         let list = self.list_of_the_player();
         if list.contains(&url) {

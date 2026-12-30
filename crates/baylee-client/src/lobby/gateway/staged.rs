@@ -34,7 +34,15 @@ impl LobbyState {
     /// stands open over them: `menu` (of the first card) or `add`. `header`
     /// instead opens the header's menu in the lobby that is there, at the
     /// first of them.
-    pub(crate) fn stage_gateways(&mut self, staged: &[Staged], open: &str) {
+    ///
+    /// Nothing, and `false`, where somebody is signed in: their account would
+    /// save the made-up list as its own, and their session would be sent to
+    /// the made-up address. The lobby a fixture stands up is nobody's.
+    pub(crate) fn stage_gateways(&mut self, staged: &[Staged], open: &str) -> bool {
+        let somebody = self.central_ready() || self.lobby.token().is_some();
+        if somebody && !crate::lobby::ranked::visual_fixture::fixture_session(self) {
+            return false;
+        }
         let lobby = open == "header";
         // A client started for a test has its own address in the field.
         self.lobby.set_field(Field::Gateway, "");
@@ -44,7 +52,10 @@ impl LobbyState {
         }
         self.gateways.clear();
         self.probes.clear();
-        self.picker = Picker::default();
+        self.picker = Picker {
+            staged: true,
+            ..Picker::default()
+        };
         self.uses = baylee_client_core::lobby::gateway_use::GatewayUses::default();
         for (at, one) in staged.iter().enumerate() {
             let url = match one.url.as_deref() {
@@ -104,5 +115,58 @@ impl LobbyState {
             }
             _ => {}
         }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OWN: &str = "https://own.example";
+
+    fn staged() -> Vec<Staged> {
+        vec![Staged {
+            name: "Mondhain".to_owned(),
+            ..Default::default()
+        }]
+    }
+
+    fn with_own() -> LobbyState {
+        let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+        state.gateways = vec![OWN.to_owned()];
+        state
+    }
+
+    /// An account's list is the account's: nothing is laid out over it, at the
+    /// door or in the header, for the account would save it.
+    #[test]
+    fn nothing_is_laid_out_over_somebody_s_session() {
+        for open in ["header", "", "menu"] {
+            let mut state = with_own();
+            central::enable(&mut state);
+            central::restored_for_test(&mut state, vec![OWN.to_owned()]);
+            state.gateway = OWN.to_owned();
+            assert!(state.central_ready());
+            assert!(!state.stage_gateways(&staged(), open), "{open:?}");
+            assert_eq!((state.gateways.len(), state.gateway.as_str()), (1, OWN));
+            assert_eq!(state.gateways[0], OWN);
+            assert!(state.central_ready() && state.menu.is_none());
+        }
+    }
+
+    /// Nobody signed in: they are shown, and this device's own list stays what
+    /// the settings file has.
+    #[test]
+    fn what_is_laid_out_is_not_written_down() {
+        let mut state = with_own();
+        let mut settings = crate::settings::ClientSettings {
+            gateways: vec![OWN.to_owned()],
+            ..Default::default()
+        };
+        assert!(state.stage_gateways(&staged(), ""));
+        assert_eq!(state.gateways, ["https://0.gateway.invalid"]);
+        crate::lobby::systems::keep_gateways(&state, &mut settings);
+        assert_eq!(settings.gateways, [OWN]);
     }
 }

@@ -1300,7 +1300,7 @@ pub(super) fn front_door(
     if let Some(super::menus::ShellMenu::Gateway(at)) = state.menu
         && let Some(anchor) = anchor
     {
-        super::gateway::menu(commands, root, state, kit, anchor, at);
+        super::gateway::menu(commands, root, state, kit, anchor, at, scrolled_to);
     }
     let community = |commands: &mut Commands, parent| {
         if let Some(kept) = kept_community {

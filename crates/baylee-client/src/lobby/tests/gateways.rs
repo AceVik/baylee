@@ -420,6 +420,127 @@ fn the_context_key_opens_a_card_s_menu_and_escape_shuts_it() {
     assert_eq!(at_card(&app), Some(("card", 1)), "and the card again");
 }
 
+/// What the menu does may give its card another place: the ring goes back to
+/// the card and not to the place, or Enter would go into another gateway.
+#[test]
+fn the_ring_goes_back_to_the_card_a_menu_has_moved() {
+    for dots in [false, true] {
+        let mut app = door((1920.0, 1080.0, InputClass::Pointer));
+        let key = |app: &mut App, code: KeyCode, logical: Key| {
+            super::steering::typed(app, code, logical, &[]);
+            for _ in 0..4 {
+                app.update();
+            }
+        };
+        chooses(&mut app, &[(A, open("A", 9)), (B, open("B", 1))]);
+        app.update();
+        assert_eq!(cards(&app), [A, B]);
+        key(&mut app, KeyCode::ArrowRight, Key::ArrowRight);
+        assert_eq!(at_card(&app), Some(("card", 1)));
+        let opener = if dots {
+            tab(&mut app, false);
+            key(&mut app, KeyCode::Enter, Key::Enter);
+            "card-more"
+        } else {
+            key(&mut app, KeyCode::ContextMenu, Key::ContextMenu);
+            "card"
+        };
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.menu, Some(ShellMenu::Gateway(1)));
+        // Copy the address, and under it: make it the default.
+        key(&mut app, KeyCode::ArrowDown, Key::ArrowDown);
+        key(&mut app, KeyCode::Enter, Key::Enter);
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.menu, None, "an item shuts the menu, by a key, too");
+        assert_eq!(cards(&app), [B, A], "it stands first now");
+        assert_eq!(at_card(&app), Some((opener, 0)), "and has the ring");
+        if !dots {
+            key(&mut app, KeyCode::Enter, Key::Enter);
+            assert_eq!(app.world().resource::<LobbyState>().gateway, B);
+        }
+    }
+}
+
+/// What was searched for is found; what is saved after that is shown whether
+/// or not the search would find it, and has the ring. A gateway the list does
+/// not show takes the ring to nowhere, also not later.
+#[test]
+fn a_gateway_just_saved_is_shown_past_a_search() {
+    let mut app = headless();
+    clears_a_despawned_focus(&mut app);
+    in_a_window(&mut app);
+    choosing(&mut app, 6);
+    let new = "https://beta.example";
+    let search = |app: &mut App, text: &str| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.set_field(Field::GatewaySearch, text);
+        app.update();
+        app.update();
+    };
+    search(&mut app, "3.example");
+    assert_eq!(cards(&app), ["https://3.example"]);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.set_field(Field::Gateway, new);
+    assert_eq!(state.check_gateway().as_deref(), Some(new));
+    assert!(state.gateway_answered(new.to_owned(), open("Beta", 1)));
+    // The ring stands on it once it has come in.
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(20),
+    ));
+    for _ in 0..15 {
+        app.update();
+    }
+    let place = cards(&app).iter().position(|url| url == new);
+    let place = u16::try_from(place.expect("it is shown")).expect("few");
+    assert_eq!(at_card(&app), Some(("card", place)));
+    assert_eq!(app.world().resource::<LobbyState>().picker.fresh, None);
+
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.set_field(Field::GatewaySearch, "3.example");
+    state.picker.fresh = Some(new.to_owned());
+    app.update();
+    app.update();
+    assert_eq!(app.world().resource::<LobbyState>().picker.fresh, None);
+}
+
+/// A touch keyboard's action key does what Enter does here: from the search
+/// it goes into the first card found, from the field for an address it asks
+/// that address. Neither submits a form that is not there.
+#[test]
+fn a_touch_keyboard_s_action_key_is_enter() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut app = headless();
+    let submits = |app: &mut App, field: Field, text: &str| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.focus_on(field);
+        state.lobby.set_field(field, text);
+        app.world_mut()
+            .run_system_once(
+                |mut state: ResMut<LobbyState>,
+                 mut prefs: ResMut<crate::prefs::Prefs>,
+                 mailbox: Res<Mailbox>| {
+                    super::super::systems::submit(&mut state, &mut prefs, &mailbox);
+                },
+            )
+            .expect("the action key");
+    };
+    choosing(&mut app, 6);
+    submits(&mut app, Field::GatewaySearch, "3.example");
+    let state = app.world().resource::<LobbyState>();
+    assert_ne!(state.lobby.tone(), Tone::Refusal);
+    assert!(state.lobby.gateway_chosen());
+    assert_eq!(state.gateway, "https://3.example");
+
+    choosing(&mut app, 6);
+    // Not an address, so that nothing is asked for it: it says so.
+    submits(&mut app, Field::Gateway, "ftp://nowhere");
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(
+        state.lobby.status(),
+        Phrase::GatewayUrlInvalid.text(Lang::En)
+    );
+}
+
 /// A finger that rests on a card opens its menu and does not go in; one that
 /// taps goes in. The mouse's other button does what the resting finger does.
 #[test]
@@ -507,6 +628,119 @@ fn a_long_list_scrolls_in_a_frame_that_keeps_its_height() {
     );
     let up = walks(&mut app, KeyCode::ArrowUp, Key::ArrowUp);
     assert!(up[4].1 < 1.0, "and the first again: {up:?}");
+}
+
+/// On a phone what adds a gateway stands under the last card, in the list
+/// that scrolls. Tab goes to it past the cards, and it is brought into sight.
+#[test]
+fn what_adds_a_gateway_is_brought_into_sight() {
+    use crate::shellkit::header::testing::bounds;
+    let mut app = door((844.0, 390.0, InputClass::Touch));
+    choosing(&mut app, 12);
+    for _ in 0..4 {
+        app.update();
+    }
+    super::steering::typed(&mut app, KeyCode::ArrowRight, Key::ArrowRight, &[]);
+    for _ in 0..3 {
+        if at_card(&app).is_some_and(|(id, _)| id == "add-gateway") {
+            break;
+        }
+        super::steering::typed(&mut app, KeyCode::Tab, Key::Tab, &[]);
+    }
+    assert_eq!(at_card(&app).map(|(id, _)| id), Some("add-gateway"));
+    app.update();
+    app.update();
+    let add = app
+        .world()
+        .resource::<bevy::input_focus::InputFocus>()
+        .get()
+        .expect("it has the ring");
+    let world = app.world_mut();
+    let list = world
+        .query::<(Entity, &Scrollable)>()
+        .iter(world)
+        .find(|(_, list)| list.0 == List::Gateways)
+        .map(|(list, _)| list)
+        .expect("a list that scrolls");
+    let (add, list) = (bounds(world, add), bounds(world, list));
+    assert!(
+        add.min.y >= list.min.y - 0.5 && add.max.y <= list.max.y + 0.5,
+        "{add:?} in {list:?}"
+    );
+}
+
+/// The longest menu a card can have fits every phone: it is no higher than
+/// the window, and what the keyboard reaches in it is brought into sight.
+#[test]
+fn the_longest_menu_of_a_card_fits_a_phone() {
+    use crate::shellkit::TextSize;
+    use crate::shellkit::header::testing::bounds;
+    let long = "https://a-gateway-with-a-long-name.somebody-s-own-domain.example:28443/baylee";
+    let Probe::Known(info) = of_view(baylee_view::VIEW_VERSION + 1) else {
+        unreachable!()
+    };
+    let says = Probe::Known(GatewayInfo {
+        name: Some("The gateway of the long winter evenings by the fire".to_owned()),
+        players_online: Some(1234),
+        games_running: Some(321),
+        rooms_waiting: Some(56),
+        ranked: true,
+        ..info
+    });
+    let mut wrong = Vec::new();
+    for (wide, high) in [(844.0, 390.0), (720.0, 450.0), (667.0, 375.0)] {
+        for step in [TextSize::M, TextSize::Xl] {
+            let mut app = door((wide, high, InputClass::Touch));
+            app.insert_resource(crate::settings::ClientSettings {
+                text_size: step,
+                ..default()
+            });
+            for lang in Lang::ALL {
+                crate::face::testing::speak(&mut app, lang);
+                app.world_mut().resource_mut::<LobbyState>().menu = None;
+                chooses(&mut app, &[(long, says.clone()), (A, open("A", 1))]);
+                let mut state = app.world_mut().resource_mut::<LobbyState>();
+                state.picker.millis.insert(long.to_owned(), 1234);
+                state.lobby.set_lang(lang);
+                state.menu = Some(ShellMenu::Gateway(0));
+                for _ in 0..4 {
+                    app.update();
+                }
+                let last = |app: &mut App| {
+                    let world = app.world_mut();
+                    world
+                        .query::<(Entity, &crate::shellkit::focus::Stop)>()
+                        .iter(world)
+                        .filter(|(_, stop)| stop.table == super::super::orders::MENU.name)
+                        .max_by_key(|(_, stop)| stop.item)
+                        .map(|(item, _)| item)
+                        .expect("a menu")
+                };
+                let item = last(&mut app);
+                let world = app.world_mut();
+                let menu = world.get::<ChildOf>(item).expect("the menu").parent();
+                let at = bounds(world, menu);
+                let told = format!("{wide}x{high} {step:?} {lang:?}");
+                if at.min.y < 0.0 || at.max.y > high || at.min.x < 0.0 || at.max.x > wide {
+                    wrong.push(format!("{told}: the menu is {} high", at.height()));
+                    continue;
+                }
+                super::steering::typed(&mut app, KeyCode::ArrowUp, Key::ArrowUp, &[]);
+                app.update();
+                app.update();
+                let item = last(&mut app);
+                let focus = app.world().resource::<bevy::input_focus::InputFocus>();
+                assert_eq!(focus.get(), Some(item), "{told}: Up is the last of it");
+                let world = app.world_mut();
+                let menu = world.get::<ChildOf>(item).expect("the menu").parent();
+                let (item, menu) = (bounds(world, item), bounds(world, menu));
+                if item.min.y < menu.min.y - 0.5 || item.max.y > menu.max.y + 0.5 {
+                    wrong.push(format!("{told}: {item:?} in {menu:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Every sentence and every number stands whole in its card, in every

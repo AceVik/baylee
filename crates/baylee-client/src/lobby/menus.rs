@@ -73,15 +73,24 @@ pub(crate) struct Unplaced;
 /// A select's menu ([`draw_select`]): as wide as its opener at least, under
 /// its left edge (under the right edge of an opener narrower than a row
 /// reads, as every other menu hangs from its button), no higher than the
-/// window leaves it, and scrolling past that with the bar named here beside
-/// it.
+/// window leaves it, and scrolling past that.
 #[derive(Component, Clone, Copy)]
-pub(crate) struct SelectMenu {
+pub(crate) struct SelectMenu;
+
+/// A menu that may be higher than its window leaves it, a select's or one with
+/// something to read over its items: it scrolls then, with the bar named here
+/// beside it.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct ScrollingMenu {
     bar: Entity,
 }
 
-/// The scrollbar's width at the right edge of a select's menu.
-const SELECT_BAR: f32 = 6.0;
+/// The scrollbar's width at the right edge of a menu that scrolls.
+const MENU_BAR: f32 = 6.0;
+/// How much of the window's height a menu with something to read over its
+/// items may take, in hundredths. It is laid over its opener where neither
+/// side has room for it, so this is what it leaves of the page to both ends.
+const HEADED_HIGHEST: f32 = 94.0;
 /// What a select's menu keeps clear of the window's edge.
 const SELECT_EDGE: f32 = 12.0;
 /// The least height a select's menu is held to, however little room the
@@ -116,20 +125,24 @@ pub(super) fn draw<'a>(
     anchor: Entity,
     items: impl IntoIterator<Item = MenuItem<'a, Press>>,
 ) {
-    hang(commands, root, kit, anchor, None, items, None);
+    hang(commands, root, kit, anchor, items, Over::Nothing);
 }
 
 /// [`draw`] with something to read over the items: `head`, which is spawned
-/// already and takes no press.
+/// already and takes no press. A sentence in it takes three lines in one
+/// language and two in another, so on a phone the whole can be higher than the
+/// window: it scrolls then, from `scroll`, where it was left.
 pub(super) fn draw_headed<'a>(
     commands: &mut Commands,
     root: Entity,
     kit: Kit,
     anchor: Entity,
-    head: Option<Entity>,
+    head: Entity,
     items: impl IntoIterator<Item = MenuItem<'a, Press>>,
+    scroll: &Scrolled,
 ) {
-    hang(commands, root, kit, anchor, head, items, None);
+    let over = Over::Head(head, scroll.get(List::Menu));
+    hang(commands, root, kit, anchor, items, over);
 }
 
 /// Draws `items` as the menu of the select `anchor` in a sheet: over the
@@ -150,10 +163,19 @@ pub(super) fn draw_select<'a>(
         root,
         kit,
         anchor,
-        None,
         items,
-        Some(scroll.get(List::Menu)),
+        Over::Select(scroll.get(List::Menu)),
     );
+}
+
+/// What makes a menu more than its items, and how far it was scrolled.
+#[derive(Clone, Copy)]
+enum Over {
+    Nothing,
+    /// Something to read over them.
+    Head(Entity, f32),
+    /// The select it belongs to.
+    Select(f32),
 }
 
 fn hang<'a>(
@@ -161,12 +183,12 @@ fn hang<'a>(
     root: Entity,
     kit: Kit,
     anchor: Entity,
-    head: Option<Entity>,
     items: impl IntoIterator<Item = MenuItem<'a, Press>>,
-    select: Option<f32>,
+    over: Over,
 ) {
     // A select's menu stands over the sheet its select is in.
-    let z = if select.is_some() {
+    let select = matches!(over, Over::Select(_));
+    let z = if select {
         tokens::z::SHEET + 2
     } else {
         tokens::z::POPOVER
@@ -188,7 +210,7 @@ fn hang<'a>(
         .id();
     let menu = surfaces::menu(commands, kit, items);
     super::orders::items_of(commands, menu, &super::orders::MENU, "items");
-    if let Some(head) = head {
+    if let Over::Head(head, _) = over {
         commands.entity(menu).insert_children(0, &[head]);
     }
     commands.entity(menu).insert((
@@ -196,6 +218,11 @@ fn hang<'a>(
             position_type: PositionType::Absolute,
             left: px(0),
             top: px(0),
+            max_height: if matches!(over, Over::Head(..)) {
+                vh(HEADED_HIGHEST)
+            } else {
+                Val::Auto
+            },
             flex_direction: FlexDirection::Column,
             min_width: kit.m.px(240.0),
             row_gap: kit.m.px(3.0),
@@ -212,7 +239,7 @@ fn hang<'a>(
         GlobalZIndex(z),
     ));
     commands.entity(root).add_children(&[scrim, menu]);
-    let Some(left_at) = select else {
+    let (Over::Head(_, left_at) | Over::Select(left_at)) = over else {
         return;
     };
     // The bar is no child of the menu (a scrolling node's children scroll
@@ -229,18 +256,21 @@ fn hang<'a>(
             position_type: PositionType::Absolute,
             left: px(-100),
             top: px(0),
-            width: px(SELECT_BAR),
+            width: px(MENU_BAR),
             height: px(0),
-            border_radius: BorderRadius::all(px(SELECT_BAR * 0.5)),
+            border_radius: BorderRadius::all(px(MENU_BAR * 0.5)),
             ..default()
         },
     ));
     commands.entity(root).add_child(bar);
     commands.entity(menu).insert((
-        SelectMenu { bar },
+        ScrollingMenu { bar },
         Scrollable(List::Menu),
         ScrollPosition(Vec2::new(0.0, left_at)),
     ));
+    if select {
+        commands.entity(menu).insert(SelectMenu);
+    }
     commands.queue(move |world: &mut World| {
         let open = world.get_resource::<LobbyState>().and_then(|s| s.menu);
         let held = world
@@ -292,7 +322,8 @@ pub(super) fn place(
             &mut Node,
             &mut Visibility,
             &UiTransform,
-            Option<&SelectMenu>,
+            Has<SelectMenu>,
+            Option<&ScrollingMenu>,
         ),
         With<Unplaced>,
     >,
@@ -308,7 +339,7 @@ pub(super) fn place(
         return;
     };
     let (width, height) = crate::hud::scale::desktop_dimensions(window, ui.as_deref());
-    for (entity, anchor, computed, mut node, mut shown, transform, select) in &mut menus {
+    for (entity, anchor, computed, mut node, mut shown, transform, select, scrolls) in &mut menus {
         let anchor_info = {
             let anchors = tree.p0();
             anchors.get(anchor.0).ok().map(|(at, place)| {
@@ -330,7 +361,7 @@ pub(super) fn place(
         }
         let right = mid.x + anchor_size.x / 2.0;
         let below = mid.y + anchor_size.y / 2.0 + 4.0;
-        if select.is_some() {
+        if select {
             // As wide as its select, and no higher than the larger of the
             // rooms under and over it; measured again with those before it
             // is placed.
@@ -345,7 +376,7 @@ pub(super) fn place(
             }
         }
         let above = mid.y - anchor_size.y / 2.0 - 4.0 - size.y;
-        let left = if select.is_some() && anchor_size.x >= SELECT_NARROWEST {
+        let left = if select && anchor_size.x >= SELECT_NARROWEST {
             (mid.x - anchor_size.x / 2.0).clamp(0.0, (width - size.x).max(0.0))
         } else {
             (right - size.x).clamp(0.0, (width - size.x).max(0.0))
@@ -371,10 +402,10 @@ pub(super) fn place(
                 }
             }
         }
-        if let Some(select) = select
-            && let Ok(mut bar) = bars.get_mut(select.bar)
+        if let Some(menu) = scrolls
+            && let Ok(mut bar) = bars.get_mut(menu.bar)
         {
-            bar.left = px(left + size.x - SELECT_BAR - 3.0);
+            bar.left = px(left + size.x - MENU_BAR - 3.0);
             bar.top = px(top + 8.0);
             bar.height = px((size.y - 16.0).max(0.0));
         }

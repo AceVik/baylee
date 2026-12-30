@@ -710,6 +710,23 @@ pub(super) fn choose_gateway(
     }
 }
 
+/// What Enter and a touch keyboard's action key do in the choice of the
+/// gateway, which has no form to submit: in the search they go into the first
+/// card found, in the field for an address they are the button beside it.
+pub(super) fn submit_gateway(
+    state: &mut LobbyState,
+    prefs: &mut ResMut<crate::prefs::Prefs>,
+    mailbox: &Mailbox,
+) {
+    if state.lobby.focus() == Field::GatewaySearch {
+        if let Some(index) = state.gateway_cards().first().copied() {
+            choose_gateway(state, prefs, mailbox, index);
+        }
+    } else if let Some(url) = state.check_gateway() {
+        http::probe_gateway(url, mailbox);
+    }
+}
+
 /// The sign-in and table screens' own text fields.
 ///
 /// Its own function because it is the whole of what a browser's `<input>`
@@ -947,22 +964,13 @@ fn text_field_keys(
                 let request = state.lobby.submit();
                 dispatch(state, mailbox, request);
             }
-            // In the gateway form Enter is the button beside the address, and
-            // in the search it goes into the first card found: that face has
-            // no sign-in form to submit.
             Key::Enter if form == Form::Settings && state.lobby.focus() == Field::OwnName => {
                 crate::account::AccountPress::TakeName.handle(state);
             }
             // The settings search filters as it is typed: Enter asks nothing.
             Key::Enter | Key::ArrowUp | Key::ArrowDown | Key::Escape if form == Form::Settings => {}
             Key::Enter if door && !state.lobby.gateway_chosen() => {
-                if state.lobby.focus() == Field::GatewaySearch {
-                    if let Some(index) = state.gateway_cards().first().copied() {
-                        choose_gateway(state, prefs, mailbox, index);
-                    }
-                } else if let Some(url) = state.check_gateway() {
-                    http::probe_gateway(url, mailbox);
-                }
+                submit_gateway(state, prefs, mailbox);
             }
             Key::Escape
                 if table && matches!(state.lobby.focus(), Field::DeckFolder | Field::DeckTags) =>

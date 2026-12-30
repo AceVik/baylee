@@ -95,7 +95,9 @@ pub(super) fn rows(
 }
 
 /// Where the ring stands on a card: Tab goes from it to its own dots and
-/// back, and it is scrolled into sight, on a phone with the whole page.
+/// back, and it is scrolled into sight, on a phone with the whole page. So is
+/// what adds a gateway, which stands under the last card there, and what a
+/// card's menu offers where the window is too low for all of it.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn follow(
     mut commands: Commands,
@@ -106,14 +108,19 @@ pub(super) fn follow(
     parents: Query<&ChildOf>,
     mut lists: Query<(&Scrollable, &Node, &mut ScrollPosition)>,
     mut scrolled: ResMut<Scrolled>,
+    state: Res<LobbyState>,
     mut last: Local<Option<Stop>>,
 ) {
+    let menu = matches!(state.menu, Some(menus::ShellMenu::Gateway(_)));
+    let in_menu = |stop: &Stop| menu && stop.table == super::super::orders::MENU.name;
     let here = focus
         .get()
         .and_then(|at| stops.get(at).ok())
         .map(|(at, stop, _)| (at, *stop))
-        .filter(|(_, stop)| on_a_card(stop));
-    let item = here.map(|(_, stop)| stop.item);
+        .filter(|(_, stop)| on_a_card(stop) || *stop == ADD || in_menu(stop));
+    let item = here
+        .filter(|(_, stop)| on_a_card(stop))
+        .map(|(_, stop)| stop.item);
     for (entity, stop, marked) in &stops {
         let wants = on_a_card(stop) && item == Some(stop.item);
         if wants && !marked {
@@ -202,6 +209,7 @@ pub(super) fn menus_open(
     cards: Query<&motion::OfGateway>,
     parents: Query<&ChildOf>,
     door: Res<crate::lobby::front::FrontMotion>,
+    mut scrolled: ResMut<Scrolled>,
     mut state: ResMut<LobbyState>,
 ) {
     let mut on: Option<Entity> =
@@ -233,13 +241,28 @@ pub(super) fn menus_open(
         .iter()
         .position(|url| *url == card.0);
     if let Some(at) = at {
+        // Read from its top, as every menu that is opened (`SharedPress`).
+        scrolled.set(List::Menu, 0.0);
         state.menu = Some(menus::ShellMenu::Gateway(at));
     }
 }
 
-/// Where the ring goes back to when the menu shuts; nowhere, if the card it
-/// belongs to is not on screen.
-pub(in crate::lobby) struct GoesBack(Option<Stop>);
+/// Whose card the ring goes back to when the menu shuts, or whose dots: by
+/// address, for what the menu does may give the card another place.
+pub(in crate::lobby) struct GoesBack {
+    url: String,
+    dots: bool,
+}
+
+/// The place a gateway's card has in the list on show.
+fn place_of(state: &LobbyState, url: &str) -> Option<u16> {
+    let gateways = state.displayed_gateways();
+    state
+        .gateway_cards()
+        .iter()
+        .position(|at| gateways.get(*at).is_some_and(|card| card == url))
+        .and_then(|nth| u16::try_from(nth).ok())
+}
 
 /// The menu takes the keyboard when it opens and gives it back to the card
 /// it was opened on. It is hidden until it has its place, and the walker takes
@@ -257,7 +280,7 @@ pub(in crate::lobby) fn menu_has_the_keys(
         _ => None,
     };
     let table = super::super::orders::MENU.name;
-    if let Some(at) = of
+    if let Some(url) = of.and_then(|at| state.displayed_gateways().get(at))
         && from.is_none()
     {
         let first = stops
@@ -267,18 +290,18 @@ pub(in crate::lobby) fn menu_has_the_keys(
         if let Some((entity, stop)) = first {
             // The card or its dots, whichever had the ring; the card where
             // the press came from a pointer.
-            let card = state.gateway_cards().iter().position(|card| *card == at);
-            let card = card.map(|nth| card_stop(u16::try_from(nth).unwrap_or(u16::MAX)));
-            let ringed = remembered
-                .0
-                .filter(|stop| on_a_card(stop) && card.is_some_and(|card| card.item == stop.item));
-            *from = Some(GoesBack(ringed.or(card)));
+            let dots = place_of(&state, url).map(dots_stop);
+            *from = Some(GoesBack {
+                url: url.clone(),
+                dots: dots.is_some() && remembered.0 == dots,
+            });
             focus.set(entity, FocusCause::Navigated);
             remembered.0 = Some(*stop);
         }
     } else if of.is_none()
-        && let Some(GoesBack(back)) = from.take()
+        && let Some(GoesBack { url, dots }) = from.take()
     {
+        let back = place_of(&state, &url).map(if dots { dots_stop } else { card_stop });
         let to = back.and_then(|back| stops.iter().find(|(_, stop)| **stop == back));
         if let Some((entity, stop)) = to {
             focus.set(entity, FocusCause::Navigated);
@@ -312,23 +335,21 @@ pub(in crate::lobby) fn begin(
     if hidden && !state.lobby.caret_parked() {
         state.bypass_change_detection().lobby.park_caret();
     }
-    // A gateway just saved is the one the player means.
-    let fresh = state.picker.fresh.clone().and_then(|url| {
-        let gateways = state.displayed_gateways();
-        state
-            .gateway_cards()
-            .iter()
-            .position(|at| gateways.get(*at) == Some(&url))
-    });
+    // A gateway just saved is the one the player means. One the list does not
+    // show is not waited for: the ring would jump when it came to be shown.
+    let fresh = state.picker.fresh.clone();
+    let fresh = fresh.and_then(|url| place_of(&state, &url));
+    if fresh.is_none() && state.picker.fresh.is_some() {
+        state.bypass_change_detection().picker.fresh = None;
+    }
     let there = |stop: Stop| stops.iter().any(|(_, other)| *other == stop);
-    let nth = |nth: usize| card_stop(u16::try_from(nth).unwrap_or(u16::MAX));
     // The stop it stood on last is gone with what it stood in.
     let lost = focus.get().is_none_or(|at| stops.get(at).is_err())
         && remembered
             .0
             .is_none_or(|stop| stop.table != GATEWAY.name || !there(stop));
     let want = if let Some(fresh) = fresh {
-        nth(fresh)
+        card_stop(fresh)
     } else if sent_away && there(ADD) && lost {
         ADD
     } else if lost && state.lobby.caret_parked() {
@@ -339,7 +360,7 @@ pub(in crate::lobby) fn begin(
         if !waits {
             return;
         }
-        nth(0)
+        card_stop(0)
     } else {
         return;
     };
@@ -355,9 +376,21 @@ pub(in crate::lobby) fn begin(
     }
 }
 
-/// Whether the list of gateways is what the screen is about.
+/// Whether the choice of the gateway is on the screen: at the front door
+/// before one is chosen, or in the lobby of an account that is in at none.
+/// That no gateway is chosen is not enough: such an account reads its decks,
+/// too, and offline play knows none.
+pub(in crate::lobby) fn on_show(state: &LobbyState) -> bool {
+    matches!(state.lobby.screen(), Screen::SignIn { .. })
+        && !state.lobby.gateway_chosen()
+        && !state.central_pending()
+        && !state.central_ready()
+        || state.showing_gateway_hub()
+}
+
+/// Whether the keyboard is on the list of gateways.
 fn choosing(state: &LobbyState) -> bool {
-    (!state.lobby.gateway_chosen() && !state.central_pending() || state.showing_gateway_hub())
+    on_show(state)
         && crate::lobby::front::keys::table_of(state).name == GATEWAY.name
         && !state.settings.is_open()
         && state.confirmation.is_none()
