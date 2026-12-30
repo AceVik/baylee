@@ -12,7 +12,7 @@ card!(
     oracle_id = "ec714e79-10ec-43ea-a0ff-f8c9083fe015",
     scryfall_id = "1e619121-f2e8-4da5-8652-a2b5dae2e55c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Growth Cycle",
         mana_cost = mana!("{1}{G}"),
@@ -30,14 +30,14 @@ card!(
                 power: Amount::Times {
                     base: &Amount::CountOf {
                         filter: &COUNT1,
-                        zone: ZoneSel::GraveyardAll
+                        zone: ZoneSel::GraveyardOf(PlayerRel::You)
                     },
                     factor: 2
                 },
                 toughness: Amount::Times {
                     base: &Amount::CountOf {
                         filter: &COUNT1,
-                        zone: ZoneSel::GraveyardAll
+                        zone: ZoneSel::GraveyardOf(PlayerRel::You)
                     },
                     factor: 2
                 },

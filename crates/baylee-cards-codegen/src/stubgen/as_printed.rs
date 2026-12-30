@@ -42,6 +42,73 @@ fn reworded(printed: &str, scripted: &str, old: &str, new: &str) -> bool {
         && !scripted.contains(new)
 }
 
+/// A printed escape price can differ from both the script and its reminder
+/// text. Keep the separately parsed exile cost and accept only a complete
+/// sequence of mana symbols on the escape line.
+fn escape_price(oracle: &str, keywords: &[String]) -> Option<(usize, String)> {
+    let mut prices = oracle.lines().filter_map(|line| {
+        line.strip_prefix("Escape—")?
+            .split_once(',')
+            .map(|(price, _)| price)
+    });
+    let price = prices.next()?;
+    if prices.next().is_some() || !price.starts_with('{') || !price.ends_with('}') {
+        return None;
+    }
+    let raw = price[1..price.len() - 1].replace("}{", " ");
+    if crate::scriptgen::braced_mana_cost(&raw).as_deref()? != price {
+        return None;
+    }
+    let (at, cost) = keywords
+        .iter()
+        .enumerate()
+        .find_map(|(at, line)| Some((at, line.strip_prefix("Escape:")?)))?;
+    let (mana, exile) = cost.split_once(" ExileFromGrave<")?;
+    if crate::scriptgen::braced_mana_cost(mana)? == price {
+        return None;
+    }
+    Some((at, format!("Escape:{raw} ExileFromGrave<{exile}")))
+}
+
+/// The auxiliary action sometimes omits a qualification that is present
+/// in the printed sentence. Only the matching action can take it on.
+fn printed_action(body: &str, printed: &str) -> Option<String> {
+    if let Some(count) = body.strip_prefix("Count$ValidGraveyard Card.named") {
+        let name = count.split('/').next()?;
+        if !name.is_empty()
+            && printed.contains(&format!("for each card named {name} in your graveyard"))
+        {
+            return Some(body.replacen(
+                &format!("Card.named{name}"),
+                &format!("Card.named{name}+YouOwn"),
+                1,
+            ));
+        }
+    }
+    let has = |field: &str| body.split('|').any(|part| part.trim() == field);
+    if has("DB$ ChangeZone")
+        && has("Defined$ Remembered")
+        && (has("Origin$ Exile") || has("Origin$ All"))
+        && has("Destination$ Battlefield")
+        && has("GainControl$ True")
+        && printed.contains("then return that card to the battlefield under its owner's control")
+        && !printed.contains("under your control")
+    {
+        return Some(body.replace("GainControl$ True", "GainControl$ False"));
+    }
+    if has("DB$ Dig")
+        && has("DigNum$ 1")
+        && has("ChangeValid$ Card.Land")
+        && has("DestinationZone$ Battlefield")
+        && has("Optional$ True")
+        && !body.contains("Tapped$")
+        && printed.contains("If it's a land card, you may put it onto the battlefield tapped.")
+    {
+        return Some(format!("{body} | Tapped$ True"));
+    }
+    None
+}
+
 fn face_as_printed(script: &CardScript, face: &FaceData) -> Option<CardScript> {
     let printed = face.oracle_text.to_ascii_lowercase();
     let scripted = script.oracle.to_ascii_lowercase();
@@ -62,10 +129,29 @@ fn face_as_printed(script: &CardScript, face: &FaceData) -> Option<CardScript> {
         "you don't control",
         "an opponent controls",
     );
-    if !extra_keyword && !opponent_only && !opponents_own {
+    let escape = escape_price(&face.oracle_text, &script.keywords);
+    let mut changes = script
+        .svars
+        .iter()
+        .filter_map(|(name, body)| {
+            printed_action(body, &face.oracle_text).map(|action| (name, action))
+        })
+        .peekable();
+    if !extra_keyword
+        && !opponent_only
+        && !opponents_own
+        && escape.is_none()
+        && changes.peek().is_none()
+    {
         return None;
     }
     let mut out = script.clone();
+    for (name, action) in changes {
+        out.svars.insert(name.clone(), action);
+    }
+    if let Some((at, corrected)) = escape {
+        out.keywords[at] = corrected;
+    }
     out.keywords.retain(|line| !unprinted(line));
     if opponent_only {
         out.oracle = out.oracle.replace("arget player", "arget opponent");
@@ -126,6 +212,74 @@ mod tests {
 
     fn script(lines: &str) -> CardScript {
         crate::scriptgen::parse(&format!("Name:Fixture\nManaCost:1\n{lines}"))
+    }
+
+    #[test]
+    fn escape_takes_its_mana_from_the_printing_and_keeps_the_exile_cost() {
+        let script = script("K:Escape:2 B ExileFromGrave<3/Card.Other>");
+        let printed =
+            face("Flying\nEscape—{2}{B}{B}, Exile three other cards from your graveyard.");
+        let read = faces_as_printed(&script, &[printed]);
+        assert_eq!(read.keywords, ["Escape:2 B B ExileFromGrave<3/Card.Other>"]);
+        assert!(escape_price("Escape—Discard a card, exile a card.", &script.keywords).is_none());
+    }
+
+    #[test]
+    fn a_named_count_scopes_only_the_printed_graveyard() {
+        let count = "Count$ValidGraveyard Card.namedFixture/Times.2";
+        let other = "Draw a card for each card named Other in your graveyard.";
+        assert_eq!(printed_action(count, other), None);
+        assert_eq!(
+            printed_action(
+                count,
+                "Draw a card for each card named Fixture in your graveyard."
+            )
+            .as_deref(),
+            Some("Count$ValidGraveyard Card.namedFixture+YouOwn/Times.2")
+        );
+        assert_eq!(
+            printed_action(
+                count,
+                "Draw a card for each card named Fixture in all graveyards."
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_blink_returns_to_the_printed_controller() {
+        let action = "DB$ ChangeZone | Defined$ Remembered | Origin$ Exile | Destination$ Battlefield | GainControl$ True";
+        assert!(
+            printed_action(
+                action,
+                "Exile it, then return that card to the battlefield under its owner's control."
+            )
+            .unwrap()
+            .ends_with("GainControl$ False")
+        );
+        assert_eq!(
+            printed_action(
+                action,
+                "Exile it, then return that card to the battlefield under your control."
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_land_can_be_put_into_play_tapped() {
+        let action = "DB$ Dig | DigNum$ 1 | ChangeValid$ Card.Land | DestinationZone$ Battlefield | Optional$ True";
+        let printed = "If it's a land card, you may put it onto the battlefield tapped.";
+        let amended = printed_action(action, printed).unwrap();
+        assert!(amended.ends_with("Tapped$ True"));
+        assert_eq!(printed_action(&amended, printed), None);
+        assert_eq!(
+            printed_action(
+                action,
+                "If it's a land card, you may put it onto the battlefield."
+            ),
+            None
+        );
     }
 
     #[test]

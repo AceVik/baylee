@@ -213,6 +213,9 @@ impl Tx<'_> {
             )]);
         }
         let owner = match raw_owner.as_deref() {
+            Some("Opponent") if targets_a_player && self.current_opponent_target => {
+                "PlayerRel::Chosen"
+            }
             Some("You") => "PlayerRel::You",
             Some("TriggeredCardController") if self.trigger_is_self => "PlayerRel::You",
             Some("TriggeredTargetController")

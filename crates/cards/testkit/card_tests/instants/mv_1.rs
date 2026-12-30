@@ -34,6 +34,7 @@ mod chaoslace;
 mod choking_vines;
 mod clairvoyance;
 mod coffin_purge;
+mod compound_fracture;
 mod condemn;
 mod cremate;
 mod crop_rotation;

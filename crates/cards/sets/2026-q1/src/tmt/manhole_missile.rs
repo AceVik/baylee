@@ -10,7 +10,7 @@ card!(
     oracle_id = "c596b847-4e05-4279-8675-b4e39cb3dc91",
     scryfall_id = "243e392b-48b0-4e90-ae22-9a696f45e878",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Manhole Missile",
         mana_cost = mana!("{1}{R}"),

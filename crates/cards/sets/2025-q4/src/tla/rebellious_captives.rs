@@ -11,7 +11,7 @@ card!(
     oracle_id = "70401db7-edbc-402f-98ef-be74bd316273",
     scryfall_id = "e64a4a8b-323c-4c8b-92af-1a3295799e65",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rebellious Captives",
         mana_cost = mana!("{1}{G}"),
@@ -27,7 +27,8 @@ card!(
     abilities = &[activated!(
         cost!("{6}"),
         &[
-            Effect::AddCounter {
+            Effect::AddCounterFilter {
+                filter: &Filter::This,
                 kind: CounterKind::P1P1,
                 amount: Amount::Fixed(2)
             },

@@ -1192,6 +1192,15 @@ mode!(DRAW_EFFECTS)                                   // one arm of a modal
 `&Filter` — a target is an object, a player, a spell or a card in a
 graveyard, and the filter is only how an *object* target is picked.
 
+For "you may destroy target artifact", use `TargetReq::one` and wrap the
+destruction in `Effect::MayDo`. Name the target when the trigger goes
+on the stack (CR 603.3d). Decide whether to destroy it on resolution
+(CR 603.5). Only "up to one target" allows the player to name none.
+
+Use `Filter::HasDealtDamageThisTurn` for "a creature that dealt damage
+this turn" and `Filter::DealtDamageThisTurn` for "a creature that was
+dealt damage this turn". Both refer to the current incarnation.
+
 `DiesAfterDamageByThis` is a death trigger, not a delayed trigger installed by
 each damage event. It reads actual positive damage dealt earlier in the same
 turn, including noncombat damage, and applies its filter to the dying object's
@@ -1319,8 +1328,10 @@ reader. `ControlCount(&filter, n)` is metalcraft and the verge lands,
 remaining player's graveyard individually, including teammates,
 `CountersOnSelf(kind, n)`, `CountersOnSelfExactly(kind, n)` and
 `CountersOnSelfBetween(kind, lo, hi)` read the permanent the ability is
-printed on, `SourceMatches(&filter)` points a
-filter back at that permanent — "if this land is tapped" —
+printed on. `SourceMatches(&filter)` checks the source of the ability.
+For survival, `Filter::Tapped` reads the last tapped state if the source
+has left the battlefield. Add `InZone` only when the rule actually
+requires the source to be in that zone at resolution (CR 608.2h).
 `DuringCombat` is "activate only during combat": the combat phase of any
 turn (CR 506.1); the reader writes it for `ActivationPhases$
 BeginCombat->EndCombat` and refuses the other phase spellings by name.
@@ -6808,7 +6819,16 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 
 - **Relative Cast Cost Adjustments and `OnePerPlayer` Targets (`CR 115.1`, `CR 115.7`, `CR 601.2f`, `CR 608.2b`):**
   - `Modifier::AdjustSpellCostByCast { who, filter, delta_per_unit, metric }` (`SpellCastMetric::{DistinctTargets, XPaid, CardsDiscardedThisTurn, PermanentsSacrificedThisTurn(&'static Filter), LifeGainedThisTurn, LifeLostByOpponentsThisTurn, SpellsCastThisTurn, CardsDrawnThisTurn}`, `Layer::Text`, `CR 601.2f`): adjusts the generic mana cost of matching spells cast by `who` by `delta_per_unit * units` (negative reduces, positive taxes) both during castability preview and when finalizing total cost after `X` and targets are chosen — supporting self-statics (`Filter::This`, `ZoneRef::Stack`, e.g. *Hollow One*, *Dargo, the Shipwrecker*, *Hierophant Bio-Titan*) and board statics (e.g. *Hinata, Dawn-Crowned*, *Damping Sphere*).
-  - `TargetConstraint::OnePerPlayer` (`TargetReq::with_constraint(TargetConstraint::OnePerPlayer)`, `CR 115.1`): requires choosing 1 legal target controlled by (or in a zone owned by) each living player in turn order starting with the active player (skipping players with no legal target when `min == 0`, or failing cast/activation/trigger stacking when `min > 0` and any required player has none — *Vaevictis Asmadi, the Dire*, *Decimate*), across spells, activated/loyalty abilities, triggered abilities, `CR 115.7` retargeting (each slot may only redirect within its bound player group), and `CR 608.2b` resolution re-checks (partial illegality leaves surviving players' targets legal).
+  - `TargetConstraint::OnePerPlayer` applies the count separately to each player
+    in scope (CR 115.1). With `up_to_one`, the chooser can skip any player
+    even with legal targets. With `one`, each player in scope must have
+    a legal target. Each slot stays bound to its player when changing targets
+    or checking legality on resolution (CR 115.7, 608.2b).
+  - For "target creature of an opponent's choice they control", use
+    `TargetReq::one(TargetSpec::Object(&Filter::OPPONENT_CREATURE)).chosen_by_opponent()`.
+    The activator picks one opponent who controls a legal creature. Only that
+    opponent's creatures are offered (Arena, Preacher). With `Filter::CREATURE`
+    the opponent can choose any legal creature (Nova Pentacle).
 
 - **Non-Kicker Optional Additional Costs (`FaceDef::optional_cost`) and Choice of Counter Kind (`Effect::PutCounterChoice`) (`CR 118.8b`, `CR 118.9d`, `CR 122.1`, `CR 122.1b`, `CR 614.16`, `CR 701.4a`, `CR 701.59a`, `CR 707.10`):**
   - `FaceDef::optional_cost: Option<Cost>` (`CR 118.8b`, including `CostPart::Behold(&Filter)` per `CR 701.4a` and `CostPart::CollectEvidence(u8)` per `CR 701.59a` with `ChoicePrompt::CollectEvidence { mana_value }`): offers `CastModeKind::OptionalCost` alongside `Normal` and composes with alternative costs (`CR 118.9d`), stamping `Rider::OptionalCostPaid` (preserved on spell copies per `CR 707.10`) without triggering any Kicker checks (`Filter::Kicked`, `Effect::IfKicked`, `Condition::KickedWith`, `Amount::TimesKicked`), and queried by `Condition::OptionalCostPaid` across spell resolution (`Effect::IfCondition`, `Amount::IfCondition { condition, then, otherwise }`) and permanent `Trigger::ETB` triggers (*Voltage Surge*, *Piercing Exhale*, *Vitu-Ghazi Inspector*).

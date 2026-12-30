@@ -9,6 +9,7 @@ mod blockers;
 mod card_batch;
 mod check_card;
 mod check_costs;
+mod check_faces;
 mod check_text;
 mod cli;
 mod codegen;
@@ -301,6 +302,7 @@ fn main() -> anyhow::Result<()> {
             Some(file) => printings::scryfall_names(&root, &cache, &file),
             None => scryfall_cache(&root, &cache, refetch),
         },
+        Cmd::CheckFaces => check_faces::run(&root),
         Cmd::Validate => validate(&root),
         Cmd::Adopt { name } => adopt(&root, &name),
         Cmd::RefreshOracle { dry_run } => refresh_oracle(&root, dry_run),

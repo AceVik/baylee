@@ -21,7 +21,7 @@ card!(
     oracle_id = "960cff3b-678c-404e-a643-ac5e91e6b50c",
     scryfall_id = "7bbebce1-88d1-4002-8c28-746b0976d662",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Charred Graverobber",
         mana_cost = mana!("{2}{B}"),
@@ -35,7 +35,7 @@ card!(
             condition: Condition::Escaped
         }],
         escape = Some(Escape {
-            cost: mana!("{3}{B}"),
+            cost: mana!("{3}{B}{B}"),
             exile: 4
         }),
     ),],

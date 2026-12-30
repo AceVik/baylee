@@ -975,6 +975,14 @@ impl Tx<'_> {
                 Some("True") => true,
                 Some(_) => return None,
             };
+            // The controller sees the cards to make the choice. Only
+            // a separate reveal instruction shows them to the table.
+            if !matches!(
+                probe.take("ForceRevealToController").as_deref(),
+                None | Some("True" | "False")
+            ) {
+                return None;
+            }
             let reveal_all = match probe.take("Reveal").as_deref() {
                 None | Some("False") => false,
                 Some("True") => true,

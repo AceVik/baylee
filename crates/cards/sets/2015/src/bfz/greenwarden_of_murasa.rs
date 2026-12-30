@@ -12,7 +12,7 @@ card!(
     oracle_id = "2facb1b3-4522-4610-a0ab-29ac53ca7fcd",
     scryfall_id = "24249343-8274-4c16-bb51-4d37b4b60741",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Greenwarden of Murasa",
         mana_cost = mana!("{4}{G}{G}"),

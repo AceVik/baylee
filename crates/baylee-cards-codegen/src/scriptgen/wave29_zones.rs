@@ -2117,7 +2117,17 @@ impl Tx<'_> {
             return None;
         }
         let oracle_lower = self.oracle.to_ascii_lowercase();
-        let reveal = oracle_lower.contains("reveals their hand");
+        let inspect = if oracle_lower.contains("reveals their hand") {
+            Some("Effect::RevealHand { who: PlayerRel::Chosen }")
+        } else if oracle_lower.contains("look at target opponent's hand")
+            || oracle_lower.contains("look at target player's hand")
+        {
+            // The later choice shows only legal candidates. This look
+            // also shows the other cards, privately, even with no candidates.
+            Some("Effect::LookAtChosenHand")
+        } else {
+            None
+        };
         let min = u8::from(mandatory);
         let expr = self.filter_expr_in_zone(&change_type, true)?;
         let filter_ref = format!("&{}", self.body.filter_static("HAND_EXILE", &expr));
@@ -2144,10 +2154,7 @@ impl Tx<'_> {
             let trailing = self.wave29_zones_consume_cleanup(after)?;
             *p = probe;
             *sub = trailing;
-            let mut out = Vec::new();
-            if reveal {
-                out.push("Effect::RevealHand { who: PlayerRel::Chosen }".to_string());
-            }
+            let mut out: Vec<_> = inspect.into_iter().map(str::to_owned).collect();
             out.push(format!(
                 "Effect::ChooseCardEx {{ chooser: PlayerRel::You, \
                  zone: ChooseZone::Hand(PlayerRel::Chosen), filter: {filter_ref}, \
@@ -2229,10 +2236,7 @@ impl Tx<'_> {
             };
             *p = probe;
             *sub = trailing;
-            let mut out = Vec::new();
-            if reveal {
-                out.push("Effect::RevealHand { who: PlayerRel::Chosen }".to_string());
-            }
+            let mut out: Vec<_> = inspect.into_iter().map(str::to_owned).collect();
             out.push(format!(
                 "Effect::ChooseCardEx {{ chooser: PlayerRel::You, \
                  zone: ChooseZone::Hand(PlayerRel::Chosen), filter: {filter_ref}, \

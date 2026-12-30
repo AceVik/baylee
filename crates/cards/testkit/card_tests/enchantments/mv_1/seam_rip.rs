@@ -2,6 +2,8 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
 use baylee_engine::choice::ArrangePrompt;
 
 fn seam_rip() -> CardIndex {
@@ -17,9 +19,9 @@ fn optimistic_scavenger() -> CardIndex {
 /// revision `revision`.
 fn game_at(revision: u16, p1_board: &[CardIndex]) -> Engine<RegistryLookup> {
     let mut e = Duel::new(SEED, plains())
-        .battlefield(0, &[optimistic_scavenger(), plains()])
+        .battlefield(0, &[optimistic_scavenger(), plains(), plains(), plains()])
         .battlefield(1, p1_board)
-        .hand(0, &[seam_rip()])
+        .hand(0, &[seam_rip(), index::DISENCHANT])
         .house_rules(baylee_core::preset::HouseRules {
             order_triggers: true,
             rules_revision: revision,
@@ -80,10 +82,16 @@ fn seam_rip_exiles_a_cheap_permanent_until_it_leaves() {
         }
     }
     pass_until(&mut e, stack_is_empty);
-    assert!(
-        on_battlefield(&e, P1, grizzly_bears()).is_none(),
-        "the Bears are exiled"
-    );
+    assert_eq!(kit::zone_of(&e, bears), Zone::Exile);
+
+    // The Bears return as soon as the Rip leaves, with no return trigger
+    // to wait for (CR 610.3).
+    let rip = kit::obj(&e, P0, seam_rip());
+    cast_with_floating(&mut e, P0, index::DISENCHANT);
+    kit::aim(&mut e, &[rip], &[]);
+    pass_until(&mut e, |e| kit::zone_of(e, rip) == Zone::Graveyard);
+    assert!(stack_is_empty(&e));
+    assert_eq!(on_battlefield(&e, P1, grizzly_bears()), Some(bears));
 }
 
 /// BUGS.md #27 (owner's QA, 07.12.2026): with nothing of the opponent's to

@@ -35,10 +35,15 @@ card!(
         mana_ability!(&[Effect::intrinsic_mana()]),
         triggered!(
             Trigger::EntersBattlefield(&Filter::And(&[Filter::This, Filter::Untapped])),
-            &[Effect::GraveyardToTop {
-                target: TargetSpec::CardInGraveyard(&Filter::INSTANT_OR_SORCERY, PlayerRel::You),
+            &[Effect::MayDo {
+                effects: &[Effect::GraveyardToTop {
+                    target: TargetSpec::CardInGraveyard(
+                        &Filter::INSTANT_OR_SORCERY,
+                        PlayerRel::You
+                    ),
+                }]
             }],
-            targets = Some(TargetReq::up_to_one(TargetSpec::CardInGraveyard(
+            targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
                 &Filter::INSTANT_OR_SORCERY,
                 PlayerRel::You,
             ))),

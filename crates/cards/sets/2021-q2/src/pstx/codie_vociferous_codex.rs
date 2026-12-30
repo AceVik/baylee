@@ -36,7 +36,7 @@ card!(
         Color::White
     ]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Codie, Vociferous Codex",
         mana_cost = mana!("{3}"),
@@ -51,7 +51,7 @@ card!(
             Filter::Any,
             Modifier::PlayersCantCast {
                 who: PlayerRel::You,
-                filter: &Filter::Any
+                filter: &Filter::Not(&Filter::INSTANT_OR_SORCERY)
             }
         ),
         mana_ability!(

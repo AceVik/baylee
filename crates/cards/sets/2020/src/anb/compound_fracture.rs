@@ -12,7 +12,7 @@ card!(
     oracle_id = "1722d6d0-b435-4d4a-af33-21aab2199f6c",
     scryfall_id = "fba3d009-6cd3-4a2a-9154-954812097069",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Compound Fracture",
         mana_cost = mana!("{B}"),
@@ -29,11 +29,11 @@ card!(
             Effect::PumpTarget {
                 power: Amount::Negated(&Amount::CountOf {
                     filter: &COUNT1,
-                    zone: ZoneSel::GraveyardAll
+                    zone: ZoneSel::GraveyardOf(PlayerRel::You)
                 }),
                 toughness: Amount::Negated(&Amount::CountOf {
                     filter: &COUNT1,
-                    zone: ZoneSel::GraveyardAll
+                    zone: ZoneSel::GraveyardOf(PlayerRel::You)
                 }),
                 keywords: KeywordSet::EMPTY,
                 duration: Duration::UntilEndOfTurn

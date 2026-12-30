@@ -22,8 +22,13 @@ use super::*;
 /// past that end into seat 1's turn before it looks again: a creature kept
 /// only by the Treachery would have gone back in the cleanup step.
 #[test]
-#[allow(clippy::too_many_lines)] // one game across two turns, told in order
 fn restoration_angel_keeps_a_stolen_creature_and_its_owner_keeps_owning_it() {
+    blink_stolen_creature_at(8);
+    blink_stolen_creature_at(baylee_core::preset::RULES_REVISION);
+}
+
+#[allow(clippy::too_many_lines)] // one game across two turns, told in order
+fn blink_stolen_creature_at(revision: u16) {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(612, mountain())
         .battlefield(
@@ -44,6 +49,7 @@ fn restoration_angel_keeps_a_stolen_creature_and_its_owner_keeps_owning_it() {
         .battlefield(1, &[llanowar_elves(), mountain()])
         .hand(0, &[song_mad_treachery(), restoration_angel()])
         .hand(1, &[lightning_bolt()])
+        .at_revision(revision)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
@@ -68,6 +74,10 @@ fn restoration_angel_keeps_a_stolen_creature_and_its_owner_keeps_owning_it() {
     tap_mana_where(&mut engine, p0, |id| plains_ids.contains(&id));
     cast_with_floating(&mut engine, p0, restoration_angel());
     let options = pass_until_targets(&mut engine, p0);
+    if revision == 8 {
+        legends_kit::decline_optional_target(&mut engine);
+        return;
+    }
     let angel = on_battlefield(&engine, p0, restoration_angel()).expect("the Angel entered");
     assert!(
         options.contains(&elves),
@@ -83,7 +93,8 @@ fn restoration_angel_keeps_a_stolen_creature_and_its_owner_keeps_owning_it() {
             },
         )
         .expect("the Elves are targeted");
-    pass_until(&mut engine, stack_is_empty);
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p0, true);
 
     let obj = engine.state().object(elves).expect("the Elves came back");
     assert_eq!(obj.zone, Zone::Battlefield, "exiled and returned");

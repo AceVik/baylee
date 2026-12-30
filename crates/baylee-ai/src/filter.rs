@@ -712,6 +712,7 @@ impl HeuristicAgent {
         | Filter::DealtDamageToSourceThisTurn
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
+        | Filter::HasDealtDamageThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)

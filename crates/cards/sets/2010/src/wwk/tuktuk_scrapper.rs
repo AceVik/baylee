@@ -24,22 +24,24 @@ card!(
     coverage = Coverage::Implemented,
     abilities = &[triggered!(
         Trigger::EntersBattlefield(&YOUR_ALLIES),
-        &[
-            Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT)),
-            Effect::IfCondition {
-                condition: Condition::AmountAtLeast(
-                    Amount::ThisWay(ThisWay::Died(&Filter::ARTIFACT)),
-                    1,
-                ),
-                then: &[Effect::DealDamageToTargetController {
-                    amount: Amount::CountOf {
-                        filter: &YOUR_ALLY,
-                        zone: ZoneSel::Battlefield,
-                    },
-                }],
-                otherwise: &[],
-            },
-        ],
-        targets = Some(TargetReq::up_to_one(TargetSpec::Object(&Filter::ARTIFACT)))
+        &[Effect::MayDo {
+            effects: &[
+                Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT)),
+                Effect::IfCondition {
+                    condition: Condition::AmountAtLeast(
+                        Amount::ThisWay(ThisWay::Died(&Filter::ARTIFACT)),
+                        1,
+                    ),
+                    then: &[Effect::DealDamageToTargetController {
+                        amount: Amount::CountOf {
+                            filter: &YOUR_ALLY,
+                            zone: ZoneSel::Battlefield,
+                        },
+                    }],
+                    otherwise: &[],
+                },
+            ]
+        }],
+        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT)))
     )],
 );

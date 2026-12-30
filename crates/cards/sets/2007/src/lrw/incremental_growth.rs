@@ -12,7 +12,7 @@ card!(
     oracle_id = "802ff367-e52e-4f79-aa0f-96c45fe477a0",
     scryfall_id = "e90aaa61-3281-4e8f-9eb3-548896d0c14d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Incremental Growth",
         mana_cost = mana!("{3}{G}{G}"),
@@ -35,6 +35,9 @@ card!(
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
         second_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1))),
-        third_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1)))
+        third_targets = Some(
+            TargetReq::one(TargetSpec::Object(&TARGET1))
+                .with_constraint(TargetConstraint::DistinctFromPriorTargetGroups)
+        )
     ),],
 );

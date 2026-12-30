@@ -1643,13 +1643,17 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
         }
         Effect::DealDamageEach { amount, filter } => {
             let n = amount2(&amount, state, you, res);
+            // COMPAT(rules_revision 9): earlier games skipped battles even
+            // when the spell explicitly included them (CR 120.3h).
+            let mut types = TypeSet::CREATURE.union(TypeSet::PLANESWALKER);
+            if state.rules_revision >= 9 {
+                types = types.union(TypeSet::BATTLE);
+            }
             state
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|o| {
-                        o.characteristics()
-                            .types
-                            .intersects(TypeSet::CREATURE.union(TypeSet::PLANESWALKER))
+                        o.characteristics().types.intersects(types)
                             && super::matches_in_resolution(filter, state, o, you, res, None)
                     })
                 })

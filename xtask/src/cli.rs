@@ -577,6 +577,8 @@ pub(crate) enum Cmd {
         #[arg(long, value_name = "FILE", conflicts_with = "refetch")]
         names: Option<PathBuf>,
     },
+    /// Compare all compiled faces with their cached printings, offline.
+    CheckFaces,
     /// Validate card-file conventions (header, coverage, tests).
     Validate,
     /// Take a generated card off the machine, so a person owns it from now on.

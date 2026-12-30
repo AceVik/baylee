@@ -381,7 +381,7 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
 3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026,
-7 from 24.12.2026, 8 from 29.12.2026).
+7 from 24.12.2026, 8 from 29.12.2026, 9 from 30.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -798,6 +798,54 @@ under a condition its departure ended (Relic Vial and the last Cleric), or by
 soulbond (Doom Weaver). Below it these abilities did not trigger. No question and
 no view field is new.
 
+Revision 9 keeps the card put under the library by Fire Prophecy, Manhole
+Missile or Volcanic Spite private. A chosen player still reveals the card
+for Vendilion Clique, even when the controller targets themselves.
+Rebellious Captives puts two counters on itself and two on the land.
+Charred Graverobber costs {3}{B}{B} to escape. Avenging Arrow, Executioner's
+Swing, Red Guardian, Super-Soldier, Restore the Peace and Treacherous Greed
+check which creature dealt damage this turn. Below revision 9 these five
+checked who received damage instead.
+
+Torment of Scarabs takes life from the player making the choice. Only the
+targeted opponent gets Questing Phelddagrif's Hippo. Incremental Blight
+and Incremental Growth need three distinct targets. Codie, Vociferous
+Codex permits instants and sorceries. Into the Fire also damages battles.
+The Lady of Otaria and Torsten, Founder of Benalia reveal the whole group.
+
+Academy Rector, Arena Rector, Cavalier of Thorns, Greenwarden of Murasa,
+Iname as One and Rooting Kavu must still be there to exile when their
+death triggers resolve.
+
+Emeria, the Sky Ruin, Hagra Diabolist, Mortuary Mire, Mystic Sanctuary,
+Restoration Angel, Soulherder and Tuktuk Scrapper require a target when
+the trigger goes on the stack. Their controller can decline the effect
+on resolution, after responses (CR 603.3d, 603.5). Earlier games keep
+the old choices and reveals. The choice uses the existing yes-or-no question.
+
+Witch's Cottage checks whether it entered untapped only at entry. Nesting
+Grounds needs two different permanents. Kezzerdrix deals damage only if
+none of its controller's opponents control a creature. Growth Cycle and
+Compound Fracture count only copies in the caster's graveyard. Felidar
+Guardian and Photon, Lady of Light return a borrowed permanent to its
+owner. Rulik Mons, Warren Chief puts the chosen land into play tapped.
+
+Survival uses the creature's last tapped state if it leaves in response
+(CR 603.4, 608.2h). Earlier games required the creature to remain on the
+battlefield. Salt Vampire lets its controller see the targeted opponent's
+whole hand in private before choosing a nonland. Adventure Awaits draws
+a card when the player takes no creature, even after putting the five
+cards on the bottom.
+
+Sorrow's Path needs two blockers controlled by the same opponent. Arena
+and Preacher ask an opponent with a legal creature to choose one of their
+own. Changing that target and checking it on resolution both respect the
+chosen opponent (CR 115.7, 608.2b). Earlier games offered every opponent's
+creatures to the chooser. Padeem checks for a leading artifact both as the
+upkeep begins and when the ability resolves. Thran Lens leaves spells on
+the stack their printed colors. The legacy table holds the 45 previous
+definitions for games below this revision.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting
@@ -805,7 +853,7 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (8 until the next release; 1 shipped with 0.4.0, 2 with
+has not shipped yet (8 and 9 until the next release, 1 shipped with 0.4.0, 2 with
 0.4.1, 3 with 0.4.2, 4 with 0.4.3, 5 and 6 with 0.5.0, 7 with 0.5.1) may still
 take further fixes; one that has shipped is closed, and a later fix is written
 for the next.

@@ -29,6 +29,7 @@
 
 pub mod aura_kit;
 pub mod battle_damage_kit;
+pub mod dealt_damage;
 pub mod draw_kit;
 pub mod island_cost_kit;
 pub mod legends_ids;
@@ -1463,11 +1464,12 @@ pub fn loran_of_the_third_path() -> CardIndex {
 }
 
 /// A Hagra Diabolist cast and its rally trigger waiting on a target.
-pub fn hagra_on_the_table() -> Engine<RegistryLookup> {
+pub fn hagra_on_the_table(revision: u16) -> Engine<RegistryLookup> {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(19, swamp())
         .battlefield(0, &[swamp(), swamp(), swamp(), swamp(), swamp()])
         .hand(0, &[hagra_diabolist()])
+        .at_revision(revision)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
