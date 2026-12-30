@@ -303,6 +303,27 @@ const FOX_DE: &str = "Aufblitzen\nWenn die Werfuchs-Leibwächterin ins Spiel kom
 /// was built. Nothing in the duel-flow ledger reaches this: it drives
 /// `Interaction`, not the list of buttons drawn from it.
 #[test]
+fn emperor_deployment_is_a_named_nonmana_option() {
+    let id = ObjectId::new(1, 0);
+    let index = baylee_engine::choice::DEPLOY_CREATURE;
+    let view = ViewBuilder::new(6)
+        .with_battlefield(0, [token(1, 0, "Bear", 2, 2)])
+        .build();
+    let i = offering(vec![(id, index)], vec![]);
+    let out = options(Lang::En, &view, &i, id);
+    assert_eq!(out.len(), 1);
+    assert!(out[0].label.contains("Deploy"));
+    assert!(!out[0].mana);
+    assert_eq!(
+        out[0].action,
+        baylee_engine::choice::PlayerAction::ActivateAbility {
+            source: id,
+            ability_index: index
+        }
+    );
+}
+
+#[test]
 fn a_granted_ability_is_labelled_without_asking_the_card_it_is_not_on() {
     let id = ObjectId::new(1, 0);
     let mut ally = token(1, 0, "Ally", 2, 2);

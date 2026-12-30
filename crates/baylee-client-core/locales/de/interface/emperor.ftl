@@ -1,0 +1,11 @@
+RoleEmperor = Kaiser
+EmperorUnavailable = Bei Kaiser nicht spielbar: { $card }
+RoleGeneral = General
+EmperorRules = Zwei Generäle schützen den Kaiser. Verliert euer Kaiser, verliert das ganze Team.
+EmperorDeploy = Verstärkung schicken · Tappe diese Kreatur und gib sie einem Teammitglied
+EmperorOutOfRange = In diesem Zug außer Reichweite
+EmperorDefend = Wähle einen benachbarten Gegner für den Angriff
+EmperorNoPlanes = Bei Planechase gilt die Reichweite nicht für Welten. Kaiser unterstützt diese Ausnahme noch nicht.
+LostEmperorYou = Dein Kaiser hat verloren
+LostEmperorOther = Der Kaiser von { $player } hat verloren
+LogLostEmperorYou = Mit deinem Kaiser trifft die Niederlage auch { $you_object }

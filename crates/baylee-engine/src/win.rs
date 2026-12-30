@@ -65,6 +65,10 @@ impl crate::state::GameState {
         {
             return;
         }
+        if self.is_emperor_game() {
+            crate::sba::emperor_effect_win(self, player);
+            return;
+        }
         let winner = self
             .hidden_team_victor(player)
             .or_else(|| self.traitor_victor(player))

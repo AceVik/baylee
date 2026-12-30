@@ -475,6 +475,9 @@ pub(crate) async fn redeem(
             None => open_chair(game, seat, &host).map(drop)?,
         }
         let decide_secs = game.house_rules.decision_timeout_secs;
+        if !game.seats[seat].assigned() {
+            crate::routes::game_types::check_deck(&game.setup, &deck)?;
+        }
         let chair = &mut game.seats[seat];
         // A bridge's own deck comes through this door, and a table's list
         // stands at it as at every other.

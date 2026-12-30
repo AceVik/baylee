@@ -439,6 +439,7 @@ fn hidden_teams_keep_plain_teammates_hostile_until_both_are_revealed() {
         roles: None,
         final_traitor: None,
         winners: SeatSet::new(),
+        emperor: None,
     });
     assert!(house.hostile(mate, me) && house.hostile(me, mate));
     house
@@ -472,6 +473,7 @@ fn a_house_traitor_waits_through_the_truce_then_removes_a_peasants_threat_only()
     v.table = Some(baylee_view::TableFacts {
         division: None,
         final_traitor: None,
+        emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron,
@@ -537,6 +539,7 @@ fn a_forced_house_traitor_uses_the_action_on_a_small_threat_even_during_the_truc
             shared: false,
         }),
         winners: baylee_core::ids::SeatSet::new(),
+        emperor: None,
     });
     let mut pending = offering(vec![]);
     let Pending::Priority { legal, .. } = &mut pending else {

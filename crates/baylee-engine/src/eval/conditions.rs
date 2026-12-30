@@ -587,7 +587,7 @@ pub fn condition_holds_with_context(
         }
         Condition::OpponentControlCount(filter, min) => (0..state.players.len())
             .map(|i| PlayerId::new(i as u8))
-            .filter(|id| state.is_opponent(*id, you))
+            .filter(|id| state.is_opponent(*id, you) && state.in_range(you, *id))
             .any(|them| {
                 state
                     .battlefield_seen()

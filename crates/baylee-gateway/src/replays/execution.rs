@@ -52,7 +52,10 @@ pub(super) fn requirements(record: &[u8]) -> Option<(Variant, bool, u32)> {
     let specialized = match header.preset.house_rules.game_type {
         None => false,
         Some(
-            SpecialGameType::Star | SpecialGameType::Traitor(_) | SpecialGameType::HiddenTeams(_),
+            SpecialGameType::Star
+            | SpecialGameType::Traitor(_)
+            | SpecialGameType::HiddenTeams(_)
+            | SpecialGameType::Emperor,
         ) => true,
         Some(_) => return None,
     };

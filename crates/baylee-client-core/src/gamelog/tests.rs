@@ -1201,6 +1201,7 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
         LossCause::CommanderDamage,
         LossCause::Conceded,
         LossCause::Effect,
+        LossCause::Emperor,
     ] {
         out.push(LogEvent::Lost { player, cause });
     }

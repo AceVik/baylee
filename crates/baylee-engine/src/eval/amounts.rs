@@ -1555,6 +1555,24 @@ fn visit_zone(
     context: RuleContext,
     mut visit: impl FnMut(ObjectId),
 ) {
+    if state.is_emperor_game() {
+        visit_zone_objects(zone, state, you, context, |id| {
+            if state.object_in_range(you, id) {
+                visit(id);
+            }
+        });
+    } else {
+        visit_zone_objects(zone, state, you, context, visit);
+    }
+}
+
+fn visit_zone_objects(
+    zone: ZoneSel,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    mut visit: impl FnMut(ObjectId),
+) {
     let location = match zone {
         ZoneSel::Battlefield => {
             state.battlefield_seen().for_each(visit);
@@ -1697,6 +1715,9 @@ pub(crate) fn count_controlled_by(
     filter: &Filter,
     context: RuleContext,
 ) -> u32 {
+    if !state.in_range(you, controller) {
+        return 0;
+    }
     u32::try_from(
         state
             .battlefield_view()

@@ -8640,7 +8640,14 @@ The value `{"Traitor":{}}` is for four to eight individual
 seats. [Traitor](engine-internals.md#traitor) deals the roles from the
 game seed. The public preset carries only the host's life and truce settings.
 
-View 120 extends the same frames and patches as Planechase. A specialized
+Use `"game_type":"Emperor"` for [Emperor](emperor.md). It requires six
+seats and the Comprehensive Rules draw policy. In view 121 the public
+`table.emperor` gives each seat's directed reach and adjacent enemies,
+the current defender and the seats that drew. A choice between two
+defenders uses `ChoosePlayer`. Deployment is a granted activated ability
+followed by `ChooseTargets`.
+
+View 120 introduced the same frames and patches for Star and Traitor. A specialized
 table carries `table` with its type, winners and, for Traitor, the Baron,
 rounds of truce left, the revealed Traitor (if any) and whether life is
 shared. Only the live player's projection has `my_role`. Watching,
@@ -8669,8 +8676,8 @@ signals a new binding. Even all-hands replay shows the full deal only
 in the final position. Live AI reasoning is withheld on these tables.
 
 `GET /info` lists `game_types`. After creating a casual room, configure
-its setup. Send `X-Baylee-Game-Types: Star,Traitor,HiddenTeams` on room requests and
-`game_types=Star,Traitor,HiddenTeams` on seat and watch sockets, naming only the
+its setup. Send `X-Baylee-Game-Types: Star,Traitor,HiddenTeams,Emperor` on room requests and
+`game_types=Star,Traitor,HiddenTeams,Emperor` on seat and watch sockets, naming only the
 types the client can read. A missing list means ordinary games only.
 The gateway refuses an unsupported table before sending a frame. The
 standard engine pack (revision 4) must support the type even on recovery and replay.
@@ -8681,9 +8688,11 @@ ordinary-only.
 ### Table modes
 
 `RoomSetup.modes` is what a host switched on beside the game type.
-The switches can be combined wherever the game type allows them: every
-hosted type, including Two-Headed Giant, Star, Traitor and Hidden Teams,
-allows all of them. A table without modes omits the field.
+The switches can be combined wherever the game type allows them. Every
+hosted type allows five basic lands and a common deck. Emperor refuses
+Planechase pending verification of CR 801.18, every other hosted type,
+including Two-Headed Giant, Star, Traitor and Hidden Teams, allows it.
+A table without modes omits the field.
 
 | Field | Mode |
 | --- | --- |

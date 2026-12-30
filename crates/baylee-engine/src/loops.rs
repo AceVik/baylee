@@ -70,6 +70,11 @@ pub struct LoopWatch {
 }
 
 impl LoopWatch {
+    /// True between finding a period and observing its confirming pass.
+    pub(crate) const fn confirming(&self) -> bool {
+        self.candidate.is_some()
+    }
+
     /// Iterations a segment must run before anything is hashed at all.
     ///
     /// Ordinary segments are a handful of iterations; this is far above

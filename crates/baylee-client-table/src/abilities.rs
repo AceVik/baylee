@@ -1003,6 +1003,9 @@ fn grant_of(view: &PlayerView, object: ObjectId, slot: u32) -> Option<&baylee_vi
 /// "Granted ability" only where the view names no grantor: one this seat
 /// may not see, or a slot the view has no entry for.
 fn grant_label(lang: Lang, view: &PlayerView, object: ObjectId, slot: u32) -> String {
+    if baylee_engine::choice::granted_slot(baylee_engine::choice::DEPLOY_CREATURE) == Some(slot) {
+        return Phrase::EmperorDeploy.text(lang).to_owned();
+    }
     grant_of(view, object, slot)
         .and_then(|grant| grant.rules)
         .and_then(|rules| crate::cardtext::english(rules.card, usize::from(rules.face)))

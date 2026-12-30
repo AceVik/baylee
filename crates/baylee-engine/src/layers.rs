@@ -530,6 +530,9 @@ fn applies(
     obj: &GameObject,
     projected: &Characteristics,
 ) -> bool {
+    if !state.object_in_range(fx.controller, obj.id) {
+        return false;
+    }
     if matches!(fx.filter, EffectFilter::ObjectIs(..)) && !fx.filter.names(obj) {
         return false;
     }

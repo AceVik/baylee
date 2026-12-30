@@ -145,6 +145,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     pub(crate) fn begin_turn(&mut self, first_turn: bool) {
         self.select_turn(first_turn);
+        self.state.freeze_influence();
         if let Some(planar) = &mut self.state.planar {
             planar.rolls.fill(0);
             self.state.hand_plane_to(self.state.turn.active);

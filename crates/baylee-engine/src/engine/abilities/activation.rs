@@ -890,6 +890,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     else {
                         return Ok(());
                     };
+                    self.state
+                        .restrict_choices(chooser, &mut options, &mut player_options);
                     self.pending_plan = Some(plan);
                     let max = max.min(
                         u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX),
@@ -1065,6 +1067,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     else {
                         return Ok(());
                     };
+                    self.state
+                        .restrict_choices(chooser, &mut options, &mut player_options);
                     self.pending_plan = Some(plan);
                     let max = max.min(
                         u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX),
@@ -1238,6 +1242,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     else {
                         return Ok(());
                     };
+                    self.state
+                        .restrict_choices(chooser, &mut options, &mut player_options);
                     self.pending_plan = Some(plan);
                     let max = max.min(
                         u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX),

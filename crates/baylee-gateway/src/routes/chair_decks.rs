@@ -173,6 +173,19 @@ pub(crate) async fn set(
         if !decks.is_empty() {
             room_list::same_rules(game, guard.as_ref())?;
         }
+        super::game_types::admit(&headers, game)?;
+        // A returned list belongs to the chair's bridge. Only the lists
+        // just supplied by this caller can be named on this request.
+        if !taken_back
+            && matches!(
+                game.setup.game_type,
+                Some(baylee_core::preset::SpecialGameType::Emperor)
+            )
+        {
+            for deck in decks.iter().filter_map(Pooled::loaded) {
+                super::game_types::check_emperor_deck(deck)?;
+            }
+        }
         holds(game, seat, &decks)?;
         if game.setup.modes.same_deck {
             return Err(err(StatusCode::CONFLICT, "the table plays the host's deck"));

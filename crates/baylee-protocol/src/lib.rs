@@ -123,7 +123,7 @@ pub const PROTOCOL_VERSION: u32 = 70;
 
 /// Specialized games the caller can play. An absent acknowledgement
 /// means ordinary rooms only, even when the transport version matches.
-pub const GAME_TYPES: &str = "Star,Traitor,HiddenTeams";
+pub const GAME_TYPES: &str = "Star,Traitor,HiddenTeams,Emperor";
 /// Acknowledgement on requests that enter or change a room.
 pub const GAME_TYPES_HEADER: &str = "x-baylee-game-types";
 

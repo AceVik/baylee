@@ -206,6 +206,7 @@ mod tests {
         view.table = Some(baylee_view::TableFacts {
             division: None,
             final_traitor: None,
+            emperor: None,
             game_type: baylee_core::preset::GameType::Star,
             roles: None,
             winners: baylee_core::ids::SeatSet::new(),

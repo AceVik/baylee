@@ -37,8 +37,40 @@ impl TeamTable {
     }
 }
 
+/// CR 801 and 809. The chair number stays fixed when a player leaves.
+/// Reach changes at turn boundaries. The neighbouring enemies can change
+/// immediately. Neither depends on any player's hand or library.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct EmperorTable {
+    /// Currently reachable seats, indexed by the observer's chair.
+    pub reach: [SeatSet; 6],
+    /// Adjacent opposing players within reach of each chair.
+    pub adjacent: [SeatSet; 6],
+    /// One opponent selected for the present combat.
+    pub defender: Option<PlayerId>,
+    /// Players who drew under CR 801.15–16.
+    pub drawn: SeatSet,
+}
+
+impl EmperorTable {
+    /// The emperor protected by the two flanking chairs.
+    #[must_use]
+    pub const fn emperor(seat: PlayerId) -> PlayerId {
+        PlayerId::new(if seat.get() < 3 { 1 } else { 4 })
+    }
+
+    /// Directional range including the observer when still in the game.
+    #[must_use]
+    pub fn in_range(&self, observer: PlayerId, player: PlayerId) -> bool {
+        self.reach
+            .get(usize::from(observer.get()))
+            .is_some_and(|s| s.contains(player))
+    }
+}
+
 /// What everybody at a specialized table knows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct TableFacts {
     /// Ordinary games use their original roster.
     pub game_type: GameType,
@@ -50,9 +82,14 @@ pub struct TableFacts {
     /// departure. This does not turn the card up during play or change sides.
     pub final_traitor: Option<PlayerId>,
     /// Public facts for a table with hidden teams.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub division: Option<TeamTable>,
+    /// The ring and the current reach of each chair in Emperor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emperor: Option<EmperorTable>,
 }
+
+mod wire;
 
 impl TableFacts {
     /// Every seat's card is public once the game ends.
@@ -72,7 +109,9 @@ impl TableFacts {
     /// Rules opponents. A neutral seat in Star has no teammate privileges.
     #[must_use]
     pub fn opponents(self, a: PlayerId, b: PlayerId) -> bool {
-        if let Some(division) = self.division {
+        if self.game_type == GameType::Emperor {
+            EmperorTable::emperor(a) != EmperorTable::emperor(b)
+        } else if let Some(division) = self.division {
             a != b && (division.team(a).is_none() || division.team(a) != division.team(b))
         } else if let Some(roles) = self.roles {
             roles.barons_side(a) != roles.barons_side(b)

@@ -128,6 +128,7 @@ pub(super) fn spec_object(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
+        | TargetSpec::AnyTeammate
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget => res.targets.first().copied(),
@@ -453,6 +454,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         Effect::ExileAll { filter, linked } => {
             let all: Vec<ObjectId> = state
                 .battlefield_seen()
+                .filter(|&id| state.object_in_range(you, id))
                 .filter(|id| {
                     state
                         .object(*id)

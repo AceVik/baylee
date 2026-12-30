@@ -58,6 +58,7 @@ pub(crate) const fn loss_cause(reason: LossReason) -> LossCause {
         LossReason::CommanderDamage => LossCause::CommanderDamage,
         LossReason::Conceded => LossCause::Conceded,
         LossReason::Effect => LossCause::Effect,
+        LossReason::Emperor => LossCause::Emperor,
     }
 }
 
@@ -697,10 +698,28 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
         return None;
     }
     let roles = state.traitor_table();
+    let emperor = state
+        .emperor_drawn()
+        .map(|drawn| baylee_view::EmperorTable {
+            reach: [0, 1, 2, 3, 4, 5].map(|i| {
+                let seat = PlayerId::new(i);
+                state
+                    .players
+                    .iter()
+                    .filter(|s| !state.has_left(seat) && state.in_range(seat, s.id))
+                    .map(|s| s.id)
+                    .collect()
+            }),
+            adjacent: [0, 1, 2, 3, 4, 5].map(|i| state.adjacent_enemies(PlayerId::new(i))),
+            defender: state.selected_defender(),
+            drawn,
+        });
     let winner = state.game_end.and_then(|end| end.winner);
     Some(baylee_view::TableFacts {
         division: team_table(state),
-        game_type: if state.hidden_teams().is_some() {
+        game_type: if emperor.is_some() {
+            GameType::Emperor
+        } else if state.hidden_teams().is_some() {
             GameType::HiddenTeams
         } else if roles.is_some() {
             GameType::Traitor
@@ -708,13 +727,14 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
             GameType::Star
         },
         roles,
-        final_traitor: state.final_traitor(),
         winners: state
             .players
             .iter()
             .filter(|s| winner.is_some_and(|v| v.includes(s.id, s.team)))
             .map(|s| s.id)
             .collect(),
+        final_traitor: state.final_traitor(),
+        emperor,
     })
 }
 

@@ -1,0 +1,11 @@
+RoleEmperor = 황제
+EmperorUnavailable = 황제전에서 사용할 수 없는 카드: { $card }
+RoleGeneral = 장군
+EmperorRules = 장군 두 명이 황제를 지킵니다. 황제가 패배하면 팀 전체가 패배합니다.
+EmperorDeploy = 배치 · 이 생물을 탭해 팀원에게 넘깁니다
+EmperorOutOfRange = 이번 턴에는 영향 범위 밖
+EmperorDefend = 공격할 인접 상대 한 명을 선택하세요
+EmperorNoPlanes = 플레인체이스의 차원에는 영향 범위 제한이 적용되지 않습니다. 황제전은 아직 이 예외를 지원하지 않습니다.
+LostEmperorYou = 우리 팀 황제가 패배했습니다
+LostEmperorOther = { $player } 팀의 황제가 패배했습니다
+LogLostEmperorYou = 황제가 패배하여 { $you_object }도 패배했습니다

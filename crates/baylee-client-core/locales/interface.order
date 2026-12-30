@@ -7223,3 +7223,14 @@ HiddenTeamsHint
 ExertAttacker
 ExertNamedAttacker
 SearchAndShuffleAsk
+RoleEmperor
+RoleGeneral
+EmperorRules
+EmperorDeploy
+EmperorOutOfRange
+EmperorDefend
+EmperorNoPlanes
+LostEmperorYou
+LostEmperorOther
+LogLostEmperorYou
+EmperorUnavailable

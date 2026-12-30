@@ -982,6 +982,21 @@ impl<'a> Table<'a> {
                     let _ = writeln!(text, "{} is on team {team}.", Self::player_id(seat.player));
                 }
             }
+        } else if let Some(ring) = table.emperor {
+            let emperor = baylee_view::EmperorTable::emperor(me);
+            let seen = self
+                .view
+                .seats
+                .iter()
+                .filter(|s| ring.in_range(me, s.player))
+                .map(|s| Self::player_id(s.player))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(
+                text,
+                "Emperor. Protect {}. If your emperor loses, your team loses. Your range this turn includes {seen}. Only one adjacent enemy may be attacked. At sorcery speed, tap a ready creature to give it to a target teammate in range.",
+                Self::player_id(emperor)
+            );
         } else if let Some(roles) = table.roles {
             let _ = writeln!(
                 text,

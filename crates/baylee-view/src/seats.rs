@@ -344,6 +344,8 @@ pub enum LossCause {
     /// An effect said the seat loses (CR 104.3e), such as a pact left
     /// unpaid.
     Effect,
+    /// The team's emperor lost (CR 809.5b).
+    Emperor,
 }
 
 /// Who answered a seat's decision in its place.

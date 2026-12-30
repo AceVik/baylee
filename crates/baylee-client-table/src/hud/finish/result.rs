@@ -28,9 +28,10 @@ impl Style {
                 scene: None,
             };
         }
-        let won = duel
-            .display_statics()
-            .and_then(|s| outcome(&result, s.your_seat, duel.my_team()).won());
+        let won = duel.display_statics().and_then(|s| {
+            let local = duel.result_for(s.your_seat, result);
+            outcome(&local, s.your_seat, duel.my_team()).won()
+        });
         match won {
             None => Self {
                 ink: Color::srgb(0.61, 0.84, 0.98),
@@ -305,7 +306,11 @@ pub(super) fn roster(
         let Some(data) = view.seats.iter().find(|s| s.player == seat.player) else {
             continue;
         };
-        let won = outcome(&result, seat.player, seat.team).won() == Some(true);
+        let won = !view
+            .table
+            .and_then(|table| table.emperor)
+            .is_some_and(|ring| ring.drawn.contains(seat.player))
+            && outcome(&result, seat.player, seat.team).won() == Some(true);
         let ai = duel.ai_mark(seat.player);
         let card = player(commands, fonts, lang, seat, ai, data, won);
         commands.entity(summary).add_child(card);

@@ -269,14 +269,26 @@ fn observes_passive_changes_deduplicates_resends_and_never_resets_on_statics() {
 #[test]
 fn specialized_tables_delegate_every_live_decision_to_the_house() {
     use baylee_core::preset::{GameType, Role, TraitorTable};
-    for kind in [GameType::Star, GameType::Traitor, GameType::HiddenTeams] {
+    for kind in [
+        GameType::Star,
+        GameType::Traitor,
+        GameType::HiddenTeams,
+        GameType::Emperor,
+    ] {
         let (mut seat, calls) = adapter();
-        calls.borrow_mut().expected_seats = Some(5);
-        seat.hear(&table_of(5)).unwrap();
-        let mut view = ViewBuilder::new(5).build();
+        let count = if kind == GameType::Emperor { 6 } else { 5 };
+        calls.borrow_mut().expected_seats = Some(count.into());
+        seat.hear(&table_of(count)).unwrap();
+        let mut view = ViewBuilder::new(count).build();
         view.table = Some(baylee_view::TableFacts {
             final_traitor: None,
             division: (kind == GameType::HiddenTeams).then(baylee_view::TeamTable::default),
+            emperor: (kind == GameType::Emperor).then_some(baylee_view::EmperorTable {
+                reach: [baylee_core::ids::SeatSet::new(); 6],
+                adjacent: [baylee_core::ids::SeatSet::new(); 6],
+                defender: None,
+                drawn: baylee_core::ids::SeatSet::new(),
+            }),
             game_type: kind,
             roles: (kind == GameType::Traitor).then_some(TraitorTable {
                 baron: PlayerId::new(1),

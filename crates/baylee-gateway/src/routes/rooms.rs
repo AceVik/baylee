@@ -448,6 +448,9 @@ pub(crate) async fn join_game(
         {
             guard.admit(deck)?;
         }
+        if let Some((_, deck)) = &chosen {
+            super::game_types::check_deck(&game.setup, deck)?;
+        }
         let seq = game.claim_seq();
         let free = |s: &&mut lobby::LobbySeat| s.kind == lobby::SeatKind::Human && !s.occupied();
         let chair = match body.seat {
@@ -870,6 +873,7 @@ pub(crate) async fn set_seat(
             if let Some(guard) = &guard {
                 guard.admit(&deck)?;
             }
+            super::game_types::check_deck(&game.setup, &deck)?;
             chair.give_deck(deck_name, deck);
             if game.setup.modes.same_deck {
                 game.reset_shared_ready();
@@ -1000,6 +1004,7 @@ pub(crate) async fn set_ready(
             && body.ready
             && let Some(deck) = &chair.deck
         {
+            super::game_types::check_deck(&game.setup, deck)?;
             state
                 .blocks
                 .check_stored(deck, time::OffsetDateTime::now_utc())?;

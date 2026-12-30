@@ -10,6 +10,7 @@
 //! Turns stay individual and life totals stay separate — that is what makes
 //! this format the free-for-all and not Two-Headed Giant.
 
+mod emperor;
 mod giant_combat;
 mod giant_life;
 mod hidden;

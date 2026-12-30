@@ -60,6 +60,12 @@ pub(super) fn hits_with_context(
     context: RuleContext,
     you: PlayerId,
 ) -> u32 {
+    if let Some(scope) = state.scope(you)
+        && !matches!(trigger, Trigger::AnyOf(_))
+        && !super::influence::observes(state, you, scope, trigger, event, batch)
+    {
+        return 0;
+    }
     match trigger {
         Trigger::TargetedByOpponent {
             filter,

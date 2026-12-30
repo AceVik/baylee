@@ -1420,6 +1420,7 @@ const fn loss_byte(loss: Option<LossReason>) -> u8 {
         Some(LossReason::CommanderDamage) => 4,
         Some(LossReason::Conceded) => 5,
         Some(LossReason::Effect) => 6,
+        Some(LossReason::Emperor) => 7,
     }
 }
 

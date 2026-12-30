@@ -1,0 +1,11 @@
+RoleEmperor = Imperador
+EmperorUnavailable = Indisponível no modo Imperador: { $card }
+RoleGeneral = General
+EmperorRules = Dois generais protegem cada imperador. Se o seu imperador perder, sua equipe perde.
+EmperorDeploy = Mobilizar · Vire esta criatura para entregá-la a um colega de equipe
+EmperorOutOfRange = Fora de alcance neste turno
+EmperorDefend = Escolha um oponente adjacente para atacar
+EmperorNoPlanes = Em Planechase, os planos ignoram o alcance de influência. O modo Imperador ainda não aceita essa exceção.
+LostEmperorYou = Seu imperador perdeu
+LostEmperorOther = O imperador de { $player } perdeu
+LogLostEmperorYou = A derrota do seu imperador também elimina { $you_object }

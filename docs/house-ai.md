@@ -24,6 +24,13 @@ The engine refuses a Traitor simulation before copying state. Sampling
 unknown libraries alone would still leave the search with the real deal.
 The house uses its ordinary view-only decision in that case.
 
+## Emperor
+
+The house follows the engine's defender and target offers. While both
+flanks are closed, the emperor can tap an idle creature and deploy it to
+a general. Once a neighbouring enemy comes into reach the emperor keeps
+creatures for defence. The decision uses the [public ring](emperor.md).
+
 ## Original Tower supplies
 
 The runic catalog freezes Tower policy 23. A visible, typeless command-zone

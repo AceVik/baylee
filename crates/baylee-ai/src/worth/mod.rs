@@ -3467,6 +3467,7 @@ impl HeuristicAgent {
                     | TargetSpec::AnyOpponent
                     | TargetSpec::PlayerWhoAttackedThisTurn
                     | TargetSpec::ActiveOpponent
+                    | TargetSpec::AnyTeammate
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => match aim {
                         Aim::Player(p) => Some(vec![p]),

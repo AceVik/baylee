@@ -25,6 +25,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// The watch is reset either way: whatever comes next is a new
     /// question, and Brent's saved state is about the loop just handled.
     pub(crate) fn on_loop_detected(&mut self, period: u64) -> bool {
+        self.finish_loop(period, self.state.action_loop_start())
+    }
+
+    pub(super) fn finish_loop(&mut self, period: u64, start: usize) -> bool {
         let Some(break_it) = self.loop_control.detected(self.house_rules.loop_policy) else {
             return false;
         };
@@ -36,6 +40,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.trigger_queue.clear();
             self.trigger_scan_seq = self.state.journal.last_seq();
             return false;
+        }
+        // CR 801.16. Only the confirming traversal counts. A spell
+        // that set it off and players who passed are not participants.
+        if self.state.is_emperor_game() {
+            let mut controllers = baylee_core::ids::SeatSet::new();
+            for entry in self.state.journal.entries().iter().skip(start) {
+                let player = match entry.event {
+                    GameEvent::AbilityTriggered { controller, .. } => Some(controller),
+                    GameEvent::AbilityActivated { player, .. }
+                    | GameEvent::SpellCast { player, .. }
+                    | GameEvent::SpellCopied { player, .. } => Some(player),
+                    GameEvent::ZoneChanged { object, .. } => entry
+                        .departure
+                        .as_ref()
+                        .map(|o| o.controller)
+                        .or_else(|| self.state.object(object).map(|o| o.controller)),
+                    _ => None,
+                };
+                if let Some(p) = player {
+                    controllers.insert(p);
+                }
+            }
+            let result = self.state.emperor_draw(controllers);
+            self.state.game_end = Some(result);
+            self.end_game(result);
+            return true;
         }
         let result = GameResult {
             winner: None,

@@ -28,10 +28,31 @@ impl GameState {
         let default_life = preset.default_starting_life();
         let seats = preset.seats.len() as u8;
         let mut rng = GameRng::new(preset.seed);
-        let starting_player = preset.house_rules.starting_player.map_or_else(
-            || PlayerId::new(rng.below(u64::from(seats)) as u8),
-            PlayerId::new,
+        let emperor = matches!(
+            preset.house_rules.game_type,
+            Some(baylee_core::preset::SpecialGameType::Emperor)
         );
+        if emperor {
+            let mut seen = std::collections::BTreeSet::new();
+            for index in crate::emperor::table_cards(preset).filter(|&id| seen.insert(id)) {
+                let card = lookup.card(index).ok_or(SetupError::UnknownCard(index))?;
+                if let Some(family) = crate::emperor::unsupported(card) {
+                    return Err(SetupError::EmperorCard {
+                        name: card.name(),
+                        family,
+                    });
+                }
+            }
+        }
+        let starting_player = if emperor {
+            // CR 809.4. One draw on the table stream, before any shuffles.
+            PlayerId::new(if rng.below(2) == 0 { 1 } else { 4 })
+        } else {
+            preset.house_rules.starting_player.map_or_else(
+                || PlayerId::new(rng.below(u64::from(seats)) as u8),
+                PlayerId::new,
+            )
+        };
         let starting_player = if preset.house_rules.two_headed_giant {
             let team = preset.seats[usize::from(starting_player.get())].team;
             let captain = preset
@@ -93,7 +114,11 @@ impl GameState {
                     tried_empty_draw: false,
                     commander_damage: Vec::new(),
                     loss: None,
-                    team: s.team,
+                    team: if emperor {
+                        Some(if i < 3 { 1 } else { 2 })
+                    } else {
+                        s.team
+                    },
                     dungeon: None,
                     dungeon_room: 0,
                     dungeons_completed: 0,
@@ -714,6 +739,14 @@ impl GameState {
         lookup: &impl CardLookup,
     ) -> Result<&'static CardDef, SetupError> {
         let def = lookup.card(index).ok_or(SetupError::UnknownCard(index))?;
+        if self.is_emperor_game()
+            && let Some(family) = crate::emperor::unsupported(def)
+        {
+            return Err(SetupError::EmperorCard {
+                name: def.name(),
+                family,
+            });
+        }
         self.admit_linked_rules(def, lookup)?;
         self.admit_conjured(def, lookup)?;
         self.graveyard_order.enabled |= crate::graveyard_order::card_reads_order(def);

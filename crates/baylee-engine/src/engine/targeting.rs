@@ -271,6 +271,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .and_then(|id| self.state.source_identity(*id));
         let (mut options, mut player_options) =
             eval::stack_target_options_relative(&self.state, obj, &req.spec, reference);
+        self.state
+            .restrict_choices(chooser, &mut options, &mut player_options);
         let prior_objs: Vec<ObjectId> = obj.targets.iter().copied().collect();
         let prior_players = eval::first_target_players(obj);
         let later_pools: Vec<eval::DistinctGroupPool> = self
@@ -506,6 +508,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .and_then(|id| self.state.source_identity(*id));
         let (mut options, mut player_options) =
             eval::stack_target_options_relative(&self.state, obj, &req.spec, reference);
+        self.state
+            .restrict_choices(chooser, &mut options, &mut player_options);
         let mut prior_objs: Vec<ObjectId> = obj.targets.iter().copied().collect();
         for &id in obj.second_targets() {
             if !prior_objs.contains(&id) {
@@ -860,8 +864,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         &mut self,
         controller: PlayerId,
         plan: PlanKind,
-        opponents: Vec<PlayerId>,
+        mut opponents: Vec<PlayerId>,
     ) -> Result<Option<PlayerId>, EngineError> {
+        self.state.restrict_choosers(controller, &mut opponents);
         match opponents.as_slice() {
             [] => Err(EngineError::IllegalAction("no opponent can choose targets")),
             [only] => {

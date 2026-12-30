@@ -1,0 +1,11 @@
+RoleEmperor = 皇帝
+EmperorUnavailable = 皇帝戦で使用できないカード：{ $card }
+RoleGeneral = 将軍
+EmperorRules = 2人の将軍が皇帝を守ります。皇帝が敗北するとチーム全体が敗北します。
+EmperorDeploy = 配備 · タップしてこのクリーチャーをチームメイトに渡す
+EmperorOutOfRange = このターンは影響範囲外
+EmperorDefend = 隣接する対戦相手を1人選んで攻撃します
+EmperorNoPlanes = プレインチェイスでは次元に影響範囲の制限が適用されません。皇帝戦はまだこの例外に対応していません。
+LostEmperorYou = あなたの皇帝が敗北しました
+LostEmperorOther = { $player } の皇帝が敗北しました
+LogLostEmperorYou = 皇帝の敗北により{ $you_object }も敗北しました

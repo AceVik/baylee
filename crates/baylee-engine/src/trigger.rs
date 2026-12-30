@@ -23,6 +23,7 @@ mod event_groups;
 mod events;
 pub(crate) mod first_tap;
 mod flanking;
+pub(crate) mod influence;
 mod lane_effects2;
 mod lane_triggers;
 mod matching;

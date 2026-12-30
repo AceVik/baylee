@@ -59,6 +59,7 @@ fn restriction_from_target_spec(
         | TargetSpec::Player(_)
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
+        | TargetSpec::AnyTeammate
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)) => Some(EnchantRestriction::Player(spec)),
         TargetSpec::PlayerOrObject(filter) => Some(EnchantRestriction::PlayerOrPermanent {
@@ -234,6 +235,10 @@ fn can_enchant_player_with(
         EnchantRestriction::Player(spec) => match spec {
             TargetSpec::AnyPlayer => true,
             TargetSpec::AnyOpponent => state.is_opponent(player, aura_obj.controller),
+            TargetSpec::AnyTeammate => {
+                player != aura_obj.controller
+                    && state.side_of(player) == state.side_of(aura_obj.controller)
+            }
             TargetSpec::ActiveOpponent => {
                 state.turn.active == player && state.is_opponent(player, aura_obj.controller)
             }
@@ -416,6 +421,9 @@ pub(crate) fn can_attach_prospective_player(
         EnchantRestriction::Player(spec) => match spec {
             TargetSpec::AnyPlayer => true,
             TargetSpec::AnyOpponent => state.is_opponent(player, aura.controller),
+            TargetSpec::AnyTeammate => {
+                player != aura.controller && state.side_of(player) == state.side_of(aura.controller)
+            }
             TargetSpec::ActiveOpponent => {
                 state.turn.active == player && state.is_opponent(player, aura.controller)
             }

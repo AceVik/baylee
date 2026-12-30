@@ -215,9 +215,7 @@ pub fn pointer(
             {
                 continue;
             }
-            if let Some(i) = duel.interaction.as_mut() {
-                i.toggle_player(plate.player);
-            }
+            super::range::aim_at(&mut duel, plate.player);
             continue;
         }
         if let Some(tab) = find_in_lineage(e, &seats.tabs, &parents) {
@@ -242,13 +240,7 @@ pub fn pointer(
                 navigate_to_player(&mut duel, tab.player);
                 continue;
             }
-            if let Some(i) = duel.interaction.as_mut()
-                && (i.toggle_player(tab.player) != SelectionOutcome::Rejected
-                    || matches!(
-                        i.pending(),
-                        baylee_engine::choice::Pending::ChooseTargets { .. }
-                    ))
-            {
+            if super::range::aim_at(&mut duel, tab.player) {
                 continue;
             }
             // A chair this seat may play from (its own, or a player it

@@ -551,8 +551,9 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // had missed since `shown_hands.rs` before them has tests.
     // 120: public table facts and final deal, the seat's own role and the reveal offer.
     // 121: the forced Traitor's action expires on passing; public team
-    // reveals and the host's hand sharing permissions.
-    const RECORDED: (u32, u64) = (121, 5_036_989_938_211_551_497);
+    // reveals and the host's hand sharing permissions; Emperor's public
+    // range, defender and draw masks, and loss cause.
+    const RECORDED: (u32, u64) = (121, 0);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

@@ -915,7 +915,15 @@ pub fn apply_room_setup(
             candidate.format = FormatId::Freeform;
         }
     }
-    if let Some(policy) = setup.loop_policy {
+    if matches!(
+        setup.game_type,
+        Some(baylee_core::preset::SpecialGameType::Emperor)
+    ) {
+        candidate.house_rules.loop_policy = baylee_core::preset::LoopPolicy::CompRulesDraw;
+        for (i, seat) in candidate.seats.iter_mut().enumerate() {
+            seat.team = Some(if i < 3 { 1 } else { 2 });
+        }
+    } else if let Some(policy) = setup.loop_policy {
         candidate.house_rules.loop_policy = policy;
     }
     candidate.house_rules.free_mulligans = Some(setup.free_mulligans);

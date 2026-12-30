@@ -18,6 +18,10 @@ the engine shares reasoning at a Traitor table, even in a debug build.
 A forced reveal is public. Its one action wakes the model even through
 a plan or an `until`. The menu warns that passing priority forfeits it.
 
+At an [Emperor](emperor.md) table the prompt names the emperor to protect
+and the seats in range this turn. Deployment appears on the creature's
+activation menu. The next question offers its legal teammates.
+
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table
 as an ordinary socket player and hands its questions to a mind: the house,
 a script, or a language model behind an API. This page is about the language model: the

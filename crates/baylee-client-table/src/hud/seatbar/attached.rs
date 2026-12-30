@@ -1092,6 +1092,7 @@ fn spawn_identity(
     let size = PLATE_SIZE;
     let called = super::called(lang, reader, statics, seat.player, role);
     let labelled = super::with_role(lang, called.clone(), card, view, seat.player);
+    let labelled = super::emperor_hint(view, reader, lang, seat.player, labelled);
     let identity = frame(commands, root, seat.player, Panel::Identity);
     commands.entity(identity).insert((
         PlateTab {
@@ -1326,7 +1327,12 @@ fn plate_first_line(
     };
     let (display_name, _) =
         crate::rank_art::table::name_parts(profile.as_ref().map_or(called, |(_, name)| name));
-    let display_name = super::with_role(lang, display_name, card, view, seat.player);
+    let display_name = super::emperor_name(
+        view,
+        lang,
+        seat.player,
+        super::with_role(lang, display_name, card, view, seat.player),
+    );
     let name_entity = commands
         .spawn((
             baylee_client_kit::elide::ElideText::new(&display_name),
@@ -1984,6 +1990,7 @@ pub(super) fn update_in_place(
             view,
             tab.player,
         );
+        let called = super::emperor_hint(view, duel.reader(), lang, tab.player, called);
         let want = plate_hint(&plate, lang, &called, duel.ai_sign(tab.player));
         if hint.0 != want {
             hint.0 = want;

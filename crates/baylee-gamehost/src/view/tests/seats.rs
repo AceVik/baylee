@@ -32,6 +32,7 @@ fn every_loss_reason_reaches_the_wire_as_itself() {
         LossReason::CommanderDamage,
         LossReason::Conceded,
         LossReason::Effect,
+        LossReason::Emperor,
     ] {
         assert_eq!(format!("{:?}", loss_cause(reason)), format!("{reason:?}"));
     }
