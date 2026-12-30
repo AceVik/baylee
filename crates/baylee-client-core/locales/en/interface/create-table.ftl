@@ -98,7 +98,7 @@ ModePlanechaseAbout = Changing planes set new rules for everyone.
 ModePlanesHelp = Planes of 2009. The planar die takes you on.
 
 # What the five lands are, for somebody who never played with them. Two short lines.
-ModeFiveLandsAbout = Everyone starts with five lands in play.
+ModeFiveLandsAbout = Everyone starts with five basic lands in play.
 
 # The five lands in the table's sentence, after "with".
 ModeFiveLandsSaid = five basic lands

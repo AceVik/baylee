@@ -68,24 +68,28 @@ pub(super) fn status(
         let badge = parts::badge_with(commands, kit, '\u{f0c0}', &distribution, tokens::GOLD);
         commands.entity(parent).add_child(badge);
     }
-    let mark = commands
+    // Why it cannot start is read whole: a long reason takes a second line.
+    let text = commands
         .spawn((
-            Text::new(icon.to_string()),
+            Text::new(format!("{icon} ")),
             icon_tf(kit.fonts, kit.m.small),
             TextColor(tint),
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary),
+            Node {
+                flex_grow: 1.,
+                flex_basis: px(0),
+                min_width: px(0),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
+        .with_child((
+            TextSpan::new(format!(" {label}")),
+            crate::hud::tf(kit.fonts, kit.m.small),
+            TextColor(tint),
+        ))
         .id();
-    // Why it cannot start is read whole: a long reason takes a second line.
-    let text = controls::label(commands, kit, label, kit.m.small, tint);
-    commands.entity(text).insert((
-        TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary),
-        Node {
-            min_width: px(0),
-            ..default()
-        },
-    ));
-    commands.entity(parent).add_children(&[mark, text]);
+    commands.entity(parent).add_child(text);
 }
 
 /// A separate segment for each chair makes holes in the line-up visible.

@@ -5,7 +5,7 @@ ModeRow = Modes
 ModePlanechase = Planechase
 
 # A table mode: each player starts with one of each basic land in play.
-ModeFiveLands = Five basic lands
+ModeFiveLands = Five lands
 
 # The planes Planechase plays with, a chip per set.
 ModePlanes2009 = Planes: 2009

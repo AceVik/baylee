@@ -698,8 +698,15 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
         room.setup = table.setup();
         for (seat, side) in room.seats.iter_mut().zip([1, 1, 2, 2]) {
             seat.team = Some(side);
+            seat.deck = ROOM_DECKS[0].into();
             seat.format = "commander".into();
         }
+        // Everyone plays the host's list, which the room shows.
+        room.shared_deck = Some(baylee_core::deckrow::SharedDeck {
+            cards: vec!["1 Sol Ring".into(), "36 Mountain".into()],
+            commanders: vec!["Krenko, Mob Boss".into()],
+            ..default()
+        });
     }
     if matches!(scene, "guest" | "deck_warnings") {
         room.yours = false;

@@ -383,6 +383,8 @@ impl<'a> Page<'a> {
                 crate::hud::tf(kit.fonts, kit.m.text),
                 TextColor(tokens::INK),
                 TextLayout::new(justify, bevy::text::LineBreak::WordBoundary),
+                // Two lines are no higher than the button beside them.
+                bevy::text::LineHeight::RelativeToFont(1.08),
                 Node {
                     flex_grow: 1.,
                     flex_basis: px(0),

@@ -806,8 +806,13 @@ fn mode_card(
         Justify::Left,
     );
     let about = explained(commands, kit, about, Justify::Left);
-    // The switch shows how the card stands; the card is what is pressed.
+    // The switch shows how the card stands; the card is what is pressed. The
+    // room for a finger round it does not push the name's line apart.
     let switch = controls::toggle(commands, kit, on, ());
+    commands
+        .entity(switch)
+        .entry::<Node>()
+        .and_modify(|mut n| n.margin = UiRect::vertical(px_fixed(-10.)));
     commands
         .entity(switch)
         .remove::<(Role, bevy::picking::hover::PickingInteraction)>()

@@ -1,5 +1,5 @@
 ModeRow = Modi
 ModePlanechase = Planechase
-ModeFiveLands = Fünf Standardländer
+ModeFiveLands = Fünf Länder
 ModePlanes2009 = Welten: 2009
 ModeUnknownHost = Dieses Gateway kann die gewählten Modi nicht anbieten.
