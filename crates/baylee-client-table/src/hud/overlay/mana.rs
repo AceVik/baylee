@@ -42,6 +42,25 @@ impl Row {
         f32::from(self.lines) * LINE
     }
 
+    /// The size of its type: as large as its lines hold the words broken where
+    /// they are broken, and never too small to read.
+    fn size(&self, space: f32, widths: &Widths<'_>) -> f32 {
+        const SMALLEST: f32 = 9.0;
+        let em = widths.marked(&self.text).max(1.0);
+        let mut size = (0.89 * f32::from(self.lines) * space / em).clamp(11.0, 14.0);
+        while size > SMALLEST && !self.holds(size, space, widths) {
+            size = (size - 0.5).max(SMALLEST);
+        }
+        size
+    }
+
+    /// Whether its lines hold the words at `size`. One line is cut where it
+    /// ends, and never broken.
+    fn holds(&self, size: f32, space: f32, widths: &Widths<'_>) -> bool {
+        let em = size * crate::hud::UI_SCALE;
+        self.lines == 1 || broken(&self.text, space / em, widths) <= usize::from(self.lines)
+    }
+
     fn spawn(
         self,
         commands: &mut Commands,
@@ -67,18 +86,24 @@ impl Row {
                 Pickable::IGNORE,
             ))
             .id();
+        let em = widths.marked(&self.text).max(1.0);
+        let scale = self.size(space, widths);
+        // As wide as it is drawn, where it has to be cut to stay in its lines.
+        let drawn = if self.holds(scale, space, widths) {
+            em * scale
+        } else {
+            em * scale * crate::hud::UI_SCALE
+        };
         for pip in self.before {
             let icon = crate::manaui::spawn_pip(commands, fonts, pip, size);
             commands.entity(row).add_child(icon);
         }
-        let em = widths.marked(&self.text).max(1.0);
-        let scale = (0.89 * f32::from(self.lines) * space / em).clamp(11.0, 14.0);
         let font = if self.color == palette::DOCK_INK {
             tf(fonts, scale)
         } else {
             tf_bold(fonts, scale)
         };
-        let words = fit_caption(self.text, self.lines, space, em * scale);
+        let words = fit_caption(self.text, self.lines, space, drawn);
         let text = commands
             .spawn((
                 Text::default(),
@@ -104,6 +129,25 @@ impl Row {
         }
         row
     }
+}
+
+/// How many lines `text` takes, broken between its words, where `room` ems of
+/// it stand beside each other.
+fn broken(text: &str, room: f32, widths: &Widths<'_>) -> usize {
+    /// The bold cut is wider than the one that is measured, by a tenth and in
+    /// some words more.
+    const BOLD: f32 = 1.15;
+    let space = widths.marked(" ") * BOLD;
+    let (mut lines, mut at) = (1, 0.0);
+    for word in text.split_whitespace() {
+        let word = widths.marked(word) * BOLD;
+        if at > 0.0 && at + space + word > room {
+            (lines, at) = (lines + 1, word);
+        } else {
+            at += word + if at > 0.0 { space } else { 0.0 };
+        }
+    }
+    lines
 }
 
 /// Keep the start of a long cost visible. Centering an overflowing paragraph

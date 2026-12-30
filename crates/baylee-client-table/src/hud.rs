@@ -944,6 +944,8 @@ pub struct HudRevision {
     /// Cursor position and choice selection — they change without a new
     /// snapshot (hover is per-frame, selection never leaves the client).
     hovered: Option<ObjectId>,
+    /// The card whose picture a controller has up, and whether one is in hand.
+    looks: (bool, Option<crate::pad::glance::Looks>),
     /// What the hovered card is, where only an administrator is shown it.
     secret: Option<overlay::Secret>,
     /// A touch hold can take over the same card from a keyboard or mouse.
