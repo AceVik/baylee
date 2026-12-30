@@ -67,6 +67,7 @@ mod adventure_tests;
 pub(crate) use baylee_client_kit::elide::ElideText;
 pub(crate) use deck::order as deck_order;
 pub(crate) use retained::Retained;
+pub(crate) use rows::PoolRowAt;
 
 // ------------------------------------------------------------------ state
 
@@ -596,6 +597,7 @@ pub(crate) fn builder(
         ))
         .id();
     commands.entity(root).add_child(body);
+    commands.entity(header).insert(crate::lobby::carry::Dock);
 
     let ui = env.ui();
     let (show_pool, show_deck, show_rail) = match env.layout {

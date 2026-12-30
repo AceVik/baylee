@@ -629,7 +629,8 @@ Every card of the pack is on the page at once; a phone shows them in one row
 that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
 Enter, a double click or a second tap. Dragging a card onto the pool or the
-compact Pool button chooses and takes it in one gesture. A pack that has
+compact Pool button chooses and takes it in one gesture. The picture goes
+once to the last pick or the button, even if the answer is late. A pack that has
 already moved on cancels the gesture. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
 of it large. The large picture of a card of the pack stands over the pool and
@@ -695,7 +696,8 @@ A release during the refresh waits for the response and is cancelled if
 the room, host, source seat or team assignments changed.
 
 Before play the host can also drag an occupied place on the seat map or in
-the seating list onto another place. This uses the same assignment and lock
+the seating list onto another place. The portrait comes along with the
+player's name and the seat number. This uses the same assignment and lock
 as the seating controls, including a swap when both places are occupied.
 A changed seating revision cancels the move. The create form only sets up
 the chairs. Players take places in the waiting room.
@@ -1989,8 +1991,9 @@ unsaved edits. Historical dates identify when a version was superseded.
 
 On **My decks**, the star marks a favourite and the copy button creates a
 separate deck. The folder button edits a private folder and up to eight tags.
-Drag one of your decks onto an existing folder to file it while keeping
-its tags. The strip also offers Unfiled for a deck in a folder.
+Drag a deck by its row to file it while keeping its tags. Its cover follows
+the pointer. Folders off the page appear at the page number or in place of
+the bookmarks. A deck already in a folder can also go to Unfiled.
 Search accepts folder names and tags, including an exact `#tag` query.
 Collections combine a folder, a tag or a live condition with the current
 filters. The winning collection requires at least three games and a win
@@ -2022,9 +2025,11 @@ with four new requests per frame and a bounded 256-image reuse cache.
 
 Catalog rows expose explicit main-deck and sideboard additions. Deck rows keep
 quantity, printing and zone-transfer actions together. Drag a search result
-to Main, Sideboard or Commander. Drag a deck row to move one copy, or return
-it to the catalog or Remove to take it out. Dropping a commander on Main
-removes the role and keeps the card. The counts change on release. A printing edit preserves
+to Main, Sideboard or Commander. The tabs and the open list light up in
+place. The header offers any destination out of sight. Drag a deck row to
+move one copy, or return it to the catalog to remove it. Dropping a
+commander on Main removes the role and keeps the card. The counts change
+on release. A printing edit preserves
 all copies and notes in that row and records the exact image identity. If a gateway
 has no catalog, the client can retrieve printing and finish metadata from Scryfall;
 unavailable finishes are disabled. Deck name and search share the account fields'
