@@ -406,23 +406,26 @@ impl VistaArt {
 
 /// Puts the two poster frames, [`interior::WORLD`] and [`interior::TAVERN`],
 /// in memory under `embedded://baylee_client_table/stills/`. They are the
-/// client's `assets/scenes` files, so this crate holds no copy of them.
+/// client's `assets/scenes` files, so this crate holds no copy of them; a phone
+/// gets smaller ones (`vista/stills`, `art/baylee/README.md`).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn embed_stills(registry: &bevy::asset::io::embedded::EmbeddedAssetRegistry) {
     macro_rules! still {
-        ($name:literal) => {
+        ($dir:literal, $name:literal) => {
             registry.insert_asset(
-                bevy::asset::io::embedded::watched_path(
-                    file!(),
-                    concat!("../../baylee-client/assets/scenes/", $name),
-                ),
+                bevy::asset::io::embedded::watched_path(file!(), concat!($dir, $name)),
                 std::path::Path::new(concat!("baylee_client_table/stills/", $name)),
-                include_bytes!(concat!("../../baylee-client/assets/scenes/", $name)).as_slice(),
+                include_bytes!(concat!($dir, $name)).as_slice(),
             );
         };
     }
-    still!("baylees-world.png");
-    still!("tavern-lobby.png");
+    if crate::quality::MOBILE {
+        still!("vista/stills/", "baylees-world.phone.webp");
+        still!("vista/stills/", "tavern-lobby.phone.webp");
+    } else {
+        still!("../../baylee-client/assets/scenes/", "baylees-world.png");
+        still!("../../baylee-client/assets/scenes/", "tavern-lobby.png");
+    }
 }
 
 /// A phone has no memory for the front door while a game is played: its
