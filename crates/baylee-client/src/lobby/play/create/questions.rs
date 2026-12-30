@@ -296,11 +296,14 @@ pub(super) fn kinds(
     editing: bool,
 ) -> Entity {
     let lang = kit.lang();
-    let shown: Vec<&KindRow> = KINDS
+    let phone = on_a_phone(kit);
+    // What opens packs leads to a page of its own. Where there is the width it
+    // stands at the end of the question's line, as three links.
+    let apart = !phone && !stacked(kit);
+    let (packs, shown): (Vec<&KindRow>, Vec<&KindRow>) = KINDS
         .iter()
         .filter(|row| offered(state, row, editing))
-        .collect();
-    let phone = on_a_phone(kit);
+        .partition(|row| apart && row.packs.is_some());
     let low = phone || in_two_rows(shown.len());
     let tiles = if phone {
         strip::strip(commands, kit, "kinds")
@@ -334,6 +337,9 @@ pub(super) fn kinds(
         answers.push(said);
     }
     answers.extend(own_settings(commands, kit, draft));
+    if !packs.is_empty() {
+        head.push(from_packs(commands, kit, &packs));
+    }
     let divisions = draft.kind.divisions(draft.players);
     if divisions.len() > 1 {
         let row = chips(commands, kit);
@@ -344,15 +350,37 @@ pub(super) fn kinds(
             orders::item(commands, chip, &orders::CREATE, "divisions", at);
             commands.entity(row).add_child(chip);
         }
-        if stacked(kit) {
-            answers.push(row);
-        } else {
-            // At the end of the question's own line, where it moves nothing.
-            at_the_end(commands, kit, row);
-            head.push(row);
-        }
+        answers.push(row);
     }
     question(commands, kit, &head, &answers)
+}
+
+/// The types that open packs, as links at the end of the question's line.
+fn from_packs(commands: &mut Commands, kit: Kit, packs: &[&KindRow]) -> Entity {
+    let lang = kit.lang();
+    let words = Phrase::FromBoosters.text(lang);
+    let words = controls::label(commands, kit, words, kit.m.small, tokens::MUTED);
+    let line = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(12.),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(words)
+        .id();
+    for (at, row) in packs.iter().enumerate() {
+        let press = Press::Play(PlayPress::Kind(row.kind));
+        let link = crate::buildui::link(commands, kit, row.name.text(lang), press);
+        controls::attach_tooltip(commands, link, kit, row.about.text(lang));
+        orders::item(commands, link, &orders::CREATE, "packs", at);
+        commands.entity(line).add_child(link);
+    }
+    at_the_end(commands, kit, line);
+    line
 }
 
 /// What a type alone asks for, under the tiles: each question with its answer,
@@ -371,6 +399,8 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(28.),
                 row_gap: kit.m.px(6.),
+                // A control is lower than what a pointer hits of it.
+                margin: UiRect::vertical(px_fixed(if kit.m.touch() { 0. } else { -6. })),
                 flex_shrink: 0.,
                 ..default()
             },
@@ -399,8 +429,15 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
             }
         };
         orders::items_of(commands, answer, &orders::CREATE, stop);
-        let name = own.name().text(lang);
-        let caption = controls::label(commands, kit, name, kit.m.small, tokens::INK);
+        let (before, after) = own.words(lang);
+        let mut parts = vec![
+            controls::label(commands, kit, &before, kit.m.small, tokens::INK),
+            answer,
+        ];
+        if !after.is_empty() {
+            let after = controls::label(commands, kit, &after, kit.m.small, tokens::INK);
+            parts.push(after);
+        }
         let pair = commands
             .spawn((
                 Node {
@@ -410,7 +447,7 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
                 },
                 Pickable::IGNORE,
             ))
-            .add_children(&[caption, answer])
+            .add_children(&parts)
             .id();
         commands.entity(line).add_child(pair);
     }

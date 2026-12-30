@@ -836,6 +836,14 @@ fn two_columns(
     // What the left column holds, which has no bar.
     let least = kit.m.px(LEAST);
     let body = side_by_side(commands, [left, asked], kit.m.px(34.), least);
+    commands
+        .entity(body)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            // The first question and the last need less air to the sheet's
+            // lines than words on a bare sheet would.
+            n.margin = UiRect::vertical(kit.m.px(-11.));
+        });
     let [cancel, open] = page.actions(commands);
     let sentence = page.sentence(commands, Justify::Right);
     let foot = commands

@@ -415,7 +415,7 @@ impl TableDraft {
     #[must_use]
     pub fn sides(&self) -> Vec<u8> {
         if self.kind == Kind::Archenemy {
-            let side = |at| if at == self.own.boss { 1 } else { 2 };
+            let side = |at| if at == self.own.boss { 2 } else { 1 };
             return (0..self.players).map(side).collect();
         }
         self.kind.sides(self.players, self.teams)

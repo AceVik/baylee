@@ -125,9 +125,13 @@ pub fn cuts(chairs: usize) -> Vec<Vec<u8>> {
     out
 }
 
-/// A question's name and what is answered: "Range: Official".
+/// A question with what is answered: "Range: Official", or for one that is a
+/// sentence with its number in it that sentence.
 fn said_of(lang: Lang, own: Own, said: &str) -> String {
-    Phrase::OwnSaid.fill(lang, &[own.name().text(lang), said])
+    match own {
+        Own::Depth => own.name().fill(lang, &[said]),
+        _ => Phrase::OwnSaid.fill(lang, &[own.name().text(lang), said]),
+    }
 }
 
 /// "3 + 3".
@@ -184,6 +188,18 @@ impl Own {
             Self::Boss => Phrase::ArchenemySeat,
             Self::BossLife => Phrase::ArchenemyLife,
         }
+    }
+
+    /// The words before what answers it and those after.
+    #[must_use]
+    pub fn words(self, lang: Lang) -> (String, String) {
+        const HERE: &str = "\u{fffc}";
+        let words = match self {
+            Self::Depth => self.name().fill(lang, &[HERE]),
+            _ => self.name().text(lang).to_owned(),
+        };
+        let (before, after) = words.split_once(HERE).unwrap_or((&words, ""));
+        (before.trim().to_owned(), after.trim().to_owned())
     }
 }
 
@@ -394,7 +410,6 @@ impl TableDraft {
     #[must_use]
     pub fn own_help(&self, lang: Lang) -> Option<String> {
         match self.kind {
-            Kind::Hidden => Some(Phrase::TeamCardHelp.fill(lang, &[&self.own.depth.to_string()])),
             Kind::Emperor => {
                 let help = match self.own.range {
                     EmperorRange::Wide => Phrase::EmperorWideHelp,
@@ -495,7 +510,7 @@ mod tests {
         draft.turn(Own::Depth, false);
         assert_eq!(
             draft.own_words(Lang::De, false),
-            ["2 + 2", "Tiefe der Teamkarte: 9"]
+            ["2 + 2", "Teamkarte in den obersten 9 Karten"]
         );
     }
 
@@ -504,11 +519,11 @@ mod tests {
     fn the_archenemy_sits_where_the_host_says_and_stays_at_the_table() {
         let mut draft = TableDraft::of(Kind::Archenemy);
         assert_eq!((draft.players, draft.crowned()), (4, vec![0]));
-        assert_eq!(draft.sides(), [1, 2, 2, 2]);
+        assert_eq!(draft.sides(), [2, 1, 1, 1]);
         draft.answer(Own::Boss, 3);
         assert_eq!(
             (draft.sides(), draft.crowned()),
-            (vec![2, 2, 2, 1], vec![3])
+            (vec![1, 1, 1, 2], vec![3])
         );
         draft.answer(Own::Boss, 4);
         assert_eq!(draft.own.boss, 3, "no such chair");
@@ -590,8 +605,20 @@ mod tests {
         draft.life = 25;
         assert_eq!(draft.own_words(Lang::En, true), ["Archenemy’s life: 50"]);
         assert!(draft.own_help(Lang::De).is_none());
-        let hidden = TableDraft::of(Kind::Hidden);
-        assert!(hidden.own_help(Lang::De).unwrap().contains("10"));
+        let named = Own::Range.words(Lang::De);
+        assert_eq!(named, ("Reichweite".to_owned(), String::new()));
+        for lang in Lang::ALL {
+            let (before, after) = Own::Depth.words(lang);
+            assert!(
+                !before.is_empty() && !format!("{before}{after}").contains('$'),
+                "{lang:?}"
+            );
+        }
+        let (before, after) = Own::Depth.words(Lang::De);
+        assert_eq!(
+            (before.as_str(), after.as_str()),
+            ("Teamkarte in den obersten", "Karten")
+        );
         assert_eq!(against(Lang::En, &[1, 1, 2, 2]), "2 against 2");
     }
 }

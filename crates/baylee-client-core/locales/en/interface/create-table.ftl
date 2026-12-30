@@ -41,10 +41,13 @@ KindTraitor = Traitor
 KindTraitorAbout = Everyone against the Baron, but one is secretly on his side.
 
 # What Hidden Teams are, for somebody who never played them.
-KindHiddenAbout = You learn who is with you as you play. Until then everyone fights everyone.
+KindHiddenAbout = A card in your deck shows your team once you draw it. Until then everyone fights everyone.
 
 # What Emperor is, for somebody who never played it.
 KindEmperorAbout = Three against three. Protect the emperor in your middle.
+
+# Stands before the names of the ways to play with newly opened packs: "Draft", "Sealed", "Chaos Draft".
+FromBoosters = From boosters:
 
 # What it is, for somebody who never played it.
 KindSealedAbout = Open six packs and build a deck from them.
@@ -76,12 +79,9 @@ TruceSetting = Rounds of truce
 # What Archenemy is, for somebody who never played it; those who did miss the schemes.
 KindArchenemyAbout = One against all the others together. Played without schemes.
 
-# A Hidden Teams table's own setting: among how many of the top cards of a library the card lies that carries its player's team.
-TeamCardDepth = Team card depth
-
-# What the setting before means, with its number: two or more.
+# A Hidden Teams table's own setting, a sentence round its number: among how many of the top cards of a library the card lies that carries its player's team. The control stands where the number is, so there are words before it.
 # Arguments: depth
-TeamCardHelp = Your team card is somewhere in your top { $depth } cards. Whoever draws theirs shows their team.
+TeamCardDepth = Team card in the top { $depth } cards
 
 # A type's own setting with its value, in a line of other things: "Range: Official".
 # Arguments: name, value

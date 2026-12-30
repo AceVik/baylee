@@ -634,7 +634,12 @@ pub(crate) fn typed_tables(state: &mut LobbyState) -> bool {
         ("Wer hält zum Baron?", Kind::Traitor, 7, &[]),
         ("Verdeckte Karten", Kind::Hidden, 6, &[]),
         ("Kaiserwetter", Kind::Emperor, 6, &TableMode::ALL[1..2]),
-        ("Alle gegen Mistral", Kind::Archenemy, 4, &TableMode::ALL[..1]),
+        (
+            "Alle gegen Mistral",
+            Kind::Archenemy,
+            4,
+            &TableMode::ALL[..1],
+        ),
         ("Offenes Duell", Kind::FreeForAll, 2, &TableMode::ALL[2..]),
     ]
     .map(|(name, kind, chairs, modes)| {

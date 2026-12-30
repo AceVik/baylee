@@ -85,9 +85,26 @@ fn full(draft: &mut TableDraft) {
 
 #[test]
 fn the_create_page_keeps_its_words_in_their_columns_in_every_language() {
+    // The fullest page in every window, and in two of them every type that
+    // asks for something of its own.
+    let asking = client_core::lobby::play::kinds::KINDS
+        .iter()
+        .filter(|row| !row.own.is_empty())
+        .flat_map(|row| [(1366., 768.), (1280., 720.)].map(|size| (size, Some(row.kind))));
+    let windows: Vec<((f32, f32), Option<Kind>)> =
+        [(1920., 1080.), (1366., 768.), (1280., 720.), (1024., 768.)]
+            .map(|size| (size, None))
+            .into_iter()
+            .chain(asking)
+            .collect();
     for lang in Lang::ALL {
-        for size in [(1920., 1080.), (1366., 768.), (1280., 720.), (1024., 768.)] {
-            let mut app = page(size, lang, false, full);
+        for &(size, kind) in &windows {
+            let mut app = page(size, lang, false, |draft| {
+                full(draft);
+                if let Some(kind) = kind {
+                    draft.play(kind);
+                }
+            });
             let world = app.world_mut();
             let (scroller, seen) = world
                 .query::<(&Scrollable, &ComputedNode, &bevy::ui::UiGlobalTransform)>()

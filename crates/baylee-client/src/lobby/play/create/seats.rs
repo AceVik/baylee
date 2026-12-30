@@ -348,13 +348,9 @@ impl Table<'_> {
     /// and none where nobody plays yet or nobody knows.
     fn tint(&self, chair: usize) -> Color {
         match self.sides[chair] {
-            _ if matches!(self.kind.row().foes, Foes::Unknown | Foes::Crown) => {
-                if self.crowned(chair) {
-                    tokens::GOLD
-                } else {
-                    tokens::SILVER
-                }
-            }
+            // One against all the others: the crown is gold.
+            _ if self.kind.row().foes == Foes::Crown && self.crowned(chair) => tokens::GOLD,
+            0 if matches!(self.kind.row().foes, Foes::Unknown | Foes::Crown) => tokens::SILVER,
             0 => tint(u8::try_from(chair + 1).unwrap_or(0)),
             side => tint(side),
         }

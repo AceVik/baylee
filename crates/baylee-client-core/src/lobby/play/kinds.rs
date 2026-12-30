@@ -180,8 +180,9 @@ kinds! {
         types: &[GameType::Archenemy],
         name: Phrase::Archenemy,
         about: Phrase::KindArchenemyAbout,
-        crowned: &[0],
-        camps: &[1, 2, 2, 2],
+        foes: Foes::Crown,
+        crowned: &[2],
+        camps: &[1, 1, 2, 1],
         own: &[Own::Boss, Own::BossLife],
     }
     /// A booster draft.
