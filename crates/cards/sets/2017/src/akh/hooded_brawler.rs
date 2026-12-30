@@ -11,7 +11,7 @@ card!(
     oracle_id = "4e40a68a-5e0c-4f4f-9757-02f8139797e2",
     scryfall_id = "1b4dab03-abf1-4c8f-983e-77dffcfb1578",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hooded Brawler",
         mana_cost = mana!("{2}{G}"),

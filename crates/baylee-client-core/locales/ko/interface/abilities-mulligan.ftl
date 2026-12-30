@@ -139,3 +139,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = 시작 손: { $card }에 행운 카운터를 하나 놓은 채로 전장에 놓고 게임을 시작할까요? 그렇게 하면 손에서 카드 한 장을 추방합니다.
 LuckOfferYes = 전장에 놓고 한 장 추방
 LuckOfferNo = 손에 유지
+
+ExertAttacker = 이 공격생물을 분전시키시겠습니까? 당신의 다음 언탭단에 언탭되지 않습니다.
+
+ExertNamedAttacker = { $card } 분전을 선택하시겠습니까? 당신의 다음 언탭단에 언탭되지 않습니다.
+
+SearchAndShuffleAsk = 서고를 찾아본 뒤 섞을까요?

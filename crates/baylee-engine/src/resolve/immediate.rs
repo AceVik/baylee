@@ -3741,7 +3741,13 @@ pub(super) fn exec_immediate(
                 None => state.names.intern("emblem"),
             };
             let id = state.create_bare(you, ObjectKind::Emblem, name, ZoneLocation::Command(you));
+            // COMPAT(rules_revision 9): older emblems lost the type chosen
+            // by the ability creating them. The emblem owns the choice.
+            let chosen = (state.rules_revision >= 9)
+                .then_some(res.subject.chosen_subtype)
+                .flatten();
             if let Some(obj) = state.object_mut(id) {
+                obj.chosen_subtype = chosen;
                 // No card prints an emblem's list.
                 obj.take_abilities(crate::object::AbilityList {
                     acquisition: 0,
@@ -5952,6 +5958,20 @@ pub(super) fn resolution_condition(
             res.rule_context(),
             filter,
         ),
+        // COMPAT(rules_revision 9): a bestowed Aura that left in
+        // response used to forget which form its ability came from.
+        Condition::SourceMatches(filter)
+            if state.rules_revision >= 9 && eval::permanent_property(filter) =>
+        {
+            eval::condition_with_event(
+                state,
+                res.controller,
+                res.rule_context(),
+                condition,
+                source_version(state, res),
+                None,
+            )
+        }
         Condition::SourceMatches(Filter::PowerAtLeast(n)) => {
             state
                 .object(res.on_stack)

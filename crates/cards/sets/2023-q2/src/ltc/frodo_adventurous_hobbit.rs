@@ -24,7 +24,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::SAM_LOYAL_ATTENDANT),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frodo, Adventurous Hobbit",
         mana_cost = mana!("{W}{B}"),

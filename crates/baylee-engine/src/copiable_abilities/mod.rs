@@ -782,6 +782,17 @@ pub(crate) fn apply_copy_from_reference(
         text,
         Some(&mut state.names),
     );
+    // CR 205.3d. A copy that is only an artifact cannot keep the
+    // original's land or creature types. It can keep artifact types.
+    // COMPAT(rules_revision 9): setting types alone kept every subtype.
+    if state.rules_revision >= 9
+        && base.types == baylee_core::types::TypeSet::ARTIFACT
+        && mods.contains(&CopyMod::SetTypes(base.types))
+    {
+        base.subtypes = base
+            .subtypes
+            .intersection(baylee_core::generated::subtypes::ALL_ARTIFACT_TYPES);
+    }
     let became = base.types;
     let mut abilities = compose(copied, &own, copy_index, mods, resolving);
     // Primal Clay's self-shaped characteristics keep their existing rules.

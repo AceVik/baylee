@@ -1421,7 +1421,44 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                 ),
             ]
         }
+        // An ability telling its source to deal damage reads that
+        // source's last power (CR 608.2h). This is not a fight. A returned
+        // permanent cannot receive the return damage (CR 400.7).
+        // COMPAT(rules_revision 9): both instructions used to require
+        // a live creature and could pick up a new incarnation instead.
+        Effect::DamageEqualToPower {
+            dealer: TargetSlot::This,
+            to,
+        } if state.rules_revision >= 9 => {
+            let power = state
+                .damage_source(res.source, source_version(state, res))
+                .and_then(|o| o.characteristics().power)
+                .unwrap_or(0);
+            slot_object(state, res, to)
+                .filter(|&id| {
+                    state
+                        .object(id)
+                        .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield)
+                })
+                .into_iter()
+                .map(|id| {
+                    assignment(
+                        state,
+                        res,
+                        res.source,
+                        DamageTarget::Object(id),
+                        u32::try_from(power).unwrap_or(0),
+                    )
+                })
+                .collect()
+        }
         Effect::DamageEqualToPower { dealer, to } => {
+            if state.rules_revision >= 9
+                && to == TargetSlot::This
+                && super::subjects::source_to_affect(state, res).is_none()
+            {
+                return Vec::new();
+            }
             let Some(source) = fighting(state, slot_object(state, res, dealer)) else {
                 return Vec::new();
             };

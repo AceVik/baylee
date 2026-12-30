@@ -99,3 +99,11 @@ fn genesis_chamber_makes_myr_for_nontoken_creatures_only_when_untapped() {
     );
     assert_eq!(myr_tokens_of(&engine, p0).len(), 1);
 }
+
+#[test]
+fn genesis_chamber_after_departure() {
+    baylee_card_testkit::card_tests::departure::untapped(
+        card_index("150ab025-5cc3-4468-a724-bbba8838445d"),
+        baylee_card_testkit::card_tests::departure::When::Entry,
+    );
+}

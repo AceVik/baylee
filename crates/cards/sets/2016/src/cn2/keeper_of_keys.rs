@@ -12,7 +12,7 @@ card!(
     oracle_id = "1fa0f877-e26c-4a26-8c69-4bf8fcdd30b5",
     scryfall_id = "990b343b-70a6-46d0-abae-f5faae75816a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Keeper of Keys",
         mana_cost = mana!("{3}{U}{U}"),

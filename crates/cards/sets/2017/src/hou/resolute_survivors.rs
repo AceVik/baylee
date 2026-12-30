@@ -12,7 +12,7 @@ card!(
     oracle_id = "3d699db7-cc52-4ee3-947b-0ba291bf037a",
     scryfall_id = "713f469e-58c3-4db4-aa7a-77126bda13f2",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Resolute Survivors",
         mana_cost = mana!("{1}{R}{W}"),

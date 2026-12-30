@@ -84,3 +84,10 @@ fn phyrexian_totem_adds_black_animates_with_trample_and_sacrifices_on_damage() {
         .unwrap();
     assert_eq!(legends_kit::pool_of(&engine, p0, ManaColor::Black), 1);
 }
+
+#[test]
+fn phyrexian_totem_changed_condition() {
+    baylee_card_testkit::card_tests::departure::animation(card_index(
+        "65afedc9-9446-4417-8576-807279061342",
+    ));
+}

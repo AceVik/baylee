@@ -9,14 +9,10 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-/// "…are each equal to the number of creature cards in your graveyard."
-///
-/// A count over a zone rather than over the battlefield, which is why it is
-/// an `Amount` on `SetPTFilter` and not a `Modifier`: no modifier carries an
-/// amount.
-const GRAVEYARD_CREATURES: Amount = Amount::CountOf {
+/// The animation keeps counting as the graveyard changes.
+const GRAVEYARD_CREATURES: baylee_cards_dsl::PtCount = baylee_cards_dsl::PtCount::InGraveyards {
+    who: PlayerRel::You,
     filter: &Filter::CREATURE,
-    zone: ZoneSel::GraveyardYou,
 };
 
 /// The whole animation — one printed sentence, five characteristics, one
@@ -46,12 +42,11 @@ static ANIMATE: &[Effect] = &[
         Modifier::AddSubtype(subtypes::creature::ZOMBIE),
         Duration::UntilEndOfTurn,
     ),
-    Effect::SetPTFilter {
-        filter: &Filter::This,
-        power: GRAVEYARD_CREATURES,
-        toughness: GRAVEYARD_CREATURES,
-        duration: Duration::UntilEndOfTurn,
-    },
+    Effect::continuous(
+        &Filter::This,
+        Modifier::SetPTToCount(GRAVEYARD_CREATURES),
+        Duration::UntilEndOfTurn,
+    ),
 ];
 
 card!(

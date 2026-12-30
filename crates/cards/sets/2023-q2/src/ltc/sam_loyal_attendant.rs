@@ -18,7 +18,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::FRODO_ADVENTUROUS_HOBBIT),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sam, Loyal Attendant",
         mana_cost = mana!("{1}{G}{W}"),

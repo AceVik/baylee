@@ -16,7 +16,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::TOOTHY_IMAGINARY_FRIEND),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pir, Imaginative Rascal",
         mana_cost = mana!("{2}{G}"),

@@ -15,7 +15,7 @@ card!(
     scryfall_id = "7ca787d2-eee4-4474-9db7-e8efa161ceec",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wavesifter",
         mana_cost = mana!("{3}{G}{U}"),

@@ -160,3 +160,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Mano iniziale: inizi la partita con { $card } sul campo di battaglia con un segnalino fortuna? Se lo fai, esili una carta dalla tua mano.
 LuckOfferYes = Sul campo di battaglia, esilia una carta
 LuckOfferNo = Tienila in mano
+
+ExertAttacker = Stremare questa creatura attaccante? Non STAPperà durante la tua prossima sottofase di STAP.
+
+ExertNamedAttacker = Stremare { $card }? Non STAPperà durante la tua prossima sottofase di STAP.
+
+SearchAndShuffleAsk = Vuoi passare in rassegna il tuo grimorio e poi rimescolarlo?

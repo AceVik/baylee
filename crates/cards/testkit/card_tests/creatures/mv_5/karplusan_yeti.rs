@@ -68,3 +68,8 @@ fn karplusan_yeti_uses_pumped_power_and_dies_when_target_deals_lethal_back() {
         "Shivan Dragon deals 5 damage back to the 6/6 Karplusan Yeti"
     );
 }
+
+#[test]
+fn karplusan_yeti_deals_after_departure() {
+    baylee_card_testkit::card_tests::departure::deal(karplusan_yeti());
+}

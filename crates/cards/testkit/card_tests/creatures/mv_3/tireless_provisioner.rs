@@ -5,7 +5,7 @@ use super::*;
 
 /// `Tireless Provisioner` prints `Landfall — Whenever a land you control enters, create a Food token or a Treasure token. (Food is an artifact with "{{2}}, {{T}}, Sacrifice this token: You gain 3 life." Treasure is an artifact with "{{T}}, Sacrifice this token: Add one mana of any color.")`
 ///
-/// Marked `Coverage::Implemented`, playing a land triggers `Trigger::EntersBattlefield` with `Filter::YOUR_LAND`, presenting a modal choice via `Pending::ChooseCastMode`.
+/// Playing a land puts the ability on the stack. Its controller chooses a token when it resolves.
 /// Choosing mode 1 creates an artifact Treasure token verified by `tokens_of`.
 #[test]
 fn tireless_provisioner_creates_treasure_token_on_landfall() {
@@ -91,4 +91,33 @@ fn tireless_provisioner_makes_food_for_a_land_played_from_the_graveyard() {
         .expect("the created artifact token");
     assert_eq!(token.name, "Food");
     assert!(token.types.contains(TypeSet::ARTIFACT));
+}
+
+#[test]
+fn tireless_provisioner_revision_nine_chooses_on_resolution() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    use baylee_core::preset::RULES_REVISION;
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[tireless_provisioner()],
+            &[],
+            &[forest()],
+            &[],
+        );
+        play_land(&mut e, P0, forest());
+        assert_eq!(
+            matches!(e.pending(), Pending::Priority { .. }),
+            revision >= 9
+        );
+        if revision >= 9 {
+            assert!(!stack_is_empty(&e));
+            lk::go_on(&mut e);
+        }
+        assert!(matches!(e.pending(), Pending::ChooseCastMode { .. }));
+        e.apply(P0, PlayerAction::ChooseMode(1)).unwrap();
+        lk::settle(&mut e);
+        assert_eq!(lk::token_names(&e, P0), ["Treasure"]);
+    }
 }

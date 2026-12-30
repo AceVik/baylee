@@ -13,7 +13,7 @@ card!(
     oracle_id = "4bc79fb3-81bb-42ed-9bbb-93f8cede3094",
     scryfall_id = "f6fb576e-a4a4-496b-b553-3f81cc651210",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Carnage Interpreter",
         mana_cost = mana!("{1}{B/R}{B/R}"),

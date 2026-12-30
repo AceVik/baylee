@@ -157,3 +157,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Starthand: das Spiel mit { $card } und einer Glücksmarke darauf im Spiel beginnen? Dann schickst du eine Karte aus deiner Hand ins Exil.
 LuckOfferYes = Ins Spiel, eine Karte ins Exil
 LuckOfferNo = Auf der Hand behalten
+
+ExertAttacker = Diesen Angreifer erschöpfen? Er enttappt in deinem nächsten Enttappsegment nicht.
+
+ExertNamedAttacker = { $card } erschöpfen? Die Kreatur enttappt in deinem nächsten Enttappsegment nicht.
+
+SearchAndShuffleAsk = Möchtest du deine Bibliothek durchsuchen und anschließend mischen?

@@ -15,7 +15,7 @@ card!(
     scryfall_id = "c675428b-2dc4-408d-9632-81c1a700090f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ethereal Investigator",
         mana_cost = mana!("{3}{U}"),

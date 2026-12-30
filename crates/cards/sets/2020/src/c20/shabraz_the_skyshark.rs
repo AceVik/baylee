@@ -21,7 +21,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::BRALLIN_SKYSHARK_RIDER),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shabraz, the Skyshark",
         mana_cost = mana!("{3}{W}{U}"),

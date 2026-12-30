@@ -13,7 +13,7 @@ card!(
     scryfall_id = "e5d4caac-95e8-47bb-90c4-3bf877afdc57",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Khenra Scrapper",
         mana_cost = mana!("{2}{R}"),

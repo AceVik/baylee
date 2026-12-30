@@ -139,3 +139,9 @@ TakeMulligan = マリガン
 LuckOfferAsk = 初手：{ $card }を幸運カウンターが1個置かれた状態で戦場に出してゲームを開始する？そうした場合、手札からカードを1枚追放する。
 LuckOfferYes = 戦場に出し、1枚追放する
 LuckOfferNo = 手札に残す
+
+ExertAttacker = この攻撃クリーチャーを督励しますか？ あなたの次のアンタップ・ステップにアンタップしません。
+
+ExertNamedAttacker = { $card }を督励しますか？ あなたの次のアンタップ・ステップにアンタップしません。
+
+SearchAndShuffleAsk = ライブラリーを探してから切り直しますか？

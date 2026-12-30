@@ -52,3 +52,33 @@ fn jasmine_dragon_tea_shop_produces_restricted_ally_mana() {
     );
     assert!(is_tapped(&engine, shop), "tea shop is tapped");
 }
+
+#[test]
+fn tea_shop_revision_nine_pays_for_an_ally_activation() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    for revision in [8, RULES_REVISION] {
+        let shop = jasmine_dragon_tea_shop();
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[shop, index::KOR_SKY_CLIMBER],
+            &[],
+            &[],
+            &[],
+        );
+        let ally = lk::obj(&e, P0, index::KOR_SKY_CLIMBER);
+        activate(&mut e, P0, shop, 1);
+        e.apply(P0, PlayerAction::ChooseColor(ManaColor::White))
+            .unwrap();
+        lk::float(&mut e, P0, &[(ManaColor::Colorless, 1)]);
+        let Pending::Priority { legal, .. } = e.pending() else {
+            panic!("expected priority")
+        };
+        assert_eq!(legal.abilities.contains(&(ally, 0)), revision >= 9);
+        if revision >= 9 {
+            lk::use_ability(&mut e, P0, index::KOR_SKY_CLIMBER, 0, &[], &[]);
+            assert!(keywords(&e, ally).contains(KeywordSet::FLYING));
+        }
+    }
+}

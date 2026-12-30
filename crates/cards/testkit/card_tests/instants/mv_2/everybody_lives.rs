@@ -504,3 +504,23 @@ fn everybody_lives_gives_every_player_hexproof() {
     assert_eq!(options(p0), [p0], "p0 cannot name p1, who has hexproof");
     assert_eq!(options(p1), [p1], "nor p1 the caster");
 }
+
+#[test]
+fn everybody_lives_revision_nine_forbids_an_explicit_win_too() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0, P1};
+    use baylee_core::preset::RULES_REVISION;
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(revision, SEED, &[], &[], &[everybody_lives()], &[]);
+        lk::float(&mut e, P0, &[(ManaColor::White, 2)]);
+        lk::cast_at(&mut e, P0, everybody_lives(), &[], &[]);
+        for seat in [P0, P1] {
+            assert!(baylee_engine::sba::player_cant_lose(e.state(), seat));
+            assert_eq!(
+                baylee_engine::sba::player_cant_win(e.state(), seat),
+                revision >= 9
+            );
+        }
+        lk::next_main(&mut e, P1);
+        assert!(!baylee_engine::sba::player_cant_win(e.state(), P1));
+    }
+}

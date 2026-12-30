@@ -499,6 +499,7 @@ mod stone_tongue_basilisk;
 mod striped_riverwinder;
 mod the_balrog_of_moria;
 mod the_terror_of_serpent_s_pass;
+mod themberchaud;
 mod thorn_elemental;
 mod thriss_nantuko_primus;
 mod thunder_dragon;

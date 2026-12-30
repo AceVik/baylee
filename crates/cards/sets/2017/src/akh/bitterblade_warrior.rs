@@ -11,7 +11,7 @@ card!(
     oracle_id = "55b308b2-6e5b-438e-afee-d9b7d4960322",
     scryfall_id = "dd54edbb-c35d-4f7f-b5ce-d39b0f766ab8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bitterblade Warrior",
         mana_cost = mana!("{1}{G}"),

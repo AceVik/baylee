@@ -18,6 +18,16 @@ const REVISION: u16 = 6;
 /// Whether an attachment with `subtype` is on `obj`, or was as `obj` left the
 /// battlefield.
 pub(super) fn wears(state: &GameState, obj: &GameObject, subtype: SubtypeId) -> bool {
+    // COMPAT(rules_revision 9): a returned host's new attachments could
+    // also satisfy a question about its previous incarnation.
+    if state.rules_revision >= 9
+        && obj.zone == Zone::Battlefield
+        && state
+            .object(obj.id)
+            .is_none_or(|now| now.version != obj.version)
+    {
+        return wore(state, obj, subtype);
+    }
     let now = state.battlefield_seen().any(|id| {
         state.object(id).is_some_and(|worn| {
             worn.attached_to == Some(obj.id) && worn.characteristics().subtypes.contains(subtype)
@@ -117,7 +127,13 @@ pub(super) fn source_matches(
     context: RuleContext,
     version: Option<u32>,
 ) -> Option<bool> {
-    if state.rules_revision < REVISION || asks_for_a_zone(filter) {
+    // The reader guards a test on a permanent with a battlefield filter.
+    // "If it is untapped" asks about that permanent as it last existed.
+    // A real zone question ("if it is in exile") still reads the live card.
+    // COMPAT(rules_revision 9): every guard used to force a live read.
+    if state.rules_revision < REVISION
+        || (asks_for_a_zone(filter) && (state.rules_revision < 9 || !permanent_property(filter)))
+    {
         return None;
     }
     let was = state.damage_source(context.source, Some(version?))?;
@@ -182,6 +198,27 @@ pub(super) fn was_paired(state: &GameState, source: ObjectId, obj: &GameObject) 
     obj.paired_with_raw()
         .is_some_and(|(partner, _)| partner == source)
         || named_by_the_source().unwrap_or(false)
+}
+
+pub(crate) fn permanent_property(filter: &Filter) -> bool {
+    use baylee_cards_dsl::ZoneRef::Battlefield;
+    use baylee_core::generated::subtypes::enchantment::AURA;
+    matches!(
+        filter,
+        Filter::And(
+            [Filter::InZone(Battlefield), Filter::Untapped]
+                | [
+                    Filter::InZone(Battlefield),
+                    Filter::This,
+                    Filter::PowerAtLeast(_)
+                        | Filter::AttackedThisTurn
+                        | Filter::Equipped
+                        | Filter::Enchanted
+                        | Filter::HasSubtype(AURA)
+                        | Filter::Not(Filter::HasSubtype(AURA))
+                ]
+        )
+    )
 }
 
 fn asks_for_a_zone(filter: &Filter) -> bool {

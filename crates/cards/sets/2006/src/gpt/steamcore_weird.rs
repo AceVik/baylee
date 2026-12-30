@@ -11,7 +11,7 @@ card!(
     oracle_id = "e8f6caf4-4c6c-468a-9388-88c323ffe30b",
     scryfall_id = "a60e081e-854f-4bf9-8eac-62bd55403383",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Steamcore Weird",
         mana_cost = mana!("{3}{U}"),

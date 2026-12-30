@@ -170,6 +170,7 @@ mod directed_search_tests;
 mod discard_any;
 pub mod dungeon;
 mod event_actions;
+mod exile_hands;
 mod hand_transfer;
 mod immediate;
 pub(crate) mod linked_reanimation;
@@ -946,6 +947,41 @@ fn sacrificed_value(lki: crate::object::SacrificedLki, amount: &Amount) -> u32 {
 
 #[allow(clippy::too_many_lines)] // one arm per resolution-only amount
 pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &Resolution) -> u32 {
+    use baylee_cards_dsl::Filter;
+    // "If this permanent is saddled" and "if it has N counters" are
+    // tests on the source, even when written as a count of one object.
+    // COMPAT(rules_revision 9): only a live permanent could count.
+    if state.rules_revision >= 9
+        && let Amount::CountOf {
+            filter:
+                Filter::And(
+                    [
+                        Filter::This,
+                        property @ (Filter::Saddled | Filter::CountersAtLeast(..)),
+                    ],
+                ),
+            zone: baylee_cards_dsl::ZoneSel::Battlefield,
+        } = amount
+        && let Some(version) = source_version(state, res)
+        && let Some(source) = state.damage_source(res.source, Some(version))
+        && source.zone == crate::zone::Zone::Battlefield
+    {
+        return u32::from(eval::matches_with_context(
+            property,
+            state,
+            source,
+            you,
+            res.rule_context(),
+        ));
+    }
+    if matches!(
+        amount,
+        Amount::CountOf { .. } | Amount::GreatestManaValueAmong(_)
+    ) && let Some(value) =
+        eval::departed_equipment(amount, state, res.source, source_version(state, res))
+    {
+        return value;
+    }
     match amount {
         Amount::CountersOnSource(kind) => state
             .damage_source(res.source, source_version(state, res))
@@ -2209,7 +2245,21 @@ pub(super) fn bound_now_with_context(
     // creature and each creature blocking it"): the reference is gone once
     // the resolution is, so an effect that does not lock its set (CR 611.2c)
     // keeps the object it is about, and one that does is bound now.
-    if !crate::effects::locks_its_set(modifier) && crate::state::filter_reads_reference(filter) {
+    // A restriction on blocking is a rule of combat, even where the
+    // layers record it in the keyword set. It also governs later arrivals
+    // and follows changes of controller (CR 611.2c).
+    // COMPAT(rules_revision 9): earlier mass restrictions locked the set.
+    use baylee_cards_dsl::{Filter, KeywordSet, Modifier};
+    let blocking_rule = state.rules_revision >= 9
+        && matches!(modifier, Modifier::AddKeyword(k) if *k == KeywordSet::CANT_BLOCK || *k == KeywordSet::UNBLOCKABLE)
+        && [
+            Filter::CREATURE,
+            Filter::YOUR_CREATURE,
+            Filter::OPPONENT_CREATURE,
+        ]
+        .contains(filter);
+    let locks = !blocking_rule && crate::effects::locks_its_set(modifier);
+    if !locks && crate::state::filter_reads_reference(filter) {
         debug_assert!(
             only.is_none(),
             "a dynamic effect cannot carry the seat its card named",
@@ -2221,7 +2271,7 @@ pub(super) fn bound_now_with_context(
             .into_iter()
             .collect();
     }
-    if !crate::effects::locks_its_set(modifier) && !filter_reads_resolution_player(filter) {
+    if !locks && !filter_reads_resolution_player(filter) {
         if eval::filter_reads_chosen_subtype(filter)
             && let Some(subtype) = context
                 .resolved_subtype

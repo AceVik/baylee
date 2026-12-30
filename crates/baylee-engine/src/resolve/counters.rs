@@ -884,10 +884,20 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 }
                 smallvec::smallvec![crate::effects::EffectFilter::object(state, host)]
             } else {
+                // COMPAT(rules_revision 9): a bare blocking restriction
+                // used to bind like a +0/+0 change of characteristics.
+                let modifier = if state.rules_revision >= 9
+                    && matches!((power, toughness), (Amount::Fixed(0), Amount::Fixed(0)))
+                    && keywords == baylee_cards_dsl::KeywordSet::CANT_BLOCK
+                {
+                    baylee_cards_dsl::Modifier::AddKeyword(keywords)
+                } else {
+                    baylee_cards_dsl::Modifier::ModifyPT(p, t)
+                };
                 super::bound_now_with_context(
                     state,
                     filter,
-                    &baylee_cards_dsl::Modifier::ModifyPT(p, t),
+                    &modifier,
                     you,
                     res.rule_context(),
                     seats.as_deref(),
@@ -1797,6 +1807,30 @@ mod pump_tests {
             })
             .collect();
         assert_eq!(named, vec![first, second]);
+    }
+
+    #[test]
+    fn blocking_rule_keeps_the_chosen_seat_even_without_creatures() {
+        let mut state = state();
+        state.rules_revision = baylee_core::preset::RULES_REVISION;
+        let source = permanent(&mut state, me(), "the spell");
+        let mut res = resolution(source, &[]);
+        let seat = PlayerId::new(1);
+        res.chosen_player = Some(seat);
+        exec(
+            &mut state,
+            &mut res,
+            Effect::PumpFilter {
+                filter: &Filter::CREATURE,
+                controlled_by: Some(PlayerRel::Chosen),
+                power: Amount::Fixed(0),
+                toughness: Amount::Fixed(0),
+                keywords: KeywordSet::CANT_BLOCK,
+                duration: Duration::UntilEndOfTurn,
+            },
+        );
+        assert!(state.effects.iter().any(|fx| matches!(&fx.filter,
+            crate::effects::EffectFilter::DslControlledBy(_, seats) if *seats == [seat].into_iter().collect())));
     }
 
     /// **A relation that names nobody shrinks nothing**, which is the whole

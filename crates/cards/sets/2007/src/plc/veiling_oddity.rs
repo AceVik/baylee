@@ -12,7 +12,7 @@ card!(
     oracle_id = "5297c493-59ec-43e9-9980-8ae03e3264d8",
     scryfall_id = "2c211958-1ee2-4dda-9ef1-c59de599ebc1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Veiling Oddity",
         mana_cost = mana!("{3}{U}"),

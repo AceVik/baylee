@@ -14,7 +14,7 @@ card!(
     oracle_id = "c03d073e-ea59-4873-952a-bcf2730f1115",
     scryfall_id = "2ddda94a-4b2d-47b0-8d2c-3ad70a0d5584",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ahn-Crop Champion",
         mana_cost = mana!("{2}{G}{W}"),

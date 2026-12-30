@@ -279,7 +279,12 @@ fn inspirit_protects_other_artifacts_only_at_eight_charge_counters() {
 #[test]
 fn inspirit_combat_trigger_needs_a_charge_counter_and_outlives_it() {
     let p0 = PlayerId::new(0);
+    // COMPAT(rules_revision 9): this game chooses the mode before targeting.
     let mut engine = Duel::new(51, island())
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: 8,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .battlefield(0, &[inspirit_flagship_vessel(), quiet_artifact(), island()])
         .start();
     keep_mulligans(&mut engine);
@@ -366,7 +371,12 @@ fn inspirit_plus_one_counters_persist_on_noncreature_artifact_and_apply_when_ani
     let p0 = PlayerId::new(0);
     let library_of_leng = card_index("867def48-4be8-4056-bcf1-d6b00450b9a3");
     let ensoul_artifact = card_index("02628058-c9d8-4265-afd1-3fb697ec89f7");
+    // COMPAT(rules_revision 9): this game chooses the mode before targeting.
     let mut engine = Duel::new(51, island())
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: 8,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .battlefield(
             0,
             &[
@@ -528,4 +538,108 @@ fn spark_double_copying_stationed_inspirit_enters_without_charge_or_plus_one_cou
         !copy_chars.supertypes.contains(SupertypeSet::LEGENDARY),
         "Spark Double's copy exception removes Legendary"
     );
+}
+
+#[test]
+fn inspirit_targets_before_choosing_which_counter_on_resolution() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[inspirit_flagship_vessel(), quiet_artifact()],
+            &[],
+            &[],
+            &[],
+        );
+        let ship = on_battlefield(&e, P0, inspirit_flagship_vessel()).unwrap();
+        let other = on_battlefield(&e, P0, quiet_artifact()).unwrap();
+        baylee_engine::replacement::put_counters(
+            e.dev_state_mut(P0).unwrap(),
+            ship,
+            CounterKind::Charge,
+            1,
+        );
+        pass_until(&mut e, |e| {
+            matches!(
+                e.pending(),
+                Pending::ChooseCastMode { .. } | Pending::ChooseTargets { .. }
+            )
+        });
+        if revision < 9 {
+            e.apply(P0, PlayerAction::ChooseMode(1)).unwrap();
+        }
+        lk::aim(&mut e, &[other], &[]);
+        assert!(matches!(e.pending(), Pending::Priority { .. }));
+        baylee_engine::replacement::remove_counters(
+            e.dev_state_mut(P0).unwrap(),
+            ship,
+            CounterKind::Charge,
+            1,
+        );
+        if revision >= 9 {
+            pass_until(&mut e, |e| {
+                matches!(e.pending(), Pending::ChooseCastMode { .. })
+            });
+            e.apply(P0, PlayerAction::ChooseMode(1)).unwrap();
+        }
+        pass_until(&mut e, stack_is_empty);
+        assert_eq!(
+            e.state()
+                .object(other)
+                .unwrap()
+                .counters
+                .get(CounterKind::Charge),
+            2
+        );
+    }
+}
+
+#[test]
+fn inspirit_chooses_counters_only_for_a_target() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    for target in [false, true] {
+        let mut e = lk::game_now(
+            SEED,
+            &[inspirit_flagship_vessel(), quiet_artifact()],
+            &[],
+            &[],
+            &[],
+        );
+        let ship = on_battlefield(&e, P0, inspirit_flagship_vessel()).unwrap();
+        let other = on_battlefield(&e, P0, quiet_artifact()).unwrap();
+        baylee_engine::replacement::put_counters(
+            e.dev_state_mut(P0).unwrap(),
+            ship,
+            CounterKind::Charge,
+            1,
+        );
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. })
+        });
+        lk::aim(&mut e, target.then_some(other).as_slice(), &[]);
+        if target {
+            pass_until(&mut e, |e| {
+                matches!(e.pending(), Pending::ChooseCastMode { .. })
+            });
+            e.apply(P0, PlayerAction::ChooseMode(0)).unwrap();
+        }
+        pass_until(&mut e, stack_is_empty);
+        assert_eq!(
+            e.state()
+                .object(other)
+                .unwrap()
+                .counters
+                .get(CounterKind::P1P1),
+            u16::from(target)
+        );
+        assert_eq!(
+            e.state()
+                .object(ship)
+                .unwrap()
+                .counters
+                .get(CounterKind::Charge),
+            1
+        );
+    }
 }

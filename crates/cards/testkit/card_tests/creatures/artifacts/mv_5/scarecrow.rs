@@ -90,3 +90,42 @@ fn scarecrow_prevents_damage_from_fliers_only() {
     let angel = on_battlefield(&e, P1, serra_angel()).expect("the Angel is still out");
     assert!(keywords(&e, angel).contains(KeywordSet::FLYING));
 }
+
+#[test]
+fn scarecrow_revision_nine_prevents_after_leaving_in_response() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::preset::RULES_REVISION;
+    use baylee_engine::{event::Cause, zone::ZonePosition};
+    for revision in [8, RULES_REVISION] {
+        let card = card_index("58616e15-531f-4680-8294-35ab7e962c96");
+        let mut e = lk::game_at(revision, SEED, &[card], &[serra_angel()], &[], &[]);
+        let source = lk::obj(&e, P0, card);
+        let angel = lk::obj(&e, P1, serra_angel());
+        lk::next_main(&mut e, P1);
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::ChooseAttackers { .. })
+        });
+        e.apply(
+            P1,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(angel, Defender::Player(P0))],
+            },
+        )
+        .unwrap();
+        lk::to_step(&mut e, P0, Step::DeclareAttackers);
+        lk::float(&mut e, P0, &[(ManaColor::Colorless, 6)]);
+        activate(&mut e, P0, card, 0);
+        e.dev_state_mut(P0)
+            .unwrap()
+            .move_object(
+                source,
+                ZoneLocation::Exile(P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+        e.refresh_offer();
+        lk::through_combat(&mut e);
+        assert_eq!(lk::life(&e, P0), if revision < 9 { 16 } else { 20 });
+    }
+}

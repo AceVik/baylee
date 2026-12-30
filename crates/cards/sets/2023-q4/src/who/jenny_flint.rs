@@ -26,7 +26,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::MADAME_VASTRA),
     keywords = KeywordSet::FIRST_STRIKE.union(KeywordSet::TRAINING),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jenny Flint",
         mana_cost = mana!("{1}{U}{R}"),

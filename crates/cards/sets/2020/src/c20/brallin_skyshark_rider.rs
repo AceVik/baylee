@@ -19,7 +19,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::SHABRAZ_THE_SKYSHARK),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brallin, Skyshark Rider",
         mana_cost = mana!("{3}{R}"),

@@ -31,7 +31,7 @@ card!(
     scryfall_id = "7581a319-8d15-4b67-a3d5-b90f1e99079b",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::VIGILANCE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Angelic Sell-Sword",
         mana_cost = mana!("{4}{W}"),

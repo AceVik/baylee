@@ -3120,3 +3120,42 @@ fn an_answers_stops_carry_hard_stops_and_the_header_says_them() {
     let plain = Stops::written(&["main1".into()], &[], &[], &[]);
     assert_eq!(plain.summary(), "stops: mine [main1], theirs []");
 }
+
+#[test]
+fn exert_names_the_attacker_and_the_cost_of_saying_yes() {
+    let (mut view, log) = board();
+    let dragon = card(93, "Glorybringer");
+    let attacker = dragon.id;
+    view.battlefield.push(dragon);
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::Exert { attacker },
+        source: None,
+    };
+    let request = request(view, pending, log);
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    assert!(
+        text.contains("Exert Glorybringer #93 as it attacks?"),
+        "{text}"
+    );
+    assert!(text.contains("next untap step"));
+    assert!(text.contains("attack without exerting"));
+}
+
+#[test]
+fn optional_search_explains_both_library_outcomes() {
+    let (view, log) = board();
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::SearchAndShuffle,
+        source: None,
+    };
+    let request = request(view, pending, log);
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    assert!(text.contains("search and then shuffle"));
+    assert!(text.contains("leave the library untouched"));
+}

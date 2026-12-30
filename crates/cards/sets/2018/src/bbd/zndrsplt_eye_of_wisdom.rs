@@ -17,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::OKAUN_EYE_OF_CHAOS),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zndrsplt, Eye of Wisdom",
         mana_cost = mana!("{4}{U}"),

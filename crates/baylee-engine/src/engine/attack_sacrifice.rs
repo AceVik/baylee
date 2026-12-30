@@ -33,6 +33,10 @@ pub(crate) enum AttackCostKind {
     Phyrexian {
         color: ManaColor,
     },
+    Exert {
+        index: u32,
+        version: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +54,14 @@ impl AttackSacrificeCost {
 
     pub(super) fn payer(self, player: PlayerId) -> PlayerId {
         self.partner.unwrap_or(player)
+    }
+
+    pub(super) const fn exert(source: ObjectId, index: u32, version: u32) -> Self {
+        Self {
+            kind: AttackCostKind::Exert { index, version },
+            partner: None,
+            source,
+        }
     }
 
     pub(super) const fn enlist(attacker: ObjectId) -> Self {
@@ -119,6 +131,9 @@ impl AttackSacrificeCost {
             }
             AttackCostKind::Enlist => {
                 crate::state::structural_fingerprint(&(1_u8, "enlist", self.source))
+            }
+            AttackCostKind::Exert { index, version } => {
+                crate::state::structural_fingerprint(&("exert", self.source, index, version))
             }
             AttackCostKind::ReturnToHand { count, filter, you } => {
                 crate::state::structural_fingerprint(&(
@@ -241,7 +256,7 @@ fn options(
                     })
             })
             .collect(),
-        AttackCostKind::Phyrexian { .. } => Vec::new(),
+        AttackCostKind::Phyrexian { .. } | AttackCostKind::Exert { .. } => Vec::new(),
     }
 }
 
@@ -296,7 +311,9 @@ fn payable<'a>(
                 options(state, player, attackers, *cost, reserved),
                 usize::from(count),
             )),
-            AttackCostKind::Enlist | AttackCostKind::Phyrexian { .. } => None,
+            AttackCostKind::Enlist
+            | AttackCostKind::Phyrexian { .. }
+            | AttackCostKind::Exert { .. } => None,
         })
         .flat_map(|(menu, count)| std::iter::repeat_n(menu, count))
         .collect();
@@ -314,7 +331,9 @@ fn answers(state: &GameState, work: &AttackSacrificeWork) -> Vec<ObjectId> {
         AttackCostKind::Sacrifice { count, .. }
         | AttackCostKind::ReturnToHand { count, .. }
         | AttackCostKind::Tap { count, .. } => *count -= 1,
-        AttackCostKind::Enlist | AttackCostKind::Phyrexian { .. } => {
+        AttackCostKind::Enlist
+        | AttackCostKind::Phyrexian { .. }
+        | AttackCostKind::Exert { .. } => {
             owed.remove(0);
         }
     }
@@ -343,6 +362,14 @@ pub(crate) fn valid_payments(
             | AttackCostKind::Tap { count, .. } => payment.objects.len() == usize::from(count),
             AttackCostKind::Enlist => payment.objects.len() <= 1,
             AttackCostKind::Phyrexian { .. } => payment.objects.is_empty(),
+            AttackCostKind::Exert { version, .. } => {
+                payment.objects.is_empty()
+                    && state.object(payment.cost.source).is_some_and(|o| {
+                        o.version == version
+                            && o.controller == payment.cost.payer(player)
+                            && o.zone == crate::zone::Zone::Battlefield
+                    })
+            }
         };
         count_ok
             && payment
@@ -566,6 +593,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[allow(clippy::too_many_lines)]
     fn advance_attack_costs(&mut self, mut work: AttackSacrificeWork) -> Result<(), EngineError> {
         while let Some(&front) = work.remaining.front() {
+            if let AttackCostKind::Exert { index, .. } = front.kind {
+                let attacker = front.source;
+                let source = self.state.object(attacker).and_then(|o| {
+                    o.ability_list(&self.lookup)
+                        .origin(usize::try_from(index).ok()?)
+                        .ability_ref()
+                });
+                self.pending = Pending::YesNo {
+                    player: front.payer(work.player),
+                    prompt: crate::choice::YesNoPrompt::Exert { attacker },
+                    source,
+                };
+                self.attack_sacrifice = Some(work);
+                self.awaiting_answer = true;
+                return Ok(());
+            }
             if front.is_enlist()
                 && (work.reserved.contains(&front.source)
                     || options(
@@ -660,8 +703,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 (count, count, crate::choice::ChoicePrompt::CostTap)
             }
             AttackCostKind::Enlist => (0, 1, crate::choice::ChoicePrompt::CostTap),
-            AttackCostKind::Phyrexian { .. } => {
-                unreachable!("Phyrexian attack tax handled in loop above")
+            AttackCostKind::Phyrexian { .. } | AttackCostKind::Exert { .. } => {
+                unreachable!("yes/no costs handled in loop above")
             }
         };
         let player = front.payer(work.player);
@@ -687,7 +730,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .is_some_and(|work| work.player != player)
     }
 
-    pub(super) fn answer_attack_phyrexian(&mut self, pay_life: bool) -> Result<(), EngineError> {
+    pub(super) fn answer_attack_yes_no(&mut self, answer: bool) -> Result<(), EngineError> {
         let Some(mut work) = self.attack_sacrifice.take() else {
             return Err(EngineError::IllegalAction(
                 "no attack Phyrexian choice is waiting for an answer",
@@ -700,7 +743,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ..
         } = self.pending
         {
-            self.state.commander_redirect.push((card, pay_life));
+            self.state.commander_redirect.push((card, answer));
             return self.advance_attack_costs(work);
         }
         let Some(front) = work.remaining.pop_front() else {
@@ -708,13 +751,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 "no attack Phyrexian choice is waiting for an answer",
             ));
         };
+        if matches!(front.kind, AttackCostKind::Exert { .. }) {
+            if answer {
+                work.payments.push(AttackSacrificePayment {
+                    cost: front,
+                    objects: Vec::new(),
+                });
+            }
+            return self.advance_attack_costs(work);
+        }
         let AttackCostKind::Phyrexian { color } = front.kind else {
             return Err(EngineError::IllegalAction(
                 "attack cost waiting is not a Phyrexian choice",
             ));
         };
         let tax = work.taxes.of_mut(front.payer(work.player));
-        if pay_life {
+        if answer {
             tax.life_cost = tax.life_cost.saturating_add(2);
         } else {
             tax.mana = tax.mana.with_symbol(mana_symbol_of(color), 1);
@@ -747,7 +799,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             | AttackCostKind::ReturnToHand { count, .. }
             | AttackCostKind::Tap { count, .. } => objects.len() == usize::from(count),
             AttackCostKind::Enlist => objects.len() <= 1,
-            AttackCostKind::Phyrexian { .. } => false,
+            AttackCostKind::Phyrexian { .. } | AttackCostKind::Exert { .. } => false,
         };
         let mut picked = BTreeSet::new();
         if !count_ok

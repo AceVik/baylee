@@ -25,7 +25,7 @@ card!(
     oracle_id = "2c6b2f4a-4e0e-4dc1-92a8-c07e5cbba5f4",
     scryfall_id = "a018d5ea-5229-40ca-b7c5-31d3e8ebb894",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Everflame Eidolon",
         mana_cost = mana!("{1}{R}"),

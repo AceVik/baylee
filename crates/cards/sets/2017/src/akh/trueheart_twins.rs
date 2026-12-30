@@ -12,7 +12,7 @@ card!(
     oracle_id = "5d3be0d2-0940-4904-9f12-de592c990bdb",
     scryfall_id = "34e6cfec-b6a0-4079-8d06-2a99a70d8b37",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trueheart Twins",
         mana_cost = mana!("{4}{R}"),

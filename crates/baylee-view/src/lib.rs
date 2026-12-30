@@ -387,7 +387,9 @@ pub use turn::{DayNight, Phase, Step};
 ///
 /// 120 adds the specialized table snapshot, two patch fields, the private
 /// reveal offer and the public deal at game end (`TableFacts::final_traitor`).
-/// Ordinary frames keep their previous bytes.
+/// Ordinary frames keep their previous bytes. The appended prompts
+/// `YesNoPrompt::Exert` and `YesNoPrompt::SearchAndShuffle` are used from
+/// rules revision 9.
 /// 121 distinguishes the expiring action after a forced reveal, and carries
 /// the public division and hand sharing permissions of hidden teams.
 pub const VIEW_VERSION: u32 = 121;

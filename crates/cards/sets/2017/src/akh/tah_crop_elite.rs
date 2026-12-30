@@ -13,7 +13,7 @@ card!(
     scryfall_id = "ce8dda75-a196-47bc-98d8-522eb35e7d1a",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tah-Crop Elite",
         mana_cost = mana!("{3}{W}"),
