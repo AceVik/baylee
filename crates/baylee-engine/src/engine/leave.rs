@@ -140,26 +140,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.go_on_with(res, flow);
             return;
         }
-        if let Some(mut res) = self.payment_without_an_artifact() {
-            let flow = resolve::resume_tax_choice(&mut self.state, &mut res, false);
-            self.go_on_with(res, flow);
-            return;
-        }
-        if let Some(activator) = asked.filter(|p| *p != player)
-            && (self.discard_lost_its_spell() || self.tap_pair_lost_a_creature(activator))
-        {
-            self.reverse_activation(activator);
-            self.awaiting_answer = false;
-            self.run_until_choice();
-            return;
-        }
-        if asked != Some(player) && self.must_reselect_opponents_objects() {
-            if let Some(PlanKind::SyntheticTriggerTarget { trigger, .. }) = self.pending_plan.take()
-            {
-                self.trigger_queue.push_front(trigger);
-            }
-            self.awaiting_answer = false;
-            self.run_until_choice();
+        if self.took_away_what_was_asked_about(player, asked) {
             return;
         }
         if asked == Some(player) {
@@ -170,6 +151,39 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             self.cannot_comply();
         }
+    }
+
+    /// What the leaver took along was a payment's artifact, an activation's
+    /// cost or a target another player had named: the question ends or starts
+    /// over. Returns whether it was one of these.
+    fn took_away_what_was_asked_about(
+        &mut self,
+        player: PlayerId,
+        asked: Option<PlayerId>,
+    ) -> bool {
+        if let Some(mut res) = self.payment_without_an_artifact() {
+            let flow = resolve::resume_tax_choice(&mut self.state, &mut res, false);
+            self.go_on_with(res, flow);
+            return true;
+        }
+        if let Some(activator) = asked.filter(|p| *p != player)
+            && (self.discard_lost_its_spell() || self.tap_pair_lost_a_creature(activator))
+        {
+            self.reverse_activation(activator);
+            self.awaiting_answer = false;
+            self.run_until_choice();
+            return true;
+        }
+        if asked != Some(player) && self.must_reselect_opponents_objects() {
+            if let Some(PlanKind::SyntheticTriggerTarget { trigger, .. }) = self.pending_plan.take()
+            {
+                self.trigger_queue.push_front(trigger);
+            }
+            self.awaiting_answer = false;
+            self.run_until_choice();
+            return true;
+        }
+        false
     }
 
     fn cancel_team_declaration(&mut self) -> bool {
