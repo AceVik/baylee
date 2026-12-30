@@ -2,10 +2,9 @@
 //! feedback, passed on to the feedback service (`docs/feedback.md`).
 //!
 //! The gateway adds what only it knows: which gateway and build this is, a
-//! pseudonym for the reporter that is the same for every report of one
-//! account on this gateway and says nothing else about it, and, when the
-//! report names a game the reporter sat at, that game's record (#315). It
-//! never passes on a name, an address or an IP.
+//! pseudonym for the reporter (per submission when Central checks a live
+//! session), and, when the report names a game the reporter sat at, that
+//! game's record (#315). It never passes on a name, an address or an IP.
 //!
 //! A report about a game the client hosted itself (a local game against
 //! the house, no engine of the gateway's) may carry that game's record as
@@ -42,7 +41,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use base64::Engine as _;
-use baylee_account::reports::BugHunterAttribution;
+use baylee_account::reports::Attribution;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -571,6 +570,7 @@ pub async fn post_report(
     let to = destination(&state)?;
     let (report, local) = validate(&body).map_err(|(status, why)| err(status, why))?;
     let attribution = bughunter::for_report(
+        &state.feedback,
         &session,
         matches!(&to, To::Central(bridge) if bridge.official()),
         &report,
@@ -720,7 +720,7 @@ async fn forward(
     reporter: &Reporter<'_>,
     report: &Report,
     local: Option<central::RecordBytes>,
-    attribution: Option<BugHunterAttribution>,
+    attribution: Option<bughunter::Submission>,
 ) -> Result<(StatusCode, Json<Created>), (StatusCode, Json<ErrorBody>)> {
     let feedback = &state.feedback;
     let account = reporter.account();
@@ -762,20 +762,17 @@ async fn forward(
     // A fault in a game the reporter sat at counts against its cards.
     let faulty = game_id
         .filter(|_| record.is_some() && matches!(report.kind, ReportKind::Bug | ReportKind::Crash));
+    let (alias, attribution) = match attribution {
+        Some(submission) => (submission.alias, Some(submission.proof)),
+        None => (feedback.pseudonym(account), None),
+    };
     let out = Outgoing {
         gateway: GatewayInfo {
             name: state.display_name.as_deref(),
             url: feedback.public_url.as_deref(),
             version: baylee_build::short(),
         },
-        reporter: bughunter::reporter(
-            feedback,
-            account,
-            report
-                .bughunter_request_id
-                .as_deref()
-                .filter(|_| attribution.is_some()),
-        ),
+        reporter: alias,
         report,
         game_id,
         record,
@@ -848,7 +845,7 @@ async fn to_central(
     bridge: std::sync::Arc<crate::central::Bridge>,
     slot: Option<tokio::sync::OwnedSemaphorePermit>,
     out: Outgoing<'_>,
-    attribution: Option<BugHunterAttribution>,
+    attribution: Option<Attribution>,
 ) -> Result<String, (StatusCode, Json<ErrorBody>)> {
     use baylee_account::reports::{GatewaySays, said};
     let says = central::Said {
@@ -878,7 +875,7 @@ async fn file_with_central(
     said: &central::Said<'_>,
     record: Option<central::RecordBytes>,
     slot: Option<tokio::sync::OwnedSemaphorePermit>,
-    attribution: Option<BugHunterAttribution>,
+    attribution: Option<Attribution>,
 ) -> Result<String, (StatusCode, Json<ErrorBody>)> {
     use baylee_account::reports::RecordOrigin;
     let record = match record {
@@ -889,11 +886,19 @@ async fn file_with_central(
         central::prepare(said, record).map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
     // The verified SID exists only for this metadata POST. In particular it
     // never passes through the client attachment encoder or the upload task.
-    filing.intake.bughunter = attribution;
     let filer = bridge.clone();
     let (filed, filing) = tokio::task::spawn_blocking(move || {
-        let filed = filer.file_report(&filing.intake);
-        filing.intake.bughunter = None;
+        let human = matches!(attribution, Some(Attribution::Human(_)));
+        filing.intake.attribution = attribution;
+        let mut filed = filer.file_report(&filing.intake);
+        filing.intake.attribution = None;
+        // A Central from before `human` refuses a report that names it the way
+        // it refuses a wrong credential. The proof only asks for a notice, so
+        // the report goes once more without it: a wrong credential is refused
+        // again, and a refused report was not filed.
+        if human && matches!(filed, Err(baylee_account::Error::Rejected)) {
+            filed = filer.file_report(&filing.intake);
+        }
         (filed, filing)
     })
     .await

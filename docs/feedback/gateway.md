@@ -128,8 +128,8 @@ marked `record_origin: "client"`. A report carries a `game_id` or a
 - `reporter` for ordinary reports is a pseudonym, HMAC-SHA256 of the account
   ID under `BAYLEE_FEEDBACK_KEY`, in hex. Without a separate key the gateway
   derives one from `BAYLEE_FEEDBACK_TOKEN`, so rotating the token then
-  renames every reporter. [Account credit](#retrying-a-submission-for-credit) uses
-  a different alias for each submission.
+  renames every reporter. Reports with a live session proof use a different
+  alias for each submission.
 - `kind`, `text`, `game_id` and `client` as the player sent them.
 - `record`: when `game_id` names a game the reporter sat at, that game's
   record (`docs/protocol.md` §"The game record (#315)") as
@@ -151,8 +151,8 @@ marked `record_origin: "client"`. A report carries a `game_id` or a
   would file a client's record as the gateway's, so deploy the service
   before the gateway.
 
-Never a name, username, address, session or IP. The client decides what goes
-into `client` and says so to the player (`docs/privacy.md`).
+The gateway adds no name, username, address, session token or IP. The client
+decides what goes into `client` and says so to the player (`docs/privacy.md`).
 
 A language-model seat's bridge sends its model's reports of rules or engine
 errors here too, **one bug per report**, under the seat's own session,
@@ -260,9 +260,8 @@ Set `BAYLEE_REPORTS_TO=central`.
 Where reports go is the operator's choice: `feedback` (the default, all of
 the above) or `central`, which files them with Baylee Central, whose
 administrators read them on its website (baylee-central
-`central:docs/reports.md`). The route, its body, its budget and the
-pseudonym stay as they are; what changes is where the report goes and in
-what shape:
+`central:docs/reports.md`). The route, its body and its budget stay the
+same. The gateway prepares the report for Central as follows.
 
 - **Under the gateway's own Central link** (`docs/central-login.md`): the
   official gateway's bridge credential, or a registered gateway's credential
@@ -312,13 +311,23 @@ what shape:
   line up across the switch. With `central` and neither set, the gateway
   refuses to start: a key anybody could derive would make reporters
   linkable to accounts.
-- **Bughunter account credit** uses a separate per-submission alias and
-  transient proof as described [above](#retrying-a-submission-for-credit).
+- **[Administrator notifications](../feedback.md#administrator-notifications)**
+  use `human` on the official bridge. Its alias uses a separate HMAC
+  domain from [Bughunter credit](#retrying-a-submission-for-credit), which
+  sends only `bughunter`. A crash saved while signed out carries
+  `client.source: "offline"` when sent after sign-in. Like a model's
+  source, this can only suppress proof.
 - **[Chat reports](#a-reported-chat-message) go to the service.** Central
   does not take them, so
   `BAYLEE_FEEDBACK_URL` and `BAYLEE_FEEDBACK_TOKEN` stay set for it.
 - **Deploy order:** Central with its migration 000018 before a gateway is
   switched; until then Central answers `404` and every report is `502`.
+  Upgrade Central to accept `human` before updating the official gateway.
+  An older Central answers an unknown field on the bridge with the same
+  `401` as a bad credential. The gateway then sends the report once more
+  without the proof, so it arrives without a notice. A bad credential is
+  refused again. The gateway then answers `502` and refunds the player's
+  allowance.
 - **Straight from a client**: the official gateway takes
   `POST /client/reports` itself and files it with Central marked `direct`,
   under its bridge, the only credential Central takes such a report under.

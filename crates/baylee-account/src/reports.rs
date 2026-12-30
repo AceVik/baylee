@@ -158,17 +158,17 @@ impl Announced {
     }
 }
 
-/// Transient proof for the official gateway's Bughunter counter. Central
+/// Transient proof of a Central admission for one submission. Central
 /// resolves the admission, so the client never supplies an account number.
 #[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct BugHunterAttribution {
+pub struct SessionProof {
     sid: [u8; 16],
     request_id: [u8; 16],
 }
 
-impl BugHunterAttribution {
+impl SessionProof {
     /// Only a live Central gateway session's canonical SID and a `UUIDv7`
-    /// retry key. Neither value belongs in a client dump or a log.
+    /// submission ID. Neither value belongs in a client dump or a log.
     #[must_use]
     pub fn new(sid: &str, request_id: [u8; 16]) -> Option<Self> {
         let sid = id_from_hex(sid)?;
@@ -177,13 +177,13 @@ impl BugHunterAttribution {
     }
 }
 
-impl std::fmt::Debug for BugHunterAttribution {
+impl std::fmt::Debug for SessionProof {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.write_str("BugHunterAttribution([REDACTED])")
+        out.write_str("SessionProof([REDACTED])")
     }
 }
 
-impl Drop for BugHunterAttribution {
+impl Drop for SessionProof {
     fn drop(&mut self) {
         use zeroize::Zeroize as _;
         self.sid.zeroize();
@@ -191,12 +191,23 @@ impl Drop for BugHunterAttribution {
     }
 }
 
+/// Only the official bridge can vouch for a submission. A credited bug
+/// already qualifies for a notice, so one report can have only one proof.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Attribution {
+    /// A disclosed bug submission with a stable retry ID.
+    Bughunter(SessionProof),
+    /// A notice only, with an ID minted by the gateway.
+    Human(SessionProof),
+}
+
 /// A report's metadata, as `POST /v1/reports` takes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ReportIntake {
-    /// Only for a disclosed bug submission through the official bridge.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bughunter: Option<BugHunterAttribution>,
+    /// The optional `bughunter` or `human` field, for this POST alone.
+    #[serde(flatten)]
+    pub attribution: Option<Attribution>,
     /// What the gateway says of itself.
     pub gateway: GatewaySays,
     /// How it came.
@@ -334,9 +345,10 @@ impl ReportIntake {
                         RecordOrigin::Client => MAX_CLIENT_RECORD_GZIP,
                     }
         });
-        let consistent = (self.channel == Channel::Gateway || self.game_id.is_none())
-            && (self.bughunter.is_none()
-                || (self.channel == Channel::Gateway && self.kind == ReportKind::Bug))
+        let consistent = (self.channel == Channel::Gateway
+            || (self.game_id.is_none() && self.attribution.is_none()))
+            && (!matches!(self.attribution, Some(Attribution::Bughunter(_)))
+                || self.kind == ReportKind::Bug)
             && (self.crash.is_none() || self.kind == ReportKind::Crash);
         reporter
             && text
@@ -431,7 +443,7 @@ mod tests {
 
     fn intake() -> ReportIntake {
         ReportIntake {
-            bughunter: None,
+            attribution: None,
             gateway: GatewaySays {
                 name: Some("Synthetic gateway".into()),
                 url: Some("https://gateway.example".into()),
@@ -489,6 +501,21 @@ mod tests {
         assert_eq!(json["client"]["sha256"].as_array().unwrap().len(), 32);
         assert_eq!(json["gateway"]["url"], "https://gateway.example");
         assert!(intake().validate());
+    }
+
+    #[test]
+    fn a_human_proof_is_only_valid_through_a_gateway() {
+        let mut report = intake();
+        report.game_id = None;
+        let proof = SessionProof::new(&"ab".repeat(16), uuid::Uuid::now_v7().into_bytes()).unwrap();
+        report.attribution = Some(Attribution::Human(proof));
+        assert!(report.validate());
+        let sent = serde_json::to_value(&report).unwrap();
+        assert!(sent.get("human").is_some() && sent.get("bughunter").is_none());
+        report.channel = Channel::Direct;
+        assert!(!report.validate());
+        report.attribution = None;
+        assert!(report.validate());
     }
 
     #[test]
