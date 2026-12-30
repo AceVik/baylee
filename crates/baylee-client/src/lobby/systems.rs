@@ -142,6 +142,10 @@ pub(super) fn poll(
     if state.deck_import.stale(&state) {
         state.deck_import.reset();
     }
+    if !state.late_mail.is_empty() {
+        let late = &mut state.bypass_change_detection().late_mail;
+        late.retain(|own| !own.hand_on(&mailbox));
+    }
     for pass in 0..8 {
         let replies = {
             let Ok(mut box_) = mailbox.0.lock() else {

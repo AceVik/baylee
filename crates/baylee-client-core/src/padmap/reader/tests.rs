@@ -185,11 +185,15 @@ fn a_stick_alone_is_no_sign_of_use() {
     let mut run = Run::new();
     let noise = run.hold(stick(1.0, 0.0), 1.0);
     assert!(noise.iter().all(|h| h.way.is_none() && !h.used));
+    assert!(!run.reader.in_hand());
     run.frame(Snapshot::default());
     assert!(run.frame(down(&[PadButton::South])).used);
     run.frame(Snapshot::default());
     let heard = run.frame(stick(1.0, 0.0));
     assert_eq!((heard.way, heard.used), (Some(Way::Right), false));
+    assert!(run.reader.in_hand(), "held over");
+    run.frame(stick(0.1, 0.0));
+    assert!(!run.reader.in_hand(), "a worn one at rest");
 }
 
 /// A stick that is held takes the controller up, which is said once; a twitch

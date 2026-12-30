@@ -27,7 +27,6 @@ use bevy::ecs::system::SystemParamItem;
 use bevy::ecs::system::lifetimeless::{Read, SRes};
 use bevy::math::Affine2;
 use bevy::mesh::PrimitiveTopology;
-use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use bevy::render::render_phase::{
     AddRenderCommand, DrawFunctions, PhaseItem, RenderCommand, RenderCommandResult,
@@ -41,7 +40,7 @@ use bevy::render::render_resource::{
     SpecializedRenderPipelines, TextureFormat, VertexState,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
-use bevy::render::sync_world::MainEntityHashMap;
+use bevy::render::sync_world::{MainEntityHashMap, MainEntityHashSet};
 use bevy::render::view::{ExtractedView, ViewUniform, ViewUniformOffset, ViewUniforms};
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems};
 use bevy::ui::{BackgroundGradient, Gradient, UiGlobalTransform};
@@ -262,10 +261,11 @@ fn zones(centre: f32, half: f32, round: f32, blur: f32, inwards: f32) -> [Zone; 
     ]
 }
 
-/// Lines from `from` to `to`, both included, as near one another as the zones
-/// they pass ask for.
-fn lines(from: f32, to: f32, zones: &[Zone]) -> Vec<f32> {
-    let mut all = vec![from];
+/// Adds the lines from `from` to `to`, both included, as near one another as
+/// the zones they pass ask for.
+fn lines(all: &mut Vec<f32>, from: f32, to: f32, zones: &[Zone]) {
+    let start = all.len();
+    all.push(from);
     let mut at = from;
     while at < to {
         let step = zones
@@ -285,26 +285,27 @@ fn lines(from: f32, to: f32, zones: &[Zone]) -> Vec<f32> {
             at + step
         };
         all.push(at);
-        if all.len() > LINES {
+        if all.len() - start > LINES {
             break;
         }
     }
-    all
 }
 
-/// The lines of both sides of a hole and of what lies between, and the places
-/// of the hole's two edges among them.
+/// Fills `all` with the lines of both sides of a hole and of what lies
+/// between, and says which of them are the hole's two edges.
 fn lines_about(
+    all: &mut Vec<f32>,
     from: f32,
     to: f32,
     hole: Option<(f32, f32)>,
     zones: &[Zone],
-) -> (Vec<f32>, u32, u32) {
+) -> (u32, u32) {
+    all.clear();
     let hole = hole.map(|(start, end)| (start.clamp(from, to), end.clamp(from, to)));
     let Some((start, end)) = hole.filter(|(start, end)| start < end) else {
-        return (lines(from, to, zones), 0, 0);
+        lines(all, from, to, zones);
+        return (0, 0);
     };
-    let mut all = Vec::new();
     let mut edges = [0; 2];
     for (part, (a, b)) in [(from, start), (start, end), (end, to)]
         .into_iter()
@@ -312,7 +313,7 @@ fn lines_about(
     {
         if a < b {
             all.pop();
-            all.extend(lines(a, b, zones));
+            lines(all, a, b, zones);
         }
         if let Some(edge) = edges.get_mut(part) {
             #[allow(clippy::cast_possible_truncation)]
@@ -321,20 +322,40 @@ fn lines_about(
             }
         }
     }
-    (all, edges[0], edges[1])
+    (edges[0], edges[1])
+}
+
+/// What a grid is worked out in, kept from box to box and from frame to frame.
+#[derive(Default)]
+struct Scratch {
+    across: Axis,
+    down: Axis,
+}
+
+/// Its half for one axis.
+#[derive(Default)]
+struct Axis {
+    zones: Vec<Zone>,
+    lines: Vec<f32>,
 }
 
 /// The grid for a box's shadows, or `None` where Bevy has to draw them.
 /// `hidden` is the part of the box that hides them, and where the box stands.
-fn grid(shadows: &[&ExtractedBoxShadow], hidden: Option<&(Rect, Affine2)>) -> Option<Grid> {
-    let first = shadows.first()?;
-    if shadows.len() > LAYERS || shadows.iter().any(|it| it.blur_radius < FINE) {
+fn grid<'a>(
+    shadows: impl ExactSizeIterator<Item = &'a ExtractedBoxShadow> + Clone,
+    hidden: Option<&(Rect, Affine2)>,
+    Scratch { across, down }: &mut Scratch,
+) -> Option<Grid> {
+    let first = shadows.clone().next()?;
+    let count = shadows.len();
+    if count > LAYERS || shadows.clone().any(|it| it.blur_radius < FINE) {
         return None;
     }
     let home = first.transform.inverse();
     let mut told = [ShadowUniform::default(); LAYERS];
     let mut whole = Rect::EMPTY;
-    let (mut across, mut down) = (Vec::new(), Vec::new());
+    across.zones.clear();
+    down.zones.clear();
     for (told, shadow) in told.iter_mut().zip(shadows) {
         let centre = home.transform_point2(shadow.transform.translation);
         let round = shadow.radius;
@@ -355,8 +376,11 @@ fn grid(shadows: &[&ExtractedBoxShadow], hidden: Option<&(Rect, Affine2)>) -> Op
         };
         whole = whole.union(Rect::from_center_size(centre, shadow.bounds));
         let most = round.into_iter().fold(Vec2::ZERO, Vec2::max);
-        across.extend(zones(centre.x, half.x, most.x, blur, 4.0));
-        down.extend(zones(centre.y, half.y, most.y, blur, 3.0));
+        across
+            .zones
+            .extend(zones(centre.x, half.x, most.x, blur, 4.0));
+        down.zones
+            .extend(zones(centre.y, half.y, most.y, blur, 3.0));
     }
     let seen = clipped(whole, first)?;
     if seen.is_empty() {
@@ -367,27 +391,26 @@ fn grid(shadows: &[&ExtractedBoxShadow], hidden: Option<&(Rect, Affine2)>) -> Op
         Rect::from_center_size((home * *place).translation, part.size())
     });
     let hole = hole.filter(|hole| !hole.intersect(seen).is_empty());
-    let (across, left, right) = lines_about(
+    let (left, right) = lines_about(
+        &mut across.lines,
         seen.min.x,
         seen.max.x,
         hole.map(|it| (it.min.x, it.max.x)),
-        &across,
+        &across.zones,
     );
-    let (down, top, bottom) = lines_about(
+    let (top, bottom) = lines_about(
+        &mut down.lines,
         seen.min.y,
         seen.max.y,
         hole.map(|it| (it.min.y, it.max.y)),
-        &down,
+        &down.zones,
     );
+    let (across, down) = (&across.lines, &down.lines);
     if across.len().max(down.len()) > LINES {
         return None;
     }
     #[allow(clippy::cast_possible_truncation)] // At most `LINES`, `LAYERS`.
-    let (columns, rows, count) = (
-        across.len() as u32 - 1,
-        down.len() as u32 - 1,
-        shadows.len() as u32,
-    );
+    let (columns, rows, count) = (across.len() as u32 - 1, down.len() as u32 - 1, count as u32);
     let parts = if hole.is_some() {
         [
             (0..columns, 0..top),
@@ -406,8 +429,8 @@ fn grid(shadows: &[&ExtractedBoxShadow], hidden: Option<&(Rect, Affine2)>) -> Op
             axes: Vec4::from((turned.x_axis, turned.y_axis)),
             origin: first.transform.translation,
             count,
-            across: by_four(&across),
-            down: by_four(&down),
+            across: by_four(across),
+            down: by_four(down),
         },
         parts,
     })
@@ -491,7 +514,7 @@ fn join(
         let draws = draws.read();
         (draws.id::<DrawBoxShadows>(), draws.id::<DrawShadows>())
     };
-    let mut joined = HashSet::new();
+    drawn.joined.clear();
     for view in ui_views.iter().filter_map(|view| views.get(view.0).ok()) {
         let Some(phase) = phases.get_mut(&view.retained_view_entity) else {
             continue;
@@ -503,8 +526,11 @@ fn join(
             }
             let ready = drawn.grids.entry(*entity).or_insert_with(|| {
                 let (_, shadows) = extracted.box_shadows.get(entity)?;
-                let shadows: Vec<&ExtractedBoxShadow> = shadows.values().collect();
-                let grid = grid(&shadows, hidden.parts.get(entity))?;
+                let grid = grid(
+                    shadows.values(),
+                    hidden.parts.get(entity),
+                    &mut drawn.scratch,
+                )?;
                 Some((drawn.shadows.push(&grid.told), grid.parts))
             });
             if ready.is_none() {
@@ -512,7 +538,7 @@ fn join(
             }
             item.draw_function = ours;
             item.pipeline = pipeline;
-            joined.insert(*entity)
+            drawn.joined.insert(*entity)
         });
     }
 }
@@ -525,6 +551,9 @@ struct Drawn {
     /// By the box: its place among the shadows and the parts of its grid.
     /// `None` where Bevy draws it.
     grids: MainEntityHashMap<Option<(u32, SmallParts)>>,
+    /// The boxes one of whose phase items is ours already.
+    joined: MainEntityHashSet,
+    scratch: Scratch,
 }
 
 #[allow(clippy::too_many_arguments)] // What a system asks the world for.
@@ -667,7 +696,8 @@ mod tests {
     fn a_grid_has_lines_only_where_a_shadow_changes() {
         // Two edges of a blur of 9, 200 apart.
         let zones = zones(0.0, 100.0, 0.0, 9.0, 3.0);
-        let all = lines(-127.0, 127.0, &zones);
+        let mut all = Vec::new();
+        lines(&mut all, -127.0, 127.0, &zones);
         assert_eq!((all[0], all[all.len() - 1]), (-127.0, 127.0));
         assert!(all.windows(2).all(|two| two[0] < two[1]));
         let within = |two: &[f32]| two[0] < -73.0 || two[1] > 73.0;
@@ -680,16 +710,15 @@ mod tests {
         assert!((30..45).contains(&all.len()), "{}", all.len());
         // The hole's edges are lines, whether they stand in a zone or not.
         for (start, end) in [(-50.0, 60.0), (-126.5, 90.1), (-300.0, 60.0)] {
-            let (all, left, right) = lines_about(-127.0, 127.0, Some((start, end)), &zones);
+            let (left, right) = lines_about(&mut all, -127.0, 127.0, Some((start, end)), &zones);
             assert!((all[left as usize] - f32::max(start, -127.0)).abs() < 1e-4);
             assert!((all[right as usize] - end).abs() < 1e-4);
             assert!(all.windows(2).all(|two| two[0] < two[1]), "{all:?}");
         }
-        let (all, left, right) = lines_about(-127.0, 127.0, Some((130.0, 140.0)), &zones);
-        assert_eq!(
-            (all.len(), left, right),
-            (lines(-127.0, 127.0, &zones).len(), 0, 0)
-        );
+        let edges = lines_about(&mut all, -127.0, 127.0, Some((130.0, 140.0)), &zones);
+        let mut plain = Vec::new();
+        lines(&mut plain, -127.0, 127.0, &zones);
+        assert_eq!((all, edges), (plain, (0, 0)));
     }
 
     #[test]
