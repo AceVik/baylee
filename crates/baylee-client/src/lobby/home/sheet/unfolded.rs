@@ -168,6 +168,7 @@ pub(super) fn lines(state: &LobbyState) -> Vec<Line> {
                 name: said.name,
                 facts: format!("{} \u{b7} {}", said.occupancy, said.subtitle),
                 locked: game.locked,
+                marks: Some(baylee_client_core::lobby::play::Marks::of(game)),
                 says: way
                     .map_or(Phrase::DiscoveryFull, |(word, _)| word)
                     .text(lang),

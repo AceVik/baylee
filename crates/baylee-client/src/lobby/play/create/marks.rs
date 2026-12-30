@@ -2,20 +2,18 @@
 //! table of its type with its chairs, and a picture for every mode it adds.
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use client_core::lobby::GameSeat;
-use client_core::lobby::play::MODES;
+use client_core::lobby::play::{MODES, Marks};
 
-/// The table's type: its chairs round a small table, in their teams' colours.
-pub(in crate::lobby) fn kind(commands: &mut Commands, kit: Kit, game: &GameSummary) -> Entity {
-    let kind = Kind::of_game(game);
-    let chairs = game.seats.len();
-    let sides = if kind == Kind::Teams {
-        let side = |seat: &GameSeat| seat.team.unwrap_or(0);
-        game.seats.iter().map(side).collect()
-    } else {
-        kind.sides(chairs, 2)
-    };
-    seats::table(commands, kit, kind, &sides, &seats::MARK)
+/// The table's type: its chairs round a small table, in their teams' colours,
+/// `height` units high.
+pub(in crate::lobby) fn kind(
+    commands: &mut Commands,
+    kit: Kit,
+    marks: &Marks,
+    height: f32,
+) -> Entity {
+    let size = seats::MARK.high(height);
+    seats::table(commands, kit, marks.kind, &marks.sides, &size)
 }
 
 /// The modes the table adds, each a small picture `height` units high.
@@ -24,16 +22,13 @@ pub(in crate::lobby) fn kind(commands: &mut Commands, kit: Kit, game: &GameSumma
 pub(in crate::lobby) fn modes(
     commands: &mut Commands,
     kit: Kit,
-    game: &GameSummary,
+    marks: &Marks,
     height: f32,
     told: bool,
 ) -> Vec<Entity> {
     let lang = kit.lang();
-    let mut marks = Vec::new();
-    for row in &MODES {
-        if !game.setup.modes.has(row.mode) {
-            continue;
-        }
+    let mut drawn = Vec::new();
+    for row in MODES.iter().filter(|row| marks.modes.contains(&row.mode)) {
         let mark = mode(commands, kit, row.mode, height);
         if told {
             let said = format!("{}\n{}", row.name.text(lang), row.about.text(lang));
@@ -43,9 +38,9 @@ pub(in crate::lobby) fn modes(
             ));
             controls::attach_tooltip(commands, mark, kit, &said);
         }
-        marks.push(mark);
+        drawn.push(mark);
     }
-    marks
+    drawn
 }
 
 fn mode(commands: &mut Commands, kit: Kit, mode: TableMode, height: f32) -> Entity {

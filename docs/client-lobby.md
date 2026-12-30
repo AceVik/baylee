@@ -632,27 +632,38 @@ timeouts](protocol.md#booster-drafts).
 The Create-table page (`lobby/play/create.rs`) asks four questions, each with
 answers of its own, and draws the table they come to beside them.
 
-1. **What are we playing?** One type: free for all, teams, Two-Headed Giant, or
-   a draft, whose own page opens with the password kept.
+1. **What are we playing?** One type. A line under the tiles says what the
+   type under the pointer or the focus is. What a type alone asks for follows
+   directly under it: into how many teams, or a Traitor table's Baron's life and
+   rounds of truce. A draft's own page opens with the password kept.
 2. **With which decks?** A format, or decks of any. Several at once are chosen on
    the sheet of formats and ban lists. The format sets the starting life.
-3. **What is added?** The table modes, any number of them. A mode is offered only
-   where the gateway names it (`table_modes`, [protocol](protocol.md) §"Table
-   modes"), and offline where this build deals it (`TableMode::DEALT`). Without
-   one the question is not asked.
+3. **What is added?** The table modes, any number of them. Without one to offer
+   the question is not asked.
 4. **Details**: life, mulligans, clock, repetitions, spectators and bans, folded
-   to one line until it is pressed.
+   to one line until it is pressed. Unfolded, that line goes.
+
+The page offers the types and the modes that the gateway in use names in
+`GET /info` (`game_types`, `table_modes`, [protocol](protocol.md) §"Table
+modes"), and offline what this build plays (`Hosts` in
+`client_core::lobby::gateway_info`). A gateway that names no types hosts the
+ordinary ones. What is not named is not shown.
 
 How many seats a type takes, how it divides them, which modes go with it and
 whether a host opens it is core's table (`GameType`). The page's rows in
 `client_core::lobby::play::kinds` add the order, the words and the picture. A
-new type is a row there and its words; a type no host opens is not shown.
-`every_table_the_rows_offer_is_one_core_accepts` plays every combination the
-rows offer through `RoomSetup::validate`.
+new type is a row there and its words. More than four types stand in two rows
+of lower tiles. `every_table_the_rows_offer_is_one_core_accepts` plays every
+combination the rows offer through `RoomSetup::validate`.
 
 Changing the type keeps everything that still fits. A number of seats or a
 starting life that does not is said once beside its place and comes back with a
 type that takes it (`TableDraft::wished`).
+
+**Same as last time** in the page's head brings back the type, the seats, the
+decks, the modes and the details of the table this device opened last, less
+what the gateway in use does not have. The settings file keeps it
+(`last_table`), without the table's name and password.
 
 From 1280 pixels the page has two columns. The table on the left
 (`create/seats.rs`) is UI nodes only: a disc for every seat in its team's
@@ -662,6 +673,18 @@ to a new place in 220 ms, and at once with reduced motion. The questions scroll
 on their own when the details are unfolded. A narrower window stands the same
 parts under each other. The foot says the table in one sentence
 (`TableDraft::sentence`).
+
+A phone held sideways has no foot. The table, its name, the sentence and the
+button that opens it stay at the left, and the questions scroll at the right,
+types and modes in rows that move sideways (`create/strip.rs`). Name and
+password open by a tap on the name, at the top, where the phone's keyboard does
+not reach. While they are folded no field holds the caret.
+
+The same words and pictures follow the table. Its waiting room says the
+sentence under its name (`play::table_sentence`) with a picture for each mode,
+and its line in the list has a small table of its type and the modes' pictures
+(`create/marks.rs`). The filters name a type or a mode while one of the listed
+tables has it (`Chip::offered`).
 
 Teams are no field of a room's setup: the page deals them seat by seat once its
 room is open (`Lobby::take_pending_setup`), as the waiting room would.

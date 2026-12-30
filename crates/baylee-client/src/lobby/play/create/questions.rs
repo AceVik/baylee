@@ -32,7 +32,7 @@ pub(super) fn question(
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(7.),
+                row_gap: kit.m.px(6.),
                 flex_shrink: 0.,
                 ..default()
             },
@@ -221,7 +221,7 @@ fn named(
 /// Whether the page offers it: a type some host opens, and a draft where this
 /// gateway has one, which is never made of a room that is open.
 fn offered(state: &LobbyState, row: &KindRow, editing: bool) -> bool {
-    #[cfg(feature = "dev-control")]
+    #[cfg(any(test, feature = "dev-control"))]
     if state.play.every_kind {
         return true;
     }
@@ -487,8 +487,8 @@ fn kind_tile(commands: &mut Commands, kit: Kit, row: &KindRow, on: bool, low: bo
         (92., 5., rim, &seats::SMALL)
     } else if low {
         (
-            69.,
-            2.,
+            67.,
+            1.,
             UiRect::axes(kit.m.px(4.), kit.m.px(4.)),
             &seats::TINY,
         )
@@ -751,7 +751,7 @@ fn mode_card(commands: &mut Commands, kit: Kit, row: &ModeRow, draft: &TableDraf
             on,
             Node {
                 width: percent(100),
-                min_height: kit.m.px(74.),
+                min_height: kit.m.px(71.),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(12.),
                 padding: UiRect::right(kit.m.px(10.)),

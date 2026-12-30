@@ -38,6 +38,7 @@ pub(super) fn status(
     game: &GameSummary,
     reason: Option<&str>,
 ) {
+    use baylee_client_core::lobby::play::Kind;
     let ready = game.startable && reason.is_none();
     let (icon, tint, label) = if ready {
         (
@@ -61,7 +62,9 @@ pub(super) fn status(
         n.overflow = Overflow::clip();
     });
     let distribution = sides(&game.seats);
-    if !distribution.is_empty() && !super::teams::same_side(game) {
+    // The table's sentence beside it says who plays against whom.
+    let said = Kind::of_game(game) != Kind::FreeForAll;
+    if !said && !distribution.is_empty() && !super::teams::same_side(game) {
         let badge = parts::badge_with(commands, kit, '\u{f0c0}', &distribution, tokens::GOLD);
         commands.entity(parent).add_child(badge);
     }

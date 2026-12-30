@@ -152,8 +152,9 @@ pub(super) fn table_row(
     commands
         .entity(row)
         .insert(crate::lobby::hint::HoverHint(info.hint));
+    let marks = client_core::lobby::play::Marks::of(game);
     if kit.m.frame != ShellFrame::Compact {
-        let mark = create::marks::kind(commands, kit, game);
+        let mark = create::marks::kind(commands, kit, &marks, 40.);
         commands.entity(row).add_child(mark);
     }
     let words = commands
@@ -189,7 +190,7 @@ pub(super) fn table_row(
         ))
         .id();
     commands.entity(heading).add_children(&[icon, title]);
-    let modes = create::marks::modes(commands, kit, game, 20., false);
+    let modes = create::marks::modes(commands, kit, &marks, 20., false);
     commands.entity(heading).add_children(&modes);
     let detail = controls::label(commands, kit, &info.subtitle, kit.m.small, tokens::MUTED);
     commands.entity(words).add_children(&[heading, detail]);

@@ -76,7 +76,7 @@ pub(super) fn block(
         "",
         &FieldLook {
             buffer,
-            focused: lobby.focus() == Field::TableAssist,
+            focused: lobby.focus() == Field::TableAssist && lobby.typing_here(),
             mask: None,
             press: Press::Shared(SharedPress::Focus(Field::TableAssist)),
             lead: Some(crate::hud::glyph::ASSIST),

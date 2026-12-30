@@ -870,13 +870,45 @@ impl Kind {
 }
 
 /// A listed or waiting table in the sentence the Create-table page says of
-/// it.
+/// it. The modes are left to their pictures ([`Marks`]).
 #[must_use]
 pub fn table_sentence(lang: Lang, game: &GameSummary) -> String {
     let teams = teams_of(game);
     let draft = TableDraft::of_room(&game.setup, game.seats.len(), teams, game.rules.pick());
     let decks = super::tablerules::table_words(lang, game);
-    draft.said(lang, decks)
+    // A host may have arranged the teams as no page would.
+    let who = (draft.kind == Kind::Teams).then(|| against(lang, &Marks::of(game).sides));
+    draft.said(lang, decks, who, false)
+}
+
+/// What a table shows of its rules without a word: its type with its chairs,
+/// and its modes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Marks {
+    /// What is played.
+    pub kind: Kind,
+    /// Each chair's team, from one, and zero for a chair on its own.
+    pub sides: Vec<u8>,
+    /// The modes the table adds, in the page's order.
+    pub modes: Vec<TableMode>,
+}
+
+impl Marks {
+    /// Those of a listed or waiting table.
+    #[must_use]
+    pub fn of(game: &GameSummary) -> Self {
+        let kind = Kind::of_game(game);
+        let side = |seat: &super::GameSeat| seat.team.unwrap_or(0);
+        Self {
+            kind,
+            sides: if kind == Kind::Teams {
+                game.seats.iter().map(side).collect()
+            } else {
+                kind.sides(game.seats.len(), 2)
+            },
+            modes: game.setup.modes.each().collect(),
+        }
+    }
 }
 
 /// How many teams of two or more a room is divided into.

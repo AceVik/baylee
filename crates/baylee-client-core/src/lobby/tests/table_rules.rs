@@ -376,3 +376,42 @@ fn a_traitors_settings_go_to_the_room_and_come_back() {
         assert_eq!(back, draft);
     }
 }
+
+/// A waiting table is said as it stands, teams the host arranged by hand
+/// included, and leaves its modes to the pictures beside the sentence.
+#[test]
+fn a_waiting_table_says_the_teams_that_sit_there() {
+    use crate::lobby::play::{Marks, table_sentence};
+    let mut draft = TableDraft::with_decks("commander");
+    draft.play(Kind::Teams);
+    draft.seat(5);
+    draft.modes.switch(TableMode::Planechase, true);
+    let side = |(seat, team): (u32, u8)| GameSeat {
+        seat,
+        team: (team > 0).then_some(team),
+        host: seat == 0,
+        deck: "Elves".into(),
+        format: "commander".into(),
+        ..GameSeat::default()
+    };
+    let mut game = GameSummary {
+        setup: draft.setup(),
+        seats: (0..).zip([1, 2, 2, 2, 2]).map(side).collect(),
+        ..GameSummary::default()
+    };
+    assert_eq!(
+        table_sentence(Lang::En, &game),
+        "Commander for 5, 1 against 4, 40 life."
+    );
+    let marks = Marks::of(&game);
+    assert_eq!(marks.kind, Kind::Teams);
+    assert_eq!(marks.sides, [1, 2, 2, 2, 2]);
+    assert_eq!(marks.modes, [TableMode::Planechase]);
+    for seat in &mut game.seats {
+        seat.team = None;
+    }
+    assert_eq!(
+        table_sentence(Lang::En, &game),
+        "Commander for 5, everyone for themselves, 40 life."
+    );
+}

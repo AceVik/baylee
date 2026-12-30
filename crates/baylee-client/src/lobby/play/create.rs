@@ -134,7 +134,7 @@ impl<'a> Page<'a> {
                 "",
                 &FieldLook {
                     buffer: lobby.buffer(field),
-                    focused: lobby.focus() == field,
+                    focused: lobby.focus() == field && lobby.typing_here(),
                     mask,
                     press: Press::Shared(SharedPress::Focus(field)),
                     lead,
@@ -145,6 +145,11 @@ impl<'a> Page<'a> {
         };
         let name = field(commands, Field::RoomName, None, None, None);
         orders::field(commands, name, &orders::CREATE, "name");
+        // Beside the password it is as high as that is with its eye.
+        commands
+            .entity(name)
+            .entry::<Node>()
+            .and_modify(|mut n| n.flex_grow = 1.);
         let caption = self.marked(commands, self.quiet(), Phrase::SheetName, Filled::Name);
         let mut rows = vec![labelled(commands, kit, self.columns, &caption, &[name])];
         if self.state.can_play_online() {
@@ -799,7 +804,7 @@ fn two_columns(
         });
     let mut asked: Vec<Entity> = assistant.into_iter().collect();
     asked.extend(page.questions(commands));
-    let asked = column(commands, kit.m.px(11.), &asked);
+    let asked = column(commands, kit.m.px(9.), &asked);
     commands
         .entity(asked)
         .entry::<Node>()
@@ -988,7 +993,7 @@ fn hand_held(
         .and_modify(move |mut n| {
             n.padding = UiRect {
                 left: kit.m.px(2.),
-                right: px_fixed(kit.m.pad),
+                right: px_fixed(kit.m.pad + kit.m.gap),
                 top: kit.m.px(2.),
                 bottom: kit.m.px(8.),
             };

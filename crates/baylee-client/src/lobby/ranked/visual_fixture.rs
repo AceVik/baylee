@@ -8,6 +8,8 @@ use api::ai::AiOpponents;
 use api::{QueueState, Rank};
 use baylee_client_core::aiplayers::Opponents;
 use baylee_client_core::lobby::{DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent};
+use baylee_client_core::lobby::play::{Kind, TableDraft};
+use baylee_core::preset::TableMode;
 use bevy::prelude::*;
 use uuid::Uuid;
 
@@ -615,6 +617,50 @@ fn deck_warnings(room: &mut GameSummary) {
     });
 }
 
+/// Lists a waiting table of each type a gateway hosts, one with each mode and
+/// one with both.
+pub(crate) fn typed_tables(state: &mut LobbyState) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
+    let tables = [
+        ("Ebenenabend", Kind::FreeForAll, 4, &TableMode::ALL[..1]),
+        ("Drei gegen drei", Kind::Teams, 6, &[]),
+        ("Riesenrunde", Kind::Giant, 4, &TableMode::ALL[1..]),
+        ("Stern zu fünft", Kind::Star, 5, &TableMode::ALL[..]),
+        ("Wer hält zum Baron?", Kind::Traitor, 7, &[]),
+        ("Offenes Duell", Kind::FreeForAll, 2, &[]),
+    ]
+    .map(|(name, kind, chairs, modes)| {
+        let mut table = TableDraft::of(kind);
+        table.seat(chairs);
+        for mode in modes {
+            table.modes.switch(*mode, true);
+        }
+        let sides = table.sides();
+        let chair = |(n, side): (u32, u8)| {
+            let who = ["Mistral", "Tamarind", "Quill"].get(n as usize).copied();
+            let mut chair = seat(n, who.filter(|_| n == 0 || chairs > 4), false);
+            chair.host = n == 0;
+            chair.format = "commander".into();
+            chair.team = (kind == Kind::Teams).then_some(side);
+            chair
+        };
+        GameSummary {
+            id: Uuid::now_v7().to_string(),
+            name: name.into(),
+            host: Some("Mistral".into()),
+            state: "waiting".into(),
+            setup: table.setup(),
+            seats: (0..).zip(sides).map(chair).collect(),
+            ..default()
+        }
+    });
+    let listing = GameListing::of(tables.to_vec());
+    state.lobby.apply(LobbyEvent::Games(listing));
+    true
+}
+
 /// Seats the fixture's account as the host of a waiting room with one guest
 /// and two open chairs: the room page and its chair sheets, with no gateway
 /// behind them. Only after [`populate`].
@@ -643,6 +689,17 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
     }
     if scene == "deck_warnings" {
         deck_warnings(&mut room);
+    }
+    if scene == "modes" {
+        let mut table = TableDraft::of(Kind::Teams);
+        for mode in TableMode::ALL {
+            table.modes.switch(mode, true);
+        }
+        room.setup = table.setup();
+        for (seat, side) in room.seats.iter_mut().zip([1, 1, 2, 2]) {
+            seat.team = Some(side);
+            seat.format = "commander".into();
+        }
     }
     if matches!(scene, "guest" | "deck_warnings") {
         room.yours = false;

@@ -473,19 +473,26 @@ impl TableDraft {
     /// 40 life, with Planechase."
     #[must_use]
     pub fn sentence(&self, lang: Lang) -> String {
-        self.said(lang, None)
+        self.said(lang, None, None, true)
     }
 
-    /// [`Self::sentence`], with `decks` for what the draft cannot know: the
-    /// format of the deck a waiting table's host has brought.
-    pub(super) fn said(&self, lang: Lang, decks: Option<String>) -> String {
+    /// [`Self::sentence`], with what the draft cannot know: the format of the
+    /// deck a waiting table's host has brought, and the teams he arranged by
+    /// hand. `adds` says the modes too.
+    pub(super) fn said(
+        &self,
+        lang: Lang,
+        decks: Option<String>,
+        who: Option<String>,
+        adds: bool,
+    ) -> String {
         let decks = decks.unwrap_or_else(|| self.said_decks(lang));
         let players = self.players.to_string();
-        let who = self.who(lang);
+        let who = who.unwrap_or_else(|| self.who(lang));
         let life = self.life_words(lang);
         let modes = MODES
             .iter()
-            .filter(|row| self.adds(row.mode))
+            .filter(|row| adds && self.adds(row.mode))
             .map(|row| row.said.text(lang).to_string())
             .reduce(|said, next| Phrase::SaidAnd.fill(lang, &[&said, &next]));
         match modes {

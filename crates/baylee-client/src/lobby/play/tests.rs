@@ -12,6 +12,19 @@ fn page(
     details: bool,
     chosen: impl Fn(&mut TableDraft),
 ) -> App {
+    page_in(Viewport::desktop(width, height), lang, chosen, |state| {
+        state.play.details = details;
+    })
+}
+
+/// [`page`] in any window, with `opened` done to the page.
+fn page_in(
+    view: Viewport,
+    lang: Lang,
+    chosen: impl Fn(&mut TableDraft),
+    opened: impl Fn(&mut LobbyState),
+) -> App {
+    let (width, height) = (view.width, view.height);
     let (mut app, fonts) = crate::face::testing::layout_app();
     let mut state = LobbyState::default();
     state.lobby.set_lang(lang);
@@ -24,10 +37,10 @@ fn page(
     chosen(&mut draft);
     let opener = crate::shellkit::focus::Stop::new(orders::PLAY.name, "create");
     open_sheet(&mut state, &mut Scrolled::default(), draft, false, opener);
-    state.play.details = details;
+    opened(&mut state);
     let kit = Kit {
         fonts: &fonts,
-        m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
+        m: ShellMetrics::of(view, TextSize::M),
         language: lang,
     };
     let mut commands = app.world_mut().commands();
@@ -98,8 +111,10 @@ fn the_create_page_keeps_its_words_in_their_columns_in_every_language() {
                     continue;
                 }
                 words += 1;
+                // A line is measured before the switch beside it takes its
+                // place: two pixels of the gap between them.
                 assert!(
-                    layout.size.x <= node.size().x + 1.,
+                    layout.size.x <= node.size().x + 2.5,
                     "{lang:?} {size:?}: {:?} is {} wide in {}",
                     text.0,
                     layout.size.x,
@@ -162,6 +177,133 @@ fn the_folded_create_page_shows_every_question_without_scrolling() {
             );
         }
     }
+}
+
+/// The tiles hold every type the engine will know. Ten of them still leave
+/// all four questions in sight, or no more than one short push below.
+#[test]
+fn ten_types_leave_every_question_a_short_push_away() {
+    for lang in [Lang::En, Lang::De, Lang::Ru] {
+        let mut app = page_in(Viewport::desktop(1366., 768.), lang, planes, |state| {
+            state.play.every_kind = true;
+        });
+        let world = app.world_mut();
+        let tiles = world
+            .query::<&Press>()
+            .iter(world)
+            .filter(|press| matches!(press, Press::Play(PlayPress::Kind(_))))
+            .count();
+        assert_eq!(tiles, Kind::ALL.len());
+        let below = world
+            .query::<(&Scrollable, &ComputedNode)>()
+            .iter(world)
+            .find(|(list, _)| list.0 == List::TableRules)
+            .map(|(_, node)| node.content_size().y - node.size().y)
+            .expect("what scrolls");
+        assert!(below <= 48., "{lang:?}: {below} below");
+    }
+}
+
+/// A phone held sideways has the table, the sentence and the button in sight
+/// whatever is asked beside them, nothing leaves its glass, and a finger
+/// finds every control.
+#[test]
+fn a_phone_keeps_the_table_and_its_button_in_sight() {
+    use crate::shellkit::{InputClass, Platform};
+    // 844 x 390 and 915 x 412 points, as the phone's canvas draws them.
+    for (width, height) in [(1039., 480.), (1066., 480.)] {
+        for (lang, naming) in [(Lang::En, false), (Lang::De, true), (Lang::Ru, false)] {
+            let view = Viewport {
+                width,
+                height,
+                platform: Platform::Mobile,
+                input: InputClass::Touch,
+            };
+            let mut app = page_in(view, lang, full, |state| {
+                state.play.every_kind = true;
+                state.play.naming = naming;
+            });
+            let world = app.world_mut();
+            let glass = Rect::new(0., 0., width, height);
+            let mut open = None;
+            let mut fields = 0;
+            for (press, node, at) in world
+                .query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>()
+                .iter(world)
+            {
+                let place = rect(at, node);
+                match press {
+                    Press::Play(PlayPress::Open) => open = Some(place),
+                    Press::Play(PlayPress::Kind(_) | PlayPress::Mode(_) | PlayPress::Decks(_)) => {
+                        assert!(place.height() >= 43., "{press:?}: {place:?}");
+                    }
+                    Press::Shared(SharedPress::Focus(Field::RoomName | Field::RoomPassword)) => {
+                        fields += 1;
+                    }
+                    _ => {}
+                }
+            }
+            let open = open.expect("the button");
+            assert!(glass.contains(open.min) && glass.contains(open.max), "{open:?}");
+            assert!(open.height() >= 43. && open.width() >= 300., "{open:?}");
+            assert_eq!(fields > 0, naming, "{fields} fields");
+            let (seen, whole) = world
+                .query::<(&Scrollable, &ComputedNode, &bevy::ui::UiGlobalTransform)>()
+                .iter(world)
+                .find(|(list, ..)| list.0 == List::TableRules)
+                .map(|(_, node, at)| (rect(at, node), node.content_size()))
+                .expect("what scrolls");
+            assert!(seen.min.x > open.max.x && seen.max.x <= width + 0.5, "{seen:?}");
+            assert!(
+                whole.x <= seen.width() + 0.5,
+                "the questions scroll sideways as a whole: {whole} in {seen:?}"
+            );
+        }
+    }
+}
+
+/// The filters name a type and a mode only while a table has one, and leave
+/// the tables that have it.
+#[test]
+fn the_filters_name_the_types_and_modes_that_are_there() {
+    let table = |id: &str, kind: Kind, plane: bool| {
+        let mut draft = TableDraft::of(kind);
+        draft.modes.switch(TableMode::Planechase, plane);
+        let seat = |n| client_core::lobby::GameSeat { seat: n, ..default() };
+        GameSummary {
+            id: id.into(),
+            state: "waiting".into(),
+            setup: draft.setup(),
+            seats: (0..5).map(seat).collect(),
+            ..default()
+        }
+    };
+    let mut filter = TableFilter::default();
+    let plain = [table("a", Kind::FreeForAll, false)];
+    assert_eq!(Chip::offered(&plain, filter), Chip::ALL.to_vec());
+    let games = [
+        table("a", Kind::FreeForAll, false),
+        table("b", Kind::Star, false),
+        table("c", Kind::FreeForAll, true),
+    ];
+    let more = [
+        Chip::Kind(Kind::FreeForAll),
+        Chip::Kind(Kind::Star),
+        Chip::Mode(TableMode::Planechase),
+    ];
+    assert_eq!(Chip::offered(&games, filter)[Chip::ALL.len()..], more);
+    let left = |filter: TableFilter| {
+        let admitted = games.iter().filter(|game| filter.admits(game));
+        admitted.map(|game| game.id.as_str()).collect::<String>()
+    };
+    filter.toggle(Chip::Kind(Kind::Star));
+    assert_eq!(left(filter), "b");
+    filter.toggle(Chip::Kind(Kind::FreeForAll));
+    assert_eq!(left(filter), "abc", "either type");
+    filter.toggle(Chip::Mode(TableMode::Planechase));
+    assert_eq!(left(filter), "c", "of either type, and with the mode");
+    // Its table gone, the chip that is on stays to be taken off.
+    assert!(Chip::offered(&plain, filter).contains(&Chip::Kind(Kind::Star)));
 }
 
 #[test]

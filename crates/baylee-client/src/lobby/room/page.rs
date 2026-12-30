@@ -31,7 +31,8 @@ fn table_said(commands: &mut Commands, kit: Kit, game: &GameSummary) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let marks = crate::lobby::play::create::marks::modes(commands, kit, game, 20.0, true);
+    let marks = client_core::lobby::play::Marks::of(game);
+    let marks = crate::lobby::play::create::marks::modes(commands, kit, &marks, 20.0, true);
     commands
         .spawn((
             Node {
@@ -42,8 +43,8 @@ fn table_said(commands: &mut Commands, kit: Kit, game: &GameSummary) -> Entity {
             },
             Pickable::IGNORE,
         ))
-        .add_children(&marks)
         .add_child(words)
+        .add_children(&marks)
         .id()
 }
 
@@ -560,29 +561,20 @@ pub(in crate::lobby) fn draw(
     let caption = crate::lobby::parts::caption(commands, kit, Phrase::RoomRules.text(lang));
     commands.entity(caption).insert(TextColor(tokens::GOLD));
     commands.entity(rail).add_child(caption);
-    let chairs = draft.map_or(game.seats.len(), |d| d.chairs);
-    let admitted = client_core::lobby::tablerules::formats_words(lang, &game.rules.all())
-        .filter(|_| !setup.two_headed_giant);
-    let format = admitted
-        .or_else(|| client_core::lobby::tablerules::table_words(lang, game))
-        .unwrap_or_else(|| Phrase::FormatFreeform.text(lang).to_string());
-    let mut lines = vec![
-        (
-            '\u{f0c0}',
-            Phrase::RoomRulesPlayers.fill(lang, &[&format, &chairs.to_string()]),
-        ),
-        (
-            '\u{f004}',
-            client_core::lobby::play::life_label(lang, setup.starting_life, setup.two_headed_giant),
-        ),
-        (
-            '\u{f2f1}',
-            Phrase::RulesMulligans.fill_count(lang, usize::from(setup.free_mulligans), &[]),
-        ),
-    ];
-    if setup.two_headed_giant {
-        lines.insert(0, ('\u{f0c0}', Phrase::TemplateGiant.text(lang).to_owned()));
+    // The sentence under the table's name says what is played, by how many
+    // and with how much life; of more than two formats it names the first two.
+    let mut lines = Vec::new();
+    let terms = game.rules.all();
+    if terms.formats.len() > 2
+        && !setup.two_headed_giant
+        && let Some(admitted) = client_core::lobby::tablerules::formats_words(lang, &terms)
+    {
+        lines.push(('\u{f02d}', admitted));
     }
+    lines.push((
+        '\u{f2f1}',
+        Phrase::RulesMulligans.fill_count(lang, usize::from(setup.free_mulligans), &[]),
+    ));
     if let Some(clock) = game.clock {
         lines.push((
             '\u{f017}',

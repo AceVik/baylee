@@ -746,11 +746,17 @@ fn lobby_fixtures(
     }
     if let Some(
         scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"
-        | "deck_warnings"),
+        | "deck_warnings" | "modes"),
     ) = field(body, "hosted_room")
     {
         let hosted = visual_fixture::host_room(lobby, scene);
         said.push(format!("\"hosted_room\":{hosted}"));
+    }
+    // A waiting table of every type and with every mode, as the list marks
+    // them.
+    if field(body, "typed_tables") == Some("true") {
+        let listed = visual_fixture::typed_tables(lobby);
+        said.push(format!("\"typed_tables\":{listed}"));
     }
     // `table_modes` ("planechase,five_lands") is what a gateway names in
     // `GET /info`; it opens every type this build hosts.

@@ -136,6 +136,7 @@ impl SeededHome {
             name,
             facts,
             locked: false,
+            marks: None,
         };
         let sheet = self.sheet.take();
         let picture = self.picture.then_some(PICTURE);

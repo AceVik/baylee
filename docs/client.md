@@ -7089,8 +7089,8 @@ use it."; with one, for a Central without the assistant (it answers the
 question with a refusal), an operator who switched it off, a provider
 without a key or an offer that has not come yet, "Baylee Central doesn't
 offer the assistant right now.". Off, the builder's wand is dimmed and
-opens nothing, and `Ctrl/Cmd+J` does nothing; the Create-table form shows
-"Fill in table" off in place of its prompt; the import dialog keeps "Read with
+opens nothing, and `Ctrl/Cmd+J` does nothing; the Create-table page has no
+"Fill in table" in its head; the import dialog keeps "Read with
 the assistant" off, without tiers or the provider's line. The day's
 requests spent: the entry stays, its button is off, and one sentence says
 why.
@@ -7143,20 +7143,19 @@ Source counts estimate draws, not whether all mana can be spent in that
 turn. The assistant can surface up to two matching cards from the local
 pool after the client checks their availability and format.
 
-**The Create-table form.** Starting life, decision time and free mulligans
-each have shortcuts, step buttons and a text box. The assistant updates the
-same fields. The loop rule is always visible.
-For a new table only, the prompt stands first in
-the form with a send mark at its end. The answer fills only the fields it
-decides (template, chairs, life, free mulligans, the clock by its wire
-name, spectators, loop policy, the name), each marked with the wand after its caption
-until the player changes it; a field the player changed while the job ran
-keeps the player's value. The password field never goes to the model.
-Editing the prompt cancels the request. The client supplies the check
-message beside Undo because a model note can repeat instructions from
-pasted text. A response with no applicable fields leaves the prompt in
-place. Undo restores the previous draft. Opening the table is a separate
-player action. The form sends no levels for the house AI's chairs.
+**The Create-table page.** The assistant fills the answers the page itself
+asks for. For a new table only, "Fill in table" at the right end of its head
+unfolds the prompt above the questions, with a send mark at its end. The
+answer fills only the fields it decides (type, chairs, life, free
+mulligans, the clock by its wire name, spectators, loop policy, the name),
+each marked with the wand after its caption until the player changes it; a
+field the player changed while the job ran keeps the player's value. The
+password field never goes to the model. Editing the prompt cancels the
+request. The client supplies the check message beside Undo because a model
+note can repeat instructions from pasted text. A response with no applicable
+fields leaves the prompt in place. Undo restores the previous draft. Opening
+the table is a separate player action. The form sends no levels for the
+house AI's chairs.
 
 Central advertises `TableLoops` before the client opts in to loop proposals.
 The three policies are off, break after one iteration and draw under the
@@ -16430,22 +16429,14 @@ The roster reserves its scrollbar gutter across rebuilds. Local tables
 refresh on edits and MCP events, without the network fallback timer.
 Legacy gateways omit `places`, so their clients keep the usual roster.
 
-**The Create-table sheet (owner, 12.12.2026).** Two sections share the
-caption column of `lobby::form`. The table section holds name, chairs and
-access. For new online tables a sliding eye switch at the right of the chair
-count allows spectators by default. A password turns it off and taking the
-password out turns it on again, until the host has set the switch in this sheet
-(`TableDraft::watchable`). Offline there is no switch or password.
-The game section holds template, starting life, the new online table's
-decision clock, free mulligans, the loop rule with its explanation, and the
-line on formats and ban list with the button that opens their sheet
-(`docs/client-lobby.md`).
-The four template tiles keep their hover hints. The assistant stands above
-the form and marks the fields it filled. Compact frames stack captions
-above their controls and put two tiles in each row.
+**The Create-table page (30.12.2026).** Four questions, the table they come to
+drawn beside them, and one sentence that says it:
+[client-lobby.md](client-lobby.md) §"Creating a table". For new online tables an
+eye switch in the details allows spectators by default. A password turns it off
+and taking the password out turns it on again, until the host has set the switch
+on this page (`TableDraft::watchable`). Offline there is no switch or password.
 
-On wide desktops the draft also previews the seat count and opening
-rules. The waiting room tracks deck choice and readiness by seat. Its
+The waiting room tracks deck choice and readiness by seat. Its
 grid centres incomplete rows and keeps the seats the same size. A change
 of team, occupancy, deck availability or readiness briefly lights the
 edge. The room clock survives a listing refresh, so changing one slot

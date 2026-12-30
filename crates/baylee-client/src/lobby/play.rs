@@ -65,7 +65,7 @@ pub(crate) struct PlayUi {
     /// Whether a phone shows the table's name and password as fields.
     pub(crate) naming: bool,
     /// Pictures only: every type stands on the page, those no host opens too.
-    #[cfg(feature = "dev-control")]
+    #[cfg(any(test, feature = "dev-control"))]
     pub(crate) every_kind: bool,
     /// Whether that page shows the assistant's prompt.
     pub(crate) assist: bool,
@@ -107,7 +107,7 @@ impl Default for PlayUi {
             details: false,
             last_table: None,
             naming: false,
-            #[cfg(feature = "dev-control")]
+            #[cfg(any(test, feature = "dev-control"))]
             every_kind: false,
             assist: false,
             picker: false,

@@ -97,7 +97,6 @@ fn touch_create_explains_the_details_without_hover() {
         Phrase::TableWatchOn.text(lang),
         Phrase::TableTimeFormat.text(lang),
         "1–999",
-        "0–7",
     ] {
         assert!(text.iter().any(|label| label == wanted), "{wanted}");
     }
@@ -1422,13 +1421,18 @@ fn a_new_table_keeps_the_rules_its_sheet_was_given() {
     app.update();
     press(&mut app, Press::Room(RoomPress::OpenLists));
     app.update();
-    let modern = {
+    let [commander, modern] = {
         let lobby = &app.world().resource::<LobbyState>().lobby;
         let formats = lobby.admittable_formats();
-        formats.iter().position(|format| format == "modern")
+        ["commander", "modern"].map(|key| {
+            let at = formats.iter().position(|format| format == key);
+            RulesTap::Format(at.expect("it is offered"))
+        })
     };
+    // The page opens with the format of the player's own deck.
     for tap in [
-        RulesTap::Format(modern.expect("Modern is offered")),
+        commander,
+        modern,
         RulesTap::Strict(true),
     ] {
         press(&mut app, Press::Room(RoomPress::Rules(tap)));
@@ -1438,7 +1442,9 @@ fn a_new_table_keeps_the_rules_its_sheet_was_given() {
     app.update();
     let drawn = labels(&mut app);
     let said = |l: &String| l.ends_with(" \u{b7} Ban list: must be kept");
-    assert!(drawn.iter().any(said), "{drawn:?}");
+    let line = "Modern: official, must be kept";
+    assert!(drawn.iter().any(|l| l == line), "{drawn:?}");
+    assert!(!drawn.iter().any(said), "said twice: {drawn:?}");
     assert!(
         drawn.iter().any(|l| l.starts_with("Modern for ")),
         "{drawn:?}"
@@ -1446,9 +1452,8 @@ fn a_new_table_keeps_the_rules_its_sheet_was_given() {
     press(&mut app, Press::Play(PlayPress::Details));
     app.update();
     let drawn = labels(&mut app);
-    assert!(!drawn.iter().any(said), "said twice: {drawn:?}");
-    let line = "Modern: official, must be kept";
-    assert!(drawn.iter().any(|l| l == line), "{drawn:?}");
+    assert!(drawn.iter().any(said), "{drawn:?}");
+    assert!(!drawn.iter().any(|l| l == line), "said twice: {drawn:?}");
     press(&mut app, Press::Play(PlayPress::Open));
     for _ in 0..6 {
         app.update();

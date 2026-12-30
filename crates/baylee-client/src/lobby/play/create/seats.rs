@@ -31,6 +31,22 @@ pub(super) struct Size {
     pieces: u8,
 }
 
+impl Size {
+    /// The same table `height` units high.
+    pub(super) fn high(self, height: f32) -> Self {
+        let by = height / self.room.y;
+        Self {
+            room: self.room * by,
+            top: self.top * by,
+            ring: self.ring * by,
+            seat: self.seat * by,
+            line: self.line * by,
+            rim: self.rim * by,
+            pieces: self.pieces,
+        }
+    }
+}
+
 /// The table being made.
 pub(super) const LARGE: Size = Size {
     room: Vec2::new(360., 224.),
@@ -44,9 +60,9 @@ pub(super) const LARGE: Size = Size {
 
 /// The table being made, on a phone.
 pub(super) const PHONE: Size = Size {
-    room: Vec2::new(330., 168.),
-    top: Vec2::new(216., 108.),
-    ring: Vec2::new(122., 64.),
+    room: Vec2::new(330., 184.),
+    top: Vec2::new(222., 112.),
+    ring: Vec2::new(127., 72.),
     seat: 38.,
     line: 2.,
     rim: 5.,
