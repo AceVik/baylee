@@ -8565,7 +8565,7 @@ The two to eight positive sizes must sum to the number of chairs.
 team assignments. Any deck format, life total, common deck and supported
 table modes can be combined with the deal.
 
-It also adds `table.division`. The public settings, revealed team numbers
+View 121 also adds `table.division`. The public settings, revealed team numbers
 (from 1 in the order of the sizes) and the pairs allowed to share hands
 are the same for every lens. The host subtracts all revealed seats from
 the sizes, including seats that have left. If only one team has places
