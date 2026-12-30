@@ -190,8 +190,15 @@ pub struct Room<'w, 's> {
 }
 
 impl Room<'_, '_> {
+    /// What one of the display's own pixels is in the interface's.
+    pub(crate) fn logical(&self, entity: Entity) -> f32 {
+        self.boxes
+            .get(entity)
+            .map_or(1.0, |(node, _)| node.inverse_scale_factor())
+    }
+
     /// Where an entity is drawn, in the display's own pixels.
-    fn rect(&self, entity: Entity) -> Option<Rect> {
+    pub(crate) fn rect(&self, entity: Entity) -> Option<Rect> {
         let (node, at) = self.boxes.get(entity).ok()?;
         (node.size().min_element() > 0.0)
             .then(|| Rect::from_center_size(at.translation, node.size()))

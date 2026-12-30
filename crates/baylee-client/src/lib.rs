@@ -93,5 +93,6 @@ pub(crate) mod testversion;
 pub mod update;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) mod world;
+mod zone_assistant;
 
 pub use lobby::{LobbyPlugin, LobbyState};

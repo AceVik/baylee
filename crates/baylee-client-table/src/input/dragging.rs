@@ -1,4 +1,5 @@
 use super::*;
+use crate::hud::tray::stand;
 use crate::hud::{TrayGrip, TrayPanel, TrayResize};
 use bevy::picking::events::{PointerPress, PointerRelease};
 use bevy::picking::pointer::{Location, PointerId};
@@ -49,6 +50,10 @@ fn harness() -> (App, Entity, Entity, Entity) {
         .entity_mut(panel)
         .add_children(&[grip, corner]);
     let _ = win;
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .browser
+        .open_at(baylee_client_core::BrowseZone::Stack);
     (app, panel, grip, corner)
 }
 
@@ -170,44 +175,6 @@ fn dragging_the_corner_stretches_the_sheet() {
     assert_eq!(after.left, before.left, "the corner moved the sheet");
 }
 
-/// A click on the corner does nothing at all, and that is the change.
-///
-/// This test used to assert the opposite, and it failing against the old
-/// code is the whole of what it is for. The corner used to fill the band on
-/// a press and a release less than four pixels apart — a `PointerClick`
-/// was unusable, because a resize *ends* over the corner (the corner
-/// travels under the hand), so every drag would have fired one. The gesture
-/// existed because the corner drew a ⤢, which is an argument from a mark
-/// rather than from a control.
-///
-/// The owner asked for the button on 19.09.2026 — *"Der maximieren Button
-/// wandert neben den minimieren Button"* — so the mark and the gesture both
-/// moved, and `hud::TrayMaximise` is where a click is a click.
-/// `input::tests::tray::the_maximise_button_fills_the_band_and_gives_it_back`
-/// is the half that says the band still gets filled; this one says it is no
-/// longer filled from here.
-#[test]
-fn clicking_the_corner_no_longer_maximises_the_sheet() {
-    let (mut app, panel, _, corner) = harness();
-    let home = node_of(&app, panel);
-
-    press(&mut app, corner);
-    app.update();
-    release(&mut app, corner);
-    app.update();
-
-    let after = node_of(&app, panel);
-    assert_eq!(after.width, home.width, "a click on the corner resized it");
-    assert_eq!(after.left, home.left, "a click on the corner moved it");
-    assert!(
-        app.world()
-            .resource::<ClientSettings>()
-            .zone_browser
-            .is_none(),
-        "a click that changed nothing on screen still saved a rectangle"
-    );
-}
-
 /// And letting go of a resize does not reach for one either.
 ///
 /// Kept after the gesture moved, because what it pins is the
@@ -237,99 +204,6 @@ fn dragging_the_corner_does_not_maximise_it() {
     );
 }
 
-/// The minimise button stands *on* the header, and pressing it must not
-/// start a move.
-///
-/// It would be a slow leak rather than a visible bug: a hand that wobbles
-/// a pixel between the press and the release moves the sheet a pixel, the
-/// release saves it, and the sheet creeps a little further from where it
-/// was put every time it is put away.
-#[test]
-fn pressing_the_minimise_button_does_not_start_a_drag() {
-    let (mut app, panel, grip, _) = harness();
-    let close = app.world_mut().spawn((TrayMinimise, Node::default())).id();
-    app.world_mut().entity_mut(grip).add_children(&[close]);
-
-    press(&mut app, close);
-    app.update();
-    let before = node_of(&app, panel);
-    cursor_to(&mut app, Vec2::new(1000.0, 600.0));
-    assert_eq!(node_of(&app, panel).left, before.left);
-    assert!(
-        app.world()
-            .resource::<ClientSettings>()
-            .zone_browser
-            .is_none(),
-        "putting the sheet down wrote a place nobody chose"
-    );
-}
-
-/// And neither does the maximise button, the third control on that row.
-///
-/// It joined the press-exclusion list on 19.09.2026, and it is the one of
-/// the three whose absence would have been hardest to see: this button is
-/// *supposed* to change the sheet's rectangle, so a nudge saved on the way
-/// to pressing it is a change hiding inside a change.
-#[test]
-fn pressing_the_maximise_button_does_not_start_a_drag() {
-    let (mut app, panel, grip, _) = harness();
-    let grow = app
-        .world_mut()
-        .spawn((crate::hud::TrayMaximise, Node::default()))
-        .id();
-    app.world_mut().entity_mut(grip).add_children(&[grow]);
-
-    press(&mut app, grow);
-    app.update();
-    let before = node_of(&app, panel);
-    cursor_to(&mut app, Vec2::new(1000.0, 600.0));
-    assert_eq!(node_of(&app, panel).left, before.left);
-    assert!(
-        app.world()
-            .resource::<ClientSettings>()
-            .zone_browser
-            .is_none(),
-        "reaching for the maximise button moved the sheet and saved it"
-    );
-}
-
-/// And neither does a zone tab, which is what let them move up there.
-///
-/// The tabs were kept out of the title row precisely so that ticking a
-/// pile could not drag the sheet sideways. They went in on 14.09.2026 —
-/// the owner asked for it, and the chips say what the panel is far better
-/// than the word "Zonen" did — so the guarantee has to come from the same
-/// place the minimise button's does: the specific control claims the press
-/// before the row it stands on. A chip is pressed at every merge, so this is the
-/// noisier half of the pair rather than the quieter one.
-#[test]
-fn pressing_a_zone_tab_does_not_start_a_drag() {
-    let (mut app, panel, grip, _) = harness();
-    let tab = app
-        .world_mut()
-        .spawn((
-            crate::hud::TrayTab {
-                zone: Some(baylee_client_core::BrowseZone::Stack),
-            },
-            Node::default(),
-        ))
-        .id();
-    app.world_mut().entity_mut(grip).add_children(&[tab]);
-
-    press(&mut app, tab);
-    app.update();
-    let before = node_of(&app, panel);
-    cursor_to(&mut app, Vec2::new(1000.0, 600.0));
-    assert_eq!(node_of(&app, panel).left, before.left);
-    assert!(
-        app.world()
-            .resource::<ClientSettings>()
-            .zone_browser
-            .is_none(),
-        "ticking a zone wrote a place nobody chose"
-    );
-}
-
 /// A press somewhere else is not a drag.
 #[test]
 fn pressing_the_sheet_itself_does_not_move_it() {
@@ -341,53 +215,138 @@ fn pressing_the_sheet_itself_does_not_move_it() {
     assert_eq!(node_of(&app, panel).left, before.left);
 }
 
-/// The sheet a question opened is not furniture, and cannot be rearranged.
-///
-/// The half that is easy to miss is the *writing*: `Browser::placement`
-/// already refuses to read a stored rectangle for such a sheet, so a drag
-/// that still wrote one would move the panel under the hand, snap it back
-/// to the middle at the next rebuild, and leave the remembered place of
-/// the hand-opened sheet somewhere nobody chose.
+/// A click on the corner changes nothing: filling the band is the head's
+/// button (`hud::TrayMaximise`).
 #[test]
-fn a_sheet_a_question_opened_cannot_be_dragged() {
+fn clicking_the_corner_changes_nothing() {
+    let (mut app, panel, _, corner) = harness();
+    let home = node_of(&app, panel);
+    press(&mut app, corner);
+    app.update();
+    release(&mut app, corner);
+    app.update();
+    let after = node_of(&app, panel);
+    assert_eq!((after.width, after.left), (home.width, home.left));
+    let settings = app.world().resource::<ClientSettings>();
+    assert!(settings.zone_browser.is_none(), "nothing to remember");
+}
+
+/// The head's controls stand on what a drag takes hold of. Their press is
+/// their own, or a hand that wobbles would move the dialog a pixel each time
+/// it is put away.
+#[test]
+fn a_press_on_a_control_of_the_head_begins_no_drag() {
+    let (mut app, panel, grip, _) = harness();
+    let controls = [
+        app.world_mut().spawn((TrayMinimise, Node::default())).id(),
+        app.world_mut()
+            .spawn((crate::hud::TrayMaximise, Node::default()))
+            .id(),
+        app.world_mut().spawn(Node::default()).id(),
+    ];
+    for control in controls {
+        app.world_mut()
+            .entity_mut(control)
+            .insert(crate::ui_button::UiButton);
+        app.world_mut().entity_mut(grip).add_child(control);
+        press(&mut app, control);
+        app.update();
+        let before = node_of(&app, panel);
+        cursor_to(&mut app, Vec2::new(1000.0, 600.0));
+        assert_eq!(node_of(&app, panel).left, before.left);
+        let settings = app.world().resource::<ClientSettings>();
+        assert!(settings.zone_browser.is_none());
+        release(&mut app, control);
+        cursor_to(&mut app, Vec2::new(800.0, 400.0));
+    }
+}
+
+/// Puts a question's dialog up in place of the player's own.
+fn asked(app: &mut App, prompt: baylee_engine::choice::ChoicePrompt) {
     use baylee_client_core::test_support::ViewBuilder;
     use baylee_core::ids::PlayerId;
-    use baylee_engine::choice::{ChoicePrompt, Pending};
-
-    let (mut app, panel, grip, _) = harness();
-    let view = ViewBuilder::new(2).build();
-    let asked = Pending::ChooseCards {
+    let pending = baylee_engine::choice::Pending::ChooseCards {
         player: PlayerId::new(0),
         options: vec![ObjectId::new(7, 0)],
         min: 1,
         max: 1,
-        prompt: ChoicePrompt::SearchLibrary,
+        prompt,
         total: None,
     };
-    let interaction = baylee_client_core::interaction::Interaction::new(asked, PlayerId::new(0));
-    app.world_mut()
-        .resource_mut::<Duel>()
-        .browser
-        .follow(&view, Some(&interaction));
-    assert!(
-        app.world().resource::<Duel>().browser.for_choice(),
-        "the harness did not open the sheet for a question"
-    );
+    let view = ViewBuilder::new(2).build();
+    let it = Interaction::new(pending, PlayerId::new(0));
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    duel.browser.follow(&view, Some(&it));
+    assert!(duel.browser.for_choice());
+    duel.interaction = Some(it);
+    duel.view = Some(view);
+}
+
+/// A question's dialog can be put elsewhere, and only its own kind stands
+/// there the next time.
+#[test]
+fn a_question_s_dialog_is_dragged_and_its_kind_remembers_where() {
+    use baylee_engine::choice::ChoicePrompt;
+    let (mut app, panel, grip, _) = harness();
+    asked(&mut app, ChoicePrompt::SearchLibrary);
+    let before = node_of(&app, panel);
+    press(&mut app, grip);
+    app.update();
+    cursor_to(&mut app, Vec2::new(860.0, 430.0));
+    release(&mut app, grip);
+    app.update();
+    assert_ne!(node_of(&app, panel).left, before.left);
+
+    let world = app.world();
+    let settings = world.resource::<ClientSettings>();
+    assert!(settings.zone_browser.is_none(), "a look round stays put");
+    let kinds: Vec<_> = settings.zone_habits.keys().collect();
+    assert_eq!(kinds, [world.resource::<Duel>().browser.habit()]);
+    assert!(matches!(
+        world.resource::<Duel>().tray_stand,
+        stand::Stand::At(_)
+    ));
+}
+
+/// Let go at an edge the dialog stands against it; taken off, it has its own
+/// size again.
+#[test]
+fn a_dialog_let_go_at_an_edge_stands_against_it_and_comes_off_again() {
+    use baylee_client_core::browser::frame::Dock;
+    let (mut app, panel, grip, _) = harness();
+    let docked = |app: &App| {
+        let world = app.world();
+        stand::docked(world.resource::<Duel>(), world.resource::<ClientSettings>())
+    };
+    let own = node_of(&app, panel).width;
+    press(&mut app, grip);
+    app.update();
+    cursor_to(&mut app, Vec2::new(900.0, 400.0));
+    cursor_to(&mut app, Vec2::new(1720.0, 400.0));
+    assert_eq!(docked(&app), None, "not before it is let go of");
+    release(&mut app, grip);
+    app.update();
+    assert_eq!(docked(&app), Some(Dock::Right));
+
+    // The next frame of the client draws it against the edge.
+    let band = crate::hud::tray::band_in(Vec2::new(1728.0, 1052.0));
+    let edge = Placement::docked(Dock::Right, band, None);
+    let mut entity = app.world_mut().entity_mut(panel);
+    write_node(&mut entity.get_mut::<Node>().unwrap(), edge);
 
     press(&mut app, grip);
     app.update();
-    let before = node_of(&app, panel);
-    cursor_to(&mut app, Vec2::new(1200.0, 700.0));
-    assert_eq!(
-        node_of(&app, panel).left,
-        before.left,
-        "a question's sheet followed the pointer"
-    );
-    assert!(
-        app.world()
-            .resource::<ClientSettings>()
-            .zone_browser
-            .is_none(),
-        "a question's sheet wrote a place the player will never see it in"
-    );
+    cursor_to(&mut app, Vec2::new(1000.0, 400.0));
+    assert_eq!(docked(&app), None);
+    assert_eq!(node_of(&app, panel).width, own);
+    release(&mut app, grip);
+    app.update();
+    assert_eq!(docked(&app), None, "in the middle there is no edge");
+}
+
+fn write_node(node: &mut Node, place: Placement) {
+    node.left = px(place.left);
+    node.top = px(place.top);
+    node.width = px(place.width);
+    node.height = px(place.height);
 }

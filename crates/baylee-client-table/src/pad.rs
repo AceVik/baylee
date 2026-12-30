@@ -493,7 +493,7 @@ fn asked(duel: &crate::Duel) -> AtTable {
             Some(question) if question.edits_number() => Counts::Number,
             _ => Counts::Nothing,
         },
-        sheet: duel.browser.answers_here(duel.interaction.as_ref())
+        sheet: duel.browser.answers_here(duel.interaction.as_ref()) && !duel.question_is_aside()
             || crate::modesheet::standing(duel).is_some(),
     }
 }

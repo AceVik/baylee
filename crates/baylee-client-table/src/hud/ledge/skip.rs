@@ -146,6 +146,9 @@ pub fn hold_to_skip(
 
 /// Passes on to the next phase, as its key does.
 pub fn next_phase(duel: &mut Duel) {
+    if duel.rests_from_skipping() {
+        return;
+    }
     if let Some((from, step)) = duel.view.as_ref().map(|v| (v.phase, v.step)) {
         duel.autopilot = Some(AutoPilot::ToNextPhase {
             from,

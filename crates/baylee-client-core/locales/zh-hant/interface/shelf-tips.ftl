@@ -5,7 +5,6 @@ ShelfTipMenu = 設定、回報、提議平手、認輸和離開遊戲。
 ShelfTipLog = 本局遊戲發生過的一切。
 ShelfZones = 區域
 ShelfTipZones = 逐張查看墳墓場、放逐區、統帥區和堆疊。
-ShelfTipZonesHeld = 為此問題保持開啟：{ $question }
 ShelfTipChat = 傳訊息給牌桌、你的隊伍或好友。
 ShelfTipAiLog = AI 玩家當時的想法。
 SortHandDraw = 手牌依抽牌順序

@@ -719,6 +719,15 @@ impl PreviewAt {
             other => other,
         }
     }
+
+    /// What is pointed at, where that has a place of its own.
+    pub(super) const fn rect(self) -> Option<Rect> {
+        match self {
+            Self::Card(rect) => Some(rect),
+            Self::Pointer(at) => Some(Rect { min: at, max: at }),
+            Self::Hand(_) | Self::Loose => None,
+        }
+    }
 }
 
 /// Which card the preview shows and where it opens. Art comes from the hand,
@@ -839,10 +848,10 @@ pub(super) fn preview_anchor(
 /// Wide enough that the panel never lands under the cursor arrow itself: the
 /// preview describes the card the pointer is on, and one that covers the
 /// pointer is describing something the player can no longer see.
-const PREVIEW_GAP: f32 = 18.0;
+pub(super) const PREVIEW_GAP: f32 = 18.0;
 
 /// How close the preview may come to an edge of the window.
-const PREVIEW_INSET: f32 = 8.0;
+pub(super) const PREVIEW_INSET: f32 = 8.0;
 
 /// The corners the panel's own corner may take and still be **wholly on the
 /// screen**, with [`PREVIEW_INSET`] left around it — and under

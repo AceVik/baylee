@@ -1,5 +1,9 @@
 mod answering;
+mod chips;
+mod figures;
 mod filtering;
+mod grouping;
+mod helper;
 mod hidden;
 mod offers;
 mod opening;
@@ -16,6 +20,7 @@ use super::*;
 // Nothing a browser draws is ever wearing another card's face.
 use crate::board::{BoardModel, Openings, Registry};
 
+use crate::i18n::Phrase;
 use crate::test_support::{ViewBuilder, printed};
 
 use baylee_engine::choice::{

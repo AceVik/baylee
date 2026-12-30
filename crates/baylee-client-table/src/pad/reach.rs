@@ -100,13 +100,20 @@ pub(super) fn at_control(
 /// it, as the cursor's keys do.
 pub(super) fn holds(duel: &Duel) -> Option<ObjectId> {
     let question = duel.interaction.as_ref().filter(|i| i.is_mine())?;
+    if duel.question_is_aside() {
+        return None;
+    }
     question.arrangement()?.held()
 }
 
-/// Whether *cancel* closes what the ring stands in.
+/// Whether *cancel* closes what the ring stands in, or brings back the
+/// question that waits.
 fn closes(zone: Zone, duel: &Duel) -> bool {
+    if duel.question_is_aside() {
+        return true;
+    }
     match zone {
-        Zone::Tray => duel.browser.may_be_put_away(),
+        Zone::Tray => duel.browser.is_open(),
         Zone::Over => {
             duel.game_menu
                 || duel.log_open
@@ -243,6 +250,7 @@ type Roots = (
     Has<hud::LedgeShelf>,
     Has<hud::SeatBarRoot>,
     Has<hud::MenuPanel>,
+    Has<hud::WaitingBar>,
 );
 
 /// A row of a question or a card of a zone.
@@ -290,11 +298,12 @@ impl Table<'_, '_> {
     fn zone(&self, of: Entity) -> Zone {
         self.lineage(of)
             .find_map(|at| match self.zones.get(at).ok()? {
-                (.., true) => Some(Zone::Over),
+                (.., true) => Some(Zone::Answers),
+                (.., true, _) => Some(Zone::Over),
                 (true, ..) => Some(Zone::Tray),
                 (_, true, ..) => Some(Zone::Stack),
                 (_, _, true, ..) => Some(Zone::Answers),
-                (_, _, _, true, _) => Some(Zone::Seats),
+                (_, _, _, true, ..) => Some(Zone::Seats),
                 _ => None,
             })
             .unwrap_or(Zone::Over)
@@ -480,8 +489,12 @@ impl Table<'_, '_> {
 
     /// Where the ring stands on a question that has just come, and whether that
     /// is settled: what it is put on is drawn a frame or two after it. A sheet
-    /// that is folded away never is, so nothing is waited for `long`.
+    /// that is folded away never is, so nothing is waited for `long`. A question
+    /// put aside leaves the directions to the cards.
     fn begins_on(&self, seen: &[Seen], duel: &Duel, long: bool) -> (Option<Seen>, bool) {
+        if duel.question_is_aside() {
+            return (None, true);
+        }
         let first = self.first(seen, duel);
         let comes = Self::by_buttons(duel) || Self::points(duel) && !long;
         (first, first.is_some() || !comes)
@@ -548,7 +561,7 @@ impl Table<'_, '_> {
 
     fn in_the_menu(&self, control: Entity) -> bool {
         self.lineage(control)
-            .any(|at| self.zones.get(at).is_ok_and(|(.., menu)| menu))
+            .any(|at| self.zones.get(at).is_ok_and(|(.., menu, _)| menu))
     }
 
     /// Where the ring stands in a part of the table that was gone to: on what
@@ -571,11 +584,14 @@ impl Table<'_, '_> {
     }
 }
 
+/// A question the ring was led to, and whether it was put aside then.
+type Entered = (u64, bool);
+
 /// What the walk remembers from frame to frame.
 #[derive(Default)]
 struct Walks {
     /// The question the ring has begun on.
-    began: Option<u64>,
+    began: Option<Entered>,
     /// The question that stands, and since when.
     came: Option<(u64, f64)>,
     /// The game menu was opened by its button and is not drawn yet.
@@ -606,12 +622,14 @@ impl Walks {
         time: f64,
     ) -> Option<At> {
         let question = duel.question_number;
-        let fresh = self.began != Some(question);
+        let entered = (question, duel.question_is_aside());
+        let fresh = self.began != Some(entered);
         let (first, settled) = table.begins_on(seen, duel, long);
-        self.began = settled.then_some(question);
+        self.began = settled.then_some(entered);
         if first.is_none()
             && fresh
             && settled
+            && !entered.1
             && let Some(card) = first_card(duel)
         {
             // Nobody has seen the cursor there yet.
@@ -653,7 +671,9 @@ fn walk(
         return;
     };
     let question = duel.question_number;
-    let fresh = walks.began != Some(question);
+    // Put aside or brought back, it is entered anew.
+    let entered = (question, duel.question_is_aside());
+    let fresh = walks.began != Some(entered);
     let stands = walks.stands(question, time);
     let still = reached.0.is_none() && went.rests.is_none();
     if asks.is_empty() && still && !fresh && !walks.enters {
@@ -674,7 +694,7 @@ fn walk(
     // It also begins anew where its control went away under it: the answers of
     // the question before may still be drawn as the next one comes.
     if now.is_some() {
-        walks.began = Some(question);
+        walks.began = Some(entered);
     } else if fresh || stood.is_some() {
         // Or the player has gone on without waiting for it.
         let long = stands > COMES || !asks.is_empty();

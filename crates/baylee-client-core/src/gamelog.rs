@@ -201,6 +201,17 @@ pub struct PlayerSpan {
     pub player: PlayerId,
 }
 
+/// When a card came to the zone it is in, and from where.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Came {
+    /// The turn.
+    pub turn: u32,
+    /// The zone it left.
+    pub from: LogZone,
+    /// The zone it went to.
+    pub to: LogZone,
+}
+
 /// A seat's game log, as far as it has been told it.
 #[derive(Clone, Debug, Default)]
 pub struct LogBook {
@@ -299,6 +310,34 @@ impl LogBook {
     #[must_use]
     pub fn entries(&self) -> &[LogEntry] {
         &self.entries
+    }
+
+    /// The last move the book tells of each card. A card whose move no line
+    /// tells, such as a spell that resolved, has none.
+    #[must_use]
+    pub fn arrivals(&self) -> BTreeMap<ObjectId, Came> {
+        let mut came = BTreeMap::new();
+        for entry in &self.entries {
+            let (card, from, to) = match &entry.event {
+                LogEvent::Moved {
+                    object, from, to, ..
+                } => (object, *from, *to),
+                LogEvent::Discarded { card, .. } => (card, LogZone::Hand, LogZone::Graveyard),
+                LogEvent::Cast { spell, .. } => (spell, LogZone::Hand, LogZone::Stack),
+                _ => continue,
+            };
+            if let LogObject::Known { id, .. } | LogObject::FaceDown { id } = card {
+                came.insert(
+                    *id,
+                    Came {
+                        turn: entry.turn,
+                        from,
+                        to,
+                    },
+                );
+            }
+        }
+        came
     }
 
     /// How many entries the book holds.

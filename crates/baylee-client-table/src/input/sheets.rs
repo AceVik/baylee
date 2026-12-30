@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the input module's shared vocabulary
 use super::*;
+use crate::hud::tray::stand;
 
 /// Every widget the zone browser puts on screen, as one system parameter.
 ///
@@ -22,8 +23,33 @@ pub struct TrayWidgets<'w, 's> {
     pub(super) presses: Query<'w, 's, &'static crate::hud::tray::triggers::TriggerPress>,
     /// The row being carried across it.
     pub(super) trigger_drag: Option<Res<'w, crate::hud::tray::triggers::drag::TriggerDrag>>,
+    /// The card being carried between two trays.
+    pub(super) card_drag: Option<Res<'w, crate::hud::tray::drag::CardDrag>>,
     pub(super) tabs: Query<'w, 's, &'static TrayTab>,
+    /// The piles of the rail, each shown alone by a press.
+    pub(super) piles: Query<'w, 's, &'static crate::hud::tray::TrayPile>,
+    /// What changes the answer beside its cards: a chosen one put back, all
+    /// of them taken, and the last change undone.
+    pub(super) taken: Query<'w, 's, &'static crate::hud::tray::TrayTaken>,
+    pub(super) all: Query<'w, 's, &'static crate::hud::tray::TrayAll>,
+    /// One more or one fewer of several equal cards, and the heading that
+    /// folds what the question does not take.
+    pub(super) steps: Query<'w, 's, &'static crate::hud::tray::TrayStep>,
+    /// Its quick filters, its statistics and what they look ahead by.
+    pub(super) acts_of_it: Query<'w, 's, &'static crate::hud::tray::TrayAct>,
+    pub(super) folds: Query<'w, 's, &'static crate::hud::tray::TrayFold>,
+    /// The assistant beside the list, and the words of its ready questions.
+    pub(super) helps: Query<'w, 's, &'static crate::hud::tray::TrayHelp>,
+    pub(super) ready: Query<'w, 's, &'static crate::hud::tray::helper::ReadyWords>,
+    pub(super) help: Option<ResMut<'w, crate::zonehelp::ZoneHelp>>,
+    pub(super) undo: Query<'w, 's, &'static crate::hud::tray::TrayUndo>,
     pub(super) close: Query<'w, 's, &'static TrayMinimise>,
+    /// The bar a question leaves while it is put aside.
+    pub(super) bar: Query<'w, 's, &'static crate::hud::tray::WaitingBar>,
+    /// Everything that is drawn: a click on what is not says nothing.
+    pub(super) nodes: Query<'w, 's, ()>,
+    /// The sheet itself: a press beside it is a press on none of this.
+    pub(super) panel: Query<'w, 's, &'static crate::hud::TrayPanel>,
     /// The tray's own button, which is not on the sheet at all — it
     /// stands on the ledge whether the sheet is up or down. It is in
     /// this bundle rather than beside it because what it operates is
@@ -45,6 +71,7 @@ pub struct TrayWidgets<'w, 's> {
     pub(super) acts: Query<'w, 's, &'static crate::filterui::FilterAct>,
     pub(super) done: Query<'w, 's, &'static crate::filterui::FilterDone>,
     pub(super) cancel: Query<'w, 's, &'static TrayNone>,
+    pub(super) none_back: Query<'w, 's, &'static crate::hud::tray::TrayNoneBack>,
     pub(super) settings: ResMut<'w, crate::settings::ClientSettings>,
     /// The sheet's other size button, and the two things it takes to answer
     /// it. A placement is only meaningful against the band it was measured
@@ -57,6 +84,49 @@ pub struct TrayWidgets<'w, 's> {
     /// The HUD's scale, which the band is measured under.
     pub(super) ui: Option<Res<'w, UiScale>>,
     pub(super) glide: ResMut<'w, TrayGlide>,
+    pub(super) grips: Query<'w, 's, &'static crate::hud::TrayGrip>,
+    pub(super) last: Option<ResMut<'w, LastPress>>,
+    pub(super) clock: Option<Res<'w, Time<Real>>>,
+}
+
+impl TrayWidgets<'_, '_> {
+    /// Notes a press on `what`, and says whether it is the second one on it.
+    pub(super) fn again(&mut self, what: Pressed) -> bool {
+        let (Some(last), Some(clock)) = (&mut self.last, &self.clock) else {
+            return false;
+        };
+        last.again(what, clock.elapsed_secs_f64())
+    }
+}
+
+/// What a second press in a row means something on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pressed {
+    /// The head.
+    Head,
+    /// A card in the list.
+    Card(ObjectId),
+}
+
+/// What of the dialog was pressed last, and when. Picking counts the presses
+/// on an entity, and the list is drawn anew with every choice, so there every
+/// press is the first.
+#[derive(Resource, Default)]
+pub struct LastPress(Option<(Pressed, f64)>);
+
+impl LastPress {
+    /// The time two presses may lie apart and still be one gesture, in
+    /// seconds.
+    const TWICE_IN: f64 = 0.4;
+
+    fn again(&mut self, what: Pressed, now: f64) -> bool {
+        let twice = self
+            .0
+            .is_some_and(|(was, at)| was == what && now - at <= Self::TWICE_IN);
+        // A third press begins anew.
+        self.0 = (!twice).then_some((what, now));
+        twice
+    }
 }
 
 /// The sheet on its way between two rectangles.
@@ -88,6 +158,11 @@ pub struct TrayWidgets<'w, 's> {
 pub struct TrayGlide(pub(super) Option<Flight>);
 
 impl TrayGlide {
+    /// Sets off from one rectangle to another.
+    pub(super) fn fly(&mut self, from: Placement, to: Placement) {
+        self.0 = Some(Flight { from, to, t: 0.0 });
+    }
+
     /// Whether the sheet is between two rectangles right now.
     ///
     /// The one thing about this resource anybody outside needs to ask, and
@@ -161,38 +236,22 @@ pub(super) fn lineage_bearer<'a, T: Component, F: bevy::ecs::query::QueryFilter>
 
 /// Moves and stretches the zone browser's sheet.
 ///
-/// # Why this is not `PointerDrag`
+/// A press that records what is being held, and a read of the cursor on every
+/// frame after it: neither holds an entity, so both live on while the dialog
+/// is drawn anew under the hand. Bevy's own drag is bound to the entity it
+/// began on.
 ///
-/// Bevy's picking backend has a perfectly good drag gesture, and the lobby
-/// uses it. The duel HUD cannot: it is a retained tree rebuilt from scratch
-/// whenever [`crate::hud::HudRevision`] changes — a new snapshot, a hover, a
-/// selection — so the header entity a drag chain was bound to is despawned
-/// mid-gesture and the drag simply stops. A press that records *what* is
-/// being held, and a per-frame read of the cursor, survive the rebuild
-/// because neither of them holds an entity.
-///
-/// # Why the geometry is not in the revision
-///
-/// For the same reason from the other side: routing a drag through
-/// `HudRevision` would rebuild two hundred nodes for every pixel of it. The
-/// system writes the sheet's own `Node` and the in-memory settings, and the
-/// next rebuild — whenever it happens, for whatever reason — reads the
-/// settings and lands where the pointer left it. Only the *release* touches
-/// the disk.
-///
-/// There is no easing here and that is deliberate: the house curve is for
-/// things that move on their own, and a sheet that lagged the hand dragging
-/// it would be wrong at every rate. `reduce_motion` therefore has nothing to
-/// gate.
+/// The dialog follows the hand without easing, and nothing is written to disk
+/// before the hand lets go. Let go near an edge of the band it stands against
+/// that edge ([`stand::show_the_dock`] shows which); taken off an edge it has
+/// its own size again.
 #[allow(clippy::too_many_arguments)] // two message readers, three queries, two stores
 pub fn tray_drag(
     mut downs: MessageReader<PointerPress>,
     mut ups: MessageReader<PointerRelease>,
     grips: Query<&crate::hud::TrayGrip>,
     corners: Query<&crate::hud::TrayResize>,
-    closes: Query<&TrayMinimise>,
-    grows: Query<&crate::hud::TrayMaximise>,
-    tabs: Query<&TrayTab>,
+    buttons: Query<&crate::ui_button::UiButton>,
     parents: Query<&ChildOf>,
     windows: Query<&Window>,
     mut panels: Query<&mut Node, With<crate::hud::TrayPanel>>,
@@ -203,53 +262,31 @@ pub fn tray_drag(
 ) {
     use crate::hud::{TrayDrag, TrayDragKind};
 
-    // A sheet a *question* opened is not furniture the player arranged: it is
-    // centred on whatever window it meets and reads no stored rectangle at all
-    // (`Browser::placement`). Dragging it would write a rectangle nobody is
-    // looking at into `settings.zone_browser` — the sheet would snap back to
-    // the middle at the next rebuild, and the hand-opened sheet would later
-    // stand where nobody put it. Only a `ByHand` sheet is furniture.
-    if duel.browser.for_choice() {
-        duel.tray_drag = None;
+    // The sheet of the triggers and a short offer of targets stand where
+    // there is room for them.
+    if duel.tray_drag.is_none() && !stand::is_the_players(&duel) {
+        downs.clear();
+        ups.clear();
         return;
     }
-
     let cursor = windows
         .single()
         .ok()
         .and_then(|w| crate::hud::scale::cursor(w, ui.as_deref()));
     for down in downs.read() {
-        // The minimise button and the zone tabs sit *on* the header, so
-        // their lineage carries the grip. The specific control claims the
-        // press before the row it stands on does, or putting the sheet away
-        // would first nudge it by whatever the hand wobbled between the press
-        // and the release — and then save that.
-        //
-        // The tabs joined that list when they moved into the title row on
-        // 14.09.2026. It is the bargain the minimise button already had, and
-        // it is the reason the tabs could move at all: a chip that started a
-        // drag would carry the whole sheet sideways every time a pile was
-        // ticked. The maximise button joined on 19.09.2026 when it moved up
-        // out of the corner and into the row beside its neighbour — which is
-        // the third time this list has had to grow with the header, and the
-        // reason it is one condition over three queries rather than a rule
-        // about where a control happens to sit.
-        if find_in_lineage(down.entity, &closes, &parents).is_some()
-            || find_in_lineage(down.entity, &grows, &parents).is_some()
-            || find_in_lineage(down.entity, &tabs, &parents).is_some()
-        {
-            continue;
-        }
+        // A control on the head has its own press, or closing the dialog
+        // would first nudge it by what the hand wobbled.
         let kind = if find_in_lineage(down.entity, &corners, &parents).is_some() {
             Some(TrayDragKind::Resize)
-        } else if find_in_lineage(down.entity, &grips, &parents).is_some() {
+        } else if find_in_lineage(down.entity, &buttons, &parents).is_none()
+            && find_in_lineage(down.entity, &grips, &parents).is_some()
+        {
             Some(TrayDragKind::Move)
         } else {
             None
         };
-        // A press with no cursor is a press from a harness that never moved
-        // one; starting a drag from it would take the first real cursor
-        // position as a delta and throw the sheet across the band.
+        // A press with no cursor comes from a harness that never moved one:
+        // the first real position would throw the dialog across the band.
         if let (Some(kind), Some(at)) = (kind, cursor) {
             duel.tray_drag = Some(TrayDrag {
                 kind,
@@ -258,52 +295,88 @@ pub fn tray_drag(
             });
         }
     }
-    // Whether a drag *ended* this frame, which is not the same as whether the
-    // button came up: a release with no drag under it is a click somewhere
-    // else on the sheet and has nothing to write. The drag itself is no
-    // longer wanted — it was read for how far it had travelled, back when the
-    // corner had a second job.
-    let mut ended = None;
-    for _up in ups.read() {
-        ended = ended.or_else(|| duel.tray_drag.take());
-    }
-
-    if let (Some(drag), Some(at)) = (duel.tray_drag, cursor) {
-        let band = crate::hud::band_of(&windows, ui.as_deref());
+    let ended = ups.read().count() > 0;
+    let Some(drag) = duel.tray_drag else {
+        return;
+    };
+    let band = crate::hud::band_of(&windows, ui.as_deref());
+    if let Some(at) = cursor {
         let delta = at - drag.last;
         if delta != Vec2::ZERO {
-            let place = settings
-                .zone_browser
-                .map_or_else(|| Placement::centred(band), |p| p.fit(band));
+            let place = panels
+                .iter()
+                .next()
+                .and_then(standing_at)
+                .unwrap_or_else(|| stand::free(&duel, &settings, band));
             let moved = match drag.kind {
+                TrayDragKind::Move if stand::docked(&duel, &settings).is_some() => {
+                    revision.relayout();
+                    let free = stand::free(&duel, &settings, band);
+                    taken_off(place, free, at.x).fit(band)
+                }
                 TrayDragKind::Move => place.moved_by((delta.x, delta.y), band),
                 TrayDragKind::Resize => place.resized_by((delta.x, delta.y), band),
             };
-            settings.zone_browser = Some(moved);
+            // A dialog that is low because it holds few cards is moved and
+            // not made smaller for the next one.
+            let kept = match drag.kind {
+                TrayDragKind::Move => Placement {
+                    height: stand::free(&duel, &settings, band).height.max(moved.height),
+                    ..moved
+                },
+                TrayDragKind::Resize => moved,
+            };
+            stand::put(&mut duel, &mut settings, kept, None, band);
             write_placement(&mut panels, moved);
         }
         duel.tray_drag = Some(TrayDrag { last: at, ..drag });
     }
+    if !ended {
+        return;
+    }
+    duel.tray_drag = None;
+    let moved = cursor.unwrap_or(drag.last) != drag.origin;
+    let edge = windows.single().ok().and_then(|window| {
+        let space = crate::hud::scale::space(window, ui.as_deref());
+        let at = cursor? - Vec2::Y * crate::hud::sheet_edges(space).0;
+        baylee_client_core::browser::habit::dock_at((at.x, at.y), band)
+    });
+    if let (TrayDragKind::Move, true, Some(edge)) = (drag.kind, moved, edge) {
+        let free = stand::free(&duel, &settings, band);
+        stand::put(&mut duel, &mut settings, free, Some(edge), band);
+        revision.relayout();
+    }
+    settings.save();
+    // What the dialog is drawn from is its width, so another size is drawn
+    // once more; another place is not.
+    if drag.kind == TrayDragKind::Resize {
+        revision.relayout();
+    }
+}
 
-    // The corner used to maximise as well, on a press and release that
-    // travelled less than a `TAP_SLOP` of 4 px between them. It was found
-    // this way rather than through a `PointerClick` because a resize *ends*
-    // over the corner — the corner travels under the hand — so every drag
-    // would have fired one; and it existed at all because the corner drew a
-    // ⤢, which is an argument from a mark rather than from a control. The
-    // mark and the gesture both moved into the head on 19.09.2026
-    // (`hud::TrayMaximise`), where a click is a click and nothing has to be
-    // inferred from how far a hand wandered. The corner resizes.
-    if let Some(drag) = ended {
-        settings.save();
-        // A *resize* ends with the sheet a different size than the one it was
-        // built at, so the sheet is rebuilt once — the grid's tiles are
-        // packed from the width and a stretched sheet keeps the packing it
-        // had. A move is not asked for: nothing about the sheet's contents
-        // depends on where in the band it stands.
-        if drag.kind == TrayDragKind::Resize {
-            revision.relayout();
-        }
+/// The rectangle a panel was given, if it was given one.
+fn standing_at(node: &Node) -> Option<Placement> {
+    let (Val::Px(left), Val::Px(top), Val::Px(width), Val::Px(height)) =
+        (node.left, node.top, node.width, node.height)
+    else {
+        return None;
+    };
+    Some(Placement {
+        left,
+        top,
+        width,
+        height,
+    })
+}
+
+/// A dialog taken off its edge by a pointer at `x`: its own size again, with
+/// the pointer as far along its head as it was before.
+fn taken_off(docked: Placement, free: Placement, x: f32) -> Placement {
+    let along = ((x - docked.left) / docked.width.max(1.0)).clamp(0.0, 1.0);
+    Placement {
+        left: x - free.width * along,
+        top: docked.top,
+        ..free
     }
 }
 
@@ -436,5 +509,23 @@ pub fn preview_resize(
             settings.preview_scale = (settings.preview_scale - 0.05).clamp(0.5, 1.75);
             settings.save();
         }
+    }
+}
+
+#[cfg(test)]
+mod press_tests {
+    use super::*;
+
+    #[test]
+    fn two_presses_on_one_thing_soon_after_each_other_are_one_gesture() {
+        let card = |n| Pressed::Card(ObjectId::new(n, 0));
+        let mut last = LastPress::default();
+        assert!(!last.again(card(1), 1.0));
+        assert!(!last.again(card(2), 1.1), "another card");
+        assert!(last.again(card(2), 1.3));
+        assert!(!last.again(card(2), 1.4), "a third begins anew");
+        assert!(!last.again(card(2), 2.0), "too late");
+        assert!(!last.again(Pressed::Head, 2.1));
+        assert!(last.again(Pressed::Head, 2.2));
     }
 }

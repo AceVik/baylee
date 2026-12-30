@@ -249,6 +249,9 @@ impl Lobby {
                 commanders,
                 format,
             } => {
+                if self.own_list.takes(&id, &cards, &commanders) {
+                    return None;
+                }
                 self.opening_deck = false;
                 self.builder
                     .load(&id, &name, &cards, &sideboard, &commanders);
@@ -528,6 +531,7 @@ impl Lobby {
                 None
             }
             LobbyEvent::Failed(why) => {
+                self.own_list.gives_up();
                 self.room_saving = false;
                 // Nothing opened, so the next seat is not that table's.
                 self.asked_for = None;

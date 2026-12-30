@@ -2,6 +2,8 @@
 
 #[allow(clippy::wildcard_imports)] // the input module's shared vocabulary
 use super::*;
+use baylee_client_core::browser::spot::Spot;
+use baylee_client_core::interaction::Pick;
 
 /// Browsing starts in search; a small complete target offer starts on its first row.
 ///
@@ -14,9 +16,8 @@ use super::*;
 /// card in a duel came to be drawn as its own rules text; `K`/`B` and `Y`/`N`
 /// reach the engine, and there is no undo there.
 ///
-/// The player takes the keyboard back with `Esc` or `Enter` and the sheet
-/// goes on standing — that half of the bargain is untouched, and it is what
-/// lets a graveyard stay open through a turn.
+/// `Esc` takes the keyboard out of the box and the sheet goes on standing,
+/// which is what lets a graveyard stay open through a turn.
 ///
 /// Three things it will not do. **Not on a platform that owns the typing**,
 /// because there `is_typing` is what raises a phone's keyboard
@@ -29,27 +30,24 @@ use super::*;
 /// Fact or Fiction's piles), which nothing in the sheet answers: the shelf's
 /// `Y` and `N` were typed into the box and the question stood unanswered
 /// (live QA 09.12.2026, Llanowar Elves drawn as a commander).
-pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut was_open: Local<bool>) {
-    let open = duel.browser.is_open();
-    let opening = open && !*was_open;
-    *was_open = open;
-    if open
-        && duel.view.as_ref().is_some_and(|view| {
-            duel.browser
-                .compact_targets(view, duel.interaction.as_ref())
-        })
-    {
-        duel.browser.stop_typing();
+pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut stood: Local<Option<u64>>) {
+    // A second question straight after the first opens the dialog anew.
+    let stands = duel.browser.is_open().then_some(duel.question_number);
+    let opening = stands.is_some() && *stood != stands;
+    *stood = stands;
+    if stands.is_none() {
+        return;
+    }
+    if !super::zone_keys::At::of(&duel).boxed {
+        if duel.browser.is_typing() {
+            duel.browser.stop_typing();
+        }
+        if opening {
+            stand_on_the_first(&mut duel);
+        }
         return;
     }
     if !opening || crate::softkeys::SoftKeyboard::owns_typing() {
-        return;
-    }
-    if duel
-        .interaction
-        .as_ref()
-        .is_some_and(Interaction::is_ordering)
-    {
         return;
     }
     if let (Some(view), Some(interaction)) = (duel.view.as_ref(), duel.interaction.as_ref())
@@ -57,7 +55,23 @@ pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut was_open: Local<bo
     {
         return;
     }
+    // A handful stands there as cards, all in sight: there is nothing to look
+    // for, and the arrows are the shorter way.
+    if duel.browser.answering() && crate::hud::tray::stand::is_few(&duel) {
+        stand_on_the_first(&mut duel);
+        return;
+    }
     duel.browser.start_typing();
+}
+
+/// The keys start on the first card that is offered, or on the one an order
+/// stands on.
+fn stand_on_the_first(duel: &mut Duel) {
+    if duel.browser.spot().is_none()
+        && let Some(Pick::Object(card)) = duel.interaction.as_ref().and_then(Interaction::aim)
+    {
+        duel.browser.stand_on(Spot::Row(card));
+    }
 }
 
 /// The platform's own text input, pointed at the browser's filter box.
@@ -76,6 +90,8 @@ pub fn browser_softkeys(
     mut duel: ResMut<Duel>,
     mut epoch: Local<u64>,
     mut had_focus: Local<bool>,
+    order: Option<Res<crate::hud::tray::TrayOrder>>,
+    finger: Option<Res<crate::shellkit::InputClass>>,
 ) {
     // A question that wants a name reads keys, on every platform, and so does a
     // row of the builder.
@@ -92,6 +108,13 @@ pub fn browser_softkeys(
             keys.serve(crate::softkeys::Place::Chooser, kind, &search.field);
         }
     }
+    if duel.browser.writes_to_helper() {
+        keys.serve(
+            crate::softkeys::Place::Helper,
+            baylee_client_core::lobby::FieldKind::Message,
+            duel.browser.helper_field(),
+        );
+    }
     if let Some(row) = duel.browser.builder().and_then(FilterPanel::typing) {
         keys.serve(
             crate::softkeys::Place::PileRow,
@@ -103,7 +126,7 @@ pub fn browser_softkeys(
         return;
     }
     let mut keys = keys.by(crate::softkeys::Owner::Pile);
-    let typing = duel.browser.is_typing();
+    let typing = duel.browser.types_in_the_box();
     if typing && (*epoch != duel.browser.typing_epoch() || keys.returned()) {
         *epoch = duel.browser.typing_epoch();
         keys.open(
@@ -140,133 +163,21 @@ pub fn browser_softkeys(
             crate::softkeys::SoftKey::Submit => {
                 duel.browser.stop_typing();
                 keys.close();
-            }
-            // Escape, arriving the long way round because the `<input>` has
-            // the focus and the canvas never sees the key. Same two steps as
-            // the native path in `browser_keys`: empty the box first, let go
-            // of it second — `clear_filter` bumps the epoch, so the next
-            // frame points the field at the emptied value rather than
-            // leaving the old letters on screen.
-            crate::softkeys::SoftKey::Dismiss => {
-                if duel.browser.filter().is_empty() {
-                    duel.browser.stop_typing();
-                    keys.close();
-                } else {
-                    duel.browser.clear_filter();
+                // The key goes on to the first card, as it does where the
+                // client reads it itself; a finger points at one.
+                if finger.as_deref() != Some(&crate::shellkit::InputClass::Touch)
+                    && let Some(order) = order.as_deref()
+                {
+                    duel.browser.walk(&order.cards, 0);
                 }
             }
-        }
-    }
-}
-
-/// Typing into the zone browser's filter box.
-///
-/// The panel could sort and scroll and the one thing the owner asked for by
-/// name — a graveyard you can *search* — had no way in: `Browser::set_filter`
-/// was written and nothing ever called it.
-///
-/// The box holds the keyboard only while it has been given it, which is what
-/// lets the panel stay open through a turn. `Cancel` is the way out and
-/// empties the box first when there is anything in it, so one press undoes
-/// the search and the next one lets go — a player who typed `mou` and found
-/// nothing should not have to rub out three letters to get back to the pile.
-///
-/// What it reads is what `lobby::keyboard::text_field_keys` reads, chord for
-/// chord, because the owner named the lobby's boxes as the thing this one
-/// should be: a caret that moves by character, word and line, a selection
-/// shift extends, Delete beside Backspace, and select-all. It was a string
-/// with characters pushed onto the end of it and popped off again, which is
-/// none of those. Tab is the one chord the lobby has and this does not —
-/// there is no second field on a zone sheet to move to.
-pub(super) fn browser_keys(
-    fired: Fired,
-    codes: &ButtonInput<KeyCode>,
-    typed: &mut MessageReader<KeyboardInput>,
-    duel: &mut Duel,
-) -> bool {
-    // Two fields and one chord table. While the builder holds a caret in one
-    // of its rows, every key below goes there instead of into the box — the
-    // two are editors of one string and only one of them may be typed into,
-    // which is the rule `filterdialog`'s own header states. Written as a
-    // target rather than as a second copy of the table: a chord added to one
-    // field and not the other is how the lobby's boxes and this one drifted
-    // apart in the first place.
-    let target = if duel
-        .browser
-        .builder()
-        .is_some_and(|it| it.typing().is_some())
-    {
-        Caret::Row
-    } else if duel.browser.is_typing() {
-        Caret::Box
-    } else {
-        return false;
-    };
-    // `Cancel` is read *before* the platform bail below, and that ordering is
-    // the whole of it: where the browser does the typing every raw key
-    // belongs to its `<input>`, so returning first would leave Escape doing
-    // nothing at all on a page — not emptying the box, not letting go of it,
-    // with only the soft keyboard's own action key as a way out. `fired`
-    // carries actions rather than raw keys, so reading it here cannot type a
-    // character the `<input>` has already taken.
-    if fired.has(Action::Cancel) {
-        match target {
-            // In a row, Escape gives the row back and leaves the builder
-            // open: the way out of the *builder* is its own gear, and a key
-            // that shut both would make a mistyped letter cost the panel.
-            Caret::Row => duel.browser.in_builder(FilterPanel::stop_typing),
-            Caret::Box if duel.browser.filter().is_empty() => duel.browser.stop_typing(),
-            Caret::Box => duel.browser.clear_filter(),
-        }
-        return true;
-    }
-    // The box still owns the keyboard where the platform does the typing —
-    // `browser_softkeys` has already read the value — but the client must not
-    // read the raw keys as well, or every character is entered twice.
-    // A row is served those keys instead.
-    if target == Caret::Box && crate::softkeys::SoftKeyboard::owns_typing() {
-        return true;
-    }
-    // A sheet a question opened answers with Space (tick) and Enter (send).
-    // While its box holds the caret those keys were the box's: a blank typed
-    // into an empty filter, an Enter that only let go of it, and the tutor's
-    // search took two presses nobody could see (beta.6 QA). Into an empty box
-    // (or, for Enter, once something is ticked) the box lets go and the key
-    // goes on to the dialog; with words in it, it stays the box's.
-    let answering = target == Caret::Box && duel.browser.answers_here(duel.interaction.as_ref());
-    let chords = crate::filterui::Chords::read(codes);
-    for event in typed.read() {
-        if !event.state.is_pressed() {
-            continue;
-        }
-        if answering {
-            let empty = duel.browser.filter().is_empty();
-            let ticked = duel
-                .interaction
-                .as_ref()
-                .is_some_and(|it| it.selected().next().is_some());
-            let hand_on = match event.logical_key {
-                Key::Space => empty,
-                Key::Enter => empty || ticked,
-                _ => false,
-            };
-            if hand_on {
+            // Escape, arriving the long way round because the `<input>` has
+            // the focus and the canvas never sees the key: out of the box, and
+            // what is written stays.
+            crate::softkeys::SoftKey::Dismiss => {
                 duel.browser.stop_typing();
-                return false;
+                keys.close();
             }
         }
-        if let Some(gesture) = crate::filterui::gesture(event, chords) {
-            duel.browser.gesture(gesture);
-        }
     }
-    true
-}
-
-/// Which of the two fields the keyboard is reaching.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Caret {
-    /// The search box itself.
-    Box,
-    /// A row of the filter builder.
-    Row,
 }

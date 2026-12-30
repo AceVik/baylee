@@ -4,7 +4,7 @@
 //! there before. Central does the work; the client sends and shows
 //! (owner, 2.12.2026).
 //!
-//! Three places ask: the deck builder's search ([`search`], a filter for
+//! Three places of the lobby ask: the deck builder's search ([`search`], a filter for
 //! the box), the Create-table form ([`table`], its settings) and the import
 //! dialog ([`deck`], a list or prose). They share one
 //! [`Assistant`]: Central runs one job per account, so a second place waits
@@ -21,8 +21,8 @@ pub(crate) mod public_file;
 pub(crate) mod search;
 pub(crate) mod table;
 
-#[cfg(test)]
-pub(in crate::lobby) use io::finish;
+#[cfg(any(test, feature = "dev-control"))]
+pub(crate) use io::finish;
 
 use baylee_client_core::assistant::{Assistant, Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::BuildField;
@@ -42,6 +42,8 @@ pub(crate) struct Assist {
     /// The task whose last ask Central refused before running it
     /// (`Declined::NotOffered`), for a place that can ask another way.
     pub(crate) refused: Option<Task>,
+    /// The zone dialog's ask at the table.
+    pub(crate) zone: crate::zone_assistant::Slot,
     /// What Central offers, the one job and the sentence it left.
     pub(crate) core: Assistant,
     /// The deck builder's search.
@@ -232,6 +234,7 @@ impl Seen {
 
 pub(super) fn install(app: &mut bevy::prelude::App) {
     crate::log_assistant::install(app);
+    crate::zone_assistant::install(app);
     io::install(app);
 }
 

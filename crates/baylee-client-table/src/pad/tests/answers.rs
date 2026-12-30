@@ -450,6 +450,67 @@ fn every_question_shows_its_focus_and_the_button_that_takes_it() {
     assert!(bare.is_empty(), "{bare:#?}");
 }
 
+/// A dialog opened by a question, under a controller: Back puts it aside with
+/// the choice as it was, at the table no button answers it, and Back again
+/// brings it back to be answered.
+#[test]
+fn back_puts_a_question_aside_and_brings_it_back() {
+    use baylee_client_core::guard::{InDialog, in_dialog};
+    let lying = |slot| baylee_client_core::test_support::printed(slot, 0, "Forest", 3);
+    let options = vec![obj(50), obj(51)];
+    let question = Pending::ChooseCards {
+        player: ME,
+        options: options.clone(),
+        min: 1,
+        max: 2,
+        prompt: ChoicePrompt::FromGraveyard,
+        total: None,
+    };
+    assert_ne!(in_dialog(&question), InDialog::Never);
+    let mut duel = Duel {
+        statics: Some(statics(60)),
+        ..Duel::default()
+    };
+    duel.receive_view(
+        board()
+            .with_graveyard(0, vec![lying(50), lying(51)])
+            .build(),
+    );
+    let mut bench = whole(duel);
+    bench.asks(question.clone());
+    let picked = |bench: &Bench| {
+        let duel = bench.app.world().resource::<Duel>();
+        let asked = duel.interaction.as_ref().expect("asked");
+        (
+            asked.selected().collect::<Vec<_>>(),
+            duel.question_is_aside(),
+        )
+    };
+    bench.plays(&[D, A]);
+    let (chosen, _) = picked(&bench);
+    assert_eq!(chosen.len(), 1, "{:?}", bench.reads());
+
+    bench.plays(&[super::PadButton::East]);
+    assert_eq!(picked(&bench), (chosen.clone(), true));
+    // The directions have the cards again, and nothing that is pressed there
+    // answers, plays or passes.
+    for buttons in [[U, A], [U, A], [Y, A], [D, Y], [R, A]] {
+        bench.plays(&buttons);
+        assert_eq!(bench.sent(), [], "{buttons:?}");
+        assert_eq!(picked(&bench), (chosen.clone(), true), "{buttons:?}");
+    }
+
+    bench.plays(&[super::PadButton::East]);
+    assert_eq!(picked(&bench), (chosen.clone(), false));
+    let reads = bench.reads().expect("the ring is on a row again");
+    assert!(reads.starts_with("tray"), "{reads}");
+    bench.wait(30);
+    bench.plays(&[Y]);
+    let sent = bench.sent();
+    assert_eq!(sent, [PlayerAction::ChooseObjects { objects: chosen }]);
+    assert!(question.answer_fault(&sent[0]).is_none());
+}
+
 /// Amounts that are divided one after another: a direction counts, and Send
 /// answers with what stands there.
 #[test]

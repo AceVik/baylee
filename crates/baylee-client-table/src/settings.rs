@@ -138,6 +138,15 @@ pub struct ClientSettings {
     /// language and their address with it.
     #[serde(default)]
     pub zone_view: baylee_client_core::browser::ViewMode,
+    /// How the dialog of each kind of question was arranged: its place, the
+    /// edge it stands against, the shape and the order of its list. On this
+    /// device, for [`Self::zone_browser`]'s reason.
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::browser::habit::lenient",
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
+    pub zone_habits: baylee_client_core::browser::habit::Habits,
     /// The lobby chat window's size on this device; `None` keeps its responsive default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_window: Option<ChatWindowSize>,
@@ -369,6 +378,7 @@ impl Default for ClientSettings {
             prefer_text_view: false,
             zone_browser: None,
             zone_view: baylee_client_core::browser::ViewMode::default(),
+            zone_habits: baylee_client_core::browser::habit::Habits::default(),
             chat_window: None,
             chat_window_at: None,
             stack_panel_at: None,
@@ -1172,6 +1182,7 @@ mod tests {
                 height: 380.0,
             }),
             zone_view: baylee_client_core::browser::ViewMode::Grid,
+            zone_habits: baylee_client_core::browser::habit::Habits::default(),
             chat_window: Some(super::ChatWindowSize {
                 width: 640.0,
                 height: 420.0,

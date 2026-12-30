@@ -110,7 +110,7 @@ fn the_browsers_gate_is_filled_field_by_field() {
     let hud = include_str!("../../hud.rs");
     // The dialog got a retained tree of its own, and the gate moved with
     // it: `sync_overlay` reads the browser nowhere at all any more.
-    let built_in = include_str!("../tray.rs");
+    let built_in = crate::hud::tray::SOURCE;
 
     let body = hud
         .split_once("struct BrowserGate {")
@@ -128,7 +128,7 @@ fn the_browsers_gate_is_filled_field_by_field() {
                 .then_some(name)
         })
         .collect();
-    assert_eq!(fields.len(), 8, "the fields did not parse: {fields:?}");
+    assert_eq!(fields.len(), 14, "the fields did not parse: {fields:?}");
 
     let built = built_in
         .split_once("let browser = super::BrowserGate {")
@@ -188,7 +188,7 @@ fn the_gate_notices_a_caret_that_moved() {
          different boxes on screen"
     );
 
-    let built = include_str!("../tray.rs")
+    let built = crate::hud::tray::SOURCE
         .split_once("let browser = super::BrowserGate {")
         .expect("still built where the gate is assembled")
         .1

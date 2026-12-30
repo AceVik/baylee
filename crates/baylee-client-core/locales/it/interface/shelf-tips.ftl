@@ -5,7 +5,6 @@ ShelfTipMenu = Impostazioni, una segnalazione, proposta di patta, concessione e 
 ShelfTipLog = Tutto ciò che è successo in questa partita.
 ShelfZones = Zone
 ShelfTipZones = Cimiteri, esilio, zona di comando e pila, carta per carta.
-ShelfTipZonesHeld = Resta aperto per questa domanda: { $question }
 ShelfTipChat = Scrivi al tavolo, alla tua squadra o a un amico.
 ShelfTipAiLog = Che cosa pensavano i giocatori IA.
 SortHandDraw = Mano in ordine di pesca

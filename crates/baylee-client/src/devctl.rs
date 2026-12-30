@@ -622,8 +622,10 @@ fn keyboard_knob(
 /// closes the kit's gallery; `update` (an object) feeds the update card a
 /// state (`update::native::dev`); `filming` takes the tools out of the
 /// table's picture (`filming.rs`). In the isolated ranked lobby, `card_fill`
-/// selects a cache reading (`downloading`, `budget` or `off`). Nothing is
-/// written to the settings file.
+/// selects a cache reading (`downloading`, `budget` or `off`). `assistant`
+/// makes up an account for the zone dialog's assistant, or answers what it
+/// asked (`zone_assistant::fixture`). Nothing is written to the settings
+/// file.
 #[allow(clippy::too_many_arguments)] // One optional resource per knob, each of its own plugin.
 fn shell_knobs(
     mut commands: Commands,
@@ -734,6 +736,10 @@ fn lobby_fixtures(
     if field(body, "ranked_lobby") == Some("true") {
         let populated = visual_fixture::populate(lobby);
         said.push(format!("\"ranked_lobby\":{populated}"));
+    }
+    if let Some(what) = field(body, "assistant") {
+        let staged = crate::zone_assistant::fixture::stage(lobby, what);
+        said.push(format!("\"assistant\":{staged}"));
     }
     if let Some(stage) = field(body, "card_fill")
         && crate::lobby::card_fill::fixture::Preview::set(commands, lobby, stage)

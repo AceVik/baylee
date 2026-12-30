@@ -215,7 +215,7 @@ pub fn pointer(
             {
                 continue;
             }
-            if let Some(i) = duel.interaction.as_mut() {
+            if let Some(i) = duel.building() {
                 i.toggle_player(plate.player);
             }
             continue;
@@ -242,7 +242,7 @@ pub fn pointer(
                 navigate_to_player(&mut duel, tab.player);
                 continue;
             }
-            if let Some(i) = duel.interaction.as_mut()
+            if let Some(i) = duel.building()
                 && (i.toggle_player(tab.player) != SelectionOutcome::Rejected
                     || matches!(
                         i.pending(),
@@ -444,7 +444,7 @@ pub fn pointer(
                     None
                 }
                 PromptAction::DamageAmount(value) => {
-                    if let Some(interaction) = duel.interaction.as_mut()
+                    if let Some(interaction) = duel.building()
                         && matches!(
                             interaction.pending(),
                             baylee_engine::choice::Pending::ChooseNumber {
@@ -463,9 +463,22 @@ pub fn pointer(
             }
             continue;
         }
-        // A click on nothing interactive closes the card preview.
+        // Bevy still sends the click of a control that was drawn anew since it
+        // was pressed, on what is gone. That is no click beside it.
+        if !tray.nodes.contains(e) {
+            continue;
+        }
+        // A click on nothing interactive closes the card preview, and beside
+        // a question's dialog it puts the dialog aside.
         duel.hovered = None;
         duel.hovered_at = None;
+        if duel.browser.is_open()
+            && duel.browser.answering()
+            && !choices.dragged(click)
+            && find_in_lineage(e, &tray.panel, &parents).is_none()
+        {
+            duel.put_the_sheet_down();
+        }
     }
 
     // The tap nobody heard, sent here — `docs/observed-faults.md` 35.
@@ -730,6 +743,9 @@ pub fn pointer_hover(
                     || cards.iter().any(|v| v.object == object)
                     || seen_in_a_pile(&duel, object)
                     || duel.hidden_card(object).is_some()
+                    // A row shown large by its key, of a library being
+                    // searched: that card lies nowhere else.
+                    || tray_cards.iter().any(|t| t.object == object)
             }
         };
         if !alive {

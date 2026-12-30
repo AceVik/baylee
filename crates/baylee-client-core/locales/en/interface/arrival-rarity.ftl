@@ -181,9 +181,6 @@ BrowseLooking = Shown
 # The same tab while its cards are from outside the game and may be played from there (The Holodeck).
 BrowseOutside = Outside the game
 
-# The same, on the small badge of a card's row: one short word.
-BrowseOutsideShort = Outside
-
 # The zone sheet's name for a card still in this seat's own hand.
 BrowseHand = Hand
 
@@ -226,10 +223,10 @@ BrowseTallyExact = { $count } of { $max } chosen
 # Sends the answer the dialog has assembled.
 BrowseConfirm = Confirm
 
-# The footer's word on its keys: `$tick` ticks the focused row, `$send`
-# sends what is ticked; each the player's own key.
-# Arguments: tick, send
-BrowseKeysHint = { $tick } ticks a row · { $send } confirms
+# The footer's word on its keys: `$take` takes the focused row, `$look` shows
+# it large, `$send` sends the answer.
+# Arguments: take, look, send
+BrowseKeysHint = { $take } takes · { $look } shows it large · { $send } confirms
 
 # The gear inside a search box, and the heading over what it opens.
 FilterBuild = Set up the filter

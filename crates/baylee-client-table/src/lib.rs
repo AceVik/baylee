@@ -63,6 +63,7 @@ pub mod arrangement;
 pub mod arrowmat;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod artreader;
+pub mod aside;
 pub mod badgemat;
 pub mod beside;
 pub mod boards;
@@ -636,6 +637,19 @@ pub struct Duel {
     pub board: Option<BoardModel>,
     /// The choice being answered, if any.
     pub interaction: Option<Interaction>,
+    /// What the player had built of the question the link was lost on, until
+    /// the question is asked again ([`Interaction::new_keeping`]).
+    pub kept_draft: Option<Interaction>,
+    /// The answer that has left and that nobody has said a word about yet:
+    /// refused, it is the draft again.
+    pub in_flight: Option<Interaction>,
+    /// What is remembered of a question put aside, and of the last time the
+    /// house answered in this seat's place.
+    pub aside: aside::Aside,
+    /// The last line of the log that says the house answered for this seat.
+    pub answered_for: aside::AnsweredFor,
+    /// The document that keeps the choice over a restart.
+    pub written: aside::restart::Written,
     /// Counts the questions this seat was asked, so that a press can tell
     /// a new one from the same one sent again.
     pub question_number: u64,
@@ -894,6 +908,8 @@ pub struct Duel {
     /// that is what `zone_browser` already holds. A restore target is a fact
     /// about this click and the one that undoes it.
     pub tray_restore: Option<Placement>,
+    /// Where the dialog of the question that waits stands.
+    pub tray_stand: hud::tray::Stand,
     /// The taps the client is making on the player's behalf, if any.
     pub mana_run: Option<ManaRun>,
     /// Cards in hand that are not castable yet and would be after tapping.
@@ -1120,8 +1136,9 @@ pub struct Duel {
     /// cleared with it.
     pub subtype_group: usize,
     /// This seat's own decklist, one entry per card, where this client knows
-    /// it (a game it hosts itself, `DuelHost::own_deck`): what the
-    /// creature-type chooser's quick list counts (`choices::type_lists`).
+    /// it: from the game it hosts (`DuelHost::own_deck`), else lent by the
+    /// lobby. The creature-type chooser's quick list counts it
+    /// (`choices::type_lists`), and the zone dialog's chances do.
     pub own_deck: Vec<baylee_core::ids::CardIndex>,
     /// Whether the concede button is waiting for its second press.
     ///
@@ -1385,6 +1402,7 @@ fn receive_static(
             .is_some_and(|preset| preset.house_rules.starting_player.is_some());
     }
     duel.statics = Some(statics);
+    duel.remember_the_question(host);
     // The seat's own decklist, where this host knows it.
     if duel.own_deck.is_empty() {
         duel.own_deck = host.own_deck();
@@ -1418,8 +1436,7 @@ fn collect_projection(
         .iter()
         .any(|message| matches!(message, HostMessage::View(..)));
     if last_position != host.ranked_cursor() {
-        duel.outbox.clear();
-        duel.seat_settings_outbox.clear();
+        duel.drop_the_outbox();
     }
     (messages, new_view)
 }
@@ -1478,6 +1495,7 @@ fn poll_host(
                 // on a live socket, never in a telling from the first line.
                 if let Some(tail) = &log {
                     let duel = &mut *duel;
+                    duel.hear_who_answered(tail, view.seat);
                     let added = duel.reveals.take(&mut duel.log, tail, &view);
                     duel.cues.note_plays(tail, added, view.seq);
                     let entries = duel.log.entries();
@@ -1583,6 +1601,7 @@ fn poll_host(
                 {
                     journey.fail(reason.clone());
                 }
+                duel.take_back_the_answer();
                 duel.recall.refused();
                 duel.searches.refused();
                 duel.last_error = Some(Refusal::Verbatim(reason.clone()));
@@ -1713,12 +1732,12 @@ fn run_autopilot(
         let old = std::mem::take(&mut duel.ability_orders_applied);
         for order in &old {
             if !wanted.iter().any(|new| new.ability == order.ability) {
-                duel.submit(automation::AbilityOrder::manual(order.ability).action());
+                duel.submit_quietly(automation::AbilityOrder::manual(order.ability).action());
             }
         }
         for order in &wanted {
             if !old.contains(order) {
-                duel.submit(order.action());
+                duel.submit_quietly(order.action());
             }
         }
         duel.ability_orders_applied = wanted;
@@ -1742,7 +1761,13 @@ fn run_autopilot(
     if (duel.combat_auto.is_some() || duel.keep_targets.is_some() || !duel.recall.mays.is_idle())
         && let Some(answer) = requested_batch_answer(&mut duel)
     {
-        duel.submit(answer);
+        if !duel.submit_quietly(answer) {
+            // The question it was meant for is not this one: the run ends
+            // here instead of knocking at the door every frame.
+            duel.combat_auto = None;
+            duel.keep_targets = None;
+            duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
+        }
         return;
     }
     // A plan in flight owns the priority it is spending; passing under it
@@ -1820,7 +1845,7 @@ fn run_autopilot(
             PlayerAction::DeclareBlockers { blockers: vec![] }
         }
     };
-    duel.submit(action);
+    duel.submit_quietly(action);
 }
 
 /// Continue only the finite batch explicitly approved on the current prompt.
@@ -1852,6 +1877,7 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
 pub mod mana_run;
 pub mod phyrexian;
 pub mod triggersheet;
+pub mod zonehelp;
 pub use mana_run::{
     Confirmed, ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
     take_the_chosen_cast_mode,
@@ -2042,8 +2068,7 @@ fn flush_outbox(
         if !duel.outbox.is_empty() || !duel.seat_settings_outbox.is_empty() {
             let answer = |action: &PlayerAction| matches!(action, PlayerAction::YesNo(_));
             let dropped = duel.outbox.iter().any(answer);
-            duel.outbox.clear();
-            duel.seat_settings_outbox.clear();
+            duel.drop_the_outbox();
             if dropped && let Some(answers) = duel.life_answers.as_mut() {
                 answers.not_sent();
             }
@@ -2085,7 +2110,7 @@ fn flush_outbox(
     }
     // The answer has been sent; the next choice replaces this one.
     let duel = &mut *duel;
-    duel.interaction = None;
+    duel.in_flight = duel.interaction.take();
     // A choice-owned zone browser (e.g. ordering triggers on the stack) must
     // close as soon as its answer is sent, rather than remaining stranded and
     // un-dismissible while an opponent holds priority (report 01a23111).

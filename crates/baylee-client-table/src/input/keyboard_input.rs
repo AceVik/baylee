@@ -15,9 +15,9 @@ pub struct KeyClaims<'w, 's> {
     stack_text: Option<ResMut<'w, crate::hud::StackTextScroll>>,
     focus: Option<Res<'w, crate::shellkit::focus::FocusReport>>,
     log_search: Option<ResMut<'w, crate::hud::log_search::LogSearch>>,
-    clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
     pad: Option<Res<'w, crate::pad::PadAsks>>,
+    zones: super::zone_keys::Around<'w, 's>,
 }
 
 impl KeyClaims<'_, '_> {
@@ -73,7 +73,7 @@ impl KeyClaims<'_, '_> {
             fired,
             typed,
             visible,
-            self.clipboard.as_deref_mut(),
+            self.zones.clipboard.as_deref_mut(),
         )
     }
 }
@@ -88,6 +88,18 @@ fn acts_on_a_card(fired: Fired) -> bool {
     ]
     .into_iter()
     .any(|key| fired.has(key))
+}
+
+/// Keys the table drops while it moves under them.
+fn waits_for_the_table(duel: &Duel, fired: Fired) -> bool {
+    // A table the follow switch is still moving drops the confirm key: the
+    // card under the finger moved, and the press was meant for the one that
+    // was there (DESIGN-v8 §1.1). Only the follow's moves — a switch or a
+    // chip the player pressed is theirs and governs nothing here.
+    (duel.follow_settling && fired.has(Action::Confirm))
+        // And the same for a table tearing (the owner's of 07.10.2026): the
+        // keys that act on a card under the cursor wait until it has docked.
+        || ((duel.tear.is_some() || duel.regroup.is_some()) && acts_on_a_card(fired))
 }
 
 /// Keyboard handling: every key comes from the account's keymap.
@@ -157,23 +169,27 @@ pub fn keyboard(
         || damage_keys(fired, &mut duel)
         || pile_keys(fired, &mut duel)
         || super::dungeon::keys(fired, &mut duel)
+        // And once more for the ability sheet, whose rows are sent by the
+        // digit drawn on each of them.
+        || sheet_digits(&mut typed, &mut duel)
     {
         return;
     }
-    // And once more for the ability sheet, whose rows are sent by the digit
-    // drawn on each of them. Same place in the order and the same reason: a
-    // digit is bound to no action, so `Fired` is empty for exactly these
-    // keys.
-    if sheet_digits(&mut typed, &mut duel) {
-        return;
-    }
-    // And the same again for the browser's filter box, which holds the
-    // keyboard from the moment the panel opens until the player hands it back
-    // — see `browser_takes_the_keyboard`. Only while it holds it, though: the
-    // sheet can stand open for a whole turn, and a released box that went on
-    // swallowing every keystroke would be the end of playing with the
-    // graveyard visible.
-    if browser_keys(fired, &keys, &mut typed, &mut duel) {
+    // And the open zone dialog, for as long as it asks something or its search
+    // box holds the keyboard (`browser_takes_the_keyboard`): a pile that is
+    // only looked at can stand open for a whole turn.
+    if super::zone_keys::zone_keys(
+        fired,
+        claims.pad.as_deref(),
+        &keys,
+        &mut typed,
+        &mut duel,
+        &mut settings,
+        &mut claims.zones,
+    ) {
+        // A letter that went to the box from a row has been typed already, and
+        // the next one may come in the very next frame.
+        *had_keyboard = duel.browser.is_typing();
         return;
     }
     // The trigger sheet's places are numbers and its quick orders letters,
@@ -197,16 +213,7 @@ pub fn keyboard(
         menu_click(&mut duel, MenuAction::KeepWatching, false);
         return;
     }
-    // A table the follow switch is still moving drops the confirm key: the
-    // card under the finger moved, and the press was meant for the one that
-    // was there (DESIGN-v8 §1.1). Only the follow's moves — a switch or a
-    // chip the player pressed is theirs and governs nothing here.
-    if duel.follow_settling && fired.has(Action::Confirm) {
-        return;
-    }
-    // And the same for a table tearing (the owner's of 07.10.2026): the
-    // keys that act on a card under the cursor wait until it has docked.
-    if (duel.tear.is_some() || duel.regroup.is_some()) && acts_on_a_card(fired) {
+    if waits_for_the_table(&duel, fired) {
         return;
     }
     // The keyboard's half of the same rule as the pointer's: any bound key
@@ -231,23 +238,17 @@ pub fn keyboard(
         pick_choice(&mut duel, baylee_client_core::interaction::UNDO);
         return;
     }
-    if too_soon_or_steering(fired, &mut duel) {
+    // The triggers ahead of the primary key and of the straight answers:
+    // `the_click` would otherwise spend Enter on whatever card the pointer
+    // happens to be resting on behind their sheet.
+    if too_soon_or_steering(fired, &mut duel)
+        || trigger_answer_keys(fired, &mut duel)
+        || crate::hud::stack_text_keys(fired, &duel, claims.stack_text.as_deref_mut())
+        || the_click(fired, &mut duel, &mut prefs)
+    {
         return;
     }
-    // Ahead of the primary key and of the straight answers, which is the
-    // whole of its precedence: while the dialog is the surface holding the
-    // question it owns both of §6's keys, and `the_click` would otherwise
-    // spend Enter on whatever card the pointer happens to be resting on
-    // behind the sheet.
-    if browser_answer_keys(fired, &mut duel) {
-        return;
-    }
-    if crate::hud::stack_text_keys(fired, &duel, claims.stack_text.as_deref_mut()) {
-        return;
-    }
-    if the_click(fired, &mut duel, &mut prefs) {
-        return;
-    }
+    super::zone_keys::ring_is_no_preview(claims.pad.as_deref(), &mut duel);
     if duel.interaction.is_some() {
         answer_the_question(fired, &mut duel, &mut prefs);
     } else {
@@ -297,8 +298,8 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
         duel.game_menu = false;
     } else if duel.log_open && !duel.chat_panel {
         duel.log_open = false;
-    } else if duel.browser.is_open() && duel.browser.may_be_put_away() {
-        duel.browser.close();
+    } else if duel.browser.is_open() {
+        duel.put_the_sheet_down();
     } else if duel.permanent_fan.take().is_some() {
         crate::rebuild_board(duel);
     } else if duel.visiting.is_some() || duel.inspection.adjusted() {
@@ -423,7 +424,7 @@ pub(super) fn look_around(
         // opens one: reading a graveyard is not a glance, and a held key is
         // not a gesture a phone has. The tab it was last left on is kept, so
         // a player checking their own yard twice does not re-pick it.
-        duel.browser.toggle_by_hand();
+        duel.toggle_the_sheet();
     }
     if fired.has(Action::ToggleLog) {
         // A latch for the browser's reason: a log is read, not glanced at.
@@ -475,7 +476,7 @@ fn number_keys(typed: &mut MessageReader<KeyboardInput>, duel: &mut Duel) -> boo
         if !event.state.is_pressed() {
             continue;
         }
-        let Some(i) = duel.interaction.as_mut() else {
+        let Some(i) = duel.building() else {
             continue;
         };
         match &event.logical_key {
@@ -498,7 +499,7 @@ fn number_keys(typed: &mut MessageReader<KeyboardInput>, duel: &mut Duel) -> boo
 
 /// Explicit resolving dialogs own cursor navigation; numeric editors own digits.
 pub(super) fn damage_keys(fired: Fired, duel: &mut Duel) -> bool {
-    let Some(i) = duel.interaction.as_mut().filter(|i| {
+    let Some(i) = duel.building().filter(|i| {
         matches!(
             i.decision_id(),
             Some(
@@ -543,11 +544,10 @@ pub(super) fn damage_keys(fired: Fired, duel: &mut Duel) -> bool {
 /// card under the pointer. Lighting before sending, rather than sending the
 /// first pile, because the question arrives in the middle of a run of
 /// priority passes on the same key — the reason the card dialog's confirm
-/// key ticks instead of sends (`browser_answer_keys`).
+/// key shows instead of sends (`zone_keys`).
 pub(super) fn pile_keys(fired: Fired, duel: &mut Duel) -> bool {
     let Some(i) = duel
-        .interaction
-        .as_mut()
+        .building()
         .filter(|i| i.is_mine() && matches!(i.prompt(), Prompt::ChoosePile { .. }))
     else {
         return false;
@@ -620,7 +620,7 @@ fn visible_types(duel: &Duel, lang: baylee_client_core::Lang) -> Vec<crate::choi
 /// The keystroke that opened the panel is not a keystroke for the box.
 /// `G` opens the sheet on a frame where nothing here reads the message
 /// queue, so the character is still standing in it when the box takes the
-/// keyboard a moment later — and `browser_keys` would type it the first
+/// keyboard a moment later — and `zone_keys` would type it the first
 /// time it looks. Advancing this reader past whatever is pending on the
 /// frame the box *gains* the keyboard is the whole guard, and it is the
 /// right shape for the click path too: a key pressed before the box was
@@ -703,7 +703,7 @@ fn subtype_keys(
         // away must not stay picked, or Confirm answers a type the player can
         // no longer see.
         if let Some(first) = rows.first().map(|row| row.index)
-            && let Some(i) = duel.interaction.as_mut()
+            && let Some(i) = duel.building()
         {
             crate::choices::pick(i, first);
         }
@@ -746,7 +746,7 @@ fn subtype_keys(
         let len = i32::try_from(rows.len()).unwrap_or(1);
         let next = usize::try_from((at + step).rem_euclid(len)).unwrap_or(0);
         if let Some(row) = rows.get(next)
-            && let Some(i) = duel.interaction.as_mut()
+            && let Some(i) = duel.building()
         {
             crate::choices::pick(i, row.index);
         }

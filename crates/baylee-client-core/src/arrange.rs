@@ -263,7 +263,16 @@ impl Arrangement {
             return false;
         };
         let end = self.cards(row).iter().filter(|c| **c != held).count();
-        if !self.move_to(held, row, end) {
+        self.place_at(row, end)
+    }
+
+    /// Puts the held card into `row` with `before` other cards ahead of it.
+    /// `false` when nothing is held or the row is full.
+    pub fn place_at(&mut self, row: Row, before: usize) -> bool {
+        let Some(held) = self.held else {
+            return false;
+        };
+        if !self.move_to(held, row, before) {
             return false;
         }
         self.held = None;
@@ -333,6 +342,28 @@ impl Arrangement {
         }
         self.focus = order.first().copied();
         self.opening = Some(order.to_vec());
+        true
+    }
+
+    /// Every pile and what is in none, for writing the arrangement down.
+    #[must_use]
+    pub fn placed(&self) -> (Vec<Vec<ObjectId>>, Vec<ObjectId>) {
+        (self.piles.clone(), self.unplaced.clone())
+    }
+
+    /// Lays the cards as [`Self::placed`] wrote them down. `false`, and
+    /// nothing changed, unless these are the same cards in the same number
+    /// of piles.
+    pub fn place_as(&mut self, piles: &[Vec<ObjectId>], unplaced: &[ObjectId]) -> bool {
+        let mut wanted: Vec<ObjectId> = piles.iter().flatten().chain(unplaced).copied().collect();
+        let mut dealt = self.dealt.clone();
+        wanted.sort_unstable();
+        dealt.sort_unstable();
+        if piles.len() != self.piles.len() || wanted != dealt {
+            return false;
+        }
+        self.piles = piles.to_vec();
+        self.unplaced = unplaced.to_vec();
         true
     }
 
@@ -431,6 +462,16 @@ impl Arrangement {
         true
     }
 
+    /// Whether every card lies where it lies in `other`.
+    pub(crate) fn lies_as(&self, other: &Self) -> bool {
+        self.piles == other.piles && self.unplaced == other.unplaced
+    }
+
+    /// Lets go of a held card where it lies.
+    pub(crate) const fn put_down(&mut self) {
+        self.held = None;
+    }
+
     fn row_mut(&mut self, row: Row) -> &mut Vec<ObjectId> {
         match row {
             Row::Unplaced => &mut self.unplaced,
@@ -446,6 +487,20 @@ mod tests {
     fn stack_of(ids: &[ObjectId]) -> Arrangement {
         let count = u32::try_from(ids.len()).unwrap();
         Arrangement::new(ids, &[ArrangePile::all_of(ArrangePlace::Stack, count)])
+    }
+
+    #[test]
+    fn a_held_card_goes_between_any_two() {
+        let ids: Vec<ObjectId> = (1..=3).map(|n| ObjectId::new(n, 0)).collect();
+        let mut order = stack_of(&ids);
+        assert!(!order.place_at(Row::Pile(0), 1), "nothing is held");
+        order.toggle(ids[0]);
+        assert!(order.place_at(Row::Pile(0), 1));
+        assert_eq!(order.cards(Row::Pile(0)), [ids[1], ids[0], ids[2]]);
+        assert_eq!(order.held(), None);
+        order.toggle(ids[1]);
+        assert!(order.place_at(Row::Pile(0), 2), "the last place");
+        assert_eq!(order.cards(Row::Pile(0)), [ids[0], ids[2], ids[1]]);
     }
 
     #[test]

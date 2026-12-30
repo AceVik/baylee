@@ -171,7 +171,19 @@ pub fn sync_overlay(
         |(scroll, node, body)| (scroll.clone(), body.full_height(node, top)),
     );
     let stack_window = super::stack::window_start(stack_scroll.y, full_height);
-    let keep_out = tree.keep_out();
+    // A card of the zone dialog is shown beside the dialog.
+    let pointed = match &duel.hovered_log {
+        Some(log) => log.card.map_or(PreviewAt::Pointer(log.at), PreviewAt::Card),
+        None => PreviewAt::of(duel.hovered_at),
+    }
+    .in_ui(ui.as_deref().map_or(1.0, |ui| ui.0));
+    let dialog = tree.dialog().filter(|dialog| match pointed.rect() {
+        Some(at) => dialog.contains(at.center()),
+        None => hovered.is_some_and(|card| {
+            duel.browser.spot() == Some(baylee_client_core::browser::spot::Spot::Row(card))
+        }),
+    });
+    let keep_out = dialog.or_else(|| tree.keep_out());
     let keep_out_gate = (hovered.is_some() || duel.hovered_log.is_some())
         .then(|| {
             keep_out.map(|r| {
@@ -313,6 +325,7 @@ pub fn sync_overlay(
                 && !tree.drawer.contains(*child)
                 && !tree.veil.contains(*child)
                 && !tree.panel.contains(*child)
+                && !tree.bar.contains(*child)
                 && !tree.tray.contains(*child)
                 && !tree.steps.contains(*child)
                 && !tree.players.contains(*child)
@@ -719,7 +732,11 @@ pub fn sync_overlay(
                     ))
                 });
             let plate = object.and_then(crate::platemat::words_of);
-            let fit_window = if held {
+            let beside = dialog
+                .map(|dialog| super::preview::dialog::Room::beside(dialog, anchor, want.x, window));
+            let fit_window = if let Some(room) = beside {
+                room.as_window()
+            } else if held {
                 super::preview::rail::reading_space(window, keep_out, plate.is_some())
             } else if let Some(looks) = by_pad.and(looks) {
                 super::hand::resting_space(window, keep_out, looks.held)
@@ -790,7 +807,13 @@ pub fn sync_overlay(
                 shell[0] = shell[0].max(reach);
             }
             let [shell_side, shell_top] = shell;
-            let place = place_around(anchor, panel, window, keep_out, [reach, plate_over], shell);
+            let place = if let (Some(room), Some(dialog)) = (beside, dialog) {
+                let corner = Vec2::new(shell_side, reach.max(shell_top));
+                let past = Vec2::new(shell_side.max(plate_over), shell_side);
+                room.place(corner + panel + past, anchor, dialog) + corner
+            } else {
+                place_around(anchor, panel, window, keep_out, [reach, plate_over], shell)
+            };
             let standing = shells.standing();
             let image = match key {
                 // Always ask for the full-size art, even when the stopgap is

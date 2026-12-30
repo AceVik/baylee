@@ -400,34 +400,23 @@ pub use baylee_client_core::ledge::PromptAction;
 /// card means exactly what a click on the same card on the table means —
 /// which is the whole reason the browser exists rather than a second way of
 /// answering choices.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayCard {
     /// The object this row stands for.
     pub object: ObjectId,
 }
 
 /// A zone tab in the browser. `None` is the "all zones" tab.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayTab {
     /// The zone this tab shows.
     pub zone: Option<baylee_client_core::browser::BrowseZone>,
 }
 
-/// The browser's minimise button: the sheet goes down into the tray.
-///
-/// It was `TrayMinimise` and drew a `✕` until the owner reversed the meaning on
-/// 19.09.2026 — *"Er wird aber nicht mehr geschlossen sondern in den Tray
-/// minimiert"*. The state it writes has not changed at all: [`Browser::close`]
-/// has always kept the ticks, the filter and the placement. What changed is
-/// that something now says so, which is [`ledge::tray`]'s whole argument.
-///
-/// It is drawn only on a sheet the player opened by hand, exactly as the
-/// resize corner beside it already was. On a sheet a *question* opened it
-/// fired, `Browser::follow` re-opened the sheet on the next frame, and the
-/// button was indistinguishable from an unwired one.
-///
-/// [`Browser::close`]: baylee_client_core::browser::Browser::close
-#[derive(Component)]
+/// The dialog's rightmost button: it puts a question aside behind its bar, and
+/// shuts what the player opened to look at. Nothing chosen is lost by either
+/// (`docs/client.md` §"While a question waits").
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayMinimise;
 
 /// The sheet's other size button: out to the whole band, and back again.
@@ -445,7 +434,7 @@ pub struct TrayMinimise;
 /// could not use one because a resize ends over the corner — the corner
 /// travels under the hand — so every drag would have fired it; a button in
 /// the head does not move.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayMaximise;
 
 /// The browser's sheet itself — the node a drag or a resize writes to.
@@ -532,7 +521,7 @@ pub struct TrayDrag {
 /// A `Button` because it is a field a player *gives* the keyboard to: a box
 /// that swallowed every keystroke while the panel merely stood open would be
 /// the end of playing with the graveyard visible.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayFilter;
 
 /// The cogwheel inside the browser's filter box.
@@ -541,7 +530,7 @@ pub struct TrayFilter;
 /// an act *of* the builder: it is what opens and shuts one. The builder's own
 /// buttons all carry the model's vocabulary and this carries none, which is
 /// the line between "the panel exists" and "the panel says".
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayGear;
 
 /// The end of one pile of an arrangement, while a card is held that could
@@ -552,12 +541,17 @@ pub struct TrayGear;
 #[derive(Component)]
 pub struct ArrangeSlot(pub baylee_client_core::arrange::Row);
 
+/// The plate one pile of an arrangement lies on, whether it has room for the
+/// held card or not.
+#[derive(Component)]
+pub struct ArrangeTray(pub baylee_client_core::arrange::Row);
+
 /// The browser's sort control.
 ///
 /// One button rather than a menu, because four keys and a direction is not a
 /// menu's worth: a click steps to the next key, and the arrow beside it turns
 /// the current one round.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TraySort {
     /// `true` for the arrow that reverses, `false` for the key itself.
     pub reverse: bool,
@@ -572,7 +566,7 @@ pub struct TraySort {
 /// back to the list would be asking them to guess what the next press does.
 /// Three marks, one lit — the current one is visible without pressing
 /// anything.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayView {
     /// The mode this button selects.
     pub mode: baylee_client_core::browser::ViewMode,
@@ -592,7 +586,7 @@ pub struct TrayView {
 /// already spent the choice. The word is [`Phrase::BrowseNone`] now and the
 /// type is named for what it does, because the next reader of this file is
 /// exactly the person the old name would have fooled.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayNone;
 
 /// The veil over the table, behind a dialog that holds the whole answer.
@@ -839,10 +833,9 @@ enum SheetOwner {
     Shut,
     /// The player, who opened it and may move it, resize it and put it away.
     ByHand,
-    /// A question, which owns it until it is answered. The two window buttons
-    /// and the resize corner are not drawn for it — a sheet that changed
-    /// hands without this in the gate would keep controls that fire and
-    /// change nothing.
+    /// A question, which owns it until it is answered: the dialog has a foot
+    /// then, and is put aside instead of shut. One that changed hands without
+    /// this in the gate would keep the other's controls.
     ForChoice,
 }
 
@@ -874,6 +867,7 @@ impl SheetOwner {
 }
 
 #[derive(Default, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // independent revision-gate inputs
 struct BrowserGate {
     /// Whose the sheet is, which carries whether it stands at all.
     sheet: SheetOwner,
@@ -924,6 +918,19 @@ struct BrowserGate {
     /// redrew nothing until another player's move rebuilt the sheet (report
     /// 01a2385f, 02.12.2026).
     builder: Option<baylee_client_core::filterdialog::FilterPanel>,
+    /// Another pile being looked at while a question is about its own.
+    peek: Option<baylee_client_core::browser::BrowseZone>,
+    /// Where the keys stand in it.
+    spot: Option<baylee_client_core::browser::spot::Spot>,
+    /// What the question does not take is unfolded.
+    others: bool,
+    /// Whether every quick filter is shown.
+    chips: bool,
+    /// The statistics: how many own turns they look ahead, and for which
+    /// card.
+    figures: Option<(u8, Option<ObjectId>)>,
+    /// The assistant, and the card its questions are about.
+    helper: (baylee_client_core::browser::helper::Seen, Option<ObjectId>),
 }
 
 /// Which snapshot the overlay currently shows.
@@ -1434,6 +1441,11 @@ const _: () = assert!(
 /// The hover preview, which describes whatever is under the pointer and so has
 /// to stand over all of it — including a row of the dialog.
 pub const Z_PREVIEW: i32 = 10;
+/// The bar a question leaves while it is put aside: over everything of the
+/// table's, a preview too, because it is the one thing the game waits for.
+/// What stands over it hangs from roots of its own (the settings, the report
+/// sheet), and the game menu, which opens away from it.
+pub const Z_WAITING: i32 = Z_PREVIEW + 1;
 
 /// How far anything fixed to the edge of the window stands off it.
 ///
@@ -1708,6 +1720,10 @@ pub struct OverlayTree<'w, 's> {
     /// the veil — and the shelf is where the question the dialog is answering
     /// is written.
     pub panel: Query<'w, 's, Entity, With<TrayBand>>,
+    /// The bar of a question put aside, on the dialog's own terms: it stands
+    /// while the player looks round the table, which is one pointer move
+    /// after another.
+    pub bar: Query<'w, 's, Entity, With<tray::WaitingBar>>,
     /// The tray, kept for the drawer's argument exactly: it is spawned once
     /// beside the shelf and its whole job is to be there whether or not
     /// anything else is. A fifth query and not an `Or`, for this struct's
@@ -1792,12 +1808,23 @@ pub struct OverlayTree<'w, 's> {
         (&'static ComputedNode, &'static UiGlobalTransform),
         With<ledge::drawer::DrawerZoom>,
     >,
+    /// The zone dialog's ground, which a card of its own is shown beside.
+    pub zone_dialog:
+        Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform), With<TrayPanel>>,
     /// The ability sheet (or mana bubble) standing beside a permanent, so the
     /// hover preview keeps clear of its buttons too.
     pub ability_sheet: Query<'w, 's, (&'static sheet::AbilitySheet, &'static sheet::SheetZoom)>,
 }
 
 impl OverlayTree<'_, '_> {
+    /// Where the zone dialog stands.
+    pub fn dialog(&self) -> Option<Rect> {
+        let (computed, at) = self.zone_dialog.iter().next()?;
+        let scale = computed.inverse_scale_factor;
+        (computed.size().x > 0.0)
+            .then(|| Rect::from_center_size(at.translation * scale, computed.size() * scale))
+    }
+
     /// The sheet or drawer that a hover preview must not cover: the ability
     /// sheet (or mana bubble) standing beside a card, else the drawer growing
     /// out of the shelf.
@@ -1827,6 +1854,8 @@ impl OverlayTree<'_, '_> {
 pub struct TrayTree<'w, 's> {
     /// The tray's scrolling list, whose position the dialog keeps.
     pub scroll: Query<'w, 's, &'static ScrollPosition, With<tray::TrayScroll>>,
+    /// The rail of piles beside it, which keeps its place the same way.
+    pub rail: Query<'w, 's, &'static ScrollPosition, With<tray::TrayRail>>,
     /// The overlay's root, which both nodes are children of.
     pub root: Query<'w, 's, Entity, With<HudRoot>>,
     /// The veil, at [`Z_VEIL`] — **this dialog's**, and not the end screen's.
@@ -1979,6 +2008,7 @@ pub use stack::{
 pub use tray::band_of;
 pub use tray::dim_the_table;
 pub use tray::{TrayCarry, TrayReveal, TrayRevision, carry_the_rows, reveal_tray, sync_tray};
+pub use tray::{WaitingBar, breathe_the_bar, sync_the_bar};
 
 pub use seatbar::attached::describe_phase;
 pub use seatbar::attached::highlight_player;

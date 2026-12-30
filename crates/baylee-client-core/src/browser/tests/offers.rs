@@ -457,7 +457,7 @@ fn a_filtered_private_inspection_displays_ineligible_cards_without_selecting_the
     browser.follow(&view, Some(&it));
     let rows = browser.rows(&view, Some(&it), Names::projected());
     assert_eq!(rows.len(), 6);
-    assert_eq!(browser.tab_count(BrowseZone::Looking, &view, Some(&it)), 6);
+    assert_eq!(browser.tab_count(BrowseZone::Looking, &view), 6);
     let selectable: Vec<_> = rows
         .iter()
         .filter(|r| r.standing.selectable)
@@ -512,7 +512,7 @@ fn tutor_question(options: &[u32], min: u8) -> Interaction {
 }
 
 #[test]
-fn fetch_and_tazri_search_rows_only_show_the_engine_offer() {
+fn fetch_and_tazri_search_rows_offer_only_what_the_engine_does() {
     use crate::interaction::SelectionOutcome;
     use baylee_engine::choice::PlayerAction;
 
@@ -529,14 +529,21 @@ fn fetch_and_tazri_search_rows_only_show_the_engine_offer() {
         browser.follow(&view, Some(&it));
         assert!(browser.answers_here(Some(&it)));
         let rows = browser.rows(&view, Some(&it), Names::projected());
+        // Every card shown is read, and only the offer can be taken.
+        assert_eq!(rows.len(), 7);
+        let rows: Vec<_> = rows
+            .into_iter()
+            .filter(|row| row.standing.selectable)
+            .collect();
+        let mut taken: Vec<_> = rows.iter().map(|row| row.id).collect();
+        taken.sort_unstable();
         let mut expected: Vec<_> = offered.iter().copied().map(obj).collect();
         expected.sort_unstable();
-        assert_eq!(rows.iter().map(|row| row.id).collect::<Vec<_>>(), expected);
+        assert_eq!(taken, expected);
         assert_eq!(
             it.selectable(),
             offered.iter().copied().map(obj).collect::<Vec<_>>()
         );
-        assert!(rows.iter().all(|row| row.standing.selectable));
         assert_eq!(view.looking_at.len(), 7, "inspection data is not rewritten");
         for id in rejected {
             assert_eq!(it.toggle(obj(id)), SelectionOutcome::Rejected);
@@ -553,14 +560,11 @@ fn fetch_and_tazri_search_rows_only_show_the_engine_offer() {
             );
             assert_eq!(it.toggle(row.id), SelectionOutcome::Removed);
         }
-        // Typing an ineligible card's name must not bring it back into the
-        // chooser: the text filter only narrows the engine's legal offer.
+        // A card found by its name is no more to be had for that.
         browser.set_filter("Sol Ring");
-        assert!(
-            browser
-                .rows(&view, Some(&it), Names::projected())
-                .is_empty()
-        );
+        let found = browser.rows(&view, Some(&it), Names::projected());
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].standing.selectable);
     }
 }
 
@@ -575,10 +579,9 @@ fn tutor_rows_preserve_fail_to_find_and_mandatory_search_bounds() {
         browser.follow(&view, Some(&it));
         assert!(browser.is_open());
         assert!(browser.answers_here(Some(&it)));
-        assert_eq!(
-            browser.rows(&view, Some(&it), Names::projected()).len(),
-            offered.len()
-        );
+        let offers = browser.rows(&view, Some(&it), Names::projected());
+        let offers = offers.iter().filter(|row| row.standing.selectable);
+        assert_eq!(offers.count(), offered.len());
         assert!(it.can_confirm());
         assert_eq!(
             it.confirm(),
@@ -621,15 +624,13 @@ fn tutor_rows_follow_changed_offers_and_keep_unrestricted_searches_complete() {
         7
     );
 
-    // Even another Forest is hidden when its id is absent from a new offer.
+    // Even another Forest is at rest when its id is absent from a new offer.
     // The browser follows legality, rather than rebuilding a type predicate.
     let narrowed = tutor_question(&[12], 0);
     browser.follow(&view, Some(&narrowed));
     let rows = browser.rows(&view, Some(&narrowed), Names::projected());
-    assert_eq!(
-        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
-        vec![obj(12)]
-    );
+    let offered = rows.iter().filter(|row| row.standing.selectable);
+    assert_eq!(offered.map(|row| row.id).collect::<Vec<_>>(), vec![obj(12)]);
     assert_eq!(narrowed.selectable(), &[obj(12)]);
 
     // A reveal/inspection without a search still presents every shown card.
@@ -641,28 +642,19 @@ fn tutor_rows_follow_changed_offers_and_keep_unrestricted_searches_complete() {
 }
 
 #[test]
-fn tutor_tab_counts_only_eligible_inspected_cards_and_keeps_other_counts() {
+fn a_pile_counts_every_card_in_it_whatever_is_offered() {
     let mut view = tutor_library();
     view.graveyards[0] = vec![printed(20, 0, "Graveyard card", 1)];
     for offered in [vec![12, 11, 10], vec![15], vec![]] {
         let it = tutor_question(&offered, 0);
         let mut browser = Browser::new();
         browser.follow(&view, Some(&it));
-        assert_eq!(
-            browser.tab_count(BrowseZone::Looking, &view, Some(&it)),
-            offered.len()
-        );
-        assert_eq!(
-            browser.tab_count(BrowseZone::Graveyard(me()), &view, Some(&it)),
-            1
-        );
+        assert_eq!(browser.tab_count(BrowseZone::Looking, &view), 7);
+        assert_eq!(browser.tab_count(BrowseZone::Graveyard(me()), &view), 1);
         assert_eq!(BrowseZone::Looking.count_in(&view), 7);
-        // Like other tabs, the eligible total is independent of text filtering.
+        // What is typed changes nothing about it.
         browser.set_filter("no matching name");
-        assert_eq!(
-            browser.tab_count(BrowseZone::Looking, &view, Some(&it)),
-            offered.len()
-        );
+        assert_eq!(browser.tab_count(BrowseZone::Looking, &view), 7);
         assert!(
             browser
                 .rows(&view, Some(&it), Names::projected())
@@ -673,8 +665,5 @@ fn tutor_tab_counts_only_eligible_inspected_cards_and_keeps_other_counts() {
     }
     let mut manual = Browser::new();
     manual.open_at(BrowseZone::Looking);
-    assert_eq!(manual.tab_count(BrowseZone::Looking, &view, None), 7);
-    // A pending search alone must not turn manual browsing into a chooser.
-    let it = tutor_question(&[15], 0);
-    assert_eq!(manual.tab_count(BrowseZone::Looking, &view, Some(&it)), 7);
+    assert_eq!(manual.tab_count(BrowseZone::Looking, &view), 7);
 }
