@@ -413,11 +413,16 @@ pub(super) fn classes() -> Vec<u8> {
     for (index, value) in header.into_iter().enumerate() {
         dex.put(32 + 4 * index, value);
     }
-    let digest = Sha1::digest(&dex.bytes[32..]);
-    dex.bytes[12..32].copy_from_slice(&digest);
-    let sum = adler32(&dex.bytes[12..]);
-    dex.put(8, sum);
+    seal(&mut dex.bytes);
     dex.bytes
+}
+
+/// Writes the digest of what follows it into the header, and the checksum.
+fn seal(dex: &mut [u8]) {
+    let digest = Sha1::digest(&dex[32..]);
+    dex[12..32].copy_from_slice(&digest);
+    let sum = adler32(&dex[12..]);
+    dex[8..12].copy_from_slice(&sum.to_le_bytes());
 }
 
 /// The checksum in the header (RFC 1950).
@@ -428,6 +433,9 @@ fn adler32(bytes: &[u8]) -> u32 {
     });
     b << 16 | a
 }
+
+#[cfg(test)]
+mod verifier;
 
 #[cfg(test)]
 mod tests {
@@ -482,31 +490,76 @@ mod tests {
         for aligned in [0x1000, 0x1001, 0x2001] {
             assert!(part(aligned).1.is_multiple_of(4));
         }
+    }
 
-        // A part begins with its first entry and ends before the next begins, or
-        // Android refuses the file: every string and every list of types lies in
-        // its own.
-        let within = |kind: u16, at: usize| {
-            let after = parts
-                .iter()
-                .map(|part| part.2)
-                .filter(|to| *to > part(kind).1);
-            (part(kind).1..after.min().unwrap()).contains(&at)
+    /// Android refuses a file for less than these tests used to see: a list of
+    /// types behind the beginning of the strings, and no phone started the client.
+    #[test]
+    fn androids_verifier_takes_the_file() {
+        verifier::verify(&classes()).unwrap();
+    }
+
+    /// Each fault is found by itself: the sums are made right again after it.
+    #[test]
+    fn a_file_with_any_fault_is_refused() {
+        let dex = classes();
+        let map = index(&dex, 52);
+        let mapped = |kind: u16| {
+            let at = (0..index(&dex, map)).map(|part| map + 4 + 12 * part);
+            at.into_iter()
+                .find(|at| dex[*at..at + 2] == kind.to_le_bytes())
+                .unwrap()
         };
-        let strings: Vec<_> = (0..STRINGS.len())
-            .map(|at| index(&dex, index(&dex, 60) + 4 * at))
-            .collect();
-        assert_eq!(strings.first(), Some(&part(0x2002).1));
-        assert!(strings.iter().all(|at| within(0x2002, *at)), "{parts:?}");
-        let mut lists: Vec<_> = (0..PROTOS.len())
-            .map(|shape| index(&dex, index(&dex, 76) + 12 * shape + 8))
-            .chain((0..2).map(|class| index(&dex, index(&dex, 100) + 32 * class + 12)))
-            .filter(|at| *at != 0)
-            .collect();
-        lists.sort_unstable();
-        assert_eq!(lists.first(), Some(&part(0x1001).1));
-        assert_eq!(lists.len(), part(0x1001).0);
-        assert!(lists.iter().all(|at| within(0x1001, *at)), "{parts:?}");
+        let strings = mapped(0x2002) + 8;
+        let first = index(&dex, strings);
+        let class = index(&dex, 100);
+        for (what, at, value) in [
+            ("the strings begin in the list before", strings, first - 8),
+            ("the strings begin a letter late", strings, first + 1),
+            (
+                "one string more than there is",
+                strings - 4,
+                STRINGS.len() + 1,
+            ),
+            ("one string less", strings - 4, STRINGS.len() - 1),
+            (
+                "one list less",
+                mapped(0x1001) + 4,
+                index(&dex, mapped(0x1001) + 4) - 1,
+            ),
+            ("one code less", mapped(0x2001) + 4, 2),
+            ("one class less", mapped(6) + 4, 1),
+            ("a string named inside another", index(&dex, 60), first + 1),
+            ("interfaces that are no list", class + 32 + 12, first),
+            (
+                "a class with another's methods",
+                class + 24,
+                index(&dex, class + 32 + 24),
+            ),
+            ("the methods in the header", 88, METHODS.len() - 1),
+            ("the data's size", 104, index(&dex, 104) - 4),
+        ] {
+            let mut broken = dex.clone();
+            broken[at..at + 4].copy_from_slice(&u32::try_from(value).unwrap().to_le_bytes());
+            seal(&mut broken);
+            assert!(verifier::verify(&broken).is_err(), "{what}");
+        }
+        for (what, at) in [
+            ("the checksum", 8),
+            ("the digest", 12),
+            ("a text", first + 1),
+        ] {
+            let mut broken = dex.clone();
+            broken[at] ^= 1;
+            assert!(verifier::verify(&broken).is_err(), "{what}");
+        }
+        let mut longer = dex.clone();
+        longer.extend([0; 4]);
+        seal(&mut longer);
+        assert!(
+            verifier::verify(&longer).is_err(),
+            "something behind the map"
+        );
     }
 
     /// The format wants each table sorted and without a double, and refuses
