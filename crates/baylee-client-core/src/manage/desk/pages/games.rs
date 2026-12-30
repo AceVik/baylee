@@ -54,11 +54,15 @@ fn seated<'a>(cx: &Cx<'a>, game: &Game, chair: &Chair) -> Option<&'a SeatedPlaye
         .flatten()
 }
 
-/// Whether a chair is said by more than what kind of player sat there.
-fn has_name(cx: &Cx<'_>, game: &Game, chair: &Chair) -> bool {
-    chair.player.is_some()
+/// A seat number still identifies a winner when names are withheld or identical.
+fn winner(cx: &Cx<'_>, game: &Game, chair: &Chair, people: &[String], name: &str) -> String {
+    let known = chair.player.is_some()
         || matches!(chair.sitter, Sitter::House | Sitter::Model)
-        || seated(cx, game, chair).is_some()
+        || seated(cx, game, chair).is_some_and(|p| p.display_name.is_some() || p.ai.is_some());
+    if known && !name.trim().is_empty() && people.iter().filter(|n| *n == name).count() == 1 {
+        return name.to_owned();
+    }
+    Phrase::ManageSeat.fill(cx.lang, &[&(u16::from(chair.seat) + 1).to_string()])
 }
 
 /// Those who sat in `game` and have a page: at the gateway, or at Central.
@@ -103,12 +107,12 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                 .iter()
                 .map(|chair| sat(cx, game, chair))
                 .collect();
-            // Who has no name here is not said to have won: "a ranked player"
-            // is both of them.
             let winners = game
                 .chairs
                 .iter()
-                .filter(|chair| chair.won && has_name(cx, game, chair));
+                .zip(&people)
+                .filter(|(chair, _)| chair.won)
+                .map(|(chair, name)| winner(cx, game, chair, &people, name));
             let mut row = Row::new(
                 game.id.clone(),
                 vec![
@@ -116,7 +120,7 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                     Cell::text(kind(lang, game.kind)),
                     Cell::text(super::format(lang, game.format.as_deref())),
                     Cell::text(people.join(", ")),
-                    won_by(lang, winners.map(|chair| sat(cx, game, chair))),
+                    won_by(lang, winners),
                     Cell::text(how).meant(tone),
                     Cell::length(lang, game.length_secs),
                     game.turns.map_or_else(

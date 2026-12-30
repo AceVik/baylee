@@ -556,7 +556,7 @@ fn step(cx: Cx<'_, '_, '_, '_, '_>) {
 }
 
 /// The table a way back leads to: the one held, or the one the strip is about.
-fn own_table(lobby: &Lobby) -> Option<String> {
+pub(super) fn own_table(lobby: &Lobby) -> Option<String> {
     if let Some(ticket) = lobby.awaiting() {
         return Some(ticket.game_id.clone());
     }

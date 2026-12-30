@@ -18,6 +18,7 @@ use crate::manage::made_up::stand::{MadeUp, NOW, pages};
 use crate::manage::{Kind, Stage};
 
 mod machine;
+mod records;
 mod seasons;
 mod services;
 mod today;

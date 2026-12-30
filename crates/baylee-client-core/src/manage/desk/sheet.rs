@@ -723,6 +723,8 @@ pub enum Key {
 pub struct Cell {
     /// What it says.
     pub text: String,
+    /// A short label in smaller type below the value.
+    pub caption: Option<String>,
     /// By what it is sorted.
     pub key: Key,
     /// How it is meant.

@@ -62,6 +62,11 @@ pub(crate) enum Destructive {
     /// (`account`).
     // PLATFORM(browser): asked by the account page of a Central session.
     SignOutOthers(usize),
+    /// Signing out with a chair or an unfinished deck.
+    SignOut {
+        at_table: bool,
+        unsaved: bool,
+    },
 }
 
 impl Destructive {
@@ -83,6 +88,7 @@ impl Destructive {
             Destructive::RemovePicture => "remove-picture",
             Destructive::TakeName(_) => "take-name",
             Destructive::SignOutOthers(_) => "sign-out-others",
+            Destructive::SignOut { .. } => "sign-out",
         }
     }
 }
@@ -126,6 +132,7 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
             None
         }
         Destructive::SignOutGuest { .. }
+        | Destructive::SignOut { .. }
         | Destructive::AddGateway(_)
         | Destructive::ResetSettingsSection(_)
         | Destructive::FriendInvite(_) => None,
@@ -236,6 +243,10 @@ pub(super) fn draw(
             "",
             Phrase::GuestSwitchGatewayHint,
         ),
+        Destructive::SignOut { at_table: true, .. } => {
+            (Phrase::SignOutAtTable, "", Phrase::SignOutTableHint)
+        }
+        Destructive::SignOut { .. } => (Phrase::BuildDiscardQuestion, "", Phrase::BuildDiscardBody),
         Destructive::LeaveHosting(game) => (
             Phrase::LeaveHostingQuestion,
             state
@@ -301,7 +312,19 @@ pub(super) fn draw(
         subtitle,
         kind,
     );
-    let hint = dialog_body(commands, fonts, metrics, said.text(lang));
+    let both;
+    let mut body = said.text(lang);
+    if matches!(
+        action,
+        Destructive::SignOut {
+            at_table: true,
+            unsaved: true
+        }
+    ) {
+        both = format!("{body}\n{}", Phrase::BuildDiscardBody.text(lang));
+        body = &both;
+    }
+    let hint = dialog_body(commands, fonts, metrics, body);
     let cancel = split_button(
         commands,
         fonts,
@@ -319,7 +342,7 @@ pub(super) fn draw(
         } => Phrase::ShellSwitchGateway,
         Destructive::RemovePicture => Phrase::PictureRemove,
         Destructive::TakeName(_) => Phrase::NameTake,
-        Destructive::SignOutOthers(_) => Phrase::ShellSignOut,
+        Destructive::SignOutOthers(_) | Destructive::SignOut { .. } => Phrase::ShellSignOut,
         Destructive::ResetSettingsSection(_) => Phrase::SettingsResetSectionConfirm,
         _ => Phrase::ConfirmOk,
     };

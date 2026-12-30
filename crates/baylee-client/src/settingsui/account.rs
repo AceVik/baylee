@@ -35,6 +35,8 @@ pub(super) fn account(out: &mut Out, view: &View) {
     identity(out, view);
     if state.central_ready() {
         central::rows(out, view);
+    } else if drawn(Row::SignedIn, state) {
+        central::local_session(out);
     }
     if drawn(Row::OnWebsite, state) {
         on_website(out);

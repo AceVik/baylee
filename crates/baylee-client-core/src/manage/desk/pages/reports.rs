@@ -9,6 +9,9 @@ use super::{
 };
 use crate::manage::central::{Answer, Id, Report, ReportState, written};
 
+mod model;
+pub(in crate::manage::desk) use model::request_previews;
+
 const STATES: [ReportState; 6] = [
     ReportState::New,
     ReportState::Triaged,
@@ -107,7 +110,7 @@ pub(super) fn reports(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                     ),
                     Cell::text(report_state(lang, report.status)).meant(tone(report.status)),
                     Cell::text(kind(cx, &report.kind)),
-                    Cell::text(report.excerpt.clone()),
+                    model::preview(cx, report),
                     priority(cx, report.priority.as_deref()),
                     report
                         .build
@@ -121,6 +124,7 @@ pub(super) fn reports(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         .collect();
     Ok(vec![Block::Table(Table {
         id: "reports",
+        about: 3,
         columns: vec![
             Column::text(cx.text(Phrase::ManageReceivedAt), 7.0).growing(0.3),
             Column::text(cx.text(Phrase::ManageState), 7.0).growing(0.3),
@@ -213,20 +217,27 @@ pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
             Phrase::ActAnswerNo
         }),
     ));
-    let mut blocks = vec![
-        Block::Controls(vec![
-            cx.choice(Some(Phrase::ManageState), states),
-            Control::press(
-                cx.text(Phrase::ManageNoteAdd),
-                Act::Ask(Intent::ReportNote { report: id }),
-            ),
-        ]),
-        Block::Words {
-            label: cx.text(Phrase::ManageReportWords),
-            text: page.text.clone(),
-        },
-        Block::Facts(facts),
-    ];
+    let mut blocks = vec![Block::Controls(vec![
+        cx.choice(Some(Phrase::ManageState), states),
+        Control::press(
+            cx.text(Phrase::ManageNoteAdd),
+            Act::Ask(Intent::ReportNote { report: id }),
+        ),
+    ])];
+    let text = if let Some((warning, body)) = model::split(&page.text) {
+        blocks.push(Block::Words {
+            label: cx.text(Phrase::ManageAiModel),
+            text: warning.to_owned(),
+        });
+        body
+    } else {
+        &page.text
+    };
+    blocks.push(Block::Words {
+        label: cx.text(Phrase::ManageReportWords),
+        text: text.to_owned(),
+    });
+    blocks.push(Block::Facts(facts));
     if let Some(crash) = &report.crash {
         let place = page
             .crash_location

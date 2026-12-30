@@ -65,9 +65,13 @@ impl Table {
             let some = !self.rows.is_empty();
             self.rows.retain(|row| {
                 words.iter().all(|word| {
-                    row.cells
-                        .iter()
-                        .any(|cell| cell.text.to_lowercase().contains(word))
+                    row.cells.iter().any(|cell| {
+                        cell.text.to_lowercase().contains(word)
+                            || cell
+                                .caption
+                                .as_ref()
+                                .is_some_and(|s| s.to_lowercase().contains(word))
+                    })
                 })
             });
             self.hidden = some && self.rows.is_empty();
@@ -106,7 +110,11 @@ impl Table {
         let rows = table.rows.iter().map(|row| {
             row.cells
                 .iter()
-                .map(|cell| cell.copied.clone().unwrap_or_else(|| cell.text.clone()))
+                .map(|cell| match (&cell.copied, &cell.caption) {
+                    (Some(copy), _) => copy.clone(),
+                    (_, Some(label)) => format!("{} · {label}", cell.text),
+                    _ => cell.text.clone(),
+                })
                 .collect::<Vec<_>>()
         });
         let text = tab_separated(std::iter::once(head.collect::<Vec<_>>()).chain(rows));
