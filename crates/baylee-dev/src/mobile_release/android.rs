@@ -524,7 +524,8 @@ impl std::fmt::Display for Manifest<'_> {
         let internet = if training {
             ""
         } else {
-            r#"<uses-permission android:name="android.permission.INTERNET" />"#
+            r#"<uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />"#
         };
         let links = if training {
             ""
@@ -641,6 +642,11 @@ mod tests {
     fn the_icon_and_a_link_both_start_the_one_activity() {
         for purpose in [Purpose::Play, Purpose::Development, Purpose::Training] {
             let xml = manifest("a.b", purpose);
+            assert!(xml.contains(r#"android:allowBackup="false""#));
+            assert_eq!(
+                xml.contains("android.permission.USE_BIOMETRIC"),
+                purpose != Purpose::Training
+            );
             let (activity, alias) = xml.split_once("<activity-alias").expect("both");
             assert!(
                 activity.contains(r#"<activity android:name="app.baylee.client.BayleeActivity""#)

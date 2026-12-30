@@ -56,6 +56,11 @@ unmarked = 0
 places = 1
 unmarked = 0
 
+[baylee-quick]
+places = 6
+unmarked = 0
+raised = "Only Android has an activity and a no-backup directory. Native devices own their prompts and files. The browser refuses without a worker."
+
 [baylee-seat]
 places = 0
 unmarked = 0

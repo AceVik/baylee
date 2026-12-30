@@ -9,6 +9,7 @@
 //! | `baylee-client` | `dev-control`, `dev-reload`, `dev-dylink` |
 //! | `baylee-client-table` | `dev-control`, `dev-reload`, `test-support` |
 //! | `baylee-client-world` | `dev-control` |
+//! | `baylee-quick` | `dev-software` |
 //! | `baylee-gateway` | `dev-table`, `test-packages` |
 //! | `baylee-client-core` | `test-support` |
 //! | `baylee-client-mcp` | `hosted-http` |
@@ -88,6 +89,17 @@ const CLIENT_PACKAGES: [&str; 6] = [
 ///   no default feature reaches; it needs no ONNX Runtime, so it is checked
 ///   whole, tests included, in [`LINUX_CHECKS`].
 const CHECKS: &[(&str, &[&str])] = &[
+    (
+        "device-seal",
+        &[
+            "test",
+            "-p",
+            "baylee-quick",
+            "--features",
+            "dev-software",
+            "--lib",
+        ],
+    ),
     (
         "hosted-mcp-clippy",
         &[
