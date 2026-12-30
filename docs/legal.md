@@ -2216,7 +2216,7 @@ planar die are our own drawings
 with a road through it for planeswalking and a split stone for chaos.
 
 The planar die has a planeswalker symbol and a chaos symbol on two of its
-faces (CR 901.3). Both are Wizards' own designs, so neither is used, traced
+faces (CR 901.3a). Both are Wizards' own designs, so neither is used, traced
 or imitated: a planar die in Baylee says the same with other pictures, as the
 interface does for the mana and set symbols. The rule itself, two marked
 faces of six, is play and no design. No dice maker's or publisher's figures,

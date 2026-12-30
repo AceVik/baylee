@@ -86,7 +86,7 @@ impl Coins {
     }
 }
 
-/// What the planar die (CR 901.3) shows.
+/// What the planar die (CR 901.3a) shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PlanarFace {
     /// One of its four blank faces: nothing happens.

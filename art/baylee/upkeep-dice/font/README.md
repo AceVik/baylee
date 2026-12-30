@@ -15,7 +15,9 @@ cargo run --locked --manifest-path art/baylee/upkeep-dice/font/Cargo.toml --targ
 
 The same run bakes [`BayleeSigns.ttf`](../../../../crates/baylee-client/assets/fonts/BayleeSigns.ttf)
 from [the AI players' sign](../../ai-mark/README.md) and [a controller's
-buttons](../../pad-glyphs/README.md), by the same rules. A font may have
+buttons](../../pad-glyphs/README.md), and
+[`BayleeDice.ttf`](../../../../crates/baylee-dice/src/BayleeDice.ttf) from
+[the marks of coin and planar die](../../dice/README.md), by the same rules. A font may have
 several drawings, each with its own first code.
 
 The generator is a separate Rust workspace. Its dependencies stay out of the

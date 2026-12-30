@@ -20,5 +20,20 @@ them into `crates/baylee-dice/src/BayleeDice.ttf`; the client turns that and
 the interface's bold figures into signed distances the first time a table is
 laid. Everything else about the dice (bodies, crystal, metal, light on the
 felt) is worked out in [`crates/baylee-dice`](../../../crates/baylee-dice/README.md);
-no picture and no model file is behind it. The sounds are registered with
-[the foley](../foley/README.md).
+no picture and no model file is behind it.
+
+## Sound
+
+The dice's taps and the coin's ring are registered with
+[the foley](../foley/README.md). One take is generated, and only its thud on
+the felt is used:
+
+| Date | Model on Higgsfield | Job | Cost |
+| --- | --- | --- | --- |
+| 30 December 2026 | Mirelo SFX Text to Sound (`mirelo_text_to_sfx_2`), four variants of 3 s, the third used | `466dfaac-083e-4e37-acc3-1bf9761628da` | 7.6 credits |
+
+Prompt: "One single heavy gold coin lands on a thick wool felt cloth over a
+wooden table: one soft warm ring, then it wobbles round its rim faster and
+faster and settles flat. Close microphone, dry, isolated." Negative prompt:
+"music, voice, room noise, many coins, cash register". Nothing was supplied
+but these words.
