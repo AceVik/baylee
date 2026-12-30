@@ -715,4 +715,95 @@ fn restored_account(
         401,
         "central logout cannot leave a gateway session authorized"
     );
+    device_restore(endpoint);
+}
+
+fn device_restore(endpoint: &Endpoint) {
+    use baylee_account::{
+        device::DevicePlatform,
+        quick::{Failure, Local},
+    };
+    use baylee_quick::Outcome;
+    let dir = tempfile::tempdir().unwrap();
+    let local = Local::software(dir.path().into(), std::sync::Arc::default());
+    let touch = |blob: &baylee_quick::Blob| local.prompt(blob, "test").poll().unwrap();
+    let login = || {
+        Account::login(
+            endpoint.clone(),
+            "synthetic".into(),
+            PASSWORD.into(),
+            Vec::new(),
+        )
+        .unwrap()
+    };
+    let mut first = login();
+    let id = first.public_id();
+    assert!(first.sign_in_devices(&local).unwrap().offer);
+    local.offered(id).unwrap();
+    assert!(!first.sign_in_devices(&local).unwrap().offer);
+    let platform = DevicePlatform::Macos;
+    assert_eq!(
+        first.enable_device(&local, platform, "Test", |_| Outcome::Cancelled),
+        Err(Failure::Cancelled)
+    );
+    assert!(first.sign_in_devices(&local).unwrap().devices.is_empty());
+    first
+        .enable_device(&local, platform, "Test", touch)
+        .unwrap();
+    let choice = local.choices(endpoint).unwrap().pop().unwrap();
+    assert_eq!(
+        first.sign_in_devices(&local).unwrap().here,
+        Some(choice.device)
+    );
+    first.logout().unwrap();
+    for (outcome, why) in [
+        (Outcome::Cancelled, Failure::Cancelled),
+        (Outcome::LockedOut, Failure::Locked),
+    ] {
+        assert!(
+            matches!(Account::device_login(endpoint.clone(), &local, &choice, |_| outcome), Err(error) if error == why)
+        );
+    }
+    let (mut second, _) = Account::device_login(endpoint.clone(), &local, &choice, touch).unwrap();
+    assert!(second.unproven_device() && !second.password_login());
+    assert_eq!(second.public_id(), id);
+    assert_eq!(second.data().preferences["device_two"], 2);
+    assert!(second.prove_password("incorrect synthetic".into()).is_err());
+    assert!(second.unproven_device());
+    let another = Local::software(dir.path().join("another"), std::sync::Arc::default());
+    let prompts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let asked = prompts.clone();
+    second.password_dialog(move || {
+        asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(PASSWORD.to_owned().into())
+    });
+    second
+        .enable_device(&another, DevicePlatform::Android, "Phone", |blob| {
+            another.prompt(blob, "test").poll().unwrap()
+        })
+        .unwrap();
+    assert_eq!(prompts.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert!(!second.unproven_device() && !second.password_login());
+    let phone = second.sign_in_devices(&another).unwrap().here.unwrap();
+    second.remove_sign_in_device(&another, Some(phone)).unwrap();
+    assert!(another.choices(endpoint).unwrap().is_empty());
+    second
+        .save(Some(serde_json::json!({"restored":true})), None)
+        .unwrap();
+    let mut clerk = baylee_account::clerk::Clerk::new(second);
+    clerk
+        .renew_device(&local, endpoint.clone(), choice.device, touch)
+        .unwrap();
+    let second = clerk.into_account().unwrap();
+    assert!(second.unproven_device());
+    assert_eq!(second.data().preferences["restored"], true);
+    let other = login();
+    assert!(second.check_active().is_err());
+    other.remove_sign_in_device(&another, None).unwrap();
+    assert!(matches!(
+        Account::device_login(endpoint.clone(), &local, &choice, touch),
+        Err(Failure::Password)
+    ));
+    assert!(local.choices(endpoint).unwrap().is_empty());
+    other.logout().unwrap();
 }

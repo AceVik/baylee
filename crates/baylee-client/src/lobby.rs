@@ -53,6 +53,7 @@ use crate::{DuelCommand, DuelPhase, InstalledHost};
 pub(crate) mod central;
 pub(crate) mod deck_appearance;
 pub(crate) mod deck_picker;
+pub(crate) mod quick;
 pub(crate) mod ranked_profile;
 
 /// The ground the lobby sits on — dark enough that the felt never flashes

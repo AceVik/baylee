@@ -3,7 +3,7 @@
 use crate::{Blob, Error, Secret};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, KeyInit, Payload},
+    aead::{AeadInOut, KeyInit, inout::InOutBuf},
 };
 use ed25519_dalek::{Signer, SigningKey};
 use hkdf::Hkdf;
@@ -133,7 +133,7 @@ impl Record {
         blob: Blob,
         secret: &Secret,
         half: &Secret,
-        master: &Secret,
+        master: &[u8; 32],
     ) -> Result<Self, Error> {
         binding.validate()?;
         if !(1..=MAX_BLOB).contains(&blob.0.len()) {
@@ -146,17 +146,18 @@ impl Record {
             wrapped: [0; 48],
         };
         getrandom::fill(&mut record.nonce).map_err(|_| Error::Failed)?;
-        let ciphertext = secret
+        // The SDK lends the input. Only ciphertext goes into our buffer.
+        let header = record.header()?;
+        let (ciphertext, tag) = record.wrapped.split_at_mut(32);
+        let auth = secret
             .cipher(half)?
-            .encrypt(
+            .encrypt_inout_detached(
                 &XNonce::from(record.nonce),
-                Payload {
-                    msg: master.bytes(),
-                    aad: &record.header()?,
-                },
+                &header,
+                InOutBuf::new(master, ciphertext).map_err(|_| Error::Invalid)?,
             )
             .map_err(|_| Error::Authentication)?;
-        record.wrapped.copy_from_slice(&ciphertext);
+        tag.copy_from_slice(&auth);
         Ok(record)
     }
 
@@ -179,25 +180,23 @@ impl Record {
         expected: &Binding,
         secret: &Secret,
         half: &Secret,
-    ) -> Result<Secret, Error> {
+    ) -> Result<Zeroizing<[u8; 32]>, Error> {
         if &self.binding != expected {
             return Err(Error::Authentication);
         }
-        let plain = Zeroizing::new(
-            secret
-                .cipher(half)?
-                .decrypt(
-                    &XNonce::from(self.nonce),
-                    Payload {
-                        msg: &self.wrapped,
-                        aad: &self.header()?,
-                    },
-                )
-                .map_err(|_| Error::Authentication)?,
-        );
-        Ok(Secret::copy(
-            plain.as_slice().try_into().map_err(|_| Error::Invalid)?,
-        ))
+        // Decrypt directly into the SDK's return buffer. No plaintext Vec.
+        let (ciphertext, tag) = self.wrapped.split_at(32);
+        let mut plain = Zeroizing::new([0; 32]);
+        secret
+            .cipher(half)?
+            .decrypt_inout_detached(
+                &XNonce::from(self.nonce),
+                &self.header()?,
+                InOutBuf::new(ciphertext, plain.as_mut_slice()).map_err(|_| Error::Invalid)?,
+                tag.try_into().map_err(|_| Error::Invalid)?,
+            )
+            .map_err(|_| Error::Authentication)?;
+        Ok(plain)
     }
 
     fn header(&self) -> Result<Vec<u8>, Error> {

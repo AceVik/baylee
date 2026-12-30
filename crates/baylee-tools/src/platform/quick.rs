@@ -144,6 +144,28 @@ fn products(target: &Path) -> Result<()> {
     }
     for root in roots {
         for profile in children(&root)? {
+            // A library can be built only as a dependency, without a
+            // top-level artefact or even a linked executable (cargo check).
+            for file in children(&profile.join("deps"))? {
+                if named(&file, "libbaylee_quick-") {
+                    package(&file)?;
+                }
+            }
+            for build in children(&profile.join("build"))? {
+                if named(&build, "baylee-quick-") {
+                    let output = build.join("output");
+                    if output.is_file() {
+                        ensure!(
+                            fs::metadata(&output)?.len() == 0,
+                            "Unexpected link instructions in {}",
+                            output.display()
+                        );
+                    }
+                    for file in children(&build.join("out"))? {
+                        package(&file)?;
+                    }
+                }
+            }
             // Cargo puts the script executable, its run, and the library
             // under separate hashes. The executable itself targets the host.
             for build in children(&profile.join("build/baylee-quick"))? {
@@ -255,6 +277,12 @@ mod tests {
     fn rejects_a_cross_build_link_flag_archive_or_embedded_object() -> Result<()> {
         let root = tempfile::tempdir()?;
         for (_, triple) in TARGETS {
+            let deps = root.path().join(triple).join("release/deps");
+            fs::create_dir_all(&deps)?;
+            let library = deps.join("libbaylee_quick-test.rlib");
+            fs::write(&library, "baylee_enclave_unseal")?;
+            assert!(products(root.path()).is_err());
+            fs::remove_file(library)?;
             let dir = root
                 .path()
                 .join(triple)

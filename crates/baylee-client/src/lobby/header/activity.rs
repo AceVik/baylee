@@ -268,6 +268,16 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     }
     if state.central_ready() {
         others(commands, content, kit, state);
+        if state.quick().is_some_and(|view| view.unproven) {
+            act(
+                commands,
+                foot,
+                kit,
+                '\u{f505}',
+                Phrase::ManageRoleGateway,
+                HeaderPress::CheckAdministration,
+            );
+        }
         act(
             commands,
             foot,

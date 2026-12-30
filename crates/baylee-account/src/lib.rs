@@ -36,11 +36,14 @@ pub mod reports;
 pub use baylee_tower_api as tower_api;
 pub use central_api::{
     Bearer, Endpoint, Error, SignedToken, Token, admin, advent, assistant, challenges,
-    chat as chat_api, email, funding, gateway, groups, owner, picture, profile, ranked, social,
-    terms, wire,
+    chat as chat_api, device, email, funding, gateway, groups, owner, picture, profile, ranked,
+    social, terms, wire,
 };
 #[cfg(feature = "client")]
 pub use central_client as sdk;
+// PLATFORM(browser): the page never holds a local seal or a lent master key.
+#[cfg(all(feature = "client", not(target_arch = "wasm32")))]
+pub use machine::quick;
 #[cfg(feature = "asks")]
 pub use said::{
     AccountSummary, Arrival, ArtPages, CreatedInvite, FriendInvites, GatewayDeckImport,

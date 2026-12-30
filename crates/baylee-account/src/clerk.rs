@@ -244,6 +244,16 @@ impl Clerk {
         }
     }
 
+    /// Borrow the local account for a job that must replace its session.
+    /// As with [`Self::account`], a remote clerk cannot lend the account.
+    #[cfg(feature = "client")]
+    pub fn account_mut(&mut self) -> Option<&mut Account> {
+        match &mut self.home {
+            Home::Here(account) => Some(account),
+            Home::Far(_) => None,
+        }
+    }
+
     /// The account, once no job asks any more.
     #[cfg(feature = "client")]
     #[must_use]
@@ -538,7 +548,7 @@ questions! {
             = |account| account.play_challenge(id);
         /// [`Account::advent`].
         Advent: advent(request: advent::Request) -> Result<advent::Response, Error>
-            = |account| account.advent(request);
+            = |account| account.watch_or_play(&request);
         /// [`Account::assistant_offer`].
         AssistantOffer: assistant_offer() -> Result<assistant::Offer, Error>
             = |account| account.assistant_offer();
@@ -554,6 +564,28 @@ questions! {
             = |account| account.assistant_cancel(job);
     }
     here {
+        /// Read the list of sign-in devices.
+        Devices: devices() -> Result<Vec<crate::device::DeviceInfo>, Error>
+            = |account| account.session.devices(&account.http);
+        /// Register a gateway.
+        Register: register_gateway(origin: String, metadata: crate::gateway::GatewayMetadata)
+            -> Result<central_client::GatewayRegistration, Error>
+            = |account| account.register_gateway(&origin, &metadata);
+        /// Name the gateway administrators.
+        Admins: set_gateway_admins(gateway: [u8;16], revision: u64, accounts: Vec<[u8;16]>)
+            -> Result<u64, Error> = |account| account.set_gateway_admins(gateway, revision, &accounts);
+        /// Change or read the e-mail address.
+        Email: email(request: crate::email::EmailRequest) -> Result<crate::email::EmailState, Error>
+            = |account| account.email(request);
+        /// Change the password.
+        Password: change_password(new: Zeroizing<String>) -> Result<(), Error>
+            = |account| account.change_password(new);
+        /// Begin deletion with the password.
+        BeginDeletion: start_deletion() -> Result<central_client::Deletion, Error>
+            = |account| account.start_deletion();
+        /// Finish an explicitly confirmed deletion.
+        Delete: delete_account(deletion: central_client::Deletion) -> Result<(), Error>
+            = |account| account.delete_account(deletion);
         // The administration page, which no gateway opens to a browser.
 
         /// [`Account::finish_migration`]: only a sign-in with a password leaves one.
@@ -566,23 +598,23 @@ questions! {
             = |account| account.administers(&gateway);
         /// [`Account::administer`].
         Administer: administer(gateway: String) -> Result<Administration, Turned>
-            = |account| account.administer(&gateway);
+            = |account| account.open_admin(&gateway);
         /// [`Account::administrator_token`].
         AdministratorToken: administrator_token(gateway: String) -> Result<SignedToken, Error>
-            = |account| account.administrator_token(&gateway);
+            = |account| account.admin_token(&gateway);
         /// [`Account::act_token`].
         ActToken: act_token(gateway: String, act: GatewayAct, game: String)
-            -> Result<SignedToken, Error> = |account| account.act_token(&gateway, act, &game);
+            -> Result<SignedToken, Error> = |account| account.act_as_admin(&gateway, act, &game);
         /// [`Account::order_token`].
         OrderToken: order_token(gateway: String, order: GatewayOrder)
             -> Result<Option<SignedToken>, Error>
-            = |account| account.order_token(&gateway, order);
+            = |account| account.order_as_admin(&gateway, &order);
         /// [`Account::administration`].
         AskCentral: administration(ask: admin::client::Ask) -> Result<serde_json::Value, Error>
-            = |account| account.administration(ask);
+            = |account| account.read_as_admin(&ask);
         /// [`Account::change_at_central`].
         ChangeAtCentral: change_at_central(change: admin::client::Change) -> Result<bool, Error>
-            = |account| account.change_at_central(change);
+            = |account| account.change_as_admin(&change);
     }
 }
 

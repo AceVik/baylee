@@ -56,6 +56,8 @@ pub(crate) enum Press {
 /// A control more than one screen draws.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SharedPress {
+    /// An installed client's device sign-in.
+    Quick(super::quick::Act),
     /// Put the caret in this field.
     Focus(Field),
     /// Show a masked field in the clear, or cover it again.
@@ -116,6 +118,7 @@ impl SharedPress {
             settings,
         } = cx;
         match self {
+            SharedPress::Quick(action) => super::quick::press(state, action),
             SharedPress::ToggleMusic => {
                 if let Some(settings) = settings.as_mut() {
                     settings.music.toggle();

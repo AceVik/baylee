@@ -70,6 +70,8 @@ pub(crate) enum HeaderPress {
     Report,
     /// Switch gateway while staying signed into Central.
     SwitchGateway,
+    /// Ask for proof before learning whether this account may administer.
+    CheckAdministration,
     /// Straight to another saved gateway, by its place in
     /// [`LobbyState::displayed_gateways`].
     ToGateway(usize),

@@ -169,6 +169,18 @@ then `2` reads 12), falls back to the digit alone when appending would leave
 the offered range, and `⌫` takes one off. Twelve presses of `↑` is not a way
 to say "X is my whole hand of lands".
 
+## Sign in with a device
+
+When the name on Central's form has a saved device, the device button
+beside Sign in takes focus. Enter, Space or the controller's confirm
+asks the system to check the player. Focus alone never starts a prompt.
+Tab and Shift+Tab reach the usual password field and Sign in button.
+The device button follows Sign in in this order. With more than one
+saved name, the next-name button follows the username field.
+
+Enter sends the password in the separate proof dialog. Escape cancels
+that operation and leaves the current session alone.
+
 ## Adventure exploration
 
 In character creation and selection, drag horizontally on the preview
@@ -512,7 +524,7 @@ always armed, in two presses rather than three.
 "choose two", spree; `docs/client.md` §"Which way to cast it is asked before
 anything is tapped"). Its rows are its modes, each with a box, and a last row
 that casts what is ticked and carries the `Enter` cap instead of a digit. The
-keys are the zone dialog's sheet's (§"The sheet a question opened"): a digit
+keys are this sheet's own (in §"The zone dialog" `Enter` takes a card): a digit
 ticks or unticks the mode on its row and casts nothing, so several digits in a
 row tick several modes; `Space` and the activate key tick the row the cursor
 is on, or press it when it is the cast row or another way to cast; `Enter`
@@ -579,8 +591,8 @@ A question whose keys these are is one `Browser::answers_here` says yes to: the
 dialog was opened for a choice (`Browser::follow` is the only door that does
 it), the choice is this seat's, and it has bounds. A tap on a pile is refused
 while one stands, since it would hand the dialog to the pile. The sheet of the
-triggers draws in the same place and has its own keys (§"Confirm / pass" above,
-and `docs/client.md` on it).
+triggers draws in the same place and has its own keys (*Confirm / pass* in the
+first table, and `docs/client.md` on it).
 
 A controller's directions go from control to control and *Accept* presses the
 one they stand on; *Send* sends, *Undo* takes the last change back, and *Back*
