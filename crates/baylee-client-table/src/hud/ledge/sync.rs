@@ -215,17 +215,6 @@ pub fn sync_ledge(
         answers.retain(|(says, _)| *says != Says::Answer(PromptAction::SkipTurn));
         answers.len() < before
     };
-    if controls.phone
-        && !elsewhere
-        && !waiting
-        && !over
-        && let Some((id, cost)) = crate::planeworld::offer(&duel)
-    {
-        answers.push((
-            Says::Command(super::MenuAction::RollPlanarDie(id, cost)),
-            crate::planeworld::roll_label(lang, cost),
-        ));
-    }
     let answers = answers;
     layout.skips = skips;
     // A payment being drafted — an armed deed that taps for its mana, or an

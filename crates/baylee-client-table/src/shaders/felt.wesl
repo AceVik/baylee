@@ -186,12 +186,13 @@ fn world_at(table: vec2<f32>) -> vec3<f32> {
         paint = mix(paint, film_at(uv), params.world.y * (1.0 - mute));
     }
     let lane = smoothstep(0.055, 0.17, off_axis);
-    let base = vec3<f32>(0.009, 0.016, 0.027);
-    let glass = base + (vec3<f32>(1.0) - base) * paint * mix(0.57, 0.26, lane);
-    // Scale all three channels together so the hue survives a white sky.
-    let luminance = dot(glass, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let ceiling = mix(0.19, 0.082, lane);
-    return glass * min(1.0, ceiling / luminance);
+    // A soft shoulder in linear light. For light L the result A*L/(1+B*L)
+    // has a positive slope even at white. A single gain preserves the
+    // colour ratios and adds no light to black.
+    let light = dot(paint, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let exposure = mix(0.94, 0.39, lane);
+    let shoulder = mix(0.52, 0.77, lane);
+    return paint * (exposure / (1.0 + shoulder * light));
 }
 
 // The molten seam's colours, display-referred: emitted, never lit — white

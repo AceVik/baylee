@@ -2,26 +2,43 @@
 
 use super::*;
 
-/// WCAG contrast in linear light. The screen blend, film and bright front
-/// all pass through this same ceiling before the text's ground is drawn.
+#[test]
+fn the_glass_keeps_black_and_distinguishes_bright_tones() {
+    let shader = include_str!("../../../shaders/felt.wesl");
+    let pair = |key| {
+        let (_, values) = shader.split_once(key).unwrap();
+        let (values, _) = values.split_once(", lane);").unwrap();
+        let (middle, lane) = values.split_once(',').unwrap();
+        [
+            middle.parse::<f32>().unwrap(),
+            lane.trim().parse::<f32>().unwrap(),
+        ]
+    };
+    let exposure = pair("let exposure = mix(");
+    let shoulder = pair("let shoulder = mix(");
+    assert!(shader.contains("return paint * (exposure / (1.0 + shoulder * light));"));
+    for i in 0..2 {
+        let through = |l: f32| exposure[i] * l / (1. + shoulder[i] * l);
+        assert!(through(0.).abs() < f32::EPSILON);
+        for n in 1..=255_u8 {
+            let at = f32::from(n) / 255.;
+            assert!(through(at) > through(at - 1. / 255.));
+        }
+        assert!(through(1.) - through(0.8) > 0.025);
+        assert!(through(1.) < 1.);
+    }
+    assert!(exposure[0] / (1. + shoulder[0]) > 0.55);
+}
+
+/// The letters must read even over pure white, including the moving front.
 #[test]
 fn even_the_brightest_world_leaves_the_step_and_turn_readable() {
-    let shader = include_str!("../../../shaders/felt.wesl");
-    let (_, values) = shader
-        .split_once("let ceiling = mix(")
-        .expect("glass ceiling");
-    let (values, _) = values.split_once(", lane);").expect("middle and lanes");
-    let (middle, lane) = values.split_once(',').unwrap();
-    let middle: f32 = middle.parse().unwrap();
-    let lane: f32 = lane.trim().parse().unwrap();
-    assert!(lane > 0.0 && lane < middle && middle < 1.0);
-    assert!(shader.contains("return glass * min(1.0, ceiling / luminance);"));
     let luminance = |colour: Color| {
         let c = colour.to_linear();
         0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue
     };
     let opacity = PLANE_GROUND.alpha();
-    for light in [middle, lane] {
+    for light in [0., 1.] {
         let background = luminance(PLANE_GROUND) * opacity + light * (1.0 - opacity);
         for ink in [palette::CANDLE, palette::DOCK_INK] {
             let foreground = luminance(ink) * ink.alpha() + background * (1.0 - ink.alpha());

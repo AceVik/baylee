@@ -1165,11 +1165,13 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
             player,
             plane: card.clone(),
             first: true,
+            remaining: Some(39),
         },
         LogEvent::Planeswalked {
             player,
             plane: card.clone(),
             first: false,
+            remaining: Some(39),
         },
         LogEvent::Voted {
             player,

@@ -60,7 +60,10 @@ pub struct Planes {
     pub open: bool,
     /// Newest first. A retelling restores these without throwing.
     pub rolls: [Option<Roll>; 3],
+    /// Face-down cards in the shared planar deck, when the host reports it.
+    pub remaining: Option<u32>,
     badge: f32,
+    start_fade: f32,
     travel: Option<f32>,
 }
 
@@ -80,16 +83,25 @@ impl Planes {
                         throw(roll);
                     }
                 }
-                LogEvent::Planeswalked { first, .. } => {
-                    self.open = false;
-                    self.travel = (live && !first).then_some(0.0);
+                LogEvent::Planeswalked {
+                    first, remaining, ..
+                } => {
+                    self.remaining = remaining;
+                    self.arrive(live && !first);
                 }
                 _ => {}
             }
         }
     }
 
-    /// The last face stands beside the button for four seconds.
+    /// A second planeswalk picks up the mats where the first left them.
+    pub fn arrive(&mut self, animate: bool) {
+        self.open = false;
+        self.start_fade = self.passage().1;
+        self.travel = animate.then_some(0.);
+    }
+
+    /// The most recent live face stays marked for four seconds.
     #[must_use]
     pub fn badge(&self) -> Option<Roll> {
         self.rolls[0].filter(|_| self.badge > 0.0)
@@ -120,7 +132,8 @@ impl Planes {
             let x = v.clamp(0.0, 1.0);
             x * x * (3.0 - 2.0 * x)
         };
-        (ease(t / 1.2), ease(t / 0.32) * ease((2.0 - t) / 0.55))
+        let fade = self.start_fade + (1. - self.start_fade) * ease(t / 0.32);
+        (ease(t / 1.2), fade * ease((2.0 - t) / 0.55))
     }
 }
 
@@ -186,6 +199,7 @@ pub(crate) mod tests {
             player,
             plane: baylee_view::LogObject::Hidden,
             first: false,
+            remaining: Some(39),
         }));
         let mut planes = Planes::default();
         let mut thrown = Vec::new();
@@ -204,6 +218,21 @@ pub(crate) mod tests {
         assert_eq!(retold.rolls, planes.rolls);
         assert_eq!(retold.badge(), None);
         assert_eq!(retold.passage(), (1.0, 0.0));
+    }
+
+    #[test]
+    fn a_second_passage_does_not_flash_the_mats_or_wait_for_a_movie() {
+        let mut planes = Planes::default();
+        planes.arrive(true);
+        planes.tick(0.68, false, true);
+        let fade = planes.passage().1;
+        planes.arrive(true);
+        planes.tick(0.25, false, false);
+        assert_eq!(planes.passage(), (0., fade));
+        planes.tick(1.2, false, true);
+        assert_eq!(planes.passage(), (1., 1.));
+        planes.tick(0.8, false, true);
+        assert_eq!(planes.passage(), (1., 0.));
     }
 
     #[test]

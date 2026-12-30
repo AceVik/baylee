@@ -240,6 +240,13 @@ impl Impact {
         target: Target,
         count: Count<'_>,
     ) -> Option<Self> {
+        // Targets are chosen before a "may" is answered (CR 603.5).
+        // Preview the consequence of a yes, including for aimed triggers
+        // already on the stack. The choice still belongs to resolution.
+        let effects = match effects {
+            [Effect::MayDo { effects }] => *effects,
+            other => other,
+        };
         let read = match target {
             Target::Object(id) => {
                 let card = view

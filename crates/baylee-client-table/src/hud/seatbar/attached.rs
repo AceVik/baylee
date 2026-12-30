@@ -2152,7 +2152,7 @@ pub(super) fn spawn_turn(
     commands.entity(panel).add_child(row);
 }
 
-const PLANE_GROUND: Color = Color::srgba(0.018, 0.029, 0.047, 0.82);
+const PLANE_GROUND: Color = Color::srgba(0.018, 0.029, 0.047, 0.96);
 
 fn plane_ground() -> impl Bundle {
     (

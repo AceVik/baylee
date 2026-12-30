@@ -1653,6 +1653,7 @@ pub struct CardMotion<'w> {
 type SheetToRead = Or<(
     With<revealed::RevealSheet>,
     With<dungeonmap::sheet::DungeonSheet>,
+    With<planeplate::Plate>,
     With<administrator::HandsDock>,
 )>;
 

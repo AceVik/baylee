@@ -104,10 +104,31 @@ pub struct Glass {
     #[cfg(feature = "dev-control")]
     trial: Option<usize>,
     #[cfg(feature = "dev-control")]
+    step: Option<u16>,
+    #[cfg(feature = "dev-control")]
     pub(crate) mats: bool,
 }
 
 impl Glass {
+    /// One interval on the paused offline scene clock.
+    #[cfg(feature = "dev-control")]
+    pub fn step(&mut self, millis: u16) {
+        self.step = Some(millis.min(2000));
+    }
+
+    /// How much of the decoded frame is currently showing.
+    #[cfg(feature = "dev-control")]
+    #[must_use]
+    pub fn film_opacity(&self) -> f32 {
+        self.opacity
+    }
+
+    pub(crate) fn poster(&self, duel: &Duel) -> Option<Handle<Image>> {
+        (self.world == World::current(duel))
+            .then(|| self.still.clone())
+            .flatten()
+    }
+
     /// A passive offline harness may inspect any composition on this table.
     /// No seed supplies a file name or changes the engine's offer.
     #[cfg(feature = "dev-control")]
@@ -136,7 +157,9 @@ impl Glass {
         if let Some(loops) = loops {
             loops.project(None);
         }
-        self.old = self.still.take();
+        if self.still.is_some() {
+            self.old = self.still.take();
+        }
         self.world = world;
         self.opacity = 0.0;
         self.requested_movie = moving;
@@ -207,6 +230,8 @@ pub(crate) fn show(
     let loops = loops.as_deref();
     let duel = duel.bypass_change_detection();
     let glass = &mut duel.glass;
+    #[cfg(feature = "dev-control")]
+    let dt = glass.step.take().map_or(dt, |ms| f32::from(ms) / 1000.);
     if glass.world != world {
         glass.change(world, moving, loops);
     }

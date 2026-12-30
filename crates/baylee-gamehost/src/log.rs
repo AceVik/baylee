@@ -1039,6 +1039,7 @@ impl GameLog {
                         player: *player,
                         plane,
                         first: from.is_none(),
+                        remaining: state.planar.as_deref().map(baylee_engine::planar::Planar::remaining),
                     },
                     vec![sees],
                 );

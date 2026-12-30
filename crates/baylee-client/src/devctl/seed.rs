@@ -35,6 +35,8 @@ struct Seed {
     plane_mats: Option<bool>,
     plane_layout: Option<String>,
     plane_open: Option<bool>,
+    /// Advance the passage by one measured interval while the scene is paused.
+    plane_step_ms: Option<u16>,
     friends: usize,
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
@@ -364,6 +366,7 @@ fn stage_scene(seed: &Seed, duel: Option<&mut Duel>) -> Result<(), &'static str>
         && seed.plane_mats.is_none()
         && seed.plane_layout.is_none()
         && seed.plane_open.is_none()
+        && seed.plane_step_ms.is_none()
     {
         return Ok(());
     }
@@ -383,6 +386,9 @@ fn stage_scene(seed: &Seed, duel: Option<&mut Duel>) -> Result<(), &'static str>
     }
     if let Some(open) = seed.plane_open {
         table.planes.open = open;
+    }
+    if let Some(ms) = seed.plane_step_ms {
+        table.glass.step(ms);
     }
     if let Some(layout) = layout {
         table.arrangement_game = Some(layout);

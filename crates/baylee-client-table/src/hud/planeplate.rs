@@ -1,10 +1,13 @@
-//! A plane lies across its plate. The die, result and controller have their
-//! own ground and never cover a printing.
+//! The plane shares the arrangement switcher's row. Both it and the
+//! sheet use the same live offer.
+
+mod row;
+
 use super::{
-    CardLens, CardTextures, Hint, HudRoot, LogLink, MenuAction, MenuButton, UiFonts, glyph,
-    icon_tf, palette, scale, seat_colour, seat_name, tf, tf_bold, tf_serif,
+    Hint, HudRoot, MenuAction, MenuButton, UiFonts, glyph, icon_tf, palette, scale, seat_colour,
+    seat_name, tf, tf_bold, tf_serif,
 };
-use crate::{Duel, cardtext::CardTexts, planeworld, ui_button::UiButton};
+use crate::{Duel, cardtext::CardTexts, planeworld, textures::CardTextures, ui_button::UiButton};
 use baylee_client_core::{
     Lang, Phrase,
     images::{ArtSize, ImageKey},
@@ -12,10 +15,11 @@ use baylee_client_core::{
 };
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_view::CardIdentity;
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::ScrollPosition};
+pub(crate) use row::clearance;
 
 #[derive(Component)]
-pub(crate) struct Plate;
+pub struct Plate;
 
 #[derive(PartialEq)]
 pub(crate) struct Reading {
@@ -23,10 +27,13 @@ pub(crate) struct Reading {
     controller: PlayerId,
     price: Option<(ObjectId, u32)>,
     rolls: [Option<Roll>; 3],
-    badge: Option<Roll>,
+    remaining: Option<u32>,
     lang: Lang,
     words: u64,
     arrived: bool,
+    still: Option<Handle<Image>>,
+    pill: f32,
+    inset: Vec2,
     window: Vec2,
     phone: bool,
     open: bool,
@@ -36,7 +43,9 @@ pub(crate) struct Reading {
 pub(crate) struct Paper<'w, 's> {
     windows: Query<'w, 's, &'static Window>,
     ui: Option<Res<'w, UiScale>>,
-    input: Option<Res<'w, crate::shellkit::InputClass>>,
+    frame: Res<'w, crate::arrangement::ArrangementFrame>,
+    edges: Option<Res<'w, scale::SafeEdges>>,
+    faces: Res<'w, Assets<Font>>,
     fonts: Res<'w, UiFonts>,
     texts: Res<'w, CardTexts>,
     settings: Res<'w, crate::settings::ClientSettings>,
@@ -55,17 +64,37 @@ pub(crate) fn sync(
     let next = duel.view.as_ref().and_then(plane).and_then(|object| {
         let card = object.card?;
         let key = ImageKey::of(card, ArtSize::Normal);
+        let window = paper.windows.single().ok()?;
+        let frame = &paper.frame;
+        let phone = frame.class() == baylee_client_core::tableview::TableFrame::Phone;
+        let pill = if phone || !frame.switchable() {
+            0.
+        } else {
+            crate::arrangement::pill_width(
+                crate::arrangement::pill_names(&duel, &paper.settings.table, frame),
+                frame.compact_pill,
+            ) + 6.
+        };
         Some(Reading {
             card,
             controller: object.controller,
             price: planeworld::offer(&duel),
             rolls: duel.planes.rolls,
-            badge: duel.planes.badge(),
+            remaining: duel.planes.remaining,
             lang: Lang::of(&paper.settings.lang),
             words: paper.texts.generation(),
             arrived: paper.textures.has_arrived(key),
-            window: scale::window_space(&paper.windows, paper.ui.as_deref())?,
-            phone: super::stands_as_a_phone(&duel, paper.input.as_deref()),
+            still: if duel.planes.open {
+                duel.glass.poster(&duel)
+            } else {
+                None
+            },
+            window: scale::space(window, paper.ui.as_deref()),
+            inset: paper.edges.as_deref().map_or(Vec2::ZERO, |e| {
+                e.margin(window, paper.ui.as_deref().map_or(1., |s| s.0))
+            }),
+            pill,
+            phone,
             open: duel.planes.open,
         })
     });
@@ -93,16 +122,20 @@ pub(crate) fn sync(
         statics,
         &paper.assets,
     );
+    let player = seat_name(read.lang, Some(statics), read.controller);
+    let mut controller = Phrase::PlaneController.fill(read.lang, &[&player]);
+    if let Some(number) = read.remaining {
+        controller.push_str("   ·   ");
+        controller.push_str(&Phrase::PlaneDeck.fill(read.lang, &[&number.to_string()]));
+    }
     let page = Page {
         read,
         fonts: &paper.fonts,
         title: &text.name,
         image: read.arrived.then_some(image),
         rim: seat_colour(view.seat, Some(statics), read.controller),
-        controller: Phrase::PlaneController.fill(
-            read.lang,
-            &[&seat_name(read.lang, Some(statics), read.controller)],
-        ),
+        player: &player,
+        controller,
     };
     let panel = if read.open {
         let rules = paper
@@ -111,7 +144,10 @@ pub(crate) fn sync(
             .unwrap_or(text.oracle_text);
         page.sheet(&mut commands, &duel, &rules)
     } else {
-        page.plate(&mut commands)
+        page.plate(
+            &mut commands,
+            &crate::face::Widths::of(paper.faces.get(&paper.fonts.bold)),
+        )
     };
     commands.entity(panel).insert(Plate);
     super::add_child_if_alive(&mut commands, root, panel);
@@ -121,6 +157,7 @@ struct Page<'a> {
     read: &'a Reading,
     fonts: &'a UiFonts,
     title: &'a str,
+    player: &'a str,
     image: Option<Handle<Image>>,
     rim: Color,
     controller: String,
@@ -177,210 +214,35 @@ impl Page<'_> {
                 ))
                 .id();
             commands.entity(photo).add_child(card);
-        } else if self.read.phone && !self.read.open {
+        } else if let Some(still) = &self.read.still {
+            let landscape = commands
+                .spawn((
+                    Node {
+                        width: px(width),
+                        height: px(width * 9. / 16.),
+                        ..default()
+                    },
+                    ImageNode::new(still.clone()),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(photo).add_child(landscape);
+        } else {
             line(
                 commands,
                 photo,
                 &glyph::GLOBE.to_string(),
-                icon_tf(self.fonts, 23.0),
+                icon_tf(self.fonts, 40.),
                 palette::CANDLE,
             );
-        } else {
-            line(
-                commands,
-                photo,
-                self.title,
-                tf_serif(self.fonts, if self.read.open { 21.0 } else { 15.0 }, 700),
-                palette::DOCK_INK,
-            );
-            if !self.read.open {
-                line(
-                    commands,
-                    photo,
-                    &self.controller,
-                    tf(self.fonts, 11.0),
-                    palette::PARCHMENT,
-                );
-            }
         }
         photo
     }
 
-    fn plate(&self, commands: &mut Commands) -> Entity {
-        let phone = self.read.phone;
-        let width = if phone { 64.0 } else { 220.0 };
-        let height = if !phone && self.image.is_none() {
-            66.0
-        } else {
-            width * 488.0 / 680.0
-        };
-        let total = width + if phone { 4.0 } else { 116.0 };
-        let panel = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(if phone { 60.0 } else { 10.0 }),
-                    left: if phone {
-                        Val::Auto
-                    } else {
-                        px((self.read.window.x - total) * 0.5)
-                    },
-                    right: if phone { px(9) } else { Val::Auto },
-                    column_gap: px(6),
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                ZIndex(super::Z_STACK),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let card = self.picture(commands, width, height);
-        commands.entity(card).insert((
-            UiButton,
-            MenuButton {
-                action: MenuAction::TogglePlane,
-            },
-            LogLink {
-                card: Some(self.read.card),
-                token: None,
-            },
-            CardLens,
-            Hint(format!("{} · {}", self.title, self.controller)),
-        ));
-        commands.entity(panel).add_child(card);
-        if !phone {
-            let side = tile(
-                commands,
-                Node {
-                    width: px(106),
-                    padding: UiRect::all(px(5)),
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(8)),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(4),
-                    ..default()
-                },
-                palette::DOCK_EDGE,
-            );
-            if self.image.is_some() {
-                line(
-                    commands,
-                    side,
-                    &self.controller,
-                    tf(self.fonts, 11.),
-                    palette::DOCK_INK,
-                );
-            }
-            self.die(commands, side);
-            if let Some(roll) = self.read.badge {
-                line(
-                    commands,
-                    side,
-                    face_name(roll.face).text(self.read.lang),
-                    tf_bold(self.fonts, 12.),
-                    palette::CANDLE,
-                );
-            }
-            commands.entity(panel).add_child(side);
-        }
-        panel
-    }
-
-    fn die(&self, commands: &mut Commands, parent: Entity) {
-        let lang = self.read.lang;
-        let available = self.read.price;
-        let button = commands
-            .spawn((
-                UiButton,
-                Node {
-                    min_height: px(50),
-                    min_width: px(86),
-                    padding: UiRect::axes(px(6), px(4)),
-                    border_radius: BorderRadius::all(px(6)),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    column_gap: px(5),
-                    ..default()
-                },
-                BackgroundColor(if available.is_some() {
-                    palette::CANDLE
-                } else {
-                    Color::srgb(0.13, 0.16, 0.18)
-                }),
-            ))
-            .id();
-        let ink = if available.is_some() {
-            palette::PARCHMENT_INK
-        } else {
-            palette::PARCHMENT
-        };
-        line(
-            commands,
-            button,
-            &glyph::DICE.to_string(),
-            icon_tf(self.fonts, 17.0),
-            ink,
-        );
-        if let Some((id, cost)) = available {
-            commands.entity(button).insert((
-                MenuButton {
-                    action: MenuAction::RollPlanarDie(id, cost),
-                },
-                Hint(planeworld::roll_label(lang, cost)),
-            ));
-            if cost == 0 {
-                line(
-                    commands,
-                    button,
-                    Phrase::PlaneRollFree.text(lang),
-                    tf_bold(self.fonts, 11.5),
-                    ink,
-                );
-            } else {
-                let pip = commands
-                    .spawn((
-                        Node {
-                            min_width: px(25),
-                            height: px(25),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            border_radius: BorderRadius::all(percent(50)),
-                            ..default()
-                        },
-                        BackgroundColor(palette::DOCK_INK),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                line(
-                    commands,
-                    pip,
-                    &cost.to_string(),
-                    tf_bold(self.fonts, 14.),
-                    ink,
-                );
-                commands.entity(button).add_child(pip);
-            }
-        } else {
-            commands.entity(button).insert((
-                bevy::ui::InteractionDisabled,
-                Hint(Phrase::PlaneRollWhy.text(lang).to_owned()),
-            ));
-            line(
-                commands,
-                button,
-                Phrase::PlaneRoll.text(lang),
-                tf_bold(self.fonts, 11.),
-                ink,
-            );
-        }
-        commands.entity(parent).add_child(button);
-    }
-
     fn sheet(&self, commands: &mut Commands, duel: &Duel, rules: &str) -> Entity {
         let room = self.read.window;
-        let w = (room.x - 26.0).min(922.0);
-        let h = (room.y - 24.0).min(520.0);
+        let w = (room.x - 2. * self.read.inset.x - 26.0).min(922.0);
+        let h = (room.y - 2. * self.read.inset.y - 24.0).min(520.0);
         let veil = commands
             .spawn((
                 Node {
@@ -392,6 +254,7 @@ impl Page<'_> {
                     ..default()
                 },
                 ZIndex(super::Z_MENU),
+                Pickable::default(),
                 BackgroundColor(Color::BLACK.with_alpha(0.63)),
             ))
             .id();
@@ -410,20 +273,14 @@ impl Page<'_> {
             self.rim,
         );
         commands.entity(veil).add_child(panel);
-        let art_w = (w * 0.39).min((h - 132.0) * 680.0 / 488.0).max(100.);
-        let portrait = commands
-            .spawn(Node {
-                width: px(art_w + 4.),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(10),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .id();
-        let picture = self.picture(commands, art_w, art_w * 488.0 / 680.0);
-        commands.entity(portrait).add_child(picture);
-        self.die(commands, portrait);
-        let copy = self.rules(commands, duel, rules, w - art_w - 115.);
+        let art_w = (w * 0.39).min((h - 48.0) * 680.0 / 488.0).max(100.);
+        let aspect = if self.image.is_none() && self.read.still.is_some() {
+            9. / 16.
+        } else {
+            488. / 680.
+        };
+        let portrait = self.picture(commands, art_w, art_w * aspect);
+        let copy = self.rules(commands, duel, rules, h - 36.);
         let close = self.close(commands);
         commands
             .entity(panel)
@@ -431,16 +288,34 @@ impl Page<'_> {
         veil
     }
 
-    fn rules(&self, commands: &mut Commands, duel: &Duel, rules: &str, width: f32) -> Entity {
+    fn rules(&self, commands: &mut Commands, duel: &Duel, rules: &str, height: f32) -> Entity {
         let lang = self.read.lang;
-        let copy = commands
+        let column = commands
             .spawn(Node {
-                width: px(width),
+                flex_grow: 1.,
+                flex_basis: px(0),
+                min_width: px(0),
+                max_height: px(height),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(9),
+                row_gap: px(14),
                 ..default()
             })
             .id();
+        let copy = commands
+            .spawn((
+                Node {
+                    min_height: px(0),
+                    overflow: Overflow::scroll_y(),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(9),
+                    ..default()
+                },
+                super::Scrolls,
+                ScrollPosition::default(),
+                Pickable::default(),
+            ))
+            .id();
+        commands.entity(column).add_child(copy);
         line(
             commands,
             copy,
@@ -489,7 +364,8 @@ impl Page<'_> {
                 palette::DOCK_INK,
             );
         }
-        copy
+        self.die(commands, column, true);
+        column
     }
 
     fn close(&self, commands: &mut Commands) -> Entity {
@@ -501,8 +377,9 @@ impl Page<'_> {
                 },
                 Node {
                     align_self: AlignSelf::FlexStart,
-                    width: px(48),
-                    height: px(48),
+                    width: px(55),
+                    height: px(55),
+                    flex_shrink: 0.,
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     ..default()

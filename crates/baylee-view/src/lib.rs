@@ -387,7 +387,9 @@ pub use turn::{DayNight, Phase, Step};
 ///
 /// 120 adds the specialized table snapshot, two patch fields and the
 /// private reveal offer. Ordinary frames keep their previous bytes.
-pub const VIEW_VERSION: u32 = 120;
+/// Version 121 adds the public face-down deck count to the binary
+/// [`LogEvent::Planeswalked`] line. It carries no card identities.
+pub const VIEW_VERSION: u32 = 121;
 
 // ------------------------------------------------------------------- targets
 
