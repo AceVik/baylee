@@ -40,29 +40,8 @@ KindTraitor = Traitor
 # What it is, for somebody who never played it.
 KindTraitorAbout = Everyone against the Baron, but one is secretly on his side.
 
-# A game type: nobody knows at first who is on whose team.
-KindHidden = Hidden teams
-
 # What it is, for somebody who never played it.
-KindHiddenAbout = Find out during the game who is on your side.
-
-# A game type.
-KindEmperor = Emperor
-
-# What it is, for somebody who never played it.
-KindEmperorAbout = Three against three. Protect the Emperor in your middle.
-
-# A game type.
-KindArchenemy = Archenemy
-
-# What it is, for somebody who never played it.
-KindArchenemyAbout = One against all the others together.
-
-# A game type.
-KindSealed = Sealed
-
-# What it is, for somebody who never played it.
-KindSealedAbout = Open six boosters and build a deck from them.
+KindSealedAbout = Open six packs and build a deck from them.
 
 # The ban list must be kept, inside a line of details.
 SaidStrict = must be kept
@@ -76,11 +55,11 @@ SaidOfficial = official
 # No ban list at all, inside a line of details.
 SaidNoBans = no ban list
 
-# A game type, with a page of its own.
-KindDraft = Draft
-
 # What it is, for somebody who never played it.
 KindDraftAbout = Pick cards, then build your deck.
+
+# What it is, for somebody who never played it.
+KindChaosAbout = A draft from three different sets, one after another.
 
 # A Traitor table's own setting: the starting life of the player everybody knows as the Baron.
 BaronLife = The Baron’s life
@@ -123,6 +102,15 @@ ModeFiveLandsAbout = Everyone starts with five lands in play.
 
 # The five lands in the table's sentence, after "with".
 ModeFiveLandsSaid = five basic lands
+
+# A table mode: every chair plays a copy of one list. A short name.
+ModeSameDeck = Same deck
+
+# What it is, for somebody who never played it. Two short lines.
+ModeSameDeckAbout = The host picks one deck. Everyone plays a copy.
+
+# It in the table's sentence, after "with".
+ModeSameDeckSaid = the same deck for everyone
 
 # Why a mode cannot be switched on: the game type does not take it.
 # Arguments: kind
@@ -196,6 +184,10 @@ SaidAgainst = { $one } against { $two }
 # Two things in the sentence, joined.
 # Arguments: one, two
 SaidAnd = { $one } and { $two }
+
+# Two things of a longer list in the sentence; the last one is joined by `SaidAnd`.
+# Arguments: one, two
+SaidList = { $one }, { $two }
 
 # Heads the switch for spectators.
 WatchCaption = Spectators

@@ -184,18 +184,15 @@ impl TableDraft {
 
     /// The settings of a type that has a name of its own on the wire.
     fn special(&self) -> Option<SpecialGameType> {
-        match self.kind {
-            Kind::Star => Some(SpecialGameType::Star),
-            Kind::Traitor => Some(SpecialGameType::Traitor(TraitorSettings {
+        let mut special = SpecialGameType::of(self.kind.game(self.players)?)?;
+        if let SpecialGameType::Traitor(settings) = &mut special {
+            *settings = TraitorSettings {
                 starting_life: Some(self.life.clamp(1, 999)),
                 baron_life: Some(self.baron_life()),
                 truce_rounds: self.truce,
-            })),
-            Kind::Emperor => Some(SpecialGameType::Emperor),
-            Kind::Archenemy => Some(SpecialGameType::Archenemy),
-            // Hidden teams bring sizes, which nothing here asks for yet.
-            _ => None,
+            };
         }
+        Some(special)
     }
 
     /// Whether the table may be watched: what the host said, else as long as
@@ -493,15 +490,28 @@ impl TableDraft {
         let modes = MODES
             .iter()
             .filter(|row| adds && self.adds(row.mode))
-            .map(|row| row.said.text(lang).to_string())
-            .reduce(|said, next| Phrase::SaidAnd.fill(lang, &[&said, &next]));
-        match modes {
+            .map(|row| row.said.text(lang))
+            .collect::<Vec<_>>();
+        match all_of(lang, &modes) {
             None => Phrase::SaidTable.fill(lang, &[&decks, &players, &who, &life]),
             Some(modes) => {
                 Phrase::SaidTableWith.fill(lang, &[&decks, &players, &who, &life, &modes])
             }
         }
     }
+}
+
+/// Everything of a list: "one", "one and two", "one, two and three".
+fn all_of(lang: Lang, words: &[&str]) -> Option<String> {
+    let (last, before) = words.split_last()?;
+    let before = before
+        .iter()
+        .map(|word| (*word).to_owned())
+        .reduce(|said, next| Phrase::SaidList.fill(lang, &[&said, &next]));
+    Some(match before {
+        None => (*last).to_owned(),
+        Some(before) => Phrase::SaidAnd.fill(lang, &[&before, last]),
+    })
 }
 
 /// The teams by their size: "3 against 2", "2 against 2 against 2".
@@ -616,6 +626,11 @@ mod tests {
             de(&draft),
             "Commander für 4, Zweiköpfiger Riese, 60 Leben je Team, \
              mit Planechase und fünf Standardländern."
+        );
+        draft.modes.switch(TableMode::SameDeck, true);
+        assert!(
+            de(&draft)
+                .ends_with("mit Planechase, fünf Standardländern und demselben Deck für alle.")
         );
         let mut draft = TableDraft::with_decks("modern");
         draft.press_decks(&RulesPress::Format("pauper".into()), &[]);

@@ -16373,7 +16373,7 @@ The host can set 2–8 chairs, teams, five AI profiles, room name, optional pass
 permanents per seat. Commander, 20-life duel and five-basic-land starting templates
 populate these settings. These are starting-state templates, not deck legality
 formats. [Planechase](planechase.md) is no template but a mode beside them
-(`docs/protocol.md` §"Table modes"), which the create sheet does not offer yet.
+(`docs/protocol.md` §"Table modes"), a switch on the page that opens a table.
 
 A fourth template, **Mixed** (owner, 10.10.2026), opens a table for decks of
 different formats (`RoomSetup.format = mixed`, `docs/protocol.md` §"A mixed

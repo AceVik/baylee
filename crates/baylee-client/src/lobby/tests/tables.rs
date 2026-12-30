@@ -1430,11 +1430,7 @@ fn a_new_table_keeps_the_rules_its_sheet_was_given() {
         })
     };
     // The page opens with the format of the player's own deck.
-    for tap in [
-        commander,
-        modern,
-        RulesTap::Strict(true),
-    ] {
+    for tap in [commander, modern, RulesTap::Strict(true)] {
         press(&mut app, Press::Room(RoomPress::Rules(tap)));
         app.update();
     }

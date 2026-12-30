@@ -301,6 +301,12 @@ impl Desk {
         Self::reachable(state) && !self.absent
     }
 
+    /// Whether this gateway opens such packs; an ordinary draft names no
+    /// product. The list of sets says the others.
+    pub(in crate::lobby) fn opens(&self, state: &LobbyState, product: Option<ProductKind>) -> bool {
+        self.offered(state) && product.is_none_or(|product| self.shelf.offers(product))
+    }
+
     /// Whether its page was opened, whatever lies over it.
     pub(in crate::lobby) const fn opened_page(&self) -> bool {
         self.open

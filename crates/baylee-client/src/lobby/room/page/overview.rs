@@ -76,12 +76,15 @@ pub(super) fn status(
             Pickable::IGNORE,
         ))
         .id();
+    // Why it cannot start is read whole: a long reason takes a second line.
     let text = controls::label(commands, kit, label, kit.m.small, tint);
-    commands.entity(text).insert(Node {
-        min_width: px(0),
-        overflow: Overflow::clip_x(),
-        ..default()
-    });
+    commands.entity(text).insert((
+        TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary),
+        Node {
+            min_width: px(0),
+            ..default()
+        },
+    ));
     commands.entity(parent).add_children(&[mark, text]);
 }
 

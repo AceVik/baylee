@@ -4,38 +4,15 @@
 //!
 //! How many seats a type takes, how it divides them and which modes go with it
 //! are core's ([`GameType`]); this asks and never says. A type the gateway in
-//! use does not open ([`Hosts::opens`]) is not shown.
+//! use does not open ([`Hosts::opens`]) is not shown. A type is added by one
+//! entry in [`KINDS`]' list and its phrases; a type core plays by settings of
+//! its own needs its questions as well.
 
 use crate::i18n::Phrase;
 use crate::lobby::gateway_info::Hosts;
 use crate::lobby::{MAX_CHAIRS, MIN_CHAIRS};
+use baylee_cards::draft::ProductKind;
 use baylee_core::preset::{GameType, RoomSetup, TableMode, TableModes};
-
-/// One answer to "What are we playing?". A table has exactly one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Kind {
-    /// Everybody for themselves; two of them are a duel.
-    #[default]
-    FreeForAll,
-    /// Two or more teams.
-    Teams,
-    /// Two pairs, each with one turn and one life total (CR 810).
-    Giant,
-    /// Five in a ring, the two across from each its enemies.
-    Star,
-    /// Everybody against a Baron, whom one of them secretly helps.
-    Traitor,
-    /// Teams that show themselves during the game.
-    Hidden,
-    /// Two teams of three, their Emperors in the middle (CR 809).
-    Emperor,
-    /// One against all the others (CR 904).
-    Archenemy,
-    /// Decks built from opened packs.
-    Sealed,
-    /// A booster draft, which has a page of its own.
-    Draft,
-}
 
 /// Who fights whom in a type's picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,13 +27,39 @@ pub enum Foes {
     Unknown,
 }
 
+/// Which packs a type opens. It is started on the draft's own page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Packs {
+    /// Three of one set, passed round the table.
+    Draft,
+    /// Six for each player, who builds at once.
+    Sealed,
+    /// One each of three sets, passed round the table.
+    Chaos,
+}
+
+impl Packs {
+    /// What the draft's page calls it, and what a gateway has to name before
+    /// it is offered. An ordinary draft is the page itself.
+    #[must_use]
+    pub const fn product(self) -> Option<ProductKind> {
+        match self {
+            Self::Draft => None,
+            Self::Sealed => Some(ProductKind::Sealed),
+            Self::Chaos => Some(ProductKind::Chaos),
+        }
+    }
+}
+
 /// One answer's row.
 #[derive(Clone, Copy, Debug)]
 pub struct KindRow {
     /// The answer.
     pub kind: Kind,
-    /// The game types it stands for; a draft is none.
+    /// The game types it stands for; what opens packs has none.
     pub types: &'static [GameType],
+    /// The packs it opens, on the draft's page.
+    pub packs: Option<Packs>,
     /// Its name.
     pub name: Phrase,
     /// One line for somebody who never played it.
@@ -67,104 +70,117 @@ pub struct KindRow {
     pub foes: Foes,
     /// The chairs that wear a crown, by their place from the player's own.
     pub crowned: &'static [usize],
+    /// Each chair's side, where the type itself says it and core therefore
+    /// puts no team on a chair; a smaller table takes the first ones.
+    pub camps: &'static [u8],
 }
 
-/// Every answer, in the order a player is offered them.
-pub const KINDS: [KindRow; 10] = [
-    KindRow {
-        kind: Kind::FreeForAll,
+/// What a row says that says nothing of it.
+const PLAIN: KindRow = KindRow {
+    kind: Kind::FreeForAll,
+    types: &[],
+    packs: None,
+    name: Phrase::KindFreeForAll,
+    about: Phrase::KindFreeForAllAbout,
+    shown: 4,
+    foes: Foes::Sides,
+    crowned: &[],
+    camps: &[],
+};
+
+/// Makes [`Kind`], [`KINDS`] and [`Kind::ALL`] of one list, so that a type is
+/// added by its entry and its two phrases and by nothing else.
+macro_rules! kinds {
+    ($($(#[$about:meta])* $kind:ident {
+        $($field:ident: $value:expr),* $(,)?
+    })*) => {
+        /// One answer to "What are we playing?". A table has exactly one.
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+        pub enum Kind {
+            $($(#[$about])* $kind,)*
+        }
+
+        impl Kind {
+            /// Every type, in the order a player is offered them.
+            pub const ALL: [Self; [$(stringify!($kind)),*].len()] = [$(Self::$kind),*];
+        }
+
+        /// Every type's row, in the same order.
+        pub const KINDS: [KindRow; Kind::ALL.len()] = [$(KindRow {
+            kind: Kind::$kind,
+            $($field: $value,)*
+            ..PLAIN
+        }),*];
+    };
+}
+
+kinds! {
+    /// Everybody for themselves; two of them are a duel.
+    #[default]
+    FreeForAll {
         types: &[GameType::Duel, GameType::FreeForAll],
         name: Phrase::KindFreeForAll,
         about: Phrase::KindFreeForAllAbout,
-        shown: 4,
-        foes: Foes::Sides,
-        crowned: &[],
-    },
-    KindRow {
-        kind: Kind::Teams,
+    }
+    /// Two or more teams.
+    Teams {
         types: &[GameType::Teams],
         name: Phrase::KindTeams,
         about: Phrase::KindTeamsAbout,
         shown: 6,
-        foes: Foes::Sides,
-        crowned: &[],
-    },
-    KindRow {
-        kind: Kind::Giant,
+    }
+    /// Two pairs, each with one turn and one life total (CR 810).
+    Giant {
         types: &[GameType::TwoHeadedGiant],
         name: Phrase::KindGiant,
         about: Phrase::KindGiantAbout,
-        shown: 4,
-        foes: Foes::Sides,
-        crowned: &[],
-    },
-    KindRow {
-        kind: Kind::Star,
+    }
+    /// Five in a ring, the two across from each its enemies.
+    Star {
         types: &[GameType::Star],
         name: Phrase::KindStar,
         about: Phrase::KindStarAbout,
         shown: 5,
         foes: Foes::Across,
-        crowned: &[],
-    },
-    KindRow {
-        kind: Kind::Traitor,
+    }
+    /// Everybody against a Baron, whom one of them secretly helps.
+    Traitor {
         types: &[GameType::Traitor],
         name: Phrase::KindTraitor,
         about: Phrase::KindTraitorAbout,
         shown: 5,
         foes: Foes::Crown,
         crowned: &[2],
-    },
-    KindRow {
-        kind: Kind::Hidden,
-        types: &[GameType::HiddenTeams],
-        name: Phrase::KindHidden,
-        about: Phrase::KindHiddenAbout,
-        shown: 6,
-        foes: Foes::Unknown,
-        crowned: &[],
-    },
-    KindRow {
-        kind: Kind::Emperor,
-        types: &[GameType::Emperor],
-        name: Phrase::KindEmperor,
-        about: Phrase::KindEmperorAbout,
-        shown: 6,
-        foes: Foes::Sides,
-        crowned: &[1, 4],
-    },
-    KindRow {
-        kind: Kind::Archenemy,
-        types: &[GameType::Archenemy],
-        name: Phrase::KindArchenemy,
-        about: Phrase::KindArchenemyAbout,
-        shown: 4,
-        foes: Foes::Sides,
-        crowned: &[0],
-    },
-    KindRow {
-        kind: Kind::Sealed,
-        types: &[],
-        name: Phrase::KindSealed,
-        about: Phrase::KindSealedAbout,
-        shown: 8,
-        foes: Foes::Unknown,
-        crowned: &[],
-    },
-    KindRow {
-        kind: Kind::Draft,
-        types: &[],
-        name: Phrase::KindDraft,
+    }
+    /// A booster draft.
+    Draft {
+        packs: Some(Packs::Draft),
+        name: Phrase::DraftRegular,
         about: Phrase::KindDraftAbout,
         shown: 8,
         foes: Foes::Unknown,
-        crowned: &[],
-    },
-];
+    }
+    /// Decks built from opened packs.
+    Sealed {
+        packs: Some(Packs::Sealed),
+        name: Phrase::DraftSealed,
+        about: Phrase::KindSealedAbout,
+        shown: 8,
+        foes: Foes::Unknown,
+    }
+    /// A booster draft of three sets.
+    Chaos {
+        packs: Some(Packs::Chaos),
+        name: Phrase::DraftChaos,
+        about: Phrase::KindChaosAbout,
+        shown: 8,
+        foes: Foes::Unknown,
+    }
+}
 
 impl KindRow {
-    /// Whether `hosts` opens tables of it. A draft is started on its own page.
+    /// Whether `hosts` opens tables of it. Whether a gateway opens its packs
+    /// the draft's page knows.
     #[must_use]
     pub fn offered(&self, hosts: &Hosts) -> bool {
         self.types.iter().any(|kind| hosts.opens(*kind))
@@ -172,20 +188,6 @@ impl KindRow {
 }
 
 impl Kind {
-    /// Every type, in the page's order.
-    pub const ALL: [Self; KINDS.len()] = [
-        Self::FreeForAll,
-        Self::Teams,
-        Self::Giant,
-        Self::Star,
-        Self::Traitor,
-        Self::Hidden,
-        Self::Emperor,
-        Self::Archenemy,
-        Self::Sealed,
-        Self::Draft,
-    ];
-
     /// The type a room plays: what it names, or what its old flag and its
     /// teams (`divided`) say.
     #[must_use]
@@ -259,12 +261,13 @@ impl Kind {
             let side = |at| u8::try_from(at / size + 1).unwrap_or(0);
             (0..chairs).map(side).collect()
         };
-        match self {
-            Self::Teams if teams > 2 => return blocks(chairs.div_ceil(teams)),
-            // Core deals these two itself; here they are only drawn.
-            Self::Emperor => return blocks(3),
-            Self::Archenemy => return (0..chairs).map(|at| if at == 0 { 1 } else { 2 }).collect(),
-            _ => {}
+        if self == Self::Teams && teams > 2 {
+            return blocks(chairs.div_ceil(teams));
+        }
+        if let Some(camps) = self.row().camps.get(..chairs)
+            && !camps.is_empty()
+        {
+            return camps.to_vec();
         }
         let teams = self
             .game(chairs)
@@ -298,7 +301,7 @@ pub struct ModeRow {
 }
 
 /// Every mode, in the order a player is offered them.
-pub const MODES: [ModeRow; 2] = [
+pub const MODES: [ModeRow; 3] = [
     ModeRow {
         mode: TableMode::Planechase,
         name: Phrase::ModePlanechase,
@@ -312,6 +315,13 @@ pub const MODES: [ModeRow; 2] = [
         about: Phrase::ModeFiveLandsAbout,
         playing: None,
         said: Phrase::ModeFiveLandsSaid,
+    },
+    ModeRow {
+        mode: TableMode::SameDeck,
+        name: Phrase::ModeSameDeck,
+        about: Phrase::ModeSameDeckAbout,
+        playing: None,
+        said: Phrase::ModeSameDeckSaid,
     },
 ];
 
@@ -350,6 +360,7 @@ mod tests {
             assert_eq!(row.kind as usize, at);
             assert!(row.crowned.iter().all(|at| *at < row.shown));
             assert!(row.types.is_empty() || row.kind.game(row.shown).is_some());
+            assert_eq!(row.types.is_empty(), row.packs.is_some(), "one of the two");
         }
         assert_eq!(MODES.map(|row| row.mode), TableMode::ALL);
         let hosted: Vec<Kind> = KINDS
@@ -393,7 +404,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen, (7 + 7 + 1 + 1 + 5) * 7 * 4);
+        assert_eq!(seen, (7 + 7 + 1 + 1 + 5) * 7 * (1 << MODES.len()));
     }
 
     #[test]
@@ -404,8 +415,6 @@ mod tests {
         assert_eq!(Kind::Giant.sides(4, 2), [1, 1, 2, 2]);
         assert_eq!(Kind::FreeForAll.sides(3, 2), [0, 0, 0]);
         assert_eq!(Kind::Draft.sides(8, 2), [0; 8]);
-        assert_eq!(Kind::Emperor.sides(6, 2), [1, 1, 1, 2, 2, 2]);
-        assert_eq!(Kind::Archenemy.sides(4, 2), [1, 2, 2, 2]);
     }
 
     #[test]

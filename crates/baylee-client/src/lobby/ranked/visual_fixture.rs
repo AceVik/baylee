@@ -7,8 +7,8 @@ use crate::lobby::{Hub, central};
 use api::ai::AiOpponents;
 use api::{QueueState, Rank};
 use baylee_client_core::aiplayers::Opponents;
-use baylee_client_core::lobby::{DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent};
 use baylee_client_core::lobby::play::{Kind, TableDraft};
+use baylee_client_core::lobby::{DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent};
 use baylee_core::preset::TableMode;
 use bevy::prelude::*;
 use uuid::Uuid;
@@ -626,10 +626,10 @@ pub(crate) fn typed_tables(state: &mut LobbyState) -> bool {
     let tables = [
         ("Ebenenabend", Kind::FreeForAll, 4, &TableMode::ALL[..1]),
         ("Drei gegen drei", Kind::Teams, 6, &[]),
-        ("Riesenrunde", Kind::Giant, 4, &TableMode::ALL[1..]),
+        ("Riesenrunde", Kind::Giant, 4, &TableMode::ALL[1..2]),
         ("Stern zu fünft", Kind::Star, 5, &TableMode::ALL[..]),
         ("Wer hält zum Baron?", Kind::Traitor, 7, &[]),
-        ("Offenes Duell", Kind::FreeForAll, 2, &[]),
+        ("Offenes Duell", Kind::FreeForAll, 2, &TableMode::ALL[2..]),
     ]
     .map(|(name, kind, chairs, modes)| {
         let mut table = TableDraft::of(kind);

@@ -141,6 +141,24 @@ const fn reveal_window() -> u16 {
 }
 
 impl SpecialGameType {
+    /// The settings a table of `kind` starts with, the other way round from
+    /// [`kind`](Self::kind). None for a type a room names in another way, and
+    /// for hidden teams, whose sizes the host has to say.
+    #[must_use]
+    pub fn of(kind: GameType) -> Option<Self> {
+        match kind {
+            GameType::Star => Some(Self::Star),
+            GameType::Traitor => Some(Self::Traitor(TraitorSettings::default())),
+            GameType::Emperor => Some(Self::Emperor),
+            GameType::Archenemy => Some(Self::Archenemy),
+            GameType::Duel
+            | GameType::FreeForAll
+            | GameType::Teams
+            | GameType::TwoHeadedGiant
+            | GameType::HiddenTeams => None,
+        }
+    }
+
     /// The row of the table that applies to these settings.
     #[must_use]
     pub const fn kind(&self) -> GameType {

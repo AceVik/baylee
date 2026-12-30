@@ -7163,7 +7163,6 @@ KindTeams
 KindTeamsAbout
 KindGiant
 KindGiantAbout
-KindDraft
 KindDraftAbout
 SeatsForced
 SeatsCaption
@@ -7230,13 +7229,6 @@ KindStar
 KindStarAbout
 KindTraitor
 KindTraitorAbout
-KindHidden
-KindHiddenAbout
-KindEmperor
-KindEmperorAbout
-KindArchenemy
-KindArchenemyAbout
-KindSealed
 KindSealedAbout
 SaidStrict
 SaidLenient
@@ -7275,3 +7267,8 @@ DiceBeginsYou
 DiceTied
 FlipWon
 FlipLost
+KindChaosAbout
+ModeSameDeck
+ModeSameDeckAbout
+ModeSameDeckSaid
+SaidList

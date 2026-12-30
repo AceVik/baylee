@@ -93,11 +93,13 @@ pub enum TableMode {
     Planechase,
     /// [`TableModes::five_lands`].
     FiveLands,
+    /// [`TableModes::same_deck`].
+    SameDeck,
 }
 
 impl TableMode {
     /// Every mode, in the order a player is offered them.
-    pub const ALL: [Self; 2] = [Self::Planechase, Self::FiveLands];
+    pub const ALL: [Self; 3] = [Self::Planechase, Self::FiveLands, Self::SameDeck];
 }
 
 impl TableModes {
@@ -107,6 +109,7 @@ impl TableModes {
         match mode {
             TableMode::Planechase => self.planechase.is_some(),
             TableMode::FiveLands => self.five_lands,
+            TableMode::SameDeck => self.same_deck,
         }
     }
 
@@ -121,6 +124,7 @@ impl TableModes {
                 });
             }
             TableMode::FiveLands => self.five_lands = on,
+            TableMode::SameDeck => self.same_deck = on,
         }
     }
 

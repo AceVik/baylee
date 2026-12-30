@@ -558,14 +558,7 @@ fn foot(commands: &mut Commands, paper: Entity, m: &Measures) -> Entity {
 }
 
 /// One table. The whole line is the press.
-fn row(
-    commands: &mut Commands,
-    kit: Kit,
-    list: Entity,
-    m: &Measures,
-    at: usize,
-    line: &Line,
-) {
+fn row(commands: &mut Commands, kit: Kit, list: Entity, m: &Measures, at: usize, line: &Line) {
     use crate::lobby::play::create::marks;
     let fonts = kit.fonts;
     // The line's height in the kit's units.

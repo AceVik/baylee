@@ -185,22 +185,7 @@ fn named(
             Pickable::IGNORE,
         ))
         .id();
-    let about = about.map(|about| {
-        commands
-            .spawn((
-                Text::new(about),
-                crate::hud::tf(kit.fonts, kit.m.small),
-                bevy::text::LineHeight::RelativeToFont(1.15),
-                TextColor(tokens::MUTED),
-                TextLayout::new(justify, bevy::text::LineBreak::WordBoundary),
-                Node {
-                    width: percent(100),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id()
-    });
+    let about = about.map(|about| explained(commands, kit, about, justify));
     commands
         .spawn((
             Node {
@@ -218,15 +203,35 @@ fn named(
         .id()
 }
 
-/// Whether the page offers it: a type some host opens, and a draft where this
-/// gateway has one, which is never made of a room that is open.
+/// What something is, small and as wide as its column.
+fn explained(commands: &mut Commands, kit: Kit, about: &str, justify: Justify) -> Entity {
+    commands
+        .spawn((
+            Text::new(about),
+            crate::hud::tf(kit.fonts, kit.m.small),
+            bevy::text::LineHeight::RelativeToFont(1.15),
+            TextColor(tokens::MUTED),
+            TextLayout::new(justify, bevy::text::LineBreak::WordBoundary),
+            Node {
+                width: percent(100),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// Whether the page offers it: a type some host opens, and packs where this
+/// gateway opens such ones, which is never made of a room that is open.
 fn offered(state: &LobbyState, row: &KindRow, editing: bool) -> bool {
     #[cfg(any(test, feature = "dev-control"))]
     if state.play.every_kind {
         return true;
     }
     row.offered(&state.lobby.hosts())
-        || row.kind == Kind::Draft && !editing && state.draft.offered(state)
+        || row
+            .packs
+            .is_some_and(|packs| !editing && state.draft.opens(state, packs.product()))
 }
 
 /// The line under the tiles that says what a type is: the chosen one, or the
@@ -526,7 +531,7 @@ fn kind_tile(commands: &mut Commands, kit: Kit, row: &KindRow, on: bool, low: bo
     });
     commands.entity(tile).add_children(&[picture, words]);
     // The draft's own page opens; every other tile stays here.
-    let mark = if row.kind == Kind::Draft {
+    let mark = if row.packs.is_some() {
         Some((glyph::ARROW_RIGHT, tokens::MUTED))
     } else {
         on.then_some((glyph::CHECK, tokens::GOLD))
@@ -634,21 +639,24 @@ fn land(commands: &mut Commands, kit: Kit, letter: char, side: f32) -> Entity {
         .id()
 }
 
-/// A mode's picture, muted while the mode is off.
-fn mode_picture(commands: &mut Commands, kit: Kit, mode: TableMode, on: bool) -> Entity {
+/// A mode's picture, muted while the mode is off, `wide` units of it.
+fn mode_picture(commands: &mut Commands, kit: Kit, mode: TableMode, on: bool, wide: f32) -> Entity {
+    let rounded = BorderRadius {
+        top_left: px_fixed(tokens::RADIUS_CONTROL).into(),
+        bottom_left: px_fixed(tokens::RADIUS_CONTROL).into(),
+        ..BorderRadius::ZERO
+    };
     let picture = commands
         .spawn((
             Node {
-                width: kit.m.px(88.),
+                width: kit.m.px(wide),
                 height: percent(100),
                 min_height: kit.m.px(71.),
+                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius {
-                    top_left: px_fixed(tokens::RADIUS_CONTROL).into(),
-                    bottom_left: px_fixed(tokens::RADIUS_CONTROL).into(),
-                    ..BorderRadius::ZERO
-                },
+                row_gap: kit.m.px(4.),
+                border_radius: rounded,
                 flex_shrink: 0.,
                 ..default()
             },
@@ -662,44 +670,51 @@ fn mode_picture(commands: &mut Commands, kit: Kit, mode: TableMode, on: bool) ->
             } else {
                 Color::srgba(0.62, 0.62, 0.62, 0.62)
             };
-            seats::picture(commands, picture, seats::PLANE, tint, Some(seats::GLADE));
+            let part = if wide < 60. {
+                seats::TREE
+            } else {
+                seats::GLADE
+            };
+            seats::picture(commands, picture, seats::PLANE, tint, Some(part));
+            return picture;
         }
         TableMode::FiveLands => {
-            commands
-                .entity(picture)
-                .entry::<Node>()
-                .and_modify(move |mut n| {
-                    n.flex_direction = FlexDirection::Column;
-                    n.row_gap = kit.m.px(5.);
-                });
-            for letters in [&['W', 'U', 'B'][..], &['R', 'G']] {
-                let row = pips(commands, kit, letters, 22.);
+            let rows: (&[&[char]], f32) = if wide < 60. {
+                (&[&['W', 'U'], &['B'], &['R', 'G']], 15.)
+            } else {
+                (&[&['W', 'U', 'B'], &['R', 'G']], 22.)
+            };
+            for letters in rows.0 {
+                let row = pips(commands, kit, letters, rows.1);
                 commands.entity(picture).add_child(row);
             }
             commands
                 .entity(picture)
-                .insert(BackgroundColor(Color::srgb(0.075, 0.150, 0.110)));
-            if !on {
-                let veil = commands
-                    .spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            width: percent(100),
-                            height: percent(100),
-                            border_radius: BorderRadius {
-                                top_left: px_fixed(tokens::RADIUS_CONTROL).into(),
-                                bottom_left: px_fixed(tokens::RADIUS_CONTROL).into(),
-                                ..BorderRadius::ZERO
-                            },
-                            ..default()
-                        },
-                        BackgroundColor(tokens::OPAQUE.with_alpha(0.52)),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(picture).add_child(veil);
-            }
+                .insert(BackgroundColor(marks::LANDS));
         }
+        TableMode::SameDeck => {
+            let copies = marks::copies(commands, kit, if wide < 60. { 34. } else { 46. });
+            commands
+                .entity(picture)
+                .insert(BackgroundColor(marks::COPIES))
+                .add_child(copies);
+        }
+    }
+    if !on {
+        let veil = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    border_radius: rounded,
+                    ..default()
+                },
+                BackgroundColor(tokens::OPAQUE.with_alpha(0.52)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(picture).add_child(veil);
     }
     picture
 }
@@ -719,13 +734,20 @@ pub(super) fn modes(
         return None;
     }
     let phone = on_a_phone(kit);
+    // Three stand beside each other with a slim picture.
+    let columns = if stacked(kit) {
+        1
+    } else {
+        offered.len().clamp(2, 3)
+    };
+    let slim = columns > 2 && !phone;
     let cards = if phone {
         strip::strip(commands, kit, "modes")
     } else {
-        grid(commands, kit, if stacked(kit) { 1 } else { 2 }, 12.)
+        grid(commands, kit, columns, if slim { 8. } else { 12. })
     };
     for (at, row) in offered.into_iter().enumerate() {
-        let card = mode_card(commands, kit, row, draft);
+        let card = mode_card(commands, kit, row, draft, if slim { 44. } else { 88. });
         if phone {
             in_a_strip(commands, card, kit.m.px(316.), false);
         }
@@ -741,7 +763,15 @@ pub(super) fn modes(
     Some(question(commands, kit, &head, &[cards]))
 }
 
-fn mode_card(commands: &mut Commands, kit: Kit, row: &ModeRow, draft: &TableDraft) -> Entity {
+/// A mode: its picture, `wide` units of it, its name with the switch beside
+/// it, and under both what it does.
+fn mode_card(
+    commands: &mut Commands,
+    kit: Kit,
+    row: &ModeRow,
+    draft: &TableDraft,
+    wide: f32,
+) -> Entity {
     let lang = kit.lang();
     let goes = draft.kind.takes(row.mode);
     let on = draft.adds(row.mode);
@@ -753,13 +783,13 @@ fn mode_card(commands: &mut Commands, kit: Kit, row: &ModeRow, draft: &TableDraf
                 width: percent(100),
                 min_height: kit.m.px(71.),
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(12.),
-                padding: UiRect::right(kit.m.px(10.)),
+                column_gap: kit.m.px(10.),
+                padding: UiRect::right(kit.m.px(8.)),
                 ..default()
             },
         ))
         .id();
-    let picture = mode_picture(commands, kit, row.mode, on);
+    let picture = mode_picture(commands, kit, row.mode, on, wide);
     let kind = draft.kind.row().name.text(lang);
     let why = Phrase::ModeNotWith.fill(lang, &[kind]);
     let about = match (goes, on, row.playing) {
@@ -767,23 +797,48 @@ fn mode_card(commands: &mut Commands, kit: Kit, row: &ModeRow, draft: &TableDraf
         (true, true, Some(playing)) => playing.text(lang),
         _ => row.about.text(lang),
     };
-    let words = named(
+    let name = named(
         commands,
         kit,
         kit.m.text * 0.95,
-        (row.name.text(lang), Some(about)),
+        (row.name.text(lang), None),
         if on { tokens::GOLD } else { tokens::INK },
         Justify::Left,
     );
+    let about = explained(commands, kit, about, Justify::Left);
     // The switch shows how the card stands; the card is what is pressed.
     let switch = controls::toggle(commands, kit, on, ());
     commands
         .entity(switch)
         .remove::<(Role, bevy::picking::hover::PickingInteraction)>()
         .insert(Pickable::IGNORE);
-    commands
-        .entity(card)
-        .add_children(&[picture, words, switch]);
+    let head = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[name, switch])
+        .id();
+    let words = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(2.),
+                flex_grow: 1.,
+                flex_basis: px(0),
+                min_width: px(0),
+                padding: UiRect::vertical(kit.m.px(4.)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[head, about])
+        .id();
+    commands.entity(card).add_children(&[picture, words]);
     let press = if goes {
         Press::Play(PlayPress::Mode(row.mode))
     } else {

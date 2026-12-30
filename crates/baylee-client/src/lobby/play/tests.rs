@@ -179,10 +179,10 @@ fn the_folded_create_page_shows_every_question_without_scrolling() {
     }
 }
 
-/// The tiles hold every type the engine will know. Ten of them still leave
-/// all four questions in sight, or no more than one short push below.
+/// With every type and every mode a gateway can name, all four questions are
+/// still in sight, or no more than one short push below.
 #[test]
-fn ten_types_leave_every_question_a_short_push_away() {
+fn every_type_and_mode_leave_the_questions_a_short_push_away() {
     for lang in [Lang::En, Lang::De, Lang::Ru] {
         let mut app = page_in(Viewport::desktop(1366., 768.), lang, planes, |state| {
             state.play.every_kind = true;
@@ -244,7 +244,10 @@ fn a_phone_keeps_the_table_and_its_button_in_sight() {
                 }
             }
             let open = open.expect("the button");
-            assert!(glass.contains(open.min) && glass.contains(open.max), "{open:?}");
+            assert!(
+                glass.contains(open.min) && glass.contains(open.max),
+                "{open:?}"
+            );
             assert!(open.height() >= 43. && open.width() >= 300., "{open:?}");
             assert_eq!(fields > 0, naming, "{fields} fields");
             let (seen, whole) = world
@@ -253,7 +256,10 @@ fn a_phone_keeps_the_table_and_its_button_in_sight() {
                 .find(|(list, ..)| list.0 == List::TableRules)
                 .map(|(_, node, at)| (rect(at, node), node.content_size()))
                 .expect("what scrolls");
-            assert!(seen.min.x > open.max.x && seen.max.x <= width + 0.5, "{seen:?}");
+            assert!(
+                seen.min.x > open.max.x && seen.max.x <= width + 0.5,
+                "{seen:?}"
+            );
             assert!(
                 whole.x <= seen.width() + 0.5,
                 "the questions scroll sideways as a whole: {whole} in {seen:?}"
@@ -269,7 +275,10 @@ fn the_filters_name_the_types_and_modes_that_are_there() {
     let table = |id: &str, kind: Kind, plane: bool| {
         let mut draft = TableDraft::of(kind);
         draft.modes.switch(TableMode::Planechase, plane);
-        let seat = |n| client_core::lobby::GameSeat { seat: n, ..default() };
+        let seat = |n| client_core::lobby::GameSeat {
+            seat: n,
+            ..default()
+        };
         GameSummary {
             id: id.into(),
             state: "waiting".into(),

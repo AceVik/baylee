@@ -1,10 +1,11 @@
 # Planechase
 
-Planechase is a **mode** of a table, a switch beside the game type, and so is
-"five basic lands in play" ([protocol](protocol.md) §"Table modes"). It is played
+Planechase is a **mode** of a table, a switch beside the game type, and so are
+"five basic lands in play" and "same deck" ([protocol](protocol.md) §"Table
+modes"). It is played
 with one planar deck for the whole table (CR 901.15).
 
-The two modes work together or separately, including in Two-Headed Giant,
+The modes work together or separately, including in Two-Headed Giant,
 Star and Traitor. [The engine rules](engine-internals.md#traitor) explain
 who counts as an opponent and what the truce protects.
 

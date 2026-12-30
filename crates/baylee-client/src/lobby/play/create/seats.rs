@@ -10,7 +10,7 @@ use crate::hud::{glyph, icon_tf, tf_bold};
 use crate::lobby::room::teams::tint;
 use bevy::ui::{RadialGradient, RadialGradientShape, UiPosition, UiTransform, Val2};
 use client_core::lobby::play::Kind;
-use client_core::lobby::play::kinds::Foes;
+use client_core::lobby::play::kinds::{Foes, KindRow, Packs};
 
 /// How large a table is drawn, in the kit's units.
 #[derive(Clone, Copy, Debug)]
@@ -246,6 +246,12 @@ const PLANE_SIZE: Vec2 = Vec2::new(640., 360.);
 pub(super) const GLADE: Rect = Rect {
     min: Vec2::new(114., 0.),
     max: Vec2::new(526., 360.),
+};
+
+/// The tree alone, for a card that has room for half the glade.
+pub(super) const TREE: Rect = Rect {
+    min: Vec2::new(209., 0.),
+    max: Vec2::new(431., 360.),
 };
 
 /// The part of the picture that shows after `secs`.
@@ -567,12 +573,12 @@ impl Table<'_> {
 }
 
 /// What lies on a table that shows no lines: what the players do there.
-fn emblem(kind: Kind) -> Option<char> {
-    match kind {
-        Kind::Draft => Some(glyph::LIBRARY),
-        Kind::Sealed => Some(glyph::ZONES),
-        Kind::Hidden => Some(glyph::QUESTION_CIRCLE),
-        _ => None,
+fn emblem(row: &KindRow) -> Option<char> {
+    match row.packs {
+        Some(Packs::Draft) => Some(glyph::LIBRARY),
+        Some(Packs::Sealed) => Some(glyph::ZONES),
+        Some(Packs::Chaos) => Some(glyph::DICE),
+        None => (row.foes == Foes::Unknown).then_some(glyph::QUESTION_CIRCLE),
     }
 }
 
@@ -602,7 +608,7 @@ pub(super) fn table(
     let top = table.top(commands);
     commands.entity(room).add_child(top);
     table.lines(commands, room);
-    if let Some(emblem) = emblem(kind) {
+    if let Some(emblem) = emblem(kind.row()) {
         let node = table.middle(Vec2::splat(kit.m.scaled(size.top.y)));
         let lies = commands
             .spawn((node, Pickable::IGNORE))

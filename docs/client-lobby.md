@@ -642,11 +642,12 @@ answers of its own, and draws the table they come to beside them.
 1. **What are we playing?** One type. A line under the tiles says what the
    type under the pointer or the focus is. What a type alone asks for follows
    directly under it: into how many teams, or a Traitor table's Baron's life and
-   rounds of truce. A draft's own page opens with the password kept.
+   rounds of truce. Draft, Sealed and Chaos Draft open the draft's own page
+   with that product chosen and the password kept.
 2. **With which decks?** A format, or decks of any. Several at once are chosen on
    the sheet of formats and ban lists. The format sets the starting life.
-3. **What is added?** The table modes, any number of them. Without one to offer
-   the question is not asked.
+3. **What is added?** The table modes, any number of them: Planechase, five
+   basic lands and Same deck. Without one to offer the question is not asked.
 4. **Details**: life, mulligans, clock, repetitions, spectators and bans, folded
    to one line until it is pressed. Unfolded, that line goes.
 
@@ -654,14 +655,20 @@ The page offers the types and the modes that the gateway in use names in
 `GET /info` (`game_types`, `table_modes`, [protocol](protocol.md) §"Table
 modes"), and offline what this build plays (`Hosts` in
 `client_core::lobby::gateway_info`). A gateway that names no types hosts the
-ordinary ones. What is not named is not shown.
+ordinary ones. What is not named is not shown. Which packs a gateway opens is
+in its list of sets, so the page asks for that list as it opens (`Desk::opens`):
+Sealed and Chaos Draft stand there once the answer names them.
 
 How many seats a type takes, how it divides them, which modes go with it and
 whether a host opens it is core's table (`GameType`). The page's rows in
 `client_core::lobby::play::kinds` add the order, the words and the picture. A
-new type is a row there and its words. More than four types stand in two rows
-of lower tiles. `every_table_the_rows_offer_is_one_core_accepts` plays every
-combination the rows offer through `RoomSetup::validate`.
+new type is one entry in that list and its two phrases: the entry makes the
+`Kind`, and tile, picture, filter, marks and what the room is asked for follow
+from it. Only a type with settings of its own needs a question as well
+(`create/questions.rs::own_settings`), and hidden teams their sizes. More than
+four types stand in two rows of lower tiles.
+`every_table_the_rows_offer_is_one_core_accepts` plays every combination the
+rows offer through `RoomSetup::validate`.
 
 Changing the type keeps everything that still fits. A number of seats or a
 starting life that does not is said once beside its place and comes back with a

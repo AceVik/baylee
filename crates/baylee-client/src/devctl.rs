@@ -758,20 +758,21 @@ fn lobby_fixtures(
         let listed = visual_fixture::typed_tables(lobby);
         said.push(format!("\"typed_tables\":{listed}"));
     }
-    // `table_modes` ("planechase,five_lands") is what a gateway names in
+    // `table_modes` ("planechase,five_lands,same_deck") is what a gateway names in
     // `GET /info`; it opens every type this build hosts.
     if let Some(modes) = field(body, "table_modes") {
         use baylee_core::preset::{TableMode, TableModes};
         let mut named = TableModes::default();
         named.switch(TableMode::Planechase, modes.contains("planechase"));
         named.switch(TableMode::FiveLands, modes.contains("five_lands"));
+        named.switch(TableMode::SameDeck, modes.contains("same_deck"));
         let hosts = baylee_client_core::lobby::gateway_info::Hosts::with_modes(named);
         lobby.say_it_hosts(&hosts);
         lobby.lobby.set_hosts(hosts);
         said.push(format!("\"table_modes\":{}", quoted(modes)));
     }
-    // Every type's tile, those no gateway hosts yet too, to see how the page
-    // carries them. No build a player has knows this switch.
+    // Every type's tile, those this gateway does not name too. No build a
+    // player has knows this switch.
     if let Some(every) = field(body, "every_kind") {
         lobby.play.every_kind = every == "true";
         said.push(format!("\"every_kind\":{}", lobby.play.every_kind));

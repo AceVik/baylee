@@ -64,7 +64,7 @@ pub(crate) struct PlayUi {
     pub(crate) last_table: Option<model::LastTable>,
     /// Whether a phone shows the table's name and password as fields.
     pub(crate) naming: bool,
-    /// Pictures only: every type stands on the page, those no host opens too.
+    /// Pictures only: every type stands on the page, whatever a host names.
     #[cfg(any(test, feature = "dev-control"))]
     pub(crate) every_kind: bool,
     /// Whether that page shows the assistant's prompt.
@@ -1084,17 +1084,23 @@ impl PlayPress {
                     draft.step_players(more);
                 }
             }
-            PlayPress::Kind(Kind::Draft) => {
-                // It has a page of its own; the password goes along.
+            PlayPress::Kind(kind) if kind.row().packs.is_some() => {
+                // They have a page of their own; the password goes along.
                 let password = state.lobby.field(Field::RoomPassword).to_owned();
                 close_sheet(state);
-                super::drafting::Action::Open.handle(Cx {
-                    state,
-                    prefs,
-                    scrolled,
-                    mailbox,
-                    settings,
-                });
+                let product = kind.row().packs.and_then(model::kinds::Packs::product);
+                for action in [
+                    super::drafting::Action::Open,
+                    super::drafting::Action::Product(product),
+                ] {
+                    action.handle(Cx {
+                        state,
+                        prefs,
+                        scrolled,
+                        mailbox,
+                        settings,
+                    });
+                }
                 state.lobby.set_field(Field::RoomPassword, &password);
             }
             PlayPress::Kind(kind) => {
