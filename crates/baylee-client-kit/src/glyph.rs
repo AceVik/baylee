@@ -15,6 +15,12 @@ pub const MOON: char = '\u{f186}';
 pub const TROPHY: char = '\u{f091}';
 /// Coins: Tower currency, distinct from the daily challenge sun.
 pub const COINS: char = '\u{f51e}';
+/// `chart-column` — what a pile holds, counted.
+pub const CHART: char = '\u{e0e3}';
+/// `chevron-left` — fewer, or back.
+pub const CHEVRON_LEFT: char = '\u{f053}';
+/// `chevron-right` — further.
+pub const CHEVRON_RIGHT: char = '\u{f054}';
 /// A list ordered by name.
 pub const BY_NAME: char = '\u{f15d}';
 /// Gem: an empty run-inventory socket.

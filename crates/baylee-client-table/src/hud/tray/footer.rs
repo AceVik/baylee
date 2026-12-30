@@ -24,6 +24,9 @@ pub struct TrayNoneBack;
 /// the answers are no wider than they must be.
 const WORDED: f32 = 620.0;
 
+/// A narrower list has no room to name the keys between the answers.
+const LEGEND_FROM: f32 = 560.0;
+
 /// The answers: what changes the choice at the left, taking nothing and
 /// sending it at the right, where they never move.
 ///
@@ -79,7 +82,12 @@ pub(super) fn spawn_footer(
         commands.entity(legend).add_child(said);
     } else if let Some(middle) = middle {
         commands.entity(legend).add_child(middle);
-    } else if let Some(hint) = d.keys.hint.as_deref().filter(|_| !it.is_ordering()) {
+    } else if let Some(hint) = d
+        .keys
+        .hint
+        .as_deref()
+        .filter(|_| !it.is_ordering() && d.frame().list >= LEGEND_FROM)
+    {
         let said = dialog_text(commands, d.fonts, hint, 11.0, palette::DIALOG_SOFT);
         commands.entity(said).insert((FooterKeys, Pickable::IGNORE));
         commands.entity(legend).add_child(said);

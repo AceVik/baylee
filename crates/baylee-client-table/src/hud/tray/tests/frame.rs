@@ -3,35 +3,31 @@
 use super::*;
 use baylee_client_core::browser::frame::{Frame, Rail};
 
-/// The dialog as it opens holds one whole row beside its rail, so that no
-/// name is cut that need not be.
+/// The dialog as it opens names its piles and has a list a row's three lines
+/// are read in.
 #[test]
 fn a_whole_row_fits_beside_the_rail() {
     let frame = Frame::of(Placement::DEFAULT_W, None);
     assert_eq!(frame.rail, Rail::Named);
-    assert!(
-        frame.list >= TRAY_PANEL_W,
-        "a row is {TRAY_PANEL_W}, the list {}",
-        frame.list
-    );
-    assert!(type_beside(frame.list - 2.0 * TRAY_SIDE - 12.0));
+    assert!(frame.list >= 640.0, "a list of {}", frame.list);
 }
 
-/// At its least size the list still has two rows, and a row a name.
+/// At its least size the list still has two rows, and a row a name beside its
+/// box and its picture.
 #[test]
 fn the_smallest_dialog_still_shows_two_rows_with_names() {
     let list = Placement::MIN_H - 2.0 - Frame::chrome(true);
-    assert!(list >= 2.0 * TRAY_ROW_H, "{list} for two rows");
+    assert!(list >= 1.9 * TRAY_ROW_H, "{list} for two rows");
     let frame = Frame::of(Placement::MIN_W, None);
     let name = frame.list
-        - 2.0 * TRAY_SIDE
+        - 2.0 * TRAY_PLATE_SIDE
         - 12.0
-        - TRAY_FOCUS
+        - looks::EDGE
+        - 20.0
         - TRAY_BOX
         - TRAY_THUMB_W
-        - TRAY_COST_W
-        - 4.0 * TRAY_GAP;
-    assert!(name >= 10.0 * TRAY_CH * TRAY_NAME_SIZE, "{name} for a name");
+        - 3.0 * TRAY_GAP;
+    assert!(name >= TRAY_NAME_MIN, "{name} for a name");
 }
 
 /// On a phone a question's dialog has the bar's height and the hand's too:

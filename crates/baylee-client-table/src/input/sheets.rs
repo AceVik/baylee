@@ -23,6 +23,8 @@ pub struct TrayWidgets<'w, 's> {
     pub(super) presses: Query<'w, 's, &'static crate::hud::tray::triggers::TriggerPress>,
     /// The row being carried across it.
     pub(super) trigger_drag: Option<Res<'w, crate::hud::tray::triggers::drag::TriggerDrag>>,
+    /// The card being carried between two trays.
+    pub(super) card_drag: Option<Res<'w, crate::hud::tray::drag::CardDrag>>,
     pub(super) tabs: Query<'w, 's, &'static TrayTab>,
     /// The piles of the rail, each shown alone by a press.
     pub(super) piles: Query<'w, 's, &'static crate::hud::tray::TrayPile>,
@@ -30,6 +32,12 @@ pub struct TrayWidgets<'w, 's> {
     /// of them taken, and the last change undone.
     pub(super) taken: Query<'w, 's, &'static crate::hud::tray::TrayTaken>,
     pub(super) all: Query<'w, 's, &'static crate::hud::tray::TrayAll>,
+    /// One more or one fewer of several equal cards, and the heading that
+    /// folds what the question does not take.
+    pub(super) steps: Query<'w, 's, &'static crate::hud::tray::TrayStep>,
+    /// Its quick filters, its statistics and what they look ahead by.
+    pub(super) acts_of_it: Query<'w, 's, &'static crate::hud::tray::TrayAct>,
+    pub(super) folds: Query<'w, 's, &'static crate::hud::tray::TrayFold>,
     pub(super) undo: Query<'w, 's, &'static crate::hud::tray::TrayUndo>,
     pub(super) close: Query<'w, 's, &'static TrayMinimise>,
     /// The bar a question leaves while it is put aside.
@@ -321,7 +329,16 @@ pub fn tray_drag(
                 TrayDragKind::Move => place.moved_by((delta.x, delta.y), band),
                 TrayDragKind::Resize => place.resized_by((delta.x, delta.y), band),
             };
-            stand::put(&mut duel, &mut settings, moved, None, band);
+            // A dialog that is low because it holds few cards is moved and
+            // not made smaller for the next one.
+            let kept = match drag.kind {
+                TrayDragKind::Move => Placement {
+                    height: stand::free(&duel, &settings, band).height.max(moved.height),
+                    ..moved
+                },
+                TrayDragKind::Resize => moved,
+            };
+            stand::put(&mut duel, &mut settings, kept, None, band);
             write_placement(&mut panels, moved);
         }
         duel.tray_drag = Some(TrayDrag { last: at, ..drag });

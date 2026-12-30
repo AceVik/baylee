@@ -552,6 +552,11 @@ pub struct TrayGear;
 #[derive(Component)]
 pub struct ArrangeSlot(pub baylee_client_core::arrange::Row);
 
+/// The plate one pile of an arrangement lies on, whether it has room for the
+/// held card or not.
+#[derive(Component)]
+pub struct ArrangeTray(pub baylee_client_core::arrange::Row);
+
 /// The browser's sort control.
 ///
 /// One button rather than a menu, because four keys and a direction is not a
@@ -928,6 +933,13 @@ struct BrowserGate {
     peek: Option<baylee_client_core::browser::BrowseZone>,
     /// Where the keys stand in it.
     spot: Option<baylee_client_core::browser::spot::Spot>,
+    /// What the question does not take is unfolded.
+    others: bool,
+    /// Whether every quick filter is shown.
+    chips: bool,
+    /// The statistics: how many own turns they look ahead, and for which
+    /// card.
+    figures: Option<(u8, Option<ObjectId>)>,
 }
 
 /// Which snapshot the overlay currently shows.
@@ -1803,12 +1815,23 @@ pub struct OverlayTree<'w, 's> {
         (&'static ComputedNode, &'static UiGlobalTransform),
         With<ledge::drawer::DrawerZoom>,
     >,
+    /// The zone dialog's ground, which a card of its own is shown beside.
+    pub zone_dialog:
+        Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform), With<TrayPanel>>,
     /// The ability sheet (or mana bubble) standing beside a permanent, so the
     /// hover preview keeps clear of its buttons too.
     pub ability_sheet: Query<'w, 's, (&'static sheet::AbilitySheet, &'static sheet::SheetZoom)>,
 }
 
 impl OverlayTree<'_, '_> {
+    /// Where the zone dialog stands.
+    pub fn dialog(&self) -> Option<Rect> {
+        let (computed, at) = self.zone_dialog.iter().next()?;
+        let scale = computed.inverse_scale_factor;
+        (computed.size().x > 0.0)
+            .then(|| Rect::from_center_size(at.translation * scale, computed.size() * scale))
+    }
+
     /// The sheet or drawer that a hover preview must not cover: the ability
     /// sheet (or mana bubble) standing beside a card, else the drawer growing
     /// out of the shelf.

@@ -1,0 +1,378 @@
+//! What gives the dialog its colour: an edge in the colours of each card, the
+//! mark, the line and the picture of the pile that is shown, and the glow of
+//! what is chosen.
+//!
+//! Colour here says which card and which pile, never what may be done: that
+//! stays the candle's.
+
+#[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
+use super::*;
+use baylee_client_core::browser::Edge;
+use baylee_core::color::Color as ManaColor;
+use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
+use std::collections::BTreeMap;
+
+/// How wide a card's edge is.
+pub(super) const EDGE: f32 = 4.0;
+/// A row's own corners.
+pub(super) const PLATE_R: f32 = 6.0;
+
+/// The colour a card's edge is drawn in: its own, gold for several, silver
+/// for an artifact without one, and the brown green of earth for a land.
+pub(super) const fn edge_color(edge: Edge) -> Color {
+    match edge {
+        Edge::One(ManaColor::White) => Color::srgb(0.929, 0.894, 0.765),
+        Edge::One(ManaColor::Blue) => Color::srgb(0.329, 0.561, 0.843),
+        Edge::One(ManaColor::Black) => Color::srgb(0.541, 0.482, 0.588),
+        Edge::One(ManaColor::Red) => Color::srgb(0.843, 0.365, 0.282),
+        Edge::One(ManaColor::Green) => Color::srgb(0.380, 0.647, 0.349),
+        Edge::Many => Color::srgb(0.886, 0.722, 0.290),
+        Edge::Artifact => Color::srgb(0.690, 0.737, 0.776),
+        Edge::Land => Color::srgb(0.553, 0.514, 0.294),
+        Edge::Plain => Color::srgb(0.510, 0.471, 0.408),
+    }
+}
+
+/// The colour of a pile: its mark, the line under the head and its row in the
+/// rail. Never of words, and never a ground.
+pub(super) const fn accent(zone: Option<BrowseZone>) -> Color {
+    match zone {
+        Some(BrowseZone::Library(_) | BrowseZone::KnownTop(_)) => Color::srgb(0.722, 0.573, 0.306),
+        Some(BrowseZone::Graveyard(_)) => Color::srgb(0.498, 0.592, 0.710),
+        Some(BrowseZone::Exile(_)) => Color::srgb(0.647, 0.545, 0.816),
+        Some(BrowseZone::Command(_)) => Color::srgb(0.890, 0.796, 0.525),
+        Some(BrowseZone::Hand | BrowseZone::ShownHand(_)) => Color::srgb(0.690, 0.541, 0.416),
+        Some(BrowseZone::Looking) => Color::srgb(0.902, 0.867, 0.769),
+        _ => palette::DIALOG_SOFT,
+    }
+}
+
+/// The picture at the head of a pile, and how far down it what it shows lies.
+const fn painted(zone: Option<BrowseZone>) -> Option<(&'static str, f32)> {
+    Some(match zone {
+        Some(BrowseZone::Library(_) | BrowseZone::KnownTop(_)) => ("zones/head-library.webp", 0.50),
+        Some(BrowseZone::Graveyard(_)) => ("zones/head-graveyard.webp", 0.50),
+        Some(BrowseZone::Exile(_)) => ("zones/head-exile.webp", 0.50),
+        Some(BrowseZone::Command(_)) => ("zones/head-command.webp", 0.42),
+        Some(BrowseZone::Hand | BrowseZone::ShownHand(_)) => ("zones/head-hand.webp", 0.50),
+        Some(BrowseZone::Looking) => ("zones/head-revealed.webp", 0.40),
+        _ => return None,
+    })
+}
+
+/// The pictures of the piles that were opened in this game, kept so that a
+/// pile opened again has its own at once.
+#[derive(Resource, Default)]
+pub struct ZonePictures(BTreeMap<&'static str, Handle<Image>>);
+
+impl ZonePictures {
+    /// The picture of `zone` and where to look in it.
+    pub(super) fn of(
+        &mut self,
+        zone: Option<BrowseZone>,
+        assets: &AssetServer,
+    ) -> Option<(Handle<Image>, f32)> {
+        let (path, focus) = painted(zone)?;
+        let picture = self.0.entry(path).or_insert_with(|| assets.load(path));
+        Some((picture.clone(), focus))
+    }
+}
+
+/// How wide a picture is over how high.
+const PAINTED: f32 = 2048.0 / 342.0;
+/// The widest one is drawn: past that its strokes are coarse.
+const WIDEST: f32 = 1360.0;
+
+/// The picture of the pile behind the head and the row under it, `wide` by
+/// `high`: whole at the right, gone at the left where the words stand, and
+/// fading out downwards into the dialog.
+pub(super) fn spawn_backdrop(
+    commands: &mut Commands,
+    (picture, focus): (Handle<Image>, f32),
+    wide: f32,
+    high: f32,
+) -> Entity {
+    let across = wide.min(WIDEST);
+    // Never less high than the band it stands in.
+    let drawn = (across / PAINTED).max(high);
+    let top = (high / 2.0 - focus * drawn).clamp(high - drawn, 0.0);
+    let dark = |alpha: f32| palette::DIALOG.with_alpha(alpha);
+    let stop = |alpha: f32, at: f32| ColorStop::new(dark(alpha), percent(at));
+    let over = |gradient: LinearGradient| {
+        (
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(0),
+                bottom: px(0),
+                ..default()
+            },
+            BackgroundGradient::from(gradient),
+            Pickable::IGNORE,
+        )
+    };
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(0),
+                height: px(high),
+                overflow: Overflow::clip(),
+                border_radius: BorderRadius::top(px(TRAY_HEAD_R)),
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![
+                (
+                    ImageNode::new(picture),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: px(0),
+                        top: px(top),
+                        width: px(drawn * PAINTED),
+                        height: px(drawn),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ),
+                over(blended(
+                    LinearGradient::TO_RIGHT,
+                    vec![
+                        stop(1.0, 0.0),
+                        stop(0.92, 34.0),
+                        stop(0.45, 62.0),
+                        stop(0.0, 84.0),
+                    ]
+                )),
+                over(blended(
+                    LinearGradient::TO_BOTTOM,
+                    vec![stop(0.0, 0.0), stop(0.10, 45.0), stop(1.0, 100.0)]
+                )),
+            ],
+        ))
+        .id()
+}
+
+/// A gradient that keeps its colours clean between two stops.
+pub(super) fn blended(angle: f32, stops: Vec<ColorStop>) -> LinearGradient {
+    LinearGradient {
+        color_space: InterpolationColorSpace::Srgba,
+        ..LinearGradient::new(angle, stops)
+    }
+}
+
+/// How a plate stands towards the answer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Stands {
+    /// Nothing is said of it.
+    Plain,
+    /// The answer holds it.
+    Chosen,
+    /// The question does not take it.
+    Rest,
+}
+
+/// The light over a row's ground: its card's own colour from the left, and
+/// the candle where it is chosen.
+pub(super) fn plate_light(edge: Edge, stands: Stands) -> BackgroundGradient {
+    let stops = match stands {
+        Stands::Plain | Stands::Rest => {
+            let own = edge_color(edge);
+            let strong = if stands == Stands::Rest { 0.05 } else { 0.17 };
+            vec![
+                ColorStop::new(own.with_alpha(strong), percent(0.0)),
+                ColorStop::new(own.with_alpha(strong * 0.35), percent(28.0)),
+                ColorStop::new(own.with_alpha(0.0), percent(62.0)),
+            ]
+        }
+        Stands::Chosen => vec![
+            ColorStop::new(palette::CANDLE.with_alpha(0.30), percent(0.0)),
+            ColorStop::new(palette::CANDLE.with_alpha(0.13), percent(45.0)),
+            ColorStop::new(palette::CANDLE.with_alpha(0.22), percent(100.0)),
+        ],
+    };
+    BackgroundGradient::from(blended(LinearGradient::TO_RIGHT, stops))
+}
+
+/// What lets a line run out at its right end.
+pub(super) fn runs_out() -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_RIGHT,
+        vec![
+            ColorStop::new(palette::DIALOG_LIT.with_alpha(0.0), percent(0.0)),
+            ColorStop::new(palette::DIALOG_LIT, percent(100.0)),
+        ],
+    ))
+}
+
+/// A rule in `tint` that runs out to the right.
+pub(super) fn rule(tint: Color) -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_RIGHT,
+        vec![
+            ColorStop::new(tint.with_alpha(0.55), percent(0.0)),
+            ColorStop::new(tint.with_alpha(0.0), percent(100.0)),
+        ],
+    ))
+}
+
+/// The line under the head, in the pile's colour.
+pub(super) fn accent_line(tint: Color) -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_RIGHT,
+        vec![
+            ColorStop::new(tint.with_alpha(0.95), percent(0.0)),
+            ColorStop::new(tint.with_alpha(0.55), percent(50.0)),
+            ColorStop::new(tint.with_alpha(0.10), percent(100.0)),
+        ],
+    ))
+}
+
+/// The light on the plate of a pile's mark.
+pub(super) fn emblem_light(tint: Color) -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_BOTTOM,
+        vec![
+            ColorStop::new(tint.with_alpha(0.30), percent(0.0)),
+            ColorStop::new(tint.with_alpha(0.06), percent(100.0)),
+        ],
+    ))
+}
+
+/// What a bar is filled with: `tint`, a little lighter towards its end.
+pub(super) fn filled(tint: Color) -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_RIGHT,
+        vec![
+            ColorStop::new(tint.with_alpha(0.72), percent(0.0)),
+            ColorStop::new(tint, percent(100.0)),
+        ],
+    ))
+}
+
+/// A column of the curve, lit at its head.
+pub(super) fn column_light(tint: Color) -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_BOTTOM,
+        vec![
+            ColorStop::new(tint, percent(0.0)),
+            ColorStop::new(tint.with_alpha(0.38), percent(100.0)),
+        ],
+    ))
+}
+
+/// The disc for cards of several colours.
+pub(super) fn gold_disc() -> BackgroundGradient {
+    let gold = edge_color(Edge::Many);
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_BOTTOM_RIGHT,
+        vec![
+            ColorStop::new(gold.lighter(0.12), percent(0.0)),
+            ColorStop::new(gold.darker(0.10), percent(100.0)),
+        ],
+    ))
+}
+
+/// The light in the column beside the list: from its head, and soon gone.
+pub(super) fn aside_light() -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_BOTTOM,
+        vec![
+            ColorStop::new(palette::DIALOG_LIT, percent(0.0)),
+            ColorStop::new(palette::DIALOG_LIT.with_alpha(0.0), percent(55.0)),
+        ],
+    ))
+}
+
+/// The light of a pile's mark on what lies round it.
+pub(super) fn halo(tint: Color, reach: f32) -> BoxShadow {
+    BoxShadow::new(tint.with_alpha(0.28), px(0), px(0), px(0), px(reach))
+}
+
+/// The glow round what is chosen.
+pub(super) fn glow(reach: f32) -> BoxShadow {
+    BoxShadow::new(
+        palette::CANDLE.with_alpha(0.38),
+        px(0),
+        px(0),
+        px(1),
+        px(reach),
+    )
+}
+
+/// A card's edge down the left side of its row.
+pub(super) fn spawn_edge(commands: &mut Commands, edge: Edge, stands: Stands) -> Entity {
+    let own = edge_color(edge);
+    let ink = if stands == Stands::Rest {
+        own.with_alpha(0.35)
+    } else {
+        own
+    };
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                bottom: px(0),
+                width: px(EDGE),
+                border_radius: BorderRadius::left(px(PLATE_R - 1.0)),
+                ..default()
+            },
+            BackgroundColor(ink),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_core::ids::PlayerId;
+
+    fn luminance(color: Color) -> f32 {
+        color.to_linear().luminance()
+    }
+
+    fn contrast(a: Color, b: Color) -> f32 {
+        let (a, b) = (luminance(a) + 0.05, luminance(b) + 0.05);
+        a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn every_edge_and_accent_is_seen_on_the_dialog() {
+        let me = PlayerId::new(0);
+        let edges = ManaColor::ALL
+            .into_iter()
+            .map(Edge::One)
+            .chain([Edge::Many, Edge::Artifact, Edge::Land, Edge::Plain])
+            .map(edge_color);
+        let piles = [
+            BrowseZone::Library(me),
+            BrowseZone::Graveyard(me),
+            BrowseZone::Exile(me),
+            BrowseZone::Command(me),
+            BrowseZone::Hand,
+            BrowseZone::Looking,
+        ]
+        .map(|zone| accent(Some(zone)));
+        for color in edges.chain(piles) {
+            let against = contrast(color, palette::DIALOG);
+            assert!(against >= 3.0, "{color:?}: {against}");
+        }
+    }
+
+    #[test]
+    fn a_picture_always_covers_its_band() {
+        for (wide, high) in [(380.0, 100.0), (1020.0, 100.0), (1900.0, 100.0)] {
+            for focus in [0.40, 0.42, 0.50] {
+                let drawn = (f32::min(wide, WIDEST) / PAINTED).max(high);
+                let top = (high / 2.0 - focus * drawn).clamp(high - drawn, 0.0);
+                assert!(top <= 0.0 && top + drawn >= high - 0.01, "{wide} {focus}");
+            }
+        }
+    }
+}

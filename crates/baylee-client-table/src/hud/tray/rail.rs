@@ -48,7 +48,7 @@ impl Drawing<'_> {
                 .label_in(self.view, self.interaction)
                 .text(self.lang)
                 .to_owned(),
-            count: Some(browser.tab_count(zone, self.view, self.interaction)),
+            count: Some(browser.tab_count(zone, self.view)),
             shown: browser.peek().map_or_else(
                 || browser.is_ticked(zone) || browser.locked() == Some(zone),
                 |peek| peek == zone,
@@ -57,6 +57,25 @@ impl Drawing<'_> {
                 && !browser.offers_from(zone, self.view, self.interaction),
         }
     }
+}
+
+/// The most the rail asks of a dialog that is no higher than it needs: more
+/// piles than this are scrolled.
+const MOST: f32 = 420.0;
+
+/// How high the rail stands with every pile in sight.
+pub(super) fn rail_high(browser: &Browser, view: &PlayerView, kind: Rail) -> f32 {
+    let narrow = kind == Rail::Marks;
+    let zones = browser.zones(view);
+    let all = usize::from(browser.locked().is_none() && zones.len() > 1);
+    #[expect(clippy::cast_precision_loss)] // a table's piles and seats
+    let (piles, seats) = ((zones.len() + all) as f32, view.seats.len() as f32);
+    let (pile, seat) = if narrow {
+        (MARK, 22.0)
+    } else {
+        (ROW, NAME + 6.0)
+    };
+    (piles * tall(pile) + seats * seat + 2.0 * air(8.0)).min(MOST)
 }
 
 pub(super) fn spawn_rail(commands: &mut Commands, d: &Drawing<'_>, kind: Rail) -> Entity {
@@ -146,23 +165,19 @@ fn spawn_seat(
             Pickable::IGNORE,
         ))
         .id();
-    let name = dialog_label(
+    let name = elided(
         commands,
-        d.fonts,
+        tf_bold(d.fonts, if narrow { 9.5 } else { 11.0 }),
         &who,
-        if narrow { 9.5 } else { 11.0 },
         palette::DIALOG_SOFT,
     );
-    let name = clipped(
-        commands,
-        name,
-        Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            min_width: px(0),
-            ..default()
-        },
-    );
+    commands
+        .entity(name)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_grow = 1.0;
+            node.flex_basis = px(0);
+        });
     commands.entity(head).add_child(name);
     if !narrow {
         let numbers = [
@@ -184,8 +199,10 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
     } else {
         palette::DIALOG_INK
     };
+    // The pile's own colour marks it, as in the head.
+    let tint = super::looks::accent(pile.zone);
     let ground = if pile.shown {
-        palette::CANDLE_WASH
+        tint.with_alpha(0.16)
     } else {
         Color::NONE
     };
@@ -216,20 +233,16 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
                 } else {
                     UiRect::new(px(10), px(12), px(0), px(0))
                 },
-                border: UiRect::left(px(2)),
+                border: UiRect::left(px(3)),
                 flex_shrink: 0.0,
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if pile.shown {
-                palette::CANDLE
-            } else {
-                Color::NONE
-            }),
+            BorderColor::all(if pile.shown { tint } else { Color::NONE }),
             Feel::tinting_to(
                 ground,
                 if pile.shown {
-                    palette::CANDLE_WASH_LIT
+                    tint.with_alpha(0.26)
                 } else {
                     palette::DIALOG_LIT
                 },
@@ -241,9 +254,9 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
             Text::new(zone_mark(pile.zone).to_string()),
             icon_tf(d.fonts, if narrow { 13.0 } else { 11.0 }),
             TextColor(if pile.shown {
-                palette::CANDLE
+                tint
             } else {
-                palette::DIALOG_SOFT
+                tint.with_alpha(if pile.rests { 0.45 } else { 0.8 })
             }),
             Pickable::IGNORE,
         ))
@@ -267,17 +280,14 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
             .entity(row)
             .insert(crate::hud::Hint(pile.name.clone()));
     } else {
-        let name = dialog_text(commands, d.fonts, &pile.name, 12.0, ink);
-        let name = clipped(
-            commands,
-            name,
-            Node {
-                flex_grow: 1.0,
-                flex_basis: px(0),
-                min_width: px(0),
-                ..default()
-            },
-        );
+        let name = elided(commands, tf(d.fonts, 12.0), &pile.name, ink);
+        commands
+            .entity(name)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.flex_grow = 1.0;
+                node.flex_basis = px(0);
+            });
         commands.entity(row).add_child(name);
     }
     if let Some(count) = pile.count {

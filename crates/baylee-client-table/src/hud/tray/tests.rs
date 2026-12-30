@@ -4,8 +4,10 @@ use baylee_client_core::prose::bracketed;
 use baylee_client_core::test_support::{ViewBuilder, printed};
 use baylee_core::ids::PlayerId;
 
+mod figures;
 mod foot;
 mod frame;
+mod rows;
 
 fn statics() -> GameStatic {
     GameStatic {
@@ -395,9 +397,17 @@ fn the_veil_rises_while_the_question_stands_and_falls_when_it_is_answered() {
 #[test]
 fn the_source_is_every_file_of_the_dialog() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/hud/tray");
+    let files = |folder: &std::path::Path| {
+        std::fs::read_dir(folder)
+            .expect("the dialog's folder")
+            .map(|entry| entry.expect("an entry of it").path())
+            .collect::<Vec<_>>()
+    };
     let mut read = 0;
-    for entry in std::fs::read_dir(folder).expect("the dialog's folder") {
-        let path = entry.expect("an entry of it").path();
+    for path in files(&folder)
+        .into_iter()
+        .chain(files(&folder.join("figures")))
+    {
         if path.extension().is_none_or(|kind| kind != "rs") || path.ends_with("tests.rs") {
             continue;
         }
@@ -747,7 +757,7 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
 
 /// Tabs and grid group headings share this label, including its choice count.
 #[test]
-fn search_zone_labels_count_eligible_cards_but_manual_labels_count_the_inspection() {
+fn a_pile_is_labelled_with_every_card_in_it_whatever_is_offered() {
     use baylee_engine::choice::{ChoicePrompt, Pending};
 
     let view = ViewBuilder::new(2)
@@ -786,7 +796,8 @@ fn search_zone_labels_count_eligible_cards_but_manual_labels_count_the_inspectio
                 &browser,
                 Some(&it)
             ),
-            format!("Library ({count})")
+            "Library (7)",
+            "{count} of them offered"
         );
         let mut manual = Browser::new();
         manual.open_at(BrowseZone::Looking);
@@ -1150,154 +1161,6 @@ fn trigger_order_dialog_stays_centred_and_closes_after_the_answer() {
     );
 }
 
-/// Only the name gives way on a row, and in a sheet 503 wide the type line
-/// beside it left it nothing: a library was searched without one name to
-/// read. Laid out with the shipped fonts, the name keeps the room of ten
-/// characters at every width a sheet can have, and the type line stays on the
-/// row, beside the name or under it.
-#[test]
-#[allow(clippy::too_many_lines)]
-fn a_row_keeps_its_name_at_every_width() {
-    use baylee_core::ids::ObjectId;
-    const NAME: &str = "Sea Gate Loremaster";
-    bevy::tasks::IoTaskPool::get_or_init(Default::default);
-    let zone = BrowseZone::Graveyard(PlayerId::new(0));
-    let view = ViewBuilder::new(2)
-        .with_graveyard(0, vec![printed(10, 0, NAME, 1)])
-        .build();
-    let row = BrowseRow {
-        id: ObjectId::new(10, 0),
-        name: NAME.to_string(),
-        art: None,
-        zone,
-        standing: baylee_client_core::browser::RowStanding::default(),
-        place: None,
-        pile: None,
-        mana_value: 5,
-        types: baylee_core::types::TypeSet::EMPTY,
-        token: false,
-        time: None,
-        symbols: None,
-        often: None,
-        secret: None,
-    };
-    let texts = crate::cardtext::CardTexts::default();
-    let mode = crate::face::FaceMode::default();
-    let settings = crate::settings::ClientSettings::default();
-    let faces = crate::hud::FaceCtx {
-        view: Some(&view),
-        texts: &texts,
-        mode: &mode,
-        settings: &settings,
-        widths: crate::face::Widths::of(None),
-    };
-    let browser = Browser::default();
-    let table = statics();
-    for (width, beside) in [
-        (Placement::MIN_W, false),
-        (420.0, false),
-        (503.0, false),
-        (600.0, false),
-        (720.0, true),
-        (Placement::DEFAULT_W, true),
-    ] {
-        let (mut app, fonts) = crate::face::tests::layout_app();
-        let assets = app.world().resource::<AssetServer>().clone();
-        let mut textures = {
-            let mut images = app.world_mut().resource_mut::<Assets<Image>>();
-            CardTextures::new(&mut images, 1 << 20)
-        };
-        app.world_mut().spawn(Window {
-            resolution: bevy::window::WindowResolution::new(1280, 720)
-                .with_scale_factor_override(1.0),
-            ..default()
-        });
-        app.world_mut().spawn(Camera2d);
-        let list = app
-            .world_mut()
-            .spawn(Node {
-                width: px(width),
-                flex_direction: FlexDirection::Column,
-                ..default()
-            })
-            .id();
-        super::rows::spawn_rows(
-            &mut app.world_mut().commands(),
-            list,
-            Lang::De,
-            std::slice::from_ref(&row),
-            ViewMode::Detailed,
-            GridCtx {
-                browser: &browser,
-                interaction: None,
-                view: &view,
-                statics: &table,
-                fonts: &fonts,
-                measure: width - 2.0 * TRAY_SIDE,
-                headed: false,
-                often: None,
-                lit: &[],
-            },
-            &faces,
-            &mut textures,
-            &assets,
-            &mut None,
-        );
-        app.world_mut().flush();
-        for _ in 0..3 {
-            app.update();
-        }
-
-        // What of each line can be seen: the box that clips it.
-        // Its words are in the spans below it.
-        let mut lines = app
-            .world_mut()
-            .query_filtered::<(Option<&Children>, &ChildOf), With<Text>>();
-        let seen: Vec<(String, Rect)> = lines
-            .iter(app.world())
-            .map(|(runs, boxed)| {
-                let words = runs
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|run| app.world().get::<TextSpan>(*run))
-                    .map(|run| run.0.as_str())
-                    .collect::<String>();
-                let at = boxed.parent();
-                let node = app.world().get::<ComputedNode>(at).unwrap();
-                let middle = app
-                    .world()
-                    .get::<bevy::ui::UiGlobalTransform>(at)
-                    .unwrap()
-                    .translation;
-                (words, Rect::from_center_size(middle, node.size()))
-            })
-            .collect();
-        let name = seen
-            .iter()
-            .find(|(text, _)| text == NAME)
-            .map_or_else(|| panic!("{width}: no name in {seen:?}"), |(_, r)| *r);
-        assert!(
-            name.width() >= 10.0 * TRAY_CH * TRAY_NAME_SIZE,
-            "{width}: {} px of name",
-            name.width()
-        );
-        let kind = seen
-            .iter()
-            .find(|(text, _)| text.contains("Creature") || text.contains("Kreatur"))
-            .map_or_else(|| panic!("{width}: no type line in {seen:?}"), |(_, r)| *r);
-        assert_eq!(kind.min.x > name.max.x, beside, "{width}: {seen:?}");
-        assert_eq!(kind.min.y >= name.max.y, !beside, "{width}: {seen:?}");
-        let row = app.world().get::<Children>(list).unwrap()[0];
-        let slot = app.world().get::<ComputedNode>(row).unwrap();
-        assert!(
-            (slot.size().y - TRAY_ROW_H).abs() <= 1.0,
-            "{width}: the row is {} high",
-            slot.size().y
-        );
-        assert!(kind.height() + name.height() <= TRAY_ROW_H || beside);
-    }
-}
-
 /// The same, with the sheet of the triggers the duel is asked to order where
 /// it is told how that stands.
 pub(super) fn spawn_test_sheet(
@@ -1327,6 +1190,7 @@ fn standing() -> Look {
         dock: None,
         maximised: false,
         mode: ViewMode::Detailed,
+        few: None,
         syntax_open: false,
         edges: (super::super::TOP_CLEAR, super::super::HAND_ZONE_H),
         scroll: (0.0, 0.0),
@@ -1377,7 +1241,11 @@ fn spawn_as(
                 assets: &assets,
                 fonts: &fonts,
                 faces: &faces,
+                picture: None,
                 lit: &[],
+                seen: None,
+                log: &duel.log,
+                deck: &duel.own_deck,
                 facts: None,
                 lists: None,
                 keys,
@@ -1473,5 +1341,15 @@ fn placed(
         ..Default::default()
     };
     let stand = (Stand::Centre, &settings);
-    tray_placement(sorts, browser, interaction, view, band, beside, stand).0
+    tray_placement(
+        sorts,
+        browser,
+        interaction,
+        view,
+        band,
+        beside,
+        stand,
+        f32::INFINITY,
+    )
+    .0
 }

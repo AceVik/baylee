@@ -24,8 +24,9 @@ pub struct WaitingClock;
 /// How wide it stands on a desk, and how high everywhere.
 const WIDE: f32 = 720.0;
 const HIGH: f32 = 44.0;
-/// How wide on a phone, beside the doors.
-const NARROW: f32 = 260.0;
+/// How wide on a phone, beside the doors: as its question needs, between
+/// these.
+const NARROW: (f32, f32) = (200.0, phone::units(400.0));
 /// Between the shelf and the bar.
 const AIR: f32 = 6.0;
 
@@ -160,7 +161,8 @@ impl Said {
             Some(floor) => Node {
                 right: px(crate::hud::PHONE_DOORS + phone::EDGE),
                 bottom: px(floor + phone::EDGE),
-                width: px(NARROW),
+                min_width: px(NARROW.0),
+                max_width: px(NARROW.1),
                 ..default()
             },
             None => Node {
@@ -232,7 +234,6 @@ fn spawn_bar(commands: &mut Commands, fonts: &UiFonts, said: &Said, clock: Optio
             Node {
                 flex_grow: 1.0,
                 flex_shrink: 1.0,
-                flex_basis: px(0),
                 min_width: px(0),
                 column_gap: px(8),
                 overflow: Overflow::clip_x(),
@@ -241,13 +242,30 @@ fn spawn_bar(commands: &mut Commands, fonts: &UiFonts, said: &Said, clock: Optio
             Pickable::IGNORE,
         ))
         .id();
-    let question = commands
-        .spawn(line(&said.question, palette::DIALOG_INK, true))
-        .id();
+    // Whole on a phone, where the bar grows with it and then takes a second
+    // line; at a desk there is room, and what it asks is read in the dialog.
+    let question = if said.phone.is_some() {
+        commands
+            .spawn((
+                Text::new(said.question.clone()),
+                tf_bold(fonts, said.letters),
+                TextColor(palette::DIALOG_INK),
+                TextLayout::linebreak(bevy::text::LineBreak::WordBoundary),
+                Pickable::IGNORE,
+            ))
+            .id()
+    } else {
+        elided(
+            commands,
+            tf_bold(fonts, said.letters),
+            &said.question,
+            palette::DIALOG_INK,
+        )
+    };
     commands.entity(words).add_child(question);
     // A phone has room for the question alone.
     if let Some(by) = said.by.as_ref().filter(|_| said.phone.is_none()) {
-        let by = commands.spawn(line(by, palette::DIALOG_SOFT, false)).id();
+        let by = elided(commands, tf(fonts, said.letters), by, palette::DIALOG_SOFT);
         commands.entity(words).add_child(by);
     }
     commands.entity(bar).add_children(&[mark, words]);

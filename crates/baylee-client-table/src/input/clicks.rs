@@ -457,7 +457,7 @@ pub(super) fn grow_or_restore(
     }
     let now = match (duel.tray_stand, duel.browser.for_choice()) {
         (at, true) => at.place(band).0,
-        _ => stand::looked_from(&duel.browser, settings, band).0,
+        _ => stand::looked_from(&duel.browser, settings, band, f32::INFINITY).0,
     };
     let next = if now.is_maximised(band) {
         duel.tray_restore
@@ -483,7 +483,14 @@ fn change_the_answer(
     parents: &Query<&ChildOf>,
 ) -> bool {
     if let Some(card) = find_in_lineage(entity, &tray.taken, parents) {
-        super::activation::activate_row(duel, card.object);
+        // That very card, whatever shares its line in the list.
+        if let Some(it) = duel.building() {
+            it.toggle(card.object);
+        }
+    } else if find_in_lineage(entity, &tray.folds, parents).is_some() {
+        duel.browser.show_others();
+    } else if let Some(act) = find_in_lineage(entity, &tray.acts_of_it, parents) {
+        act.on(&mut duel.browser);
     } else if find_in_lineage(entity, &tray.all, parents).is_some() {
         if let Some(it) = duel.building() {
             it.take_everything();
@@ -504,11 +511,7 @@ fn change_the_answer(
 /// one card is the whole answer.
 fn press_card(duel: &mut Duel, card: ObjectId, twice: bool) {
     let whole = twice && one_card_answers(duel);
-    let picked = |duel: &Duel| {
-        duel.interaction
-            .as_ref()
-            .is_some_and(|i| i.is_selected(card))
-    };
+    let picked = |duel: &Duel| super::activation::line_is_taken(duel, card);
     if !(whole && picked(duel)) {
         super::activation::activate_row(duel, card);
     }
@@ -529,8 +532,22 @@ pub(super) fn browser_click(
     if trigger_sheet_click(duel, entity, tray, parents) {
         return true;
     }
+    // The click that ends a carry is no press on the card it ended over.
+    if tray
+        .card_drag
+        .as_ref()
+        .is_some_and(|drag| drag.takes_the_click())
+    {
+        return true;
+    }
+    // The buttons on a line stand inside it and are asked first.
+    if let Some(step) = find_in_lineage(entity, &tray.steps, parents) {
+        super::activation::step_the_line(duel, step.object, step.more);
+        return true;
+    }
     if let Some(card) = find_in_lineage(entity, &tray.cards, parents) {
         duel.browser.stop_typing();
+        duel.browser.point_out(card.object);
         // A hidden card is read and never played: whoever is shown it holds
         // no seat.
         if duel.hidden_card(card.object).is_none() {
@@ -621,7 +638,8 @@ pub(super) fn browser_click(
     // to pick it again next launch. Saved on the click and not on a timer —
     // it is one small file and a click is the moment the player decided.
     if let Some(view) = find_in_lineage(entity, &tray.views, parents) {
-        stand::show_as(&duel.browser, &mut tray.settings, view.mode);
+        let few = stand::is_few(duel);
+        stand::show_as(&duel.browser, &mut tray.settings, view.mode, few);
         return true;
     }
     // The builder's own buttons, before the box they sit under: the panel is

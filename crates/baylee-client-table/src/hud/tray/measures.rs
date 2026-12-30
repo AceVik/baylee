@@ -79,14 +79,6 @@ pub(super) const TRAY_BOX: f32 = 15.0;
 /// ends in a one-pixel rule and a focus the same weight as a separator is a
 /// separator.
 pub(super) const TRAY_FOCUS: f32 = 2.0;
-/// One mana pip on a row.
-pub(super) const TRAY_PIP: f32 = 15.0;
-/// What a cost is given: four pips and the air between them.
-///
-/// Four rather than the longest cost in the pool, because this is the width
-/// the *sheet* is derived from and a cost longer than four pips simply pushes
-/// the name's measure in. Most printed costs are three or four symbols.
-pub(super) const TRAY_COST_W: f32 = 4.0 * TRAY_PIP + 3.0 * 2.0;
 /// What one character of the row's prose is worth, as a fraction of its size.
 ///
 /// The same estimate `hud::stack` budgets a stack entry's name with. It is an
@@ -95,82 +87,20 @@ pub(super) const TRAY_COST_W: f32 = 4.0 * TRAY_PIP + 3.0 * 2.0;
 #[cfg(test)]
 pub(super) const TRAY_CH: f32 = 0.52;
 /// The name's size.
-pub(super) const TRAY_NAME_SIZE: f32 = 12.5;
+pub(super) const TRAY_NAME_SIZE: f32 = 14.0;
 /// The type line's.
-pub(super) const TRAY_TYPE_SIZE: f32 = 10.5;
-/// The zone badge's.
-pub(super) const TRAY_BADGE_SIZE: f32 = 9.0;
-/// The zone badge: the longest zone word this client has — `Kommandozone`,
-/// which sets at 70.0 px in Alegreya Sans Medium at [`TRAY_BADGE_SIZE`]
-/// times [`super::UI_SCALE`] — plus its padding and border.
-///
-/// **Measured in the shipped face, not estimated.** [`TRAY_CH`] is a mean
-/// over mixed-case English prose and holds there to within a percent; a
-/// German compound of round wide letters runs 0.64 per character, and the
-/// estimate cut the last three letters off every badge on the panel. It was
-/// 68.8 while the face was Inter, and re-measuring on the change of face is
-/// what this doc is for: a number a *font* produced has to be taken from
-/// the font that is shipped, and 1.2 px of it is one clipped letter.
-pub(super) const TRAY_BADGE_W: f32 = 70.0 + 12.0;
-/// Thirty characters of name — `Sea Gate Loremaster` and room to spare.
+pub(super) const TRAY_TYPE_SIZE: f32 = 12.0;
+/// The first words of a card's own text.
+pub(super) const TRAY_SAYS_SIZE: f32 = 11.0;
+/// A heading over a run of lines.
+pub(super) const TRAY_HEADING_SIZE: f32 = 12.5;
+/// The air beside a row's plate.
+pub(super) const TRAY_PLATE_SIDE: f32 = 8.0;
+/// A note's at the end of a row.
+pub(super) const TRAY_BADGE_SIZE: f32 = 11.0;
+/// The narrowest name a row keeps: about ten characters.
 #[cfg(test)]
-pub(super) const TRAY_NAME_W: f32 = 30.0 * TRAY_CH * TRAY_NAME_SIZE;
-/// A type line's measure, at [`TRAY_TYPE_SIZE`] times [`super::UI_SCALE`] in
-/// Alegreya Sans Medium.
-///
-/// It was 185.1 — `Legendary Planeswalker — Aminatou`, one line measured out
-/// of one card — and one card is not a measure. Against the type lines the
-/// **catalog** actually prints for this pool, 185.1 clips 14 rows of 1321;
-/// against the two decks at the table it was first seen on, it clipped
-/// **13 of 167**, because a Commander deck is made of legends and a legend's
-/// type line is the long kind: `Legendary Creature — Human Warrior Ally` sets
-/// 211.2. 215.0 leaves exactly one row of those 167 over the edge
-/// (`Legendary Creature — Phyrexian Human Wizard`, 239.7) and costs the panel
-/// 30 px of default width, which [`baylee_client_core::browser::Placement`]
-/// carries.
-///
-/// A *measure* rather than a fit: a longer one is clipped at its end, not
-/// wrapped — see [`clipped`] for why that sentence was false for as long as
-/// this constant has existed. Measured rather than estimated for the reason
-/// [`TRAY_BADGE_W`] gives, and measured in **German**, because the estimate
-/// and the English line agreed with each other and both disagreed with the
-/// screen.
-pub(super) const TRAY_TYPE_W: f32 = 215.0;
-/// The narrowest name a row keeps while the type line stands beside it:
-/// about twenty characters.
-pub(super) const TRAY_NAME_MIN: f32 = 150.0;
-
-/// Whether a list this wide, its gutters taken off, has room for the type
-/// line beside the name.
-///
-/// Only the name gives way on a row, so in a narrower sheet the columns
-/// beside it took all of it: at a window 1280 wide with the stack open, a
-/// library was searched by type line and thumbnail alone. There the type
-/// line goes under the name.
-pub(super) fn type_beside(measure: f32) -> bool {
-    let fixed = TRAY_FOCUS
-        + TRAY_BOX
-        + TRAY_THUMB_W
-        + TRAY_COST_W
-        + TRAY_TYPE_W
-        + TRAY_BADGE_W
-        + 5.0 * TRAY_GAP;
-    measure >= fixed + TRAY_NAME_MIN
-}
-
-/// One whole row: its fixed furniture (the checkbox, the thumbnail, four pips
-/// of cost and the zone badge), a measure for each of the two pieces of prose,
-/// and the gutters and gaps between them.
-#[cfg(test)]
-pub(super) const TRAY_PANEL_W: f32 = 2.0 * TRAY_SIDE
-    + TRAY_BOX
-    + TRAY_THUMB_W
-    + TRAY_NAME_W
-    + TRAY_COST_W
-    + TRAY_TYPE_W
-    + TRAY_BADGE_W
-    + 5.0 * TRAY_GAP
-    + 2.0;
+pub(super) const TRAY_NAME_MIN: f32 = 10.0 * TRAY_CH * TRAY_NAME_SIZE;
 
 /// The search field, the sort key and the arrow beside it.
 pub(super) const TRAY_CTRL_H: f32 = 28.0;

@@ -15,12 +15,15 @@ pub type TrayRows<'w, 's> = Query<
 >;
 
 /// What [`sync_tray`] reads beside its rows: whether the `?` syntax sheet is
-/// open, whether a finger, a mouse or a controller points, and what is dragged.
+/// open, whether a finger, a mouse or a controller points, what is dragged, the
+/// pictures of the piles and what the player saw of them.
 pub type TrayAside<'w> = (
     Option<Res<'w, TraySyntax>>,
     Option<Res<'w, crate::shellkit::InputClass>>,
     Option<Res<'w, triggers::drag::TriggerDrag>>,
     Option<Res<'w, crate::shellkit::hands::Hands>>,
+    Option<ResMut<'w, ZonePictures>>,
+    Option<Res<'w, PilesSeen>>,
 );
 
 /// What the pointer had made of each row when [`sync_tray`] last tore the

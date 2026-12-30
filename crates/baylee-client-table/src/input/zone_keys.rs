@@ -45,6 +45,10 @@ enum For {
     Turn,
     /// The order the cards lie in.
     AsTheyLie,
+    /// The statistics, and away again.
+    Figures,
+    /// The cards the question does not take, and folds them again.
+    Others,
     /// Large, and back.
     Grow,
     /// Against that edge, and off it again.
@@ -109,6 +113,8 @@ fn meant(event: &KeyboardInput, chords: Chords, at: At) -> Option<For> {
             "z" if !at.typing => For::Undo,
             "r" => For::Turn,
             "0" => For::AsTheyLie,
+            "i" => For::Figures,
+            "e" => For::Others,
             _ => For::Write(gesture(event, chords)?),
         },
         _ if at.boxed => For::Write(gesture(event, chords)?),
@@ -292,6 +298,8 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
             duel.browser.sort_as(SortKey::Place, false);
             stand::keep_the_order(&duel.browser, settings);
         }
+        For::Figures => duel.browser.toggle_figures(),
+        For::Others => duel.browser.show_others(),
         For::Grow => {
             let band = crate::hud::band_of(&around.windows, around.ui.as_deref());
             grow_or_restore(duel, settings, around.glide.as_deref_mut(), band);
@@ -315,12 +323,14 @@ fn carry(duel: &mut Duel, lines: isize, along: isize) -> bool {
     if asked.arrangement().and_then(Arrangement::held).is_none() {
         return false;
     }
-    asked.nudge(match (lines.signum(), along.signum()) {
-        (0, -1) => Nudge::Earlier,
-        (0, _) => Nudge::Later,
-        (-1, _) => Nudge::PrevRow,
-        _ => Nudge::NextRow,
-    });
+    // Past either end of its pile it goes on into the next one, which stands
+    // beside it.
+    match (lines.signum(), along.signum()) {
+        (0, -1) => asked.nudge(Nudge::Earlier) || asked.nudge(Nudge::PrevRow),
+        (0, _) => asked.nudge(Nudge::Later) || asked.nudge(Nudge::NextRow),
+        (-1, _) => asked.nudge(Nudge::PrevRow),
+        _ => asked.nudge(Nudge::NextRow),
+    };
     true
 }
 
@@ -343,8 +353,7 @@ fn take(duel: &mut Duel, card: ObjectId) {
     if duel.hidden_card(card).is_some() {
         return;
     }
-    let picked = |asked: &Interaction| asked.is_selected(card);
-    if one_card_answers(duel) && duel.interaction.as_ref().is_some_and(picked) {
+    if one_card_answers(duel) && super::activation::line_is_taken(duel, card) {
         send(duel);
     } else if duel.own_press() {
         activate_row(duel, card);

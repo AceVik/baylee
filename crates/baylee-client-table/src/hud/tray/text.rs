@@ -162,6 +162,37 @@ pub(super) fn dialog_line(
     line
 }
 
+/// A line that ends in "…" where its box is too narrow for it, in a box that
+/// gives way beside what must be read.
+pub(super) fn elided(commands: &mut Commands, face: TextFont, words: &str, ink: Color) -> Entity {
+    let line = commands
+        .spawn((
+            Text::new(words.to_owned()),
+            baylee_client_kit::elide::ElideText::new(words),
+            face,
+            TextColor(ink),
+            TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .spawn((
+            Node {
+                min_width: px(0),
+                max_width: percent(100),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(line)
+        .id()
+}
+
 /// Puts a line of [`dialog_text`] in a box that actually clips it.
 ///
 /// A `Node`'s `Overflow` clips its **descendants**, not its own glyphs:

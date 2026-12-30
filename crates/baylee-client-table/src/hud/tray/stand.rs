@@ -38,38 +38,69 @@ impl Stand {
     /// The rectangle, how it is docked, in `band`.
     #[must_use]
     pub fn place(self, band: (f32, f32)) -> (Placement, Option<Dock>) {
+        self.holding(band, f32::INFINITY)
+    }
+
+    /// The same, but no higher than `most` unless it is docked: what the
+    /// cards in it need.
+    #[must_use]
+    pub fn holding(self, band: (f32, f32), most: f32) -> (Placement, Option<Dock>) {
         match self {
-            Self::Centre => (Placement::centred(band), None),
-            Self::At(share) => (share.within(band), None),
+            Self::Centre => (Placement::centred_holding(band, most), None),
+            Self::At(share) => (share.holding(band, most), None),
             Self::Docked(dock) => (Placement::docked(dock, band, None), Some(dock)),
         }
     }
 }
 
-/// Where a look round the piles was left standing.
+/// Where a look round the piles was left standing, no higher than `most`.
 #[must_use]
 pub fn looked_from(
     browser: &Browser,
     settings: &ClientSettings,
     band: (f32, f32),
+    most: f32,
 ) -> (Placement, Option<Dock>) {
     let dock = settings.zone_habits.get(LOOKING).and_then(|h| h.dock);
     match dock {
         Some(dock) => (Placement::docked(dock, band, None), Some(dock)),
-        None => (browser.placement(band, settings.zone_browser), None),
+        None => (
+            browser.placement_holding(band, settings.zone_browser, most),
+            None,
+        ),
     }
 }
 
-/// Which shape the list is drawn in. Along the lower edge there is no height
-/// for rows: the cards stand side by side there.
+/// Whether the list holds so few cards that they are shown as cards.
 #[must_use]
-pub fn view_mode(browser: &Browser, settings: &ClientSettings, dock: Option<Dock>) -> ViewMode {
+pub fn is_few(duel: &crate::Duel) -> bool {
+    duel.view.as_ref().is_some_and(|view| {
+        duel.browser.lists_at_most(
+            baylee_client_core::browser::FEW,
+            view,
+            duel.interaction.as_ref(),
+        )
+    })
+}
+
+/// Which shape the list is drawn in. Along the lower edge there is no height
+/// for rows: the cards stand side by side there. A `few` cards are shown as
+/// cards until the player wants them otherwise.
+#[must_use]
+pub fn view_mode(
+    browser: &Browser,
+    settings: &ClientSettings,
+    dock: Option<Dock>,
+    few: bool,
+) -> ViewMode {
     if dock == Some(Dock::Bottom) {
         return ViewMode::Grid;
     }
-    settings
-        .zone_habits
-        .get(browser.habit())
+    let habit = settings.zone_habits.get(browser.habit());
+    if few {
+        return habit.and_then(|habit| habit.few).unwrap_or(ViewMode::Grid);
+    }
+    habit
         .and_then(|habit| habit.view)
         .unwrap_or(settings.zone_view)
 }
@@ -89,9 +120,14 @@ fn remember(browser: &Browser, settings: &mut ClientSettings, change: impl Fn(&m
     true
 }
 
-/// The player chose a shape for the list.
-pub fn show_as(browser: &Browser, settings: &mut ClientSettings, mode: ViewMode) {
-    if browser.answering() {
+/// The player chose a shape for the list, which holds only a `few` cards now
+/// or is long.
+pub fn show_as(browser: &Browser, settings: &mut ClientSettings, mode: ViewMode, few: bool) {
+    if few {
+        if remember(browser, settings, |habit| habit.few = Some(mode)) {
+            settings.save();
+        }
+    } else if browser.answering() {
         if remember(browser, settings, |habit| habit.view = Some(mode)) {
             settings.save();
         }

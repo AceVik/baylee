@@ -1,16 +1,19 @@
 //! The dialog's tree, built: the head over the rail of piles, the row of
 //! controls, the list, what is chosen and the answers.
 
-use super::chosen::{Stores, spawn_chosen, spawn_inline};
+use super::chips::{self, spawn_chips};
+use super::chosen::{spawn_chosen, spawn_inline};
 use super::controls::{spawn_builder, spawn_controls, spawn_syntax_help};
+use super::few::{Few, LIST_AIR, frame_of, measure_of};
 use super::footer::spawn_footer;
+use super::groups::spawn_groups;
 use super::head::{Asked, spawn_head};
 use super::rail::spawn_rail;
-use super::rows::spawn_rows;
 #[allow(clippy::wildcard_imports)] // the tray's own vocabulary
 use super::*;
 use baylee_client_core::Interaction;
-use baylee_client_core::browser::frame::{Dock, Frame, Rail};
+use baylee_client_core::browser::frame::{Beside, Dock, Frame};
+use baylee_client_core::browser::{Group, Heading, Line};
 use baylee_client_core::cardquery::{ListShelf, PoolFacts};
 
 /// How the dialog stands, and what is open in it.
@@ -21,6 +24,8 @@ pub(super) struct Look {
     pub dock: Option<Dock>,
     pub maximised: bool,
     pub mode: ViewMode,
+    /// How a few cards are laid out.
+    pub few: Option<Few>,
     pub syntax_open: bool,
     /// The band's own top and bottom.
     pub edges: (f32, f32),
@@ -42,11 +47,19 @@ pub(super) struct Drawing<'a> {
     pub assets: &'a AssetServer,
     pub fonts: &'a UiFonts,
     pub faces: &'a FaceCtx<'a>,
+    /// The picture of the pile that is shown, and where to look in it.
+    pub picture: Option<&'a (Handle<Image>, f32)>,
     /// Which rows' cards this seat is offered, and by whom.
     pub lit: &'a [(ObjectId, crate::Reach)],
+    /// What the player saw of the piles when they last looked.
+    pub seen: Option<&'a PilesSeen>,
+    /// What happened in the game.
+    pub log: &'a baylee_client_core::gamelog::LogBook,
     pub facts: Option<&'a PoolFacts>,
     pub lists: Option<&'a ListShelf>,
     pub keys: &'a SaidKeys,
+    /// The seat's own list, where the client knows it.
+    pub deck: &'a [baylee_core::ids::CardIndex],
     pub look: Look,
 }
 
@@ -66,26 +79,19 @@ impl<'a> Drawing<'a> {
 
     /// The bands it is cut into.
     pub fn frame(&self) -> Frame {
-        let mut frame = Frame::of(self.look.place.width, self.look.dock);
-        if self.compact() {
-            frame.list += frame.rail.width();
-        } else if FINGER.get().phone {
-            frame.list = self.look.place.width
-                - Rail::Marks.width()
-                - self.answering().map_or(0.0, |_| super::thumb::THUMB);
-            frame.rail = Rail::Marks;
-        }
-        frame
+        frame_of(
+            self.look.place.width,
+            self.look.dock,
+            self.compact(),
+            (self.answering().is_some(), self.browser.figures().is_some()),
+        )
     }
 
     /// The width a row or the tiles of the list share.
     fn measure(&self) -> f32 {
-        self.frame().list - 2.0 * air(TRAY_SIDE) - BAR
+        measure_of(self.frame())
     }
 }
-
-/// The list's scrollbar and the air round it.
-const BAR: f32 = 12.0;
 
 /// A dialog over the table: a dark panel and not parchment, for the reason
 /// the module's own documentation gives.
@@ -113,6 +119,9 @@ pub(super) fn spawn_tray(
         let text = d.faces.texts.face(card.card?.index, card.card?.face);
         Some(baylee_client_core::card_face::shown_name(&card.name, text.as_ref()).to_string())
     };
+    let castable = |card: ObjectId| d.lit.iter().any(|(it, _)| *it == card);
+    let fresh =
+        |zone: BrowseZone, card: ObjectId| d.seen.is_some_and(|seen| seen.0.is_new(zone, card));
     let names = Names {
         shown: &shown,
         hand: &hand_name,
@@ -120,6 +129,8 @@ pub(super) fn spawn_tray(
         facts: d.facts,
         lists: d.lists,
         registry: Some(crate::cardart::registry()),
+        castable: &castable,
+        fresh: &fresh,
     };
     let mut rows = d.browser.rows(d.view, d.interaction, names);
     name_the_hand(&mut rows, d, &hand_name);
@@ -128,7 +139,7 @@ pub(super) fn spawn_tray(
     if let Some((sheet, stand)) = trigger_sheet
         && let Some(arrangement) = answering.and_then(Interaction::arrangement)
     {
-        touch(textures, &rows);
+        touch(textures, &rows, false);
         return triggers::spawn_sheet(
             commands,
             triggers::Drawn {
@@ -138,7 +149,7 @@ pub(super) fn spawn_tray(
                 rows: &rows,
                 grid: GridCtx {
                     measure: d.look.place.width,
-                    ..d.grid(None)
+                    ..d.grid(None, &marks::NO_ARRIVALS)
                 },
                 faces: d.faces,
                 decision: answering.and_then(Interaction::decision_id),
@@ -153,11 +164,18 @@ pub(super) fn spawn_tray(
         .filter(|it| !it.is_ordering())
         .map(|it| d.browser.taken(d.view, it, names))
         .unwrap_or_default();
-    touch(textures, rows.iter().chain(&taken));
+    let large = d.look.few.is_some_and(|few| few.large.is_some());
+    touch(textures, rows.iter().chain(&taken), large);
 
     let (frame, panel) = spawn_panel(commands, d);
+    if let Some(picture) = d.picture {
+        let high = super::few::head_of_it() + super::few::controls_of_it();
+        let picture =
+            looks::spawn_backdrop(commands, picture.clone(), d.look.place.width - 2.0, high);
+        commands.entity(panel).add_child(picture);
+    }
     let head = spawn_head(commands, d);
-    let column = spawn_column(commands, d, &rows, names, textures, &mut cards);
+    let column = spawn_column(commands, d, rows, names, textures, &mut cards);
     let body = commands
         .spawn((
             Node {
@@ -175,6 +193,14 @@ pub(super) fn spawn_tray(
         commands.entity(body).add_child(rail);
     }
     commands.entity(body).add_child(column);
+    if d.browser.figures().is_some() && !d.compact() {
+        let figures = super::figures::spawn_figures(commands, d, names);
+        // Beside the list, or over it.
+        let over = d.frame().beside == Beside::Over;
+        commands
+            .entity(if over { column } else { body })
+            .add_child(figures);
+    }
     commands.entity(panel).add_children(&[head, body]);
     let mut stores = Stores {
         textures,
@@ -212,17 +238,26 @@ pub(super) fn spawn_tray(
 
 impl<'a> Drawing<'a> {
     /// What the rows are drawn with.
-    fn grid(&self, often: Option<&'a str>) -> GridCtx<'a> {
+    fn grid(&self, often: Option<&'a str>, came: &'a marks::Arrivals) -> GridCtx<'a> {
+        let asked = self.answering();
         GridCtx {
+            lang: self.lang,
             browser: self.browser,
             interaction: self.interaction,
             view: self.view,
             statics: self.statics,
             fonts: self.fonts,
+            assets: self.assets,
+            faces: self.faces,
             measure: self.measure(),
-            headed: false,
+            asked: asked.is_some(),
+            several: asked
+                .and_then(Interaction::bounds)
+                .is_some_and(|(_, most)| most > 1),
+            large: self.look.few.and_then(|few| few.large),
             often,
             lit: self.lit,
+            came,
         }
     }
 }
@@ -247,9 +282,20 @@ fn name_the_hand(
 /// Tells the texture cache which pictures are being looked at. The dialog's
 /// cards are on no table, so nobody else would, and the rows being read would
 /// be the first a fetch throws away.
-fn touch<'r>(textures: &mut CardTextures, rows: impl IntoIterator<Item = &'r BrowseRow>) {
-    let seen: Vec<baylee_client_core::images::ImageKey> =
-        rows.into_iter().filter_map(|row| row.art).collect();
+fn touch<'r>(
+    textures: &mut CardTextures,
+    rows: impl IntoIterator<Item = &'r BrowseRow>,
+    large: bool,
+) {
+    let mut seen: Vec<ImageKey> = rows.into_iter().filter_map(|row| row.art).collect();
+    if large {
+        // The small picture stands under the large one until that is there.
+        let normal = seen.iter().map(|key| ImageKey {
+            size: ArtSize::Normal,
+            ..*key
+        });
+        seen.extend(normal.collect::<Vec<_>>());
+    }
     textures.touch_visible(crate::textures::Surface::Sheet, &seen);
 }
 
@@ -304,7 +350,7 @@ fn spawn_panel(commands: &mut Commands, d: &Drawing<'_>) -> (Entity, Entity) {
 fn spawn_column(
     commands: &mut Commands,
     d: &Drawing<'_>,
-    rows: &[BrowseRow],
+    rows: Vec<BrowseRow>,
     names: Names<'_>,
     textures: &mut CardTextures,
     cards: &mut Option<&mut UiCards<'_>>,
@@ -323,8 +369,16 @@ fn spawn_column(
         ))
         .id();
     if !d.compact() {
-        let controls = spawn_controls(commands, d);
+        let chips = d
+            .browser
+            .chips(d.view, d.interaction, names, FINGER.get().phone);
+        let chips = (!chips.drawn.is_empty()).then(|| spawn_chips(commands, d, &chips));
+        let beside = chips::stand_beside(d.frame().list);
+        let controls = spawn_controls(commands, d, chips.filter(|_| beside));
         commands.entity(column).add_child(controls);
+        if let Some(chips) = chips.filter(|_| !beside) {
+            commands.entity(column).add_child(chips);
+        }
         if d.look.syntax_open && d.browser.builder().is_none() {
             let help = spawn_syntax_help(commands, d.fonts, d.lang, names.surface());
             commands.entity(column).add_child(help);
@@ -344,7 +398,7 @@ fn spawn_column(
 fn spawn_list(
     commands: &mut Commands,
     d: &Drawing<'_>,
-    rows: &[BrowseRow],
+    rows: Vec<BrowseRow>,
     names: Names<'_>,
     textures: &mut CardTextures,
     cards: &mut Option<&mut UiCards<'_>>,
@@ -357,6 +411,7 @@ fn spawn_list(
                 min_width: px(0),
                 min_height: px(0),
                 overflow: Overflow::scroll_y(),
+                padding: UiRect::vertical(px(if d.compact() { 0.0 } else { LIST_AIR / 2.0 })),
                 ..default()
             },
             super::super::Scrolls,
@@ -368,56 +423,60 @@ fn spawn_list(
         let empty = spawn_empty(commands, d, names);
         commands.entity(list).add_child(empty);
     }
-    commands.insert_resource(TrayOrder {
-        cards: rows.iter().map(|row| row.id).collect(),
-        across: if d.look.mode == ViewMode::Grid && !d.compact() {
-            tiles::tiles_across(d.measure()).0
-        } else {
-            1
-        },
-    });
     let often = rows
         .iter()
         .any(|row| row.often.is_some())
         .then(|| baylee_client_core::searched::searcher(d.view, d.interaction?.pending()))
         .flatten()
-        .and_then(|card| crate::searched::name(card, Some(d.faces.texts)))
-        .map(|name| Phrase::OftenSearchedWith.fill(d.lang, &[&name]));
-    let grid = d.grid(often.as_deref());
+        .and_then(|card| crate::searched::name(card, Some(d.faces.texts)));
+    let came = d.log.arrivals();
+    let grid = d.grid(often.as_deref(), &came);
     let mode = if d.compact() {
         ViewMode::Detailed
     } else {
         d.look.mode
     };
-    if let Some(arrangement) = d.answering().and_then(Interaction::arrangement) {
+    let across = match grid.large {
+        _ if mode != ViewMode::Grid => 1,
+        Some(large) => large.across,
+        None => tiles::tiles_across(d.measure()).0,
+    };
+    let mut stores = Stores { textures, cards };
+    let order = if let Some(arrangement) = d.answering().and_then(Interaction::arrangement) {
         // An arrangement is drawn pile by pile, whatever the view: the piles
         // are the answer, and a list that ran them together would number
         // every card twice.
+        let lines: Vec<Line> = rows.into_iter().map(Line::of).collect();
+        let tray = d.look.few.and_then(|few| few.tray);
         arrange::spawn_piles(
             commands,
             list,
-            d.lang,
             arrangement,
-            rows,
-            mode,
-            grid,
-            d.faces,
-            textures,
-            d.assets,
-            cards,
+            &lines,
+            (mode, tray),
+            &grid,
+            &mut stores,
         );
+        lines.iter().map(|line| line.row.id).collect()
     } else {
-        // Headed runs only where more than one pile is shown: one alone is
-        // named in the head.
-        let piles: std::collections::BTreeSet<_> = rows.iter().map(|row| row.zone).collect();
-        let grid = GridCtx {
-            headed: piles.len() > 1,
-            ..grid
-        };
-        spawn_rows(
-            commands, list, d.lang, rows, mode, grid, d.faces, textures, d.assets, cards,
-        );
-    }
+        let mut groups = d.browser.grouped(rows, d.view, d.interaction);
+        if d.compact() {
+            // A short offer is what can be chosen, and nothing beside it.
+            groups.retain(|group| group.heading != Some(Heading::Others));
+            for group in &mut groups {
+                group.heading = group
+                    .heading
+                    .filter(|heading| matches!(heading, Heading::Pile(_)));
+            }
+        }
+        spawn_groups(commands, list, &groups, mode, &grid, &mut stores);
+        let lines = groups.iter().flat_map(|group: &Group| &group.lines);
+        lines.map(|line| line.row.id).collect()
+    };
+    commands.insert_resource(TrayOrder {
+        cards: order,
+        across,
+    });
     let bar = crate::hud::ledge::log::scrollbar(
         commands,
         list,

@@ -37,8 +37,9 @@ pub(super) struct Note {
 /// around something already gone.
 ///
 /// The pile is not said here. A list of several is headed pile by pile
-/// ([`super::rows::spawn_run_head`]), and one alone is named in the dialog's head.
-pub(super) fn note_of(lang: Lang, row: &BrowseRow) -> Option<Note> {
+/// ([`super::groups`]), and one alone is named in the dialog's head.
+pub(super) fn note_of(ctx: &GridCtx<'_>, row: &BrowseRow) -> Option<Note> {
+    let lang = ctx.lang;
     let plain = |words| Note {
         words,
         symbol: None,
@@ -64,38 +65,38 @@ pub(super) fn note_of(lang: Lang, row: &BrowseRow) -> Option<Note> {
     ))
 }
 
-/// A row's note as a bordered word, or the room it would take, so that the
-/// type lines stand in one column.
-pub(super) fn spawn_note(commands: &mut Commands, fonts: &UiFonts, note: Option<Note>) -> Entity {
+/// A row's note, in a quiet plate of its own.
+pub(super) fn spawn_note(commands: &mut Commands, fonts: &UiFonts, note: Note) -> Entity {
     let badge = commands
         .spawn((
             Node {
-                width: px(TRAY_BADGE_W * super::letters(TRAY_BADGE_SIZE) / TRAY_BADGE_SIZE),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 column_gap: px(3),
-                padding: UiRect::horizontal(px(5)),
+                padding: UiRect::axes(px(7), px(2)),
                 border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
+                border_radius: BorderRadius::MAX,
                 flex_shrink: 0.0,
+                max_width: percent(42),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BorderColor::all(if note.is_some() {
-                palette::DIALOG_LINE
-            } else {
-                Color::NONE
-            }),
+            BackgroundColor(palette::DIALOG),
+            BorderColor::all(palette::DIALOG_LINE),
             Pickable::IGNORE,
         ))
         .id();
-    let Some(note) = note else { return badge };
-    let (size, ink) = if note.symbol.is_some() {
-        (super::letters(TRAY_TYPE_SIZE), palette::DIALOG_INK)
+    let ink = if note.symbol.is_some() {
+        palette::DIALOG_INK
     } else {
-        (super::letters(TRAY_BADGE_SIZE), palette::DIALOG_SOFT)
+        palette::LEDGE_SOFT
     };
-    let text = dialog_text(commands, fonts, &note.words, size, ink);
+    let text = elided(
+        commands,
+        tf(fonts, super::letters(TRAY_BADGE_SIZE)),
+        &note.words,
+        ink,
+    );
     commands.entity(badge).add_child(text);
     if let Some(symbol) = note.symbol {
         let pip = crate::manaui::spawn_pip(commands, fonts, symbol, super::letters(TRAY_TYPE_SIZE));

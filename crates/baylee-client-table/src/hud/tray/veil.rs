@@ -26,6 +26,9 @@ use super::*;
 /// that there is something on screen to paint with it.
 pub(super) const VEIL_RATE: f32 = 9.0;
 
+/// How dark the veil is while the dialog stands against an edge.
+const BESIDE: f32 = 0.4;
+
 /// This dialog's veil, hung under the overlay's root.
 ///
 /// One function and not three statements, because the marker is the whole
@@ -102,6 +105,7 @@ pub fn dim_the_table(
     duel: Res<crate::Duel>,
     bursts: Option<Res<crate::elimination::Bursts>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
+    settings: Option<Res<crate::settings::ClientSettings>>,
     mut veil: ResMut<Veil>,
     mut nodes: Query<&mut BackgroundColor, With<TableVeil>>,
 ) {
@@ -119,8 +123,12 @@ pub fn dim_the_table(
             .trigger_sheet
             .as_ref()
             .is_some_and(|sheet| sheet.desk.folded);
-    let target = if (duel.browser.dims_the_table() && !folded) || duel.ending().is_some() {
+    // Against an edge the dialog stands beside the table to be read with it.
+    let beside = settings.is_some_and(|settings| stand::docked(&duel, &settings).is_some());
+    let target = if duel.ending().is_some() {
         1.0
+    } else if duel.browser.dims_the_table() && !folded {
+        if beside { BESIDE } else { 1.0 }
     } else {
         0.0
     };

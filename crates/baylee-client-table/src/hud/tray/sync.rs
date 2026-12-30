@@ -170,7 +170,11 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, (syntax, input, drag, hands)): (TrayRows, ResMut<TrayCarry>, TrayAside),
+    (rows, mut carry, (syntax, input, drag, hands, mut pictures, seen)): (
+        TrayRows,
+        ResMut<TrayCarry>,
+        TrayAside,
+    ),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -195,10 +199,17 @@ pub fn sync_tray(
             &duel.browser,
             &settings,
             super::tray::stand::docked(&duel, &settings),
+            duel.browser.is_open() && super::tray::stand::is_few(&duel),
         ),
         builder: duel.browser.builder().cloned(),
         peek: duel.browser.peek(),
         spot: duel.browser.spot(),
+        others: duel.browser.others_shown(),
+        chips: duel.browser.shows_every_chip(),
+        figures: duel
+            .browser
+            .figures()
+            .map(|turns| (turns, duel.browser.pointed_out())),
     };
     let clock = duel.clock.shown();
     let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
@@ -392,30 +403,50 @@ pub fn sync_tray(
         },
     });
     let size = triggers::Size::of(window * ui, ui, mode.step.factor());
-    let (place, maximised, dock) = tray_placement(
-        duel.trigger_sheet.is_some().then_some(size),
-        &duel.browser,
-        duel.interaction.as_ref(),
-        view,
-        band_in(window),
-        (
-            super::stack::stack_clearance(&duel, settings.stack_panel_at, window),
-            // In the band's coordinates, which start under the corner buttons.
-            super::stack::placed_panel(&duel, settings.stack_panel_at, window).map(|panel| {
-                Rect::from_corners(
-                    panel.min - Vec2::Y * super::sheet_edges(window).0,
-                    panel.max - Vec2::Y * super::sheet_edges(window).0,
-                )
-            }),
-        ),
-        (duel.tray_stand, &settings),
+    let clear = (
+        super::stack::stack_clearance(&duel, settings.stack_panel_at, window),
+        // In the band's coordinates, which start under the corner buttons.
+        super::stack::placed_panel(&duel, settings.stack_panel_at, window).map(|panel| {
+            Rect::from_corners(
+                panel.min - Vec2::Y * super::sheet_edges(window).0,
+                panel.max - Vec2::Y * super::sheet_edges(window).0,
+            )
+        }),
     );
+    let placed = |most: f32| {
+        tray_placement(
+            duel.trigger_sheet.is_some().then_some(size),
+            &duel.browser,
+            duel.interaction.as_ref(),
+            view,
+            band_in(window),
+            clear,
+            (duel.tray_stand, &settings),
+            most,
+        )
+    };
+    // Where it would stand with all the height it may have says how large a
+    // few cards can be, and they say how much of that height it needs.
+    let (place, _, dock) = placed(f32::INFINITY);
+    let rules = head::rules_high(&duel, lang, &texts, place.width);
+    let shows = few::Shows {
+        browser: &duel.browser,
+        view,
+        interaction: duel.interaction.as_ref(),
+        mode: browser.view,
+    };
+    let few = few::few(shows, (place, dock), rules).filter(|_| duel.trigger_sheet.is_none());
+    let (place, maximised, dock) = placed(few.map_or(f32::INFINITY, |few| few.high));
     // A controller goes to a row and presses it: no key says how.
     let keys = SaidKeys {
         hint: (!pad && !touch).then(|| keys_hint(lang)),
         none_asked: duel.none_is_asked(),
     };
     let asked = super::tray::head::Asked::of(&duel, lang, &texts);
+    let pile = duel.browser.alone().or_else(|| duel.browser.locked());
+    let picture = pictures
+        .as_mut()
+        .and_then(|pictures| pictures.of(pile, &assets));
     let tray = spawn_tray(
         &mut commands,
         &Drawing {
@@ -428,15 +459,20 @@ pub fn sync_tray(
             assets: &assets,
             fonts: &fonts,
             faces: &faces,
+            picture: picture.as_ref(),
             lit: &lit,
+            seen: seen.as_deref(),
+            log: &duel.log,
             facts: duel.pool_facts.as_deref(),
             lists: duel.list_shelf.as_deref(),
             keys: &keys,
+            deck: &duel.own_deck,
             look: Look {
                 place,
                 dock,
                 maximised,
                 mode: browser.view,
+                few,
                 syntax_open,
                 edges: super::sheet_edges(window),
                 scroll: (scroll_y, rail_y),

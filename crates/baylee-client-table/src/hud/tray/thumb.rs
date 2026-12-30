@@ -1,7 +1,7 @@
 //! The dialog on a phone: what is chosen and the answers stand in a column at
 //! the right thumb, and the list has the whole height.
 
-use super::chosen::{Stores, spawn_taken, tally};
+use super::chosen::{spawn_taken, tally};
 use super::footer::spawn_answers;
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;

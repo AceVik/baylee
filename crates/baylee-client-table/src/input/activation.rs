@@ -156,7 +156,7 @@ pub(super) fn activate_row(duel: &mut Duel, object: ObjectId) -> Answer {
     if !duel.standing().needs_an_answer() {
         return activate_card(duel, object);
     }
-    if answer_with(duel, object) {
+    if press_the_line(duel, object) || answer_with(duel, object) {
         return Answer::Took;
     }
     let offered = duel
@@ -167,6 +167,62 @@ pub(super) fn activate_row(duel: &mut Duel, object: ObjectId) -> Answer {
         duel.say_held(baylee_client_core::guard::Held::NotOffered);
     }
     Answer::Refused
+}
+
+/// The cards that share a line of the list with `card`, and are the same to
+/// whoever reads them.
+fn copies_of(duel: &Duel, card: ObjectId) -> Vec<ObjectId> {
+    duel.view.as_ref().map_or_else(
+        || vec![card],
+        |view| duel.browser.copies(view, duel.interaction.as_ref(), card),
+    )
+}
+
+/// Whether the answer holds `card` or another on its line.
+pub(super) fn line_is_taken(duel: &Duel, card: ObjectId) -> bool {
+    duel.interaction.as_ref().is_some_and(|asked| {
+        copies_of(duel, card)
+            .iter()
+            .any(|id| asked.is_selected(*id))
+    })
+}
+
+/// Takes one `more` of the equal cards on a line, or gives the last one taken
+/// back. Whether the answer is another now.
+pub(super) fn step_the_line(duel: &mut Duel, card: ObjectId, more: bool) -> bool {
+    let copies = copies_of(duel, card);
+    let Some(asked) = duel.building() else {
+        return false;
+    };
+    let one = if more {
+        let free = |id: &&ObjectId| asked.selectable().contains(id) && !asked.is_selected(**id);
+        copies.iter().find(free).copied()
+    } else {
+        asked.selected().filter(|id| copies.contains(id)).last()
+    };
+    one.is_some_and(|id| {
+        matches!(
+            asked.toggle(id),
+            SelectionOutcome::Added | SelectionOutcome::Removed
+        )
+    })
+}
+
+/// A press on a line of several equal cards takes one more of them. Where the
+/// answer has no room for another, or holds them all, it gives one back.
+fn press_the_line(duel: &mut Duel, card: ObjectId) -> bool {
+    let several = duel.browser.answers_here(duel.interaction.as_ref())
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|it| !it.is_ordering())
+        && copies_of(duel, card).len() > 1;
+    let full = duel.interaction.as_ref().is_some_and(|asked| {
+        asked
+            .bounds()
+            .is_some_and(|(_, most)| asked.pick_count() >= most)
+    });
+    several && (!full && step_the_line(duel, card, true) || step_the_line(duel, card, false))
 }
 
 /// The one way a card becomes an action: play it when the engine offers

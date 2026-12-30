@@ -20,12 +20,6 @@ const CARD: (f32, f32) = (44.0, 44.0 * 88.0 / 63.0);
 const GAP: f32 = 6.0;
 const PEEKS: f32 = 14.0;
 
-/// What pictures are drawn with.
-pub(super) struct Stores<'a, 'b, 'c> {
-    pub textures: &'a mut CardTextures,
-    pub cards: &'a mut Option<&'b mut UiCards<'c>>,
-}
-
 /// How far the answer has come, and what it still needs.
 pub(super) fn tally(d: &Drawing<'_>, it: &Interaction) -> (String, Option<String>) {
     let Some((min, max)) = it.bounds().filter(|(_, max)| *max > 0) else {

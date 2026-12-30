@@ -77,6 +77,12 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::StepLights>()
         .init_resource::<hud::revealed::RevealRevision>()
         .init_resource::<hud::TrayCarry>()
+        .init_resource::<hud::tray::ZonePictures>()
+        .init_resource::<hud::tray::PilesSeen>()
+        .init_resource::<hud::tray::drag::CardDrag>()
+        .init_resource::<hud::tray::settle::CardSpots>()
+        .add_observer(hud::tray::settle::a_card_leaves)
+        .add_observer(hud::tray::settle::a_chosen_card_leaves)
         .init_resource::<hud::tray::triggers::drag::TriggerDrag>()
         .init_resource::<hud::StackDrag>()
         .init_resource::<input::TrayGlide>()
@@ -443,6 +449,17 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::tray::stand::lay_out_the_dialog.before(hud::sync_tray),
                     hud::tray::stand::show_the_dock.after(hud::sync_tray),
                     hud::tray::spot::show_the_spot.after(hud::sync_tray),
+                    // A card carried between two trays, and one that settles
+                    // where it was put: over what the hover paints.
+                    hud::tray::remember_the_piles.after(hud::sync_tray),
+                    (
+                        hud::tray::settle::send_the_cards,
+                        hud::tray::settle::settle_the_cards,
+                        hud::tray::drag::carry_the_cards,
+                    )
+                        .chain()
+                        .after(hud::sync_tray)
+                        .after(crate::ambience::feel),
                     hud::sync_the_bar.after(hud::sync_overlay),
                     hud::breathe_the_bar.after(hud::sync_the_bar),
                 ),

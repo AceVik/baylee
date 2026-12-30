@@ -41,6 +41,10 @@ pub fn band_in(window: Vec2) -> (f32, f32) {
 /// (reports 01a266f2, 01a2667b; docs/client.md §"Combat and table panels
 /// (September 2026)"). A sheet opened by hand can use the entire band left
 /// of the stack and recover a position chosen by the player.
+///
+/// It is no higher than `most`, which is what the cards in it need; a docked
+/// one and a phone's keep their edge.
+#[allow(clippy::too_many_arguments)] // what stands, and where there is room
 pub(super) fn tray_placement(
     sorts: Option<triggers::Size>,
     browser: &Browser,
@@ -49,6 +53,7 @@ pub(super) fn tray_placement(
     full_band: (f32, f32),
     (stack_clear, panel): (f32, Option<Rect>),
     (stand, settings): (Stand, &crate::settings::ClientSettings),
+    most: f32,
 ) -> (Placement, bool, Option<Dock>) {
     let left_clear = if browser.for_choice() {
         stack_clear
@@ -65,9 +70,16 @@ pub(super) fn tray_placement(
     let mut place = if let Some(size) = sorts {
         triggers::placement(band, size)
     } else if browser.compact_targets(view, interaction) {
+        let piles: std::collections::BTreeSet<_> = browser
+            .rows(view, interaction, Names::projected())
+            .iter()
+            .filter(|row| row.standing.selectable)
+            .map(|row| row.zone)
+            .collect();
         compact_target_placement(
             band,
             interaction.map_or(0, |choice| choice.selectable().len()),
+            if piles.len() > 1 { piles.len() } else { 0 },
         )
     } else if FINGER.get().phone {
         // A phone has no room to stand beside a sheet: it takes all there is.
@@ -92,11 +104,11 @@ pub(super) fn tray_placement(
             Stand::At(_) => (band, left) = (full_band, 0.0),
             Stand::Docked(_) => (band, left) = ((full_band.0 - stack_clear, full_band.1), 0.0),
         }
-        let (place, against) = stand.place(band);
+        let (place, against) = stand.holding(band, most);
         dock = against;
         place
     } else {
-        let (place, against) = stand::looked_from(browser, settings, band);
+        let (place, against) = stand::looked_from(browser, settings, band, most);
         dock = against;
         place
     };
@@ -190,10 +202,16 @@ pub(super) fn step_aside(place: Placement, width: f32, panel: Rect) -> Placement
 }
 
 /// Small complete offers keep the board visible and all rows directly reachable.
-pub(super) fn compact_target_placement(band: (f32, f32), count: usize) -> Placement {
+pub(super) fn compact_target_placement(
+    band: (f32, f32),
+    count: usize,
+    headings: usize,
+) -> Placement {
     let width = 640.0_f32.min((band.0 - 24.0).max(0.0));
-    let rows = f32::from(u16::try_from(count).unwrap_or(u16::MAX));
-    let height = (150.0 + rows * TRAY_ROW_H).min((band.1 - 24.0).max(0.0));
+    let number = |count| f32::from(u16::try_from(count).unwrap_or(u16::MAX));
+    let (rows, headings) = (number(count), number(headings));
+    let height = (150.0 + rows * TRAY_ROW_H + headings * super::groups::HEAD_H)
+        .min((band.1 - 24.0).max(0.0));
     Placement {
         left: (band.0 - width) / 2.0,
         top: (band.1 - height) / 2.0,

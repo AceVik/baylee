@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the overlay's shared vocabulary
 use super::*;
 
+pub(super) mod dialog;
 pub(super) mod impact;
 pub(super) mod rail;
 

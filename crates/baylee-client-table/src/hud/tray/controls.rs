@@ -10,7 +10,13 @@ use baylee_client_core::browser::frame::{Dock, Frame};
 /// Under this width the order is a mark with its name on hover.
 const NAMED: f32 = 560.0;
 
-pub(super) fn spawn_controls(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
+/// The row over the list, with the quick filters `chips` in it where they
+/// have no line of their own.
+pub(super) fn spawn_controls(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    chips: Option<Entity>,
+) -> Entity {
     let phone = FINGER.get().phone;
     let row = commands
         .spawn((
@@ -52,10 +58,16 @@ pub(super) fn spawn_controls(commands: &mut Commands, d: &Drawing<'_>) -> Entity
     } else {
         let field = spawn_box(commands, d);
         let sorting = spawn_sorting(commands, d);
-        commands.entity(row).add_child(field).add_children(&sorting);
+        commands.entity(row).add_child(field);
+        if let Some(chips) = chips {
+            commands.entity(row).add_child(chips);
+        }
+        commands.entity(row).add_children(&sorting);
     }
+    let figures = spawn_figures_button(commands, d);
     if d.look.dock == Some(Dock::Bottom) {
         // Tiles are the one shape there is room for.
+        commands.entity(row).add_child(figures);
         return row;
     }
     let views = commands
@@ -76,8 +88,52 @@ pub(super) fn spawn_controls(commands: &mut Commands, d: &Drawing<'_>) -> Entity
         .map(|each| spawn_view(commands, d.fonts, each, each == d.look.mode))
         .collect();
     commands.entity(views).add_children(&segments);
-    commands.entity(row).add_child(views);
+    commands.entity(row).add_children(&[views, figures]);
     row
+}
+
+/// Opens the statistics beside the list; lit while they are open.
+fn spawn_figures_button(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
+    let open = d.browser.figures().is_some();
+    let ground = if open {
+        palette::DIALOG_LIT
+    } else {
+        palette::DIALOG
+    };
+    commands
+        .spawn((
+            TrayAct::Figures,
+            UiButton,
+            crate::hud::Hint(Phrase::BuildTabStats.text(d.lang).to_string()),
+            Node {
+                width: px(tall(TRAY_CTRL_H)),
+                height: percent(100),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px(1)),
+                border_radius: btn_radius(),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(if open {
+                palette::CANDLE
+            } else {
+                palette::DIALOG_LINE
+            }),
+            Feel::new(ground),
+            children![(
+                Text::new(glyph::CHART.to_string()),
+                icon_tf(d.fonts, 11.0),
+                TextColor(if open {
+                    palette::CANDLE
+                } else {
+                    palette::DIALOG_SOFT
+                }),
+                Pickable::IGNORE,
+            )],
+        ))
+        .id()
 }
 
 /// The key the list is ordered by and which way it runs, two buttons for two
