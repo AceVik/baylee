@@ -777,6 +777,9 @@ pub(super) fn softkeys(
     mailbox: Res<Mailbox>,
     mut epoch: Local<u64>,
     mut build_epoch: Local<u64>,
+    // The keyboard's own key sent the form, which asks for its other field now
+    // or has emptied this one: the player types on without a tap.
+    mut led_on: Local<bool>,
     #[cfg(any(target_os = "android", target_os = "ios"))] mut owner: Local<Option<Press>>,
     #[cfg(any(target_os = "android", target_os = "ios"))] touches: Res<Touches>,
     #[cfg(any(target_os = "android", target_os = "ios"))] mouse: Res<ButtonInput<MouseButton>>,
@@ -806,7 +809,7 @@ pub(super) fn softkeys(
         } else {
             Press::Shared(SharedPress::Focus(state.lobby.focus()))
         };
-        let tapped = request == Some(target);
+        let tapped = std::mem::take(&mut *led_on) || request == Some(target);
         if tapped {
             *owner = Some(target);
         } else if owner.is_some()
@@ -970,6 +973,7 @@ pub(super) fn softkeys(
                     keys.close();
                     continue;
                 }
+                let placed = state.lobby.focus_epoch();
                 let request = if matches!(state.lobby.screen(), Screen::Table) {
                     // "Done" on the table screen means the search that was
                     // just typed; there is no form here to send.
@@ -978,6 +982,7 @@ pub(super) fn softkeys(
                     state.lobby.submit()
                 };
                 dispatch(&mut state, &mailbox, request);
+                *led_on = state.lobby.focus_epoch() != placed;
             }
             // Escape is "put the keyboard away", never "send the form": a
             // password field that signed you in on the key you pressed to

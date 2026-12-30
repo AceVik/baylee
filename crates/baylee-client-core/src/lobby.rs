@@ -1984,6 +1984,12 @@ impl Lobby {
 
     /// Erase typed authentication secrets after transferring them to the native account worker.
     pub fn clear_credentials(&mut self) {
+        // The caret is placed anew: a platform's own input still holds what was
+        // typed, and would write it back with the next letter.
+        if !self.password.is_empty() && matches!(self.focus, Field::Password | Field::PasswordAgain)
+        {
+            self.focus_epoch += 1;
+        }
         self.password.clear();
         self.password_again.clear();
         if let Some(mut password) = self.password_change.take() {
