@@ -185,6 +185,37 @@ fn the_production_gateway_s_card_cannot_be_clicked() {
     assert_eq!(own.own_gateway().unwrap().press, "Front(SelectGateway(0))");
 }
 
+/// The header's menu leads to the account's other gateways, and to production
+/// no more than the front door does.
+#[test]
+fn the_production_gateway_cannot_be_reached_from_the_header() {
+    let menu = |kinds: Value| {
+        edited(FRONT_PHONE, |_, state| {
+            state["account"]["gateways"] = kinds;
+            state["lobby_controls"]
+                .as_array_mut()
+                .expect("the controls")
+                .push(json!({
+                    "at_x": 700.0, "at_y": 60.0, "w": 200.0, "h": 40.0,
+                    "entity": 90_001, "duel_exit": false,
+                    "press": "Header(ToGateway(1))",
+                }));
+        })
+    };
+    for kinds in [json!(["local", "official"]), json!(["local"]), Value::Null] {
+        let refused = menu(kinds.clone()).refuse_a_real_gateway(700.0, 60.0);
+        let refused = refused.expect_err("it leads to production").to_string();
+        assert!(
+            refused.contains("Header(ToGateway(1))"),
+            "{kinds}: {refused}"
+        );
+    }
+    for own in ["local", "other"] {
+        let menu = menu(json!(["official", own]));
+        assert!(menu.refuse_a_real_gateway(700.0, 60.0).is_ok(), "{own}");
+    }
+}
+
 #[test]
 fn at_the_table_a_card_a_button_and_the_cursor_are_read() {
     let duel = screen(DUEL);

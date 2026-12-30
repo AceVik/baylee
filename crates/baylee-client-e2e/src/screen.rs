@@ -702,8 +702,8 @@ impl Screen {
 
     /// Refuses a press on the card of the production gateway.
     ///
-    /// The front door may list it beside a test's own, in an order that can
-    /// change between runs. A test that pressed it would sign in to
+    /// The front door and the header's menu may list it beside a test's own,
+    /// in an order that can change between runs. A test that pressed it would sign in to
     /// production (29.10.2026: a run picked it by index), so every click is
     /// checked here, whatever named it. A card the client says nothing about
     /// is refused as well.
@@ -731,10 +731,12 @@ impl Screen {
     }
 }
 
-/// The place in the list a gateway's card leads to.
+/// The place in the list a gateway's card leads to: the front door's cards
+/// and those of the header's menu, which name it alike.
 fn gateway_of(press: &str) -> Option<usize> {
-    press
-        .strip_prefix("Front(SelectGateway(")?
+    ["Front(SelectGateway(", "Header(ToGateway("]
+        .iter()
+        .find_map(|way| press.strip_prefix(way))?
         .strip_suffix("))")?
         .parse()
         .ok()
