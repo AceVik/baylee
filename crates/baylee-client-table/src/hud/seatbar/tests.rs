@@ -200,7 +200,6 @@ fn draw(mut commands: Commands, asked: Res<Asked>, fonts: Res<UiFonts>) {
         &mut commands,
         asked.lang,
         Some(asked.view.seat),
-        &asked.view,
         Some(&asked.statics),
         &asked.view,
         seat,
