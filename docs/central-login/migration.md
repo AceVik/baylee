@@ -1,17 +1,22 @@
+# Moving an account and restoring its data
+
+[Documentation](../README.md) › [Central sign-in](../central-login.md)
+
+**What this is.** How an imported account keeps its identity and how a
+device restores data. **For** account and migration developers.
+
+**In short.** Discover the account at Central. Keep the existing gateway
+identity when linking it. Restore only data that passes the client's
+checks. A move interrupted by terms or sign-out must be safe to resume.
+
 ## Legacy migration
 
-*Baylee Central took the old accounts' sign-in and their move over from the
-official gateway at the cutover (owner's decision of 30.10.2026, §"Cutover").*
-The official gateway has no password route since: Central signs in every
-account from before it that has not moved yet, from its legacy store, and
-moves it. At the cutover the operator copied every such account into that
-store: its id here, its username, display name and tag, its Argon2id salt and
-output, the version of this gateway's terms it accepted, a forced password
-change and a ban in force, and its source snapshot. Nothing else: no address,
-no session, no chat key (baylee-central `docs/native-login.md` §"Legacy
-login"). The store lasts until the owner's deadline, the end of 30.06.2027 in
-Europe/Berlin; then Central deletes what is left of it, and an account that
-has not moved by then has no way to Central from its old password.
+Central signs in accounts imported from the official gateway. Its
+legacy store holds the old account identity, password verifier, terms,
+restrictions and source snapshot. It carries no address, session or
+chat key. The announced migration window ends on 30 June 2027, Berlin
+time. Central enforces the deadline set by the operator. Reads stop at
+the deadline even if the sweep has not yet deleted the rows.
 
 Only an explicit Central discovery response (`Legacy`) permits the legacy
 sign-in, and the password goes to Central alone: `LegacyLogin` with the name
@@ -67,10 +72,10 @@ device. The sole active account session resumes the account-derived personal cha
 identity. The official gateway's two addresses share an archive. Other
 gateways remain separate. Sign-in drops the password without scanning local
 vaults. Chat restores only the authenticated account archive and its encrypted
-local cache (see [password vault](password-vault.md)).
+local cache (see [password vault](../password-vault.md)).
 Synchronization is asynchronous; delivery acknowledgements wait for a
 confirmed backup, so a new installation can replay outstanding messages. See
-[encrypted chat synchronization](central-chat-sync.md) for the manifest
+[encrypted chat synchronization](../central-chat-sync.md) for the manifest
 protocol, recovery checks and remaining limits.
 
 The first snapshot format permits 192 KiB and 2,048 source rows. A complete
@@ -85,20 +90,15 @@ import their retained gateway decks through their existing authenticated
 account. The historical export procedure and credential availability limits
 are described below.
 
-What is left, until the end of 30.06.2027 (Europe/Berlin):
+## Cutover
 
-- Central signs in every account from before it that has not moved yet,
-  from its legacy store, and moves it (§"Legacy migration"). The only copy
-  of such an account's password hash is in that store.
-- The gateway keeps the account's row and game data, takes no password and
-  holds none, and links the account to its Central identity at its first
-  admission. An account an admin had reset before the cutover
-  (`must_change_password`) or banned is refused at admission as before.
+The official gateway links an imported account at its first admission
+and keeps its game data. It refuses a banned account or one still
+marked for a forced password change.
 
-A gateway cannot export password accounts any more. One whose password
-accounts never went to Central's store must run the export from a build up to
+If a gateway's accounts never went to Central's store, run the export from a build up to
 commit `5658da1f0` before it takes a build with migration 32, which destroys
-the hashes; the history note says how.
+the hashes. See the [export procedure](../history/legacy-cutover-2026-11-19.md).
 
 ## Settings and synchronization
 
@@ -123,7 +123,7 @@ being asked first because that is its end, and returns to the account's list.
 There is one active Central session per account. A successful replacement login
 atomically revokes the previous Central session, and Central tells the gateway
 that held it; a failed login does not sign out the current device. How a gateway
-checks a session, and how an end reaches it, is §"Sessions". A seat capability is
+checks a session, and how an end reaches it, is [gateway sessions](gateways.md#sessions). A seat capability is
 bound to the session that minted it and cannot inherit the new device's
 authorization when that device reclaims the seat.
 
@@ -153,4 +153,3 @@ audit actor is the Central UUID, not an asserted header. The operator bootstrap
 token remains a separate administrative route; neither mode receives a Central
 account session token. The gateway-owning account must also be explicitly listed
 as an admin if it needs SSO administration.
-

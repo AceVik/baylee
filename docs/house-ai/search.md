@@ -1,3 +1,14 @@
+# Comparing possible plays
+
+[Documentation](../README.md) › [House AI](../house-ai.md)
+
+**What this is.** Combat search and foresight, the simulation of possible
+futures in copies of the game. **For** host and policy developers.
+
+**In short.** Combat search compares attacks and replies on the visible
+board. Foresight can try moves in copies of the game. A fair level samples
+unknown cards. The host can skip a search to keep other games moving.
+
 ## What the search means
 
 This is **public tactical search**, not whole-game determinization. It builds
@@ -41,12 +52,7 @@ down to eight, 300 below), and the swing-back at three quarters of the same
 price by this seat's own life, so the last points of a race are worth more
 than the first and a low life keeps more at home. Its block search keeps
 the flat price: priced by the life it leaves, a chump block outweighed the
-creature at ten life while nothing threatened the seat. On the train split
-(2048 duel rows, 10.11.2026) expert won 51.6 % against itself without these prices
-and without `ABILITY_MANA` (59 seeds for, 26 against; with the prices in
-both searches and no ability mana, 52.1 %, 65 for and 22 against); the
-same prices on sharp, which has no
-swing-back to set against them, 49.7 % against sharp without them.
+creature at ten life while nothing threatened the seat.
 
 Sharp gets 16,384 reply-tree nodes per decision, expert 262,144. A sharp
 candidate gets at most 4,096; an expert candidate gets at most 196,608, enough
@@ -70,20 +76,14 @@ From `AIProfile::FORESIGHT` (generation 7) a level has a foresight tier
 (`AIProfile::foresight`), and where its host can fork the game it tries its
 options in copies before it answers. The search is `baylee-gamehost`'s,
 under its `foresight` feature (`session/foresight/`), and a table has to
-switch it on (`Session::set_foresight`). The hosting builds have it (the
-engine server and the client's own table, on the engine's `fork`), and since
-12.11.2026 they switch it on: every hosted table, through the gateway and
-the engine server, and every offline table a player starts, plays the house
-levels with their foresight, within each level's generation-9 bound and the
-host's (§"Foresight at a host"; the owner's conditions of
-`docs/proposals/house-ai-strength.md` §7 hold: BayleeAI's fair-search probe
-showed +7.4 points, and generation 9 bounds every search). A harness turns
-it on itself (`eval4 --house-foresight`); the measurement and study hooks
+switch it on (`Session::set_foresight`). The engine server and local host
+can enable search subject to [host limits](#foresight-at-a-host).
+A harness enables it explicitly (`eval4 --house-foresight`). The measurement hooks
 around it (probes, kept questions, a clock of its own, `Session::fork_for`)
 are gamehost's `simulation`, which only the training crates enable.
 
 **What is searched.** Three questions, the ones the engine can fork
-(`docs/engine-internals.md` §"Forking a simulation"): priority with nothing
+(`docs/engine-internals.md` §"Forking a simulation (training and evaluation)"): priority with nothing
 begun (in the seat's own main phase with an empty stack; elsewhere only
 where the level means to act, or an opponent's spell or ability is on top
 of the stack), an attack, and a block. The candidates come from the
@@ -156,15 +156,6 @@ something back. The fit reports its log loss on whole games held out. The
 value says who is ahead between two house players; nothing in it knows an
 opponent.
 
-A richer value was measured and does not stand (11.11.2026,
-`docs/proposals/house-ai-strength.md` §6a). Forty-nine features in place of
-the fourteen, the same weights fitted on the searching house's own games or
-on pairs of worlds played to their end, boosted trees over the features, and
-a leaf read at another point of the turn each call a game's result better or
-no worse, and each leaves the level's share against its predecessor within
-the noise of where the fourteen counts have it. What limits a search is not
-what its leaf can tell apart.
-
 **Judging a search.** A table can play the worlds of its searches on
 (`Session::set_foresight_probe`, `eval4 --foresight-probe <file>`): of the
 questions it searches, one in so many has every world of every answer tried
@@ -177,16 +168,19 @@ chosen, and what another set of weights would have chosen from the same
 leaves; `fit_leaf --pairs` fits weights on the pairs of answers whose games
 came out differently.
 
-**Budgets** are counts, so the same view, policy seed and budget give the
-same answer on any machine:
+## Search budgets
 
-| Tier | Level | Candidates | Worlds | Work, from generation 9 |
-| ---: | --- | ---: | ---: | ---: |
-| 1 | novice | 4 | 2 | 1,333,333 |
-| 2 | casual | 5 | 3 | 2,500,000 |
-| 3 | steady | 6 | 4 | 4,000,000 |
-| 4 | sharp | 8 | 5 | 6,666,666 |
-| 5 | expert, seer | 8 | 6 | 8,000,000 |
+The budget counts work so the same inputs can give the same answer on
+different machines. Each tier tries a number of candidates in sampled
+worlds. [AIProfile](../../crates/baylee-core/src/preset.rs) sets the work limit.
+
+| Tier and level | Candidates × worlds and maximum work |
+| --- | --- |
+| 1 · novice | 4 × 2, up to 1,333,333 units |
+| 2 · casual | 5 × 3, up to 2,500,000 units |
+| 3 · steady | 6 × 4, up to 4,000,000 units |
+| 4 · sharp | 8 × 5, up to 6,666,666 units |
+| 5 · expert and seer | 8 × 6, up to 8,000,000 units |
 
 **The bound.** From generation 9 (`AIProfile::BOUNDED_SEARCH`) a level
 bounds its own search: `Foresight::work`, eight million units at
@@ -207,9 +201,7 @@ that belongs to, and chooses among the answers it tried in the same
 worlds; the level's own where fewer than half its worlds were finished.
 A level from before generation 9 is bounded only by a host, and under a
 host's bound one combat search in a fork may visit a 256th of it
-(`SEARCH_SHARE`; `set_foresight_nodes` sets another count). What it cost
-and what it bounds is in `docs/proposals/house-ai-strength.md` §7.7; one
-engine step is not bounded by the unit.
+(`SEARCH_SHARE`; `set_foresight_nodes` sets another count).
 
 **Fairness.** `session/tests/foresight.rs` deals the house the two games of
 `tests/fair_house.rs`, which differ only in the opponent's decklist, hand
@@ -230,13 +222,12 @@ level's own answer.
 ## Foresight at a host
 
 A level's bound is a count, so it holds a search to the same work on any
-machine; what it does not hold is said in
-`docs/proposals/house-ai-strength.md` §7.8: one engine step, the level's own
-answer before the search, and wall time on a loaded machine. A host adds its
+machine. It cannot bound one engine step, the level's first answer or
+wall time on a loaded machine. A host adds its
 own bounds (`HostForesight`, `Session::set_foresight_host`,
 `session/foresight/host.rs`), and the engine server sets them from its
-operator's settings (`baylee-engine-server`'s `foresight.rs`,
-`docs/dev/environment.md` §"Engine server"):
+operator's settings (`baylee-engine-runner`'s `foresight.rs`,
+`docs/dev/environment.md` §"Engine server (baylee-engine-server)"):
 
 - **Who decides what a search may spend: the server alone.** A player
   chooses a level by its name in the lobby (`AIProfile::named`, the six
@@ -291,9 +282,8 @@ operator's settings (`baylee-engine-server`'s `foresight.rs`,
   alone, so that its result stands (a player who conceded lost; one whose
   house teammate goes on to win won) and its record is whole. It does so by
   its heuristics and within 5,000 of its answers and 20 seconds
-  (`REMAINDER_ANSWERS`, `REMAINDER_MS`; measured: two houses finish in
-  about 1,000 answers, three in about 4,000, seven take 15,000 to 25,000);
-  past either the engine closes the game as an admin closes one, no winners
+  (`REMAINDER_ANSWERS`, `REMAINDER_MS`). Once the house passes
+  either limit the engine closes the game as an admin closes one, no winners
   (`GameEnded` reason `nobody is left`), the record ending where it stopped.
 - **A switch** (`BAYLEE_FORESIGHT=off`): every level answers as its
   heuristics do.
@@ -341,3 +331,9 @@ with the house is not bounded so: its game runs on without search and
 without that cap, as every hosted game did before foresight, paced by the
 bridge's own answers.
 
+
+## What the house's search costs
+
+The [host trials](../history/2026-12-30-house-ai.md#what-the-houses-search-costs)
+compare time per answer, CPU per game and skipped searches. Record the
+number of tables and search slots alongside a new measurement.

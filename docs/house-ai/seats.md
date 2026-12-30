@@ -1,3 +1,14 @@
+# What a house seat knows
+
+[Documentation](../README.md) › [House AI](../house-ai.md)
+
+**What this is.** The inputs to a decision at different tables.
+**For** developers changing views, simulations or seat bridges.
+
+**In short.** Ask what this seat may see at this decision. Even a fair
+simulation must give the same answer when only hidden cards change.
+Some table modes therefore forbid simulation entirely.
+
 ## Hidden teams
 
 The house uses the public opponents at each decision. Everyone face down
@@ -27,7 +38,7 @@ The house uses its ordinary view-only decision in that case.
 The house follows the engine's defender and target offers. While both
 flanks are closed, the emperor can tap an idle creature and deploy it to
 a general. Once a neighbouring enemy comes into reach the emperor keeps
-creatures for defence. The decision uses the [public ring](emperor.md).
+creatures for defence. The decision uses the [public ring](../emperor.md).
 
 ## Original Tower supplies
 
@@ -53,8 +64,7 @@ The original Tower contract freezes policy 19. The life workshop uses policy
 The house reserves mana for interaction and prices the life using its ordinary
 safety margin. It rechecks the offer and that margin after each tap. The ordinary
 named profiles played policy 19 until generation 24 (`SOUND_ROOTS`); from
-there they play every generation, policies 20 to 23 included (§"The frozen
-reference").
+there they play every generation, including policies 20 to 23.
 
 The token workshop uses policy 21. At 32 own, unphased creature tokens, the
 house declines an optional payment whose only reward is more own creature
@@ -113,11 +123,10 @@ same counter. Resuming a challenge recomputes and checks the recorded house acti
 to restore its internal memory; a mismatching policy cannot continue silently.
 Central admission, scores and certification are separate host responsibilities.
 
-### Fair by default, and the one level that peeks
+## Fair by default, and the one level that peeks
 
-Every level a player is offered plays from what its seat may see: its own
-view, and its own submitted decklist, which a player knows too (owner,
-10.11.2026). The one exception is `seer`, `expert` with its eyes open
+A fair level uses its authorized view and its own submitted decklist.
+The exception is `seer`, the peeking variant of `expert`
 (`AIProfile::SEER`, `Sight::Peeking`): the host tells it every opponent's
 decklist and hand and the next three cards of every library. It is unfair
 on purpose, it is listed last, every list of levels labels it so ("Seer
@@ -178,12 +187,7 @@ threats release reserved mana. From `AIProfile::SEER_DRAWS` it keeps or
 throws back an opening hand by the next three cards of its own library
 (`keep_with_known_draws`): kept when those draws make two lands by its
 second turn and three by its third, with a land and two spells in hand and
-no more than six lands among the hand and the draws. Measured against itself
-without it on the train split (2048 duel rows, 10.11.2026): 50.9 %, 67
-seeds for and 50 against. A combat searched with the opponent's known trick
-on the worst creature for it was tried and dropped: it changed 22 of 1,024
-seeds, 11 each way. These are heuristic adjustments, not a
-learned classifier or a complete combo planner. Reports carry card
+no more than six lands among the hand and the draws. Reports carry card
 identities without actionable hidden object handles.
 
 Randomness is keyed by a **policy seed**, seat, choice sequence and object.
@@ -191,14 +195,9 @@ The same complete input replays identically. Sharp and expert use narrow
 spell-score bands so equal options vary between games; proven combat lethal is
 not randomized.
 
-**The policy seed is not the game seed** (#87). It used to be: `Session::new`
-and the harness both handed every chair `preset.seed` — the stream that dealt
-the hands and shuffled the libraries — and this file wrote it down as the
-rule. For a heuristic that only breaks ties that is untidy; for anything that
-samples a belief it is a leak that no seat boundary catches, because nothing
-crosses one. A sampler drawing from the stream that produced the hidden state
-is correlated with the answer it is supposed to be guessing at. The invariant
-is the clean form of it: *with the same authorized observations, the same
+Keep the policy seed independent of the shuffle. A sampler drawing from
+the stream that produced hidden cards could learn the answer it is meant
+to guess. *With the same authorized observations, the same
 policy seed and the same budget, changing the real hidden state or the real
 RNG cannot change the agent's answer.*
 
@@ -213,7 +212,7 @@ first socket, so that is where a chair stops playing with the no-identifier
 derivation and starts playing with its own. The offline harness seats the
 agents it was handed exactly as they were built; a fixture that wants its
 chairs to differ says so with `with_seed`.
-See [the coverage TODO ledger](ai-coverage-todo.md) for concrete tests to add as
+See [the coverage TODO ledger](../ai-coverage-todo.md) for concrete tests to add as
 new rules and complete deck families become available. Unsupported cards are
 not counted as successful end-to-end coverage.
 
@@ -221,12 +220,9 @@ not counted as successful end-to-end coverage.
 
 `baylee-seat --mind house` (the ladder's and the collector's `house:<level>`)
 and the LLM seat's house fallback answer as the table's own house chair
-does (owner, 10.11.2026). An in-process chair answers from the engine's
-`DecisionContext` and the report of its own deck; a seat used to answer
-from its socket's view alone, which measured about 8 points weaker than the
-benchmark's in-process `sharp` (v6t campaign, L1s).
-
-Now the seat is given both, from what a player at the table is given:
+does. An in-process chair answers from the engine's
+`DecisionContext` and the report of its own deck. The socket seat builds
+the same inputs from what a player at the table can see.
 
 - **The decision context.** The table sends the asked seat a
   `DecisionNote` beside its question (`ChoiceRequest.context`,
@@ -252,14 +248,7 @@ Both `HouseMind` and eval4 `--house-as-seat` answer through one function,
 question of four hosted duels on the house decks, the seated house's answer
 (from `view_for_with_context`, the question's note and the deck list) is set
 beside the answer the table's own chair gave.
-On 10.11.2026, over four duels (allytifact–victory, victory–maik,
-schwarzrand–weltenbaum, maik–schwarzrand), the seated house gave the
-table's answer at all 3,070 of its questions; with the view alone it had
-given it at 3,028. The difference was all in questions a context explains:
-target choices (68 of 68, from 30), numbers (2 of 2, from 0) and players
-(2 of 2, from 0). Its own deck changed no answer the view alone missed in
-these games. The test asserts at least 99 %, and more than before. At the
-same questions it also answers a hostile note in place of the table's (a
+The test also substitutes a hostile note for the table's (a
 card or token the registry does not hold, every index past its list, the
 largest X, first targets that name nothing) without panicking: a note is
 read within bounds (`Noted`, `docs/protocol.md` §"What a question is
@@ -272,4 +261,3 @@ copy's card the seat is not shown, a token, a cast and a granted ability;
 `tests/ai_mindslaver.rs` covers a controlled turn, whose notes go to the
 controller; and the card sweep (`harness::play_report`) builds every
 seat's note at every question.
-

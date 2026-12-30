@@ -180,3 +180,121 @@ later = true
 from = "docs/proposals/view-patches.md"
 to = "docs/history/2026-12-30-proposals/view-patches.md"
 later = true
+
+# Keep section names in code usable while the split is merged.
+[[moved]]
+from = "docs/feedback.md"
+section = "The Impressum: /site/impressum"
+to = "docs/feedback/service.md"
+heading = "The Impressum"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "The gateway: POST /reports"
+to = "docs/feedback/gateway.md"
+heading = "The gateway"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "The gateway"
+to = "docs/feedback/gateway.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "A local game's record"
+to = "docs/feedback/gateway.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "To Baylee Central instead"
+to = "docs/feedback/gateway.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "The one-time copy to Central"
+to = "docs/feedback/gateway.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "Intake"
+to = "docs/feedback/service.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "Offline now"
+to = "docs/feedback/service.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "Straight from a client"
+to = "docs/feedback/service.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "The Impressum"
+to = "docs/feedback/service.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "The landing page's contact form"
+to = "docs/feedback/service.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "What is kept"
+to = "docs/feedback/service.md"
+heading = "What is kept, and where"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "Hosted models"
+to = "docs/feedback/moderation.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "Reading"
+to = "docs/feedback/moderation.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "References in the text"
+to = "docs/feedback/moderation.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "Signing in and sessions"
+to = "docs/feedback/moderation.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "The admin console"
+to = "docs/feedback/moderation.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "The web UI"
+to = "docs/feedback/moderation.md"
+later = true
+
+[[moved]]
+from = "docs/feedback.md"
+section = "Triage"
+to = "docs/feedback/moderation.md"
+later = true

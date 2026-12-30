@@ -1,3 +1,17 @@
+# Who plays a chair
+
+[Documentation](../README.md) › [Language-model seats](../llm-seat.md)
+
+**What this is.** How a model joins, plays and hands back a seat.
+**For** hosts and developers of the client or bridge.
+
+**In short.** A player can pair an agent, run a local bridge or order a
+hosted seat. Each answers the engine's menu. A draw offer interrupts
+queued choices with a yes or no decision. Accepting a draw is distinct
+from conceding.
+
+## Tables with modes
+
 Hidden Teams gives the model the sizes, face-up teams and current
 opponents. Even its own assignment stays hidden until revealed. The seat
 uses the host's public hand-sharing permissions. No stop, pass, prompt
@@ -16,11 +30,9 @@ the engine shares reasoning at a Traitor table, even in a debug build.
 A forced reveal is public. Its one action wakes the model even through
 a plan or an `until`. The menu warns that passing priority forfeits it.
 
-At an [Emperor](emperor.md) table the prompt names the emperor to protect
-and the seats in range this turn. Deployment appears on the creature's
-activation menu. The next question offers its legal teammates.
-
-## Tables with modes
+At an [Emperor](../emperor.md) table the prompt names the emperor to
+protect and the seats in range this turn. Deployment appears on the
+creature's activation menu. The next question offers its legal teammates.
 
 An API or MCP seat reads the same board. The narrator names the face-up
 plane and its controller, gives its full text on first sight, and names
@@ -32,50 +44,33 @@ change of plane. Five basic lands are visible before the mulligan.
 ## An agent over MCP
 
 For casual games the desktop also has an in-process
-[API chair](client-mcp.md#bring-your-own-api-key). Its explicit key, model
-and endpoint selection are independent of bridge profiles and environment
-variables. Both types of chair can be offered for host approval.
+[API chair](../client-mcp.md#bring-your-own-api-key). Its explicit key,
+model and endpoint selection are independent of bridge profiles and
+environment variables. Both types of chair can be offered for host
+approval.
 
-The bridge and the seats start no agent CLI (`claude`, `codex`, `agy`,
-`opencode`, `junie`, an ACP tool) as the model any more (owner, 08.12.2026:
-every agent now connects over MCP). The one exception is the operator's
-trusted Ranked MCP controller `baylee-mcp-codex`, which starts the official
-Codex client as an MCP client of one seat (owner, 10.12.2026), with no tool
-but that seat's MCP server ([below](#ranked-mcp-controller)).
-Until then a profile with `provider: cli` played through a CLI its owner had
-signed in to a subscription. An agent now connects to Baylee itself, over MCP,
-and plays the seat it is given; there is nothing for the seat bridge to launch,
-sign in, lock down or book. Three ways replace it:
+Use MCP to pair an agent with Baylee. A bridge does not launch a CLI
+from a profile. Only the operator's trusted [ranked controller](ranked.md#ranked-mcp-controller)
+can start the Codex client with the tools of one seat.
 
 - **At a desktop table.** The chair's menu offers **Pair an MCP agent**, and
   the agent host runs `baylee-client --mcp-seat PAIRING_ID` over stdio
-  ([the client's Game Seat MCP](client-mcp.md)).
+  ([the client's Game Seat MCP](../client-mcp.md)).
 - **At a hosted casual table.** A hosted MCP seat, an enrollment for exactly
-  one game and seat (design: [hosted MCP](proposals/hosted-mcp.md)).
+  one game and seat (design: [hosted
+  MCP](../history/2026-12-30-proposals/hosted-mcp.md)).
 - **In ranked play.** The runner starts the trusted controller the operator
   names and gives it a loopback enrollment ([Ranked MCP
-  controller](#ranked-mcp-controller)).
+  controller](ranked.md#ranked-mcp-controller)).
 
 A settings file whose profile says `"provider": "cli"`, and a command line
-with `--mind cli:…`, are refused with one sentence (`llmseat::CLI_REFUSED`):
-"Agent CLIs are no longer started (since 08.12.2026). Pair the agent with this
-seat over MCP instead: docs/client-mcp.md." The rest of the file is still read:
+with `--mind cli:…`, are refused (`llmseat::CLI_REFUSED`). The rest of the file is read.
 such a profile is dropped from it (and from every `fallback`), and it is
 refused, naming it, where it is asked for: by `--profile`, or as the
 `default` it was when nothing is named (the house does not take the agent's
 seat unasked). The client's seat panel and chair sheet say which profiles
-went, and the file loses them when it is saved. The providers that stay
-are `anthropic` and `openai` (every OpenAI-compatible endpoint: DeepSeek,
-Ollama, LM Studio, …). The seats of the AI runners on the laptop and the
-gateway-hosted seats (`baylee-seathost`) play through these API profiles only,
-and so does the training collector.
-
-A record or replay that names an agent-CLI mind (`LlmCli`, `KIND_LLM_CLI`) is
-still read and shown as it was; since issue #596 one seat declares it again,
-the Ranked MCP seat whose operator names its agent CLI and model
-([Ranked MCP controller](#ranked-mcp-controller), [protocol](protocol.md)). The sections of this page that once described the
-CLI way (its dialects, its lockdown, its sign-in checks, its spend by tokens
-and calls) are gone; git history has them.
+  went, and the file loses them when saved. API profiles accept
+`anthropic` and `openai`. See [how the record identifies an agent](#what-the-games-record-says-played).
 
 ## A language model at your table
 
@@ -106,8 +101,7 @@ holds the processes).
   plays alone, and a browser or phone runs no bridge). Pressed, the
   chair's sheet opens (`lobby/room/chair.rs`), a form in the shape of the
   Create-table sheet (`lobby::form`), every choice one dropdown
-  (`controls::select`, its rows a menu over the sheet; owner, 04.12.2026:
-  a model list was two dozen chips):
+  (`controls::select`).
   - **Adapter**: the settings file's profiles, each named with what it
     plays through (*Anthropic Messages*, *OpenAI-compatible*, …), and **Add**
     beside it. Add offers the ready-made adapters the file lacks
@@ -118,11 +112,12 @@ holds the processes).
   - **Access**: what the adapter needs to answer, two lines whatever it
     is. A server on this machine (LM Studio): whether it answers and
     how many models it lists. An API: the key box of its address, the
-    same sealed box as the settings panel's ([above](#the-settings-panel):
-    dots, no eye, *Keep* hands it to `baylee-seat key set` on stdin), or
-    the line that its variable is set in the environment.
+    same sealed box as the settings panel's
+    ([fallback rules](settings.md#the-settings-panel): dots, no eye, *Keep* hands it
+    to `baylee-seat key set` on stdin), or the line that its variable is set
+    in the environment.
   - **Model** and **Effort**: the chosen adapter's models (labelled, [as
-    above](#models-and-efforts); a local server's as it lists them itself) and the efforts that model takes, off with the reason
+    above](settings.md#models-and-efforts); a local server's as it lists them itself) and the efforts that model takes, off with the reason
     where it takes none. *Keep as the profile's* writes the two into the
     profile; until then they are the chair's.
   - **Deck**: the chair's deck, or its set, where the room lets the host
@@ -142,9 +137,12 @@ holds the processes).
   `--default-effort` where the chair differs from its profile). A locked
   room's password is handed over in its environment
   (`BAYLEE_ROOM_PASSWORD`), never on its command line, and its key it
-  finds itself ([above](#where-a-key-is-kept)). A changed plan restarts
-  the bridge while the room waits; nothing starts or stops once the game
-  is on.
+  finds itself ([fallback rules](settings.md#where-a-key-is-kept)). A changed plan
+  restarts the bridge while the room waits; nothing starts or stops once
+  the game is on.
+
+### Joining and keeping the chair
+
 - **How it gets in: the host's chair ticket.** A host signed in to an
   account first asks its gateway for a chair ticket for that chair
   (`llmseat::door`; `docs/protocol.md` §"A host's chair for a seat
@@ -217,8 +215,7 @@ holds the processes).
   of its chair (`GET …/chair`) have lasted `link::REFUSAL_PATIENCE` (45 s);
   until then a refused ticket is dialled again on the client's schedule
   and a refused chair read is asked again. A room that is gone (`404`)
-  closes it at once. Until 22.10.2026 the first `401` ended the seat for
-  good (owner: the local LLM agent "keeps losing its connection").
+  closes it at once.
 - **Limits.** A positive decision clock of 30 seconds or less is refused by
   the bridge, as from a terminal, unless `--allow-blitz` is explicit.
   `decide_secs: 0` and an absent decision clock mean untimed and need no
@@ -254,9 +251,9 @@ draws no panel.
 A model the *gateway's operator* runs for any registered player, on any
 platform: the bridge runs beside a **seat agent** (`baylee-seathost`) on the
 operator's machine instead of on the host's, and the host only picks it in
-the room (`docs/protocol.md` §"Hosted language-model seats" has the routes
-and frames). Everything below the choice is the bridge as this document
-describes it.
+the room (`docs/protocol.md` §"Hosted language-model seats (beta.7)" has the
+routes and frames). Everything below the choice is the bridge as this
+document describes it.
 
 - **The seat agent** dials the gateway's `/seathost/ws` with
   `BAYLEE_SEATHOST_TOKEN` (on its unix socket when on the same machine, the
@@ -274,7 +271,7 @@ describes it.
   `spend/<id>.json`, so one profile's spend never stops another),
   `canary` (a paid check, below) and `fallback` (other API profiles of the
   same seat agent and vendor, one id or a list in the order they take
-  over, [above](#a-fallback-profile) and below; they are named here, never in `profile`). Which
+  over, [fallback rules](settings.md#a-fallback-profile) and below; they are named here, never in `profile`). Which
   profiles a seat agent runs is
   written through the admin console (`PUT /admin/llm/seathosts/{name}/
   profiles/{id}`), which the gateway passes to that seat agent and keeps
@@ -295,8 +292,8 @@ describes it.
   `baylee-seat join <room> --chair <n> --chair-ticket --tethered
   --config … --profile <id> --ledger spend/<id>.json --name <label>` with
   the gateway's chair ticket as stdin's first line. A profile whose
-  definition names fallbacks ([above](#a-fallback-profile)) gets a
-  settings file for each that is usable (a profile of the seat agent,
+  definition names fallbacks ([fallback rules](settings.md#a-fallback-profile)) gets
+  a settings file for each that is usable (a profile of the seat agent,
   behind an API, of the same vendor, switched on), holding it alone with
   its own caps (`llm-seat-fallback-1.json`, `-2`, …, named by place, never
   by id), and for each, in order, `--fallback-profile <fallback>
@@ -321,13 +318,11 @@ describes it.
   operator's log
   says which profile the game got and why (`primary at max_games 5/5`,
   `primary failing: …`,
-  `primary limited for another 300 s`). Like every bridge it
-  names no player to the model ([above](#the-language-model-seat-settings-and-spend)):
-  the prompt's prefix says `P2 is an opponent.`, never a display name. (A
-  `--hosted` switch did this for hosted seats alone until 13.10.2026; it is
-  gone, because no bridge names anyone now.) A
-  stop from the gateway closes the bridge's stdin, and a tethered bridge
-  gives its chair back.
+  `primary limited for another 300 s`). When the gateway stops a tethered
+  bridge it closes its standard input, releasing the chair.
+
+### Availability and access
+
 - **States** (reported whole on every change, never derived by the
   gateway): `available`; `busy` (at `max_games` or the seat agent at its
   capacity); `exhausted` until the next UTC day or month when the
@@ -344,9 +339,9 @@ describes it.
   only way to see a spent credit or a used-up subscription window; the
   seat agent asks it only when an admin presses *probe* on a profile with
   `canary: true`.
-- **Debug bridges.** A debug `baylee-seat` shows the model's reasoning to
-  the whole table (§"The AI log"); `baylee-seat --version` says `debug` or
-  `release`, and a release seat agent refuses to start with a debug bridge.
+- **Debug bridges.** See [what other players can see](#the-ai-log-debug-builds-only).
+  `baylee-seat --version` says `debug` or `release`, and a release seat
+  agent refuses to start with a debug bridge.
 - **Who may order one**: a host signed in to a registered account to which
   the profile is open; a guest is refused (`403`). Each profile id has a
   policy on the gateway, set in the admin console's Models page: every
@@ -389,21 +384,22 @@ chosen above, flags over profile over build (`baylee_seat::declare`):
   which a seat is never sent, and is refused in a sentence naming `expert`
   (`baylee_seat::house::level`, `docs/house-ai.md`);
   it answers as the table's own house chair does, from the view, the note
-  beside the question and the deck it brought (`docs/house-ai.md`
+  beside the question and the deck it brought (`docs/house-ai/seats.md`
   §"The seated house"), and so does every house fallback;
 - `--mind scripted`: `scripted`;
 - a model behind an API: `llm_api`, the provider (`anthropic`, `openai`),
   the exact model id and the effort, as sent to the provider;
 - a model behind an agent CLI: `llm_cli` (`KIND_LLM_CLI`), kept for records
-  and replays made before 08.12.2026; since issue #596 the Ranked MCP seat
+  and replays. The ranked MCP seat
   declares it when its runner is given `--mcp-declare-tool` and
-  `--mcp-declare-model` ([Ranked MCP controller](#ranked-mcp-controller)),
-  because an `mcp` mind carries no model; any other MCP seat still declares
-  `mcp` ([An agent over MCP](#an-agent-over-mcp)).
+  `--mcp-declare-model` ([Ranked MCP
+  controller](ranked.md#ranked-mcp-controller)), because an `mcp` mind
+  carries no model; any other MCP seat still declares `mcp` ([An agent over
+  MCP](#an-agent-over-mcp)).
 
-Each fallback that takes over ([above](#a-fallback-profile)) declares its
-own model before its first answer, so the record names it from there on,
-and the next one's from where that one took over.
+Each fallback that takes over ([fallback rules](settings.md#a-fallback-profile))
+declares its own model before its first answer, so the record names it
+from there on, and the next one's from where that one took over.
 Never the profile's name, its `base_url`, its key variable, a key or any
 prompt: the declaration has no field for them, and the engine refuses one
 whose text is shaped like a key or an address. It is sent on every socket
@@ -428,10 +424,8 @@ player's interest where it likes, and never concedes for that player
 answers after the retries. `controlled` in the closing counts says how
 many such decisions there were, the transcript's `asked` line names the
 player (`controlled`), and how the model is told one is
-`docs/llm-protocol.md` §"A decision for a controlled player". Until
-4 Nov 2026 the least answer made every one of them: the controlled
-player passed, attacked with nothing and made the first choice it had
-to. A mind taken off the table (`down_after`
+`docs/llm-protocol.md` §"A decision for a controlled player".
+A mind taken off the table (`down_after`
 failures) leaves the socket, and the table's own stand-in, recorded as a
 `chair` line, plays until it is back. A limited mind is never taken off
 the table: the bridge declares the house (`kind: house` and its level) and
@@ -439,6 +433,9 @@ its house plays the rest of the game on the same socket, so the record
 names the house from that answer on.
 
 ## The AI log (debug builds only)
+
+Hidden Teams and Traitor suppress live reasoning even in debug builds.
+The following applies only where the table allows it.
 
 Beside each answer its model made (not a standing answer, a plan's tap or
 the house's), a debug bridge sends the table what the mind said: its note

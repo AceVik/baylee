@@ -1,3 +1,16 @@
+# Choosing a legal answer
+
+[Documentation](../README.md) › [House AI](../house-ai.md)
+
+**What this is.** How the house evaluates a choice and checks its answer.
+**For** developers working on targeting, combat or a new type of question.
+
+**In short.** Read the offered ability and its effects. Check the whole
+answer against the question. A repaired answer keeps the game moving,
+but its warning means the picker needs a fix.
+
+## Modes and card text
+
 **A mode is chosen by what it reaches, not by where it is printed.** A modal
 spell whose every effect sits under a mode is offered no normal cast
 (CR 700.2a), and the answer to a cast question used to be the position of a
@@ -25,41 +38,26 @@ covers it, so taking `Normal` there spent floating mana on a free spell. A pitch
 (Force of Will) or an evoke (Mulldrifter) still costs a card or the creature,
 so it keeps the printed cost when that can be paid.
 
-**What a card says includes what it says behind a price.** Every reader here
-that walks an effect list — `tactics::meaning`, `worth::effect_worth`,
-`intelligence::sweeper` — asks
-`baylee_cards_dsl::Effect::branches` which effects run another effect, rather
-than listing them itself. Each of them used to carry its own list (there were
-five readers then: `activate`'s `gains`, `harmless` and `draws` are one table
-in `worth` now), each list was short, and all five stopped at `Sequence` and
-`MayDo`: an effect printed
-behind "unless you pay" sits in a variant carrying a single effect rather
-than a list, so it was read by none of them. Thirty-five effects in the pool
-are there — twenty-nine of them a Karoo land sacrificing itself — and two are
-counterspells, Flusterstorm and Malevolent Hermit, which the agent held for
-ever because `policy` only casts one it knows is a counterspell. `worth`
-averages the two halves of an effect only one of which runs, and prices a
-draw that would empty the library as the loss it is (CR 704.5b), large enough
-that half of it still refuses: over-counting refuses a safe draw,
-under-counting decks the seat out, and only the first is allowed.
+**Follow nested effects.** Use `baylee_cards_dsl::Effect::branches`
+in `tactics::meaning`, `worth::effect_worth` and `intelligence::sweeper`.
+Otherwise a price such as “unless you pay” can hide a counterspell.
+`worth` averages mutually exclusive outcomes. A draw past the end of
+the library loses the game (CR 704.5b), so even half that penalty must
+be enough to refuse the draw.
 
-**What an object can do is printed on `rules`, and which card it is on
-`card`.** The two part for a copy (CR 707.2), and an offered ability is a
-`(source, index)` whose index counts into the copied card's list. Reading
-`card` made a Glasspool Mimic that entered as a Werefox Bodyguard look the
-Fox's second ability up on a Mimic that prints one, so the copy was never
-used, and where the card underneath did print something at that index the
-agent weighed one ability and pressed another (#214). So every reader asking
-what an object does — `activate::printed_list`, and through it `worth`,
-the shallow loyalty rule and the mana estimate; `filter`'s modal modes;
-`tactics`' ward and counter clock — reads `PublicObject::rules`, and `card`
-stays where the question is the card itself: a spell cast from hand, a
-commander's colours, `IsToken`. A token copy has `rules` and no `card`, so
-the agent now reads its abilities too. That is not a leak: the view gates
-`rules` on the same entitlement as `card`, and a face-down permanent the seat
-may not look at names neither. A registry token has neither, and its
-abilities are its definition's (CR 111.3), which `token` names, so a Treasure
-is a mana source (#223). A face-down one has no text (CR 708.2).
+**Read the right ability.** Look up the offered `(source, index)` on
+`PublicObject::rules`. A copy can have a different list of abilities
+from its underlying `card` (CR 707.2). This matters for activation,
+loyalty, mana estimates, modes, ward and counters. Use `card` for the
+card itself, such as a spell in hand or a commander's colours.
+
+A token copy can have `rules` without a `card`. The view applies the same
+visibility check to both. A face-down permanent the seat cannot inspect
+reveals neither. A registry token such as a Treasure gets its abilities
+from the definition named by `token` (CR 111.3). Face-down tokens have
+no text (CR 708.2).
+
+## Valuing an activation
 
 **What using an ability is worth is one measure, net of what it costs.**
 `worth/` answers three questions that used to be answered three ways:
@@ -91,12 +89,10 @@ an end step, more while an instant is in hand); tapping a creature by the
 blocker it stops being, and not at all before its own attack, where the answer
 is still "after combat"; a sacrifice by `given_up`, which is nothing for a
 permanent already `doomed` (an opponent's spell or ability points at it, or
-this combat kills it). What the table cannot read is `None` and the ability is
-left alone, as the whitelist left it, so a mechanic added tomorrow is inert
-rather than misplayed; `the_table_reads_most_of_what_the_pool_activates`
-counts the share read over the pool (878 of 1,010 activated and loyalty
-abilities on 29.09.2026) between a floor and a ceiling, and pins one it must
-not read (Aminatou's −6, a control rotation).
+this combat kills it). An unknown effect gives `None`. Leave the ability
+alone because its cost may outweigh an effect the seat cannot assess.
+`the_table_reads_most_of_what_the_pool_activates` checks the share the
+table understands and one exception, Aminatou's control rotation.
 
 The zero point is doing nothing, which is why several rows stay unused on
 purpose, each with a test for both sides in `src/tests/worth_tests.rs`:
@@ -104,11 +100,9 @@ Homeward Path is used when it brings home more than it hands back; Loran of
 the Third Path's draw for both players only when a draw trigger of this
 seat's makes the opponent's card cost them; and Liquimetal Coating and
 Liquimetal Torque not at all, because a type change is worth nothing until a
-card asks about the type, and no card in these decks does. Before this rule,
-with nothing to cast, Zuran Orb was fed four Forests on turn 1 for 8 life,
-and Viscera Seer sacrificed itself to scry 1; both are still refused, now
-because a land on turn 1 and a creature are each worth more than what they
-buy (`a_card_is_not_given_up_for_a_small_gain`).
+card asks about the type. The test `a_card_is_not_given_up_for_a_small_gain`
+checks that an early land is worth more than Zuran Orb's life gain
+and that Viscera Seer survives the offer to sacrifice itself for a scry.
 
 **Loyalty is a price, and the walker's life.** SHARP and EXPERT choose among
 loyalty abilities by the same measure, at a floor of nought, since the cost is
@@ -131,7 +125,9 @@ ultimate when affordable, else the largest plus), and a scry, surveil or
 reorder is valued only at `mulligan_skill >= 2` (STEADY and up); both are designed
 differences, not gaps.
 
-**Mana for an ability.** The engine offers an ability with a mana cost only
+## Mana for an ability
+
+The engine offers an ability with a mana cost only
 once the pool covers it (`Engine::can_afford`), and until
 `AIProfile::ABILITY_MANA` nothing in the agent made mana for one the way
 `policy::aim` floats it for a spell. So these rows stayed at or near nought
@@ -154,18 +150,7 @@ suspend offer (`LegalActions::suspendable`: Ancestral Vision, Profane
 Tutor), and Raffine's Tower's cycling is a card in hand, which
 `activate::printed` does not reach.
 
-**Inspirit, Flagship Vessel was a card finding, not an agent one.** Station
-is "tap another untapped creature you control" as a cost (CR 702.184a). The
-card wrote the tap as an effect, `TapTarget` under `Cost::FREE`, and its
-target filter (`ANOTHER_CREATURE_YOU_CONTROL`) did not say untapped. A free
-cost with no parts is the one shape `activate` refuses outright, since the
-same offer returns unchanged, so the agent never stationed; and the engine
-let an already tapped creature be named again, which a real station cost
-would not. It and U.S.S. Enterprise-D now write the cost the rule spells
-(`CostPart::TapOther`, `Amount::TappedPower`), which `consumes` counts as
-consuming, and `lints::every_station_is_the_ability_its_keyword_spells` holds
-every printed station to that shape. Whether the agent now stations well is
-unmeasured.
+## Reading attackers and blockers
 
 **An attacker the view cannot describe is unknown, not absent.** `Fighter::of`
 is three `?` in a row — the object, its power, its toughness — and every
@@ -194,15 +179,8 @@ the same reader is not a second path. The guard now also requires the view to
 say what each attacker is aiming at, because the search reads that and
 `choose_blocks` does not need it.
 
-**No profile attacks into a swing back that kills it.** Neither blind spot
-above was ever shown reachable in a real game; the owner's #123 game is
-reproduced from the other side of the table. A 75/75 first striker attacks,
-and on the house AI's turn it is still tapped, so nothing can block and every
-attack rule says swing: NOVICE, CASUAL, STEADY and SHARP sent all eight 2/2s
-for sixteen into twenty, and the creatures stayed tapped through the next turn
-(CR 502.3), when the 75/75 came back into a table the engine could offer no
-block on. SHARP did the same with the 75/75 untapped. Only EXPERT prices that
-retaliation, and injected out of its search it sends all eight too.
+## Surviving the return attack
+
 `combat::hold_back_for_the_crack_back` is therefore a pass over the finished
 attack for **every** profile, the way the menace pass below is a pass over the
 finished block: block rule 1 seen from the other side, not a skill level. If
@@ -233,14 +211,7 @@ path saves a walker with one block at a time and sends the whole attack at
 one defender; the search sees multi-blocker rescues.
 
 **An attack that wins goes at the player, and a walker gets what kills it.**
-Self-play game r001 #431 never ended: Allytifact's Ally tokens doubled every
-turn to tens of thousands, and every turn they all went at the walker Victory
-recast from the command zone, so Victory's life never moved. Two readings
-made that. Only the search's proof (`AttackSearch::lethal`) sent an attack at
-the player past a walker, and the search never runs for the three shallow
-profiles and gives up above sixteen creatures a side; and whenever the squad's
-power reached a walker's loyalty, the whole squad went at that walker, however
-much of it the walker needed. Now every profile also asks
+Every profile asks
 `combat::breaks_through`, the estimate of what gets past the victim's untapped
 creatures that the crack-back pass has always used to tell a winning attack
 (`through`: greedy blocks, evasion, menace, trample), asked once per decision
@@ -263,26 +234,11 @@ creatures attack (the search or the greedy pick), not in noticing that the
 ones attacking win. NOVICE's misses are its ±800 spell-score noise and its
 individual trades, and it keeps both.
 
-What it did to the teacher, measured on 29.09.2026 with `ai_match` over seeds
-1–50 (200 games per pairing, both deck orders and both seats): the profiles'
-shares of decided games did not move (expert over sharp 49.5 %, novice over
-casual 39.5 %, sharp over steady 58.5 %, steady over steady 50 %), 8–29 % of
-the games played differently at all, 2–12 per pairing changed winner, 20 of
-the 24 to Allytifact, whose share rose by up to four points, and finished
-games got 0.1–1.0 turns shorter on average. No game in that set was capped
-before or after. The games that never ended are elsewhere: at steady against
-steady, seed 1042 took 19 minutes and seed 222 hit the 20,000-action cap in two
-of its four games, and now all eight finish in 0.2 s and 0.1 s; self-play
-r001 games 431, 1055 and 2091 hit the trainer's 60-second cap and 685 was
-still running when the run gave up on it after ten minutes, and all four end
-in turns 29 to 58 now.
+## Avoiding repeated answers
 
-**The house does not loop on its own answers.** Self-play mac-d001 (01.10.2026)
-ran 1,881 of its 50,000 house-against-house games into a cap, and nearly all
-of them were the house repeating itself in four shapes. Each is now ruled
-out without memory, from the view alone, so it holds for every host,
-including the two that build a fresh agent for each question
-(`Session::house_action`, `baylee-seat`):
+These checks use the view alone. They also work when a host creates
+a new agent for each question.
+
 
 - *An ability is not activated again while an activation of it waits on the
   stack* (`activate::on_the_stack`). The view shows no effect before it
@@ -312,7 +268,7 @@ including the two that build a fresh agent for each question
   the same main phase. The X itself was never above what the pool pays:
   `number` plans it against the pool.
 - *A land that costs life is not played out of the graveyard, nor below the
-  payment margin* (`land::pick`, feedback of 28.10.2026). Fastbond deals
+  payment margin* (`land::pick`). Fastbond deals
   its controller 1 for each land after the first; with a permission to play
   lands from the graveyard and Petrified Field returning one to the hand,
   the house standing in for an absent seat played lands from 27 life to 0
@@ -324,12 +280,7 @@ including the two that build a fresh agent for each question
   and only while life stays above price + 5, the margin `activate::life_ok`
   keeps; at six life under Fastbond even the free first land waits.
 
-Replaying a seeded sample of 300 of those games (`selfplay --only`, same
-arguments), 300 hit a cap before and 1 after; the others finish, at a median
-of 673 answers. The one left is Earthcraft untapping two animated Forests
-that tap for each other. A count of repeated positions would catch it, but
-the view carries no position hash and an agent built per question could
-not keep one; the trainer counts at the host (`Session::snapshot_hash`).
+## Checking the whole block
 
 **One illegal pair costs the whole declaration, so legality is checked
 against the finished answer.** Menace is two blockers or none (CR 702.111b),
@@ -343,31 +294,9 @@ attacker as it goes: a block that is illegal in isolation takes every other
 block down with it, and the seat stops at the question. Where a second blocker
 may legally be paired it is added — the cheapest one, since it is being spent
 to satisfy a rule and not to win an exchange — and where none can be, the
-block is dropped. The deeper profiles never needed the pass, because `search`
-evaluates the two-blocker leaf on its own merits and refuses the one-blocker
-one; what they needed was a scenario in which that refusal decides anything,
-which is a 2/6 against a 6/6 and a 2/2 and not the 4/4 that first suggests
-itself. That precondition is gone: #156 landed, `combat::can_block` no longer
-asks a question it answers before anything is recorded, and the offer now names
-a menace attacker wherever two creatures could legally block it. So all of this
-is reachable, and the pass above is load-bearing rather than defensive.
-
-What it is worth is **the table, not a point of evaluation**. A refused
-`DeclareBlockers` is not a worse block; it is no answer at all, and for an AI
-chair there is nothing behind it: `Session::pump` passes priority when the
-engine refuses an action at a `Pending::Priority`, and a `ChooseBlockers` is
-not one, so it takes the other branch and returns without advancing that
-question. No clock expires either — the decision clock is for seats that
-answer over a socket (`answers_over_socket`), and an AI seat has none, so
-nothing answers on the chair's behalf the way a timeout would. Whether a
-later `pump` recovers or meets the same refusal is **unmeasured** and is
-#180's to settle; either way the pass above is what keeps the table off
-that path. Three
-of the five profiles reached that in every shape tried, and the seat it costs
-is the one that was trying to block. The
-deeper two were never at risk, so the pass is what makes the shallow
-profiles' answers *arrive*, and the search's own rule is what makes them
-good.
+block is dropped. A refused declaration can leave a house chair waiting
+on the same question. It has no socket player's timeout to supply an
+answer. Check the completed assignment even if individual pairs were legal.
 
 One position in `no_profile_answers_a_menace_attacker_with_one_blocker` is no
 longer a board a game reaches: `combat::menace_satisfiable` drops a menace
@@ -376,6 +305,8 @@ it, so the single-blocker scene arrives from no real table. It is kept, and
 its comment says why — `choose_blocks` computes an answer to that shape
 whether or not anything presents it, and a pass tested only on offers the
 engine has already filtered is a pass nothing tests.
+
+## Compulsory actions and legal answers
 
 **What the rules make a creature do comes first, and the seat's choice
 fills the rest.** Two sentences take a declaration out of the seat's hands:
@@ -410,36 +341,20 @@ the answer, the fault and the question, and counts it
 card's game) assert that count and the engine's refusals both stay at zero,
 so a picker that breaks a bound fails a test instead of being papered over.
 
-**A modal card in hand is what either of its faces can be.** A
-`CardIdentity` in hand names the face that is *up*, which for a modal
-double-faced card is the spell: Shatterskull Smashing is a sorcery with a
-land on its back, and every reading that asked `HandObject::types` counted
-nought lands. The engine offers that land drop (CR 712.9), so the agent was
-throwing away a hand whose land drops the engine was about to hand it, and
-keeping a card it had already decided was a spare spell. A *transforming*
-card is not that: in hand it has only its front face's characteristics
-(CR 712.6a), and Arguel's Blood Fast reaches its Temple only by turning over
-(#152). `castable_from_hand` tells the two kinds apart, held against
-Scryfall's `layout` by `xtask validate`. `policy::plays_as_land` asks the
-engine's own function, `CardDef::land_faces_from_hand`, so the agent and the
-offer it answers cannot disagree: `a_land_on_a_modal_back_is_playable_and_one_on_a_transforming_back_is_not`
-floors both populations and pins one card of each, and
-`the_pool_prints_lands_on_a_back_face` floors the modal one.
+**Counting land drops.** In hand, `CardIdentity` names the face up.
+A modal double-faced card such as Shatterskull Smashing can still be
+played as the land on its back (CR 712.9). A transforming card like
+Arguel's Blood Fast has only its front face in hand (CR 712.6a).
+`policy::plays_as_land` uses `CardDef::land_faces_from_hand` to agree
+with the engine. Validation checks `castable_from_hand` against the
+printing's layout. The tests cover both kinds of back face.
 
-The *cast* faces are a separate reading and they are **not** made yet.
-`filter::cast_mode` returns the `Normal` option the moment one is offered, so
-an adventure (CR 716) or an MDFC back is taken only when the engine offers
-nothing else — which, because it offers only modes the pool can pay for, is
-how Petty Theft gets cast on two mana: the right face, and not a decision.
-Which half is better needs a value model for "a creature now against a bounce
-now" that this crate does not have, so the behaviour is pinned by
-`an_adventure_is_offered_and_the_agent_takes_the_printed_front` rather than
-claimed, and the row stays open. The same cause will show on two more rows
-once `c42/cards-library`'s cast modes reach this branch: the agent always
-casts Ragavan for its mana cost over Dash (`CastModeKind::Dash`), and under
-Muldrotha it casts Uro for its mana cost rather than escaping it, so Uro is
-sacrificed as it enters. The rule wanted is the same for all three: when
-several cast modes are offered, value what each leads to.
+**Choosing a spell face.** `filter::cast_mode` checks free alternatives
+without another cost, cheaper permissions, qualifying turn discounts and
+worthwhile optional costs before it takes `Normal`. It has no general
+comparison between two faces. When both the creature and its Adventure
+are offered, the printed front wins in
+`an_adventure_is_offered_and_the_agent_takes_the_printed_front`.
 
 `act(&PlayerView, &Pending)` remains available and needs no hidden information.
 Hosted AI seats additionally receive the selected spell/ability effects from
@@ -464,6 +379,8 @@ it would cast (`HeuristicAgent::reveal_for_miracle`, the same test as the
 cast), and the same file plays that game at revision 1 too. The trained AI's
 net was never asked the reveal; `netplay4` answers it the house's way.
 
+## Keeping, copying and redirecting
+
 **Keeping one permanent of each kind is a set decision.** For
 `KeepOneOfEachAndSacrificeRest`, the house values the whole retained set rather
 than picking each category's best permanent independently: an artifact creature
@@ -477,31 +394,20 @@ the ordinary deterministic fallback. The same retained-set model prices the
 sweeper before casting, so an equal sacrifice exchange is not mistaken for a
 profitable one.
 
-**A clone copies what is worth having twice, whoever controls it.** Its choice
-arrives as a target question with no effect behind it, because copying is an
-ability and not an effect, so `decision_context` used to explain it as nothing
-at all and the fallback took an opponent's permanent first: Phyrexian
-Metamorph copied the opponent's Llanowar Elves over its own controller's Serra
-Angel (#227). `DecisionContext::copying` now names the question and the copy's
-modifications, and `copying::copy_target` ranks every candidate by its
-copiable values (CR 707.2: the printed size, not a pump or a counter) and
-always names one, since most clones that copy nothing are a 0/0. A legendary
-permanent this seat already controls is ranked last unless the copy stops
-being legendary (Spark Double), because the legend rule keeps only one
-(CR 704.5j). Open: lands tie on this value, so Vesuva and Echoing Deeps still
-take the lowest id; and Sakashima, whose own static switches the legend rule
-off for its controller, is ranked as if it did not.
+**Copying a permanent.** `DecisionContext::copying` supplies the copy's
+modifications. `copying::copy_target` ranks candidates on both sides by
+their copiable values (CR 707.2). Pumps and counters do not carry over.
+A legend this seat already controls ranks last because only one survives
+(CR 704.5j), unless the copy loses legendary status, as with Spark Double.
+An ordinary clone chooses a candidate because it often starts as a 0/0.
+When `tokens_instead` offers a choice, the house can keep the tokens
+if copying would be worse. Ties go to the lowest ID. This can leave
+lands tied, and the score ignores Sakashima's exception to the legend rule.
 
-**A redirect or a copy is answered by the spell it turns or copies.**
-Misdirection, Deflecting Swat, Hydroelectric Specimen and Dualcaster Mage each
-ask two target questions, and their own effect means nothing to
-`tactics::meaning`, so the fallback's opponent-first rule answered both
-(#226): Misdirection turned the agent's own Path to Exile from Serra Angel
-onto an Ondu Cleric, a turned Path went to the first creature on offer rather
-than the best, and Dualcaster Mage's copy of the agent's Path went where the
-Path already was. `redirect::stack_targets` answers both now. *Which spell*: a
-redirect is worth what of this seat's the spell it turns is aimed at, when
-that spell is an opponent's and hurts (`HeuristicAgent::redirect_worth`), and
+**Redirects and copies.** `redirect::stack_targets` answers two
+questions. First, which spell is worth redirecting or copying?
+`HeuristicAgent::redirect_worth` values a hostile spell by the material
+it threatens on this seat's side.
 `policy::spell_score` asks the same number before casting one, so a redirect
 with nothing of this seat's under attack stays in hand. A copy is worth what
 the copied effect does on this board, whoever controls the original, because
@@ -519,6 +425,8 @@ Specimen does not weigh that the new target is itself; nothing holds a
 redirect or a Dualcaster Mage back for a later spell; and an opponent's
 redirect aimed at this seat's own spell is not turned back, because a redirect
 hurts nothing by itself.
+
+## Playing a controlled turn
 
 **A controlled turn is played against its player.** Under Mindslaver the
 house makes every decision of the player whose turn it controls (CR 724.1,
@@ -579,4 +487,3 @@ it names rather than by `Engine::decision_actor`, so a harness game cannot
 run a controlled turn yet. `crates/baylee-ai/src/tests/controlled_tests.rs`
 pins each behaviour, and `crates/baylee-gamehost/tests/ai_mindslaver.rs`
 plays a Mindslaver turn through the real engine with no house fallbacks.
-

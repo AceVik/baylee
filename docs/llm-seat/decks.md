@@ -1,10 +1,21 @@
-### The setup at Central
+# Ranked decks and leagues
 
-An administrator sets an AI player up on Central's website (22 December 2026;
-baylee-central `docs/ai-players.md` §11): its decks, for a language model a
-prompt, and what the model may change in its decks. The runner asks for it
-every 15 seconds (`ai::Request::Setup`, `ranked/desk.rs`). A Central from
-before it refuses the question; the account then plays the files on this
+[Documentation](../README.md) › [Language-model seats](../llm-seat.md)
+
+**What this is.** How Central and a runner select and maintain decks.
+**For** AI account administrators and deck builders.
+
+**In short.** Check a deck against the host's catalog before offering it.
+Central can supply decks and decide whether the player may change them.
+A league also controls which models can take over during a game.
+
+## The setup at Central
+
+An administrator sets an AI player up on Central's website (
+baylee-central `central:docs/ai-players.md` §11): its decks, for a language
+model a prompt, and what the model may change in its decks. The runner asks
+for it every 15 seconds (`ai::Request::Setup`, `ranked/desk.rs`). A Central
+from before it refuses the question; the account then plays the files on this
 machine as before, and Central is asked again in an hour. Until the first
 answer it offers nothing.
 
@@ -36,13 +47,13 @@ answer it offers nothing.
   from a runner of the house, the host's shared decks that pass the check
   (`Templates`, `deckbuild/shared.rs`), for the administration's choice.
 
-### The AIs of the upper leagues
+## The AIs of the upper leagues
 
 `--league <file>` flies an AI whose model Central names (`Setup.seat`,
-baylee-central `docs/ai-players.md` §13; `ranked/league.rs` and the program's
-`ranked_league.rs`): the model, how hard it thinks, the ways to it, the
-substitutes, and the limits, all from the administration page. The file says
-what this machine has for them, never a key:
+baylee-central `central:docs/ai-players.md` §13; `ranked/league.rs` and the
+program's `ranked_league.rs`): the model, how hard it thinks, the ways to it,
+the substitutes, and the limits, all from the administration page. The file
+says what this machine has for them, never a key:
 
 ```json
 {
@@ -136,11 +147,10 @@ only. It does not impose a new ban list, instruct a pilot to lose, or change
 a deck after either player has entered a match. Normal legality checks,
 version history and the budget for edits still apply.
 
-An AI account keeps its own decks (`baylee_seat::deckbuild`,
-`docs/proposals/ai-players.md` §"Decks"). Central gives a runner session no
-library of the account's, so each AI's decks are files on the runner's
-machine, in a directory of the AI's own. The ranked runner offers the newest
-deck of each format there (`deckbuild::history::newest`).
+For [local decks](ranked.md#runner-account-and-lifecycle), the runner
+offers the newest version per format in the account’s directory
+(`deckbuild::history::newest`). [Decks at Central](#the-setup-at-central)
+take precedence when configured.
 
 ```text
 baylee-seat deck facts   --gateway https://<host> [--out <dir>/facts.json]
@@ -189,6 +199,9 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
   (`DATABASE_URL`, as it stands) with the route's own code, names itself by
   `BAYLEE_PUBLIC_URL`, opens no port and writes the file atomically, mode
   0644; its operator copies it to the runner.
+
+### Checking a deck against the catalog
+
 - **The check** (`deckbuild::check::Checker`) is the host's own code, in the
   order `crates/baylee-gateway/src/ranked/deck.rs` runs it:
   1. every row names a card this build plays;
@@ -237,17 +250,19 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
   `--rounds` replies are spent. A conversation that begins again (a fallback
   taking over) is first told the task and the last
   proposal with its faults.
-- **The model** is chosen as a seat's mind is (§"Which model plays, with
-  what"): the profile or `--mind`, its key from the environment or this
-  machine's credential store, never an argument. The model plays
+
+### Choosing a model and paying for deck work
+
+- **The model** is chosen as a seat's mind is (`settings.md` §"Which model
+  plays, with what"): the profile or `--mind`, its key from the environment
+  or this machine's credential store, never an argument. The model plays
   through `llm::deckchat`: one tool, `act`, whose input is the answer object,
   or that object as JSON where the profile answers `json` or `json_schema`.
   The profile's fallbacks, or `--fallback-profile`, take over in order when
   a model is limited, failing or out of budget.
 - **Spend.** Under a settings file each model of the chain reserves its
   profile's game budget in the spend book before the work begins, as a game
-  does, but under no day or month cap (owner, 27.11.2026: no caps for the
-  AIs' deck work; the book still records it).
+  does. The book counts deck work separately from daily and monthly limits.
   It settles with what it spent when the work ends however it ends (Ctrl-C
   and errors included); a fallback that never answered settles at nothing.
   The record keeps the replies, calls, tokens and, where the price is known,
@@ -273,12 +288,4 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
 - **Tests** reach no model. A scripted chat answers fixed objects
   (`deckbuild/tests.rs`), and a stand-in Messages API answers
   `llm::deckchat`. `deck build` is played end to end against it. The facts
-  are read from a stand-in gateway. Measured against a real catalog
-  (27.11.2026: a local gateway in `guests` mode on a copy of the full
-  catalog, its default terms of 2026-10-21 in force): a fresh guest read
-  both routes without accepting them; of the 25,824 cards this build plays
-  completely, 3,846 are in the Standard pool, 25,185 in Highlander's and
-  25,153 in Commander's; four seeds a format each lent a deck the host's
-  check passed, none passed over but one Standard seed of more than sixty
-  cards.
-
+  are read from a stand-in gateway. See the [catalog trial](../history/2026-11-27-seat-decks.md).

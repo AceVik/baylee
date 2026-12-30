@@ -1,5 +1,15 @@
 # Publishing signed media
 
+[Documentation](../README.md) › Working here
+
+**What this is.** How to approve, sign and publish artwork and films.
+**For** maintainers preparing a media update or a public recording.
+
+**In short.** A compatible change needs a signed catalog revision.
+Check the exact files the client will receive. Keep private artwork in
+Central and commit only reviewed digests. For screenshots and films,
+start with [pictures for publication](#pictures-for-publication).
+
 ## Does this change need a new client?
 
 First ship a client that understands the catalog and contains the dedicated
@@ -7,14 +17,14 @@ First ship a client that understands the catalog and contains the dedicated
 builds with a blank key cannot learn this trust root from the network. After
 that first rollout, use the following decision table.
 
-| Change | Client release | Publication path |
-| --- | --- | --- |
-| New or replacement sleeve or playmat in an existing format | No | Approve the final rendition digests in a new catalog, then make the exact files available to eligible accounts through Central. |
-| New login or gateway selection animation | No | Replace the public `world` movies and publish a new catalog. |
-| New lobby animation | No | Replace the public `tavern` movies and publish a new catalog. |
-| Different first frame for a fresh offline installation | Yes | Update the matching embedded PNG and ship the client. |
-| New decoder, unsupported layout, catalog format or verification key | Yes | Coordinate the client change and the migration before switching content. |
-| Scryfall images or player avatars | Outside this catalog | Validate the external format, size and decoding limits separately. Never add their digests as Baylee artwork. |
+| Change | How to ship it |
+| --- | --- |
+| Sleeve or playmat in a supported format | Approve the final rendition digests in a new catalog. Serve those files through Central to eligible accounts. |
+| Login or gateway selection | Replace the public `world` movies and publish a new catalog. |
+| Lobby | Replace the public `tavern` movies and publish a new catalog. |
+| First frame on a fresh offline installation | Update the embedded PNG and ship a client. |
+| Decoder, unsupported layout, catalog format or verification key | Plan the migration and ship client support before switching content. |
+| Scryfall images and avatars | Check format, size and decoding limits separately. Keep them out of the catalog. |
 
 Routine media changes require no app tag, version bump, PGO run or manual
 signing. A push to `main` can still run ordinary CI. The media workflow builds
@@ -79,6 +89,11 @@ before it name. The page's policy names the folder they are published in and
 nothing else of that host. The soundtrack
 (`assets/music`) comes from the page's own address without an entry in the
 catalog: it is shipped with the page, like the WebAssembly itself.
+
+## Initial inventory
+
+Start with [the approved digests](../../media/approved.sha256). The
+[first review](../history/2026-12-17-media.md) records their origin.
 
 Central controls access and serves the files. Only their digests belong in
 the repository and public catalog. Clients reject unlisted artwork even for
@@ -186,26 +201,20 @@ pause publication and coordinate client and publisher changes before rotation.
 
 ## Pictures for publication
 
-Universes Beyond cards may be played in the client, but no picture we
-publish shows one: the website (`web/site/img/`), the README recordings
-(`docs/images/readme/`) and any other recording committed here (owner,
-18.12.2026; [legal](../legal.md) §3, "Recordings of the game show its card
-images"). A deck row that names no printing is drawn in the registry's
-printing, and that is often a crossover one: every basic land is Star
-Trek's or Marvel: Darkhold Destiny's, and Sol Ring, Lightning Bolt, Swords
-to Plowshares and Giant Growth are Marvel's. So a published picture is dealt
-from the showcase decks in [data/decks/showcase](../../data/decks/showcase),
-each row pinned to a printing by its Scryfall id. Their basic lands are John
-Avon's.
+Keep Universes Beyond out of every picture we publish, including the
+website and README recordings. See [the publication rules](../legal.md).
+A deck without explicit printings can select a crossover printing even
+for a basic land. Use the [showcase decks](../../data/decks/showcase),
+which pin each printing by Scryfall ID.
 
-| Key | Deck | Format |
-| --- | --- | --- |
-| `ring-lyra` | Dawn of Angels, Lyra Dawnbringer (white angels) | Commander |
-| `ring-ryusei` | Dragon's Hoard, Ryusei, the Falling Star (red dragons) | Commander |
-| `ring-tatyova` | Tatyova's Tides, Tatyova, Benthic Druid (green-blue lands) | Commander |
-| `ring-sheoldred` | Apocalypse, Sheoldred, the Apocalypse (black) | Commander |
-| `duel-stompy` | Green Stompy | 60 cards |
-| `duel-skies` | Azorius Skies (white-blue fliers) | 60 cards |
+| Key | Deck and format |
+| --- | --- |
+| `ring-lyra` | Dawn of Angels, Lyra Dawnbringer (white angels), Commander |
+| `ring-ryusei` | Dragon's Hoard, Ryusei, the Falling Star (red dragons), Commander |
+| `ring-tatyova` | Tatyova's Tides, Tatyova, Benthic Druid (green-blue lands), Commander |
+| `ring-sheoldred` | Apocalypse, Sheoldred, the Apocalypse (black), Commander |
+| `duel-stompy` | Green Stompy, 60 cards |
+| `duel-skies` | Azorius Skies (white-blue fliers), 60 cards |
 
 ### Check them before committing a picture
 

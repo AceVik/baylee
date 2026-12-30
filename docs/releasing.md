@@ -1,43 +1,141 @@
-# Releasing
+# Releasing Baylee
 
-The PM owns releases and the workspace version (`docs/dictionary.md`, Revier).
+[Documentation](README.md) › Operations
 
-For a compatible sleeve, playmat or online login or lobby movie, follow the
-[media runbook](dev/media.md). After the initial client rollout, a signed
-media revision is sufficient. No application tag, PGO run or private release
-key is required. Updating the embedded offline images still takes a client
-release.
+**What this is.** The release procedure and its checks. **For** the
+maintainer who owns the workspace version, release builders and operators.
+
+**In short.** Push one version commit to main. Check its CI run and
+Central's revision before tagging that same commit. The tag promotes
+the packages from the run. The client and server have separate signatures
+and publication jobs. See [a release in pictures](overview/a-release.md).
+
+For compatible artwork and online movies use the [media runbook](dev/media.md).
+Changing the embedded offline images requires a client release.
+
+## What a release is
+
+[Packages and targets](releasing/cut.md#what-a-release-is) · [Android test release](mobile.md#the-android-package-of-a-release)
+
+### Version numbers
+
+[Choose a version the updater will offer](releasing/cut.md#version-numbers).
+
+### The fallback build
+
+[Keep older x86 clients able to update](releasing/cut.md#the-fallback-build).
+
+## Cutting one
+
+[Follow the checklist](releasing/cut.md#cutting-one), including the
+[Central dependency](releasing/cut.md#central-first) and [dry runs](releasing/cut.md#after-the-tag).
+
+### Central first
+
+[Check the deployed protocol before tagging](releasing/cut.md#central-first).
+
+## CI
+
+[Which jobs run](releasing/ci.md#ci) · [Past timings](history/2026-12-30-release-runs.md)
+
+### Landing on main
+
+[Local gates and landing](dev/commands.md) precede the release checks.
+
+### Build reuse and caches
+
+[Follow the artifacts from a push to a tag](releasing/builds.md).
+
+### The PostgreSQL test image
+
+[Keep the database image consistent across jobs](releasing/ci.md#the-postgresql-test-image).
+
+### The macOS runner
+
+[Run a job in a disposable guest](releasing/runners.md#the-macos-runner).
+
+### The Linux and Windows runners
+
+[Choose a builder and a training machine](releasing/runners.md#the-linux-and-windows-runners).
+
+## Installers
+
+[Check the installers for each platform](releasing/desktop.md#installers).
+
+### No Intel Mac package
+
+[What an installed Intel client sees](releasing/desktop.md#no-intel-mac-package).
+
+### Signing
+
+[Verify update archives](releasing/desktop.md#signing).
+
+### The key, once
+
+[Prepare the desktop signer](releasing/desktop.md#the-key-once).
+
+### Rotating the key
+
+[Change the desktop update key](releasing/desktop.md#rotating-the-key).
+
+### Desktop launcher and recovery
+
+[Activation, rollback and old launchers](releasing/desktop.md#desktop-launcher-and-recovery).
+
+## The server package
+
+[Contents, checks and publication](releasing/server.md).
+
+### The joint test
+
+[Exercise two releases together](releasing/server.md#the-joint-test).
+
+### Who else takes it
+
+[Support independently operated gateways](releasing/server.md#who-else-takes-it).
+
+### The gateway image
+
+[Publish the container](releasing/server.md#the-gateway-image).
+
+### The server key, once
+
+[Set up the server signer](releasing/server.md#the-server-key-once).
+
+### Rotating the server key
+
+[Keep installed supervisors able to verify updates](releasing/server.md#rotating-the-server-key).
+
+## Server deploys
+
+[Stage and switch](releasing/deploy.md) · [Deploy hooks](deploy-hooks.md)
+
+### Orders from the game client
+
+[How an administrator requests a deploy](releasing/deploy.md#orders-from-the-game-client).
+
+### Where the gateway listens
+
+[Check the bind address and proxy](releasing/deploy.md#where-the-gateway-listens).
 
 ### What the server builds with
 
-The server builds each release itself, as the deploy user, in its checkout
-(`baylee-deploy stage`), unless it takes the release's server package
-(§"The server package"). Even then it keeps all of this, for
-`--from-source`, and the runtime libraries the programs link. It needs:
+Keep the source build available even when deploying signed packages.
+The [package test](../crates/baylee-ops/src/deploy/mod.rs) compares this
+list with [Linux CI](../.github/actions/linux-deps/action.yml).
 
-- `rustup`. The checkout's `rust-toolchain.toml` pins the Rust version
-  (`docs/dev/conventions.md` §"The Rust version"), and the first `cargo` in it
-  downloads that version, so a release that raises it needs the network once and
-  nothing by hand. If the build stops at "is not supported by the following
-  packages" (22.10.2026), another toolchain was chosen over the file: run
-  `rustup toolchain install` in the checkout.
-- A C toolchain, `pkg-config` and the headers of `libsecret-1` (Debian and
-  Ubuntu: `libsecret-1-dev`, which brings GLib's). `baylee-keyring` links
-  libsecret on Linux, and the engine server, the seat bridge and the seat
-  agent reach it through `baylee-client-core`. CI installs the same package
-  in `.github/actions/linux-deps`, beside the client's audio, udev and
-  Wayland headers, which the server does not need.
-- The toolchain component `llvm-tools`, for the profile-guided engine server
-  (§"Profile-guided builds"). `baylee-deploy stage` adds it itself with `rustup
-  component add llvm-tools`, so the machine needs to reach the network for it once.
-- For the browser client at `/play`: `trunk` (0.22.3) and the
-  `wasm32-unknown-unknown` target. Without them, or when it does not build, the
-  installed client stays, and after a protocol step that one is too old for the
-  new gateway: it tells its players to load the page again, which brings the
-  same page. Build it before players are back, or deploy the release's package,
-  which always carries the matching one.
-- For the feedback service's UI: `npm`. Without it the installed UI stays.
+- Install the toolchain pinned in `rust-toolchain.toml` with `rustup toolchain install`.
+  Staging adds `llvm-tools` for engine profiling. Allow network access for the first install.
+- Provide a C toolchain, `pkg-config` and `libsecret-1-dev` on Debian or Ubuntu.
+  This supplies the GLib headers for the credential store. Keep the runtime libraries installed.
+- Provide Trunk and the `wasm32-unknown-unknown` target for the browser and
+  npm for the feedback UI. Check that the deployed browser matches the gateway
+  protocol. An old build can keep asking the player to reload.
 
-A build that fails shows its first error, and for the first two causes
-one sentence on what to do.
+## Profile-guided builds
 
+[Train the engines and compare their answers](releasing/profiles.md).
+
+### The client's profile
+
+[Train and verify the renderer](releasing/profiles.md#the-clients-profile).

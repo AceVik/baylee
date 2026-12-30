@@ -1,19 +1,20 @@
-## Reports and lookups
+# Checking a model's report
 
-Every language-model seat, API or CLI, may report a rules or engine error
-it notices and look a card up before it answers (owner, 31.10.2026: "better
-a false report than a wrongly accepted bug"). Since 01.11.2026 a report is
-structured, backed by an exact quote of a card's text or a rule number,
-and filed one bug report each, so triage can sort and filter them (design
-by the PM and the owner); the prompt no longer asks for a report when
-unsure. What the model is told and how its answer carries them is
-`docs/llm-protocol.md` §"Reports and lookups"; this is what the bridge
-does with them.
+[Documentation](../README.md) › [Language-model seats](../llm-seat.md)
+
+**What this is.** How a seat backs up a bug report and answers card
+lookups. **For** bridge developers and people sorting reports.
+
+**In short.** Keep the model's claim separate from the evidence the
+seat can verify. File each report separately so moderators can follow
+it through to a decision.
+
+## Reports and lookups
 
 **Reports** (`baylee_seat::reports`). Each one is filed as it is read, in
 the answer that carried it whether or not that answer could be taken. The
 model's fields are `docs/llm-protocol.md` §"Reports and lookups"; the
-seat adds what only it may say, never the model (01.11.2026,
+seat adds what only it can verify (
 `reports::Checked`, `reports::Moment`):
 
 - `decision`: the question the report was made at, as the seat showed it:
@@ -40,7 +41,7 @@ seat adds what only it may say, never the model (01.11.2026,
   one lower-case letter: `601`, `601.2`, `702.19b`); absent where it cites
   none. Well-formed is not the right rule.
 - `kind` becomes `unverified` where the report cites nothing well-formed
-  (PM, 01.11.2026, `reports::cites`; the text says which kind the model
+  (`reports::cites`; the text says which kind the model
   gave). Two things count: a quote of at least three words (a word holds
   a letter or a digit) that is word for word, spacing aside and no word
   cut in two, of a card's rules text as the seat told it for that card
@@ -104,6 +105,9 @@ Then:
   against the Comprehensive Rules and the Oracle; the seat's checks only
   sort. Each text is held to 20,000 characters and each `client` to
   2,000,000 bytes.
+
+### Evidence from the seat
+
 - **no record of the seat's own.** The seat has no record of the game
   (another seat's inputs, the engine's hashes), only its own log, so it
   attaches none (`local_record`, which the gateway would check as a
@@ -115,8 +119,8 @@ Then:
   20 lines of the log the seat had been told when the report's question
   was asked, `[{turn, text}]`, each cut to 300 characters, kept whole
   however much of `client.log` was left out).
-- **the seat's own game log** rides with them as `client.log` (since
-  31.10.2026, `reports::game_log`): the desktop client's "your game log"
+- **The seat's game log** travels as `client.log`
+  (`reports::game_log`), the desktop client's "your game log"
   attachment in its shape (`{seat, roster: [{seat, name, is_ai, team}],
   lines: [{turn, at, text}]}`), written by the client's own code
   (`bugreport::seat_log_with`) out of the log the table told this seat,
@@ -154,7 +158,9 @@ Then:
   not sent; and `route`: `"reports"`, `"chair"`, `"direct"` or `"none"`,
   below). It is said there and in the log, never in the game.
 
-Which chairs send how, and with which record (`link::Reporter`):
+### Where a report goes
+
+`link::Reporter` chooses a route from the chair's credentials.
 
 - a seat with its own account, and a host's own chair handed to the
   bridge (`--host-chair`: the account's person's chair, played over its
@@ -164,8 +170,8 @@ Which chairs send how, and with which record (`link::Reporter`):
   it does to a player's report.
 - a chair taken on its host's ticket (`--chair-ticket`, a host's own
   bridge or a hosted model) has no session: it sends on its seat token
-  (`POST /lobby/games/{id}/chair/report`, route `"chair"`, owner,
-  31.10.2026). The gateway files it under the pseudonym of the host who
+  (`POST /lobby/games/{id}/chair/report`, route `"chair"`).
+  The gateway files it under the pseudonym of the host who
   answers for the chair, against the host's budget an hour, with that game's
   record, which the chair played (`delegated_by`); **once a chair a
   game**, and only about that game (`docs/feedback.md`). That limit stays,
@@ -184,8 +190,8 @@ Which chairs send how, and with which record (`link::Reporter`):
   Central's relay no route for reports: with `--reports-to` its runner
   sends the game's reports in one, as a client signed in nowhere sends a
   report, to the official gateway's `POST /client/reports` (route
-  `"direct"`, queued in the runner's outbox; §"The ranked runner"),
-  else they stay in the reports file (route `"none"`).
+  `"direct"`, queued in the runner's outbox; `ranked.md` §"The ranked
+  runner"), else they stay in the reports file (route `"none"`).
 
 `join --no-send-reports` sends none either way and still writes the file.
 A profile with `"send_reports": false` does the same for every game it plays,
@@ -193,8 +199,8 @@ ranked and as a fallback too: its model's reports stay in `reports.jsonl`
 (for a model too small to report real bugs; without the line a profile sends
 as above).
 The LLM collector (`llm_collector4 collect`) sends every game's reports
-by default (owner, 01.11.2026; there is no cap of 200 games any more):
-how many reach the triage is bounded by its private gateway's budget an
+by default. The operator controls the rate through the gateway.
+How many reach the triage is bounded by its private gateway's budget an
 hour for its accounts (`BAYLEE_REPORTS_PER_HOUR`, 2000 as `serve` starts
 it) and by each seat's dedupe (each key once, at most 25 a game). An
 operator who wants fewer passes `--report-games N`: the root's first N
@@ -207,6 +213,8 @@ trained AI play, and `decision` adds `policy_chose` (what the policy
 chose) and `model_would` (what the model would have), each at most 300
 characters, `null` where not given; a seat's report never has them. Who
 files such reports is not wired yet.
+
+### How the seat looks up a card
 
 **Lookups** (`baylee_seat::lookup`). An answer of only `ask` and `lookup`
 asks for a card; the seat answers with its text and asks the same
@@ -225,8 +233,9 @@ comes from the nearest source that has it, under its name:
    face's name, mana cost, type line, power and toughness or loyalty. No
    network.
 2. **gateway catalog**: for a card this build does not play, `GET
-   /catalog/search` and `GET /catalog/text` (`docs/protocol.md` §"Card
-   text") under the seat's own session; a chair without one skips it.
+   /catalog/search` and `GET
+   /catalog/text` (`docs/protocol.md` §"Card text (GET /catalog/text)")
+   under the seat's own session; a chair without one skips it.
 3. **Scryfall**, only with `"lookup": "scryfall"`: the card's rulings (at
    most ten), and the text of a card neither of the others knows. A
    lookup asks `GET https://api.scryfall.com/cards/named?fuzzy=<name>` and
@@ -259,7 +268,7 @@ count in the question and in the game).
 `llm_report_status` (crate `baylee-train-ops`) signs in to the feedback
 service's UI as one of its admins (`--admin`, default `claude-bigace`,
 made on the server with `baylee-feedback admin add`) and works on its
-reports there (`docs/feedback.md` §"The web UI"):
+reports there (`docs/feedback/moderation.md` §"The web UI"):
 
 - `facets [--filter q]` prints the counts per status, kind and source
   under the list's filters, as a query string (`status=new`, `source=llm-seat`).
@@ -275,4 +284,3 @@ reports there (`docs/feedback.md` §"The web UI"):
 The password is `BAYLEE_FEEDBACK_ADMIN_PASSWORD`, never an argument; a
 trailing newline is ignored. A seat's reports reach the service only from
 a collection run without `--report-games 0`.
-

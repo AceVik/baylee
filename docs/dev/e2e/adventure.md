@@ -1,3 +1,14 @@
+# Testing Adventure with a local gateway
+
+[Documentation](../../README.md) › [End-to-end tests](../e2e.md)
+
+**What this is.** A guest's journey through a private realm.
+**For** developers testing travel, quests and multiplayer encounters.
+
+**In short.** Start the stack without a client. Run the Adventure example
+against its gateway, then stop the stack. Check the pictures and logs
+under `target/world-preview`.
+
 ## A guest's first Adventure
 
 Finish building this stack and its test client before running the full
@@ -78,6 +89,8 @@ weather and camera. It checks readback and rejects blank frames.
 Inspect the printed directory for framing and lighting. The interactive
 driver above covers the HUD, gateway and actual travel.
 
+### What to look for on the route
+
 The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
 the hero, previews four ancestries, turns the model with the mouse and
@@ -151,4 +164,3 @@ from `cargo dev e2e` because it needs a live Adventure stack.
 Each `target/world-preview/run-*` holds the PNGs and client logs. On failure
 it can also hold a state reading and a final screenshot. The driver checks
 that its client and harness closed, then removes the disposable profile.
-

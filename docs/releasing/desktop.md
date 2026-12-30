@@ -1,7 +1,17 @@
+# Installing and updating the desktop client
+
+[Documentation](../README.md) › [Releasing](../releasing.md)
+
+**What this is.** Desktop packaging, signing and launcher recovery.
+**For** release builders and developers changing the updater.
+
+**In short.** An installer puts a complete package on the machine.
+The launcher checks signed archives for subsequent updates. Keep the
+first launcher able to start a working client after a failed switch.
+
 ## Installers
 
-The owner asked on 06.10.2026 for installers like other desktop apps have.
-They stand **beside** the archives, never instead of them: the updater only
+Publish installers beside the archives. The updater only
 ever downloads `baylee-client-<version>-<target>.{zip,tar.gz}`, checks its
 `.sig` and the signed root folder's name (§"Desktop launcher and
 recovery"), and an installed client updates itself from there. So the
@@ -9,12 +19,11 @@ installers get no `.sig`; each has a `.sha256` beside it, and the `notes`
 job writes a table of them into the release notes
 (`baylee-tools release installer-sums`, which also refuses a release missing one).
 
-| Target | Installer | Built with |
-| --- | --- | --- |
-| aarch64 macOS | `Baylee-<version>-aarch64.dmg` | native `hdiutil` + Rust Finder metadata |
-| x86_64 / aarch64 Windows | `Baylee-Setup-<version>-{x64,arm64}.exe` | Inno Setup 7.1.0 |
-| x86_64 / aarch64 Linux | `Baylee-<version>-{x86_64,aarch64}.AppImage` | appimagetool 1.9.1, type2 runtime 20251108 |
-| x86_64 / aarch64 Linux | `baylee_<version>_{amd64,arm64}.deb` | the runner's `dpkg-deb` |
+| Target | Installer and builder |
+| --- | --- |
+| macOS ARM64 | `Baylee-<version>-aarch64.dmg` via `hdiutil` and Rust Finder metadata |
+| Windows x64 and ARM64 | `Baylee-Setup-<version>-{x64,arm64}.exe` via Inno Setup |
+| Linux x64 and ARM64 | `Baylee-<version>-{x86_64,aarch64}.AppImage` via appimagetool and `baylee_<version>_{amd64,arm64}.deb` via `dpkg-deb` |
 
 In `client-packages.yml`, after `cargo tools package client`,
 `cargo tools installers tools` checks the macOS system tools or fetches the
@@ -98,22 +107,9 @@ launcher starts the original whenever its own version is at least that of
 
 ### No Intel Mac package
 
-From 0.4.4 a release has no `x86_64-apple-darwin` package (owner,
-19.12.2026). The row, its disk image, the Rosetta steps that started and
-trained an Intel client on an arm Mac, and its place in `release
-verify-run` are gone. Why:
-
-- **Few players.** In Steam's hardware survey of November 2026 Intel Macs
-  were about 9.5 % of the Macs, so roughly 0.2 % of all players.
-- **Apple has moved on.** macOS 27 no longer runs on them.
-- **It held the release up.** In 0.4.3 its renderer was the last of all to
-  finish, 28 minutes after the next slowest (11:49 against 11:21, run
-  50468826627), and more than half of that build is one `dsymutil` thread
-  (§"Build reuse and caches").
-
-0.4.3-beta.o1 is the last version with an Intel build (a row since
-12.10.2026, cross-compiled on the arm runner). Every release that has one
-stays published with its files.
+The desktop matrix ships Apple Silicon only. Intel support ended with
+`0.4.3-beta.o1`. Retain that release's packages and the compatibility
+notice for installed clients.
 
 **What an installed Intel client sees.** It cannot be changed any more. Its
 check finds the new release but no archive for its target, so it downloads
@@ -129,20 +125,9 @@ begin by saying that Intel Macs are no longer supported (`release.yml`,
 about. It goes on playing online until a server asks for a newer protocol;
 then it is told, wrongly for it, that the client updates itself.
 
-**What signing would add.** macOS: an Apple Developer Program membership
-("The Apple Developer Program is 99 USD per membership year",
-developer.apple.com/programs/enroll, read 06.10.2026) buys a Developer ID
-certificate; signing the app and the dmg with it and notarising both lets
-Gatekeeper open the app without the trip to Privacy & Security. Windows: an
-Authenticode certificate from a certificate authority or Microsoft's
-Artifact Signing service (an Azure subscription; its price page names none
-we could read) signs the setup and the executables; SmartScreen still warns
-until the signature has earned reputation. Both are the owner's call, and
-neither changes the update signature, which stays our own Ed25519 key.
-
 ## Signing
 
-The client installs updates by itself (#326, `docs/client.md` §"Updating"),
+The client installs updates by itself (`docs/client.md` §"Updating"),
 and only an archive whose Ed25519 signature verifies against a key compiled
 into it (`crates/baylee-update/src/sign.rs`, `TRUSTED_KEYS`). So every
 archive gets a `<archive>.sig` (base64 of the 64-byte signature) before it is
@@ -155,7 +140,7 @@ in reach, and the `sign` job downloads it with the promoted archives and runs
 `BAYLEE_UPDATE_SIGNING_KEY` and then verifies each signature against the
 compiled keys. `sign` checks nothing out and compiles nothing, so no build
 script runs beside the seed, and it alone enters the environment `release`,
-which admits a `v*` tag and `main` (29.10.2026); the secret belongs there, not
+which admits a `v*` tag and `main`; the secret belongs there, not
 at repository level, where every workflow on every branch could read it.
 
 The signer it runs is the file `signer` built: that job names the program's
@@ -195,7 +180,7 @@ client replace itself; a build made anywhere else only checks and links.
 The Android package has a second signature inside it, by a key of its own in
 the environment `mobile-release`, which `android.yml` uses before it signs
 the file like every archive
-([where that key is](mobile.md#where-the-android-key-is)).
+([where that key is](../mobile.md#where-the-android-key-is)).
 
 `crates/baylee-update/tests/sign_script.rs` runs `release` against a test key,
 on what the workflow's own pattern takes too, and holds its wiring;
@@ -209,8 +194,7 @@ The owner does this once, on their own machine:
 
 1. `cargo run -p xtask -- update-key` writes a new seed to
    `~/.config/baylee-release/update-signing.key` (mode `0600`, never
-   overwritten) and prints the public key. The seed of 27.09.2026 is there
-   already, and its public key is the one in `TRUSTED_KEYS`.
+   overwritten) and prints the public key. Include the public key in `TRUSTED_KEYS`.
 2. Store the file's content as the secret of the `release` environment:
    `gh secret set BAYLEE_UPDATE_SIGNING_KEY --env release < ~/.config/baylee-release/update-signing.key`.
    Not at repository level: there every workflow on every branch could read
@@ -281,7 +265,7 @@ cover process termination; hardware/power-loss durability also depends on
 the filesystem (directory flushes are best effort, unavailable via this
 implementation on Windows).
 
-**Two stages** (`baylee_update::bootstrap`; owner, 07.11.2026). The launcher in a
+**Two stages** (`baylee_update::bootstrap`). The launcher in a
 package is never replaced, so it does as little as it can: it reads
 `current.json`, and when the generation selected there is newer than the
 package (the rule of `launch::chosen`, which so comes first) it starts that
@@ -328,7 +312,7 @@ client takes (`docs/client.md` §"What the client can be started with"), or that
 way out ends with 2 instead of a game.
 
 The updater's target is fixed at compile time. Both historical x86 target
-names can install the common v2 build (§"The fallback build").
+names can install the common v2 build (`docs/releasing.md` §"The fallback build").
 
 Permanent OS file locks serialize mutations. An admission lock and shared
 lifetime leases in both launcher and client prevent simultaneous launches,
@@ -356,11 +340,10 @@ package's launcher, which an older launcher would otherwise refuse as a
 second instance; the launcher hands its stdin to the runtime, as every
 shipped one does.
 
-**Links from the website** (`docs/client.md` §"Links from the website")
-changed the launcher once, in the 30.10.2026 packages: a second launcher
-whose arguments hold a `baylee:` link no longer refuses at the lifetime
-lock (or the entry lock of a launcher still starting) but hands the link
-to the running client's door (`baylee_update::link`) and ends. The door's
+### Links and recovery
+
+A second launcher receiving a `baylee:` link hands it to the running
+client's door (`baylee_update::link`) and exits. The door's
 frame is frozen like the rest of the launcher's protocol. Every package
 also claims the scheme (the bundle's `CFBundleURLTypes`, the setup's
 `HKCU\Software\Classes\baylee`, the desktop entry's
@@ -368,8 +351,7 @@ also claims the scheme (the bundle's `CFBundleURLTypes`, the setup's
 Neither arrives through an update: a player gets links by installing a
 new package by hand once. On macOS a downloaded generation is a whole
 `Baylee.app` with the same `Info.plist`; LaunchServices registers it when
-it runs. A spike on 30.10.2026 found the original bundle preferred when
-both claim the scheme; an original from before that date claims none, so
+it runs. If the original bundle does not claim the scheme,
 until it is replaced a link may start the generation's launcher, which
 then keeps a state directory of its own.
 
@@ -389,4 +371,3 @@ retryable legacy rollback. Run this on each desktop OS. Before release,
 additionally smoke-test the real packaged Bevy app via Finder/Explorer/the
 normal Linux entry, since a test runtime cannot prove GUI activation,
 platform security dialogs, or the macOS bundle's runtime behavior.
-

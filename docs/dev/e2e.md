@@ -1,18 +1,27 @@
 # The client's end-to-end tests
 
-`crates/baylee-client-e2e` tests the desktop client the way a player uses
-it: a real `baylee-client` built with `dev-control`, one per test, driven
-through its loopback harness (pointer, touch, wheel, keys, typed text, window size)
-and read back through `/state`. A test checks that input does what it should
-and that the screen shows what it should, at the window sizes and text steps
-a player has. The harness itself is `docs/client.md` §"Driving the client
-without its window"; this document is about the tests.
+[Documentation](../README.md) › Working here
+
+**What this is.** Desktop tests using a real client and its loopback
+harness. **For** developers changing what players see or press.
+
+**In short.** Run `cargo dev e2e` with a test name to limit the run.
+Check the display before starting. Each test opens a window and checks
+input and output through `dev-control`. Make sure every client exits,
+including after a failure.
+
+## Running a test
+
+See `docs/client.md` §"Driving the client without its window" for the
+harness. On the owner's Mac use the OLED as directed in
+[the workspace rules](../../AGENTS.md). Select it explicitly since the
+default can be a different screen.
 
 ```bash
 cargo dev e2e                          # build the client once, run every test, one client at a time
 cargo dev e2e house_game               # only tests whose names contain a filter
 cargo dev e2e --no-build --jobs 2      # the client the last build left, two clients at once
-cargo dev e2e --monitor 1              # another screen (default on macOS: the built-in display)
+cargo dev e2e --monitor primary        # explicitly use the primary display
 cargo test -p baylee-client-e2e        # the framework's own unit tests; no window (the gates run these)
 ```
 
@@ -29,9 +38,9 @@ at scale 1 (`BAYLEE_DEV_PASSIVE`, `BAYLEE_DEV_SOUND` empty by default,
 `BAYLEE_DEV_SCALE=1`), a two-minute idle exit as the backstop, and
 dead loopback addresses for the gateway and the updater: without
 `BAYLEE_GATEWAY` a client takes the production gateway even when it only
-plays offline. Like every client it asks each gateway in its list once at
-startup what it is (`GET /info`, anonymous:
-`lobby::http::ask_about_saved_gateways`). The framework refuses any click on
+plays offline. The client can probe saved gateways with an anonymous
+`GET /info`. It waits while the Central choice is pending
+(`unasked_gateways`). The framework refuses any click on
 the card of the production gateway (`Screen::refuse_a_real_gateway`, by what
 `/state.account.gateways` says of each card: `official`, `local` or
 `other`), so no test signs in there. The card
@@ -44,8 +53,13 @@ anybody whether the program may be reached from the network.
 The signed Advent scenario uses an owned PostgreSQL 18, a loopback Central and
 gateway, a synthetic account and an invented campaign. Build the client with
 `cargo build -p baylee-client -p baylee-engine-local --features dev-control`, then run
-`cargo dev central client --advent --monitor builtin` on the Mac. The
-driver visits the calendar, asks for a hint, retries a losing line, wins,
+`cargo dev central client --advent --monitor INDEX` with an eligible
+display. This driver accepts a positive index or `builtin` and rejects
+`primary` and an explicit `0` (see [display selection](../../crates/baylee-dev/src/central/client.rs)).
+If the required monitor is at index zero, this driver cannot target it
+by index. Check the mapping and the workspace rules before launching.
+
+The driver visits the calendar, asks for a hint, retries a losing line, wins,
 collects and equips the reward on one of two private decks. It checks the
 live shader phase, stable button geometry, 24 door numbers and restored
 equipment on a fresh login. It also opens the calendar with Tab and Enter
@@ -86,6 +100,9 @@ proves nothing. The window opens on the built-in display on macOS
 owner's windows. A capture raises it temporarily without focusing it. If
 Metal withholds the first drawable behind other windows for 250 ms, the
 passive harness also raises it briefly to finish the startup handover.
+
+## Ranked results
+
 `ranked_result_separates_player_and_deck_notices` finishes a local house
 game with a synthetic settlement. It checks both Elo changes and captures
 the player's division change on the result sheet and the deck's league
@@ -354,6 +371,11 @@ of observations after warm-up. Inspect frame duration, allocation rates
 and live entity counts. A stable entity count alone cannot rule out a
 leak in a driver or native allocation.
 
+## A guest's first Adventure
+
+[Start a private realm and follow a hero](e2e/adventure.md). The example
+runs separately because it needs a live local stack.
+
 ## Writing a test
 
 ```rust
@@ -400,9 +422,7 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   `scroll`) first turn the wheel over the scrolling box that holds a
   control below or above its fold, as a player scrolls to it, and refuse
   one whose middle a box cuts off or scrolls sideways (`Screen::reach`).
-  Clicked blind, a control under a sheet's fold presses the footer drawn
-  there (04.12.2026: the Create-table sheet's Adjust, a pixel above Open
-  table).
+  A blind click there can press the footer instead.
 - **The profile book** holds the decks and the recorded games.
   `Header(Nav(1))` and `Header(Nav(2))` open it at that chapter,
   `Header(Nav(0))` and `Escape` close it, and while it is open the digits
@@ -473,4 +493,3 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   can repeat a request field (`cargo tools shell` withholds it).
 - At the table only the lobby's nodes say they are pressable; what can be
   pressed there is `buttons` and `cards`.
-

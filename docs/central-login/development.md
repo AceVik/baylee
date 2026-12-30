@@ -1,3 +1,14 @@
+# Testing account integration
+
+[Documentation](../README.md) › [Central sign-in](../central-login.md)
+
+**What this is.** Local checks for changes that involve Central and
+Baylee. **For** developers running the isolated fixtures.
+
+**In short.** Use synthetic accounts and loopback endpoints. Test the
+schema and the sign-in flow, including a restart or revocation. Keep
+local dependency overrides out of the committed manifests and lockfile.
+
 ## Development and rollout
 
 A `dev-control` native build accepts `BAYLEE_CENTRAL_DEV_ENDPOINT`, restricted to
@@ -5,33 +16,30 @@ an explicit numeric-loopback HTTP origin. Invalid values fail closed. A legacy
 sign-in there goes to that same development Central, when it has a legacy
 store. Use synthetic accounts.
 Without the explicit development override the compiled destination is live.
-Browser authentication is still the existing separate flow; these SDK changes
-target Windows, Linux and macOS.
+The [browser paths](browser.md) have separate origin checks.
 
 The gateway bridge is opt-in through `BAYLEE_CENTRAL_CONFIG_FILE`. Its bounded
 JSON has `endpoint` (`"live"` or a numeric-loopback development origin) and
 `bridge` (a random 32-byte JSON array, shared with the Central operator). Store
 it outside the repository, readable only by the service identity. Never put
 the value in arguments, logs or client configuration. Unknown settings fail
-startup. Without this file the gateway takes no Central sign-in; whether it
-takes guests is its mode's (§"Who a gateway lets in").
-The official gateway admits a moved account as the legacy account it moved
-from, linking the two at its first admission (§"Legacy migration"), and an
-account registered at Central (no legacy account) as a new local projection,
-as a registered gateway does; only `BAYLEE_REGISTRATION=off` refuses it, as
-it refuses every account new at a gateway but an admin's (`docs/protocol.md`
-§"Who may come in new").
+startup. A registered gateway can also [link with a token](gateways.md#linking-a-gateway-with-a-token).
+[Authentication mode](gateways.md#who-a-gateway-lets-in) controls guest access.
+
+The official gateway links an imported account at its first admission.
+For new accounts check the gateway registration policy before creating
+a local projection. `BAYLEE_REGISTRATION=off` exempts administrators.
 A moved account keeps its display name and tag at Central: the cutover's
 export carried both, the name only when it kept `auth::valid_display_name`
 (a name from before that rule, or from `gateway-store.json`, stayed behind,
 and the account chooses one on the website), and the tag always; Central's
-reservation keeps them (baylee-central `docs/native-login.md` §"Legacy
+reservation keeps them (baylee-central `central:docs/native-login.md` §"Legacy
 login"). At every Central sign-in here the gateway takes the name and tag the
 account has at Central (`GatewayProfile`), as every gateway does, so a name
 changed on the website arrives with the next one.
 The official gateway is listed in Central's directory (`baylee.app/gateways`,
 marked "Official") once Central's operator has listed it (baylee-central
-`docs/operations.md` §"The official gateway"). Its bridge file then gains
+`central:docs/operations.md` §"The official gateway"). Its bridge file then gains
 `metadata` (`name`, `version`, `website`) beside `bridge`, for example
 `"metadata": {"name": "Baylee", "version": "0", "website":
 "https://gateway.baylee.app/"}`: the gateway sends `GatewayHeartbeat` with the
@@ -52,9 +60,8 @@ version. Never combine `credential` or `heartbeat` with `bridge`: the official
 legacy bridge alone may reserve/export/close old account migrations. The reusable Central SDK
 offers registration, directory paging and versioned admin-list management; no
 registration or admin-management UI is implied by these server APIs.
-Local gateway fixtures listen on `127.0.0.1`, the gateway's default since
-11.11.2026 (`BAYLEE_BIND`, `docs/dev/environment.md`); the fixtures still
-name it. All test services must bind only loopback.
+Bind every fixture to loopback. A development override must never direct
+a real account to a test service.
 
 Deploy in order: Central with persistent OPAQUE setup and PostgreSQL 18+; the
 official gateway bridge and schema; synthetic end-to-end validation; the native
@@ -64,14 +71,16 @@ configuration, so the official one turns it on only once the rest is ready. Prod
 object migration gates remain required; the development listener is not a
 production launch procedure.
 
+## Database and integration checks
+
 Tests: `cargo test -p baylee-account --all-features` covers actual loopback
 transport boundaries, account schema and preference conflicts.
 `cargo dev central db` owns an isolated PostgreSQL 18.7 container and
 runs the entire database schema suite, including source isolation, snapshot races,
 immutable linking, revocation, verifier retirement/backfill and source retention.
-Its optional `-GatewayTests @('e2e_account', 'e2e_admin', 'e2e_social_messages')`
-adds only named, allowlisted gateway regression targets after the schema suite.
-Each target runs serially and must report executed tests; this mode reserves a
+Repeat `--gateway-test <name>` to add targets from `GATEWAY_TESTS`,
+for example `--gateway-test e2e_account --gateway-test e2e_admin`.
+Each target must report executed tests. This mode reserves a
 bounded 1 GiB PostgreSQL filesystem for repeated schema/WAL work and checkpoints
 between targets. In every fixture container the WAL is held to a quarter of its
 filesystem (`max_wal_size`, `min_wal_size` 32 MB), since PostgreSQL's 1 GB
@@ -79,9 +88,9 @@ default outgrew the tmpfs and stopped the server mid-scenario; a run that
 fails anyway prints the server's own resource errors (`No space left on
 device`, out of memory, a crash) beside the test's symptom. No production
 database URL is inherited by either mode.
-It kills only its owned process tree/container and verifies cleanup,
-including with `--exercise-failure`. Client UI tests must follow the dev-control
-skill, use the extra left monitor, and close the exact owned client afterward.
+Use `--exercise-failure` to check cleanup of the owned process tree
+and database. Follow the [client test rules](../dev/e2e.md) for visible runs.
+
 `cargo dev central integration` additionally runs a real gateway and
 Central against that isolated database: the state the cutover left (the
 fixture writes its legacy accounts into Central's legacy store itself, since
@@ -100,6 +109,8 @@ fixture to a fresh synthetic account and the Daily/Weekly generation, publicatio
 play, recovery and evaluation pipeline. The runner sets the test-process-only
 `BAYLEE_CENTRAL_CHALLENGES_ONLY=1`; neither production server reads it. The default
 integration mode still runs every existing scenario.
+
+## Ranked fixtures
 
 `cargo dev central integration --ranked-only` runs five scenarios of synthetic
 Standard duels against separate PostgreSQL databases. One has a single verified
@@ -133,6 +144,8 @@ build changes. To make the folder, build the three programs in a clone of this
 repository with one more commit; two builds in one target folder overwrite each
 other, so copy the first build's programs out before the second.
 
+## Interactive demonstrations
+
 For an explicitly requested interactive demo, set `BAYLEE_CENTRAL_DEMO=1`
 with `--challenges-only`, an owned `BAYLEE_CENTRAL_UI_READY` path and
 `BAYLEE_CENTRAL_UI_HOLD_SECS` (maximum 7200). This adds a real browser listener
@@ -154,6 +167,8 @@ bound to production and deliberately cannot sign into a different issuer. Never
 replace production assets, disable issuer verification or weaken cookie checks
 for a demo. Own and stop the client, website and proxy together with the fixture;
 leave them running only when the owner requested an interactive demonstration.
+
+## Working with a sibling checkout
 
 For coordinated local development of the sibling repositories, both database
 scripts accept `--cargo-config target/central-patch.toml`, pointing to a Cargo
@@ -178,28 +193,7 @@ Git pins and no local patch configuration.
 `cargo dev central client` exercises the actual native client against
 that fixture. Its client reads `client-settings.json`: English, no feedback
 address, no usage count, and one gateway only the device knows, which Central's
-form keeps to itself. Until 7 November 2026 the scenario wrote `settings.json`,
-which nothing reads, so none of that applied. The run on 7 November 2026
-(macOS) passed: no saved gateways before login, exactly the restored list
-afterward (the chat's first notice answered), Central sign-out through the
-account menu clears access, repeat login restores it again, and a one-use
-ticket obtains a gateway session. A run with `"lang":"de"` drew the form in
-German, so the file is read. That MacBook had only its built-in display, index
-0, which `--monitor` refuses; the check was relaxed for that run only.
-Admission is asserted from application state, not from a transitional frame.
-The harness reports front-panel motion so the script waits until controls
-accept input. Exact owned client PIDs, HTTP listeners and backend containers
-are closed and verified.
-
-Sessions renew (since beta.8b): the account worker renews its Central session
-every ten minutes (`Account::renew`; a failure is retried a minute later and
-ends nothing), so it lasts while the client runs, up to 12 hours after the
-password sign-in (baylee-central `docs/operations.md` §"Sessions"). A gateway
-session lasts as long through a later gateway token (§"Sessions").
-
-Current operational limits: after the 12 hours, sign in again. New account
-registration and password changes/recovery are not exposed by this native UI.
-Gateway registration/admin APIs are available in the reusable Central SDK, with
-operator approval still required. Never substitute the old gateway
-password form for these missing Central operations.
-
+form keeps to itself. Assert admission from application state. Wait for
+controls to accept input before acting. Verify that sign-out clears access
+and the next sign-in restores the list. Close and check the owned processes
+and containers even on failure. See the [harness](../dev/e2e.md).

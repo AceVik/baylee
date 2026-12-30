@@ -1,23 +1,23 @@
+# Packaging the server
+
+[Documentation](../README.md) › [Releasing](../releasing.md)
+
+**What this is.** The server artifact, its signatures and consumers.
+**For** maintainers of the pipeline and gateway updater.
+
+**In short.** The version push builds and tests the package. The tag
+verifies the run, signs the manifest and publishes the package once
+Central is ready. Keep the signing format readable by installed gateways.
+
 ## The server package
 
-The owner decided on 16.12.2026 that from 0.4.2 the production server may
-deploy server programs the release pipeline built and signed, instead of
-building every tag itself. For 0.4.1 that build took the server from 17:46
-to 19:50 (the programs and the three profiled engines) and on to 20:29 (the
-browser client), on the machine that hosts the games meanwhile. The
-server's side, and how to switch it on or back, is `docs/deploy-hooks.md`
-§"Release packages".
-
-**What is published**, while `SERVER_PACKAGES` in `release.yml` is `on` (it is
-`off` until the server key is set up, §"The server key, once"): a
-pre-release of its own, tagged `server/<tag>` at the release's commit,
+When `SERVER_PACKAGES` is on in both workflows, the server gets a separate
+pre-release tagged `server/<tag>` at the version commit,
 never "latest", with three assets:
 
-- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz`: the nineteen
-  programs the server installs (`baylee_ops::package::PROGRAMS`: gateway,
-  catalog, agent, the three engine variants, seat bridge and agent, feedback,
-  the deploy commands and the hooks' dispatcher, the Tower's two and
-  Adventure's three) as plain files at mode 0755, and two static trees
+- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz` contains
+  every executable in [`PROGRAMS`](../../crates/baylee-package/src/lib.rs)
+  as a plain file at mode 0755, and two static trees
   (`package::TREES`) as plain files at 0644 under their names: `play/`, the
   browser client trunk builds, and `feedback-web/`, the feedback service's
   web UI; dated 1970;
@@ -42,17 +42,17 @@ the lists those read (the updater's ten, Central's twelve):
 The deploy never takes `server/…` for a release tag (`git ls-remote` matches
 `v*` against the tail after any `/`).
 
-**How it is built** (`ci.yml`'s `server-build`, at the version commit since
-0.4.2, beside the client rows and needing none of them; owner, 17.12.2026: a
-tag only checks, signs and publishes the package). `baylee-server-package` (crate baylee-ops) runs the code
-`baylee-deploy stage` runs on the server (`deploy/build.rs`), so the two
-cannot drift, split in five parts on five machines at once:
+## Building and checking the parts
+
+The version push runs `server-build` independently of the desktop rows.
+`baylee-server-package` uses the same builder as `baylee-deploy stage`.
+Each of these five parts can build independently.
 
 - `programs`: one `cargo build --release --locked` of the server's packages
   and the Tower's, then Adventure's programs in a cargo run of their own;
 - `engine-standard`, `engine-standard-loops`, `engine-tower`: one variant
   each, trained, built and proven from its own profile of the commit
-  (§"Profile-guided builds"). On the server too each variant is cargo runs
+  ([engine profiles](profiles.md)). On the server too each variant is cargo runs
   and target directories of its own, so building them apart changes nothing
   of them;
 - `trees`: the browser client (`trunk build … --public-url /play/`, trunk
@@ -78,7 +78,7 @@ there. On the tag, `release.yml`'s `server-package` proves the version
 commit's run first (`release verify-run --server`: a successful main push
 of this repository at the tagged commit, every release job green, each
 `server-build (<part>)` and `server-package` passed on GitHub's runners or,
-for the parts, the laptop's 22.04 container), takes its package and packer and
+for the parts, the approved 22.04 container), takes its package and packer and
 puts the package through the same check against the tag itself before
 `server-sign` sees it: the manifest must name this tag, version and
 commit, and `run` names the CI run that built it. In the version commit's
@@ -92,36 +92,12 @@ required by name. The tag's `--server` check wants every server job passed.
 `baylee-server-package build` does the five parts one after the
 other on one machine.
 
-**Where, and the glibc.** The newest glibc a program needs is set by the
-machine that links it. The production server runs Ubuntu 26.04 with glibc
-2.43. A build on 26.04 (the laptop itself) may need up to 2.43: it would run there
-today, but would tie the server to never being older than the build machine.
-Ubuntu 22.04 gives 2.35, which every newer glibc runs. The parts build on
-GitHub's `ubuntu-22.04` by default: a fresh VM for each, 4 cores and 16 GB,
-truly beside the client rows, and nothing an earlier job left behind (which
-matters now that production runs what they build). Their preinstalled SDKs
-are removed first for disk. While `SERVER_RELEASE_RUNNER` is `self-hosted`
-they build in the laptop's 22.04 container (label `baylee-acenb-jammy`) instead;
-it has one runner (`acenb-jammy`, 16.12.2026), which then takes the five
-parts and the Linux client row one after the other. The programs link
-`libsecret-1` and GLib dynamically, so the server keeps their runtime
-libraries.
+### Build environment
 
-What it costs, estimated (no run of it yet; the first dry run measures it
-with `cargo tools release timings`): netcup's 0.4.1 stage spent 2 h 04 min
-on a server build warm from the release before and nine cold engine builds
-(three per variant), on twelve vCPUs shared with the games, then 39 min on
-the browser client. On one 4-core runner the same work, all of it cold,
-comes to about 6 to 7 h, past a hosted job's 6 h limit; the single jammy
-runner, at 6 threads of a laptop that also runs the AI players, is no
-faster and would hold the Linux client row (58 min in 0.4.1) behind it. In
-parts, the longest is an engine variant's three cold builds or the cold
-server build, estimated 1.5 to 2 h each; the pack and the signature add
-minutes. Disk: one variant's three target directories, or the server's, fit
-the hosted runner's space once its SDKs are gone; memory: the thin-LTO links
-of the gateway and the engine server, a few GB each, within 16 GB. A second
-jammy runner would share the same 6 threads and 10 GB slice, so it is no
-help unless the slice grows.
+Link on Ubuntu 22.04 to keep the glibc requirement at 2.35. The workflow
+uses GitHub's image or the approved 22.04 container when
+`SERVER_RELEASE_RUNNER` selects self-hosting. Keep the runtime libraries
+for libsecret and GLib on the deployment host.
 
 **A key of its own.** The package is not signed with the client's update key:
 
@@ -149,7 +125,7 @@ written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
 wiring.
 
 **Publishing.** `publish-server` runs as soon as `server-sign` has and the live
-Central is new enough (§"Central first"), whatever
+Central is new enough ([Central first](cut.md#central-first)), whatever
 the client rows are doing, and creates `server/<tag>` with the three files
 (`gh release create` uploads to a draft and then publishes it whole); a
 re-run takes the manifest away first and puts it back last, so a
@@ -157,20 +133,9 @@ deploy that finds the manifest finds the others. The client release does not
 wait for it, and a server package that failed holds no client back: the
 server then waits for it, or builds the tag itself by hand.
 
-**When the server goes live.** In 0.4.1 the server began to drain at 20:29,
-2 h 43 min after the tag, and the client release was published at 21:11,
-3 h 25 min after it (its Apple Silicon row compiled until 20:45). With the package published after
-the client release, the server would have waited for that. Built at the
-version commit and published apart, the package is out once `version`,
-the tag's check and the signature are done, estimated 8 to 10 minutes
-after the tag (the check compiles `cargo tools` as a row's promotion does),
-and the server then stages without building anything beside the games and
-drains them. That needed the owner's setup (§"The server key, once",
-done 17.12.2026 for 0.4.2) and `SERVER_PACKAGES` on in both workflows; the
-server itself takes packages only once set to `BAYLEE_DEPLOY_FROM=release`
-(`docs/deploy-hooks.md` §"Release packages"), and until then builds the tag
-itself, 2 h 43 min to the drain in 0.4.1.
-`baylee-deploy stage <tag> --from-source` stays the way to go without it.
+To take the package, set `BAYLEE_DEPLOY_FROM=release`. For a source build
+use `baylee-deploy stage <tag> --from-source`. See
+`docs/deploy-hooks.md` §"Release packages".
 
 ### The joint test
 
@@ -196,15 +161,15 @@ down, and a host of the release before (`BAYLEE_E2E_OLD` names its programs,
 its loop-rules engine among them). `--goes-on` holds the cases of a host that
 does not come back or keeps a match waiting, `--more` those of two hosts that
 vote differently, of Central's own gateway going on alone and second runs.
-Both need a Central that lets one host carry on, newer than the one this
-workspace pins: against the pinned one they fail. These joint sets run three
-cases beside each other, each with a database of its own. A `--next` folder for
+Use a Central build that supports continuing with one host. The joint
+sets run three cases beside each other, each with a database of its own.
+A `--next` folder for
 the other ranked scenarios needs the loop-rules engine as
 `baylee-engine-server`.
 
 ### Who else takes it
 
-Since 0.5.5 a gateway started with nothing but a database (crate
+A gateway started with nothing but a database (crate
 `baylee-companions`) takes this same package: its agent and engines come from
 the package of its own version, and it installs a newer one as soon as the
 plain release `v<version>` is published, on machines we do not know. What
@@ -277,8 +242,7 @@ that asks of every release from now on:
   record, or waits in quarantine where the new release cannot play it, and no
   life is spent (`docs/tower.md`).
 
-**What the notes of 0.5.5 have to tell whoever runs a gateway.** Take it from
-here into the release's notes:
+### What operators need in the release notes
 
 - A gateway that is not linked to Baylee Central lets guests in by default from
   this version on, until it is linked or somebody chooses otherwise.
@@ -293,7 +257,9 @@ older package, from whoever controls the network, a mirror or the release's
 files. It does not protect against somebody who controls the repository's
 tags and workflows or that environment, since GitHub then signs for them.
 
-**The gateway image.** `release.yml`'s `server-image` puts the same signed
+### The gateway image
+
+`release.yml`'s `server-image` puts the same signed
 programs on a Debian (`deploy/gateway/Dockerfile`, its base pinned by digest)
 and pushes `ghcr.io/acevik/baylee-gateway:<version>` and `:latest`, on a tag
 only and after `publish-server`; nothing waits for it. The package must be
@@ -356,7 +322,7 @@ fails.
 **The form of `<manifest>.sig` is for good**, since first programs in the field
 read it (`baylee_package::check_signature`, whose tests pin each rule):
 
-- A line is `<signature> <public key>`, both in base64. The key of 17.12.2026
+- A line is `<signature> <public key>`, both in base64. The original key
   alone signs without its name: the `baylee-deploy` of 0.5.4 reads one bare
   signature and nothing else. A line without a name is held to that key only.
 - A name earns no trust. The line has to fit a pinned key, and one such line is
@@ -427,5 +393,4 @@ is missing is waited for), never slip one in; extending the ruleset to
 `refs/tags/server/*` is the owner's call, and the workflow's token then
 needs leave to create them. Building here again is one line
 (`BAYLEE_DEPLOY_FROM=source`) or one flag (`--from-source`); the server keeps
-its build toolchain for it (§"What the server builds with").
-
+its build toolchain for it (`docs/releasing.md` §"What the server builds with").

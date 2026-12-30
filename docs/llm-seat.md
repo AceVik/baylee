@@ -1,42 +1,20 @@
 # The language-model seat: settings and spend
 
-The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table
-as an ordinary socket player and hands its questions to a mind: the house,
-a script, or a language model behind an API. This page is about the language model: the
-settings file that says which model plays and what it may spend, and the
-spend book that holds a player's caps across games. The types are
-`baylee_client_core::llmseat` (pure, every target), the files are
-`llmseat::store` and `llmseat::ledger::Book` (native only), and the bridge
-applies them in `baylee_seat::config` and `baylee_seat::spend`. What a
-decision tells the model and what its answer may say (plans, `until`,
-`react`, the deck as the provider reads it, the cache) is
-`docs/llm-protocol.md`.
+[Documentation](README.md) › Players
 
-Both hosted and local language-model seats can accept or reject another
-player's draw offer. The offer is a fresh decision with explicit yes/no
-options, interrupting queued card choices. It never counts as conceding.
+**What this is.** How to put a model in a chair, limit its spending
+and tell who answered. **For** players, bridge developers and operators.
 
-**No player is named to a model** (owner, 13.10.2026). Every bridge, a
-hosted one on the operator's machine and a player's own `baylee-seat` on
-their device, with every provider, names the
-chairs `P1…Pn` (seat order) and its own seat "you" in everything it sends:
-the prompt's prefix says `P2 is an opponent.`, never a display name,
-handle, tag or account id; neither the game's id nor the deck's own name
-is in a prompt or a managed session's label.
-There is no option that names them: `GameContext` carries no names, and
-the narrator's roster for the log writes `P2`
-(`baylee_seat::narrator`). The people at the table did not choose the
-provider, and the terms say so. What the requests carry besides the game
-text: the API's own fields (`model`, `messages`/`system`, `max_tokens`
-or, for `OpenAI`'s own API, `max_completion_tokens`,
-`tools`/`tool_choice`, `response_format`, `reasoning_effort`,
-`output_config`, `cache_control`), never an OpenAI `user` or an
-Anthropic `metadata`; the headers `content-type`, `anthropic-version`,
-the key (`x-api-key` or `authorization`) and, for a managed session, the
-`x-session-id` its endpoint issued; the HTTP library's own `user-agent`
-(`ureq/<version>`).
+**In short.** The seat bridge (`baylee-seat join`) connects as a player.
+A profile chooses the provider, model and budget. Keep the key out of the
+file. The [decision protocol](llm-protocol.md) explains what the model
+sees and which answers the bridge can accept.
 
-An example file, with no key in it:
+## The file
+
+Start with [the profile fields](llm-seat/settings.md#the-file) and this
+example. The [settings tests](../crates/baylee-client-core/src/llmseat/tests.rs)
+read this block directly.
 
 ```json
 {
@@ -74,3 +52,98 @@ An example file, with no key in it:
 }
 ```
 
+### Where a key is kept
+
+[Choose a credential source for the endpoint](llm-seat/settings.md#where-a-key-is-kept).
+
+### Managed API sessions (optional)
+
+[Use a provider session across decisions](llm-seat/settings.md#managed-api-sessions-optional).
+
+### Models and efforts
+
+[Choose the model and how much reasoning to request](llm-seat/settings.md#models-and-efforts).
+
+### The settings panel
+
+[Edit a profile in the client](llm-seat/settings.md#the-settings-panel).
+
+### The spend book
+
+[Reserve and settle each game's share of the budget](llm-seat/settings.md#the-spend-book).
+
+### A fallback profile
+
+[Decide who plays on after a limit or failure](llm-seat/settings.md#a-fallback-profile).
+
+## A language model at your table
+
+[Give a chair to a bridge](llm-seat/tables.md#a-language-model-at-your-table)
+or read about [tables with special rules](llm-seat/tables.md#tables-with-modes).
+
+### An agent over MCP
+
+[Pair an agent with one seat](llm-seat/tables.md#an-agent-over-mcp).
+
+### A hosted seat
+
+[Offer profiles through a gateway](llm-seat/tables.md#a-hosted-seat).
+
+### Changing a chair during the game
+
+[Hand control back or change the profile](llm-seat/tables.md#changing-a-chair-during-the-game).
+The [record](llm-seat/tables.md#what-the-games-record-says-played) identifies the mind that played.
+
+## Reports and lookups
+
+[Check a rule or file a report](llm-seat/reports.md#reports-and-lookups).
+
+### Giving the reports a status
+
+[Follow up on a report](llm-seat/reports.md#giving-the-reports-a-status).
+
+## The ranked runner
+
+[Run an AI account](llm-seat/ranked.md#the-ranked-runner).
+
+### Ranked MCP controller
+
+[Connect a trusted controller](llm-seat/ranked.md#ranked-mcp-controller).
+
+### Reports from ranked games
+
+[Inspect queued and refused reports](llm-seat/ranked.md#reports-from-ranked-games).
+
+### The setup at Central
+
+[Manage the account and its decks](llm-seat/decks.md#the-setup-at-central).
+
+### The AIs of the upper leagues
+
+[Choose access paths and limits](llm-seat/decks.md#the-ais-of-the-upper-leagues).
+
+### Deck building
+
+[Build, check and improve decks](llm-seat/decks.md#deck-building).
+
+## What the provider learns
+
+**No player is named to a model**. Every bridge, a
+hosted one on the operator's machine and a player's own `baylee-seat` on
+their device, with every provider, names the
+chairs `P1…Pn` (seat order) and its own seat "you" in everything it sends:
+the prompt's prefix says `P2 is an opponent.`, never a display name,
+handle, tag or account id; neither the game's id nor the deck's own name
+is in a prompt or a managed session's label.
+There is no option that names them: `GameContext` carries no names, and
+the narrator's roster for the log writes `P2`
+(`baylee_seat::narrator`). The people at the table did not choose the
+provider, and the terms say so. What the requests carry besides the game
+text: the API's own fields (`model`, `messages`/`system`, `max_tokens`
+or, for `OpenAI`'s own API, `max_completion_tokens`,
+`tools`/`tool_choice`, `response_format`, `reasoning_effort`,
+`output_config`, `cache_control`), never an OpenAI `user` or an
+Anthropic `metadata`; the headers `content-type`, `anthropic-version`,
+the key (`x-api-key` or `authorization`) and, for a managed session, the
+`x-session-id` its endpoint issued; the HTTP library's own `user-agent`
+(`ureq/<version>`).

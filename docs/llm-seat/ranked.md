@@ -1,13 +1,20 @@
+# Running an AI account
+
+[Documentation](../README.md) › [Language-model seats](../llm-seat.md)
+
+**What this is.** How an AI plays ranked matches through Central.
+**For** operators of `baylee-seat ranked`.
+
+**In short.** Offer checked decks for one account. Central assigns matches
+and relays the seat's messages. The runner records which model or house
+level actually answered.
+
 ## The ranked runner
 
-`baylee-seat ranked` (`baylee_seat::ranked`) plays Ranked as an AI player
-(`docs/proposals/ai-players.md`; Central's side is baylee-central
-`docs/ai-players.md`). It is the same bridge with another way to its
-table: it holds an AI runner token instead of a password, offers the AI
-account's decks, plays every match Central makes from those offers
-through Central's relay, and says what played to the game's record. One
-process plays one AI account (`baylee-ai@<account>.service`); a machine
-runs one per account its token lists.
+See `central:docs/ai-players.md` for account administration.
+One process plays one AI account
+(`baylee-ai@<account>.service`); a machine runs one per account its token
+lists.
 
 ```text
 baylee-seat ranked --account <id | Name#tag>
@@ -35,7 +42,7 @@ logging, TLS, the credential store, the runner): another program that
 flies its own pilot (the trained net's `seat4`) flattens the one and calls
 the other.
 
-### Ranked MCP controller
+## Ranked MCP controller
 
 Configure the Central AI account as Model with profile `model:<name>` and pass
 `<name>` to `--mcp-profile`. Build `baylee-mcp-seat-host` with `hosted-http`
@@ -44,7 +51,7 @@ for the trusted executable that will drive the game through MCP. The runner
 starts both executables locally with an empty environment. The controller reads
 one JSON line from stdin with `mcp_url`, `enrollment_url` and `enrollment_token`,
 and with `guidance` where the account's administrator asks something of its model
-([below](#the-setup-at-central)): text to put after the controller's own
+([below](decks.md#the-setup-at-central)): text to put after the controller's own
 instructions, never in their place.
 It enrolls through the loopback HTTP endpoint and then uses `seat_next`,
 `seat_submit`, `seat_stops`, `card_lookup` and `report_bug`. A report and the
@@ -60,7 +67,7 @@ cleared environment are unchanged. The runner kills the controller about five
 seconds after the game ends; a controller that exits before then hands the seat
 to the house.
 
-**Declaring the model (issue #596).** The protocol lets an MCP companion
+**Declaring the model.** The protocol lets an MCP companion
 declare no model (`baylee_protocol::mind::fault`), so by itself the record
 would name no model for the seat. `--mcp-declare-tool <word>` (for example
 `codex`), `--mcp-declare-model <id>` and optionally `--mcp-declare-effort
@@ -149,7 +156,7 @@ The log `<state_dir>/controller.log` holds UTC
 timestamped lines for each game's start (port, session name), each run's exit
 status, the again/stop decisions and errors, and never a token or a prompt.
 
-### Runner account and lifecycle
+## Runner account and lifecycle
 
 - **The account.** An administrator creates it on Central's website:
   a display name starting `KI-` (`KI-Haus-Expert`), its kind, its profile
@@ -171,9 +178,10 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   `LoadCredential=runner-token:/etc/baylee-ai/runner-token` and
   `--token-file ${CREDENTIALS_DIRECTORY}/runner-token`), or this machine's
   credential store (`--token-key <name>`, kept with `baylee-seat key set
-  --key-env <name> --host <central>`, the token on stdin; §"Where a key is
-  kept"). Either is read afresh at each exchange, and an error never
-  quotes it (`ranked::RunnerToken`).
+  --key-env <name>
+  --host <central>`, the token on stdin; `settings.md` §"Where a key is kept").
+  Either is read afresh at each exchange, and an error never quotes it
+  (`ranked::RunnerToken`).
 - **Its sessions.** The token is traded at Central for an ordinary native
   session of the account (`Account::ai_runner`): no master key, nothing
   restored (its library, document and chat refuse), and the terms,
@@ -188,8 +196,8 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   session keeps the matches it took and is signed out once none holds it;
   a match whose session Central ended goes on with the newest.
 - **The decks** are Central's where an administrator set some up there
-  ([below](#the-setup-at-central)). Else they are files on this machine: per
-  format the newest version in
+  ([below](decks.md#the-setup-at-central)). Else they are files on this
+  machine: per format the newest version in
   `<decks>/<format>/vNNNN-<UTC stamp>.txt` (Baylee text with `# name:` and
   `# format:`, beside its `.json` record; `deckbuild::history`) that
   freezes and that the host would seat: checked against the host's
@@ -232,6 +240,9 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   `<decks>/<format>/games.jsonl`: the version, the result, the turns, the
   Elo and its change, the opponent's AI label, never a person's name),
   which the deck builder reads.
+
+### Offers and matches
+
 - **Offers and work.** While the account is switched on, its pilot fits
   and is ready, it plays fewer matches than its `max_games` and has a deck,
   it offers one deck per format (`Ai::Offer`), renewed every 15 s (Central
@@ -240,7 +251,7 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   and plays each match it has not started as a task of its own, also one a
   runner before a restart took (the link resumes it), as long as it holds
   the deck the match was made with. `--games` stops it after that many.
-- **The carousel** (baylee-central `docs/ai-players.md` §7: matches
+- **The carousel** (baylee-central `central:docs/ai-players.md` §7: matches
   between AIs, for calibration). While it offers and has a slot free under
   `max_games`, the runner asks Central's carousel for a match in each
   offered format (`Ai::Carousel`), every 30 s, the format with the fewest
@@ -293,12 +304,12 @@ status, the again/stop decisions and errors, and never a token or a prompt.
 - **Pace.** A woken question is not answered sooner than `--min-think-ms`
   (1500) after it was asked, so a person across the table can follow; a
   standing answer and a pass go at once, for every pilot (`seat::paced`,
-  `LiveSeat4::paced`). Pacing a pass held each object on a stack the seat
-  could answer for the whole floor: four triggers took six seconds to
-  resolve (report `01a2364959ad`, 0.3.0-beta.o1).
+  `LiveSeat4::paced`). Otherwise a stack of triggers would delay the game.
+
+### Profile order and spending
+
 - **A language model** (`--profile <name>`, `ranked_llm` in the binary)
-  is one model at one effort on a chain of access paths (the owner,
-  26.11.2026: "primär A, dann B, dann C"): the settings file's profile
+  uses one model at one effort. Try the settings file's profile
   (`--config`, default `<state>/llm-seat.json`) and the profiles its
   `fallback` names, in order, such as the model behind one API address and
   behind another; most models have the one path alone, the house behind
@@ -308,7 +319,7 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   it names its model, pinned: an alias that follows a provider's newest
   model would take the account's name and rating along to
   another model, and is refused with the id to name instead
-  (owner, 27.11.2026); a seat outside Ranked
+  when available. A seat outside Ranked
   may keep one; a model whose efforts this build knows names one in its
   profile, and one whose efforts it does not know (DeepSeek) names none
   and plays at its Standard (an account labelled `KI-DeepSeek-Flash ·
@@ -337,14 +348,14 @@ status, the again/stop decisions and errors, and never a token or a prompt.
     passed before that rather than on the house, the others standing by
     in order; no check runs then.
   - Mid-game the bridge hands the question down the chain at once on a
-    limit or a failure (§"A fallback profile"), each path declaring its
-    model to the table before its first answer, and past the last path
-    the declared house (`--fallback-level`) plays the rest of the game
+    limit or a failure (`settings.md` §"A fallback profile"), each path
+    declaring its model to the table before its first answer, and past the last
+    path the declared house (`--fallback-level`) plays the rest of the game
     (`ranked::chain::house_at_the_end`), so a ranked seat never leaves its
     table because its model is gone, and the record says what played.
   - Each path's game is in the spend book (`--ledger`, default
     `<state>/llm-spend.json`) and settles at the game's end with what it
-    spent. By the owner's decision of 27.11.2026 nothing is capped: the
+    spent. Only explicit caps apply. The
     file's day and month caps stay the mechanism and are absent unless
     written, and a profile that names no `game_usd`, `game_tokens` or
     `game_calls` plays without one, not with the bridge's default of $5. Such a game is counted and never reserved where no
@@ -356,24 +367,24 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   the running matches to their end (an AI does not leave a game; give the
   unit a `TimeoutStopSec` as long as a game); a second leaves them, and
   the sessions are signed out.
-- **Single-host only.** Every ranked game runs on one host today, and the
-  runner plays that path: ordinary seat frames, answers on the socket, and
-  no presence reports (the native client sends none there either). A match
-  replicated across two hosts is refused in one sentence; that link is
-  still to be built.
-- **Reports.** A ranked seat has no session at its host and the relay no
+- **Single-host only.** The runner accepts `Phase::Single`. It refuses
+  a replicated match (`ranked/link.rs`).
+
+## Reports from ranked games
+
+A ranked seat has no session at its host and the relay no
   route for reports. Without `--reports-to` a language model's reports
   stay in its reports file (`route: "none"` in the transcript), as they
   always did. With `--reports-to <origin>` (the official gateway,
   `https://gateway.baylee.app`; `https://`, or `http://` only to this
   machine; no default, so the machine's unit names it; it needs `--state`)
   they go to Baylee Central the way a client signed in nowhere sends a
-  report (`POST <origin>/client/reports`, `docs/feedback.md` §"Straight
+  report (`POST <origin>/client/reports`, `docs/feedback/service.md` §"Straight
   from a client"; `ranked::reports`):
   - **What goes.** One report a game, every report of it inside
-    (`reports::direct`): the chair route's bundle (above, §"Reports and
-    lookups": `client.reports`, the seat's log, `record_sha256`, each
-    report's `record_tail`, `dedupe_key` and checks), in the route's body
+    (`reports::direct`): the chair route's bundle (above, `reports.md`
+    §"Reports and lookups": `client.reports`, the seat's log, `record_sha256`,
+    each report's `record_tail`, `dedupe_key` and checks), in the route's body
     and no other field: `{kind: "bug", text, build: {version, commit},
     device, client}`. There is no `game_id` beside it (the route takes
     none; `client.game_id` names the host's game) and no record (the seat
@@ -464,4 +475,3 @@ BAYLEE_E2E_AI_ARGS="--profile haiku-high --config /path/llm-seat.json" \
 BAYLEE_E2E_AI_DECKS=/var/lib/baylee-ai/<account>/decks \
   cargo dev central integration --ai-players-only
 ```
-

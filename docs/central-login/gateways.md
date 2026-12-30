@@ -1,6 +1,17 @@
+# Admission and gateway sessions
+
+[Documentation](../README.md) › [Central sign-in](../central-login.md)
+
+**What this is.** Who may enter a gateway and when a session ends.
+**For** operators and developers working on login or recovery.
+
+**In short.** The gateway decides whether to admit guests and Central
+accounts. It checks a signed admission for its own origin before issuing
+a local bearer. A session can have several sockets. Ending it closes them all.
+
 ## Who a gateway lets in
 
-Each gateway's operator chooses (owner's decision of 30.10.2026): its auth
+The gateway operator chooses an authentication mode. The
 mode is `guests` (guests only), `central` (Baylee Central's accounts only)
 or `mixed` (both). With nobody's choice it follows the link: `central` on a
 gateway linked to Central, the official one included, and `guests` on one
@@ -53,6 +64,8 @@ says nothing about guests.
 
 ## When Central cannot answer
 
+### Tower operations
+
 Tower v2's separate shop/run API uses a different, five-minute identity capability:
 `Account::tower` asks Central for its sole configured Tower origin and receives
 no gateway credential. The Tower introspects that capability for each owner API
@@ -80,9 +93,10 @@ game asks the Tower itself where the run is, before and after the account has do
 gateway's part (`Account::tower_seat`), and the same comparison decides
 (`TowerPlay::confirmed`).
 
-A session of a Central account never asks Central anything once it is open: not
-on a request, not on a socket, not before a frame (§"Sessions"). Nobody's load
-reaches Central, so nobody's load can cost another account its session.
+### Checking an open session
+
+A valid session can continue during a Central outage until it expires.
+An admission or refresh needing a new Central token must wait.
 
 - **A revocation closes at once, and nothing else does.** Only a message signed
   by Central ends a session. A `401` to the gateway's own credential, a `429`, a
@@ -108,20 +122,18 @@ reaches Central, so nobody's load can cost another account its session.
   nobody fills it from outside. A replay list's question about ranked games takes two
   of the 16 at most, and without an answer it falls back to the list without
   ranked games (`ranked/played.rs`). The one question a stranger can cause, whether a
-  browser's code is good, has its own way (§"Signing in from a browser").
+  browser's code is good, has its own way ([browser sign-in](browser.md#signing-in-from-a-browser)).
 
 ## Sessions
 
-*The owner's design of 06.11.2026 (`docs/proposals/central-session-tokens.md`).*
-A gateway checks a session itself, in memory, with no network and no SQL before a
-frame. A revocation still reaches it at once where Central can reach it, and
-within seconds where it cannot.
+The gateway checks session state in memory before each frame. It needs
+neither SQL nor a round trip to Central for this check.
 
-| Token | Issued by | Seen by | Lives | Form |
-| --- | --- | --- | --- | --- |
-| Central token | Central | Central alone | the session's 12 hours | JWT |
-| Gateway token | Central | one gateway (`aud`) | about 1 hour | JWT |
-| Session token | a gateway | that gateway | 64 to 128 s, drawn | random |
+| Credential | Audience and lifetime |
+| --- | --- |
+| Central token | Central only, up to 12 hours (`CENTRAL_TOKEN_SECONDS`). |
+| Gateway admission | One named gateway, about an hour (`GATEWAY_TOKEN_SECONDS`). |
+| Local session bearer | One gateway, normally 64 to 128 seconds (`BEARER_SECS`). |
 
 - **Central token.** Never reaches a gateway. It is an opaque string to the client.
 - **Gateway token.** The client asks Central for one for a chosen gateway
@@ -180,6 +192,8 @@ keeps every number for two hours by age alone, which covers every such token. Wh
 Central is unreachable after a start, Central's accounts wait; guests and local accounts
 do not.
 
+### Ending a session
+
 **In the gateway** (`sessions.rs`). A session is one state in memory with a stable key:
 `central:` and its `sid`, or a local session's digest. Every socket of the session
 watches it. A chair and a socket ticket remember the key, never a bearer. The check
@@ -209,81 +223,41 @@ so a background check, away from any frame, keeps a guest's sliding lifetime mov
 while it plays and ends what lapsed; a database error there ends nothing. A seat with no
 session stands on an account's own state, which a ban or a deletion ends.
 
-**What changed for a player.** Terms Central puts in force bind at the next token, an
-hour at most after they do, and not at the next request as before. Removing a gateway
-link signs out everyone it signed in, at once.
+Central's terms apply at the next gateway token. Removing a link ends the
+sessions it admitted.
 
 ## The official gateway's aliases
 
-The official gateway moved from `https://baylee.acevik.de` to
-`https://gateway.baylee.app` on 30.10.2026 (owner's decision). Every client
-installed before then has the old address compiled in, so the old host serves
-the same gateway as an alias until those clients are gone. Then the old host
-only redirects, the aliases are removed, and the account document takes the
-new spelling ([#402](https://github.com/AceVik/baylee/issues/402)).
+Central recognizes its `OFFICIAL_ORIGIN` and `OFFICIAL_ALIASES`. The
+client still pins the original address. In
+[`gateway_list`](../../crates/baylee-client-core/src/lobby/gateway_list.rs)
+`FORMER` is empty. Consequently `moved` leaves saved addresses alone
+and `same` ignores a trailing slash but does not collapse the two names.
 
-A gateway token carries the origin the client
-asked for (its audience): `https://baylee.acevik.de` from an installed client,
-`https://gateway.baylee.app` from one that pins the new address. The client
-pins it only once Central takes it (the flip in #402); until then every
-client asks for the old origin. So does a gateway's terms
-acceptance (`TermsSubject::Gateway`). Central holds the official gateway's
-origin together with its aliases, and it must take a token request and a
-terms acceptance under any of them as the official gateway's. That is
-baylee-central's part (`OFFICIAL_ORIGIN` with its compiled `OFFICIAL_ALIASES`,
-pinned since #51), and it ships before a client with the new address: a new
-client asks for tokens for an origin an older Central does not know. The
-gateway takes a token for either of its origins, and Central checks what a
-client asks for against the official origins; live, its bridge file's `origin`
-may name either of them (`Endpoint::official_origins`). Order: Central, then the gateway's half of
-this move (its host and bridge file), then the client release.
-
-The client has one mapping, `gateway_list::moved` (client-core): the old
-address reads as the new one. Every caller asks it, or `same` and `keyed`,
-which are built on it; nothing compares two addresses itself. Its callers do
-one of two things with an old address:
-
-- **Read it under the new address.** These are this device's own files, which
-  one client version reads at a time: the saved list, the uses, the guest
-  tokens and the accepted terms in `client-settings.json` (rewritten on load),
-  `resume.json` and the crash report from the client an update replaced, the
-  configured and the page's gateway, and the account's gateway list as the
-  client shows it.
-- **Keep it under the old address** (`gateway_list::keyed`, `KEYED`). The
-  vault's scope is both its folder name and its AEAD associated data, so moving
-  it would mean unlocking and resealing real keys. The account's chat records
-  are matched with `==` by installed clients on the account's other devices: if
-  they were rewritten, those clients would find no record and generate a second
-  chat identity. The chat folder and the keychain slot follow the vault. The
-  account document's gateway list keeps the old spelling too (`filed`), so an
-  installed client shows its own pinned row and no second one, and the website
-  may keep sealing `["https://baylee.acevik.de"]`.
-
-Do not "repair" the old spelling in these. `KEYED` never changes, not even
-after #402, and `legacy.gateway` keeps the old address, because installed
-clients refuse a document whose `legacy.gateway` differs. The legacy login and
-its migration move into Central, so `/auth/central/migrate` gets no alias.
-Browser storage belongs to the page's origin: `/play/` on the new host starts
-with an empty `localStorage`, and a browser guest kept on the old host stays
-there. That was accepted rather than carrying a token across origins. Tests
-use the old spelling: `gateway_list`, `settings`, `vault::password`,
-`restore`, `resume`, `vault_access`, `lobby::central` and `crash` in the
-client, and `central::tests` and the e2e `central/aliases.rs` (an alias
-ticket admits, another origin's is refused) in the gateway (`docs/client.md`
-§"The live gateway's address, and its move (30.10.2026)").
+- Request admission and accept terms for the chosen origin. A matching
+  display name does not make another gateway official. Roll out support
+  for a new origin at Central and the gateway before changing the client.
+- Use `is_official` for the two exact public spellings. Use `chat_origins`
+  for Central chat. Both spellings share one authoritative archive so
+  different devices cannot accidentally start separate chat identities.
+- Preserve `KEYED` and the existing `legacy.gateway`. Vault paths and
+  authenticated data depend on the key scope. Installed clients also
+  check the stored address. Do not rewrite these values on a rename.
+- Browser storage remains local to each origin. A guest token at one
+  address cannot be carried across to the other.
 
 ## Linking a gateway with a token
 
-*30.10.2026.* A self-hosted gateway links to Baylee Central without an
+A self-hosted gateway links to Baylee Central without an
 operator file: its owner registers the gateway's origin on baylee.app
 (`/account/gateways`) and makes a **gateway token** there; an administrator
 of Central approves the gateway for the public list only (a token signs
-players in while the gateway awaits that, and not once it is disabled) (baylee-central `docs/gateway-registry.md`
+players in while the gateway awaits that, and not once it is disabled) (`central:docs/gateway-registry.md`
 §"Gateway tokens"): named, scoped (`sso` signs players in, `listing` keeps the
 directory entry, `ranked` authorizes ranked host operations), expiring within a year, revocable, shown once, stored at
 Central as its digest. An admin pastes it into the gateway's console
 (`/admin/central`, through the feedback service's UI:
-`docs/protocol.md` §"Linking the gateway to Baylee Central").
+[the admin console](../feedback/moderation.md#the-admin-console)).
 
 - The gateway asks Central what the token is (`GatewayStatus`: the
   gateway's id, origin and metadata, its approval, the token's scopes and
@@ -327,7 +301,7 @@ Central as its digest. An admin pastes it into the gateway's console
   goes offline. The token stays valid at Central until it is revoked on the
   website.
 - The link also files players' reports where the operator sends them to
-  Central (`BAYLEE_REPORTS_TO=central`, `docs/feedback.md` §"To Baylee
+  Central (`BAYLEE_REPORTS_TO=central`, `docs/feedback/gateway.md` §"To Baylee
   Central instead"), with the same credential, the bridge's or the pair's
   as well as a pasted token's. Central takes reports only from an approved
   gateway, and from a token only with the `sso` scope; until then every

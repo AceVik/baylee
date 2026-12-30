@@ -1,4 +1,16 @@
-## The service: `baylee-feedback` (#308)
+# Operating the feedback service
+
+[Documentation](../README.md) › [Feedback](../feedback.md)
+
+**What this is.** The **normative** public routes and storage rules of
+`baylee-feedback`. **For** operators and client developers.
+
+**In short.** Gateways authenticate with intake tokens. Direct reports,
+activity counts and the website have separate routes. Enable only the
+ones you need. See [installation](../feedback.md#running-it) and
+[moderation](moderation.md) for the administrator interface.
+
+## The service
 
 One binary with a Postgres database of its own. It binds to loopback by
 default and is meant to sit behind a TLS reverse proxy.
@@ -12,21 +24,24 @@ default and is meant to sit behind a TLS reverse proxy.
 | `FEEDBACK_BIND` | `127.0.0.1:28780` |
 | `FEEDBACK_POOL` | database connections, 4 |
 | `FEEDBACK_WEB_DIR` | the built web UI (`web/feedback/dist`); unset = no page, `/` is `404` |
-| `FEEDBACK_TRUSTED_PROXIES` | comma-separated addresses whose `X-Forwarded-For` the sign-in limiter, the token routes' limiter (§"Intake: POST /intake/reports") and the direct route's allowance believe, read as the gateway reads it (from the right, several lines as one list); an entry that is not an address refuses startup |
-| `FEEDBACK_INTAKE_PER_HOUR` | reports one gateway's intake token may file an hour, 2000 (§"Intake: POST /intake/reports"); a whole number of at least 1, anything else refuses startup |
-| `FEEDBACK_INTAKE_MIB_PER_HOUR` | MiB of intake bodies one gateway's intake token may send an hour, 1024 (§"Intake: POST /intake/reports"); a whole number of at least 1, anything else refuses startup |
+| `FEEDBACK_TRUSTED_PROXIES` | comma-separated addresses whose `X-Forwarded-For` the sign-in limiter, the token routes' limiter ([Intake](#intake)) and the direct route's allowance believe, read as the gateway reads it (from the right, several lines as one list); an entry that is not an address refuses startup |
+| `FEEDBACK_INTAKE_PER_HOUR` | reports one gateway's intake token may file an hour, 2000 ([Intake](#intake)); a whole number of at least 1, anything else refuses startup |
+| `FEEDBACK_INTAKE_MIB_PER_HOUR` | MiB of intake bodies one gateway's intake token may send an hour, 1024 ([Intake](#intake)); a whole number of at least 1, anything else refuses startup |
 | `FEEDBACK_DIRECT_KEY` | turns on `POST /client/reports` and keys its reporter pseudonyms; at least 16 characters and none of the tokens. Unset, the route answers `503`. Never change it if a device's reports should stay linkable |
 | `FEEDBACK_CONTACT_ORIGINS` | turns on `POST /site/contact` for the pages served at these origins, comma-separated: each `https://host[:port]`, or `http://` for `localhost`, `127.0.0.1` or `[::1]` only (a page tried on this machine); a path, a trailing slash, credentials or plain `http://` to anywhere else refuses startup. Unset, the route answers `503` |
 
 Every token is at least 16 characters and no token may be given twice; the
 service refuses to start otherwise. Tokens are kept as SHA-256 and compared in
 constant time. A wrong token on a token route (the intake, reading,
-changing and deleting) counts against the address it came from (§"Intake: POST
-/intake/reports"). `RUST_LOG=info` logs each report taken and deleted, by id.
+changing and deleting) counts against its source address. With
+`RUST_LOG=info` the service logs receipt and deletion by ID.
 
-### Intake: `POST /intake/reports`
+## Intake
 
-A gateway's intake token. The body is what the gateway sends (above).
+`POST /intake/reports`
+
+Use a gateway's intake token and the
+[forwarded body](gateway.md#what-the-gateway-forwards).
 `201 {"report_id": "<uuid v7>"}`, `400` for a malformed report (as the
 gateway's, plus a `reporter` that is not 1–128 letters and digits, or a
 control character in a name, URL, version or game id), `401` for anything
@@ -34,19 +49,9 @@ but a gateway's token, `413` past the gateway's limits or a record over
 64 MiB. The report is filed under the name its token was configured with,
 whatever the gateway calls itself.
 
-**Public, and guarded (owner, 25.11.2026).** The official gateway reaches the
-intake over loopback, under the token name `sanctuary`. The route is also
-public at `https://feedback.baylee.app/intake/reports`, so a gateway on
-another machine can file reports too: the trainer's private collector
-gateway, under the token name `collector`, sends the reports of its
-language-model seats (`docs/llm-seat.md`). It was reachable before
-31.10.2026 already, through the site's catch-all
-(`scripts/server/feedback.caddy`); since then it has a route of its own in
-`scripts/server/feedback-direct.caddy`. It was opened as a temporary gap to
-be closed again (#408); the owner decided on 25.11.2026 that it stays open,
-because it is needed, and is guarded instead (`guard.rs`). Every bound is
-in the service's memory only: a restart forgets the counts, and no address
-is written down or logged.
+Gateways can submit remotely, so enforce the intake guards
+(`guard.rs`) even behind a proxy. The service keeps counts in memory
+and forgets them on restart. It neither stores nor logs addresses.
 
 - **The token first.** The service checks a gateway's token before it reads
   the body, so a request without one costs only its headers (`401`).
@@ -87,8 +92,7 @@ is written down or logged.
   within its 20 seconds; the rest is room for a large record over a slow
   line from a remote one.
 - **Bounds.** With a token, the service's own bound (`MAX_INTAKE_BYTES`,
-  about 88 MiB) is the one that acts; the proxy's 512 MiB (the owner's
-  figure) is a ceiling above it.
+  about 88 MiB) limits the body even if a proxy allows more.
 
 `record_origin` (`"gateway"` when absent) says who wrote the record. A
 client's (`"client"`) is held to a client's bounds and checked for the
@@ -100,7 +104,9 @@ not link; replaying it is the reader's (`zcat`, then
 `baylee_gamehost::record::replay`). A shape it refuses is `400` (`413`
 past the bounds), so the gateway answers its player `502`.
 
-### Straight from a client: `POST /client/reports`
+## Straight from a client
+
+`POST /client/reports`
 
 A client signed in to no gateway reports here itself. A shipped client
 holds no secret, so the route asks for none and stands on its limits
@@ -144,7 +150,9 @@ The client confirms first: a direct report, and any report carrying a
 record, goes only after a page listing where it goes and every part it
 carries (`client-core::bugreport::ReportForm::parts`).
 
-### Offline now: `POST /client/alive`
+## Offline now
+
+`POST /client/alive`
 
 How many people are playing offline right now, anonymously. While a game a
 client hosts itself (`LocalHost`) runs, and its player has left "Send
@@ -176,7 +184,9 @@ The admin overview shows the count ("Offline now"), from
 `GET /ui/api/admin/offline` (`{"offline_now": n, "window_secs": 150}`), for a
 signed-in admin; it needs no gateway console.
 
-### The landing page's contact form: `POST /site/contact`
+## The landing page's contact form
+
+`POST /site/contact`
 
 The landing page (`web/site`, `#contact`) has a form for a message to the
 people behind Baylee. The page is served from the gateway's host, the
@@ -238,7 +248,9 @@ text or the address; they outlive the message. The console's audit list
 leaves them out. An answer goes by the admin's own mail (the page's
 *Reply by e-mail* is a `mailto:` link); the service sends no mail.
 
-### The Impressum: `/site/impressum`
+## The Impressum
+
+`/site/impressum`
 
 The landing page's Impressum (`web/site/impressum.html`) names the operator,
 a private person; the details are in no file of the repository and in
@@ -261,14 +273,11 @@ startup.
 
 The puzzle, the same in `web/site/impressum-worker.js`: for each part, the
 smallest counter `c` with `SHA-256(nonce + ":" + part + ":" + c)` starting
-with `difficulty` zero bits. About a second of a laptop's time at 17 bits
-(the worker measured 2.4 million hashes a second in Chromium on an Apple
-laptop, so 8 × 2¹⁷ ≈ 0.4 s there); it starts only when the visitor presses
-*Impressum anzeigen*.
+with `difficulty` zero bits. Work starts when the visitor presses *Impressum anzeigen*.
 
-**No person is ever locked out** (owner, 13.10.2026): no challenge is
+**No person is ever locked out**: no challenge is
 refused, a suspicious request only gets up to 4 more bits (each doubles
-the work; at 21 bits about 7 s on that laptop). Points: more than 10
+the work). Points: more than 10
 challenges from one address in an hour (+1, +2 past 30, +3 past 100), no
 `Accept-Language` (+1), no `Sec-Fetch-Site` (+1), an empty user agent or one
 that names a tool, a crawler or a headless browser (+2), and what the page
@@ -298,9 +307,7 @@ form); the preflight is the contact form's. Memory only, never written down
 or logged: challenges per address for an hour (an IPv6 address by its /64),
 the honeypot's marks for 24 hours, answered challenges until they expire. The
 log says that the honeypot was asked and how often since the start, never
-by whom. Nothing bans an address at the firewall: the owner decided
-against fail2ban (13.10.2026), because a ban is a hard block of a possibly
-shared address, and the site keeps no access log for one to read.
+by whom. Avoid firewall bans here because several people can share an address.
 
 ## What is kept, and where
 
@@ -341,4 +348,3 @@ shared address, and the site keeps no access log for one to read.
   admin is removed. A report in the trash is purged 30 days after it went
   in. Notes are about the report: no personal data, no quotes from it, as
   the UI says above the note field.
-

@@ -1,3 +1,8 @@
+# Central dependency reviews collected on 30 December 2026
+
+For the version Baylee uses, see [the workspace](../../Cargo.toml).
+For the current review rule see [the advisory scope](../central-login.md#bigint-advisory-scope).
+
 ## Bigint advisory scope
 
 On 30.12.2026 Baylee pins Central `557e577e6e27f4c4bce127d7f08d2a6a1e9384a9` (its
@@ -299,6 +304,8 @@ unchanged, and Central's own source check pins the crate's new fingerprint
 follows to `hyper` 1.13.0 and `sha2` 0.11.2; the native shipping gate checks
 the all-feature reverse dependency graph at this pin.
 
+## Earlier SDK revisions and protocol checks
+
 The SDK that opens ranked seats with game protocol 70 pinned Central to
 `10f565b3ac80c5a5ddd06ab8afa2e0a7f05a45e4`. From the Advent and division
 cosmetics pin `fa3c1475cce4db0002af42ed93eefc00d8f9a332` it differs in the
@@ -514,4 +521,3 @@ merged and the pin moves to Central's `main`. That revision adds
 Central's guard, to
 `aea8b222bd01ea3e0faa2682007a2050ef89c34613e07b45b582d1462c7f4904`. No OPAQUE, OPRF
 or key-exchange code changed.
-

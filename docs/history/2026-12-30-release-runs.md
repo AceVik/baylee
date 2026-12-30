@@ -1,4 +1,9 @@
-### From tag to live (0.4.2)
+# Release and CI measurements collected on 30 December 2026
+
+These runs used the workflows of their day. For the current process see
+[Releasing](../releasing.md).
+
+## From tag to live (0.4.2)
 
 Measured on 0.4.1-beta.o1 (tag 16.12.2026 17:46, run 49850332365), the last
 tag that built its rows: Linux x64 in the laptop's container 58 min, Windows x64 on
@@ -171,8 +176,8 @@ including on a cold runner.
 
 Test time is the sum over a group's tests on main (run 49501917390,
 15.12.2026, 36,665 tests a suite); on four cores a group runs in about a
-quarter of it. Each job selects its group's packages with `-p`
-(`cargo dev ci-cache build … --group <g>` for the build,
+quarter of it.
+
 Measured before the groups (seven green main pushes, 10.–15.12.2026,
 minutes; the step times of `cargo tools release timings`): every other job
 was done by minute 42, the four test jobs were the run's end. A debug half
@@ -266,3 +271,44 @@ Three jobs (bench, msrv, features) hung on 07.10.2026 for 228, 361 and 360
 minutes, all in `apt-get update` against a mirror that stopped answering; apt
 is now bounded in `.github/actions/linux-deps` and every job has a timeout.
 
+
+## Release naming decisions
+
+Preparation on 12 November 2026 sets **`0.2.0-beta.o1`**, the first open
+beta (the owner: "0.2.0-beta.o1 nicht beta.1, das o steht für die erste open
+beta version"). The minor rises because protocol 45 changed the frames since
+`0.1.0-beta.9c`; it sorts above every `0.1.x` prerelease, `0.1.1-beta.9b`
+included, so every earlier install is offered it
+(`baylee_update::version`'s open-beta test). This preparation does not create
+a tag, publish binaries or deploy any service. The card status is measured
+in the release commit itself (§"Cutting one"), not here, since cards may
+still land before the tag. The tag waits for the client's one-time turn
+defaults (the owner's live settings as every player's default from this
+version on).
+
+Preparation on 2 November 2026 deliberately used **`0.1.0-beta.9c`**, exactly
+as confirmed by the owner, including the dot before `9c`. It was lower than
+the previously prepared `0.1.1-beta.9b`, so existing `0.1.1` installations
+were not offered it; a regression test records that consequence.
+
+
+## Last Intel release
+
+### No Intel Mac package
+
+From 0.4.4 a release has no `x86_64-apple-darwin` package (owner,
+19.12.2026). The row, its disk image, the Rosetta steps that started and
+trained an Intel client on an arm Mac, and its place in `release
+verify-run` are gone. Why:
+
+- **Few players.** In Steam's hardware survey of November 2026 Intel Macs
+  were about 9.5 % of the Macs, so roughly 0.2 % of all players.
+- **Apple has moved on.** macOS 27 no longer runs on them.
+- **It held the release up.** In 0.4.3 its renderer was the last of all to
+  finish, 28 minutes after the next slowest (11:49 against 11:21, run
+  50468826627), and more than half of that build is one `dsymutil` thread
+  (§"Build reuse and caches").
+
+0.4.3-beta.o1 is the last version with an Intel build (a row since
+12.10.2026, cross-compiled on the arm runner). Every release that has one
+stays published with its files.

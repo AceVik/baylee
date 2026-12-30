@@ -1,4 +1,15 @@
-### References in the text
+# Reading and triaging reports
+
+[Documentation](../README.md) › [Feedback](../feedback.md)
+
+**What this is.** The **normative** report API and moderator interface.
+**For** administrators and developers of the [web UI](../../web/feedback/README.md).
+
+**In short.** A read token can list reports and download records.
+Changes need an administrator. Keep the reporter anonymous when
+investigating a complaint or opening a public issue.
+
+## References in the text
 
 `text` stays plain printable text and reads on its own: a card the player
 named is written `[Lightning Bolt]` (the brackets the game log uses), a
@@ -39,7 +50,9 @@ bounded before the service reads it, no access log. The official site
 (`scripts/server/feedback.caddy`) imports it and passes everything else to
 the service, whose other routes each need a token.
 
-### Reading: `GET /reports`, `GET /reports/{id}`, `GET /reports/{id}/record`
+## Reading
+
+`GET /reports`, `GET /reports/{id}`, `GET /reports/{id}/record`
 
 The read token or the admin token.
 
@@ -56,7 +69,7 @@ characters without a control character. A report in the trash is listed
 only under `trash=true`. A malformed filter is `400`.
 
 `channel` says how a report came (`gateway`, or `direct`: unauthenticated,
-§"Straight from a client: POST /client/reports"); `record_origin` who wrote
+[direct reports](service.md#straight-from-a-client)); `record_origin` who wrote
 its record (`gateway`, or `client`: unverified), `null` without one;
 `source` what sent it, as the client's `source` says (`llm-seat` for a
 language-model seat once its reports land, `docs/llm-seat.md`), its first 64
@@ -74,7 +87,7 @@ says all three beside the report, and the facets count the sources
 {
   "total": 12,
   "reports": [{
-    "id": "…", "created_at": "2026-09-27T12:00:00Z", "updated_at": "…",
+    "id": "…", "created_at": "…", "updated_at": "…",
     "gateway": "eu", "gateway_name": "Baylee EU", "gateway_url": "…",
     "gateway_version": "0.1.0-beta.1+build.42 (3f9a1c7e21)",
     "reporter": "5bdc…", "kind": "bug", "status": "new",
@@ -146,13 +159,12 @@ What an admin decides about a report, beside its status
 - **Saved views:** an admin's named lists (at most 50), a name and the list's
   query string, checked as the list would read it.
 
-The list's filters beyond §"Reading: GET /reports, GET /reports/{id},
-GET /reports/{id}/record": `assignee` (a name, or `none`), `label`,
+Additional [list filters](#reading) include `assignee` (a name or `none`), `label`,
 `signature`, `duplicate_of`, `trash`, `unseen` (the UI only), `sort`
 (`received`, `changed`, `priority`, `status`, `kind`, `reporter`,
 `gateway`) and `dir` (`desc`, `asc`).
 
-## The web UI (#311)
+## The web UI
 
 `https://feedback.baylee.app/` is a page for admins to triage reports
 on: a filtered, paged list, one report with everything it carries, and
@@ -178,16 +190,15 @@ the list it was opened from (`j`, `k`).
 
 ### What the moderator sees
 
-**A reporter is never resolved to an account** (the sender of a reported
-chat message is, above). The pseudonym is an HMAC
-the gateway makes so that this service cannot know who wrote a report
-(§"The gateway: POST /reports (#307)" above, `docs/privacy.md`); asking
-the gateway's console to turn it back into a name would undo that promise
-in one request, so the UI does not, and the gateway's console has no such
-route. The UI shows an alias derived in the browser from the pseudonym
-itself (two words, a hue, its first four characters;
-`web/feedback/src/reports/alias.ts`), which is stable per reporter and per
-gateway and says nothing more than the hex does.
+**Keep the reporter anonymous.** The gateway sends an HMAC. The console
+offers no lookup from that value to an account. Identifying the sender
+of [a reported chat message](gateway.md#a-reported-chat-message) is a
+separate moderation action. See [privacy](../privacy.md).
+
+The browser derives two words, a hue and a four-character prefix from
+the [pseudonym](../../web/feedback/src/reports/alias.ts). The same
+pseudonym gives the same alias. [Credit submissions](gateway.md#retrying-a-submission-for-credit)
+use a fresh pseudonym for each request.
 
 **Its words** are Project Fluent files, one per language,
 `web/feedback/locales/<lang>/feedback.ftl` (English and German today). The
@@ -218,7 +229,7 @@ A name is 1–64 letters, digits, `.`, `-`, `_`; a password at least 12
 characters. Passwords are kept as Argon2id. No route makes, lists or
 removes an admin.
 
-**A second factor for every admin (owner, 10.12.2026).** `admin add`
+**A second factor for every admin.** `admin add`
 prints an `otpauth://` address and the base32 secret once, on the server's
 terminal, for an authenticator app (`crates/baylee-feedback/src/totp.rs`:
 RFC 6238, HMAC-SHA-1, 30-second steps, six digits). An admin without a
@@ -290,7 +301,7 @@ route below is `401`.
 
 The UI links an issue by number and opens GitHub's own "new issue" page;
 the admin submits it there. The service holds no GitHub token and never
-calls GitHub. **What goes into that public issue** (owner, 08.10.2026) is
+calls GitHub. **What goes into that public issue** is
 only a neutral technical summary the admin writes themselves, in a field
 that is empty until they do and says "no personal data, no quotes from the
 report", a neutral category (bug, crash, improvement, feedback, other; the
@@ -303,7 +314,9 @@ number. Until a summary is written there is no link to open
 (`web/feedback/src/github.ts`; `e2e/triage.spec.ts` holds the issue URL to
 no report text).
 
-### The admin console (`/ui/api/admin/…`)
+## The admin console
+
+`/ui/api/admin/…`
 
 The UI's admin area shows one gateway: its **Overview** (`/admin`:
 headline numbers, a month of days as charts, the reports' bugs and crashes
@@ -412,7 +425,9 @@ the browser never sees:
   table**, and any other table that waits says why it has neither. Every dialog is the browser's own
   `<dialog>`: focus held inside, Escape cancels.
 
-#### Hosted models (`/ui/api/admin/llm/…`)
+### Hosted models
+
+`/ui/api/admin/llm/…`
 
 The **Models** pages: which seat agents are connected, which profiles each
 runs, their state, games, spend against caps, key kept or not; and the
@@ -461,7 +476,7 @@ running keep what they started with"), and a refusal of the seat agent
 (`definition_fault`, `definitions_fault`) stands in the editor in its own
 words. Keys stay write-only, through *Key…*.
 
-**Who may seat each model** (owner, 13.10.2026; `docs/protocol.md` §"Who
+**Who may seat each model** (`docs/protocol.md` §"Who
 may seat which model"). Per profile id a policy, `registered`, `listed` or
 `nobody`, the default mark, and the list of accounts a `listed` profile
 admits:
@@ -497,7 +512,7 @@ Several gateways are not configured yet: the routes would take a
 `?gateway=<name>` and the two settings a list of `name=url` pairs, as
 `FEEDBACK_GATEWAY_TOKENS` does.
 
-### Headers
+## Headers
 
 Every answer of the service, page, file or JSON, carries
 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src
@@ -518,4 +533,3 @@ A path with no extension that names no file is the UI's own route and gets
 path with `..`, `.`, a backslash or a NUL, raw or percent-encoded, is
 refused, and a file reached through a link out of the directory is not
 served.
-

@@ -1,16 +1,24 @@
-## The frozen reference: `sharp-2026-11`
+# Keeping a house policy reproducible
 
-Training measures BayleeAI against `sharp`, and the house is meant to get
-better, so the benchmark is frozen apart from the level (owner, 10.11.2026).
-`AIProfile::SHARP_2026_11` is `sharp` as it played on 10.11.2026, its
-constants written out rather than borrowed from `SHARP`, and
+[Documentation](../README.md) › [House AI](../house-ai.md)
+
+**What this is.** The policy generations and the reference fixtures.
+**For** developers changing how the house plays.
+
+**In short.** Give a change in play a generation. Test older profiles
+with the same inputs. A fixed opponent makes two evaluations comparable
+even when the level offered to players changes.
+
+## The frozen reference
+
+`AIProfile::SHARP_2026_11` has its own constants independent of `SHARP`, and
 `AIProfile::REFERENCES` names it `sharp-2026-11`. A player never sees it:
 `AIProfile::named`, which the lobby, the gateway and the client ask, knows
 only the levels of `NAMED`. The tools that measure take both lists through
 `AIProfile::lookup` and `resolve`: `eval4 --against`/`--baseline`, `arena`,
 `league` (`house:sharp-2026-11`), `selfplay --profiles`, the collector's
-`house:<level>`, `ai_match` and `baylee-seat --level`. Today it plays exactly
-as `sharp`; a run that is to stay comparable after the house moves names it.
+`house:<level>`, `ai_match` and `baylee-seat --level`. Name the frozen
+profile for a comparison across policy changes.
 
 The constants are half of a profile; the other half is the code they drive,
 and `crates/baylee-gamehost/tests/reference_profile.rs` pins that. Six
@@ -31,38 +39,34 @@ reference `FROZEN_2026_11` (0, which is also what a profile written before
 the field reads as), and a change says the generation it arrived in and
 asks `profile.plays(...)`. The generations so far:
 
-1. `TEAM_PLAY` ("The house plays as a team, and teammates show each other
-   their hands", above).
+## Generations 1 to 23
+
+1. `TEAM_PLAY` enables [team decisions](playing.md#playing-as-a-team).
 2. `EXACT_SPELL_X`: an X that must equal a target's mana value is planned
    for a spell on the stack as for a permanent (Spell Blast announces an X
    some spell has, or is not cast).
 3. `INSTANT_TIMING`: a level that manages its open mana casts an instant
-   at its moment and keeps mana up for a counterspell (§"When an instant
-   is cast").
+   at its moment and keeps mana up for a [counterspell](playing.md#when-an-instant-is-cast).
 4. `RACE`: `expert`'s attack search prices damage by the life it leaves
-   (§"What the search means").
+   ([combat search](search.md#what-the-search-means)).
 5. `ABILITY_MANA`: `sharp` and `expert` make mana for an ability worth its
-   price (§"Mana for an ability", above).
-6. `SEER_DRAWS`: `seer` mulligans by the draws it is told (§"Fair by
-   default, and the one level that peeks").
+   price ([Mana for an ability](decisions.md#mana-for-an-ability)).
+6. `SEER_DRAWS`: [Seer](seats.md#fair-by-default-and-the-one-level-that-peeks)
+   considers known draws at mulligan.
 7. `FORESIGHT`: a level tries its options in forks of the game before it
    answers, where its host can fork and the table switches it on
-   (§"Foresight"). A level at an earlier generation has no tier
+   ([Foresight](search.md#foresight)). A level at an earlier generation has no tier
    (`AIProfile::at_generation`), and every level's answers at generation 6
    are pinned beside the reference (`tests/generation_pins.rs`,
    `tests/reference/generation-6.json`), so a measurement against
    `<level>:generation=6` plays the level as it was.
 8. `SPELL_ROOTS`: a priority search also tries each spell the seat's mana
-   pays for while it is cast (§"Foresight").
-9. `BOUNDED_SEARCH`: a level bounds its own search (§"Foresight", "The
-   bound"). The searched answers of `expert` at generation 7, the
+   pays for while it is cast ([Foresight](search.md#foresight)).
+9. `BOUNDED_SEARCH`: a level [bounds its search](search.md#search-budgets).
+   The searched answers of `expert` at generation 7, the
    trained AI's house teacher, are pinned
-   (`tests/reference/foresight-generation-7.json`). The pin was re-recorded
-   on 13.11.2026 after the wishlist cards expanded the fair prior: at the
-   diverging public position its eligible pool grew from 2,376 to 2,382
-   cards. The same world seed consequently dealt different hidden cards.
-   This is the documented registry input to a fair search, not a policy
-   change to hide behind a later generation.
+   (`tests/reference/foresight-generation-7.json`). The registry matters
+   too. With a different pool the same seed may sample different cards.
 10. `FULL_CASTS`: the house pays through the planner the client, the seat
     and the trained AI's menu share (`baylee_ai::spend`; `policy/full_casts.rs`):
     restricted mana where the engine names it for the payment (CR 106.6), a
@@ -98,10 +102,10 @@ asks `profile.plays(...)`. The generations so far:
     whole of that round (8 % of novice's searched questions were refused
     so).
 14. `TIMED_INSTANTS`: every level casts an instant at its moment
-    (§"When an instant is cast"), not only one that keeps mana up. `novice`
+    (`docs/house-ai/playing.md` §"When an instant is cast"), not only one that keeps mana up. `novice`
     and `casual` still keep nothing up and tap out for what they cast at
     sorcery speed; a combat trick is no longer cast on sight.
-15. `SEER_HANDS`: `seer`'s forks keep the hands it is told (§"Foresight",
+15. `SEER_HANDS`: `seer`'s forks keep the hands it is told (`docs/house-ai/search.md` §"Foresight",
     "What is hidden in a fork").
 16. `NOISE_BAND`: a level's noise is at most ±400 milli-units
     (`AIProfile::noise_milli`). Noise is there so that players cannot learn
@@ -110,9 +114,7 @@ asks `profile.plays(...)`. The generations so far:
 17. `CARD_SKILL`: `casual` reads its cards as `steady` does
     (`AIProfile::card_skill`): it plans its colours, checks its opening hand
     for an early play, and reads what it scries, surveils and keeps.
-    `novice` keeps every opening hand, the ladder's lowest card skill; a
-    step for it too lifted it to 67 % against its generation-6 self and left
-    it level with `casual` (51 %, `docs/proposals/house-ai-strength.md` §8).
+    `novice` keeps every opening hand.
 18. `TOKEN_AND_EXILE_CHOICES`: private exile selection values the chance of
     gaining one castable card and selects a card with a permitted prospective
     face. Token-counter valuation carries the preceding token count through
@@ -124,13 +126,16 @@ asks `profile.plays(...)`. The generations so far:
     colour and linked exile are read; the original Tower contract
     (`AIProfile::TOWER_EXPERT`) is frozen here.
 20. `PAY_LIFE_ACTIVATION_MANA`: the Tower life workshop's policy
-    (§"Original Tower supplies").
+    (`docs/house-ai/seats.md` §"Original Tower supplies").
 21. `OPTIONAL_TOKEN_SATURATION`: the Tower token workshop's policy.
 22. `RUN_EQUIPMENT_MANA`: the Tower run equipment's policy.
 23. `RENEWABLE_RUN_CHARGES`: the runic catalog's policy. Each of 20 to 23
     is a Tower contract's frozen generation. The named levels skipped them
     while `AIProfile::GENERATION` was 19; generations are cumulative, so
     from 24 they play them too.
+
+## Generations 24 to 41
+
 24. `SOUND_ROOTS`: a search tries only what its level's own reading could
     mean (`HeuristicAgent::foresight_candidates`). A cast that reading calls
     wasted is no candidate (`wasted_cast`: every target on the wrong side, a
@@ -180,7 +185,7 @@ asks `profile.plays(...)`. The generations so far:
     the frozen ones before 32 keep their own encoding without it.
 35. `GRANTED_FLASH`: a card an effect lets the seat cast as though it had
     flash is tapped for and cast where the engine offers it outside a
-    sorcery window, and timed as a flash card is (§"When an instant is
+    sorcery window, and timed as a flash card is (`docs/house-ai/playing.md` §"When an instant is
     cast"). Before it the house cast an Equipment beside Sigarda's Aid in
     its own main phase or not at all.
 36. `MANA_NET_P7`: no policy change. The house pays its mana with the
@@ -228,17 +233,26 @@ asks `profile.plays(...)`. The generations so far:
     kind; from rules revision 1 on the question says "discard", the house
     took it for a rummage and named one card, and the rest was made up in
     the order of its hand (`held::refit`), its best card as readily as its
-    worst. `novice` reads no cards and gives the first ones, as before. The
-    sweep over every card (`every_implemented_card_survives_a_game_*`) meets
-    the fault with 107 cards and did not say so, because it played revision
-    0; it plays the newest revision and 0 now. The mana net is still
-    generation 36's.
+    worst. `novice` gives the first cards. The mana net remains generation 36's.
 
-Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
-newest generation was 17 (`CARD_SKILL`), and renumbered in the same order
-when main had taken 18 to 23. Every number measured before the renumbering
-names the old numbering: "generation 25 against generation 17" there is
-today's 31 (without 18 to 23) against 17.
+## Generation 42 at tables with modes
+
+A player with three or more lands already in play keeps an opening hand
+with at least two spells, even with no land in hand. The usual floor on
+hand size and the novice's automatic keep still apply.
+
+The house considers a roll only when the engine offers one. It looks at
+the face-up plane and the public board. On Shiv a Dragon is worth a free
+roll. On the Academy at Tolaria West the house protects a full hand. On
+the Sanctum of Serra it weighs life and the creatures lost on leaving.
+It leaves mana for spells, then considers a roll for one or two mana in
+the second main phase. Levels that tap for abilities can tap for a roll
+too. A blank may change only the price in the next offer. The stall guard
+compares that price as well as the board.
+
+Earlier generations never roll. A roll by another head does not raise this head’s price.
+
+## Updating the fixture
 
 Only a change
 that has to move the reference, such as an engine or card fix that changes
@@ -248,22 +262,11 @@ integration reference_profile`. A frozen runtime (`--builds`) stays the way
 to compare numbers across builds; the fixture is what keeps the reference
 from drifting by accident between them.
 
-One change reaches the reference on purpose: **the stall guard**
-(`baylee_ai`'s `stall`, owner 10.11.2026). A cast or activation the engine
-cannot finish (an X that leaves no legal target, a cost that cannot be
-paid) is taken back, and the game is where it was. A deterministic house
-asked again from there gave the same answer, and the game went round until
-eval4's 5,000-answer cap ended it: the campaign's capped pairings were
-these loops (Spell Blast at an X no spell had, a seat's Kaervek's Purge at
-X 0). Each agent now remembers its last priority action and the position
-it gave it from (`StallMemory`, shared by its clones and kept by
-`HouseMind` across the agents it builds). Asked again from the same
-position, it would give the same action only because the engine took it
-back, and it passes instead. A position the house acted from does not
-come back once the action stands, so the guard changes no game that ends,
-and it is a loop guard at every level rather than a strength change. The
-pinned answers are unchanged. `tests/stall_guard.rs` replays the start of
-one capped game (`stall/purge-x0.jsonl`) and asks the house as the seat
-was asked then; without the guard it casts and is taken back until the
-test's cap.
+### The stall guard
 
+Apply the guard at every level, including the reference. An action the
+engine takes back can leave the house looking at the same question with
+the same inputs. `StallMemory` remembers the last priority action and
+position across clones. If it would repeat that action there, it passes.
+The [stall test](../../crates/baylee-gamehost/tests/stall_guard.rs)
+exercises a cast that cannot finish.

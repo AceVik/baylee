@@ -34,6 +34,21 @@ or `BAYLEE_FEEDBACK_PUBLIC_URL`. An empty report setting turns off direct
 reports. An empty feedback setting also disables that fallback path, even
 when a public report URL was built in. Use HTTPS or local HTTP.
 
+## Which part do you run?
+
+- [Gateway](feedback/gateway.md) handles sessions, chair tickets, game
+  records, chat reports and forwarding to Central.
+- [Feedback service](feedback/service.md) covers intake, direct reports,
+  the anonymous activity count, the public site and retention.
+- [Moderation](feedback/moderation.md) covers the report list, triage,
+  administrator accounts, the web interface and the gateway console.
+
+## Bughunter account credit
+
+For an eligible manual bug report, keep the same request ID on a retry.
+See [how the gateway asks Central for credit](feedback/gateway.md#retrying-a-submission-for-credit)
+before changing the form or deploying either service.
+
 ## Running it
 
 `scripts/server/baylee-feedback.service` is the unit, built and installed by
@@ -75,7 +90,7 @@ Direct reports also need the route on the public site
 it) and clients built with the service's address:
 `BAYLEE_FEEDBACK_PUBLIC_URL=https://feedback.example cargo build -p
 baylee-client` (and the same for `trunk build`). A client built without
-it, or told `""` in its settings, says it cannot send unless signed in.
+it can still use a separate report address. See the route selector above.
 
 `baylee-deploy stage` builds the web UI (`npm ci && npm run build` in
 `web/feedback`) where npm is installed and puts `dist/` at
@@ -83,5 +98,5 @@ it, or told `""` in its settings, says it cannot send unless signed in.
 when the build fails, it says so and the UI installed last stays. Then make
 the first admin with `baylee-feedback admin add <name>`.
 
-and the gateway's `/etc/baylee/gateway.env` gets `BAYLEE_FEEDBACK_URL`,
-`BAYLEE_FEEDBACK_TOKEN` (the `eu` token above) and `BAYLEE_FEEDBACK_KEY`.
+Configure the gateway with `BAYLEE_FEEDBACK_URL`, `BAYLEE_FEEDBACK_TOKEN`
+(the matching intake token) and `BAYLEE_FEEDBACK_KEY`.

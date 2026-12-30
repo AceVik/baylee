@@ -1,3 +1,16 @@
+# Signing in from a page
+
+[Documentation](../README.md) › [Central sign-in](../central-login.md)
+
+**What this is.** Website pairing and the two browser sign-in paths.
+**For** developers of the account worker, gateway or play page.
+
+**In short.** Pairing opens the installed app. A gateway's own play
+page exchanges a code through that gateway. Baylee's separate play
+origin runs the account in a worker so the game need not hold the master key.
+
+## The account interface
+
 What the game asks of the account is data. A job of the client's
 (`central::Handle::submit`) holds a `baylee_account::clerk::Clerk` and never the
 `Account`: each of its `async` methods hands over one `Ask` and gives back one
@@ -7,7 +20,7 @@ thread owns the clerk and runs one job at a time to its end, every question in
 it answered at once. A new question is one entry in the list in
 `crates/baylee-account/src/clerk.rs`.
 
-### The account in another program
+## The account in another program
 
 `clerk::far` lets the account live elsewhere, which the browser needs: there it
 is to run in a worker of its own. The game holds a `Far`, whose clerk puts the
@@ -37,7 +50,7 @@ them pass bytes; how those travel is the caller's.
   account answers for as long as it runs. They cannot take the key or the session
   away with them.
 
-### The account's worker in a page
+## The account's worker in a page
 
 `baylee-account-worker` is that program for a browser, `baylee-account-page` the
 game's end of it. They are two modules with memories of their own:
@@ -109,12 +122,9 @@ answers by the same requests as a desktop, and its memory must not hold the sess
 
 ## Signing in from the website
 
-*The owner, 10.11.2026: the website's pairing page is built now, and the
-client learns the pairing link at the same time.* The contract is
-`docs/proposals/deep-links.md` §"Protocol specification"; Central's half is
-baylee-central `docs/web-accounts.md` §"Pairing" and `docs/crypto-protocol.md`
-§"Pairing", its SDK `central-client::pairing` at the pinned revision; the
-client's link and panel are `docs/client.md` §"Signing in from the website".
+Pair a device through the website. See `central:docs/web-accounts.md`
+and `central:docs/crypto-protocol.md` for Central's side. The client
+uses `central-client::pairing` and [the client interface](../client.md#signing-in-from-the-website).
 
 **The key check, after every password sign-in.** `Account::login` calls the
 SDK's `ensure_key_check` right after the OPAQUE sign-in and before the
@@ -162,11 +172,9 @@ unit tests (`lobby::central::pairing::tests`, `lobby::links`).
 
 ## Signing in from a browser
 
-*The owner, 19.12.2026; the design and its threats are
-`docs/proposals/browser-sign-in.md`, whose interface section is the contract
-with Central.* The browser client is a page on its gateway's own origin. Central's
-native API refuses browsers by design, and a password belongs on baylee.app, so
-the page never speaks to Central:
+A play page served by a gateway uses that gateway's origin. The player
+enters the password on Central's website. The gateway handles the code
+exchange. For Baylee's separate play origin see [the worker](#the-accounts-worker-in-a-page).
 
 1. The page goes to `https://baylee.app/authorize` with a challenge and a state
    (`baylee_client_core::webpage`, `lobby::websign`).
@@ -177,7 +185,7 @@ the page never speaks to Central:
    ordinary gateway token, which goes through the sign-in every Central account
    goes through (`central::routes::admitted`).
 4. The page gets a cookie, and from `POST /auth/browser/resume` a bearer as any
-   Central session has (§"Sessions"). `resume` replaces the cookie each time.
+   Central session has ([sessions](gateways.md#sessions)). `resume` replaces the cookie each time.
 
 **In the gateway** (`central/webplay.rs`). The three routes are the only ones
 that read a cookie, and each first holds the request to the gateway's own page:
@@ -207,9 +215,8 @@ which the page does as soon as it has it (`websign::use_at_once`). A copy that
 follows right behind the player gets another secret, and one of the two is out
 at the next turn.
 
-**A stranger's codes** (`central/webplay/door.rs`, after the two reviews of
-20.12.2026). Only Central can tell a code from 64 made-up digits, and it answers a
-gateway sixteen such questions a second. So:
+**Checking codes** (`central/webplay/door.rs`). Central validates codes.
+Keep these requests separate so a slow exchange cannot hold up other sign-ins.
 
 - A question travels on one of four places of its own, is asked once, and holds
   nothing while anybody waits. The sixteen places above are never taken.
@@ -280,8 +287,7 @@ against whom, and what it does not.
   never hands out the Web Crypto key, but whatever runs at `https://play.baylee.app`
   may use it, and so may a program that reads the browser's profile on the player's
   machine while the session lives. Afterwards the record opens for nobody, because
-  Central has deleted its half. The owner decided on 29.12.2026 that this is worth
-  the reload.
+  Central has deleted its half. The split lets a player reload the page.
 - **On disk in a page:** the sealed record; deck drafts and journals, sealed; settings
   and guest decks, as they always were. The chat's archive is held in memory only and
   is fetched from Central again. Private artwork of other players is never written.
@@ -349,4 +355,3 @@ of the deployed release and to the line in the file. A page without its policy, 
 another one, stands in the deploy's log and fails that run of `baylee-deploy.service`,
 again each hour until it is mended. No game and no deploy waits for it. `cargo tools web
 site` asks at once.
-

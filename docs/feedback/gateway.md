@@ -1,4 +1,17 @@
-## The gateway: `POST /reports` (#307)
+# Reports through a gateway
+
+[Documentation](../README.md) › [Feedback](../feedback.md)
+
+**What this is.** The **normative** request and forwarding rules. **For**
+gateway developers and operators choosing a report destination.
+
+**In short.** Authenticate the sender before attaching a game record.
+A seat using a host's ticket can report only its own game. Chat reports
+always need the feedback service, even when Central takes other reports.
+
+## The gateway
+
+`POST /reports`
 
 Signed-in players only (`Authorization: Bearer <session>`), guests included.
 The body retains the previous shape when the optional retry ID is absent.
@@ -17,7 +30,7 @@ The body retains the previous shape when the optional retry ID is absent.
 }
 ```
 
-### Bughunter account credit
+### Retrying a submission for credit
 
 Only a manual `bug` sent under an eligible Central login at the official
 gateway can carry `bughunter_request_id`. The client shows the account
@@ -43,12 +56,12 @@ ID is used before the cutoff too, so a retry across midnight cannot count
 an earlier submission again. Closed, rejected or duplicate triage statuses
 leave the counter unchanged. A new submission about the same issue and a
 technical retry are different operations. This path never credits anonymous
-or earlier submissions. Separately, Central can accept a manually confirmed
-2026 starting count for a human account whose holder asked for it: set once,
-never raised or changed, removed only with the account (Central's
-`legal/privacy.*.md` § 3, approved by the owner on 18.12.2026). It becomes
-visible at the same cutoff and never changes the reports or links them in
-the database.
+or earlier submissions.
+
+Section 3 of Central's privacy policy covers a separate 2026 starting
+count. A human account holder can request one manually confirmed count.
+It becomes visible at the same cutoff, cannot be edited and disappears
+only with the account. It creates no link to the reports.
 
 Deploy Central's matching intake and database migration first, then the
 gateway, then the client. A Central release unaware of the proof rejects
@@ -64,7 +77,7 @@ execute anything. The normal client object carries it on either route.
 
 Every attachment a report can carry (system details, the table, the game
 log, settings, the picture of the Baylee window, and a local record) starts
-selected when the form opens (owner, 10.10.2026); the player can untick any
+selected when the form opens. The player can untick any
 of them before sending, and only what is still ticked is sent
 (`docs/privacy.md` §"Reports and crash reports (#309, #310, #314)").
 
@@ -83,6 +96,8 @@ says how the chat stands: what is wrong with its session, how many lines wait,
 were not sent or not opened, and what the last "Check chat" found at each step.
 It carries no name, tag, id or text.
 
+### A local game's record
+
 `local_record` is a game the client ran in its own process (against the
 house), which no gateway keeps a record of: the client writes the same
 JSON Lines a hosted game's engine does (`baylee_gamehost::record`) and
@@ -92,6 +107,8 @@ cannot vouch for it and does not pretend to: it checks that it is base64
 of something that starts as gzip and is at most 4 MiB, and passes it on
 marked `record_origin: "client"`. A report carries a `game_id` or a
 `local_record`, never both.
+
+### Responses from the service route
 
 | answer | when |
 | --- | --- |
@@ -103,22 +120,22 @@ marked `record_origin: "client"`. A report carries a `game_id` or a
 | `502` | the service did not take it (unreachable, refused, or no `report_id`); also a `local_record` the service found is no game record |
 | `503 {"error":"reports are not configured"}` | `BAYLEE_FEEDBACK_URL` is not set |
 
-What the gateway sends to the feedback service:
+### What the gateway forwards
 
 - `gateway`: `{name, url, version}`: `BAYLEE_GATEWAY_NAME`,
   `BAYLEE_PUBLIC_URL` (either may be `null`) and the build
   (`baylee_build::short`).
-- `reporter`: a pseudonym, HMAC-SHA256 of the account id under
-  `BAYLEE_FEEDBACK_KEY`, in hex. The same for every report of one account at
-  one gateway, and nothing else about the account can be read from it. With
-  no key set it is made under a key derived from `BAYLEE_FEEDBACK_TOKEN`, so
-  rotating the token then renames every reporter.
+- `reporter` for ordinary reports is a pseudonym, HMAC-SHA256 of the account
+  ID under `BAYLEE_FEEDBACK_KEY`, in hex. Without a separate key the gateway
+  derives one from `BAYLEE_FEEDBACK_TOKEN`, so rotating the token then
+  renames every reporter. [Account credit](#retrying-a-submission-for-credit) uses
+  a different alias for each submission.
 - `kind`, `text`, `game_id` and `client` as the player sent them.
 - `record`: when `game_id` names a game the reporter sat at, that game's
-  record (#315, `docs/protocol.md` §"The game record (#315)") as
+  record (`docs/protocol.md` §"The game record (#315)") as
   `{complete, gzip_base64}`; otherwise `null`. A player never gets another
-  table's record attached by naming it. It reaches the moment of the report
-  (#323): for a game that goes on, the gateway first asks the game's engine
+  table's record attached by naming it. It reaches the moment of the report.
+  For a game that goes on, the gateway first asks the game's engine
   for what it has not sent yet and waits, at most 3 s, until that is stored
   (`docs/protocol.md` §"The game record (#315)"), so played again the record
   ends on the state the game was in when the report arrived. `complete` says
@@ -138,8 +155,8 @@ Never a name, username, address, session or IP. The client decides what goes
 into `client` and says so to the player (`docs/privacy.md`).
 
 A language-model seat's bridge sends its model's reports of rules or engine
-errors here too, **one `bug` a report** (since 01.11.2026; one a game
-before) under the seat's own session, with the seat's own game log as
+errors here too, **one bug per report**, under the seat's own session,
+with the seat's own game log as
 `client.log`, in the shape the desktop client sends its log in: the
 reporter "You", every other seat `P1…Pn` as the model knew them, the
 oldest lines left out where `client` would pass 2,000,000 bytes and
@@ -176,23 +193,24 @@ seat's whole log) and `client.record_tail` (its last 20 lines before the
 report). A chair's bug report carries the same objects as
 `client.reports[]`, each with its own `record_tail`. Of these the
 service's list filters only by `client.source` (its own `source` column,
-`m0008_source`, §"Reading: GET /reports, GET /reports/{id}, GET
-/reports/{id}/record"); the others are flat and bounded so a filter, or a
+`m0008_source`, [Reading](moderation.md#reading)). The other fields are flat and bounded so a filter or
 query of the stored `client`, can take them one by one.
 
-### A host's seat bridge: `POST /lobby/games/{id}/chair/report`
+## A host's seat bridge
+
+`POST /lobby/games/{id}/chair/report`
 
 A seat bridge sitting in a chair on its host's chair ticket
 (`docs/protocol.md` §"A host's chair for a seat bridge") has a seat token
-and no session. It sends its language model's report about its game here
-(owner, 31.10.2026), `Authorization: Bearer <seat token>`, in the body
+and no session. It sends its report with
+`Authorization: Bearer <seat token>` in the format
 above, and the gateway passes it on exactly as it does a `POST /reports`,
 with these differences:
 
 - **Whose it is.** The host who handed the chair over answers for it
   (`Delegate::by`, `game_record_seat.delegated_by`), so `reporter` is the
-  host's pseudonym and the report counts against the host's budget an hour
-  (owner, 31.10.2026). A hosted model the host ordered for the chair is
+  host's pseudonym and the report counts against the host's hourly budget.
+  A hosted model ordered for the chair is
   the host's delegate too.
 - **About its game only.** The game is the one the token opens: a
   `game_id` is empty or that game's (`400` otherwise), and the gateway
@@ -222,7 +240,7 @@ intake token there), `BAYLEE_FEEDBACK_KEY` (the pseudonym key; set it, and
 never change it, if reports of one player should stay linkable),
 `BAYLEE_REPORTS_TO` (below), and `BAYLEE_REPORTS_PER_HOUR`.
 
-**The budget** (01.11.2026, PM and owner): each account may send 64 reports
+**The budget**. Each account may send 64 reports
 an hour, both routes together (a host's chairs count against the host's),
 unless the operator sets another number in `BAYLEE_REPORTS_PER_HOUR` (a
 whole number of at least 1; anything else stops the start, before the
@@ -235,7 +253,9 @@ gateway; the LLM collector's private gateway sets 2000
 (`llm_collector4`, `REPORTS_PER_HOUR`). Central's own 120 an hour for a
 gateway (below) is not changed by it.
 
-### To Baylee Central instead: `BAYLEE_REPORTS_TO=central` (31.10.2026)
+## To Baylee Central instead
+
+Set `BAYLEE_REPORTS_TO=central`.
 
 Where reports go is the operator's choice: `feedback` (the default, all of
 the above) or `central`, which files them with Baylee Central, whose
@@ -293,17 +313,17 @@ what shape:
   refuses to start: a key anybody could derive would make reporters
   linkable to accounts.
 - **Bughunter account credit** uses a separate per-submission alias and
-  transient proof as described [above](#bughunter-account-credit).
-- **A reported chat message still goes to the service** (§"A reported chat
-  message: POST /social/reports (beta.8)"): Central does not take one, so
+  transient proof as described [above](#retrying-a-submission-for-credit).
+- **[Chat reports](#a-reported-chat-message) go to the service.** Central
+  does not take them, so
   `BAYLEE_FEEDBACK_URL` and `BAYLEE_FEEDBACK_TOKEN` stay set for it.
 - **Deploy order:** Central with its migration 000018 before a gateway is
   switched; until then Central answers `404` and every report is `502`.
-- **Straight from a client** (owner, 31.10.2026): the official gateway takes
+- **Straight from a client**: the official gateway takes
   `POST /client/reports` itself and files it with Central marked `direct`,
   under its bridge, the only credential Central takes such a report under.
-  The body and its bounds are the service's (§"Straight from a client: POST
-  /client/reports"): no credential, a device id; a `build.commit` that is not
+  Use the [direct report format and limits](service.md#straight-from-a-client).
+  There is no credential. Include a device ID. A `build.commit` that is not
   hex (or over 64 digits) is left out, as Central would refuse it. Its
   allowance is 10 an hour per address, an IPv6 address counted by its /64,
   and **40 in all**, not the service's 600: Central files 120 an hour for one
@@ -326,7 +346,9 @@ what shape:
 - **The reports the service holds** stay there until the one-time copy below
   moves them.
 
-### The one-time copy to Central: `baylee-feedback export-reports`
+## The one-time copy to Central
+
+`baylee-feedback export-reports`
 
 Once the gateways are switched, the reports still open at the service are
 copied to Central once: `baylee-feedback export-reports` (with
@@ -359,8 +381,7 @@ then one last line, `{"format": "baylee-feedback-reports/1", "count": n,
 "sha256": "<64 hex digits>"}`, the SHA-256 over every line before it, each
 with its line break, so a copy cut short is refused whole. Times are Unix
 seconds; the gzip is hex, which Central reads without a decoder of its own. What Central would refuse is brought within its bounds as a
-gateway brings a report (§"To Baylee Central instead:
-BAYLEE_REPORTS_TO=central (31.10.2026)"): the text, the build and a crash's
+gateway does [when sending to Central](#to-baylee-central-instead). This covers the text, the build and a crash's
 message and place (read from the client object, a crash only), what the
 gateway said of itself, a `game_id` that is not printable ASCII left out; a
 client object or record larger than Central takes goes without. A report
@@ -369,7 +390,9 @@ named by id on standard error. The ids stay the service's, so a second run
 finds the copied reports at Central and skips them. Seen marks and saved
 lists are an admin's own and stay; a done report stays too.
 
-## A reported chat message: `POST /social/reports` (beta.8)
+## A reported chat message
+
+`POST /social/reports`
 
 A chat message a player reports goes through its own gateway route, never
 `POST /reports`, whose body stays frozen. The player's client sends the
@@ -384,23 +407,21 @@ intake as any report with `kind: "chat"`:
 - `client.chat`: `{verified, conversation ("whisper" | "group" | "table" |
   "team"), sender_tag (the sender's public tag in hex, only when
   `verified`; else null), sent_at (the sender's clock, ms), message,
-  note}`. No sender pseudonym (since 13.10.2026): it was the same keyed
-  hash a reporter is known by, and beside the tag it would have resolved
-  every report that account ever filed;
+  note}`. Never include the sender's reporter pseudonym. Pairing it with
+  the tag would identify all reports by that account.
 - no record.
 
 `verified: false` means the check failed or could not run (the sender's
 device was removed since): say so before acting on it. Such a report names
 no sender tag, so nobody can be framed by a forged report.
 
-**Who can be found (13.10.2026).** The sender of a verified message can:
+**Who can be found.** The sender of a verified message can:
 a moderator must be able to act on reported content (ban the account that
 wrote it), and the tag is public in every handle. The report detail shows
 the tag and *Find sender's account*, which opens **Accounts** filtered to
 that one tag (`?tag=`, the gateway's `GET /admin/accounts?tag=`, exact,
 registered or guest). For the person who sent the report, see
-[What the moderator sees](#what-the-moderator-sees). 10 reports an hour
+[What the moderator sees](moderation.md#what-the-moderator-sees). 10 reports an hour
 per account; `503` without `BAYLEE_FEEDBACK_URL`. Deploy the service (which
 knows the `chat` kind since its migration `m0006_chat_kind`) before the
 gateway. `POST /client/reports` refuses `chat`: only a gateway can check one.
-

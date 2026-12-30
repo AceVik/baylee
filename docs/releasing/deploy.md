@@ -1,10 +1,21 @@
+# Deploying a release
+
+[Documentation](../README.md) › [Releasing](../releasing.md)
+
+**What this is.** The steps between finding a release and admitting
+players on it. **For** operators using `baylee-deploy`.
+
+**In short.** Stage the programs, check which games can survive a
+restart, then switch. Keep a matching browser client available.
+For a standalone gateway see the [operator guide](../guide/gateway.md).
+
 ## Server deploys
 
 The server deploys itself: a timer runs `baylee-deploy watch` every minute
 (crate baylee-ops, run by `scripts/server/baylee-deploy.service` and `.timer`), stages the newest
 `v*` tag the first time it sees one (built there, or with
 `BAYLEE_DEPLOY_FROM=release` from the tag's signed server package,
-§"The server package"), holds admission while the owner agent
+[server package](server.md)), holds admission while the owner agent
 keeps playing, and replaces the agent, engine and gateway only after no game
 of this machine is running;
 `BAYLEE_DEPLOY_HOST=user@host cargo dev deploy [--force]` does the same for a
@@ -12,9 +23,7 @@ commit by hand (the repository names no server; the host is the operator's).
 `crates/baylee-ops/src/deploy/mod.rs` describes the two halves. With
 `BAYLEE_DEPLOY_KEEP_GAMES=1` it replaces them while games run, as long as every
 one is kept across the restart, and keeps the engine builds they play on
-(`docs/deploy-hooks.md` §"Keeping games across a deploy"; off unless set). A server still
-running the shell script from before 20.10.2026 takes its next deploy by hand
-(`docs/dev-tools.md` §"Tests").
+(`docs/deploy-hooks.md` §"Keeping games across a deploy", off unless set).
 
 An operator can run local programs at three fixed points of that deploy
 (`prepare`, `before-switch`, `after-switch`) to keep another service on the
@@ -33,9 +42,8 @@ The reboot timer uses the same admission setting. It keeps the owner alive
 through the drain, verifies a fresh held-admission health response before
 rebooting, and releases only its own hold when the night window closes.
 An existing hold from another operation is never adopted or removed.
-It also waits while a backup runs. The backups are made by the separate
-private `baylee-backup` service (repository `AceVik/baylee-backup`, its
-`docs/backup.md`), whose every run holds `/run/baylee-backup/run.lock`;
+It also waits while a backup runs. The separate backup service holds
+`/run/baylee-backup/run.lock` on each run.
 `baylee-reboot` takes that lock before it holds admission and keeps it
 until it has asked for the reboot (`BAYLEE_REBOOT_BACKUP_LOCK` moves the
 path for the reboot's tests only). That service also brings a deploy hook,
@@ -138,10 +146,8 @@ A release that takes longer than a day is found by the hourly look.
 ### Where the gateway listens
 
 The gateway binds `127.0.0.1:28766` unless `/etc/baylee/gateway.env` names
-another address (`BAYLEE_BIND`, `docs/dev/environment.md`); before
-11.11.2026 the default was every interface. Everything on the server that
-dials it already uses loopback or the unix socket, so the server's
-`gateway.env` needs no `BAYLEE_BIND`:
+another address (`BAYLEE_BIND`, [environment](../dev/environment.md)).
+The standard deployment uses loopback or a Unix socket.
 
 - Caddy proxies the public name to `127.0.0.1:28766`
   (`scripts/server/play.caddy`, `scripts/server/site.caddy`).
@@ -166,47 +172,7 @@ port.
 
 ### The house's search
 
-From the release that brings it (12.11.2026), the engine server has the
-house levels search at every table it hosts (`docs/house-ai.md` §"Foresight
-at a host"). An operator needs to do nothing for it, and can bound it on the
-agent's unit, whose environment every engine inherits
-(`docs/dev/environment.md` §"Agent", §"Engine server"):
-
-- **On by default, off with one line:** `BAYLEE_FORESIGHT=off` and every
-  level answers as its heuristics do, as before this release.
-- **Searches at once on the machine:** `BAYLEE_FORESIGHT_SEARCHES`, by
-  default half the cores the agent may use, at least one. That is the most
-  CPU the searches take together, however many tables play; a search that
-  finds no slot free is not made and the level answers as before. The
-  agent makes the slots' directory itself (in systemd's `RuntimeDirectory=`
-  when the unit names one, which no timer sweeps; else in
-  `XDG_RUNTIME_DIR` or `/tmp`) and removes it when it stops. Give the
-  agent's unit `RuntimeDirectory=baylee-agent` (recommended). Should the
-  directory be swept away anyway, the agent makes it again before the next
-  engine, and an engine that finds none starts, logs a warning and plays
-  without searching; one whose directory is not its user's own and `0700`
-  refuses to start.
-- **Games nobody plays any more** are played out by the heuristics, without
-  search, within 5,000 house answers and 20 seconds, then closed with no
-  winners (`nobody is left`); the house searches only while a person
-  (an account, not a seat bridge) still plays.
-- **The wall guard:** `BAYLEE_FORESIGHT_WALL_MS`, three seconds by default;
-  a search past it is given up and logged as a warning (`a house search ran
-  past the host's wall guard`). Warnings in numbers mean a host short of
-  CPU: lower `BAYLEE_FORESIGHT_SEARCHES`.
-- **A lighter search:** `BAYLEE_FORESIGHT_WORK` in percent of each level's
-  bound. The levels then play weaker than they were measured.
-- **What to read:** each game's end is one `info` line, `house searches`
-  (asked, searched, replaced, refused, busy, walled, slowest_ms, most_work),
-  with `RUST_LOG=info` as every server is run.
-
-A value out of its range stops each engine at launch, so a typo shows as
-games that do not start, never as a host bounded otherwise than meant. What
-the defaults cost was measured on a sixteen-thread notebook and on two of its
-cores standing in for a small VPS (§"What the house's search costs" of
-`docs/house-ai.md`).
-
-The profile-guided engine server (§"Profile-guided builds") still trains on
-`engine_perf`'s games, which do not search: the search's own code is built
-with the profile but without counts of its own.
-
+The engine runner sets the host's [search limits](../house-ai/search.md#foresight-at-a-host).
+Check the [environment reference](../dev/environment.md) before tuning a machine.
+Record the number of skipped searches alongside time per answer so a
+faster result does not hide a change in playing strength.

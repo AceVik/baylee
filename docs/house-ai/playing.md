@@ -1,3 +1,16 @@
+# Playing cards and paying costs
+
+[Documentation](../README.md) › [House AI](../house-ai.md)
+
+**What this is.** How the house plans mana and decides when to spend it.
+**For** developers changing card play or team behaviour.
+
+**In short.** Start with the engine's offers. Find a payment that uses
+each source once. Keep enough mana for a response only if the profile
+and the position call for it.
+
+## Planning a payment
+
 
 All levels plan coloured payments through the same renderer-free mana matcher
 as the human client. Simple printed and granted mana abilities count, with one
@@ -27,16 +40,11 @@ and any printed minimum X can be reached through the ordinary view-only mana
 planner. A permanent whose cost includes tapping itself cannot also be used
 as a mana source for that same activation. Affordable X=0 remains useful when
 the fixed effect matters, such as Kessig Wolf Run granting trample.
-This closes a repeated rollback found in eight of the 17 capped Sharp-training
-cases: announce Wolf Run, choose X=0, choose a creature, then pass its unpaid
-`{R}{G}` window without the required colors. The engine correctly reverses that incomplete
-activation, but the same unchanged priority offer used to make the house try
-again thousands of times. Real-Session regressions in
-`crates/baylee-gamehost/tests/ai_activation_payment.rs` prove the rollback and
-the affordable activation's actual payment/tap. Card-defined X and printed
-activation reductions remain outside this new precheck; it does not claim a
-complete solver for every non-mana resource cost or all remaining caps. Frozen
-experiment artifacts retain their original house behavior.
+The engine rolls back an incomplete activation. Repeating it on the
+same offer can stall the game. The [payment tests](../../crates/baylee-gamehost/tests/ai_activation_payment.rs)
+check the rollback and prove that an affordable activation pays and taps.
+The check does not solve card-defined X, printed activation reductions
+or every non-mana cost. Frozen experiments keep their original policy.
 
 An X spell whose required graveyard target has a positive mana-value bound must
 also have enough visible eligible targets at the planned, payable X. This avoids
@@ -58,27 +66,13 @@ objects are excluded; the engine still makes the authoritative target check.
 `x_target_tests.rs` covers affordable, zero, unaffordable and protected targets.
 The reproduced training fault is duel seed 1400020 (`next-duels-0000019`).
 
-**One source per permanent is a rule with a consequence**, and it is the
-reason a tap's *price* is part of the ranking. Nothing under `manaplan::plan`
-keys on `ObjectId`, so the dedup in `policy::sources` is the only thing
-enforcing that a land taps once — which makes the entry that survives it the
-only mode the agent will ever use for that permanent. The key ranked on mana
-made, then colours reached, and on nothing else, so a permanent printing a
-free tap beside a priced one kept the priced one: **26 of the 33 faces in this
-pool that print both**, measured on 20.09.2026 (#168). The population is
-counted per **face** and not per card, which is not pedantry: Havengul
-Laboratory prints the free tap on one face and the priced one on the other,
-and a card-level count reads that as a permanent choosing between them when
-no permanent ever can. Havenwood Battleground sold itself for a green it
-already had; Spire of Industry paid a life whenever colourless was the whole
-of what the plan asked for; the five Vivid lands removed a charge
-counter even when the colour asked for was the one their free tap makes. `priced` now sorts ahead of the
-amount, so free wins first and the old order decides between free modes. A
-permanent whose *only* mana ability is priced is untouched, because the dedup
-keeps one entry per permanent whatever the key says: this changes which mode
-survives and never how many. Between permanents the solver ranks the price a
-second time: `manaplan::Source` carries `priced`, and the matcher reaches for
-a priced tap only where no clean one fits the pip (#210). Among clean taps
+## Choosing between mana sources
+
+Keep one source per permanent in `policy::sources`. The matcher does
+not group by object ID, so a second entry could spend the same tap twice.
+Prefer a free tap before comparing amounts and colours. Across permanents,
+`manaplan::Source` also records whether a tap costs anything. The matcher
+uses a priced tap only when no free one fits the symbol. Among free taps
 it keeps, as the client does, a creature first, then a permanent used for
 more than mana at no mana of its own (Karakas: `CardDef::use_beyond_mana`,
 handed to `manaplan::prioritize`), then the colours its hand needs. The
@@ -87,7 +81,7 @@ board wait for (`baylee_ai::board_claims`); the house does not, in every
 generation (`docs/observed-faults.md` entry 78).
 Command-zone commanders participate in these plans, including their public
 cast-count tax, and so does a graveyard card the view says the seat may
-flash back, at the price it names (`PublicObject::flashback`, #242): the
+flash back, at the price it names (`PublicObject::flashback`): the
 engine lists a graveyard spell as castable only once that price floats, so a
 card the plan does not walk is one it never taps for. Steady and harder levels choose a mana colour by the casts it
 can complete with the
@@ -118,11 +112,11 @@ the real exile view onto the battlefield.
 
 Counterspells need an opposing stack entry they would take off, and never
 name one the view marks `UNCOUNTERABLE` while there is another: such a spell
-is a legal target, and the counter resolves and counters nothing (#243).
+is a legal target, and the counter resolves and counters nothing.
 Nor one that only replaces itself (`tactics::only_replaces_itself`: every
 effect draws, scries, surveils or puts back, netting one card at most). Opt
 and Brainstorm resolve, and a counter traded for one would be a card for a
-card its caster was replacing anyway (#226). Among the rest, a counter names
+card its caster was replacing anyway. Among the rest, a counter names
 the spell worth most: its own material plus the material of what of this
 seat's it is aimed at, so Path to Exile on this seat's creature outranks
 Ancestral Recall at the same cost. Everything but a cantrip is still
@@ -131,20 +125,18 @@ nothing holds a counter back for a threat that has not been cast. So a
 Counterspell is traded for a lone Dark Ritual whose caster has nothing left
 to spend the mana on; `a_counterspell_is_not_spent_on_a_spell_that_only_replaces_itself`
 pins that as a limitation.
-Removal needs something opposing on the battlefield, and a permanent this
-seat's own spell or ability on the stack already removes — by destruction,
-exile, tucking, lethal damage or lethal toughness reduction — is nothing to
-aim a second one at (`worth::answered`, the mirror of `doomed`): the house
-used to cast Swords to Plowshares at the commander its own Path to Exile was
-taking, and Path lost its target
-(`removal_is_not_cast_at_what_this_seats_own_removal_is_taking`). A deferred
-pay-or-lose
-obligation (a pact) is cast only as described under "A pact is a counter paid
-for next turn" below. An "unless" price
+
+Removal needs an opposing permanent. `worth::answered` excludes one
+already due to leave through this seat's destruction, exile, return
+to library, lethal damage or toughness reduction. Otherwise a second
+removal spell could cost the first one its target.
+For a pact see the next-turn payment check below. An “unless” price
 paid by naming an object — a sacrifice, a discard, a card exiled from the
 graveyard — is the opposite case and is paid, with the least valuable card on
 the menu: it asks with `min: 0` because naming nothing is the refusal, and
 refusing gives up the permanent that carries the price.
+
+## Taxes and delayed payments
 
 **A tax is answered by what refusing it does, not by what it costs.** Ward
 (CR 702.21) refuses into countering the spell the seat has just cast; a
@@ -159,11 +151,9 @@ is read a second time at target choice, since CR 601.2 picks targets before
 mana is paid: a warded creature is priced against the material scale when
 the seat can cover the spell and the tax together, and sinks below every
 other candidate when it cannot — going around a ward costs nothing, walking into one it cannot pay
-costs the card. **The window that follows a yes is answered too**: the engine
-hands the seat priority to make the mana (CR 605.3a), and because a window is
-an ordinary priority round with nothing castable in it, every path in the
-agent's ladder used to pass — so it paid for a spell and then lost it, which
-is worse than refusing. `policy::pay_owed` reads `PlayerView::owed` before
+costs the card. **After accepting, make the mana.** The engine offers
+priority for mana abilities (CR 605.3a). Passing here can lose the spell.
+`policy::pay_owed` reads `PlayerView::owed` before
 the land drop and taps toward the price, and **taps nothing toward a price it
 cannot reach**: a seat that taps two of the three lands it needs has lost the
 mana and the spell, where one that taps none has lost only what it had
@@ -172,10 +162,9 @@ in every view and a seat taking one without the other pays for its
 opponent's window. `crates/baylee-gamehost/tests/ai_ward.rs` plays it out
 against the real engine.
 
-**A pact is a counter paid for next turn.** Pact of Negation's delayed
-`Effect::PayManaOrLose` used to refuse the cast outright. `policy::spell_score`
-now casts it as a counterspell on two further conditions: every mana source
-this seat has, untapped again, makes the price (`pays_next_turn`, CR 502.3),
+**A pact is a counter paid for next turn.** For Pact of Negation's
+deferred `Effect::PayManaOrLose`, `policy::spell_score` checks that
+the untapped sources can cover the price next turn (`pays_next_turn`, CR 502.3),
 and the best opponent's spell it could counter (its material plus what of this
 seat's it is aimed at) is worth more than the price at 150 a mana, which is
 then taken off the counter's value. The price goes on the stack at that upkeep
@@ -188,13 +177,10 @@ anything could as well wait a step
 step instead). Echo itself is `policy::pays_tax`'s question, like any upkeep
 that sacrifices its permanent unpaid. Inside the window a dual
 land's colour question is answered for the price
-(`a_colour_named_in_a_payment_window_keeps_the_price_payable`). It used to be
-answered for the spells in hand, so under `{3}{U}{U}` owed a Hallowed Fountain
-named white, the Islands left could not make both blue, and the seat lost the
-game it had agreed to pay for. Before that fix, casting pacts cost SHARP,
-EXPERT and STEADY four to five points on the allytifact–victory pairing
-against never casting them; after it, every profile is within two points of
-never casting them (360 games each, 29.09.2026).
+(`a_colour_named_in_a_payment_window_keeps_the_price_payable`). Planning
+for a spell in hand instead could leave the pact unpaid and lose the game.
+
+## Additional costs and repeated effects
 
 **An optional additional cost is paid when the pool already holds it.**
 Kicker (CR 702.33a) and "you may waterbend" (CR 701.67a) are one question,
@@ -261,12 +247,14 @@ paid waterbend ask which permanents to tap (`TargetPrompt::Convoke`).
 plus the waterbend once paid) against the floating pool and taps the fewest
 that leave it payable. With no price to measure it taps as many as it may,
 because an underpaid cast is rolled back whole. It taps an artifact first, then
-on its own turn a creature that cannot attack yet, then the smaller body
-(#224). `policy::spell_cost` subtracts no convoke help (it does for delve), so
-the planner aims only at a convoke spell its lands could pay whole (#246). It
+on its own turn a creature that cannot attack yet, then the smaller body.
+`policy::spell_cost` discounts delve but gives no credit for
+convoke. The planner therefore aims for spells its lands can cover. It
 still casts one the moment the engine offers it, and the engine counts the
 creatures: over four Plains and two Clerics, Clever Concealment is cast off two
 Plains, and both Clerics pay the `{2}`.
+
+## Spending restricted mana
 
 **Restricted mana pays for the spells it names.** Mana that may be spent only
 on some spells (CR 106.6), such as Ancient Ziggurat's creature mana, is read off
@@ -296,16 +284,15 @@ Searches, bottoming,
 and surveils at the skilled levels evaluate only identities actually visible
 in `PlayerView`, including `looking_at` while a search is open.
 
-An agent is never handed the game log (#262). The host sends log lines only
+An in-process house chair receives no game log. The host sends log lines only
 to a seat answered over a socket, never to an AI chair or to a chair the house
 holds for an absent player
 (`session::tests::a_seat_the_house_answers_is_never_told_the_log`). What an
 agent knows of the past is what its view shows now.
 
-**The house plays as a team, and teammates show each other their hands**
-(owner, 10.11.2026). This replaced #265's rule that no agent is handed a
-teammate's hand. What a house chair is shown is still only what a player in
-its chair could be shown, by a share the table's `HandSharingRule` permits,
+## Playing as a team
+
+A house chair can see only hands the table's `HandSharingRule` permits,
 and `Table::show_shared_hands` reads the rule, the sides and `has_left`
 again for every view it builds (`Table::house_view`, which `house_answer`
 answers from):
@@ -357,38 +344,7 @@ contribute creatures to the combat estimate, hits at either player threaten
 shared life, and the captain can protect either player's planeswalker.
 Each head still spends its own mana and makes its own priority decisions.
 
-Measured on 10.11.2026 (commit a83eca936's selfplay build, CPU):
-
-- *Exercised.* Over 40 two-against-two tables on the five house decks,
-  every chair `sharp` (`session::tests::team_exercise`, run by hand), a
-  teammate's hand was in view at 122,379 of 125,453 house decisions
-  (97.5 %), and the answer differed from the frozen reference's in the same
-  chair at 39 of them (0.03 %), every one with a hand in view. Per deck the
-  share in view was 95.8–99.2 % (Victory 95.8 %), and the answers changed
-  2 (Victory, maik) to 23 (schwarzrand) times.
-- *Worth.* eval4 `--random-policy`, house against house on the campaign's
-  test decks (`decks-20261107c`, constructed), 512 deals per format and run,
-  `sharp` against `sharp-2026-11` and swapped, read by `house_duplicate`,
-  which counts each game once: eval4 rotates the focal seat over a deal's
-  seats with one seed, so a run repeats each game once per seat of a side.
-  Two against two: 133 of 252 decided games (52.8 %, Wilson 95 % 46.6–58.9);
-  team play turned 7 seeds (won from both sides) and lost none. Three against
-  three: 85 of 168 (50.6 %, 43.1–58.1); 3 seeds turned for it, 2 against.
-  Small, as the 0.03 % says it must be, and in its favour where it shows. No
-  deck stands out; the constructed test decks hold no Victory (a Commander
-  deck), so Victory's team play is measured above only by how often it is
-  exercised.
-
 ## When an instant is cast
-
-The house used to cast every instant at the first priority it held one it
-could pay for: a Titanic Growth in the opponent's upkeep on whatever ranked
-first, a Plummet in its own draw step. And `steady` kept the mana up for
-any cheap instant once it had a creature, so a green deck holding a Titanic
-Growth left two lands open instead of casting a creature, then threw the
-Growth away in the next upkeep. Measured against `casual` on 10.11.2026,
-`steady` with that hold-up switched off won more than with it (50.4 % to
-48.4 %, test split, 512 duel rows).
 
 From `AIProfile::INSTANT_TIMING`, a level that manages its open mana
 (`HoldUp` other than `None`: `steady`, `sharp`, `expert`; `timing.rs`) reads
@@ -433,24 +389,13 @@ generation 14 (`AIProfile::TIMED_INSTANTS`): from it they time their instants
 too, and keep nothing up, so they tap out as before for what they cast at
 sorcery speed and cast an instant where the mana is there at its moment.
 
-Measured with eval4 (`--random-policy`, house against house, each game
-counted once by `house_duplicate`, train split, 2048 duel rows, 10.11.2026):
-`steady` against `casual` went from 48.2 % (generation 2) to 52.1 %, and
-50.5 % with the old hold-up switched off.
-
-Control piloting for `expert` (counter mana kept up with no creature of its
-own, a small creature spell let through while the opponent holds cards) was
-built and measured, and dropped: 49.8 % against `expert` without it in
-constructed duels, and 48.7 % in Victory's commander duels (228 games on
-round-robin pairings, the deck turned 5 seeds for it and 8 against). So a
-counter is still cast on the first spell worth one, and a level keeps
-counter mana up only once it has a creature.
+The house counters the first spell worth a counter. It reserves mana
+for one only once it has a creature.
 
 ## The order of its triggers
 
 At a table the house is asked what order its triggers go on the stack in, like
-any seat (CR 603.3b, `docs/protocol.md` §"The order of triggers"). It has no
+any seat (CR 603.3b, `docs/protocol.md` §"The order of triggers (view 86)"). It has no
 opinion and answers with the order offered, which is the timestamps' order, so it
 plays as it did before there was a question. So does a stand-in in a player's
 chair, and a clock that runs out on a player.
-

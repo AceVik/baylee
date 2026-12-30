@@ -1,39 +1,68 @@
-# House AI
+# How the house plays
+
+[Documentation](README.md) › Players
+
+**What this is.** A guide to the built-in computer player and the rules
+for changing it. **For** players choosing a level and developers working
+on decisions, hosting or replay.
+
+**In short.** The house scores legal choices from its seat's view.
+Higher levels plan further ahead. Only Seer gets extra hidden information.
+A saved profile also names the generation of the policy, so a change to
+today's levels need not change an old opponent.
 
 ## Profiles
 
-### Generation 42 at tables with modes
-
-A player with three or more lands already in play keeps an opening hand
-with at least two spells, even with no land in hand. The usual floor on
-hand size and the novice's automatic keep still apply.
-
-The house considers a roll only when the engine offers one. It looks at
-the face-up plane and the public board. On Shiv a Dragon is worth a free
-roll. On the Academy at Tolaria West the house protects a full hand. On
-the Sanctum of Serra it weighs life and the creatures lost on leaving.
-It leaves mana for spells, then considers a roll for one or two mana in
-the second main phase. Levels that tap for abilities can tap for a roll
-too. A blank may change only the price in the next offer. The stall guard
-compares that price as well as the board.
-
-Earlier generations never roll. A roll by another head does not raise
-this head's price.
+Choose a level by what you want the house to consider. The
+[profile definitions](../crates/baylee-core/src/preset.rs) give the exact
+settings. The default profile is Steady.
 
 ### Levels
 
-The six names in `AIProfile::NAMED` drive both the offline picker and the
-network lobby. Existing `novice`, `steady`, and `sharp` keys still work.
-Every level but `seer` is fair: it plays from its seat's view and its own
-decklist, at any table (§"Fair by default, and the one level that peeks").
-Measurements name `sharp-2026-11`, a frozen copy of `sharp` that no player
-is offered (§"The frozen reference").
+| Level | How it chooses |
+| --- | --- |
+| Novice | Keeps every opening hand and spends mana freely. |
+| Casual | Looks for early plays and the right colours. Still varies its choices widely. |
+| Steady | Also keeps mana open for a counter or a combat trick. |
+| Sharp | Plans mana for abilities and searches whole attacks and blocks, including several blockers on one attacker. |
+| Expert | Also estimates the return attack and the life it would leave. |
+| Seer (unfair) | Plays like Expert with opponents' decklists and hands and the next three cards of each library. |
 
-| Profile | Opening hand | Spell selection and mana | Combat |
-| --- | --- | --- | --- |
-| novice | Keeps every hand | ±400 deterministic score noise (±800 before generation 16); taps out, and casts an instant at its moment (§"When an instant is cast", from generation 14) | Individual trades |
-| casual | Also checks early plays and colour access, as steady (rejected only fewer than two or more than five lands before generation 17) | ±400 noise; taps out, and casts an instant at its moment (from generation 14) | Individual trades |
-| steady | Also checks early plays and colour access; bottoms excess lands | ±100 noise; casts an instant at its moment and keeps mana up for a counterspell or, before combat, a trick (§"When an instant is cast") | Individual trades; a trick once blocks are declared |
-| sharp | Same opening policy as steady | ±30 seeded score noise; also makes mana for an ability worth its price (§"Mana for an ability") | Searches whole attack sets and blocking assignments, including gang blocks |
-| expert | Same opening policy as sharp | ±12 seeded noise | Also simulates retaliation by surviving opponents, and prices the damage of an attack by the life it leaves |
-| seer (unfair) | As expert | As expert, and is told every opponent's decklist and hand and the next three cards of every library | As expert |
+## Following a decision
+
+1. [What a seat knows](house-ai/seats.md) explains the fair view, team
+   permissions, special tables and opponents frozen for a challenge.
+2. [Playing cards](house-ai/playing.md) covers mana, payments, timing and
+   the order of triggers.
+3. [Choosing an answer](house-ai/decisions.md) follows modes, targets,
+   abilities, combat and the last check against the engine's question.
+4. [Search](house-ai/search.md) explains how the house compares possible
+   futures and how the host limits the work.
+5. [Generations](house-ai/generations.md) explains how to change the policy
+   without changing the frozen reference used to measure it.
+
+## Decision benchmarks
+
+Use the [benchmark log](history/2026-12-30-house-ai.md#decision-benchmarks)
+to compare runs on similar boards. The [search measurements](history/2026-12-30-house-ai.md#what-the-houses-search-costs)
+include the host load and the number of tables.
+
+## Fair by default, and the one level that peeks
+
+[What each level may see](house-ai/seats.md#fair-by-default-and-the-one-level-that-peeks).
+
+## The seated house
+
+[How the house takes a seat](house-ai/seats.md#the-seated-house).
+
+## Foresight
+
+[How the house searches ahead](house-ai/search.md#foresight).
+
+### Foresight at a host
+
+[Limits on work and concurrent searches](house-ai/search.md#foresight-at-a-host).
+
+## The frozen reference
+
+[Compare a change with a fixed opponent](house-ai/generations.md#the-frozen-reference).

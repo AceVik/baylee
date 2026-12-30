@@ -1,3 +1,14 @@
+# Profiles, keys and spending
+
+[Documentation](../README.md) › [Language-model seats](../llm-seat.md)
+
+**What this is.** The settings read by the client and the seat bridge.
+**For** players and developers configuring a model.
+
+**In short.** A profile names the service and a limit for one game.
+The spend book shares daily and monthly limits across games. Check the
+[example](../llm-seat.md#the-file) before editing a file by hand.
+
 ## The file
 
 `llm-seat.json` in the client's config directory (`client-core::userdirs`,
@@ -19,7 +30,7 @@ the profile: a file is played as written or not at all.
 | `caps.day_usd`, `caps.month_usd` | The most the games of models with a price may spend together per calendar day and per month, in US dollars. |
 | `caps.day_tokens`, `caps.month_tokens` | The same in tokens, for the games of models without a price. |
 | `profiles.<name>` | Up to 32 letters, digits, `-` and `_`, starting with a letter or digit. |
-| `provider` | `anthropic`, `openai` (any OpenAI-compatible endpoint). Required. `cli` (an agent CLI) is refused, [below](#an-agent-over-mcp). It names a wire protocol, not a vendor: the client calls the first two *Anthropic Messages* and *OpenAI-compatible*, and `base_url` says whose server speaks it (DeepSeek answers both). |
+| `provider` | `anthropic`, `openai` (any OpenAI-compatible endpoint). Required. `cli` (an agent CLI) is refused, [below](tables.md#an-agent-over-mcp). It names a wire protocol, not a vendor: the client calls the first two *Anthropic Messages* and *OpenAI-compatible*, and `base_url` says whose server speaks it (DeepSeek answers both). |
 | `model` | The provider's model id; Required. |
 | `effort` | A word such as `low`, `medium`, `high` (default medium on Anthropic, the endpoint's own elsewhere). |
 | `answer` | `tools`, `json` or `json_schema` (the last two for OpenAI-compatible endpoints). `json` asks the endpoint for a JSON object (`response_format` `json_object`, which `DeepSeek` takes); `json_schema` for one held to the answer's schema (`json_schema`, for an endpoint that refuses a bare object, such as LM Studio). Either way the model is told the answer's fields in its instructions, and when an endpoint turns the one mode down, the error says to try the other. |
@@ -32,7 +43,7 @@ the profile: a file is played as written or not at all.
 | `think_secs` | The longest one answer may take (default 60). |
 | `key_env` | The environment variable the key is read from (default `ANTHROPIC_API_KEY`, or `BAYLEE_LLM_API_KEY` for `openai`), and, with the address's host, the name a key is kept under in this machine's credential store ([below](#where-a-key-is-kept)). |
 | `base_url` | Where the API is: `https://`, or `http://` on loopback only. |
-| `lookup` | Optional, `scryfall` or absent (the default). Every seat may look a card up in this build's card text and its gateway's catalog; `scryfall` lets its lookups also bring a card's Scryfall rulings and the text of a card neither knows ([below](#reports-and-lookups)). The settings panel shows no box for it and keeps it as the file has it. |
+| `lookup` | Optional, `scryfall` or absent (the default). Every seat may look a card up in this build's card text and its gateway's catalog; `scryfall` lets its lookups also bring a card's Scryfall rulings and the text of a card neither knows ([below](reports.md#reports-and-lookups)). The settings panel shows no box for it and keeps it as the file has it. |
 | `fallback` | Optional: the profiles of this file that take a game over when this model is rate limited, out of its quota or failing, first to last: one name (`"backup"`) or a list (`["opus-api", "deepseek"]`), each behind an API ([below](#a-fallback-profile)). A bridge plays this chain unless `--fallback-profile` names another or `--no-fallback` none; a name a command line cannot carry is refused, and one that is no profile of the file or is the profile itself is left out as the chair sits down. A hosted profile names its fallbacks in its definition instead. The settings panel shows no box for it and keeps it as the file has it. |
 
 A model without a price in this build plays only with a `price` or a
@@ -89,8 +100,8 @@ profile's address: the macOS Keychain, the Windows Credential Manager, the
 Secret Service on Linux. The shared `baylee-keyring` adapter retains the native
 Windows/macOS providers and uses MIT-licensed libsecret Rust bindings with the
 dynamically linked LGPL-2.1-or-later system library on Linux; entry names remain
-compatible. See [native credential storage](native-credential-store.md) for the
-dependency inventory, session checks and isolated Linux tests.
+compatible. See [native credential storage](../native-credential-store.md) for
+the dependency inventory, session checks and isolated Linux tests.
 
 - **The entry.** Service `baylee-seat`, account `{key_env}@{host}` (with
   the port where the address names one, `llmseat::keys::KeyEntry`): the
@@ -154,7 +165,7 @@ A flag beats the profile, and the profile beats the build.
   settings; a named profile of another provider is refused, the default
   one is left out with a note, and the model plays with the build's
   defaults. `cli:<tool>` is refused with the sentence of
-  [An agent over MCP](#an-agent-over-mcp).
+  [An agent over MCP](tables.md#an-agent-over-mcp).
 - Nothing named and no default: the house plays.
 - `--effort`, `--answer`, `--max-tokens`, `--price-in`/`--price-out`,
   `--spend-usd`, `--spend-tokens`, `--spend-calls` and `--think-secs` beat
@@ -167,15 +178,9 @@ A flag beats the profile, and the profile beats the build.
 
 ## A fallback profile
 
-A language model behind an API can hand a game to other
-profiles when it cannot answer, rather than to the house: when its
-provider says it is rate limited, busy or out of its quota, or when it
-fails otherwise (owner,
-13.10.2026: the house plays only in an emergency; the staging acceptance's
-`502` mid-game is none; owner, 31.10.2026: a game stays playable when a
-quota or subscription runs out, on the same model elsewhere first and then
-on the next most suitable one). The fallbacks are a **chain**, tried in
-order. The house plays only where the whole chain cannot.
+Try the fallback profiles in order when the provider is busy, out of
+quota or unable to answer. A second route to the same model can keep
+the game going. The house covers a question if no model can answer it.
 
 - **Where the chain comes from.** A profile names it in the settings file:
   `"fallback": "backup"` (one, as it always could) or `"fallback":
@@ -185,8 +190,8 @@ order. The house plays only where the whole chain cannot.
   fallback in order (`--profile primary --fallback-profile opus-api
   --fallback-profile deepseek`), which replaces it; `--no-fallback` plays
   none. A hosted seat gets it from its definition's `fallback`
-  ([below](#a-hosted-seat)), and the collector names its profile's chain
-  explicitly. A fallback's own `fallback` is never followed.
+  ([below](tables.md#a-hosted-seat)), and the collector names its profile's
+  chain explicitly. A fallback's own `fallback` is never followed.
 - **What it takes over on.** A limit: HTTP 429, or an error whose `code`
   or `type` (in the body's `error`, or at its top) is `rate_limited` or
   `busy`, whatever the status; a `Retry-After` in seconds is kept as when
@@ -198,12 +203,9 @@ order. The house plays only where the whole chain cannot.
   hands the rest of the game to the house at once: it answers that
   question and every one after it, no model is asked anything more, the
   seat stays at the table, and the house is declared to it
-  (`SeatCore::limited`, owner after the feedback of 28.10.2026). It used to
-  count as the model unavailable, and the third in a row took the mind off
-  the table: the table held the chair as away for its whole reconnect
-  window, three minutes, before its stand-in played, and the mind came
-  back to be limited again. A failure is still the model unavailable: the
-  house answers, and a run of three takes the mind off the table.
+  (`SeatCore::limited`). This keeps a seat with an exhausted quota from
+  repeatedly disconnecting. For other model failures the house answers
+  the question and three failures in a row take the mind off the table.
 - **The same question, at once, down the chain.** The question the model
   could not answer is asked of the first fallback within what is left of
   that question's budget (`think_secs`, else 60 s): the table does not wait
@@ -234,7 +236,7 @@ order. The house plays only where the whole chain cannot.
   at the game's end as always, and each fallback's beside it.
 - **Only an API takes over.** The model and each fallback play behind an
   API. A ranked AI account's chain is one model on several access paths
-  ([below](#the-ranked-runner)).
+  ([below](ranked.md#the-ranked-runner)).
 
 - **Said.** At sit-down `the fallback backup stands by: …`, or `the
   fallbacks opus-api, deepseek stand by, in this order: …`; at a limit
@@ -250,10 +252,11 @@ order. The house plays only where the whole chain cannot.
   the end `{"fell_back": [{"label", "turn", "answered"}, …]}`; to the table
   a new declaration of each fallback's model before its first answer, so
   the game's record names the model that made each action
-  ([below](#what-the-games-record-says-played)); in the closing line, after
-  everything it said before, `; the fallback (opus-api) answered 12 from
-  turn 3` for each that played, in order (their answers are also among
-  the mind's), and each one's tokens and money on a line of its own.
+  ([below](tables.md#what-the-games-record-says-played)); in the closing
+  line, after everything it said before,
+  `; the fallback (opus-api) answered 12 from turn 3` for each that played,
+  in order (their answers are also among the mind's), and each one's tokens
+  and money on a line of its own.
 
 ## Models and efforts
 
@@ -274,17 +277,9 @@ carry. Models are listed only where no key leaves the machine:
   loopback address is asked.
 - **Typed**: any other id is played as written, labelled with itself.
 
-Efforts are offered only where the build knows which ones the model takes
-(Claude's current models `low` to `max`, `xhigh` from Opus 4.7 on,
-Haiku 5.5 included; OpenAI's GPT-6 models `low` to `max`, and `none`
-beside them on GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna, from their model
-pages of 28.11.2026; DeepSeek's and Mistral's models none it can name). Elsewhere the chair plays the model's
-own default and says so, and the bridge is started with
-`--default-effort`, so an effort the profile names cannot reach a model
-that may refuse it.
-
-On `OpenAI`'s Chat Completions some GPT-6 models call functions only at
-effort `none` (their model pages, 28.11.2026), so a GPT-6 profile on
+(see [the model list](../../crates/baylee-client-core/src/llmseat/models.rs)).
+Otherwise the chair uses `--default-effort`, so a setting from a different
+model cannot cause a refusal. A GPT-6 profile on
 `api.openai.com` answers `json_schema`: with `tools` and any other effort
 its first call can be refused, and the seat then plays the house.
 
@@ -319,9 +314,7 @@ language model is in the book, and a house or scripted game never is.
   the same money.
 - **Periods.** A game counts in the calendar day it reserved in, and that
   day's month: the player's local day where the system says its offset,
-  UTC where it does not. The bridge says which as the game sits down
-  (`reserved $3.00 for this game in the spend book …, counted in
-  2026-09-30 (local time, UTC+02:00)`), and so does a refusal. On unix the
+  and on refusal. On Unix the
   offset is read whatever the number of threads; a zone changed while a
   bridge runs may not be seen until it starts again.
 - **What it holds.** Per game: an id, the time, the day and offset, the
@@ -365,7 +358,7 @@ one line. `llmseat::panel::SeatPanel` decides and is tested in client-core,
   `DEEPSEEK_API_KEY`, LM Studio on this machine (`http://127.0.0.1:1234/v1`,
   no key, its loaded models listed) (`llmseat::seating::Preset`). There is no
   preset for an agent CLI; an agent pairs over MCP ([An agent over
-  MCP](#an-agent-over-mcp)).
+  MCP](tables.md#an-agent-over-mcp)).
 - **The key box.** Under the address of a profile that needs a key: what
   the credential store keeps for that variable and host (*a key is kept*,
   *none kept*, or why there is no store), a box that draws what is typed
@@ -381,8 +374,8 @@ one line. `llmseat::panel::SeatPanel` decides and is tested in client-core,
   *Language model* on every desktop build (`tableseats::offer`): live with
   the bridge, drawn off with its reason without it. Its sheet adds an
   adapter and keeps its key itself
-  ([below](#a-language-model-at-your-table)); this panel is for what the
-  sheet leaves alone (caps, prices, a fallback, the default).
+  ([below](tables.md#a-language-model-at-your-table)); this panel is for what
+  the sheet leaves alone (caps, prices, a fallback, the default).
 - **Faults.** Every refusal of the file stands beside the box it is about,
   in the player's language: `SeatSettings::faults` is the list that
   `parse` and `check` say the first of, so the panel and the bridge refuse
@@ -402,4 +395,3 @@ one line. `llmseat::panel::SeatPanel` decides and is tested in client-core,
 - **Spent.** Today and this month, from the book at the client's clock and
   local offset, with the zone said (`Counted in local time, UTC+02:00.`),
   against the caps as the boxes now say them.
-

@@ -1,11 +1,21 @@
 # Commands
 
-How to build, test, gate, land and run Baylee. Every command runs from the
-repository root. `cargo dev --help` lists every development task
-(`crates/baylee-dev`), `cargo tools --help` the release and asset tools
-(`docs/dev-tools.md`).
+[Documentation](../README.md) › Working here
+
+**What this is.** Commands for local runs, tests and landing a change.
+**For** developers working from the repository root.
+
+**In short.** Start with [the local stack](#running). For a change,
+run [the gates](#build-test-gate). `cargo dev --help` lists development
+tasks and `cargo tools --help` lists [release and asset tools](../dev-tools.md).
+See [the first hour](first-hour.md) for a first checkout.
 
 ## Running
+
+Check the display mapping before a visible run on the owner's Mac.
+Use the OLED's current index with `--monitor` as specified in
+[the workspace rules](../../AGENTS.md). For automated tests start
+with `--no-client` so only the test window opens.
 
 ```bash
 cargo dev stack up                            # local PostgreSQL 18 + feedback + gateway + agent + interactive client (monitor 2)
@@ -14,7 +24,7 @@ cargo dev stack up --world --gate-profile --no-client  # backend-only Adventure 
 cargo dev stack up --central ../baylee-central   # the same, with Central, its website, the Tower authority and Daily/Weekly tasks (see below)
 cargo dev stack status                        # check liveness of the local stack
 cargo dev stack fail-worker --slot 1          # exercise Adventure failover once in a running --world stack
-cargo dev stack client [--monitor 2]          # open an interactive client against the running local stack
+cargo dev stack client [--monitor INDEX]          # open an interactive client against the running local stack
 cargo dev stack down                          # stop the local stack and verify its ports closed
 cargo build -p baylee-engine-local            # build the sibling engine before running a desktop client directly
 cargo run -p baylee-client
@@ -22,8 +32,8 @@ BAYLEE_REPLAY=<record or tape file> cargo run -p baylee-client   # a replay, eve
 BAYLEE_DEV_CONTROL=28770 cargo run -p baylee-client --features dev-control
 BAYLEE_DEV_CONTROL=28770 BEVY_ASSET_ROOT=$PWD cargo run -p baylee-client --features dev-control,dev-reload
 trunk serve index.html --release          # in crates/baylee-client/
-BAYLEE_AGENT_TOKEN=$(openssl rand -hex 32) BAYLEE_AUTH_MODE=guests ./target/debug/baylee-gateway   # 127.0.0.1:28766 (BAYLEE_BIND=0.0.0.0 for every interface); guests, no Central
-BAYLEE_AGENT_TOKEN=<same> ./target/debug/baylee-agent
+BAYLEE_AUTH_MODE=guests ./target/debug/baylee-gateway  # set the same BAYLEE_AGENT_TOKEN in both process environments first
+./target/debug/baylee-agent
 ./target/debug/baylee-engine-server       # dev harness, loopback
 DATABASE_URL=… ./target/debug/baylee-gateway records export --out <new dir>   # anonymised complete game records (no game id, time or account) for training/balancing; the only input they may use (docs/privacy.md)
 BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway pool-facts --out <file>   # the legality facts (the /pool/facts table and the blocked cards) an AI runner's --facts file holds, written on a host that takes no guests; reads the database as it stands, opens no port, mode 0644 (docs/llm-seat.md §"Deck building")
@@ -36,6 +46,8 @@ cargo dev android --run --device <serial>  # build the client as an APK, install
 adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
 ```
+
+### Adventure
 
 - `--world` starts `baylee-realm` with its own disposable database in the
   local PostgreSQL cluster. Two `baylee-world-server` processes connect
@@ -72,6 +84,9 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     worker assignments in the logs. The command refuses to remove the
     last worker. A fresh `stack up --world` after `down` restores both.
     When using a custom `--state-dir`, pass it to every stack command.
+
+### Accounts, Tower and tasks
+
 - `cargo dev stack up` alone signs in guests only: no Central, no Tower, no
   tasks, and "Register" in the client would open the live website.
   `--central <checkout>` takes a sibling Baylee Central checkout and adds the
@@ -154,6 +169,7 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
   revision the workspace pins. The checkout must have that revision's
   migrations and `ops/grants.sql`; another one is refused by name, before the
   build or right after the migration.
+
 ## Build, test, gate
 
 ```bash
@@ -175,7 +191,7 @@ cargo dev central integration --ranked-only --next <folder> # the same, with the
 cargo dev central integration --ai-players-only # only the ranked runners: two AI accounts with house minds play each other
 cargo dev central chat                        # the chat between real clients over a real gateway and a real Central (docs/dev/e2e.md §"Chat between real clients")
 cargo dev gate wasm                           # the browser client's crates for wasm32, warnings denied; part of `land`
-DATABASE_URL=… cargo dev land [--check]       # full + features under the cargo lock, then ff-push to main
+DATABASE_URL=… cargo dev land [--check]       # full + features + wasm under the cargo lock, then ff-push to main
 cargo dev --help                              # every development task (crates/baylee-dev); `cargo tools --help` the release/asset tools
 cargo dev e2e [filter…] [--jobs N]            # the client's end-to-end tests: a real dev-control client per test (docs/dev/e2e.md); local, not CI
 cargo dev lan-network [--sudo]                # the LAN party reached over a network of its own (Linux; docs/lan-party.md); before every release, by hand: neither gate nor CI runs it
@@ -184,21 +200,67 @@ cargo dev api [check]                         # write (check) the API documents 
 cargo dev api serve [--port 28768]            # those documents in Swagger UI, on 127.0.0.1 only
 ```
 
-- Every gate first prints the rustc it runs with and stops when that is not the version `rust-toolchain.toml` pins, which is the one CI uses (`docs/dev/conventions.md` §"The Rust version"). A `RUSTUP_TOOLCHAIN` in the shell or `cargo +stable dev gate` is therefore refused; only `cargo dev gate reach`, which compiles nothing, does not ask.
-- On a branch the full gate tests the crates the diff against the merge base with `origin/main` reaches (owner, 13.11.2026; `crates/baylee-dev/src/reach.rs`): the crate a changed file lies in, every crate whose source names the file or a directory above it (`include_str!`, `#[path]`, a joined path, a walk from `join("crates")`), and from there every crate that depends on one of them, dev- and build-dependencies included. A manifest, the lock file, the toolchain, `.cargo/` or `.config/`, and a file outside every crate that no source names and CI would build, make it every crate; so does a diff that reaches none. fmt, clippy over every crate and target, the benches, `validate` and the API documents run at every scope, so a change that breaks a dependent's build is caught. `--workspace` tests every crate, `cargo dev land` does the same before it pushes, and CI runs everything; `cargo dev gate reach` prints the crates and the reason for each.
-- The gate's `test` step is built unstamped (`BAYLEE_BUILD_STAMP=none`, `crates/baylee-build/build.rs`) and without debug info (`[profile.gate]`). A stamp made every commit recompile and relink the client, the gateway, the game host and their test binaries, and `dsymutil` took about ten minutes for each of the client's: a gate build with no source change took 934 s on 13.11.2026. A by-hand run in that profile sets the same variable, or it re-stamps `target/gate`: `BAYLEE_BUILD_STAMP=none cargo nextest run --cargo-profile gate …`.
-- A cargo started by `cargo dev` gets the caller's environment and not `baylee-dev`'s package variables (`CARGO_PKG_*`, `CARGO_MANIFEST_DIR`; `run::cargo`). With them `ring`'s build script ran again whenever a gate followed a cargo command typed by hand, or the other way round, and everything above `ring` was compiled again each time.
-- The full gate and the feature gate compile through [sccache](https://github.com/mozilla/sccache) where it is installed (`brew install sccache`; owner, 13.11.2026, not measured yet): a dependency compiled before, in any worktree, is taken from its cache instead of being compiled again in a cold `target`. Workspace crates are built incrementally and pass through it uncached. `BAYLEE_SCCACHE=0` turns it off, a `RUSTC_WRAPPER` of your own is left alone, and `sccache --show-stats` shows what it did.
-- The full gate leaves out the tests in `LOCAL_TO_THEIR_PATH` (`crates/baylee-dev/src/gate.rs`) while the diff against the merge base with `origin/main` (commits, working tree, untracked files) touches nothing under their path, and prints one line naming them (owner, 06.11.2026). Today that is `streamed_frames_match_collecting_conversion_with_bounded_memory` under `crates/baylee-train/`. The test is not ignored: `cargo nextest run -p baylee-train streamed_frames` runs it, `cargo dev gate --all` or `BAYLEE_GATE_ALL=1` (also honoured by `cargo dev land`) runs every test, and a gate that cannot diff (no `origin/main`) runs every test. CI does not run `baylee-train` at all (`--exclude baylee-train`), so nothing changed there. A test belongs on the list only when it is slow because of what it exercises, never because it is badly built.
-- The gate's `test` step builds in the profile `gate` (`Cargo.toml`): the dev profile with the engine, core, card DSL, AI, gamehost, client-core, client and trainer at opt-level 1, in `target/gate`. The slowest tests run 3 to 5 times faster there; the dev profile stays at opt-level 0 because the same setting there made every rebuild 30 to 35 s slower (measured 10.11.2026). A test that fails only in the gate is reproduced with `cargo nextest run --cargo-profile gate …`.
-- On Linux the `test` step links its programs for a fixed address (`FIXED_ADDRESS` in `crates/baylee-dev/src/gate.rs`): each test is a process of its own, and at a random address each start copied and rewrote the card pool's 144 MB of tables. It cut 2,808 card tests from about 40 s to 4 s on 24 threads (22.12.2026). No shipped build is linked so.
-- Benches are not run by nextest: it starts a bench target with `--bench`, so criterion measured every bench for about ten seconds as a "test" (26,757 tests, 2,000 s of the 6 Nov. gate). The gate's `test` step runs `--lib --bins --tests --examples`, and its `bench-smoke` step runs every bench once (`cargo test --workspace --bench <name>` for each `[[bench]]` without `required-features`: `decisions`, `client`, `frames`, `basics`; a new bench joins that list in `crates/baylee-dev/src/gate.rs`: criterion's test mode, no `--bench`). A bench may size itself down in that mode (`baylee-ai`'s army) by testing for `--bench` in `std::env::args()`; `cargo bench` still measures the full size under the same names. `test-rules` runs the same four target kinds without the smoke step.
-- `lint-rules`/`test-rules` (`.cargo/config.toml`) exclude only `baylee-client`, never a hand-written crate list. Run the full gate before every push.
-- Non-default features: `dev-control`, `dev-reload`, `dev-dylink` (desktop client), `dev-table` (gateway), `test-support` (client-core), `fuzz` (engine: `Engine::fingerprint`, every field, for a fuzzer; `Engine::projection_is_fresh`), `fork` (engine: `Engine::fork_for`, through gamehost's `foresight`, which the engine server and the client turn on for the house's bounded search, so `--workspace` builds have both and `shipped-features` checks that the shipped graph names the fork; its bench is `cargo bench -p baylee-engine --features fork --bench fork`), `simulation` (gamehost: the harness around the fork, `Session::fork_for` and the measurement hooks, for training and evaluation only; `shipped-features` fails if a hosting crate enables it, so the training crates turn it on through `baylee-train/onnx`, never a default, since `--workspace` builds unify every member's defaults into shipped binaries (`shipped-features` checks that too)), `mutate` (cards: `BAYLEE_MUTATE`, on only through the engine's dev-dependencies; `docs/verification-hooks.md`). `--workspace` builds none, so run `cargo dev gate features` locally before every push: shared code (a type `devctl.rs` uses) breaks feature builds, and a feature can make an import live that `-D warnings` flags only then. This development matrix does not run in CI. CI's `shipped-features` job runs only `cargo dev gate shipped-features`, checking that verification hooks stay out of shipped feature graphs without building the development configurations. Android's dev-control shim is not checked while mobile support is coming soon. Never `--all-features`: nobody runs it.
-- The API documents (`docs/api/`: the gateway's public and admin routes, its sockets as AsyncAPI, the feedback service) are generated by oas-forge (crates.io, `tools/api-docs`) from the handlers' doc comments (`@route`, `@return`, … and `/// @openapi` on the types; the DSL is oas-forge's `docs/route-dsl.md`). The gate's `api` step (`cargo dev api check`) and CI's `validate` job run the same check of `tools/api-docs`: it fails on an error, on a stale document, and on a route a router registers that its documents lack (or the reverse). Write the API text with `@summary` and `@description` and keep developer prose below `@internal`; `$Type` and fragment names go in backticks (clippy's `doc_markdown`). Swagger UI comes from jsDelivr at a pinned version with subresource integrity (owner, 21.10.2026).
-- Landing (owner, 08.10.2026; desktop scope updated 24.10.2026): a change lands on main after the full, feature and wasm gates without waiting for CI; `cargo dev land` does it (fast-forward only, never rebases or forces). CI runs on the main push, and a release needs that run green with every `REQUIRED_JOBS` entry (`baylee-tools release`); a docs-only push runs only fmt and tests and is not taggable. PRs run the quick half (fmt, clippy, the debug suite as one nextest job per package group, shipped-features, validate, deny, web-feedback, each as its inputs changed; label `ci:full` for everything). `cargo dev ci-groups` lists the groups; `BAYLEE_BUILD_STAMP=none cargo dev ci-groups run <group> -- nextest run --cargo-profile gate --lib --bins --tests --examples` runs one group's tests as CI does. The browser client is compiled by the version commit's server package, with warnings denied and a size budget. Android and iOS are coming soon. Table and triggers: `docs/releasing.md` §"CI".
-- Main pushes also run the tests in `--release` (`ci-release` profile; never hide required behaviour in `debug_assert!`), `shipped-features`, `scryfall-cache` + `validate`, benches, MSRV, `cargo-deny`, `cargo-audit` and the five client packages (each row in two halves on runners of their own, `cargo build-engine` and `cargo build-client-front` in `package-check`, the renderer half packing its row once its engine half's part is there, or `package` on GitHub's image for a row built on the owner's machines; never shipped: a tag builds `dist` and PGO, `docs/releasing.md` §"Build reuse and caches"; `cargo check-client`). Only the client is built for every platform; servers and tools run on Linux x86_64 (owner, 29.10.2026). The nightly adds the five-platform `build` matrix: every binary and target on Linux x86_64, the client elsewhere, and on Linux arm64 also the gateway, agent and engine server (`cargo build-servers`). The development-feature matrix is local-only. Only main pushes write Actions caches (50 GB per repository since 16.12.2026, `docs/releasing.md` §"CI"). Every job has `timeout-minutes`.
-- macOS uses `-Csplit-debuginfo=packed`. Builds crawl? Check `stat -f %z target/debug/deps`; sweep by renaming `target/debug` away.
+### Which checks run
+
+The gates check the compiler against `rust-toolchain.toml` before
+building. `cargo dev gate reach` just explains the scope.
+
+On a branch, the full gate selects tests from the diff against the
+merge base with `origin/main`. It includes dependent crates and files
+read from outside a crate. Changes to shared build inputs or an
+uncertain scope can select everything. See [reach.rs](../../crates/baylee-dev/src/reach.rs).
+Formatting, workspace clippy, bench smoke tests, validation and the API
+check run regardless of the selected crates.
+
+`--workspace` includes every crate. The slow tests in `LOCAL_TO_THEIR_PATH`
+can still be left out when their inputs are unchanged. Use `--all` or
+`BAYLEE_GATE_ALL=1` to include them. The gate lists skipped tests.
+Reserve that list for inherently expensive work.
+
+To reproduce a gate failure use
+`BAYLEE_BUILD_STAMP=none cargo nextest run --cargo-profile gate …`.
+The gate profile optimizes selected crates and omits debug information.
+An unstamped build avoids relinking on every commit. See the
+[local gate measurements](../history/2026-11-13-gate.md).
+
+- `run::cargo` restores the caller's environment so a dependency's build script sees the same inputs as a direct invocation.
+- The full and feature gates use [sccache](https://github.com/mozilla/sccache) if installed. They respect `RUSTC_WRAPPER`. Use `BAYLEE_SCCACHE=0` to opt out or `sccache --show-stats` to check reuse.
+- Linux links gate tests at a fixed address so each test process can share the card tables. Keep this setting out of shipped builds.
+- Nextest runs libraries, binaries, tests and examples. Run benches once in Criterion test mode under `bench-smoke`, since nextest's `--bench` starts a measurement. Register new smoke targets in [gate.rs](../../crates/baylee-dev/src/gate.rs).
+- `lint-rules` and `test-rules` exclude the desktop client. Run the full and feature gates before landing.
+
+### Feature combinations
+
+Run the development matrix locally with `cargo dev gate features`.
+Workspace defaults miss these combinations. CI's `shipped-features`
+checks release graphs for unwanted hooks. It does not exercise development
+features. Avoid `--all-features` because it unifies unrelated configurations.
+
+- `dev-control`, `dev-reload` and `dev-dylink` belong to desktop development. The gateway has `dev-table` and client core has `test-support`.
+- Engine `fuzz` exposes the fingerprint and projection checks. Card mutation belongs to tests. See [verification hooks](../verification-hooks.md).
+- Game hosting enables engine `fork` through `foresight` for the house search. Measure with `cargo bench -p baylee-engine --features fork --bench fork`.
+- Keep gamehost `simulation` out of hosting crates and workspace defaults. It exposes training and evaluation hooks. Training enables it through `baylee-train/onnx`.
+
+### API documents and landing
+
+`cargo dev api` generates the gateway and feedback specifications from
+handler comments and type annotations with oas-forge. Use `@route`,
+`@return`, `@summary`, `@description` and `/// @openapi` on types.
+Put developer notes below `@internal` and wrap type and fragment names
+in backticks. The gate checks for stale output and compares documented
+routes with registered routes. Swagger UI uses a pinned version from
+jsDelivr with subresource integrity.
+
+`cargo dev land` runs the full workspace, feature and browser gates,
+then fast-forwards main. It never rebases or force-pushes. Check
+[the CI requirements](../releasing/ci.md) before tagging that commit.
+`cargo dev ci-groups` lists the groups. To run one locally use
+
+```bash
+BAYLEE_BUILD_STAMP=none cargo dev ci-groups run <group> -- nextest run --cargo-profile gate --lib --bins --tests --examples
+```
+
+- macOS uses `-Csplit-debuginfo=packed`. If builds slow down, check the size of `target/debug/deps`.
 - Without `RUST_LOG=info` a gateway writes errors alone, and an agent warnings, errors and the beginning and end of each engine.
 
 ## Single tests
@@ -313,6 +375,8 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
   compares the selected output without writing; follow a restoration with
   `codegen --tables` to update the compiled-pool tables.
 - Codegen (even `--check`) never runs in CI; `validate` checks committed cards.
+
+## Client development
 
 - `dev-control` is a loopback HTTP harness (input, `/state`, `/screenshot`; `/timescale /pause /step` drive `Time<Virtual>`, zero refused). Compile-time only; never ship it. `docs/client.md` §"Driving the client without its window".
 - `dev-reload` hot-reloads embedded WGSL; needs `BEVY_ASSET_ROOT` and `BAYLEE_DEV_CONTROL`. `docs/client.md` §"Editing a shader without stopping the game".

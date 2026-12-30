@@ -1,80 +1,113 @@
-# Central native login integration
+# Signing in through Baylee Central
 
-The native client signs in at `https://central.baylee.app` for a gateway that
-takes Central sign-ins: `central: true` in its `GET /auth/config`, which a
-gateway with `BAYLEE_CENTRAL_CONFIG_FILE` and a mode that takes Central's
-accounts answers (§"Who a gateway lets in"). Choosing one turns the
-account form into Central's; the sign-in restores the account's gateways and
-admits the player to the one chosen. Since the cutover (§"Cutover") nobody
-registers or signs in with a password at any gateway.
+[Documentation](README.md) › Accounts
 
-A native launch starts at Central's sign-in (`LobbyState::new`), and signing
-out comes back to it; the account's gateways load once signed in. A player
-with no account registers at baylee.app, plays offline or presses *Continue
-without an account* (`central::without_account`), the door under that form:
-it turns Central off and opens the device's own gateways, so nobody stands
-before a closed door, least of all while Central is down. Nothing typed for
-Central stays behind it, and it stands still while a sign-in is out. Only then
-are the device's addresses asked about themselves: Central's form keeps them
-to itself. A gateway chosen from that list lets in whom its mode lets in (§"Who
-a gateway lets in"), a guest through the gateway's own guest face and terms
-sheet, never by anything the door accepted. The door is the player's own press:
-`‹` and Esc do nothing on this form.
+**What this is.** Where an account signs in and what a gateway can learn.
+**For** client and gateway developers and operators linking a gateway.
 
-A gateway that does not take Central's accounts (no `central`) has no sign-in and
-no sign-up to offer, so its face shows neither (`Lobby::guests_only`): the guest
-door where it takes guests, offline and the way back are the face. That rests on
-nothing else a gateway says, because a form there would be a hostile gateway asking
-for a password, and the client refuses every route that would carry one: a password
-goes to Central or nowhere.
+**In short.** A password goes only to Central. The client asks Central
+for admission to one gateway. That gateway opens its own session and
+checks it locally. A player can also choose to continue without an
+account and use a gateway that allows guests.
 
-The same list is where a session that ends without signing out lands: Later on
-Central's terms, a failed move, or Central ending the session. Wherever it
-stands with Central off, *Sign in with an account*
-(`central::back_to_sign_in`) goes back to the form a launch opens. `‹` on
-Central's form goes back to the device's list only on a form opened for a chosen
-gateway or a link, which has no door because it needs no second way off.
+See [sign-in and keys in pictures](overview/sign-in-and-keys.md).
 
-The official gateway is bound to Central through its bridge since
-beta.8a (22.10.2026): new accounts register at baylee.app, and an account from
-before moves to Central at its first sign-in in the client (§"Legacy
-migration"). `baylee-account` wraps the pinned Central SDK using a
-transport that always verifies TLS, rejects redirects, bounds responses and
-discards remote diagnostics. Passwords and central sessions are never forwarded
-to arbitrary saved gateways. OPAQUE and authenticated client encryption are in
-the reusable Central libraries, not a client-defined password hash scheme.
+The native account transport verifies TLS, refuses redirects, limits the
+size of responses and discards remote diagnostics. Use the pinned SDK
+for OPAQUE and authenticated encryption. Never forward a Central session
+to a saved gateway. Only the admission for that gateway belongs there.
+
+## Who a gateway lets in
+
+Use [the gateway's mode and link](central-login/gateways.md#who-a-gateway-lets-in)
+to interpret `GET /auth/config`. A gateway can link through a token or
+an operator configuration. Never let a saved address supply a password
+form. It cannot be trusted with account credentials.
+
+The native client opens Central's form. Signing in restores the account's
+gateways. *Continue without an account* clears the form and opens the
+device's list. The client waits for that choice before querying the
+device's gateways. Esc does not select guest play. A form opened for a
+specific link or gateway can return to the list.
+
+### Linking a gateway with a token
+
+[Register an origin and apply its scoped token](central-login/gateways.md#linking-a-gateway-with-a-token).
+
+### The official gateway's aliases
+
+[Which addresses can share chat and which must stay distinct](central-login/gateways.md#the-official-gateways-aliases).
+
+### Sessions
+
+[Follow the Central token, gateway admission and local bearer](central-login/gateways.md#sessions).
+
+### When Central cannot answer
+
+[Revocation and admission after a restart](central-login/gateways.md#when-central-cannot-answer).
+
+### Account-bound game recovery
+
+[Recover the seat for the admitted account](central-login/gateways.md#account-bound-game-recovery).
+
+## Signing in from the website
+
+[Pair an installed client](central-login/browser.md#signing-in-from-the-website).
+
+### Signing in from a browser
+
+[Use a gateway's own play page](central-login/browser.md#signing-in-from-a-browser).
+
+### Baylee's own page
+
+[Use the independent play origin](central-login/browser.md#baylees-own-page).
+
+### The account in another program
+
+[The boundary between account jobs and the game](central-login/browser.md#the-account-in-another-program).
+
+### The account's worker in a page
+
+[What survives a reload and what ends the session](central-login/browser.md#the-accounts-worker-in-a-page).
+
+## Legacy migration
+
+[Move an old gateway account](central-login/migration.md#legacy-migration).
+Wait for explicit legacy discovery. A network failure cannot authorize
+a different password flow.
+
+### Cutover
+
+Gateways no longer accept or export passwords. Before upgrading a
+pre-cutover installation, check the [migration boundary](central-login/migration.md#cutover).
+The [cutover record](history/legacy-cutover-2026-11-19.md) and
+[deployment reviews](history/2026-12-30-central-migration.md) document the change.
+
+### Settings and synchronization
+
+[Restore preferences and reconcile changes](central-login/migration.md#settings-and-synchronization).
 
 ## Central's protocol
 
-Every native request to Central names the protocol it speaks in the
-`Baylee-Central-Protocol` header (`central_api::PROTOCOL_HEADER`), and the
-client, the gateway, the Tower service and the ranked runner all send
-`central_api::PROTOCOL_VERSION`, so the pin decides it. Since the AI players' pin
-Baylee speaks Central protocol **3**: it reads AI players' badges (the
-`ai` and `opponent_ai` fields), a search says which AI opponents it accepts
-(`SeatRequest::Join.ai`, `AiOpponents::None` until the search card asks),
-and a board says whom it lists (`Request::Board.players`). Central serves 2
-and 3 (`central_api::PROTOCOL_VERSIONS`) and leaves out of a caller of 2's
-replies what 3 added, so a client of 2 is never seated against an AI
-(baylee-central `docs/ai-players.md` §6). This is not the game protocol:
-Central's relay names that one itself (`GAME_PROTOCOL` in central-http's
-`ranked_socket/upstream.rs`, 70, the same as `baylee_protocol::PROTOCOL_VERSION`),
-and a step of either needs the other repository in the same move.
+The native SDK sends `central_api::PROTOCOL_VERSION` in
+`Baylee-Central-Protocol`. Central accepts the versions in
+`PROTOCOL_VERSIONS`. The current caller uses 3. Version 2 omits AI
+opponent selection and associated fields (see `central:docs/ai-players.md`).
 
-`deny.toml` and the audit job exclude this advisory only under that reviewed
-scope. The required `shipped-features` job and local feature gate run
-`crypto-bigint-scope`: Cargo metadata resolves all features, including inactive
-optional consumers, without compiling them. It must name the exact registry versions
-above and the exact Central source revision. Reverse dependencies must remain
-`crypto-bigint ← elliptic-curve ← opaque-ke/voprf ← central-crypto`, with no
-additional consumers. Changed sources, versions or consumers fail the gate
-and require re-review or removal of the exception. The guard checks the
-resolved dependency graph without building the client or changing crypto.
+The ranked relay speaks the game protocol to hosts. Change
+`GAME_PROTOCOL` in Central's `ranked_socket/upstream.rs` together with
+Baylee's [protocol version](../crates/baylee-protocol/src/lib.rs).
+Check the [workspace pin](../Cargo.toml) before assuming a new SDK
+feature is available.
 
-Sources reviewed: Central's pinned `crates/central-crypto/src/opaque.rs`;
-`opaque-ke`'s `key_exchange/group/ristretto255.rs`; `voprf`'s
-`group/ristretto.rs`; and `elliptic-curve`'s hash-to-field message-expansion
-and domain implementations. The lasting upgrade path is a compatible
-upstream SDK migration to a fixed bigint dependency, with protocol and
-stored-credential compatibility checked before changing the suite.
+### Bigint advisory scope
 
+Keep the advisory exception only within the [reviewed dependency graph](../crates/baylee-dev/src/shipping/bigint.rs).
+The shipping gate checks the exact Central revision, registry versions
+and reverse dependencies with all features, including optional consumers.
+A change to any of these requires a fresh review or removal of the exception.
+Record the evidence with the [pin reviews](history/2026-12-30-central-pins.md).
+
+## Development and rollout
+
+[Run an isolated fixture and verify a change across both repositories](central-login/development.md).

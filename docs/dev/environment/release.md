@@ -1,7 +1,17 @@
+# Release settings
+
+[Documentation](../../README.md) › [Environment variables](../environment.md)
+
+**What this is.** Settings for mobile builds, macOS runners and server
+packages. **For** the maintainer and release operators.
+
+**In short.** Set each variable only on the host that uses it. Keep
+signing material separate from the services that run the result.
+
 ## Mobile release
 
 `cargo dev mobile-release` reads these on the signing host
-([the steps](../mobile.md#the-android-package-of-a-release)). No server has
+([the steps](../../mobile.md#the-android-package-of-a-release)). No server has
 any of them, and a workflow only the two secrets named below the table.
 
 | Environment variables | Value |
@@ -19,7 +29,7 @@ passwords out of command lines and files.
 
 GitHub's environment `mobile-release` has two secrets for `android.yml`, and
 no process here reads them
-([what protects them](../mobile.md#where-the-android-key-is)):
+([what protects them](../../mobile.md#where-the-android-key-is)):
 `BAYLEE_ANDROID_STORE_PASSWORD`, the same password, and
 `BAYLEE_ANDROID_KEYSTORE`, which there is the keystore itself in base64 and
 not its path.
@@ -46,9 +56,9 @@ readable by the deploy user, no secrets; `docs/deploy-hooks.md`):
   `release` takes the tag's signed server package, verified against
   `/etc/baylee/server-release-keys` (`docs/deploy-hooks.md` §"Release
   packages"). Any other value stops every deploy.
-- `BAYLEE_DEPLOY_KEEP_GAMES=1`: keep running games across a deploy (above,
-  and `docs/deploy-hooks.md` §"Keeping games across a deploy").
-- `BAYLEE_DEPLOY_TOWER_ENGINE`: the Tower cohort's pinned engine (above).
+- `BAYLEE_DEPLOY_KEEP_GAMES=1`: keep running games across a deploy (see
+  `docs/deploy-hooks.md` §"Keeping games across a deploy").
+- `BAYLEE_DEPLOY_TOWER_ENGINE`: the Tower cohort's pinned engine ([Tower settings](../environment.md)).
 - `BAYLEE_DEPLOY_ROOM_GRACE` (the environment only, not `deploy.env`):
   minutes a waiting room alone may hold a deploy (60).
 
@@ -66,4 +76,3 @@ seed, one a line where a release is signed with more than one key
 `part` reads `CARGO`, `RUSTC`, `RUSTUP`, `TRUNK` and `NPM` (default: the ones
 on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
 `GITHUB_RUN_ID` for the manifest.
-

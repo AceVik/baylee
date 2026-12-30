@@ -1,4 +1,8 @@
-### Cutover
+# Account migration reviews collected on 30 December 2026
+
+See [account migration](../central-login/migration.md) for the current rules.
+
+## Cutover
 
 The cutover is done. The owner decided it on 30.10.2026: in one maintenance
 window the official gateway's password accounts were copied into Central's
@@ -10,7 +14,7 @@ the export tool (`baylee-gateway legacy export`) and the column
 `m20261119_000032_drop_account_password` drops. The procedure and the export
 document are kept as history in `docs/history/legacy-cutover-2026-11-19.md`.
 
-### Deploying this
+## Deploying this
 
 Central, gateways and clients change together; old ones are not supported (owner,
 06.11.2026, while nobody uses baylee.app yet). `PROTOCOL_VERSION` moved to 38.
@@ -36,33 +40,6 @@ request, and it shows its own failed sign-in sentence ("Sign-in or restore faile
 Its updater is unaffected, so the launch that finds the update still runs the old client
 and the next is fixed. A client started between steps 1 and 2 never sees this. From this
 release on, a client too old says so in its own words (`docs/protocol.md` §"Refusals").
-
-### Deployment handoff to the owner's MacBook
-
-The owner chose on 19 October 2026 to continue production provisioning from the
-MacBook, where the SSH identity for `<user>@<server>` is configured. This Windows
-review performs no production deployment or live-user migration. Central's
-reviewed integration is on public `main` at
-`21d7e120120c1e5f5e4bdd2b487519384fabaac6` (registration with beta keys and the
-browser listener, 21.10.2026); Baylee pins that exact revision.
-
-Before publishing a client release, implement and review the production account
-launcher and database connector. Central currently exposes the isolated
-`--dev-accounts-stdin` launcher; putting that development process behind a public
-reverse proxy is not a production setup. Preserve live issuer/audience checks,
-verified database TLS, least-privilege runtime grants, persisted OPAQUE/bridge
-secrets, backup/restore evidence and bounded login/discovery abuse controls.
-Provision `https://central.baylee.app`, then deploy the compatible gateway bridge
-and perform staging migration/restore checks before any real-account cutover.
-See Central's `docs/status.md`, `docs/native-login.md`, `docs/postgresql.md` and
-`docs/gateway-registry.md` for the existing boundaries and exact grants.
-
-The native client now reads and writes its private deck library through encrypted
-Central objects. A fresh login restores deck heads, card rows and saved versions.
-Compatible gateway rows can be imported with their original source identities.
-Durable Central replay archives remain planned. The implementation, source
-migration boundaries and replay design are recorded in
-[the private library plan](proposals/central-private-library-plan.md).
 
 ## Follow-up review, 19 October 2026
 
@@ -92,7 +69,7 @@ The Linux keyring chain initially blocked the dependency check because
 (RUSTSEC-2026-0371/0370/0372). The shared `baylee-keyring` adapter now removes that
 chain and uses the system libsecret provider through safe Rust APIs. Its isolated
 Linux fixture verifies compatibility with old entries, round trips and refusal
-of ambiguous matches; see [native credential storage](native-credential-store.md).
+of ambiguous matches; see [native credential storage](../native-credential-store.md).
 The final graph passes the advisory check with the existing, separately recorded
 `ruzstd` and `ttf-parser` exceptions in `deny.toml`; no new advisory suppression
 was added. Central's separate graph is checked independently.
@@ -115,4 +92,3 @@ web tests, type checks, strict lint and production build passed. A Unix-only
 vault migration test now imports its filesystem trait explicitly; its Linux
 verification belongs to CI. These results do not claim a production rollout or
 an independent security audit.
-
