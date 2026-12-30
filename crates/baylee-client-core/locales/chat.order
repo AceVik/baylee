@@ -415,3 +415,5 @@ CheckDeviceMissing
 CheckAsksYou
 CheckKeysBroken
 UnopenedAhead
+ToastTableLine
+ToastTeamLine

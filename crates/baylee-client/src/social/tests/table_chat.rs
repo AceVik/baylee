@@ -4,9 +4,10 @@
 
 use baylee_client_core::notices::{Kind, Level};
 use baylee_client_core::social::{ChatTab, Intent, TabFilter};
+use baylee_protocol::social::Conv;
 use bevy::prelude::*;
 
-use super::older::{FIRST, SECOND, hear, rig, sit};
+use super::older::{FIRST, SECOND, hear, hear_in, rig, sit};
 use super::pane::Rig;
 use crate::hud::{MenuAction, MenuButton};
 use crate::notices::{self, Notices, bubble::SpeechBubble};
@@ -241,4 +242,36 @@ fn a_table_chat_switched_off_only_counts() {
     rig.frames(3);
     assert!(bubble(&mut rig).is_none());
     assert_eq!(unread(&rig), 1);
+}
+
+/// The table's lines and the team's come up at one button, and an answer goes where
+/// the line came from.
+#[test]
+fn a_line_to_the_team_says_so() {
+    let mut rig = with_the_button();
+    let team = Conv::Team {
+        game: FIRST.into(),
+        team: 0,
+    };
+    hear_in(&mut rig, &team, "keep your blockers");
+    rig.frames(3);
+    assert_eq!(bubble(&mut rig).unwrap().1, "TeamBob: keep your blockers");
+    {
+        let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
+        let mut prefs = host.machine().unwrap().prefs().clone();
+        prefs.toast_text = false;
+        host.act(Intent::SetPrefs(prefs));
+    }
+    hear_in(&mut rig, &team, "attack left");
+    rig.frames(3);
+    assert_eq!(
+        bubble(&mut rig).unwrap().1,
+        "TeamBob#0012 wrote to your team+1"
+    );
+    hear(&mut rig, FIRST, "your turn");
+    rig.frames(3);
+    assert_eq!(
+        bubble(&mut rig).unwrap().1,
+        "Bob#0012 wrote at your table+2"
+    );
 }

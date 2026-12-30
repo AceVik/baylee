@@ -342,6 +342,14 @@ ToastMention = { $player } mentioned you
 # Arguments: player, group
 ToastGroupLine = { $player } wrote in { $group }
 
+# A line arrived at the table, and the notice does not quote it.
+# Arguments: player
+ToastTableLine = { $player } wrote at your table
+
+# The same for the team's own chat.
+# Arguments: player
+ToastTeamLine = { $player } wrote to your team
+
 # A friend came online.
 # Arguments: player
 ToastOnline = { $player } is online

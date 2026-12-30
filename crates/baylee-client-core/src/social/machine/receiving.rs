@@ -440,9 +440,9 @@ impl Social {
         Verdict::Shown(kind)
     }
 
-    /// The toast a line from someone else raises: a mention, a group line,
-    /// or a whisper (with its text, or without when the player keeps it
-    /// quiet).
+    /// The toast a line from someone else raises: a mention, a line of a group,
+    /// the table or the team, or a whisper (with its text, or without when the
+    /// player keeps it quiet).
     fn line_toast(
         &self,
         conv: &ConvId,
@@ -460,6 +460,10 @@ impl Social {
             (ChatPhrase::ToastMention, vec![name])
         } else if let Some(group) = group {
             (ChatPhrase::ToastGroupLine, vec![name, group])
+        } else if let Conv::Table { .. } = conv {
+            (ChatPhrase::ToastTableLine, vec![name])
+        } else if let Conv::Team { .. } = conv {
+            (ChatPhrase::ToastTeamLine, vec![name])
         } else if self.prefs.toast_text {
             (ChatPhrase::ToastWhisper, vec![name, body.preview().text])
         } else {
