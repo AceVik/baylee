@@ -1,5 +1,6 @@
 //! A single short light cue behind the result and a small engraved
 //! ornament in the existing top margin. Neither is an input surface.
+use crate::quality::OnTheMove;
 use bevy::{prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
 
 /// Progress, victory flag, ornament flag, current veil opacity.
@@ -16,6 +17,7 @@ impl UiMaterial for Light {
 }
 
 #[derive(Component)]
+#[require(OnTheMove)]
 struct Shot {
     emblem: bool,
     elapsed: f32,
@@ -114,7 +116,7 @@ fn advance(
             light.params.w = opacity;
         }
         if progress >= 1. && opacity >= 1. {
-            commands.entity(entity).remove::<Shot>();
+            commands.entity(entity).remove::<(Shot, OnTheMove)>();
         }
     }
 }

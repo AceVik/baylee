@@ -76,6 +76,17 @@ impl Journey {
         self.destination != Destination::Hidden
     }
 
+    /// Whether the cover itself is on the move at `now`: the players come in,
+    /// or it flies off. What it waits for in between may take minutes.
+    pub fn moving(&self, now: f64) -> bool {
+        self.active()
+            && self.error.is_none()
+            && (self
+                .lineup_since
+                .is_some_and(|shown| now < shown + LINEUP_SECONDS)
+                || self.visible_departure().is_some_and(|at| at <= now) && self.progress(now) < 1.0)
+    }
+
     /// Takes the loading progress, `ready` of `total`, and the time left before the table starts, if it is known, at `now`.
     pub fn synchronize(&mut self, ready: u32, total: u32, starts_in: Option<f64>, now: f64) {
         self.ready = ready;
@@ -180,8 +191,12 @@ mod tests {
         assert!(trip.visible_departure().is_none());
         trip.synchronize(2, 2, Some(1.5), 26.0);
         assert_eq!(trip.visible_departure(), Some(27.5));
+        assert!(trip.moving(20.0) && trip.moving(24.9));
+        assert!(!trip.moving(26.0), "all there, and waiting");
+        assert!(trip.moving(27.5) && !trip.moving(27.5 + FLIGHT));
         trip.fail("cancelled".to_owned());
         assert!(trip.visible_departure().is_none());
+        assert!(!trip.moving(20.0));
     }
 
     #[test]

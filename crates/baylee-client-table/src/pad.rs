@@ -118,6 +118,15 @@ impl Pads {
         self.leads.map(|_| self.family)
     }
 
+    /// Whether somebody holds the one used last: a button of it is down or a
+    /// stick held over, which says nothing new from frame to frame.
+    #[must_use]
+    pub fn in_hand(&self) -> bool {
+        self.leads
+            .and_then(|leads| self.readers.get(&leads))
+            .is_some_and(Reader::in_hand)
+    }
+
     /// What the skip was held for is over: it counts again once it is pressed
     /// anew.
     fn drop_the_skip(&mut self) {

@@ -408,6 +408,7 @@ impl Crosses for Admission {
 choice!(Started as StartedWire {
     Job { job: [u8; 16], within_secs: u16 },
     Declined(why: assistant::Declined),
+    Unlisted(cards: Vec<u8>),
 });
 choice!(Polled as PolledWire {
     Pending { secs: u16 },
