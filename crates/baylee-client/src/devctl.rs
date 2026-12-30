@@ -698,7 +698,6 @@ fn shell_knobs(
                 && crate::lobby::drafting::fixture::stage(lobby, scene);
             said.push(format!("\"draft\":{shown}"));
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(lobby) = lobby.as_mut() {
             said.extend(lobby_fixtures(&mut commands, lobby, body));
         }
@@ -730,7 +729,6 @@ fn shell_knobs(
 
 /// The lobby's made-up scenes for a picture: a signed-in account, the ranked
 /// page, a card fill's stage, a sample deck, a hosted room and the ban lists.
-#[cfg(not(target_arch = "wasm32"))]
 fn lobby_fixtures(
     commands: &mut Commands,
     lobby: &mut crate::lobby::LobbyState,
