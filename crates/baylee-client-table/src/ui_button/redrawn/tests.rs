@@ -49,6 +49,7 @@ fn redraw(commands: &mut Commands, panels: &Query<Entity, With<Panel>>) {
 
 fn app() -> App {
     let mut app = testing::app();
+    testing::at_pointer(&mut app, Deed(1));
     app.init_resource::<Done>()
         .init_resource::<Redraw>()
         .add_systems(Startup, |mut commands: Commands| draw(&mut commands))
@@ -130,8 +131,34 @@ fn a_press_is_answered_once_wherever_its_panel_is_drawn_anew() {
     }
 }
 
-/// The very next frame after the one the button went down in: a touchpad's
-/// tap, and every fast click on a slow page.
+#[test]
+fn a_lift_without_a_current_hit_uses_the_last_touch() {
+    let mut app = app();
+    let id = PointerId::Touch(1);
+    frame(&mut app, id, (1, true), Redraw::AfterTheReader, &[DOWN]);
+    testing::frame(&mut app, id, None, &[UP]);
+    assert!(
+        !app.world()
+            .resource::<bevy::picking::hover::HoverMap>()
+            .contains_key(&id)
+    );
+    assert_eq!(done(&app), [1]);
+}
+
+#[test]
+fn a_surviving_background_is_not_the_redrawn_button() {
+    let mut app = app();
+    let id = PointerId::Touch(1);
+    let background = app.world_mut().spawn_empty().id();
+    let button = at(&mut app, 1, false);
+    app.insert_resource(Redraw::AfterTheReader);
+    testing::frame_over(&mut app, id, &[button, background], &[DOWN]);
+    testing::frame(&mut app, id, None, &[UP]);
+    assert_eq!(done(&app), [1]);
+}
+
+/// A touchpad tap or a quick click on a slow page can end in the very
+/// next frame.
 #[test]
 fn a_release_in_the_frame_after_the_redraw_is_the_click() {
     for when in [Redraw::BeforeTheReader, Redraw::AfterTheReader] {

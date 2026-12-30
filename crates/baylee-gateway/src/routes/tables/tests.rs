@@ -28,6 +28,24 @@ fn deck(cards: &[&str], commanders: &[&str]) -> Deck {
     }
 }
 
+#[test]
+fn the_house_plays_the_players_format_and_life() {
+    let mut player = deck(&["60 Forest"], &[]);
+    player.format = "standard".into();
+    let house = super::house_seat(&player, "steady");
+    assert_eq!(house.deck_format(), Some("standard"));
+    assert_eq!(house.deck_name, player.name);
+    let preset = ai_preset(&Blocks::default(), &player, 42).ok().unwrap();
+    for seat in &preset.seats {
+        assert!(seat.commanders.is_empty());
+        assert_eq!(
+            seat.starting_life
+                .unwrap_or_else(|| preset.default_starting_life()),
+            20
+        );
+    }
+}
+
 fn index(name: &str) -> baylee_core::ids::CardIndex {
     baylee_cards::decks::by_name(name).expect(name)
 }

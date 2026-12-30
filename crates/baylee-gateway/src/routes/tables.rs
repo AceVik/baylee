@@ -197,7 +197,27 @@ pub(crate) fn validate_the_dev_board() {
 #[cfg(not(feature = "dev-table"))]
 pub(crate) fn validate_the_dev_board() {}
 
-/// Preset for a human-vs-AI game (house AI plays Victory).
+/// The house precon is a Commander deck. Other formats play a mirror
+/// match so the house follows the same deck restrictions as its guest.
+fn house_uses_precon(deck: &Deck) -> bool {
+    deck.format == "commander" && !deck.commanders.is_empty()
+}
+
+/// Keep the listing in step with the preset. An unassigned AI chair
+/// advertises the gateway's default Commander deck.
+pub(super) fn house_seat(deck: &Deck, difficulty: &str) -> lobby::LobbySeat {
+    let mut seat = lobby::LobbySeat::open(1);
+    seat.kind = lobby::SeatKind::Ai;
+    seat.ai = Some(difficulty.to_owned());
+    if house_uses_precon(deck) {
+        "Victory".clone_into(&mut seat.deck_name);
+    } else {
+        seat.give_deck(deck.name.clone(), deck.clone());
+    }
+    seat
+}
+
+/// Preset for a human-vs-AI game.
 ///
 /// Neither deck may hold a card blocked on this gateway (`blocks.rs`).
 pub(crate) fn ai_preset(
@@ -206,11 +226,12 @@ pub(crate) fn ai_preset(
     seed: u64,
 ) -> Result<baylee_core::preset::GamePreset, (StatusCode, Json<ErrorBody>)> {
     let now = time::OffsetDateTime::now_utc();
-    let house = house_deck()?;
     let player = loaded_deck(deck)?;
+    let precon = house_uses_precon(deck).then(house_deck).transpose()?;
+    let house = precon.as_ref().unwrap_or(&player);
     blocks.check_loaded(&player, now)?;
-    blocks.check_loaded(&house, now)?;
-    let mut preset = baylee_cards::decks::preset_for(seed, &player, &house);
+    blocks.check_loaded(house, now)?;
+    let mut preset = baylee_cards::decks::preset_for(seed, &player, house);
     deal_the_dev_board(&mut preset)?;
     Ok(preset)
 }

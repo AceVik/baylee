@@ -1143,7 +1143,7 @@ fn offer_of(lobby: &LobbyState, at: Option<&TableContext>, own: &str) -> Option<
     let name = if game.name.trim().is_empty() && game.host.is_none() {
         own.to_owned()
     } else {
-        baylee_client_core::lobby::strips::table_name(game)
+        baylee_client_core::lobby::strips::table_name(game, lobby.lobby.lang())
     };
     let key = lobby.lobby.key_of(&game.id).cloned();
     Invitation::new(&lobby.gateway, &game.id, &name, offer, game.locked, key)

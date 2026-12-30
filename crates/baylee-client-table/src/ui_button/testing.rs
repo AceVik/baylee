@@ -23,6 +23,28 @@ use bevy::ui_widgets::{Activate, ButtonPlugin};
 #[derive(Resource, Default)]
 pub struct Activations(pub Vec<Entity>);
 
+/// Lay out one button at the test pointer, including after a redraw.
+/// A lifted finger is gone from the hover map, so the new button needs
+/// a hit box even in a test without the layout and rendering plugins.
+pub fn at_pointer<T: Component + PartialEq>(app: &mut App, button: T) {
+    // The visibility pass hides unplaced menus. This is the test's
+    // layout pass for them, once that propagation has finished.
+    app.init_resource::<bevy::ui::UiStack>().add_systems(
+        Last,
+        move |mut stack: ResMut<bevy::ui::UiStack>,
+              mut buttons: Query<(Entity, &T, &mut ComputedNode, &mut InheritedVisibility)>| {
+            stack.uinodes.clear();
+            for (e, deed, mut node, mut visible) in &mut buttons {
+                if deed == &button {
+                    node.size = Vec2::splat(60.);
+                    *visible = InheritedVisibility::VISIBLE;
+                    stack.uinodes.push(e);
+                }
+            }
+        },
+    );
+}
+
 /// The production input/focus/button plugins, without window or render
 /// backends. In particular pointer focus and keyboard dispatch both run.
 pub fn input_plugins(app: &mut App) {
@@ -125,7 +147,17 @@ pub fn frame_over(app: &mut App, id: PointerId, targets: &[Entity], actions: &[P
         .iter()
         .map(|entity| (*entity, HitData::new(Entity::PLACEHOLDER, 0.0, None, None)))
         .collect();
-    app.world_mut().resource_mut::<HoverMap>().insert(id, hits);
+    let mut hover = app.world_mut().resource_mut::<HoverMap>();
+    if matches!(id, PointerId::Touch(_))
+        && !actions.iter().any(|a| matches!(a, PointerAction::Press(_)))
+        && actions
+            .iter()
+            .any(|a| matches!(a, PointerAction::Release(_)))
+    {
+        hover.remove(&id);
+    } else {
+        hover.insert(id, hits);
+    }
     let pointer = app
         .world()
         .resource::<PointerMap>()

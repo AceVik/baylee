@@ -1,6 +1,6 @@
 //! The pointer: a click on a lobby control turned into an intent.
 
-use super::press::{Cx, in_lineage_entity};
+use super::press::{Cx, in_lineage_entity, subject::Subject};
 use super::systems::forget_the_guest;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
@@ -153,11 +153,12 @@ fn remember_click_pulse(
 /// screen's handler (`FrontPress::handle`, `HubPress::handle`, …).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // two pointer streams, then the usual
 pub(super) fn clicks(
-    (mut pointer, mut downs, clicked, rested): (
+    (mut pointer, mut downs, clicked, rested, subjects): (
         MessageReader<PointerClick>,
         MessageReader<bevy::picking::events::PointerPress>,
         crate::ui_button::Clicked,
         super::gateway::Rested,
+        Query<&Subject>,
     ),
     mut ends: MessageReader<PointerDragEnd>,
     mut scrolled: ResMut<Scrolled>,
@@ -267,6 +268,15 @@ pub(super) fn clicks(
             }
             continue;
         };
+        let gone = clicked.gone::<Subject>(target);
+        let written = press_entity
+            .and_then(|entity| subjects.get(entity).ok())
+            .or(gone.as_ref());
+        if let Some(written) = written
+            && Subject::of(&state, &prefs, press).as_ref() != Some(written)
+        {
+            continue;
+        }
         if let Some(control) = press_entity {
             if disabled.contains(control) {
                 continue;

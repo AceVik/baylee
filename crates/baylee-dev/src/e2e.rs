@@ -155,7 +155,10 @@ fn client_features(messages: &str) -> Result<Vec<String>> {
 /// name, and a player's own `baylee-client.exe` must never be taken for a
 /// test's. The engine keeps its name, which the client looks for beside it.
 fn copy_client(dir: &Path, run: &str) -> Result<PathBuf> {
-    let built = PathBuf::from("target/debug")
+    let debug = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| PathBuf::from("target"), PathBuf::from)
+        .join("debug");
+    let built = debug
         .join("baylee-client")
         .with_extension(std::env::consts::EXE_EXTENSION);
     let bin = dir.join("bin");
@@ -171,7 +174,7 @@ fn copy_client(dir: &Path, run: &str) -> Result<PathBuf> {
     })?;
     for name in ["baylee-engine-local", "baylee-party"] {
         let program = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        fs::copy(Path::new("target/debug").join(&program), bin.join(&program))
+        fs::copy(debug.join(&program), bin.join(&program))
             .with_context(|| format!("staging {name} beside the e2e client"))?;
     }
     copy.canonicalize().context("the copied client")
@@ -246,6 +249,36 @@ mod tests {
              {{\"reason\":\"compiler-artifact\",\"target\":{{\"kind\":[\"bin\"],\"name\":\"baylee-client\"}},\"features\":[{features}],\"fresh\":true}}\n\
              {{\"reason\":\"build-finished\",\"success\":true}}"
         )
+    }
+
+    #[test]
+    fn stages_the_three_programs_from_cargos_target_directory() -> Result<()> {
+        const CHILD: &str = "BAYLEE_TEST_STAGE";
+        if let Some(target) = std::env::var_os(CHILD) {
+            let copy = copy_client(&PathBuf::from(target).join("run"), "test")?;
+            assert_eq!(fs::read(copy)?, b"baylee-client");
+            return Ok(());
+        }
+        let root = tempfile::tempdir()?;
+        let target = root.path().join("elsewhere");
+        let debug = target.join("debug");
+        fs::create_dir_all(&debug)?;
+        for name in ["baylee-client", "baylee-engine-local", "baylee-party"] {
+            fs::write(
+                debug.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)),
+                name,
+            )?;
+        }
+        assert!(
+            std::process::Command::new(std::env::current_exe()?)
+                .current_dir(root.path())
+                .env(CHILD, &target)
+                .env("CARGO_TARGET_DIR", &target)
+                .arg("stages_the_three_programs")
+                .status()?
+                .success()
+        );
+        Ok(())
     }
 
     #[test]

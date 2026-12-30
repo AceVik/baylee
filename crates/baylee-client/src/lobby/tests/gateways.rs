@@ -295,6 +295,38 @@ fn the_search_is_there_for_a_long_list_only() {
 }
 
 #[test]
+fn a_redrawn_gateway_does_not_choose_its_neighbour() {
+    use crate::ui_button::testing;
+    use bevy::picking::pointer::{PointerAction, PointerId};
+    let mut app = headless();
+    app.insert_resource(crate::settings::ClientSettings::default());
+    testing::install(&mut app);
+    chooses(&mut app, &[(A, open("A", 1)), (B, open("B", 1))]);
+    let select = Press::Front(FrontPress::SelectGateway(0));
+    let before = press_target(&mut app, select);
+    testing::frame(
+        &mut app,
+        PointerId::Mouse,
+        Some(before),
+        &[PointerAction::Press(PointerButton::Primary)],
+    );
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .gateways
+        .swap(0, 1);
+    app.update();
+    let after = press_target(&mut app, select);
+    assert_ne!(before, after);
+    testing::frame(
+        &mut app,
+        PointerId::Mouse,
+        Some(after),
+        &[PointerAction::Release(PointerButton::Primary)],
+    );
+    assert!(!app.world().resource::<LobbyState>().gateway_selected);
+}
+
+#[test]
 fn a_gateway_leaves_the_list_only_once_the_player_says_so() {
     let mut app = headless();
     app.insert_resource(crate::settings::ClientSettings::default());

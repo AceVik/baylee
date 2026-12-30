@@ -618,6 +618,25 @@ impl Refused {
     }
 }
 
+/// A local document may be replaced only after it has been read or
+/// rescued. Keep the original in place when the rescue itself fails.
+///
+/// # Errors
+/// The store cannot tell whether it is safe to write.
+pub fn document<T: serde::de::DeserializeOwned>(name: &str) -> Result<Option<T>, Refused> {
+    let Some(text) = store::document_text(name)? else {
+        return Ok(None);
+    };
+    if let Ok(value) = serde_json::from_str(&text) {
+        return Ok(Some(value));
+    }
+    store::set_aside(name);
+    if store::document_text(name)?.is_some() {
+        return Err(Refused::Shut);
+    }
+    Ok(None)
+}
+
 /// The native back end: JSON files in the platform config dir.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store {
@@ -642,6 +661,25 @@ pub mod store {
     /// Reads one named document out of the config dir.
     pub fn read_named(name: &str) -> Option<String> {
         std::fs::read_to_string(path(name)?).ok()
+    }
+
+    pub(super) fn document_text(name: &str) -> Result<Option<String>, Refused> {
+        let Some(file) = path(name) else {
+            return Ok(None);
+        };
+        match std::fs::read_to_string(&file) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                set_aside_at(&file);
+                if file.try_exists().unwrap_or(true) {
+                    Err(Refused::Shut)
+                } else {
+                    Ok(None)
+                }
+            }
+            Err(error) => Err(Refused::Said(error.to_string())),
+        }
     }
 
     /// Writes one named document, creating the config dir if needed.
@@ -755,26 +793,54 @@ pub mod store {
         }
     }
 
-    /// Puts a document that could not be read out of the way, once.
+    /// Puts a document that could not be read under a free name.
     ///
     /// The moment a player's work is actually lost is not the crash — it is
     /// the *next save*, which overwrites a file nobody could parse with a
     /// fresh default. Every reader here answers a parse failure with
     /// defaults, so without this the unreadable bytes are gone within
     /// seconds, and with them any chance of getting the decks back by hand.
-    ///
-    /// Once, because a second failure would otherwise overwrite the first
-    /// rescue with the very defaults that replaced it. The copy already set
-    /// aside is the one worth keeping.
     pub fn set_aside(name: &str) {
         let Some(path) = path(name) else {
             return;
         };
-        let broken = path.with_extension("broken");
-        if broken.exists() {
-            return;
+        set_aside_at(&path);
+    }
+
+    fn set_aside_at(path: &std::path::Path) {
+        set_aside_by(path, |from, to| std::fs::hard_link(from, to));
+    }
+
+    fn set_aside_by(
+        path: &std::path::Path,
+        link: impl Fn(&std::path::Path, &std::path::Path) -> std::io::Result<()>,
+    ) {
+        // A rename can replace an earlier rescue. A hard link claims
+        // the name and keeps the original bytes in one operation.
+        for n in 0_u64.. {
+            let broken = path.with_extension(if n == 0 {
+                "broken".into()
+            } else {
+                format!("broken.{n}")
+            });
+            match link(path, &broken) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Ok(()) => {
+                    let _ = std::fs::remove_file(path);
+                    return;
+                }
+                // Android and exFAT refuse hard links. There a look comes
+                // before the rename.
+                Err(_) => match broken.try_exists() {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        let _ = std::fs::rename(path, &broken);
+                        return;
+                    }
+                    Err(_) => return,
+                },
+            }
         }
-        let _ = std::fs::rename(&path, &broken);
     }
 
     /// A folder in the config dir (the kept game records, `crate::records`),
@@ -835,6 +901,47 @@ pub mod store {
 
     #[cfg(test)]
     mod tests {
+        #[test]
+        fn every_unreadable_document_gets_its_own_name() {
+            every_rescue_is_kept(super::set_aside_at);
+        }
+
+        #[test]
+        fn a_rescue_needs_no_hard_links() {
+            every_rescue_is_kept(|path| {
+                super::set_aside_by(
+                    path,
+                    |_, _| Err(std::io::ErrorKind::PermissionDenied.into()),
+                );
+            });
+        }
+
+        fn every_rescue_is_kept(aside: impl Fn(&std::path::Path)) {
+            let dir = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+            std::fs::create_dir(&dir).unwrap();
+            for name in ["ai-decks", "draft-seen", "draft-deck", "builder-drafts"] {
+                let path = dir.join(format!("{name}.json"));
+                for bytes in [b"first".as_slice(), b"second", &[0xff]] {
+                    std::fs::write(&path, bytes).unwrap();
+                    aside(&path);
+                    assert!(!path.exists());
+                }
+                assert_eq!(
+                    std::fs::read(path.with_extension("broken")).unwrap(),
+                    b"first"
+                );
+                assert_eq!(
+                    std::fs::read(path.with_extension("broken.1")).unwrap(),
+                    b"second"
+                );
+                assert_eq!(
+                    std::fs::read(path.with_extension("broken.2")).unwrap(),
+                    [0xff]
+                );
+            }
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
         #[test]
         fn android_settings_stay_private_across_missing_or_placeholder_home() {
             let app = std::env::temp_dir().join("user-12").join("example.app");
@@ -954,6 +1061,13 @@ pub mod store {
         read_key(&format!("baylee:{name}"))
     }
 
+    pub(super) fn document_text(name: &str) -> Result<Option<String>, Refused> {
+        storage()
+            .ok_or(Refused::Shut)?
+            .get_item(&format!("baylee:{name}"))
+            .map_err(|_| Refused::Shut)
+    }
+
     /// Writes one named document, under the same namespace.
     pub fn write_named(name: &str, text: &str) {
         write_key(&format!("baylee:{name}"), text);
@@ -1009,7 +1123,7 @@ pub mod store {
         remove_key(&format!("baylee:{name}"));
     }
 
-    /// Puts a document that could not be read out of the way, once.
+    /// Puts a document that could not be read under a free name.
     ///
     /// The native back end's note explains why this exists. There is no
     /// half-written value to rescue here — `set_item` is atomic — but the
@@ -1019,13 +1133,26 @@ pub mod store {
     /// than left to be replaced.
     pub fn set_aside(name: &str) {
         let key = format!("baylee:{name}");
-        let broken = format!("{key}.broken");
-        if read_key(&broken).is_some() {
+        let Some(store) = storage() else { return };
+        let Ok(Some(text)) = store.get_item(&key) else {
             return;
-        }
-        if let Some(text) = read_key(&key) {
-            write_key(&broken, &text);
-            remove_key(&key);
+        };
+        for n in 0_u64.. {
+            let broken = if n == 0 {
+                format!("{key}.broken")
+            } else {
+                format!("{key}.broken.{n}")
+            };
+            match store.get_item(&broken) {
+                Ok(Some(_)) => {}
+                Err(_) => return,
+                Ok(None) => {
+                    if store.set_item(&broken, &text).is_ok() {
+                        remove_key(&key);
+                    }
+                    return;
+                }
+            }
         }
     }
 

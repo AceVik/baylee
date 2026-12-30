@@ -627,7 +627,7 @@ impl Lobby {
         // Asking for the chair again would only be refused.
         self.resume_candidates
             .retain(|seat| seat.game_id != *waited);
-        Some(super::strips::table_name(game))
+        Some(super::strips::table_name(game, self.lang()))
     }
 
     /// Gives up the chair at a table that a list says an administrator closed,
@@ -643,7 +643,10 @@ impl Lobby {
         let before = std::mem::take(&mut self.closed);
         for table in closed.iter().filter(|table| !before.contains(&table.id)) {
             let known = self.games.iter().find(|game| game.id == table.id);
-            let name = known.map_or_else(|| table.name.clone(), super::strips::table_name);
+            let name = known.map_or_else(
+                || table.name.clone(),
+                |game| super::strips::table_name(game, self.lang()),
+            );
             let name = shown(&name, CLOSED_NAME_CHARS);
             let reason = shown(&table.reason, CLOSED_REASON_CHARS);
             self.tell_refusal(Phrase::TableClosedByAdmin, &[&name, &reason]);

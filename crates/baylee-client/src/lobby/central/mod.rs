@@ -8,6 +8,7 @@ use super::{
     Field, LeftCentral, Lobby, LobbyEvent, LobbyState, Mailbox, Registration, Reply,
     advent_table::cache::Cache as Cosmetics, http,
 };
+use baylee_account::data::SignInStep;
 use baylee_account::{Arrival, Error, clerk::Clerk};
 use baylee_client_core::refusal::{UPDATES_ITSELF, update_required};
 use baylee_client_core::{Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences};
@@ -616,13 +617,31 @@ pub(super) fn receive(
     }
 }
 
-/// Why a sign-in failed: a client too old for Central says so, in its own
-/// words, and everything else is the one sentence that names no reason.
+/// A refusal from the website without a more specific step.
 fn sign_in_refusal(lang: Lang, error: Error) -> &'static str {
-    match error {
-        Error::UpdateRequired => update_required(UPDATES_ITSELF).text(lang),
-        _ => message(lang),
+    let step = if matches!(error, Error::Unavailable | Error::Busy) {
+        SignInStep::Discover
+    } else {
+        SignInStep::Authenticate
+    };
+    failed_at(lang, step, error)
+}
+
+fn failed_at(lang: Lang, step: SignInStep, error: Error) -> &'static str {
+    bevy::log::warn!(?step, "Central sign-in failed");
+    if matches!(error, Error::UpdateRequired) {
+        return update_required(UPDATES_ITSELF).text(lang);
     }
+    match step {
+        SignInStep::Start => Phrase::CentralStartFailed,
+        SignInStep::Discover => Phrase::CentralDiscoverFailed,
+        SignInStep::Authenticate => Phrase::CentralSignInFailed,
+        SignInStep::Migrate => Phrase::CentralMoveFailed,
+        SignInStep::Restore => Phrase::CentralRestoreFailed,
+        SignInStep::Confirm => Phrase::CentralConfirmFailed,
+        SignInStep::Terms => Phrase::CentralTermsFailed,
+    }
+    .text(lang)
 }
 
 /// Asks Central for a ticket to the chosen gateway and redeems it there.
@@ -681,7 +700,10 @@ fn admission_answered(
             token: std::mem::take(&mut value.token),
             username: value.username.take(),
         },
-        Err(turned) => LobbyEvent::Failed(refusal(lang, turned)),
+        Err(turned) => {
+            bevy::log::warn!("Central sign-in failed at gateway admission");
+            LobbyEvent::Failed(refusal(lang, turned))
+        }
     };
     if let Ok(mut messages) = mailbox.0.lock() {
         if let Some(stale) = stale {
@@ -905,10 +927,6 @@ pub(super) fn sync_gateways(
     }
 }
 
-fn message(lang: Lang) -> &'static str {
-    Phrase::CentralSignInFailed.text(lang)
-}
-
 fn sync_message(lang: Lang) -> &'static str {
     Phrase::CentralSyncFailed.text(lang)
 }
@@ -954,9 +972,9 @@ pub(super) fn readmit(state: &mut LobbyState, mailbox: &Mailbox) {
 /// so. Signing in again resumes the move.
 pub(super) fn migration_failed(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
     logout(state, prefs);
-    state
-        .lobby
-        .apply(LobbyEvent::Failed(message(state.lobby.lang()).into()));
+    state.lobby.apply(LobbyEvent::Failed(
+        failed_at(state.lobby.lang(), SignInStep::Migrate, Error::Rejected).into(),
+    ));
 }
 
 /// No gateway entered, signed in at Central: the account's list stands, with
@@ -1376,6 +1394,31 @@ mod tests {
         world.insert_resource(prefs);
         world.run_system_once(sync_gateways).unwrap();
         assert!(jobs.try_recv().is_err(), "the list is not rewritten");
+    }
+
+    #[test]
+    fn a_connection_failure_and_a_refused_sign_in_say_which_step_failed() {
+        for lang in Lang::ALL {
+            let mut messages = std::collections::BTreeSet::new();
+            for step in [
+                SignInStep::Start,
+                SignInStep::Discover,
+                SignInStep::Authenticate,
+                SignInStep::Migrate,
+                SignInStep::Restore,
+                SignInStep::Confirm,
+                SignInStep::Terms,
+            ] {
+                assert!(
+                    messages.insert(failed_at(lang, step, Error::Rejected)),
+                    "{step:?}"
+                );
+            }
+            assert_ne!(
+                sign_in_refusal(lang, Error::Unavailable),
+                sign_in_refusal(lang, Error::Rejected)
+            );
+        }
     }
 
     /// `426`, at Central or at a gateway: too old is said as too old, at both

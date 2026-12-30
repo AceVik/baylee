@@ -373,11 +373,7 @@ pub(super) fn poll(
                     }
                     let deleted = matches!(event, LobbyEvent::AccountDeleted);
                     let guest_deleted = deleted && state.lobby.guest();
-                    let teams_refreshed =
-                        state.team_batch.is_some() && matches!(event, LobbyEvent::Games(_));
-                    if matches!(event, LobbyEvent::Failed(_)) {
-                        state.team_batch = None;
-                    }
+                    let teams = room::teams::answer(&event);
                     let said = room::assist::said(&event);
                     let next = state.lobby.apply(event);
                     room::assist::heard(&mut state, said);
@@ -427,8 +423,8 @@ pub(super) fn poll(
                     // The Create-table sheet's rules, once its room is open.
                     let setup = state.lobby.take_pending_setup();
                     dispatch(&mut state, &mailbox, setup);
-                    if teams_refreshed {
-                        super::room::teams::advance(&mut state, &mailbox);
+                    if let Some(answer) = teams {
+                        room::teams::answered(&mut state, &mailbox, answer);
                     }
                 }
                 Reply::Replays(page) => super::replays::online_page(&mut state, &page),

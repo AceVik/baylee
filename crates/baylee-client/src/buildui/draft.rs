@@ -99,20 +99,21 @@ impl Drafts {
                 }
                 return &mut self.decks;
             }
-            let kept: Option<Self> = crate::settings::store::read_named(FILE)
-                .and_then(|text| serde_json::from_str(&text).ok());
-            if let Some(kept) = kept {
-                self.decks = kept.decks;
+            match crate::settings::document::<Self>(FILE) {
+                Ok(Some(kept)) => self.decks = kept.decks,
+                Ok(None) => {}
+                Err(_) => self.unreadable = true,
             }
         }
         &mut self.decks
     }
 
     fn write(&self) {
+        if self.unreadable {
+            return;
+        }
         if self.epoch != 0 {
-            if !self.unreadable
-                && let Some(private) = &self.private
-            {
+            if let Some(private) = &self.private {
                 private.write(self);
             }
             return;

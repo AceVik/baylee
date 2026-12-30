@@ -745,7 +745,7 @@ impl RoomPress {
                         .unwrap_or_else(|| state.gateway.clone());
                     let mut text = format!(
                         "{} · {gateway}",
-                        client_core::lobby::strips::table_name(game)
+                        client_core::lobby::strips::table_name(game, state.lobby.lang())
                     );
                     if game.locked {
                         text.push_str(" · ");

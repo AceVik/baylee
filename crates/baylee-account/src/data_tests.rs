@@ -9,6 +9,7 @@ use central_api::legacy::{ArchiveManifest, MAX_SNAPSHOT_BYTES, source_generation
 
 fn plain() -> AccountData {
     AccountData {
+        extra: serde_json::Map::new(),
         version: 1,
         gateways: Vec::new(),
         preferences: serde_json::json!({}),
@@ -251,12 +252,16 @@ fn a_paged_move_is_complete_only_with_its_decks_in_the_library() {
 }
 
 #[test]
-fn a_document_with_a_field_this_client_does_not_know_is_refused() {
+fn a_document_with_a_field_this_client_does_not_know_round_trips() {
     let written = plain().write().unwrap();
     assert!(AccountData::read(&written).is_ok());
     let mut value: serde_json::Value = serde_json::from_slice(&written).unwrap();
-    value["bearer"] = "x".into();
-    assert!(AccountData::read(value.to_string().as_bytes()).is_err());
+    value["future"] = serde_json::json!([null, {"nested": [true, 23]}]);
+    let mut read = AccountData::read(value.to_string().as_bytes()).unwrap();
+    read.preferences["changed"] = true.into();
+    let saved: serde_json::Value = serde_json::from_slice(&read.write().unwrap()).unwrap();
+    value["preferences"]["changed"] = true.into();
+    assert_eq!(saved, value);
 }
 
 #[test]

@@ -245,7 +245,7 @@ fn protected(
     };
     let listed = state.lobby.games().iter().find(|game| game.id == *id);
     let Some(name) = listed
-        .map(strips::table_name)
+        .map(|game| strips::table_name(game, state.lobby.lang()))
         .or_else(|| state.play.password_name.clone())
     else {
         return;
