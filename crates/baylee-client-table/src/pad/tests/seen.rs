@@ -27,6 +27,13 @@ fn priority() -> Pending {
     }
 }
 
+fn discard() -> Pending {
+    Pending::DiscardChoice {
+        player: baylee_core::ids::PlayerId::new(0),
+        count: 1,
+    }
+}
+
 /// A turn of one's own, with the controller in hand and nothing touched yet.
 fn playing(size: UVec2) -> Bench {
     let mut duel = Duel {
@@ -69,7 +76,7 @@ fn a_picture_comes_to_rest_and_goes() {
         assert!(!pictured(&mut bench));
         bench.plays(&[Right]);
         assert!(pictured(&mut bench));
-        bench.asks(priority());
+        bench.asks(discard());
         assert!(!pictured(&mut bench));
         // Somebody else's action.
         bench.plays(&[Right]);
@@ -89,7 +96,7 @@ fn a_picture_is_held_open_by_one_button_and_back_puts_only_it_away() {
     bench.plays(&[Right, StickRight]);
     bench.wait(200);
     assert!(bench.says(Phrase::PicturePutsAway));
-    bench.asks(priority());
+    bench.asks(discard());
     assert!(bench.says(Phrase::PicturePutsAway), "read at leisure");
     let asked = bench.press(East);
     assert!(asked.is_empty(), "{asked:?}");
@@ -97,6 +104,7 @@ fn a_picture_is_held_open_by_one_button_and_back_puts_only_it_away() {
     assert!(!pictured(&mut bench));
     assert_eq!(bench.press(East), [Action::Cancel]);
     // The button again, and with nothing up it brings the picture at once.
+    bench.press(Right);
     bench.press(StickRight);
     bench.wait(1);
     assert!(bench.says(Phrase::PicturePutsAway));
@@ -138,6 +146,7 @@ fn the_menu_has_room_for_its_words() {
         &[Left],
         &[Up, Left],
     ];
+    let mut bad = Vec::new();
     for size in [DESK, PHONE] {
         let mut bench = playing(size);
         #[allow(clippy::cast_precision_loss)] // a window
@@ -156,7 +165,8 @@ fn the_menu_has_room_for_its_words() {
                 }
                 bench.wait(3);
                 assert_eq!(bench.app.world().resource::<Wheel>().at, Some(at));
-                fits(&mut bench, middle, by, &format!("{size} {lang:?} {at}"));
+                let told = format!("{size} {lang:?} {at}");
+                fits(&mut bench, middle, by, &told, &mut bad);
                 for button in way {
                     bench.set(*button, false);
                 }
@@ -168,9 +178,11 @@ fn the_menu_has_room_for_its_words() {
         let sent = bench.sent();
         assert!(sent.is_empty(), "{sent:?}");
     }
+    assert!(bad.is_empty(), "{} {bad:#?}", bad.len());
 }
 
-fn fits(bench: &mut Bench, middle: Vec2, by: f32, told: &str) {
+/// What does not stand where it belongs is told, all of it.
+fn fits(bench: &mut Bench, middle: Vec2, by: f32, told: &str, bad: &mut Vec<String>) {
     let world = bench.app.world_mut();
     let mut within = world.query::<&Children>();
     let mut words = world.query::<(&Text, &ComputedNode, &UiGlobalTransform)>();
@@ -194,10 +206,14 @@ fn fits(bench: &mut Bench, middle: Vec2, by: f32, told: &str) {
                 let far = out.length();
                 let told = format!("{told}: {:?} at {out}, {far}", text.0);
                 let Some(slice) = *slice else {
-                    assert!(far <= HUB / 2.0 * by, "out of the middle, {told}");
+                    if far > HUB / 2.0 * by {
+                        bad.push(format!("out of the middle, {told}"));
+                    }
                     continue;
                 };
-                assert!(far >= HUB / 2.0 * by && far <= GROUND / 2.0 * by, "{told}");
+                if far < HUB / 2.0 * by || far > GROUND / 2.0 * by {
+                    bad.push(format!("out of the ring, {told}"));
+                }
                 // How far past the lines beside it, to either side.
                 #[allow(clippy::cast_precision_loss)] // one of eight
                 let straight = slice as f32 * std::f32::consts::FRAC_PI_4;
@@ -205,7 +221,9 @@ fn fits(bench: &mut Bench, middle: Vec2, by: f32, told: &str) {
                     .rem_euclid(std::f32::consts::TAU)
                     - std::f32::consts::PI;
                 let over = (aside.abs() - std::f32::consts::FRAC_PI_8) * far;
-                assert!(over <= 1.0, "{over} into the next slice, {told}");
+                if over > 1.0 {
+                    bad.push(format!("{over} into the next slice, {told}"));
+                }
             }
         }
     }

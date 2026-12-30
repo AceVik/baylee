@@ -18,7 +18,8 @@ use baylee_engine::choice::{
 use baylee_view::PlayerView;
 
 use super::PadButton::{
-    BumperRight as NEXT, Down as D, Left, Menu, North as Y, Right as R, South as A, Up as U,
+    BumperRight as NEXT, Down as D, Left, Menu, North as Y, Right as R, South as A,
+    TriggerLeft as TAKEN_UP, Up as U,
 };
 use super::whole::whole;
 use super::*;
@@ -45,6 +46,14 @@ pub(super) fn board() -> ViewBuilder {
 /// Asked at a table on which nothing is special.
 fn plain(pending: Pending) -> Asked {
     Asked(board().build(), pending)
+}
+
+/// Asked while the player looks at two cards of a library.
+fn looked_at(pending: Pending) -> Asked {
+    let mut view = board().build();
+    view.looking_at = [10, 11].map(|slot| token(slot, 0, "Bear", 2, 2)).to_vec();
+    view.battlefield.retain(|card| card.controller != ME);
+    Asked(view, pending)
 }
 
 fn cards(options: Vec<ObjectId>, min: u8) -> Pending {
@@ -239,6 +248,8 @@ macro_rules! answered {
     };
 }
 
+// `TAKEN_UP` takes the controller in hand and does nothing else, so what is pressed
+// next takes what the focus began on.
 answered! {
     priority: Prompt::Priority, [Y], plain(Pending::Priority {
         player: ME,
@@ -254,18 +265,18 @@ answered! {
         player: ME,
         count: 1,
     });
-    attack: Prompt::DeclareAttackers, [U, U, A, Y], plain(attackers());
-    block: Prompt::DeclareBlockers { .. }, [U, U, A, Y], plain(blockers());
+    attack: Prompt::DeclareAttackers, [TAKEN_UP, A, Y], plain(attackers());
+    block: Prompt::DeclareBlockers { .. }, [TAKEN_UP, A, Y], plain(blockers());
     discard: Prompt::Discard { .. }, [R, A, Y], plain(Pending::DiscardChoice {
         player: ME,
         count: 1,
     });
-    legend: Prompt::LegendRule, [U, U, A, Y], plain(Pending::LegendChoice {
+    legend: Prompt::LegendRule, [TAKEN_UP, A, Y], plain(Pending::LegendChoice {
         player: ME,
         options: vec![obj(10), obj(11)],
     });
-    choose_cards: Prompt::ChooseCards { .. }, [U, U, A, Y], plain(cards(vec![obj(10), obj(20)], 1));
-    targets: Prompt::ChooseTargets { .. }, [U, U, U, A, Y], plain(Pending::ChooseTargets {
+    choose_cards: Prompt::ChooseCards { .. }, [TAKEN_UP, A, Y], plain(cards(vec![obj(10), obj(20)], 1));
+    targets: Prompt::ChooseTargets { .. }, [TAKEN_UP, A, Y], plain(Pending::ChooseTargets {
         player: ME,
         options: vec![obj(20), obj(21)],
         player_options: vec![THEM],
@@ -273,7 +284,7 @@ answered! {
         max: 1,
         reason: TargetPrompt::Targets,
     });
-    reselect: Prompt::Reselect(_), [U, U, A, Y], {
+    reselect: Prompt::Reselect(_), [TAKEN_UP, A, Y], {
         let (PoolQuestion { view, pending, .. }, _) = reselect_questions().remove(0);
         Asked(view, pending)
     };
@@ -332,7 +343,7 @@ answered! {
         piles: vec![vec![obj(10)], vec![obj(11)]],
         label: None,
     });
-    arrange: Prompt::Arrange { .. }, [Y], plain(Pending::Arrange {
+    arrange: Prompt::Arrange { .. }, [Y], looked_at(Pending::Arrange {
         player: ME,
         cards: vec![obj(10), obj(11)],
         piles: vec![ArrangePile::all_of(ArrangePlace::LibraryTop, 2)],
@@ -372,7 +383,7 @@ answered! {
         |prompt| matches!(prompt, Prompt::LuckOffer { .. }),
     ));
     face_down: Prompt::FaceDownPile { .. }, [R, A, Y], pile("Fortune's Favor", true);
-    take_pile: Prompt::TakePile(_), [R, A, Y], pile("Fact or Fiction", false);
+    take_pile: Prompt::TakePile(_), [R, A], pile("Fact or Fiction", false);
     replace_destruction: Prompt::ReplaceDestruction { .. }, [R, A], plain(yes_no(
         YesNoPrompt::UseDamageClearingReplacement { permanent: obj(10) },
         Some(AbilityRef::new(CardIndex::new(1), AbilityRef::SYNTHETIC)),
@@ -424,8 +435,9 @@ fn every_question_shows_its_focus_and_the_button_that_takes_it() {
             let (focus, signs) = at_first_sight(asked);
             println!("AUDIT {name}: {focus} | {signs:?}");
             let shows = match name {
-                // Passing and a number need no focus: the button is on them.
-                "priority" | "number" => signs.contains(&"send"),
+                // Passing and a number need no focus: the button is on them. A
+                // card's name can only be sent once one is chosen.
+                "priority" | "number" | "card_name" => signs.contains(&"send"),
                 // Nothing is divided yet, so nothing can be sent.
                 "prevention" => focus != "nothing",
                 _ => focus != "nothing" && !signs.is_empty(),

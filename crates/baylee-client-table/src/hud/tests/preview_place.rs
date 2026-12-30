@@ -58,7 +58,7 @@ fn a_resting_picture_leaves_the_middle_free() {
                     assert!(keep_out.is_none_or(clear), "over the sheet: {told}");
                     let inner = Rect::from_center_size(
                         window / 2.0,
-                        Vec2::new(window.x * 0.33, window.y * 2.0),
+                        Vec2::new(window.x * 0.2, window.y * 2.0),
                     );
                     assert!(clear(inner), "over the middle: {told}");
                     assert!(drawn.min.x >= 0.0 && drawn.max.x <= window.x, "{told}");

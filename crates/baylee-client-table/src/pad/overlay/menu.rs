@@ -29,12 +29,12 @@ pub(in crate::pad) const HUB: f32 = 204.0;
 const TALL: f32 = 0.95;
 /// Where the words stand between the middle and the edge, and their room.
 const FAR: f32 = 188.0;
-const ROOM_W: f32 = 118.0;
+const ROOM_W: f32 = 104.0;
 const ROOM_H: f32 = 78.0;
 /// The type at a desk, and the smallest that is still read on a telephone.
-const NAME_PT: f32 = 14.0;
+const NAME_PT: f32 = 13.0;
 const SAYS_PT: f32 = 14.0;
-const SMALLEST: f32 = 10.0;
+const SMALLEST: f32 = 8.0;
 
 /// The pictures a deed has in the bar: the large one, and the small one at its
 /// corner.

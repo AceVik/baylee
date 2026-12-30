@@ -441,5 +441,6 @@ fn a_controller_finds_everything_on_the_table_at_a_desk() {
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn a_controller_finds_everything_on_the_table_on_a_phone() {
-    the_tables_own_menus(Launch::new().viewport(Viewport::PHONE), true);
+    // The longest words in the smallest room.
+    the_tables_own_menus(Launch::new().viewport(Viewport::PHONE).lang("de"), true);
 }

@@ -977,8 +977,8 @@ fn at_a_side(card: Rect, panel: Vec2, window: Vec2, keep_out: Option<Rect>) -> V
             if both.is_empty() { 0.0 } else { both.width() }
         };
         let middle = Rect::new(from, 0.0, to, window.y);
-        8.0 * (shares(card) + keep_out.map_or(0.0, shares))
-            + 3.0 * shares(middle)
+        1000.0 * (shares(card) + keep_out.map_or(0.0, shares))
+            + 10.0 * shares(middle)
             + (place.center().x - card.center().x).abs()
     };
     let x = places

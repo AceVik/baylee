@@ -531,7 +531,10 @@ fn pictures(
     match table {
         Some(duel) => looks.turn(
             does,
-            (duel.question_number, duel.board.as_ref().map(|b| b.seq)),
+            (
+                duel.question_number,
+                duel.view.as_ref().map(|view| view.seq),
+            ),
             now,
         ),
         None => looks = glance::Glance::default(),

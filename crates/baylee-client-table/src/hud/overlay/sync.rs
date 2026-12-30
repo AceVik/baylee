@@ -195,7 +195,7 @@ pub fn sync_overlay(
         && revision.error == error
         && revision.link_note == link_note
         && revision.hovered == lit
-        && revision.looks == looks
+        && revision.looks == (by_pad.is_some(), looks)
         && revision.secret == secret
         && revision.reading_by_touch == held
         && revision.mana_preview == duel.mana_preview
@@ -232,7 +232,7 @@ pub fn sync_overlay(
     revision.error.clone_from(&error);
     revision.link_note = link_note;
     revision.hovered = lit;
-    revision.looks = looks;
+    revision.looks = (by_pad.is_some(), looks);
     revision.secret = secret;
     revision.reading_by_touch = held;
     revision.mana_preview.clone_from(&duel.mana_preview);
