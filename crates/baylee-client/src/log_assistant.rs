@@ -223,7 +223,11 @@ fn context(duel: &Duel, turn: Option<u32>) -> Vec<String> {
 }
 
 /// Sends `ask`, unless it cannot go or holds a secret of this device.
-pub(crate) fn transmit(assist: &mut Assist, ask: Ask, keys: &bugreport::Keyring) -> Result<(), Phrase> {
+pub(crate) fn transmit(
+    assist: &mut Assist,
+    ask: Ask,
+    keys: &bugreport::Keyring,
+) -> Result<(), Phrase> {
     let task = ask.task();
     if let Some(reason) = assist.core.hold(task) {
         return Err(reason);
