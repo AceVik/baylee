@@ -106,6 +106,27 @@ enum Place {
 }
 
 impl Whose {
+    /// Only follow tests of the target itself. In "power X or less, where
+    /// X is the number of lands you control" the filter inside the amount
+    /// tests a land, not the target.
+    fn asked_of(self, filter: &Filter) -> bool {
+        match filter {
+            Filter::And(parts) | Filter::Or(parts) => parts.iter().any(|part| self.asked_of(part)),
+            Filter::Not(part) => self.asked_of(part),
+            Filter::ByGift {
+                ordinary,
+                promised: other,
+            }
+            | Filter::ByOptionalCost {
+                ordinary,
+                paid: other,
+            } => self.asked_of(ordinary) || self.asked_of(other),
+            Filter::ControlledByYou => self == Self::Yours,
+            Filter::ControlledByOpponent => self == Self::Theirs,
+            _ => false,
+        }
+    }
+
     /// Where `target` asks for something of this player's.
     fn asked_by(self, target: &TargetSpec) -> Option<Place> {
         let graveyard = match (self, target) {
@@ -120,12 +141,16 @@ impl Whose {
         if graveyard {
             return Some(Place::Graveyard);
         }
-        target
-            .any_part(&mut |part| match self {
-                Self::Yours => matches!(part, Part::Filter(Filter::ControlledByYou)),
-                Self::Theirs => matches!(part, Part::Filter(Filter::ControlledByOpponent)),
-            })
-            .then_some(Place::Play)
+        // A target has at most one outer filter. Stop the walk there.
+        let mut asked = None;
+        target.any_part(&mut |part| {
+            let Part::Filter(filter) = part else {
+                return false;
+            };
+            asked = self.asked_of(filter).then_some(Place::Play);
+            true
+        });
+        asked
     }
 
     /// The targets of an ability that have to be this player's, each once: an
@@ -219,7 +244,7 @@ fn says(printed: &str, word: &str) -> usize {
 }
 
 /// The parts of a printed text that say what may be targeted: from each "target"
-/// to the next one or the end of its sentence, and what an Aura enchants (CR
+/// up to the effect or the next target, and what an Aura enchants (CR
 /// 115.1a, 702.5a). For a card in a graveyard the whole sentence: "return up to one
 /// target instant card and up to one target sorcery card from your graveyard" says
 /// of both where they are. "Any target" is no word about whose.
@@ -239,7 +264,24 @@ fn about_the_targets(printed: &str, place: Place) -> Vec<&str> {
         for (n, &start) in starts.iter().enumerate() {
             let next = starts.get(n + 1).copied().unwrap_or(sentence.len());
             parts.push(match place {
-                Place::Play => &sentence[start..next],
+                Place::Play => {
+                    // Whose creatures get the bonus and whose permanents
+                    // count towards it are separate questions.
+                    let target = &sentence[start..next];
+                    let end = [
+                        " gets ",
+                        " get ",
+                        " gains ",
+                        " gain ",
+                        " for each ",
+                        " where ",
+                    ]
+                    .iter()
+                    .filter_map(|word| target.find(word))
+                    .min()
+                    .unwrap_or(target.len());
+                    &target[..end]
+                }
                 Place::Graveyard => sentence,
             });
         }
@@ -426,6 +468,10 @@ fn a_word_says_whose_of_one_target() {
 /// "Target creature", and the target its controller's or an opponent's.
 #[test]
 fn a_target_the_card_calls_nobodys_is_found() {
+    const LIMIT: Filter = Filter::PowerAtMostAmount(&crate::dsl::Amount::CountOf {
+        filter: &Filter::YOUR_LAND,
+        zone: crate::dsl::ZoneSel::Battlefield,
+    });
     let aimed = |filter| AbilityDef::Spell {
         effects: &[],
         targets: Some(TargetReq::one(TargetSpec::Object(filter))),
@@ -436,8 +482,22 @@ fn a_target_the_card_calls_nobodys_is_found() {
     let yours = aimed(&Filter::YOUR_CREATURE);
     let theirs = aimed(&Filter::OPPONENT_CREATURE);
     let anybodys = aimed(&Filter::CREATURE);
+    let printed =
+        "Destroy target creature with power X or less, where X is the number of lands you control.";
+    assert_eq!(
+        unsaid(&aimed(&Filter::And(&[Filter::CREATURE, LIMIT])), printed),
+        []
+    );
+    assert_eq!(
+        unsaid(
+            &aimed(&Filter::And(&[LIMIT, Filter::YOUR_CREATURE])),
+            printed
+        ),
+        [Whose::Yours]
+    );
     for printed in [
         "Target creature gets +2/+0 until end of turn.",
+        "Target creature gets +1/+1 until end of turn for each Forest you control.",
         "Whenever a creature you control attacks, untap target creature.",
         "Destroy target creature. (It leaves a creature you control alone.)",
         "Target creature gains flying. Creatures you control get +1/+1.",
@@ -451,6 +511,7 @@ fn a_target_the_card_calls_nobodys_is_found() {
     }
     for printed in [
         "Target creature you control gets +2/+0 until end of turn.",
+        "Target creature you control gets +1/+1 until end of turn for each Forest you control.",
         "Untap up to two target creatures you control.",
         "Enchant creature you control\nEnchanted creature has \"{T}: Tap target land.\"",
         "Equip {2}",

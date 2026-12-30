@@ -12,6 +12,8 @@ use baylee_cards_dsl::{
 use baylee_core::generated::subtypes::{artifact::EQUIPMENT, creature::CLERIC, enchantment::AURA};
 use baylee_core::preset::RULES_REVISION;
 
+mod departures;
+
 const BEAR: u32 = 99_840;
 const GIVER: u32 = 99_841;
 const HAND: u32 = 99_842;
@@ -373,6 +375,10 @@ fn board(revision: u16, mine: &[u32]) -> Bench {
 }
 
 fn board_against(revision: u16, mine: &[u32], theirs: &[u32]) -> Bench {
+    board_with(revision, mine, theirs, &[])
+}
+
+fn board_with(revision: u16, mine: &[u32], theirs: &[u32], extra: &'static [AbilityDef]) -> Bench {
     let creature = |index, name, abilities| {
         let face = creature_face(name, "{0}", 1, 1);
         card(index, face, KeywordSet::EMPTY, abilities)
@@ -392,7 +398,7 @@ fn board_against(revision: u16, mine: &[u32], theirs: &[u32]) -> Bench {
         subtypes: &[AURA],
         ..face("Shroud", "{0}", TypeSet::ENCHANTMENT)
     };
-    let cards = vec![
+    let mut cards = vec![
         creature(BEAR, "Bear", &[]),
         creature(WEAVER, "Weaver", WOVEN),
         creature(LORD, "Lord", LORDLY),
@@ -418,6 +424,10 @@ fn board_against(revision: u16, mine: &[u32], theirs: &[u32]) -> Bench {
         card(SHROUD, shroud, KeywordSet::EMPTY, LAID_ON),
     ];
     let mut board = vec![GIVER, HAND];
+    if !extra.is_empty() {
+        cards.push(artifact(departures::TOOL, "Tool", &[], extra));
+        board.push(departures::TOOL);
+    }
     board.extend(mine);
     let seats = [Seat::with(&board).holding(&[SHROUD]), Seat::with(theirs)];
     let mut engine = bench_at(revision, 840, cards, seats);
@@ -771,9 +781,8 @@ fn what_ends_silently_ends_between_two_instructions() {
     };
     assert_eq!(lord(SILENCE_THEN_DESTROY_ALL), 0);
     assert_eq!(lord(PHASE_THEN_DESTROY_ALL), 0);
-    // The Priest sees the Bear die, and then the Lord falls silent. The Lord is
-    // still there and is asked as it is now, without its own ability.
-    assert_eq!(lord(DESTROY_THEN_SILENCE), 1);
+    // Both the Priest and the Lord saw the Bear die before the Lord fell silent.
+    assert_eq!(lord(DESTROY_THEN_SILENCE), 2);
     let relic = |deed| {
         let mut engine = board_against(RULES_REVISION, &[], &[RELIC, PRIEST, BEAR]);
         let priest = on_board(&engine, PRIEST);

@@ -137,6 +137,9 @@ fn granted_dies_uses_the_exact_recipient_incarnation_not_the_grantor() {
     let grantor = synthetic::permanents(&engine, OTHER)[0];
     move_to(&mut engine, grantor, ZoneLocation::Exile(A));
     move_to(&mut engine, grantor, ZoneLocation::Battlefield);
+    // These moves bypass resolution. End the blink before the next
+    // instruction gives the ability to the recipient.
+    engine.state.close_departures();
     let was = engine.state.source_identity(recipient).unwrap();
     engine.state.effects.register(ContinuousEffect {
         id: EffectId::new(0),

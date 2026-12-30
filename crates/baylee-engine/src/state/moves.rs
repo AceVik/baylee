@@ -811,6 +811,9 @@ impl GameState {
                 cards: vec![id],
             });
         }
+        if from_zone == Zone::Battlefield {
+            self.before_departure();
+        }
         let departure = departure.or_else(|| self.departure_snapshot(id));
         if from_zone == Zone::Battlefield
             && to.zone() != Zone::Battlefield
@@ -1652,9 +1655,6 @@ impl GameState {
             },
             departure,
         );
-        if from_zone == Zone::Battlefield {
-            self.keep_perpetual_grants_of(id);
-        }
         if from_zone == Zone::Library
             && to.zone() == Zone::Exile
             && self.per_turn.library_exiles.0.tracked

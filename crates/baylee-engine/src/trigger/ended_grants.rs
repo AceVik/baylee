@@ -1,47 +1,64 @@
-//! Granted triggered abilities whose effect ended since the last scan for
-//! triggers.
-//!
-//! What triggers as a permanent leaves the battlefield is asked about as it was
-//! right before (CR 603.10a). By the time triggers are collected the effect that
-//! granted the ability can be over: it named the permanent that left, came from
-//! it, or stood on a condition that permanent met. So it is kept here until the
-//! scan has passed the event, with the last event it stood for.
-//!
-//! One instruction of a resolution is one event, and so is what happens between
-//! two passes of the engine: one check of state-based actions, one payment. What
-//! ends as its source leaves stood for all of that event, whichever of the
-//! permanents the engine moved first, and for nothing after it.
-//!
-//! `COMPAT(rules_revision 8)`: below it only an effect that ended with its own
-//! source was kept, and only what left together with that source was asked.
+//! A departure asks what each permanent had just before the event (CR 603.10a).
+//! The first move of an instruction freezes the grants and the rules that
+//! multiply or suppress triggers. All the moves of that instruction share the
+//! answer, even if an arrival brings the board up to date between two moves.
+//! The next instruction asks afresh. Nothing is kept past the trigger scan.
 
 use baylee_cards_dsl::{Duration, Modifier, StaticRule};
-use baylee_core::ids::ObjectId;
+use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
+use smallvec::SmallVec;
 
-use crate::effects::{ContinuousEffect, EffectFilter, applies_to_snapshot};
+use crate::effects::{ContinuousEffect, EffectFilter};
 use crate::event::{GameEvent, JournalEntry};
-use crate::object::GameObject;
-use crate::state::GameState;
+use crate::object::Status;
+use crate::state::{GameState, ReplacementEntry};
+use crate::text_changes::TextChangeMap;
 use crate::zone::Zone;
 
-/// The first revision that looks back at every granted ability.
 pub(crate) const REVISION: u16 = 8;
 
-/// A grant that ended since the last scan.
-#[derive(Clone, Debug)]
-pub(crate) struct EndedGrant {
-    pub effect: ContinuousEffect,
-    /// The last event it stood for. `None` while the event it ended in is not
-    /// over, and always below [`REVISION`].
-    pub until: Option<u64>,
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static DEPARTURE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-impl EndedGrant {
-    /// Whether it stood right before the event numbered `seq`. One without a
-    /// number happens now.
-    pub(crate) fn stood_at(&self, seq: Option<u64>) -> bool {
-        self.until
-            .is_none_or(|until| seq.is_some_and(|seq| seq <= until))
+#[derive(Clone, Debug)]
+pub(crate) struct Departure {
+    pub after: u64,
+    pub until: Option<u64>,
+    pub rules: Vec<ReplacementEntry>,
+    pub grants: Vec<Grant>,
+}
+
+impl Departure {
+    pub(crate) fn includes(&self, seq: u64) -> bool {
+        self.after < seq && self.until.is_none_or(|last| seq <= last)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Hash)]
+pub(crate) struct Recipient {
+    pub identity: DamageSourceRef,
+    pub controller: PlayerId,
+    pub timestamp: u64,
+}
+
+/// One effect id per granting ability. Two identical abilities at different
+/// indices each register an effect and each give a trigger (CR 113.2c).
+#[derive(Clone, Debug)]
+pub(crate) struct Grant {
+    pub effect: ContinuousEffect,
+    pub grantor: Option<DamageSourceRef>,
+    pub text: TextChangeMap,
+    pub recipients: SmallVec<[Recipient; 1]>,
+}
+
+impl Grant {
+    pub(crate) fn recipient(&self, id: ObjectId) -> Option<Recipient> {
+        self.recipients
+            .iter()
+            .find(|r| r.identity.object == id)
+            .copied()
     }
 }
 
@@ -55,42 +72,54 @@ pub(crate) const fn is_about_triggering(modifier: &Modifier) -> bool {
     )
 }
 
-/// A grant as a scan reads it.
+/// Live effects answer ordinary events. Only the grants frozen for a
+/// departure answer look-back questions about that departure.
 #[derive(Clone, Copy)]
 pub(super) struct Granted<'a> {
     pub effect: &'a ContinuousEffect,
-    /// What was kept of it once it had ended, or `None` for one in force.
-    ended: Option<&'a EndedGrant>,
+    pub frozen: Option<(&'a Departure, &'a Grant)>,
 }
 
 impl<'a> Granted<'a> {
     pub(super) const fn in_force(effect: &'a ContinuousEffect) -> Self {
         Self {
             effect,
-            ended: None,
+            frozen: None,
         }
     }
 
-    pub(super) const fn is_over(&self) -> bool {
-        self.ended.is_some()
+    pub(super) fn stood_at(
+        &self,
+        state: &GameState,
+        entry: &JournalEntry,
+        look_back: bool,
+    ) -> bool {
+        #[cfg(test)]
+        if is_departure(entry) {
+            DEPARTURE_VISITS.set(DEPARTURE_VISITS.get() + 1);
+        }
+        // COMPAT(rules_revision 8): earlier scans asked the surviving effects
+        // and the grants of sources that left anywhere in the batch.
+        if state.rules_revision < REVISION {
+            return true;
+        }
+        if look_back && is_departure(entry) {
+            self.frozen
+                .is_some_and(|(span, _)| span.includes(entry.seq))
+        } else {
+            self.frozen.is_none()
+        }
     }
+}
 
-    /// Whether it stood right before the event numbered `seq`.
-    pub(super) fn stood_at(&self, seq: u64) -> bool {
-        self.ended.is_none_or(|kept| kept.stood_at(Some(seq)))
-    }
-
-    /// Whether the static ability it came from is in force again, for a source
-    /// that left and came back, and says the same of `object`.
-    pub(super) fn is_said_again(&self, state: &GameState, object: &GameObject) -> bool {
-        self.is_over()
-            && self.effect.origin.is_static()
-            && state.effects.iter().any(|now| {
-                now.source == self.effect.source
-                    && now.modifier == self.effect.modifier
-                    && applies_to_snapshot(state, now, object)
-            })
-    }
+pub(crate) fn is_departure(entry: &JournalEntry) -> bool {
+    matches!(
+        entry.event,
+        GameEvent::ZoneChanged {
+            from: Zone::Battlefield,
+            ..
+        }
+    )
 }
 
 impl GameState {
@@ -99,98 +128,104 @@ impl GameState {
             || self.effects.may_have_rules(StaticRule::TriggersAgain.bit())
     }
 
-    /// One event is over and the next has not begun. Asks which granted abilities
-    /// it ended although their source is still there, and closes what it ended.
-    pub(crate) fn note_ended_grants(&mut self) {
-        // COMPAT(rules_revision 8): below it a condition was asked between two
-        // passes of the engine only.
-        if self.rules_revision < REVISION {
-            return;
-        }
-        if self.may_grant_or_repeat_triggers() {
-            let lapsed = self.lapsed_trigger_grants();
-            if !lapsed.is_empty() {
-                self.keep_ended_grants(self.last_event_before_a_lapse(), |effect| {
-                    lapsed.contains(&effect.id)
-                });
-            }
-        }
-        self.close_ended_grants();
-    }
-
-    /// What ended in the event that is now over stood for all of it.
-    pub(crate) fn close_ended_grants(&mut self) {
-        let last = self.journal.last_seq();
-        self.grants_held_at = last;
-        if self.rules_revision < REVISION {
-            return;
-        }
-        for kept in &mut self.ltb_trigger_grants {
-            kept.until.get_or_insert(last);
-        }
-    }
-
-    /// Ends every effect `ends` names and keeps the abilities they granted for
-    /// the events up to `until`, or for all of the event that is not over yet.
-    pub(crate) fn end_effects(
-        &mut self,
-        until: Option<u64>,
-        ends: impl Fn(&ContinuousEffect) -> bool,
-    ) {
-        self.keep_ended_grants(until, &ends);
-        self.effects.remove_where(ends);
-    }
-
-    /// Keeps the abilities that the effects `ends` names granted, for the events
-    /// up to `until`, as [`Self::end_effects`] does. What was kept as its source
-    /// left is kept already.
-    pub(crate) fn keep_ended_grants(
-        &mut self,
-        until: Option<u64>,
-        ends: impl Fn(&ContinuousEffect) -> bool,
-    ) {
-        if self.rules_revision < REVISION || !self.may_grant_or_repeat_triggers() {
-            return;
-        }
-        for fx in self.effects.iter() {
-            if is_about_triggering(&fx.modifier)
-                && ends(fx)
+    /// Called before unpairing, detaching or changing the first departing
+    /// object's version. There may be no grants even though the next move
+    /// will bring one into force.
+    pub(crate) fn before_departure(&mut self) {
+        // COMPAT(rules_revision 8): no pre-event record on earlier revisions.
+        if self.rules_revision < REVISION
+            || (!self.may_grant_or_repeat_triggers()
+                && !self.effects.may_have_static_trigger_grants()
                 && !self
-                    .ltb_trigger_grants
+                    .replacement_rules
                     .iter()
-                    .any(|kept| kept.effect.id == fx.id)
-            {
-                self.ltb_trigger_grants.push(EndedGrant {
-                    effect: fx.clone(),
-                    until,
-                });
-            }
+                    .any(super::rules_then::is_about_triggering))
+            || self
+                .trigger_rules
+                .departures
+                .last()
+                .is_some_and(|s| s.until.is_none())
+        {
+            return;
         }
-    }
-
-    /// The last event that a grant stood for which is found to be over. Where a
-    /// permanent left since it was last asked, that ended it, and it stands for
-    /// all of that event, which may not be over: `None`. An ability lost or a
-    /// condition gone with nobody leaving ended before it.
-    pub(crate) fn last_event_before_a_lapse(&self) -> Option<u64> {
         let entries = self.journal.entries();
         let since = entries.partition_point(|entry| entry.seq <= self.grants_held_at);
-        let left = |entry: &JournalEntry| {
-            matches!(
-                entry.event,
-                GameEvent::ZoneChanged {
-                    from: Zone::Battlefield,
-                    ..
-                }
-            )
-        };
-        (!entries[since..].iter().any(left)).then_some(self.grants_held_at)
+        if entries[since..].iter().any(is_departure) {
+            return;
+        }
+        // A previous instruction can turn a static on or off without a move.
+        if self.effects.may_have_static_trigger_grants() {
+            let lookup = self.bases.clone();
+            self.sync_board_rules(lookup.as_ref());
+        }
+        let grants = self
+            .effects
+            .iter()
+            .filter(|fx| is_about_triggering(&fx.modifier))
+            .filter_map(|fx| self.freeze_grant(fx))
+            .collect::<Vec<_>>();
+        let rules = self
+            .replacement_rules
+            .iter()
+            .filter(|rule| super::rules_then::is_about_triggering(rule))
+            .copied()
+            .collect::<Vec<_>>();
+        if !grants.is_empty() || !rules.is_empty() {
+            self.trigger_rules.departures.push(Departure {
+                after: self.grants_held_at,
+                until: None,
+                grants,
+                rules,
+            });
+        }
     }
 
-    /// Keeps the grants whose effect ends with its source as `id` leaves the
-    /// battlefield.
+    fn freeze_grant(&self, fx: &ContinuousEffect) -> Option<Grant> {
+        let recipient = |id| {
+            let obj = self.object(id)?;
+            (obj.zone == Zone::Battlefield
+                && !obj.status.contains(Status::PHASED_OUT)
+                && crate::effects::applies_to(self, fx, obj))
+            .then_some(Recipient {
+                identity: DamageSourceRef {
+                    object: id,
+                    version: obj.version,
+                },
+                controller: obj.controller,
+                timestamp: obj.timestamp,
+            })
+        };
+        let recipients: SmallVec<[_; 1]> = match fx.filter {
+            EffectFilter::ObjectIs(id, _) => smallvec::smallvec![recipient(id)?],
+            _ => self.battlefield_seen().filter_map(recipient).collect(),
+        };
+        (!recipients.is_empty()).then(|| Grant {
+            effect: fx.clone(),
+            grantor: fx.source.and_then(|id| self.source_identity(id)),
+            text: self.effect_text(fx),
+            recipients,
+        })
+    }
+
+    /// The last instruction, payment or pass of state-based actions is over.
+    pub(crate) fn close_departures(&mut self) {
+        self.grants_held_at = self.journal.last_seq();
+        if let Some(span) = self.trigger_rules.departures.last_mut() {
+            span.until.get_or_insert(self.grants_held_at);
+        }
+    }
+
+    pub(crate) fn departure_at(&self, seq: u64) -> Option<&Departure> {
+        self.trigger_rules
+            .departures
+            .iter()
+            .find(|span| span.includes(seq))
+    }
+
+    // COMPAT(rules_revision 8): the old scan kept only effects that ended
+    // with their own source, in departure order. That list enters the hash.
     pub(crate) fn keep_grants_of_leaving_source(&mut self, id: ObjectId) {
-        if !self.may_grant_or_repeat_triggers() {
+        if self.rules_revision >= REVISION || !self.may_grant_or_repeat_triggers() {
             return;
         }
         for fx in self.effects.iter() {
@@ -202,70 +237,10 @@ impl GameState {
                         | Duration::WhileSourceTapped { .. }
                 )
                 && is_about_triggering(&fx.modifier)
-                && !self
-                    .ltb_trigger_grants
-                    .iter()
-                    .any(|kept| kept.effect.id == fx.id)
+                && !self.ltb_trigger_grants.iter().any(|kept| kept.id == fx.id)
             {
-                self.ltb_trigger_grants.push(EndedGrant {
-                    effect: fx.clone(),
-                    until: None,
-                });
+                self.ltb_trigger_grants.push(fx.clone());
             }
         }
-    }
-
-    /// `id` has left the battlefield. What applies to it perpetually goes on with
-    /// the card, and what left had it too.
-    pub(crate) fn keep_perpetual_grants_of(&mut self, id: ObjectId) {
-        if self.rules_revision < REVISION
-            || !self.may_grant_or_repeat_triggers()
-            || !self.effects.may_have_indefinite_object()
-        {
-            return;
-        }
-        let Some(version) = self.object(id).map(|object| object.version) else {
-            return;
-        };
-        for fx in self.effects.iter() {
-            if fx.duration == Duration::Perpetual
-                && matches!(fx.filter, EffectFilter::ObjectIs(of, at) if (of, at) == (id, version))
-                && is_about_triggering(&fx.modifier)
-            {
-                let mut effect = fx.clone();
-                effect.filter = EffectFilter::ObjectIs(id, version.wrapping_sub(1));
-                self.ltb_trigger_grants.push(EndedGrant {
-                    effect,
-                    until: None,
-                });
-            }
-        }
-    }
-
-    /// The grants that are over and that this scan still has to ask about.
-    /// `departed` names what left the battlefield in the batch, on the pass over
-    /// it.
-    pub(super) fn ended_grants<'a>(
-        &'a self,
-        departed: &'a [ObjectId],
-    ) -> impl Iterator<Item = Granted<'a>> {
-        self.ltb_trigger_grants.iter().filter_map(|kept| {
-            let effect = &kept.effect;
-            let is_live =
-                effect.duration != Duration::Perpetual && self.effects.contains(effect.id);
-            if is_live {
-                return None;
-            }
-            // COMPAT(rules_revision 8): below it only what left in one batch with
-            // the source is asked, whatever caused each move and in any order.
-            if self.rules_revision < REVISION {
-                let left_together = effect.source.is_some_and(|id| departed.contains(&id));
-                return left_together.then_some(Granted::in_force(effect));
-            }
-            Some(Granted {
-                effect,
-                ended: Some(kept),
-            })
-        })
     }
 }
