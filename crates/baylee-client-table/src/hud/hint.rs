@@ -118,13 +118,16 @@ pub fn show_hint(
     fonts: Res<UiFonts>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
-    hints: Query<(
-        Entity,
-        &Hint,
-        &bevy::picking::hover::PickingInteraction,
-        Option<&HintSeat>,
-        Has<crate::ui_button::UiButton>,
-    )>,
+    hints: Query<
+        (
+            Entity,
+            &Hint,
+            &bevy::picking::hover::PickingInteraction,
+            Option<&HintSeat>,
+            Has<crate::ui_button::UiButton>,
+        ),
+        Without<MenuOpen>,
+    >,
     (focus, ring, time): (
         Option<Res<bevy::input_focus::InputFocus>>,
         Option<Res<bevy::input_focus::InputFocusVisible>>,
@@ -233,6 +236,10 @@ fn hide(state: &mut Mut<HintBubble>, seen: &mut Mut<Visibility>) -> bool {
     }
     up
 }
+
+/// An open menu takes the place of its button's tooltip.
+#[derive(Component)]
+pub struct MenuOpen;
 
 /// Writes a hint into the bubble's two lines, where it says something else.
 fn say(hint: &Hint, children: &Children, lines: &mut Query<(&mut Text, &mut Node)>) {

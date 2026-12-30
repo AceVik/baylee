@@ -428,6 +428,7 @@ pub(super) fn place(
 /// One menu item, its press, no key cap.
 pub(super) fn item(text: &str, press: Press) -> MenuItem<'_, Press> {
     MenuItem {
+        glyph: None,
         text,
         keys: None,
         destructive: false,
@@ -438,6 +439,7 @@ pub(super) fn item(text: &str, press: Press) -> MenuItem<'_, Press> {
 /// The destructive item, last after a rule.
 pub(super) fn danger(text: &str, press: Press) -> MenuItem<'_, Press> {
     MenuItem {
+        glyph: None,
         text,
         keys: None,
         destructive: true,

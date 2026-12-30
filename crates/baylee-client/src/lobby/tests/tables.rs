@@ -742,6 +742,78 @@ fn keyboard_follows_the_player_and_a_custom_house_swap_waits_for_the_host() {
 }
 
 #[test]
+fn a_listing_while_the_first_chair_is_pending_does_not_cancel_the_split() {
+    let mut app = headless();
+    hold_the_clock(&mut app);
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    open_a_table(&mut app);
+    let mailbox = app.world().resource::<Mailbox>().clone();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.teams_edit = true;
+        crate::lobby::room::teams::arrange(&mut state, &mailbox, 2);
+        assert!(state.team_batch.is_some());
+        crate::lobby::room::teams::advance(&mut state, &mailbox);
+        assert!(state.team_batch.is_some());
+    }
+    for _ in 0..15 {
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    let teams: Vec<_> = state.lobby.games()[0]
+        .seats
+        .iter()
+        .map(|s| s.team)
+        .collect();
+    assert_eq!(teams, [Some(1), Some(2), Some(1), Some(2)]);
+    assert!(state.team_batch.is_none());
+}
+
+#[test]
+fn a_move_that_fails_after_one_chair_restores_the_original_teams() {
+    let mut app = headless();
+    hold_the_clock(&mut app);
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    open_a_table(&mut app);
+    let mailbox = app.world().resource::<Mailbox>().clone();
+    let teams = |state: &LobbyState| {
+        state.lobby.games()[0]
+            .seats
+            .iter()
+            .map(|s| s.team)
+            .collect::<Vec<_>>()
+    };
+    let original = teams(app.world().resource::<LobbyState>());
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.teams_edit = true;
+        crate::lobby::room::teams::arrange(&mut state, &mailbox, 2);
+    }
+    // The change reached the table but the reply did not reach the host.
+    let mut replies = mailbox.0.lock().unwrap();
+    assert!(matches!(
+        replies.pop(),
+        Some(Reply::Event(LobbyEvent::Moved))
+    ));
+    replies.push(Reply::Event(LobbyEvent::Failed("test".into())));
+    drop(replies);
+    for _ in 0..15 {
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(teams(state), original);
+    assert!(state.team_batch.is_none());
+}
+
+#[test]
 fn host_splits_the_room_and_applies_starting_cards_to_one_team() {
     use crate::lobby::room::presets::Action;
     let mut app = headless();

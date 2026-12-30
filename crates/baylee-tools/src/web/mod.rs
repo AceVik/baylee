@@ -242,8 +242,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 scale,
                 software,
             };
+            let orders = drive::orders()?;
             drive::Drive::start(root, &dist, &program, gateway, Some(own), &look, shots)?
-                .obey(std::io::stdin().lock())
+                .obey(orders)
         }
     }
 }

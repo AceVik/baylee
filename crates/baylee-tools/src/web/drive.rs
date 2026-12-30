@@ -129,8 +129,11 @@ impl Drive {
     }
 
     /// Obeys the lines of `orders` until `quit` or their end.
-    pub(super) fn obey(&mut self, orders: impl BufRead) -> Result<()> {
-        for line in orders.lines() {
+    pub(super) fn obey(
+        &mut self,
+        orders: impl Iterator<Item = std::io::Result<String>>,
+    ) -> Result<()> {
+        for line in orders {
             let line = line?;
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -617,9 +620,68 @@ fn key(name: &str) -> Result<(String, String, u32, Option<String>)> {
     })
 }
 
+pub(super) fn orders() -> Result<impl Iterator<Item = std::io::Result<String>>> {
+    // Let the owner unwind and reap Chrome even when stdin stays open
+    // after the terminal disappears.
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    let stop = send.clone();
+    ctrlc::set_handler(move || {
+        let _ = stop.send(None);
+    })?;
+    std::thread::Builder::new()
+        .name("web drive input".into())
+        .spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                if send.send(Some(line)).is_err() {
+                    return;
+                }
+            }
+            let _ = send.send(None);
+        })?;
+    Ok(receive.into_iter().map_while(std::convert::identity))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn closing_the_terminal_lets_the_browser_owner_clean_up() -> Result<()> {
+        use std::process::Stdio;
+        const CHILD: &str = "BAYLEE_DRIVE_CLEANUP_TEST";
+        if let Some(dir) = std::env::var_os(CHILD) {
+            let mut input = orders()?;
+            std::fs::write(Path::new(&dir).join("ready"), [])?;
+            assert!(input.next().is_none());
+            return Ok(());
+        }
+        let dir = tempfile::tempdir()?;
+        let mut child = Command::new(std::env::current_exe()?)
+            .arg("closing_the_terminal_lets_the_browser_owner_clean_up")
+            .env(CHILD, dir.path())
+            .stdin(Stdio::piped())
+            .spawn()?;
+        let before = Instant::now();
+        while !dir.path().join("ready").exists() && before.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let ready = dir.path().join("ready").exists();
+        let sent = Command::new("kill")
+            .args(["-HUP", &child.id().to_string()])
+            .status();
+        let before = Instant::now();
+        while before.elapsed() < Duration::from_secs(5) {
+            if let Some(status) = child.try_wait()? {
+                assert!(ready && sent?.success() && status.success(), "{status}");
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = child.kill();
+        child.wait()?;
+        bail!("still reading orders after hangup")
+    }
 
     #[test]
     fn both_systems_figures_are_read_in_megabytes() {

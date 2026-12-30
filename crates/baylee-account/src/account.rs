@@ -1,7 +1,7 @@
 use crate::said::{format_profile_handle, overlay, reconcile, retire};
 use crate::{
     CentralHttp, Endpoint, Error, GatewayHttp,
-    data::{AccountData, LegacyData},
+    data::{AccountData, LegacyData, SignInStep},
     wire::{Discovery, GatewayAct, GatewayPurpose},
 };
 use central_api::legacy::LegacySnapshot;
@@ -82,13 +82,36 @@ impl Account {
         password: String,
         local_gateways: Vec<String>,
     ) -> Result<Self, Error> {
+        Self::login_at(
+            endpoint,
+            username,
+            password,
+            local_gateways,
+            &mut SignInStep::Start,
+        )
+    }
+
+    /// As [`Self::login`], leaving the caller the step that failed.
+    ///
+    /// # Errors
+    /// The same refusals as [`Self::login`].
+    pub fn login_at(
+        endpoint: Endpoint,
+        username: String,
+        password: String,
+        local_gateways: Vec<String>,
+        step: &mut SignInStep,
+    ) -> Result<Self, Error> {
         let password = Zeroizing::new(password);
         let http = CentralHttp::new(endpoint);
+        *step = SignInStep::Discover;
         let identity = match central_client::discover(&http, username.clone())? {
             Discovery::Central { identity } => identity,
             Discovery::Legacy => {
                 // The one time the password leaves the device, to this Central.
+                *step = SignInStep::Authenticate;
                 let enrollment = central_client::legacy_login(&http, username, &password)?;
+                *step = SignInStep::Migrate;
                 let mut gateways = local_gateways;
                 if !gateways.iter().any(|g| g == &enrollment.gateway) {
                     gateways.insert(0, enrollment.gateway.clone());
@@ -104,6 +127,7 @@ impl Account {
                 enrollment.identity
             }
         };
+        *step = SignInStep::Authenticate;
         let session = central_client::login(&http, identity, password.to_string())?;
         drop(password);
         // The key check, which an account needs before the website can pair
@@ -112,7 +136,7 @@ impl Account {
         // proof, so right here, and once. A Central that cannot store it now
         // costs this sign-in nothing; the next one tries again.
         let _ = session.ensure_key_check(&http);
-        Self::restore(http, session)
+        Self::restore(http, session, step)
     }
 
     /// An AI runner's session of the AI account `account`: the runner token
@@ -162,8 +186,8 @@ impl Account {
 
     /// The signed-in account from a fresh session, a password's or a
     /// pairing's, by [`Self::restored`]. The session ends on any failure.
-    fn restore(http: CentralHttp, session: Session) -> Result<Self, Error> {
-        Self::restored(http, session).map_err(|failed| {
+    fn restore(http: CentralHttp, session: Session, step: &mut SignInStep) -> Result<Self, Error> {
+        Self::restored(http, session, step).map_err(|failed| {
             let _ = failed.session.logout(&failed.http);
             failed.error
         })
@@ -172,9 +196,16 @@ impl Account {
     /// The account of a session: its document read and checked, the restore
     /// confirmed, Central's terms asked about, and a move from a gateway account
     /// resumed. The session is given back with a failure.
-    fn restored(http: CentralHttp, mut session: Session) -> Result<Self, Box<NotRestored>> {
+    fn restored(
+        http: CentralHttp,
+        mut session: Session,
+        step: &mut SignInStep,
+    ) -> Result<Self, Box<NotRestored>> {
+        *step = SignInStep::Restore;
         let read = AccountData::read(session.document()).and_then(|data| {
+            *step = SignInStep::Confirm;
             session.confirm_restored(&http)?;
+            *step = SignInStep::Terms;
             Ok((data, !session.terms_status(&http)?.accepted))
         });
         let (data, terms_open) = match read {
@@ -201,6 +232,7 @@ impl Account {
             account.held = true;
             return Ok(account);
         }
+        *step = SignInStep::Migrate;
         if let Err(error) = account.resume_migration() {
             return Err(Box::new(NotRestored {
                 error,
@@ -666,6 +698,7 @@ fn from_source(
         }
     };
     Ok(AccountData {
+        extra: serde_json::Map::new(),
         version: 1,
         gateways,
         preferences: source.preferences,

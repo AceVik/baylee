@@ -2,10 +2,32 @@
 use crate::Error;
 use serde::{Deserialize, Serialize};
 
+/// What a sign-in was doing. These labels carry no input or server reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInStep {
+    /// Open the local account worker.
+    Start,
+    /// Find where to sign in.
+    Discover,
+    /// Check the submitted credentials.
+    Authenticate,
+    /// Transfer the old gateway account.
+    Migrate,
+    /// Read and validate the personal document.
+    Restore,
+    /// Acknowledge a successful restore.
+    Confirm,
+    /// Ask whether the terms are current.
+    Terms,
+}
+
 /// Personal metadata stored only inside Central's client-encrypted document.
 #[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct AccountData {
+    /// Additions to this version made by a newer client. Keep these
+    /// opaque even when editing the fields this client understands.
+    #[serde(flatten)]
+    pub(crate) extra: serde_json::Map<String, serde_json::Value>,
     /// Exact application format version; unsupported versions must not be overwritten.
     pub version: u32,
     /// Account-owned saved gateway origins, shown only after successful authentication.
@@ -56,6 +78,7 @@ impl AccountData {
     #[must_use]
     pub fn unrestored() -> Self {
         Self {
+            extra: serde_json::Map::new(),
             version: 1,
             gateways: Vec::new(),
             preferences: serde_json::Value::Object(serde_json::Map::new()),
@@ -154,6 +177,7 @@ mod tests {
     #[test]
     fn restores_gateways_and_unknown_preference_keys_without_using_device_defaults() {
         let original = AccountData {
+            extra: serde_json::Map::new(),
             version: 1,
             gateways: vec![central_api::LEGACY_ORIGIN.into()],
             preferences: serde_json::json!({"future_setting": {"value": 3}}),

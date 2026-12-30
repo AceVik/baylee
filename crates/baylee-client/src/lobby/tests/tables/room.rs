@@ -70,6 +70,7 @@ fn choosing() -> App {
     // What the report sheet's observer of every click asks for.
     app.insert_resource(crate::settings::ClientSettings::default());
     testing::install(&mut app);
+    testing::at_pointer(&mut app, STEADY);
     news(&mut app, |seats| {
         seats[1] = GameSeat {
             seat: 1,

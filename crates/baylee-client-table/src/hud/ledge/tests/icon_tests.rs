@@ -66,6 +66,23 @@ fn bubble(shelf: &mut Shelf) -> Option<(Rect, String)> {
 /// Long enough for the pause before a tooltip, in the bench's frames.
 const PAUSE: usize = 30;
 
+#[test]
+fn an_open_menu_needs_no_tooltip_on_its_button() {
+    let mut shelf = table(DESK);
+    let button = shelf.door(MenuAction::ToggleGameMenu).unwrap();
+    let at = shelf.stands(button).center();
+    shelf.rest_at(PointerId::Mouse, at);
+    shelf.frames(PAUSE);
+    assert!(bubble(&mut shelf).is_some());
+    shelf
+        .app
+        .world_mut()
+        .resource_mut::<crate::Duel>()
+        .game_menu = true;
+    shelf.frames(PAUSE);
+    assert_eq!(bubble(&mut shelf), None);
+}
+
 /// Every button at both ends has its words, in every language, and a screen
 /// reader the name that stands first in them.
 #[test]

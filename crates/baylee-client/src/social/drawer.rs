@@ -1819,8 +1819,9 @@ fn sync_drawer(
                 ChatPhrase::Decline.text(lang),
                 DrawerPress::Decline(person.tag.clone()),
             );
-            commands.entity(line).add_children(&[avatar, name, yes, no]);
+            commands.entity(line).add_children(&[avatar, name]);
             kids.push(line);
+            kids.push(surfaces::dialog_button_row(&mut commands, kit, &[yes, no]));
         }
         for person in view.outgoing {
             let line = row(&mut commands);
@@ -1848,8 +1849,9 @@ fn sync_drawer(
                 ChatPhrase::Withdraw.text(lang),
                 DrawerPress::Cancel(person.tag.clone()),
             );
-            commands.entity(line).add_children(&[avatar, name, undo]);
+            commands.entity(line).add_children(&[avatar, name]);
             kids.push(line);
+            kids.push(surfaces::dialog_button_row(&mut commands, kit, &[undo]));
         }
     }
     // Table invites.
@@ -2338,8 +2340,7 @@ fn sync_drawer(
         ))
         .add_children(&[list, track])
         .id();
-    // The foot: symmetrical 2-row action bar (Status + Privacy 50/50 on top,
-    // full-width New Group button below).
+    // Both the status and the privacy label can need the whole width.
     let status = choice_phrase(machine.choice());
     let foot = commands
         .spawn((
@@ -2377,9 +2378,10 @@ fn sync_drawer(
         ChatPhrase::PrivacyButton.text(lang),
         DrawerPress::Privacy,
     );
-    // Each row's buttons share its width, as a sheet's actions do.
-    let top_row = surfaces::dialog_button_row(&mut commands, kit, &[status_btn, privacy_btn]);
-    commands.entity(foot).add_child(top_row);
+    for button in [status_btn, privacy_btn] {
+        let row = surfaces::dialog_button_row(&mut commands, kit, &[button]);
+        commands.entity(foot).add_child(row);
+    }
     if !me.guest {
         let new = kit_button_icon(
             &mut commands,

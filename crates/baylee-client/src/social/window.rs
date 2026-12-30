@@ -161,7 +161,7 @@ pub(crate) enum ChatPress {
     /// The send button.
     Send,
     /// A suggestion's row.
-    Suggestion(usize),
+    Suggestion(String),
     /// The tables sat at before.
     Older(OlderPress),
     /// A filter box.

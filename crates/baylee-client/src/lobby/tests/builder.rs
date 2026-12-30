@@ -74,6 +74,55 @@ fn the_deck_s_name_is_written_in_a_field() {
 }
 
 #[test]
+fn a_redrawn_pool_button_does_not_add_its_new_neighbour() {
+    use crate::ui_button::testing;
+    use bevy::picking::pointer::{PointerAction, PointerId};
+    let mut app = headless();
+    app.insert_resource(crate::settings::ClientSettings::default());
+    testing::install(&mut app);
+    stocked(&mut app);
+    sized(&mut app, 1400.);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .build_deck();
+    app.update();
+    let add = Press::Build(BuildPress::AddFromPool(0, false));
+    let before = press_target(&mut app, add);
+    testing::frame(
+        &mut app,
+        PointerId::Mouse,
+        Some(before),
+        &[PointerAction::Press(PointerButton::Primary)],
+    );
+    let mut cards = pool_cards();
+    cards.reverse();
+    let other = cards[0].index;
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .apply(LobbyEvent::Pool {
+            cards,
+            has_text: true,
+        });
+    app.update();
+    let after = press_target(&mut app, add);
+    assert_ne!(before, after);
+    testing::frame(
+        &mut app,
+        PointerId::Mouse,
+        Some(after),
+        &[PointerAction::Release(PointerButton::Primary)],
+    );
+    let deck = app.world().resource::<LobbyState>().lobby.builder();
+    assert_eq!(deck.card(0).unwrap().index, other);
+    assert_eq!(
+        deck.count_of(0, baylee_client_core::deckbuilder::Zone::Main),
+        0
+    );
+}
+
+#[test]
 fn the_builder_screen_builds_with_its_controls() {
     let mut app = headless();
     stocked(&mut app);

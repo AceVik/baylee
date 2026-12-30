@@ -642,7 +642,7 @@ fn a_closed_table_shows_its_reason_alone() {
         app.update();
     }
     let state = state(&app);
-    let table = baylee_client_core::lobby::strips::table_name(&own);
+    let table = baylee_client_core::lobby::strips::table_name(&own, state.lobby.lang());
     assert_eq!(
         state.lobby.status(),
         Phrase::TableClosedByAdmin.fill(state.lobby.lang(), &[&table, "maintenance"])

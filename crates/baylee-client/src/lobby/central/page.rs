@@ -7,7 +7,7 @@
 //! the website, and whoever comes back, or loads the page again, is signed in
 //! by the worker.
 use super::{
-    Error, Handle, Job, LobbyState, Mailbox, Reply, Restored,
+    Error, Handle, Job, LobbyState, Mailbox, Reply, Restored, SignInStep,
     line::{Line, Push},
 };
 use crate::{DuelPhase, buildui::draft::private::Private};
@@ -176,7 +176,7 @@ fn knock(state: &mut LobbyState, mailbox: &Mailbox, knock: Knock) {
 
 async fn answered(knock: Knock) -> Reply {
     let Some(worker) = take_the_door() else {
-        return Reply::Central(Err(Error::Unavailable));
+        return Reply::CentralDoor(Outside::Unavailable(SignInStep::Start));
     };
     let mut opened = None;
     let far = worker.far().clone();
@@ -185,7 +185,7 @@ async fn answered(knock: Knock) -> Reply {
         .await;
     // A worker that failed is followed by a new one at the next press.
     let Some(opened) = opened.filter(|_| lives) else {
-        return Reply::Central(Err(Error::Unavailable));
+        return Reply::CentralDoor(Outside::Unavailable(SignInStep::Discover));
     };
     let answer = match opened {
         Opened::Signed(arrival) => {
@@ -196,7 +196,7 @@ async fn answered(knock: Knock) -> Reply {
                 drafts = far.clerk().local_vault_key(Private::scope()).await.ok();
             });
             if !asked.await {
-                return Reply::Central(Err(Error::Unavailable));
+                return Reply::CentralDoor(Outside::Unavailable(SignInStep::Restore));
             }
             handle.draft_store = drafts.map(Private::new);
             let line = Arc::clone(&handle.line);
@@ -212,7 +212,7 @@ async fn answered(knock: Knock) -> Reply {
         // The browser leaves the page; nothing stands here after that.
         Opened::Website(address) => match baylee_account_page::leave::for_the_website(&address) {
             Ok(()) => Reply::CentralDoor(Outside::Nobody),
-            Err(_) => Reply::Central(Err(Error::Unavailable)),
+            Err(_) => Reply::CentralDoor(Outside::Unavailable(SignInStep::Authenticate)),
         },
         Opened::Refused(why) => Reply::CentralDoor(Outside::Failed(why)),
         Opened::NotYours => Reply::CentralDoor(Outside::NotYours),
@@ -239,6 +239,7 @@ fn take_the_door() -> Option<AccountWorker> {
 /// Why nobody is signed in.
 pub(crate) enum Outside {
     Nobody,
+    Unavailable(SignInStep),
     Failed(Error),
     /// The page was opened with an answer to a sign-in begun elsewhere.
     NotYours,
@@ -253,13 +254,21 @@ pub(in crate::lobby) fn at_the_door(state: &mut LobbyState, mailbox: &Mailbox, w
     }
     match why {
         Outside::Nobody => {}
-        Outside::Failed(Error::Rejected) => state.lobby.tell_refusal(Phrase::WebSignInStale, &[]),
+        Outside::Unavailable(step) => {
+            let said = super::failed_at(state.lobby.lang(), step, Error::Unavailable);
+            state.lobby.say(said);
+        }
+        Outside::Failed(Error::Rejected) => {
+            bevy::log::warn!("Central refused the website sign-in response");
+            state.lobby.tell_refusal(Phrase::WebSignInStale, &[]);
+        }
         Outside::Failed(error) => {
             let said = super::sign_in_refusal(state.lobby.lang(), error);
             state.lobby.say(said);
         }
         // Whoever was signed in here before still is, so the worker is asked again.
         Outside::NotYours => {
+            bevy::log::warn!("Central sign-in response belongs to another browser");
             knock(state, mailbox, Knock::Who);
             state.lobby.tell_refusal(Phrase::WebSignInNotYours, &[]);
         }

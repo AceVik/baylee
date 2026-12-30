@@ -1163,6 +1163,10 @@ pub struct Preferences {
     /// fields, in the map's order.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, serde_json::Value>,
+    /// Known keys with a newer value format. Use local defaults for these
+    /// controls, but put the originals back on every save.
+    #[serde(skip)]
+    pub unreadable: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Preferences {
@@ -1220,13 +1224,20 @@ impl Preferences {
             return whole;
         }
         let mut accepted = serde_json::Map::new();
+        let mut unreadable = serde_json::Map::new();
         for (key, value) in entries {
             accepted.insert(key.clone(), value);
-            if read(&accepted).is_err() {
-                accepted.remove(&key);
+            if read(&accepted).is_err()
+                && let Some(value) = accepted.remove(&key)
+            {
+                tracing::warn!(?key, "keeping an unreadable preference");
+                unreadable.insert(key, value);
             }
         }
-        read(&accepted).unwrap_or_default()
+        Self {
+            unreadable,
+            ..read(&accepted).unwrap_or_default()
+        }
     }
 
     /// Brings an account that has not taken the current round of shipped
@@ -1257,6 +1268,12 @@ impl Preferences {
     /// Never in practice: every field is a plain serialisable value.
     #[must_use]
     pub fn to_json(&self) -> String {
+        if !self.unreadable.is_empty()
+            && let Ok(serde_json::Value::Object(mut saved)) = serde_json::to_value(self)
+        {
+            saved.extend(self.unreadable.clone());
+            return serde_json::Value::Object(saved).to_string();
+        }
         serde_json::to_string(self).unwrap_or_else(|_| "{}".to_string())
     }
 
@@ -1690,6 +1707,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn saving_another_setting_keeps_unreadable_values() {
+        let stored = serde_json::json!({"sound": {"future": 42}, "defaults_epoch": "later"});
+        let mut read = Preferences::from_account(stored.clone());
+        read.reduce_motion = true;
+        read.adopt_defaults();
+        let saved: serde_json::Value = serde_json::from_str(&read.to_json()).unwrap();
+        assert_eq!(saved["reduce_motion"], true);
+        for key in ["sound", "defaults_epoch"] {
+            assert_eq!(saved[key], stored[key], "{key}");
+        }
+    }
+
+    #[test]
     fn an_account_whose_one_value_does_not_read_keeps_all_the_others() {
         let mut mine = Preferences {
             reduce_motion: true,
@@ -1700,6 +1730,8 @@ mod tests {
         let mut stored = serde_json::to_value(&mine).unwrap();
         assert_eq!(Preferences::from_account(stored.clone()), mine);
         stored["sound"] = serde_json::json!({"from": "a later client"});
+        mine.unreadable
+            .insert("sound".into(), stored["sound"].clone());
         let read = Preferences::from_account(stored);
         assert_eq!(read, mine, "only the unreadable value is the default");
         assert_eq!(
@@ -2200,7 +2232,7 @@ mod tests {
         );
         assert!(prefs.rest.contains_key("pinned"), "{:?}", prefs.rest);
         assert!(
-            prefs.to_json().ends_with(&format!(",{unknown}}}")),
+            prefs.to_json().contains(unknown),
             "the unknown key did not come back as it came: {}",
             prefs.to_json()
         );

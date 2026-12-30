@@ -49,7 +49,7 @@ zip.workspace = true
 time = { workspace = true, features = ["formatting", "parsing"] }
 getrandom.workspace = true
 regex.workspace = true
-ctrlc.workspace = true
+ctrlc = { workspace = true, features = ["termination"] }
 # Native Finder layout and the bundled OFL font rasteriser, tools only.
 ab_glyph.workspace = true
 ds_parser.workspace = true

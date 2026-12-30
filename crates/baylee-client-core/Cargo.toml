@@ -41,6 +41,7 @@ serde.workspace = true
 # A replay keeps each moment's payload as the tape wrote it and decodes it
 # only when the moment is shown (`replay::tape`).
 serde_json = { workspace = true, features = ["raw_value"] }
+tracing.workspace = true
 # The chat's history file names and chat folder (`social::disk`).
 sha2.workspace = true
 # The language-model seat's spend book counts a game in the player's

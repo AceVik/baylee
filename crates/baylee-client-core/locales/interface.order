@@ -2888,6 +2888,12 @@ HandOrderType
 HandOrderColor
 CentralRegister
 CentralSignInFailed
+CentralStartFailed
+CentralDiscoverFailed
+CentralMoveFailed
+CentralRestoreFailed
+CentralConfirmFailed
+CentralTermsFailed
 CentralAdmissionRefused
 CentralAdmissionUnavailable
 CentralSyncFailed

@@ -22,26 +22,34 @@ pub(in crate::lobby) fn draw(
     let lang = kit.lang();
     let first = card.mark == Some(card::Mark::Default);
     let press = |press| Press::Front(FrontPress::OfGateway(press, at));
-    let mut items = vec![menus::item(
-        Phrase::GatewayCopyAddress.text(lang),
-        press(GatewayPress::CopyAddress),
+    let action = |phrase: Phrase, action, glyph| {
+        let mut item = menus::item(phrase.text(lang), press(action));
+        item.glyph = Some(glyph);
+        item
+    };
+    let mut items = vec![action(
+        Phrase::GatewayCopyAddress,
+        GatewayPress::CopyAddress,
+        '\u{f56e}',
     )];
     // One gateway alone is first without being told.
     if first || state.displayed_gateways().len() > 1 {
-        items.push(menus::item(
+        items.push(action(
             if first {
                 Phrase::GatewayNoDefault
             } else {
                 Phrase::GatewayMakeDefault
-            }
-            .text(lang),
-            press(GatewayPress::Default(!first)),
+            },
+            GatewayPress::Default(!first),
+            '\u{f005}',
         ));
     }
-    items.push(menus::danger(
+    let mut forget = menus::danger(
         Phrase::ForgetGateway.text(lang),
         press(GatewayPress::Forget),
-    ));
+    );
+    forget.glyph = Some('\u{f1f8}');
+    items.push(forget);
     let head = head(commands, kit, &card);
     menus::draw_headed(commands, root, kit, anchor, head, items, scroll);
 }

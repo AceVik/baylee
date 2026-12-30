@@ -145,6 +145,9 @@ pub(super) fn icon_button(
         ))
         .id();
     commands.entity(button).add_child(ink);
+    if look == Look::Open {
+        commands.entity(button).insert(crate::hud::hint::MenuOpen);
+    }
     if look == Look::Held {
         commands
             .entity(button)

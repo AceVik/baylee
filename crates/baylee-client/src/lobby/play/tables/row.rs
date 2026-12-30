@@ -21,7 +21,7 @@ impl Summary {
     pub(in crate::lobby) fn new(game: &GameSummary, state: &LobbyState, compact: bool) -> Self {
         let lobby = &state.lobby;
         let lang = lobby.lang();
-        let name = strips::table_name(game);
+        let name = strips::table_name(game, lang);
         let (icon, accent, status) = if game.state == "playing" {
             (glyph::EYE, tokens::GOLD, Phrase::DiscoveryPlaying)
         } else if game.locked {

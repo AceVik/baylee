@@ -31,6 +31,7 @@ const SEEDED_AT_MS: u64 = 1_790_000_000_000;
 #[serde(default)]
 struct Seed {
     friends: usize,
+    requests: bool,
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
@@ -643,6 +644,16 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
             guest: false,
         });
         frames.push(Down::Snapshot(Snapshot {
+            incoming: seed
+                .requests
+                .then(|| friend(50).person)
+                .into_iter()
+                .collect(),
+            outgoing: seed
+                .requests
+                .then(|| friend(51).person)
+                .into_iter()
+                .collect(),
             friends: if seed.chat_preview {
                 chat::friends()
             } else if seed.friends == 0 && !seed.arrivals.is_empty() {

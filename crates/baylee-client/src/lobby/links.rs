@@ -99,7 +99,7 @@ pub(super) fn follow(
         Link::AddGateway(url) => match meet(&mut state) {
             At::Form => false,
             At::Central | At::Past => {
-                propose(&mut state, &url);
+                propose(&mut state, &mailbox, &url);
                 true
             }
         },
@@ -229,7 +229,7 @@ pub(super) fn open_central(state: &mut LobbyState) {
 
 /// A gateway link's question, or why there is none. Signed in at Central the
 /// gateway joins the account's list, otherwise the device's.
-pub(super) fn propose(state: &mut LobbyState, url: &str) {
+pub(super) fn propose(state: &mut LobbyState, mailbox: &Mailbox, url: &str) {
     // The live gateway's former address is asked about, and saved, by
     // today's (`gateway_list::moved`), as a typed one is.
     let url = gateway_list::moved(url).to_string();
@@ -239,7 +239,16 @@ pub(super) fn propose(state: &mut LobbyState, url: &str) {
     } else {
         state.device_gateways()
     };
-    if list.contains(&url) {
+    if let Some(index) = list.iter().position(|g| g == &url) {
+        if matches!(state.lobby.screen(), Screen::SignIn { .. })
+            && state.lobby.token().is_none()
+            && state.select_gateway(index)
+        {
+            http::probe_registration(state, mailbox);
+            if account && !central::terms_pending(state) {
+                central::admit(state, mailbox);
+            }
+        }
         state.lobby.tell(Phrase::LinkGatewayKnown, &[&url]);
     } else if account && list.len() >= ACCOUNT_GATEWAYS {
         state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
@@ -342,6 +351,22 @@ mod tests {
         send(&mut app, Link::AddGateway(ORIGIN.into()));
         assert_eq!(asking(&app), Some(ORIGIN));
         assert_eq!(state(&app).gateways, vec![gateway_list::PINNED.to_string()]);
+    }
+
+    #[test]
+    fn a_saved_account_gateway_link_selects_its_own_row() {
+        let mut app = lobby();
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            super::super::central::restored_for_test(
+                &mut state,
+                vec![gateway_list::PINNED.into(), ORIGIN.into()],
+            );
+        }
+        send(&mut app, Link::AddGateway(ORIGIN.into()));
+        assert_eq!(asking(&app), None);
+        assert!(state(&app).gateway_selected);
+        assert_eq!(state(&app).gateway, ORIGIN);
     }
 
     #[test]

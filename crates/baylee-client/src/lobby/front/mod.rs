@@ -1361,6 +1361,10 @@ pub(super) fn front_door(
         let foot = commands
             .spawn((
                 Node {
+                    width: Val::Percent(100.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    justify_content: JustifyContent::Center,
+                    row_gap: kit.m.px(4.0),
                     column_gap: kit.m.px(8.0),
                     ..default()
                 },
