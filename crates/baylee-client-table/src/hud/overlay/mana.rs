@@ -122,8 +122,9 @@ impl Row {
 /// How many lines `text` takes, broken between its words, where `room` ems of
 /// it stand beside each other.
 fn broken(text: &str, room: f32, widths: &Widths<'_>) -> usize {
-    /// The bold cut is as much wider than the one that is measured.
-    const BOLD: f32 = 1.06;
+    /// The bold cut is wider than the one that is measured, by a tenth and in
+    /// some words more.
+    const BOLD: f32 = 1.15;
     let space = widths.marked(" ") * BOLD;
     let (mut lines, mut at) = (1, 0.0);
     for word in text.split_whitespace() {
