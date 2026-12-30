@@ -25,7 +25,7 @@ use super::{
     flight::{self, Die, Flight, Piece, Pieces, Place},
     floor::Things,
     kit::Workshop,
-    spot::{Need, spot},
+    spot::{Need, spots},
     stage::{Seen, Stage},
 };
 use crate::{
@@ -43,6 +43,9 @@ const HOLD_BUSY: f32 = 0.45;
 const HOLD_FIRST: f32 = 2.3;
 /// How much of a throw is left where it is short: its last tumble.
 const SHORT: f32 = 0.5;
+/// A throw waits this long, so that what the game asks along with its result
+/// is laid out and the dice can lie beside it.
+const SETTLED: f32 = 0.12;
 /// The table is given this long to be looked at before the first roll.
 const FIRST_AFTER: f32 = 0.7;
 
@@ -51,6 +54,8 @@ const FIRST_AFTER: f32 = 0.7;
 pub struct Show {
     scene: Vec<Cast>,
     next: Option<Thrown>,
+    /// How long that has waited for the table to settle.
+    waited: f32,
     /// How many throws the game had told of when last looked.
     told: u64,
     numbered: u64,
@@ -79,8 +84,10 @@ struct Cast {
     /// Where it is heard from: 0 at the left of the window, 1 at its right.
     side: f32,
     /// What it covered of the window when it was thrown.
+    #[cfg(any(test, feature = "dev-control"))]
     covers: Rect,
     /// How large its dice are, in the HUD's own units.
+    #[cfg(feature = "dev-control")]
     pixels: f32,
 }
 
@@ -125,6 +132,7 @@ impl Show {
     fn clear(&mut self) {
         self.scene.clear();
         self.next = None;
+        self.waited = 0.0;
         self.first.roll = None;
     }
 }
@@ -265,48 +273,46 @@ fn pixels(size: Vec2, count: usize) -> f32 {
 }
 
 /// What is thrown at once by one player.
-struct Throw<'a> {
-    parts: &'a [Part],
+struct Throw {
+    parts: Vec<Part>,
     by: Thrower,
     rolling: Words,
     rest: Words,
     hold: f32,
 }
 
-/// Makes the dice of one player and finds them a place. What it covers is
-/// closed for whoever throws with them.
+impl Throw {
+    /// How its rows are turned against the reader.
+    fn turn(&self, seen: &Seen) -> f32 {
+        -self.by.facing - seen.yaw
+    }
+}
+
+/// Makes the dice of one player, to lie at `at` on the screen.
 fn cast_one(
     number: u64,
     throw: Throw,
     seen: &Seen,
-    floor: &mut super::spot::Floor,
+    (at, pixels): (Vec2, f32),
+    need: &Need,
     workshop: &mut Workshop,
 ) -> Option<Cast> {
     let count = throw.parts.len();
-    let turn = -throw.by.facing - seen.yaw;
-    let words = Vec2::new(throw.rolling.wide().max(throw.rest.wide()), caption::HIGH);
-    let need = Need::of(count, turn, words);
-    let (at, pixels) = spot(floor, &need, throw.by.wish, pixels(seen.size, count));
-    let covers = need.covers(at, pixels);
-    floor.closed.push(covers);
+    let turn = throw.turn(seen);
     let mut place = seen.under(at, pixels)?;
     place.heading = Quat::from_rotation_y(-throw.by.facing);
     // The reader's own way up, seen from where the dice come from.
     let upright = Quat::from_rotation_y(-turn);
     let mut places = group::places(count);
-    // They are read as anybody reads: along the rows, the far one first.
+    // They are read as anybody reads: along the rows, the far one first. The
+    // row is a whole number, so the order holds however the table is turned.
     let to_reader = |at: &Vec2| {
         let on = upright.inverse() * Vec3::new(at.x, 0.0, -at.y);
-        (on.z, on.x)
+        ((on.z / (group::APART * 0.8)).round() as i32, on.x)
     };
     places.sort_by(|a, b| {
         let (a, b) = (to_reader(a), to_reader(b));
-        let row = (a.0 - b.0).abs() > group::APART * 0.4;
-        if row {
-            a.0.total_cmp(&b.0)
-        } else {
-            a.1.total_cmp(&b.1)
-        }
+        a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
     });
     let mut dice = Vec::with_capacity(count);
     for (index, (part, at)) in throw.parts.iter().zip(places).enumerate() {
@@ -337,7 +343,9 @@ fn cast_one(
         rolling: throw.rolling,
         rest: throw.rest,
         side: (at.x / seen.size.x).clamp(0.0, 1.0),
-        covers,
+        #[cfg(any(test, feature = "dev-control"))]
+        covers: need.covers(at, pixels),
+        #[cfg(feature = "dev-control")]
         pixels,
     })
 }
@@ -391,10 +399,17 @@ pub(super) fn start(
     things: Things,
     prefs: Res<Prefs>,
     settings: Res<ClientSettings>,
+    time: Res<Time>,
 ) {
     if !show.scene.is_empty() || !show.busy() || !workshop.ready() {
         return;
     }
+    // Asked before it is counted: one frame passes however long it takes.
+    if show.waited < SETTLED {
+        show.waited += time.delta_secs();
+        return;
+    }
+    show.waited = 0.0;
     let Some(seen) = stage.seen() else {
         return;
     };
@@ -405,7 +420,7 @@ pub(super) fn start(
         seen: &seen,
     };
     let short = prefs.all().dice.throws == DiceThrows::Short;
-    let mut throws: Vec<(Vec<Part>, Thrower, Words, Words, f32)> = Vec::new();
+    let mut throws = Vec::new();
     // The first turn is rolled for before anything a card throws.
     if show.first.roll.is_some() {
         throws = first_round(&mut show.first, &reader, short);
@@ -429,19 +444,29 @@ pub(super) fn start(
             ..rolling.clone()
         };
         let hold = if short { HOLD_SHORT } else { HOLD };
-        throws.push((parts, by, rolling, rest, hold));
-    }
-    let mut floor = things.floor(&duel, &seen);
-    for (parts, by, rolling, rest, hold) in throws {
-        show.numbered += 1;
-        let throw = Throw {
-            parts: &parts,
+        throws.push(Throw {
+            parts,
             by,
             rolling,
             rest,
             hold,
-        };
-        let Some(mut cast) = cast_one(show.numbered, throw, &seen, &mut floor, &mut workshop)
+        });
+    }
+    // Everybody throws as many: only the first turn is rolled for together.
+    let Some(first) = throws.first() else {
+        return;
+    };
+    let wide = |throw: &Throw| throw.rolling.wide().max(throw.rest.wide());
+    let words = Vec2::new(throws.iter().map(wide).fold(0.0, f32::max), caption::HIGH);
+    let count = first.parts.len();
+    let need = Need::of(count, first.turn(&seen), words);
+    let wishes: Vec<Vec2> = throws.iter().map(|throw| throw.by.wish).collect();
+    let mut floor = things.floor(&duel, &seen);
+    let (places, size) = spots(&mut floor, &need, &wishes, pixels(seen.size, count));
+    for (throw, at) in throws.into_iter().zip(places) {
+        show.numbered += 1;
+        let number = show.numbered;
+        let Some(mut cast) = cast_one(number, throw, &seen, (at, size), &need, &mut workshop)
         else {
             continue;
         };
@@ -455,11 +480,7 @@ pub(super) fn start(
 }
 
 /// The dice of the next round, and what stands under each.
-fn first_round(
-    first: &mut First,
-    reader: &Reader,
-    short: bool,
-) -> Vec<(Vec<Part>, Thrower, Words, Words, f32)> {
+fn first_round(first: &mut First, reader: &Reader, short: bool) -> Vec<Throw> {
     let Some(roll) = &first.roll else {
         return Vec::new();
     };
@@ -504,7 +525,13 @@ fn first_round(
                 marks: baylee_dice::Marks::Numbers,
                 result: *result,
             };
-            Some((vec![part], by, rolling, rest, hold))
+            Some(Throw {
+                parts: vec![part],
+                by,
+                rolling,
+                rest,
+                hold,
+            })
         })
         .collect();
     first.round += 1;
@@ -565,6 +592,7 @@ pub(super) fn roll(
 }
 
 /// Puts the dice and what is written under them where they are this frame.
+#[allow(clippy::too_many_arguments)] // a Bevy system
 pub(super) fn stand(
     mut commands: Commands,
     show: Res<Show>,
@@ -605,7 +633,14 @@ pub(super) fn stand(
     }
 }
 
-/// Whether there is a table to throw on.
-pub(super) fn on(phase: Res<State<DuelPhase>>, kit: Option<Res<super::kit::Kit>>) -> bool {
-    *phase.get() == DuelPhase::Playing && kit.is_some()
+/// Whether there is a table to throw on, and whether it can be seen: nothing
+/// is thrown behind the cover the players come in on.
+pub(super) fn on(
+    phase: Res<State<DuelPhase>>,
+    kit: Option<Res<super::kit::Kit>>,
+    journey: Option<Res<crate::journey::Journey>>,
+) -> bool {
+    *phase.get() == DuelPhase::Playing
+        && kit.is_some()
+        && !journey.is_some_and(|journey| journey.active())
 }

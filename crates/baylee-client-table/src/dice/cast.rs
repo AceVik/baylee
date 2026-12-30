@@ -199,11 +199,11 @@ mod tests {
 
     #[test]
     fn the_planar_die_shows_the_face_it_was_given() {
+        use baylee_dice::marks::Mark;
         let mark = |face| {
             let part = parts(&What::Planar(face), 10)[0];
             part.marks.of(part.shape, part.result)
         };
-        use baylee_dice::marks::Mark;
         assert_eq!(mark(PlanarFace::Blank), None);
         assert_eq!(mark(PlanarFace::Chaos), Some(Mark::Chaos));
         assert_eq!(mark(PlanarFace::Planeswalk), Some(Mark::Planeswalk));

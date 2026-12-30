@@ -174,7 +174,7 @@ fn a_throw_comes_lies_says_what_it_is_and_goes() {
         let mut app = table_of(2, FULL_HD, on(), false);
         under_way(&mut app);
         throw(&mut app, 1, what.clone());
-        wait(&mut app, 0.1);
+        wait(&mut app, 0.2);
         // Each with its shadow.
         assert_eq!(pieces(&mut app), dice * 2, "{what:?}");
         let while_rolling = words(&mut app);
@@ -183,6 +183,50 @@ fn a_throw_comes_lies_says_what_it_is_and_goes() {
         assert!(words(&mut app).iter().any(|word| word == said), "{what:?}");
         wait(&mut app, 2.4);
         assert_eq!((pieces(&mut app), words(&mut app).len()), (0, 0));
+    }
+}
+
+/// The shadow is drawn after the dice and only the depth keeps it under them.
+#[test]
+fn whatever_is_thrown_lies_on_its_shadow_and_not_in_it() {
+    let coin = What::Coins(Coins {
+        count: 1,
+        wins: 0,
+        won: vec![false],
+    });
+    for what in [
+        coin,
+        What::Dice(Dice::new(20, 20, 1)),
+        What::Dice(Dice::new(4, 2, 1)),
+    ] {
+        let mut app = table_of(2, FULL_HD, on(), false);
+        under_way(&mut app);
+        throw(&mut app, 0, what.clone());
+        wait(&mut app, 2.2);
+        let world = app.world_mut();
+        let mut stand = world.query::<(&flight::Piece, &Transform, &Mesh3d)>();
+        let meshes = world.resource::<Assets<Mesh>>();
+        let (mut lowest, mut highest, mut ground) = (f32::MAX, f32::MIN, 0.0);
+        for (piece, transform, mesh) in stand.iter(world) {
+            if piece.shadow {
+                ground = transform.translation.y;
+                continue;
+            }
+            let mesh = meshes.get(&mesh.0).expect("a mesh");
+            let places = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .and_then(|places| places.as_float3())
+                .expect("places");
+            for place in places {
+                let y = transform.transform_point(Vec3::from_array(*place)).y;
+                (lowest, highest) = (lowest.min(y), highest.max(y));
+            }
+        }
+        assert!(
+            (lowest - ground).abs() < 0.01,
+            "{what:?}: {lowest} on {ground}"
+        );
+        assert!(highest > ground + 0.05, "{what:?}: {highest} over {ground}");
     }
 }
 
@@ -214,7 +258,7 @@ fn where_motion_is_reduced_the_dice_lie_at_once() {
     let mut app = table_of(2, FULL_HD, on(), true);
     under_way(&mut app);
     throw(&mut app, 0, What::Dice(Dice::new(20, 9, 1)));
-    wait(&mut app, 0.05);
+    wait(&mut app, 0.2);
     assert!(words(&mut app).contains(&"9".to_owned()));
 }
 
@@ -287,6 +331,25 @@ fn nobody_rolls_where_the_first_player_was_given_or_the_game_is_under_way() {
 }
 
 #[test]
+fn nothing_is_thrown_behind_the_cover_the_players_come_in_on() {
+    use crate::{DuelPhase, journey::*};
+    use bevy::ecs::system::RunSystemOnce;
+    let mut app = table_of(2, FULL_HD, on(), false);
+    let world = app.world_mut();
+    let mut open = |phase: DuelPhase, destination: Destination| {
+        world.insert_resource(State::new(phase));
+        world.insert_resource(Journey {
+            destination,
+            ..Journey::default()
+        });
+        world.run_system_once(show::on).expect("a condition")
+    };
+    assert!(open(DuelPhase::Playing, Destination::Hidden));
+    assert!(!open(DuelPhase::Playing, Destination::Table));
+    assert!(!open(DuelPhase::Opening, Destination::Hidden));
+}
+
+#[test]
 fn a_jump_in_a_replay_takes_the_dice_with_it() {
     let mut app = table_of(2, FULL_HD, on(), false);
     under_way(&mut app);
@@ -309,5 +372,5 @@ fn the_next_throw_does_not_wait_for_the_last_one_to_have_been_admired() {
         wait(&mut app, 0.1);
         second += 0.1;
     }
-    assert!(second < 4.2, "the second one lay after {second} s");
+    assert!(second < 4.6, "the second one lay after {second} s");
 }

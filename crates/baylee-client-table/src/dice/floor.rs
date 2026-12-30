@@ -12,6 +12,7 @@ use crate::{
 /// Between a throw and whatever it keeps clear of, in the HUD's own units.
 const AIR: f32 = 3.0;
 
+type Pile = (With<PileVisual>, Without<CardRest>);
 type Solid = Or<(
     With<UiButton>,
     With<hud::TrayPanel>,
@@ -23,12 +24,7 @@ type Solid = Or<(
 #[derive(SystemParam)]
 pub(super) struct Things<'w, 's> {
     cards: Query<'w, 's, (&'static CardRest, &'static InheritedVisibility)>,
-    piles: Query<
-        'w,
-        's,
-        (&'static Transform, &'static InheritedVisibility),
-        (With<PileVisual>, Without<CardRest>),
-    >,
+    piles: Query<'w, 's, (&'static Transform, &'static InheritedVisibility), Pile>,
     plates: Query<
         'w,
         's,
@@ -86,6 +82,7 @@ impl Things<'_, '_> {
         let Some(layout) = &duel.layout else {
             return floor;
         };
+        floor.table = table::felt(layout).and_then(|felt| seen.lens.corners(felt));
         let reach = table::DIAL_R * baylee_client_core::dial::scale_for(layout);
         let dial = [
             Vec2::new(-reach, -reach),

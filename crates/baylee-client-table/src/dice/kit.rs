@@ -142,13 +142,12 @@ impl Workshop<'_> {
         let alike = self.kit.models.iter().find(|((s, m, p), _)| {
             *s == shape && *m == marks && (p.rounding() - paint.rounding()).abs() < f32::EPSILON
         });
-        let (body, mesh) = match alike {
-            Some((_, model)) => (Arc::clone(&model.body), model.mesh.clone()),
-            None => {
-                let body = Body::new(Solid::new(shape), paint.rounding());
-                let mesh = self.meshes.add(render::mesh(&body, marks, sheet));
-                (Arc::new(body), mesh)
-            }
+        let (body, mesh) = if let Some((_, model)) = alike {
+            (Arc::clone(&model.body), model.mesh.clone())
+        } else {
+            let body = Body::new(Solid::new(shape), paint.rounding());
+            let mesh = self.meshes.add(render::mesh(&body, marks, sheet));
+            (Arc::new(body), mesh)
         };
         let skin = DiceMaterial::die(&paint, &body, sheet, &picture);
         let model = Model {

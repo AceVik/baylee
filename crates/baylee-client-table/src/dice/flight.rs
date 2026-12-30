@@ -60,7 +60,7 @@ pub(crate) struct Place {
 pub(crate) struct Piece {
     flight: u64,
     die: usize,
-    shadow: bool,
+    pub(super) shadow: bool,
 }
 
 /// Where a piece stands this frame. It was sampled at the presentation
@@ -134,7 +134,7 @@ impl Flight {
             if let Some((step, contact)) = self
                 .dice
                 .first()
-                .and_then(|die| die.path.contacts().iter().copied().enumerate().last())
+                .and_then(|die| die.path.contacts().iter().copied().enumerate().next_back())
             {
                 hit(0, step, contact);
             }

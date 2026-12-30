@@ -141,7 +141,7 @@ pub(super) struct Believed<'w, 's> {
     /// The free table's frames as last drawn (`free::FramesShown`), in the
     /// HUD's units: where a harness takes a board by its knob or a corner.
     free_frames: Option<Res<'w, crate::free::FramesShown>>,
-    /// The dice and coins on the table (`/state.dice`).
+    /// The dice and coins on the table (`/state.arrangement.dice`).
     dice: Option<Res<'w, crate::dice::Show>>,
     /// Bounds of touch-only panels for finger tests. Export only the fixed
     /// control names below, never the contents of an inspected card.

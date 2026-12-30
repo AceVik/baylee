@@ -155,6 +155,7 @@ fn throw(workshop: &mut Workshop, variant: u32) -> Option<Roll> {
     })
 }
 
+#[allow(clippy::too_many_arguments)] // a Bevy system
 fn advance(
     mut commands: Commands,
     mut state: ResMut<Preview>,

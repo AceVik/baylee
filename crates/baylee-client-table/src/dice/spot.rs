@@ -16,6 +16,8 @@ pub(super) struct Need {
     half: f32,
     above: f32,
     below: f32,
+    /// To either side, for the ground the dice stand on alone.
+    foot: f32,
     /// What is written under it, in pixels, however large the dice are.
     words: Vec2,
 }
@@ -35,6 +37,7 @@ impl Need {
         let deep = sin.mul_add(reach.x - 1.0, cos * (reach.y - 1.0));
         Self {
             half: wide + 1.1,
+            foot: wide + 0.8,
             above: FLAT.mul_add(deep, 1.45),
             below: FLAT.mul_add(deep, 0.62),
             words,
@@ -58,11 +61,41 @@ impl Need {
     }
 }
 
+impl Floor {
+    /// Whether all the dice stand on the table. What is written under them
+    /// may reach past its edge, and a die's upper half may be seen over it.
+    fn carries(&self, need: &Need, at: Vec2, radius: f32) -> bool {
+        let Some(table) = self.table else {
+            return true;
+        };
+        let half = Vec2::new(need.foot, need.below) * radius;
+        let turns = |point: Vec2| {
+            let mut sides = (0..4).map(|n| {
+                let (from, to) = (table[n], table[(n + 1) % 4]);
+                (to - from).perp_dot(point - from)
+            });
+            let first = sides.next().unwrap_or(0.0);
+            sides.all(|side| side * first > 0.0)
+        };
+        [
+            Vec2::NEG_ONE,
+            Vec2::new(1.0, -1.0),
+            Vec2::ONE,
+            Vec2::new(-1.0, 1.0),
+        ]
+        .into_iter()
+        .all(|corner| turns(at + half * corner))
+    }
+}
+
 /// The screen a throw looks for its place on.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Floor {
     /// The part of the window the table is seen in.
     pub free: Rect,
+    /// The corners of the felt, one after the other. Dice lie on the table
+    /// and not on the sky beside it.
+    pub table: Option<[Vec2; 4]>,
     /// What is never to be covered: cards, piles, plates, the dial, another
     /// throw of the same moment.
     pub closed: Vec<Rect>,
@@ -100,6 +133,7 @@ pub(super) fn spot(floor: &Floor, need: &Need, wish: Vec2, radius: f32) -> (Vec2
         points.iter().copied().find(|&at| {
             let covers = need.covers(at, radius);
             covers.intersect(floor.free) == covers
+                && floor.carries(need, at, radius)
                 && floor.closed.iter().all(|it| shared(*it, covers) <= 0.0)
                 && !(boards && floor.boards.iter().any(|it| shared(*it, covers) > 0.0))
         })
@@ -124,11 +158,53 @@ pub(super) fn spot(floor: &Floor, need: &Need, wish: Vec2, radius: f32) -> (Vec2
             let covers = need.covers(at, radius);
             let out = covers.width() * covers.height() - shared(covers, floor.free);
             let over: f32 = floor.closed.iter().map(|it| shared(*it, covers)).sum();
+            let beside = !floor.carries(need, at, radius);
+            let out = if beside {
+                out + covers.width() * covers.height()
+            } else {
+                out
+            };
             (at, out.mul_add(4.0, over))
         })
         // The first of the equal ones: the nearest.
         .reduce(|a, b| if b.1 < a.1 { b } else { a });
     (least.map_or(wish, |(at, _)| at), radius)
+}
+
+/// A place for each of `wishes`, all of one size and thrown together: found
+/// one after the other, then changed between them while that brings them
+/// nearer to where they want to be, so that whoever is asked first does not
+/// take what lies before somebody else.
+pub(super) fn spots(
+    floor: &mut Floor,
+    need: &Need,
+    wishes: &[Vec2],
+    radius: f32,
+) -> (Vec<Vec2>, f32) {
+    let mut radius = radius;
+    let mut places = Vec::with_capacity(wishes.len());
+    for wish in wishes {
+        let (at, smaller) = spot(floor, need, *wish, radius);
+        floor.closed.push(need.covers(at, smaller));
+        radius = smaller;
+        places.push(at);
+    }
+    let far = |who: usize, at: Vec2| wishes[who].distance(at);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for a in 0..places.len() {
+            for b in a + 1..places.len() {
+                let now = far(a, places[a]) + far(b, places[b]);
+                // A pixel less each time: it comes to an end.
+                if far(a, places[b]) + far(b, places[a]) + 1.0 < now {
+                    places.swap(a, b);
+                    changed = true;
+                }
+            }
+        }
+    }
+    (places, radius)
 }
 
 #[cfg(test)]
@@ -140,6 +216,7 @@ mod tests {
     fn floor(closed: Vec<Rect>, boards: Vec<Rect>) -> Floor {
         Floor {
             free: Rect::new(12.0, 12.0, 1908.0, 860.0),
+            table: None,
             closed,
             boards,
         }
@@ -171,6 +248,57 @@ mod tests {
             assert_eq!(covers.intersect(floor.free), covers);
             assert!(floor.boards.iter().all(|b| shared(*b, covers) <= 0.0));
         }
+    }
+
+    #[test]
+    fn it_stays_on_the_table_when_a_sheet_lies_over_the_middle() {
+        // A duel's table as its camera sees it, and the search over a library.
+        let mut floor = floor(
+            vec![Rect::new(450.0, 95.0, 1470.0, 830.0)],
+            vec![Rect::new(100.0, 490.0, 1820.0, 810.0)],
+        );
+        let felt = [
+            Vec2::new(170.0, 30.0),
+            Vec2::new(1750.0, 30.0),
+            Vec2::new(1900.0, 830.0),
+            Vec2::new(20.0, 830.0),
+        ];
+        floor.table = Some(felt);
+        for count in [1, 5] {
+            let need = Need::of(count, 0.0, WORDS);
+            let (at, radius) = spot(&floor, &need, Vec2::new(760.0, 480.0), 40.0);
+            assert!(floor.carries(&need, at, radius), "{count} at {at}");
+            assert!(shared(need.covers(at, radius), floor.closed[0]) <= 0.0);
+        }
+        // Whichever way round the corners are told.
+        floor.table = Some([felt[3], felt[2], felt[1], felt[0]]);
+        assert!(floor.carries(&Need::of(1, 0.0, WORDS), Vec2::new(960.0, 400.0), 40.0));
+        assert!(!floor.carries(&Need::of(1, 0.0, WORDS), Vec2::new(60.0, 300.0), 40.0));
+    }
+
+    #[test]
+    fn thrown_together_everybody_s_dice_lie_on_their_own_side() {
+        // The dial in the middle, and what the first player wants is taken.
+        let dial = Rect::new(860.0, 290.0, 1060.0, 450.0);
+        let plate = Rect::new(600.0, 470.0, 1330.0, 540.0);
+        let mut floor = floor(vec![dial, plate], vec![]);
+        let need = Need::of(1, 0.0, WORDS);
+        let wishes = [
+            Vec2::new(960.0, 500.0),
+            Vec2::new(700.0, 370.0),
+            Vec2::new(960.0, 230.0),
+            Vec2::new(1220.0, 370.0),
+        ];
+        let (places, radius) = spots(&mut floor, &need, &wishes, 59.0);
+        for (k, at) in places.iter().enumerate() {
+            let covers = need.covers(*at, radius);
+            assert!(shared(covers, dial) + shared(covers, plate) <= 0.0);
+            for other in &places[k + 1..] {
+                assert!(shared(covers, need.covers(*other, radius)) <= 0.0);
+            }
+        }
+        assert!(places[1].x < places[0].x && places[1].x < places[3].x);
+        assert!(places[3].x > places[2].x && places[3].x > places[0].x);
     }
 
     #[test]
