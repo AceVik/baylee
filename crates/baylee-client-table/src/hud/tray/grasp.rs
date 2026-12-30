@@ -68,9 +68,9 @@ impl Press {
         by
     }
 
-    /// Whether a finger has rested long enough to take along what is under it.
-    pub(super) const fn rests(&self) -> bool {
-        self.rested
+    /// Whether it is a finger that has been down for `hold`.
+    pub(super) fn is_down_for(&self, hold: Duration, now: Duration) -> bool {
+        self.pointer.is_touch() && now.saturating_sub(self.since) >= hold
     }
 
     /// What it has become at `now`, where a finger rests for `hold` before it

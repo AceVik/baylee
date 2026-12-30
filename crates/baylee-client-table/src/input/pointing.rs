@@ -617,10 +617,11 @@ pub fn pointer_hover(
     mut overs: MessageReader<PointerOver>,
     mut outs: MessageReader<PointerOut>,
     mut moves: MessageReader<bevy::window::CursorMoved>,
-    (mut grace, mut choice_touch, carried, windows, pointers): (
+    (mut grace, mut choice_touch, carried, on_the_way, windows, pointers): (
         Local<u8>,
         ChoiceTouch,
         Option<Res<crate::hud::tray::drag::CardDrag>>,
+        Query<(), With<crate::hud::tray::settle::Settling>>,
         Query<&Window, Changed<Window>>,
         Query<(
             &bevy::picking::pointer::PointerId,
@@ -649,7 +650,9 @@ pub fn pointer_hover(
 ) {
     // Nothing is read under a card that is on its way.
     if carried.is_some_and(|drag| drag.carries()) {
-        (overs.clear(), outs.clear(), moves.clear());
+        overs.clear();
+        outs.clear();
+        moves.clear();
         if duel.hovered.is_some() {
             duel.hovered = None;
             duel.hovered_at = None;
@@ -861,6 +864,11 @@ pub fn pointer_hover(
                     HoverSource::Hand
                 };
             } else if let Some((row, t)) = lineage_bearer(over.entity, &tray_cards, &parents) {
+                // A card gliding home from under the pointer is not one the
+                // pointer went to.
+                if on_the_way.contains(row) {
+                    continue;
+                }
                 // A row or tile in the zone browser: placed beside the row's
                 // or tile's box in logical window pixels (`PreviewAt::in_ui`
                 // divides the UI scale back out), preferring the right window

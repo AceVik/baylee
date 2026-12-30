@@ -11306,8 +11306,9 @@ covered with words but in the corners.
 
 **A handful of cards is shown as cards.** Up to eight (`browser::FEW`) stand as
 large as all of them can, the dialog no higher than they need, the keyboard on
-the first; the shape of a handful is remembered apart from the shape of a
-list. **An order** (`Pending::Arrange`) is answered by moving cards, and
+the first; where that is smaller than an ordinary tile (several piles on a
+phone, the statistics beside them) they are tiles in a list that scrolls. The
+shape of a handful is remembered apart from the shape of a list. **An order** (`Pending::Arrange`) is answered by moving cards, and
 `client-core::arrange` is its whole model: every card starts in the first pile
 that takes them all, so a player who is content sends at once. A few of them
 lie in trays side by side, "top" and "bottom" for a scry, each card with the
@@ -11317,8 +11318,10 @@ they stand one over the other with an end to press.
 
 **Cards are carried** (`tray::drag`), as one more way and never the only one.
 A mouse carries from six pixels on. A finger rests 180 ms first, or takes a row
-by its grip; one that moves sooner scrolls the list. What is common with the
-rows of the trigger sheet is one module (`tray::grasp`).
+by its grip; one that moves sooner scrolls the list, and where nothing scrolls
+it carries at once. A card a finger has rested on lifts, so that it is seen to
+come along. What is common with the rows of the trigger sheet is one module
+(`tray::grasp`).
 
 - *An order follows its card.* The draft moves with the pointer
   (`Interaction::carry_to`), so the others make room, the numbers change and

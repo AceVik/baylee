@@ -107,6 +107,9 @@ struct Pressed {
     question: u32,
     /// Nothing more comes of it. It is waited for until it is up.
     done: bool,
+    /// A finger has rested on the card: from here on it comes along, and it
+    /// is seen to.
+    lifts: bool,
 }
 
 /// The card on its way.
@@ -126,8 +129,8 @@ struct Carried {
 /// Where the cards of an order lie, as the layout left them.
 #[derive(Default, Debug)]
 struct Laid {
-    cards: Vec<(ObjectId, Rect)>,
-    piles: Vec<(Row, Rect)>,
+    cards: Places<ObjectId>,
+    piles: Places<Row>,
     /// How many layouts pass before they show the order as it is now.
     waits: u8,
 }
@@ -182,6 +185,9 @@ impl CardDrag {
             .map(|carried| carried.over)
     }
 }
+
+/// Where each of them lies.
+type Places<T> = Vec<(T, Rect)>;
 
 /// The dialog's nodes, as far as carrying goes.
 #[derive(bevy::ecs::system::SystemParam)]
@@ -288,6 +294,7 @@ impl Ground<'_, '_> {
             list: None,
             question: duel.aside.question,
             done: false,
+            lifts: false,
         };
         let mut control = false;
         let mut inside = false;
@@ -482,7 +489,8 @@ pub fn carry_the_cards(
         return;
     }
     if held && drag.carried.is_none() {
-        match pressed.press.turns(around.time.elapsed(), HOLD) {
+        let now = around.time.elapsed();
+        match pressed.press.turns(now, HOLD) {
             Turn::Carries => match take_up(&mut bench.duel, &pressed) {
                 Some(carried) => {
                     drag.carried = Some(carried);
@@ -493,7 +501,7 @@ pub fn carry_the_cards(
                 None => pressed.done = pressed.card.is_some(),
             },
             Turn::Scrolls => bench.ground.scroll(pressed.list, -by.y / pixels.ui),
-            Turn::Waits | Turn::Rests => {}
+            Turn::Waits | Turn::Rests => pressed.lifts = pressed.press.is_down_for(HOLD, now),
         }
     }
     drag.pressed = Some(pressed);
@@ -690,7 +698,7 @@ impl Laid {
             found.map(|(_, rect)| *rect)
         };
         let high = rect(card).map_or(0.0, |rect| rect.height());
-        let cards: Vec<(ObjectId, Rect)> = order
+        let cards: Places<ObjectId> = order
             .cards(*row)
             .iter()
             .filter_map(|id| Some((*id, rect(*id)?)))
@@ -770,7 +778,7 @@ impl Placed<'_, '_> {
 
     /// Where the cards of an order and its piles lie. A card that glides is
     /// counted where it is going to.
-    fn measure(&self, order: &Arrangement) -> (Vec<(ObjectId, Rect)>, Vec<(Row, Rect)>) {
+    fn measure(&self, order: &Arrangement) -> (Places<ObjectId>, Places<Row>) {
         let cards = self
             .cards
             .iter()
@@ -788,7 +796,7 @@ impl Placed<'_, '_> {
                 ))
             })
             .collect();
-        let mut piles: Vec<(Row, Rect)> = self
+        let mut piles: Places<Row> = self
             .trays
             .iter()
             .filter_map(|(entity, tray)| Some((tray.0, self.rect(entity)?)))
@@ -853,9 +861,7 @@ pub fn draw_the_carried(
     }
     let pixels = Pixels::of(&windows, ui.as_deref());
     let Some(carried) = drag.carried else {
-        // A card a finger rested on lifts a little: from here on it comes
-        // along.
-        if let Some((_, object)) = pressed.card.filter(|_| pressed.press.rests())
+        if let Some((_, object)) = pressed.card.filter(|_| pressed.lifts)
             && let Some((card, middle)) = placed.card(object)
         {
             placed.draw(card, middle, LIFTED);

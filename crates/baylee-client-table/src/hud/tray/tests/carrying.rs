@@ -188,6 +188,11 @@ fn a_carry_is_given_up() {
             assert!(!table.drag().carries(), "{name}: {size} {input:?}");
             assert_eq!(table.lies(TOP), [1, 2, 3], "{name}");
             assert_eq!(table.asked().carried(), None, "{name}");
+            if !touch {
+                table.wait(400);
+                let read = table.duel().hovered;
+                assert_eq!(read, None, "{name}: it only glides away from under it");
+            }
             if name != "the finger's end" {
                 hand.travels(&mut table.app, from);
                 assert_eq!(table.lies(TOP), [1, 2, 3], "{name}: it stays given up");
@@ -352,6 +357,32 @@ fn a_card_that_may_not_be_chosen_stays_and_says_why() {
         assert!(!carried(&mut table, 3), "{size} {input:?}");
         assert_eq!(table.picked(), [1, 2]);
         assert_eq!(table.says(), Held::Full.sentence());
+    }
+}
+
+/// A finger that rests on a card is shown that it comes along from here on,
+/// whether the list scrolls or not. A mouse has only pressed it.
+#[test]
+fn a_card_lifts_under_a_finger_that_rests() {
+    let touched = [(scry(2), true), (choose(60, 60, 3), true), (scry(2), false)];
+    for (duel, touch) in touched {
+        let input = if touch {
+            InputClass::Touch
+        } else {
+            InputClass::Pointer
+        };
+        let mut table = table(duel, DESK, input);
+        let first = table.listed(0);
+        let at = table.card(first).center();
+        let mut hand = table.hand(touch);
+        hand.presses(&mut table.app, at);
+        assert!((table.drawn(first) - 1.0).abs() < 0.001, "not at once");
+        table.wait(220);
+        assert_eq!(table.drawn(first) > 1.02, touch);
+        assert!(!table.drag().carries());
+        hand.lets_go(&mut table.app);
+        table.wait(50);
+        assert!((table.drawn(first) - 1.0).abs() < 0.001, "it lies again");
     }
 }
 

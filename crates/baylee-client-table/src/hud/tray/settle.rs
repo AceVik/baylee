@@ -150,15 +150,22 @@ fn laid(order: Option<&Arrangement>) -> Vec<(Row, ObjectId)> {
     })
 }
 
+type Chosen = (Entity, &'static TrayTaken);
+type Listed = (Entity, &'static TrayCard);
+/// What only an order has.
+type OfAnOrder = Or<(With<ArrangeTray>, With<PileHead>)>;
+
 /// Sends the new cards on their way.
 pub fn send_the_cards(
     mut commands: Commands,
     prefs: Option<Res<crate::prefs::Prefs>>,
     duel: Res<crate::Duel>,
     mut spots: ResMut<CardSpots>,
-    chosen: Query<(Entity, &TrayTaken), Added<TrayTaken>>,
-    cards: Query<(Entity, &TrayCard), Added<TrayCard>>,
-    (trays, heads): (Query<(), With<ArrangeTray>>, Query<(), With<PileHead>>),
+    (chosen, cards): (
+        Query<Chosen, Added<TrayTaken>>,
+        Query<Listed, Added<TrayCard>>,
+    ),
+    order: Query<(), OfAnOrder>,
     drag: Option<Res<CardDrag>>,
 ) {
     if chosen.is_empty() && cards.is_empty() {
@@ -197,7 +204,7 @@ pub fn send_the_cards(
             let row = order[at].0;
             Some((row, order[..at].iter().filter(|(r, _)| *r == row).count()))
         };
-        let ordered = !trays.is_empty() || !heads.is_empty();
+        let ordered = !order.is_empty();
         for (entity, card) in cards.iter().filter(|_| ordered) {
             let card = card.object;
             // The one under the pointer is drawn there.

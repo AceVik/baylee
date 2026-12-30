@@ -178,7 +178,7 @@ impl Table {
     }
 
     pub(super) fn picked(&self) -> Vec<u32> {
-        self.asked().selected().map(|card| card.slot()).collect()
+        self.asked().selected().map(ObjectId::slot).collect()
     }
 
     /// Where the nodes with `T` that `is` names are drawn.
@@ -197,6 +197,15 @@ impl Table {
 
     pub(super) fn card(&mut self, n: u32) -> Rect {
         self.seen::<TrayCard>(|card| card.object == id(n))[0]
+    }
+
+    /// How many times as large as laid out it is drawn.
+    pub(super) fn drawn(&mut self, n: u32) -> f32 {
+        let world = self.app.world_mut();
+        let mut cards = world.query::<(&TrayCard, &UiGlobalTransform)>();
+        let mut cards = cards.iter(world);
+        let (_, at) = cards.find(|(card, _)| card.object == id(n)).expect("shown");
+        at.to_scale_angle_translation().0.x
     }
 
     /// The card that stands `nth` in the list, counted from nothing.
