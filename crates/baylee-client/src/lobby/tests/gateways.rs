@@ -721,8 +721,10 @@ fn the_longest_menu_of_a_card_fits_a_phone() {
                 let menu = world.get::<ChildOf>(item).expect("the menu").parent();
                 let at = bounds(world, menu);
                 let told = format!("{wide}x{high} {step:?} {lang:?}");
-                if at.min.y < 0.0 || at.max.y > high || at.min.x < 0.0 || at.max.x > wide {
-                    wrong.push(format!("{told}: the menu is {} high", at.height()));
+                let clear = 5.0;
+                if at.min.y < clear || at.max.y > high - clear || at.min.x < 0.0 || at.max.x > wide
+                {
+                    wrong.push(format!("{told}: {} high, at {at:?}", at.height()));
                     continue;
                 }
                 super::steering::typed(&mut app, KeyCode::ArrowUp, Key::ArrowUp, &[]);

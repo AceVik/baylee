@@ -88,8 +88,8 @@ pub(crate) struct ScrollingMenu {
 /// The scrollbar's width at the right edge of a menu that scrolls.
 const MENU_BAR: f32 = 6.0;
 /// How much of the window's height a menu with something to read over its
-/// items may take, in hundredths. It is laid over its opener where neither
-/// side has room for it, so this is what it leaves of the page to both ends.
+/// items may take, in hundredths. Half of the rest is what it keeps clear of
+/// the window's lower end, so the highest of them stands in the middle.
 const HEADED_HIGHEST: f32 = 94.0;
 /// What a select's menu keeps clear of the window's edge.
 const SELECT_EDGE: f32 = 12.0;
@@ -308,6 +308,16 @@ pub(super) fn translate_tree(
     }
 }
 
+/// Where a menu's upper edge stands: `below` its opener, `above` it where it
+/// would end lower than it may, and over it where neither side has the room.
+fn upper_edge(below: f32, above: f32, lowest: f32) -> f32 {
+    if below > lowest && above >= 0.0 {
+        above
+    } else {
+        below.min(lowest.max(0.0))
+    }
+}
+
 /// Places each unplaced menu under its anchor's right edge, flipped above it
 /// when it would leave the window, and shows it in the same frame.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -381,11 +391,12 @@ pub(super) fn place(
         } else {
             (right - size.x).clamp(0.0, (width - size.x).max(0.0))
         };
-        let top = if below + size.y > height && above >= 0.0 {
-            above
+        let clear = if scrolls.is_some() && !select {
+            height * (100.0 - HEADED_HIGHEST) / 200.0
         } else {
-            below.min((height - size.y).max(0.0))
+            0.0
         };
+        let top = upper_edge(below, above, height - clear - size.y);
         if node.left != px(left) || node.top != px(top) {
             node.left = px(left);
             node.top = px(top);
