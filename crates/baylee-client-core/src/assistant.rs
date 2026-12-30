@@ -61,7 +61,8 @@ pub const fn declined(reason: Declined) -> Phrase {
         Declined::Running => Phrase::AssistRunning,
         Declined::Exhausted => Phrase::AssistExhausted,
         Declined::Busy => Phrase::AssistBusy,
-        Declined::Other => Phrase::AssistFailed,
+        // The zone dialog, the only one that can ask for too much, says more.
+        Declined::TooLarge | Declined::Other => Phrase::AssistFailed,
     }
 }
 

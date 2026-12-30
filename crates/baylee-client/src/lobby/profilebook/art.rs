@@ -1,6 +1,7 @@
 //! The book's pictures: asked for while the home stands, so that a book opens
 //! with its paper, and shown once they are there.
 use crate::lobby::home::scene::{MASTER_PICTURE, SETTLE};
+use crate::sizes::Sizes;
 use bevy::asset::LoadState;
 use bevy::prelude::*;
 
@@ -29,6 +30,7 @@ impl Art {
 /// frames the plate has had to reach the graphics card.
 pub(super) fn fetch(
     server: Option<Res<AssetServer>>,
+    mut sizes: ResMut<Sizes>,
     front: Option<Res<crate::vista::VistaArt>>,
     mut art: ResMut<Art>,
 ) {
@@ -37,11 +39,11 @@ pub(super) fn fetch(
     };
     let Some([plate, _]) = &art.asked else {
         if front.ready(&server) != Ok(false) {
-            art.asked = Some([server.load(MASTER_PICTURE), server.load(RIBBON)]);
+            art.asked = Some([sizes.colours(&server, MASTER_PICTURE), server.load(RIBBON)]);
         }
         return;
     };
-    if art.settled < SETTLE && server.is_loaded(plate.id()) {
+    if art.settled < SETTLE && sizes.are_there(&server, plate) {
         art.settled += 1;
     }
 }

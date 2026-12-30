@@ -254,7 +254,9 @@ fn ask(state: &mut LobbyState, handle: &Handle) {
                 }
                 end(state, core::declined(reason));
             }
-            Some(Ok(Started::Declined(_))) => {}
+            // Only a zone's ask names cards, and none is asked from here.
+            Some(Ok(Started::Unlisted(_))) if asking => end(state, Phrase::AssistFailed),
+            Some(Ok(Started::Declined(_) | Started::Unlisted(_))) => {}
             Some(Err(_)) | None => {
                 if asking {
                     end(state, Phrase::AssistUnavailable);
@@ -348,6 +350,7 @@ fn readable(answer: &Answer) -> bool {
     match answer {
         Answer::LogExplanation(plan) => clean(&plan.explanation),
         Answer::GameLog(plan) | Answer::BugReview(plan) => clean(&plan.explanation),
+        Answer::ZoneHelp(help) => clean(&help.say) && help.marks.iter().all(|mark| clean(&mark.why)),
         Answer::Room(plan) => {
             use baylee_client_core::assistant::RoomPlan;
             match plan {
@@ -408,7 +411,8 @@ pub(in crate::lobby) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Ans
         | Answer::RoomSteps(_)
         | Answer::GameLog(_)
         | Answer::BugReview(_)
-        | Answer::LogExplanation(_) => {}
+        | Answer::LogExplanation(_)
+        | Answer::ZoneHelp(_) => {}
         Answer::Search(plan) => search::land(state, &plan),
         Answer::Table(plan) => table::land(state, &plan),
         Answer::Deck(plan) => deck::land(state, &plan),

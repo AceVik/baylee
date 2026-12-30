@@ -560,6 +560,7 @@ fn month(lang: Lang, month: time::Month) -> &'static str {
 
 pub(super) fn install(app: &mut App) {
     paper::install(app);
+    crate::sizes::install(app);
     app.init_resource::<Reading>()
         .init_resource::<Told>()
         .init_resource::<StagedFacts>()
