@@ -56,6 +56,13 @@ pub(crate) struct OnSpace(pub Press);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct TileOf(pub usize);
 
+/// The keys that are down, what the player holds, and whether the ring shows.
+type Held<'w> = (
+    Option<Res<'w, ButtonInput<KeyCode>>>,
+    Option<Res<'w, crate::shellkit::hands::Hands>>,
+    Option<Res<'w, bevy::input_focus::InputFocusVisible>>,
+);
+
 /// Enter or Space on a focused control: its [`Primary`], else its press.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn keys_press(
@@ -67,10 +74,7 @@ pub(super) fn keys_press(
     disabled: Query<(), With<crate::shellkit::controls::Disabled>>,
     focus: Res<InputFocus>,
     stops: Query<&Stop>,
-    (codes, hands): (
-        Option<Res<ButtonInput<KeyCode>>>,
-        Option<Res<crate::shellkit::hands::Hands>>,
-    ),
+    (codes, hands, ring): Held<'_>,
     mut was: Local<Option<Stop>>,
     mut kept: ResMut<Kept>,
     mut state: ResMut<LobbyState>,
@@ -124,7 +128,9 @@ pub(super) fn keys_press(
     // The sheet's choices are radio groups: an arrow that moves the ring
     // along one chooses what it lands on (`KEYBOARD.md` W2 steps 3-5). A
     // controller has no `Tab` to leave one by, so it passes through on its way
-    // and chooses with the button that accepts.
+    // and chooses with the button that accepts. A finger or a mouse that goes
+    // down moves the focus too, and hides the ring: it may be about to swipe,
+    // and chooses by its click.
     let now = focus.get().and_then(|f| stops.get(f).ok().map(|s| (f, *s)));
     if let Some((entity, stop)) = now
         && let Some(before) = *was
@@ -133,6 +139,7 @@ pub(super) fn keys_press(
         && before.id == stop.id
         && let Ok(press) = presses.get(entity)
         && !in_pad
+        && ring.is_none_or(|ring| ring.0)
         && radio(&stop, Some(press))
         && !clicked.contains(&entity)
     {
@@ -162,22 +169,26 @@ pub(super) fn keys_press(
     }
 }
 
-/// A choice in one of the Create-table sheet's radio groups (players, the
-/// template), not a stepper's buttons (a phone's players, the clock).
+/// A choice in one of the Create-table page's radio groups (the seats, the
+/// type), not a stepper's buttons (a phone's players, the clock), and no type
+/// that opens packs: that one leads to another page.
 fn radio(stop: &Stop, press: Option<&Press>) -> bool {
     use super::play::PlayPress;
+    let Some(Press::Play(press)) = press else {
+        return false;
+    };
     stop.table == super::orders::CREATE.name
-        && matches!(
-            press,
-            Some(Press::Play(
-                PlayPress::Players(_)
-                    | PlayPress::Template(_)
-                    | PlayPress::LifePreset(_)
-                    | PlayPress::ClockPreset(_)
-                    | PlayPress::MulliganPreset(_)
-                    | PlayPress::LoopPolicy(_)
-            ))
-        )
+        && match press {
+            PlayPress::Kind(kind) => kind.row().packs.is_none(),
+            PlayPress::Players(_)
+            | PlayPress::Divide(_)
+            | PlayPress::Decks(_)
+            | PlayPress::LifePreset(_)
+            | PlayPress::ClockPreset(_)
+            | PlayPress::MulliganPreset(_)
+            | PlayPress::LoopPolicy(_) => true,
+            _ => false,
+        }
 }
 
 /// The field a focused control types into, if it is a field's box.

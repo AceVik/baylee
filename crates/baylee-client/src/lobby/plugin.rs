@@ -29,6 +29,19 @@ impl Plugin for LobbyPlugin {
         );
         app.add_systems(
             PostUpdate,
+            (
+                play::create::seats::settle,
+                play::create::seats::drift,
+                play::create::questions::tell_the_kind,
+                play::create::strip::slide,
+                play::create::park_the_folded_name,
+            )
+                .before(bevy::ui::UiSystems::Prepare)
+                .run_if(in_state(LobbyShown))
+                .run_if(resource_exists::<Time>),
+        );
+        app.add_systems(
+            PostUpdate,
             field::lift_form
                 .before(crate::raise::Raise)
                 .run_if(resource_exists::<UiScale>),
@@ -44,6 +57,7 @@ impl Plugin for LobbyPlugin {
         app.add_systems(Update, thumbnails::let_go.after(thumbnails::load_art));
         app.add_systems(Update, central::sync_gateways);
         central::install_security(app);
+        app.add_systems(Update, play::create::last::keep.after(poll));
         app.add_systems(Update, lend_the_pool.after(poll));
         // `poll` also takes seats and opens duels, so it rests while a table
         // is open; what became of the end sheet's consent is heard there.
@@ -179,6 +193,8 @@ impl Plugin for LobbyPlugin {
                     .run_if(resource_exists::<Messages<AssetEvent<Image>>>),
             )
             .init_resource::<Mailbox>()
+            .init_resource::<play::create::seats::Seating>()
+            .init_resource::<play::create::strip::Strips>()
             .init_resource::<feed::Feed>()
             .init_resource::<ChatJoins>()
             .init_resource::<SoftKeyboard>()

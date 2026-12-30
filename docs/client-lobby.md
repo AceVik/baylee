@@ -1,15 +1,5 @@
 # Account entry, collection and deck history
 
-## Hidden teams
-
-The Create table sheet offers each division of the chosen chairs into
-two or more teams, including single seats. Choose the sizes and how many
-cards at the top of each library can carry the team (X, initially 10).
-Changing the chair count keeps X and offers a fitting division. Choosing
-Two-Headed Giant clears the deal. Star and Traitor have their own rules
-for sides. The waiting room and table list show the sizes and X. No
-player chooses a team in this room.
-
 ## Device sign-in
 
 After the first password sign-in on a supported device, the lobby
@@ -669,14 +659,99 @@ timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
 
-Archenemy seats three or four. The host chooses the solo chair (the first
-by default) and can change the two starting totals independently. The
-sheet explains that allies share a turn and that this game has no schemes.
-The format, a common deck, five basic lands and Planechase can be combined.
+### Creating a table
 
-The 2HG template seats two pairs, initially seats 1 and 2 against 3 and 4.
+The Create-table page (`lobby/play/create.rs`) asks four questions, each with
+answers of its own, and draws the table they come to beside them.
+
+1. **What are we playing?** One type. A line under the tiles says what the
+   type under the pointer or the focus is. What a type alone asks for follows
+   directly under it, with a line that says what the answer means: into how many
+   teams, a Traitor table's Baron's life and rounds of truce, how hidden teams
+   are cut and how deep a team card lies, how far an Emperor's spells reach,
+   who is the archenemy and their life. Draft, Sealed and Chaos Draft open the
+   draft's own page with that product chosen and the password kept. They stand
+   as links at the end of the question's line, and on a phone, where that line
+   has no room, as tiles behind the types. The arrow keys choose along the types
+   but only walk along these three, and Enter follows the one it stands on.
+2. **With which decks?** A format, or decks of any. Several at once are chosen on
+   the sheet of formats and ban lists. The format sets the starting life.
+3. **What is added?** The table modes, any number of them: Planechase, five
+   basic lands and Same deck. Without one to offer the question is not asked.
+4. **Details**: life, mulligans, clock, repetitions, spectators and bans, folded
+   to one line until it is pressed. Unfolded, that line goes.
+
+The page offers the types and the modes that the gateway in use names in
+`GET /info` (`game_types`, `table_modes`, [protocol](protocol.md) §"Table
+modes"), and offline what this build plays (`Hosts` in
+`client_core::lobby::gateway_info`). A gateway that names no types hosts the
+ordinary ones. What is not named is not shown. Which packs a gateway opens is
+in its list of sets, so the page asks for that list as it opens (`Desk::opens`):
+Sealed and Chaos Draft stand there once the answer names them.
+
+How many seats a type takes, how it divides them, which modes go with it and
+whether a host opens it is core's table (`GameType`). The page's rows in
+`client_core::lobby::play::kinds` add the order, the words and the picture. A
+new type is one entry in that list and its two phrases: the entry makes the
+`Kind`, and tile, picture, filter, marks and what the room is asked for follow
+from it. A type with settings of its own names them in its entry as well
+(`KindRow::own`), and `client_core::lobby::play::own` says for each what it is
+called, how it is asked, what its answers are and what the room is sent. The
+page draws them all by one function (`create/questions.rs::own_settings`), and
+the waiting room and the list read the same words (`own_words`). More than four
+types stand in two rows of lower tiles.
+`every_table_the_rows_offer_is_one_core_accepts` plays every combination the
+rows offer through `RoomSetup::validate`.
+
+Hidden teams are cut in every way the chairs allow, the even ones first. Another
+number of chairs keeps the depth and takes a fitting cut. An Emperor table's
+official range plays no plane and ends a loop in a draw, so the page shuts both
+choices and says why. With the wide range they come back as they were.
+An Archenemy table seats three or four. The host gives the crown to a chair, his
+own at first, and the picture of the table moves it there. The life of the page
+is each ally's, and the archenemy has twice that until the host sets another
+number. It is played without schemes and goes with every mode.
+
+Changing the type keeps everything that still fits. A number of seats or a
+starting life that does not is said once beside its place and comes back with a
+type that takes it (`TableDraft::wished`).
+
+**Same as last time** in the page's head brings back the type, the seats, the
+decks, the modes and the details of the table this device opened last, less
+what the gateway in use does not have. The settings file keeps it
+(`last_table`), without the table's name and password.
+
+From 1280 pixels the page has two columns. The table on the left
+(`create/seats.rs`) is UI nodes only: a disc for every seat in its team's
+colour, an arc from the player to each opponent, a band between a pair that
+shares its turns, and under them the plane while Planechase is on. A seat walks
+to a new place in 220 ms, and at once with reduced motion. The questions scroll
+on their own when the details are unfolded. A narrower window stands the same
+parts under each other. The foot says the table in one sentence
+(`TableDraft::sentence`).
+
+A phone held sideways has no foot. The table, its name, the sentence and the
+button that opens it stay at the left, and the questions scroll at the right,
+types and modes in rows that move sideways (`create/strip.rs`). Name and
+password open by a tap on the name, at the top, where the phone's keyboard does
+not reach. While they are folded no field holds the caret.
+
+The same words and pictures follow the table. Its waiting room says the
+sentence under its name (`play::table_sentence`) with a picture for each mode,
+and its line in the list has a small table of its type and the modes' pictures
+(`create/marks.rs`). The filters name a type or a mode while one of the listed
+tables has it (`Chip::offered`).
+
+Teams are no field of a room's setup: the page deals them seat by seat once its
+room is open (`Lobby::take_pending_setup`), as the waiting room would. A type
+with a name of its own (Star, Traitor, Hidden Teams, Emperor, Archenemy) is only
+taken while no chair is on a team, so a room that has teams gives them up first.
+
+### Teams
+
+Two-Headed Giant seats two pairs, initially seats 1 and 2 against 3 and 4.
 The host can reassign chairs in the waiting room. Start waits for two
-teams of two. The template offers 30 shared life or 60 for Commander
+teams of two. It starts at 30 shared life, or at 60 for Commander,
 and keeps individual starting boards editable. Leaving 2HG restores solo
 chairs. Assigning teams at any other table keeps individual turns and life.
 
@@ -710,8 +785,8 @@ Refresh asks the gateway again and suspends orders until its answer.
 On touch the room header explains the portrait and seat-map gestures. The
 info symbol opens seat details and the host's grip also starts a team drag.
 Tapping a team instead opens its roster, so the host can assign or remove
-players without dragging. The create-table form shows the selected template's
-description, spectator access, numeric ranges and clock examples inline.
+players without dragging. The details of a new table show spectator access,
+numeric ranges and clock examples inline.
 Table buttons use at least 60 canvas units and the close target uses 72,
 giving 32.5 and 39 logical points respectively at 844 × 390 in landscape.
 With five to eight seats the wide touch layout tightens vertical spacing.
@@ -1233,7 +1308,8 @@ fixture's account then hosts a waiting room with one guest and two open
 chairs (`ranked/visual_fixture.rs`, `host_room`), which is the room page and
 a chair's sheet (`Room(OpenChair(0, 2))`) with no gateway behind them.
 `{"hosted_room":"eight"}` instead gives eight long names, long deck titles
-and two teams. Without a local Central endpoint these rooms show synthetic
+and two teams. `{"hosted_room":"filling"}` is a Two-Headed Giant table with
+Planechase and five lands, three of its four chairs taken. Without a local Central endpoint these rooms show synthetic
 public ranks to exercise the avatar frames, podium and division art.
 
 The isolated native check is `cargo dev central client --monitor 1 --challenges`.

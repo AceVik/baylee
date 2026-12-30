@@ -1,7 +1,6 @@
 Archenemy = 아치에너미
 ArchenemySeat = 아치에너미 자리
 ArchenemyLife = 아치에너미 생명점
-AllyLife = 아군 각자의 생명점
 ArchenemyRules = 계략 카드는 사용하지 않습니다. 아치에너미가 먼저 시작하며 아군을 모두 쓰러뜨리면 승리합니다. 아군은 아치에너미를 쓰러뜨리면 승리합니다. 아군은 턴을 함께 진행하며 생명점과 마나는 각자 관리합니다. 팀장이 팀 전체의 공격과 방어를 선언합니다.
 AllyLeader = 팀장
 ArchenemyAlly = 아군
@@ -9,6 +8,5 @@ DeclaresAttacks = 공격 선언
 DeclaresBlocks = 방어 선언
 AlliesTurn = 아군 턴
 ArchenemyTurn = 아치에너미의 턴
-ArchenemySameDeck = 모두 같은 덱 사용
 OpeningAction = 시작 손에서 카드를 사용하거나 패스하세요
 OpeningPass = 시작 전에 할 수 있는 행동이 없습니다. 계속하세요.

@@ -9,41 +9,43 @@ use super::*;
 use crate::lobby::assistant::{Action, draw};
 use baylee_client_core::assistant::{COUNT_FROM, Filled, MAX_PROMPT_CHARS, Task};
 
-/// Whether the form shows the assistant: the form is for a new table. It
-/// is live where Central offers tables, and drawn off where it does not
-/// ([`off`]).
-pub(super) const fn shown(editing: bool) -> bool {
-    !editing
+/// Whether the form shows the assistant: it is for a new table, and Central
+/// can be asked for one. Where it cannot, nothing stands in its place.
+pub(super) fn shown(state: &LobbyState, editing: bool) -> bool {
+    !editing && state.assist.off(Task::Table).is_none()
 }
 
-/// The assistant where Central offers no tables: one button drawn off,
-/// its tooltip saying why (no Central account, or a Central that does not
-/// offer it now).
-fn off(commands: &mut Commands, kit: Kit, lang: Lang, why: Phrase) -> Entity {
+/// Whether the prompt is unfolded over the questions: the player opened it,
+/// or it has something to say.
+pub(super) fn open(state: &LobbyState) -> bool {
+    let assist = &state.assist;
+    assist.off(Task::Table).is_none()
+        && (state.play.assist
+            || assist.core.running(Task::Table)
+            || assist.table.landed.is_some()
+            || !state.lobby.field(Field::TableAssist).trim().is_empty())
+}
+
+/// "Fill the table" in the page's head: it unfolds the prompt, and folds it
+/// again.
+pub(super) fn button(commands: &mut Commands, kit: Kit) -> Entity {
     use crate::shellkit::controls::{self, Live, Weight};
     let button = controls::button_with_icon(
         commands,
         kit,
         crate::hud::glyph::ASSIST,
-        Phrase::AssistFillTable.text(lang),
-        Weight::Secondary,
-        Live::No(why.text(lang)),
+        Phrase::AssistFillTable.text(kit.lang()),
+        Weight::Ghost,
+        Live::Yes,
         None,
-        Press::Assist(Action::Nothing),
+        Press::Play(PlayPress::Assistant),
     );
-    orders::stop(commands, button, &orders::CREATE, "assist");
-    commands
-        .entity(button)
-        .entry::<Node>()
-        .and_modify(|mut node| {
-            node.align_self = AlignSelf::FlexStart;
-        });
+    orders::stop(commands, button, &orders::CREATE, "assist-open");
     button
 }
 
 /// The prompt, the row under it, the privacy sentence on first use, and
-/// the line an answer left; where Central offers no tables, the one button
-/// drawn off.
+/// the line an answer left.
 pub(super) fn block(
     commands: &mut Commands,
     state: &LobbyState,
@@ -53,9 +55,6 @@ pub(super) fn block(
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let assist = &state.assist;
-    if let Some(why) = assist.off(Task::Table) {
-        return off(commands, kit, lang, why);
-    }
     let running = assist.core.running(Task::Table);
     let column = commands
         .spawn((
@@ -77,7 +76,7 @@ pub(super) fn block(
         "",
         &FieldLook {
             buffer,
-            focused: lobby.focus() == Field::TableAssist,
+            focused: lobby.focus() == Field::TableAssist && lobby.typing_here(),
             mask: None,
             press: Press::Shared(SharedPress::Focus(Field::TableAssist)),
             lead: Some(crate::hud::glyph::ASSIST),
@@ -182,16 +181,6 @@ pub(super) fn mark(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
     commands.entity(mark).insert(Pickable::default());
     controls::attach_tooltip(commands, mark, kit, Phrase::AssistMarked.text(lang));
     mark
-}
-
-/// The mark after a field's words, when the last answer filled it: put on
-/// `row`, the words' own row.
-pub(super) fn mark_after(commands: &mut Commands, kit: Kit, lang: Lang, row: Entity, marked: bool) {
-    if !marked {
-        return;
-    }
-    let mark = mark(commands, kit, lang);
-    commands.entity(row).add_child(mark);
 }
 
 /// A form row's caption (`lobby::form::row_with`), followed by the mark

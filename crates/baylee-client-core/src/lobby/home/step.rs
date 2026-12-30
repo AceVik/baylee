@@ -158,6 +158,8 @@ pub struct Waiting {
     pub facts: String,
     /// Whether a password is asked for.
     pub locked: bool,
+    /// Its type and its modes as pictures; a round of draft has none.
+    pub marks: Option<play::Marks>,
 }
 
 /// The tables a newcomer can sit down at, in the listing's order: not one
@@ -206,6 +208,10 @@ pub fn waiting(
         if let Some(format) = play::table_format(game) {
             facts.push(shelf::format_label(lang, format));
         }
+        let kind = play::Kind::of_game(game);
+        if kind != play::Kind::FreeForAll {
+            facts.push(kind.row().name.text(lang).into());
+        }
         facts.push(of(taken(game), game.seats.len()));
         if friend(game) {
             facts.push(Phrase::StepFriend.text(lang).into());
@@ -217,6 +223,7 @@ pub fn waiting(
             name: strips::table_name(game, lang),
             facts: facts.join(" · "),
             locked: game.locked,
+            marks: Some(play::Marks::of(game)),
         }
     };
     let friends = tables.iter().filter(|i| friend(&games[**i])).count();
@@ -230,6 +237,7 @@ pub fn waiting(
         ]
         .join(" · "),
         locked: false,
+        marks: None,
     });
     let (near, others) = tables.split_at(friends);
     near.iter()

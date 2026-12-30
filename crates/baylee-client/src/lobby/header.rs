@@ -1415,6 +1415,11 @@ pub(super) fn follow_the_account(
                 Reply::Me,
             );
         }
+        // What tables it opens is in `/info`; a gateway chosen from the list
+        // has said it, one a saved session leads to has not.
+        if !matches!(state.probes.get(&state.gateway), Some(Probe::Known(_))) {
+            http::probe_gateway(state.gateway.clone(), &mailbox);
+        }
         *asked = Asked {
             me_for: Some(session),
             stats_in: STATS_GRACE,

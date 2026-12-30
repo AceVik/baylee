@@ -107,7 +107,7 @@ fn sit_down(client: &Client, gateway: &str) -> Result<()> {
     step(client, "Header(Nav(0))")?;
     client.open_the_tables()?;
     step(client, "Play(CreateTable)")?;
-    step(client, "Play(Template(Duel))")?;
+    step(client, "Play(Players(2))")?;
     step(client, "Play(Open)")?;
     step(client, "Shared(OpenMenu(SeatAi(1)))")?;
     step(client, r#"Room(SeatAiOpen(0, 1, "casual"))"#)?;

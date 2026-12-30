@@ -421,3 +421,37 @@ fn a_draft_that_is_gone_says_why_unless_the_player_left() {
     assert!(lobby(&app).draft.data.current.is_none());
     assert!(!said(&mut app).contains(gone), "{}", said(&mut app));
 }
+
+/// The page that opens a table shows a tile for the packs this gateway opens
+/// and for no others, and such a tile opens this desk with them chosen.
+#[test]
+fn the_table_s_page_offers_the_packs_a_gateway_opens() {
+    use crate::lobby::play::PlayPress;
+    use baylee_cards::draft::ProductKind;
+    use baylee_client_core::lobby::play::Kind;
+
+    let mut app = desk();
+    press(&mut app, Press::Draft(Action::Close));
+    let mut list: DraftSets = baylee_draft::draft_sets(|_| true);
+    list.products = vec![ProductKind::Sealed];
+    let bytes = serde_json::to_vec(&list).unwrap();
+    let tiles = |app: &mut App| {
+        let presses = presses(app).into_iter();
+        let kinds = presses.filter_map(|press| match press {
+            Press::Play(PlayPress::Kind(kind)) if kind.row().packs.is_some() => Some(kind),
+            _ => None,
+        });
+        kinds.collect::<Vec<_>>()
+    };
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    assert_eq!(tiles(&mut app), [Kind::Draft], "the list is not here yet");
+    assert!(lobby_mut(&mut app).draft.shelf.answered(&bytes));
+    app.update();
+    assert_eq!(tiles(&mut app), [Kind::Draft, Kind::Sealed]);
+
+    press(&mut app, Press::Play(PlayPress::Kind(Kind::Sealed)));
+    app.update();
+    let state = lobby(&app);
+    assert!(state.draft.opened_page() && state.play.sheet.is_none());
+    assert_eq!(state.draft.door.product, Some(ProductKind::Sealed));
+}

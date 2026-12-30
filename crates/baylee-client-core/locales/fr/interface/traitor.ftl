@@ -14,10 +14,6 @@ RoleTraitor = Traître
 
 HiddenTeams = Équipes secrètes
 
-HiddenWindow = Cartes du dessus (X)
-
-HiddenTeamsHint = Une fois les mains de départ gardées, votre équipe est liée à l’une des X cartes du dessus. La piocher, la meuler ou l’exiler révèle votre équipe. Vous restez adversaires tant que l’une des deux équipes est cachée.
-
 ForcedTraitor = Action du traître · avant de passer
 
 ForcedTraitorHint = Le baron est tombé. Détruisez un permanent non-terrain ou contrecarrez un sort ou une capacité. Si vous passez la priorité, vous perdez cette action. Personne ne peut y répondre.

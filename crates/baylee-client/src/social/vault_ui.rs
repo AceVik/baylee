@@ -380,11 +380,18 @@ fn draw(
         (&ComputedNode, &UiGlobalTransform),
         With<crate::lobby::memorial::MemorialCaption>,
     >,
-    tools: Query<(&crate::lobby::Press, &ComputedNode, &UiGlobalTransform)>,
+    (tools, modals): (
+        Query<(&crate::lobby::Press, &ComputedNode, &UiGlobalTransform)>,
+        crate::notices::place::ModalStateQuery,
+    ),
     zoom: Res<super::zoom::Zoom>,
 ) {
     let _zoom = super::zoom::Scope::new(*zoom);
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
+    // Over a sheet the note is a mark that stands clear of the sheet's foot,
+    // where its buttons are.
+    let (over_sheet, foot) = crate::notices::place::modal_state(&modals);
+    let foot = foot.map(f32::ceil);
     let window_h = windows.iter().next().map_or(720.0, Window::height);
     let left = super::window::frame::pill_left(&captions, window_h);
     // Where a phone's header has the chat's own button: its centre and size.
@@ -452,7 +459,7 @@ fn draw(
         .then(|| host.account_trouble())
         .flatten();
     let key = format!(
-        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{door:?}:{:?}:{:?}:{zoom:?}",
+        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{door:?}:{:?}:{:?}:{zoom:?}:{over_sheet}:{foot:?}",
         host.session.as_ref().map(|s| (&s.gateway, &s.handle)),
         action_disabled_reason(Choice::Unlock, &form, &host),
         action_disabled_reason(Choice::Create, &form, &host),
@@ -481,12 +488,16 @@ fn draw(
         return;
     }
     if !ui.vault_open || shut.is_some() {
+        // On a phone it stands in the header's button, which a sheet covers.
+        if over_sheet && door.is_some() {
+            return;
+        }
         let said = shut
             .map_or(ChatPhrase::VaultOpen, super::standing::Trouble::phrase)
             .text(lang);
         // A sentence in a phone's corner would lie over the page's own
         // controls: there it is a mark, and holding it says the words.
-        let marked = !at_table && super::zoom::a_sheet();
+        let marked = !at_table && (super::zoom::a_sheet() || over_sheet);
         let root = button(
             &mut commands,
             &fonts,
@@ -548,7 +559,7 @@ fn draw(
         } else {
             Node {
                 position_type: PositionType::Absolute,
-                bottom: zpx(12.0),
+                bottom: foot.map_or(zpx(12.0), |foot| px(foot + 12.0)),
                 left: left.unwrap_or(zpx(12.0)),
                 min_height: if marked {
                     px(crate::shellkit::phone::CONTROL)

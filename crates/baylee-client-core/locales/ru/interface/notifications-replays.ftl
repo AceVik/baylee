@@ -70,7 +70,6 @@ CreateLife = Жизни на старте
 CreateMulligans = Бесплатные маллиганы
 CreateLoops = Циклы
 TableLifeRange = Введите от 1 до 999 жизней.
-TableMulliganRange = Введите от 0 до 7 бесплатных маллиганов.
 TableTimeFormat = 77 с, 1:17 или 1 мин 17 с · 0 для игры без ограничения времени
 TablePerDecision = на решение
 TableTimeRange = Введите от 10 секунд до 60 минут, например 1:17. Введите 0 для игры без ограничения времени.

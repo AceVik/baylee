@@ -3,9 +3,19 @@
 //! table list's filters and sort, the format warning before a Join (S-4),
 //! this session's recent games, and the sheet's draft.
 
+mod draft;
+pub mod kinds;
+mod last;
+pub mod own;
+
+pub use draft::{Decks, TableDraft, Wished, against};
+pub use kinds::{Kind, MODES};
+pub use last::LastTable;
+
+use super::gateway_info::Hosts;
 use super::{GameMode, GameSummary, Lobby, LobbyRequest, SeatKind};
 use crate::i18n::{Lang, Phrase};
-use baylee_core::preset::{LoopPolicy, RoomSeatSetup, RoomSetup, TableFormat, TableModes};
+use baylee_core::preset::{RoomSeatSetup, RoomSetup, TableFormat, TableMode};
 use serde::Deserialize;
 
 /// One clock a room may be opened at, as `GET /auth/config` lists them.
@@ -244,6 +254,10 @@ pub struct TableFilter {
     pub commander: bool,
     /// Only two-chair tables.
     pub duel: bool,
+    /// Only tables of these types, by [`Kind`]'s place; none on, of any.
+    pub kinds: [bool; kinds::KINDS.len()],
+    /// Only tables with every one of these modes, by [`MODES`]'s place.
+    pub modes: [bool; MODES.len()],
 }
 
 /// One chip of [`TableFilter`].
@@ -259,10 +273,14 @@ pub enum Chip {
     Commander,
     /// [`TableFilter::duel`].
     Duel,
+    /// One of [`TableFilter::kinds`].
+    Kind(Kind),
+    /// One of [`TableFilter::modes`].
+    Mode(TableMode),
 }
 
 impl Chip {
-    /// Every chip, in the row's order.
+    /// The chips that always stand there, in the row's order.
     pub const ALL: [Self; 5] = [
         Self::OpenSeats,
         Self::NoPassword,
@@ -280,7 +298,34 @@ impl Chip {
             Self::HideAiOnly => Phrase::PlayHideAiOnly,
             Self::Commander => Phrase::FormatCommander,
             Self::Duel => Phrase::PlayDuel,
+            Self::Kind(kind) => kind.row().name,
+            Self::Mode(mode) => MODES[mode as usize].name,
         }
+    }
+
+    /// The row over `games`: the chips that always stand there, then a type
+    /// and a mode for as long as one of the tables has it. Where everybody
+    /// plays for themselves at every table there is no type to choose.
+    #[must_use]
+    pub fn offered(games: &[GameSummary], filter: TableFilter) -> Vec<Self> {
+        let types = Kind::ALL.map(|kind| {
+            filter.kinds[kind as usize] || games.iter().any(|game| Kind::of_game(game) == kind)
+        });
+        let several = Kind::ALL
+            .iter()
+            .any(|kind| *kind != Kind::FreeForAll && types[*kind as usize]);
+        let kinds = Kind::ALL
+            .into_iter()
+            .filter(|kind| several && types[*kind as usize])
+            .map(Self::Kind);
+        let modes = TableMode::ALL.into_iter().filter(|mode| {
+            filter.modes[*mode as usize] || games.iter().any(|game| game.setup.modes.has(*mode))
+        });
+        Self::ALL
+            .into_iter()
+            .chain(kinds)
+            .chain(modes.map(Self::Mode))
+            .collect()
     }
 }
 
@@ -294,6 +339,8 @@ impl TableFilter {
             Chip::HideAiOnly => self.hide_ai_only,
             Chip::Commander => self.commander,
             Chip::Duel => self.duel,
+            Chip::Kind(kind) => self.kinds[kind as usize],
+            Chip::Mode(mode) => self.modes[mode as usize],
         }
     }
 
@@ -305,6 +352,8 @@ impl TableFilter {
             Chip::HideAiOnly => &mut self.hide_ai_only,
             Chip::Commander => &mut self.commander,
             Chip::Duel => &mut self.duel,
+            Chip::Kind(kind) => &mut self.kinds[kind as usize],
+            Chip::Mode(mode) => &mut self.modes[mode as usize],
         };
         *flag = !*flag;
     }
@@ -327,6 +376,10 @@ impl TableFilter {
             && (!self.commander
                 || (table_format(game).is_some() && super::tablerules::admits(game, "commander")))
             && (!self.duel || game.seats.len() == 2)
+            && (!self.kinds.contains(&true) || self.kinds[Kind::of_game(game) as usize])
+            && TableMode::ALL
+                .into_iter()
+                .all(|mode| !self.modes[mode as usize] || game.setup.modes.has(mode))
     }
 }
 
@@ -391,10 +444,9 @@ pub(crate) fn format_of<'a>(
     match setup.format {
         TableFormat::Mixed => Some(MIXED),
         TableFormat::Host => host.or_else(|| {
-            // Planechase, lane D: `modes.five_lands` says it, here and in
-            // `room_as_draft`.
-            let lands =
-                !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
+            // A room from before the mode says it with five permanents a seat.
+            let lands = setup.modes.five_lands
+                || !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
             (setup.starting_life == 20 && chairs == 2 && !lands).then_some(DUEL)
         }),
     }
@@ -573,255 +625,6 @@ pub struct RecentGame {
 /// How many recent games Play keeps.
 pub const RECENT_KEPT: usize = 5;
 
-/// The starting templates of the Create-table sheet: its game types.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Template {
-    /// 40 life.
-    #[default]
-    Commander,
-    /// 20 life.
-    Duel,
-    /// 20 life, every seat starts with one of each basic land in play.
-    FiveLand,
-    /// Decks of every format at one table ([`TableFormat::Mixed`]): nobody
-    /// is warned about their deck's format. 20 life for everyone, the basic
-    /// game's (CR 103.4), because no one format's number is the table's;
-    /// The starting life field or a seat's own life gives a commander deck its
-    /// 40.
-    Mixed,
-    /// Two pairs sharing turns and 30 life per pair.
-    TwoHeadedGiant,
-}
-
-impl Template {
-    /// Every template, in the sheet's order.
-    pub const ALL: [Self; 5] = [
-        Self::Commander,
-        Self::Duel,
-        Self::FiveLand,
-        Self::Mixed,
-        Self::TwoHeadedGiant,
-    ];
-
-    /// Its card's title.
-    #[must_use]
-    pub const fn phrase(self) -> Phrase {
-        match self {
-            Self::Commander => Phrase::TemplateCommander,
-            Self::Duel => Phrase::TemplateDuel,
-            Self::FiveLand => Phrase::TemplateFiveLand,
-            Self::Mixed => Phrase::TemplateMixed,
-            Self::TwoHeadedGiant => Phrase::TemplateGiant,
-        }
-    }
-
-    /// The life it starts at.
-    #[must_use]
-    pub const fn life(self) -> i32 {
-        match self {
-            Self::Commander => 40,
-            Self::TwoHeadedGiant => 30,
-            Self::Duel | Self::FiveLand | Self::Mixed => 20,
-        }
-    }
-
-    /// The table format it opens.
-    #[must_use]
-    pub const fn format(self) -> TableFormat {
-        match self {
-            Self::Mixed => TableFormat::Mixed,
-            Self::Commander | Self::Duel | Self::FiveLand | Self::TwoHeadedGiant => {
-                TableFormat::Host
-            }
-        }
-    }
-}
-
-mod archenemy;
-pub use archenemy::{ArchenemyControl, archenemy_label};
-mod hidden;
-pub use hidden::hidden_teams_label;
-
-/// Name the reach of spells separately from the deck format.
-#[must_use]
-pub fn emperor_label(lang: Lang, setup: &RoomSetup) -> Option<String> {
-    use baylee_core::preset::{EmperorRange, SpecialGameType};
-    let SpecialGameType::Emperor(settings) = setup.game_type.as_ref()? else {
-        return None;
-    };
-    let value = match settings.range {
-        EmperorRange::Wide => Phrase::EmperorWide,
-        EmperorRange::Official => Phrase::EmperorOfficial,
-    };
-    Some(format!(
-        "{} · {} · {}",
-        Phrase::RoleEmperor.text(lang),
-        Phrase::EmperorRange.text(lang),
-        value.text(lang)
-    ))
-}
-
-/// The Create-table sheet's choices besides the two text fields (the
-/// name and the password are the lobby's own [`super::Field::RoomName`]
-/// and [`super::Field::RoomPassword`], so they type like every field).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TableDraft {
-    /// Settings carried from the sheet to the room and back.
-    pub game_type: Option<baylee_core::preset::SpecialGameType>,
-    /// Additional modes selected independently of the deck template.
-    pub modes: TableModes,
-    /// Automatic repetition handling, disabled for a new table.
-    pub loop_policy: LoopPolicy,
-    /// Chairs, two to eight.
-    pub players: usize,
-    /// The template chosen.
-    pub template: Template,
-    /// Starting life.
-    pub life: i32,
-    /// Free mulligans.
-    pub mulligans: u8,
-    /// A listed clock or the host's exact duration.
-    pub clock: ClockChoice<usize>,
-    /// Whether players without a chair may watch the table, where the host
-    /// said so here; see [`Self::watchable`].
-    pub spectators: Option<bool>,
-    /// Which formats it admits, whose bans hold and whether they must be kept
-    /// ([`super::tablerules`]).
-    pub rules: baylee_cardtext::RulesPick,
-    /// Whether a table that names no format reads each deck by its own, where
-    /// the host said so; else as the template has it ([`Self::format`]).
-    pub mixed: Option<bool>,
-}
-
-impl Default for TableDraft {
-    fn default() -> Self {
-        Self::of(Template::Commander, 4)
-    }
-}
-
-impl TableDraft {
-    /// A draft from a template.
-    #[must_use]
-    pub fn of(template: Template, players: usize) -> Self {
-        Self {
-            game_type: None,
-            modes: TableModes::default(),
-            players: if template == Template::TwoHeadedGiant {
-                4
-            } else {
-                players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS)
-            },
-            loop_policy: LoopPolicy::Off,
-            template,
-            life: template.life(),
-            mulligans: RoomSetup::default().free_mulligans,
-            clock: ClockChoice::Preset(0),
-            spectators: None,
-            rules: baylee_cardtext::RulesPick::default(),
-            mixed: None,
-        }
-    }
-
-    /// Whether the table may be watched: what the host said, else as long as
-    /// it has no password. Whoever locks a table wants it to themselves, and
-    /// one that is open again is watched again.
-    #[must_use]
-    pub const fn watchable(&self, password: &str) -> bool {
-        match self.spectators {
-            Some(said) => said,
-            None => password.is_empty(),
-        }
-    }
-
-    /// Picks a template: its life, the rest kept.
-    pub fn pick(&mut self, template: Template) {
-        self.template = template;
-        self.life = template.life();
-        self.mixed = None;
-        if template == Template::TwoHeadedGiant {
-            self.players = 4;
-            self.game_type = None;
-            self.modes = TableModes::default();
-        } else if template == Template::Duel && self.players > 2 {
-            self.set_players(2);
-        }
-    }
-
-    /// One more or one fewer chair, within two to eight.
-    pub fn step_players(&mut self, more: bool) {
-        if self.template == Template::TwoHeadedGiant {
-            return;
-        }
-        self.set_players(if more {
-            (self.players + 1).min(super::MAX_CHAIRS)
-        } else {
-            self.players.saturating_sub(1).max(super::MIN_CHAIRS)
-        });
-    }
-
-    /// How a table that names no format reads a deck's.
-    #[must_use]
-    pub const fn format(&self) -> TableFormat {
-        match self.mixed {
-            Some(true) => TableFormat::Mixed,
-            Some(false) => TableFormat::Host,
-            None => self.template.format(),
-        }
-    }
-
-    /// The room's rules this draft asks for.
-    #[must_use]
-    pub fn setup(&self) -> RoomSetup {
-        let mut setup = RoomSetup {
-            two_headed_giant: self.template == Template::TwoHeadedGiant,
-            loop_policy: Some(self.loop_policy),
-            starting_life: if self.archenemy().is_some() {
-                self.template.life()
-            } else {
-                self.life.clamp(1, 999)
-            },
-            free_mulligans: self.mulligans.min(7),
-            seats: Vec::new(),
-            format: self.format(),
-            modes: self.modes.clone(),
-            game_type: self.game_type.clone(),
-        };
-        if self.template == Template::FiveLand && self.archenemy().is_some() {
-            setup.modes.five_lands = true;
-        } else if self.template == Template::FiveLand {
-            setup.seats = (0..self.players)
-                .map(|_| RoomSeatSetup {
-                    permanents: ["Forest", "Island", "Mountain", "Plains", "Swamp"]
-                        .map(str::to_string)
-                        .to_vec(),
-                    ..RoomSeatSetup::default()
-                })
-                .collect();
-        }
-        setup
-    }
-
-    /// The derived line under the template cards: "40 life · 1 free
-    /// mulligan".
-    #[must_use]
-    pub fn summary(&self, lang: Lang) -> String {
-        let mut line = archenemy_label(lang, &self.setup()).unwrap_or_else(|| {
-            life_label(lang, self.life, self.template == Template::TwoHeadedGiant)
-        });
-        line.push_str(" · ");
-        line.push_str(&Phrase::RulesMulligans.fill_count(lang, usize::from(self.mulligans), &[]));
-        if self.template == Template::FiveLand {
-            line.push_str(" · ");
-            line.push_str(Phrase::RulesFiveLands.text(lang));
-        }
-        if self.format() == TableFormat::Mixed && self.rules.formats.is_empty() {
-            line.push_str(" · ");
-            line.push_str(Phrase::RulesMixed.text(lang));
-        }
-        line
-    }
-}
-
 /// Display a team total distinctly from a per-player total.
 #[must_use]
 pub fn life_label(lang: Lang, amount: i32, shared: bool) -> String {
@@ -847,6 +650,35 @@ impl Lobby {
     /// What `GET /auth/config` listed as `clocks`.
     pub fn set_clocks(&mut self, clocks: Vec<ClockPreset>) {
         self.clocks = clocks;
+    }
+
+    /// What the gateway in use says it opens. `false` where it said that
+    /// before.
+    pub fn set_hosts(&mut self, hosts: Hosts) -> bool {
+        let new = self.hosts != hosts;
+        self.hosts = hosts;
+        new
+    }
+
+    /// What a table opened now can be: what the gateway names, or what this
+    /// build deals at a table of its own.
+    #[must_use]
+    pub fn hosts(&self) -> Hosts {
+        if self.offline() {
+            Hosts::here()
+        } else {
+            self.hosts.clone()
+        }
+    }
+
+    /// A new table as the page opens it: for the deck this player has in
+    /// hand, and for Commander where that says nothing a table can admit.
+    #[must_use]
+    pub fn new_table(&self) -> TableDraft {
+        let mine = self.next_deck().map(|deck| deck.format.as_str());
+        let known = self.admittable_formats();
+        let mine = mine.filter(|format| known.iter().any(|key| key == format));
+        TableDraft::with_decks(mine.unwrap_or("commander"))
     }
 
     /// This session's finished games, newest first.
@@ -878,11 +710,14 @@ impl Lobby {
         let name = self.field(super::Field::RoomName).trim().to_string();
         let request = self.open_room(GameMode::Open, draft.players, name)?;
         let setup = draft.setup();
-        if setup != RoomSetup::default() {
-            self.pending_setup = Some(setup);
-        }
+        self.pending_setup = (setup != RoomSetup::default()).then_some(setup);
         self.pending_rules =
             (draft.rules != baylee_cardtext::RulesPick::default()).then(|| draft.rules.clone());
+        self.pending_sides = if draft.kind == Kind::Teams {
+            draft.sides()
+        } else {
+            Vec::new()
+        };
         Some(match request {
             LobbyRequest::CreateGame {
                 deck_id,
@@ -933,97 +768,183 @@ impl Lobby {
         }
     }
 
-    /// The room's rules as the sheet's draft, for **Edit rules**: its chairs,
-    /// life and mulligans, and the template they read as. `None` unless
-    /// this client hosts the room it waits at.
+    /// The room's rules as the page's draft, for **Edit rules**: its chairs,
+    /// life and mulligans, the type its flag and its teams say, and its modes.
+    /// `None` unless this client hosts the room it waits at.
     #[must_use]
     pub fn room_as_draft(&self) -> Option<TableDraft> {
         let draft = self.room_edit.as_ref().filter(|d| d.host)?;
         let setup = &draft.update.setup;
-        let lands = !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
-        let template = match (setup.format, setup.starting_life, lands) {
-            _ if setup.two_headed_giant => Template::TwoHeadedGiant,
-            (TableFormat::Mixed, ..) => Template::Mixed,
-            (_, _, true) => Template::FiveLand,
-            (_, 20, false) => Template::Duel,
-            _ => Template::Commander,
-        };
         let game = self.games.iter().find(|game| game.id == draft.id);
-        Some(TableDraft {
-            game_type: setup.game_type.clone(),
-            modes: setup.modes.clone(),
-            rules: game.map_or_default(|game| game.rules.pick()),
-            mixed: None,
-            loop_policy: setup.loop_policy.unwrap_or(LoopPolicy::Off),
-            players: draft.update.chairs,
-            template,
-            life: setup.starting_life,
-            mulligans: setup.free_mulligans,
-            clock: ClockChoice::Preset(0),
-            spectators: None,
-        })
+        let mut table = TableDraft::of_room(
+            setup,
+            draft.update.chairs,
+            game.map_or(0, teams_of),
+            game.map_or_default(|game| game.rules.pick()),
+        );
+        table.you = game
+            .and_then(|game| game.seats.iter().position(|seat| seat.you))
+            .unwrap_or(0);
+        Some(table)
     }
 
-    /// **Apply** from the sheet over a room this client hosts: the chairs,
-    /// life and mulligans into the room's draft and out as one update. A
-    /// seat's own life or board stays; the five-land start fills the boards
-    /// that are empty.
+    /// **Apply** from the page over a room this client hosts: the chairs, the
+    /// rules and the modes into the room's draft and out as one update. A
+    /// seat's own life or board stays, and so do teams the host arranged by
+    /// hand, unless the type, the division or the chairs are others now.
     pub fn apply_table(&mut self, table: &TableDraft) -> Option<LobbyRequest> {
+        let before = self.room_as_draft()?;
+        let divided = |draft: &TableDraft| (draft.kind, draft.teams, draft.players);
+        let sides = match (before.kind, table.kind) {
+            _ if divided(&before) == divided(table) => Vec::new(),
+            (_, Kind::Teams) => table.sides(),
+            // A type that deals its own sides, or none, has no teams.
+            (Kind::Teams, kind) if kind != Kind::Giant => vec![0; table.players],
+            _ => Vec::new(),
+        };
         let draft = self.room_edit.as_mut().filter(|d| d.host)?;
         let update = &mut draft.update;
+        let seats = std::mem::take(&mut update.setup.seats);
         update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
-        let next = table.setup();
-        update.setup.starting_life = next.starting_life;
-        update.setup.modes = next.modes;
-        update.setup.game_type.clone_from(&table.game_type);
-        update.setup.two_headed_giant = table.template == Template::TwoHeadedGiant;
-        if update.setup.two_headed_giant || table.archenemy().is_some() {
+        update.setup = table.setup();
+        update.setup.seats = seats;
+        if table.kind.shares_life() {
             for seat in &mut update.setup.seats {
                 seat.life = None;
             }
         }
-        update.setup.free_mulligans = table.mulligans.min(7);
-        update.setup.format = table.format();
-        update.setup.loop_policy = Some(table.loop_policy);
         update
             .setup
             .seats
             .resize_with(update.chairs, RoomSeatSetup::default);
-        if table.template == Template::FiveLand && !update.setup.modes.five_lands {
-            for seat in &mut update.setup.seats {
-                if seat.permanents.is_empty() {
-                    seat.permanents = ["Forest", "Island", "Mountain", "Plains", "Swamp"]
-                        .map(str::to_string)
-                        .to_vec();
-                }
-            }
-        }
-        let id = draft.id.clone();
+        let (id, setup) = (draft.id.clone(), update.setup.clone());
         let now = self.games.iter().find(|game| game.id == id);
         self.pending_rules = now
             .is_some_and(|game| game.rules.pick() != table.rules)
             .then(|| table.rules.clone());
+        self.pending_sides = sides;
+        let named = table.special().is_some();
+        let seated = now.is_some_and(|game| {
+            let mut seats = game.seats.iter().take(table.players);
+            seats.any(|seat| seat.team.is_some())
+        });
+        if named && seated {
+            // Such a type is only taken where no chair is on a team.
+            self.pending_sides = vec![0; table.players];
+            self.pending_setup = Some(setup);
+            return self.next_side(&id);
+        }
         self.save_room(false)
     }
 
-    /// The Create-table sheet's rules, once the room it opened is this
-    /// host's to edit: written into the room's draft and sent as one
-    /// update, and after it what the table holds a deck to. `None` until
-    /// then, and after.
+    /// What the page chose, once the room it opened is this host's to edit:
+    /// its rules, written into the room's draft and sent as one update, after
+    /// it what the table holds a deck to, and last each chair's team. A type
+    /// with a name of its own waits until no chair is on a team. One request
+    /// at a time; `None` until then, and after.
     pub fn take_pending_setup(&mut self) -> Option<LobbyRequest> {
         if self.busy {
             return None;
         }
-        if self.pending_setup.is_none() {
-            let id = self.room_edit.as_ref().filter(|d| d.host)?.id.clone();
-            let rules = self.pending_rules.take()?;
+        let id = self.room_edit.as_ref().filter(|d| d.host)?.id.clone();
+        let named = |setup: &RoomSetup| setup.game_type.is_some();
+        if self.pending_setup.as_ref().is_some_and(named)
+            && let Some(side) = self.next_side(&id)
+        {
+            return Some(side);
+        }
+        if let Some(setup) = self.pending_setup.take() {
+            self.room_edit.as_mut()?.update.setup = setup;
+            return self.save_room(false);
+        }
+        if let Some(rules) = self.pending_rules.take() {
             return self.choose_room_rules(&id, rules);
         }
-        let draft = self.room_edit.as_mut().filter(|d| d.host)?;
-        let setup = self.pending_setup.take()?;
-        draft.update.setup = setup;
-        self.save_room(false)
+        self.next_side(&id)
     }
+
+    /// The next chair that is not on the team the page dealt it. The last
+    /// answer's list says where each stands, so a chair already right is
+    /// passed over, and one is asked for once whatever becomes of it.
+    fn next_side(&mut self, id: &str) -> Option<LobbyRequest> {
+        while let Some(side) = self.pending_sides.pop() {
+            let at = self.pending_sides.len();
+            let seat = self
+                .games
+                .iter()
+                .find(|game| game.id == id)
+                .and_then(|game| game.seats.get(at));
+            if let Some(seat) = seat.filter(|seat| seat.team.unwrap_or(0) != side) {
+                return self.seat_team(id, seat.seat, side);
+            }
+        }
+        None
+    }
+}
+
+impl Kind {
+    /// What a listed or waiting table plays.
+    #[must_use]
+    pub fn of_game(game: &GameSummary) -> Self {
+        Self::of_room(&game.setup, teams_of(game) > 1)
+    }
+}
+
+/// A listed or waiting table in the sentence the Create-table page says of
+/// it. The modes are left to their pictures ([`Marks`]).
+#[must_use]
+pub fn table_sentence(lang: Lang, game: &GameSummary) -> String {
+    let teams = teams_of(game);
+    let draft = TableDraft::of_room(&game.setup, game.seats.len(), teams, game.rules.pick());
+    let decks = super::tablerules::table_words(lang, game);
+    // A host may have arranged the teams as no page would.
+    let who = (draft.kind == Kind::Teams).then(|| against(lang, &Marks::of(game).sides));
+    draft.said(lang, decks, who, false)
+}
+
+/// What a table shows of its rules without a word: its type with its chairs,
+/// and its modes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Marks {
+    /// What is played.
+    pub kind: Kind,
+    /// Each chair's team, from one, and zero for a chair on its own.
+    pub sides: Vec<u8>,
+    /// The chairs that wear a crown.
+    pub crowned: Vec<usize>,
+    /// The modes the table adds, in the page's order.
+    pub modes: Vec<TableMode>,
+}
+
+impl Marks {
+    /// Those of a listed or waiting table.
+    #[must_use]
+    pub fn of(game: &GameSummary) -> Self {
+        let rules = baylee_cardtext::RulesPick::default();
+        let table = TableDraft::of_room(&game.setup, game.seats.len(), teams_of(game), rules);
+        let side = |seat: &super::GameSeat| seat.team.unwrap_or(0);
+        Self {
+            kind: table.kind,
+            sides: if table.kind == Kind::Teams {
+                game.seats.iter().map(side).collect()
+            } else {
+                table.sides()
+            },
+            crowned: table.crowned(),
+            modes: game.setup.modes.each().collect(),
+        }
+    }
+}
+
+/// How many teams of two or more a room is divided into.
+fn teams_of(game: &GameSummary) -> usize {
+    (1..=u8::MAX)
+        .take_while(|team| usize::from(*team) <= super::MAX_CHAIRS)
+        .filter(|team| {
+            let on = |seat: &&super::GameSeat| seat.team == Some(*team);
+            game.seats.iter().filter(on).count() > 0
+        })
+        .count()
 }
 
 #[cfg(test)]
@@ -1052,6 +973,7 @@ mod tests {
 
     use super::*;
     use crate::lobby::GameSeat;
+    use baylee_core::preset::LoopPolicy;
 
     fn table(name: &str, chairs: &[(SeatKind, bool, bool, &str)], locked: bool) -> GameSummary {
         GameSummary {
@@ -1300,79 +1222,6 @@ mod tests {
     }
 
     #[test]
-    fn the_mixed_template_opens_a_mixed_table_at_twenty_life() {
-        let mut d = TableDraft::default();
-        assert_eq!(d.setup().format, TableFormat::Host);
-        d.pick(Template::Mixed);
-        let setup = d.setup();
-        assert_eq!(setup.format, TableFormat::Mixed);
-        assert_eq!(setup.starting_life, 20);
-        assert!(setup.seats.is_empty());
-        assert_eq!(d.players, 4, "Mixed keeps the chairs");
-        assert_eq!(
-            d.summary(Lang::En),
-            "20 life · 1 free mulligan · decks of any format"
-        );
-        assert_eq!(Template::ALL.len(), 5);
-        for template in Template::ALL {
-            assert_ne!(
-                template.phrase().text(Lang::De),
-                "",
-                "{template:?} has a German name"
-            );
-        }
-        d.pick(Template::Duel);
-        assert_eq!(
-            d.setup().format,
-            TableFormat::Host,
-            "picking back clears it"
-        );
-    }
-
-    #[test]
-    fn giant_selects_two_pairs_and_leaves_other_team_games_unchanged() {
-        let mut draft = TableDraft::of(Template::Duel, 2);
-        draft.pick(Template::TwoHeadedGiant);
-        draft.step_players(true);
-        assert_eq!(draft.players, 4);
-        assert_eq!(draft.setup().starting_life, 30);
-        assert!(draft.setup().two_headed_giant);
-        assert!(draft.setup().validate(4).is_ok());
-        assert!(draft.summary(Lang::En).contains("30 shared life"));
-        draft.pick(Template::Commander);
-        assert!(!draft.setup().two_headed_giant);
-        assert_eq!(draft.life, 40);
-    }
-
-    #[test]
-    fn a_draft_makes_the_rules_its_template_names() {
-        let mut d = TableDraft::default();
-        assert_eq!(
-            d.setup(),
-            RoomSetup {
-                loop_policy: Some(LoopPolicy::Off),
-                ..RoomSetup::default()
-            },
-            "Commander is the room's default"
-        );
-        d.pick(Template::Duel);
-        assert_eq!((d.players, d.setup().starting_life), (2, 20));
-        d.pick(Template::FiveLand);
-        d.step_players(true);
-        let setup = d.setup();
-        assert_eq!(setup.seats.len(), 3);
-        assert_eq!(setup.seats[2].permanents.len(), 5);
-        for _ in 0..20 {
-            d.step_players(true);
-        }
-        assert_eq!(d.players, 8);
-        assert_eq!(
-            d.summary(Lang::En),
-            "20 life · 1 free mulligan · five lands in play"
-        );
-    }
-
-    #[test]
     fn recent_games_keep_the_newest_five() {
         let mut lobby = Lobby::new();
         for i in 0..7 {
@@ -1394,8 +1243,11 @@ mod tests {
 
     #[test]
     fn a_duel_20_table_before_a_host_deck_is_labelled_duel_not_commander() {
-        let mut draft = TableDraft::default();
-        draft.pick(Template::Duel);
+        let mut draft = TableDraft {
+            life: 20,
+            players: 2,
+            ..TableDraft::default()
+        };
         let mut duel = table(
             "duel20",
             &[
@@ -1427,7 +1279,7 @@ mod tests {
         assert!(format_warning(Lang::En, "commander", &duel).is_some());
 
         // A five-land 20-life table without a host deck is not Commander either.
-        draft.pick(Template::FiveLand);
+        draft.modes.switch(TableMode::FiveLands, true);
         let mut lands = table(
             "lands",
             &[
