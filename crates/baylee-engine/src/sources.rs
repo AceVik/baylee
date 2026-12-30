@@ -1296,7 +1296,11 @@ impl GameState {
                 .is_some_and(|o| o.zone == Zone::Exile && o.version == card.version)
         });
         self.effect_text_overrides.retain(|(id, _)| {
-            self.effects.contains(*id) || self.ltb_trigger_grants.iter().any(|fx| fx.id == *id)
+            self.effects.contains(*id)
+                || self
+                    .ltb_trigger_grants
+                    .iter()
+                    .any(|kept| kept.effect.id == *id)
         });
         self.copy_snapshots
             .retain(|(id, _)| self.effects.contains(*id));

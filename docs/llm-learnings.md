@@ -9895,3 +9895,62 @@ their Oracle text, and what they needed from the engine.
   order of the sacrifices in Covetous Elegy, which the author had seen and left. The test
   it asked for, a creature that watches deaths and leaves early, passes in both forms;
   the borrowed creature is the one that fails.
+
+## 2026-12-29 — "Target creature" that was only one's own
+
+- **A target that is too narrow is a fault nobody reports.** Eleven cards let their
+  controller choose only among their own permanents where the card prints "target
+  creature" or "target noncreature artifact". The offer looks complete and nothing
+  is refused: what is missing is missing from the list. The scripts they were read
+  from said so.
+- **The pool is checked by the line, not by the card.** `whose_targets` (`crates/cards`)
+  holds every target that must be the player's or an opponent's against the printed
+  line of its ability, and there against what stands behind "target". Asked of the
+  whole card it would miss four of the eleven, which say "you control" or "your
+  graveyard" of something else. Each target needs a word of its own: "earthbend" or
+  "your graveyard" in a line speaks for one target and not for the next one.
+- **What a definition may name grew, so ask who aims.** Epic Fight could now double an
+  opponent's creature, and the house did: its reader took a number that is not on the
+  card for zero and saw no side (house generation 40). A wider target is played by the
+  house, with its creature and without, before the card is done.
+- **A keyword can mean "you control" without printing it.** Earthbend, equip,
+  reconfigure and soulshift do. They stand in `MEANT` with their rule; a card name
+  never does.
+- **Eleven cards and ten scripts.** Ten scripts still say "you control", and the reader
+  corrects them. The eleventh, A Good Day to Die, had been put right in the reference
+  the same morning, so reading it again was enough. The reader had missed it: the
+  script describes the line in two halves, and half a line shares too few words with
+  the whole. A description that stands in one printed line word for word names it now.
+- **An empty diff is the wrong proof while the pool is behind.** The reference moves
+  daily, and a full `codegen` changed 46 other cards before this fix as after it. What
+  a change to the reader does is the difference between two generated trees, before
+  and after, from one reference: here the eleven cards and nothing else. The second
+  run of `codegen` still moves the compiled tables, the third is the one that rests.
+- **The reader corrects such a script** (`scriptgen::as_printed`): it takes the word out
+  where the card's own line has none for it. A script's description of the line can
+  carry the same mistake (Dueling Coach), so it only leads to the line.
+- **A card test plays revision 0 unless it or the run says otherwise.** At `Duel`'s and
+  `lk::game`'s default (`BAYLEE_TEST_RULES_REVISION`, or 0) a fixed card is still
+  the old one. A test of a fix names `RULES_REVISION`.
+- **An attacking creature is not always one's own.** "Target attacking creature" on a
+  card that triggers when its player attacks differs from "you control" only where a
+  teammate attacks too, so its test plays a team (`lk::team_game_at`).
+
+## 2026-12-29 — What a creature was given, asked after it died
+
+- **"Until its source leaves" ends before the question is asked.** The triggers are
+  collected after the move, and by then the grant that made the creature say "when
+  this dies" is gone. Whatever a departure ends has to be kept until that departure
+  has been read, with the last event it stood for (`trigger/ended_grants.rs`).
+- **Look for the way a grant ends, not for the card.** One fault had six ways in: the
+  source leaves, the giver left earlier, a counter goes with the creature, a condition
+  stops being true, a soulbond pair breaks, "triggers an additional time" dies with
+  its board. Each has a test in `mechanics_tests/granted_last_words.rs`.
+- **A test at two revisions names what changed.** `now_and_before` plays one board at 7
+  and at the current revision and compares both numbers. A case that is equal at both
+  is worth keeping as well: it says what was right already (granted undying, a
+  creature that died as a copy).
+- **Card tests forced to a revision fail for two reasons.** With
+  `BAYLEE_TEST_RULES_REVISION=8` a test of old behaviour fails because it is old.
+  Compare the failures at the revision before with those at this one, then run the
+  shared ones without the override.

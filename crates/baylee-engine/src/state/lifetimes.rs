@@ -100,8 +100,9 @@ impl GameState {
             return false;
         }
         // Iteration is in monotone EffectId order, so membership is logarithmic.
-        self.effects
-            .remove_where(|effect| expired.binary_search(&effect.id).is_ok());
+        self.end_effects(self.last_event_before_a_lapse(), |effect| {
+            expired.binary_search(&effect.id).is_ok()
+        });
         true
     }
 }

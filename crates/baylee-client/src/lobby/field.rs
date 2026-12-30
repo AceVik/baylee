@@ -156,6 +156,10 @@ pub(super) fn lift_form(
     if covered <= 0. && *pan == Vec2::ZERO {
         return;
     }
+    // What a finger is on stays under it.
+    if keys.is_touched() {
+        return;
+    }
     if covered <= 0. {
         pan.y = 0.;
     } else if let Ok((node, at)) = carets.single()
@@ -188,12 +192,8 @@ pub(super) fn lift_form(
             .unwrap_or(0.);
         pan.y = keyboard_lift(height, covered, at.translation.y + pan.x + below, gap);
     }
-    let delta = pan.y - pan.x;
-    pan.x += if prefs.all().reduce_motion || delta.abs() < 0.75 {
-        delta
-    } else {
-        delta * (1. - (-26. * time.delta_secs()).exp())
-    };
+    let still = prefs.all().reduce_motion;
+    pan.x = crate::raise::eased(pan.x, pan.y, time.delta_secs(), still);
     let offset = Val::Px(-pan.x / pixels.max(f32::EPSILON));
     if root.translation.y != offset {
         root.translation.y = offset;

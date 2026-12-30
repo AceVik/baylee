@@ -94,6 +94,44 @@ pub fn game_at(
     })
 }
 
+/// A Two-Headed Giant game at rules revision `revision`, in player 0's main
+/// phase: they have `own` on the battlefield, and player 1 of their team `mate`.
+#[track_caller]
+pub fn team_game_at(
+    revision: u16,
+    seed: u64,
+    own: &[CardIndex],
+    mate: &[CardIndex],
+) -> Engine<RegistryLookup> {
+    let mut e = Duel::table(seed, forest(), 4)
+        .team(0, 1)
+        .team(1, 1)
+        .team(2, 2)
+        .team(3, 2)
+        .battlefield(0, own)
+        .battlefield(1, mate)
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: revision,
+            two_headed_giant: true,
+            ..baylee_core::preset::HouseRules::default()
+        })
+        .start();
+    keep_mulligans(&mut e);
+    reach_main_phase(&mut e, P0);
+    e
+}
+
+/// Attacks player 2 of such a game with all of `attackers`.
+#[track_caller]
+pub fn team_attack(e: &mut Engine<RegistryLookup>, attackers: &[ObjectId]) {
+    let able = attackers_offered(e);
+    assert!(attackers.iter().all(|id| able.contains(id)), "{able:?}");
+    let at = Defender::Player(PlayerId::new(2));
+    let attackers = attackers.iter().map(|id| (*id, at)).collect();
+    e.apply(P0, PlayerAction::DeclareAttackers { attackers })
+        .unwrap();
+}
+
 /// [`game_with`] at rules revision `revision`.
 #[track_caller]
 pub fn game_at_with(

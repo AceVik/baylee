@@ -22,7 +22,9 @@ fn holding(text: &str, cursor: usize, anchor: Option<usize>) -> TextBuffer {
 }
 
 fn follow(field: &mut TextBuffer, now: &str, cursor: usize) -> Vec<Unit> {
-    let units = strokes(field, &holding(now, cursor, None), true);
+    let units = strokes(field, &holding(now, cursor, None), |put| {
+        vec![Unit::text(put, true)]
+    });
     for unit in &units {
         press(field, unit);
     }
@@ -112,14 +114,18 @@ fn every_pair_of_texts_is_bridged() {
 #[test]
 fn words_with_a_line_break_come_as_a_paste() {
     let holds = holding("one\ntwo", 7, None);
-    let units = strokes(&TextBuffer::new(""), &holds, true);
+    let units = strokes(&TextBuffer::new(""), &holds, |put| {
+        vec![Unit::text(put, true)]
+    });
     let [unit] = &units[..] else {
         panic!("{units:?}")
     };
     assert_eq!(unit.paste.as_deref(), Some("one\ntwo"));
     assert!(unit.mods.control && unit.code == KeyCode::KeyV);
     // A field of one line has no way for a paste, and no use for a break.
-    let units = strokes(&TextBuffer::new(""), &holds, false);
+    let units = strokes(&TextBuffer::new(""), &holds, |put| {
+        vec![Unit::text(put, false)]
+    });
     assert_eq!(units, [Unit::text("one two", false)]);
     assert_eq!(
         Unit::pasted("Island\r\n", false),
@@ -132,54 +138,17 @@ fn what_a_keyboard_selects_is_selected() {
     let mut field = TextBuffer::new("one two");
     for (cursor, anchor) in [(7, 0), (0, 7), (4, 7), (5, 2)] {
         let holds = holding("one two", cursor, Some(anchor));
-        for unit in strokes(&field, &holds, true) {
+        for unit in strokes(&field, &holds, |put| vec![Unit::text(put, true)]) {
             press(&mut field, &unit);
         }
         assert_eq!(field.cursor(), cursor);
         assert_eq!(field.selection(), holds.selection());
         // Asked again, there is nothing left to do.
-        assert_eq!(strokes(&field, &holds, true), []);
-    }
-}
-
-#[test]
-fn the_element_keeps_the_keys_it_types_with() {
-    let none = Mods::default();
-    let game = |key: &str, code: &str, mods| for_the_game(key, code, mods, false, 0, false);
-    for (key, code) in [
-        ("a", "KeyA"),
-        ("Backspace", "Backspace"),
-        ("Delete", "Delete"),
-    ] {
-        assert_eq!(game(key, code, none), None, "{key}");
-    }
-    let control = Mods {
-        control: true,
-        ..none
-    };
-    for key in ["c", "x", "v", "V"] {
-        assert_eq!(game(key, "KeyV", control), None, "{key}");
-    }
-    // AltGr is Ctrl and Alt at once, and types.
-    let alt_gr = Mods {
-        alt: true,
-        ..control
-    };
-    assert_eq!(game("@", "KeyQ", alt_gr), None);
-
-    for key in ["Enter", "Escape", "Tab", "ArrowUp", "Home", "F8"] {
-        // A phone's keyboard gives no code.
-        assert!(game(key, "", none).is_some(), "{key}");
         assert_eq!(
-            for_the_game(key, "", none, true, 0, false),
-            None,
-            "composing"
+            strokes(&field, &holds, |put| vec![Unit::text(put, true)]),
+            []
         );
-        assert_eq!(for_the_game(key, "", none, false, 229, false), None, "229");
     }
-    let sent = game("Enter", "Enter", control).unwrap();
-    assert!(sent.mods.control);
-    assert_eq!(game("a", "KeyA", control).unwrap().code, KeyCode::KeyA);
 }
 
 #[test]
@@ -226,35 +195,8 @@ fn a_frame_holds_one_set_of_modifiers_and_lets_go_in_the_next() {
 }
 
 #[test]
-fn a_field_stands_above_the_keyboard() {
-    // A phone on its side, 844 × 390, of which a keyboard leaves 170.
-    assert_eq!(lift(40.0, 80.0, 0.0, 170.0), 0.0, "it is in sight");
-    let up = lift(300.0, 340.0, 0.0, 170.0);
-    assert!(340.0 - up <= 170.0 && 300.0 - up >= 0.0, "{up}");
-    // The browser moved the page itself, and the rest is less.
-    assert_eq!(lift(300.0, 340.0, up, 170.0), 0.0);
-    // Taller than the room: its beginning.
-    assert_eq!(300.0 - lift(300.0, 600.0, 0.0, 170.0), 6.0);
-}
-
-#[test]
-fn a_field_is_followed_when_the_form_moves() {
-    let was = Rect::new(25.0, 227.0, 820.0, 316.0);
-    let other = Rect::new(25.0, 20.0, 300.0, 60.0);
-    // The form drew itself anew, and the field stands far above and is taller.
-    let now = Rect::new(25.0, 155.0, 820.0, 255.0);
-    assert_eq!(same_field(was, &[other, now]), Some(now));
-    // Of two as wide it is the nearer.
-    let twin = Rect::new(25.0, 20.0, 820.0, 60.0);
-    assert_eq!(same_field(was, &[twin, now]), Some(now));
-    // A field that became wider holds the middle of what it was.
-    let wider = Rect::new(5.0, 220.0, 1000.0, 316.0);
-    assert_eq!(same_field(was, &[other, wider]), Some(wider));
-    // A mouse's layout becomes a finger's.
-    let (mouse, finger) = (
-        Rect::new(61.0, 142.0, 784.0, 203.0),
-        Rect::new(49.0, 118.0, 795.0, 168.0),
-    );
-    assert_eq!(same_field(mouse, &[other, finger]), Some(finger));
-    assert_eq!(same_field(was, &[other]), None, "not to be seen");
+fn a_selection_is_told_in_the_systems_units() {
+    let held = |cursor, anchor| span(&holding("a\u{1F600}ä", cursor, anchor));
+    assert_eq!(held(5, None), (3, 3), "behind the emoji");
+    assert_eq!(held(1, Some(7)), (4, 1), "back from the end");
 }

@@ -513,9 +513,12 @@ pub fn pointer(
 }
 
 /// A press on a card of a hand that only peeks opens the hand, and plays
-/// nothing: whether this press was that.
+/// nothing: whether this press was that. The hand sinks as a card is chosen,
+/// and the second tap on the chosen one plays it all the same.
 fn open_the_hand(duel: &mut Duel, object: ObjectId) -> bool {
-    let theirs = crate::hud::hand_drawer::peeks(duel)
+    let chosen = duel.armed.as_ref().is_some_and(|a| a.object == object);
+    let theirs = !chosen
+        && crate::hud::hand_drawer::peeks(duel)
         && duel
             .board
             .as_ref()

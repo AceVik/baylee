@@ -15221,7 +15221,7 @@ outright — the browser's input has focus, so the canvas sees nothing, and
 anything it did see would be entered twice.
 
 **Two ways into a field.** `SoftKeyboard` (`softkeys.rs`) is the only
-way a page's text reaches the game:
+way the text of a page or an app reaches the game:
 
 - The lobby, the deck builder, the pile's filter and the log's search each
   *own* the `<input>` while they have it (`Owner`): they open it with a value and
@@ -15232,11 +15232,13 @@ way a page's text reaches the game:
   caret and what it holds (`SoftKeyboard::serve`, with its `Place`); of two that
   say so the upper one is right. A page then lets a `<textarea>` type for it and
   turns every change into the keys that make it
-  (`softkeys/browser_actions/strokes.rs`): a word an input method finished, a
+  (`softkeys/strokes.rs`): a word an input method finished, a
   correction (the old letters back, the new word in), an emoji, a caret a phone's
-  keyboard moved. Limits, suggestions, Enter and Escape are therefore the
-  desktop's own code. A new field that reads keys has to be served, or nobody can
-  type into it in a browser. While one is served the owner behind it hears
+  keyboard moved. The apps do the same with an editor of their system's
+  ([mobile.md](mobile.md#a-phones-keyboard-in-a-field-that-reads-keys)). Limits,
+  suggestions, Enter and Escape are therefore the desktop's own code. A new field
+  that reads keys has to be served, or nobody can type into it in a browser or on
+  a phone. While one is served the owner behind it hears
   nothing, and gets the input back afterwards.
 
 A paste goes to a field with lines as Ctrl+V with that text on the clipboard
@@ -15266,6 +15268,9 @@ read from the `visualViewport`; winit's coordinates are the canvas's own and do
 not notice. It stands still while a finger is on it, and a keyboard closed by a
 press goes when the finger lifts: otherwise the control would slide away from
 under the finger. Every one of the fields does it, the lobby's too.
+
+In the apps the finger's half is the same code (`softkeys/fields.rs`), and what
+is moved is not a canvas but every root of the interface (`raise.rs`).
 
 `cargo tools web type` holds this against Chromium with a finger, composed text
 and a keyboard that covers half of 844 × 390 (`docs/dev-tools.md`).

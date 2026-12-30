@@ -850,25 +850,31 @@ impl HeuristicAgent {
         result
     }
 
-    /// The cards to give up where an effect has this seat discard from its
-    /// own hand and the question says no more than "choose"
-    /// ([`crate::AIProfile::HAND_DISCARDS`]): the engine asks a spell's or
-    /// an ability's discard as a plain choice of exactly so many cards.
-    /// `None` for every other question, and below the skill that reads
-    /// cards.
+    /// The cards to give up where an effect has this seat discard exactly so
+    /// many from its own hand ([`crate::AIProfile::HAND_DISCARDS`]). Under
+    /// rules revision 0 the engine asks a spell's or an ability's discard as
+    /// a plain choice, and the effect says what it is; from revision 1 the
+    /// question does, which [`crate::AIProfile::FULL_DISCARDS`] reads. `None`
+    /// for every other question, and below the skill that reads cards.
     pub(crate) fn forced_discard(
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        (min, max): (u8, u8),
+        prompt: baylee_engine::choice::ChoicePrompt,
         effects: &[Effect],
     ) -> Option<Vec<ObjectId>> {
+        use baylee_engine::choice::ChoicePrompt;
+        let is_discard = match prompt {
+            ChoicePrompt::Generic => effects.iter().any(discards),
+            ChoicePrompt::Discard => self.profile.plays(crate::AIProfile::FULL_DISCARDS),
+            _ => false,
+        };
         if !self.profile.plays(crate::AIProfile::HAND_DISCARDS)
             || self.profile.card_skill() == 0
             || min == 0
             || min != max
-            || !effects.iter().any(discards)
+            || !is_discard
         {
             return None;
         }
@@ -1202,10 +1208,17 @@ impl HeuristicAgent {
             }
             // A rummage: one card, the least valuable, goes for a fresh one.
             // Declining is always legal, and an agent that answered `min`
-            // here would never have used the ability at all.
+            // here would never have used the ability at all. "Discard one or
+            // more cards" is answered with no fewer than it asks for; exactly
+            // so many are `forced_discard`'s.
             ChoicePrompt::Discard => {
                 ranked.sort_by_key(|id| (value(id), *id));
-                usize::from(max.min(1))
+                let demanded = if self.profile.plays(crate::AIProfile::FULL_DISCARDS) {
+                    min
+                } else {
+                    0
+                };
+                usize::from(max.min(1).max(demanded))
             }
             // Separating an opponent's revealed cards (Fact or Fiction):
             // the most valuable card alone. Whichever pile they take, they
@@ -2691,6 +2704,9 @@ impl HeuristicAgent {
             {
                 return false;
             }
+        }
+        if id.is_some_and(|id| self.mode_aims_only_wrong(view, id, mode)) {
+            return false;
         }
         if mode.targets.is_some_and(|req| req.min >= 1)
             && mode.second_targets.is_none()

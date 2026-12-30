@@ -2334,12 +2334,16 @@ impl Duel {
     /// Whether the hand's drawer stands open: the player's choice, or a
     /// question answered from the hand (`client-core::handdrawer`). Off a
     /// phone the drawer is not drawn, and this is read only there.
+    ///
+    /// The game menu has the hand's room as long as it is open: over an open
+    /// hand its last row had none. The hand comes back when the menu goes.
     #[must_use]
     pub fn hand_drawer_open(&self) -> bool {
-        self.hand_drawer.open(
-            self.view.as_ref(),
-            self.interaction.as_ref().map(Interaction::pending),
-        )
+        !self.game_menu
+            && self.hand_drawer.open(
+                self.view.as_ref(),
+                self.interaction.as_ref().map(Interaction::pending),
+            )
     }
 
     /// The snapshot the question in hand was asked at: what a fold of its

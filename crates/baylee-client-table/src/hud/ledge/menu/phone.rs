@@ -150,6 +150,33 @@ fn order(commands: &mut Commands, fonts: &UiFonts, lang: Lang, rule: AutoRule, o
     };
     let label = format!("{}: {}", switches::name(rule).text(lang), state.text(lang));
     let row = answer(commands, fonts, &label, ButtonWeight::Secondary, None);
-    commands.entity(row).insert((UiButton, ShelfSwitch(rule)));
+    let words = switches::words(lang, rule, on, None);
+    commands
+        .entity(row)
+        .insert((UiButton, ShelfSwitch(rule), words));
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::a11y::AccessibilityNode;
+
+    #[test]
+    fn an_order_in_the_menu_says_whether_it_holds() {
+        let mut world = World::new();
+        for rule in SWITCHES {
+            for on in [true, false] {
+                let fonts = UiFonts::default();
+                let row = order(&mut world.commands(), &fonts, Lang::En, rule, on);
+                world.flush();
+                let spoken = world.get::<AccessibilityNode>(row).expect("it speaks");
+                assert_eq!(spoken.role(), accesskit::Role::Switch);
+                assert_eq!(spoken.toggled(), Some(accesskit::Toggled::from(on)));
+                assert_eq!(world.get::<ShelfSwitch>(row), Some(&ShelfSwitch(rule)));
+                let hint = world.get::<crate::hud::Hint>(row).expect("a hold tells");
+                assert!(hint.0.contains(switches::name(rule).text(Lang::En)));
+            }
+        }
+    }
 }
