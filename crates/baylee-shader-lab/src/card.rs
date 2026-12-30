@@ -3,6 +3,7 @@
 // Pixels and samples, counted.
 #![allow(clippy::cast_precision_loss)]
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -159,13 +160,15 @@ pub fn dice(asked: &Asked) -> Result<()> {
                 .into_iter()
                 .chain(dice.iter().flat_map(|die| lying(die, size)))
                 .collect();
-            let stands = scenes
-                .iter()
-                .map(|scene| {
-                    let (wgsl, module) = library.module(scene.shader)?;
-                    card.stand(&root, scene, &wgsl, &module, view, false)
-                })
-                .collect::<Result<Vec<Stand>>>()?;
+            let mut composed = HashMap::new();
+            let mut stands = Vec::new();
+            for scene in &scenes {
+                if !composed.contains_key(scene.shader) {
+                    composed.insert(scene.shader, library.module(scene.shader)?);
+                }
+                let (wgsl, module) = &composed[scene.shader];
+                stands.push(card.stand(&root, scene, wgsl, module, view, false)?);
+            }
             let picture = card.layers(
                 &stands.iter().collect::<Vec<_>>(),
                 size,

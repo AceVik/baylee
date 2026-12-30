@@ -167,11 +167,14 @@ struct Cut {
     rim: f32,
 }
 
-// How loud a mark is. The face that says the result looks up; the others
-// step back, so that it alone is read at a glance.
-fn spoken(normal: vec3<f32>) -> f32 {
-    let quiet = finish.ground.x;
-    return mix(1.0 - 0.48 * quiet, 1.0 + 0.18 * min(quiet, 1.0), smoothstep(0.80, 0.97, normal.y));
+// How loud a mark is. The face that says the result looks up, and on a d4 or
+// a d3 it is the mark that stands upright; the others step back, so that it
+// alone is read at a glance. `down` is where the mark's foot points.
+fn spoken(normal: vec3<f32>, down: vec3<f32>) -> f32 {
+    let quiet = abs(finish.ground.x);
+    let upright = smoothstep(0.1, 0.5, -down.y / max(length(down), 0.0001));
+    let says = select(smoothstep(0.80, 0.97, normal.y), upright, finish.ground.x < 0.0);
+    return mix(1.0 - 0.48 * quiet, 1.0 + 0.18 * min(quiet, 1.0), says);
 }
 
 fn resin(in: Seen, place: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>) -> vec4<f32> {
@@ -192,7 +195,7 @@ fn resin(in: Seen, place: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>) -> vec4<
     let slope = (s * dpdx(crown) + t * dpdy(crown)) * inv;
     let coat = normalize(normal + slope / max(length(slope), 0.00001) * min(0.24, 0.032 + 0.20 * exp(-border * 30.0)) * plane);
     let n = normalize(coat - cut.slope);
-    let pigment = mix(finish.body.rgb, finish.ink.rgb, cut.ink * min(spoken(normal), 1.0));
+    let pigment = mix(finish.body.rgb, finish.ink.rgb, cut.ink * min(spoken(normal, (s * dpdx(in.mark.y) + t * dpdy(in.mark.y)) * inv), 1.0));
     let lift = 0.5 + 0.5 * dot(n, KEY);
     let irradiance = vec3<f32>(0.09) + COOL * (0.15 + 0.17 * n.y) + WARM * 0.68 * lift * lift;
     let diffuse = pigment * irradiance * (1.0 - 0.48 * cut.rim - 0.085 * cut.fall);
@@ -245,16 +248,28 @@ fn metal(in: Seen, place: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>) -> vec4<
     let t = cross(normal, dx);
     let det = dot(dx, s);
     let inv = select(-1.0, 1.0, det >= 0.0) / max(abs(det), 0.000000001);
-    let du = dpdx(in.mark);
-    let dv = dpdy(in.mark);
-    let uv_per_unit = max(sqrt(abs(du.x * dv.y - du.y * dv.x) * abs(inv)), 0.001);
+    // Which way the mark's own axes run on the face, and how the way to its
+    // outline changes along them: read off the field, a texel and a half to
+    // each side, for a slope that is smooth from pixel to pixel.
+    let along_u = (s * dpdx(in.mark.x) + t * dpdy(in.mark.x)) * inv;
+    let along_v = (s * dpdx(in.mark.y) + t * dpdy(in.mark.y)) * inv;
     let marked = step(-0.5, in.rim_cell.y);
-    let d = mix(-0.0415, distance_at(in.mark, in.rim_cell.y).x, marked);
+    let cell = max(in.rim_cell.y, 0.0);
+    let wide = max(0.011, 0.5 * max(length(dpdx(in.mark)), length(dpdy(in.mark))));
+    let d = mix(-0.0415, distance_at(in.mark, cell).x, marked);
+    let du = distance_at(in.mark + vec2<f32>(wide, 0.0), cell).x - distance_at(in.mark - vec2<f32>(wide, 0.0), cell).x;
+    let dv = distance_at(in.mark + vec2<f32>(0.0, wide), cell).x - distance_at(in.mark - vec2<f32>(0.0, wide), cell).x;
+    let across = (du * along_u + dv * along_v) * marked / (2.0 * wide * max(length(along_u), 0.001));
     let flat = step(0.0, in.rim_cell.x);
-    let lip = (1.0 - smoothstep(0.060, 0.092, in.rim_cell.x)) * flat;
-    let struck = smoothstep(-0.014, 0.008, d);
-    let height = (struck * 0.030 / uv_per_unit + lip * 0.024) * flat;
-    let slope = (s * dpdx(height) + t * dpdy(height)) * inv;
+    let blur = max(0.010, wide * 0.8);
+    let struck = smoothstep(-blur, blur * 0.6, d);
+    let wall = exp(-pow((d + 0.2 * blur) / (0.75 * blur), 2.0));
+    // The border stands as high, its wall towards the field.
+    let rim_way = (s * dpdx(in.rim_cell.x) + t * dpdy(in.rim_cell.x)) * inv * flat;
+    let soft = max(0.012, fwidth(in.rim_cell.x));
+    let lip = (1.0 - smoothstep(0.076 - soft, 0.076 + soft, in.rim_cell.x)) * flat;
+    let lip_wall = exp(-pow((in.rim_cell.x - 0.076) / soft, 2.0)) * flat;
+    let slope = across * wall * 0.95 - rim_way * lip_wall * 0.85;
     // The rim is reeded, too finely to be seen from afar.
     let ridge = in.mark.x * 452.389;
     let rim = step(in.rim_cell.y, -1.5) * (1.0 - smoothstep(0.35, 0.75, abs(normal.y)));
@@ -274,15 +289,14 @@ fn metal(in: Seen, place: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>) -> vec4<
     let out = normalize(place.xz - normal.xz * dot(place, normal) + vec2<f32>(0.0001));
     let to = normalize(KEY.xz + eye.xz * 0.6);
     let wedge = pow(abs(dot(out, to)), 7.0);
-    let field = COOL * 0.16 + WARM * (0.16 + 0.62 * wedge);
-    let shade = 1.0 - 0.60 * exp(-max(-d, 0.0) * 62.0) * marked * (1.0 - struck);
+    let field = COOL * 0.10 + WARM * (0.09 + 0.62 * wedge);
+    let shade = 1.0 - 0.65 * exp(-max(-d, 0.0) * 62.0) * marked * (1.0 - struck);
     let bright = finish.body.rgb + (1.0 - finish.body.rgb) * pow(1.0 - facing, 5.0);
-    let low = bright * field * shade * mix(1.0, 0.30, dull);
-    let high = bright * mirrored * (0.80 + 0.35 * raised);
+    let low = bright * field * shade * mix(1.0, 0.34, dull);
+    let high = bright * mirrored * (0.85 + 0.45 * raised);
     let turned = flat * (1.0 - raised);
     var color = mix(high, low, turned * 0.86);
-    color *= 1.0 - 0.45 * rim * (1.0 - seen) * 0.6;
-    color += bright * 0.10 * smoothstep(0.2, 0.8, length(slope)) * (0.5 + 0.5 * dot(n, KEY));
+    color *= 1.0 - 0.27 * rim + 0.48 * seen * cos(ridge);
     return vec4<f32>(color / (1.0 + max(max(color.r, color.g) - 0.8, 0.0)), 1.0);
 }
 
@@ -459,7 +473,7 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     // The enamel, its walls in shade.
     let n = normalize(normal - cut.slope);
     let lift = 0.5 + 0.5 * dot(n, KEY);
-    let says = spoken(normal);
+    let says = spoken(normal, (s * dpdx(in.mark.y) + t * dpdy(in.mark.y)) * inv);
     let enamel = finish.ink.rgb * (vec3<f32>(0.24) + COOL * 0.22 + WARM * 0.62 * lift * lift) * select(1.0, says, light);
     color = mix(color * (1.0 - 0.5 * cut.rim), enamel, cut.ink * select(min(0.25 + 0.75 * says, 1.0), 1.0, light));
     // The soft shoulder of a bright light, colours kept.

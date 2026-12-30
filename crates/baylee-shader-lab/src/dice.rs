@@ -177,13 +177,9 @@ pub fn lying(lying: &Lying, size: [u32; 2]) -> [Scene; 2] {
         scene("dice-shadow", size, &fallen)
             .on(Shape::Die(quad.to_vec()))
             .blend(Blend::Premultiplied),
-        scene(
-            if resin { "dice-resin" } else { "dice-crystal" },
-            size,
-            &finish,
-        )
-        .on(Shape::Die(corners))
-        .blend(Blend::Opaque),
+        scene(name, size, &finish)
+            .on(Shape::Die(corners))
+            .blend(Blend::Opaque),
     ]
     .map(|scene| scene.picture("marks", baked(sheet)))
 }
@@ -226,7 +222,7 @@ pub fn timed() -> Vec<Scene> {
 }
 
 /// The gallery: a row for every material, a column for every shape, and the
-/// planar die. `radius` is a die's in pixels.
+/// planar die; the minted coins stand below. `radius` is a die's in pixels.
 #[must_use]
 pub fn gallery(radius: f32) -> (Vec<Lying>, [u32; 2]) {
     let shapes = [
@@ -242,24 +238,32 @@ pub fn gallery(radius: f32) -> (Vec<Lying>, [u32; 2]) {
         (Solidus::D6, Marks::Planar, 1),
     ];
     let (wide, high) = (radius * 3.1, radius * 2.75);
-    let mut dice = Vec::new();
-    for (row, look) in Look::ALL.into_iter().enumerate() {
-        for (column, (shape, marks, result)) in shapes.into_iter().enumerate() {
-            dice.push(Lying {
-                shape,
-                look,
-                marks,
-                result,
-                seconds: None,
-                yaw: ((row * 7 + column * 5) % 9) as f32 * 0.05 - 0.2,
-                at: [wide * (column as f32 + 0.42), high * (row as f32 + 0.62)],
-                radius: radius * shape.size(),
-            });
-        }
-    }
+    let place =
+        |row: usize, column: usize, look, (shape, marks, result): (Solidus, Marks, u8)| Lying {
+            shape,
+            look,
+            marks,
+            result,
+            seconds: None,
+            yaw: ((row * 7 + column * 5) % 9) as f32 * 0.05 - 0.2,
+            at: [wide * (column as f32 + 0.42), high * (row as f32 + 0.62)],
+            radius: radius * shape.size(),
+        };
+    let rows = Look::DICE.len();
+    let dice = Look::DICE.into_iter().enumerate().flat_map(|(row, look)| {
+        let line = shapes.into_iter().enumerate();
+        line.map(move |(column, shown)| place(row, column, look, shown))
+    });
+    let coins = Look::COINS
+        .into_iter()
+        .enumerate()
+        .flat_map(|(at, look)| [0, 1].map(|side| place(rows, at * 2 + side, look, shapes[side])));
     let size = [
         wide * shapes.len() as f32,
-        high * Look::ALL.len() as f32 + radius * 0.3,
+        high * (rows + 1) as f32 + radius * 0.3,
     ];
-    (dice, size.map(|side| side.round() as u32))
+    (
+        dice.chain(coins).collect(),
+        size.map(|side| side.round() as u32),
+    )
 }

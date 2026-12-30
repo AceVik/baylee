@@ -91,8 +91,9 @@ pub const IVORY: [u8; 3] = [253, 246, 218];
 pub const ONYX: [u8; 3] = [19, 27, 40];
 
 impl Look {
-    /// Every material, the crystals first.
-    pub const ALL: [Self; 13] = [
+    /// What a die can be made of, the crystals first. No metal: a figure
+    /// struck in the metal it stands on is lost on a small face.
+    pub const DICE: [Self; 10] = [
         Self::Rock,
         Self::Sapphire,
         Self::Emerald,
@@ -103,10 +104,10 @@ impl Look {
         Self::Rainbow,
         Self::Ivory,
         Self::Onyx,
-        Self::Gold,
-        Self::Silver,
-        Self::Copper,
     ];
+
+    /// What a coin is minted from. It can be made of anything a die can, too.
+    pub const COINS: [Self; 3] = [Self::Gold, Self::Silver, Self::Copper];
 
     /// How far its edges are rounded, in radii. A cut stone keeps its edges;
     /// cast resin was polished in a drum.
@@ -237,11 +238,12 @@ impl Finish {
                 count += 1;
             }
         }
-        // A d4 and a d3 say it on several faces, none of which looks up. The
-        // more faces are seen at once, the farther the others step back.
+        // The more faces are seen at once, the farther those step back that
+        // do not say the result. A d4 and a d3 say it on several faces, none
+        // of which looks up: less than nothing means by the upright mark.
         let (says, grain) = match solid.shape {
-            Shape::D3 => (0.0, 0.62),
-            Shape::D4 => (0.0, 0.54),
+            Shape::D3 => (-0.95, 0.62),
+            Shape::D4 => (-0.95, 0.54),
             Shape::Coin => (0.0, 0.80),
             Shape::D6 => (0.80, 0.70),
             Shape::D8 => (0.80, 0.86),
