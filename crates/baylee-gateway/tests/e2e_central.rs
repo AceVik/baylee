@@ -56,9 +56,7 @@ mod token;
 use baylee_account::{
     Account, CentralHttp, Endpoint, Token, data::AccountData, sdk, wire::GatewayPurpose,
 };
-use central_crypto::jwt::SigningKey;
 use central_http::DevelopmentServer;
-use central_identity::TokenKeys;
 use central_postgres::{AccountStore, DevConfig, LegacyRow, LegacyStore};
 use sea_orm::ConnectionTrait;
 use std::{io::Write, path::PathBuf, time::Duration};
@@ -98,11 +96,6 @@ fn config_file(settings: &serde_json::Value) -> BridgeFile {
 }
 
 /// A fresh signing key for one fixture's Central.
-fn token_keys() -> TokenKeys {
-    let key = SigningKey::from_seed(&SigningKey::generate_seed().unwrap());
-    TokenKeys::new(key, Vec::new()).unwrap()
-}
-
 /// A gateway token for `origin`, as the client asks for one.
 fn gateway_token(
     session: &sdk::Session,
@@ -278,7 +271,13 @@ enum Scenario {
     Single,
     Runners,
     Carousel,
+    /// `ranked::replication::across`, each in a database of its own.
+    #[cfg(feature = "test-packages")]
+    Across(&'static str, AcrossRun),
 }
+
+#[cfg(feature = "test-packages")]
+type AcrossRun = fn(&Runtime, &server::Served, &AccountStore, &sea_orm::DatabaseConnection);
 
 impl Scenario {
     /// The fixture's database the scenario runs in, its own.
@@ -290,14 +289,27 @@ impl Scenario {
             Self::Single => "central_single_test",
             Self::Runners => "central_runners_test",
             Self::Carousel => "central_carousel_test",
+            #[cfg(feature = "test-packages")]
+            Self::Across(database, _) => database,
         }
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn integration(scenario: Scenario) {
     let runtime = Runtime::new().unwrap();
     let (operator, store, legacy) = runtime.block_on(integration_stores(scenario.database()));
-    let served = serve(&runtime, &store, &legacy, "central", None);
+    #[cfg(feature = "test-packages")]
+    let label = match scenario {
+        Scenario::Across(database, _) if database.starts_with("central_goes_on") => {
+            server::CUTTABLE
+        }
+        Scenario::Across(database, _) if database.starts_with("central_own") => server::OWN,
+        _ => "central",
+    };
+    #[cfg(not(feature = "test-packages"))]
+    let label = "central";
+    let served = serve(&runtime, &store, &legacy, label, None);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         match scenario {
             Scenario::Ranked => return ranked::run(&runtime, &served, &store, &operator),
@@ -309,6 +321,8 @@ fn integration(scenario: Scenario) {
             Scenario::Carousel => {
                 return ranked::runners::carousel(&runtime, &served, &store, &operator);
             }
+            #[cfg(feature = "test-packages")]
+            Scenario::Across(_, run) => return run(&runtime, &served, &store, &operator),
             Scenario::Migration => {}
         }
         let (gateway, endpoint, origin) = (&served.gateway, &served.endpoint, &served.origin);

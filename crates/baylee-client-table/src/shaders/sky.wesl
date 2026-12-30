@@ -41,6 +41,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{globals, view};
+import baylee_client_table::shaders::colour::to_linear;
 import baylee_client_table::shaders::noise::hash_cell;
 @if(THEMED) import baylee_client_table::shaders::sky_themes::themed;
 
@@ -90,12 +91,6 @@ const HORIZON: f32 = 0.86;
 /// One turn of the renderer's clock, which starts again after an hour.
 /// Every drift goes a whole number of tiles in it, so nothing jumps then.
 const HOUR: f32 = 3600.0;
-
-fn to_linear(c: vec3<f32>) -> vec3<f32> {
-    let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
-    let lo = c / 12.92;
-    return select(lo, hi, c > vec3<f32>(0.04045));
-}
 
 /// The painted noise at `uv`, on the level that suits a pixel `span` tiles
 /// wide.

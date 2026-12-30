@@ -1683,6 +1683,36 @@ server itself takes packages only once set to `BAYLEE_DEPLOY_FROM=release`
 itself, 2 h 43 min to the drain in 0.4.1.
 `baylee-deploy stage <tag> --from-source` stays the way to go without it.
 
+### The joint test
+
+`cargo dev joint` (Linux with Docker) tries the self-updating gateway with the
+real programs. It builds the server's programs twice from `HEAD`, as
+`0.5.5-t1` and `0.5.5-t2`, signs the packages with a key made for the run,
+serves them on loopback and runs the gateway's ignored `e2e_joint::` tests,
+each with a database and a folder of its own: first start, an update under a
+running casual table, refused packages, a version that does not come up, the
+update switch, the supervisor killed during a switch, and root in a container.
+`--work <dir>` keeps the builds (keep the path short, a socket lies under it);
+a word as argument runs only the scenarios whose name holds it. A failed
+scenario leaves its folder under `<dir>/r` with the gateway's log. It starts a
+gateway with its test-only variables (`BAYLEE_TEST_PACKAGES`), which only a
+build with `test-packages` reads. The waits of hours it shortens with
+`BAYLEE_TEST_PACE`. The compose file and the image are not covered.
+
+`cargo dev central integration --across` is the ranked part, against a real
+Central and its PostgreSQL: two players at home on different gateways, the
+match on two further ones, a standby and a leader killed, Central away, a
+player dropping while the leader restarts, a move made while the standby is
+down, and a host of the release before (`BAYLEE_E2E_OLD` names its programs,
+its loop-rules engine among them). `--goes-on` holds the cases of a host that
+does not come back or keeps a match waiting, `--more` those of two hosts that
+vote differently, of Central's own gateway going on alone and second runs.
+Both need a Central that lets one host carry on, newer than the one this
+workspace pins: against the pinned one they fail. These joint sets run three
+cases beside each other, each with a database of its own. A `--next` folder for
+the other ranked scenarios needs the loop-rules engine as
+`baylee-engine-server`.
+
 ### Who else takes it
 
 Since 0.5.5 a gateway started with nothing but a database (crate

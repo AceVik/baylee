@@ -167,6 +167,59 @@ impl Host {
         std::env::var_os(NEXT).is_some()
     }
 
+    /// Starts the gateway again where it was.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn restarts_gateway(&mut self) {
+        let gateway = &mut self.registered.gateway;
+        let port = gateway.port;
+        gateway.env.push(("PORT".into(), port.to_string()));
+        gateway.restart();
+        assert_eq!(gateway.port, port);
+        common::central_ready(port);
+    }
+
+    /// A host of another release: `registered`'s gateway runs it already.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn of_release(registered: Registered, folder: &Path) -> Self {
+        let folder = folder.to_owned();
+        // A package's ranked engine is the one with the loop rules.
+        let program = move |name: &str| {
+            let ranked = name == "baylee-engine-server";
+            folder.join(if ranked {
+                "baylee-engine-standard-loops"
+            } else {
+                name
+            })
+        };
+        let agent = Agent::start(&registered, program, None);
+        Self {
+            agent: Some(agent),
+            registered,
+        }
+    }
+
+    /// Its gateway's process, to cut it off.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn gateway_pid(&self) -> u32 {
+        self.registered.gateway.pid()
+    }
+
+    /// The engines its agent runs now.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn engines(&self) -> Vec<u32> {
+        let agent = self.agent.as_ref().expect("a host has its agent").0.id();
+        let tasks = std::fs::read_dir(format!("/proc/{agent}/task")).unwrap();
+        tasks
+            .filter_map(|task| std::fs::read_to_string(task.ok()?.path().join("children")).ok())
+            .flat_map(|children| {
+                children
+                    .split_whitespace()
+                    .map(|pid| pid.parse().unwrap())
+                    .collect::<Vec<u32>>()
+            })
+            .collect()
+    }
+
     pub(super) fn crash_gateway(&mut self) {
         let agent = self.agent.as_mut().expect("a host has its agent");
         assert!(agent.0.try_wait().unwrap().is_none());

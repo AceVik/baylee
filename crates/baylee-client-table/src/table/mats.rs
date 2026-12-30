@@ -312,7 +312,9 @@ pub fn sync_table(
 
     let Ok((entity, mut slab, mut mesh, handle)) = slabs.single_mut() else {
         // No slab yet. Cut one, and let the next frame light it.
-        let (veins, vein_offsets) = crate::feltmat::vein_points(span, duel.table_pattern.0);
+        let (veins, vein_offsets, vein_table) =
+            crate::feltmat::vein_points(span, duel.table_pattern.0);
+        let [warp, cut] = crate::feltmat::nothing_baked().map(|image| images.add(image));
         let slab = commands
             .spawn((
                 DuelStage,
@@ -369,17 +371,21 @@ pub fn sync_table(
                         theme: want_theme,
                     },
                     veins: images.add(veins),
-                    warp: images.add(crate::feltmat::no_warp()),
+                    warp,
+                    cut,
+                    noise: Handle::default(),
                 })),
                 Transform::from_xyz(0.0, TABLE_Y, 0.0)
                     .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
             ))
             .id();
-        // The cloth's slow fields, baked off the main thread; the shader
-        // works them out itself until they arrive.
-        commands
-            .entity(slab)
-            .insert(crate::feltmat::BakeWarp::start(span, duel.table_pattern.0));
+        // What stands still on it, baked off the main thread; the shader
+        // works it out itself until it arrives.
+        commands.entity(slab).insert(crate::feltmat::Bake::start(
+            span,
+            duel.table_pattern.0,
+            vein_table,
+        ));
         return;
     };
 
@@ -436,7 +442,8 @@ pub fn sync_table(
             material.params.corner = tabletop::table_corner(span);
             material.params.pattern = duel.table_pattern.0;
             // A bigger slab reaches cells the old table did not hold.
-            let (veins, vein_offsets) = crate::feltmat::vein_points(span, duel.table_pattern.0);
+            let (veins, vein_offsets, vein_table) =
+                crate::feltmat::vein_points(span, duel.table_pattern.0);
             // Replaced, never removed: the old points go when their last
             // handle does. `Assets::remove` took them out from under the
             // table's cover, which holds every image it waits on — a slab
@@ -449,9 +456,11 @@ pub fn sync_table(
             // not of the cut, so the grid already baked stays right where it
             // reaches and the shader works out the rest until the larger one
             // arrives.
-            commands
-                .entity(entity)
-                .insert(crate::feltmat::BakeWarp::start(span, duel.table_pattern.0));
+            commands.entity(entity).insert(crate::feltmat::Bake::start(
+                span,
+                duel.table_pattern.0,
+                vein_table,
+            ));
         }
         material.params.wash = next;
         material.params.flames = next_flames;

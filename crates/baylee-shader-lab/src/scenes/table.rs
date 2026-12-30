@@ -1,7 +1,9 @@
 //! The table: its felt under every dressing it wears.
 
+use baylee_client_core::feltcut::CutField;
 use baylee_client_core::feltveins::VeinTable;
 use baylee_client_core::feltwarp::WarpField;
+use baylee_client_core::tilenoise::{LEVELS, SIDE, texel, with_levels};
 
 use super::{Blend, Picture, Scene, Shape};
 
@@ -13,21 +15,37 @@ const EIGHT: [f32; 2] = [120.0, 66.0];
 /// 256ths.
 const PATTERN: [f32; 4] = [131.5, 17.25, 64.0, 128.0];
 
+/// The picture of noise the client paints at start.
+pub(super) fn noise() -> Picture {
+    let texels = (0..SIDE)
+        .flat_map(|y| (0..SIDE).flat_map(move |x| texel(x, y)))
+        .collect();
+    Picture::Numbers {
+        size: [SIDE as u32; 2],
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        levels: LEVELS,
+        repeats: true,
+        bytes: with_levels(texels),
+    }
+}
+
 fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
     let veins = VeinTable::for_table(span, PATTERN);
     let warp = WarpField::for_table(span, PATTERN);
+    let cut = CutField::over(PATTERN, &warp, &veins);
+    let halves = |numbers: &[f32]| -> Vec<u8> {
+        numbers
+            .iter()
+            .flat_map(|value| half::f16::from_f32(*value).to_le_bytes())
+            .collect()
+    };
     let offsets = veins.offsets.map(|pair| pair.map(|value| value as f32));
-    let texels = warp
-        .texels
-        .iter()
-        .flatten()
-        .flat_map(|value| half::f16::from_f32(*value).to_le_bytes())
-        .collect();
     let mut tints = Vec::new();
     for tint in [[0.85, 0.55, 0.30, 1.0], [0.30, 0.55, 0.85, 1.0]] {
         tints.extend(tint);
     }
     Scene::new(name, "baylee_client_table/shaders/felt.wesl", [3840, 2160])
+        .constant("TABLE_THEME", theme[0] as u32)
         .on(Shape::Slab(span))
         .blend(Blend::Opaque)
         .with("params.wash", &[0.95, 0.62, 0.30, 0.62])
@@ -55,10 +73,15 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
             "vein_points",
             Picture::Numbers {
                 size: [veins.width, veins.height],
-                format: wgpu::TextureFormat::Rg8Unorm,
+                format: wgpu::TextureFormat::Rgba32Uint,
                 levels: 1,
                 repeats: false,
-                bytes: veins.texels,
+                bytes: veins
+                    .texels
+                    .as_flattened()
+                    .iter()
+                    .flat_map(|word| word.to_le_bytes())
+                    .collect(),
             },
         )
         .picture(
@@ -68,9 +91,20 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
                 format: wgpu::TextureFormat::Rgba16Float,
                 levels: 1,
                 repeats: false,
-                bytes: texels,
+                bytes: halves(warp.texels.as_flattened()),
             },
         )
+        .picture(
+            "cut_field",
+            Picture::Numbers {
+                size: [cut.width, cut.height],
+                format: wgpu::TextureFormat::R16Float,
+                levels: cut.levels.len() as u32,
+                repeats: false,
+                bytes: cut.levels.iter().flat_map(|level| halves(level)).collect(),
+            },
+        )
+        .picture("noise_tile", noise())
 }
 
 pub(super) fn scenes() -> Vec<Scene> {
@@ -217,12 +251,12 @@ fn lying() -> Vec<Scene> {
         )
         .busy(2.0)
         .with("params.color", &[0.9, 0.3, 0.2, 1.0])
-        .with("params.box_size", &[13.0, 7.0])
-        .with("params.chord", &[11.0])
-        .with("params.bulge", &[2.2])
-        .with("params.width", &[0.22])
-        .with("params.head_width", &[0.6])
-        .with("params.head_frac", &[0.08])
+        .with("params.box_size", &[5.32, 2.86])
+        .with("params.chord", &[5.0])
+        .with("params.bulge", &[0.9])
+        .with("params.width", &[0.032])
+        .with("params.head_width", &[0.128])
+        .with("params.head_frac", &[0.13])
         .with("params.dashes", &[9.0])
         .with("params.speed", &[0.6])
         .with("params.motion", &[1.0]),

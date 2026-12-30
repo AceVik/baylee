@@ -359,6 +359,8 @@ gateway and the agent say errors only.
   `BAYLEE_LAUNCHED`, `BAYLEE_LAUNCHER_KEYS` and `BAYLEE_LOG_MARK` (the word in
   front of each line of a part's log, by which the supervisor knows it) are
   set by the gateway for its own children and are nobody else's to set.
+- `BAYLEE_TEST_PACE` (`closes`, `waits_most`, `said_before`, in seconds) is
+  read only in such a build too.
 - `BAYLEE_TEST_PACKAGES` is read only in a build with the feature
   `test-packages`, which never ships.
 

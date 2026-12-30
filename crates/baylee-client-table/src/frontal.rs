@@ -416,6 +416,7 @@ impl Plugin for FrontalPlugin {
         // import too: a library, loaded so its module resolves (`cardmat`'s
         // plugin says why embedding it is not enough since bevy 0.20).
         bevy::shader::load_shader_library!(app, "shaders/noise.wesl");
+        bevy::shader::load_shader_library!(app, "shaders/colour.wesl");
         embedded_asset!(app, "shaders/frontal.wesl");
         app.add_plugins(UiMaterialPlugin::<FrontalMaterial>::default())
             .add_systems(PostUpdate, hang.after(bevy::ui::UiSystems::Layout));

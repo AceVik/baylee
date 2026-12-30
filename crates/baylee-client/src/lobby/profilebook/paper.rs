@@ -9,6 +9,7 @@ use crate::hud::UiFonts;
 use crate::lobby::Press;
 use crate::lobby::header::HeaderPress;
 use crate::lobby::home::scene::{MASTER_PICTURE, master_shares};
+use crate::sizes::Sizes;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::Area;
 use baylee_client_core::lobby::profilebook::{
@@ -138,10 +139,13 @@ pub(super) fn papered(c: &mut Commands, parent: Entity, params: PaperParams, mar
         ))
         .id();
     c.queue(move |world: &mut World| {
-        let Some(server) = world.get_resource::<AssetServer>() else {
+        let Some(server) = world.get_resource::<AssetServer>().cloned() else {
             return;
         };
-        let plate = server.load(MASTER_PICTURE);
+        let Some(mut sizes) = world.get_resource_mut::<Sizes>() else {
+            return;
+        };
+        let plate = sizes.colours(&server, MASTER_PICTURE);
         let Some(mut materials) = world.get_resource_mut::<Assets<PaperMaterial>>() else {
             return;
         };

@@ -95,8 +95,14 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let sampled = textureSample(art, art_sampler, uv);
     // A card with no art stands its text face in the window where it has
     // one (#259).
-    let flat = select(params.tint, vec4<f32>(text_face(uv, params.face), 1.0), (params.face & FACE_ON) != 0u);
-    var color = mix(flat, sampled, params.has_art);
+    var color = sampled;
+    if params.has_art < 1.0 {
+        var flat = params.tint;
+        if (params.face & FACE_ON) != 0u {
+            flat = vec4<f32>(text_face(uv, params.face), 1.0);
+        }
+        color = mix(flat, sampled, params.has_art);
+    }
     color = print_finish(color, uv, tilt, t, params.finish, params.strength, params.finish_phase, m);
 
     // ---- light passing over the whole card: the arrival, or a door
@@ -107,17 +113,22 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // `sweep_rate` is left at zero — rather than sweeping on a stopped clock.
     // A door replaces the plain band rather than joining it, exactly as on
     // the table.
-    let phase = (globals.time - params.sweep_at) * params.sweep_rate;
-    let travel = select(0.0, sweep_amount(uv, phase), params.sweep_rate > 0.0);
-    let door = select(DOOR_NONE, params.sweep_door, params.sweep_rate > 0.0);
-    let plain = select(0.0, travel, door == DOOR_NONE);
-    color = vec4<f32>(color.rgb + METAL_TONE * METAL_GLOSS * plain, color.a);
-    color = vec4<f32>(color.rgb + door_layer(uv, phase, door), color.a);
+    if params.sweep_rate > 0.0 {
+        let phase = (globals.time - params.sweep_at) * params.sweep_rate;
+        if params.sweep_door == DOOR_NONE {
+            color = vec4<f32>(color.rgb + METAL_TONE * METAL_GLOSS * sweep_amount(uv, phase), color.a);
+        } else {
+            color = vec4<f32>(color.rgb + door_layer(uv, phase, params.sweep_door), color.a);
+        }
+    }
 
     // ---- a passing state: dimmed while a question leaves it out, phased
     // out, asleep (the owner, 13.10.2026: a state that comes and goes may
     // lie on the print while it lasts). Nothing for every other card.
-    color = veiled(color, uv, veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time), t);
+    if params.veil != 0u {
+        let amounts = veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time);
+        color = veiled(color, uv, amounts, t);
+    }
 
     // ---- the card's own corners
     //

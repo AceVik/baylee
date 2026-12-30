@@ -144,9 +144,10 @@ impl LobbyState {
     }
 
     /// What the chosen gateway's `GET /auth/config` said about who it lets
-    /// in. One that takes Baylee Central sign-ins turns a native client's
-    /// account form into Central's (`central::bound`); every other gateway
-    /// keeps its own, with the sign-up and guest doors it offers.
+    /// in. One that takes Baylee Central sign-ins turns the account form into
+    /// Central's (`central::bound`) where the account can be held; every other
+    /// gateway keeps its own, with the sign-up and guest doors it offers, and so
+    /// does one that served this page: its player signs in there (`websign`).
     pub(in crate::lobby) fn auth_config(
         &mut self,
         registration: Registration,

@@ -350,6 +350,10 @@ fn the_shaders_compile() {
     let libraries = [
         ("bevy_ui_render/ui_vertex_output.wesl", input),
         ("bevy_render/globals.wesl", globals),
+        (
+            "baylee_client/lobby/home/painting.wesl",
+            include_str!("../home/painting.wesl"),
+        ),
     ];
     for (name, body) in [
         ("tree", include_str!("tree.wesl")),
