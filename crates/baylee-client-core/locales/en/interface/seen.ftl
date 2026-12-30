@@ -9,11 +9,11 @@ SeenShows =
        *[other] reveals { $count } cards
     }
 SeenFirst = First sighting
-# Arguments: count, ready, mana
+# Arguments: count, ready
 SeenLands =
     { $count ->
-        [one] { $count } land · { $ready } untapped  ·  Cost { $mana } mana
-       *[other] { $ready } of { $count } lands untapped  ·  Cost { $mana } mana
+        [one] { $count } land · { $ready } untapped
+       *[other] { $ready } of { $count } lands untapped
     }
 SeenPin = Pin
 SeenUnpin = Unpin

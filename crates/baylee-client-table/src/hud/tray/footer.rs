@@ -513,15 +513,45 @@ pub(super) fn spawn_view(
     mode: ViewMode,
     current: bool,
 ) -> Entity {
+    let (mark, position) = match mode {
+        ViewMode::Detailed => (glyph::VIEW_ROWS, Segment::Left),
+        ViewMode::Large => (glyph::VIEW_BIG, Segment::Middle),
+        ViewMode::Grid => (glyph::VIEW_GRID, Segment::Right),
+    };
+    let button = view_segment(
+        commands,
+        fonts,
+        mark,
+        position,
+        current,
+        super::tall(super::TRAY_CTRL_H),
+    );
+    commands
+        .entity(button)
+        .insert(super::super::TrayView { mode });
+    button
+}
+
+pub(in crate::hud) enum Segment {
+    Only,
+    Left,
+    Middle,
+    Right,
+}
+
+/// One icon in the joined row of views. The caller supplies its action.
+pub(in crate::hud) fn view_segment(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    mark: char,
+    position: Segment,
+    current: bool,
+    side: f32,
+) -> Entity {
     let (fill, ink) = if current {
         (palette::DIALOG_LIT, palette::CANDLE)
     } else {
         (Color::NONE, palette::DIALOG_SOFT)
-    };
-    let mark = match mode {
-        ViewMode::Detailed => glyph::VIEW_ROWS,
-        ViewMode::Large => glyph::VIEW_BIG,
-        ViewMode::Grid => glyph::VIEW_GRID,
     };
     let icon = commands
         .spawn((
@@ -531,24 +561,25 @@ pub(super) fn spawn_view(
             Pickable::IGNORE,
         ))
         .id();
-    let (border, radius) = match mode {
-        ViewMode::Detailed => (
+    let (border, radius) = match position {
+        Segment::Only => (UiRect::all(px(1)), btn_radius()),
+        Segment::Left => (
             UiRect::all(px(1)),
             BorderRadius::left(px(crate::hud::BTN_R)),
         ),
-        ViewMode::Large => (UiRect::new(px(0), px(1), px(1), px(1)), BorderRadius::ZERO),
-        ViewMode::Grid => (
+        Segment::Middle => (UiRect::new(px(0), px(1), px(1), px(1)), BorderRadius::ZERO),
+        Segment::Right => (
             UiRect::new(px(0), px(1), px(1), px(1)),
             BorderRadius::right(px(crate::hud::BTN_R)),
         ),
     };
     let button = commands
         .spawn((
-            super::super::TrayView { mode },
             UiButton,
             Node {
-                width: px(super::tall(super::TRAY_CTRL_H)),
+                width: px(side),
                 height: percent(100),
+                flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border,

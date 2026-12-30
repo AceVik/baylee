@@ -1,7 +1,8 @@
 //! The frame and all the ways to open or leave it.
-use super::super::{MenuButton, glyph, icon_tf, seat_colour, tf, tf_bold};
+use super::super::{Hint, MenuButton, glyph, seat_colour, tf, tf_bold};
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use tray::paper::{self, Segment};
 
 pub(super) struct Content<'a> {
     pub player: PlayerId,
@@ -96,17 +97,63 @@ pub(super) fn act(c: &mut Commands, p: &Paper, parent: Entity, label: &str, a: A
     button(c, p, parent, label, MenuAction::Reveal(a), false)
 }
 
-fn nav(c: &mut Commands, p: &Paper, parent: Entity, action: MenuAction, mark: char) {
-    let b = button(c, p, parent, "", action, false);
-    let icon = c
-        .spawn((
-            Text::new(mark.to_string()),
-            icon_tf(p.fonts, 13.),
-            TextColor(palette::DIALOG_INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    c.entity(b).add_child(icon);
+fn nav(c: &mut Commands, p: &Paper, parent: Entity, action: MenuAction, mark: char, tip: Phrase) {
+    let active = action == MenuAction::Reveal(Action::Options) && p.rev.options;
+    let b = paper::round_button(c, p.fonts, mark, paper::button_side(p.rev.phone), active);
+    c.entity(b)
+        .insert((MenuButton { action }, Hint(tip.text(p.lang).into())));
+    c.entity(parent).add_child(b);
+}
+
+fn views(c: &mut Commands, p: &Paper, d: &Content, parent: Entity, wide: bool) {
+    let side = paper::button_side(p.rev.phone);
+    let book = d.event.is_none();
+    let own = !p.duel.watching
+        && p.duel
+            .told_statics()
+            .is_some_and(|s| s.your_seat == d.player);
+    let mut segment = |mark, label: Phrase, action, lit, position| {
+        let b = paper::view_segment(c, p.fonts, mark, position, lit, side);
+        c.entity(b).insert((
+            MenuButton {
+                action: MenuAction::Reveal(action),
+            },
+            Hint(label.text(p.lang).into()),
+        ));
+        c.entity(parent).add_child(b);
+    };
+    if !own {
+        segment(
+            glyph::EYE,
+            Phrase::SeenBook,
+            Action::Book(d.player, false),
+            book && !p.rev.hand,
+            Segment::Left,
+        );
+    }
+    segment(
+        glyph::HAND,
+        Phrase::BrowseHand,
+        Action::Book(d.player, true),
+        book && p.rev.hand,
+        if own { Segment::Only } else { Segment::Right },
+    );
+    if wide {
+        segment(
+            glyph::VIEW_ROWS,
+            Phrase::SeenList,
+            Action::Tiles(false),
+            !p.rev.tiles,
+            Segment::Left,
+        );
+        segment(
+            glyph::VIEW_GRID,
+            Phrase::SeenCards,
+            Action::Tiles(true),
+            p.rev.tiles,
+            Segment::Right,
+        );
+    }
 }
 
 pub(super) fn zone(z: LogZone, lang: Lang) -> &'static str {
@@ -126,17 +173,19 @@ pub(super) fn turn(lang: Lang, n: u32) -> String {
     Phrase::ChallengeFactTurn.fill(lang, &[&n.to_string()])
 }
 
-fn caption(c: &mut Commands, p: &Paper, parent: Entity, s: &Reveal) {
+fn caption(c: &mut Commands, p: &Paper, head: Entity, block: Entity, s: &Reveal) {
     use baylee_view::Phase;
     let lang = p.lang;
-    let row = strip(c, parent, false, 7.);
-    let compact = p.compact;
+    // With a pager, or between several plates, the name column can be
+    // too narrow to fit the caption in fewer than three lines.
+    let below = p.compact || (!p.rev.phone && p.rev.position.1 > 1);
+    let row = strip(c, if below { head } else { block }, false, 7.);
+    let inset = if p.compact { 10. } else { 58. };
     c.entity(row).entry::<Node>().and_modify(move |mut n| {
         n.flex_wrap = FlexWrap::Wrap;
         n.row_gap = px(0);
-        if compact {
-            n.padding = UiRect::horizontal(px(10.));
-            n.padding.bottom = px(4.);
+        if below {
+            n.padding = UiRect::new(px(inset), px(10.), px(0.), px(5.));
         }
     });
     if let Some(card) = s.cause
@@ -195,7 +244,7 @@ fn mode(mode: Display, lang: Lang) -> &'static str {
     .text(lang)
 }
 
-fn controls(c: &mut Commands, p: &Paper, d: &Content, parent: Entity) {
+fn preferences(c: &mut Commands, p: &Paper, parent: Entity) {
     let lang = p.lang;
     if p.rev.options {
         for (team, setting) in [
@@ -208,51 +257,13 @@ fn controls(c: &mut Commands, p: &Paper, d: &Content, parent: Entity) {
             }
             act(c, p, parent, &label, Action::Cycle(team));
         }
-    } else {
-        if d.event.is_some() {
-            act(
-                c,
-                p,
-                parent,
-                Phrase::SeenBook.text(lang),
-                Action::Book(d.player, false),
-            );
-        } else if p.duel.watching
-            || p.duel
-                .told_statics()
-                .is_none_or(|s| s.your_seat != d.player)
-        {
-            let hand = p.rev.hand;
-            act(
-                c,
-                p,
-                parent,
-                if hand {
-                    Phrase::SeenBook
-                } else {
-                    Phrase::BrowseHand
-                }
-                .text(lang),
-                Action::Book(d.player, !hand),
-            );
-        }
-        if d.cards.len() >= 7 || d.event.is_none() {
-            act(
-                c,
-                p,
-                parent,
-                if p.rev.tiles {
-                    Phrase::SeenList
-                } else {
-                    Phrase::SeenCards
-                }
-                .text(lang),
-                Action::Tiles,
-            );
-        }
-        if d.event.is_some() && p.rev.waiting > 0 {
-            act(c, p, parent, Phrase::SeenFinish.text(lang), Action::Finish);
-        }
+    }
+}
+
+fn controls(c: &mut Commands, p: &Paper, d: &Content, parent: Entity) {
+    let lang = p.lang;
+    if d.event.is_some() && p.rev.waiting > 0 {
+        act(c, p, parent, Phrase::SeenFinish.text(lang), Action::Finish);
     }
     button(
         c,
@@ -265,17 +276,16 @@ fn controls(c: &mut Commands, p: &Paper, d: &Content, parent: Entity) {
 }
 
 #[allow(clippy::too_many_lines)] // One tree in paint order, from the illustration to the thumb controls.
-pub(super) fn sheet(
-    c: &mut Commands,
-    p: &mut Paper,
-    band: Entity,
-    d: &Content,
-    picture: Option<(Handle<Image>, f32)>,
-) {
+pub(super) fn sheet(c: &mut Commands, p: &mut Paper, band: Entity, d: &Content) {
     let lang = p.lang;
     let phone = p.rev.phone;
     let n = d.cards.len();
     let wide = d.event.is_none() || n >= 7;
+    let single = if !wide && n == 1 {
+        contents::face(p, &d.cards[0])
+    } else {
+        None
+    };
     let size = if p.rev.folded {
         Vec2::new(346., 58.)
     } else if phone {
@@ -283,7 +293,12 @@ pub(super) fn sheet(
     } else if wide {
         Vec2::new(990., 700.)
     } else if n == 1 {
-        Vec2::new(770., 530.)
+        Vec2::new(
+            single
+                .as_ref()
+                .map_or(620., |f| contents::panel_width(p, f)),
+            508.,
+        )
     } else {
         Vec2::new(
             (f32::from(u16::try_from(n).unwrap_or(6)) * 244. + 48.).clamp(650., 1100.),
@@ -293,7 +308,7 @@ pub(super) fn sheet(
     let area = place::desk(p.rev, d.player, size);
     // The projected plates at a crowded table can leave a region
     // smaller than a phone's, even with a desktop pointer.
-    let compact = !phone && !p.rev.folded && (area.width() < 640. || area.height() < 395.);
+    let compact = !phone && !p.rev.folded && (area.width() < 560. || area.height() < 395.);
     p.compact = compact;
     let tight = phone || compact;
     let panel = c
@@ -307,7 +322,7 @@ pub(super) fn sheet(
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(px(1)),
                 overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(px(10)),
+                border_radius: BorderRadius::all(px(paper::RADIUS)),
                 ..default()
             },
             BackgroundColor(palette::DIALOG),
@@ -351,7 +366,11 @@ pub(super) fn sheet(
         words(c, p, row, &title, 14., palette::DIALOG_INK);
         return;
     }
-    let (head, row) = tray::paper::head(c, picture.is_some(), tight);
+    let (head, row) = paper::head(c, false, tight);
+    if let Some(face) = &single {
+        let edge = contents::edge(&d.cards[0], face);
+        c.entity(head).insert(tray::looks::header_light(edge));
+    }
     if tight || p.rev.position.1 > 1 {
         c.entity(row).entry::<Node>().and_modify(move |mut node| {
             node.column_gap = px(6.);
@@ -360,11 +379,6 @@ pub(super) fn sheet(
                 node.min_height = px(36.);
             }
         });
-    }
-    if let Some(pic) = picture {
-        let backdrop =
-            tray::looks::spawn_backdrop(c, pic, area.width(), if tight { 48. } else { 76. });
-        c.entity(panel).add_child(backdrop);
     }
     c.entity(panel).add_child(head);
     c.entity(head).add_child(row);
@@ -396,32 +410,57 @@ pub(super) fn sheet(
         if tight { 16. } else { 20. },
         palette::DIALOG_INK,
     );
+    let switches = strip(c, row, false, 0.);
+    let side = paper::button_side(phone);
+    c.entity(switches)
+        .insert(BackgroundColor(palette::DIALOG))
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.height = px(side);
+            n.flex_shrink = 0.;
+            n.border_radius = BorderRadius::all(px(super::super::BTN_R));
+        });
+    views(c, p, d, switches, wide);
+    let ways = strip(c, row, false, paper::GAP);
+    c.entity(ways)
+        .entry::<Node>()
+        .and_modify(|mut n| n.flex_shrink = 0.);
     if let Some(event) = d.event {
-        // Between several plates the caption needs the whole line under
-        // the controls. Giving it just the name column can cost three rows.
-        caption(c, p, if compact { head } else { block }, event);
+        caption(c, p, head, block, event);
         let (at, total) = p.rev.position;
         if total > 1 {
-            act(c, p, row, "‹", Action::Page(false));
+            nav(
+                c,
+                p,
+                ways,
+                MenuAction::Reveal(Action::Page(false)),
+                glyph::CHEVRON_LEFT,
+                Phrase::ChallengePrevious,
+            );
             let counter = words(
                 c,
                 p,
-                row,
+                ways,
                 &Phrase::SeenOf.fill(lang, &[&at.to_string(), &total.to_string()]),
                 14.,
                 palette::DIALOG_INK,
             );
             c.entity(counter).insert((
                 TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
-                BackgroundColor(palette::DIALOG),
                 Node {
                     flex_shrink: 0.,
-                    padding: UiRect::axes(px(6), px(4)),
-                    border_radius: BorderRadius::MAX,
+                    padding: UiRect::horizontal(px(3)),
                     ..default()
                 },
             ));
-            act(c, p, row, "›", Action::Page(true));
+            nav(
+                c,
+                p,
+                ways,
+                MenuAction::Reveal(Action::Page(true)),
+                glyph::CHEVRON_RIGHT,
+                Phrase::ChallengeNext,
+            );
         }
     } else if let Some(page) = p.duel.reveals.notebook.page(d.player) {
         let label = if !p.duel.watching && statics.is_some_and(|s| s.your_seat == d.player) {
@@ -433,7 +472,7 @@ pub(super) fn sheet(
                 "{}  ·  {} {}",
                 page.cards.len(),
                 Phrase::BrowseHand.text(lang),
-                page.hand().count()
+                page.known_hand().count()
             )
         };
         words(c, p, block, &label, 13., palette::DIALOG_SOFT);
@@ -450,66 +489,116 @@ pub(super) fn sheet(
         if view.seats.iter().any(|s| s.player == d.player)
             && let Some(next) = seats.nth(1)
         {
-            act(
+            nav(
                 c,
                 p,
-                row,
-                "›",
-                Action::Book(next.player, p.duel.reveals.notebook.hand_only),
+                ways,
+                MenuAction::Reveal(Action::Book(next.player, p.duel.reveals.notebook.hand_only)),
+                glyph::CHEVRON_RIGHT,
+                Phrase::ActFocusNextSeat,
             );
         }
     }
-    button(
+    nav(
         c,
         p,
-        row,
-        "•••",
+        ways,
         MenuAction::Reveal(Action::Options),
-        p.rev.options,
+        glyph::MORE,
+        Phrase::Settings,
     );
     if d.event.is_some() {
-        button(c, p, row, "−", MenuAction::FoldReveal, false);
+        nav(
+            c,
+            p,
+            ways,
+            MenuAction::FoldReveal,
+            glyph::MINIMISE,
+            Phrase::SeenSmall,
+        );
     }
-    nav(c, p, row, MenuAction::DismissReveal, glyph::CLOSE);
+    nav(
+        c,
+        p,
+        ways,
+        MenuAction::DismissReveal,
+        glyph::CLOSE,
+        Phrase::ShellClose,
+    );
+    if p.rev.options {
+        let prefs = strip(c, panel, false, 8.);
+        c.entity(prefs).entry::<Node>().and_modify(|mut n| {
+            n.justify_content = JustifyContent::FlexEnd;
+            n.padding = UiRect::axes(px(10), px(4));
+            n.flex_shrink = 0.;
+        });
+        preferences(c, p, prefs);
+    }
     let content = strip(c, panel, false, 8.);
     c.entity(content).entry::<Node>().and_modify(move |mut n| {
         n.flex_grow = 1.;
         n.min_height = px(0);
         n.align_items = AlignItems::Stretch;
-        n.padding = UiRect::all(px(if tight { 6. } else { 16. }));
+        n.padding = UiRect::all(px(if tight {
+            6.
+        } else if wide {
+            16.
+        } else {
+            22.
+        }));
     });
     let body = strip(c, content, false, 12.);
-    c.entity(body).entry::<Node>().and_modify(|mut n| {
+    c.entity(body).entry::<Node>().and_modify(move |mut n| {
         n.flex_grow = 1.;
         n.justify_content = JustifyContent::Center;
         n.align_items = AlignItems::Stretch;
-        n.overflow = Overflow::clip();
+        if wide {
+            n.overflow = Overflow::clip();
+        }
     });
+    // The pager can send a translated caption onto a second line. Keep
+    // both edges of the print clear even when it does.
+    let extra_line = if phone && p.rev.position.1 > 1 {
+        20.
+    } else {
+        0.
+    };
     let room = area.size()
         - if phone {
-            Vec2::new(156., 77.)
+            Vec2::new(
+                16.,
+                77. + extra_line
+                    + if wide || n == 1 {
+                        0.
+                    } else {
+                        phone::CONTROL + 6.
+                    },
+            )
         } else if compact {
             Vec2::new(18., 138.)
         } else {
-            Vec2::new(36., 164.)
-        };
-    contents::draw(c, p, d, body, room.max(Vec2::splat(1.)), wide);
-    let buttons = strip(c, if phone { content } else { panel }, phone, 8.);
+            Vec2::new(48., 172.)
+        }
+        - Vec2::Y
+            * if p.rev.options {
+                paper::button_side(phone) + 10.
+            } else {
+                0.
+            };
+    let foot = contents::draw(c, p, d, body, room.max(Vec2::splat(1.)), wide);
+    let buttons = strip(c, foot.unwrap_or(panel), false, 8.);
     c.entity(buttons)
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.justify_content = JustifyContent::FlexEnd;
             node.flex_shrink = 0.;
             if phone {
-                node.width = px(132.);
+                node.padding = UiRect::new(px(0), px(4), px(0), px(4));
             } else if compact {
                 node.padding = UiRect::axes(px(8), px(6));
             } else {
                 node.padding = UiRect::axes(px(16), px(12));
             }
         });
-    if compact && n == 1 && !wide && !p.rev.options {
-        contents::pin(c, p, buttons, d.player, &d.cards[0]);
-    }
     controls(c, p, d, buttons);
 }

@@ -263,6 +263,17 @@ pub(in crate::hud) fn accent_line(tint: Color) -> BackgroundGradient {
     ))
 }
 
+/// A card's colours across the right half of the head, without cropping its print.
+pub(in crate::hud) fn header_light(tint: Color) -> BackgroundGradient {
+    BackgroundGradient::from(blended(
+        LinearGradient::TO_RIGHT,
+        vec![
+            ColorStop::new(tint.with_alpha(0.0), percent(50.0)),
+            ColorStop::new(tint.with_alpha(0.06), percent(100.0)),
+        ],
+    ))
+}
+
 /// The light on the plate of a pile's mark.
 pub(super) fn emblem_light(tint: Color) -> BackgroundGradient {
     BackgroundGradient::from(blended(

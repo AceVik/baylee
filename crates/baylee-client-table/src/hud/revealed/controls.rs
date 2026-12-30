@@ -34,7 +34,12 @@ pub(crate) fn can_page(duel: &Duel) -> bool {
 pub(crate) fn reads_column(keys: &ButtonInput<KeyCode>, duel: &Duel) -> bool {
     let page = keys.any_just_pressed([KeyCode::PageUp, KeyCode::PageDown]);
     let row = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight])
-        && keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::KeyP]);
+        && keys.any_just_pressed([
+            KeyCode::ArrowUp,
+            KeyCode::ArrowDown,
+            KeyCode::KeyP,
+            KeyCode::KeyF,
+        ]);
     (page || row)
         && super::visible(duel)
         && (duel.reveals.notebook.open.is_some()
@@ -103,7 +108,7 @@ pub(crate) fn keys(keys: &ButtonInput<KeyCode>, duel: &Duel) -> Option<MenuActio
         }
     }
     if keys.just_pressed(KeyCode::KeyL) {
-        return Some(MenuAction::Reveal(Action::Tiles));
+        return Some(MenuAction::Reveal(Action::Tiles(!r.tiles)));
     }
     if keys.just_pressed(KeyCode::KeyO) {
         return Some(MenuAction::Reveal(Action::Options));
@@ -204,11 +209,48 @@ pub(crate) struct Row {
 
 #[derive(Default)]
 pub(crate) struct Cursor {
-    sheet: (Option<u64>, Option<super::PlayerId>, bool),
+    sheet: (
+        Option<u64>,
+        Option<super::PlayerId>,
+        bool,
+        Option<super::Group>,
+    ),
     index: Option<usize>,
 }
 
 type Geometry = (&'static ComputedNode, &'static bevy::ui::UiGlobalTransform);
+
+/// One stop per kind in legend order, then the whole page.
+pub(crate) fn read_filter(
+    filters: Query<&super::tray::figures::TypeFilter>,
+    rev: Res<super::RevealRevision>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut duel: ResMut<Duel>,
+) {
+    if !keys.just_pressed(KeyCode::KeyF)
+        || !keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight])
+        || filters.is_empty()
+        || !free(&duel)
+    {
+        return;
+    }
+    let count = filters.iter().count();
+    let at = filters
+        .iter()
+        .find(|f| Some(f.1) == rev.kind)
+        .map_or(count, |f| f.0);
+    let backward = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let next = (at + if backward { count } else { 1 }) % (count + 1);
+    // Choosing the current kind again clears the filter.
+    if let Some(kind) = filters
+        .iter()
+        .find(|f| f.0 == next)
+        .map(|f| f.1)
+        .or(rev.kind)
+    {
+        super::act(&mut duel, Action::Kind(kind));
+    }
+}
 
 /// Follow the printed order with the keyboard, bringing the highlighted
 /// row into view before the pin shortcut can choose it.
@@ -224,7 +266,7 @@ pub(crate) fn read_row(
     if rows.is_empty() || !free(&duel) {
         return;
     }
-    let sheet = (rev.number, rev.book, rev.hand);
+    let sheet = (rev.number, rev.book, rev.hand, rev.kind);
     if sheet != cursor.sheet {
         cursor.sheet = sheet;
         cursor.index = None;

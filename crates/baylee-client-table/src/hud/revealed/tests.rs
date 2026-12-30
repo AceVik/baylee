@@ -479,8 +479,124 @@ fn the_last_reveal_says_done_and_opens_the_notebook() {
     app.update();
     let text = words(&mut app);
     assert!(text.iter().any(|w| w == "Done"));
-    assert!(text.iter().any(|w| w == "Seen"));
+    let mut hints = app.world_mut().query::<&crate::hud::Hint>();
+    assert!(hints.iter(app.world()).any(|h| h.0 == "Seen"));
+    assert!(!text.iter().any(|w| w == "Seen"));
     assert!(!text.iter().any(|w| w == "Done with all"));
+}
+
+#[test]
+fn header_actions_are_equal_round_buttons_and_the_counter_has_no_ground() {
+    use super::super::{Hint, MenuButton};
+    let mut app = table();
+    reveal(
+        &mut app,
+        vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
+    );
+    app.update();
+    let mut buttons = app.world_mut().query::<(&MenuButton, &Node, &Hint)>();
+    let mut total = 0;
+    for (button, node, hint) in buttons.iter(app.world()) {
+        if matches!(
+            button.action,
+            MenuAction::Reveal(Action::Page(_) | Action::Options)
+                | MenuAction::FoldReveal
+                | MenuAction::DismissReveal
+        ) {
+            assert!(!hint.0.is_empty());
+            assert_eq!(node.width, px(tray::paper::button_side(false)));
+            assert_eq!(node.height, node.width);
+            assert_eq!(node.border_radius, BorderRadius::MAX);
+            assert_eq!(node.justify_content, JustifyContent::Center);
+            total += 1;
+        }
+    }
+    assert_eq!(total, 5);
+    let mut counter = app.world_mut().query::<(&Text, Option<&BackgroundColor>)>();
+    assert!(
+        counter
+            .iter(app.world())
+            .any(|(t, bg)| t.0 == "1 of 2" && bg.is_none_or(|b| b.0.alpha() == 0.))
+    );
+}
+
+#[test]
+fn the_type_legend_filters_rows_and_pictures_without_losing_the_other_types() {
+    use baylee_client_core::test_support::ViewBuilder;
+    use baylee_view::{LogEvent, LogObject};
+    let mut app = table();
+    app.init_resource::<crate::cardtext::CardTexts>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .add_systems(Update, read_filter.before(sync));
+    app.world_mut().resource_mut::<Duel>().view = Some(ViewBuilder::new(2).build());
+    let mut line = revealed_line(1, 40, 1);
+    let LogEvent::Revealed { cards: shown, .. } = &mut line.event else {
+        unreachable!()
+    };
+    shown.clear();
+    for print in 1..=8 {
+        let item = revealed_line(1, u32::from(print), print);
+        let mut object = item.event.objects().next().unwrap().clone();
+        let LogObject::Known {
+            card: Some(ref mut card),
+            ..
+        } = object
+        else {
+            unreachable!()
+        };
+        card.index =
+            crate::cardtext::fixture::card(if print <= 6 { "Preordain" } else { "Forest" });
+        shown.push(object);
+    }
+    reveal(&mut app, vec![line]);
+    app.update();
+    assert_eq!(cards(&mut app), 8);
+    let filter = MenuAction::Reveal(Action::Kind(Group::Sorcery));
+    let press = |app: &mut App, action| {
+        assert!(actions(app).contains(&action));
+        crate::input::menu_click(&mut app.world_mut().resource_mut::<Duel>(), action, false);
+        app.update();
+    };
+    press(&mut app, filter);
+    assert_eq!(cards(&mut app), 6);
+    assert!(!words(&mut app).iter().any(|w| w == "Forest"));
+    assert!(actions(&mut app).contains(&MenuAction::Reveal(Action::Kind(Group::Land))));
+    press(&mut app, MenuAction::Reveal(Action::Tiles(true)));
+    assert_eq!(cards(&mut app), 6);
+    press(&mut app, filter);
+    assert_eq!(cards(&mut app), 8);
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.press(KeyCode::AltLeft);
+    keys.press(KeyCode::KeyF);
+    app.update();
+    assert_eq!(cards(&mut app), 6);
+    assert_eq!(
+        app.world().resource::<RevealRevision>().kind,
+        Some(Group::Sorcery)
+    );
+}
+
+#[test]
+fn the_pin_has_a_tooltip_and_the_land_count_has_the_printed_pips() {
+    let mut app = elves_standing();
+    let mut labels = app.world_mut().query::<&crate::hud::Hint>();
+    assert!(labels.iter(app.world()).any(|h| h.0 == "Pin"));
+    assert!(
+        !words(&mut app)
+            .iter()
+            .any(|w| w == "Pin" || w.contains("Cost "))
+    );
+    let mut signs = app
+        .world_mut()
+        .query_filtered::<Entity, With<crate::manaui::ManaInk>>();
+    let print = under_the_cards(&mut app);
+    assert!(
+        signs
+            .iter(app.world())
+            .filter(|e| !print.contains(e))
+            .count()
+            >= 2
+    );
 }
 
 #[test]
@@ -529,7 +645,7 @@ fn local_keys_follow_the_visible_page() {
     let first = duel.reveals.current().unwrap().cards[0].card.unwrap();
     for (key, want) in [
         (KeyG, Action::Book(player, false)),
-        (KeyL, Action::Tiles),
+        (KeyL, Action::Tiles(true)),
         (KeyA, Action::Finish),
         (KeyO, Action::Options),
         (KeyP, Action::Pin(player, first)),

@@ -455,6 +455,8 @@ fn unseen_departures_weaken_only_that_seats_page_and_empty_hands_strike_it() {
                 .unwrap()
                 .certain
         );
+        assert_eq!(r.notebook.page(them()).unwrap().known_hand().count(), 0);
+        assert_eq!(r.notebook.page(other).unwrap().known_hand().count(), 1);
         let mut empty = view(9);
         empty.seats[1].hand_count = 0;
         r.heard(&tail(0, vec![]), &empty, &[]);
@@ -780,6 +782,33 @@ fn four_pins_and_two_preferences_are_independent() {
 }
 
 #[test]
+fn type_filters_follow_the_page_and_survive_a_view_switch() {
+    use crate::deckbuilder::Group::{Land, Sorcery};
+    let mut r = Reveals::default();
+    hear(&mut r, vec![revealed(them(), vec![known(1, 7)])]);
+    hear(&mut r, vec![revealed(them(), vec![known(2, 8)])]);
+    r.act(Action::Kind(Sorcery));
+    r.act(Action::Tiles(true));
+    assert_eq!(r.kind, Some(Sorcery));
+    r.act(Action::Kind(Land));
+    assert_eq!(r.kind, Some(Land));
+    r.act(Action::Kind(Land));
+    assert_eq!(r.kind, None);
+    r.act(Action::Kind(Sorcery));
+    r.step(true);
+    assert_eq!(r.kind, None);
+    r.act(Action::Kind(Sorcery));
+    r.act(Action::Book(them(), false));
+    assert_eq!(r.kind, None);
+    r.act(Action::Kind(Land));
+    r.act(Action::Book(them(), true));
+    assert_eq!(r.kind, None);
+    r.act(Action::Kind(Land));
+    r.dismiss();
+    assert_eq!(r.kind, None);
+}
+
+#[test]
 fn every_language_counts_and_fills_the_lands_and_queue() {
     use crate::i18n::{Lang, Phrase};
     for lang in Lang::ALL {
@@ -790,9 +819,9 @@ fn every_language_counts_and_fills_the_lands_and_queue() {
                 "{lang:?} {words}"
             );
         }
-        let lands = Phrase::SeenLands.fill(lang, &["7", "3", "5"]);
+        let lands = Phrase::SeenLands.fill(lang, &["7", "3"]);
         assert!(
-            ["7", "3", "5"].iter().all(|n| lands.contains(n)),
+            ["7", "3"].iter().all(|n| lands.contains(n)) && !lands.contains('$'),
             "{lang:?} {lands}"
         );
         let count = Phrase::SeenOf.fill(lang, &["2", "5"]);

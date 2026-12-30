@@ -66,7 +66,8 @@ away a sheet that lies over it.
 | Read the preceding or following reveal, including those dismissed this turn | `←` / `→`, left / right shoulder or swipe sideways | implemented |
 | Put away every waiting reveal | `Alt+A` | implemented |
 | Fold a reveal to the pill or reopen it | `Alt+M` | implemented |
-| Open Seen or switch between hand and deck | `Alt+G` | implemented |
+| Open Seen or switch between all sightings and cards certain to be in hand | `Alt+G` | implemented |
+| Cycle through the types in the statistics and the unfiltered list, forward or back | `Alt+F` / `Alt+Shift+F`. On a controller, reach the sheet with the shoulders (hold the left trigger while paging is available), then move to the type and press Accept | implemented |
 | Select a seat while reading Seen | `Alt+1` through `Alt+8` in seat order | implemented |
 | Switch between list and pictures | `Alt+L` | implemented |
 | Scroll the reveal or notebook | `Page Up` / `Page Down`, wheel or drag the column | implemented |

@@ -10,7 +10,7 @@ SeenShows =
        *[other] показывает { $count } карт
     }
 SeenFirst = Впервые в партии
-SeenLands = Развёрнуто земель { $ready } из { $count }  ·  Стоимость { $mana } маны
+SeenLands = Развёрнуто земель { $ready } из { $count }
 SeenPin = Закрепить
 SeenUnpin = Открепить
 SeenFinish = Закрыть все

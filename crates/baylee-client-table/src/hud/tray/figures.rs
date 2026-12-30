@@ -17,6 +17,10 @@ use baylee_client_core::manapip;
 mod gauges;
 mod odds;
 
+/// Keyboard order in a reveal's type legend, where the largest count comes first.
+#[derive(Component)]
+pub(crate) struct TypeFilter(pub usize, pub Kind);
+
 /// How tall the curve's highest column is.
 const CURVE: f32 = 48.0;
 
@@ -39,6 +43,8 @@ pub(in crate::hud) fn charts(
     fonts: &UiFonts,
     lang: Lang,
     figures: &Figures,
+    selected: Option<Kind>,
+    phone: bool,
 ) -> Entity {
     let mut pen = Pen {
         commands,
@@ -47,7 +53,7 @@ pub(in crate::hud) fn charts(
     };
     let root = pen.column(12.);
     let mut blocks = Vec::new();
-    blocks.extend(kinds(&mut pen, figures));
+    blocks.extend(kinds(&mut pen, figures, Some((selected, phone))));
     blocks.extend(curve(&mut pen, figures));
     blocks.extend(shades(&mut pen, figures));
     let sum = figures.costs.iter().map(|n| u64::from(*n)).sum::<u64>();
@@ -238,7 +244,7 @@ pub(super) fn spawn_figures(commands: &mut Commands, d: &Drawing<'_>, names: Nam
     if figures.is_few() {
         blocks.extend(sentence(&mut pen, &figures));
     } else {
-        blocks.extend(kinds(&mut pen, &figures));
+        blocks.extend(kinds(&mut pen, &figures, None));
         blocks.extend(curve(&mut pen, &figures));
         blocks.extend(shades(&mut pen, &figures));
         blocks.extend(creatures(&mut pen, &figures));
@@ -296,8 +302,40 @@ fn sentence(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Vec<Entity> {
     out
 }
 
+fn filter_chip(
+    commands: &mut Commands,
+    index: usize,
+    kind: Kind,
+    lit: bool,
+    phone: bool,
+) -> Entity {
+    use baylee_client_core::reveals::Action;
+    let chip = super::chips::chip(commands, lit);
+    commands
+        .entity(chip)
+        .insert((
+            TypeFilter(index, kind),
+            MenuButton {
+                action: MenuAction::Reveal(Action::Kind(kind)),
+            },
+        ))
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.padding = UiRect::horizontal(px(6));
+            n.column_gap = px(3);
+            if phone {
+                n.height = px(crate::shellkit::phone::CONTROL);
+            }
+        });
+    chip
+}
+
 /// One bar parted by kind, and what each part is.
-fn kinds(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
+fn kinds(
+    pen: &mut Pen<'_, '_, '_, '_>,
+    figures: &Figures,
+    filters: Option<(Option<Kind>, bool)>,
+) -> Option<Entity> {
     if figures.kinds.is_empty() {
         return None;
     }
@@ -316,8 +354,8 @@ fn kinds(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
             Pickable::IGNORE,
         ))
         .id();
-    let legend = pen.line(8.0);
-    for (kind, cards) in &figures.kinds {
+    let legend = pen.line(if filters.is_some() { 4. } else { 8. });
+    for (index, (kind, cards)) in figures.kinds.iter().enumerate() {
         let part = pen
             .commands
             .spawn((
@@ -333,19 +371,22 @@ fn kinds(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
             ))
             .id();
         pen.put(bar, &[part]);
-        // Two columns of them, whatever their words are.
-        let entry = pen
-            .commands
-            .spawn((
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(5),
-                    width: percent(48),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
+        let lit = filters.is_some_and(|(selected, _)| selected == Some(*kind));
+        let entry = if let Some((_, phone)) = filters {
+            filter_chip(pen.commands, index, *kind, lit, phone)
+        } else {
+            pen.commands
+                .spawn((
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(5),
+                        width: percent(48),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id()
+        };
         let swatch = pen
             .commands
             .spawn((
@@ -362,7 +403,12 @@ fn kinds(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
         let size = super::letters(12.0);
         let fonts = pen.d.fonts;
         let name = kind.label().text(pen.d.lang);
-        let name = dialog_label(pen.commands, fonts, name, size, palette::LEDGE_SOFT);
+        let ink = if lit {
+            palette::CANDLE
+        } else {
+            palette::LEDGE_SOFT
+        };
+        let name = dialog_label(pen.commands, fonts, name, size, ink);
         let count = dialog_label(
             pen.commands,
             fonts,

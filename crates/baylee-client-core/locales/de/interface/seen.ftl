@@ -10,8 +10,8 @@ SeenShows =
 SeenFirst = Zum ersten Mal gesehen
 SeenLands =
     { $count ->
-        [one] { $count } Land · { $ready } ungetappt  ·  Kosten { $mana } Mana
-       *[other] { $ready } von { $count } Ländern ungetappt  ·  Kosten { $mana } Mana
+        [one] { $count } Land · { $ready } ungetappt
+       *[other] { $ready } von { $count } Ländern ungetappt
     }
 SeenPin = Anheften
 SeenUnpin = Lösen

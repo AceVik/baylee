@@ -219,6 +219,50 @@ fn both_bumpers_page_a_reveal_and_leave_a_question_alone() {
 }
 
 #[test]
+fn a_controller_can_reach_and_press_type_filters_even_with_a_pager() {
+    use crate::hud::{MenuAction, MenuButton};
+    use baylee_client_core::deckbuilder::Group;
+    use baylee_client_core::reveals::Action as Reading;
+    use baylee_client_core::test_support::{hear_live, revealed_line};
+
+    let mut bench = bench(Pending::Priority {
+        player: ME,
+        legal: Box::default(),
+    });
+    {
+        let duel = &mut *bench.app.world_mut().resource_mut::<Duel>();
+        hear_live(
+            &mut duel.log,
+            &mut duel.reveals,
+            vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
+        );
+    }
+    let filters = [Group::Sorcery, Group::Land].map(|kind| {
+        let x = if kind == Group::Land { 600. } else { 480. };
+        drawn(
+            &mut bench,
+            (x, 200.),
+            (102., 28.),
+            (
+                UiButton,
+                MenuButton {
+                    action: MenuAction::Reveal(Reading::Kind(kind)),
+                },
+            ),
+        )
+    });
+    bench.press(PadButton::TriggerLeft);
+    bench.set(PadButton::TriggerLeft, true);
+    bench.press(PadButton::BumperRight);
+    bench.set(PadButton::TriggerLeft, false);
+    bench.wait(8);
+    assert_eq!(bench.stands(), Some(filters[0]));
+    bench.press(PadButton::Right);
+    bench.press(PadButton::South);
+    assert_eq!(bench.heard(), [filters[1]]);
+}
+
+#[test]
 fn a_controller_toggles_the_reveal_switch_once_per_press() {
     let mut bench = bench(mulligan());
     bench

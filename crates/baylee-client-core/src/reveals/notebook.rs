@@ -35,6 +35,11 @@ impl Page {
         self.cards.iter().filter(|n| n.zone == Some(LogZone::Hand))
     }
 
+    /// The hand view excludes guesses. The eye still shows every sighting.
+    pub fn known_hand(&self) -> impl Iterator<Item = &Note> {
+        self.hand().filter(|n| n.certain)
+    }
+
     fn forget_hand(&mut self, empty: bool) {
         for note in self
             .cards
@@ -168,8 +173,7 @@ impl Page {
         } else if self
             .last_hand
             .is_some_and(|last| i64::from(last) + self.balance > i64::from(count))
-            || self.hand().filter(|n| n.certain).count()
-                > usize::try_from(count).unwrap_or(usize::MAX)
+            || self.known_hand().count() > usize::try_from(count).unwrap_or(usize::MAX)
         {
             self.forget_hand(false);
         }

@@ -12808,12 +12808,15 @@ and other seats. The device saves those preferences.
 The paper, header, chips and figures come from the zone dialog. One card
 has its printed name, mana, type, rules and earlier sighting beside it.
 For a fixed cost the public count of lands and untapped lands stands next
-to the printed mana total. Colours, other sources, extra costs and timing
+to the printed mana symbols. Colours, other sources, extra costs and timing
 can change whether the spell is legal. No line predicts a play. Up to six
 cards stand in a row. A shared route is said once. From seven on, type
-groups and a column of figures accompany a list or pictures. The phone
-keeps the controls on the right. A question other than priority or an
-open zone browser takes the space back. The page, its scroll position and
+groups and a column of figures accompany a list or pictures. Press a type
+in the figures to see only those cards. Press it again for the whole page.
+The figures still count the whole page. The view switches stand beside the
+title. The phone keeps Done below the facts or the figures. A question
+other than priority or an open zone browser takes the space back.
+The page, its scroll position and
 its folded state survive the interruption. The result suppresses
 reveals and leaves the notebook accessible.
 
@@ -12821,8 +12824,10 @@ reveals and leaves the notebook accessible.
 from the sheet, the eye at a plate, a reveal in the log or the finished
 log's caption. Hover over the eye or hold a finger there for small cards.
 The arrow in the notebook changes seats. Each seat has a hand and a list
-of the cards seen from its deck. The total is given when the opening
-hand and library counts establish it. This player's page shows what was
+of the cards seen from its deck. The hand switch shows only cards certain
+to be there. The eye in the sheet includes uncertain sightings. The total
+is given when the opening hand and library counts establish it. This
+player's page shows what was
 publicly known about this hand. A rule showing a hand supplies that hand
 directly. A private disclosure does not.
 

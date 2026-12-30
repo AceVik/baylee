@@ -8,7 +8,7 @@ SeenShows =
        *[other] muestra { $count } cartas
     }
 SeenFirst = Vista por primera vez
-SeenLands = Tierras enderezadas { $ready } de { $count }  ·  Coste { $mana } de maná
+SeenLands = Tierras enderezadas { $ready } de { $count }
 SeenPin = Fijar
 SeenUnpin = Soltar
 SeenFinish = Cerrar todo

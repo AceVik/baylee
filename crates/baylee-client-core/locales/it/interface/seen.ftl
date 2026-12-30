@@ -8,7 +8,7 @@ SeenShows =
        *[other] rivela { $count } carte
     }
 SeenFirst = Vista per la prima volta
-SeenLands = Terre STAPpate { $ready } su { $count }  ·  Costo { $mana } mana
+SeenLands = Terre STAPpate { $ready } su { $count }
 SeenPin = Fissa
 SeenUnpin = Stacca
 SeenFinish = Chiudi tutto

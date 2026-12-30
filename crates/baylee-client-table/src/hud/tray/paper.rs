@@ -3,6 +3,23 @@
 use super::*;
 use baylee_client_core::browser::frame::Frame;
 
+pub(in crate::hud) use super::{
+    footer::{Segment, view_segment},
+    text::round_button,
+};
+
+pub(in crate::hud) const PIN: char = '\u{f08d}';
+pub(in crate::hud) const GAP: f32 = HEAD_BTN_GAP;
+pub(in crate::hud) const RADIUS: f32 = TRAY_RADIUS;
+
+pub(in crate::hud) const fn button_side(phone: bool) -> f32 {
+    if phone {
+        crate::shellkit::phone::CONTROL
+    } else {
+        HEAD_BTN
+    }
+}
+
 pub(in crate::hud) fn head(
     commands: &mut Commands,
     painted: bool,

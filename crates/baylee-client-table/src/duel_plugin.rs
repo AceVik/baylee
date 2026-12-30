@@ -344,6 +344,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // log's reason (both hang off the overlay's root).
                     (
                         hud::revealed::swipe,
+                        hud::revealed::read_filter,
                         hud::revealed::read_row,
                         hud::revealed::save_mode,
                         hud::revealed::sync,

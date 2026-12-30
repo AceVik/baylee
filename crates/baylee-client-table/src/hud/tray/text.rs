@@ -241,25 +241,49 @@ pub(super) fn clipped(commands: &mut Commands, line: Entity, box_node: Node) -> 
 /// carries neither a window rule nor a frame, which is why the minimise
 /// button drew as a thin bar for one build when it was still a `✕`.
 pub(super) fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
+    round_button(commands, fonts, mark, tall(HEAD_BTN), false)
+}
+
+pub(in crate::hud) fn round_button(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    mark: char,
+    side: f32,
+    lit: bool,
+) -> Entity {
+    let rim = if lit {
+        palette::CANDLE
+    } else {
+        palette::DIALOG_LINE
+    };
+    let ink = if lit {
+        palette::CANDLE
+    } else if mark == paper::PIN {
+        palette::DIALOG_INK
+    } else {
+        palette::DIALOG_SOFT
+    };
+    let size = if mark == paper::PIN { 17. } else { HEAD_BTN_PT };
     commands
         .spawn((
             UiButton,
             Node {
-                width: px(tall(HEAD_BTN)),
-                height: px(tall(HEAD_BTN)),
+                width: px(side),
+                height: px(side),
+                flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(palette::DIALOG),
-            BorderColor::all(palette::DIALOG_LINE),
+            BorderColor::all(rim),
             Feel::new(palette::DIALOG),
             children![(
                 Text::new(mark.to_string()),
-                icon_tf(fonts, HEAD_BTN_PT),
-                TextColor(palette::DIALOG_SOFT),
+                icon_tf(fonts, size),
+                TextColor(ink),
                 Pickable::IGNORE,
             )],
         ))

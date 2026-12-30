@@ -8,6 +8,7 @@ use crate::Duel;
 use crate::cardmat::{CardLook, CardUiMaterial, UiCardMaterials, UiCards, finish_of};
 use crate::shellkit::phone;
 use crate::textures::CardTextures;
+use baylee_client_core::deckbuilder::Group;
 use baylee_client_core::i18n::{Lang, Phrase, seat_name};
 use baylee_client_core::images::{ArtSize, ImageKey};
 use baylee_client_core::reveals::{Action, Display, Preferences, Reveal, ShownCard};
@@ -17,7 +18,7 @@ use bevy::prelude::*;
 
 mod contents;
 mod controls;
-pub(crate) use controls::{can_page, finished, keys, read_row, reads_column, swipe};
+pub(crate) use controls::{can_page, finished, keys, read_filter, read_row, reads_column, swipe};
 
 pub(crate) fn act(duel: &mut Duel, action: Action) {
     if matches!(action, Action::Book(_, _)) {
@@ -69,6 +70,7 @@ pub struct RevealRevision {
     revision: u64,
     hand: bool,
     tiles: bool,
+    kind: Option<Group>,
     options: bool,
     preferences: Preferences,
     window: Vec2,
@@ -121,7 +123,7 @@ impl RevealFaces<'_> {
     }
 }
 
-/// Shared table geometry, preferences, card texts and header art.
+/// Shared table geometry, preferences and card texts.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Extras<'w, 's> {
     plates: Query<
@@ -138,7 +140,7 @@ pub struct Extras<'w, 's> {
     outgoing: motion::Outgoing<'w, 's>,
     faces: RevealFaces<'w>,
     prefs: Option<Res<'w, crate::prefs::Prefs>>,
-    pictures: Option<ResMut<'w, tray::looks::ZonePictures>>,
+    font_assets: Option<Res<'w, Assets<Font>>>,
     shown: Option<Res<'w, crate::table::ShownRig>>,
 }
 
@@ -320,6 +322,7 @@ pub fn sync(
         book: open,
         hand: book.hand_only || (!duel.watching && open == Some(statics.your_seat)),
         tiles: r.tiles,
+        kind: r.kind,
         options: r.options,
         preferences: r.preferences,
         window,
@@ -348,6 +351,8 @@ pub fn sync(
         || next.tiles != revision.tiles
     {
         *extras.offsets = default();
+    } else if next.kind != revision.kind {
+        extras.offsets.body = Vec2::ZERO;
     }
     *revision = next;
     for sheet in &standing {
@@ -423,6 +428,7 @@ pub fn sync(
         offsets: *extras.offsets,
         duel: &duel,
         fonts: &fonts,
+        font_assets: extras.font_assets.as_deref(),
         lang,
         rev: &revision,
         texts: faces.texts.as_deref(),
@@ -441,12 +447,13 @@ pub fn sync(
     }
     let notes;
     let reveal = if let Some(player) = open {
-        notes = page
-            .into_iter()
-            .flat_map(|p| &p.cards)
-            .filter(|n| !revision.hand || n.zone == Some(LogZone::Hand))
-            .map(noted)
-            .collect::<Vec<_>>();
+        notes = page.map_or_else(Vec::new, |page| {
+            if revision.hand {
+                page.known_hand().map(noted).collect()
+            } else {
+                page.cards.iter().map(noted).collect()
+            }
+        });
         frame::Content {
             player,
             cards: &notes,
@@ -461,13 +468,7 @@ pub fn sync(
     } else {
         return;
     };
-    let picture = extras.pictures.as_deref_mut().and_then(|p| {
-        p.of(
-            Some(baylee_client_core::browser::BrowseZone::Looking),
-            &assets,
-        )
-    });
-    frame::sheet(&mut commands, &mut paper, band, &reveal, picture);
+    frame::sheet(&mut commands, &mut paper, band, &reveal);
 }
 
 struct Paper<'a> {
@@ -475,6 +476,7 @@ struct Paper<'a> {
     offsets: controls::Offsets,
     duel: &'a Duel,
     fonts: &'a UiFonts,
+    font_assets: Option<&'a Assets<Font>>,
     texts: Option<&'a crate::cardtext::CardTexts>,
     lang: Lang,
     rev: &'a RevealRevision,

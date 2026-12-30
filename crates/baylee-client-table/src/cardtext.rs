@@ -294,8 +294,23 @@ impl CardTexts {
     /// arrived, else the card's own English ([`english`]).
     #[must_use]
     pub fn face(&self, card: CardIndex, face: u8) -> Option<CardText> {
-        self.get(card, face)
-            .or_else(|| english(card, usize::from(face)))
+        let mut text = self
+            .get(card, face)
+            .or_else(|| english(card, usize::from(face)))?;
+        // A textless basic can have no printed name even on a local printing.
+        // These five cards have exactly the name of their land type.
+        if text.name == text.english_name
+            && matches!(
+                text.name.as_str(),
+                "Plains" | "Island" | "Swamp" | "Mountain" | "Forest"
+            )
+        {
+            let name = baylee_client_core::type_names::name(&text.name, self.display_language());
+            if name != text.name {
+                text.name = baylee_client_core::i18n::sentence_case(name).into_owned();
+            }
+        }
+        Some(text)
     }
 
     /// Full effect for a projected face. Reuse the same pre-aligned Scryfall
@@ -1262,6 +1277,29 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["Gedankenstein".to_string(), "Wald".to_string()]);
+    }
+
+    #[test]
+    fn basic_lands_keep_their_local_names_even_on_a_textless_printing() {
+        let mut texts = CardTexts::default();
+        texts.relang("de");
+        for (name, local) in [
+            ("Plains", "Ebene"),
+            ("Island", "Insel"),
+            ("Swamp", "Sumpf"),
+            ("Mountain", "Gebirge"),
+            ("Forest", "Wald"),
+        ] {
+            let card = baylee_cards::decks::by_name(name).unwrap();
+            let mut cached = entry(baylee_cards::by_index(card).unwrap().oracle_id, name);
+            cached.faces[0].english_name = name.into();
+            texts.absorb(vec![cached]);
+            let face = crate::face::of_identity(card, 0, &texts).unwrap();
+            assert_eq!(face.name, local);
+        }
+        texts.relang("en");
+        let card = baylee_cards::decks::by_name("Forest").unwrap();
+        assert_eq!(texts.face(card, 0).unwrap().name, "Forest");
     }
 
     /// A served face is what a card draws, where one has arrived.

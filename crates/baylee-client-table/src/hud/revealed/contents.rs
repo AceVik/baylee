@@ -1,5 +1,6 @@
 //! Printed faces and public counts only. There is no call to the engine.
-use super::frame::{Content, act, strip, turn, words, zone};
+use super::super::{Hint, MenuButton, UI_SCALE, icon_tf};
+use super::frame::{Content, strip, turn, words, zone};
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_client_core::{
@@ -8,7 +9,7 @@ use baylee_client_core::{
 };
 use baylee_core::types::TypeSet;
 
-fn face(p: &Paper, shown: &ShownCard) -> Option<CardFace> {
+pub(super) fn face(p: &Paper, shown: &ShownCard) -> Option<CardFace> {
     let card = shown.card?;
     crate::face::of_identity(card.index, card.face, p.texts?)
 }
@@ -34,25 +35,35 @@ fn row(shown: &ShownCard, face: &CardFace) -> BrowseRow {
     }
 }
 
-fn name(c: &mut Commands, p: &Paper, body: Entity, f: &CardFace, size: f32) {
-    let line = strip(c, body, false, 4.);
-    words(c, p, line, &f.name, size, palette::DIALOG_INK);
+pub(super) fn edge(shown: &ShownCard, face: &CardFace) -> Color {
+    tray::looks::edge_color(row(shown, face).edge())
+}
+
+fn pips(c: &mut Commands, p: &Paper, line: Entity, f: &CardFace, size: f32) {
     for &s in &f.cost {
-        let pip =
-            crate::manaui::spawn_pip(c, p.fonts, baylee_client_core::manapip::pip(s), size * 0.9);
+        let pip = crate::manaui::spawn_pip(c, p.fonts, baylee_client_core::manapip::pip(s), size);
         c.entity(line).add_child(pip);
     }
 }
 
+fn name(c: &mut Commands, p: &Paper, body: Entity, f: &CardFace, size: f32) {
+    let line = strip(c, body, false, 4.);
+    words(c, p, line, &f.name, size, palette::DIALOG_INK);
+    pips(c, p, line, f, size * 0.9);
+}
+
 // A count of lands is never a claim about mana abilities, colours or timing.
 // Only put it next to a single fixed printed cost.
-fn fixed_cost(shown: &ShownCard, f: &CardFace) -> Option<u32> {
+fn fixed_cost(shown: &ShownCard, f: &CardFace) -> bool {
     use baylee_core::mana::ManaSymbol as M;
-    let card = shown.card?;
-    let face = baylee_cards::by_index(card.index)?
-        .faces
-        .get(usize::from(card.face))?;
-    if f.types.contains(TypeSet::LAND)
+    let Some(face) = shown.card.and_then(|card| {
+        baylee_cards::by_index(card.index)?
+            .faces
+            .get(usize::from(card.face))
+    }) else {
+        return false;
+    };
+    !(f.types.contains(TypeSet::LAND)
         || f.cost.is_empty()
         || !face.castable_from_hand
         || !face.alternative_costs.is_empty()
@@ -79,11 +90,45 @@ fn fixed_cost(shown: &ShownCard, f: &CardFace) -> Option<u32> {
                     | M::Snow
                     | M::Hybrid(_)
             )
-        })
-    {
-        return None;
+        }))
+}
+
+fn lands(p: &Paper) -> String {
+    let (lands, ready) = p.rev.lands;
+    Phrase::SeenLands.fill(p.lang, &[&lands.to_string(), &ready.to_string()])
+}
+
+fn type_line(f: &CardFace, lang: Lang) -> String {
+    let mut kind = baylee_client_core::type_names::type_line(&f.type_line, lang);
+    if let Some((left, right)) = kind.split_once('—') {
+        kind = format!("{} — {}", left.trim(), right.trim());
     }
-    Some(f.cost.iter().map(|symbol| symbol.cmc_contribution()).sum())
+    if let Some(baylee_client_core::card_face::Stats::PowerToughness {
+        power, toughness, ..
+    }) = f.stats
+    {
+        kind = format!("{kind}  ·  {power}/{toughness}");
+    }
+    kind
+}
+
+/// Let short rules and names draw the right edge in. Long prose wraps.
+pub(super) fn panel_width(p: &Paper, f: &CardFace) -> f32 {
+    let widths =
+        |handle: &Handle<Font>| crate::face::Widths::of(p.font_assets.and_then(|a| a.get(handle)));
+    let bold = widths(&p.fonts.bold);
+    let regular = widths(&p.fonts.text);
+    let symbols = f32::from(u16::try_from(f.cost.len()).unwrap_or_default());
+    let title = bold.width(&f.name) * 23. * UI_SCALE + symbols * 25.;
+    let kind = bold.width(&type_line(f, p.lang)) * 16. * UI_SCALE;
+    let rules = f
+        .rules()
+        .map(|s| regular.marked(s) * 16. * UI_SCALE)
+        .fold(0., f32::max);
+    let cost = regular.width(&lands(p)) * 14. * UI_SCALE + symbols * 20. + 36.;
+    let facts = title.max(kind).max(rules).max(cost).clamp(225., 460.);
+    // Panel padding, print, pin, column gap and the facts' own padding.
+    (46. + WIDEST + pin_space(false) + GAP + facts + 24.).ceil()
 }
 
 fn facts(c: &mut Commands, p: &Paper, d: &Content, body: Entity, f: &CardFace) {
@@ -116,21 +161,11 @@ fn facts(c: &mut Commands, p: &Paper, d: &Content, body: Entity, f: &CardFace) {
         });
     let lang = p.lang;
     name(c, p, col, f, if phone { 17. } else { 23. });
-    let mut kind = baylee_client_core::type_names::type_line(&f.type_line, lang);
-    if let Some((left, right)) = kind.split_once('—') {
-        kind = format!("{} — {}", left.trim(), right.trim());
-    }
-    if let Some(baylee_client_core::card_face::Stats::PowerToughness {
-        power, toughness, ..
-    }) = f.stats
-    {
-        kind = format!("{kind}  ·  {power}/{toughness}");
-    }
     words(
         c,
         p,
         col,
-        &kind,
+        &type_line(f, lang),
         if phone { 14. } else { 16. },
         palette::CANDLE,
     );
@@ -146,13 +181,8 @@ fn facts(c: &mut Commands, p: &Paper, d: &Content, body: Entity, f: &CardFace) {
         || Phrase::SeenFirst.text(lang).to_owned(),
         |t| format!("{} · {}", Phrase::SeenBook.text(lang), turn(lang, t)),
     );
-    if let Some(mana) = fixed_cost(&d.cards[0], f) {
-        let (lands, ready) = p.rev.lands;
-        let label = Phrase::SeenLands.fill(
-            lang,
-            &[&lands.to_string(), &ready.to_string(), &mana.to_string()],
-        );
-        let info = strip(c, col, true, 6.);
+    if fixed_cost(&d.cards[0], f) {
+        let info = strip(c, col, false, 6.);
         c.entity(info)
             .insert((
                 BackgroundColor(palette::DIALOG_LIT),
@@ -163,19 +193,21 @@ fn facts(c: &mut Commands, p: &Paper, d: &Content, body: Entity, f: &CardFace) {
                 n.border = UiRect::left(px(2));
                 n.padding = UiRect::all(px(8));
                 n.flex_shrink = 0.;
+                n.flex_wrap = FlexWrap::Wrap;
             });
-        words(c, p, info, &label, 14., palette::DIALOG_INK);
+        words(c, p, info, &lands(p), 14., palette::DIALOG_INK);
+        let cost = strip(c, info, false, 3.);
+        words(c, p, cost, "·", 14., palette::DIALOG_SOFT);
+        pips(c, p, cost, f, 16.);
     }
     words(c, p, col, &previous, 14., palette::DIALOG_SOFT);
 }
 
-pub(super) fn pin(
-    c: &mut Commands,
-    p: &Paper,
-    parent: Entity,
-    player: PlayerId,
-    shown: &ShownCard,
-) {
+fn pin_space(phone: bool) -> f32 {
+    tray::paper::button_side(phone) + tray::paper::GAP
+}
+
+fn pin(c: &mut Commands, p: &Paper, parent: Entity, player: PlayerId, shown: &ShownCard) {
     if let Some(card) = shown.card {
         let pinned = p
             .rev
@@ -183,18 +215,36 @@ pub(super) fn pin(
             .iter()
             .any(|(seat, item)| *seat == player && item.index == card.index);
         if pinned || p.rev.pins.len() < 4 {
-            act(
-                c,
-                p,
-                parent,
-                if pinned {
-                    Phrase::SeenUnpin
-                } else {
-                    Phrase::SeenPin
-                }
-                .text(p.lang),
-                Action::Pin(player, card),
-            );
+            use tray::paper::PIN;
+            let tip = if pinned {
+                Phrase::SeenUnpin
+            } else {
+                Phrase::SeenPin
+            };
+            let side = tray::paper::button_side(p.rev.phone);
+            let b = tray::paper::round_button(c, p.fonts, PIN, side, pinned);
+            c.entity(b).insert((
+                MenuButton {
+                    action: MenuAction::Reveal(Action::Pin(player, card)),
+                },
+                Hint(tip.text(p.lang).into()),
+            ));
+            if !pinned {
+                // Hollow the head of the same thumbtack while the pin is free.
+                c.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        ..default()
+                    },
+                    Text::new(PIN.to_string()),
+                    icon_tf(p.fonts, 11.),
+                    UiTransform::from_translation(Val2::px(0., -1.)),
+                    TextColor(palette::DIALOG),
+                    Pickable::IGNORE,
+                    ChildOf(b),
+                ));
+            }
+            c.entity(parent).add_child(b);
         }
     }
 }
@@ -223,8 +273,10 @@ fn picture(
             },
         ))
         .id();
+    // At a crowded table the compact panel has only six pixels of padding.
+    let reach = if p.compact { 3. } else { 9. };
     c.entity(id)
-        .insert((RevealCard, tray::looks::halo(edge, 9.)))
+        .insert((RevealCard, tray::looks::halo(edge, reach)))
         .add_child(lens);
     c.entity(parent).add_child(id);
     id
@@ -238,7 +290,8 @@ pub(super) fn draw(
     body: Entity,
     room: Vec2,
     wide: bool,
-) {
+) -> Option<Entity> {
+    let mut foot = None;
     let mut list = d
         .cards
         .iter()
@@ -282,8 +335,16 @@ pub(super) fn draw(
                 .filter_map(|(_, item)| item.as_ref().map(|(row, _)| row.clone()))
                 .collect::<Vec<_>>();
             let figures = Figures::of(&rows, view);
-            let aside = strip(c, body, true, 6.);
-            let side = if phone { 208. } else { 264. };
+            let side = if phone { 232. } else { 264. };
+            let column = strip(c, body, true, 6.);
+            c.entity(column).entry::<Node>().and_modify(move |mut n| {
+                n.width = px(side);
+                n.flex_shrink = 0.;
+            });
+            if p.rev.phone {
+                foot = Some(column);
+            }
+            let aside = strip(c, column, true, 6.);
             c.entity(aside)
                 .insert((
                     super::super::scroll::Scrolls,
@@ -294,13 +355,23 @@ pub(super) fn draw(
                 ))
                 .entry::<Node>()
                 .and_modify(move |mut n| {
-                    n.width = px(side);
-                    n.flex_shrink = 0.;
+                    n.flex_grow = 1.;
+                    n.flex_basis = px(0);
+                    n.min_height = px(0);
                     n.overflow = Overflow::scroll_y();
                     n.padding = UiRect::all(px(10));
                 });
-            let charts = tray::figures::charts(c, p.fonts, p.lang, &figures);
+            let selected = p
+                .rev
+                .kind
+                .filter(|k| figures.kinds.iter().any(|(kind, _)| kind == k));
+            let charts = tray::figures::charts(c, p.fonts, p.lang, &figures, selected, p.rev.phone);
             c.entity(aside).add_child(charts);
+            if let Some(kind) = selected {
+                list.retain(|(_, data)| {
+                    data.as_ref().is_some_and(|(r, _)| kind_of(r.types) == kind)
+                });
+            }
             width -= side + GAP;
         }
     }
@@ -361,18 +432,25 @@ pub(super) fn draw(
         } else if wide {
             if phone { 84. } else { 126. }
         } else {
-            let labels = if only {
-                0.
-            } else if common.is_some() {
-                52.
-            } else {
-                86.
-            };
+            let labels = if only || common.is_some() { 0. } else { 34. };
             ((room.y - labels) * 63. / 88.)
-                .min((width + gap) / count - gap)
+                .min((width + GAP) / count - GAP - pin_space(p.rev.phone))
                 .clamp(28., WIDEST)
         };
-        let id = picture(c, p, cell, shown, print_width, edge);
+        let mount = if table {
+            cell
+        } else {
+            let mount = strip(c, cell, false, tray::paper::GAP);
+            c.entity(mount).entry::<Node>().and_modify(|mut n| {
+                n.align_items = AlignItems::FlexStart;
+                n.flex_shrink = 0.;
+            });
+            mount
+        };
+        let id = picture(c, p, mount, shown, print_width, edge);
+        if !table {
+            pin(c, p, mount, d.player, shown);
+        }
         if d.event.is_some() {
             motion::destination(c, p, id, d.player, shown);
         }
@@ -404,9 +482,8 @@ pub(super) fn draw(
             if let Some((_, f)) = item {
                 facts(c, p, d, rail, f);
             }
-            if !p.compact {
-                let pins = strip(c, rail, false, 6.);
-                pin(c, p, pins, d.player, shown);
+            if p.rev.phone {
+                foot = Some(rail);
             }
             continue;
         }
@@ -462,6 +539,9 @@ pub(super) fn draw(
         if !info.is_empty() {
             words(c, p, label, &info.join(" · "), 13., palette::DIALOG_SOFT);
         }
-        pin(c, p, cell, d.player, shown);
+        if table {
+            pin(c, p, cell, d.player, shown);
+        }
     }
+    foot
 }

@@ -8,7 +8,7 @@ SeenShows =
        *[other] revela { $count } cards
     }
 SeenFirst = Visto pela primeira vez
-SeenLands = Terrenos desvirados { $ready } de { $count }  ·  Custo { $mana } de mana
+SeenLands = Terrenos desvirados { $ready } de { $count }
 SeenPin = Fixar
 SeenUnpin = Soltar
 SeenFinish = Fechar tudo

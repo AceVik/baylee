@@ -168,6 +168,8 @@ pub struct Reveals {
     pub watching: bool,
     /// Show cards instead of rows.
     pub tiles: bool,
+    /// Type selected in this page's statistics.
+    pub kind: Option<crate::deckbuilder::Group>,
     /// The two display controls are open.
     pub options: bool,
     /// Last sheet explicitly dismissed, for its flight out.
@@ -411,6 +413,7 @@ impl Reveals {
     /// up in its place. The only way a reveal goes (owner, 10.10.2026: it
     /// stays until the player reacts). Returns whether there was one.
     pub fn dismiss(&mut self) -> bool {
+        self.kind = None;
         if self.notebook.open.take().is_some() {
             self.options = false;
             return true;
@@ -425,6 +428,7 @@ impl Reveals {
 
     /// Put all waiting sheets away, keeping this turn's history.
     pub fn dismiss_all(&mut self) {
+        self.kind = None;
         self.dismissed = self.current().map(|s| s.number);
         for reveal in &mut self.queue {
             reveal.done = true;
@@ -442,11 +446,15 @@ impl Reveals {
     /// Read the neighbouring sheet without dismissing this one.
     pub fn step(&mut self, forward: bool) {
         if let Some(i) = self.cursor {
-            self.cursor = Some(if forward {
+            let next = if forward {
                 (i + 1).min(self.queue.len() - 1)
             } else {
                 i.saturating_sub(1)
-            });
+            };
+            if next != i {
+                self.kind = None;
+                self.cursor = Some(next);
+            }
         }
     }
 }

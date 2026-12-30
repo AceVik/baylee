@@ -617,7 +617,11 @@ fn decide(
         pads.at_table = table.is_some();
     }
     let heard = pads.heard;
-    if table.is_some_and(crate::hud::revealed::can_page) {
+    let side = choice.side(pads.family);
+    // Keep the ordinary walk between parts available even with a queue open.
+    if table.is_some_and(crate::hud::revealed::can_page)
+        && !heard.held.has(Door::Shift.button(side))
+    {
         for (button, way) in [
             (PadButton::BumperLeft, Way::Left),
             (PadButton::BumperRight, Way::Right),
@@ -628,7 +632,6 @@ fn decide(
             }
         }
     }
-    let side = choice.side(pads.family);
     let mut turned = *wheel;
     let broke = std::mem::take(&mut pads.broke) || table.is_none();
     let deed = turned.turn(&heard, Door::Shift.button(side), broke, now);
