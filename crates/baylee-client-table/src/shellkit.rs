@@ -114,7 +114,7 @@ impl Plugin for ShellKitPlugin {
             .add_systems(
                 PostUpdate,
                 (
-                    avatar::wear_portraits,
+                    (avatar::wear_portraits, avatar::reveal).chain(),
                     surfaces::animate_modals,
                     prompt::show_prompts,
                 )

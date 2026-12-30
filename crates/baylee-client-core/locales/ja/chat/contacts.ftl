@@ -1,0 +1,9 @@
+NoticeMore = ほか { $count } 件
+NoticeEarlier = 以前
+NoticeReadAll = すべて既読にする
+NoticeInGroup = { $player }（{ $group }）
+RequestHandle = 申請を送る
+ContactIncoming = 申請が届きました
+ContactSent = 申請済み
+ContactOptions = その他の操作
+NoticeNow = たった今

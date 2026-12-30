@@ -36,6 +36,14 @@ pub(crate) mod card;
 mod central;
 pub(crate) mod drawer;
 mod driver;
+pub(crate) mod fade;
+
+/// One hover target for people on notice cards and in the contacts drawer.
+pub(crate) fn person_link(
+    person: &baylee_protocol::social::Person,
+) -> crate::shellkit::avatar::PersonLink {
+    crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest)
+}
 mod effects;
 mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it
@@ -401,6 +409,9 @@ pub struct ChatUi {
     pub(crate) older_armed: Option<Option<String>>,
     /// The friends drawer stands.
     pub drawer: bool,
+    pub(crate) contacts: drawer::Navigation,
+    /// An inline reply dismisses its own card, without opening the panel.
+    pub(crate) answered: Option<u64>,
     /// The sheet over everything, when one is up.
     pub sheet: Option<sheet::Sheet>,
     /// The filter dialog for this tab, when up.
@@ -417,6 +428,8 @@ pub struct ChatUi {
     pub hint: Option<(social::ChatPhrase, f32)>,
     /// The drawer's search/add box.
     pub find: baylee_client_core::textbuf::TextBuffer,
+    /// A lobby notice keeps its answer separate from the open conversation.
+    pub(crate) reply: Option<crate::notices::Reply>,
     /// A small text box elsewhere (new group's name, a nickname) and what
     /// it is for.
     pub entry: Option<(Entry, baylee_client_core::textbuf::TextBuffer)>,
@@ -456,6 +469,8 @@ impl Default for ChatUi {
             older: None,
             older_armed: None,
             drawer: false,
+            answered: None,
+            contacts: default(),
             sheet: None,
             filters: None,
             chip_menu: false,
@@ -464,6 +479,7 @@ impl Default for ChatUi {
             forget_armed: false,
             hint: None,
             find: baylee_client_core::textbuf::TextBuffer::default(),
+            reply: None,
             entry: None,
             field: Field::Composer,
             follow: true,
@@ -532,6 +548,8 @@ pub enum Field {
     Composer,
     /// The friends drawer's search and add box.
     Find,
+    /// The one-line answer in a lobby notice.
+    Reply,
     /// A private, in-memory history search.
     History,
     /// [`ChatUi::entry`].
@@ -849,11 +867,28 @@ pub(crate) fn waiting(
     let view = machine.friends();
     let mut notices: Vec<Notice> = machine
         .waiting()
-        .map(|c| Notice {
-            glyph: glyph::CHAT,
-            text: crate::notices::conversation(Some(machine), &c.id, lang),
-            detail: Some(ChatPhrase::NoticeUnread.fill_count(lang, c.unread as usize, &[])),
-            about: About::Chat(c.id.clone()),
+        .map(|c| {
+            let recent = c.lines.iter().rev().find(|line| {
+                !line.hidden && line.from_tag().is_some_and(|tag| tag != machine.me().tag)
+            });
+            let sender = recent
+                .and_then(|line| line.from_tag())
+                .map(|tag| machine.person(tag));
+            let mut text = crate::notices::conversation(Some(machine), &c.id, lang);
+            if matches!(c.id, social::ConvId::Group { .. })
+                && let Some(who) = &sender
+            {
+                let name = rows::short_name(&machine.shown_name(who));
+                text = ChatPhrase::NoticeInGroup.fill(lang, &[&name, &text]);
+            }
+            Notice {
+                glyph: glyph::CHAT,
+                text,
+                detail: Some(ChatPhrase::NoticeUnread.fill_count(lang, c.unread as usize, &[])),
+                about: About::Chat(c.id.clone()),
+                at: recent.and_then(|line| i64::try_from(line.at / 1000).ok()),
+                sender,
+            }
         })
         .collect();
     notices.extend(view.incoming.iter().map(|person| Notice {
@@ -861,6 +896,8 @@ pub(crate) fn waiting(
         text: ChatPhrase::NoticeFriendRequest.fill(lang, &[&person.handle]),
         detail: None,
         about: About::FriendRequest(person.tag.clone()),
+        sender: Some(person.clone()),
+        at: None,
     }));
     notices.extend(view.invites.iter().map(|invite| {
         Notice {
@@ -873,6 +910,8 @@ pub(crate) fn waiting(
                 .fill(lang, &[&invite.from.handle, &invite.table]),
             detail: None,
             about: About::TableInvite(invite.id.clone()),
+            sender: Some(invite.from.clone()),
+            at: None,
         }
     }));
     notices.extend(view.group_invites.iter().map(|invite| Notice {
@@ -880,6 +919,8 @@ pub(crate) fn waiting(
         text: ChatPhrase::GroupInviteFrom.fill(lang, &[&invite.name, &invite.inviter.handle]),
         detail: None,
         about: About::GroupInvite(invite.group.clone()),
+        sender: Some(invite.inviter.clone()),
+        at: None,
     }));
     notices
 }
@@ -1017,7 +1058,6 @@ fn follow_the_zoom(
         Entity,
         Or<(
             With<window::LobbyChat>,
-            With<drawer::Drawer>,
             With<drawer::FriendsDoor>,
             With<sheet::SheetRoot>,
             With<menu::RowMenu>,

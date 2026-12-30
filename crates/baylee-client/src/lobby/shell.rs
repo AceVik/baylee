@@ -431,6 +431,16 @@ type LobbyRoots<'w, 's> = (
         's,
         (
             Entity,
+            &'static super::header::BellMenu,
+            Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiTargetCamera>>,
+            Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
+        ),
+    >,
+    Query<
+        'w,
+        's,
+        (
+            Entity,
             &'static super::front::door::CommunityRow,
             Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiTargetCamera>>,
             Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
@@ -479,7 +489,7 @@ pub(super) fn ui(
     mut builder_drawn: Local<Option<crate::buildui::Retained>>,
     mut rebuilds: ResMut<UiRebuilds>,
 ) {
-    let (root, mut tables, headers, desks, community_rows) = roots;
+    let (root, mut tables, headers, desks, bells, community_rows) = roots;
     let (width, height, margin) = windows
         .iter()
         .next()
@@ -703,6 +713,15 @@ pub(super) fn ui(
             commands.entity(entity).try_remove::<ChildOf>();
             crate::shellkit::retain::Kept::of(entity, camera, target)
         });
+    let show_bell = state.header_menu == Some(super::header::HeaderMenu::Bell)
+        && (super::header::wears_header(&state) || *state.lobby.screen() == Screen::Build);
+    let kept_bell = bells
+        .iter()
+        .find(|(_, menu, ..)| show_bell && menu.0 == kit.m && menu.1 == kit.lang())
+        .map(|(entity, _, camera, target)| {
+            commands.entity(entity).try_remove::<ChildOf>();
+            crate::shellkit::retain::Kept::of(entity, camera, target)
+        });
     for entity in &root {
         commands.entity(entity).try_despawn();
     }
@@ -769,6 +788,22 @@ pub(super) fn ui(
             },
         ))
         .id();
+
+    if let Some(bell) = kept_bell {
+        bell.attach(&mut commands, root);
+    } else if show_bell {
+        let bell = super::header::popover(
+            &mut commands,
+            &state,
+            kit,
+            super::header::HeaderMenu::Bell,
+            true,
+        );
+        commands
+            .entity(bell)
+            .insert(super::header::BellMenu(kit.m, kit.lang()));
+        commands.entity(root).add_child(bell);
+    }
 
     // Settings sit over the lobby rather than beside it: they are the
     // account's, not the gateway's, and coming back has to land exactly where

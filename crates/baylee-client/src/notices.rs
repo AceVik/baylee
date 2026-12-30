@@ -11,7 +11,13 @@
 
 pub(crate) mod bubble;
 mod card;
+mod movement;
+pub(crate) use card::disc;
+#[cfg(feature = "dev-control")]
+pub(crate) use movement::Plate as NoticeCard;
 mod countdown;
+mod reply;
+pub(crate) use reply::{Reply, answer};
 pub(crate) mod place;
 pub(crate) use card::conversation;
 #[cfg(test)]
@@ -21,9 +27,10 @@ use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::strips::BellItem;
 use baylee_client_core::lobby::{Screen, Tone};
 use baylee_client_core::manage::notices::Weight;
-use baylee_client_core::notices::{About, Item, Kind, Lane, Levels};
+use baylee_client_core::notices::{About, Kind, Lane, Levels};
 use baylee_client_core::settings_map;
 use baylee_client_core::social::{ChatCue, ChatToast};
+use baylee_client_kit::keyed;
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
@@ -41,6 +48,10 @@ const IN_THE_LOBBY: usize = 3;
 const AT_A_TABLE: usize = 1;
 
 /// How many cards there is room for.
+fn visible(place: Place, phone: bool) -> usize {
+    room(place).min(if phone { 2 } else { IN_THE_LOBBY })
+}
+
 fn room(place: Place) -> usize {
     if place == Place::Lobby {
         IN_THE_LOBBY
@@ -85,6 +96,10 @@ pub(crate) enum NoticePress {
     CloseUndo,
     /// A line of the bell's list: to what it is about.
     Go(About),
+    Decide(About, bool),
+    Reply(u64),
+    Send(u64),
+    AllRead,
 }
 
 /// Where the player is, as far as the lane is concerned.
@@ -115,16 +130,30 @@ pub(crate) struct Notices {
     cues: Vec<ChatCue>,
     pub(crate) last_modal_foot: Option<f32>,
     drawn: Option<Drawn>,
-    arrived: Vec<u64>,
+    cards: keyed::List<u64, card::Card>,
+    stack: Option<Entity>,
+    on_glass: bool,
+    clocks: Vec<Clock>,
+    more: Option<(Entity, Entity)>,
+    swept: Option<u64>,
+    pressed: Option<(u64, f32)>,
     /// The ids of what the administration said and the player was told of,
     /// for as long as the gateway lists them.
     told: Vec<String>,
+}
+
+struct Clock {
+    id: u64,
+    count: u32,
+    start: i64,
+    elapsed: f32,
 }
 
 /// What the lane was last drawn from.
 #[derive(Clone, Debug, PartialEq)]
 struct Drawn {
     cards: Vec<(u64, u32, What)>,
+    extra: usize,
     undo: Option<String>,
     place: Place,
     lang: Lang,
@@ -184,7 +213,7 @@ pub(crate) fn install(app: &mut App) {
         .init_resource::<bubble::Bubble>()
         .add_systems(
             Update,
-            (presses, bubble::presses).in_set(LaneSystems::Hears),
+            ((movement::swipe, presses).chain(), bubble::presses).in_set(LaneSystems::Hears),
         )
         .add_systems(
             Update,
@@ -192,7 +221,9 @@ pub(crate) fn install(app: &mut App) {
                 gather,
                 draw,
                 place::stand_over_the_update_card,
-                arrive,
+                card::tick,
+                movement::swing,
+                crate::social::fade::tick,
                 bubble::step,
                 bubble::draw,
                 bubble::fade,
@@ -205,7 +236,7 @@ pub(crate) fn install(app: &mut App) {
         )
         .add_systems(
             PostUpdate,
-            place::stand_over_the_update_card
+            (place::stand_over_the_update_card, movement::glide)
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),
         );
@@ -223,7 +254,8 @@ pub(crate) fn gather(
     phase: Option<Res<State<DuelPhase>>>,
     destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     modals: ModalStateQuery,
-    chat: Option<Res<ChatUi>>,
+    mut chat: Option<ResMut<ChatUi>>,
+    hover: Query<&RelativeCursorPosition, With<movement::Plate>>,
     (mut notices, mut bubble): (ResMut<Notices>, ResMut<bubble::Bubble>),
 ) {
     let notices = &mut *notices;
@@ -237,7 +269,7 @@ pub(crate) fn gather(
     };
     let (modal_up, foot) = modal_state(&modals);
     // The chat's own sheets are drawn by the chat.
-    let sheet_up = modal_up || chat.is_some_and(|ui| ui.sheet.is_some());
+    let sheet_up = modal_up || chat.as_ref().is_some_and(|ui| ui.sheet.is_some());
     notices.last_modal_foot = if modal_up {
         foot.or(notices.last_modal_foot)
     } else {
@@ -268,8 +300,54 @@ pub(crate) fn gather(
             deciding,
         );
     }
-    let most = room(notices.place);
-    notices.lane.step(time.delta_secs(), notices.held, most);
+    if let Some(ui) = chat.as_deref_mut()
+        && ui.answered.is_some()
+        && let Some(id) = ui.answered.take()
+    {
+        notices.lane.take(id);
+    }
+    let most = visible(notices.place, notices.on_glass);
+    if let Some(ui) = chat.as_deref_mut()
+        && ui.reply.as_ref().is_some_and(|r| {
+            at_table
+                || !notices.lane.up(false).any(|i| i.id == r.id)
+                || ui.field != crate::social::Field::Reply
+                || !ui.typing
+        })
+    {
+        ui.reply = None;
+        if ui.field == crate::social::Field::Reply {
+            ui.typing = false;
+            ui.field = crate::social::Field::Composer;
+        }
+    }
+    let paused = chat.as_ref().is_some_and(|ui| ui.typing)
+        || hover.iter().any(RelativeCursorPosition::cursor_over)
+        || notices.pressed.is_some();
+    let dt = if paused { 0. } else { time.delta_secs() };
+    notices.clocks.retain(|c| {
+        notices
+            .lane
+            .up(false)
+            .any(|i| i.id == c.id && i.count == c.count)
+    });
+    for (index, item) in notices.lane.up(notices.held).enumerate() {
+        let clock = if let Some(c) = notices.clocks.iter_mut().find(|c| c.id == item.id) {
+            c
+        } else {
+            notices.clocks.push(Clock {
+                id: item.id,
+                count: item.count,
+                start: crate::wallclock::unix(),
+                elapsed: 0.,
+            });
+            notices.clocks.last_mut().expect("clock just added")
+        };
+        if index < most && !item.asks {
+            clock.elapsed += dt;
+        }
+    }
+    notices.lane.step(dt, notices.held, most);
 }
 
 /// The lobby's line, the bell and the ranked search.
@@ -482,8 +560,57 @@ fn presses(
     mut lobby: Option<ResMut<LobbyState>>,
     mut notices: ResMut<Notices>,
 ) {
+    let swept = notices.bypass_change_detection().swept.take();
     for press in clicks.read() {
+        if matches!(&press, NoticePress::Open(id)|NoticePress::Close(id)|NoticePress::Button(id,_)|NoticePress::Reply(id)|NoticePress::Send(id) if Some(*id)==swept)
+        {
+            continue;
+        }
         match press {
+            NoticePress::Reply(id) => {
+                if let Some(ui) = ui.as_deref_mut() {
+                    reply::begin(&notices, ui, id);
+                }
+            }
+            NoticePress::Send(id) => {
+                if let (Some(host), Some(ui)) = (host.as_deref_mut(), ui.as_deref_mut())
+                    && ui.reply.as_ref().is_some_and(|r| r.id == id)
+                {
+                    answer(host, ui);
+                }
+            }
+            NoticePress::Decide(about, accept) => {
+                use baylee_client_core::social::Intent;
+                if let Some(host) = host.as_deref_mut()
+                    && host.machine().is_some_and(|m| !m.settled(&about))
+                {
+                    let intent = match about {
+                        About::FriendRequest(tag) if accept => Intent::Accept { tag },
+                        About::FriendRequest(tag) => Intent::Decline { tag },
+                        About::GroupInvite(id) if accept => Intent::JoinGroup { id },
+                        About::GroupInvite(id) => Intent::DeclineGroup { id },
+                        About::TableInvite(id) => Intent::AnswerInvite { id, accept },
+                        _ => continue,
+                    };
+                    host.act(intent);
+                    if let Some(lobby) = lobby.as_deref_mut() {
+                        lobby.header_menu = None;
+                    }
+                }
+            }
+            NoticePress::AllRead => {
+                if let Some(lobby) = lobby.as_deref_mut() {
+                    lobby.bell.read_all();
+                }
+                if let Some(host) = host.as_deref_mut()
+                    && let Some(machine) = host.machine()
+                {
+                    let ids: Vec<_> = machine.waiting().map(|c| c.id.clone()).collect();
+                    for id in ids {
+                        host.act(baylee_client_core::social::Intent::MarkRead(id));
+                    }
+                }
+            }
             NoticePress::Button(id, index) => {
                 let intent = notices.lane.take(id).and_then(|item| match item.what {
                     What::Social(toast) => toast.actions.into_iter().nth(index).map(|(_, i)| i),
@@ -533,6 +660,9 @@ pub(crate) fn draw(
     input: Option<Res<crate::shellkit::InputClass>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     lanes: Query<Entity, With<ToastLane>>,
+    chat: Option<Res<ChatUi>>,
+    time: Option<Res<Time>>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
 ) {
     let notices = &mut *notices;
     let lang = settings.as_deref().map_or_else(
@@ -540,23 +670,43 @@ pub(crate) fn draw(
         |s| Lang::of(&s.lang),
     );
     let machine = host.as_deref().and_then(SocialHost::machine);
-    let most = room(notices.place);
+    let mut metrics = crate::update::overlay_metrics(
+        windows.iter().next(),
+        ui.as_deref(),
+        settings.as_deref(),
+        input.as_deref(),
+    );
+    notices.on_glass = metrics.on_a_phones_glass();
+    if notices.on_glass
+        && let Some(scale) = ui.as_deref()
+    {
+        metrics.factor /= scale.0;
+    }
+    let most = visible(notices.place, notices.on_glass);
     let undo = (!notices.held && notices.place == Place::Lobby)
         .then(|| lobby.as_deref().and_then(LobbyState::undo_words))
         .flatten();
-    let up = || notices.lane.up(notices.held).take(most);
+    let reply = chat.as_ref().and_then(|u| u.reply.as_ref());
+    // While typing, keep a place for this card even through a burst.
+    let up = || {
+        let visible = || notices.lane.up(notices.held);
+        let pinned = reply.and_then(|r| visible().skip(most).find(|i| i.id == r.id));
+        visible()
+            .take(most - usize::from(pinned.is_some()))
+            .chain(pinned)
+    };
     let mut now = Drawn {
+        extra: if notices.place == Place::Lobby {
+            notices.lane.up(notices.held).count().saturating_sub(most)
+        } else {
+            0
+        },
         cards: Vec::new(),
         undo,
         place: notices.place,
         lang,
         quote: machine.is_none_or(|m| m.prefs().toast_text),
-        m: crate::update::overlay_metrics(
-            windows.iter().next(),
-            ui.as_deref(),
-            settings.as_deref(),
-            input.as_deref(),
-        ),
+        m: metrics,
     };
     let empty = up().next().is_none() && now.undo.is_none();
     // Asked on every frame, so the cards are copied only to be drawn.
@@ -567,48 +717,141 @@ pub(crate) fn draw(
             .map(|(id, count, what)| (*id, *count, what));
         up().map(|i| (i.id, i.count, &i.what)).eq(cards) && drawn.but_for_the_cards(&now)
     });
+    let same = same
+        && notices
+            .drawn
+            .as_ref()
+            .is_some_and(|old| old.extra == now.extra);
     if same && (empty || !lanes.is_empty()) {
+        if chat.as_ref().is_some_and(DetectChanges::is_changed) {
+            for (id, _, _) in &notices.drawn.as_ref().expect("same drawing").cards {
+                if let Some((_, card)) = notices.cards.get(id) {
+                    card::show_reply(&mut commands, card, reply);
+                }
+            }
+        }
         return;
     }
     now.cards = up().map(|i| (i.id, i.count, i.what.clone())).collect();
-    let Some(fonts) = fonts else {
-        return;
-    };
-    for lane in &lanes {
-        commands.entity(lane).try_despawn();
-    }
-    notices
-        .arrived
-        .retain(|id| now.cards.iter().any(|(shown, ..)| shown == id));
-    if empty {
-        notices.drawn = Some(now);
-        return;
-    }
+    let Some(fonts) = fonts else { return };
     let kit = Kit {
         fonts: &fonts,
         m: now.m,
         language: lang,
     };
-    let lane = spawn_lane(&mut commands, kit, &now, notices.last_modal_foot, &cards);
-    if let Some(words) = &now.undo {
-        let card = card::undo(&mut commands, kit, words);
-        commands.entity(lane).add_child(card);
+    let existing = lanes.iter().next().filter(|_| {
+        notices
+            .drawn
+            .as_ref()
+            .is_some_and(|old| old.but_for_the_cards(&now))
+    });
+    let animate = time.is_some() && !prefs.is_some_and(|p| p.all().reduce_motion);
+    if existing.is_none() || empty {
+        for lane in &lanes {
+            if animate && empty && existing.is_some() && !notices.held {
+                commands
+                    .entity(lane)
+                    .remove::<(ToastLane, LaneRest, crate::social::window::ChatSurface)>();
+                for root in notices.cards.entities() {
+                    movement::out(&mut commands, *root);
+                }
+                commands.queue(move |world: &mut World| {
+                    if world.get_entity(lane).is_ok() {
+                        crate::social::fade::retire(world, lane, 0.16);
+                    }
+                });
+            } else {
+                commands.entity(lane).try_despawn();
+            }
+        }
+        notices.cards = default();
+        notices.stack = None;
+        notices.more = None;
     }
-    let shown: Vec<&Item<What>> = notices.lane.up(notices.held).take(most).collect();
-    for item in shown {
-        let card = card::draw(&mut commands, kit, machine, item);
-        if !notices.arrived.contains(&item.id) {
-            notices.arrived.push(item.id);
-            commands.entity(card).insert((
-                Arriving(0.0),
-                UiTransform {
-                    translation: Val2::px(18.0, 6.0),
-                    scale: Vec2::splat(0.95),
+    if empty {
+        notices.drawn = Some(now);
+        return;
+    }
+    let lane = existing.unwrap_or_else(|| {
+        let lane = spawn_lane(&mut commands, kit, &now, notices.last_modal_foot, &cards);
+        if let Some(words) = &now.undo {
+            let undo = card::undo(&mut commands, kit, words);
+            commands.entity(lane).add_child(undo);
+        }
+        lane
+    });
+    let stack = *notices.stack.get_or_insert_with(|| {
+        let stack = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px_fixed(kit.m.gap),
                     ..default()
                 },
-            ));
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(lane).add_child(stack);
+        stack
+    });
+    let items = up().map(|item| (item.id, item));
+    keyed::sync(
+        &mut commands,
+        stack,
+        &mut notices.cards,
+        items,
+        |commands, item| {
+            let card = card::draw(commands, kit, machine, item, now.place == Place::Lobby);
+            commands
+                .entity(card.root)
+                .insert((movement::Plate(item.id), movement::Slot::default()));
+            if animate {
+                movement::enter(commands, card.root);
+            }
+            card::show_reply(commands, &card, reply);
+            (card.root, card)
+        },
+        |commands, _, card, item| {
+            if !notices.drawn.as_ref().is_some_and(|d| {
+                d.cards.iter().any(|(id, count, what)| {
+                    *id == item.id && *count == item.count && *what == item.what
+                })
+            }) {
+                card::patch(commands, kit, machine, card, item);
+            }
+            card::show_reply(commands, card, reply);
+        },
+        |commands, root, card| {
+            if animate && !notices.held && !notices.lane.up(false).any(|i| i.id == card.id) {
+                commands.entity(lane).add_child(root);
+                commands
+                    .entity(root)
+                    .remove::<(movement::Slot, movement::Plate)>();
+                movement::leave(commands, root);
+            } else {
+                commands.entity(root).try_despawn();
+            }
+        },
+    );
+    if notices
+        .drawn
+        .as_ref()
+        .is_none_or(|old| old.extra != now.extra)
+        || existing.is_none()
+    {
+        if now.extra == 0 {
+            if let Some((root, _)) = notices.more.take() {
+                commands.entity(root).try_despawn();
+            }
+        } else if let Some((_, words)) = notices.more {
+            commands
+                .entity(words)
+                .insert(movement::more_text(kit, now.extra));
+        } else {
+            let more = movement::more(&mut commands, kit, now.extra);
+            commands.entity(lane).add_child(more.0);
+            notices.more = Some(more);
         }
-        commands.entity(lane).add_child(card);
     }
     notices.drawn = Some(now);
 }
@@ -650,7 +893,7 @@ fn spawn_lane(
                     Val::Auto
                 },
                 bottom,
-                width: kit.m.px(290.0),
+                width: kit.m.px(360.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: px_fixed(kit.m.gap),
                 ..default()
@@ -670,35 +913,6 @@ fn spawn_lane(
             .insert((rest, crate::social::drawer::LaneBase { right, bottom }));
     }
     lane
-}
-
-/// A card on its way in (`0.0..=1.0`).
-#[derive(Component)]
-pub(crate) struct Arriving(f32);
-
-fn arrive(
-    mut commands: Commands,
-    time: Res<Time>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    mut cards: Query<(Entity, &mut Arriving, &mut UiTransform)>,
-) {
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let dt = time.delta_secs().min(0.05);
-    for (card, mut way, mut transform) in &mut cards {
-        way.0 = if still {
-            1.0
-        } else {
-            (way.0 + dt / 0.15).min(1.0)
-        };
-        let ease = 1.0 - (1.0 - way.0).powi(3);
-        transform.translation = Val2::px((1.0 - ease) * 18.0, (1.0 - ease) * 6.0);
-        transform.scale = Vec2::splat(0.95 + 0.05 * ease);
-        if way.0 >= 1.0 {
-            transform.translation = Val2::ZERO;
-            transform.scale = Vec2::ONE;
-            commands.entity(card).try_remove::<Arriving>();
-        }
-    }
 }
 
 /// Plays what the chat and the lane asked for. Drained even without a

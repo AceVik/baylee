@@ -396,8 +396,13 @@ pub fn format_badge_count(unread: usize) -> String {
     }
 }
 
+/// Text in the retained bell's count. The parent is its badge.
+#[derive(Component)]
+pub struct BellCount;
+
 /// The bell: its glyph, and the unread count on it when there is one.
 pub fn bell(commands: &mut Commands, kit: Kit, unread: usize, action: impl Bundle) -> Entity {
+    let phone = kit.m.frame == Frame::Phone;
     let face = commands
         .spawn((
             Node {
@@ -423,19 +428,33 @@ pub fn bell(commands: &mut Commands, kit: Kit, unread: usize, action: impl Bundl
             Pickable::IGNORE,
         ))
         .id();
+    if phone {
+        commands
+            .entity(glyph)
+            .insert(UiTransform::from_translation(Val2 {
+                x: px_fixed(-6.),
+                y: px_fixed(2.),
+            }));
+    }
     commands.entity(face).add_child(glyph);
-    if unread > 0 {
+    {
         let count = commands
             .spawn((
                 Role::Count,
-                // Sized by its number, never under 16: a scaled height
-                // shorter than the digit's line let it spill (step 1).
+                if unread > 0 {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                },
                 Node {
+                    position_type: PositionType::Absolute,
+                    top: px_fixed(if phone { -4. } else { -2. }),
+                    left: if phone { Val::Auto } else { Val::Percent(60.) },
+                    right: if phone { px_fixed(-2.) } else { Val::Auto },
                     min_width: px_fixed(18.0),
                     min_height: px_fixed(18.0),
                     padding: UiRect::axes(px_fixed(5.0), px_fixed(0.0)),
                     border: UiRect::all(px_fixed(1.0)),
-                    margin: UiRect::left(kit.m.px(-6.0)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
@@ -455,6 +474,7 @@ pub fn bell(commands: &mut Commands, kit: Kit, unread: usize, action: impl Bundl
             .id();
         let n = commands
             .spawn((
+                BellCount,
                 Text::new(format_badge_count(unread)),
                 tf_bold(kit.fonts, kit.m.small),
                 TextColor(tokens::OPAQUE),

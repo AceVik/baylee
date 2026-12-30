@@ -91,6 +91,7 @@
 
 mod archetypes;
 mod changed;
+mod contacts;
 mod filming;
 mod hand;
 mod heap;
@@ -1028,6 +1029,7 @@ impl Plugin for DevControlPlugin {
         hand::install(app);
         app.init_resource::<changed::Tally>()
             .add_systems(Last, changed::watch);
+        contacts::install(app);
     }
 }
 

@@ -202,3 +202,43 @@ fn the_listing_can_veto_a_share_but_never_supply_one() {
         assert!(host.asks.is_empty());
     });
 }
+
+#[test]
+fn presence_and_typing_keep_both_the_row_and_the_field() {
+    let mut app = app_with_machine();
+    app.world_mut().resource_mut::<ChatUi>().drawer = true;
+    app.add_systems(Update, sync_drawer);
+    report(&mut app, room("g"), Shown::Online);
+    app.update();
+    let row = |app: &mut App| {
+        let w = app.world_mut();
+        w.query::<(Entity, &DrawerRowTarget)>()
+            .iter(w)
+            .find(|(_, key)| key.0 == TAG)
+            .unwrap()
+            .0
+    };
+    let before = row(&mut app);
+    let search = press_of(&mut app, &DrawerPress::Find);
+    for (state, s) in [
+        (Shown::Offline, "B"),
+        (Shown::Online, "Bo"),
+        (Shown::Away, "Bob"),
+    ] {
+        report(&mut app, room("g"), state);
+        app.world_mut().resource_mut::<ChatUi>().find =
+            baylee_client_core::textbuf::TextBuffer::new(s);
+        app.update();
+        assert_eq!(row(&mut app), before);
+        assert_eq!(press_of(&mut app, &DrawerPress::Find), search);
+    }
+    app.update();
+    let w = app.world_mut();
+    w.clear_trackers();
+    app.update();
+    let w = app.world_mut();
+    for e in [before, search] {
+        assert!(!w.entity(e).get_ref::<Children>().unwrap().is_changed());
+        assert!(!w.entity(e).get_ref::<Node>().unwrap().is_changed());
+    }
+}

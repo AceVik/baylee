@@ -150,6 +150,10 @@ fn bubble(rig: &mut Rig) -> Option<(Entity, String)> {
     let mut said = String::new();
     let mut walk = vec![root];
     while let Some(at) = walk.pop() {
+        // The sender's monogram belongs to the portrait, not the sentence.
+        if world.get::<crate::shellkit::avatar::Avatar>(at).is_some() {
+            continue;
+        }
         if let Some(text) = world.get::<Text>(at) {
             said.push_str(&text.0);
         }

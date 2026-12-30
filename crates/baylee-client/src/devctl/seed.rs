@@ -38,6 +38,8 @@ struct Seed {
     /// Advance the passage by one measured interval while the scene is paused.
     plane_step_ms: Option<u16>,
     friends: usize,
+    /// Alternate presence snapshots for the offline contacts film.
+    friend_away: bool,
     requests: bool,
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
@@ -708,7 +710,15 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
             } else if seed.friends == 0 && !seed.arrivals.is_empty() {
                 vec![friend(0)]
             } else {
-                (0..seed.friends).map(friend).collect()
+                (0..seed.friends)
+                    .map(|i| {
+                        let mut person = friend(i);
+                        if i == 0 && seed.friend_away {
+                            person.presence.status = Shown::Offline;
+                        }
+                        person
+                    })
+                    .collect()
             },
             groups: if seed.arrivals.is_empty() {
                 Vec::new()

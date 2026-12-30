@@ -1,0 +1,9 @@
+NoticeMore = и ещё { $count }
+NoticeEarlier = Ранее
+NoticeReadAll = Прочитать всё
+NoticeInGroup = { $player } в группе «{ $group }»
+RequestHandle = Отправить заявку
+ContactIncoming = Входящий запрос
+ContactSent = Запрос отправлен
+ContactOptions = Ещё
+NoticeNow = Сейчас

@@ -10,7 +10,7 @@ use super::older::{FIRST, hear, rig, sit};
 use super::pane::Rig;
 use crate::lobby::LobbyState;
 use crate::notices::{self, NoticePress, Notices, What};
-use crate::social::{SocialHost, UiAsk, waiting};
+use crate::social::{ChatUi, SocialHost, UiAsk, waiting};
 use crate::ui_button::testing;
 use crate::{Duel, DuelPhase};
 
@@ -56,6 +56,53 @@ fn ask(rig: &mut Rig, asked: bool) {
         baylee_core::ids::PlayerId::new(1)
     });
     rig.app.world_mut().resource_mut::<Duel>().view = Some(view);
+}
+
+#[test]
+fn a_quick_reply_keeps_the_draft_and_sends_a_slash_literally() {
+    let mut rig = with_the_lane(false);
+    rig.composer_says("unfinished thought");
+    rig.bob_says("hello");
+    rig.frames(2);
+    let about = waiting(rig.machine(), baylee_client_core::Lang::En)
+        .remove(0)
+        .about;
+    let About::Chat(conv) = about else {
+        panic!("whisper")
+    };
+    let reply = rig
+        .app
+        .world_mut()
+        .query::<(Entity, &NoticePress)>()
+        .iter(rig.app.world())
+        .find_map(|(e, p)| matches!(p, NoticePress::Reply(_)).then_some(e))
+        .expect("reply button");
+    testing::click(&mut rig.app, reply);
+    rig.ui()
+        .reply
+        .as_mut()
+        .expect("answer field")
+        .words
+        .insert("/leave");
+    rig.app
+        .world_mut()
+        .resource_scope(|world, mut host: Mut<SocialHost>| {
+            notices::answer(&mut host, &mut world.resource_mut::<ChatUi>());
+        });
+    let machine = rig.machine();
+    assert_eq!(machine.composer().text(), "unfinished thought");
+    // Bob's fixture uses a fixed clock. Alice's local echo may precede his
+    // line, so identify it by author in the addressed conversation.
+    let own: Vec<_> = machine
+        .conversation(&conv)
+        .unwrap()
+        .lines
+        .iter()
+        .filter(|line| line.from_tag() == Some(machine.me().tag.as_str()))
+        .map(|line| line.body().unwrap().text.as_str())
+        .collect();
+    assert_eq!(own, ["/leave"]);
+    assert!(rig.ui().reply.is_none());
 }
 
 #[test]

@@ -348,6 +348,11 @@ pub(super) fn has_the_caret(
             }
         }
         Field::Find => soft.serve(Place::ChatFind, FieldKind::Name, &ui.find),
+        Field::Reply => {
+            if let Some(reply) = &ui.reply {
+                soft.serve(Place::ChatEntry, FieldKind::Message, &reply.words);
+            }
+        }
         Field::History => {
             if let Some(words) = &ui.history_find {
                 soft.serve(Place::ChatHistory, FieldKind::Name, words);
@@ -454,6 +459,11 @@ fn paste_into(host: &mut SocialHost, ui: &mut ChatUi, text: &str) {
             }
         }
         Field::Find => ui.find.replace_selection(&one_line(text)),
+        Field::Reply => {
+            if let Some(reply) = &mut ui.reply {
+                reply.words.replace_selection(&one_line(text));
+            }
+        }
         Field::History => {
             if let Some(buffer) = ui.history_find.as_mut() {
                 let available = 64_usize.saturating_sub(buffer.text().chars().count());
@@ -478,6 +488,7 @@ fn small(ui: &mut ChatUi) -> Option<&mut TextBuffer> {
     match ui.field {
         Field::Composer => None,
         Field::Find => Some(&mut ui.find),
+        Field::Reply => ui.reply.as_mut().map(|reply| &mut reply.words),
         Field::History => ui.history_find.as_mut(),
         Field::Entry => ui.entry.as_mut().map(|(_, buffer)| buffer),
     }
@@ -492,6 +503,16 @@ fn other_box(
     command: bool,
     shift: bool,
 ) {
+    if ui.field == Field::Find {
+        match key.logical_key {
+            Key::ArrowUp | Key::ArrowDown => {
+                ui.contacts.walk(key.logical_key == Key::ArrowDown);
+                return;
+            }
+            Key::Enter if ui.contacts.take() => return,
+            _ => {}
+        }
+    }
     let Some(buffer) = small(ui) else {
         if ui.field == Field::Entry {
             ui.typing = false;
@@ -500,6 +521,9 @@ fn other_box(
     };
     match &key.logical_key {
         Key::Escape => {
+            if ui.field == Field::Reply {
+                ui.reply = None;
+            }
             if ui.field == Field::History {
                 ui.history_find = None;
             }
@@ -535,6 +559,7 @@ fn other_box(
 /// Enter in the drawer's search or the small entry box.
 pub(crate) fn answer_box(host: &mut SocialHost, ui: &mut ChatUi) {
     match ui.field {
+        Field::Reply => crate::notices::answer(host, ui),
         Field::History => {
             ui.typing = false;
             ui.swallow = true;

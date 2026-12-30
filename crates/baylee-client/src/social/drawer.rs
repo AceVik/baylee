@@ -8,7 +8,7 @@
 //! (`Action::Friends`), `/friends` and the chat's head open it too.
 
 use super::friend_table::Visit;
-use super::zoom::{a_sheet, fpx, least, rim, z, zpx};
+use super::zoom::{a_sheet, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::presence::Choice;
@@ -20,16 +20,32 @@ use bevy::ui::{RelativeCursorPosition, ScrollPosition};
 use super::window::ChatSurface;
 use super::{ChatUi, Entry, Field, SocialHost, UiAsk};
 use crate::ambience::Feel;
-use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
+use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold};
 use crate::shellkit::controls::{self, Live, Weight};
-use crate::shellkit::surfaces::{self, SheetHeader};
-use crate::shellkit::{px_fixed, tokens};
+use crate::shellkit::{surfaces, tokens};
+
+mod frame;
+mod line;
+#[cfg(feature = "dev-control")]
+pub(crate) use line::Tools as ContactRow;
+mod order;
+mod sync;
+pub(crate) use order::Navigation;
+use sync::sync_drawer;
+
+fn touch() -> bool {
+    a_sheet() || super::zoom::finger(0.) > 0.
+}
+
+fn drawer_width(zoom: super::zoom::Zoom, phone: bool) -> f32 {
+    ((if phone || zoom.1.sheet { 320. } else { WIDTH }) * zoom.0).round()
+}
 
 mod context;
 use context::{animate_context_menu, sync_context_menu};
 
 /// The drawer's width.
-const WIDTH: f32 = 340.0;
+const WIDTH: f32 = 360.0;
 
 /// The drawer's root.
 #[derive(Component)]
@@ -46,6 +62,7 @@ pub(crate) enum DrawerPress {
     Toggle,
     Close,
     Find,
+    Fold(order::Section, bool),
     Add(String),
     Accept(String),
     Decline(String),
@@ -93,7 +110,7 @@ struct DrawerScrollbar(Entity);
 /// Target key on a friend (`tag`) or group (`grp:{id}`) row in the drawer:
 /// right-clicking the row or pressing its `...` button opens [`DrawerContextMenu`].
 #[derive(Component, Clone, Debug)]
-struct DrawerRowTarget(String);
+pub(crate) struct DrawerRowTarget(pub(crate) String);
 
 /// The floating context menu for a friend or group in the drawer.
 #[derive(Component)]
@@ -110,6 +127,7 @@ struct DrawerMenuAt(Vec2);
 /// Installs the drawer.
 pub(crate) fn install(app: &mut App) {
     crate::ui_button::install(app);
+    crate::shellkit::entry::install::<ChatUi>(app);
     app.init_resource::<DrawerSlide>()
         .init_resource::<DrawerMenuAt>()
         .add_systems(
@@ -122,6 +140,8 @@ pub(crate) fn install(app: &mut App) {
                 presses,
                 sync_door,
                 sync_drawer,
+                line::reveal,
+                line::advance,
                 sync_context_menu,
                 animate_context_menu,
             )
@@ -277,7 +297,7 @@ fn clear_of(window: &Node, lane: (f32, f32, f32), zoom: f32) -> Option<f32> {
 
 /// Keeps the lane of notices in the content area: left of the friends list
 /// (RC: it was clipped by it) and clear of the chat's window. A phone's lane
-/// hangs from the top and is left alone; without a session, or at a table,
+/// hangs from the top. Only fixed-width cards step aside for the sheet. Without a session, or at a table,
 /// it stands where it was put.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: the lane, its node and where it stood
 fn clear_the_lane(
@@ -313,6 +333,13 @@ fn clear_the_lane(
             commands.entity(lane).try_insert(base);
             base
         });
+        if let (Val::Px(edge), Val::Auto, Val::Px(_)) = (base.right, base.bottom, node.width) {
+            let right = px(edge + (slide.0 * drawer_width(*zoom, true)).round());
+            if node.right != right {
+                node.right = right;
+            }
+            continue;
+        }
         let (Val::Px(right), Val::Px(bottom)) = (base.right, base.bottom) else {
             continue;
         };
@@ -419,8 +446,18 @@ fn slide_the_drawer(
     if (slide.0 - t).abs() > f32::EPSILON {
         slide.0 = t;
     }
-    let room = slide.room(zoom.0);
-    let width = (WIDTH * zoom.0).round();
+    let width = drawers
+        .iter()
+        .next()
+        .and_then(|(n, _, _)| {
+            if let Val::Px(w) = n.width {
+                Some(w)
+            } else {
+                None
+            }
+        })
+        .unwrap_or(WIDTH * zoom.0);
+    let room = (slide.0 * width).round();
     let header = if at_table {
         0.0
     } else {
@@ -662,9 +699,18 @@ fn drawer_row_clicks(
 }
 
 /// The drawer's presses.
-#[allow(clippy::too_many_lines)] // one arm per control
+#[allow(
+    clippy::too_many_lines,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)] // one arm per control
 fn presses(
     mut clicks: Clicks<DrawerPress>,
+    (time, mut last, mut page): (
+        Option<Res<Time>>,
+        Local<Option<(String, f64)>>,
+        Option<ResMut<crate::lobby::ranked_profile::Page>>,
+    ),
     taps: Option<MessageReader<bevy::picking::events::PointerClick>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
@@ -676,7 +722,13 @@ fn presses(
         Option<Res<super::zoom::Zoom>>,
     ),
 ) {
-    let clicked: Vec<DrawerPress> = clicks.read();
+    let mut clicked: Vec<DrawerPress> = clicks.read();
+    if ui.contacts.open {
+        ui.contacts.open = false;
+        if let Some((_, action)) = &ui.contacts.cursor {
+            clicked.push(action.clone());
+        }
+    }
     let ui = &mut *ui;
     if *more != ui.drawer_menu {
         more.clone_from(&ui.drawer_menu);
@@ -694,7 +746,7 @@ fn presses(
     let logical_w = windows.iter().next().map_or(1280.0, |w| {
         crate::hud::scale::desktop_space(w, scale.as_deref()).x
     });
-    // On narrow viewports where Drawer (340px) + Chat (320px min) cannot fit
+    // On narrow viewports where drawer and chat cannot fit
     // side-by-side, opening a conversation steps the drawer aside cleanly.
     let narrow_for_both = logical_w < (WIDTH + 344.0) * zoom_factor;
     for press in clicked {
@@ -707,6 +759,9 @@ fn presses(
                 if ui.field == Field::Find {
                     ui.typing = false;
                 }
+            }
+            DrawerPress::Fold(section, fold) => {
+                ui.contacts.folds.insert(section, fold);
             }
             DrawerPress::Find => {
                 ui.typing = true;
@@ -721,6 +776,21 @@ fn presses(
             DrawerPress::Decline(tag) => host.act(Intent::Decline { tag }),
             DrawerPress::Cancel(tag) => host.act(Intent::Cancel { tag }),
             DrawerPress::Whisper(tag) => {
+                if let Some(t) = time.as_ref().map(|t| t.elapsed_secs_f64()) {
+                    if last
+                        .as_ref()
+                        .is_some_and(|(who, when)| *who == tag && t - when < 0.38)
+                        && let Some(page) = page.as_deref_mut()
+                        && let Some(m) = host.machine()
+                        && let p = m.person(&tag)
+                        && !p.guest
+                    {
+                        page.open(&p.handle);
+                        *last = None;
+                        continue;
+                    }
+                    *last = Some((tag.clone(), t));
+                }
                 host.act(Intent::Whisper { tag });
                 ui.typing = true;
                 ui.field = Field::Composer;
@@ -1038,65 +1108,6 @@ fn sync_door(
     }
 }
 
-/// A contact's avatar (`28×28`): the disc every place draws for this person
-/// (`shellkit::avatar`: their picture, or their monogram on their tint),
-/// held back while they are offline, with their presence as a dot at its
-/// foot.
-fn person_avatar(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    name: &str,
-    shown: Shown,
-    guest: bool,
-) -> Entity {
-    let dot_fill = super::card::presence_ink(shown);
-    let disc =
-        crate::shellkit::avatar::disc_as(commands, fonts, name, z(28.0), shown == Shown::Offline);
-    if guest {
-        commands
-            .entity(disc)
-            .insert(crate::lobby::ranked_profile::Guest);
-    }
-    // The dot hangs past the disc's rim, so it is the disc's sibling in a
-    // holder and not its child: the disc clips what it holds to its circle.
-    let holder = commands
-        .spawn((
-            Node {
-                width: zpx(28.0),
-                height: zpx(28.0),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-            children![(
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: zpx(-2.0),
-                    bottom: zpx(-2.0),
-                    width: zpx(9.0),
-                    height: zpx(9.0),
-                    border: UiRect::all(zpx(1.5)),
-                    border_radius: BorderRadius::all(zpx(5.0)),
-                    ..default()
-                },
-                BackgroundColor(dot_fill),
-                BorderColor::all(super::rows::LOBBY_GROUND),
-                ZIndex(1),
-                Pickable::IGNORE,
-            )],
-        ))
-        .add_child(disc)
-        .id();
-    if !guest {
-        commands.entity(holder).insert((
-            UiButton,
-            Pickable::default(),
-            crate::lobby::ranked_profile::OpenProfile(name.to_owned()),
-        ));
-    }
-    holder
-}
-
 /// The words of the player's own choice.
 const fn choice_phrase(choice: Choice) -> ChatPhrase {
     match choice {
@@ -1138,6 +1149,7 @@ pub(crate) fn place_words(shown: Shown, place: Option<&Place>, lang: Lang) -> St
     }
 }
 
+#[cfg(test)]
 fn small_button(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -1221,31 +1233,6 @@ fn invites_here(lobby: Option<&crate::LobbyState>, at_table: bool) -> bool {
     !at_table && lobby.is_some_and(|lobby| lobby.central_handle().is_some())
 }
 
-/// "Invite a friend…": opens the invite sheet (`lobby::invites`), drawn
-/// as the drawer's other actions are.
-fn invite_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
-    let kit = super::zoom::kit(fonts);
-    let button = controls::button_compact_squared(
-        commands,
-        kit,
-        Some(crate::hud::glyph::USER_PLUS),
-        ChatPhrase::InviteFriendButton.text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        crate::lobby::invites::OpenInvites,
-    );
-    if !kit.m.touch() {
-        commands
-            .entity(button)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.min_width = Val::Auto;
-                node.min_height = Val::Auto;
-            });
-    }
-    button
-}
-
 fn entry_button(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -1258,81 +1245,6 @@ fn entry_button(
         Some(reason) => kit_button(commands, fonts, label, weight, None, Some(&reason)),
         None => kit_button(commands, fonts, label, weight, Some(press), None),
     }
-}
-
-fn icon_button(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    glyph: char,
-    press: DrawerPress,
-) -> Entity {
-    commands
-        .spawn((
-            UiButton,
-            press,
-            Node {
-                width: fpx(24.0),
-                height: fpx(24.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            Feel::tinting_to(Color::NONE, tokens::HOVER),
-            children![(
-                Text::new(glyph.to_string()),
-                icon_tf(fonts, z(11.0)),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id()
-}
-
-/// A person's or a group's row at rest: a wash of the drawer's ground, so a
-/// list reads as a list and not as a stack of boxes (owner, 12.11.2026:
-/// "verschönere die Optik vom Chat und Kontakte"). Under the pointer it is
-/// the card it was, with the accent's rim.
-const ROW_REST: Color = Color::srgba(0.17, 0.12, 0.075, 0.40);
-const ROW_HOT: Color = Color::srgba(0.27, 0.195, 0.115, 0.96);
-/// How strongly a row's rim is drawn at rest.
-const ROW_RIM: f32 = 0.20;
-
-/// A section's heading: its words, and a hairline running out to the
-/// drawer's edge. Exactly as high as the words alone, which the windowed
-/// friends list counts on.
-fn heading(commands: &mut Commands, fonts: &UiFonts, text: String) -> Entity {
-    commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: zpx(8.0),
-                margin: UiRect::new(zpx(0.0), zpx(0.0), zpx(10.0), zpx(4.0)),
-                ..default()
-            },
-            Pickable::IGNORE,
-            children![
-                (
-                    Text::new(text.to_uppercase()),
-                    tf_bold(fonts, z(10.5)),
-                    TextColor(tokens::MUTED),
-                    Pickable::IGNORE,
-                ),
-                (
-                    Node {
-                        flex_grow: 1.0,
-                        height: zpx(1.0),
-                        ..default()
-                    },
-                    BackgroundColor(tokens::BORDER.with_alpha(0.30)),
-                    Pickable::IGNORE,
-                ),
-            ],
-        ))
-        .id()
 }
 
 /// The recent players the drawer offers: at most eight, the latest first,
@@ -1362,76 +1274,6 @@ fn suggested(
         .collect()
 }
 
-/// One line of the list. It never wraps: its words give way to its buttons,
-/// which stay beside them (owner, 02.12.2026: "so dass line wrap nicht
-/// entsteht und nicht zu ugly ui führt").
-fn row(commands: &mut Commands) -> Entity {
-    commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: zpx(6.0),
-                padding: UiRect::vertical(zpx(3.0)),
-                flex_wrap: FlexWrap::NoWrap,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id()
-}
-
-/// A person's name on one line, ended with "…" where the row is too narrow
-/// for it, and under it what stands between the two of you (a request, a
-/// game played) in the muted small words.
-fn person_text(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    name: &str,
-    ink: Color,
-    under: Option<String>,
-) -> Entity {
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: zpx(0.0),
-                row_gap: zpx(1.0),
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let words = commands
-        .spawn((
-            Text::new(name),
-            crate::buildui::ElideText::new(name),
-            tf(fonts, z(12.0)),
-            TextColor(ink),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(column).add_child(words);
-    if let Some(under) = under {
-        let small = commands
-            .spawn((
-                Text::new(under.as_str()),
-                crate::buildui::ElideText::new(under),
-                tf(fonts, z(10.5)),
-                TextColor(tokens::MUTED),
-                TextLayout::no_wrap(),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(column).add_child(small);
-    }
-    column
-}
-
 fn label(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -1454,978 +1296,7 @@ fn label(
         .id()
 }
 
-/// A one-line box: its text with a caret when it has the keys.
-pub(crate) fn text_box(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    buffer: &baylee_client_core::textbuf::TextBuffer,
-    focused: bool,
-    placeholder: &str,
-    press: DrawerPress,
-) -> Entity {
-    let text = buffer.text();
-    let (before, after) = text.split_at(buffer.cursor().min(text.len()));
-    let field = commands
-        .spawn((
-            UiButton,
-            press,
-            crate::shellkit::pointer::Writable,
-            Text::default(),
-            tf(fonts, z(12.0)),
-            TextColor(tokens::INK),
-            Node {
-                flex_grow: 1.0,
-                padding: UiRect::axes(zpx(if a_sheet() { 6.0 } else { 8.0 }), rim(12.0, 5.0)),
-                border: UiRect::all(zpx(1.0)),
-                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.25)),
-            BorderColor::all(if focused {
-                tokens::ACCENT
-            } else {
-                tokens::BORDER
-            }),
-        ))
-        .id();
-    let spans: Vec<(String, Color, bool)> = if text.is_empty() && !focused {
-        vec![(placeholder.to_string(), tokens::MUTED, true)]
-    } else if focused {
-        vec![
-            (before.to_string(), tokens::INK, false),
-            ("|".to_string(), tokens::ACCENT, false),
-            (after.to_string(), tokens::INK, false),
-        ]
-    } else {
-        vec![(text.to_string(), tokens::INK, false)]
-    };
-    for (part, colour, italic) in spans {
-        if part.is_empty() {
-            continue;
-        }
-        let font = if italic {
-            tf_italic(fonts, z(12.0))
-        } else {
-            tf(fonts, z(12.0))
-        };
-        let span = commands
-            .spawn((TextSpan::new(part), font, TextColor(colour)))
-            .id();
-        commands.entity(field).add_child(span);
-    }
-    field
-}
-
-/// The drawer itself: rebuilt when the machine or what the drawer shows
-/// changed.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one section after another
-fn sync_drawer(
-    mut commands: Commands,
-    host: Res<SocialHost>,
-    ui: Res<ChatUi>,
-    fonts: Res<UiFonts>,
-    settings: Option<Res<crate::settings::ClientSettings>>,
-    phase: Option<Res<State<crate::DuelPhase>>>,
-    roots: Query<(Entity, &mut Visibility), With<Drawer>>,
-    scrolls: Query<&ScrollPosition, With<DrawerList>>,
-    mut drawn: Local<Option<DrawerKey>>,
-    (zoom, shell): (Res<super::zoom::Zoom>, Option<Res<super::zoom::Shell>>),
-    lobby: Option<Res<crate::LobbyState>>,
-) {
-    // A world without the chat's plugin has no kit sizes of its own: a
-    // table's, as before the first window is measured.
-    let shell = shell.map_or_else(super::zoom::Shell::at_table, |shell| *shell);
-    let _zoom = super::zoom::Scope::new(*zoom);
-    let mut roots = roots;
-    // Drawn while the chat is up, open or not: it slides in and out
-    // (`slide_the_drawer`) with its rows standing.
-    let Some(machine) = host.machine() else {
-        for (_, mut seen) in &mut roots {
-            seen.set_if_neq(Visibility::Hidden);
-        }
-        *drawn = None;
-        return;
-    };
-    let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
-    let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
-    let entry_text = ui
-        .entry
-        .as_ref()
-        .map_or_default(|(e, b)| format!("{e:?}{}{}", b.text(), b.cursor()));
-    let pitch = ROW_PITCH * zoom.0;
-    let chunk = window_chunk(scrolls.iter().next().map_or(0.0, |s| s.y), pitch);
-    let group_unreads: Vec<u32> = machine
-        .contacts()
-        .groups
-        .iter()
-        .map(|g| {
-            let conv = baylee_protocol::social::Conv::Group { id: g.id.clone() };
-            machine.conversation(&conv).map_or(0, |c| c.unread)
-        })
-        .collect();
-    let drawer_revision = super::window::key_of(&(
-        format!("{:?}", machine.me()),
-        machine.choice() as u8,
-        machine
-            .table()
-            .map(|t| (t.game.clone(), t.playing, t.watching)),
-        format!("{:?}", machine.contacts()),
-        format!("{:?}", machine.friends()),
-        format!("{:?}", machine.recent_players()),
-        group_unreads,
-        at_table,
-        lang as u8,
-        invites_here(lobby.as_deref(), at_table),
-    ));
-    let key = (
-        drawer_revision,
-        format!("{}{}", ui.find.text(), ui.find.cursor()),
-        entry_text,
-        ui.typing && matches!(ui.field, Field::Find | Field::Entry),
-        format!("{:?}", ui.field),
-        chunk,
-    );
-    let root = if let Some((root, _)) = roots.iter_mut().next() {
-        root
-    } else {
-        *drawn = None;
-        commands
-            .spawn((
-                Drawer,
-                ChatSurface,
-                RelativeCursorPosition::default(),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: zpx(0.0),
-                    bottom: zpx(0.0),
-                    right: zpx(0.0),
-                    width: zpx(WIDTH),
-                    flex_direction: FlexDirection::Column,
-                    border: UiRect::left(zpx(1.0)),
-                    ..default()
-                },
-                UiTransform::from_translation(Val2::px(WIDTH * zoom.0, 0.0)),
-                BackgroundColor(Color::NONE),
-                crate::shellkit::glass::ground(crate::shellkit::glass::Density::Reading),
-                crate::shellkit::glass::rim(),
-                BoxShadow(vec![
-                    ShadowStyle {
-                        color: Color::srgba(0.0, 0.0, 0.0, 0.44),
-                        x_offset: zpx(-3.0),
-                        y_offset: zpx(0.0),
-                        spread_radius: zpx(0.0),
-                        blur_radius: zpx(8.0),
-                    },
-                    ShadowStyle {
-                        color: Color::srgba(0.0, 0.0, 0.0, 0.68),
-                        x_offset: zpx(-14.0),
-                        y_offset: zpx(0.0),
-                        spread_radius: zpx(-1.0),
-                        blur_radius: zpx(36.0),
-                    },
-                    ShadowStyle {
-                        color: Color::srgba(0.0, 0.0, 0.0, 0.34),
-                        x_offset: zpx(-6.0),
-                        y_offset: zpx(0.0),
-                        spread_radius: zpx(1.0),
-                        blur_radius: zpx(20.0),
-                    },
-                ]),
-                super::window::stacked(10),
-                Visibility::Hidden,
-            ))
-            .id()
-    };
-    if drawn.as_ref() == Some(&key) {
-        return;
-    }
-    let keep = scrolls.iter().next().cloned().unwrap_or_default();
-    *drawn = Some(key);
-    commands.entity(root).despawn_children();
-    let me = machine.me();
-    let _kit = shell.scope(lang);
-    let kit = super::zoom::kit(&fonts);
-    // The gutter the head, the list and the foot share: the kit's panel
-    // padding, as in a sheet.
-    let gutter = px_fixed(kit.m.pad);
-    // The head: a sheet's own (`surfaces::dialog_header`), with the account
-    // the list belongs to as its second line and the kit's close button.
-    let head = surfaces::dialog_header(
-        &mut commands,
-        kit,
-        SheetHeader::new(ChatPhrase::FriendsTitle.text(lang))
-            .icon(glyph::FRIENDS)
-            .subtitle(&me.handle),
-    );
-    let close = surfaces::sheet_close_button(&mut commands, kit, (UiButton, DrawerPress::Close));
-    commands.entity(close).insert(super::hint_bundle(
-        baylee_client_core::i18n::Phrase::TransferClose.text(lang),
-    ));
-    commands.entity(head).insert(ZIndex(1)).add_child(close);
-    // The list.
-    let list = commands
-        .spawn((
-            DrawerList,
-            crate::hud::Scrolls,
-            keep,
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                min_height: zpx(0.0),
-                padding: UiRect::axes(gutter, zpx(8.0)),
-                overflow: Overflow::scroll_y(),
-                ..default()
-            },
-        ))
-        .id();
-    let mut kids: Vec<Entity> = Vec::new();
-    // The entry box, when one is asked for.
-    if let Some((entry, buffer)) = ui.entry.as_ref() {
-        let words = match entry {
-            Entry::NewGroup => ChatPhrase::GroupNameLabel.text(lang).to_string(),
-            Entry::Rename(_) => ChatPhrase::RenameGroup.text(lang).to_string(),
-            Entry::Nickname(tag) => {
-                ChatPhrase::NicknameLabel.fill(lang, &[&machine.person(tag).handle])
-            }
-            Entry::InviteToGroup(_) => ChatPhrase::InviteLabel.text(lang).to_string(),
-        };
-        let ok_disabled = !matches!(entry, Entry::Nickname(_)) && buffer.text().trim().is_empty();
-        let caption = label(&mut commands, &fonts, words.clone(), tokens::MUTED, false);
-        let field = text_box(
-            &mut commands,
-            &fonts,
-            buffer,
-            ui.typing && ui.field == Field::Entry,
-            "",
-            DrawerPress::Entry,
-        );
-        let field_line = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::vertical(zpx(3.0)),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .add_child(field)
-            .id();
-        let ok = entry_button(
-            &mut commands,
-            &fonts,
-            ChatPhrase::OkButton.text(lang),
-            Weight::Primary,
-            DrawerPress::EntryOk,
-            ok_disabled.then_some(words),
-        );
-        let cancel = entry_button(
-            &mut commands,
-            &fonts,
-            ChatPhrase::CancelButton.text(lang),
-            Weight::Secondary,
-            DrawerPress::EntryCancel,
-            None,
-        );
-        // The two answers share the width, as a sheet's actions do.
-        let btn_line = surfaces::dialog_button_row(&mut commands, kit, &[ok, cancel]);
-        commands
-            .entity(btn_line)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.padding = UiRect::new(zpx(0.0), zpx(0.0), zpx(2.0), zpx(4.0));
-            });
-        kids.extend([caption, field_line, btn_line]);
-    }
-    // Find or add: search left, Add button to the right when a full handle is typed.
-    if !me.guest {
-        let field = text_box(
-            &mut commands,
-            &fonts,
-            &ui.find,
-            ui.typing && ui.field == Field::Find,
-            ChatPhrase::FindOrAdd.text(lang),
-            DrawerPress::Find,
-        );
-        commands
-            .entity(field)
-            .entry::<Node>()
-            .and_modify(|mut n| n.min_width = zpx(96.0));
-        let line = row(&mut commands);
-        commands.entity(line).add_child(field);
-        let typed = ui.find.text().trim().to_string();
-        if typed.contains('#') && typed.len() > 2 {
-            let add = kit_button_icon(
-                &mut commands,
-                &fonts,
-                Some(glyph::PLUS),
-                &ChatPhrase::AddHandle.fill(lang, &[&typed]),
-                Weight::Primary,
-                Some(DrawerPress::Add(typed)),
-                None,
-            );
-            commands.entity(line).add_child(add);
-        }
-        kids.push(line);
-    }
-    // What the list holds below the boxes: nothing there is an empty state.
-    let boxes = kids.len();
-    let view = machine.friends();
-    let filter = ui.find.text().trim().to_lowercase();
-    let shown = |handle: &str| {
-        filter.is_empty() || filter.contains('#') || handle.to_lowercase().contains(&filter)
-    };
-    // Requests.
-    if !view.incoming.is_empty() || !view.outgoing.is_empty() {
-        kids.push(heading(
-            &mut commands,
-            &fonts,
-            format!(
-                "{} · {}",
-                ChatPhrase::SectionRequests.text(lang),
-                view.incoming.len() + view.outgoing.len()
-            ),
-        ));
-        for person in view.incoming {
-            let line = row(&mut commands);
-            commands.entity(line).insert((
-                Pickable::default(),
-                crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest),
-            ));
-            let avatar = person_avatar(
-                &mut commands,
-                &fonts,
-                &person.handle,
-                Shown::Online,
-                person.guest,
-            );
-            let name = person_text(
-                &mut commands,
-                &fonts,
-                &person.handle,
-                tokens::INK,
-                Some(ChatPhrase::CardAskedYou.text(lang).to_owned()),
-            );
-            let yes = small_button(
-                &mut commands,
-                &fonts,
-                ChatPhrase::Accept.text(lang),
-                DrawerPress::Accept(person.tag.clone()),
-            );
-            let no = small_button(
-                &mut commands,
-                &fonts,
-                ChatPhrase::Decline.text(lang),
-                DrawerPress::Decline(person.tag.clone()),
-            );
-            commands.entity(line).add_children(&[avatar, name]);
-            kids.push(line);
-            kids.push(surfaces::dialog_button_row(&mut commands, kit, &[yes, no]));
-        }
-        for person in view.outgoing {
-            let line = row(&mut commands);
-            commands.entity(line).insert((
-                Pickable::default(),
-                crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest),
-            ));
-            let avatar = person_avatar(
-                &mut commands,
-                &fonts,
-                &person.handle,
-                Shown::Offline,
-                person.guest,
-            );
-            let name = person_text(
-                &mut commands,
-                &fonts,
-                &person.handle,
-                tokens::INK,
-                Some(ChatPhrase::CardAsked.text(lang).to_owned()),
-            );
-            let undo = small_button(
-                &mut commands,
-                &fonts,
-                ChatPhrase::Withdraw.text(lang),
-                DrawerPress::Cancel(person.tag.clone()),
-            );
-            commands.entity(line).add_children(&[avatar, name]);
-            kids.push(line);
-            kids.push(surfaces::dialog_button_row(&mut commands, kit, &[undo]));
-        }
-    }
-    // Table invites.
-    for invite in view.invites {
-        let line = row(&mut commands);
-        let text = label(
-            &mut commands,
-            &fonts,
-            invite
-                .asks()
-                .fill(lang, &[&invite.from.handle, &invite.table]),
-            tokens::INK,
-            true,
-        );
-        let go = match invite.to {
-            Invited::Watch(_) => ChatPhrase::WatchButton,
-            Invited::Join(_) | Invited::Draft(_) => ChatPhrase::JoinButton,
-        };
-        let yes = small_button(
-            &mut commands,
-            &fonts,
-            go.text(lang),
-            DrawerPress::AnswerInvite(invite.id.clone(), true),
-        );
-        let no = small_button(
-            &mut commands,
-            &fonts,
-            ChatPhrase::NotNow.text(lang),
-            DrawerPress::AnswerInvite(invite.id.clone(), false),
-        );
-        commands.entity(line).add_children(&[text, yes, no]);
-        kids.push(line);
-    }
-    // Group invites.
-    for invite in view.group_invites {
-        let line = row(&mut commands);
-        let text = label(
-            &mut commands,
-            &fonts,
-            ChatPhrase::GroupInviteFrom.fill(lang, &[&invite.name, &invite.inviter.handle]),
-            super::rows::GROUP_INK,
-            true,
-        );
-        let yes = small_button(
-            &mut commands,
-            &fonts,
-            ChatPhrase::Accept.text(lang),
-            DrawerPress::JoinGroup(invite.group.clone()),
-        );
-        let no = small_button(
-            &mut commands,
-            &fonts,
-            ChatPhrase::Decline.text(lang),
-            DrawerPress::DeclineGroup(invite.group.clone()),
-        );
-        commands.entity(line).add_children(&[text, yes, no]);
-        kids.push(line);
-    }
-    // Friends: online, then offline. A long list draws only the rows near what
-    // is in view, in one walk over both.
-    let listed = view
-        .online
-        .iter()
-        .chain(view.offline.iter())
-        .filter(|f| shown(&f.person.handle))
-        .count();
-    let mut window = RowWindow::new(row_window(listed, chunk, kids.len()), pitch);
-    let friend_rows = |commands: &mut Commands,
-                       kids: &mut Vec<Entity>,
-                       window: &mut RowWindow,
-                       friends: &[&baylee_protocol::social::Friend],
-                       title: ChatPhrase| {
-        let friends: Vec<&&baylee_protocol::social::Friend> =
-            friends.iter().filter(|f| shown(&f.person.handle)).collect();
-        if friends.is_empty() {
-            return;
-        }
-        kids.push(heading(
-            commands,
-            &fonts,
-            format!("{} · {}", title.text(lang), friends.len()),
-        ));
-        for friend in friends {
-            if !window.takes_row(commands, kids) {
-                continue;
-            }
-            let tag = friend.person.tag.clone();
-            let line = row(commands);
-            let card_bg = ROW_REST;
-            let card_hot = ROW_HOT;
-            // The row lights under the pointer; right-clicking anywhere on it
-            // or pressing its `...` button opens the context menu.
-            commands.entity(line).insert((
-                Pickable::default(),
-                bevy::picking::hover::PickingInteraction::None,
-                DrawerRowTarget(tag.clone()),
-                crate::shellkit::avatar::PersonLink::row(friend.person.handle.clone(), false),
-                Feel::tinting_to(card_bg, card_hot),
-                crate::ambience::FeelBorder {
-                    rest: tokens::BORDER.with_alpha(ROW_RIM),
-                    hot: tokens::ACCENT.with_alpha(0.75),
-                    press: tokens::ACCENT.with_alpha(0.90),
-                },
-                BackgroundColor(card_bg),
-                BorderColor::all(tokens::BORDER.with_alpha(ROW_RIM)),
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: zpx(8.0),
-                    padding: UiRect::axes(zpx(8.0), zpx(6.0)),
-                    margin: UiRect::vertical(zpx(2.0)),
-                    border: UiRect::all(zpx(1.0)),
-                    border_radius: BorderRadius::all(zpx(8.0)),
-                    flex_wrap: FlexWrap::NoWrap,
-                    ..default()
-                },
-            ));
-            let name = machine.shown_name(&friend.person);
-            let shown_name = if name == friend.person.handle {
-                name
-            } else {
-                format!("{name} ({})", friend.person.handle)
-            };
-            // By the handle, whatever the row calls them: a nickname is this
-            // player's own word and the disc is the person's.
-            let presence = person_avatar(
-                commands,
-                &fonts,
-                &friend.person.handle,
-                friend.presence.status,
-                false,
-            );
-            let words = commands
-                .spawn((
-                    UiButton,
-                    DrawerPress::Whisper(tag.clone()),
-                    Pickable {
-                        should_block_lower: false,
-                        is_hoverable: true,
-                    },
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::Center,
-                        column_gap: zpx(8.0),
-                        flex_grow: 1.0,
-                        min_width: zpx(0.0),
-                        min_height: least(),
-                        ..default()
-                    },
-                    BackgroundColor(Color::NONE),
-                ))
-                .id();
-            let text_col = commands
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        flex_grow: 1.0,
-                        min_width: zpx(0.0),
-                        row_gap: zpx(1.5),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let top = commands
-                .spawn((
-                    Text::new(shown_name),
-                    tf_bold(&fonts, z(12.0)),
-                    TextColor(tokens::INK),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let place = commands
-                .spawn((
-                    Text::new(place_words(
-                        friend.presence.status,
-                        friend.presence.place.as_ref(),
-                        lang,
-                    )),
-                    tf(&fonts, z(10.5)),
-                    TextColor(tokens::MUTED),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(text_col).add_children(&[top, place]);
-            commands.entity(words).add_children(&[presence, text_col]);
-            let more = icon_button(
-                commands,
-                &fonts,
-                glyph::MORE,
-                DrawerPress::More(tag.clone()),
-            );
-            commands.entity(more).insert(Pickable {
-                should_block_lower: false,
-                is_hoverable: true,
-            });
-            commands.entity(line).add_children(&[words, more]);
-            kids.push(line);
-        }
-        window.close(commands, kids);
-    };
-    // Online, by where they are (owner, 13.10.): playing, at a table,
-    // in the lobby (and anywhere else).
-    let place_of = |f: &&baylee_protocol::social::Friend| match f.presence.place {
-        Some(Place::Playing { .. } | Place::Watching { .. }) => 0,
-        Some(Place::Room { .. }) => 1,
-        _ => 2,
-    };
-    for (n, title) in [
-        (0, ChatPhrase::SectionPlaying),
-        (1, ChatPhrase::SectionAtTable),
-        (2, ChatPhrase::SectionInLobby),
-    ] {
-        let part: Vec<&baylee_protocol::social::Friend> = view
-            .online
-            .iter()
-            .copied()
-            .filter(|f| place_of(f) == n)
-            .collect();
-        friend_rows(&mut commands, &mut kids, &mut window, &part, title);
-    }
-    // Groups.
-    if !me.guest && !view.groups.is_empty() {
-        kids.push(heading(
-            &mut commands,
-            &fonts,
-            format!(
-                "{} · {}",
-                ChatPhrase::SectionGroups.text(lang),
-                view.groups.len()
-            ),
-        ));
-        for group in view.groups {
-            let conv = baylee_protocol::social::Conv::Group {
-                id: group.id.clone(),
-            };
-            let unread = machine.conversation(&conv).map_or(0, |c| c.unread);
-            let line = row(&mut commands);
-            let card_bg = ROW_REST;
-            let card_hot = ROW_HOT;
-            commands.entity(line).insert((
-                Pickable::default(),
-                bevy::picking::hover::PickingInteraction::None,
-                DrawerRowTarget(format!("grp:{}", group.id)),
-                Feel::tinting_to(card_bg, card_hot),
-                crate::ambience::FeelBorder {
-                    rest: tokens::BORDER.with_alpha(ROW_RIM),
-                    hot: tokens::ACCENT.with_alpha(0.75),
-                    press: tokens::ACCENT.with_alpha(0.90),
-                },
-                BackgroundColor(card_bg),
-                BorderColor::all(tokens::BORDER.with_alpha(ROW_RIM)),
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: zpx(8.0),
-                    padding: UiRect::axes(zpx(8.0), zpx(6.0)),
-                    margin: UiRect::vertical(zpx(2.0)),
-                    border: UiRect::all(zpx(1.0)),
-                    border_radius: BorderRadius::all(zpx(8.0)),
-                    flex_wrap: FlexWrap::NoWrap,
-                    ..default()
-                },
-            ));
-            let badge = commands
-                .spawn((
-                    Node {
-                        width: zpx(28.0),
-                        height: zpx(28.0),
-                        border: UiRect::all(zpx(1.5)),
-                        border_radius: BorderRadius::all(zpx(14.0)),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    BackgroundColor(tokens::SELECTED),
-                    BorderColor::all(super::rows::GROUP_INK.with_alpha(0.75)),
-                    Pickable::IGNORE,
-                    children![(
-                        Text::new("#".to_string()),
-                        tf_bold(&fonts, z(12.5)),
-                        TextColor(super::rows::GROUP_INK),
-                        Pickable::IGNORE,
-                    )],
-                ))
-                .id();
-            let open = commands
-                .spawn((
-                    UiButton,
-                    DrawerPress::OpenGroup(group.id.clone()),
-                    Pickable {
-                        should_block_lower: false,
-                        is_hoverable: true,
-                    },
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::Center,
-                        column_gap: zpx(8.0),
-                        flex_grow: 1.0,
-                        min_width: zpx(0.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::NONE),
-                ))
-                .id();
-            let member_count = group.members.len();
-            let members_text = match (lang, member_count) {
-                (Lang::De, 1) => "1 Mitglied".to_owned(),
-                (Lang::De, n) => format!("{n} Mitglieder"),
-                (_, 1) => "1 member".to_owned(),
-                (_, n) => format!("{n} members"),
-            };
-            let text_col = commands
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        flex_grow: 1.0,
-                        min_width: zpx(0.0),
-                        row_gap: zpx(1.5),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                    children![
-                        (
-                            Text::new(group.name.clone()),
-                            tf_bold(&fonts, z(12.0)),
-                            TextColor(super::rows::GROUP_INK),
-                            Pickable::IGNORE,
-                        ),
-                        (
-                            Text::new(members_text),
-                            tf(&fonts, z(10.5)),
-                            TextColor(tokens::MUTED),
-                            Pickable::IGNORE,
-                        ),
-                    ],
-                ))
-                .id();
-            commands.entity(open).add_children(&[badge, text_col]);
-            commands.entity(line).add_child(open);
-            if unread > 0 {
-                let pill = super::window::count_pill(
-                    &mut commands,
-                    &fonts,
-                    unread,
-                    false,
-                    &super::rows::LOBBY_INKS,
-                );
-                commands.entity(line).add_child(pill);
-            }
-            let more = icon_button(
-                &mut commands,
-                &fonts,
-                glyph::MORE,
-                DrawerPress::GroupMore(group.id.clone()),
-            );
-            commands.entity(more).insert(Pickable {
-                should_block_lower: false,
-                is_hoverable: true,
-            });
-            commands.entity(line).add_child(more);
-            kids.push(line);
-        }
-    }
-    friend_rows(
-        &mut commands,
-        &mut kids,
-        &mut window,
-        &view.offline,
-        ChatPhrase::SectionOffline,
-    );
-    // Recent players: the people a game was played with, the latest first,
-    // offered only while nothing stands between you yet (owner, 02.12.2026:
-    // a request sent is not offered again until it is withdrawn).
-    let recent = suggested(machine);
-    if !me.guest && !recent.is_empty() {
-        kids.push(heading(
-            &mut commands,
-            &fonts,
-            ChatPhrase::RecentPlayers.text(lang).to_string(),
-        ));
-        let now = super::now_ms();
-        for player in recent {
-            let line = row(&mut commands);
-            // The row answers the pointer only so that their card can open.
-            commands.entity(line).insert((
-                Pickable::default(),
-                crate::shellkit::avatar::PersonLink::row(player.handle.clone(), player.guest),
-            ));
-            let avatar = person_avatar(
-                &mut commands,
-                &fonts,
-                &player.handle,
-                Shown::Offline,
-                player.guest,
-            );
-            let under = if player.guest {
-                ChatPhrase::CardGuest.text(lang).to_owned()
-            } else {
-                baylee_client_core::social::card::played_since(lang, player.at, now)
-            };
-            let name = person_text(
-                &mut commands,
-                &fonts,
-                &player.handle,
-                tokens::INK,
-                Some(under),
-            );
-            commands.entity(line).add_children(&[avatar, name]);
-            if !player.guest {
-                let add = kit_button_icon(
-                    &mut commands,
-                    &fonts,
-                    Some(glyph::USER_PLUS),
-                    ChatPhrase::AddFriendButton.text(lang),
-                    Weight::Secondary,
-                    Some(DrawerPress::AddRecent(player.handle.clone())),
-                    None,
-                );
-                commands.entity(line).add_child(add);
-            }
-            kids.push(line);
-        }
-    }
-    // Blocked.
-    if !view.blocked.is_empty() {
-        kids.push(heading(
-            &mut commands,
-            &fonts,
-            ChatPhrase::SectionBlocked.text(lang).to_string(),
-        ));
-        for person in view.blocked {
-            let line = row(&mut commands);
-            commands.entity(line).insert((
-                Pickable::default(),
-                crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest),
-            ));
-            let name = person_text(&mut commands, &fonts, &person.handle, tokens::MUTED, None);
-            let undo = small_button(
-                &mut commands,
-                &fonts,
-                ChatPhrase::UnblockButton.text(lang),
-                DrawerPress::Unblock(person.tag.clone()),
-            );
-            commands.entity(line).add_children(&[name, undo]);
-            kids.push(line);
-        }
-    }
-    if kids.len() == boxes {
-        let invites = invites_here(lobby.as_deref(), at_table);
-        let nothing = nothing_listed(&mut commands, &fonts, kit, lang, me.guest, &filter, invites);
-        kids.push(nothing);
-    }
-    commands.entity(list).add_children(&kids);
-    // A scrollbar beside the list, visible only when content overflows.
-    let track = crate::hud::logpanel::scrollbar(
-        &mut commands,
-        list,
-        (
-            tokens::BORDER.with_alpha(0.35),
-            tokens::ACCENT.with_alpha(0.8),
-        ),
-        crate::hud::logpanel::at_rest,
-    );
-    commands
-        .entity(track)
-        .insert((DrawerScrollbar(list), Visibility::Hidden))
-        .entry::<Node>()
-        .and_modify(|mut n| {
-            n.position_type = PositionType::Absolute;
-            n.right = zpx(3.0);
-            n.top = zpx(8.0);
-            n.bottom = zpx(8.0);
-            n.width = zpx(5.0);
-        });
-    let middle = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                flex_grow: 1.0,
-                min_height: zpx(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .add_children(&[list, track])
-        .id();
-    // Both the status and the privacy label can need the whole width.
-    let status = choice_phrase(machine.choice());
-    let foot = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: zpx(8.0),
-                padding: UiRect::axes(
-                    if super::zoom::a_sheet() {
-                        px(0)
-                    } else {
-                        gutter
-                    },
-                    zpx(12.0),
-                ),
-                border: UiRect::top(zpx(1.0)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            // A sheet's foot: its wash and its rule.
-            BackgroundColor(surfaces::FOOT_WASH),
-            BorderColor::all(super::rows::GLASS_RULE),
-            ZIndex(1),
-        ))
-        .id();
-    let status_btn = small_button(
-        &mut commands,
-        &fonts,
-        &ChatPhrase::StatusLabel.fill(lang, &[status.text(lang)]),
-        DrawerPress::Status,
-    );
-    let privacy_btn = small_button(
-        &mut commands,
-        &fonts,
-        ChatPhrase::PrivacyButton.text(lang),
-        DrawerPress::Privacy,
-    );
-    for button in [status_btn, privacy_btn] {
-        let row = surfaces::dialog_button_row(&mut commands, kit, &[button]);
-        commands.entity(foot).add_child(row);
-    }
-    if !me.guest {
-        let new = kit_button_icon(
-            &mut commands,
-            &fonts,
-            Some(glyph::PLUS),
-            ChatPhrase::NewGroupButton.text(lang),
-            Weight::Primary,
-            Some(DrawerPress::NewGroup),
-            None,
-        );
-        // Friend invites are Baylee Central's, and their sheet the lobby's:
-        // beside New group, sharing its row.
-        let row = if invites_here(lobby.as_deref(), at_table) {
-            let invite = invite_button(&mut commands, &fonts, lang);
-            surfaces::dialog_button_row(&mut commands, kit, &[new, invite])
-        } else {
-            surfaces::dialog_button_row(&mut commands, kit, &[new])
-        };
-        commands.entity(foot).add_child(row);
-    }
-    let rim = commands
-        .spawn(super::glass::layer(
-            crate::shellkit::look::Hour::Tavern,
-            super::glass::Glass::Panel,
-            zpx(0.0),
-        ))
-        .id();
-    let root = &mut commands.entity(root);
-    if super::zoom::a_sheet() {
-        // On a phone's low glass the foot would take half of the list.
-        root.add_children(&[head, middle, rim]);
-        commands.entity(list).add_child(foot);
-    } else {
-        root.add_children(&[head, middle, foot, rim]);
-    }
-}
-
-/// What the drawer was last drawn from: the machine's revision, the search
-/// box, the entry box, the keys, the field.
-type DrawerKey = (u64, String, String, bool, String, usize);
-
-/// The height of a friend's row with its margins, before the zoom. A row that
-/// wraps its buttons is taller; the spacers around the window are what the
-/// list measures, so this never adds up over the rows skipped.
+/// The fixed height of a contact row before zoom.
 const ROW_PITCH: f32 = 56.0;
 /// A list up to this long draws every row.
 const DRAWN_WHOLE: usize = 80;
@@ -2433,8 +1304,7 @@ const DRAWN_WHOLE: usize = 80;
 /// scrolled to: enough for the tallest screen at the largest zoom.
 const WINDOW_ROWS: usize = 72;
 const WINDOW_ABOVE: usize = 16;
-/// Rows the list may scroll before the window moves: a rebuild of the rows in
-/// it, so not every row, and well inside [`WINDOW_ABOVE`].
+/// Rows the list may scroll before the mounted window moves.
 const WINDOW_STEP: usize = 8;
 const _: () = assert!(WINDOW_STEP < WINDOW_ABOVE);
 
@@ -2462,59 +1332,13 @@ fn row_window(total: usize, chunk: usize, above: usize) -> std::ops::Range<usize
     first..(first + WINDOW_ROWS).min(total)
 }
 
-/// One walk over the friends: which rows it draws, and the empty height that
-/// stands for the ones it does not, so the list keeps its length.
-struct RowWindow {
-    rows: std::ops::Range<usize>,
-    pitch: f32,
-    next: usize,
-    skipped: usize,
-}
-
-impl RowWindow {
-    fn new(rows: std::ops::Range<usize>, pitch: f32) -> Self {
-        Self {
-            rows,
-            pitch,
-            next: 0,
-            skipped: 0,
-        }
-    }
-
-    /// Counts the next row; whether it is to be drawn.
-    fn takes_row(&mut self, commands: &mut Commands, kids: &mut Vec<Entity>) -> bool {
-        let at = self.next;
-        self.next += 1;
-        if self.rows.contains(&at) {
-            self.close(commands, kids);
-            true
-        } else {
-            self.skipped += 1;
-            false
-        }
-    }
-
-    /// Stands the rows skipped so far in as one empty height.
-    fn close(&mut self, commands: &mut Commands, kids: &mut Vec<Entity>) {
-        if self.skipped == 0 {
-            return;
-        }
-        #[allow(clippy::cast_precision_loss)]
-        let height = self.skipped as f32 * self.pitch;
-        self.skipped = 0;
-        kids.push(
-            commands
-                .spawn((
-                    Node {
-                        height: Val::Px(height),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id(),
-        );
-    }
+/// Space outside the mounted window is measured from the real heights,
+/// including headings.
+fn spacers(heights: &[f32], range: std::ops::Range<usize>) -> [f32; 2] {
+    [
+        heights[..range.start].iter().sum(),
+        heights[range.end..].iter().sum(),
+    ]
 }
 
 /// The drawer's scrolling list, whose scroll survives its rebuilds.
@@ -2592,7 +1416,7 @@ mod layout_tests {
     use bevy::ecs::system::RunSystemOnce;
 
     #[test]
-    fn friends_search_places_add_handle_button_right_of_find_field() {
+    fn friends_search_places_a_request_in_a_row_below_the_field() {
         let (mut app, fonts) = crate::face::testing::layout_app();
         let (machine, _) = Social::start(
             Me {
@@ -2630,36 +1454,32 @@ mod layout_tests {
             .iter(world)
             .find_map(|(e, p)| (*p == DrawerPress::Find).then_some(e))
             .expect("find field");
-        let add_ent = world
-            .query::<(Entity, &DrawerPress)>()
+        let row = world
+            .query::<(Entity, &line::Tools)>()
             .iter(world)
-            .find_map(|(e, p)| matches!(p, DrawerPress::Add(h) if h == "Bob#4321").then_some(e))
-            .expect("add handle button");
+            .find_map(|(e, t)| (t.key == "add:4321").then_some(e))
+            .expect("request row");
+        let add_ent = world
+            .query::<(Entity, &DrawerPress, &ChildOf)>()
+            .iter(world)
+            .find_map(|(e, p, parent)| {
+                (matches!(p, DrawerPress::Add(h) if h == "Bob#4321") && parent.parent() != row)
+                    .then_some(e)
+            })
+            .expect("request action in its square");
 
-        let find_parent = world.get::<ChildOf>(find_ent).unwrap().parent();
-        let add_parent = world.get::<ChildOf>(add_ent).unwrap().parent();
-        assert_eq!(
-            find_parent, add_parent,
-            "Find field and Add handle button share one row"
-        );
-        let row_kids = world.get::<Children>(find_parent).unwrap();
-        let find_idx = row_kids.iter().position(|c| c == find_ent).unwrap();
-        let add_idx = row_kids.iter().position(|c| c == add_ent).unwrap();
-        assert!(find_idx < add_idx, "Find precedes Add on the row");
-
-        let find_x = world
-            .get::<bevy::ui::UiGlobalTransform>(find_ent)
-            .unwrap()
-            .translation
-            .x;
-        let add_x = world
-            .get::<bevy::ui::UiGlobalTransform>(add_ent)
-            .unwrap()
-            .translation
-            .x;
-        assert!(
-            find_x < add_x,
-            "Find ({find_x}) must sit left of Add ({add_x})"
-        );
+        let centre = |e| {
+            world
+                .get::<bevy::ui::UiGlobalTransform>(e)
+                .unwrap()
+                .translation
+        };
+        let size = |e| world.get::<ComputedNode>(e).unwrap().size();
+        assert_eq!(size(find_ent).y, 40.);
+        assert!(centre(add_ent).y >= centre(find_ent).y + 20. + 28.);
+        assert!(centre(add_ent).x < centre(find_ent).x + size(find_ent).x / 2.);
+        assert_eq!(size(row).y, 56.);
+        assert_eq!(size(add_ent), Vec2::splat(32.));
+        assert_eq!(centre(add_ent).y, centre(row).y);
     }
 }

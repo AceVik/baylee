@@ -1,0 +1,9 @@
+NoticeMore = 另有 { $count } 条
+NoticeEarlier = 更早
+NoticeReadAll = 全部标为已读
+NoticeInGroup = { $player }（{ $group }）
+RequestHandle = 发送请求
+ContactIncoming = 收到好友请求
+ContactSent = 请求已发送
+ContactOptions = 更多选项
+NoticeNow = 刚刚

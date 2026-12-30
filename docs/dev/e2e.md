@@ -381,6 +381,13 @@ The latter releases only the fixture override and runs normal readiness
 and the logo handoff. Set `BAYLEE_E2E_VIDEO=1` to capture the transition
 in `login-handoff.mp4`. The `clear` command skips the transition.
 
+`cargo dev e2e contacts_solid` films twenty seconds in the offline lobby.
+Presence changes, a request comes and is answered, the search narrows,
+a portrait arrives and five notices come in a burst. The run answers
+one and pushes another away. With `BAYLEE_DEV_CONTACT_FILM` on this
+passive client, `config/contacts.tsv` records the entities and boxes
+after layout on every frame, including those between requests for state.
+
 `cargo dev e2e offline_chat` uses a local conversation
 with fictional names and no credentials. `cargo dev e2e seek_and_open_history`
 uses the house-s7 bot recording to exercise replay seek, pause and the game

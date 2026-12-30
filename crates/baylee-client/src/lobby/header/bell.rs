@@ -15,6 +15,8 @@ use crate::ui_button::UiButton;
 use client_core::lobby::strips::{BellItem, ago};
 use client_core::notices::About;
 
+mod list;
+
 /// A line that stands in the bell while it is true: one per conversation,
 /// request, invitation, and a newer version. A press on it leads there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,10 +29,44 @@ pub(crate) struct Notice {
     pub(crate) detail: Option<String>,
     /// Where a press leads.
     pub(crate) about: About,
+    pub(crate) sender: Option<baylee_protocol::social::Person>,
+    pub(crate) at: Option<i64>,
 }
 
-/// The list's width, as the gateway's card (300) and the account menu stand.
-const WIDTH: f32 = 340.0;
+/// A count change never invalidates the header or moves its neighbours.
+pub(super) fn refresh(
+    mut commands: Commands,
+    fonts: Option<Res<crate::hud::UiFonts>>,
+    mut lists: Query<&mut list::Entries>,
+    state: Res<LobbyState>,
+    mut numbers: Query<(&ChildOf, &mut Text), With<kit_header::BellCount>>,
+    mut badges: Query<&mut Visibility>,
+) {
+    if let Some(fonts) = fonts {
+        for mut entries in &mut lists {
+            if entries.stale(&state) {
+                entries.patch(&mut commands, &fonts, &state);
+            }
+        }
+    }
+    let count = state.bell.unread() + state.social_unread;
+    for (parent, mut number) in &mut numbers {
+        let label = kit_header::format_badge_count(count);
+        if number.0 != label {
+            number.0 = label;
+            if let Ok(mut badge) = badges.get_mut(parent.parent()) {
+                badge.set_if_neq(if count == 0 {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                });
+            }
+        }
+    }
+}
+
+/// A 360 card and the scroller's inset.
+const WIDTH: f32 = 378.0;
 /// How tall the list grows before it scrolls.
 const MAX_LIST: f32 = 380.0;
 
@@ -68,17 +104,6 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         .id();
     let head = head(commands, kit, Phrase::ShellBellTitle.text(lang));
     commands.entity(surface).add_child(head);
-    let table: Vec<(&BellItem, i64)> = state.bell.entries().collect();
-    let waiting: Vec<&Notice> = state
-        .social_notices
-        .iter()
-        .chain(&state.update_notice)
-        .collect();
-    if waiting.is_empty() && table.is_empty() {
-        let empty = nothing(commands, kit, lang);
-        commands.entity(surface).add_child(empty);
-        return surface;
-    }
     let list = commands
         .spawn((
             surfaces::SheetScroller,
@@ -95,41 +120,79 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
             ScrollPosition::default(),
         ))
         .id();
-    if !waiting.is_empty() {
-        section(commands, list, kit, Phrase::ShellBellWaiting.text(lang));
-        for notice in waiting {
-            let line = row(
-                commands,
-                kit,
-                (notice.glyph, tokens::ACCENT),
-                &notice.text,
-                notice.detail.as_deref(),
-                false,
-                (UiButton, NoticePress::Go(notice.about.clone())),
-            );
-            commands.entity(list).add_child(line);
-        }
-    }
-    if !table.is_empty() {
-        section(commands, list, kit, Phrase::ShellBellTable.text(lang));
-        let now = i64::try_from(super::super::parts::now_secs()).unwrap_or(0);
-        for (i, (item, at)) in table.into_iter().enumerate() {
-            let when = ago(now, at, lang);
-            let line = row(
-                commands,
-                kit,
-                mark(item),
-                &item.sentence(lang),
-                Some(&when),
-                i < state.bell.fresh(),
-                Press::Header(HeaderPress::Return),
-            );
-            commands.entity(list).add_child(line);
-        }
-    }
     let band = super::super::scrollbars::band_when_needed(commands, list, false);
-    commands.entity(surface).add_child(band);
+    let read = crate::shellkit::controls::button_compact_squared(
+        commands,
+        kit,
+        None,
+        client_core::i18n::ChatPhrase::NoticeReadAll.text(lang),
+        crate::shellkit::controls::Weight::Ghost,
+        crate::shellkit::controls::Live::Yes,
+        (UiButton, NoticePress::AllRead),
+    );
+    let mut entries = list::Entries::new(list, read, kit);
+    entries.patch(commands, kit.fonts, state);
+    commands
+        .entity(surface)
+        .add_children(&[band, read])
+        .insert(entries);
     surface
+}
+
+/// Waiting requests remain actionable even if the player turned off pop-ups.
+fn decisions(commands: &mut Commands, kit: Kit, notice: &Notice, line: Entity) -> Entity {
+    use client_core::i18n::ChatPhrase;
+    let labels = match &notice.about {
+        About::FriendRequest(_) | About::GroupInvite(_) => {
+            [ChatPhrase::Accept, ChatPhrase::Decline]
+        }
+        About::TableInvite(_) => [
+            if notice.glyph == glyph::EYE {
+                ChatPhrase::WatchButton
+            } else {
+                ChatPhrase::JoinButton
+            },
+            ChatPhrase::NotNow,
+        ],
+        _ => return line,
+    };
+    let actions = commands
+        .spawn(Node {
+            column_gap: kit.m.px(8.),
+            padding: UiRect::axes(kit.m.px(12.), kit.m.px(4.)),
+            ..default()
+        })
+        .id();
+    for (i, label) in labels.into_iter().enumerate() {
+        let yes = i == 0;
+        let button = controls::button_compact_wide(
+            commands,
+            kit,
+            None,
+            label.text(kit.language),
+            if yes {
+                Weight::Secondary
+            } else {
+                Weight::Ghost
+            },
+            Live::Yes,
+            (UiButton, NoticePress::Decide(notice.about.clone(), yes)),
+        );
+        commands.entity(button).entry::<Node>().and_modify(|mut n| {
+            n.min_width = Val::ZERO;
+            n.flex_basis = Val::ZERO;
+            n.flex_grow = 1.;
+        });
+        commands.entity(actions).add_child(button);
+    }
+    commands
+        .spawn(Node {
+            flex_direction: FlexDirection::Column,
+            flex_shrink: 0.,
+            ..default()
+        })
+        .add_children(&[line, actions])
+        .id()
 }
 
 /// What stands there while nothing does: what will.
@@ -192,27 +255,37 @@ fn head(commands: &mut Commands, kit: Kit, title: &str) -> Entity {
 }
 
 /// A section's caption inside the list.
-fn section(commands: &mut Commands, list: Entity, kit: Kit, text: &str) {
+fn section(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
     let caption = super::super::parts::caption(commands, kit, text);
     commands.entity(caption).insert(Node {
         margin: UiRect::new(kit.m.px(6.0), Val::ZERO, kit.m.px(6.0), kit.m.px(4.0)),
         ..default()
     });
-    commands.entity(list).add_child(caption);
+    caption
 }
 
 /// One line, a button to what it is about: its mark on a round plate, what
 /// it says, and under it how much or when; a line new since the bell was
 /// last opened is lit and dotted.
+struct Parts {
+    line: Entity,
+    disc: Entity,
+    said: Entity,
+    detail: Option<Entity>,
+    dot: Option<Entity>,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn row(
     commands: &mut Commands,
     kit: Kit,
     (glyph, ink): (char, Color),
+    sender: Option<&baylee_protocol::social::Person>,
     text: &str,
     when: Option<&str>,
     fresh: bool,
     press: impl Bundle,
-) -> Entity {
+) -> Parts {
     let ground = if fresh {
         tokens::ACCENT.with_alpha(0.10)
     } else {
@@ -222,40 +295,21 @@ fn row(
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(10.0),
-                padding: UiRect::axes(kit.m.px(8.0), kit.m.px(6.0)),
+                column_gap: kit.m.px(12.0),
+                flex_shrink: 0.,
+                min_height: kit.m.px(64.),
+                border: UiRect::left(px_fixed(3.)),
+                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(8.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
+            BorderColor::all(ink),
             BackgroundColor(ground),
             crate::ambience::Feel::rising_to(ground, tokens::HOVER),
             press,
         ))
         .id();
-    let plate = kit.m.px(28.0);
-    let disc = commands
-        .spawn((
-            Node {
-                width: plate,
-                height: plate,
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(ink.with_alpha(0.12)),
-            BorderColor::all(ink.with_alpha(0.40)),
-            Pickable::IGNORE,
-        ))
-        .with_child((
-            Text::new(glyph.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.9),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let disc = crate::notices::disc(commands, kit, sender, glyph, ink);
     let words = commands
         .spawn((
             Node {
@@ -269,13 +323,19 @@ fn row(
         ))
         .id();
     let said = super::super::parts::line(commands, kit, text, kit.m.small, tokens::INK);
+    if let Some(person) = sender {
+        commands
+            .entity(said)
+            .insert((Pickable::default(), crate::social::person_link(person)));
+    }
     commands.entity(words).add_child(said);
-    if let Some(when) = when {
+    let detail = when.map(|when| {
         let at = super::super::parts::line(commands, kit, when, kit.m.small * 0.9, tokens::MUTED);
         commands.entity(words).add_child(at);
-    }
+        at
+    });
     commands.entity(line).add_children(&[disc, words]);
-    if fresh {
+    let dot = (sender.is_none()).then(|| {
         let dot = commands
             .spawn((
                 Node {
@@ -286,12 +346,24 @@ fn row(
                     ..default()
                 },
                 BackgroundColor(tokens::ACCENT),
+                if fresh {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                },
                 Pickable::IGNORE,
             ))
             .id();
         commands.entity(line).add_child(dot);
+        dot
+    });
+    Parts {
+        line,
+        disc,
+        said,
+        detail,
+        dot,
     }
-    line
 }
 
 #[cfg(test)]

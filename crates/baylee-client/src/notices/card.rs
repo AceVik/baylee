@@ -103,76 +103,41 @@ fn head(machine: Option<&Social>, item: &Item<What>, lang: Lang) -> (char, Color
     }
 }
 
-/// The card of one notice.
-pub(super) fn draw(
+mod face;
+pub(crate) use face::disc;
+pub(super) use face::{Card, draw, patch, show_reply, tick};
+
+fn sentence(
     commands: &mut Commands,
     kit: Kit,
     machine: Option<&Social>,
     item: &Item<What>,
 ) -> Entity {
     let lang = kit.language;
-    let (icon, accent, title) = head(machine, item, lang);
-    let sentence = match &item.what {
-        What::Social(toast) => social(commands, kit, machine, toast),
+    match &item.what {
+        What::Social(toast) => {
+            if let Some((_, body)) = machine
+                .filter(|m| m.prefs().toast_text)
+                .and_then(|m| m.toast_line(toast, lang))
+            {
+                let sentence = words(commands, kit, "");
+                commands.entity(sentence).insert(Pickable {
+                    should_block_lower: false,
+                    is_hoverable: true,
+                });
+                quote(commands, kit, sentence, &body);
+                sentence
+            } else {
+                social(commands, kit, machine, toast)
+            }
+        }
         What::Table(news) => words(commands, kit, &news.sentence(lang)),
         What::Ranked => words(commands, kit, Phrase::RankedOpponentWaiting.text(lang)),
         What::OneHost => words(commands, kit, Phrase::RankedSingleHost.text(lang)),
         What::Said(Tone::Note | Tone::Refusal, said)
         | What::Announced(_, said)
         | What::ToTheTable(said) => words(commands, kit, said),
-    };
-    let ceiling = match &item.what {
-        What::Said(..) | What::Announced(..) | What::ToTheTable(_) | What::OneHost => {
-            SAID_MAX_HEIGHT
-        }
-        _ => WORDS_MAX_HEIGHT,
-    };
-    let body = commands
-        .spawn(Node {
-            width: Val::Percent(100.0),
-            min_width: px_fixed(0.0),
-            max_height: kit.m.px(ceiling),
-            overflow: Overflow::clip(),
-            ..default()
-        })
-        .add_child(sentence)
-        .id();
-    match &item.about {
-        About::MyTable => {
-            commands
-                .entity(body)
-                .insert(Press::Header(HeaderPress::Return));
-        }
-        About::Answer | About::Trouble | About::Ranked | About::Administration { .. } => {
-            commands.entity(body).insert(Pickable::IGNORE);
-        }
-        _ => {
-            commands.entity(body).insert((
-                UiButton,
-                NoticePress::Open(item.id),
-                BackgroundColor(Color::NONE),
-            ));
-        }
     }
-    let actions = match &item.what {
-        What::Social(toast) if !toast.actions.is_empty() => {
-            Some(buttons(commands, kit, item.id, toast))
-        }
-        _ => None,
-    };
-    notice_card(
-        commands,
-        kit,
-        &NoticeHead {
-            icon,
-            accent,
-            title: &title,
-            count: item.count,
-        },
-        body,
-        (UiButton, NoticePress::Close(item.id)),
-        actions,
-    )
 }
 
 /// The Decks screen's Undo, which stands first with its action.
@@ -210,7 +175,7 @@ fn buttons(commands: &mut Commands, kit: Kit, id: u64, toast: &ChatToast) -> Ent
             ..default()
         })
         .id();
-    for (index, (button, _)) in toast.actions.iter().enumerate() {
+    for (index, (button, _)) in toast.actions.iter().take(2).enumerate() {
         let phrase = match button {
             ToastButton::Accept => ChatPhrase::Accept,
             ToastButton::Decline => ChatPhrase::Decline,
@@ -223,7 +188,7 @@ fn buttons(commands: &mut Commands, kit: Kit, id: u64, toast: &ChatToast) -> Ent
         } else {
             Heavy::Ghost
         };
-        let control = controls::button_compact(
+        let control = controls::button_compact_wide(
             commands,
             kit,
             None,
@@ -232,6 +197,14 @@ fn buttons(commands: &mut Commands, kit: Kit, id: u64, toast: &ChatToast) -> Ent
             Live::Yes,
             (UiButton, NoticePress::Button(id, index)),
         );
+        commands
+            .entity(control)
+            .entry::<Node>()
+            .and_modify(|mut n| {
+                n.min_width = Val::ZERO;
+                n.flex_grow = 1.;
+                n.flex_basis = Val::ZERO;
+            });
         commands.entity(row).add_child(control);
     }
     row

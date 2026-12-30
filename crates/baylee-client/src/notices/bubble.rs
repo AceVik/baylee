@@ -18,8 +18,8 @@ use bevy::ui::UiGlobalTransform;
 
 /// How long it stands, comes and goes, in seconds.
 const STANDS: f32 = 5.0;
-const COMES: f32 = 0.18;
-const GOES: f32 = 0.45;
+const COMES: f32 = 0.22;
+const GOES: f32 = 0.16;
 /// Its greatest width, and its corners.
 const WIDTH: f32 = 264.0;
 const CORNER: f32 = 9.0;
@@ -32,6 +32,15 @@ const REACH: f32 = 8.0;
 pub(crate) struct Bubble {
     said: Option<Said>,
     drawn: Option<Look>,
+    parts: Option<Parts>,
+}
+
+struct Parts {
+    words: Entity,
+    clip: Entity,
+    disc: Entity,
+    handle: Option<String>,
+    count: Entity,
 }
 
 struct Said {
@@ -225,8 +234,23 @@ pub(super) fn draw(
     let Some(fonts) = fonts else {
         return;
     };
-    for root in &roots {
-        commands.entity(root).try_despawn();
+    let retain = bubble
+        .drawn
+        .as_ref()
+        .zip(look.as_ref())
+        .is_some_and(|(a, b)| {
+            a.lang == b.lang
+                && a.at == b.at
+                && a.m == b.m
+                && a.toast.about == b.toast.about
+                && a.quote == b.quote
+        })
+        && !roots.is_empty();
+    if !retain {
+        for root in &roots {
+            commands.entity(root).try_despawn();
+        }
+        bubble.parts = None;
     }
     if let Some(look) = &look {
         let kit = Kit {
@@ -234,20 +258,64 @@ pub(super) fn draw(
             m: look.m,
             language: look.lang,
         };
-        spawn(&mut commands, kit, look, machine);
+        let who = machine
+            .and_then(|m| m.toast_line(&look.toast, kit.language))
+            .map(|(person, _)| person);
+        let words = card::social(&mut commands, kit, machine, &look.toast);
+        // The whole bubble is one press.
+        commands.entity(words).insert(Pickable::IGNORE);
+        if let Some(parts) = bubble.parts.as_mut() {
+            commands.entity(parts.clip).add_child(words);
+            commands.entity(parts.words).try_despawn();
+            parts.words = words;
+        } else {
+            bubble.parts = Some(spawn(&mut commands, kit, look, words));
+        }
+        let parts = bubble.parts.as_mut().expect("bubble has its frame");
+        parts.portrait(&mut commands, kit, who.as_ref());
+        let count = if look.count > 1 {
+            format!("+{}", look.count - 1)
+        } else {
+            String::new()
+        };
+        commands.entity(parts.count).insert(Text::new(count));
     }
     bubble.drawn = look;
 }
 
-fn spawn(
-    commands: &mut Commands,
-    kit: Kit,
-    look: &Look,
-    machine: Option<&baylee_client_core::social::Social>,
-) {
-    let words = card::social(commands, kit, machine, &look.toast);
-    // The whole bubble is one press: no name or link of its own in it.
-    commands.entity(words).insert(Pickable::IGNORE);
+impl Parts {
+    fn portrait(
+        &mut self,
+        commands: &mut Commands,
+        kit: Kit,
+        who: Option<&baylee_protocol::social::Person>,
+    ) {
+        if self.handle.as_deref() == who.map(|p| p.handle.as_str()) {
+            return;
+        }
+        commands.entity(self.disc).despawn_children();
+        self.handle = who.map(|p| p.handle.clone());
+        let Some(person) = who else { return };
+        let face =
+            crate::shellkit::avatar::disc(commands, kit.fonts, &person.handle, 40. * kit.m.factor);
+        if person.guest {
+            commands
+                .entity(face)
+                .insert(crate::lobby::ranked_profile::Guest);
+        }
+        commands.entity(face).insert((
+            crate::social::person_link(person),
+            Pickable {
+                is_hoverable: true,
+                should_block_lower: false,
+            },
+        ));
+        commands.entity(self.disc).add_child(face);
+    }
+}
+
+#[allow(clippy::too_many_lines)] // The plate, its contents and its tail.
+fn spawn(commands: &mut Commands, kit: Kit, look: &Look, words: Entity) -> Parts {
     let said = commands
         .spawn((
             Node {
@@ -293,7 +361,18 @@ fn spawn(
             },
         ))
         .id();
-    // It has no title, and the table's own lines come up here too.
+    let disc = commands
+        .spawn((
+            Node {
+                width: kit.m.px(40.),
+                height: kit.m.px(40.),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(root).add_child(disc);
     if let About::Chat(Conv::Team { .. }) = look.toast.about {
         let team = commands
             .spawn((
@@ -311,22 +390,21 @@ fn spawn(
         commands.entity(root).add_child(team);
     }
     commands.entity(root).add_child(said);
-    if look.count > 1 {
-        let more = commands
-            .spawn((
-                Text::new(format!("+{}", look.count - 1)),
-                tf_bold(kit.fonts, kit.m.small),
-                TextColor(palette::CANDLE),
-                TextLayout::no_wrap(),
-                Node {
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(root).add_child(more);
-    }
+    let count = commands
+        .spawn((
+            Text::default(),
+            tf_bold(kit.fonts, kit.m.small),
+            TextColor(palette::CANDLE),
+            TextLayout::no_wrap(),
+            Node {
+                width: kit.m.px(28.),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(root).add_child(count);
     let tail = commands
         .spawn((
             Node {
@@ -350,6 +428,13 @@ fn spawn(
         ))
         .id();
     commands.entity(root).add_child(tail);
+    Parts {
+        words,
+        clip: said,
+        disc,
+        count,
+        handle: None,
+    }
 }
 
 type Part<'a> = (
@@ -357,6 +442,7 @@ type Part<'a> = (
     Option<&'a mut BackgroundColor>,
     Option<&'a mut BorderColor>,
     Option<&'a mut TextColor>,
+    Option<&'a mut ImageNode>,
 );
 
 /// Lets every part of it come and go together: `bevy_ui` has no opacity for a
@@ -364,7 +450,7 @@ type Part<'a> = (
 pub(super) fn fade(
     mut commands: Commands,
     bubble: Res<Bubble>,
-    roots: Query<Entity, With<SpeechBubble>>,
+    mut roots: Query<(Entity, &mut UiTransform), With<SpeechBubble>>,
     children: Query<&Children>,
     mut parts: Query<Part>,
 ) {
@@ -373,9 +459,13 @@ pub(super) fn fade(
     };
     let alpha = said.shown.clamp(0.0, 1.0);
     let thin = |color: Color| color.with_alpha(color.alpha() * alpha);
-    for root in &roots {
+    for (root, mut transform) in &mut roots {
+        transform.set_if_neq(UiTransform::from_translation(Val2::px(
+            24. * (1. - alpha),
+            0.,
+        )));
         for part in std::iter::once(root).chain(children.iter_descendants(root)) {
-            let Ok((full, ground, edge, ink)) = parts.get_mut(part) else {
+            let Ok((full, ground, edge, ink, picture)) = parts.get_mut(part) else {
                 continue;
             };
             let full = full.copied().unwrap_or_else(|| {
@@ -387,6 +477,11 @@ pub(super) fn fade(
                 commands.entity(part).insert(full);
                 full
             });
+            if let Some(mut image) = picture
+                && (image.color.alpha() - alpha).abs() > f32::EPSILON
+            {
+                image.color.set_alpha(alpha);
+            }
             if let (Some(mut ground), Some(was)) = (ground, full.ground) {
                 ground.set_if_neq(BackgroundColor(thin(was)));
             }

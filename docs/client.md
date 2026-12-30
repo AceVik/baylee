@@ -6032,18 +6032,21 @@ exists (`Lobby::say_gone`). The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
 table filling (`strips::table_news`); each ring is a notice (§"Notices").
-The bell's press opens its list (`header::bell`, owner 25.11.2026: notifications
-"schöner und besser durchdacht"): a head with the gilt bell, then **Waiting for
-you**, what stands while it is true (`social::waiting`: one line per
-conversation with something unread and how many, each friend request, each
-invitation), then **At your table**, the rings newest first, each behind its
-own mark (joined, left, filled) with how long ago it rang (`strips::ago`:
-"just now", then whole minutes, hours, days). Every line is a button to what
-it is about, and shuts the list. The rings unread when the list was opened are
-lit and dotted (`Bell::fresh`, set by `read_all`), only in that list. It
-scrolls past 380 px with its bar only while it overflows, stands on the solid
-glass, and with nothing in it is an empty state (the bell struck through, what
-will appear there), never a bare "nothing new".
+The bell's badge sits on its shoulder, so the count never shifts the
+other controls. A press opens its list (`header::bell`). Requests,
+invitations and updates wait at the top. Below them come today's
+conversations with unread lines and the rings of the waiting table,
+then earlier ones. Each ring has its mark and age (`strips::ago`).
+The rings unread when the list opened are lit and dotted
+(`Bell::fresh`, set by `read_all`). The disc and the coloured edge are
+the same as on the card in the corner. A press on a line goes to what
+it is about and shuts the list. Requests and invitations also have
+their two answers here. The list scrolls past 380 px on solid glass.
+The shell keeps the open list through page updates. A conversation
+keeps its row by what it opens, a ring by its sequence number, even
+when two arrive in one second.
+When it is empty, the struck-through bell and a hint say what will
+appear there.
 A `401` lands on the front door with "Signed out
 — your session ended · Sign in again", and the builder's draft and pool are
 kept for the next sign-in.
@@ -6057,14 +6060,23 @@ when the lane stands back is pure (`client_core::notices`).
 
 - **One card per matter.** A notice says what it is about (`About`: a
   conversation, a request, an invitation, the waiting table …). A second one
-  about the same takes the first one's place, with a count in the head. It
-  stands 12 s, or until it is answered where it asks something. A press on it
-  leads there, and so does the bell's line about it; its cross takes away
-  that card, named by its number, never by its place. Its words stand five lines
-  high at most, so that no sender makes a taller card; what the lobby itself says
-  has twelve, for an administrator's reason is read to its end.
+  about the same changes the words in place and raises the count. The
+  sender's disc, age, count and cross have their own places on a 360-wide
+  card. Two lines are kept for chat, up to five for requests and twelve for
+  what the lobby itself says, including an administrator's reason.
+  A press leads there. The cross and a pull to the right by a third of the
+  width dismiss only that card, by number. A shorter pull springs back.
+- **Time and replies.** The line at the foot runs down over 12 s. While the
+  pointer rests on a card or a chat field has the keys, time in the lane
+  stands still. What asks for an answer waits. In the lobby, Reply on a
+  whisper or group message turns the button into a field of the same height.
+  It writes to that conversation through the usual composer and leaves
+  the open tab and its draft in place. A slash in this field is text.
+- **The bell** opens from the header or the line counting further cards.
+  It groups what needs an answer, today's news and earlier news. Mark all
+  read clears unread counts. Requests and invitations still need an answer.
 - **The table's own chat** has no card in a game. It comes up as a speech bubble
-  at the tray's chat button (`notices/bubble.rs`): who, and the words on up to
+  at the tray's chat button (`notices/bubble.rs`) with the sender's disc and up to
   two lines. It stands 5 s, longer under the pointer; a further line takes its
   place with "+1", "+2"; a press opens the chat. It is loud as the kind's level
   says (Off: the count alone), stands over the hand's ledge and so never on its
@@ -6082,7 +6094,7 @@ when the lane stands back is pure (`client_core::notices`).
   Two do not wait (`About::cannot_wait`): a ranked game found, which starts
   without them, and trouble, which may be about that very answer.
 - **Where.** In the lobby at most three cards in the bottom-right corner, one
-  gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone; left of the
+  gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone (two on the short sheet), left of the
   friends list, and over the chat's window where the player put that into the
   corner (`social::drawer::clear_the_lane`). At a
   table one, at the right above the hand. What the lobby said, and news of the
@@ -13304,8 +13316,23 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   played with (not watched, not a waiting room), newest first, and none
   who is a friend, blocked or on either side of a request: a request sent
   shows as outgoing at once and the suggestion stays away until it is
-  withdrawn. Its rows never wrap: a name and its muted second line end in
-  "…" beside the row's buttons, which have the dialogs' 8 px corners. It
+  withdrawn. The sections are requests, online, offline, groups, recently
+  played and blocked. Offline folds from ten people on. Recently played and
+  blocked start folded too. The drawer remembers each choice, and a search
+  looks inside folded sections. A full unknown handle offers a request in
+  its own row. A press on a friend opens the conversation, a double press
+  the book. Each row keeps 56 pixels, a 40-pixel disc and room for actions.
+  Pointing or moving the keyboard cursor onto a friend reveals Whisper,
+  Watch, Join or Invite where possible and the menu. A request has its
+  answers in that same space.
+
+  The search, list and rows keep their entities. Each change patches the
+  affected parts. Departures fade for 120 ms and neighbours glide into
+  place. A scrolled list keeps its middle row in place or follows its foot.
+  A return is shown at once. The dot waits eight seconds before showing
+  offline, but places and permissions come only from the current presence.
+  Reordering waits until the pointer and keyboard cursor have left the
+  list or rested for two seconds. Reduced motion skips the transitions. It
   is open by default and docks at the right below the header, full height,
   with a scrollbar; it slides in and out (0.18 s) while the header's
   siblings give it their room (each lets go of a fixed width, `Squeezed`,
@@ -13314,7 +13341,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   compiled pool until the builder's has come. A
   message's notice (§"Notices") shows the line that raised it (`ChatToast::line`), never a
   later or hidden one, as one line of at most 80 characters
-  (`Body::preview`), and its words stand at most five lines high. The
+  (`Body::preview`), and its words stand at most two lines high. The
   encryption notice stands the first time the chat opens on a device, and
   from every lock; Chat & privacy holds the server settings, history length,
   this account's devices and Forget this device.
@@ -13477,7 +13504,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   card stands beside the row, never over the next one. It is never
   pickable, any press puts it away, and nothing is written once it stands.
   Names are plain text on one line, cut at 28 characters.
-- **The window's glass.** The lobby chat window, the contacts drawer and
+- **The window's glass.** The lobby chat window and
   the chat's sheets wear the client's one glass in its reading density
   (§"One glass for every container"): glass over the painting, where the
   flat ground before it was a slab. The field a line is written in is
@@ -13533,21 +13560,14 @@ the chat window design). The renderer never builds a frame or an HTTP body.
     sheets, `elevation_control` under the pills. The chat keeps no shadow of
     its own but the drawer's, which falls to the left because the drawer
     stands on the right edge.
-  - *Head and foot.* The drawer's head is `surfaces::dialog_header`: the
-    badge, "Friends" at the panel heading's size, the account's handle as
-    the second line, and `surfaces::sheet_close_button`. The window's tab row
-    and the drawer's head have no ground of their own, one rule under them;
-    the composer's band and the drawer's foot wear `surfaces::FOOT_WASH`.
-    Head, list and foot of the drawer share the kit's panel padding
-    (`ShellMetrics::pad`).
-  - *Buttons.* The drawer's actions (Accept, Decline, Status, Chat &
-    privacy, New group, OK, Cancel) are `controls::button_compact`, pressed
-    as the chat's controls are (`UiButton` and a `DrawerPress` on the kit's
-    hit wrapper); a row of them shares the width through
-    `surfaces::dialog_button_row`. Under a pointer the wrapper is let down
-    to its face, so a request's row keeps its height.
-  - *Grounds.* Menus and the card stand on the solid glass, as the kit's
-    menus and popovers do; the window, the drawer and the chat's sheets on
+  - *Contacts.* The drawer is 360 wide, 320 on a phone. Its head holds
+    the player's disc (48), handle and status pill. New group, Chat &
+    privacy and Close are equal squares, 32 under a pointer and 40 under
+    a finger. The search below is 40 high. The list has the rest of the
+    height. OK and Cancel in an entry prompt share the width through
+    `surfaces::dialog_button_row`.
+  - *Grounds.* Menus, the drawer and the card stand on the solid glass, as the kit's
+    menus and popovers do. The window and the chat's sheets stand on
     the reading glass, as every other panel does (§"One glass for every
     container"). The Tower's panel at a table keeps its own ground under
     its gilded rim.
@@ -13686,12 +13706,12 @@ public `FriendInviteInfo`). The account's calls are `baylee-account`'s
 (`account/invites.rs`); the sheet's words and decisions are
 `client-core::social::invites`; the sheet is `lobby::invites`.
 
-- **The door.** The contacts drawer's foot carries "Invite a friend…" beside
-  New group, sharing that row, in the lobby and only while Baylee Central
+- **The door.** The contacts drawer carries "Invite a friend…" beside
+  the search, in the lobby and only while Baylee Central
   is signed in: the invites are Central's, and their sheet is the lobby's.
   Where invites reach, the empty contacts list (`drawer::nothing_listed`)
-  names the link from the foot beside a `Name#tag` and a name in the chat
-  (`ContactsEmptyHintInvite`); the foot carries the button, and the empty
+  names the link beside a `Name#tag` and a name in the chat
+  (`ContactsEmptyHintInvite`). The search row carries the button, and the empty
   state does not repeat it.
 - **The sheet** (`SheetWidth::Small`, a fixed height whose body scrolls, so
   nothing in it moves as rows arrive). The head names it and says what an

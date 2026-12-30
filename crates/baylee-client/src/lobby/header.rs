@@ -288,6 +288,11 @@ pub(crate) fn own_handle(state: &LobbyState) -> Option<&str> {
         .filter(|h| !h.is_empty())
 }
 
+/// The bell's scroll, hover and buttons live through updates of the page.
+/// The shell keeps this subtree with the bar.
+#[derive(Component)]
+pub(super) struct BellMenu(pub(super) ShellMetrics, pub(super) Lang);
+
 /// Draws the header, its strips and its transient menus.
 pub(super) fn draw(
     commands: &mut Commands,
@@ -318,10 +323,9 @@ pub(super) fn draw(
     }
     // The builder wears a header of its own (`buildui::header`) with the
     // same tools, bell and account, and their popovers are these.
-    if let Some(menu) = state
-        .header_menu
-        .filter(|menu| *menu != HeaderMenu::CardFill && (wears_header(state) || builder))
-    {
+    if let Some(menu) = state.header_menu.filter(|menu| {
+        !matches!(menu, HeaderMenu::CardFill | HeaderMenu::Bell) && (wears_header(state) || builder)
+    }) {
         let popover = popover(commands, state, kit, menu, true);
         commands.entity(root).add_child(popover);
     }
@@ -452,7 +456,7 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     // the lobby's change detection. Only the name and reach alter the bar.
     let gateway = activity::name(state);
     format!(
-        "{:?}|{:?}|{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        "{:?}|{:?}|{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
         super::home::beam::upward(state).map(|(back, name, _)| (back, name)),
         state
             .covered
@@ -463,8 +467,6 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
         gateway,
         handle(state),
         seated(state).is_some(),
-        state.bell.unread(),
-        state.social_unread,
         state.can_enter_challenges(),
         state.can_use_contacts(),
         state.chat_header == Some(true),
@@ -1574,6 +1576,8 @@ fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update
             text,
             detail: None,
             about: client_core::notices::About::Update,
+            at: None,
+            sender: None,
         })
     });
     if state.update_notice != line {
@@ -1707,6 +1711,7 @@ pub(super) fn install(app: &mut App) {
                 (
                     follow_the_account.after(super::systems::poll),
                     activity::refresh.after(super::shell::ui),
+                    bell::refresh.after(super::shell::ui).after(ring_the_bell),
                     ring_the_bell,
                     super::front::faces::animate_status_banners,
                     super::feed::follow_the_feed.after(super::feed::feed),
