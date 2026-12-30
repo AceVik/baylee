@@ -309,9 +309,22 @@ pub fn pointer_app(duel: crate::Duel) -> bevy::app::App {
 ///
 /// Panics if no window can be made the click's render target.
 pub fn click(app: &mut bevy::app::App, entity: bevy::prelude::Entity) {
+    click_with(app, entity, bevy::picking::pointer::PointerId::Mouse);
+}
+
+/// The same with a pointer of its own: a finger's tap.
+///
+/// # Panics
+///
+/// As [`click`].
+pub fn click_with(
+    app: &mut bevy::app::App,
+    entity: bevy::prelude::Entity,
+    pointer: bevy::picking::pointer::PointerId,
+) {
     use bevy::camera::NormalizedRenderTarget;
 
-    use bevy::picking::pointer::{Location, PointerId};
+    use bevy::picking::pointer::Location;
     use bevy::prelude::*;
     use bevy::window::{PrimaryWindow, WindowRef};
 
@@ -338,12 +351,8 @@ pub fn click(app: &mut bevy::app::App, entity: bevy::prelude::Entity) {
         duration: std::time::Duration::from_millis(10),
         count: 1,
     };
-    app.world_mut().write_message(crate::test_pointer::aim(
-        PointerId::Mouse,
-        location,
-        event,
-        entity,
-    ));
+    app.world_mut()
+        .write_message(crate::test_pointer::aim(pointer, location, event, entity));
     app.update();
 }
 
@@ -593,7 +602,7 @@ fn duel_in_main_phase() -> (crate::Duel, crate::host::LocalHost) {
 /// Synthetic rather than dealt, because what is under test is the click
 /// path and a real deck cannot be relied on to hold a castable spell and a
 /// modal double-faced land in the same opening hand.
-fn window_with(lands: Vec<ObjectId>, castable: Vec<ObjectId>) -> crate::Duel {
+pub(crate) fn window_with(lands: Vec<ObjectId>, castable: Vec<ObjectId>) -> crate::Duel {
     crate::Duel {
         interaction: Some(Interaction::new(
             Pending::Priority {

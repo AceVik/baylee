@@ -157,6 +157,10 @@ GRANT SELECT, INSERT, UPDATE (messages) ON central_identity.chat_days TO central
 GRANT SELECT, INSERT ON central_identity.ranked_waits TO central_runtime;
 -- The installer's word that no new match is made (migration 000083): only read.
 GRANT SELECT ON central_identity.ranked_pause TO central_runtime;
+-- Whom an administrator keeps out of ranked matches, until when and why (migration
+-- 000085, docs/administration.md §"From the game client").
+GRANT SELECT, INSERT, DELETE, UPDATE (set_at, until, reason)
+  ON central_identity.ranked_bars TO central_runtime;
 -- The country counts (migration 000070, docs/administration.md "Countries"): the
 -- runtime adds to a month's count and changes nothing else; the sweep deletes.
 GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)
@@ -195,6 +199,13 @@ GRANT SELECT ON central_identity.ranked_deck_lifts TO central_runtime;
 GRANT SELECT, INSERT (match_id,standby_id,standby_epoch,compatibility),
   UPDATE (seed,generation,standby_id,standby_epoch,primary_until,standby_until,paused_until,phase,position,head_digest,state_digest,opening_chain,setup,initial_pools,initial_evidence,evidence,journal_bytes,retire_at)
   ON central_identity.ranked_replicas TO central_runtime;
+-- Which stretches of a match one host confirmed by itself (migration 000086):
+-- begun once and ended once, never removed but with the match.
+GRANT SELECT, INSERT (match_id,generation,host_id,from_position), UPDATE (until_position)
+  ON central_identity.ranked_alone TO central_runtime;
+-- Which host a match had to stop for (migration 000086): added, never changed.
+GRANT SELECT, INSERT (match_id,host_id,generation,position,shared,cause,against_id)
+  ON central_identity.ranked_stops TO central_runtime;
 GRANT SELECT, INSERT, DELETE, UPDATE (evidence) ON central_identity.ranked_commands TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.ranked_witnesses TO central_runtime;
 GRANT SELECT, INSERT, DELETE, UPDATE (checkpoint) ON central_identity.ranked_clocks TO central_runtime;

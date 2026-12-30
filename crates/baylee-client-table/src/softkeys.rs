@@ -76,6 +76,8 @@ pub enum Owner {
     Pile,
     /// The search in the game's log.
     Log,
+    /// The chat's boxes, where a field that reads keys is not served.
+    Chat,
 }
 
 /// The fields that read keys, from the table up: of two that say they have the
@@ -121,6 +123,8 @@ pub struct Served {
 #[derive(Resource, Default)]
 pub struct SoftKeyboard {
     inner: Inner,
+    /// A keyboard's height the test harness pretends, in physical pixels.
+    pretended: u32,
     owner: Option<Owner>,
     /// Who had the input when a field stood over it, or asked for it since; the
     /// latter gets it in any case.
@@ -211,6 +215,13 @@ impl SoftKeyboard {
         ))
     }
 
+    /// Whether a field that reads keys is served here ([`Self::serve`]). Where
+    /// it is not, the chat takes the input whole.
+    #[must_use]
+    pub const fn serves_keys() -> bool {
+        Inner::SERVES_KEYS
+    }
+
     /// The input for one that reads whole texts from it.
     pub fn by(&mut self, owner: Owner) -> Hold<'_> {
         Hold { keys: self, owner }
@@ -219,6 +230,19 @@ impl SoftKeyboard {
     /// Drops what was typed, whoever's it is.
     pub fn discard(&mut self) {
         self.inner.drain();
+    }
+
+    /// Physical pixels a keyboard covers at the foot of the game: what stands
+    /// there has to move up. Zero where the system makes room by itself.
+    #[must_use]
+    pub fn covered_height(&self) -> u32 {
+        self.inner.covered().max(self.pretended)
+    }
+
+    /// Lets the harness see a form over a keyboard no desktop has.
+    #[cfg(feature = "dev-control")]
+    pub fn pretend(&mut self, height: u32) {
+        self.pretended = height;
     }
 
     /// Says that a field which reads keys has the caret, and what it holds: once

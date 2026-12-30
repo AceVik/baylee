@@ -35,7 +35,7 @@ ranked loopback harness. It never queues a match.
 | --- | --- |
 | `log_assistant_survives` | Drag and resize the live log, open the assistant, concede with cards on both sides, check the results log and return to the offline lobby. Set `BAYLEE_E2E_VIDEO=1` for two short clips of the transitions. No external AI request. |
 | `keep_watching` | Concede in a three-player free-for-all, see two mats and another live turn without another player's hand, stop watching or leave immediately. `BAYLEE_E2E_VIDEO=1` records the change in seating. |
-| `touch_sizes` | Every place of the shell and a turn at the table under a finger, photographed at 844 × 390, 915 × 412, 1180 × 820 and 1440 × 900. On the two phones each control is held to 44 points and each letter to 11; what is smaller is listed in `too-small.txt` beside the pictures and fails the test, unless `BAYLEE_E2E_SIZES=report` |
+| `touch_sizes` | Every place of the shell and a turn at the table under a finger, photographed at 844 × 390, 915 × 412, 1180 × 820 and 1440 × 900. A full table of four and a fight of two and of four players are walked by finger. On the two phones the area that takes a finger is held to 44 points (36 where controls stand close), a control with one line on it is drawn 40 high at most, and each letter is held to 11; what misses this is listed in `too-small.txt` beside the pictures and fails the test, unless `BAYLEE_E2E_SIZES=report` |
 | `pad` | Go from the front door over the settings, a deck and the house's page to a first hand with a controller alone, at a desk and on a phone; open a table; choose the pictures and the button that confirms; photograph the prompts for all four kinds of buttons; play a whole duel against the house, at a desk and on a phone; go round the parts of the table, its menu round the stick, the ring of the skip and the game menu (`docs/input.md`) |
 | `table_shelf` | Photograph the table's shelf, the whole window and the shelf alone at 1:1: asked and not, both switches off, one on, both on, paying, choosing targets, each sort order, each tooltip, eight seats with the chat's door, and under a finger, at 844 × 390, 1280 × 720, 1920 × 1080 and 3840 × 2160. It checks that the switches keep their place in every state and answer nothing when pressed, and that a tooltip has its two texts, stays in the window and off its icon; whether it looks right is for the eye. |
 | `report_review_wait` | On a German client, review a report, go back, then submit to a one-use loopback fixture. The test captures the draft, confirmation, wait and receipt. |
@@ -504,7 +504,9 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   same scrolling and gateway safeguards as a click. For a gesture call
   `touch_start(id, x, y)`, then `touch_move(id, x, y)` with absolute logical
   window coordinates and finish with `touch_end(id, x, y)` or
-  `touch_cancel(id, x, y)`. Each call waits for its input frame. Use
+  `touch_cancel(id, x, y)`. Each call waits for its input frame. A tap is one
+  request, down in one frame and up in the next: with a request for each end
+  it could last long enough to be a hold. Use
   distinct IDs to overlap fingers, for instance during a pinch. A tap uses
   ID 1. Leave the input class on automatic to check that the touch itself
   switches the interface.

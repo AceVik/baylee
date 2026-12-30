@@ -10,6 +10,7 @@ EchoesPlanLife = Gagnez des points de vie et survivez à votre adversaire
 EchoesPlanStorm = Enchaînez les sorts et utilisez chaque étincelle de mana
 EchoesPlanLegends = Unissez des alliés légendaires sous une même bannière
 EchoesRunEquipmentHint = Clic droit pour équiper ou ranger. Glissez sur un emplacement pour échanger.
+EchoesRunEquipmentTouch = Touchez pour sélectionner, les flèches pour équiper ou ranger. Glissez sur un emplacement pour échanger.
 EchoesRunBagEmpty = Votre inventaire est vide. Les objets achetés apparaissent ici.
 EchoesRunNewest = Plus récents
 EchoesRunFamily = Famille d’objet

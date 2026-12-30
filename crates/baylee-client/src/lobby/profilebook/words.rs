@@ -112,9 +112,9 @@ fn pip(pen: &Pen) -> f32 {
     pen.least(20.0, if pen.touch { 26.0 } else { 14.0 })
 }
 
-/// How high a line of words is, in the page's units: a finger gets its room.
+/// How high a line of words is, in the page's units.
 pub(super) fn high(pen: &Pen) -> f32 {
-    pen.least(29.0, if pen.touch { 44.0 } else { 21.0 }) / pen.s
+    pen.least(29.0, if pen.touch { 36.0 } else { 21.0 }) / pen.s
 }
 
 /// The word that lays open what cuts a list down, where that is folded away.
@@ -264,7 +264,8 @@ fn one(c: &mut Commands, pen: &Pen, line: Entity, word: &Word) {
 
 /// How high a line to write on is.
 pub(super) fn field_high(pen: &Pen) -> f32 {
-    pen.least(40.0, if pen.touch { 50.0 } else { 30.0 }) / pen.s
+    // A phone's field is drawn smaller than a finger, which reaches beyond it.
+    pen.least(40.0, if pen.touch { 39.0 } else { 30.0 }) / pen.s
 }
 
 /// A line to write on: its field and stop, what it is for, and how it is
@@ -278,12 +279,14 @@ pub(super) fn field<'a>(
     clear: Option<Press>,
 ) -> Group<'a> {
     group.row(field_high(pen), move |c, pen, row, w| {
+        let tap = pen.least(32.0, if pen.touch { 33.0 } else { 26.0 });
         let metrics = Metrics {
             frame: Frame::Wide,
             text: pen.size(16.0),
             head: pen.size(20.0),
             small: pen.size(15.0),
-            tap: pen.least(32.0, if pen.touch { 44.0 } else { 26.0 }),
+            tap,
+            field: (tap, pen.px(12.0) * 0.72),
             pad: pen.px(12.0),
             gap: pen.px(9.0),
             finger: pen.touch,

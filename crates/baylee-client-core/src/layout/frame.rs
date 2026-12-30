@@ -412,6 +412,7 @@ fn solve(
             is_local: p.seat == 0,
             scale: 1.0,
             parked: false,
+            rows: [1.0; 3],
         });
     }
     let slots: Vec<SeatSlot> = slots.into_iter().flatten().collect();

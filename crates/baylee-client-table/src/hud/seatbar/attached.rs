@@ -245,6 +245,9 @@ fn pose_facing(
     }
     let lens = lens?;
     if matches!(panel, Panel::Turn) {
+        if !crate::dial::stands(duel) {
+            return None;
+        }
         // The number's size rule (DESIGN-v7 §3.4): a share of the dial's
         // drawn diameter, floored at 16 px and capped at 40, so a turn past
         // 100 reads at eight seats and does not shout on a visit.
@@ -1706,7 +1709,7 @@ fn spawn_phase_caption(
 }
 
 mod pool;
-pub use pool::PoolMount;
+pub use pool::{PoolMount, Strip as PoolStrip};
 
 /// Tags a phase tile with its seat and rail row, so hovering it can name the step.
 #[derive(Component)]

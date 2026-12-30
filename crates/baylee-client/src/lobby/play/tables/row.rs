@@ -123,9 +123,7 @@ pub(super) fn table_row(
             discovery::TableCard,
             Node {
                 width: percent(100),
-                height: kit
-                    .m
-                    .px(discovery::row_stride(kit.m.frame) - discovery::GAP),
+                height: kit.m.px(discovery::row_stride(&kit.m) - discovery::GAP),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(if compact { 6. } else { 12. }),
@@ -185,7 +183,21 @@ pub(super) fn table_row(
     commands.entity(row).add_child(words);
 
     let seats = controls::label(commands, kit, &info.occupancy, kit.m.small, info.accent);
-    occupancy(commands, row, words, seats, kit, game, compact);
+    if kit.m.on_a_phones_glass() {
+        // A long name gives way to who sits there.
+        commands.entity(title).insert(Node {
+            min_width: px_fixed(0.),
+            overflow: Overflow::clip_x(),
+            ..default()
+        });
+        commands.entity(seats).insert(Node {
+            flex_shrink: 0.,
+            ..default()
+        });
+        commands.entity(heading).add_child(seats);
+    } else {
+        occupancy(commands, row, words, seats, kit, game, compact);
+    }
     let action = action(commands, state, kit, index, game, held_reason);
     if let Some(control) = action {
         // Keep keyboard order stable when only the entering rows are mounted.

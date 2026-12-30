@@ -514,16 +514,17 @@ pub(crate) async fn proves(
 }
 
 /// [`proves`] for an order: whether Central signed `token` for exactly the
-/// `admin` session `live` and for `order` with the one thing it is about.
+/// `admin` session `live` and for `order`, whole: the one thing it is about and the
+/// value it gives it.
 pub(crate) async fn orders(
     state: &Shared,
     live: &sessions::Live,
     token: &str,
     within: i64,
-    order: OrderClaim,
+    order: &OrderClaim,
 ) -> Result<Option<Word>, StatusCode> {
     let claims = signed_just_now(state, live, token, within, |claims| {
-        claims.purpose == Purpose::AdminOrder && claims.order == Some(order)
+        claims.purpose == Purpose::AdminOrder && claims.order.as_ref() == Some(order)
     })
     .await?;
     Ok(claims.map(|claims| Word {

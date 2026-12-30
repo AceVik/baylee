@@ -78,7 +78,9 @@ async fn stops_with_its_engine(pipe: Option<Pipe>) {
         .env("BAYLEE_ENGINE_BIN", &fake)
         .env_remove("BAYLEE_ENGINE_BINS")
         .env("BAYLEE_TEST_CHILD_PID", &pidfile)
+        .env_remove("RUST_LOG")
         .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
@@ -106,6 +108,7 @@ async fn stops_with_its_engine(pipe: Option<Pipe>) {
                     game_id: "shutdown-test".into(),
                     engine_token: "test-placeholder".into(),
                     gateway_url: format!("ws://{address}/engine/ws"),
+                    kind: "ranked".into(),
                 })),
             }
             .encode_to_vec()
@@ -166,8 +169,35 @@ async fn stops_with_its_engine(pipe: Option<Pipe>) {
     // Only on failure/timeout: stop this test's group, then reap the agent.
     drop(group);
     let _ = agent.wait().await;
+    let mut log = String::new();
+    if let Some(mut out) = agent.stdout.take() {
+        let read = tokio::io::AsyncReadExt::read_to_string(&mut out, &mut log);
+        tokio::time::timeout(Duration::from_secs(5), read)
+            .await
+            .expect("nobody holds the agent's output")
+            .unwrap();
+    }
     assert!(
         matches!(result, Ok(Ok(()))),
-        "shutdown regression: {result:?}"
+        "shutdown regression: {result:?}\n{log}"
     );
+    // What it says of itself where nobody chose what it is to say.
+    let said: Vec<&str> = log
+        .lines()
+        .filter_map(|line| Some(line.split_once("baylee_agent::life")?.1))
+        .collect();
+    let has = |what: &str| said.iter().filter(|line| line.contains(what)).count();
+    for what in [
+        "agent started",
+        "engine started",
+        "engine ended",
+        "agent ended",
+    ] {
+        assert_eq!(has(what), 1, "{what}: {log}");
+    }
+    let ended = said.iter().find(|line| line.contains("engine ended"));
+    let ended = ended.unwrap();
+    for what in ["shutdown-test", "ranked", "secs", "the agent let go of it"] {
+        assert!(ended.contains(what), "{what}: {ended}");
+    }
 }

@@ -4,7 +4,6 @@ use super::{
     lineage_bearer,
 };
 use crate::hud::{ChoicePreview, HandCardVisual, StackRowCard};
-pub(super) use crate::touch::HOLD;
 use crate::touch::{
     SLOP, Touched,
     reading::{Area, Hit},
@@ -22,9 +21,15 @@ pub struct ChoicePresses<'w, 's> {
     pub(super) buttons: Query<'w, 's, &'static ChoiceButton>,
     previews: Query<'w, 's, &'static ChoicePreview>,
     touches: Option<Res<'w, Touches>>,
+    help: Option<Res<'w, crate::ui_button::TouchHelp>>,
 }
 
 impl ChoicePresses<'_, '_> {
+    /// Whether a finger's click ends a hold.
+    pub(super) fn held(&self, click: &PointerClick) -> bool {
+        crate::ui_button::held_long(click, self.help.as_deref())
+    }
+
     pub(super) fn dragged(&self, click: &PointerClick) -> bool {
         let PointerId::Touch(id) = click.pointer.id else {
             return false;
@@ -47,7 +52,7 @@ impl ChoicePresses<'_, '_> {
         }
         let preview = find_in_lineage(click.entity, &self.previews, parents);
         if matches!(click.pointer.id, PointerId::Touch(_))
-            && ((preview.is_some() && click.duration >= HOLD) || self.dragged(click))
+            && ((preview.is_some() && self.held(click)) || self.dragged(click))
         {
             return false;
         }

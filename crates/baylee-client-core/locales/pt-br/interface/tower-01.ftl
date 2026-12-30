@@ -32,6 +32,7 @@ EchoesRunLibrary = Grimório
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = Itens da jornada
 EchoesRunTableHint = Passe o cursor para detalhes. Clique em um item disponível para escolher sua habilidade. Apenas seu próprio estoque de poções fica visível.
+EchoesRunTableTouch = Segure um item para detalhes. Toque em um disponível para escolher sua habilidade. Apenas seu próprio estoque de poções fica visível.
 EchoesRunOpponent = Oponente
 EchoesRunNoEquipment = Sem equipamento
 TowerRuleUpkeepLife = No início da sua manutenção, você ganha 1 ponto de vida.

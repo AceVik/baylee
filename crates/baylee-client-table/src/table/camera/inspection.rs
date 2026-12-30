@@ -49,9 +49,11 @@ impl Inspection {
     }
 
     /// An automatic turn change highlights the active player without
-    /// excluding other players. Explicit visits still use their close-up.
+    /// excluding other players. Explicit visits still use their close-up. A
+    /// phone's table has no view of all of them: there it goes to the board.
     pub(crate) fn overview(self, duel: &Duel) -> bool {
         self.followed.is_some()
+            && !crate::boards::one_at_a_time(duel)
             && self.followed == duel.visiting
             && matches!(
                 duel.arrangement,

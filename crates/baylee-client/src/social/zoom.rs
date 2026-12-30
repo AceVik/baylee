@@ -156,7 +156,22 @@ pub(crate) fn least() -> Val {
 /// The padding over and under one line of letters of `pt`: `v`, or as much
 /// as makes a finger's control of the line and keeps it in the middle.
 pub(crate) fn rim(pt: f32, v: f32) -> Val {
+    if let Some(field) = field_high() {
+        // Its border, and the letters as they are set (`hud::tf`).
+        let line = pt * crate::hud::UI_SCALE * 1.2 + 2.0 / ZOOM.with(Cell::get).0;
+        return zpx(((field - line) * 0.5).max(1.0));
+    }
     zpx(((finger(0.0) - pt * 1.2) * 0.5).max(v))
+}
+
+/// How high a text field is drawn on a phone, before the zoom; a finger's
+/// reach goes beyond it (`ui_button::reach`). Elsewhere it is a control as
+/// every other.
+pub(crate) fn field_high() -> Option<f32> {
+    let zoom = ZOOM.with(Cell::get);
+    zoom.1
+        .sheet
+        .then_some(crate::shellkit::phone::FIELD / zoom.0)
 }
 
 /// Whether the open window is a phone's sheet, which nothing moves or
@@ -215,7 +230,8 @@ mod tests {
     #[test]
     fn a_phones_chat_is_read_and_pressed_in_points() {
         use crate::hud::scale::PHONE_UNIT;
-        use crate::shellkit::{InputClass, tokens::HIT};
+        use crate::shellkit::{InputClass, phone, tokens::HIT};
+        let drawn = phone::CONTROL * PHONE_UNIT - 1e-3;
         let touch = |w: f32, h: f32| Viewport {
             input: InputClass::Touch,
             ..Viewport::desktop(w, h)
@@ -227,14 +243,16 @@ mod tests {
             // Its own smallest line is 11 at the zoom of 1.
             assert!(z(11.0) * PHONE_UNIT >= 11.0 - 1e-3, "{step:?}");
             for side in [18.0, 22.0, 28.0] {
-                assert!(z(finger(side)) * PHONE_UNIT >= HIT - 1e-3, "{step:?}");
+                assert!(z(finger(side)) * PHONE_UNIT >= drawn, "{step:?}");
             }
             assert!(a_sheet());
             assert_eq!(least(), zpx(zoom.1.least));
-            let (Val::Px(rim), line) = (rim(12.0, 5.0), z(12.0 * 1.2)) else {
+            let (Val::Px(rim), line) = (rim(12.0, 5.0), z(12.0 * 1.2 * crate::hud::UI_SCALE))
+            else {
                 panic!("a rim in pixels");
             };
-            assert!((rim * 2.0 + line) * PHONE_UNIT >= HIT - 1e-3, "{step:?}");
+            let field = (rim * 2.0 + line + 2.0) * PHONE_UNIT;
+            assert!((32.0..=37.0).contains(&field), "{step:?}: {field}");
         }
         // A least height of nothing would let a text node's own words go.
         assert_eq!((least(), rim(12.0, 5.0)), (Val::Auto, Val::Px(5.0)));

@@ -17,6 +17,7 @@ use super::header::RetainedHeader;
 use super::shell::{LobbyRoot, RankedDesk};
 use crate::DuelPhase;
 use crate::net::{PendingTicket, Tickets, Unseen};
+use crate::settings::ClientSettings;
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
 use crate::ui_button::{Clicks, UiButton};
 use crate::wallclock;
@@ -35,6 +36,8 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 mod blocks;
 mod draw;
+mod gauges;
+mod lines;
 mod paint;
 mod plot;
 mod question;
@@ -86,6 +89,9 @@ struct Saying {
     second: i64,
 }
 
+/// How often the store hears that the page still stands, in seconds.
+const NOTED_EVERY: i64 = 600;
+
 /// The page.
 #[derive(Resource, Default)]
 pub(crate) struct Page {
@@ -93,6 +99,8 @@ pub(crate) struct Page {
     just_closed: bool,
     /// The page stands again after a game that was followed from it.
     back: bool,
+    /// When the store last heard of this visit, in Unix seconds.
+    noted: Option<i64>,
     pub(crate) desk: Desk,
     /// What it says.
     sheet: Option<(Saying, Arc<Sheet>)>,
@@ -111,6 +119,7 @@ impl Page {
     pub(crate) fn open(&mut self, now: f64) {
         self.open = true;
         self.just_closed = false;
+        self.noted = None;
         self.desk.opened(now);
     }
 
@@ -296,6 +305,7 @@ pub(super) fn install(app: &mut App) {
             (
                 follow_the_right,
                 hear,
+                note_the_visit,
                 ask,
                 draw::draw,
                 question::draw,
@@ -509,6 +519,13 @@ fn act(
                         }
                     }
                 }
+                Effect::Typed(text) => {
+                    for (mut field, which) in &mut fields {
+                        if *which == Field::Find {
+                            field.value.clone_from(&text);
+                        }
+                    }
+                }
                 effect => carry_out(&mut page, state.as_deref_mut(), effect, now),
             }
         }
@@ -569,6 +586,34 @@ fn typed(
                 }
             }
         }
+    }
+}
+
+/// Keeps when the page was looked at, and tells it since when it has not been.
+fn note_the_visit(
+    state: Option<Res<LobbyState>>,
+    settings: Option<ResMut<ClientSettings>>,
+    mut page: ResMut<Page>,
+) {
+    let (Some(state), Some(mut settings)) = (state, settings) else {
+        return;
+    };
+    if !page.open || page.is_made_up() {
+        return;
+    }
+    let now = wallclock::unix();
+    if page.noted.is_some_and(|at| now < at + NOTED_EVERY) {
+        return;
+    }
+    let kept = settings.manage_visits.get(&state.gateway).copied();
+    let kept = kept.unwrap_or_default();
+    let visit = kept.looking(now);
+    let page = page.bypass_change_detection();
+    page.noted = Some(now);
+    page.desk.last_here(visit.since());
+    if visit != kept {
+        settings.manage_visits.insert(state.gateway.clone(), visit);
+        settings.save();
     }
 }
 

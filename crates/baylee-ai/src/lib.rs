@@ -62,6 +62,8 @@ use baylee_engine::choice::{
 };
 use baylee_view::PlayerView;
 
+pub use held::named;
+
 /// A deterministic controller with hand planning and bounded combat search.
 #[derive(Clone, Debug)]
 pub struct HeuristicAgent {
@@ -142,15 +144,20 @@ impl HeuristicAgent {
         let refit = held::refit(view, pending, &proposal, &|seat| {
             self.hostile(seat, view.seat)
         });
-        let question: String = match pending {
-            // The offer lists every legal action, a page of text.
-            Pending::Priority { player, .. } => format!("Priority {{ player: {player:?}, .. }}"),
-            other => format!("{other:?}").chars().take(300).collect(),
-        };
+        // The operator reads the warnings, and a game's cards are none of
+        // theirs to read.
         log::warn!(
-            "house answer {proposal:?} broke its question ({fault:?}) {question}; \
-             answering {refit:?} instead"
+            "a house answer {} broke its question {} ({}); {}",
+            named(&proposal),
+            named(pending),
+            named(&fault),
+            if refit.is_some() {
+                "the nearest that fits is given"
+            } else {
+                "none was found that fits"
+            },
         );
+        log::debug!("{proposal:?} to {pending:?}: {fault:?}; {refit:?} instead");
         refit.unwrap_or(proposal)
     }
 

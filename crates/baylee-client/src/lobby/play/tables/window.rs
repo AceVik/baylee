@@ -53,7 +53,7 @@ impl TableWindow {
         y: f32,
     ) {
         let total = self.order.len();
-        let stride = kit.m.scaled(discovery::row_stride(kit.m.frame));
+        let stride = kit.m.scaled(discovery::row_stride(&kit.m));
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let first = (y.max(0.) / stride) as usize;
         let start = first

@@ -10,6 +10,7 @@ EchoesPlanLife = Gana vidas y sobrevive a tu oponente
 EchoesPlanStorm = Encadena hechizos y usa cada chispa de maná
 EchoesPlanLegends = Une aliados legendarios bajo una bandera
 EchoesRunEquipmentHint = Clic derecho para equipar o guardar. Arrastra a una ranura para intercambiar.
+EchoesRunEquipmentTouch = Toca para seleccionar y las flechas para equipar o guardar. Arrastra a una ranura para intercambiar.
 EchoesRunBagEmpty = Tu inventario está vacío. Los objetos comprados aparecen aquí.
 EchoesRunNewest = Más recientes
 EchoesRunFamily = Familia de objetos

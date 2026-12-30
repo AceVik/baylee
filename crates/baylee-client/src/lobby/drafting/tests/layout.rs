@@ -265,7 +265,7 @@ fn every_card_of_a_pack_has_the_size_the_design_gives_it() {
     let wanted = [
         [(200., 280.), (260., 363.)],
         [(124., 173.), (190., 266.)],
-        [(235., 329.), (235., 329.)],
+        [(247., 345.), (247., 345.)],
     ];
     for (window, sizes) in WINDOWS.into_iter().zip(wanted) {
         for ((source, count), size) in [(&baylee, 15), (&edition, 8)].into_iter().zip(sizes) {

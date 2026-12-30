@@ -28,8 +28,14 @@ pub(crate) enum Area {
 #[derive(Clone, Copy)]
 enum Mode {
     Waiting,
-    Scroll { horizontal: bool },
-    Read { back: bool },
+    Scroll {
+        horizontal: bool,
+    },
+    /// Slid sideways the card shows its back, slid upwards its words.
+    Read {
+        back: bool,
+        text: bool,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -46,7 +52,12 @@ struct Press {
 pub(crate) struct Reading {
     press: Option<Press>,
     ignored: Vec<u64>,
+    /// The finger that last read a card: its way over the glass turned the
+    /// card and was no swipe.
+    reader: Option<u64>,
     pile: Option<(u64, ObjectId)>,
+    /// The frame before this one.
+    seen: Duration,
 }
 
 #[derive(Default)]
@@ -59,6 +70,11 @@ pub(crate) struct Frame {
 impl Reading {
     pub(crate) fn blocked(&self, id: PointerId) -> bool {
         matches!(id, PointerId::Touch(id) if self.ignored.contains(&id))
+    }
+
+    /// Whether this finger reads a card, or did until this frame.
+    pub(crate) fn read_by(&self, id: u64) -> bool {
+        self.reader == Some(id)
     }
 
     /// A hold can cross the threshold on the frame before the release.
@@ -74,8 +90,15 @@ impl Reading {
     }
 
     pub(crate) fn back(&self, object: ObjectId) -> bool {
+        self.press.is_some_and(|p| {
+            p.hit.object == object && matches!(p.mode, Mode::Read { back: true, .. })
+        })
+    }
+
+    /// Whether the finger that reads a card has slid up to its words.
+    pub(crate) fn text(&self) -> bool {
         self.press
-            .is_some_and(|p| p.hit.object == object && matches!(p.mode, Mode::Read { back: true }))
+            .is_some_and(|p| matches!(p.mode, Mode::Read { text: true, .. }))
     }
 
     pub(crate) fn held(&self, object: ObjectId) -> bool {
@@ -89,6 +112,7 @@ impl Reading {
 
     /// Keep ownership through the release frame. Bevy can send a click
     /// even when the finger travelled, as long as it ends on the same node.
+    #[allow(clippy::too_many_lines)] // one press from its start to its end
     pub(crate) fn update(
         &mut self,
         touches: &Touches,
@@ -97,6 +121,7 @@ impl Reading {
         resolve: impl Fn(Hit) -> Option<Hit>,
     ) -> Frame {
         self.pile = None;
+        let seen = std::mem::replace(&mut self.seen, now);
         self.ignored.retain(|&id| {
             (touches.get_pressed(id).is_some() && !touches.just_pressed(id))
                 || touches.just_released(id)
@@ -111,6 +136,9 @@ impl Reading {
             return Frame::default();
         };
         let id = finger.id();
+        if touches.just_pressed(id) {
+            self.reader = None;
+        }
         if let Some(other) = fingers.next() {
             self.press = None;
             self.ignore(id);
@@ -120,6 +148,11 @@ impl Reading {
             }
             return Frame::default();
         }
+        let up = if touches.just_released(id) {
+            crate::ui_button::let_go(seen, now)
+        } else {
+            now
+        };
         let pointer = PointerId::Touch(id);
         let active = self
             .press
@@ -151,8 +184,12 @@ impl Reading {
                 press.mode = Mode::Scroll {
                     horizontal: offset.x.abs() > offset.y.abs(),
                 };
-            } else if now.saturating_sub(press.since) >= HOLD {
-                press.mode = Mode::Read { back: false };
+            } else if up.saturating_sub(press.since) >= HOLD {
+                press.mode = Mode::Read {
+                    back: false,
+                    text: false,
+                };
+                self.reader = Some(id);
             }
         }
         let mut result = Frame::default();
@@ -174,9 +211,10 @@ impl Reading {
                     return result;
                 };
                 press.hit = hit;
-                if let Mode::Read { back } = &mut press.mode {
+                if let Mode::Read { back, text } = &mut press.mode {
                     // Hysteresis keeps the art still near the threshold.
                     *back = offset.x.abs() >= if *back { 18. } else { 36. };
+                    *text = -offset.y >= if *text { 18. } else { 36. };
                     if press.hit.source != HoverSource::HeldTable
                         || offset.length_squared() > SLOP * SLOP
                     {

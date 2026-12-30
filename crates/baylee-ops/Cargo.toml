@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Binaries: the server's deploy and reboot commands (baylee-deploy, baylee-reboot) and the retired closed-beta key command (baylee-invite), installed by a deploy into /usr/local/sbin; and the release pipeline's server package (baylee-server-package)"
+description = "Binaries: the server's deploy and reboot commands (baylee-deploy, baylee-reboot) and the retired closed-beta key command (baylee-invite), and what an administrator orders from the game client (baylee-orders), installed by a deploy into /usr/local/sbin; and the release pipeline's server package (baylee-server-package)"
 publish = false
 
 [lints]
@@ -26,6 +26,14 @@ serde_json.workspace = true
 ed25519-dalek.workspace = true
 flate2.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+# Only its order's shape, which the helper reads by itself.
+baylee-companions.workspace = true
+semver.workspace = true
 
 # Native stand-ins for operational commands in integration tests. Not shipped;
 # retain main when --all-targets builds the example as a test executable.

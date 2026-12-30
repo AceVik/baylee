@@ -13,6 +13,7 @@
 //! Elsewhere only a confirmed empty hand folds itself away. A new
 //! card brings the row back without requiring any action.
 
+use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::handdrawer::{eased, slide};
 use baylee_client_core::tableview::TableFrame;
@@ -20,6 +21,9 @@ use bevy::prelude::*;
 
 use crate::hud::{HandScroll, UiFonts, btn_radius, icon_tf, palette, tf_bold};
 use crate::{Duel, DuelPhase};
+
+pub mod carry;
+mod title;
 
 /// The tab on the actions bar's top edge.
 #[derive(Component)]
@@ -49,11 +53,64 @@ fn on_a_phone(windows: &Query<&Window>, ui: Option<&UiScale>) -> bool {
     })
 }
 
+/// How much of the hand still stands over the window's foot when a phone's
+/// drawer is down: enough of each card to say its name and its cost, and the
+/// air a playable one rises into.
+pub const PEEK: f32 = phone::HAND + phone::HAND_AIR;
+
+/// How far a hand that peeks stands over its own row, which leaves more air
+/// over the cards than a phone has.
+const LIFT: f32 = super::hand::HAND_HEADROOM - phone::HAND_AIR;
+
+/// How much higher a card that can be played now stands in a hand that is
+/// down, so it is seen without opening the hand.
+const PLAYABLE_RAISE: f32 = phone::HAND_AIR - 1.0;
+
 /// How far down the zone and the bar stand when the drawer is drawn
-/// `shown` open: nothing open, the cards' whole height shut.
+/// `shown` open and `keeps` of the hand stay up when it is shut: nothing
+/// open, the rest of the cards' height shut.
 #[must_use]
-pub fn drop_at(shown: f32) -> f32 {
-    (crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H) * (1.0 - eased(shown))
+pub fn drop_at(shown: f32, keeps: f32) -> f32 {
+    (crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H - keeps) * (1.0 - eased(shown))
+}
+
+/// How much of the hand stays up when its drawer is shut: a player's own
+/// cards peek on a phone, and a hand nobody plays from goes down whole.
+pub(crate) fn keeps(duel: &Duel, phone: bool) -> f32 {
+    if phone && !duel.watching && duel.replay.is_none() && !empty_hand(duel) {
+        PEEK
+    } else {
+        0.0
+    }
+}
+
+/// Whether the hand is down and only peeks: a tap on it opens it, and plays
+/// nothing.
+pub(crate) fn peeks(duel: &Duel) -> bool {
+    duel.hand_keeps > 0.0 && !duel.hand_drawn_open
+}
+
+/// How far over its row a card of the hand stands while the hand is down: a
+/// little further where it can be played now.
+pub(crate) fn raise_of(duel: &Duel, object: baylee_core::ids::ObjectId) -> f32 {
+    if duel.hand_keeps <= 0.0 || duel.hand_shown >= 1.0 {
+        return 0.0;
+    }
+    let playable = duel.board.as_ref().is_some_and(|board| {
+        board
+            .hand
+            .iter()
+            .any(|card| card.id == object && (card.playable || card.reachable))
+    });
+    // The chosen card rises out of the row by itself: with both, the bar would
+    // lie over its name.
+    let chosen = duel.armed.as_ref().is_some_and(|a| a.object == object);
+    let more = match (chosen, playable) {
+        (true, _) => PLAYABLE_RAISE - super::hand::ARMED_RAISE,
+        (false, true) => PLAYABLE_RAISE,
+        (false, false) => 0.0,
+    };
+    -(LIFT + more) * (1.0 - eased(duel.hand_shown))
 }
 
 /// Never infer an empty hand from a missing view or a hidden hand. The
@@ -74,9 +131,28 @@ pub(crate) fn empty_hand(duel: &Duel) -> bool {
 /// One offset for the HUD and for the world-space plates that must clear it.
 pub(crate) fn hand_drop(duel: &Duel, phone: bool) -> f32 {
     if phone || duel.watching || duel.replay.is_some() || duel.hand_drawn_open || empty_hand(duel) {
-        drop_at(duel.hand_shown)
+        drop_at(duel.hand_shown, keeps(duel, phone))
     } else {
         0.
+    }
+}
+
+/// Where a phone's bar begins in a window `height` units high: it rides the
+/// hand.
+#[must_use]
+pub fn bar_top(height: f32, duel: &Duel) -> f32 {
+    let hand = crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H - hand_drop(duel, true);
+    height - (crate::hud::PHONE_FLOOR - PEEK + hand)
+}
+
+/// How high a phone's bar reaches where the hand comes to rest: over the
+/// peeking cards, or over the whole hand while a question holds it open. A
+/// sheet over the table stands on it and hides no question.
+pub(crate) fn floor(duel: &Duel) -> f32 {
+    if duel.hand_drawer_open() {
+        crate::hud::PHONE_FLOOR - PEEK + crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H
+    } else {
+        crate::hud::PHONE_FLOOR
     }
 }
 
@@ -121,6 +197,28 @@ pub fn rides(node: &Node, on_the_hud: bool, scroll: bool, tab: bool) -> bool {
 /// it: a strip's height and its lip.
 const RIDE_REACH: f32 = 48.0;
 
+/// What of a frame says that the player is done with the open hand.
+#[derive(Default)]
+pub struct InHand {
+    cards: usize,
+    paying: bool,
+}
+
+impl InHand {
+    fn of(duel: &Duel) -> Self {
+        Self {
+            cards: duel.view.as_ref().map_or(0, |view| view.hand.len()),
+            paying: duel.armed.is_some() || duel.drafting(),
+        }
+    }
+
+    /// A card has left the hand, or the player has begun to pay for one: the
+    /// table is what is looked at next, the lands above all.
+    fn lets_it_sink(&self, before: &Self) -> bool {
+        self.cards < before.cards || (self.paying && !before.paying)
+    }
+}
+
 /// Slides the drawer toward where it stands and writes the zone's, the
 /// bar's and the tab's place while it moves. Writes nothing at rest.
 ///
@@ -137,8 +235,14 @@ pub fn slide_the_hand(
     huds: Query<(), With<crate::hud::HudRoot>>,
     phase: Option<Res<State<DuelPhase>>>,
     bar: Option<Res<crate::hud::replay_bar::BarUi>>,
+    mut before: Local<InHand>,
 ) {
     let phone = on_a_phone(&windows, ui.as_deref());
+    let now = InHand::of(&duel);
+    if phone && now.lets_it_sink(&before) {
+        duel.hand_drawer.swipe(false);
+    }
+    *before = now;
     // Open while the table is still being prepared under its cover: the
     // entrance shows the whole screen as it will first be played.
     let playing =
@@ -170,6 +274,10 @@ pub fn slide_the_hand(
     if duel.hand_drawn_open != open {
         duel.hand_drawn_open = open;
     }
+    let keeps = keeps(&duel, phone);
+    if (duel.hand_keeps - keeps).abs() > f32::EPSILON {
+        duel.hand_keeps = keeps;
+    }
     let speed = prefs.as_ref().map_or(1., |p| p.all().motion_speed.factor());
     let still = !playing || prefs.is_some_and(|p| p.all().reduce_motion);
     let shown = slide(duel.hand_shown, open, time.delta_secs() * speed, still);
@@ -189,10 +297,84 @@ pub fn slide_the_hand(
     }
 }
 
+/// How far a finger travels up or down over the hand for a swipe, in the
+/// canvas's units.
+const SWIPE: f32 = 28.0;
+
+/// A swipe over a phone's hand: up opens it, down lets it sink. One across
+/// is the row's own scroll (`touch::reading`), and a finger that reads a card
+/// swipes nothing. A tap on the table over an open hand lets it sink too.
+#[allow(clippy::needless_pass_by_value)] // a Bevy system
+pub fn swipe_the_hand(
+    touches: Option<Res<Touches>>,
+    touched: Option<Res<crate::touch::Touched>>,
+    hovers: Option<Res<bevy::picking::hover::HoverMap>>,
+    panels: Query<(), With<Node>>,
+    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
+    mut duel: ResMut<Duel>,
+) {
+    let (Some(touches), Some(space)) = (
+        touches,
+        crate::hud::scale::window_space(&windows, ui.as_deref()),
+    ) else {
+        return;
+    };
+    if duel.hand_keeps <= 0.0 {
+        return;
+    }
+    let scale = ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON));
+    let cards = space.y - crate::hud::HAND_ZONE_H + hand_drop(&duel, true) + crate::hud::LEDGE_H;
+    for touch in touches.iter_just_released() {
+        if duel.hand_carried {
+            continue;
+        }
+        let reads = touched
+            .as_ref()
+            .is_some_and(|touched| touched.reading.read_by(touch.id()));
+        let way = touch.distance() / scale;
+        let finger = bevy::picking::pointer::PointerId::Touch(touch.id());
+        let on_the_table = || {
+            let hits = hovers.as_ref().and_then(|hovers| hovers.get(&finger));
+            hits.is_none_or(|hits| !hits.keys().any(|hit| panels.contains(*hit)))
+        };
+        if !reads
+            && duel.hand_drawer_open()
+            && way.length() < SWIPE * 0.5
+            && touch.start_position().y / scale < cards - crate::hud::LEDGE_H
+            && on_the_table()
+        {
+            duel.hand_drawer.swipe(false);
+            continue;
+        }
+        if reads
+            || touch.start_position().y / scale < cards
+            || way.y.abs() < SWIPE
+            || way.y.abs() < way.x.abs() * 1.2
+        {
+            continue;
+        }
+        duel.hand_drawer.swipe(way.y < 0.0);
+    }
+}
+
 /// Registers the final drawer placement after every retained HUD tree has
 /// been rebuilt. A newly spawned rider carries `UiTransform::default()`;
 /// placing it before that rebuild would show a folded hand open for one frame.
 pub fn register(app: &mut App) {
+    app.add_systems(
+        Update,
+        (carry::carry_a_card, swipe_the_hand, carry::forget_the_carry)
+            .chain()
+            .after(crate::input::pointer)
+            .run_if(not(in_state(DuelPhase::Closed))),
+    );
+    app.add_systems(
+        Update,
+        (title::name_the_hand_anew, title::title_the_hand)
+            .chain()
+            .after(crate::hud::sync_overlay)
+            .run_if(not(in_state(DuelPhase::Closed))),
+    );
     app.add_systems(
         PostUpdate,
         (crate::hud::apply_hand_scroll, slide_the_hand)
@@ -218,14 +400,16 @@ pub fn sync_hand_tab(
     // Down while the settings cover the table (`lobby::table_settings`).
     let up = phase.is_some_and(|p| !matches!(p.get(), DuelPhase::Closed))
         && !outside.is_some_and(|o| o.settings_over_table);
-    let next = if up && on_a_phone(&windows, ui.as_deref()) {
+    // A hand that peeks is its own tab.
+    let next = if up && on_a_phone(&windows, ui.as_deref()) && duel.hand_keeps <= 0.0 {
         let hidden = duel.administrator.as_ref().and_then(|a| a.shown());
         let cards = match hidden {
             Some(hidden) => hidden.seats.iter().map(|seat| seat.hand.len()).sum(),
             None => duel.view.as_ref().map_or(0, |v| v.hand.len()),
         };
         HandTabRevision {
-            shown: true,
+            // Whoever watches after they lost has no hand to open.
+            shown: !duel.my_seat_eliminated() || hidden.is_some(),
             cards,
             castable: duel.castable_in_hand(),
             open: duel.hand_drawer_open(),

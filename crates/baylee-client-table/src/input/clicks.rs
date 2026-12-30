@@ -40,6 +40,9 @@ fn show_game_menu(duel: &mut Duel, open: bool, list: Option<crate::recall::ListA
     duel.recall.list = list;
     if open {
         duel.log_open = false;
+        // The menu has the height over a phone's bar, and the hand goes down
+        // for it unless a question holds it open.
+        duel.hand_drawer.swipe(false);
     }
 }
 
@@ -241,13 +244,11 @@ fn correct_the_draft(duel: &mut Duel, action: MenuAction) {
 /// around the permanent they are reading about cannot lose their place.
 #[allow(clippy::too_many_arguments)] // a Bevy system
 pub fn close_the_sheet_on_a_press_outside_it(
-    buttons: Res<ButtonInput<MouseButton>>,
-    hovers: Res<bevy::picking::hover::HoverMap>,
+    presses: Pressing,
     sheet: Query<&crate::hud::AbilitySheetRoot>,
     switches: Query<&crate::hud::ShelfSwitch>,
     cards: Query<&CardVisual>,
     hand_cards: Query<&HandCardVisual>,
-    parents: Query<&ChildOf>,
     mut duel: ResMut<Duel>,
 ) {
     // Whichever model has the paper. The card exemption has to follow it: a
@@ -262,17 +263,14 @@ pub fn close_the_sheet_on_a_press_outside_it(
     let Some(object) = object else {
         return;
     };
-    if !buttons.just_pressed(MouseButton::Left) {
+    let spared = |entity| {
+        sheet.contains(entity)
+            || switches.contains(entity)
+            || cards.get(entity).is_ok_and(|v| v.object == object)
+            || hand_cards.get(entity).is_ok_and(|h| h.object == object)
+    };
+    if !presses.outside(spared) {
         return;
-    }
-    for hovered in hovers.values().flat_map(|over| over.keys().copied()) {
-        let spared = find_in_lineage(hovered, &sheet, &parents).is_some()
-            || find_in_lineage(hovered, &switches, &parents).is_some()
-            || find_in_lineage(hovered, &cards, &parents).is_some_and(|v| v.object == object)
-            || find_in_lineage(hovered, &hand_cards, &parents).is_some_and(|h| h.object == object);
-        if spared {
-            return;
-        }
     }
     duel.ability_menu = None;
     duel.cast_menu = None;
@@ -302,25 +300,48 @@ pub fn close_the_sheet_on_a_press_outside_it(
 ///
 /// [`HoverMap`]: bevy::picking::hover::HoverMap
 pub fn close_the_menu_on_a_press_outside_it(
-    buttons: Res<ButtonInput<MouseButton>>,
-    hovers: Res<bevy::picking::hover::HoverMap>,
+    presses: Pressing,
     panel: Query<&crate::hud::MenuPanel>,
     buttons_on_screen: Query<&crate::hud::MenuButton>,
-    parents: Query<&ChildOf>,
     mut duel: ResMut<Duel>,
 ) {
-    if !duel.game_menu || !buttons.just_pressed(MouseButton::Left) {
-        return;
+    let spared = |entity| {
+        panel.contains(entity)
+            || buttons_on_screen
+                .get(entity)
+                .is_ok_and(|b| b.action == MenuAction::ToggleGameMenu)
+    };
+    if duel.game_menu && presses.outside(spared) {
+        duel.game_menu = false;
     }
-    for hovered in hovers.values().flat_map(|over| over.keys().copied()) {
-        let spared = find_in_lineage(hovered, &panel, &parents).is_some()
-            || find_in_lineage(hovered, &buttons_on_screen, &parents)
-                .is_some_and(|b| b.action == MenuAction::ToggleGameMenu);
-        if spared {
-            return;
-        }
+}
+
+/// The press of this frame, a mouse's or a finger's, and what lies under it.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Pressing<'w, 's> {
+    buttons: Res<'w, ButtonInput<MouseButton>>,
+    touches: Option<Res<'w, Touches>>,
+    hovers: Res<'w, bevy::picking::hover::HoverMap>,
+    parents: Query<'w, 's, &'static ChildOf>,
+}
+
+impl Pressing<'_, '_> {
+    /// Whether a press came down this frame on nothing that `spared` names,
+    /// neither the thing hit nor what it stands in.
+    #[must_use]
+    pub fn outside(&self, spared: impl Fn(Entity) -> bool) -> bool {
+        let pressed = self.buttons.just_pressed(MouseButton::Left)
+            || self
+                .touches
+                .as_ref()
+                .is_some_and(|touches| touches.any_just_pressed());
+        pressed
+            && !self
+                .hovers
+                .values()
+                .flat_map(|over| over.keys().copied())
+                .any(|hit| spared(hit) || self.parents.iter_ancestors(hit).any(&spared))
     }
-    duel.game_menu = false;
 }
 
 /// A click on the ability sheet.

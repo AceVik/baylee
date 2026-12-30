@@ -18,6 +18,7 @@ use central_api::ranked::Rank;
 use serde::Deserialize;
 use serde_json::Value;
 
+pub mod calendar;
 pub mod sums;
 
 /// What has an id at Central.
@@ -108,11 +109,18 @@ pub enum Answer {
         account: Account,
         /// The gateways it registered.
         gateways: Vec<OwnedGateway>,
+        /// Whether it is kept out of ranked matches.
+        #[serde(default, rename = "bar")]
+        barred: Barred,
     },
     /// The AI players.
     AiPlayers {
         /// The oldest first.
         players: Vec<AiPlayer>,
+        /// The most games a day one may be allowed; none for a Central that does
+        /// not change it from here yet.
+        #[serde(default)]
+        most_daily_games: Option<u32>,
     },
     /// The settings for all of them.
     AiSettings {
@@ -120,6 +128,11 @@ pub enum Answer {
         settings: AiSettings,
         /// When they last changed.
         changed_at: Option<i64>,
+    },
+    /// The ladder's seasons and the tasks' calendar.
+    Seasons {
+        /// Both.
+        calendar: calendar::Calendar,
     },
     /// Bug reports.
     Reports {
@@ -480,6 +493,39 @@ pub struct Account {
     pub created_at: i64,
     /// Its last sign-in.
     pub last_sign_in_at: Option<i64>,
+    /// Until when it is kept out of ranked matches.
+    pub barred_until: Option<i64>,
+}
+
+/// What keeps an account out of ranked matches.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Bar {
+    /// Since when.
+    pub since: i64,
+    /// Until when.
+    pub until: i64,
+    /// Why, as the player reads it.
+    pub reason: String,
+}
+
+/// Whether an account is kept out of ranked matches.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(from = "Option<Bar>")]
+pub enum Barred {
+    /// Central does not say: it signs nobody out and keeps nobody out yet.
+    #[default]
+    Unsaid,
+    /// It is not.
+    No,
+    /// It is.
+    Held(Bar),
+}
+
+impl From<Option<Bar>> for Barred {
+    fn from(bar: Option<Bar>) -> Self {
+        bar.map_or(Self::No, Self::Held)
+    }
 }
 
 /// A gateway an account registered.
@@ -760,6 +806,11 @@ pub struct Gateway {
     pub state: Approval,
     /// Whether it may host ranked matches.
     pub ranked: bool,
+    /// Ranked matches it hosts now; none for a Central that does not take ranked
+    /// hosting away from here yet.
+    pub matches: Option<u32>,
+    /// Those of them that nobody else could take over.
+    pub matches_alone: u32,
     /// Whether it was heard of in the last 90 seconds.
     pub online: bool,
     /// When it was last heard of.

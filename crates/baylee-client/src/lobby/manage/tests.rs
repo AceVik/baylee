@@ -139,6 +139,17 @@ fn an_account_sees_the_sections_of_its_rights_and_no_other() {
     }
 }
 
+/// Folded the list is its icons alone.
+#[test]
+fn no_two_sections_of_a_side_have_the_same_icon() {
+    use baylee_client_core::manage::desk::section::Side;
+    for side in [Side::Gateway, Side::Central] {
+        let of_side = || Section::ALL.into_iter().filter(|of| of.side() == side);
+        let icons: std::collections::BTreeSet<char> = of_side().map(draw::icon).collect();
+        assert_eq!(icons.len(), of_side().count(), "{side:?}");
+    }
+}
+
 #[test]
 fn a_new_answer_draws_again_only_the_row_that_changed() {
     let mut app = app();

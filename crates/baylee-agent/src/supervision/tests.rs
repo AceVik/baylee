@@ -42,7 +42,7 @@ async fn stalled_and_oversized_workers_are_reaped_but_idle_players_are_not_timed
             stopped,
             running.clone(),
             out,
-            mode.into(),
+            crate::life::Engine::started(mode, "room", Some(pid)),
             baylee_worker::Limits {
                 // Only the stalled start is meant to run out of this budget.
                 // The others must get past it on a machine busy with the

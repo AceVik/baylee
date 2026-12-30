@@ -155,6 +155,8 @@ pub(crate) struct Metrics {
     /// The minimum height of anything meant to be tapped. 44 logical pixels
     /// is the smallest target a finger hits reliably.
     pub(crate) tap: f32,
+    /// A text field's height, and the air beside its words.
+    pub(crate) field: (f32, f32),
     /// Padding around and inside panels.
     pub(crate) pad: f32,
     /// Gap between stacked controls.
@@ -176,6 +178,7 @@ impl Metrics {
                 head: 17.0,
                 small: 12.0,
                 tap: 44.0,
+                field: (44.0, 14.0 * 0.72),
                 pad: 14.0,
                 gap: 12.0,
                 finger: false,
@@ -187,6 +190,7 @@ impl Metrics {
                 head: 18.0,
                 small: 11.5,
                 tap: 38.0,
+                field: (38.0, 16.0 * 0.72),
                 pad: 16.0,
                 gap: 10.0,
                 finger: false,
@@ -198,6 +202,7 @@ impl Metrics {
                 head: 22.0,
                 small: 12.5,
                 tap: 44.0,
+                field: (44.0, 20.0 * 0.72),
                 pad: 20.0,
                 gap: 12.0,
                 finger: false,
@@ -215,9 +220,19 @@ impl Metrics {
             head: self.head * scale,
             small: self.small * scale,
             tap: self.tap * scale,
+            field: (self.field.0 * scale, self.field.1 * scale),
             pad: self.pad * scale,
             gap: self.gap * scale,
             ..self
+        }
+    }
+
+    /// A text field's height and the air beside its words, at a kit's sizes.
+    pub(crate) fn field_of(kit: &crate::shellkit::ShellMetrics) -> (f32, f32) {
+        if kit.on_a_phones_glass() {
+            (kit.field, kit.field_pad)
+        } else {
+            (kit.control, kit.pad * 0.72)
         }
     }
 
@@ -229,10 +244,23 @@ impl Metrics {
         if !kit.touch() {
             return own;
         }
+        let own = if kit.on_a_phones_glass() {
+            Self {
+                head: kit.head,
+                tap: kit.control,
+                field: Self::field_of(kit),
+                pad: kit.pad,
+                gap: kit.gap,
+                ..own
+            }
+        } else {
+            let tap = own.tap.max(kit.hit);
+            let field = (own.field.0.max(kit.hit), own.field.1);
+            Self { tap, field, ..own }
+        };
         Self {
             text: own.text.max(kit.text),
             small: own.small.max(kit.small),
-            tap: own.tap.max(kit.hit),
             finger: true,
             ..own
         }

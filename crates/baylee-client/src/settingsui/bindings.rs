@@ -104,9 +104,12 @@ fn operated(out: &mut Out, view: &View) {
 }
 
 /// The section: how the device is operated, the shortcuts, the table's keys,
-/// then Reset all.
+/// then Reset all. Keys mean nothing to a finger, which has the first alone.
 pub(crate) fn controls(out: &mut Out, view: &View) {
     operated(out, view);
+    if out.kit.m.touch() {
+        return;
+    }
     let lang = out.lang;
     let prefs = view.prefs;
     let capturing = view.state.settings_capturing();

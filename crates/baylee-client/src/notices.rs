@@ -73,6 +73,7 @@ pub(crate) enum What {
 
 /// A press on a notice, in the lane or in the bell's list.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum NoticePress {
     /// A card's body: to what it is about.
     Open(u64),
@@ -353,6 +354,7 @@ fn from_the_lobby(notices: &mut Notices, state: &LobbyState, levels: &Levels) {
 /// taken back.
 fn from_the_administration(notices: &mut Notices, state: &LobbyState) {
     let (announced, lines) = (state.lobby.announcements(), state.lobby.table_lines());
+    let lang = state.lobby.lang();
     if announced.is_empty() && lines.is_empty() && notices.told.is_empty() {
         return;
     }
@@ -371,7 +373,7 @@ fn from_the_administration(notices: &mut Notices, state: &LobbyState) {
         .rev()
         .map(|said| {
             let urgent = said.weight != Weight::Note;
-            let what = What::Announced(said.weight, said.text.clone());
+            let what = What::Announced(said.weight, said.said(lang).to_owned());
             (&said.id, urgent, what)
         })
         .chain(

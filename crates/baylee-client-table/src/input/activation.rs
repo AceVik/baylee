@@ -240,11 +240,13 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     }
     if let Some(action) = duel.interaction.as_ref().and_then(|i| i.play_card(object)) {
         // A land plays on the click (`Interaction::plays_only_as_a_land`
-        // draws the line: a modal card with a spell side opens a chooser).
-        if duel
-            .interaction
-            .as_ref()
-            .is_some_and(|i| i.plays_only_as_a_land(object))
+        // draws the line: a modal card with a spell side opens a chooser),
+        // and on the second tap of a finger, which is less sure of its card.
+        if !duel.lands_take_two
+            && duel
+                .interaction
+                .as_ref()
+                .is_some_and(|i| i.plays_only_as_a_land(object))
         {
             duel.submit(action);
         } else {
@@ -401,6 +403,16 @@ pub fn activate(duel: &mut Duel, object: ObjectId, whole: bool) -> Answer {
         return Answer::Took;
     }
     activate_card(duel, object)
+}
+
+/// Plays `object` out of the hand by a gesture that is its own confirmation:
+/// a land goes down at once, and a spell is armed and shows its payment.
+pub fn play_from_the_hand(duel: &mut Duel, object: ObjectId) {
+    let two = std::mem::take(&mut duel.lands_take_two);
+    if activate_card(duel, object) == Answer::Took {
+        duel.hand_drawer.swipe(false);
+    }
+    duel.lands_take_two = two;
 }
 
 /// Explain a refused hand-card gesture using facts visible to this seat.

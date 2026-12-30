@@ -1,4 +1,5 @@
-//! The server's operating commands: `baylee-deploy`, `baylee-reboot` and
+//! The server's operating commands: `baylee-deploy`, `baylee-reboot`,
+//! `baylee-orders` (what an administrator orders from the game client) and
 //! `baylee-invite` (which only says the closed beta's keys are gone), each
 //! a thin binary over a module here, and `baylee-server-package`, which
 //! builds, signs and checks the server package a release ships ([`package`]). They were shell
@@ -10,6 +11,8 @@ pub use baylee_package as package;
 pub mod deploy;
 pub mod gateway;
 pub mod invite;
+#[cfg(unix)]
+pub mod orders;
 pub mod page_site;
 pub mod pipeline;
 pub mod reboot;

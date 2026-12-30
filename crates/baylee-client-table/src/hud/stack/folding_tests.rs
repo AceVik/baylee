@@ -109,3 +109,35 @@ fn stack_group_expands_and_collapses_smoothly_across_rebuilds() {
         Visibility::Hidden
     );
 }
+
+/// On a phone the panel lies over the board: what the reader cast alone
+/// folds to its head, what another player answers with opens it, and what
+/// the player does with it stands until the top changes.
+#[test]
+fn a_phone_folds_what_the_reader_cast_and_opens_for_an_answer() {
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    use baylee_core::ids::PlayerId;
+    let spell = |id: u32, player: u8| {
+        let mut spell = printed(id, player, "Opt", 1);
+        spell.controller = PlayerId::new(player);
+        spell.stack_item = Some(baylee_view::StackItem::Spell);
+        spell
+    };
+    let mut fold = StackFold::default();
+    let mut duel = Duel::default();
+    let mut show = |fold: &mut StackFold, stack: Vec<_>| {
+        duel.receive_view(ViewBuilder::new(2).with_stack(stack).build());
+        fold.fold_by_itself(&duel);
+    };
+    show(&mut fold, vec![spell(70, 0)]);
+    assert!(fold.collapsed && fold.open <= 0.0, "my own, at once");
+    fold.collapsed = false;
+    show(&mut fold, vec![spell(70, 0)]);
+    assert!(!fold.collapsed, "the player opened it");
+    fold.collapsed = true;
+    show(&mut fold, vec![spell(70, 0), spell(71, 1)]);
+    assert!(!fold.collapsed, "an answer is to be read");
+    show(&mut fold, Vec::new());
+    show(&mut fold, vec![spell(72, 0)]);
+    assert!(fold.collapsed, "the next of my own");
+}

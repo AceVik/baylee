@@ -21,7 +21,7 @@ baylee-build.workspace = true
 baylee-package.workspace = true
 baylee-protocol.workspace = true
 baylee-update.workspace = true
-baylee-worker.workspace = true
+baylee-worker = { workspace = true, features = ["log"] }
 ed25519-dalek.workspace = true
 getrandom.workspace = true
 semver.workspace = true

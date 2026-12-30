@@ -117,7 +117,8 @@ pub(super) fn draw(
     }
     let axis = axis(plot);
     let field = plot.shape == Shape::Field;
-    if plot.series.len() > 1 || field {
+    let more = !plot.before.is_empty() || axis.limit(plot).is_some();
+    if plot.series.len() > 1 || field || more {
         let legend = legend(commands, kit, room.lang, plot, &axis);
         commands.entity(plate).add_child(legend);
     }
@@ -373,8 +374,8 @@ fn legend(commands: &mut Commands, kit: Kit, lang: Lang, plot: &Plot, axis: &Axi
         });
         return row;
     }
-    for series in &plot.series {
-        let mark = swatch(kit, plot.shape, hue(series.hue));
+    for (name, colour) in coloured(plot) {
+        let mark = swatch(kit, plot.shape, colour);
         commands.entity(row).with_children(|row| {
             row.spawn((
                 Node {
@@ -386,11 +387,48 @@ fn legend(commands: &mut Commands, kit: Kit, lang: Lang, plot: &Plot, axis: &Axi
             ))
             .with_children(|entry| {
                 entry.spawn(mark);
-                entry.spawn(words(&series.name));
+                entry.spawn(words(name));
+            });
+        });
+    }
+    if let Some(limit) = axis.limit(plot) {
+        let said = Phrase::ManageNoticeFrom.fill(lang, &[&plot.scale.say(lang, limit)]);
+        let dash = || {
+            (
+                Node {
+                    width: kit.m.px(5.0),
+                    height: kit.m.px(2.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(kit.look().ink.with_alpha(0.5)),
+                Pickable::IGNORE,
+            )
+        };
+        commands.entity(row).with_children(|row| {
+            row.spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(3.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|entry| {
+                entry.spawn(dash());
+                entry.spawn(dash());
+                entry.spawn(words(&said));
             });
         });
     }
     row
+}
+
+/// Every line's name and colour, those of the time before last.
+fn coloured(plot: &Plot) -> impl Iterator<Item = (&str, Color)> {
+    let now = plot.series.iter().map(|of| (&*of.name, hue(of.hue)));
+    let before = plot.before.iter().enumerate();
+    now.chain(before.map(|(n, of)| (&*of.name, paint::before(plot, n))))
 }
 
 /// A series' colour in the form its marks have.
@@ -637,15 +675,17 @@ fn tell(
         )
     };
     let field = plot.shape == Shape::Field;
+    let several = plot.series.len() + plot.before.len() > 1 && !field;
     let lines: Vec<(Option<Color>, String, String)> = plot
         .series
         .iter()
+        .chain(&plot.before)
+        .zip(coloured(plot))
         .enumerate()
         .filter(|(row, _)| !field || *row == pointed.row)
-        .map(|(_, series)| {
+        .map(|(_, (series, (name, colour)))| {
             let value = series.values.get(pointed.place).copied().flatten();
-            let colour = (plot.series.len() > 1 && !field).then(|| hue(series.hue));
-            (colour, series.name.clone(), say(value))
+            (several.then_some(colour), name.to_owned(), say(value))
         })
         .collect();
     let name = &plot.places[pointed.place].0;

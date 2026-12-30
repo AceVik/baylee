@@ -126,12 +126,12 @@ pub(super) fn icon_button(
     mark: char,
     look: Look,
 ) -> Entity {
-    let ink = icon_ink(commands, fonts, mark, ICON_PT, look);
+    let ink = icon_ink(commands, fonts, mark, controls.mark(ICON_PT), look);
     let button = commands
         .spawn((
             Node {
                 width: px(controls.icon()),
-                height: px(ICON),
+                height: px(controls.icon_tall()),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -156,7 +156,7 @@ pub(super) fn icon_button(
             Feel::new(look.ground()),
             crate::ambience::FeelShadow,
         ));
-        if controls.gestures {
+        if controls.gestures && !controls.phone {
             let reach = reach(commands, controls);
             commands.entity(button).add_children(&reach);
         }

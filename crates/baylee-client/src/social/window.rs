@@ -9,7 +9,7 @@
 //! tab, only the lines that arrived), the composer on its text. At rest
 //! nothing here writes.
 
-use super::zoom::{finger, fpx, least, rim, z, zpx};
+use super::zoom::{field_high, finger, fpx, least, rim, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
@@ -130,6 +130,7 @@ pub(crate) fn restack(
 
 /// A press on one of the window's controls.
 #[derive(Component, Clone, Debug, PartialEq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum ChatPress {
     /// A tab.
     Tab(ChatView),
@@ -227,6 +228,8 @@ pub(crate) struct Drawn {
     /// The root it drew into.
     root: Option<Entity>,
     head: Option<Entity>,
+    /// The head is put away: a system's keyboard stands under the window.
+    headless: bool,
     sub: Option<Entity>,
     note: Option<Entity>,
     list: Option<Entity>,

@@ -191,7 +191,7 @@ fn contents(commands: &mut Commands, bag: Entity, kit: Kit, ui: &Ui, run: &api::
             ui,
             Goods::Relic(item.definition),
             None,
-            Some(Phrase::EchoesRunEquipmentHint.text(lang)),
+            Some(super::equipment_hint(kit).text(lang)),
             BAG_SLOT_SIZE,
             Emphasis::None,
             ui.choices.item == Some(item.id),

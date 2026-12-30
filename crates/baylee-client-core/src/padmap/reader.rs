@@ -76,6 +76,34 @@ pub const REPEATS_EVERY: f64 = 0.11;
 pub const SKIPS_PHASE: f64 = 0.6;
 /// And for the next turn.
 pub const SKIPS_TURN: f64 = 1.5;
+/// How long a stick is held before it says whose hand the player has, in
+/// seconds.
+pub const LEANS: f64 = 0.2;
+
+/// How long a stick has been away from the middle.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+enum Lean {
+    #[default]
+    Rests,
+    Since(f64),
+    /// It was said, or the stick was out as the controller appeared: a worn or
+    /// a wrongly read one, which has to be in the middle first.
+    Said,
+}
+
+impl Lean {
+    /// Takes one frame and says whether it is long enough now.
+    fn step(&mut self, out: bool, now: f64) -> bool {
+        let long = matches!(*self, Self::Since(since) if now - since >= LEANS);
+        *self = match *self {
+            _ if !out => Self::Rests,
+            Self::Rests => Self::Since(now),
+            _ if long => Self::Said,
+            was => was,
+        };
+        out && long
+    }
+}
 
 /// A direction that is held, and when it speaks again.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -145,6 +173,9 @@ pub struct Heard {
     /// Whether the controller was used: a button went down. A stick that moves
     /// is no sign of a hand, since a worn one moves by itself.
     pub used: bool,
+    /// Whether it was used, or a stick has been held away from the middle for
+    /// [`LEANS`], said once: one sample too far is noise, and this is a thumb.
+    pub taken_up: bool,
 }
 
 /// One controller's memory.
@@ -157,9 +188,10 @@ pub struct Reader {
     right: Option<Way>,
     walks: Repeat,
     reads: Repeat,
+    leans: Lean,
     /// Since when the skip is held.
     skip: Option<f64>,
-    /// A button of it was pressed before. Until then its sticks say nothing.
+    /// It was in hand before. Until then its sticks say nothing.
     known: bool,
 }
 
@@ -192,6 +224,7 @@ impl Reader {
                 way: self.right,
                 again: f64::INFINITY,
             };
+            self.leans = Lean::Said;
             return Heard {
                 held: pad.held,
                 ..Heard::default()
@@ -199,9 +232,11 @@ impl Reader {
         };
         self.was = Some(pad.held);
         let new = pad.held.without(was);
-        self.known |= !new.is_empty();
         let (left, right) = (pushed(pad.left, self.left), pushed(pad.right, self.right));
         (self.left, self.right) = (left, right);
+        let leans = self.leans.step(left.is_some() || right.is_some(), now);
+        let taken_up = !new.is_empty() || leans;
+        self.known |= taken_up;
         let (skipped, filling) = self.skips(pad.held, new, now);
         Heard {
             pressed: PadButton::ALL
@@ -222,6 +257,7 @@ impl Reader {
             skipped,
             filling,
             used: !new.is_empty(),
+            taken_up,
         }
     }
 

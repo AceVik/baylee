@@ -416,6 +416,7 @@ fn sounding(target: f32, gain: f32) -> bool {
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum MusicAction {
     Toggle,
     Adjust(i8),
@@ -432,13 +433,17 @@ fn fill_the_menu(
     mut commands: Commands,
     fonts: Option<Res<crate::hud::UiFonts>>,
     settings: Option<Res<ClientSettings>>,
+    duel: Option<Res<crate::Duel>>,
 ) {
+    use baylee_client_core::tableview::TableFrame;
     let Some(fonts) = fonts else {
         return;
     };
     let lang = settings.map_or(baylee_client_core::i18n::Lang::En, |s| {
         baylee_client_core::i18n::Lang::of(&s.lang)
     });
+    // On a phone every row of the menu is one kind of button.
+    let keys = duel.is_some_and(|duel| duel.canvas_frame == Some(TableFrame::Phone));
     let (text, small, tap, pad, gap) = crate::hud::menu_sizes();
     let metrics = crate::lobby::Metrics {
         frame: crate::lobby::Frame::Compact,
@@ -446,12 +451,13 @@ fn fill_the_menu(
         head: text,
         small,
         tap,
+        field: (tap, pad),
         pad,
         gap,
         finger: false,
         hour: crate::shellkit::look::Hour::Dusk,
     };
-    controls_on(&mut commands, add.entity, &fonts, metrics, lang);
+    controls_on(&mut commands, add.entity, &fonts, (metrics, keys), lang);
 }
 
 /// The music's accessible controls (on and off, and the level), built on
@@ -460,7 +466,7 @@ fn controls_on(
     commands: &mut Commands,
     root: Entity,
     fonts: &crate::hud::UiFonts,
-    metrics: crate::lobby::Metrics,
+    (metrics, keys): (crate::lobby::Metrics, bool),
     lang: baylee_client_core::i18n::Lang,
 ) {
     use crate::hud::{palette, tf};
@@ -480,7 +486,7 @@ fn controls_on(
     let toggle = control_button(
         commands,
         fonts,
-        metrics,
+        (metrics, keys),
         Phrase::MusicPlaying.text(lang),
         MusicAction::Toggle,
     );
@@ -510,8 +516,20 @@ fn controls_on(
             Pickable::IGNORE,
         ))
         .id();
-    let down = control_button(commands, fonts, metrics, "−", MusicAction::Adjust(-1));
-    let up = control_button(commands, fonts, metrics, "+", MusicAction::Adjust(1));
+    let down = control_button(
+        commands,
+        fonts,
+        (metrics, keys),
+        "−",
+        MusicAction::Adjust(-1),
+    );
+    let up = control_button(
+        commands,
+        fonts,
+        (metrics, keys),
+        "+",
+        MusicAction::Adjust(1),
+    );
     let label = commands
         .spawn((
             Text::new("50 %"),
@@ -527,52 +545,57 @@ fn controls_on(
 fn control_button(
     commands: &mut Commands,
     fonts: &crate::hud::UiFonts,
-    metrics: crate::lobby::Metrics,
+    (metrics, keys): (crate::lobby::Metrics, bool),
     label: &str,
     action: MusicAction,
 ) -> Entity {
-    let id = crate::lobby::button(
-        commands,
-        fonts,
-        metrics,
-        if matches!(action, MusicAction::Toggle) {
-            ""
-        } else {
-            label
-        },
-        crate::lobby::Press::Shared(crate::lobby::SharedPress::PickerNothing),
-        crate::hud::palette::PANEL,
-        true,
-    );
+    let label = if matches!(action, MusicAction::Toggle) {
+        ""
+    } else {
+        label
+    };
+    let id = if keys {
+        crate::hud::menu_key(commands, fonts, label)
+    } else {
+        let press = crate::lobby::Press::Shared(crate::lobby::SharedPress::PickerNothing);
+        let ground = crate::hud::palette::PANEL;
+        let id = crate::lobby::button(commands, fonts, metrics, label, press, ground, true);
+        commands
+            .entity(id)
+            .remove::<crate::lobby::Press>()
+            .insert(crate::shellkit::sheen::Sheen);
+        id
+    };
     commands
         .entity(id)
         .entry::<Node>()
-        .and_modify(move |mut node| node.min_width = bevy::ui::px(metrics.tap));
-    commands
-        .entity(id)
-        .remove::<crate::lobby::Press>()
-        .insert((UiButton, crate::shellkit::sheen::Sheen, action))
-        .observe(
-            |mut click: On<PointerClick>,
-             actions: Query<&MusicAction>,
-             mut settings: ResMut<ClientSettings>| {
-                let Ok(action) = actions.get(click.entity) else {
-                    return;
-                };
-                click.propagate(false);
-                match action {
-                    MusicAction::Toggle => settings.music.toggle(),
-                    MusicAction::Adjust(step) => {
-                        let volume = settings.music.volume() + f32::from(*step) * 0.1;
-                        settings.music.set_volume(volume);
-                        if *step > 0 {
-                            settings.music.set_muted(false);
-                        }
+        .and_modify(move |mut node| {
+            node.min_width = bevy::ui::px(metrics.tap);
+            if keys {
+                node.justify_content = JustifyContent::Center;
+            }
+        });
+    commands.entity(id).insert((UiButton, action)).observe(
+        |mut click: On<PointerClick>,
+         actions: Query<&MusicAction>,
+         mut settings: ResMut<ClientSettings>| {
+            let Ok(action) = actions.get(click.entity) else {
+                return;
+            };
+            click.propagate(false);
+            match action {
+                MusicAction::Toggle => settings.music.toggle(),
+                MusicAction::Adjust(step) => {
+                    let volume = settings.music.volume() + f32::from(*step) * 0.1;
+                    settings.music.set_volume(volume);
+                    if *step > 0 {
+                        settings.music.set_muted(false);
                     }
                 }
-                settings.save();
-            },
-        );
+            }
+            settings.save();
+        },
+    );
     id
 }
 #[allow(clippy::type_complexity)] // two marker types share a text update query

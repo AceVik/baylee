@@ -12,7 +12,7 @@ use baylee_client_core::BrowseZone;
 /// "focus seat N" rows would be listing six that can never fire. Ring order
 /// is the layout's slot order — clockwise in turn order from my own seat —
 /// so `F` walks the table the way the eye goes round it.
-pub(super) fn visit_next_seat(duel: &mut Duel, forward: bool) {
+pub(crate) fn visit_next_seat(duel: &mut Duel, forward: bool) {
     let (Some(layout), Some(me)) = (duel.layout.as_ref(), duel.seat()) else {
         return;
     };

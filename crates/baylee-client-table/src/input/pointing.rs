@@ -61,6 +61,8 @@ fn inspect_pile(duel: &mut Duel, object: ObjectId) {
 pub struct SeatPresses<'w, 's> {
     tabs: Query<'w, 's, &'static PlayerTab>,
     plates: Query<'w, 's, &'static crate::hud::PlateTab>,
+    steps: Query<'w, 's, &'static crate::hud::SeatStep>,
+    all_steps: Query<'w, 's, &'static crate::hud::StepSheet>,
     touch: crate::hud::hint::seat::TouchInput<'w, 's>,
 }
 
@@ -86,7 +88,6 @@ pub fn pointer(
         Query<&bevy::ui_widgets::Scrollbar>,
         Query<&crate::hud::stack::StackGroupToggle>,
     ),
-    seat_steps: Query<&crate::hud::SeatStep>,
     menu_buttons: Query<&MenuButton>,
     prompt_buttons: Query<&PromptButton>,
     sheet: SheetWidgets,
@@ -96,11 +97,12 @@ pub fn pointer(
     mut duel: ResMut<Duel>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut touched: ResMut<crate::touch::Touched>,
-    (keys, outer, arranging, covering): (
+    (keys, outer, arranging, covering, guard): (
         Option<Res<ButtonInput<KeyCode>>>,
         Option<Res<crate::outside::OuterKeys>>,
         crate::free::OverTheHud,
         crate::free::Covering,
+        Option<Res<super::answer_guard::AnswerGuard>>,
     ),
 ) {
     let whole = shift_held(keys.as_deref());
@@ -129,8 +131,7 @@ pub fn pointer(
             }
             if click.button == PointerButton::Secondary
                 || touched.reading.inspect_pile(click.pointer.id, card.object)
-                || (matches!(click.pointer.id, PointerId::Touch(_))
-                    && click.duration >= choice_touch::HOLD)
+                || choices.held(click)
             {
                 // Right-clicking a card with the chat composer focused
                 // inserts a link. Leave the layout under that click alone.
@@ -162,7 +163,7 @@ pub fn pointer(
             continue;
         }
         if matches!(click.pointer.id, PointerId::Touch(_))
-            && (choices.dragged(click) || click.duration >= choice_touch::HOLD)
+            && (choices.dragged(click) || choices.held(click))
             && find_in_lineage(e, &hand_cards, &parents).is_some()
         {
             touched.cancel_press(click.pointer.id);
@@ -178,6 +179,10 @@ pub fn pointer(
             // has to be told which way to come back. A card on the *table*
             // wears no touch, and the call is harmless there because the
             // release has already taken the finger off nothing.
+            if open_the_hand(&mut duel, object) {
+                touched.cancel_press(click.pointer.id);
+                continue;
+            }
             let answer = activate(&mut duel, object, whole);
             crate::touch::answer_click(&mut touched, click.pointer.id, click.button, answer);
             continue;
@@ -230,6 +235,13 @@ pub fn pointer(
             // the player was aiming at a face and missing by one is not a
             // request to look somewhere else. What it still lacks is the line
             // saying so; that arrives with the slip.
+            //
+            // Where one board is shown at a time a question may mean that
+            // player and the cards on their board: the first tap shows it.
+            if crate::boards::shows_first(&duel, tab.player) {
+                navigate_to_player(&mut duel, tab.player);
+                continue;
+            }
             if let Some(i) = duel.interaction.as_mut()
                 && (i.toggle_player(tab.player) != SelectionOutcome::Rejected
                     || matches!(
@@ -258,11 +270,26 @@ pub fn pointer(
         // opponents' turns is one order however many opponents are sitting at
         // the table — which is why one tile on one seat's bar can set an
         // order every other seat's bar then draws.
-        if let Some(tile) = find_in_lineage(e, &seat_steps, &parents) {
-            prefs.edit().orders.toggle(tile.side, tile.row);
+        if let Some(tile) = find_in_lineage(e, &seats.steps, &parents) {
+            // The letters on a mat are far under a finger's size: a tap on
+            // them opens the sheet that has every step to be hit.
+            if click.pointer.id.is_touch()
+                && find_in_lineage(e, &seats.all_steps, &parents).is_none()
+            {
+                duel.steps_open = true;
+            } else {
+                prefs.edit().orders.toggle(tile.side, tile.row);
+            }
             continue;
         }
         if let Some(button) = find_in_lineage(e, &menu_buttons, &parents) {
+            if button.action == MenuAction::SendArmed
+                && !guard
+                    .as_deref()
+                    .is_none_or(|guard| guard.hears(click.pointer.id))
+            {
+                continue;
+            }
             if button.action == MenuAction::LeaveGame {
                 leave_click(&mut duel, was_leaving);
             } else {
@@ -283,6 +310,12 @@ pub fn pointer(
             continue;
         }
         if let Some(button) = find_in_lineage(e, &prompt_buttons, &parents) {
+            if !guard
+                .as_deref()
+                .is_none_or(|guard| guard.hears(click.pointer.id))
+            {
+                continue;
+            }
             if !button
                 .matches_decision_id(duel.interaction.as_ref().and_then(Interaction::decision_id))
                 || answers(button.action) && !duel.own_press()
@@ -457,9 +490,27 @@ pub fn pointer(
         // reason: a half-pressed concession survives no tap either.
         duel.concede_armed = false;
         duel.leave_armed = false;
-        let answer = activate_card(&mut duel, object);
+        let answer = if open_the_hand(&mut duel, object) {
+            Answer::Refused
+        } else {
+            activate_card(&mut duel, object)
+        };
         crate::touch::answer(&mut touched, answer);
     }
+}
+
+/// A press on a card of a hand that only peeks opens the hand, and plays
+/// nothing: whether this press was that.
+fn open_the_hand(duel: &mut Duel, object: ObjectId) -> bool {
+    let theirs = crate::hud::hand_drawer::peeks(duel)
+        && duel
+            .board
+            .as_ref()
+            .is_some_and(|board| board.hand.iter().any(|card| card.id == object));
+    if theirs {
+        duel.hand_drawer.swipe(true);
+    }
+    theirs
 }
 
 /// Whether the pointer is still over something that stands for `hovered`.

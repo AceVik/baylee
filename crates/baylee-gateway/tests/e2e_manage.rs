@@ -65,6 +65,22 @@ impl House {
         }
     }
 
+    /// One with the operator's console, and the console's port.
+    pub(crate) fn with_console(label: &str) -> (Self, u16) {
+        let dir = tempfile::tempdir().expect("a directory");
+        let port = dir.path().join("console.port");
+        let house = Self::with(
+            label,
+            &[
+                ("BAYLEE_ADMIN_TOKEN", CONSOLE_TOKEN.to_owned()),
+                ("BAYLEE_ADMIN_BIND", "127.0.0.1:0".to_owned()),
+                ("BAYLEE_ADMIN_PORT_FILE", port.display().to_string()),
+            ],
+        );
+        let console = std::fs::read_to_string(&port).expect("the console's port");
+        (house, console.trim().parse().expect("a port"))
+    }
+
     pub(crate) fn port(&self) -> u16 {
         self.gw.port
     }
@@ -952,14 +968,18 @@ fn the_reads_say_since_when_and_only_what_is_new() {
     assert!(overview["stats"]["games"].is_object(), "{overview}");
 }
 
-/// A ranked match that is ended has no result: Central hears that it is void,
-/// and moves nobody's rating.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_ranked_match_that_is_ended_is_void() {
-    let house = House::new("manage_ranked");
+/// A ranked match between [`PLAYER`] and [`SPECTATOR`] that is being played:
+/// their sessions, the game, and what keeps it going.
+pub(crate) async fn ranked(
+    house: &House,
+) -> (
+    [String; 2],
+    String,
+    (tokio::task::JoinHandle<()>, Vec<Socket>),
+) {
     let port = house.port();
     let home = [PLAYER, SPECTATOR].map(|key| linked(&house.gw, &house.stub, key));
-    let _agent = common::ranked::provision(&house.gw).await;
+    let agent = common::ranked::provision(&house.gw).await;
     tokio::time::timeout(Duration::from_secs(40), async {
         while house.stub.ranked_capacity() == 0 {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -994,6 +1014,16 @@ async fn a_ranked_match_that_is_ended_is_void() {
         );
         seats.push(seat);
     }
+    (home, game, (agent, seats))
+}
+
+/// A ranked match that is ended has no result: Central hears that it is void,
+/// and moves nobody's rating.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_that_is_ended_is_void() {
+    let house = House::new("manage_ranked");
+    let port = house.port();
+    let (home, game, _here) = ranked(&house).await;
 
     let admin = house.admin();
     let live = house.read(&admin, "/manage/live");
@@ -1038,21 +1068,25 @@ async fn a_ranked_match_that_is_ended_is_void() {
     }
 }
 
+/// Bans `account` from the console at `port`, and what that answers.
+pub(crate) fn console_ban(port: u16, account: &str) -> String {
+    let body = r#"{"reason":"a test"}"#;
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+    write!(
+        stream,
+        "PUT /admin/accounts/{account}/ban HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {CONSOLE_TOKEN}\r\nX-Baylee-Admin: tester\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .expect("written");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).expect("read");
+    answer
+}
+
 /// A gateway's own ban ends the administration there, whatever Central says.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_administrator_banned_here_administers_nothing_more() {
-    let port_file = std::env::temp_dir().join(format!("baylee-manage-{}.port", std::process::id()));
-    let house = House::with(
-        "manage_banned",
-        &[
-            ("BAYLEE_ADMIN_TOKEN", CONSOLE_TOKEN.to_owned()),
-            ("BAYLEE_ADMIN_BIND", "127.0.0.1:0".to_owned()),
-            ("BAYLEE_ADMIN_PORT_FILE", port_file.display().to_string()),
-        ],
-    );
-    let console = std::fs::read_to_string(&port_file).expect("the console's port");
-    let _ = std::fs::remove_file(&port_file);
-    let console: u16 = console.trim().parse().expect("a port");
+    let (house, console) = House::with_console("manage_banned");
     let port = house.port();
     let _agent = common::attach_agent(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
@@ -1065,16 +1099,7 @@ async fn an_administrator_banned_here_administers_nothing_more() {
     let mut unseen = house.unseen(&admin, ADMIN, &game).await;
     public_table(&mut unseen).await;
 
-    let body = r#"{"reason":"a test"}"#;
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", console)).expect("connected");
-    write!(
-        stream,
-        "PUT /admin/accounts/{account}/ban HTTP/1.1\r\nHost: 127.0.0.1:{console}\r\nAuthorization: Bearer {CONSOLE_TOKEN}\r\nX-Baylee-Admin: tester\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-    .expect("written");
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).expect("read");
+    let answer = console_ban(console, &account);
     assert_eq!(status_of(&answer) / 100, 2, "{answer}");
     for path in READS {
         assert_eq!(house.get(Some(&admin), path).0, 401, "{path}");

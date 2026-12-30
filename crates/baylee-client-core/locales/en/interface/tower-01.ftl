@@ -39,6 +39,9 @@ EchoesRunLibrary = Library
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = Run items
 EchoesRunTableHint = Hover for details. Click an available item to choose its ability. Only your own potion stock is visible.
+
+# The same for a finger, which hovers over nothing.
+EchoesRunTableTouch = Hold an item for details. Tap an available one to choose its ability. Only your own potion stock is visible.
 EchoesRunOpponent = Opponent
 EchoesRunNoEquipment = No equipment
 TowerRuleUpkeepLife = At the beginning of your upkeep, you gain 1 life.

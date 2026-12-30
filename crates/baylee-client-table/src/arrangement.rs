@@ -114,7 +114,10 @@ pub fn in_effect(
 /// the same frame are one rebuild apart, not two frames.
 pub fn choose(
     windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (ui, input): (
+        Option<Res<UiScale>>,
+        Option<Res<crate::shellkit::InputClass>>,
+    ),
     settings: Option<Res<crate::settings::ClientSettings>>,
     time: Res<Time>,
     mut duel: ResMut<Duel>,
@@ -147,6 +150,11 @@ pub fn choose(
         if !table.follow {
             duel.follow_pending = None;
         }
+    }
+    let finger = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
+    let two = finger && !table.one_tap_lands;
+    if duel.lands_take_two != two {
+        duel.lands_take_two = two;
     }
     if duel.control_follow_off == table.follow_control {
         duel.control_follow_off = !table.follow_control;
@@ -1763,6 +1771,7 @@ fn teardown(
             // and a second despawn is #321's warning.
             With<crate::hud::peeks::PeekColumn>,
             With<crate::hud::hand_drawer::HandTab>,
+            With<crate::hud::whose::Whose>,
         )>,
     >,
 ) {
@@ -1809,6 +1818,13 @@ pub fn plugin(app: &mut App) {
             crate::table::tear_the_slab
                 .after(run_the_tear)
                 .before(crate::table::glide),
+            crate::hud::whose::say_whose_board.after(crate::boards::follow_what_matters),
+            crate::hud::whose::count_what_is_ready.after(crate::boards::follow_what_matters),
+            crate::boards::follow_what_matters
+                .after(choose)
+                .before(follow_after_the_dwell)
+                .before(crate::table::frame_table)
+                .before(crate::table::sync_scene),
             settle_the_follow.after(crate::table::glide),
             follow_after_the_dwell.before(lay_the_interest),
         )

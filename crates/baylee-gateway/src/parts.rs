@@ -27,6 +27,7 @@ fn row(part: &str, state: State, source: impl Into<String>, say: Option<String>)
         state,
         source: source.into(),
         say,
+        set: None,
     }
 }
 
@@ -158,12 +159,16 @@ async fn ranked(state: &Shared) -> Row {
         Err(Not::SwitchedOff) => row(PART, State::Off, "BAYLEE_RANKED_HOST=off", None),
         Err(
             why @ (Not::Held
+            | Not::Maintenance
             | Not::CardTable
             | Not::NoAgent
             | Not::Update
             | Not::Engine(crate::engine::execution::NoRanked::NoRelease)),
         ) => row(PART, State::Starting, engine, Some(why.say())),
-        Err(why) => row(PART, State::Missing, "", Some(why.say())),
+        Err(why) => Row {
+            set: why.set(),
+            ..row(PART, State::Missing, "", Some(why.say()))
+        },
     }
 }
 
@@ -279,6 +284,10 @@ fn table(rows: &[Row], update: Option<&Update>) -> String {
             let more = more.replace(char::is_control, " ");
             let _ = write!(text, "  {more}");
         }
+        if let Some(set) = &row.set {
+            let set = set.lines().collect::<Vec<_>>().join(" and ");
+            let _ = write!(text, ": set {}", set.replace(char::is_control, " "));
+        }
     }
     if let Some(update) = update {
         let _ = write!(
@@ -328,9 +337,22 @@ mod tests {
                 "",
                 Some("do this\nand forge a line".into()),
             ),
+            Row {
+                set: Some("ONE=1\nTWO=2".into()),
+                ..row(
+                    "address",
+                    State::Missing,
+                    "",
+                    Some("nobody comes in".into()),
+                )
+            },
         ];
         let text = table(&rows, None);
-        assert_eq!(text.lines().count(), 3, "{text}");
+        assert_eq!(text.lines().count(), 4, "{text}");
+        assert!(
+            text.ends_with("nobody comes in: set ONE=1 and TWO=2"),
+            "{text}"
+        );
         assert!(
             text.contains("MISSING   do this and forge a line"),
             "{text}"

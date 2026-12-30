@@ -62,6 +62,13 @@ pub fn dial_px(lens: &crate::table::Lens, scale: f32) -> Option<f32> {
     Some(middle.distance(edge) * 2.0)
 }
 
+/// Whether the table has a dial at all. A phone's has none: its bar says the
+/// step and whose turn it is, and the middle is the cards'.
+#[must_use]
+pub fn stands(duel: &crate::Duel) -> bool {
+    duel.canvas_frame != Some(baylee_client_core::tableview::TableFrame::Phone)
+}
+
 /// The scale the dial stands at for `duel`'s table once it has settled:
 /// what the turn number is sized from.
 #[must_use]
@@ -268,8 +275,11 @@ pub fn turn_the_dial(
     hands.advance(facts, now, time.delta_secs(), still);
 
     let (jewels, tints, teams) = jewel_uniforms(facts, view, layout, &team);
-    let (hand_vectors, dial_times, pulse, trail) =
+    let (hand_vectors, dial_times, mut pulse, trail) =
         hand_uniforms(hands, awaiting == Some(view.seat));
+    if !stands(&duel) {
+        pulse.z = -1.0;
+    }
     #[allow(clippy::cast_precision_loss)] // eight seats at most
     let seat_count = facts.jewels.len().min(8) as f32;
     let want = (

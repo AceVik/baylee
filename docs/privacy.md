@@ -196,6 +196,11 @@ from sync and normal history pruning and remain until removed locally.
 | What a finished game adds up to: who began, and of each chair whether a person, the house or which model sat there, how many cards its deck had, how many answers it gave and how its connection held | Postgres `game_tally`, `game_tally_seat` | as long as the game's record | with the record; the account behind a chair is in the record's own rows only |
 | Sums that name nobody: for each day and card in how many decks it was and what became of them, for each hour how fast the games answered, for each day how many accounts came back | Postgres `card_day`, `answer_hour`, `people_day` | indefinitely | nothing |
 | That somebody reported a fault in a game, and when; not who | Postgres `game_reported` | as long as the game's record | with the record |
+| What administrators ordered here from the game client or at the console: when, which administrator (their account at Central, or the name given at the console), what, on which account, card, table or setting, with which value, and whether it was done; never a reason or a text | Postgres `audit` | one year; the account it was about until that account's deletion | a line older than a year goes with the next order; the deletion of the account it was about takes the id out and leaves the line, without saying whom it concerned. The administrator who ordered stays named for the year |
+| Which administrator set a limit, a switch or a threshold last, and when | Postgres `setting` (`changed_by`) | until it is set again | the deletion of the administrator's own data here takes the id out |
+| What the gateway's machine measured, by the quarter of an hour: processor, memory, disk, network, requests, errors, answer times, how many people were here and games ran, and when the gateway started in which version; nobody named | Postgres `machine_quarter` | 90 days | a quarter older than that goes with the next one |
+| Warnings and errors of the gateway's own log: when, which part of the program, what it said; no account, no name and no address | Postgres `log_line` | 7 days | an older line goes with the next one |
+| What went wrong, added up by its kind, day and build: a failed request's route and status, or a warning's fixed words; nothing of who asked or what was sent | Postgres `fault_day` | 90 days | an older day goes with the next one |
 | Announcements to everybody on this gateway, and which administrator made each | Postgres `announcement` | indefinitely | nothing |
 | Deck and its history | Postgres `deck`, `deck_version` | indefinitely | `DELETE /decks/{id}`, or the account's deletion |
 | A player's own ban list: its name, format and cards, and whose it is | Postgres `banlists` (`owner`), `banlist_entries` | indefinitely | `DELETE /banlists/{id}`, or the account's deletion |
@@ -244,6 +249,7 @@ from sync and normal history pruning and remain until removed locally.
 | A message sent with the landing page's contact form (its text, the name and e-mail address only if given, the page's language, when) | the feedback service's Postgres, `feedback_contact` | 90 days after an admin marked it done, a year after it came at most | `contact::sweep` (before a message is taken and before the list is read); an admin's deletion. See [Contact messages](#contact-messages) |
 | Device id for direct reports (random) | the player's device, `client-settings.json` (`report_device`) | until the player removes it | the player |
 | Which terms version this device accepted at each gateway (a copy) | the player's device, `client-settings.json` (`terms`, by gateway address) | until the next acceptance there replaces it | the player |
+| When this device's administrator looked at a gateway's page last, and before that | the player's device, `client-settings.json` (`manage_visits`, by gateway address); the moment goes to that gateway with the question what happened since, which keeps it nowhere | until the next visit replaces it | the player |
 | Game record | Postgres, written by the gateway (#315) | without a time limit | nothing |
 | Crash file | the player's device, `crash-report.json` | until the next start sends or discards it | the client |
 | Public login and tavern loops, signed media inventory | native client, local `vista/` cache and GitHub's raw content host; in a browser, the page's private file system for what is newer than the page | local copies until removed, in a browser until a newer catalog no longer names them; GitHub's own terms for requests | player can remove the directory while the client is closed, or clear the site's data |
@@ -751,7 +757,7 @@ at Central on any other.
   was shown them is in memory while the gateway holds that game or its rematch,
   so that they take no chair there. "Since when" is a moment in memory that goes
   when the person does; the measurements are one hour in memory and name games, not
-  people.
+  people; their means are kept for 90 days as numbers alone.
 - **Logs:** ending a game, with the administrator's account at Central and the
   game's id, never the reason. Reading and watching are not logged (owner,
   18.12.2026).
@@ -774,6 +780,14 @@ administration from the client"):
   does not learn it. No action, no chat.
 - **Sums** over a period: commanders, colours and cards from five decks on, and
   since 0.5.5 those of a single deck where that same setting is on.
+- **The gateway's log and errors** (0.5.5): its last 20,000 lines in memory, and
+  its warnings and errors for 7 days in the store. They are the lines of our own
+  programs without the audit's; a field that would name a person, an address or a
+  key is left out, and what looks like one inside the words, or like a file's
+  path, is blotted out. An error is counted by the words the program has for it, never by what was sent.
+- **What happened** since the asking administrator was last here: their own client
+  says since when, and the gateway keeps that nowhere. Other administrators'
+  orders are a number there; who gave them stands in the audit.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,
   never what was typed. A line said to a table is in memory for two minutes.
@@ -1036,7 +1050,8 @@ ordinary game record and recovery policy below.
 ## Games (agent and engine)
 
 - The **agent** receives a game id, a per-game engine token and the gateway
-  URL (`StartEngine`), and nothing about players. It writes no files.
+  URL (`StartEngine`) and the kind of table the game is for, and nothing about
+  players. It writes no files.
 - The **engine** receives `GameSetup`:
   - the seats' handles (`Name#tag`, or "House AI"), for the whole game,
     also a player's who deletes their account during it;
@@ -1055,8 +1070,10 @@ ordinary game record and recovery policy below.
 
 The production server is backed up by `baylee-backup`, a separate private
 program (repository `AceVik/baylee-backup`; its `docs/backup.md` is the
-full account). Nothing in this repository writes a backup; `baylee-reboot`
-only waits while one runs (`/run/baylee-backup/run.lock`).
+full account). Nothing in this repository writes a backup: `baylee-reboot` and
+`baylee-orders` do nothing while one runs (`/run/baylee-backup/run.lock`), and an
+administrator can have it started before its time (`docs/releasing.md` §"Orders
+from the game client").
 
 - **What:** every hour (`voll`) and every night (`archiv`), a dump of the
   gateway's, Central's, the Tower's (`baylee_tower`, once it runs) and the
@@ -1119,10 +1136,18 @@ only waits while one runs (`/run/baylee-backup/run.lock`).
 
 ## Logs
 
-- **Where:** every binary logs through `tracing_subscriber::fmt` to stdout,
-  at the level `RUST_LOG` sets. There is no log file, no access log (no
+- **Where:** every binary logs through `tracing_subscriber::fmt` to stdout (an
+  engine to its error output, which is its agent's), at the level `RUST_LOG`
+  sets. Unset that is errors alone, and for an agent and its engines also
+  warnings and when each engine began and ended: the game's id, the kind of its
+  table, how many seconds it ran and why it ended. There is no log file, no access log (no
   `tower-http` trace layer) and no JSON output. How long stdout is kept is up
-  to whatever runs the process.
+  to whatever runs the process. The gateway keeps a part of its own beside that
+  for its administrators, whatever `RUST_LOG` says: its last 20,000 lines in
+  memory, and warnings and errors in `log_line` for 7 days. Where a supervisor
+  runs the agent, what the agent and its engines log is among them, without what
+  would name a person, an address or a key
+  (`docs/protocol.md` §"More of the administration from the client").
 - **What is personal in them:** game ids, seat numbers, an agent's operator
   label, counts (for example "idle guests deleted"), and the id of a picture
   whose file could not be removed. No routine log line names a username,

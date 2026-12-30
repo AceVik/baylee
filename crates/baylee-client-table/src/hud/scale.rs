@@ -76,7 +76,7 @@ pub(crate) fn write_at_the_scale(app: &mut App) {
     app.add_systems(PostUpdate, rewrite.after(Propagate).before(Content));
 }
 
-/// Applies the canvas fit, a phone's own in the shell, and, at a table, the
+/// Applies the canvas fit, a phone's own on a phone, and, at a table, the
 /// big-screen step. Writes only on change: changing this resource relays out every UI tree.
 pub fn follow_the_window(
     phase: Option<Res<State<DuelPhase>>>,
@@ -97,11 +97,7 @@ pub fn follow_the_window(
             let usable = SafeEdges::content_size(size, margin);
             let platform = Platform::current();
             let input = input.as_deref().copied().unwrap_or_default();
-            let fit = if open {
-                fit_scale(usable, platform)
-            } else {
-                shell_scale(size, usable, platform, input)
-            };
+            let fit = shell_scale(size, usable, platform, input);
             fit * if open { table_scale(size / fit) } else { 1.0 }
         }
         _ => 1.0,

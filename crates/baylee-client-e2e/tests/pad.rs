@@ -16,6 +16,8 @@ const KINDS: [(&str, Option<u16>, &str); 4] = [
 fn laid_out_for_fingers(client: &Client) -> Result<()> {
     let touch = serde_json::json!({"input": "touch"});
     client.devctl().post("shell", &touch)?;
+    // The page stands elsewhere now: what is pressed next is looked for there.
+    client.settled()?;
     Ok(())
 }
 

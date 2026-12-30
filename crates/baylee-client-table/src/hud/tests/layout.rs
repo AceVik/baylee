@@ -75,10 +75,10 @@ fn a_hand_wider_than_the_bar_is_not_centred() {
 fn the_hand_is_laid_out_in_the_whole_bar() {
     let window = 1920.0;
     assert!(
-        (hand_available(window) - (window - 2.0 * HAND_BAR_PAD)).abs() < 1e-3,
+        (hand_available(window, 0.0) - (window - 2.0 * HAND_BAR_PAD)).abs() < 1e-3,
         "the hand gets everything but the bar's own padding, and it \
          answered {}",
-        hand_available(window)
+        hand_available(window, 0.0)
     );
 }
 
@@ -178,7 +178,7 @@ fn a_glow_stands_off_the_card_further_than_its_own_shadow() {
 #[test]
 fn the_preview_stands_on_the_card_it_describes() {
     const WINDOW: f32 = 1920.0;
-    let layout = hand_layout(7, HAND_CARD_W, hand_available(WINDOW));
+    let layout = hand_layout(7, HAND_CARD_W, hand_available(WINDOW, 0.0));
     assert!(layout.lead > 100.0, "this window has room to centre in");
     let at = |i| crate::hud::hand::hand_card_x(layout, 0.0, i);
     assert!(
