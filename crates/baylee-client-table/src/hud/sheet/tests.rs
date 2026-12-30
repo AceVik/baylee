@@ -172,6 +172,44 @@ fn a_sheet_beside_a_card_at_the_edge_stays_inside_the_window() {
     }
 }
 
+/// A phone on its side has no room for a sheet over a card of the middle row,
+/// and under it the sheet lay on the button that sends the ability (a Pixel 6
+/// Pro, Viscera Seer, 30.12.2026).
+#[test]
+fn a_phones_sheet_stands_beside_its_card_and_off_the_bar() {
+    let window = Vec2::new(1048.0, 484.0);
+    let (card, sheet, bar) = (Vec2::new(50.0, 66.0), Vec2::new(435.0, 172.0), 372.0);
+    for x in [240.0, 524.0, 733.0, 800.0] {
+        let mid = Vec2::new(x, 204.0);
+        let at = beside(mid, card, sheet, window, bar).expect("no room elsewhere");
+        let paper = Rect::from_corners(at, at + sheet);
+        assert!(paper.max.y <= bar, "{paper:?} lies on the bar");
+        let doors = window.x - crate::hud::PHONE_DOORS;
+        assert!(paper.min.x >= SHEET_MARGIN, "{paper:?} leaves the window");
+        assert!(paper.max.x <= doors, "{paper:?} lies on the doors at {x}");
+        assert!(
+            paper
+                .intersect(Rect::from_center_size(mid, card))
+                .is_empty(),
+            "{paper:?} hides its card at {x}"
+        );
+    }
+    let narrow = Vec2::new(920.0, 443.0);
+    let at = beside(Vec2::new(450.0, 190.0), card, sheet, narrow, 331.0).expect("no room");
+    assert!(at.x >= SHEET_MARGIN && at.x + sheet.x <= narrow.x - crate::hud::PHONE_DOORS);
+    assert!(
+        at.y + sheet.y <= 331.0,
+        "a narrower phone's bar is free too"
+    );
+    let low = Vec2::new(524.0, 320.0);
+    assert_eq!(beside(low, card, sheet, window, bar), None, "over it");
+    let short = Vec2::new(200.0, 60.0);
+    let high = Vec2::new(524.0, 60.0);
+    assert_eq!(beside(high, card, short, window, bar), None, "under it");
+    let hand = Vec2::new(524.0, 430.0);
+    assert_eq!(beside(hand, card, sheet, window, bar), None, "in the hand");
+}
+
 /// A sheet taller than the window it is drawn in still starts inside it.
 /// Nine rows of wrapped rules text on a short window is the shape, and
 /// the alternative is a header scrolled off the top edge.
