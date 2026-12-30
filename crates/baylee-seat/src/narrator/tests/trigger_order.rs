@@ -48,6 +48,10 @@ fn question() -> Request {
         row(1, "Dingus Egg", 0, ("Mountain", ME)),
         row(0, "Dingus Egg", 0, ("Mountain", ME)),
     ];
+    order_question(view)
+}
+
+fn order_question(view: PlayerView) -> Request {
     let cards: Vec<ObjectId> = view.trigger_order.iter().map(|t| t.handle).collect();
     let n = u32::try_from(cards.len()).expect("a few");
     let pending = Pending::Arrange {
@@ -56,14 +60,7 @@ fn question() -> Request {
         piles: vec![ArrangePile::all_of(ArrangePlace::Stack, n)],
         prompt: ArrangePrompt::TriggerOrder,
     };
-    request(
-        view,
-        pending,
-        LogTail {
-            from: 0,
-            entries: Vec::new(),
-        },
-    )
+    request(view, pending, LogTail::default())
 }
 
 fn order(ids: &[&str]) -> Decision {
@@ -80,7 +77,41 @@ fn a_trigger_order_reads_as_its_golden_text() {
     let wake = Narrator::new(&request.context).wake(&request, &[], None);
     golden("trigger_order.txt", &wake.text);
     assert!(wake.text.contains("resolves FIRST"), "{}", wake.text);
-    assert!(wake.text.contains("the same as #T2"), "{}", wake.text);
+    assert!(wake.text.contains("same effect as #T2"), "{}", wake.text);
+}
+
+#[test]
+fn each_pridemate_trigger_identifies_the_creature_that_gets_the_counter() {
+    let (mut view, _) = board();
+    let name = "Ajani's Pridemate";
+    view.battlefield.clear();
+    for place in (0..4).rev() {
+        let slot = 30 + place;
+        let mut creature = card(slot, name);
+        if place == 0 {
+            creature.power = Some(5);
+            creature.toughness = Some(5);
+        }
+        view.battlefield.push(creature);
+        let mut trigger = row(place, name, place.min(1), ("", ME));
+        trigger.about_name = None;
+        let StackItem::Ability { source, .. } = &mut trigger.item else {
+            unreachable!()
+        };
+        *source = id(slot);
+        view.trigger_order.push(trigger);
+    }
+
+    let request = order_question(view);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    for place in 0..4 {
+        let label = format!("#T{} {name} #{}:", place + 1, place + 30);
+        assert!(
+            wake.text.contains(&label),
+            "missing {label} in {}",
+            wake.text
+        );
+    }
 }
 
 /// The list goes back as written: the first named is the first to resolve,
@@ -142,14 +173,7 @@ fn a_nameless_token_row_is_named_by_its_token() {
         }),
     };
     view.trigger_order = vec![row(0, "Dingus Egg", 0, ("Mountain", ME)), gone];
-    let cards: Vec<ObjectId> = view.trigger_order.iter().map(|t| t.handle).collect();
-    let pending = Pending::Arrange {
-        player: ME,
-        cards,
-        piles: vec![ArrangePile::all_of(ArrangePlace::Stack, 2)],
-        prompt: ArrangePrompt::TriggerOrder,
-    };
-    let request = request(view, pending, LogTail::default());
+    let request = order_question(view);
     let text = Narrator::new(&request.context)
         .wake(&request, &[], None)
         .text;
@@ -159,4 +183,5 @@ fn a_nameless_token_row_is_named_by_its_token() {
         .find(|line| line.trim_start().starts_with(&tag))
         .unwrap_or_else(|| panic!("the row:\n{text}"));
     assert!(line.contains(&format!("{tag} Pest")), "{line}");
+    assert!(!line.contains("#120"), "{line}");
 }

@@ -2853,7 +2853,7 @@ impl Builder<'_, '_> {
             cards: cards.to_vec(),
             piles: piles.to_vec(),
         };
-        self.answer("piles=[[every id above, the first to resolve first]]");
+        self.answer("piles=[[each #T id exactly once, the first to resolve first]]");
     }
 
     pub(super) fn attackers(&mut self, attackers: &[ObjectId], defenders: &[Defender]) {

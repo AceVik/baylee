@@ -754,6 +754,13 @@ pub(super) fn trigger_line(
         })
         .unwrap_or_else(|| "an ability whose source is gone".to_string());
     let mut line = format!("{} {name}", tag(row.handle));
+    // The trigger id orders the ability. The source id tells two copies
+    // apart, but only while the seat can see that source by this name.
+    if let StackItem::Ability { source, .. } = row.item
+        && table.name(source).as_deref() == Some(name.as_str())
+    {
+        let _ = write!(line, " {}", tag(source));
+    }
     if let Some(sentence) = ability_sentence(row.item) {
         let _ = write!(line, ": \"{sentence}\"");
     }
@@ -781,7 +788,11 @@ pub(super) fn trigger_line(
     if let Some(first) = rows.iter().find(|other| other.twin == row.twin)
         && first.handle != row.handle
     {
-        let _ = write!(line, " · the same as {}", tag(first.handle));
+        let _ = write!(
+            line,
+            " · separate trigger with the same effect as {}",
+            tag(first.handle)
+        );
     }
     line
 }
