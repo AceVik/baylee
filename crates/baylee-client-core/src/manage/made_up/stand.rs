@@ -625,6 +625,19 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
         AtCentral::ChatHealth(_) => central::CHAT_HEALTH,
     };
     let mut answer: Answer = serde_json::from_str(text).map_err(|_| Trouble::Unfit)?;
+    if let AtCentral::Report(id) = asked
+        && let Answer::Reports { reports, .. } =
+            serde_json::from_str(central::REPORTS).map_err(|_| Trouble::Unfit)?
+        && let Some(report) = reports.into_iter().find(|r| r.id == *id && r.notes == 0)
+    {
+        return Ok(Answer::Report {
+            report: Box::new(crate::manage::central::ReportPage {
+                text: report.excerpt.clone(),
+                report,
+                ..Default::default()
+            }),
+        });
+    }
     if let (AtCentral::Statistics(days), Answer::Statistics { statistics }) = (asked, &mut answer) {
         reach_back(statistics, i64::from(*days));
     }

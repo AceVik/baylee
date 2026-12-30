@@ -14,6 +14,7 @@ pub(super) fn sign_out(
     mailbox: &Mailbox,
     settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
 ) {
+    state.settings = SettingsPane::Closed;
     end_the_session(state, prefs, scrolled, mailbox, settings);
     // A link that waits was opened by who leaves, not by who comes next.
     state.link_waits.dropped = true;

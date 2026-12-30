@@ -18,7 +18,7 @@ use super::{DISC, act, column, run};
 use crate::account::{
     AccountPress, CropView, Page, Photo, Site, Work, ZoomSlider, cut_out, start_dragging, words,
 };
-use crate::lobby::{Press, SharedPress};
+use crate::lobby::{HubPress, Press, SharedPress};
 use crate::shellkit::controls::{self, Live, Weight};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::tokens;
@@ -315,6 +315,7 @@ fn cutting(out: &mut Out, view: &View) {
 pub(super) fn rows(out: &mut Out, view: &View) {
     let desk = &view.state.account;
     let Some(own) = &desk.own else {
+        local_session(out);
         // Nothing read yet: only that it did not work is worth a line.
         if let Page::Silent(why) = desk.page {
             let line = unanswered(out, view, "email", why);
@@ -376,10 +377,12 @@ pub(super) fn rows(out: &mut Out, view: &View) {
         Part::Website => {
             let list = on_website(out, "signed-in", Site::Security);
             out.row(Row::SignedIn, list);
+            local_line(out);
         }
         Part::Failed(error) => {
             let line = unanswered(out, view, "signed-in", words(*error));
             out.row(Row::SignedIn, line);
+            local_line(out);
         }
     }
     said(out, view, Row::SignedIn, &own.signed_in);
@@ -517,32 +520,61 @@ fn beneath(out: &mut Out, lines: &[Entity]) -> Entity {
     list
 }
 
+fn this_device(out: &mut Out, at: usize, since: Option<&str>) -> Entity {
+    let end = out.button_item(
+        "signed-in",
+        at,
+        Phrase::ShellSignOut.text(out.lang),
+        Weight::Secondary,
+        Press::Hub(HubPress::SignOut),
+    );
+    out.line(Phrase::SignedInHere.text(out.lang), since, &[end])
+}
+
+/// A gateway session can end here even without a list from Central.
+pub(super) fn local_session(out: &mut Out) {
+    let here = this_device(out, 0, None);
+    let list = beneath(out, &[here]);
+    out.block(Row::SignedIn, &[list]);
+}
+
+fn local_line(out: &mut Out) {
+    let here = this_device(out, 1, None);
+    let list = beneath(out, &[here]);
+    out.commands.entity(out.column).add_child(list);
+}
+
 /// One line for each place the account is signed in, this one first. Every
 /// button is an item of its own, in the order drawn.
 fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
     let lang = out.lang;
     let since = |at: i64| Phrase::SignedInSince.fill(lang, &[&moment(at, lang)]);
     let mut lines = Vec::new();
+    if !signed_in.sessions.iter().any(|session| session.current) {
+        lines.push(this_device(out, 0, None));
+    }
     for session in &signed_in.sessions {
-        let (what, end) = match session.kind {
-            _ if session.current => (Phrase::SignedInHere, None),
-            SessionKind::Browser => (Phrase::SignedInWebsite, Some(AccountPress::EndWebsite)),
+        let since = since(session.signed_in_at);
+        if session.current {
+            lines.push(this_device(out, lines.len(), Some(&since)));
+            continue;
+        }
+        let (what, text, press) = match session.kind {
+            SessionKind::Browser => (
+                Phrase::SignedInWebsite,
+                Phrase::ShellSignOut,
+                AccountPress::EndWebsite,
+            ),
             // Another client's session ends on the website alone.
             SessionKind::Native => (
                 Phrase::SignedInClient,
-                Some(AccountPress::Open(Site::Security)),
+                Phrase::OpenOnWebsite,
+                AccountPress::Open(Site::Security),
             ),
         };
-        let end = end.map(|press| {
-            let text = match press {
-                AccountPress::Open(_) => Phrase::OpenOnWebsite,
-                _ => Phrase::ShellSignOut,
-            };
-            let at = ("signed-in", lines.len());
-            waiting_button(out, view, at, text, Weight::Secondary, press)
-        });
-        let since = since(session.signed_in_at);
-        lines.push(out.line(what.text(lang), Some(&since), end.as_slice()));
+        let at = ("signed-in", lines.len());
+        let end = waiting_button(out, view, at, text, Weight::Secondary, press);
+        lines.push(out.line(what.text(lang), Some(&since), &[end]));
     }
     for play in &signed_in.plays {
         let end = waiting_button(
