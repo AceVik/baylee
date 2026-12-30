@@ -39,6 +39,15 @@ pub struct Planar {
     pub rolls: SmallVec<[u32; 8]>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl Planar {
+    /// The face-down deck, the top card last, for a card's own test.
+    #[must_use]
+    pub fn deck_for_tests(&self) -> &[DeckEntry] {
+        &self.deck
+    }
+}
+
 impl std::fmt::Debug for Planar {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Planar")

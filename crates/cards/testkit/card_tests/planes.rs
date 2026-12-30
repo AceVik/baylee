@@ -46,11 +46,13 @@ fn with_deck(plane: CardIndex, hand: &str, board: &str, deck: &str) -> Game {
     preset.seats[0].starting_hand.as_mut().unwrap().push(entry);
     let mut e = Engine::new(&preset, RegistryLookup).unwrap();
     hand_to(&mut e, P0, plane, ZoneLocation::Command(P0));
+    keep_mulligans(&mut e);
+    // Only now: with a planar deck the engine turns its own first plane up
+    // as soon as the hands are kept.
     if !rest.is_empty() {
         let id = source(&e);
         e.state.seed_planes_for_tests(P0, id, rest);
     }
-    keep_mulligans(&mut e);
     e
 }
 fn main_phase(e: &mut Game) {

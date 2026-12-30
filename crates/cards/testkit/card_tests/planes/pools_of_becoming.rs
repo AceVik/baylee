@@ -70,7 +70,7 @@ fn only_three_are_revealed_and_all_three_trigger_before_the_order_is_chosen() {
             piles: vec![order.to_vec()],
         },
     );
-    let deck = &e.state.planar.as_ref().unwrap().deck;
+    let deck = e.state.planar.as_ref().unwrap().deck_for_tests();
     assert_eq!(
         deck.iter().map(|entry| entry.card).collect::<Vec<_>>(),
         [names[0], names[2], names[1], named("Shiv")]
