@@ -1,10 +1,12 @@
 //! Fallback glyphs for the interface. All languages can display the names
 //! in the picker. Only the selected locale needs a larger font. Using the
 //! font collection keeps the normal single-handle text path allocation-free.
+//! What a player writes may hold an emoji: their face is read when the first
+//! one is to be drawn.
 
 use baylee_client_core::Lang;
 use bevy::{prelude::*, text::FontCx};
-use parlance::Script;
+use parlance::{GenericFamily, Script};
 
 use crate::settings::ClientSettings;
 
@@ -12,6 +14,16 @@ const PICKER: [&str; 2] = [
     "fonts/NotoSans-picker-han.ttf",
     "fonts/NotoSans-picker-hangul.ttf",
 ];
+
+const EMOJI: &str = "fonts/NotoEmoji.ttf";
+
+/// Whether `text` holds a character only [`EMOJI`] draws. The interface's own
+/// icons are private characters and none of these.
+fn has_emoji(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(u32::from(c), 0x231a..=0x23ff | 0x2600..=0x27bf | 0x2b05..=0x2bff | 0x1f000..=0x1faff)
+    })
+}
 
 fn face(lang: Lang) -> Option<&'static str> {
     match lang {
@@ -27,6 +39,7 @@ fn face(lang: Lang) -> Option<&'static str> {
 pub(crate) struct Fallbacks {
     picker: Option<[Handle<Font>; 2]>,
     current: Option<(Lang, Handle<Font>)>,
+    emoji: Option<Handle<Font>>,
 }
 
 impl Fallbacks {
@@ -62,6 +75,11 @@ impl Fallbacks {
                 families.iter().flatten().copied(),
             );
         }
+        let emoji = (self.emoji.as_ref())
+            .and_then(|face| assets.get(face))
+            .and_then(|face| cx.collection.family_id(&face.alias));
+        cx.collection
+            .set_generic_families(GenericFamily::Emoji, emoji.into_iter());
     }
 }
 
@@ -86,6 +104,7 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
     let fonts = Fallbacks {
         picker: Some(PICKER.map(&mut read)),
         current: face(lang).map(|path| (lang, read(path))),
+        emoji: Some(read(EMOJI)),
     };
     app.update();
     app.world_mut()
@@ -105,10 +124,19 @@ pub(crate) fn register(
     assets: Res<Assets<Font>>,
     mut cx: ResMut<FontCx>,
     mut labels: Query<&mut TextFont>,
+    (texts, spans): (
+        Query<&Text, Changed<Text>>,
+        Query<&TextSpan, Changed<TextSpan>>,
+    ),
 ) {
     let before = fonts.current.as_ref().map(|(lang, _)| *lang);
     if settings.is_changed() || fonts.picker.is_none() {
         fonts.select(&server, Lang::of(&settings.lang));
+    }
+    if fonts.emoji.is_none()
+        && (texts.iter().any(|text| has_emoji(text)) || spans.iter().any(|span| has_emoji(span)))
+    {
+        fonts.emoji = Some(server.load(EMOJI));
     }
     if !assets.is_changed() && before == fonts.current.as_ref().map(|(lang, _)| *lang) {
         return;
@@ -133,6 +161,40 @@ mod tests {
                 .join(path),
         )
         .unwrap()
+    }
+
+    /// Set as the client sets it, each is one sign of the emoji's face: a skin
+    /// tone, a family and a flag are several characters and no several signs.
+    #[test]
+    fn an_emoji_is_one_sign_of_its_own_face() {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        speak(&mut app, Lang::En);
+        for text in [
+            "\u{1f600}",
+            "\u{2764}\u{fe0f}",
+            "\u{1f44d}\u{1f3fd}",
+            "\u{1f1e9}\u{1f1ea}",
+            "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+        ] {
+            assert!(has_emoji(text), "{text}");
+            let line = app
+                .world_mut()
+                .spawn((
+                    Text::new(text),
+                    TextFont::from(fonts.text.clone()),
+                    TextLayout::no_wrap(),
+                ))
+                .id();
+            app.update();
+            app.update();
+            let laid = app.world().get::<bevy::text::TextLayoutInfo>(line).unwrap();
+            // What only says how the sign before it is drawn leaves no ink.
+            let signs = (laid.glyphs.iter()).filter(|glyph| glyph.atlas_info.rect.width() > 0.0);
+            assert_eq!(signs.count(), 1, "{text}: {:?}", laid.glyphs);
+            assert!(laid.size.x > 8.0, "{text}: {:?}", laid.size);
+            app.world_mut().despawn(line);
+        }
+        assert!(!has_emoji("Ω Пример 手札 \u{e2ca} \u{f0c0} 1/2 #7 →"));
     }
 
     #[test]
@@ -162,6 +224,7 @@ mod tests {
             Fallbacks {
                 picker: Some(PICKER.map(&mut add)),
                 current: Some((Lang::ZhHans, add(face(Lang::ZhHans).unwrap()))),
+                emoji: None,
             }
         };
         app.update();
