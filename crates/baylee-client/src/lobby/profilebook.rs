@@ -597,6 +597,7 @@ pub(super) fn install(app: &mut App) {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: every one is an injection
 fn act(
     mut clicks: Clicks<Lead>,
+    hand: Option<Res<super::carry::Hand>>,
     mut activated: MessageReader<Activated>,
     mut touched: Clicks<Stop>,
     (fingers, buttons, ui): (
@@ -609,6 +610,11 @@ fn act(
     mut reading: ResMut<Reading>,
     mut asks: MessageWriter<Ask>,
 ) {
+    if hand.is_some_and(|h| h.active || h.cancelled) {
+        clicks.read();
+        touched.read();
+        return;
+    }
     let unit = ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON));
     let swiped = fingers
         .iter()

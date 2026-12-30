@@ -1389,6 +1389,7 @@ pub mod auto_login;
 pub(crate) mod bans;
 mod build_press;
 pub(crate) mod card_fill;
+pub(crate) mod carry;
 mod challenges;
 mod clicks;
 pub(crate) mod confirm;

@@ -87,6 +87,35 @@ fn name_team(app: &mut App, side: u8, name: &str) {
 }
 
 #[test]
+fn the_seat_map_drop_is_the_host_button_at_the_displayed_revision() {
+    use crate::lobby::room::places;
+    use baylee_protocol::seating::{SeatAction, SeatCommand};
+    let app = seated_in_a_room();
+    let state = app.world().resource::<LobbyState>();
+    let revision = state.lobby.games()[0].places.as_ref().unwrap().revision;
+    let command = SeatCommand {
+        from: 0,
+        to: 1,
+        revision,
+        action: SeatAction::Place,
+    };
+    assert_eq!(
+        places::assign(state, 0, 1, revision),
+        Ok(Press::Room(RoomPress::Places(places::Action::Submit(
+            command
+        ))))
+    );
+    assert_eq!(
+        places::assign(state, 0, 1, revision + 1),
+        Err(Phrase::PlaceChanged)
+    );
+    assert_eq!(
+        places::assign(state, 0, 7, revision),
+        Err(Phrase::PlaceChanged)
+    );
+}
+
+#[test]
 fn named_target_shows_in_the_preview_and_reset_preserves_members() {
     let mut app = seated_in_a_room();
     let touch = PointerId::Touch(7);

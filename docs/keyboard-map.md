@@ -131,6 +131,7 @@ away a sheet that lies over it.
 | Chat in the lobby: the bottom-right chat pill opens the window and gives the box the caret; the friends button the drawer; keys in the box as at the table | lobby, deck builder | implemented |
 | The ban lists' page (from the deck check or a table's choice of list): the caret starts in its search; `Tab` walks close → formats → search → the source's link → Close, the arrows walk the formats; `Esc` clears the search, then closes the page and brings back the sheet it was opened from | in the page | implemented |
 | Create or edit a table. Focusing starting life, decision time or free mulligans selects the value. `Enter` confirms just that number and keeps the sheet open. Use the primary button to submit after all values are valid. | `Tab`, `⇧Tab`, `Enter` | implemented |
+| Carry a card between the catalog, deck, sideboard and commander, a pick to the pool, a deck to a folder or a host's seating assignment to another seat. The buttons and their keyboard and controller actions stay available. | Drag with the primary button or hold a finger still for 180 ms before moving. Move sooner to scroll. `Esc` or release outside to cancel. | implemented |
 | Booster draft, the door: `Tab` walks parts, search, sets, seats, password and Create; the arrows walk the tiles by row and column; `Enter` chooses a set, and in the password box it creates the pod or, asked for a locked pod's password, joins it. On the chosen set's cards the arrows walk and `Enter` shows one large. `/` goes to the search. `Esc` leaves the password box or closes its question, puts the card down, then closes the sheet, then the page | the draft's page before a pod | implemented |
 | Booster draft, the pack: the arrows choose a card by row and column; `Enter` takes it (the first `Enter` chooses, where nothing is chosen); `Space` shows it large and puts it down again; `P` opens and closes the pool where it is a sheet. `Tab` reaches the last pick and the pool, where `Enter` shows a card large and puts it down again; the same in the deck that was handed in. `Esc` puts away the sheet, then the large card, then the choice, then the page; the draft goes on. Digits choose nothing: they stay the lobby's | while packs go round | implemented |
 | Deck builder: import a deck / export this one (`docs/deck-format.md`). In the import dialog `Ctrl`/`Cmd`+`V` pastes and `Enter` imports (asking first where something would be lost: `Enter` again imports, `Esc` goes back; or closes a finished import); with the caret in its search `Enter` takes the first card found (`⇧Enter` to the sideboard) and `Esc` goes back to the list; in the export dialog `←` `→` choose the format, `Ctrl`/`Cmd`+`C` copies, `Ctrl`/`Cmd`+`S` saves; `Esc` closes either | `Ctrl`/`Cmd`+`I` / `Ctrl`/`Cmd`+`E`, or the builder bar's buttons | implemented |
@@ -512,7 +513,7 @@ always armed, in two presses rather than three.
 "choose two", spree; `docs/client.md` §"Which way to cast it is asked before
 anything is tapped"). Its rows are its modes, each with a box, and a last row
 that casts what is ticked and carries the `Enter` cap instead of a digit. The
-keys are the zone dialog's sheet's (§"The sheet a question opened"): a digit
+keys follow the zone dialog (§"The zone dialog"). A digit
 ticks or unticks the mode on its row and casts nothing, so several digits in a
 row tick several modes; `Space` and the activate key tick the row the cursor
 is on, or press it when it is the cast row or another way to cast; `Enter`
@@ -579,8 +580,8 @@ A question whose keys these are is one `Browser::answers_here` says yes to: the
 dialog was opened for a choice (`Browser::follow` is the only door that does
 it), the choice is this seat's, and it has bounds. A tap on a pile is refused
 while one stands, since it would hand the dialog to the pile. The sheet of the
-triggers draws in the same place and has its own keys (§"Confirm / pass" above,
-and `docs/client.md` on it).
+triggers draws in the same place and has its own keys (see the Confirm / pass
+row above and `docs/client.md`).
 
 A controller's directions go from control to control and *Accept* presses the
 one they stand on; *Send* sends, *Undo* takes the last change back, and *Back*

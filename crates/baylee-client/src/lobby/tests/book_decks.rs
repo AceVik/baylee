@@ -58,6 +58,32 @@ fn deck(app: &App, at: usize) -> &str {
     &state(app).lobby.decks()[at].name
 }
 
+#[test]
+fn a_deck_can_be_carried_from_its_leaf_to_an_existing_folder() {
+    use crate::lobby::focusing::TileOf;
+    use bevy::picking::pointer::PointerId;
+    let mut app = shelf((1440., 900.), 2);
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .edit_labels("d1", |labels| {
+            labels.folder = "League".into();
+        });
+    settle(&mut app);
+    let row = app
+        .world_mut()
+        .query::<(Entity, &TileOf)>()
+        .iter(app.world())
+        .find_map(|(e, t)| (t.0 == 0).then_some(e))
+        .expect("first deck");
+    let target = super::carrying::middle(&app);
+    super::carrying::start(&mut app, row, PointerId::Mouse);
+    super::carrying::step(&mut app, PointerId::Mouse, target, false);
+    super::carrying::step(&mut app, PointerId::Mouse, target, true);
+    let prefs = app.world().resource::<crate::prefs::Prefs>();
+    assert_eq!(prefs.all().deck_labels["d0"].folder, "League");
+}
+
 /// What can be pressed on the leaf that lies open and on the ones after it.
 fn over_the_leaves(app: &mut App) -> Vec<Press> {
     crate::lobby::profilebook::lay_the_filters_open(app.world_mut());

@@ -71,6 +71,7 @@ impl LobbyState {
                 D::Favourite(at) => D::Favourite(deck(at)?),
                 D::Delete(at) => D::Delete(deck(at)?),
                 D::Filing(Action::File(at)) => D::Filing(Action::File(deck(at)?)),
+                D::Filing(Action::Into(at, group)) => D::Filing(Action::Into(deck(at)?, group)),
                 D::Preview(at) => D::Preview(house(at)?),
                 D::Add(at) => D::Add(house(at)?),
                 D::AddAndUse(at) => D::AddAndUse(house(at)?),

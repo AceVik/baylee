@@ -17,10 +17,10 @@
 //! **A choice changes only when it is let go of.** Its picture alone is
 //! carried, and the tray of the chosen lights up under it.
 
-use super::grasp::{self, GLIDE, Pointers, Press, Turn};
 use super::settle::{CardSpots, Settling, Spot};
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;
+use crate::grasp::{self, GLIDE, HOLD, Pointers, Press, Turn};
 use crate::hud::{ArrangeTray, Scrolls, TrayPanel, scrolled};
 use crate::input::Takes;
 use baylee_client_core::arrange::{Arrangement, Row};
@@ -28,11 +28,7 @@ use bevy::picking::events::PointerPress;
 use bevy::picking::pointer::PointerButton;
 use bevy::ui::{GlobalZIndex, OverrideClip, UiGlobalTransform};
 use bevy::window::WindowFocused;
-use std::time::Duration;
 
-/// How long a finger rests on a card before it takes it along. Shorter than
-/// the hold that reads something: this one shows at once what it does.
-const HOLD: Duration = Duration::from_millis(180);
 /// What is held stands this much larger, by no less and no more than so many
 /// pixels: a row's picture would not be seen to, and a row is as wide as its
 /// list.
