@@ -308,7 +308,7 @@ pub(super) fn apply_visual_overrides(
     body: &str,
     theme: Option<&mut crate::feltmat::ActiveTableTheme>,
     journey: Option<&mut crate::arrival::Journey>,
-    #[cfg(not(target_arch = "wasm32"))] dev_preview: Option<&mut crate::arrival::DevPreview>,
+    dev_preview: Option<&mut crate::arrival::DevPreview>,
 ) {
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return;
@@ -334,14 +334,11 @@ pub(super) fn apply_visual_overrides(
             };
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
     if let (Some(spec), Some(journey), Some(preview)) =
         (seed.arrival_preview.as_deref(), journey, dev_preview)
     {
         preview.apply(journey, spec, seed.arrival_names, seed.arrival_teams);
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = journey;
 }
 
 /// Answers one `/seed`.
@@ -360,7 +357,6 @@ pub(super) fn answer(
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(spec) = seed.arrival_preview.as_deref()
         && !matches!(spec, "clear" | "login:reveal")
         && crate::arrival::DevPreviewMode::parse(spec).is_none()
