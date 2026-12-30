@@ -741,6 +741,46 @@ what Escape means on a desktop: the topmost sheet, menu or prompt closes
 numeric input and the clock requests time input. Android 11 and later use
 IME insets. Earlier versions have a best-effort system inset fallback.
 
+## A phone's keyboard in a field that reads keys
+
+The report form, the chat's boxes, the question to the log's assistant, the name
+a question asks for and the rows of the filter builder read keys on every
+platform and say each frame that they have the caret and what they hold
+(`SoftKeyboard::serve`, [client.md](client.md), "Two ways into a field").
+`softkeys/relay.rs` lets the system's editor type for them. It knows nothing of
+either system and is tested without one; `android.rs` and `ios.rs` do what it
+orders and tell it how the editor stands.
+
+- **It comes for a tap on a field**, or for Enter leading on from one, as in a
+  browser. A caret that came by itself (a chat that opens) raises nothing. An
+  app also brings it for a box that a tap opened to be written in, a chat's
+  search or its question for a name (`Place::opens_to_write`), where a browser
+  needs a second tap.
+- **What the editor took becomes keys** (`strokes.rs`), so limits, suggestions
+  and Enter are the field's own.
+- **Enter is a line break.** Neither system tells of the key, so the editor for
+  these fields has several lines (`TYPE_TEXT_FLAG_MULTI_LINE`, a `UITextView`)
+  and its keyboard a Return key. A break among at most three new letters is
+  that key; among more it came with a paste, which never sends a message.
+- **What the field made of the text is written back** after two frames of
+  silence, and only while the editor still holds what it was last seen with. A
+  letter typed meanwhile is thus never overwritten; it goes to the game first.
+- **Keys that reach the game directly** (a real keyboard's, a soft one's digits
+  and deletes on Android) are read by the field itself and arrive in the
+  editor by being written back. Only for the lobby's fields does
+  `forward_keypad` pass them on.
+- **Back puts the keyboard away and leaves the caret**, and so does a tap beside
+  everything. The next tap on the field brings it again. Without a keyboard
+  Back is Escape, as anywhere.
+- **A finger that rests on a field for half a second pastes**, in the lobby's
+  fields too. The system may say that the clipboard was read.
+- **Everything over the table goes up** by what the tapped field lacks above the
+  keyboard (`raise.rs`), and nothing moves while a finger is on the screen.
+  The lobby's own form goes by itself (`lift_form`), and the chat's window
+  stands on the keyboard (`SoftKeyboard::covers_the_chat`), without its tabs
+  while a message is written. When a press beside the field takes the caret from
+  it, the keyboard waits for the finger to lift.
+
 ## Returning to a hosted game
 
 On iOS and Android the table listens for Bevy's `AppLifecycle` after

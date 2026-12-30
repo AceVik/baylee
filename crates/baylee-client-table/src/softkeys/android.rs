@@ -1,8 +1,14 @@
 //! A real Android editor handles IME composition, selection and paste.
 //! Only the UI thread touches the view. Bevy samples it asynchronously,
 //! at most once in flight. Changing fields discards the old mailbox.
+//!
+//! A field that reads keys has an editor of several lines: only then does a soft
+//! keyboard offer Enter, which comes as the line break it makes.
+use super::relay::{Order, Relay};
+use super::strokes::span;
 use super::{FieldKind, SoftKey, SoftKeyboard};
 use crate::hud::scale::android::on_ui;
+use baylee_client_core::textbuf::TextBuffer;
 use bevy::android::android_activity::AndroidApp;
 use jni::{
     Env,
@@ -20,12 +26,24 @@ use zeroize::Zeroizing;
 /// NativeActivity routes those to the game queue. Hand just those back to
 /// the editor so its selection and IME stay in sync. What the soft keyboard
 /// did take never comes here, so nothing is typed twice.
+///
+/// A field that reads keys has heard these itself, and what it made of them is
+/// written into the editor.
 fn forward_keypad(
-    keys: bevy::prelude::Res<SoftKeyboard>,
+    mut keys: bevy::prelude::ResMut<SoftKeyboard>,
     mut events: bevy::prelude::MessageReader<bevy::input::keyboard::KeyboardInput>,
 ) {
-    use bevy::prelude::KeyCode;
-    let Some(session) = keys.inner.session.as_ref() else {
+    use bevy::prelude::{DetectChangesMut as _, KeyCode};
+    let inner = &mut keys.bypass_change_detection().inner;
+    if inner.relay.serves() {
+        for event in events.read().filter(|e| e.state.is_pressed()) {
+            if matches!(event.key_code, KeyCode::Enter | KeyCode::Tab) {
+                inner.relay.fields.leads_on();
+            }
+        }
+        return;
+    }
+    let Some(session) = inner.session.as_ref() else {
         events.clear();
         return;
     };
@@ -126,6 +144,7 @@ fn insert(env: &mut Env<'_>, view: &JObject<'_>, text: &str) -> Result<()> {
 #[derive(Default)]
 pub(super) struct Inner {
     session: Option<Session>,
+    pub(super) relay: Relay,
 }
 
 #[derive(Default)]
@@ -139,9 +158,13 @@ struct Session {
     pending: bool,
     last: Option<Sample>,
     height: u32,
+    /// What the editor is to hold instead of what it was last seen with.
+    write: Option<(TextBuffer, TextBuffer)>,
 }
 
 struct Sample {
+    /// Something was written into the editor just before.
+    wrote: bool,
     text: Zeroizing<String>,
     cursor: usize,
     anchor: Option<usize>,
@@ -153,57 +176,75 @@ impl super::Hold<'_> {
     pub fn open_number(&mut self, value: &str, time: bool) {
         if self.may_open() {
             let input = if time { 0x24 } else { 2 };
-            self.keys.inner.start(input, value);
+            self.keys.inner.relay.gives_up();
+            self.keys.inner.start(input, value, None);
         }
     }
 }
 
 impl Inner {
-    pub(super) fn covered(&self) -> u32 {
+    pub(super) fn install(app: &mut bevy::prelude::App) {
+        app.add_systems(bevy::prelude::Update, forward_keypad);
+        super::app::install(app);
+    }
+
+    pub(super) fn height(&self) -> u32 {
         self.session.as_ref().map_or(0, |s| s.height)
     }
 
-    pub(super) fn install(app: &mut bevy::prelude::App) {
-        app.add_systems(bevy::prelude::Update, forward_keypad);
-    }
-
-    // A field that reads keys is not served here yet: `SoftKeyboard::serve` says
-    // which it is, and `browser_actions::strokes` would turn this editor's text
-    // into its keys as it does a page's. The chat takes the text whole instead.
-    pub(super) const SERVES_KEYS: bool = false;
-
-    pub(super) fn yields(&mut self) {
-        self.close();
-    }
-    pub(super) fn reopens(&mut self) -> bool {
-        false
-    }
-    pub(super) fn wants_fields(&mut self) -> bool {
-        false
-    }
-    pub(super) fn fields_are(
-        &mut self,
-        _fields: Vec<bevy::prelude::Rect>,
-        _caret: Option<bevy::prelude::Rect>,
-    ) {
-    }
-    pub(super) fn tapped_beside(&mut self) -> Option<bevy::prelude::Vec2> {
-        None
-    }
-    pub(super) fn rest(&mut self) {}
-
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
-        let input = match kind {
+        self.relay.gives_up();
+        self.start(Self::input(kind), value, None);
+    }
+
+    /// Does what a field that reads keys needs of the editor.
+    pub(super) fn obey(&mut self, order: Order) {
+        /// `TYPE_TEXT_FLAG_MULTI_LINE`.
+        const LINES: i32 = 0x20000;
+        match order {
+            Order::Open(kind, holds) => {
+                self.start(Self::input(kind) | LINES, holds.text(), Some(span(&holds)));
+            }
+            Order::Write { seen, wants } => {
+                if let Some(session) = self.session.as_mut() {
+                    session.write = Some((seen, wants));
+                }
+            }
+            Order::Paste => {
+                if let Some(session) = self.session.as_ref() {
+                    let editor = session.editor.clone();
+                    on_ui(move |env, _| {
+                        let editor = editor.lock().unwrap();
+                        let Some(view) = &editor.view else {
+                            return Ok(());
+                        };
+                        // `android.R.id.paste`
+                        env.call_method(
+                            view.as_obj(),
+                            jni_str!("onTextContextMenuItem"),
+                            jni_sig!("(I)Z"),
+                            &[JValue::Int(0x0102_0022)],
+                        )
+                        .map(drop)
+                    });
+                }
+            }
+            Order::Close => self.close(),
+        }
+    }
+
+    fn input(kind: FieldKind) -> i32 {
+        match kind {
             FieldKind::Password | FieldKind::NewPassword | FieldKind::Secret => 0x81,
             FieldKind::Url => 0x11,
             FieldKind::Name | FieldKind::Username => 0x80001, // no autocorrect
             // Sentences with a capital, and corrected.
             FieldKind::Prose | FieldKind::Message => 0xC001,
-        };
-        self.start(input, value);
+        }
     }
 
-    fn start(&mut self, input: i32, value: &str) {
+    /// `caret`: where the selection began and ends, or else behind the text.
+    fn start(&mut self, input: i32, value: &str, caret: Option<(usize, usize)>) {
         let previous = self.session.take();
         let text = Zeroizing::new(value.to_owned());
         let editor = Arc::new(Mutex::new(Editor::default()));
@@ -212,6 +253,7 @@ impl Inner {
             pending: false,
             last: None,
             height: previous.as_ref().map_or(0, |s| s.height),
+            write: None,
         });
         on_ui(move |env, activity| {
             // Preserve the input connection while switching fields. Detaching
@@ -222,7 +264,7 @@ impl Inner {
                 Some(view) => view,
                 None => create(env, activity)?,
             };
-            let result = configure(env, activity, view.as_obj(), input, &text, reused);
+            let result = configure(env, activity, view.as_obj(), input, (&text, caret), reused);
             editor.lock().unwrap().view = Some(view);
             result
         });
@@ -280,8 +322,33 @@ impl Inner {
         });
     }
 
-    pub(super) fn drain(&mut self) -> Vec<SoftKey> {
+    /// Passes on what a field that reads keys was typed.
+    pub(super) fn look(&mut self) {
+        if !self.relay.serves() {
+            return;
+        }
         let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let sample = (session.editor.try_lock().ok()).and_then(|mut editor| editor.sample.take());
+        if let Some(sample) = sample {
+            session.pending = false;
+            let gone = session.height > 0 && sample.height == 0;
+            session.height = sample.height;
+            let mut holds = TextBuffer::new("");
+            holds.set(&sample.text, sample.cursor, sample.anchor);
+            self.relay.sees(holds, sample.wrote);
+            if gone {
+                // Back. The caret stays where it is, for a tap or a real keyboard.
+                self.rest();
+                return;
+            }
+        }
+        session.ask();
+    }
+
+    pub(super) fn drain(&mut self) -> Vec<SoftKey> {
+        let Some(session) = self.session.as_mut().filter(|_| !self.relay.serves()) else {
             return vec![];
         };
         let mut keys = Vec::new();
@@ -306,19 +373,69 @@ impl Inner {
             session.height = sample.height;
             session.last = Some(sample);
         }
-        if !session.pending && !matches!(keys.last(), Some(SoftKey::Dismiss)) {
-            let editor = session.editor.clone();
-            session.pending = true;
-            on_ui(move |env, _| {
-                let mut editor = editor.lock().unwrap();
-                if let Some(view) = editor.view.as_ref() {
-                    editor.sample = Some(read(env, view.as_obj())?);
-                }
-                Ok(())
-            });
+        if !matches!(keys.last(), Some(SoftKey::Dismiss)) {
+            session.ask();
         }
         keys
     }
+}
+
+impl Session {
+    /// Has the UI thread look at the editor, unless it is about to; and write
+    /// into it before that, if nothing was typed since it was last seen.
+    fn ask(&mut self) {
+        if self.pending {
+            return;
+        }
+        self.pending = true;
+        let (editor, write) = (self.editor.clone(), self.write.take());
+        on_ui(move |env, _| {
+            let mut editor = editor.lock().unwrap();
+            if let Some(view) = editor.view.as_ref() {
+                let view = view.as_obj();
+                let mut sample = read(env, view)?;
+                if let Some((seen, wants)) = write
+                    && *sample.text == seen.text()
+                {
+                    if wants.text() != seen.text() {
+                        set_text(env, view, wants.text())?;
+                    }
+                    select(env, view, span(&wants))?;
+                    sample = read(env, view)?;
+                    sample.wrote = true;
+                }
+                editor.sample = Some(sample);
+            }
+            Ok(())
+        });
+    }
+}
+
+fn set_text(env: &mut Env<'_>, view: &JObject<'_>, text: &str) -> Result<()> {
+    let text = JString::new(env, text)?;
+    env.call_method(
+        view,
+        jni_str!("setText"),
+        jni_sig!("(Ljava/lang/CharSequence;)V"),
+        &[JValue::Object(&text)],
+    )?;
+    Ok(())
+}
+
+/// Selects what lies between where it began and the caret, in UTF-16 units.
+fn select(env: &mut Env<'_>, view: &JObject<'_>, (from, caret): (usize, usize)) -> Result<()> {
+    // An index past the end is an exception: a filter may have shortened it.
+    let length = env
+        .call_method(view, jni_str!("length"), jni_sig!("()I"), &[])?
+        .i()?;
+    let [from, caret] = [from, caret].map(|at| i32::try_from(at).unwrap_or(length).min(length));
+    env.call_method(
+        view,
+        jni_str!("setSelection"),
+        jni_sig!("(II)V"),
+        &[JValue::Int(from), JValue::Int(caret)],
+    )?;
+    Ok(())
 }
 
 fn keyboard<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<JObject<'a>> {
@@ -383,7 +500,7 @@ fn configure(
     activity: &JObject<'_>,
     view: &JObject<'_>,
     input: i32,
-    value: &str,
+    (value, caret): (&str, Option<(usize, usize)>),
     reused: bool,
 ) -> Result<()> {
     if reused {
@@ -400,25 +517,18 @@ fn configure(
         jni_sig!("(I)V"),
         &[JValue::Int(input)],
     )?;
-    let text = JString::new(env, value)?;
+    // The view is a point wide, and a long text would be broken at every letter.
     env.call_method(
         view,
-        jni_str!("setText"),
-        jni_sig!("(Ljava/lang/CharSequence;)V"),
-        &[JValue::Object(&text)],
+        jni_str!("setHorizontallyScrolling"),
+        jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
     )?;
+    set_text(env, view, value)?;
     if matches!(input, 2 | 0x24) {
         env.call_method(view, jni_str!("selectAll"), jni_sig!("()V"), &[])?;
     } else {
-        let length = env
-            .call_method(view, jni_str!("length"), jni_sig!("()I"), &[])?
-            .i()?;
-        env.call_method(
-            view,
-            jni_str!("setSelection"),
-            jni_sig!("(I)V"),
-            &[JValue::Int(length)],
-        )?;
+        select(env, view, caret.unwrap_or((usize::MAX, usize::MAX)))?;
     }
     env.call_method(view, jni_str!("requestFocus"), jni_sig!("()Z"), &[])?
         .z()?;
@@ -469,6 +579,7 @@ fn read(env: &mut Env<'_>, view: &JObject<'_>) -> Result<Sample> {
         .i()?);
     let height = covered(env, view)?;
     Ok(Sample {
+        wrote: false,
         text,
         cursor,
         anchor: (cursor != start).then_some(start),

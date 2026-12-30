@@ -277,9 +277,10 @@ pub(super) fn sync_lobby_window(
     // While the system's keyboard writes for the chat the window stands on it,
     // no taller than what is left under the header; the tabs make room for
     // the lines above what is written.
-    let covered = windows_q.iter().next().map_or(0.0, |w| {
+    #[allow(clippy::cast_precision_loss)] // a screen's height
+    let covered = windows_q.iter().next().zip(keys).map_or(0.0, |(w, keys)| {
         let pixels = w.scale_factor() * scale.as_deref().map_or(1.0, |s| s.0);
-        super::super::soft::covered(&ui, keys.as_deref(), pixels)
+        keys.covers_the_chat() as f32 / pixels.max(f32::EPSILON)
     });
     let raised = covered > 0.0 && full;
     let (bottom, want_h) = if raised {
@@ -296,7 +297,7 @@ pub(super) fn sync_lobby_window(
     } else {
         (bottom, want_h)
     };
-    let untabbed = raised && ui.keyboard == Some(Field::Composer);
+    let untabbed = raised && ui.field == Field::Composer;
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let opening_transform = {
         let s = if still { 1.0 } else { motion::opening(0.0) };
