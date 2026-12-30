@@ -226,7 +226,7 @@ fn chances(
             .commands
             .spawn((
                 Node {
-                    width: percent(46),
+                    width: percent(if FINGER.get().phone { 60 } else { 50 }),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::SpaceBetween,
                     column_gap: px(4),

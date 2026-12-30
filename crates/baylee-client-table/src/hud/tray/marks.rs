@@ -50,7 +50,7 @@ fn came_words(ctx: &GridCtx<'_>, row: &BrowseRow) -> Option<String> {
 }
 
 /// What is said behind the type of the card, the most useful first.
-fn marks_of(ctx: &GridCtx<'_>, row: &BrowseRow) -> Vec<(String, Color)> {
+fn marks_of(ctx: &GridCtx<'_>, row: &BrowseRow, ink: Color) -> Vec<(String, Color)> {
     let mut marks = Vec::new();
     if row.marks.castable {
         marks.push((
@@ -61,12 +61,9 @@ fn marks_of(ctx: &GridCtx<'_>, row: &BrowseRow) -> Vec<(String, Color)> {
     let host = exiled_with(ctx.view, row.id).and_then(|host| ctx.view.object(host));
     if let Some(host) = host {
         let name = crate::face::name_in(host, ctx.view, ctx.faces.texts, ctx.lang);
-        marks.push((
-            Phrase::RowExiledWith.fill(ctx.lang, &[&name]),
-            palette::LEDGE_SOFT,
-        ));
+        marks.push((Phrase::RowExiledWith.fill(ctx.lang, &[&name]), ink));
     }
-    marks.extend(came_words(ctx, row).map(|words| (words, palette::DIALOG_SOFT)));
+    marks.extend(came_words(ctx, row).map(|words| (words, ink)));
     marks
 }
 
@@ -79,7 +76,7 @@ pub(super) fn spawn_kind(
     kind: &str,
     (size, ink): (f32, Color),
 ) -> Option<Entity> {
-    let marks = marks_of(ctx, row);
+    let marks = marks_of(ctx, row, ink);
     if kind.is_empty() && marks.is_empty() {
         return None;
     }

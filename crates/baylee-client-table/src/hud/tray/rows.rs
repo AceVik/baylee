@@ -1,6 +1,6 @@
 //! The rows: a card, or several equal ones, on a plate of its own.
 
-use super::looks::{EDGE, PLATE_R, Stands, glow, plate_light, spawn_edge};
+use super::looks::{EDGE, Inks, PLATE_R, Stands, glow, plate_ground, plate_light, spawn_edge};
 use super::notes::{note_of, spawn_note};
 #[allow(clippy::wildcard_imports)] // the tray's own vocabulary
 use super::*;
@@ -98,7 +98,7 @@ fn spawn_row(
     let cut = Cut::of(large, ctx.measure);
     let row = &line.row;
     let stand = stands(ctx, line);
-    let slot = row_slot(commands, line, stand, (cut.high, cut.pad));
+    let slot = row_slot(commands, line, stand, &cut, ctx.asked);
     let edge = spawn_edge(commands, row.edge(), stand);
     commands.entity(slot).add_child(edge);
     if ctx.asked {
@@ -124,17 +124,15 @@ fn spawn_row(
             Pickable::IGNORE,
         ))
         .id();
-    let (loud, quiet) = if stand == Stands::Rest {
-        (palette::DIALOG_SOFT, palette::DIALOG_SOFT.with_alpha(0.75))
-    } else {
-        (palette::DIALOG_INK, palette::LEDGE_SOFT)
-    };
+    let Inks {
+        loud, kind: ink, ..
+    } = Inks::of(stand);
     let title = spawn_title(commands, ctx, line, face.as_ref(), (cut.name, loud));
     commands.entity(words).add_child(title);
     let kind = face
         .as_ref()
         .map_or_else(String::new, |face| face.type_line.clone());
-    if let Some(kind) = marks::spawn_kind(commands, ctx, row, &kind, (cut.kind, quiet)) {
+    if let Some(kind) = marks::spawn_kind(commands, ctx, row, &kind, (cut.kind, ink)) {
         commands.entity(words).add_child(kind);
     }
     if cut.text
@@ -238,7 +236,7 @@ fn first_words(face: &CardFace) -> Option<String> {
 
 /// The first words of the card, quietly, running out at the right.
 fn spawn_says(commands: &mut Commands, fonts: &UiFonts, says: &str, stand: Stands) -> Entity {
-    let ink = palette::DIALOG_SOFT.with_alpha(if stand == Stands::Rest { 0.7 } else { 1.0 });
+    let ink = Inks::of(stand).says;
     let line = crate::manaui::spawn_rich(commands, fonts, says, TRAY_SAYS_SIZE, ink);
     commands
         .entity(line)
@@ -418,18 +416,16 @@ fn row_slot(
     commands: &mut Commands,
     line: &Line,
     stand: Stands,
-    (high, pad): (f32, f32),
+    cut: &Cut,
+    ticked: bool,
 ) -> Entity {
     let row = &line.row;
+    let (high, pad) = (cut.high, cut.pad);
     let air = if FINGER.get().phone { 1.0 } else { 2.0 };
-    let (fill, hot) = match stand {
-        Stands::Chosen => (palette::DIALOG_LIT, palette::DIALOG_LINE),
-        Stands::Plain => (palette::DIALOG_LIT.with_alpha(0.72), palette::DIALOG_LINE),
-        Stands::Rest => (
-            palette::DIALOG_LIT.with_alpha(0.30),
-            palette::DIALOG_LIT.with_alpha(0.60),
-        ),
-    };
+    let (fill, hot) = plate_ground(stand);
+    let gap = super::air(super::TRAY_GAP);
+    let tick = if ticked { cut.mark + gap } else { 0.0 };
+    let words = EDGE + super::air(8.0) + tick + cut.thumb + gap;
     let rim = if row.standing.focused {
         palette::CANDLE
     } else if stand == Stands::Chosen {
@@ -443,7 +439,7 @@ fn row_slot(
             UiButton,
             Node {
                 align_items: AlignItems::Center,
-                column_gap: px(super::air(super::TRAY_GAP)),
+                column_gap: px(gap),
                 height: px(high - 2.0 * air),
                 margin: UiRect::axes(px(super::air(TRAY_PLATE_SIDE)), px(air)),
                 padding: UiRect::new(
@@ -458,7 +454,7 @@ fn row_slot(
                 ..default()
             },
             BackgroundColor(fill),
-            plate_light(row.edge(), stand),
+            plate_light(row.edge(), stand, words),
             BorderColor::all(rim),
             Feel::tinting_to(fill, hot),
         ))
