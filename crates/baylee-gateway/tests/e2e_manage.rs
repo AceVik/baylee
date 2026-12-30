@@ -140,11 +140,35 @@ impl House {
     }
 
     /// A game of `player`'s against the house: its id and the seat's token.
+    /// The house plays the same list, as in every format but Commander.
     pub(crate) fn game(&self, player: &str, extra: &str) -> (String, String) {
-        let create = format!(
-            "{{\"deck_id\":\"{}\",\"mode\":\"ai\"{extra}}}",
-            self.deck(player)
+        self.game_with(player, &self.deck(player), extra)
+    }
+
+    /// The same with a Commander deck, against which the house plays its own.
+    pub(crate) fn game_of_two_decks(&self, player: &str) -> (String, String) {
+        let leader = baylee_cards::pool::rows()
+            .iter()
+            .find(|c| c.commander && c.identity == "G")
+            .map(|c| c.english_name.to_string())
+            .expect("this pool has a green commander");
+        let deck = serde_json::json!({
+            "name": "led", "format": "commander", "commanders": [leader],
+            "cards": [format!("1 {leader}"), "99 Forest"],
+        });
+        let (status, body) = http(
+            self.port(),
+            "POST",
+            "/decks",
+            Some(player),
+            &deck.to_string(),
         );
+        assert_eq!(status, 200, "create deck: {body}");
+        self.game_with(player, json_field(&body, "deck_id"), "")
+    }
+
+    fn game_with(&self, player: &str, deck: &str, extra: &str) -> (String, String) {
+        let create = format!("{{\"deck_id\":\"{deck}\",\"mode\":\"ai\"{extra}}}");
         let (status, body) = http(self.port(), "POST", "/lobby/games", Some(player), &create);
         assert_eq!(status, 200, "a game against the house: {body}");
         (

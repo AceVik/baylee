@@ -202,6 +202,20 @@ fn lands(name: &str) -> Value {
     json!({ "name": name, "cards": ["40 Forest", "20 Swamp"] })
 }
 
+/// A Commander deck of basic lands: the house plays its own deck against one,
+/// and its guest's own against any other.
+fn led(name: &str) -> Value {
+    let leader = baylee_cards::pool::rows()
+        .iter()
+        .find(|c| c.commander && c.identity == "G")
+        .map(|c| c.english_name.to_string())
+        .expect("this pool has a green commander");
+    json!({
+        "name": name, "format": "commander", "commanders": [leader],
+        "cards": [format!("1 {leader}"), "99 Forest"],
+    })
+}
+
 /// `POST` as a player, answered as JSON.
 fn post(port: u16, token: &str, path: &str, body: &Value) -> (u16, Value) {
     let (status, text) = http(port, "POST", path, Some(token), &body.to_string());
@@ -1040,7 +1054,7 @@ async fn the_house_deck_is_checked_for_an_ai_chair_and_the_one_tap_game() {
     let port = c.gw.port;
     let _agent = attach_agent(&c.gw).await;
     let host = login(port, "househost", "househost");
-    let deck = save_deck(port, &host, &lands("Lands"));
+    let deck = save_deck(port, &host, &led("Lands"));
     let rift = card("Cyclonic Rift");
 
     // A room with a waiting chair for the AI, made while nothing is blocked.
@@ -1103,7 +1117,7 @@ async fn the_house_deck_is_checked_for_an_ai_chair_and_the_one_tap_game() {
     // A different account tests the one-tap path: the room's host is now
     // playing and may not open a second simultaneous game on this gateway.
     let one_tap_player = login(port, "house-one-tap", "OneTap");
-    let one_tap_deck = save_deck(port, &one_tap_player, &lands("One Tap Lands"));
+    let one_tap_deck = save_deck(port, &one_tap_player, &led("One Tap Lands"));
     let (status, body) = post(
         port,
         &one_tap_player,
