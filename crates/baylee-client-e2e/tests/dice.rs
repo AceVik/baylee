@@ -15,11 +15,12 @@ fn launch(viewport: Viewport) -> Launch {
         .preference("sky", "day".into())
         .preference("dice", json!({"throws": "on"}))
         .env("BAYLEE_DEV_SEED", "4242")
+        .env("BAYLEE_DEV_GPU", "1")
 }
 
 fn casts(screen: &Screen) -> Vec<Value> {
     screen
-        .at("/dice/table")
+        .at("/arrangement/dice/table")
         .as_array()
         .cloned()
         .unwrap_or_default()
@@ -132,17 +133,20 @@ fn to_my_main_phase(client: &Client) -> Result<()> {
 }
 
 fn thrown(screen: &Screen) -> u64 {
-    screen.at("/dice/thrown").as_u64().unwrap_or_default()
+    screen
+        .at("/arrangement/dice/thrown")
+        .as_u64()
+        .unwrap_or_default()
 }
 
-/// Uses the ability of `name` whose row says `row`, pays for it and lets it
+/// Uses the ability of `name`, the first row of those that say `row`, pays for it and lets it
 /// resolve, until dice are in the air.
 fn use_ability(client: &Client, name: &str, row: Option<&str>) -> Result<Screen> {
     let before = thrown(&client.settled()?);
     client.click(card(name))?;
     if let Some(row) = row {
         client.wait_until("the ability's row", |s| s.shows(row))?;
-        client.click(text(row))?;
+        client.press("1")?;
     }
     for _ in 0..12 {
         let screen = client.settled()?;
@@ -155,12 +159,27 @@ fn use_ability(client: &Client, name: &str, row: Option<&str>) -> Result<Screen>
     client.wait_until("the throw", |s| thrown(s) > before)
 }
 
+/// What a frame cost the graphics card since the last call, in the test's
+/// output: the same table with dice on it and without.
+fn cost(client: &Client, of: &str) -> Result<()> {
+    let perf = client.devctl().post("perf", &json!({"reset": true}))?;
+    let passes = perf["gpu"].as_object().cloned().unwrap_or_default();
+    let all: f64 = passes
+        .values()
+        .filter_map(|pass| pass["ms"]["mean"].as_f64())
+        .sum();
+    let opaque = &perf["gpu"]["main_opaque_pass_3d"]["ms"]["mean"];
+    println!("{of}: {all:.3} ms, {opaque} of them for what is opaque");
+    Ok(())
+}
+
 fn throws_of_cards(client: &mut Client, shots: bool) -> Result<()> {
     for (name, row, dice, shot) in [
         ("Frenetic Efreet", None, 1, "coin"),
         ("Arcane Investigator", None, 1, "d20"),
-        ("Luck Bobblehead", Some("Würfel"), 5, "five-d6"),
+        ("Luck Bobblehead", Some("Würfle"), 5, "five-d6"),
     ] {
+        cost(client, "before")?;
         let screen = use_ability(client, name, row)?;
         let cast = casts(&screen);
         ensure!(
@@ -169,12 +188,26 @@ fn throws_of_cards(client: &mut Client, shots: bool) -> Result<()> {
         );
         ensure!(cast[0]["who"] == "Du", "{name}: {cast:?}");
         clear_of_everything(&screen)?;
+        cost(client, "the way there")?;
         let lying = client.wait_until("the dice lying", lie)?;
+        println!("{shot}: {}", lying.at("/arrangement/dice/table"));
         clear_of_everything(&lying)?;
         if shots {
             client.screenshot(shot)?;
         }
-        client.wait_until("the dice gone", |s| casts(s).is_empty())?;
+        cost(client, shot)?;
+        let after = client.wait_until("the dice gone", |s| casts(s).is_empty())?;
+        // The d20 lets its player look for a card.
+        if after.flag("/browser/for_choice") {
+            client.press("Space")?;
+            client.press("Enter")?;
+            // The rest go under the library, in the order they lie in.
+            client.wait_until("the others to order", |s| {
+                s.shows("Lege diese unter die Bibliothek")
+            })?;
+            client.press("Enter")?;
+            client.wait_until("the search over", |s| !s.flag("/browser/for_choice"))?;
+        }
     }
     Ok(())
 }
