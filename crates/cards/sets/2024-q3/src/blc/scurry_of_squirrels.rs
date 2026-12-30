@@ -13,7 +13,7 @@ card!(
     scryfall_id = "0739248e-a76f-4713-84ab-95a0f8c15f4f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::MYRIAD,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scurry of Squirrels",
         mana_cost = mana!("{2}{G}"),

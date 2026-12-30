@@ -14,7 +14,7 @@ card!(
     oracle_id = "c7ca6371-73bb-4717-a148-0804b8f4c1e6",
     scryfall_id = "9a2adcea-f6b1-4611-b8b8-f19fdee2c571",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kindle the Inner Flame",
         mana_cost = mana!("{3}{R}"),

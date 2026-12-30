@@ -29,7 +29,7 @@ card!(
     oracle_id = "a0c956dc-d7de-4f11-b76f-7537fbee1731",
     scryfall_id = "1dab370a-1067-4d94-be1f-10362d4abf5a",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Oko, Lorwyn Liege",

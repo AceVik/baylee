@@ -16,7 +16,7 @@ card!(
     scryfall_id = "b30b1577-6b04-4ab5-92bc-ab54fdd5a621",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Istvan, Butcher of Eln",
         mana_cost = mana!("{1}{B}{B}{B}"),
