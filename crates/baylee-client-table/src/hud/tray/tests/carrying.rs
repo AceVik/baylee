@@ -5,6 +5,7 @@ use super::table::{
     BOTTOM, DESK, HANDS, NONE, PHONE, TOP, Table, choose, id, scry, scry_with_room, table,
 };
 use super::*;
+use crate::cardtext::CardTexts;
 use crate::hud::ArrangeTray;
 use crate::shellkit::InputClass;
 use crate::test_hand::{Hand, look_away};
@@ -374,7 +375,7 @@ fn a_card_comes_along_though_the_dialog_is_drawn_anew() {
         let mut table = table(choose(60, 60, 3), size, input);
         let comes = |table: &mut Table, name: &str| {
             let name = crate::cardtext::fixture::german("Forest", name, None);
-            let texts = crate::cardtext::CardTexts::filed(name);
+            let texts = CardTexts::filed(name);
             table.app.insert_resource(texts);
         };
         let first = table.listed(0);
@@ -389,9 +390,7 @@ fn a_card_comes_along_though_the_dialog_is_drawn_anew() {
         let once = drawn(&mut table);
         assert_ne!(once, before, "{size} {input:?}: drawn anew");
         table.wait(220);
-        table
-            .app
-            .insert_resource(crate::cardtext::CardTexts::default());
+        table.app.insert_resource(CardTexts::default());
         table.wait(16);
         assert_ne!(drawn(&mut table), once, "{size} {input:?}: and again");
         let tray = table.seen::<TakenTray>(|_| true)[0].center();
@@ -401,6 +400,37 @@ fn a_card_comes_along_though_the_dialog_is_drawn_anew() {
         assert_eq!(table.seen::<TakenGap>(|_| true).len(), 1, "its place");
         hand.lets_go(&mut table.app);
         assert_eq!(table.picked(), [first], "{size} {input:?}");
+        table.is_at_rest();
+    }
+}
+
+/// The same in the frame a card is let go of in: over the tray it is chosen,
+/// and one of the chosen that is let go of there stays chosen.
+#[test]
+fn a_card_is_let_go_of_while_the_dialog_is_drawn_anew() {
+    for (size, input, touch) in HANDS {
+        let mut table = table(choose(60, 60, 3), size, input);
+        let first = table.listed(0);
+        let tray = table.seen::<TakenTray>(|_| true)[0].center();
+        let carry = |table: &mut Table, from: Vec2, to: Vec2, texts: CardTexts| {
+            let mut hand = table.hand(touch);
+            table.takes_hold(&mut hand, from, touch);
+            hand.travels(&mut table.app, to);
+            table.wait(60);
+            assert!(table.drag().carries(), "{size} {input:?}");
+            let before = drawn(table);
+            table.app.insert_resource(texts);
+            hand.lets_go(&mut table.app);
+            assert_ne!(drawn(table), before, "{size} {input:?}: drawn anew");
+            table.wait(60);
+        };
+        let from = table.card(first).center();
+        let name = crate::cardtext::fixture::german("Forest", "Wald", None);
+        carry(&mut table, from, tray, CardTexts::filed(name));
+        assert_eq!(table.picked(), [first], "{size} {input:?}: brought");
+        let chosen = table.seen::<TrayTaken>(|card| card.object == id(first))[0].center();
+        carry(&mut table, chosen, tray, CardTexts::default());
+        assert_eq!(table.picked(), [first], "{size} {input:?}: still there");
         table.is_at_rest();
     }
 }

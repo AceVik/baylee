@@ -216,11 +216,12 @@ impl Ground<'_, '_> {
         Some(Rect::from_center_size(place.translation, node.size()))
     }
 
-    /// Whether `at` is over the tray of what is chosen.
-    fn over_the_chosen(&self, at: Vec2) -> bool {
-        self.trays
-            .iter()
-            .any(|tray| self.rect(tray).is_some_and(|rect| rect.contains(at)))
+    /// Whether `at` is over the tray of what is chosen; `None` in the frame it
+    /// was drawn anew in, before it is laid out.
+    fn over_the_chosen(&self, at: Vec2) -> Option<bool> {
+        let mut trays = self.trays.iter().filter_map(|tray| self.rect(tray));
+        let tray = trays.find(|rect| !rect.is_empty())?;
+        Some(tray.contains(at))
     }
 
     /// Whether a list holds more than it shows.
@@ -273,10 +274,10 @@ impl Ground<'_, '_> {
         }
     }
 
-    /// Where a node is drawn now, and how wide.
+    /// Where a node is drawn now, and how wide; `None` before it is laid out.
     fn spot(&self, node: Entity) -> Option<Spot> {
         let (size, place) = self.nodes.get(node).ok()?;
-        Some(Spot {
+        (size.size().x > 0.0).then(|| Spot {
             at: place.translation,
             wide: size.size().x * place.matrix2.x_axis.length(),
         })
@@ -584,7 +585,7 @@ fn take_up(duel: &mut crate::Duel, pressed: &Pressed) -> Option<Carried> {
         object,
         grab: pressed.grab,
         out: 0.0,
-        over: false,
+        over: what == What::Taken,
     })
 }
 
@@ -634,7 +635,8 @@ impl Bench<'_, '_> {
             }
             goes_along(laid, &mut self.duel, *carried, at);
         } else {
-            carried.over = self.ground.over_the_chosen(at);
+            let over = self.ground.over_the_chosen(at);
+            carried.over = over.unwrap_or(carried.over);
         }
         let node = self.ground.node_of(carried);
         self.ground.lift(&mut self.commands, node);
