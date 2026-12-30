@@ -845,7 +845,7 @@ pub struct Duel {
     /// copy a second time, and the second pass is taken for whatever
     /// priority comes next, even a main phase with a hard stop on it. So the
     /// standing orders wait for it.
-    pub(crate) setting_in_flight: Option<SettingInFlight>,
+    pub setting_in_flight: Option<SettingInFlight>,
     /// Per-game stops for automatic priority passes, never sent to the host.
     pub priority_stops: automation::stops::Stops,
     /// Every card this game has shown this seat, from each view's own walk
@@ -1644,7 +1644,7 @@ const SETTING_ANSWER_WAIT: f32 = 2.0;
 
 /// A setting on its way to the host ([`Duel::setting_in_flight`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SettingInFlight {
+pub struct SettingInFlight {
     /// The view it was sent under; the answer's view is later.
     seq: u64,
     /// Seconds of [`SETTING_ANSWER_WAIT`] left.
