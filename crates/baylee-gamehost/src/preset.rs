@@ -63,8 +63,6 @@ pub fn from_proto(msg: &v1::GamePresetMsg) -> Result<GamePreset, String> {
         adventure: Vec::new(),
         // The transport's preset names no mode: a table with modes reaches
         // its engine as the gateway's own preset.
-        // Planechase, lane C: add them to the message if a caller of it
-        // ever starts such a table.
         modes: baylee_core::preset::TableModes::default(),
         planar_deck: Vec::new(),
         game_type: None,

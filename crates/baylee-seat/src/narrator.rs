@@ -388,6 +388,7 @@ impl Narrator {
         let headline = table.headline(request);
         let _ = writeln!(text, "{}", table.header(request, stops_summary));
         table.game_type(&mut text);
+        board::modes(&table, &mut text);
         if request.view.two_headed_giant() {
             text.push_str("Two-Headed Giant. Teammates share life, poison, turns and priority. Each spends their own mana and plays their own cards. The lower-numbered teammate declares combat for both heads.\n");
         }

@@ -37,6 +37,9 @@ impl Replica {
         if preset.house_rules.game_type.is_some() {
             return Err("unsupported protected game type");
         }
+        if !preset.house_rules.modes.is_none() {
+            return Err("a ranked duel plays without table modes");
+        }
         if !ranked_duel(&preset) || preset.validate().is_err() {
             return Err("unsupported protected rules");
         }

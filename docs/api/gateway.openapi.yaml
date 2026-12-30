@@ -17369,6 +17369,11 @@ components:
           items:
             type: string
           description: The game types this host understands.
+        table_modes:
+          $ref: "#/components/schemas/TableModes"
+          description: >-
+            Modes and planar sets offered to ordinary rooms. A gateway without this field
+            offers none.
         source:
           type: string
           description: Where this build's source is (AGPL §13).
@@ -17412,6 +17417,7 @@ components:
       - protocol_version
       - view_version
       - game_types
+      - table_modes
       - source
       - impressum
       - registration

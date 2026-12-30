@@ -2257,6 +2257,17 @@ mod tests {
         (lobby, names_of(&[("amy", "Amy"), ("bob", "Bob")]).into())
     }
 
+    #[test]
+    fn the_listing_names_both_modes_only_for_the_table_that_plays_them() {
+        let (mut lobby, names) = lobby();
+        let modes = baylee_core::preset::TableModes::supported();
+        lobby.games.get_mut("a").unwrap().setup.modes = modes.clone();
+        let rows = lobby.list_for("amy", &names);
+        let row = |id: &str| rows.iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(row("a")["setup"]["modes"], serde_json::json!(modes));
+        assert!(row("b")["setup"].get("modes").is_none());
+    }
+
     /// A handle does not say who is a guest, so the listing does, by the host
     /// and by the chair, and of an account it says nothing of the kind.
     #[test]

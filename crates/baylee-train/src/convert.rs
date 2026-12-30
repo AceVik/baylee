@@ -140,6 +140,8 @@ fn decision(
 /// Why a record gave no decisions.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refused {
+    /// The training population excludes every game with table modes.
+    TableModes,
     /// A line did not parse, or the record does not open with a header this
     /// build reads.
     Unreadable(String),
@@ -211,6 +213,9 @@ pub fn convert(record: &[u8], keep: Keep) -> Result<Converted, Refused> {
     else {
         return Err(Refused::Unreadable("no header this build reads".into()));
     };
+    if !preset.house_rules.modes.is_none() {
+        return Err(Refused::TableModes);
+    }
     let mut engine = Engine::new(&preset, RegistryLookup).map_err(|_| Refused::Unbuildable)?;
     let hex = |engine: &Engine<RegistryLookup>| format!("{:016x}", engine.snapshot_hash());
     if hex(&engine) != hash {

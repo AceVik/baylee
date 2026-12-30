@@ -127,8 +127,8 @@ pub fn encode_candidates4(
                     break;
                 }
                 let mut c = Candidate4::default();
-                // Planechase, lane C: a planar roll is encoded as any grant,
-                // its entity the plane; the net never learnt what it does.
+                // The plane is an ordinary command-zone entity. Live play
+                // leaves the decision to roll to the house policy.
                 c.feat[8] = 1.0; // TakeGrantedAction
                 if let Some(eidx) = state.find_entity(grant.source.object) {
                     c.entity_idx = eidx as i16;

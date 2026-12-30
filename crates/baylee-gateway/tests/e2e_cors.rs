@@ -64,9 +64,7 @@ fn a_browser_on_another_origin_may_read_what_the_gateway_answers() {
     let types = baylee_protocol::GAME_TYPES_HEADER;
     assert_eq!(
         line("access-control-allow-headers"),
-        [format!(
-            "authorization, content-type, {border}, {types}"
-        )]
+        [format!("authorization, content-type, {border}, {types}")]
     );
     assert_eq!(
         line("access-control-allow-methods"),

@@ -75,6 +75,8 @@ pub mod npu_mux4;
 pub mod onnx;
 #[cfg(feature = "play")]
 pub mod pilot;
+#[cfg(all(feature = "play", any(test, feature = "onnx")))]
+mod planar;
 #[cfg(feature = "play")]
 pub mod policy;
 #[cfg(feature = "play")]

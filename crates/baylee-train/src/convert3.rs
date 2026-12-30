@@ -167,6 +167,9 @@ pub fn convert(record: &[u8], keep: Keep) -> Result<Converted, Refused> {
     else {
         return Err(Refused::Unreadable("no header this build reads".into()));
     };
+    if !preset.house_rules.modes.is_none() {
+        return Err(Refused::TableModes);
+    }
     let teams: Vec<Option<u8>> = preset.seats.iter().map(|s| s.team).collect();
     let decks: Vec<Vec<(CardIndex, u32)>> = preset.seats.iter().map(deck_list).collect();
     let mut engine = Engine::new(&preset, RegistryLookup).map_err(|_| Refused::Unbuildable)?;

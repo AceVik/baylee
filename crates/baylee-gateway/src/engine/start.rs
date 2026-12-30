@@ -65,6 +65,9 @@ fn start(
         let preset = game.preset.as_ref().ok_or("no game preset")?;
         // Even a restored or pinned engine may predate the JSON field.
         baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
+        if game.ranked.is_some() && !preset.house_rules.modes.is_none() {
+            return Err("a ranked duel plays without table modes");
+        }
         let variant = execution::standard_variant(preset.house_rules.loop_policy);
         let mut agents = state.agents.lock();
         let pinned = game.execution.as_ref().filter(|identity| {

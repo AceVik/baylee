@@ -974,11 +974,13 @@ fn has_reachable_mana_sink(view: &PlayerView, legal: &LegalActions) -> bool {
     if is_waiting_for_main_phase_trigger_with_floating_mana(view, legal, pool_total) {
         return false;
     }
-    // Planechase, lane C: an offered planar roll alone is no reason to make
-    // mana, and it is on offer in every main phase of a table with planes.
+    // The roll planner asks for its own taps.
     if !legal.suspendable.is_empty()
         || !legal.foretellable.is_empty()
-        || !legal.granted_actions.is_empty()
+        || legal
+            .granted_actions
+            .iter()
+            .any(|g| g.id != baylee_core::ids::GrantedActionId::PLANAR_ROLL)
     {
         return true;
     }

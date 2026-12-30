@@ -102,9 +102,8 @@ pub(crate) fn planned_pool(
         .max_by_key(|(_, pool)| pool.colorless)
 }
 
-// Planechase, lane C: the house's rule for `GrantedActionKind::RollPlanarDie`
-// goes here. Until then no house AI takes the offer: every reader in this file
-// names the kinds it takes.
+mod planar;
+pub(crate) use planar::price;
 
 /// With no shield inventory in the public view, use only a single spare
 /// floating unit against visible incoming damage. Do not tap out repeatedly

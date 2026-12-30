@@ -72,6 +72,17 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
                 "this engine does not support that game type",
             )];
         }
+        if !preset.house_rules.modes.is_none() {
+            if preset.house_rules.ranked_duel {
+                return vec![ended(
+                    &setup.game_id,
+                    "a ranked duel plays without table modes",
+                )];
+            }
+            if identity.variant == baylee_protocol::execution::Variant::Tower {
+                return vec![ended(&setup.game_id, "Tower plays without table modes")];
+            }
+        }
         let resuming = !setup.resume_record.is_empty();
         let built = if resuming {
             resumed::<D, R>(&setup.resume_record, &identity)

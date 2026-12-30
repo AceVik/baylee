@@ -32,6 +32,26 @@ fn traitor_never_broadcasts_a_seats_private_reasoning() {
 }
 
 #[test]
+fn a_ranked_duel_with_either_table_mode_is_refused_by_name() {
+    for lands in [false, true] {
+        let mut preset = duel(60);
+        preset.house_rules.ranked_duel = true;
+        if lands {
+            preset.house_rules.modes.five_lands = true;
+        } else {
+            preset.house_rules.modes.planechase =
+                baylee_core::preset::TableModes::supported().planechase;
+        }
+        let mut runner = EngineRunner::new();
+        let refused = setup(&mut runner, &preset);
+        assert!(runner.session().is_none());
+        assert!(
+            matches!(refused[0].msg.as_ref(), Some(v1::envelope::Msg::GameEnded(end)) if end.reason.contains("table modes"))
+        );
+    }
+}
+
+#[test]
 fn the_off_transport_driver_admits_only_off_games() {
     let mut runner = EngineRunner::<NoLoopDetection>::default();
     let legacy = duel(60);

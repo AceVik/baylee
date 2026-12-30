@@ -6,6 +6,8 @@
 
 use super::*;
 use crate::mind::{DeckCard, DeckList};
+
+mod planechase;
 use baylee_client_core::test_support::{ViewBuilder, token};
 use baylee_core::ids::PrintRef;
 use baylee_core::preset::FormatId;

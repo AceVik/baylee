@@ -8503,8 +8503,11 @@ Star allows five lands alone. A table without modes omits the field.
 | `planechase.sets` | [Planechase](planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
 | `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
 
-- **No table starts with a mode yet**: the gateway answers a `configure` that
-  asks for one with `400`.
+- **Which switches to offer.** `GET /info` gives `table_modes` in the same
+  shape as `setup.modes`, with all supported switches on and all supported
+  sets listed. An absent field means none. Check the chosen subset with
+  `TableModes::supports`. The table list and the waiting room carry
+  `setup.modes`. A change resets readiness. A rematch keeps the switches.
 - **A gateway from before a mode drops it** and sends the room back without it.
   A client compares that answer with what it asked for. For the same reason a
   field a build does not know is no error, and a set it does not know reads as
@@ -8518,7 +8521,11 @@ Star allows five lands alone. A table without modes omits the field.
 - **A ranked duel plays no mode**: the preset is refused
   (`PresetError::RankedWithModes`), and `HouseRules::is_ranked` says no.
 - **The engine has to know them.** One whose link revision is below
-  `TABLE_MODES_LINK` (5) would ignore the field and start a plain table.
+  `TABLE_MODES_LINK` (5) gets no such setup, resumed game or replay job.
+  Tower and the lab have fixed rules. Local, LAN and ordinary gateway
+  tables all resolve the switches through `decks::apply_room_setup`.
+  The five lands enter untapped before mulligans, in addition to the
+  permanents named for each seat. Each head of a Giant gets its own five.
 
 ### A mixed table
 

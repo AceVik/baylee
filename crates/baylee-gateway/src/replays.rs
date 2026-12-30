@@ -76,6 +76,7 @@ pub enum JobError {
 
 /// One job waiting for its engine and its tape.
 struct Job {
+    min_link: u32,
     /// Exact artifact selected for this private projection job.
     execution: baylee_protocol::execution::Identity,
     /// SHA-256 of the token its engine proves itself with.
@@ -245,7 +246,8 @@ pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
             return Err(JobError::Failed);
         }
     };
-    let (variant, specialized) = execution::requirements(&record.data).ok_or(JobError::Failed)?;
+    let (variant, specialized, min_link) =
+        execution::requirements(&record.data).ok_or(JobError::Failed)?;
     let job_id = format!("{JOB_PREFIX}{}", auth::new_id());
     let started = Instant::now();
     let token = auth::new_token();
@@ -294,6 +296,7 @@ pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
         state.replay_jobs.running.lock().insert(
             job_id.clone(),
             Job {
+                min_link,
                 execution,
                 token_hash: auth::token_hash(&token),
                 order: Some(order),
@@ -368,6 +371,7 @@ pub fn order_for(state: &Shared, hello: &v1::EngineHello) -> Option<v1::ProjectR
     let mut running = state.replay_jobs.running.lock();
     let job = running.get_mut(&hello.game_id)?;
     if !auth::ct_eq(&job.token_hash, &auth::token_hash(&hello.token))
+        || hello.link < job.min_link
         || !crate::engine::execution::matches(Some(&job.execution), hello)
     {
         return None;

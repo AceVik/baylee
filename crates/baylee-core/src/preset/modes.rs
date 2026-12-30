@@ -73,6 +73,30 @@ pub enum PlanarSet {
 }
 
 impl TableModes {
+    /// What this build can host. A missing gateway advertisement means
+    /// `TableModes::default()`, so a new client can use the same check there.
+    #[must_use]
+    pub fn supported() -> Self {
+        Self {
+            planechase: Some(Planechase {
+                sets: vec![PlanarSet::First2009],
+            }),
+            five_lands: true,
+        }
+    }
+
+    /// Can a host advertising these modes play every requested switch and set?
+    #[must_use]
+    pub fn supports(&self, requested: &Self) -> bool {
+        requested.is_valid()
+            && (!requested.five_lands || self.five_lands)
+            && requested.planechase.as_ref().is_none_or(|wanted| {
+                self.planechase
+                    .as_ref()
+                    .is_some_and(|have| wanted.sets.iter().all(|set| have.sets.contains(set)))
+            })
+    }
+
     /// Whether the table plays no mode, which the wire leaves unsaid.
     #[must_use]
     pub const fn is_none(&self) -> bool {
@@ -106,5 +130,28 @@ impl TableModes {
                     && card.rule_print.is_none()
                     && card.choices == crate::card_metadata::DeckChoices::default()
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gateway_must_advertise_every_switch_and_set() {
+        let mut requested = TableModes::supported();
+        let older = TableModes::default();
+        assert!(older.supports(&older));
+        assert!(!older.supports(&requested));
+        assert!(TableModes::supported().supports(&requested));
+        requested.five_lands = false;
+        assert!(!requested.supports(&TableModes::supported()));
+        requested
+            .planechase
+            .as_mut()
+            .unwrap()
+            .sets
+            .push(PlanarSet::Unknown);
+        assert!(!TableModes::supported().supports(&requested));
     }
 }

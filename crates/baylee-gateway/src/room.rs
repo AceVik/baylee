@@ -78,7 +78,11 @@ pub(crate) async fn configure(
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
         crate::routes::game_types::admit(&headers, game)?;
-        if game.lab.is_some() && (body.setup.two_headed_giant || body.setup.game_type.is_some()) {
+        if game.lab.is_some()
+            && (body.setup.two_headed_giant
+                || body.setup.game_type.is_some()
+                || !body.setup.modes.is_none())
+        {
             return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
         }
         if body.setup.game_type.is_some()

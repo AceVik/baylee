@@ -156,6 +156,7 @@ fn replay_seen_across_builds<D: baylee_engine::engine::LoopDetection>(
     if version != super::RECORD_VERSION {
         return Err(format!("record version {version} is not this build's"));
     }
+    super::training_table(&preset)?;
     let mut engine = baylee_engine::engine::Engine::<_, D>::with_detection(
         &preset,
         baylee_gamehost::RegistryLookup,
@@ -310,6 +311,7 @@ fn terminal_targets_with<D: baylee_engine::engine::LoopDetection>(
     else {
         return Err("no header".into());
     };
+    super::training_table(&preset)?;
     let teams = preset.seats.iter().map(|s| s.team).collect::<Vec<_>>();
     let state = engine.state();
     let Pending::GameOver(result) = engine.pending() else {
@@ -380,6 +382,7 @@ fn terminal_targets_live_with<D: baylee_engine::engine::LoopDetection>(
             super::RECORD_VERSION
         ));
     }
+    super::training_table(&preset)?;
     let seat_count = preset.seats.len().clamp(1, MAX_SEATS);
     let teams: Vec<Option<u8>> = preset.seats.iter().map(|s| s.team).collect();
     let mut session = super::Session::<D>::with_detection(&preset)
