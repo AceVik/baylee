@@ -1081,7 +1081,10 @@ fn table_context(
     {
         machine.on_draft(draft);
     }
-    let offer = offer_of(&lobby, next.as_ref());
+    let own = host
+        .machine()
+        .map_or("", |machine| machine.me().handle.as_str());
+    let offer = offer_of(&lobby, next.as_ref(), own);
     if host
         .offer
         .as_ref()
@@ -1119,8 +1122,9 @@ fn table_context(
 }
 
 /// What of the player's own takes a friend now, as the gateway judges it: a free chair
-/// at the table or in the draft they wait in, or a game that may be watched.
-fn offer_of(lobby: &LobbyState, at: Option<&TableContext>) -> Option<Invitation> {
+/// at the table or in the draft they wait in, or a game that may be watched. `own` is
+/// what the player is called.
+fn offer_of(lobby: &LobbyState, at: Option<&TableContext>, own: &str) -> Option<Invitation> {
     let Some(at) = at else {
         return lobby.draft_offer();
     };
@@ -1135,7 +1139,12 @@ fn offer_of(lobby: &LobbyState, at: Option<&TableContext>) -> Option<Invitation>
     } else {
         game.seats.iter().any(free).then_some(Offer::Join)?
     };
-    let name = baylee_client_core::lobby::strips::table_name(game);
+    // A game against the house has no name and is listed with no host.
+    let name = if game.name.trim().is_empty() && game.host.is_none() {
+        own.to_owned()
+    } else {
+        baylee_client_core::lobby::strips::table_name(game)
+    };
     let key = lobby.lobby.key_of(&game.id).cloned();
     Invitation::new(&lobby.gateway, &game.id, &name, offer, game.locked, key)
 }
