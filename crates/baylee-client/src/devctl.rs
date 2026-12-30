@@ -89,9 +89,11 @@
 //! Run it with `BAYLEE_DEV_CONTROL=28770 cargo run -p baylee-client
 //! --features dev-control`, then `curl -s localhost:28770/state`.
 
+mod archetypes;
 mod changed;
 mod filming;
 mod hand;
+mod heap;
 mod images;
 mod layers;
 mod music;
@@ -546,7 +548,7 @@ fn seed_the_scenario(
             } else if job.body.contains("allocator") {
                 images::allocator(device.as_deref())
             } else {
-                images::answer(&images)
+                images::answer(&images, &assets)
             }
         } else {
             if let Some(home) = seed::lay_the_home(&job.body) {
@@ -1605,6 +1607,12 @@ fn measure(path: &str, body: &str, measured: &mut Measured) -> String {
             &mut measured.changed,
             field(body, "frames").and_then(|n| n.parse().ok()),
         ),
+        "/allocs" if body.contains("live") => {
+            if let Some(bytes) = field(body, "from").and_then(|n| n.parse().ok()) {
+                heap::from(bytes);
+            }
+            heap::answer()
+        }
         "/allocs" => perf::allocs(field(body, "every").and_then(|n| n.parse().ok())),
         "/msaa" => perf::set_msaa(
             &mut measured.commands,
@@ -1767,6 +1775,10 @@ fn pump(
             }
             "/pointer/glide" | "/pointer/draw" => {
                 hand::enqueue(&mut commands, job);
+                continue;
+            }
+            "/archetypes" => {
+                archetypes::enqueue(&mut commands, job);
                 continue;
             }
             "/pad" => {
