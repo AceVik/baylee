@@ -64,11 +64,11 @@ impl Summary {
             details.push(Phrase::TemplateGiant.text(lang).to_owned());
         }
         details.extend(client_core::lobby::tablerules::table_words(lang, game));
-        details.push(model::life_label(
-            lang,
-            game.setup.starting_life,
-            game.setup.two_headed_giant,
-        ));
+        details.push(
+            model::archenemy_label(lang, &game.setup).unwrap_or_else(|| {
+                model::life_label(lang, game.setup.starting_life, game.setup.two_headed_giant)
+            }),
+        );
         if let Some(clock) = game.clock {
             details.push(model::table_clock_label(lang, &lobby.clocks(), clock));
         }

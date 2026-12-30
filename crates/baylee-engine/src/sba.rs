@@ -1427,7 +1427,7 @@ pub(crate) fn try_replace_game_loss(state: &mut GameState, player: PlayerId) -> 
             return None;
         };
         state
-            .turn_member(fx.controller, player)
+            .shares_loss(fx.controller, player)
             .then_some((fx.id, fx.controller, draw, set_life))
     });
     let Some((fx_id, controller, draw, set_life)) = found else {

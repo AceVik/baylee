@@ -173,6 +173,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
 }
 
 #[cfg(test)]
+mod archenemy;
+#[cfg(test)]
 mod emperor;
 #[cfg(test)]
 mod hidden;

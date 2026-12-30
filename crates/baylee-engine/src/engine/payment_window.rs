@@ -218,16 +218,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(window) = self.mana_window.take() else {
             return Ok(WindowClose::Open);
         };
-        // Both costs are locked in. Run each necessary mana window
-        // before spending either pool, retaining one rollback point.
+        // All costs are locked in. Run each necessary mana window
+        // before spending any pool, retaining one rollback point.
         if let PaymentContinuation::AttackTax { taxes, .. }
         | PaymentContinuation::BlockTax { taxes, .. } = &window.suspended
-            && window.player == taxes.primary.player
-            && taxes.primary.covered(&self.state)
-            && let Some(partner) = taxes.partner.as_deref()
-            && !partner.covered(&self.state)
+            && taxes.of(window.player).covered(&self.state)
+            && let Some(player) = taxes.next_unpaid(&self.state, window.player)
         {
-            let player = partner.player;
             self.open_combat_window(player, window.suspended);
             return Ok(WindowClose::Paid);
         }
@@ -404,12 +401,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[allow(clippy::unnecessary_box_returns)]
     pub(super) fn combat_window_start(&self, player: PlayerId) -> Box<WindowStart> {
         let mut opened = self.window_start(player);
-        opened.partner_pool = self.state.other_head(player).map(|p| {
-            Box::new((
-                p,
-                self.state.players[usize::from(p.get())].mana_pool.clone(),
-            ))
-        });
+        opened.partner_pools = self
+            .state
+            .turn_members(player)
+            .filter(|&p| p != player)
+            .map(|p| {
+                (
+                    p,
+                    self.state.players[usize::from(p.get())].mana_pool.clone(),
+                )
+            })
+            .collect();
         Box::new(opened)
     }
 
@@ -419,7 +421,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub fn window_start(&self, player: PlayerId) -> WindowStart {
         WindowStart {
             journal: self.state.journal.len(),
-            partner_pool: None,
+            partner_pools: Box::default(),
             pool: self.state.players[usize::from(player.get())]
                 .mana_pool
                 .clone(),
@@ -453,13 +455,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         };
         let mut tapped: SmallVec<[ObjectId; 8]> = SmallVec::new();
-        let payer = |p| {
-            player == p
-                || opened
-                    .partner_pool
-                    .as_deref()
-                    .is_some_and(|(mate, _)| *mate == p)
-        };
+        let payer = |p| player == p || opened.partner_pools.iter().any(|(mate, _)| *mate == p);
         for entry in made {
             match entry.event {
                 GameEvent::ObjectTapped {
@@ -501,7 +497,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.trigger_scan_seq = self.state.journal.last_seq();
         }
         self.state.players[usize::from(player.get())].mana_pool = opened.pool.clone();
-        if let Some((mate, pool)) = opened.partner_pool.as_deref() {
+        for (mate, pool) in &opened.partner_pools {
             self.state.players[usize::from(mate.get())]
                 .mana_pool
                 .clone_from(pool);

@@ -617,7 +617,9 @@ pub fn condition_holds_with_context(
             state.zones.list(ZoneLocation::Hand(you)).len() <= max as usize
         }
         Condition::HandSizeAtTurnStartAtMost(max) => {
-            let size = if state.other_head(state.turn.active) == Some(you) {
+            let size = if let Some(start) = state.member_start(you) {
+                start.hand
+            } else if state.other_head(state.turn.active) == Some(you) {
                 state.per_turn.other_head.hand_size_at_start
             } else {
                 state.per_turn.hand_size_at_start

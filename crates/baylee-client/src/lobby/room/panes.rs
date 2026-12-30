@@ -273,7 +273,7 @@ fn detail(
         .filter(|_| game.yours)
         .map_or(&game.setup, |d| &d.setup);
     let personal = setup.seats.get(usize::from(at));
-    let life = personal.and_then(|p| p.life).unwrap_or(setup.starting_life);
+    let life = teams::life(setup, at);
     let stats = parts::row(c, kit, true);
     let hp = parts::badge_with(
         c,
@@ -291,7 +291,7 @@ fn detail(
         c,
         kit,
         '\u{f0c0}',
-        &teams::side(game, lang, s.team),
+        &teams::side(game, lang, at, s.team),
         teams::tint(s.team.unwrap_or(0)),
     );
     c.entity(stats).add_children(&[hp, team]);

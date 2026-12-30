@@ -260,8 +260,8 @@ fn options(
     }
 }
 
-/// The two pools are independent, but both sets of Phyrexian symbols
-/// must fit in the team's one remaining life total.
+/// Check each pool and its controller's life. Only the Giant heads
+/// must also fit both payments in the team's remaining life.
 fn affordable<'a>(
     state: &GameState,
     taxes: &CombatTaxes,
@@ -289,7 +289,7 @@ fn affordable<'a>(
         };
         total = total.saturating_add(life);
     }
-    state.can_pay_life(taxes.primary.player, total)
+    state.archenemy().is_some() || state.can_pay_life(taxes.primary.player, total)
 }
 
 /// Whether mandatory permanent-choice `costs` can all still be paid from what

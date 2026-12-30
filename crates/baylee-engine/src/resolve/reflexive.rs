@@ -327,7 +327,8 @@ pub(super) fn arm_general(
             event_object: rem.object,
             implicit_target: None,
             synthetic_effects: Some(effects),
-            synthetic_target: targets,
+            synthetic_target: targets
+                .map(|req| crate::trigger::shared_step::reflexive_target(state, res.on_stack, req)),
             synthetic_condition: condition,
             once_per_turn: false,
             chosen_mode: None,

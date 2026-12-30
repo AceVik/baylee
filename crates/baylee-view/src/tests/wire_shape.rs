@@ -553,7 +553,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // 121: the forced Traitor's action expires on passing; public team
     // reveals and the host's hand sharing permissions; Emperor's public
     // range, defender and draw masks, and loss cause.
-    const RECORDED: (u32, u64) = (121, 0);
+    // 122: the Archenemy payload occupies the specialized table's fourth field.
+    const RECORDED: (u32, u64) = (122, 9_129_845_073_931_506_071);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

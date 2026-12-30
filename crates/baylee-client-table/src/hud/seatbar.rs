@@ -50,8 +50,10 @@ use baylee_client_core::seatbar::{
 };
 use baylee_view::SeatView;
 
+mod archenemy;
 pub mod attached;
 pub mod plateclock;
+pub(super) use archenemy::role_label;
 
 /// Root of every seat bar. A sibling of [`HudRoot`], not a child.
 #[derive(Component)]
@@ -314,6 +316,8 @@ pub(in crate::hud) fn role_of(duel: &Duel, player: PlayerId) -> SeatRole {
 #[derive(Resource, Default, PartialEq)]
 pub struct BarRevision {
     roster: u64,
+    /// The declaring chairs change on a turn boundary or a departure.
+    archenemy: Option<baylee_view::ArchenemyTable>,
     /// The viewing seat (or `None` for spectators), which changes "You (Name)".
     reader: Option<PlayerId>,
     /// Structural layout of every seat's attached bar; ordinary phase steps,
@@ -401,6 +405,18 @@ fn with_role(
     player: PlayerId,
 ) -> String {
     use baylee_core::preset::Role;
+    if let Some(t) = view.archenemy() {
+        let role = role_label(t, player);
+        let job = if t.primary == player {
+            Some(Phrase::DeclaresAttacks)
+        } else if player == t.boss || t.ally_primary == Some(player) {
+            Some(Phrase::DeclaresBlocks)
+        } else {
+            None
+        };
+        let suffix = job.map_or_else(String::new, |job| format!(" · {}", job.text(lang)));
+        return format!("{} · {display}{suffix}", role.text(lang));
+    }
     if let Some(teams) = view.table.and_then(|table| table.division) {
         let team = teams
             .team(player)
@@ -435,6 +451,18 @@ fn emperor_hint(
     player: PlayerId,
     display: String,
 ) -> String {
+    if let Some(t) = view.archenemy() {
+        let turn = if t.primary == t.boss {
+            Phrase::ArchenemyTurn
+        } else {
+            Phrase::AlliesTurn
+        };
+        return format!(
+            "{display}\n{}\n{}",
+            turn.text(lang),
+            Phrase::ArchenemyRules.text(lang)
+        );
+    }
     let Some(ring) = view.table.and_then(|table| table.emperor) else {
         return display;
     };
@@ -691,6 +719,7 @@ pub fn sync_seat_bars(
     let turn_digits = paced_view.turn.to_string().len();
     let fresh = BarRevision {
         roster: duel.roster_revision(),
+        archenemy: paced_view.archenemy(),
         reader: duel.reader(),
         seats,
         turn_digits,
@@ -784,6 +813,9 @@ pub fn sync_seat_bars(
         .id();
 
     attached::spawn_turn(&mut commands, root, view, &fonts);
+    if let Some(table) = paced_view.archenemy() {
+        archenemy::turn(&mut commands, root, &duel, &fonts, lang, table);
+    }
     for (index, seat) in view.seats.iter().enumerate() {
         let Some(shelf) = shelves.of(seat.player) else {
             continue;

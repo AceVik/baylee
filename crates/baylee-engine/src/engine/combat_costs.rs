@@ -1,4 +1,4 @@
-//! A single declaration can name creatures of two controllers (CR 805.10).
+//! A single declaration can name creatures of several controllers (CR 805.10).
 //! Mana and permanents are still each controller's own (CR 810.5).
 
 use super::{CardLookup, Engine, PlayerId};
@@ -36,7 +36,7 @@ impl CombatTax {
 #[derive(Clone, Debug)]
 pub(super) struct CombatTaxes {
     pub primary: CombatTax,
-    pub partner: Option<Box<CombatTax>>,
+    others: Box<[CombatTax]>,
 }
 
 impl CombatTaxes {
@@ -49,37 +49,57 @@ impl CombatTaxes {
         };
         Self {
             primary: tax(player, reach.primary),
-            partner: reach.partner.map(|(p, r)| Box::new(tax(p, r))),
+            others: reach
+                .others
+                .into_iter()
+                .flatten()
+                .map(|(p, r)| tax(p, r))
+                .collect(),
         }
     }
 
     pub fn payers(&self) -> impl Iterator<Item = &CombatTax> {
-        std::iter::once(&self.primary).chain(self.partner.as_deref())
+        std::iter::once(&self.primary).chain(self.others.iter())
+    }
+
+    pub fn next_unpaid(&self, state: &GameState, current: PlayerId) -> Option<PlayerId> {
+        self.payers()
+            .skip_while(|t| t.player != current)
+            .skip(1)
+            .find(|t| !t.covered(state))
+            .map(|t| t.player)
     }
 
     pub fn of(&self, payer: PlayerId) -> &CombatTax {
-        self.partner
-            .as_deref()
-            .filter(|tax| tax.player == payer)
+        self.others
+            .iter()
+            .find(|tax| tax.player == payer)
             .unwrap_or(&self.primary)
     }
 
     pub fn of_mut(&mut self, payer: PlayerId) -> &mut CombatTax {
-        self.partner
-            .as_deref_mut()
-            .filter(|tax| tax.player == payer)
+        self.others
+            .iter_mut()
+            .find(|tax| tax.player == payer)
             .unwrap_or(&mut self.primary)
     }
 
-    pub fn life(&self) -> i32 {
-        self.primary
+    pub fn can_pay_life(&self, state: &GameState) -> bool {
+        if state.archenemy().is_some() {
+            return self
+                .payers()
+                .all(|t| t.life_cost == 0 || state.can_pay_life(t.player, t.life_cost));
+        }
+        let total = self
+            .primary
             .life_cost
-            .saturating_add(self.partner.as_ref().map_or(0, |t| t.life_cost))
+            .saturating_add(self.others.first().map_or(0, |t| t.life_cost));
+        state.can_pay_life(self.primary.player, total)
     }
 
     /// Old games have a single payer and retain the original fingerprint.
     pub fn with_partner_hash(&self, original: u64) -> u64 {
-        self.partner.as_ref().map_or(original, |p| {
+        self.others.iter().fold(original, |original, p| {
             crate::state::structural_fingerprint(&(
                 original,
                 self.primary.player,
@@ -102,9 +122,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 0
             }
         };
+        let mut others = [None; 2];
+        if self.state.archenemy().is_some() {
+            for (slot, p) in others
+                .iter_mut()
+                .zip(self.state.turn_members(player).filter(|&p| p != player))
+            {
+                *slot = Some((p, reach(p)));
+            }
+        } else {
+            others[0] = self.state.other_head(player).map(|p| (p, reach(p)));
+        }
         ManaReach {
             primary: reach(player),
-            partner: self.state.other_head(player).map(|p| (p, reach(p))),
+            others,
         }
     }
 }

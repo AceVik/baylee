@@ -169,6 +169,8 @@ pub(crate) enum PlayPress {
     HiddenSizes(bool),
     /// Number of cards in the initial window.
     HiddenWindow(bool),
+    /// Change the solo chair or the two sides' starting life.
+    Archenemy(client_core::lobby::play::ArchenemyControl, bool),
     /// The sheet: a template.
     Template(Template),
     /// The sheet: starting life up or down.
@@ -1050,6 +1052,11 @@ impl PlayPress {
             PlayPress::HiddenSizes(more) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.step_division(more);
+                }
+            }
+            PlayPress::Archenemy(field, more) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.change_archenemy(field, more);
                 }
             }
             PlayPress::HiddenWindow(more) => {

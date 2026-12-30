@@ -17,7 +17,7 @@ pub(super) fn replace(state: &mut GameState, player: PlayerId) -> bool {
             return None;
         };
         let source = fx.source?;
-        (state.turn_member(fx.controller, player)
+        (state.shares_loss(fx.controller, player)
             && applies(state, player, fx.controller, source, instead))
         .then_some((source, fx.controller, instead))
     });

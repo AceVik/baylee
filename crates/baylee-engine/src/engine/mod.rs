@@ -237,8 +237,8 @@ pub struct WindowStart {
     journal: usize,
     /// The payer's pool when the window opened.
     pool: baylee_core::mana::ManaPool,
-    /// Another payer's pool, only for a joint combat declaration.
-    partner_pool: Option<Box<(PlayerId, baylee_core::mana::ManaPool)>>,
+    /// The other controllers' pools, only for a joint combat declaration.
+    partner_pools: Box<[(PlayerId, baylee_core::mana::ManaPool)]>,
     /// The generated-mana obligations when the window opened, which a mana
     /// ability made for an instructed play adds to.
     constrained: Vec<crate::constrained_payment::ConstrainedPayment>,
@@ -257,7 +257,7 @@ impl WindowStart {
             &self.constrained,
             self.triggers as u64,
         ));
-        self.partner_pool.as_deref().map_or(original, |other| {
+        self.partner_pools.iter().fold(original, |original, other| {
             crate::state::structural_fingerprint(&(original, other))
         })
     }
@@ -1325,6 +1325,8 @@ enum PlanKind {
     },
     /// The first head's cleanup selection, pending the second head's.
     CleanupDiscard(Vec<ObjectId>),
+    /// Unpublished cleanup choices in an Archenemy turn.
+    TeamDiscard(Vec<(PlayerId, Vec<ObjectId>)>),
 }
 
 impl<L: CardLookup> Engine<L> {
@@ -1356,6 +1358,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         };
         let state = GameState::from_preset(preset, &lookup)?;
         let trigger_scan_seq = state.journal.last_seq();
+        let opening_seat = state.archenemy().unwrap_or(PlayerId::new(0));
         let mut engine = Self {
             lookup,
             capabilities: preset.seats.iter().map(|s| s.capabilities).collect(),
@@ -1369,9 +1372,13 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             house_rules: preset.house_rules.clone(),
             state,
             pending: Pending::Mulligan {
-                player: PlayerId::new(0),
+                player: opening_seat,
                 taken: 0,
-                next_is_free: preset.house_rules.opening_for(0).free_mulligans > 0,
+                next_is_free: preset
+                    .house_rules
+                    .opening_for(opening_seat.get())
+                    .free_mulligans
+                    > 0,
                 can_take: true,
             },
             passes: 0,
@@ -2155,7 +2162,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             extra = extra.wrapping_mul(31).wrapping_add(1);
         }
         // Likewise: it adds a question to an otherwise identical board.
-        if self.house_rules.order_triggers {
+        if self.house_rules.order_triggers || self.state.archenemy().is_some() {
             extra = extra.wrapping_mul(31).wrapping_add(2);
         }
         // And so does this one.
@@ -2899,6 +2906,8 @@ mod upkeep_flow_tests;
 #[cfg(test)]
 mod upkeep_permission_tests;
 
+#[cfg(test)]
+mod archenemy_tests;
 #[cfg(test)]
 mod cancel_cast_tests;
 #[cfg(test)]

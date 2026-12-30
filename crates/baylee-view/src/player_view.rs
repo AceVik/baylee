@@ -518,27 +518,40 @@ impl PlayerView {
         self.active_partner.is_some()
     }
 
-    /// Both members of a team are active together under CR 805.
+    /// Members of a team are active together under CR 805.
     #[must_use]
     pub fn is_active(&self, player: PlayerId) -> bool {
-        self.active == player || self.active_partner == Some(player)
+        self.archenemy().map_or_else(
+            || self.active == player || self.active_partner == Some(player),
+            |t| t.active_members.contains(player),
+        )
     }
 
-    /// Two-Headed Giant has exactly one active and one defending team.
+    /// Public shared-turn facts. The Giant partner field is independent.
+    #[must_use]
+    pub fn archenemy(&self) -> Option<crate::ArchenemyTable> {
+        self.table.as_ref().and_then(|t| t.archenemy)
+    }
+
+    /// Two-Headed Giant and Archenemy have an active and a defending team.
     /// Ordinary teams have separate turns and defend separately.
     #[must_use]
     pub fn shares_turn(&self, a: PlayerId, b: PlayerId) -> bool {
-        a == b || (self.two_headed_giant() && self.is_active(a) == self.is_active(b))
+        a == b
+            || self
+                .archenemy()
+                .is_some_and(|t| (a == t.boss) == (b == t.boss))
+            || (self.two_headed_giant() && self.is_active(a) == self.is_active(b))
     }
 
     /// Whether an unblocked hit at this defender threatens the player's
     /// life total. Planeswalkers and battles take damage independently.
     #[must_use]
     pub fn defends_life(&self, player: PlayerId, defender: baylee_core::ids::Defender) -> bool {
-        matches!(defender, baylee_core::ids::Defender::Player(target) if self.shares_turn(player, target))
+        matches!(defender, baylee_core::ids::Defender::Player(target) if player == target || self.two_headed_giant() && self.shares_turn(player, target))
     }
 
-    /// Permanents on a player's side of combat, including both heads
+    /// Permanents on a player's side of combat, including teammates
     /// during shared turns. For costs and ownership use `battlefield_of`.
     pub fn combat_permanents(&self, player: PlayerId) -> impl Iterator<Item = &PublicObject> + '_ {
         self.battlefield

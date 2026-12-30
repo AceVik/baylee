@@ -1196,6 +1196,12 @@ pub fn frame_table(
     )
     .with_hand(&duel)
     .with_clearance(edges.as_deref(), window, ui.as_deref());
+    // The shared-turn label occupies the top line even on a narrow ring.
+    let canvas = if duel.view.as_ref().is_some_and(|v| v.archenemy().is_some()) {
+        canvas.below_the_pill()
+    } else {
+        canvas
+    };
     let canvas = panels.available(canvas, layout);
     // The device's lean and visit camera, and the arrangement in effect at
     // this table — not the device's default, which this game's switch, the

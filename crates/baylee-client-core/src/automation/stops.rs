@@ -57,7 +57,10 @@ impl Stops {
         if self.has(Stop::Phase(RailRow::current(view.phase, view.step).phase()))
             || (!view.is_active(deciding)
                 && (self.has(Stop::Turn(view.active))
-                    || view.active_partner.is_some_and(|p| self.has(Stop::Turn(p)))))
+                    || view.active_partner.is_some_and(|p| self.has(Stop::Turn(p)))
+                    || view
+                        .archenemy()
+                        .is_some_and(|t| t.active_members.iter().any(|p| self.has(Stop::Turn(p))))))
         {
             return true;
         }

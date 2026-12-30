@@ -353,6 +353,13 @@ fn choose_cards_line(
         // both are "spend what you have to help pay", and a line saying
         // so is the difference between a question and a puzzle.
         ChoicePrompt::Delve => Phrase::DelveToHelpPay.text(lang).to_string(),
+        ChoicePrompt::OpeningHandAction => if max == 0 {
+            Phrase::OpeningPass
+        } else {
+            Phrase::OpeningAction
+        }
+        .text(lang)
+        .to_string(),
         // Crew is not "choose between one and three": the number that
         // decides is the creatures' total power, and the engine refuses
         // an answer short of it, so the line says the total.
@@ -577,6 +584,7 @@ fn choice_noun(reason: ChoicePrompt) -> Phrase {
         | ChoicePrompt::DrawReplacement
         | ChoicePrompt::LifeGainReplacement
         | ChoicePrompt::Vote
+        | ChoicePrompt::OpeningHandAction
         | ChoicePrompt::Generic => Phrase::NounCards,
     }
 }

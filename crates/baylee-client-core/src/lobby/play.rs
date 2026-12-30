@@ -637,6 +637,8 @@ impl Template {
     }
 }
 
+mod archenemy;
+pub use archenemy::{ArchenemyControl, archenemy_label};
 mod hidden;
 pub use hidden::hidden_teams_label;
 
@@ -647,6 +649,8 @@ pub use hidden::hidden_teams_label;
 pub struct TableDraft {
     /// Settings carried from the sheet to the room and back.
     pub game_type: Option<baylee_core::preset::SpecialGameType>,
+    /// Additional modes selected independently of the deck template.
+    pub modes: TableModes,
     /// Automatic repetition handling, disabled for a new table.
     pub loop_policy: LoopPolicy,
     /// Chairs, two to eight.
@@ -682,6 +686,7 @@ impl TableDraft {
     pub fn of(template: Template, players: usize) -> Self {
         Self {
             game_type: None,
+            modes: TableModes::default(),
             players: if template == Template::TwoHeadedGiant {
                 4
             } else {
@@ -717,6 +722,7 @@ impl TableDraft {
         if template == Template::TwoHeadedGiant {
             self.players = 4;
             self.game_type = None;
+            self.modes = TableModes::default();
         } else if template == Template::Duel && self.players > 2 {
             self.set_players(2);
         }
@@ -750,16 +756,20 @@ impl TableDraft {
         let mut setup = RoomSetup {
             two_headed_giant: self.template == Template::TwoHeadedGiant,
             loop_policy: Some(self.loop_policy),
-            starting_life: self.life.clamp(1, 999),
+            starting_life: if self.archenemy().is_some() {
+                self.template.life()
+            } else {
+                self.life.clamp(1, 999)
+            },
             free_mulligans: self.mulligans.min(7),
             seats: Vec::new(),
             format: self.format(),
-            // Planechase, lane D: what the sheet's switches say. The five lands
-            // become one of them, and the permanents below go.
-            modes: TableModes::default(),
+            modes: self.modes.clone(),
             game_type: self.game_type.clone(),
         };
-        if self.template == Template::FiveLand {
+        if self.template == Template::FiveLand && self.archenemy().is_some() {
+            setup.modes.five_lands = true;
+        } else if self.template == Template::FiveLand {
             setup.seats = (0..self.players)
                 .map(|_| RoomSeatSetup {
                     permanents: ["Forest", "Island", "Mountain", "Plains", "Swamp"]
@@ -776,7 +786,9 @@ impl TableDraft {
     /// mulligan".
     #[must_use]
     pub fn summary(&self, lang: Lang) -> String {
-        let mut line = life_label(lang, self.life, self.template == Template::TwoHeadedGiant);
+        let mut line = archenemy_label(lang, &self.setup()).unwrap_or_else(|| {
+            life_label(lang, self.life, self.template == Template::TwoHeadedGiant)
+        });
         line.push_str(" · ");
         line.push_str(&Phrase::RulesMulligans.fill_count(lang, usize::from(self.mulligans), &[]));
         if self.template == Template::FiveLand {
@@ -920,6 +932,7 @@ impl Lobby {
         let game = self.games.iter().find(|game| game.id == draft.id);
         Some(TableDraft {
             game_type: setup.game_type.clone(),
+            modes: setup.modes.clone(),
             rules: game.map_or_default(|game| game.rules.pick()),
             mixed: None,
             loop_policy: setup.loop_policy.unwrap_or(LoopPolicy::Off),
@@ -940,10 +953,12 @@ impl Lobby {
         let draft = self.room_edit.as_mut().filter(|d| d.host)?;
         let update = &mut draft.update;
         update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
-        update.setup.starting_life = table.life.clamp(1, 999);
+        let next = table.setup();
+        update.setup.starting_life = next.starting_life;
+        update.setup.modes = next.modes;
         update.setup.game_type.clone_from(&table.game_type);
         update.setup.two_headed_giant = table.template == Template::TwoHeadedGiant;
-        if update.setup.two_headed_giant {
+        if update.setup.two_headed_giant || table.archenemy().is_some() {
             for seat in &mut update.setup.seats {
                 seat.life = None;
             }
@@ -955,7 +970,7 @@ impl Lobby {
             .setup
             .seats
             .resize_with(update.chairs, RoomSeatSetup::default);
-        if table.template == Template::FiveLand {
+        if table.template == Template::FiveLand && !update.setup.modes.five_lands {
             for seat in &mut update.setup.seats {
                 if seat.permanents.is_empty() {
                     seat.permanents = ["Forest", "Island", "Mountain", "Plains", "Swamp"]

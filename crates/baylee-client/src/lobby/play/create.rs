@@ -4,6 +4,7 @@
 
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
+mod archenemy;
 mod inputs;
 mod overview;
 use crate::lobby::form::{self, Tone};
@@ -467,14 +468,20 @@ pub(super) fn create_sheet(
             Press::Play(PlayPress::StepPlayers(true)),
         )
     } else {
-        let counts: Vec<String> = (2..=8).map(|n| n.to_string()).collect();
+        let range = if draft.archenemy().is_some() {
+            3..=4
+        } else {
+            2..=8
+        };
+        let first = *range.start();
+        let counts: Vec<String> = range.map(|n| n.to_string()).collect();
         let items: Vec<&str> = counts.iter().map(String::as_str).collect();
         controls::segmented(
             commands,
             kit,
             &items,
-            draft.players.saturating_sub(2),
-            |i| Press::Play(PlayPress::Players(i + 2)),
+            draft.players.saturating_sub(first),
+            |i| Press::Play(PlayPress::Players(i + first)),
         )
     };
     if !giant {
@@ -618,7 +625,12 @@ pub(super) fn create_sheet(
         }
     }
 
-    group.push(inputs::life(commands, kit, metrics, state, draft));
+    if !giant && (draft.game_type.is_none() || draft.archenemy().is_some()) {
+        archenemy::rows(commands, kit, lang, draft, columns, &mut group);
+    }
+    if draft.archenemy().is_none() {
+        group.push(inputs::life(commands, kit, metrics, state, draft));
+    }
     if state.can_play_online() && !editing {
         group.push(inputs::clock(commands, kit, metrics, state, draft));
     }

@@ -439,6 +439,7 @@ fn hidden_teams_keep_plain_teammates_hostile_until_both_are_revealed() {
         roles: None,
         final_traitor: None,
         winners: SeatSet::new(),
+        archenemy: None,
         emperor: None,
     });
     assert!(house.hostile(mate, me) && house.hostile(me, mate));
@@ -473,6 +474,7 @@ fn a_house_traitor_waits_through_the_truce_then_removes_a_peasants_threat_only()
     v.table = Some(baylee_view::TableFacts {
         division: None,
         final_traitor: None,
+        archenemy: None,
         emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
@@ -539,6 +541,7 @@ fn a_forced_house_traitor_uses_the_action_on_a_small_threat_even_during_the_truc
             shared: false,
         }),
         winners: baylee_core::ids::SeatSet::new(),
+        archenemy: None,
         emperor: None,
     });
     let mut pending = offering(vec![]);
@@ -747,4 +750,30 @@ fn a_kind_is_named_without_what_it_holds() {
     assert_eq!(named(&Of::Cards { options: vec![7] }), "Cards");
     assert_eq!(named(&Of::Number(3)), "Number");
     assert_eq!(named(&Of::Nothing), "Nothing");
+}
+
+#[test]
+fn archenemy_targets_the_weakest_opponent_and_allies_share_only_combat() {
+    let [lead, boss, mate, last] = [0, 1, 2, 3].map(PlayerId::new);
+    let mut v = view(1, &[20, 40, 4, 10], vec![permanent(obj(2), last, 3)]);
+    v.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Archenemy,
+        roles: None,
+        division: None,
+        final_traitor: None,
+        emperor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        archenemy: Some(baylee_view::ArchenemyTable {
+            boss,
+            primary: lead,
+            ally_primary: Some(lead),
+            active_members: [lead, mate, last].into_iter().collect(),
+        }),
+    });
+    v.active = lead;
+    assert_eq!(agent().pick_defender(&v, &[lead, last, mate]), mate);
+    assert!(v.is_active(last) && !v.is_active(boss));
+    assert!(v.shares_turn(lead, last));
+    assert_eq!(v.combat_permanents(lead).count(), 1);
+    assert!(!v.defends_life(lead, baylee_core::ids::Defender::Player(last)));
 }

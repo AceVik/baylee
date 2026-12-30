@@ -18,6 +18,10 @@ the engine shares reasoning at a Traitor table, even in a debug build.
 A forced reveal is public. Its one action wakes the model even through
 a plan or an `until`. The menu warns that passing priority forfeits it.
 
+In Archenemy the prompt names the solo player and the players responsible
+for declaring attackers and blockers. The allies take one turn together.
+Each controller pays for their own creatures.
+
 At an [Emperor](emperor.md) table the prompt names the emperor to protect
 and the seats in range this turn. Deployment appears on the creature's
 activation menu. The next question offers its legal teammates.

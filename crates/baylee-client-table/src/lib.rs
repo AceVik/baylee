@@ -1778,6 +1778,10 @@ fn run_autopilot(
         {
             return;
         }
+        // A shared priority round must not stop at an ally only when
+        // their hand has a response. Explicit passes still apply.
+        let mut rules = switches.hold(prefs.auto());
+        rules.pass_when_nothing_to_do &= view.archenemy().is_none();
         automation::auto_answer(
             interaction.pending(),
             Situation {
@@ -1807,7 +1811,7 @@ fn run_autopilot(
                 owing: view.owed.is_some() && view.awaiting == Some(view.seat),
             },
             prefs.orders(),
-            &switches.hold(prefs.auto()),
+            &rules,
             duel.autopilot.as_ref(),
         )
     };

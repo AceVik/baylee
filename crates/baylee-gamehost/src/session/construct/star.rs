@@ -21,16 +21,24 @@ fn five_house_players_finish_traitor_and_every_input_replays_exactly() {
     );
 }
 
+// These tables alternate two decks. Keep that deal when new modes ship.
+fn planes_and_lands() -> TableModes {
+    TableModes {
+        same_deck: false,
+        ..TableModes::supported()
+    }
+}
+
 #[test]
 fn five_house_players_replay_star_with_planechase_and_five_lands() {
-    play(&SpecialGameType::Star, TableModes::supported());
+    play(&SpecialGameType::Star, planes_and_lands());
 }
 
 #[test]
 fn five_house_players_replay_traitor_with_planechase_and_five_lands() {
     play(
         &SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
-        TableModes::supported(),
+        planes_and_lands(),
     );
 }
 
@@ -52,7 +60,7 @@ fn six_house_players_in_two_hidden_teams_of_three_replay_every_input_with_both_m
             sizes: vec![3, 3],
             top_cards: 10,
         }),
-        TableModes::supported(),
+        planes_and_lands(),
     );
 }
 

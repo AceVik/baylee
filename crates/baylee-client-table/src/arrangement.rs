@@ -82,6 +82,9 @@ pub fn seat_count(duel: &Duel) -> usize {
 /// default (§2.6's reading order).
 #[must_use]
 pub fn chosen(duel: &Duel, table: &TableView, seats: usize) -> Arrangement {
+    if duel.view.as_ref().is_some_and(|v| v.archenemy().is_some()) {
+        return Arrangement::Ring;
+    }
     duel.arrangement_game.unwrap_or_else(|| table.chosen(seats))
 }
 

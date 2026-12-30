@@ -478,7 +478,7 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
             })
         });
     }
-    if state.two_headed_giant()
+    if state.shared_turns()
         && events
             .iter()
             .any(|entry| matches!(entry.event, GameEvent::StepChanged { .. }))

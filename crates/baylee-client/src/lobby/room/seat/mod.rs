@@ -302,7 +302,7 @@ fn seat_card(
         &game.setup
     };
     let personal = setup.seats.get(seat.seat as usize);
-    let life = personal.and_then(|s| s.life).unwrap_or(setup.starting_life);
+    let life = teams::life(setup, at);
     if game.yours || personal.is_some_and(|s| !s.permanents.is_empty()) {
         let hp = parts::badge_with(commands, kit, '\u{f004}', &life.to_string(), tokens::GOLD);
         let pos = controls::hit(commands, kit, hp, Press::Room(RoomPress::Position(at)));

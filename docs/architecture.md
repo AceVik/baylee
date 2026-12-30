@@ -285,6 +285,11 @@ These groups follow the card's first printing. See [where a card compiles](cards
 - An away chair keeps `is_ai` false (`SeatIdentity.away`). The roster rides in `GameStatic`; any chair change marks every seat's roster stale.
 - Engine-server harness: `JoinGame.seat_token` is a seat number; joining an AI chair takes it over, disconnecting returns it. Each socket sends only its own seat's envelopes.
 
+Archenemy uses public teams. The active seats, the solo player and the
+allies' current lead are public even when a seat has left. The lead makes
+the combat declaration from public cards. The host asks each controller
+to pay their own costs and sends the payment choices only to that seat.
+
 ### The one exception
 
 The [Hidden Teams deal](engine-internals.md#hidden-teams) stays inside

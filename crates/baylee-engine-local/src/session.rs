@@ -350,6 +350,49 @@ mod tests {
     use baylee_core::preset::{AIProfile, SeatController};
 
     #[test]
+    fn archenemy_reaches_the_renderer_and_the_external_chair() {
+        use baylee_core::{preset::SpecialGameType, wire};
+        use baylee_local_link::external::ExternalEvent;
+        let mut preset = baylee_local_link::wire::recorded_preset(include_bytes!(
+            "../tests/fixtures/0.2.5-beta.o1/loops.ndjson"
+        ))
+        .unwrap();
+        preset.seats.push(preset.seats[1].clone());
+        preset.house_rules.game_type = Some(SpecialGameType::Archenemy(
+            baylee_core::preset::ArchenemySettings::default(),
+        ));
+        let seat = PlayerId::new(0);
+        let mut game = LocalGame::<DetectLoops>::with_detection(
+            &preset,
+            seat,
+            &["Solo", "North", "South"],
+            "fixture".into(),
+        )
+        .unwrap();
+        let messages = game.poll();
+        let decoded: Vec<HostMessage> = wire::decode(&wire::encode(&messages)).unwrap();
+        let view = decoded
+            .into_iter()
+            .find_map(|message| match message {
+                HostMessage::View(view, _) => Some(view),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(view.archenemy().unwrap().boss, seat);
+        let facts = view.table;
+        let event = ExternalEvent::State {
+            seat,
+            generation: 1,
+            view,
+            decision: None,
+        };
+        let ExternalEvent::State { view, .. } = wire::decode(&wire::encode(&event)).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(view.table, facts);
+    }
+
+    #[test]
     fn polling_continues_a_budget_exhausted_house_turn() {
         let mut preset = baylee_local_link::wire::recorded_preset(include_bytes!(
             "../tests/fixtures/0.2.5-beta.o1/loops.ndjson"

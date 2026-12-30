@@ -765,7 +765,9 @@ pub(crate) fn amount_with_event_amount(
             .map_or(0, |p| p.mana_types_spent_on_x[color.index()]),
         Amount::TappedPower => tapped_power(state, this),
         Amount::CreaturesDiedThisTurn => state.per_turn.creatures_died,
-        Amount::UntappedLandsAtTurnStart => if state.active_subject() == state.turn.active {
+        Amount::UntappedLandsAtTurnStart => if let Some(start) = state.member_start(state.active_subject()) {
+            start.lands
+        } else if state.active_subject() == state.turn.active {
             state.per_turn.untapped_lands_at_start
         } else {
             state.per_turn.other_head.untapped_lands_at_start

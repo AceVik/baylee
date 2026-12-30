@@ -976,7 +976,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(crate) fn next_defending_player(&self, after: Option<PlayerId>) -> Option<PlayerId> {
         // CR 805.10d: one declaration for the entire defending team.
         // Camouflage replaces it with separate piles for each player.
-        if self.state.two_headed_giant() && !self.state.per_turn.camouflage {
+        if self.state.shared_turns() && !self.state.per_turn.camouflage {
             if after.is_some() {
                 return None;
             }
@@ -1153,7 +1153,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // has no priority to be given back: it passes to the next player
             // in turn order still in the game (CR 800.4a).
             if self.state.players[usize::from(player.get())].has_lost() {
-                player = self.next_alive_after(player);
+                player = if self.state.archenemy().is_some() {
+                    self.state.next_team_priority(player, self.passes)
+                } else {
+                    self.next_alive_after(player)
+                };
                 self.priority_holder = Some(player);
             }
             self.pending = Pending::Priority {
@@ -1219,7 +1223,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // CR 805.5: the team passes only after both heads pass in
             // succession. Any action resets the count and regrants the
             // actor priority, so the partner always gets another chance.
-            let next = if let Some(partner) = self.state.other_head(current) {
+            let next = if self.state.archenemy().is_some() {
+                self.state.next_team_priority(current, self.passes)
+            } else if let Some(partner) = self.state.other_head(current) {
                 if self.passes % 2 == 1 {
                     partner
                 } else if self.state.is_active_player(current) {
@@ -1269,6 +1275,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// players still in the game just before `holder` in turn order, because
     /// individual turns pass to [`Engine::next_alive_after`] the passer.
     pub(crate) fn passed_before(&self, seat: PlayerId, holder: PlayerId) -> bool {
+        if self.state.archenemy().is_some() {
+            return self.passes != 0 && self.state.team_passes().contains(seat);
+        }
         if self.state.two_headed_giant() {
             return if self.state.is_opponent(seat, holder) {
                 self.passes >= 2

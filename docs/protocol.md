@@ -8640,6 +8640,17 @@ The value `{"Traitor":{}}` is for four to eight individual
 seats. [Traitor](engine-internals.md#traitor) deals the roles from the
 game seed. The public preset carries only the host's life and truce settings.
 
+Use `"game_type":{"Archenemy":{}}` for one player against two or three
+allies, without schemes. The optional `boss` is a zero-based chair and
+defaults to 0. The optional `boss_life` and `ally_life` accept 1 to 999.
+Their defaults are twice the format's life and the format's life per ally.
+This also applies to Commander decks. All table modes can be combined.
+View 122 carries `table.archenemy` in the same fourth slot as the other
+specialized payloads. Its `boss`, `active_members`, `primary` and
+`ally_primary` are public. The active primary declares attacks. The
+other side's primary declares blocks. The Giant field `active_partner`
+stays empty. Hosting and replay require engine link 6.
+
 Use `"game_type":"Emperor"` for [Emperor](emperor.md). It requires six
 seats and the Comprehensive Rules draw policy. In view 121 the public
 `table.emperor` gives each seat's directed reach and adjacent enemies,
@@ -8676,8 +8687,8 @@ signals a new binding. Even all-hands replay shows the full deal only
 in the final position. Live AI reasoning is withheld on these tables.
 
 `GET /info` lists `game_types`. After creating a casual room, configure
-its setup. Send `X-Baylee-Game-Types: Star,Traitor,HiddenTeams,Emperor` on room requests and
-`game_types=Star,Traitor,HiddenTeams,Emperor` on seat and watch sockets, naming only the
+its setup. Send `X-Baylee-Game-Types: Star,Traitor,HiddenTeams,Emperor,Archenemy` on room requests and
+`game_types=Star,Traitor,HiddenTeams,Emperor,Archenemy` on seat and watch sockets, naming only the
 types the client can read. A missing list means ordinary games only.
 The gateway refuses an unsupported table before sending a frame. The
 standard engine pack (revision 4) must support the type even on recovery and replay.

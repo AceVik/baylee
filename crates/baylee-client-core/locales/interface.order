@@ -7234,3 +7234,17 @@ LostEmperorYou
 LostEmperorOther
 LogLostEmperorYou
 EmperorUnavailable
+Archenemy
+ArchenemySeat
+ArchenemyLife
+AllyLife
+ArchenemyRules
+AllyLeader
+ArchenemyAlly
+DeclaresAttacks
+DeclaresBlocks
+AlliesTurn
+ArchenemySameDeck
+ArchenemyTurn
+OpeningAction
+OpeningPass

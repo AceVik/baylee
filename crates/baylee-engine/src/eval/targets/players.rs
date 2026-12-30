@@ -172,7 +172,7 @@ pub fn target_player_options_from(
             // different kind of choice (CR 115.1) — and the set is the
             // opponents, so a teammate is out of it as surely as you are.
             if opponents_only && !state.is_opponent(p.id, you)
-                || active_only && p.id != state.turn.active
+                || active_only && !state.can_name_active(p.id)
             {
                 return false;
             }

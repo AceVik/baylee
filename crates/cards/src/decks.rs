@@ -933,7 +933,10 @@ pub fn apply_room_setup(
         candidate.seats[at].starting_life = (!setup.two_headed_giant
             && !matches!(
                 setup.game_type,
-                Some(baylee_core::preset::SpecialGameType::Traitor(_))
+                Some(
+                    baylee_core::preset::SpecialGameType::Traitor(_)
+                        | baylee_core::preset::SpecialGameType::Archenemy(_)
+                )
             ))
         .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
         if let Some(settings) = settings {

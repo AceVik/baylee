@@ -59,6 +59,8 @@ pub struct Shown {
     pub active: PlayerId,
     /// Also active during that step, even if a later turn is queued.
     pub active_partner: Option<PlayerId>,
+    /// The group at this step, before later passes or departures.
+    pub archenemy: Option<baylee_view::ArchenemyTable>,
     /// The phase.
     pub phase: Phase,
     /// The step.
@@ -66,9 +68,16 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// The seat or pair that took this step.
+    /// The players who took this step.
     pub fn players(self) -> impl Iterator<Item = PlayerId> {
-        std::iter::once(self.active).chain(self.active_partner)
+        std::iter::once(self.active)
+            .chain(self.active_partner)
+            .chain(
+                self.archenemy
+                    .into_iter()
+                    .flat_map(|t| t.active_members.iter())
+                    .filter(move |&p| p != self.active),
+            )
     }
 
     /// The step as the bars' tiles name it.
@@ -243,6 +252,7 @@ mod tests {
             turn: 3,
             active: PlayerId::new(1),
             active_partner: None,
+            archenemy: None,
             phase,
             step,
         };

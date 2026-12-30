@@ -698,6 +698,16 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
         return None;
     }
     let roles = state.traitor_table();
+    let archenemy = state.archenemy().map(|boss| baylee_view::ArchenemyTable {
+        boss,
+        active_members: state.turn_members(state.turn.active).collect(),
+        primary: state.turn.active,
+        ally_primary: state
+            .players
+            .iter()
+            .find(|p| p.id != boss && !p.has_lost())
+            .map(|p| p.id),
+    });
     let emperor = state
         .emperor_drawn()
         .map(|drawn| baylee_view::EmperorTable {
@@ -717,7 +727,10 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
     let winner = state.game_end.and_then(|end| end.winner);
     Some(baylee_view::TableFacts {
         division: team_table(state),
-        game_type: if emperor.is_some() {
+        archenemy,
+        game_type: if archenemy.is_some() {
+            GameType::Archenemy
+        } else if emperor.is_some() {
             GameType::Emperor
         } else if state.hidden_teams().is_some() {
             GameType::HiddenTeams

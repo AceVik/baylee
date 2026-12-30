@@ -15,6 +15,14 @@ everyone sees every role, including in the last frame of a replay. The
 result names the Traitor even if the card stayed down throughout play.
 Star keeps both neighbours on the board as neutral players.
 
+In Archenemy the ring seats the archenemy opposite the allied row.
+The step lights follow the living members taking the turn together.
+Seat labels identify the players who declare attacks and blocks.
+The hand, mana window and life counter still belong to each player.
+Each nonempty opening hand gets a chance to act or pass. The automatic
+pass for empty priority windows is off at this table, so a pause cannot
+identify a hand with a response. Explicit passes and stops still work.
+
 In [Emperor](emperor.md) the seat bar identifies the emperor and both
 generals. The seat hint explains range, including for a distant player
 whose board remains visible. Select a ready creature to find deployment,
@@ -5103,7 +5111,9 @@ from the renderer's installation or active update generation. The client and
 engine check the build, variant, rules, AI, protocol and view in a bounded
 handshake before transmitting a preset or saved game over their private pipes.
 A missing or incompatible engine interrupts local play. Presets and tapes retain JSON; view messages use
-the existing positional wire codec. Resume input is bounded by the existing
+the existing positional wire codec. Private pipe schema 4 carries the
+public table facts and the reader's own role beside each base view, both
+for the renderer and for an external seat. Resume input is bounded by the existing
 256 MiB tape limit plus 1 MiB metadata, ordinary messages by 16 MiB, and record
 prefixes stream in 1 MiB pieces. The renderer's accumulated record shares that
 256 MiB bound, so a productive worker cannot grow the parent's copy without

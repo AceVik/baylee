@@ -483,7 +483,13 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControlledByYou => obj.controller == you,
         Filter::ControlledByYourTeam => state.side_of(obj.controller) == state.side_of(you),
         Filter::ControlledByOpponent => state.is_opponent(obj.controller, you),
-        Filter::ControlledByActivePlayer => obj.controller == state.active_subject(),
+        Filter::ControlledByActivePlayer => {
+            if state.archenemy().is_some() && state.per_turn.other_head.step_subject.is_none() {
+                state.is_active_player(obj.controller)
+            } else {
+                obj.controller == state.active_subject()
+            }
+        }
         // CR 508.5: an attack trigger can belong to the attacker itself or
         // to its Equipment. The latter gets the attacker from the event.
         Filter::ControlledByDefendingPlayer => {

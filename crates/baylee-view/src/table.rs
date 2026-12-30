@@ -68,6 +68,19 @@ impl EmperorTable {
     }
 }
 
+/// One living team takes the turn. Life, mana and hands remain individual.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct ArchenemyTable {
+    /// The original solo chair.
+    pub boss: PlayerId,
+    /// All active players, excluding departed allies.
+    pub active_members: SeatSet,
+    /// The active team's combat declarer.
+    pub primary: PlayerId,
+    /// The allied declarer on either team's turn, if any allies remain.
+    pub ally_primary: Option<PlayerId>,
+}
+
 /// What everybody at a specialized table knows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(remote = "Self")]
@@ -87,6 +100,9 @@ pub struct TableFacts {
     /// The ring and the current reach of each chair in Emperor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emperor: Option<EmperorTable>,
+    /// Who attacks, who defends and who takes the shared turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archenemy: Option<ArchenemyTable>,
 }
 
 mod wire;
@@ -109,7 +125,9 @@ impl TableFacts {
     /// Rules opponents. A neutral seat in Star has no teammate privileges.
     #[must_use]
     pub fn opponents(self, a: PlayerId, b: PlayerId) -> bool {
-        if self.game_type == GameType::Emperor {
+        if let Some(table) = self.archenemy {
+            (a == table.boss) != (b == table.boss)
+        } else if self.game_type == GameType::Emperor {
             EmperorTable::emperor(a) != EmperorTable::emperor(b)
         } else if let Some(division) = self.division {
             a != b && (division.team(a).is_none() || division.team(a) != division.team(b))

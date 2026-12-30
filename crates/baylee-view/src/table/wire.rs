@@ -19,6 +19,9 @@ impl Serialize for TableFacts {
             ..
         } = *self;
         match game_type {
+            GameType::Archenemy => {
+                (game_type, roles, winners, self.archenemy).serialize(serializer)
+            }
             GameType::Emperor => (game_type, roles, winners, self.emperor).serialize(serializer),
             GameType::HiddenTeams => {
                 (game_type, roles, winners, self.division).serialize(serializer)
@@ -54,9 +57,11 @@ impl<'de> Visitor<'de> for TableVisitor {
             final_traitor: None,
             division: None,
             emperor: None,
+            archenemy: None,
         };
         let missing = || A::Error::invalid_length(3, &TableVisitor);
         match game_type {
+            GameType::Archenemy => facts.archenemy = seq.next_element()?.ok_or_else(missing)?,
             GameType::Emperor => facts.emperor = seq.next_element()?.ok_or_else(missing)?,
             GameType::HiddenTeams => facts.division = seq.next_element()?.ok_or_else(missing)?,
             _ => facts.final_traitor = seq.next_element()?.ok_or_else(missing)?,
@@ -99,6 +104,7 @@ mod tests {
                 final_traitor: None,
                 division: None,
                 emperor: None,
+                archenemy: None,
             };
             let old = wire::encode(&(game_type, roles, facts.winners, facts.final_traitor));
             assert_eq!(wire::encode(&facts), old);

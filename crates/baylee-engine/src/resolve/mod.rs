@@ -201,6 +201,7 @@ pub(crate) mod tap_group;
 mod tapped_mana;
 pub mod time_travel;
 use permissions::grant_play;
+mod active;
 mod each_search;
 mod extra_turns;
 mod graveyard_top;
@@ -3002,7 +3003,8 @@ pub enum Flow {
 pub fn run(state: &mut GameState, res: &mut Resolution) -> Flow {
     let previous_subject = state.per_turn.other_head.step_subject;
     state.per_turn.other_head.step_subject =
-        crate::trigger::shared_step::stack_subject(state, res.on_stack);
+        crate::trigger::shared_step::stack_subject(state, res.on_stack)
+            .or_else(|| active::delayed_player(state, res));
     let prev_color = state.resolution_chosen_color;
     let prev_number = state.resolution_chosen_number;
     let prev_remembered = state.resolution_remembered.take();
@@ -3147,22 +3149,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         if state.numeric_failure.is_some() {
             return Flow::Complete;
         }
-        // The second targeting mode of a spell cast with several begins
-        // here: "target" means what that mode chose from now on.
-        if res.retarget_left == Some(res.effects.len() - res.pc) {
-            res.retarget_left = None;
-            res.target_players = res.subject.second_players();
-            res.chosen_player = (res.target_players.len() == 1)
-                .then(|| res.target_players.iter().next())
-                .flatten();
-            res.targets = std::mem::take(&mut res.second_targets)
-                .into_iter()
-                .collect();
-            let asked = state
-                .object(res.on_stack)
-                .and_then(crate::object::GameObject::second_target_req);
-            res.subject.set_asked(Asked([asked, None, None]));
-        }
+        begin_second_targets(state, res);
         let mut begins_mode = false;
         // Counted with what follows a branch, as a frame is.
         let left = res.effects.len() - res.pc + res.subject.outer_left;
@@ -3171,6 +3158,11 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             begins_mode = true;
         }
         let op = res.effects[res.pc];
+        if state.archenemy().is_some()
+            && let Some(pending) = active::choose(state, res, op)
+        {
+            return Flow::Wait(pending);
+        }
         if begins_mode || res.pc == 0 || !counters::same_placement(&res.effects[res.pc - 1], &op) {
             state.journal.begin_counters();
         }
@@ -3196,6 +3188,24 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
     // The resolving object's own departure is the next event.
     crate::replacement::expire_departed_rules(state);
     Flow::Complete
+}
+
+/// At the second targeting mode, "target" means what that mode chose.
+fn begin_second_targets(state: &GameState, res: &mut Resolution) {
+    if res.retarget_left == Some(res.effects.len() - res.pc) {
+        res.retarget_left = None;
+        res.target_players = res.subject.second_players();
+        res.chosen_player = (res.target_players.len() == 1)
+            .then(|| res.target_players.iter().next())
+            .flatten();
+        res.targets = std::mem::take(&mut res.second_targets)
+            .into_iter()
+            .collect();
+        let asked = state
+            .object(res.on_stack)
+            .and_then(crate::object::GameObject::second_target_req);
+        res.subject.set_asked(Asked([asked, None, None]));
+    }
 }
 
 /// Preserve an instruction's own choice while CR 404.3 is answered. The

@@ -906,6 +906,9 @@ pub(crate) fn blockers_within_rules(
 ) -> (Vec<(ObjectId, ObjectId)>, u32) {
     let board = Board::new(view).played_by(profile);
     if profile.lookahead == 0
+        // The small search prices a single life total. The team heuristic
+        // can also save a different defender with this seat's blocker.
+        || view.archenemy().is_some_and(|t|t.boss!=view.seat)
         || allow == 0
         || options.len() > MAX
         || crate::combat::board_has_special_block_rules(view)

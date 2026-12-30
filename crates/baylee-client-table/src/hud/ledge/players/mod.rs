@@ -359,6 +359,8 @@ pub(in crate::hud) struct SeatFacts {
     colour: Color,
     /// The side it is on, for the gap before it.
     team: Option<u8>,
+    /// A named chair takes the place of the generic team number.
+    side_label: Option<Phrase>,
     /// Everything the seat's plate says.
     plate: SeatPlate,
     /// Who answers for the chair.
@@ -379,6 +381,9 @@ impl SeatFacts {
     /// Measure precisely the same words we draw. On a full table the
     /// difference between "team 3" and "squadra 3" adds up eight times.
     fn team_label(&self, tier: Tier, lang: Lang) -> Option<String> {
+        if let Some(label) = self.side_label {
+            return Some(label.text(lang).to_owned());
+        }
         let team = self.team?;
         Some(if tier == Tier::Pip {
             format!("T{team}")
@@ -395,6 +400,7 @@ impl SeatFacts {
             && self.portrait == next.portrait
             && self.colour == next.colour
             && self.team == next.team
+            && self.side_label == next.side_label
             && self.role == next.role
             && self.ai == next.ai
             && self.mark == next.mark
@@ -740,6 +746,9 @@ fn facts(
         player: seat.player,
         name: crate::hud::seatbar::called(lang, reader, statics, seat.player, role),
         portrait: portrait_of(statics, seat.player),
+        side_label: view
+            .archenemy()
+            .map(|t| crate::hud::seatbar::role_label(t, seat.player)),
         colour: crate::hud::seat_colour(view.seat, statics, seat.player),
         team,
         plate: SeatPlate::of(view, seat.player)?,

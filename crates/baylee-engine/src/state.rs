@@ -1727,7 +1727,7 @@ impl GameState {
         });
         let active = self.turn.active;
         if new < old && self.is_opponent(active, player) {
-            for head in self.heads(active) {
+            for head in self.turn_members(active) {
                 let index = usize::from(head.get());
                 if (1..4).contains(&self.players[index].speed)
                     && !self.players[index].has_lost()

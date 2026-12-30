@@ -64,6 +64,13 @@ impl TableDraft {
         if self.template == Template::TwoHeadedGiant {
             return;
         }
+        if let Some(SpecialGameType::Archenemy(settings)) = &mut self.game_type {
+            self.players = chairs.clamp(3, 4);
+            if usize::from(settings.boss) >= self.players {
+                settings.boss = 0;
+            }
+            return;
+        }
         self.players = chairs.clamp(2, 8);
         if let Some(SpecialGameType::HiddenTeams(d)) = &mut self.game_type
             && !d.valid_for(self.players)

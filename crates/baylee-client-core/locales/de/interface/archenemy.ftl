@@ -1,0 +1,14 @@
+Archenemy = Erzfeind
+ArchenemySeat = Platz des Erzfeinds
+ArchenemyLife = Leben des Erzfeinds
+AllyLife = Leben je Verbündetem
+ArchenemyRules = Ohne Komplotte. Der Erzfeind beginnt und gewinnt, wenn er alle Verbündeten besiegt. Die Verbündeten gewinnen, wenn sie den Erzfeind besiegen. Sie teilen sich einen Zug, behalten aber eigenes Leben und Mana. Die Teamleitung bestimmt Angreifer und Blocker für alle.
+AllyLeader = Teamleitung
+ArchenemyAlly = Verbündet
+DeclaresAttacks = Bestimmt Angreifer
+DeclaresBlocks = Bestimmt Blocker
+AlliesTurn = Team am Zug
+ArchenemyTurn = Erzfeind am Zug
+ArchenemySameDeck = Gleiches Deck für alle
+OpeningAction = Eine Starthandkarte einsetzen oder passen
+OpeningPass = Keine Aktion vor dem ersten Zug. Weiter.

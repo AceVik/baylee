@@ -92,7 +92,7 @@ fn the_create_sheet_and_presets_use_the_same_combinations() {
             ..TableModes::default()
         }));
         assert_eq!(kind.compatible_modes(&modes), kind.rules().planechase);
-        assert_eq!(kind.rules().commander, kind != GameType::Archenemy);
+        assert!(kind.rules().commander);
     }
     assert_eq!(GameType::TwoHeadedGiant.rules().same_deck, SameDeck::Any);
     assert_eq!(GameType::Traitor.seat_bounds(), 4..=8);
@@ -165,25 +165,41 @@ fn a_future_type_never_becomes_an_ordinary_table() {
     ] {
         assert!(serde_json::from_str::<RoomSetup>(bad).is_err());
     }
-    let mut game = preset(5, 1, 0);
+    let game = preset(5, 1, 0);
     let mut json = serde_json::to_value(&game).unwrap();
     json["house_rules"]["game_type"] = "Unknown".into();
     assert!(serde_json::from_value::<GamePreset>(json).is_err());
-    for special in [SpecialGameType::Archenemy] {
+}
+
+#[test]
+fn archenemy_chairs_and_individual_totals_are_checked_at_both_boundaries() {
+    for (count, boss, life, valid) in [
+        (2, 0, 20, false),
+        (3, 2, 1, true),
+        (4, 3, 999, true),
+        (4, 4, 10, false),
+        (5, 0, 20, false),
+        (3, 0, 0, false),
+        (4, 1, 1000, false),
+    ] {
+        let settings = ArchenemySettings {
+            boss,
+            boss_life: None,
+            ally_life: Some(life),
+        };
         let room = RoomSetup {
-            game_type: Some(special.clone()),
+            game_type: Some(SpecialGameType::Archenemy(settings)),
             ..RoomSetup::default()
         };
-        assert!(
-            room.validate_for_host(*special.kind().seat_bounds().start())
-                .is_err()
-        );
+        let mut game = preset(count, 1, 0);
+        game.house_rules.game_type = room.game_type.clone();
+        assert_eq!(room.validate(count).is_ok(), valid);
+        assert_eq!(game.validate().is_ok(), valid);
         assert_eq!(
             serde_json::from_slice::<RoomSetup>(&serde_json::to_vec(&room).unwrap()).unwrap(),
             room
         );
-        game.house_rules.game_type = Some(special);
-        assert_eq!(game.validate(), Err(PresetError::UnsupportedGameType));
+        assert_eq!(settings.life(usize::from(boss), 40), 80);
     }
 }
 

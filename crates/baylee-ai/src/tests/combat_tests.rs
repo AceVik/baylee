@@ -513,3 +513,38 @@ fn every_adjacent_difficulty_changes_a_real_decision() {
         answer(AIProfile::EXPERT, &v, &pending)
     );
 }
+
+#[test]
+fn archenemy_lead_blocks_a_lethal_attack_on_a_different_ally() {
+    let [lead, boss, ally] = [0, 1, 2].map(PlayerId::new);
+    let (mut view, mut pending) =
+        walker_combat(&[20, 40, 4], &[(1, 5, Defender::Player(ally))], 2, 9);
+    view.active = boss;
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Archenemy,
+        roles: None,
+        division: None,
+        emperor: None,
+        final_traitor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        archenemy: Some(baylee_view::ArchenemyTable {
+            boss,
+            primary: boss,
+            ally_primary: Some(lead),
+            active_members: [boss].into_iter().collect(),
+        }),
+    });
+    let Pending::ChooseBlockers { blockers, .. } = &mut pending else {
+        unreachable!()
+    };
+    blockers[0].attackers = vec![obj(1)];
+    for (name, profile) in PROFILES {
+        assert_eq!(
+            HeuristicAgent::new(profile).act(&view, &pending),
+            PlayerAction::DeclareBlockers {
+                blockers: vec![(obj(3), obj(1))]
+            },
+            "{name}"
+        );
+    }
+}

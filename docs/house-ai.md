@@ -24,6 +24,12 @@ The engine refuses a Traitor simulation before copying state. Sampling
 unknown libraries alone would still leave the search with the real deal.
 The house uses its ordinary view-only decision in that case.
 
+## Archenemy
+
+The solo player targets the ally with least life, breaking ties by board
+pressure. The allied primary can attack and block with the team's creatures.
+Each controller answers their own payment window.
+
 ## Emperor
 
 The house follows the engine's defender and target offers. While both

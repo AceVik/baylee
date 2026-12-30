@@ -255,7 +255,11 @@ impl Duel {
             format: FormatId::Freeform,
             seed: self.seed,
             house_rules: HouseRules {
-                starting_player: Some(0),
+                starting_player: (!matches!(
+                    self.rules.game_type,
+                    Some(baylee_core::preset::SpecialGameType::Archenemy(_))
+                ))
+                .then_some(0),
                 ..self.rules.clone()
             },
             modifiers: vec![],

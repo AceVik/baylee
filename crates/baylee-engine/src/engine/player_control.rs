@@ -564,15 +564,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let number = self.state.turn.number;
         let active = self.state.turn.active;
         // A control effect on one head covers that head's team (CR 805.8).
-        let partner = self.state.other_head(active);
+        let members: baylee_core::ids::SeatSet = self.state.turn_members(active).collect();
         self.state
             .turn_controls
             .retain(|entry| entry.began.is_none_or(|began| began == number));
         for entry in &mut self.state.turn_controls {
-            if entry.began.is_none()
-                && (entry.player == active || Some(entry.player) == partner)
-                && entry.turn <= number
-            {
+            if entry.began.is_none() && members.contains(entry.player) && entry.turn <= number {
                 entry.began = Some(number);
             }
         }

@@ -527,7 +527,13 @@ pub(in crate::lobby) fn draw(
         ),
         (
             '\u{f004}',
-            client_core::lobby::play::life_label(lang, setup.starting_life, setup.two_headed_giant),
+            client_core::lobby::play::archenemy_label(lang, setup).unwrap_or_else(|| {
+                client_core::lobby::play::life_label(
+                    lang,
+                    setup.starting_life,
+                    setup.two_headed_giant,
+                )
+            }),
         ),
         (
             '\u{f2f1}',

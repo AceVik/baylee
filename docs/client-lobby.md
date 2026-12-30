@@ -644,6 +644,11 @@ timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
 
+Archenemy seats three or four. The host chooses the solo chair (the first
+by default) and can change the two starting totals independently. The
+sheet explains that allies share a turn and that this game has no schemes.
+The format, a common deck, five basic lands and Planechase can be combined.
+
 The 2HG template seats two pairs, initially seats 1 and 2 against 3 and 4.
 The host can reassign chairs in the waiting room. Start waits for two
 teams of two. The template offers 30 shared life or 60 for Commander

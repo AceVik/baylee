@@ -316,20 +316,21 @@ fn candidates<'v>(
                     .collect(),
                 PlayerRel::ActivePlayer => std::iter::once(view.active)
                     .chain(view.active_partner)
+                    .chain(
+                        view.archenemy()
+                            .into_iter()
+                            .flat_map(|t| t.active_members.iter())
+                            .filter(|p| *p != view.active),
+                    )
                     .filter_map(|p| view.graveyards.get(usize::from(p.get())))
                     .flatten()
                     .collect(),
                 PlayerRel::NonactivePlayers => view
                     .graveyards
                     .iter()
-                    .enumerate()
-                    .filter(|(seat, _)| {
-                        *seat != usize::from(view.active.get())
-                            && view
-                                .active_partner
-                                .is_none_or(|partner| *seat != usize::from(partner.get()))
-                    })
-                    .flat_map(|(_, pile)| pile)
+                    .zip(0_u8..)
+                    .filter(|(_, seat)| !view.is_active(PlayerId::new(*seat)))
+                    .flat_map(|(pile, _)| pile)
                     .collect(),
                 // Whose the enchanted permanent is, the view could say only
                 // for a spell already attached to something, and a spell

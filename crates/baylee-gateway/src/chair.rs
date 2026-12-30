@@ -475,9 +475,7 @@ pub(crate) async fn redeem(
             None => open_chair(game, seat, &host).map(drop)?,
         }
         let decide_secs = game.house_rules.decision_timeout_secs;
-        if !game.seats[seat].assigned() {
-            crate::routes::game_types::check_deck(&game.setup, &deck)?;
-        }
+        check_brought_deck(game, seat, &deck)?;
         let chair = &mut game.seats[seat];
         // A bridge's own deck comes through this door, and a table's list
         // stands at it as at every other.
@@ -514,6 +512,18 @@ pub(crate) async fn redeem(
         grant: SeatGrant::ordinary(id, seat, seat_token),
         decide_secs,
     }))
+}
+
+/// The submitted list is only used when the host left the choice open.
+fn check_brought_deck(
+    game: &crate::LobbyGame,
+    seat: usize,
+    deck: &store::Deck,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if !game.seats[seat].assigned() {
+        crate::routes::game_types::check_deck(&game.setup, deck)?;
+    }
+    Ok(())
 }
 
 /// The deck a seat bridge brought, as the chair keeps it: in memory, in

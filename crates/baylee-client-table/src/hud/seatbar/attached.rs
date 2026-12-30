@@ -1327,12 +1327,16 @@ fn plate_first_line(
     };
     let (display_name, _) =
         crate::rank_art::table::name_parts(profile.as_ref().map_or(called, |(_, name)| name));
-    let display_name = super::emperor_name(
-        view,
-        lang,
-        seat.player,
-        super::with_role(lang, display_name, card, view, seat.player),
-    );
+    let display_name = if view.archenemy().is_some() {
+        display_name
+    } else {
+        super::emperor_name(
+            view,
+            lang,
+            seat.player,
+            super::with_role(lang, display_name, card, view, seat.player),
+        )
+    };
     let name_entity = commands
         .spawn((
             baylee_client_kit::elide::ElideText::new(&display_name),

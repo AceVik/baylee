@@ -1,0 +1,14 @@
+Archenemy = Arqui-inimigo
+ArchenemySeat = Lugar do arqui-inimigo
+ArchenemyLife = Vida do arqui-inimigo
+AllyLife = Vida de cada aliado
+ArchenemyRules = Sem esquemas. O arqui-inimigo começa e vence ao derrotar todos os aliados. Os aliados vencem ao derrotar o arqui-inimigo. Eles compartilham o turno e cada um mantém sua vida e sua mana. O líder declara atacantes e bloqueadores pela equipe.
+AllyLeader = Líder
+ArchenemyAlly = Aliado
+DeclaresAttacks = Declara atacantes
+DeclaresBlocks = Declara bloqueadores
+AlliesTurn = Turno dos aliados
+ArchenemyTurn = Turno do arqui-inimigo
+ArchenemySameDeck = Mesmo deck para todos
+OpeningAction = Use um card da mão inicial ou passe
+OpeningPass = Nenhuma ação inicial disponível. Continue.

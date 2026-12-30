@@ -44,6 +44,14 @@ const QUESTIONS_SKIPPED_BEFORE: usize = 10_000;
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// `player` concedes (CR 104.3a).
     pub(crate) fn concede(&mut self, player: PlayerId) {
+        if self.state.archenemy().is_some() && self.cancel_team_declaration() {
+            // Return the mana before the leaver takes their cards with them.
+            // Any surviving primary must declare from the new board.
+            sba::eliminate_player(&mut self.state, player, LossReason::Conceded);
+            self.awaiting_answer = false;
+            self.run_until_choice();
+            return;
+        }
         if !self.holds_a_question() {
             self.concede_to_the_machine(player);
             return;
@@ -67,6 +75,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // whatever was being asked.
         if let Some(result) = self.game_result() {
             self.end_game(result);
+            return;
+        }
+        // The other players' choices still wait for the rest of the team.
+        if matches!(self.pending_plan, Some(PlanKind::TeamDiscard(_))) && asked == Some(player) {
+            self.awaiting_answer = false;
+            self.answer_cleanup_discard(player, Vec::new());
+            if !self.awaiting_answer {
+                self.run_until_choice();
+            }
             return;
         }
         // A spell's ending is asked again from the board the leaver left: a
@@ -120,6 +137,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             self.cannot_comply();
         }
+    }
+
+    fn cancel_team_declaration(&mut self) -> bool {
+        use super::PaymentContinuation::{AttackTax, BlockTax};
+        let Some(window) = self
+            .mana_window
+            .take_if(|w| matches!(w.suspended, AttackTax { .. } | BlockTax { .. }))
+        else {
+            return false;
+        };
+        let (AttackTax { taxes, opened, .. } | BlockTax { taxes, opened, .. }) = window.suspended
+        else {
+            unreachable!()
+        };
+        self.resolution = None;
+        self.give_back_window(taxes.primary.player, &opened);
+        true
     }
 
     /// Whether the question on the table lives in a slot above the machine,

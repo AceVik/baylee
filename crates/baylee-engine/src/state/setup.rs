@@ -44,7 +44,14 @@ impl GameState {
                 }
             }
         }
-        let starting_player = if emperor {
+        let archenemy = match preset.house_rules.game_type {
+            Some(baylee_core::preset::SpecialGameType::Archenemy(settings)) => Some(settings),
+            _ => None,
+        };
+        let starting_player = if let Some(settings) = archenemy {
+            // CR 904.6. No starter draw on the table stream.
+            PlayerId::new(settings.boss)
+        } else if emperor {
             // CR 809.4. One draw on the table stream, before any shuffles.
             PlayerId::new(if rng.below(2) == 0 { 1 } else { 4 })
         } else {
@@ -65,14 +72,9 @@ impl GameState {
             starting_player
         };
         let mut state = Self {
-            variant: preset
-                .house_rules
-                .game_type
-                .as_ref()
-                .map(|kind| {
-                    variant::VariantState::from_type(kind, preset.seed, seats, starting_player)
-                })
-                .transpose()?,
+            variant: preset.house_rules.game_type.as_ref().map(|kind| {
+                variant::VariantState::from_type(kind, preset.seed, seats, starting_player)
+            }),
             two_headed_giant: preset.house_rules.two_headed_giant,
             format: preset.format,
             arena: Arena::with_capacity(512),
@@ -83,8 +85,12 @@ impl GameState {
                 .enumerate()
                 .map(|(i, s)| Player {
                     id: PlayerId::new(i as u8),
-                    life: s.starting_life.unwrap_or(default_life),
-                    starting_life: s.starting_life.unwrap_or(default_life),
+                    life: archenemy.map_or(s.starting_life.unwrap_or(default_life), |a| {
+                        a.life(i, default_life)
+                    }),
+                    starting_life: archenemy.map_or(s.starting_life.unwrap_or(default_life), |a| {
+                        a.life(i, default_life)
+                    }),
                     starting_deck: u32::try_from(s.deck.len() + s.commanders.len())
                         .unwrap_or(u32::MAX),
                     poison: 0,
@@ -114,7 +120,13 @@ impl GameState {
                     tried_empty_draw: false,
                     commander_damage: Vec::new(),
                     loss: None,
-                    team: if emperor {
+                    team: if let Some(settings) = archenemy {
+                        Some(if i == usize::from(settings.boss) {
+                            1
+                        } else {
+                            2
+                        })
+                    } else if emperor {
                         Some(if i < 3 { 1 } else { 2 })
                     } else {
                         s.team

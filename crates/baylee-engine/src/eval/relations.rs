@@ -209,7 +209,7 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
     }
     let mut recipients = match rel {
         PlayerRel::You => vec![you],
-        PlayerRel::EachPlayer | PlayerRel::EachOtherPlayer if state.two_headed_giant() => {
+        PlayerRel::EachPlayer | PlayerRel::EachOtherPlayer if state.shared_turns() => {
             let mut players = super::living_players_in_turn_order(state);
             if rel == PlayerRel::EachOtherPlayer {
                 players.retain(|p| *p != you);

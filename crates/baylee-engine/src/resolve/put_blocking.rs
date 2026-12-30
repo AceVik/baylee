@@ -27,7 +27,7 @@ pub(super) fn join(
     else {
         return;
     };
-    let defends = |player: PlayerId| state.heads(defending).any(|head| head == player);
+    let defends = |player: PlayerId| state.turn_members(defending).any(|head| head == player);
     let creatures: Vec<_> = wave15b::resolve_defined_objects(state, res, creatures)
         .into_iter()
         .filter(|creature| {

@@ -314,7 +314,7 @@ pub fn divisions_owed(
             .map(|o| o.controller);
         let trample = banding.is_none() && has_keyword(state, info.creature, K::TRAMPLE);
         let chooser = match banding {
-            Some(defending) if state.two_headed_giant() => {
+            Some(defending) if state.shared_turns() => {
                 super::historical_defending_player(state, info.creature).or(Some(defending))
             }
             Some(defending) => Some(defending),
