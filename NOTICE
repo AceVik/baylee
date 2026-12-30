@@ -78,7 +78,11 @@ Noto Sans JP, KR, SC and TC (https://github.com/google/fonts/tree/main/ofl),
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
 'Source'. These are modified subsets of the variable fonts for the interface
 and language menu, distributed under the SIL Open Font License 1.1
-(assets/fonts/licenses/OFL-NotoSansCJK.txt).
+(assets/fonts/licenses/OFL-NotoSansCJK.txt);
+Noto Emoji (https://github.com/google/fonts/tree/main/ofl/notoemoji),
+Copyright 2013 Google LLC, the variable font set at weight 500 and without its
+hinting, under the SIL Open Font License 1.1
+(assets/fonts/licenses/OFL-NotoEmoji.txt), which draws the emoji players write.
 Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), whose
 font files are licensed under the SIL Open Font License 1.1 with Reserved
 Font Name "Font Awesome" (assets/fonts/licenses/OFL-FontAwesome.txt; CC BY

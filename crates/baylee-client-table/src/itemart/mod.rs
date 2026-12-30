@@ -307,8 +307,7 @@ pub fn install(app: &mut App) {
     {
         return;
     }
-    // PLATFORM(browser): a page fetches each painting over the network, when a material needs it.
-    if !cfg!(target_arch = "wasm32") {
+    if !crate::quality::LOADS_LATE {
         let server = app.world().resource::<AssetServer>();
         let preloaded = PICTURES
             .into_iter()

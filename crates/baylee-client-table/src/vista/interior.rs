@@ -10,11 +10,20 @@ const STILLS: [&str; 2] = [
     "stills/baylees-world.browser.webp",
     "stills/tavern-lobby.browser.webp",
 ];
+// A phone's film is 1280 x 720, and a still of 3840 x 2160 before it took 33 MB of graphics
+// memory. Its own two are 1920 x 1080.
 #[cfg(not(target_arch = "wasm32"))]
-const STILLS: [&str; 2] = [
-    "embedded://baylee_client_table/stills/baylees-world.png",
-    "embedded://baylee_client_table/stills/tavern-lobby.png",
-];
+const STILLS: [&str; 2] = if crate::quality::MOBILE {
+    [
+        "embedded://baylee_client_table/stills/baylees-world.phone.webp",
+        "embedded://baylee_client_table/stills/tavern-lobby.phone.webp",
+    ]
+} else {
+    [
+        "embedded://baylee_client_table/stills/baylees-world.png",
+        "embedded://baylee_client_table/stills/tavern-lobby.png",
+    ]
+};
 
 pub(crate) const WORLD: &str = STILLS[0];
 pub(super) const TAVERN: &str = STILLS[1];
@@ -114,6 +123,23 @@ mod tests {
             let path = url.strip_prefix("embedded://").expect("an embedded url");
             let read = bevy::tasks::block_on(embedded.reader().read(std::path::Path::new(path)));
             assert!(read.is_ok(), "{url} is not in the embedded source");
+        }
+    }
+
+    /// A phone's copies are the desktop's pictures at half the size, which
+    /// keeps the film's first frame on them.
+    #[test]
+    fn a_phones_stills_are_the_desktops_pictures() {
+        use image::imageops::{FilterType, resize};
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for name in ["baylees-world", "tavern-lobby"] {
+            let open = |file: String| image::open(here.join(file)).unwrap().into_rgb8();
+            let whole = open(format!("../baylee-client/assets/scenes/{name}.png"));
+            let small = open(format!("src/vista/stills/{name}.phone.webp"));
+            assert_eq!(small.dimensions(), (1920, 1080), "{name}");
+            let [a, b] = [whole, small].map(|p| resize(&p, 240, 135, FilterType::Triangle));
+            let apart = a.iter().zip(b.iter()).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(apart < Some(8), "{name} is another picture: {apart:?}");
         }
     }
 

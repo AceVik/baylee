@@ -1361,10 +1361,12 @@ pub(super) fn front_door(
         let foot = commands
             .spawn((
                 Node {
+                    // A long version leaves "About" no room beside it, and the
+                    // form would cover what stands out of the column.
                     width: Val::Percent(100.0),
                     flex_wrap: FlexWrap::Wrap,
                     justify_content: JustifyContent::Center,
-                    row_gap: kit.m.px(4.0),
+                    row_gap: px_fixed(kit.m.gap),
                     column_gap: kit.m.px(8.0),
                     ..default()
                 },

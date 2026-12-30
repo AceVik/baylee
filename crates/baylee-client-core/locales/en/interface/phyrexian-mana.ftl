@@ -4,19 +4,19 @@
 ActPayLife = Phyrexian mana: pay 2 life
 
 # The hint on a Phyrexian symbol that is set to its mana
-PhyrexianToLife = Paid with mana. Click to pay 2 life instead.
+PhyrexianToLife = Paid with mana. Press to pay 2 life instead.
 
 # The hint on a Phyrexian symbol that is set to life
-PhyrexianToMana = Paid with 2 life. Click to pay its mana instead.
+PhyrexianToMana = Paid with 2 life. Press to pay its mana instead.
 
 # Another 2 life are not there: the hint on such a symbol, and the refusal when it is pressed
 PhyrexianNoLife = You do not have the life for that.
 
 # Pay was pressed while a Phyrexian symbol is paid by neither
-PhyrexianShort = Not paid yet: click the symbol to pay 2 life
+PhyrexianShort = Not paid yet: press the symbol to pay 2 life
 
 # Beside the pay row while only Phyrexian symbols are open
-PhyrexianOpen = Open symbol: its mana, or click it for 2 life
+PhyrexianOpen = Open symbol: its mana, or press it for 2 life
 
 # The hint on the life total beside the cost, nothing paid with life
 # Arguments: before

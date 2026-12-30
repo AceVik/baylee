@@ -10,7 +10,7 @@ CardFillSpeedChart = Downloadtempo der letzten 24 Sekunden
 # Arguments: value
 CardFillChartPeak = Spitze { $value }
 CardFillChartNow = Jetzt
-CardFillPanelActions = Klick auf das Downloadsymbol für Optionen
+CardFillPanelActions = Drücke auf das Downloadsymbol für Optionen
 CardFillTileRemaining = Restzeit (gesch.)
 MoreActions = Weitere Aktionen
 FrontAuthTitle = Baylee Authentifizierung

@@ -50,6 +50,15 @@ The [image cache](../crates/baylee-client-core/src/images.rs) uses
 `MOBILE_BUDGET_BYTES` for browser and mobile textures. Check texture pressure
 separately from time spent drawing the scene.
 
+Memory decides whether Android keeps the app. A Pixel 6 Pro held 1.10 GB at
+the front door and 1.13 GB at a full table on 30 December 2026, with the lobby's
+paintings given back while a table stands. Look at it with `/images
+{"allocator":true}` (the graphics library's books, with how full each block is),
+`/images` (every picture by its file), `/allocs {"live":true,"from":8192}` (who
+holds the heap, by call stack) and `/archetypes`. The
+[log](history/2026-12-30-perf-client.md#the-phones-memory) says what each part
+costs and what brought it down.
+
 ## One shader at a time
 
 The [shader test](../crates/baylee-shader-lab/tests/budget.rs) counts scalar

@@ -352,11 +352,11 @@ KeepRemainingTargets = Keep all remaining ({ $count })
 KeepTargetsForAllCopies = Keep for all copies
 
 # Under the name chooser's box while no name is chosen.
-NameChooserHint = Type a name, then click it or press Enter.
+NameChooserHint = Type a name, then choose it or press Enter.
 
 # Under the name chooser's box: which name is chosen, and how it is sent.
 # Arguments: name
-NameChosenHint = “{ $name }” is chosen: press Enter, or click it, to name it.
+NameChosenHint = “{ $name }” is chosen: press it or Enter to name it.
 
 # One target's share of damage divided as the player chooses (Fury).
 # Arguments: position, total, remaining, min, max

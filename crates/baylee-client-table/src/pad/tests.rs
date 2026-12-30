@@ -127,6 +127,42 @@ fn accepting_and_sending_are_two_buttons_at_the_table() {
     );
 }
 
+/// Android's Back leaves the two places no Escape leaves, and only while nothing
+/// is open there. Everywhere else it is the Escape alone.
+#[test]
+fn the_systems_back_leaves_what_no_escape_leaves() {
+    use crate::shellkit::keys::ShellStack;
+    use baylee_client_core::shellkeys::{Context, ShellAction, Stack};
+    let went = |phase, screen, bare| {
+        let mut bench = Bench::new(phase);
+        let mut shell = ShellStack {
+            bare,
+            ..ShellStack::default()
+        };
+        shell.stack = Stack {
+            screen: Some(screen),
+            ..shell.stack
+        };
+        bench.app.insert_resource(shell);
+        bench.app.world_mut().write_message(WentBack);
+        bench.app.update();
+        let asked = bench.app.world().resource::<PadAsks>().shell.clone();
+        bench.app.update();
+        let after = &bench.app.world().resource::<PadAsks>().shell;
+        assert!(after.is_empty(), "one press asks once");
+        asked
+    };
+    let shell = DuelPhase::Closed;
+    assert_eq!(
+        went(shell, Context::Builder, true),
+        [Ask::Act(ShellAction::Back)]
+    );
+    assert_eq!(went(shell, Context::Settings, true), [Ask::Leave]);
+    assert_eq!(went(shell, Context::Builder, false), []);
+    assert_eq!(went(shell, Context::Decks, false), []);
+    assert_eq!(went(DuelPhase::Playing, Context::Builder, true), []);
+}
+
 /// A press that was on its way to the last question does not answer the next.
 #[test]
 fn a_question_that_has_just_come_is_not_sent() {

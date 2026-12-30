@@ -475,6 +475,26 @@ fn the_last_reveal_says_done_and_how_to_enlarge_a_card() {
     );
 }
 
+/// A finger has no keys and points at nothing: the answer names no key, and the
+/// head says that a card is held.
+#[test]
+fn a_reveal_tells_a_finger_of_no_key_and_no_pointer() {
+    use crate::shellkit::InputClass;
+    for (input, key, hint) in [
+        (InputClass::Pointer, true, "Point at a card to enlarge it"),
+        (InputClass::Touch, false, "Hold a card to preview"),
+    ] {
+        let mut app = table();
+        app.init_resource::<crate::prefs::Prefs>()
+            .insert_resource(input);
+        reveal(&mut app, vec![revealed_line(1, 40, 7)]);
+        app.update();
+        let said = words(&mut app);
+        assert_eq!(said.iter().any(|w| w == "Esc"), key, "{input:?}: {said:?}");
+        assert!(said.iter().any(|w| w == hint), "{input:?}: {said:?}");
+    }
+}
+
 /// While another reveal waits the foot's answer is *Next* and the head says
 /// how many are to come instead of the hint.
 #[test]

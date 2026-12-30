@@ -85,7 +85,10 @@ mean and can be tested without a phone:
   device is a controller.
 - An unplugged controller is noticed within two seconds, by asking again.
 
-**Not tried on a device yet** (29.12.2026): no controller was at hand.
+Tried on a Pixel 6 Pro with an imagined one of Microsoft's (`uinput`,
+30.12.2026): it is recognised, shows its maker's letters, goes from the front
+door into a game against the house and answers there, and is missed when it is
+unplugged. A real one in somebody's hands was not tried yet.
 
 A window behind others hears nothing, and a button that was already down as the
 window comes forward counts only once it was let go. Of several controllers only

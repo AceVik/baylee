@@ -59,6 +59,36 @@ impl Plugin for CloudPlugin {
             .add_systems(PostUpdate, layout.after(bevy::ui::UiSystems::Layout));
         #[cfg(target_arch = "wasm32")]
         app.add_systems(Update, load_portrait);
+        if crate::quality::MOBILE {
+            app.add_systems(OnEnter(crate::DuelPhase::Playing), give_back)
+                .add_systems(OnExit(crate::DuelPhase::Playing), read_again);
+        }
+    }
+}
+
+/// A phone has no memory for the two pictures while a game is played
+/// ([`crate::lobby::home::scene::rest_at_a_table`]).
+fn give_back(art: Res<CloudArt>, mut materials: ResMut<Assets<CloudMaterial>>) {
+    for handle in [&art.cloud, &art.logo] {
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.portrait = Handle::default();
+        }
+    }
+}
+
+/// Reads them again as the game ends, before the lobby is shown.
+fn read_again(
+    art: Res<CloudArt>,
+    assets: Res<AssetServer>,
+    mut materials: ResMut<Assets<CloudMaterial>>,
+) {
+    for (handle, path) in [
+        (&art.cloud, "scenes/baylee-cloud.png"),
+        (&art.logo, "brand/baylee-logo.png"),
+    ] {
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.portrait = assets.load(path);
+        }
     }
 }
 

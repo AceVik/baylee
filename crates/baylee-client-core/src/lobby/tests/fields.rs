@@ -361,3 +361,25 @@ fn the_front_door_types_only_into_the_form_it_shows() {
         "nothing filled in: from the top"
     );
 }
+
+/// A platform's own input holds what was typed beside the lobby. It hears of
+/// the emptied password by the caret being placed anew, and only where the
+/// caret is.
+#[test]
+fn a_password_that_is_taken_away_places_the_caret_anew() {
+    let mut lobby = Lobby::new();
+    lobby.focus_on(Field::Password);
+    let placed = lobby.focus_epoch();
+    lobby.clear_credentials();
+    assert_eq!(lobby.focus_epoch(), placed, "nothing was typed");
+    lobby.set_field(Field::Password, "synthetic");
+    let placed = lobby.focus_epoch();
+    lobby.clear_credentials();
+    assert!(lobby.field(Field::Password).is_empty());
+    assert!(lobby.focus_epoch() > placed);
+    lobby.set_field(Field::Password, "synthetic");
+    lobby.focus_on(Field::Username);
+    let placed = lobby.focus_epoch();
+    lobby.clear_credentials();
+    assert_eq!(lobby.focus_epoch(), placed, "the caret is in the name");
+}

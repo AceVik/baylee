@@ -61,7 +61,8 @@ cannot make it eligible.
    play a verified cached movie. An empty offline cache falls back to
    [baylees-world.png](../../crates/baylee-client/assets/scenes/baylees-world.png)
    or [tavern-lobby.png](../../crates/baylee-client/assets/scenes/tavern-lobby.png).
-   Changing the online movie leaves these built-in images unchanged. The
+   Changing the online movie leaves these built-in images unchanged. Phones
+   have copies of 1920 × 1080 (`crates/baylee-client-table/src/vista/stills`). The
    browser's page shows small copies of the two (`crates/baylee-client/web/stills`,
    [recipe](../../art/baylee/README.md)), whose names end in `.browser.webp`: the
    browser decodes those itself, outside the client's memory.

@@ -29,6 +29,9 @@ use zeroize::Zeroizing;
 ///
 /// A field that reads keys has heard these itself, and what it made of them is
 /// written into the editor.
+///
+/// Enter comes this way too, from a real keyboard and as the soft keyboard's
+/// action key ([`ACTION`]), and submits what the field holds.
 fn forward_keypad(
     mut keys: bevy::prelude::ResMut<SoftKeyboard>,
     mut events: bevy::prelude::MessageReader<bevy::input::keyboard::KeyboardInput>,
@@ -48,6 +51,12 @@ fn forward_keypad(
         return;
     };
     for event in events.read().filter(|e| e.state.is_pressed()) {
+        if matches!(event.key_code, KeyCode::Enter | KeyCode::NumpadEnter) {
+            if !event.repeat {
+                submit(session.editor.clone());
+            }
+            continue;
+        }
         let code = match event.key_code {
             KeyCode::Digit0 | KeyCode::Numpad0 => 7,
             KeyCode::Digit1 | KeyCode::Numpad1 => 8,
@@ -61,6 +70,10 @@ fn forward_keypad(
             KeyCode::Digit9 | KeyCode::Numpad9 => 16,
             KeyCode::Backspace => 67,
             KeyCode::Delete => 112,
+            KeyCode::ArrowLeft => 21,
+            KeyCode::ArrowRight => 22,
+            KeyCode::Home => 122,
+            KeyCode::End => 123,
             _ => 0,
         };
         // A digit's key with Shift held is another sign.
@@ -84,6 +97,19 @@ fn forward_keypad(
             }
         });
     }
+}
+
+/// Reads the field once more, after all that was typed before, and has it
+/// submitted with that.
+fn submit(editor: Arc<Mutex<Editor>>) {
+    on_ui(move |env, _| {
+        let mut editor = editor.lock().unwrap();
+        if let Some(view) = editor.view.as_ref() {
+            editor.sample = Some(read(env, view.as_obj())?);
+            editor.submitted = true;
+        }
+        Ok(())
+    });
 }
 
 /// Presses and lets go of one key in the editor.
@@ -151,6 +177,8 @@ pub(super) struct Inner {
 struct Editor {
     view: Option<Global<JObject<'static>>>,
     sample: Option<Sample>,
+    /// The sample is to be submitted.
+    submitted: bool,
 }
 
 struct Session {
@@ -160,6 +188,8 @@ struct Session {
     height: u32,
     /// What the editor is to hold instead of what it was last seen with.
     write: Option<(TextBuffer, TextBuffer)>,
+    /// What the lobby's field held a frame ago.
+    held: Option<Zeroizing<String>>,
 }
 
 struct Sample {
@@ -183,6 +213,12 @@ impl super::Hold<'_> {
 }
 
 impl Inner {
+    /// [`forward_keypad`] writes them into the editor.
+    #[allow(clippy::unused_self)] // no other platform has one to ask
+    pub(super) fn takes_real_keys(&self) -> bool {
+        true
+    }
+
     pub(super) fn install(app: &mut bevy::prelude::App) {
         app.add_systems(bevy::prelude::Update, forward_keypad);
         super::app::install(app);
@@ -254,6 +290,7 @@ impl Inner {
             last: None,
             height: previous.as_ref().map_or(0, |s| s.height),
             write: None,
+            held: None,
         });
         on_ui(move |env, activity| {
             // Preserve the input connection while switching fields. Detaching
@@ -268,6 +305,24 @@ impl Inner {
             editor.lock().unwrap().view = Some(view);
             result
         });
+    }
+
+    /// Writes into the editor what the client put into the field by itself. What
+    /// it made of something typed stays the field's own.
+    pub(super) fn follow(&mut self, value: &str, typed: bool) {
+        let Some(session) = self.session.as_mut().filter(|_| !self.relay.serves()) else {
+            return;
+        };
+        if session.held.as_ref().is_some_and(|held| **held == value) {
+            return;
+        }
+        let first = session
+            .held
+            .replace(Zeroizing::new(value.to_owned()))
+            .is_none();
+        if let Some(seen) = session.last.as_ref().filter(|_| !typed && !first) {
+            session.write = Some((TextBuffer::new(&seen.text), TextBuffer::new(value)));
+        }
     }
 
     pub(super) fn close(&mut self) {
@@ -356,6 +411,7 @@ impl Inner {
             && let Some(sample) = editor.sample.take()
         {
             session.pending = false;
+            let submitted = std::mem::take(&mut editor.submitted);
             let old = session.last.as_ref();
             let Sample { cursor, anchor, .. } = sample;
             if old.is_none_or(|prev| prev.text != sample.text) {
@@ -366,6 +422,9 @@ impl Inner {
                 });
             } else if old.is_some_and(|prev| (prev.cursor, prev.anchor) != (cursor, anchor)) {
                 keys.push(SoftKey::Caret { cursor, anchor });
+            }
+            if submitted {
+                keys.push(SoftKey::Submit);
             }
             if session.height > 0 && sample.height == 0 {
                 keys.push(SoftKey::Dismiss);
@@ -449,6 +508,12 @@ fn keyboard<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<JObject<'a>
     .l()
 }
 
+/// The editor's options: GO, `NO_FULLSCREEN`, `NO_EXTRACT_UI` and
+/// `NO_PERSONALIZED_LEARNING`. An `EditText` answers the action DONE by closing
+/// the keyboard and tells nobody but a Java listener, which this client has
+/// not. For GO it sends the window an Enter key, and that reaches us.
+const ACTION: i32 = 0x1300_0002;
+
 fn create<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<Global<JObject<'static>>> {
     let view = env.new_object(
         jni_str!("android/widget/EditText"),
@@ -462,12 +527,11 @@ fn create<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<Global<JObjec
         &[JValue::Bool(true)],
     )?;
 
-    // DONE, NO_FULLSCREEN, NO_EXTRACT_UI and NO_PERSONALIZED_LEARNING.
     env.call_method(
         &view,
         jni_str!("setImeOptions"),
         jni_sig!("(I)V"),
-        &[JValue::Int(0x13000006)],
+        &[JValue::Int(ACTION)],
     )?;
     env.call_method(
         &view,
