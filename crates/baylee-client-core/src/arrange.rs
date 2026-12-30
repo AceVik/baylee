@@ -462,6 +462,16 @@ impl Arrangement {
         true
     }
 
+    /// Whether every card lies where it lies in `other`.
+    pub(crate) fn lies_as(&self, other: &Self) -> bool {
+        self.piles == other.piles && self.unplaced == other.unplaced
+    }
+
+    /// Lets go of a held card where it lies.
+    pub(crate) const fn put_down(&mut self) {
+        self.held = None;
+    }
+
     fn row_mut(&mut self, row: Row) -> &mut Vec<ObjectId> {
         match row {
             Row::Unplaced => &mut self.unplaced,

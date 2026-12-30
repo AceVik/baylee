@@ -1913,27 +1913,27 @@ impl Interaction {
     /// Moves the held card of an arrangement one step. `false` when there
     /// is no arrangement, nothing is held, or there is nowhere to go.
     pub fn nudge(&mut self, nudge: Nudge) -> bool {
-        match &mut self.mode {
+        self.edit(|i| match &mut i.mode {
             Mode::Arrange(arrangement) => arrangement.nudge(nudge),
             _ => false,
-        }
+        })
     }
 
     /// Puts the held card of an arrangement at the end of `row`. `false`
     /// when there is no arrangement, nothing is held, or the row is full.
     pub fn place_held(&mut self, row: Row) -> bool {
-        match &mut self.mode {
+        self.edit(|i| match &mut i.mode {
             Mode::Arrange(arrangement) => arrangement.place(row),
             _ => false,
-        }
+        })
     }
 
     /// Puts it into `row` with `before` other cards ahead of it.
     pub fn place_held_at(&mut self, row: Row, before: usize) -> bool {
-        match &mut self.mode {
+        self.edit(|i| match &mut i.mode {
             Mode::Arrange(arrangement) => arrangement.place_at(row, before),
             _ => false,
-        }
+        })
     }
 
     /// A card's one-based place in the ordered pile it is in, for the

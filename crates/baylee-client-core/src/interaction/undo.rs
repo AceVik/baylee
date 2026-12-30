@@ -2,7 +2,7 @@
 //! Never remember an accepted answer or a previous question. In particular
 //! no redraw, focus change, hover or page turn consumes an undo step.
 
-use super::{Defender, Interaction, Mode, ObjectId, Pending, Pick};
+use super::{Arrangement, Defender, Interaction, Mode, ObjectId, Pending, Pick};
 use std::collections::VecDeque;
 
 /// Drawer command, outside option, filter, pagination and pile indices.
@@ -14,6 +14,7 @@ enum Draft {
     Blocks(Vec<(ObjectId, ObjectId)>, usize),
     Targets(Vec<Pick>, usize),
     Number(u32),
+    Order(Box<Arrangement>),
 }
 
 impl Draft {
@@ -25,6 +26,7 @@ impl Draft {
             Mode::Blockers { pairs, focus, .. } => Some(Self::Blocks(pairs.clone(), *focus)),
             Mode::Objects { focus, .. } => Some(Self::Targets(i.picks.clone(), *focus)),
             Mode::Number { .. } => Some(Self::Number(i.number)),
+            Mode::Arrange(order) => Some(Self::Order(Box::new(order.clone()))),
             _ => None,
         }
     }
@@ -35,6 +37,7 @@ impl Draft {
             (Self::Blocks(old, _), Mode::Blockers { pairs, .. }) => old != pairs,
             (Self::Targets(old, _), Mode::Objects { .. }) => old != &i.picks,
             (Self::Number(old), Mode::Number { .. }) => *old != i.number,
+            (Self::Order(old), Mode::Arrange(order)) => !old.lies_as(order),
             _ => false,
         }
     }
@@ -45,6 +48,7 @@ impl Draft {
             Self::Blocks(pairs, _) => pairs.len(),
             Self::Targets(picks, _) => picks.len(),
             Self::Number(_) => 1,
+            Self::Order(order) => order.dealt().len(),
         }
     }
 }
@@ -117,6 +121,10 @@ impl Interaction {
                 *focus = aim;
             }
             (Some(Draft::Number(old)), Mode::Number { .. }) => self.number = old,
+            (Some(Draft::Order(mut old)), Mode::Arrange(order)) => {
+                old.put_down();
+                *order = *old;
+            }
             _ => return false,
         }
         true
@@ -194,6 +202,40 @@ mod tests {
         );
         assert!(i.undo_last_edit());
         assert_eq!(i.declared(), 0);
+        assert!(!i.can_undo());
+    }
+
+    /// A card taken up has changed nothing yet; one put elsewhere has.
+    #[test]
+    fn an_order_goes_back_step_by_step() {
+        use crate::arrange::{Nudge, Row};
+        use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt};
+        let player = PlayerId::new(0);
+        let cards: Vec<_> = (1..=3).map(id).collect();
+        let mut i = Interaction::new(
+            Pending::Arrange {
+                player,
+                cards: cards.clone(),
+                piles: vec![
+                    ArrangePile::up_to(ArrangePlace::LibraryTop, 3),
+                    ArrangePile::up_to(ArrangePlace::LibraryBottom, 3),
+                ],
+                prompt: ArrangePrompt::Scry,
+            },
+            player,
+        );
+        let top = |i: &Interaction| i.arrangement().unwrap().cards(Row::Pile(0)).to_vec();
+        i.toggle(cards[0]);
+        assert!(!i.can_undo());
+        assert!(i.place_held(Row::Pile(1)));
+        i.toggle(cards[2]);
+        assert!(i.nudge(Nudge::Earlier));
+        assert_eq!(top(&i), [cards[2], cards[1]]);
+        assert!(i.undo_last_edit());
+        assert_eq!(top(&i), [cards[1], cards[2]]);
+        assert_eq!(i.arrangement().unwrap().held(), None);
+        assert!(i.undo_last_edit());
+        assert_eq!(top(&i), cards);
         assert!(!i.can_undo());
     }
 
