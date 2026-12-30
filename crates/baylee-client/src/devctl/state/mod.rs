@@ -7,6 +7,7 @@ use super::*;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod adventure;
 mod cards;
+mod dialog;
 mod hits;
 mod journeys;
 mod recall;
@@ -572,6 +573,8 @@ pub(super) struct Believed<'w, 's> {
     journeys: journeys::Journeys<'w, 's>,
     /// The shelf's standing orders and the tooltip.
     shelf: shelf::Shelf<'w, 's>,
+    /// The zone dialog's controls.
+    dialog: dialog::Dialog<'w, 's>,
 }
 
 /// The reveal sheet's cards (their boxes) and the sheet (its entity).
@@ -1593,7 +1596,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
         update_buttons = update_buttons_json(believed),
         cards = cards_json(believed, duel, window),
         buttons = buttons_json(believed),
-        browser = browser_json(duel),
+        browser = dialog::json(duel),
         shelves = shelves_json(
             shelves,
             duel.view.as_ref().is_some_and(|v| v.day_night.is_some()),
@@ -2109,16 +2112,6 @@ fn cast_answer_json(duel: &Duel) -> String {
     )
 }
 
-fn browser_json(duel: &Duel) -> serde_json::Value {
-    serde_json::json!({
-        "open": duel.browser.is_open(),
-        "typing": duel.browser.is_typing(),
-        "filter": duel.browser.filter(),
-        "for_choice": duel.browser.for_choice(),
-        "dismissible": duel.browser.may_be_put_away(),
-    })
-}
-
 /// Where the answers are: the shelf's buttons, the two choosers, and
 /// everything that acts on the game without answering it.
 ///
@@ -2247,6 +2240,9 @@ fn buttons_json(believed: &Believed) -> String {
             place.translation,
             format!(",\"object\":{}", card.object.slot()),
         );
+    }
+    for (name, node, middle) in believed.dialog.named() {
+        push("browser-control", name, node, middle, String::new());
     }
     for (node, place) in &believed.tray_filters {
         push(

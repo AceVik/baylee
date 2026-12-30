@@ -52,6 +52,8 @@ pub fn sync_ledge(
         || crate::hud::dungeonmap::answers_here(&duel);
     // Under a decision sheet the question is the sheet's head, and the shelf
     // under it is the sheet's foot: its answers, without the sentence again.
+    // The zone dialog and the bar it waits as say the question and count the
+    // clock themselves.
     // A replay asks nothing, and the transport bar stands in the middle
     // (`replay_bar`): no sentence under it.
     let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
@@ -60,7 +62,8 @@ pub fn sync_ledge(
         .then(|| super::drawer::fight_in_the_bar(&duel, lang, &texts))
         .flatten();
     let threatened = fight.as_ref().is_some_and(|(_, threatened)| *threatened);
-    let prompt = if super::drawer::sheet_asked(&duel) || duel.replay.is_some() {
+    let dialog = duel.browser.answering();
+    let prompt = if super::drawer::sheet_asked(&duel) || duel.replay.is_some() || dialog {
         None
     } else if let Some((said, _)) = fight {
         Some(said)
@@ -113,7 +116,7 @@ pub fn sync_ledge(
             threatened,
             error: duel.last_error.clone().filter(|_| !over),
             link_note: duel.link_note.filter(|_| !over),
-            clock: duel.clock.shown().is_some() && !over,
+            clock: duel.clock.shown().is_some() && !over && !dialog,
             waiting,
             elsewhere,
             selected: duel

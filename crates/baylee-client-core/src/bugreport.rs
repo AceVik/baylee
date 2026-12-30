@@ -390,6 +390,9 @@ impl Screenshot {
 pub struct BugReport {
     /// Which build. Always there.
     pub build: Build,
+    /// An offline crash waits for a new login. That login must not vouch for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<&'static str>,
     /// What it ran on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system: Option<System>,
@@ -478,6 +481,7 @@ impl Gathered {
         let take = |category: Category| consent.allows(category) && self.has(category);
         BugReport {
             build: self.build.clone(),
+            source: None,
             system: self.system.clone().filter(|_| take(Category::System)),
             game: self.game.clone().filter(|_| take(Category::Game)),
             log: self.log.clone().filter(|_| take(Category::Log)),

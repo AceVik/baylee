@@ -27,8 +27,8 @@ use baylee_engine::object::{GameObject, ObjectKind};
 use baylee_engine::state::GameState;
 use baylee_engine::zone::{Zone, ZoneLocation};
 use baylee_view::{
-    CardIdentity, LogAbility, LogEntry, LogEvent, LogFrom, LogObject, LogPlace, LogTarget, LogZone,
-    Phase, RulesFace, Step,
+    CardIdentity, LogAbility, LogEntry, LogEvent, LogFrom, LogObject, LogPlace, LogReveal,
+    LogTarget, LogZone, Phase, RulesFace, Step,
 };
 
 use crate::view::{counter, day_night, loss_cause, may_know_card, phase, rules_face, step};
@@ -465,13 +465,49 @@ impl GameLog {
         // Where each object moved from last in this batch, for the play or
         // the cast that follows its move and says where it came from.
         let mut came: BTreeMap<ObjectId, Zone> = BTreeMap::new();
-        for entry in entries.get(self.read..).unwrap_or_default() {
+        let fresh = entries.get(self.read..).unwrap_or_default();
+        for (index, entry) in fresh.iter().enumerate() {
             if let GameEvent::ZoneChanged { object, from, .. } = &entry.event {
                 came.insert(*object, *from);
             }
+            // Only the already public cards, never a look or a search. The
+            // state is at the end of the batch. The first subsequent move
+            // tells where a card was when shown, even if it moved twice.
+            let context = if let GameEvent::Revealed { player, cards } = &entry.event {
+                let at_reveal = |id: &ObjectId| {
+                    let obj = state.object(*id)?;
+                    if obj.owner != *player {
+                        return None;
+                    }
+                    let zone = fresh[index + 1..]
+                        .iter()
+                        .find_map(|next| match &next.event {
+                            GameEvent::ZoneChanged { object, from, .. } if object == id => {
+                                Some(*from)
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or(obj.zone);
+                    match zone {
+                        Zone::Hand | Zone::Library => log_zone(zone),
+                        _ => None,
+                    }
+                };
+                let origin = cards
+                    .first()
+                    .and_then(at_reveal)
+                    .filter(|z| cards.iter().skip(1).all(|id| at_reveal(id) == Some(*z)));
+                LogReveal {
+                    origin,
+                    cause: self.reveal_cause(state, self.read + index, origin),
+                }
+            } else {
+                LogReveal::default()
+            };
             self.read_event(
                 state,
                 &entry.event,
+                context,
                 batch,
                 &mut shown,
                 &mut discarded,
@@ -500,6 +536,60 @@ impl GameLog {
         self.journal = state.journal.clone();
         self.reannounce(state);
         self.look_around(state);
+    }
+
+    // A cast can be answered, countered or followed by a different ability.
+    // Only the engine's resolution marker followed directly by its search
+    // and that searcher's reveal identifies a tutor. The question and
+    // answer can fall in different batches of this same journal.
+    fn reveal_cause(
+        &self,
+        state: &GameState,
+        index: usize,
+        origin: Option<LogZone>,
+    ) -> Option<CardIdentity> {
+        let entries = state.journal.entries();
+        let GameEvent::Revealed { player, cards } = &entries.get(index)?.event else {
+            return None;
+        };
+        let id = match origin? {
+            LogZone::Library => {
+                let GameEvent::LibrarySearched { player: searcher } =
+                    entries.get(index.checked_sub(1)?)?.event
+                else {
+                    return None;
+                };
+                let GameEvent::StackObjectResolved { object } =
+                    entries.get(index.checked_sub(2)?)?.event
+                else {
+                    return None;
+                };
+                (searcher == *player).then_some(object)?
+            }
+            LogZone::Hand => {
+                let GameEvent::DrawRevealed {
+                    source,
+                    player: drawer,
+                    object,
+                } = entries.get(index + 1)?.event
+                else {
+                    return None;
+                };
+                (drawer == *player && cards.as_slice() == [object]).then_some(source)?
+            }
+            _ => return None,
+        };
+        // An ability's stack entry remembers its source as announced.
+        // Never consult a private identity to fill in a missing name.
+        let Seen {
+            object: LogObject::Known { card, .. },
+            sees: Sees::Everyone,
+            ..
+        } = self.seen.get(&id)?
+        else {
+            return None;
+        };
+        *card
     }
 
     /// What `id`, a spell or an ability on the stack, stands announced with
@@ -739,11 +829,12 @@ impl GameLog {
         }
     }
 
-    #[allow(clippy::too_many_lines)] // one arm per journal event
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one arm per journal event
     fn read_event(
         &mut self,
         state: &GameState,
         event: &GameEvent,
+        reveal_context: LogReveal,
         batch: usize,
         shown: &mut BTreeSet<ObjectId>,
         discarded: &mut BTreeSet<ObjectId>,
@@ -861,6 +952,7 @@ impl GameLog {
                     LogEvent::Revealed {
                         player: *player,
                         cards,
+                        reveal_context,
                     },
                     sees,
                 );
@@ -1538,6 +1630,7 @@ impl GameLog {
                     LogEvent::Revealed {
                         player: who,
                         cards,
+                        ..
                     } if *who == player && cards.as_slice() == [drawn]
                 )
             {

@@ -1343,6 +1343,9 @@ fn flag_name(flag: Flag, lang: Lang) -> &'static str {
         Flag::Basic => Phrase::FlagBasic.text(lang),
         Flag::Dfc => Phrase::FlagDfc.text(lang),
         Flag::Token => Phrase::IsToken.text(lang),
+        Flag::New => Phrase::FlagNew.text(lang),
+        Flag::Castable => Phrase::FlagCastable.text(lang),
+        Flag::Taken => Phrase::FlagTaken.text(lang),
     }
 }
 

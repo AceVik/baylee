@@ -293,7 +293,7 @@ fn the_last_bearer_is_remembered_until_the_session_signs_out() {
 
 fn intake() -> crate::reports::ReportIntake {
     crate::reports::ReportIntake {
-        bughunter: None,
+        attribution: None,
         gateway: crate::reports::GatewaySays::default(),
         channel: crate::reports::Channel::Gateway,
         reporter: HEX.into(),
@@ -327,20 +327,21 @@ fn a_filed_report_answers_with_the_number_central_gave_it() {
     let sent: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
     assert_eq!(sent, serde_json::to_value(intake()).unwrap());
     assert!(sent.get("bughunter").is_none());
+    assert!(sent.get("human").is_none());
 }
 
 #[test]
 fn bughunter_proof_is_redacted_and_identical_on_busy_retries() {
-    use crate::reports::{BugHunterAttribution, Channel, ReportKind};
+    use crate::reports::{Attribution, Channel, ReportKind, SessionProof};
     let request = *uuid::uuid!("0192d0c5-7b50-7a1f-8c2d-3e4f5a6b7c01").as_bytes();
     let sid = "ab".repeat(16);
-    let proof = BugHunterAttribution::new(&sid, request).unwrap();
-    assert_eq!(format!("{proof:?}"), "BugHunterAttribution([REDACTED])");
-    assert!(BugHunterAttribution::new(&sid.to_uppercase(), request).is_none());
-    assert!(BugHunterAttribution::new(&"0".repeat(32), request).is_none());
-    assert!(BugHunterAttribution::new(&sid, [0; 16]).is_none());
+    let proof = SessionProof::new(&sid, request).unwrap();
+    assert_eq!(format!("{proof:?}"), "SessionProof([REDACTED])");
+    assert!(SessionProof::new(&sid.to_uppercase(), request).is_none());
+    assert!(SessionProof::new(&"0".repeat(32), request).is_none());
+    assert!(SessionProof::new(&sid, [0; 16]).is_none());
     let mut bug = intake();
-    bug.bughunter = Some(proof);
+    bug.attribution = Some(Attribution::Bughunter(proof));
     assert!(!bug.validate(), "a crash cannot be credited");
     bug.kind = ReportKind::Bug;
     bug.channel = Channel::Direct;
@@ -354,6 +355,7 @@ fn bughunter_proof_is_redacted_and_identical_on_busy_retries() {
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0].body, seen[1].body);
     let sent: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
+    assert!(sent.get("human").is_none());
     assert_eq!(
         sent["bughunter"],
         serde_json::json!({"sid": vec![0xab_u8; 16], "request_id": request})

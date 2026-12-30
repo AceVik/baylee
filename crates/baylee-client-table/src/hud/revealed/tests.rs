@@ -88,7 +88,7 @@ fn the_sheet_stands_for_another_seat_s_reveal_with_every_card_and_its_name() {
     assert_eq!(standing.len(), 1, "the reveal stood a sheet up");
     assert_eq!(cards(&mut app), 2, "every card the line named is on it");
     assert!(
-        words(&mut app).iter().any(|w| w.ends_with("reveals")),
+        words(&mut app).iter().any(|w| w == "reveals 2 cards"),
         "the head says whose reveal it is: {:?}",
         words(&mut app)
     );
@@ -140,6 +140,40 @@ fn the_sheet_stands_under_a_dialog_answering_a_question_and_under_the_preview() 
 }
 
 #[test]
+fn an_answer_takes_the_space_and_hands_back_the_same_folded_page() {
+    use baylee_client_core::interaction::Interaction;
+    use baylee_engine::choice::{Pending, YesNoPrompt};
+    let mut app = table();
+    reveal(
+        &mut app,
+        vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
+    );
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.reveals.step(true);
+        let number = duel.reveals.current().unwrap().number;
+        duel.reveal_fold.toggle(Some(number));
+    }
+    app.update();
+    assert_eq!(count::<RevealPill>(&mut app), 1);
+    let player = PlayerId::new(0);
+    app.world_mut().resource_mut::<Duel>().interaction = Some(Interaction::new(
+        Pending::YesNo {
+            player,
+            prompt: YesNoPrompt::Generic,
+            source: None,
+        },
+        player,
+    ));
+    app.update();
+    assert!(sheets(&mut app).is_empty());
+    app.world_mut().resource_mut::<Duel>().interaction = None;
+    app.update();
+    assert_eq!(count::<RevealPill>(&mut app), 1);
+    assert_eq!(app.world().resource::<Duel>().reveals.position(), (2, 2));
+}
+
+#[test]
 fn the_sheet_goes_when_the_reveal_is_put_away_and_the_next_one_takes_its_place() {
     let mut app = table();
     reveal(
@@ -150,7 +184,7 @@ fn the_sheet_goes_when_the_reveal_is_put_away_and_the_next_one_takes_its_place()
     let first = sheets(&mut app);
     assert_eq!(first.len(), 1);
     assert!(
-        words(&mut app).iter().any(|w| w.contains("1 more")),
+        words(&mut app).iter().any(|w| w == "1 of 2"),
         "the head says one more waits: {:?}",
         words(&mut app)
     );
@@ -190,64 +224,26 @@ fn the_sheet_never_goes_by_itself_however_long_it_stands() {
 }
 
 #[test]
-fn the_sheet_stands_in_the_decision_area_over_the_shelf_open_at_its_foot() {
+fn the_dialog_is_a_bordered_panel_inside_the_table_band() {
     let mut app = table();
     reveal(&mut app, vec![revealed_line(1, 40, 7)]);
     app.update();
     let band = sheets(&mut app)[0];
-    let node = app.world().get::<Node>(band).expect("a node").clone();
-    let drawer = crate::hud::ledge::drawer::root_node();
-    assert_eq!(node.position_type, PositionType::Absolute);
+    let page = app.world().get::<Children>(band).unwrap()[0];
+    let panel = app.world().get::<Node>(page).unwrap();
+    assert_eq!(panel.flex_direction, FlexDirection::Column);
+    assert_eq!(panel.border, UiRect::all(px(1)));
     assert_eq!(
-        node.bottom, drawer.bottom,
-        "where the decision sheet stands"
+        app.world().get::<BackgroundColor>(page).unwrap().0,
+        palette::DIALOG
     );
-    assert_eq!(node.top, Val::Auto, "no longer hung from the top");
-    let page = app.world().get::<Children>(band).expect("its paper")[0];
-    let paper = app.world().get::<Node>(page).expect("a node");
-    assert_eq!(
-        paper.border.bottom,
-        px(0),
-        "open at the foot, as the sheet is"
-    );
-}
-
-/// The cards are the content, not a thumbnail squeezed between two bands:
-/// they take the full height beside a rail carrying the head and the answer.
-#[test]
-fn the_cards_stand_beside_their_own_head_and_answer_rail() {
-    let mut app = table();
-    reveal(&mut app, vec![revealed_line(1, 40, 7)]);
-    app.update();
-    let band = sheets(&mut app)[0];
-    let page = app.world().get::<Children>(band).expect("its paper")[0];
-    assert_eq!(
-        app.world().get::<Node>(page).map(|n| n.flex_direction),
-        Some(FlexDirection::Row)
-    );
-    let parts = app.world().get::<Children>(page).expect("cards and rail");
-    assert_eq!(parts.len(), 2);
-    let (grid, rail) = (parts[0], parts[1]);
-    assert!(
-        app.world().get::<Children>(grid).is_some_and(|cards| cards
-            .iter()
-            .all(|c| app.world().get::<RevealCard>(c).is_some())),
-        "the first column is the card grid"
-    );
-    let rail_node = app.world().get::<Node>(rail).expect("the rail");
-    assert_eq!(rail_node.width, px(RAIL_W));
-    assert_eq!(rail_node.flex_direction, FlexDirection::Column);
-    assert_eq!(rail_node.justify_content, JustifyContent::SpaceBetween);
-    assert_eq!(
-        app.world().get::<Children>(rail).map(Children::len),
-        Some(2)
-    );
-
-    let (width, _) = fit(1, room(Vec2::new(1280.0, 693.0)), GAP, WIDEST);
-    assert!(
-        (width - WIDEST).abs() < f32::EPSILON,
-        "one desktop card uses its full intended width: {width}"
-    );
+    let Val::Px(h) = panel.height else {
+        panic!("bounded paper")
+    };
+    let Val::Px(y) = panel.top else {
+        panic!("placed paper")
+    };
+    assert!(y + h <= 720. - crate::hud::HAND_ZONE_H);
 }
 
 #[test]
@@ -269,6 +265,21 @@ fn nothing_is_held_up_over_the_end_screen() {
         sheets(&mut app).is_empty(),
         "the end screen shows the whole log, this reveal's line too"
     );
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .reveals
+        .notebook
+        .open(PlayerId::new(1), false);
+    app.update();
+    let panel = sheets(&mut app)[0];
+    assert_eq!(
+        app.world().get::<GlobalZIndex>(panel).unwrap().0,
+        crate::hud::G_FINISH
+    );
+    assert!(words(&mut app).iter().any(|s| s == "Seen"));
+    app.world_mut().resource_mut::<Duel>().reveals.dismiss();
+    app.update();
+    assert!(sheets(&mut app).is_empty());
 }
 
 #[test]
@@ -278,9 +289,17 @@ fn the_cards_fit_any_window_the_client_supports() {
         Vec2::new(1280.0, 720.0),
         Vec2::new(844.0, 390.0),
     ] {
-        let (across, down) = room(window);
-        assert!(across > 0.0 && down > 0.0, "{window}: no room at all");
-        let (width, _) = fit(3, (across, down), GAP, WIDEST);
+        let rev = RevealRevision {
+            window,
+            ..default()
+        };
+        let room = place::desk(
+            &rev,
+            baylee_core::ids::PlayerId::new(1),
+            Vec2::new(820., 500.),
+        );
+        let (width, _) =
+            baylee_client_core::reveals::fit(3, (room.width(), room.height()), GAP, WIDEST);
         assert!(width > 0.0 && width <= WIDEST, "{window}: {width}");
     }
 }
@@ -454,73 +473,146 @@ fn only_the_arrival_of_the_sheet_s_own_pictures_stands_it_up_again() {
 /// With nothing waiting the head tells how to enlarge a card and the foot's
 /// answer is *Done*; "Close" read as shutting a window on the game.
 #[test]
-fn the_last_reveal_says_done_and_how_to_enlarge_a_card() {
+fn the_last_reveal_says_done_and_opens_the_notebook() {
     let mut app = table();
     reveal(&mut app, vec![revealed_line(1, 40, 7)]);
     app.update();
-    let said = words(&mut app);
-    assert!(
-        said.iter().any(|w| w == "Done"),
-        "the foot says Done: {said:?}"
-    );
-    assert!(
-        said.iter().any(|w| w == "Point at a card to enlarge it"),
-        "the head says how to enlarge a card: {said:?}"
-    );
-    assert!(
-        !said
-            .iter()
-            .any(|w| w == "Next" || w.contains("more to come")),
-        "nothing waits, so nothing says so: {said:?}"
-    );
+    let text = words(&mut app);
+    assert!(text.iter().any(|w| w == "Done"));
+    let mut hints = app.world_mut().query::<&crate::hud::Hint>();
+    assert!(hints.iter(app.world()).any(|h| h.0 == "Seen"));
+    assert!(!text.iter().any(|w| w == "Seen"));
+    assert!(!text.iter().any(|w| w == "Done with all"));
 }
 
-/// A finger has no keys and points at nothing: the answer names no key, and the
-/// head says that a card is held.
 #[test]
-fn a_reveal_tells_a_finger_of_no_key_and_no_pointer() {
-    use crate::shellkit::InputClass;
-    for (input, key, hint) in [
-        (InputClass::Pointer, true, "Point at a card to enlarge it"),
-        (InputClass::Touch, false, "Hold a card to preview"),
-    ] {
-        let mut app = table();
-        app.init_resource::<crate::prefs::Prefs>()
-            .insert_resource(input);
-        reveal(&mut app, vec![revealed_line(1, 40, 7)]);
-        app.update();
-        let said = words(&mut app);
-        assert_eq!(said.iter().any(|w| w == "Esc"), key, "{input:?}: {said:?}");
-        assert!(said.iter().any(|w| w == hint), "{input:?}: {said:?}");
-    }
-}
-
-/// While another reveal waits the foot's answer is *Next* and the head says
-/// how many are to come instead of the hint.
-#[test]
-fn a_reveal_with_another_behind_it_says_next_and_how_many_wait() {
+fn header_actions_are_equal_round_buttons_and_the_counter_has_no_ground() {
+    use super::super::{Hint, MenuButton};
     let mut app = table();
     reveal(
         &mut app,
         vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
     );
     app.update();
-    let said = words(&mut app);
+    let mut buttons = app.world_mut().query::<(&MenuButton, &Node, &Hint)>();
+    let mut total = 0;
+    for (button, node, hint) in buttons.iter(app.world()) {
+        if matches!(
+            button.action,
+            MenuAction::Reveal(Action::Page(_) | Action::Options)
+                | MenuAction::FoldReveal
+                | MenuAction::DismissReveal
+        ) {
+            assert!(!hint.0.is_empty());
+            assert_eq!(node.width, px(tray::paper::button_side(false)));
+            assert_eq!(node.height, node.width);
+            assert_eq!(node.border_radius, BorderRadius::MAX);
+            assert_eq!(node.justify_content, JustifyContent::Center);
+            total += 1;
+        }
+    }
+    assert_eq!(total, 5);
+    let mut counter = app.world_mut().query::<(&Text, Option<&BackgroundColor>)>();
     assert!(
-        said.iter().any(|w| w == "Next"),
-        "the foot says Next: {said:?}"
-    );
-    assert!(
-        said.iter().any(|w| w == "1 more to come"),
-        "the head counts what waits: {said:?}"
-    );
-    assert!(
-        !said.iter().any(|w| w == "Done" || w.contains("Point at")),
-        "the last reveal's words are not on one that has another behind it: {said:?}"
+        counter
+            .iter(app.world())
+            .any(|(t, bg)| t.0 == "1 of 2" && bg.is_none_or(|b| b.0.alpha() == 0.))
     );
 }
 
-/// Each card lens with the revealed card it lies on.
+#[test]
+fn the_type_legend_filters_rows_and_pictures_without_losing_the_other_types() {
+    use baylee_client_core::test_support::ViewBuilder;
+    use baylee_view::{LogEvent, LogObject};
+    let mut app = table();
+    app.init_resource::<crate::cardtext::CardTexts>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .add_systems(Update, read_filter.before(sync));
+    app.world_mut().resource_mut::<Duel>().view = Some(ViewBuilder::new(2).build());
+    let mut line = revealed_line(1, 40, 1);
+    let LogEvent::Revealed { cards: shown, .. } = &mut line.event else {
+        unreachable!()
+    };
+    shown.clear();
+    for print in 1..=8 {
+        let item = revealed_line(1, u32::from(print), print);
+        let mut object = item.event.objects().next().unwrap().clone();
+        let LogObject::Known {
+            card: Some(ref mut card),
+            ..
+        } = object
+        else {
+            unreachable!()
+        };
+        card.index =
+            crate::cardtext::fixture::card(if print <= 6 { "Preordain" } else { "Forest" });
+        shown.push(object);
+    }
+    reveal(&mut app, vec![line]);
+    app.update();
+    assert_eq!(cards(&mut app), 8);
+    let filter = MenuAction::Reveal(Action::Kind(Group::Sorcery));
+    let press = |app: &mut App, action| {
+        assert!(actions(app).contains(&action));
+        crate::input::menu_click(&mut app.world_mut().resource_mut::<Duel>(), action, false);
+        app.update();
+    };
+    press(&mut app, filter);
+    assert_eq!(cards(&mut app), 6);
+    assert!(!words(&mut app).iter().any(|w| w == "Forest"));
+    assert!(actions(&mut app).contains(&MenuAction::Reveal(Action::Kind(Group::Land))));
+    press(&mut app, MenuAction::Reveal(Action::Tiles(true)));
+    assert_eq!(cards(&mut app), 6);
+    press(&mut app, filter);
+    assert_eq!(cards(&mut app), 8);
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.press(KeyCode::AltLeft);
+    keys.press(KeyCode::KeyF);
+    app.update();
+    assert_eq!(cards(&mut app), 6);
+    assert_eq!(
+        app.world().resource::<RevealRevision>().kind,
+        Some(Group::Sorcery)
+    );
+}
+
+#[test]
+fn the_pin_has_a_tooltip_and_the_land_count_has_the_printed_pips() {
+    let mut app = elves_standing();
+    let mut labels = app.world_mut().query::<&crate::hud::Hint>();
+    assert!(labels.iter(app.world()).any(|h| h.0 == "Pin"));
+    assert!(
+        !words(&mut app)
+            .iter()
+            .any(|w| w == "Pin" || w.contains("Cost "))
+    );
+    let mut signs = app
+        .world_mut()
+        .query_filtered::<Entity, With<crate::manaui::ManaInk>>();
+    let print = under_the_cards(&mut app);
+    assert!(
+        signs
+            .iter(app.world())
+            .filter(|e| !print.contains(e))
+            .count()
+            >= 2
+    );
+}
+
+#[test]
+fn the_queue_is_numbered_and_has_two_directions_and_a_way_out() {
+    let mut app = table();
+    reveal(
+        &mut app,
+        vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
+    );
+    app.update();
+    assert!(words(&mut app).iter().any(|w| w == "1 of 2"));
+    for action in [Action::Page(true), Action::Page(false), Action::Finish] {
+        assert!(actions(&mut app).contains(&MenuAction::Reveal(action)));
+    }
+}
+
 fn lenses(app: &mut App) -> Vec<(Entity, Entity)> {
     let mut q = app
         .world_mut()
@@ -531,6 +623,173 @@ fn lenses(app: &mut App) -> Vec<(Entity, Entity)> {
         .collect();
     found.sort_unstable();
     found
+}
+
+#[test]
+fn local_keys_follow_the_visible_page() {
+    use KeyCode::*;
+    let mut app = table();
+    reveal(
+        &mut app,
+        vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
+    );
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    duel.view = Some(baylee_client_core::test_support::ViewBuilder::new(8).build());
+    let action = |key, duel: &Duel| {
+        let mut input = ButtonInput::default();
+        input.press(AltLeft);
+        input.press(key);
+        keys(&input, duel)
+    };
+    let player = PlayerId::new(1);
+    let first = duel.reveals.current().unwrap().cards[0].card.unwrap();
+    for (key, want) in [
+        (KeyG, Action::Book(player, false)),
+        (KeyL, Action::Tiles(true)),
+        (KeyA, Action::Finish),
+        (KeyO, Action::Options),
+        (KeyP, Action::Pin(player, first)),
+        (Digit1, Action::Pin(player, first)),
+        (ArrowLeft, Action::Page(false)),
+        (ArrowRight, Action::Page(true)),
+    ] {
+        assert_eq!(action(key, &duel), Some(MenuAction::Reveal(want)));
+    }
+    assert_eq!(action(KeyM, &duel), Some(MenuAction::FoldReveal));
+    assert_eq!(action(KeyT, &duel), None);
+    duel.reveals.act(Action::Options);
+    for (key, team) in [(KeyT, true), (KeyR, false)] {
+        assert_eq!(
+            action(key, &duel),
+            Some(MenuAction::Reveal(Action::Cycle(team)))
+        );
+    }
+    duel.reveals.notebook.open(player, false);
+    assert_eq!(
+        action(KeyG, &duel),
+        Some(MenuAction::Reveal(Action::Book(player, true)))
+    );
+    assert_eq!(
+        action(Digit8, &duel),
+        Some(MenuAction::Reveal(Action::Book(PlayerId::new(7), false)))
+    );
+    assert_eq!(action(ArrowLeft, &duel), None);
+    assert_eq!(action(KeyA, &duel), None);
+    duel.log_open = true;
+    assert_eq!(action(KeyG, &duel), None);
+}
+
+#[test]
+fn keyboard_visits_the_last_notebook_row_and_can_unpin_it_again() {
+    let mut app = table();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .add_systems(Update, read_row.before(sync));
+    reveal(
+        &mut app,
+        (1..=8).map(|p| revealed_line(1, u32::from(p), p)).collect(),
+    );
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.view = Some(baylee_client_core::test_support::ViewBuilder::new(2).build());
+        duel.reveals.notebook.open(PlayerId::new(1), false);
+    }
+    app.update();
+    let press = |app: &mut App, key| {
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::AltLeft);
+            keys.press(key);
+        }
+        app.update();
+    };
+    press(&mut app, KeyCode::ArrowUp);
+    press(&mut app, KeyCode::KeyP);
+    let pins = &app.world().resource::<Duel>().reveals.notebook.pins;
+    assert_eq!(pins.len(), 1);
+    assert_eq!(pins[0].1.print, baylee_core::ids::PrintRef::new(8));
+    press(&mut app, KeyCode::KeyP);
+    assert!(
+        app.world()
+            .resource::<Duel>()
+            .reveals
+            .notebook
+            .pins
+            .is_empty()
+    );
+}
+
+#[test]
+fn one_finger_starting_inside_can_read_both_ways_and_dismiss_only_one() {
+    use TouchPhase::{Canceled, Ended, Started};
+    use bevy::input::touch::{TouchInput, TouchPhase};
+    let mut app = table();
+    app.add_message::<TouchInput>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .add_systems(Update, swipe.before(sync));
+    reveal(
+        &mut app,
+        vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
+    );
+    app.update();
+    let swipe_from = |app: &mut App, points: &[(u64, TouchPhase, f32, f32)]| {
+        for &(id, phase, x, y) in points {
+            app.world_mut().write_message(TouchInput {
+                phase,
+                position: Vec2::new(x, y),
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id,
+            });
+        }
+        app.update();
+        app.world().resource::<Duel>().reveals.position()
+    };
+    assert_eq!(
+        swipe_from(&mut app, &[(1, Started, 4., 4.), (1, Ended, 600., 180.)]),
+        (1, 2)
+    );
+    assert_eq!(
+        swipe_from(
+            &mut app,
+            &[(1, Started, 600., 180.), (1, Canceled, 420., 180.)]
+        ),
+        (1, 2)
+    );
+    assert_eq!(
+        swipe_from(
+            &mut app,
+            &[
+                (1, Started, 600., 180.),
+                (2, Started, 580., 190.),
+                (1, Ended, 400., 180.),
+                (2, Ended, 440., 190.)
+            ]
+        ),
+        (1, 2)
+    );
+    assert_eq!(
+        swipe_from(
+            &mut app,
+            &[(1, Started, 600., 180.), (1, Ended, 420., 180.)]
+        ),
+        (2, 2)
+    );
+    assert_eq!(
+        swipe_from(
+            &mut app,
+            &[(1, Started, 600., 180.), (1, Ended, 760., 180.)]
+        ),
+        (1, 2)
+    );
+    assert_eq!(
+        swipe_from(
+            &mut app,
+            &[(1, Started, 600., 180.), (1, Ended, 600., 270.)]
+        ),
+        (2, 2)
+    );
+    assert!(app.world().resource::<Duel>().outbox.is_empty());
 }
 
 fn outlined(app: &mut App) -> Vec<Entity> {

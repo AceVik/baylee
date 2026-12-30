@@ -648,6 +648,63 @@ fn the_deck_played_is_the_one_in_the_chair() {
     assert_eq!(lobby.played_deck(), None);
 }
 
+/// A table elsewhere does not say the seat's own list, so it is read once.
+/// It does not open the builder, and a deck opened later does.
+#[test]
+fn the_list_of_the_deck_played_is_read_once_and_leaves_the_builder_alone() {
+    let mut lobby = seated_lobby();
+    two_decks(&mut lobby, "a", "b");
+    lobby.select_deck(0);
+    assert_eq!(lobby.own_list_for_the_table(), None, "nobody sits anywhere");
+    lobby.games = Vec::new();
+    lobby.screen = Screen::Seated(SeatHandover {
+        game_id: "g1".to_string(),
+        seat: 1,
+        seat_token: "t".to_string(),
+        local: false,
+    });
+    let asked = LobbyRequest::LoadDeck {
+        deck_id: "a".to_string(),
+    };
+    assert_eq!(lobby.own_list_for_the_table(), Some(asked.clone()));
+    assert_eq!(lobby.own_list_for_the_table(), None, "asked once");
+    let came = |id: &str| LobbyEvent::DeckLoaded {
+        id: id.to_string(),
+        name: id.to_string(),
+        cards: vec!["17 Forest".to_string(), "4 Grizzly Bears".to_string()],
+        sideboard: vec!["2 Shock".to_string()],
+        commanders: Vec::new(),
+        format: String::new(),
+    };
+    lobby.apply(came("a"));
+    assert_eq!(lobby.own_list().len(), 21, "without the sideboard");
+    assert_eq!(lobby.builder().editing(), None);
+    assert!(!lobby.wants_the_own_list());
+
+    // The same deck opened from its tile goes where it always went.
+    lobby.apply(came("a"));
+    assert_eq!(lobby.builder().editing(), Some("a"));
+}
+
+/// An answer that never came leaves nothing waiting for the builder's deck.
+#[test]
+fn a_list_that_could_not_be_read_is_unknown_and_takes_no_other_answer() {
+    let mut lobby = seated_lobby();
+    two_decks(&mut lobby, "a", "b");
+    lobby.select_deck(0);
+    lobby.games = Vec::new();
+    lobby.screen = Screen::Seated(SeatHandover {
+        game_id: "g1".to_string(),
+        seat: 1,
+        seat_token: "t".to_string(),
+        local: false,
+    });
+    assert!(lobby.own_list_for_the_table().is_some());
+    lobby.apply(LobbyEvent::Failed("gone".to_string()));
+    assert!(lobby.own_list().is_empty());
+    assert!(!lobby.wants_the_own_list(), "one try");
+}
+
 /// Delete is an Undo toast, not a confirm (S-10): the deck leaves the shelf
 /// at once, nothing is sent until the Undo runs out, and Undo sends
 /// nothing at all.

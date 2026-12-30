@@ -106,6 +106,8 @@ pub enum Place {
     Chooser,
     /// A row of the filter over a pile.
     PileRow,
+    /// What is written to the assistant beside a pile.
+    Helper,
     /// A row of the deck builder's filter.
     BuilderRow,
     /// The chat's message.

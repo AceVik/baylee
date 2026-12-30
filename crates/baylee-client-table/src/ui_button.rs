@@ -19,7 +19,7 @@ mod redrawn;
 pub(crate) use help::let_go;
 pub use help::{OwnTouch, TOUCH_HOLD, TOUCH_SLOP, TapReads, TouchHelp, held_long};
 pub use reach::{REACH, Reachable, Reaches};
-pub use redrawn::{Clicked, Deed, know};
+pub use redrawn::{Clicked, Deed, forget, know};
 
 /// A UI button, initially released. `Hovered` includes its descendants;
 /// `Pressed` is transient native input state, reconciled per pointer and

@@ -77,6 +77,7 @@ pub use library_end::{puts_second_from_the_top, second_from_the_top_line};
 mod mulligan;
 mod nothing;
 pub mod piles;
+mod saved;
 mod series;
 mod undo;
 pub use headline::{
@@ -85,6 +86,7 @@ pub use headline::{
 };
 pub use leftover::{left_to_graveyard, rest_to_graveyard};
 pub use mulligan::MulliganTally;
+pub use saved::Saved;
 pub use series::Series;
 pub use undo::UNDO;
 
@@ -656,6 +658,7 @@ pub enum Pick {
 }
 
 /// The interaction state for one pending choice.
+#[derive(Clone, Debug)]
 pub struct Interaction {
     pending: Pending,
     seat: PlayerId,
@@ -674,6 +677,8 @@ pub struct Interaction {
     marks: series::Marks,
     /// The answer built here went to the host ([`Self::mark_sent`]).
     sent: bool,
+    /// The question was asked again and this is its draft ([`Self::is_kept`]).
+    kept: bool,
     /// What the host says the question is about ([`Self::about`]).
     note: Option<Box<DecisionNote>>,
     /// What a price counted in mana symbols asks for
@@ -703,6 +708,7 @@ impl Interaction {
             history: undo::History::default(),
             marks: series::Marks::default(),
             sent: false,
+            kept: false,
             note: None,
             symbols: None,
             mode,
@@ -712,16 +718,26 @@ impl Interaction {
         }
     }
 
-    /// [`Self::new`], keeping a half-built arrangement when the question is
-    /// the same one asked again.
+    /// [`Self::new`], keeping what has been built when the question is the
+    /// same one asked again.
     ///
-    /// A choice is re-sent whole whenever the view is, and a print entry
-    /// earned in the middle of a scry is enough to cause one. For a set of
-    /// targets a fresh interaction loses a click; for an arrangement it
-    /// loses every move the player has made, so the same seat asked to put
-    /// the same cards into the same piles keeps what it built.
+    /// A question is re-sent whole whenever the view is: a chat line, a print
+    /// entry earned in the middle of a scry, a link that came back. The same
+    /// seat asked the same thing keeps its whole draft
+    /// ([`Self::is_draft_of`]). A question that changed only in part keeps
+    /// what still fits it, mode by mode, below.
     #[must_use]
     pub fn new_keeping(pending: Pending, seat: PlayerId, previous: Option<&Self>) -> Self {
+        // An answer that has left takes its draft with it: what is asked now
+        // is another question, however alike it reads.
+        let previous = previous.filter(|old| !old.sent);
+        if let Some(old) = previous.filter(|old| old.is_draft_of(&pending, seat)) {
+            return Self {
+                kept: true,
+                note: None,
+                ..old.clone()
+            };
+        }
         let mut next = Self::new(pending, seat);
         if let (Mode::Arrange(fresh), Some(Mode::Arrange(built))) = (
             &mut next.mode,
@@ -767,10 +783,8 @@ impl Interaction {
         // An attack declaration asked again keeps its pairs, its aim and
         // its lead. Built afresh it put the aim back on the first defender
         // with nothing said, and a creature pressed next went there: at a
-        // table of several opponents, a seat the player never chose. Only
-        // a draft still being built: one already sent is an answer, and the
-        // same question after it (a refusal, a second combat) starts over.
-        if let Some(old) = previous.filter(|old| old.seat == seat && !old.sent)
+        // table of several opponents, a seat the player never chose.
+        if let Some(old) = previous.filter(|old| old.seat == seat)
             && same_attack_question(&old.pending, &next.pending)
             && let (fresh @ Mode::Attackers { .. }, built @ Mode::Attackers { .. }) =
                 (&mut next.mode, &old.mode)
@@ -797,11 +811,50 @@ impl Interaction {
         self.note.as_deref()
     }
 
+    /// Whether this is an unsent draft of the very question `pending` asks
+    /// `seat`.
+    ///
+    /// Compared as the wire writes them, because a question carries engine
+    /// types with no equality of their own. A priority is no draft: it is
+    /// asked afresh every time, and its offers are read from the new one.
+    /// That the seat was not answered for in between is the caller's to know
+    /// (`Duel::answered_for`): the next question may read exactly alike.
+    #[must_use]
+    pub fn is_draft_of(&self, pending: &Pending, seat: PlayerId) -> bool {
+        !self.sent
+            && self.seat == seat
+            && self.is_mine()
+            && !matches!(pending, Pending::Priority { .. } | Pending::GameOver(_))
+            && std::mem::discriminant(&self.pending) == std::mem::discriminant(pending)
+            && matches!(
+                (serde_json::to_vec(&self.pending), serde_json::to_vec(pending)),
+                (Ok(built), Ok(asked)) if built == asked
+            )
+    }
+
+    /// Whether this is the draft of a question asked again
+    /// ([`Self::new_keeping`]), so nothing about it is new to the player.
+    #[must_use]
+    pub const fn is_kept(&self) -> bool {
+        self.kept
+    }
+
+    /// Whether the answer built here has left ([`Self::mark_sent`]).
+    #[must_use]
+    pub const fn is_sent(&self) -> bool {
+        self.sent
+    }
+
     /// The answer built here has gone to the host. The same question asked
     /// again is then a new one, and [`Self::new_keeping`] keeps none of
     /// this draft for it.
     pub const fn mark_sent(&mut self) {
         self.sent = true;
+    }
+
+    /// The host refused it: this is a draft again.
+    pub const fn take_back_sent(&mut self) {
+        self.sent = false;
     }
 
     fn mode_for(pending: &Pending, seat: PlayerId) -> Mode {
@@ -1236,6 +1289,21 @@ impl Interaction {
         view.object(*permanent)
             .map(|object| object.controller)
             .filter(|controller| *controller != self.seat)
+    }
+
+    /// Whether the cards shown for this question are a library that is
+    /// searched (CR 701.23a).
+    #[must_use]
+    pub const fn searches_a_library(&self) -> bool {
+        matches!(
+            self.pending,
+            Pending::ChooseCards {
+                prompt: ChoicePrompt::SearchLibrary
+                    | ChoicePrompt::SearchLibraryOrGraveyard
+                    | ChoicePrompt::SearchLibraryTappedAndHand,
+                ..
+            }
+        )
     }
 
     /// Whose library this question is about, when `view` shows it is
@@ -1675,8 +1743,8 @@ impl Interaction {
     /// A counted stack takes clicks the way a card takes one: each click
     /// picks the next member that has not been picked, and once none is left
     /// the click takes the last one back — which on a stack of one is exactly
-    /// the toggle it always was. There is no count stepper anywhere in the
-    /// client, and this is why there needs not to be.
+    /// the toggle it always was. The zone dialog's stacks have a stepper
+    /// beside this; the table's have only the click.
     ///
     /// Which four of the forty Soldiers is the engine's question, not the
     /// player's: they are identical, so the only thing a player can mean by
@@ -1759,6 +1827,27 @@ impl Interaction {
         SelectionOutcome::Removed
     }
 
+    /// Whether every card offered may be taken at once, and there is more
+    /// than one and one of them is still to take.
+    #[must_use]
+    pub fn takes_everything(&self) -> bool {
+        let Some((_, most)) = self.bounds().filter(|_| !self.is_ordering()) else {
+            return false;
+        };
+        let offered = self.selectable();
+        offered.len() > 1
+            && most >= offered.len()
+            && offered.iter().any(|card| !self.is_selected(*card))
+    }
+
+    /// Takes every card offered, where that is an answer.
+    pub fn take_everything(&mut self) -> bool {
+        self.takes_everything() && {
+            let offered = self.selectable().to_vec();
+            self.toggle_all(&offered) == SelectionOutcome::Added
+        }
+    }
+
     /// Takes back the last pick, leaving the rest of the answer standing.
     ///
     /// `Esc` used to be [`Self::cancel`] here, which wipes a half-built
@@ -1829,19 +1918,27 @@ impl Interaction {
     /// Moves the held card of an arrangement one step. `false` when there
     /// is no arrangement, nothing is held, or there is nowhere to go.
     pub fn nudge(&mut self, nudge: Nudge) -> bool {
-        match &mut self.mode {
+        self.edit(|i| match &mut i.mode {
             Mode::Arrange(arrangement) => arrangement.nudge(nudge),
             _ => false,
-        }
+        })
     }
 
     /// Puts the held card of an arrangement at the end of `row`. `false`
     /// when there is no arrangement, nothing is held, or the row is full.
     pub fn place_held(&mut self, row: Row) -> bool {
-        match &mut self.mode {
+        self.edit(|i| match &mut i.mode {
             Mode::Arrange(arrangement) => arrangement.place(row),
             _ => false,
-        }
+        })
+    }
+
+    /// Puts it into `row` with `before` other cards ahead of it.
+    pub fn place_held_at(&mut self, row: Row, before: usize) -> bool {
+        self.edit(|i| match &mut i.mode {
+            Mode::Arrange(arrangement) => arrangement.place_at(row, before),
+            _ => false,
+        })
     }
 
     /// A card's one-based place in the ordered pile it is in, for the

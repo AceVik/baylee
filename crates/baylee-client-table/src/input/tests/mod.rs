@@ -43,6 +43,7 @@ mod dialog_keys;
 mod dungeon;
 mod emperor;
 mod granted_in_a_pile;
+mod guard;
 mod hover;
 mod keep_targets;
 mod keyboard;
@@ -55,9 +56,8 @@ mod targets;
 mod tray;
 
 use super::{
-    activate_card, answer_the_question, armed_keys, arrange_keys, browser_answer_keys,
-    browser_takes_the_keyboard, cursor_grid, keyboard, menu_click, move_cursor, pointer,
-    pointer_hover, the_click,
+    activate_card, answer_the_question, armed_keys, browser_takes_the_keyboard, cursor_grid,
+    keyboard, menu_click, move_cursor, pointer, pointer_hover, the_click,
 };
 
 use baylee_client_core::interaction::Interaction;
@@ -535,6 +535,30 @@ fn type_letter(
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .clear();
+}
+
+/// What is printed on a key of an American keyboard.
+fn printed_on(code: bevy::prelude::KeyCode) -> bevy::input::keyboard::Key {
+    use bevy::input::keyboard::Key;
+    use bevy::prelude::KeyCode;
+    let letter = |letter: &str| Key::Character(letter.to_lowercase().into());
+    match code {
+        KeyCode::Enter => Key::Enter,
+        KeyCode::Space => Key::Space,
+        KeyCode::Escape => Key::Escape,
+        KeyCode::Tab => Key::Tab,
+        KeyCode::ArrowUp => Key::ArrowUp,
+        KeyCode::ArrowDown => Key::ArrowDown,
+        KeyCode::ArrowLeft => Key::ArrowLeft,
+        KeyCode::ArrowRight => Key::ArrowRight,
+        other => {
+            let name = format!("{other:?}");
+            let shown = name
+                .strip_prefix("Key")
+                .or_else(|| name.strip_prefix("Digit"));
+            letter(shown.unwrap_or_else(|| panic!("{name} is not written here")))
+        }
+    }
 }
 
 fn filter_reads(app: &bevy::prelude::App) -> String {

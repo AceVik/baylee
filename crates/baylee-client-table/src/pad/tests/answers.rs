@@ -3,6 +3,7 @@
 //! over [`Prompt`]: a question that is new has to be answered here before this
 //! compiles.
 
+use baylee_client_core::arrange::Row;
 use baylee_client_core::choicewords::pool::{PoolQuestion, pile_questions, reselect_questions};
 use baylee_client_core::interaction::{Interaction, Prompt};
 use baylee_client_core::test_support::{ViewBuilder, statics, token};
@@ -448,6 +449,114 @@ fn every_question_shows_its_focus_and_the_button_that_takes_it() {
         })
         .collect();
     assert!(bare.is_empty(), "{bare:#?}");
+}
+
+/// A dialog opened by a question, under a controller: Back puts it aside with
+/// the choice as it was, at the table no button answers it, and Back again
+/// brings it back to be answered.
+#[test]
+fn back_puts_a_question_aside_and_brings_it_back() {
+    use baylee_client_core::guard::{InDialog, in_dialog};
+    let lying = |slot| baylee_client_core::test_support::printed(slot, 0, "Forest", 3);
+    let options = vec![obj(50), obj(51)];
+    let question = Pending::ChooseCards {
+        player: ME,
+        options: options.clone(),
+        min: 1,
+        max: 2,
+        prompt: ChoicePrompt::FromGraveyard,
+        total: None,
+    };
+    assert_ne!(in_dialog(&question), InDialog::Never);
+    let mut duel = Duel {
+        statics: Some(statics(60)),
+        ..Duel::default()
+    };
+    duel.receive_view(
+        board()
+            .with_graveyard(0, vec![lying(50), lying(51)])
+            .build(),
+    );
+    let mut bench = whole(duel);
+    bench.asks(question.clone());
+    let picked = |bench: &Bench| {
+        let duel = bench.app.world().resource::<Duel>();
+        let asked = duel.interaction.as_ref().expect("asked");
+        (
+            asked.selected().collect::<Vec<_>>(),
+            duel.question_is_aside(),
+        )
+    };
+    bench.plays(&[D, A]);
+    let (chosen, _) = picked(&bench);
+    assert_eq!(chosen.len(), 1, "{:?}", bench.reads());
+
+    bench.plays(&[super::PadButton::East]);
+    assert_eq!(picked(&bench), (chosen.clone(), true));
+    // The directions have the cards again, and nothing that is pressed there
+    // answers, plays or passes.
+    for buttons in [[U, A], [U, A], [Y, A], [D, Y], [R, A]] {
+        bench.plays(&buttons);
+        assert_eq!(bench.sent(), [], "{buttons:?}");
+        assert_eq!(picked(&bench), (chosen.clone(), true), "{buttons:?}");
+    }
+
+    bench.plays(&[super::PadButton::East]);
+    assert_eq!(picked(&bench), (chosen.clone(), false));
+    let reads = bench.reads().expect("the ring is on a row again");
+    assert!(reads.starts_with("tray"), "{reads}");
+    bench.wait(30);
+    bench.plays(&[Y]);
+    let sent = bench.sent();
+    assert_eq!(sent, [PlayerAction::ChooseObjects { objects: chosen }]);
+    assert!(question.answer_fault(&sent[0]).is_none());
+}
+
+/// A card of a scry is taken up, goes past the end of the top into the bottom,
+/// is put down there and sent, in the dialog as it is drawn.
+#[test]
+fn a_card_of_a_scry_goes_below() {
+    let Asked(view, question) = looked_at(Pending::Arrange {
+        player: ME,
+        cards: vec![obj(10), obj(11)],
+        piles: vec![
+            ArrangePile::up_to(ArrangePlace::LibraryTop, 2),
+            ArrangePile::up_to(ArrangePlace::LibraryBottom, 2),
+        ],
+        prompt: ArrangePrompt::Scry,
+    });
+    let mut duel = Duel {
+        statics: Some(statics(60)),
+        ..Duel::default()
+    };
+    duel.receive_view(view);
+    let mut bench = whole(duel);
+    bench.asks(question.clone());
+    // To the first of them, which is taken up and goes on past the second.
+    let mut trace = vec![format!("{:?}", bench.reads())];
+    for button in [A, A, R, R] {
+        bench.plays(&[button]);
+        let duel = bench.app.world().resource::<Duel>();
+        let order = duel.interaction.as_ref().and_then(Interaction::arrangement);
+        let held = order.and_then(baylee_client_core::arrange::Arrangement::held);
+        trace.push(format!("{button:?} -> {held:?}, {:?}", bench.reads()));
+    }
+    let lies = |bench: &Bench, row| {
+        let duel = bench.app.world().resource::<Duel>();
+        let order = duel.interaction.as_ref().and_then(Interaction::arrangement);
+        order.expect("an order").cards(Row::Pile(row)).to_vec()
+    };
+    assert_eq!(
+        (lies(&bench, 0), lies(&bench, 1)),
+        (vec![obj(11)], vec![obj(10)]),
+        "{trace:#?}"
+    );
+    bench.plays(&[A]);
+    assert_eq!(bench.sent(), [], "putting it down sends nothing");
+    bench.plays(&[Y]);
+    let sent = bench.sent();
+    assert_eq!(sent.len(), 1);
+    assert!(question.answer_fault(&sent[0]).is_none(), "{sent:?}");
 }
 
 /// Amounts that are divided one after another: a direction counts, and Send

@@ -125,7 +125,16 @@ fn a_seat_that_attaches_again_before_the_curtain_says_it_again() {
 #[test]
 fn the_outbox_is_held_until_the_curtain_and_sent_with_it() {
     let mut table = Table::new();
-    table.hear(vec![statics(), view()]);
+    let hand = HostMessage::Choice(
+        Box::new(Pending::Mulligan {
+            player: PlayerId::new(0),
+            taken: 0,
+            next_is_free: false,
+            can_take: true,
+        }),
+        None,
+    );
+    table.hear(vec![statics(), view(), hand]);
     table.duel().submit(PlayerAction::MulliganKeep);
     table.hear(vec![]);
     table.hear(vec![]);

@@ -813,9 +813,24 @@ fn two_columns(
             n.width = kit.m.px(TABLE);
             n.padding.bottom = kit.m.px(4.);
         });
-    let mut asked: Vec<Entity> = assistant.into_iter().collect();
-    asked.extend(page.questions(commands));
-    let asked = column(commands, kit.m.px(8.), &asked);
+    let mut asked: Vec<Entity> = Vec::new();
+    let types = usize::from(assistant.is_some());
+    let parts: Vec<Entity> = assistant
+        .into_iter()
+        .chain(page.questions(commands))
+        .collect();
+    for (at, part) in parts.into_iter().enumerate() {
+        // Controls press closer on the next question than words do, so what
+        // is left over goes there first.
+        if at == types + 1 && !page.draft.asks().is_empty() {
+            asked.push(air(commands, 1000., px(0), kit.m.px(10.)));
+        }
+        if at > 0 {
+            asked.push(air(commands, 1., kit.m.px(8.), Val::Auto));
+        }
+        asked.push(part);
+    }
+    let asked = column(commands, px(0), &asked);
     commands
         .entity(asked)
         .entry::<Node>()
@@ -831,7 +846,6 @@ fn two_columns(
             // A taller window gives its room to the air between the questions,
             // and the last one ends where the table's column does.
             n.min_height = percent(100);
-            n.justify_content = JustifyContent::SpaceBetween;
             // It scrolls by what it holds, not by the narrowest a line of it
             // could be (`surfaces::sheet_box_filled`).
             n.overflow = Overflow::clip_y();
@@ -870,6 +884,23 @@ fn two_columns(
         .add_children(&[cancel, sentence, open])
         .id();
     solid_sheet(commands, kit, header, body, &[foot])
+}
+
+/// Air between two questions, `least` high: it grows by its `share` of the
+/// height the column has left over, up to `most`.
+fn air(commands: &mut Commands, share: f32, least: Val, most: Val) -> Entity {
+    commands
+        .spawn((
+            Node {
+                flex_grow: share,
+                flex_shrink: 0.,
+                flex_basis: least,
+                max_height: most,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 /// The questions with a scrollbar of their own.

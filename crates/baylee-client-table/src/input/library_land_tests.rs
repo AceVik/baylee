@@ -210,6 +210,11 @@ fn a_library_kicker_plans_five_taps_and_answers_the_kicked_route() {
             panic!("the run taps only the remaining kicker mana: {actions:?}");
         };
         tapped.push(source);
+        // The host offers priority again after each of them.
+        duel.interaction = Some(Interaction::new(
+            priority(view.seat, legal.clone()),
+            view.seat,
+        ));
     }
     tapped.sort();
     let mut expected = sources;

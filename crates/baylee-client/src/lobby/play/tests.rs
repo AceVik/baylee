@@ -224,8 +224,9 @@ fn a_types_own_settings_leave_the_questions_a_short_push_away() {
                 .find(|(list, _)| list.0 == List::TableRules)
                 .map(|(_, node)| node.content_size().y - node.size().y)
                 .expect("what scrolls");
-            // One more line of words, in the languages with the longest.
-            assert!(below <= 32., "{lang:?} {:?}: {below} below", row.kind);
+            // Russian's words are the longest and break to one more line.
+            let most = if lang == Lang::Ru { 32. } else { 0.5 };
+            assert!(below <= most, "{lang:?} {:?}: {below} below", row.kind);
         }
     }
 }

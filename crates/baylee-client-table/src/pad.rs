@@ -552,7 +552,7 @@ fn asked(duel: &crate::Duel) -> AtTable {
             Some(question) if question.edits_number() => Counts::Number,
             _ => Counts::Nothing,
         },
-        sheet: duel.browser.answers_here(duel.interaction.as_ref())
+        sheet: duel.browser.answers_here(duel.interaction.as_ref()) && !duel.question_is_aside()
             || crate::modesheet::standing(duel).is_some(),
     }
 }
@@ -677,6 +677,20 @@ fn decide(
     }
     let heard = pads.heard;
     let side = choice.side(pads.family);
+    // Keep the ordinary walk between parts available even with a queue open.
+    if table.is_some_and(crate::hud::revealed::can_page)
+        && !heard.held.has(Door::Shift.button(side))
+    {
+        for (button, way) in [
+            (PadButton::BumperLeft, Way::Left),
+            (PadButton::BumperRight, Way::Right),
+        ] {
+            if heard.pressed.has(button) {
+                keys.press(padmap::ShellKey::Arrow(way));
+                return;
+            }
+        }
+    }
     let mut turned = *wheel;
     let broke = std::mem::take(&mut pads.broke) || table.is_none();
     let deed = turned.turn(&heard, Door::Shift.button(side), broke, now);

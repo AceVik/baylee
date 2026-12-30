@@ -9,21 +9,14 @@
 use super::lines::{TriggerFade, TriggerVeil};
 use super::{GAP, PLATE_RADIUS, SIDE, SOFT, TriggerBody, TriggerRow};
 use crate::hud::scrolled;
+use crate::hud::tray::grasp::{self, GLIDE, Pointers, Press, Turn};
 use crate::hud::tray::{TrayBand, TrayPanel, TrayScroll};
 use baylee_client_core::triggerorder::sheet::Page;
 use baylee_core::ids::ObjectId;
-use bevy::picking::pointer::{PointerButton, PointerId};
+use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use std::time::Duration;
 
-/// How far a pressed row is pulled before it comes along.
-const SLOP: f32 = 6.0;
-/// How near the list's edge a carried row scrolls it.
-const EDGE: f32 = 40.0;
-/// How fast, in pixels a second.
-const SCROLL: f32 = 520.0;
-/// The rate at which rows glide: there in about 140 ms.
-const GLIDE: f32 = 21.0;
 /// How long the list rests before it settles on a whole row.
 const SETTLES: Duration = Duration::from_millis(160);
 /// How long a page takes to give way to another.
@@ -42,13 +35,8 @@ pub struct TriggerGrip;
 /// A press on a row that may become a carry, or a finger's scroll.
 #[derive(Clone, Copy, Debug)]
 struct Pressed {
-    pointer: PointerId,
     object: ObjectId,
-    from: Vec2,
-    at: Vec2,
-    since: Duration,
-    grip: bool,
-    scrolls: bool,
+    press: Press,
 }
 
 /// The row on its way.
@@ -247,13 +235,8 @@ pub(super) fn pressed(
     };
     let at = press.pointer.location().position;
     drag.pressed = Some(Pressed {
-        pointer: press.pointer.id,
         object,
-        from: at,
-        at,
-        since: time.elapsed(),
-        grip,
-        scrolls: false,
+        press: Press::new(press.pointer.id, at, grip, time.elapsed()),
     });
 }
 
@@ -500,9 +483,7 @@ pub fn move_the_rows(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     ui: Option<Res<UiScale>>,
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
-    touches: Option<Res<Touches>>,
-    mut moves: MessageReader<PointerMove>,
+    pointers: Pointers,
     mut drag: ResMut<TriggerDrag>,
     mut duel: ResMut<crate::Duel>,
     mut lists: List,
@@ -513,7 +494,6 @@ pub fn move_the_rows(
     let drag = drag.bypass_change_detection();
     drag.spent = drag.spent.saturating_sub(1);
     if rows.is_empty() {
-        moves.clear();
         *drag = TriggerDrag::default();
         // Looked at before it is written: this runs whenever no sheet stands.
         let left = duel.trigger_sheet.as_ref();
@@ -530,22 +510,14 @@ pub fn move_the_rows(
 
     // Where the pointer that pressed is now, and whether it still presses.
     let mut by = 0.0;
-    for moved in moves.read() {
-        if let Some(pressed) = drag.pressed.as_mut()
-            && moved.pointer.id == pressed.pointer
-        {
-            by += moved.pointer.location().position.y - pressed.at.y;
-            pressed.at = moved.pointer.location().position;
-        }
+    if let Some(Pressed { press, .. }) = drag.pressed.as_mut()
+        && let Some(at) = pointers.at(press.pointer)
+    {
+        by = press.goes(at).y;
     }
-    let held = drag.pressed.is_some_and(|pressed| match pressed.pointer {
-        PointerId::Touch(id) => touches
-            .as_ref()
-            .is_some_and(|touches| touches.get_pressed(id).is_some()),
-        _ => mouse
-            .as_ref()
-            .is_some_and(|mouse| mouse.pressed(MouseButton::Left)),
-    });
+    let held = drag
+        .pressed
+        .is_some_and(|pressed| pointers.holds(pressed.press.pointer));
 
     let Some((children, list, place, mut scroll, mut list_node)) = lists.iter_mut().next() else {
         return;
@@ -583,30 +555,24 @@ pub fn move_the_rows(
 
     // ---- the press becomes a carry, a scroll, or nothing -------------------
     if let Some(pressed) = drag.pressed.as_mut() {
-        let far = pressed.at.distance(pressed.from);
-        let touch = pressed.pointer.is_touch();
-        if held && drag.carried.is_none() && !pressed.scrolls {
-            let rested =
-                time.elapsed().saturating_sub(pressed.since) >= crate::ui_button::TOUCH_HOLD;
-            let picks = if touch && !pressed.grip {
-                rested && far <= crate::ui_button::TOUCH_SLOP
-            } else {
-                far > SLOP
-            };
-            if picks && laid.len() > 1 {
-                if let Some((_, row)) = laid.iter().find(|(_, row)| row.object == pressed.object) {
-                    drag.carried = Some(Carried {
-                        object: row.object,
-                        grab: pressed.from.y / ui - list_top + scroll.y - row.top,
-                        to: usize::MAX,
-                    });
-                    crate::triggersheet::carry(&mut duel, Some(row.object));
-                }
-            } else if touch && !pressed.grip && far > crate::ui_button::TOUCH_SLOP {
-                pressed.scrolls = true;
+        if held && drag.carried.is_none() {
+            // A row comes along as soon as a finger has rested on it.
+            let turn = pressed
+                .press
+                .turns(time.elapsed(), crate::ui_button::TOUCH_HOLD);
+            if matches!(turn, Turn::Rests | Turn::Carries)
+                && laid.len() > 1
+                && let Some((_, row)) = laid.iter().find(|(_, row)| row.object == pressed.object)
+            {
+                drag.carried = Some(Carried {
+                    object: row.object,
+                    grab: pressed.press.from.y / ui - list_top + scroll.y - row.top,
+                    to: usize::MAX,
+                });
+                crate::triggersheet::carry(&mut duel, Some(row.object));
             }
         }
-        if held && pressed.scrolls && by != 0.0 {
+        if held && pressed.press.scrolls && by != 0.0 {
             let next = scrolled(
                 scroll.y,
                 -by / ui,
@@ -624,26 +590,14 @@ pub fn move_the_rows(
     let mut aim: Vec<f32> = vec![0.0; laid.len()];
     let mut gap = None;
     if let (Some(carried), Some(pressed)) = (drag.carried.as_mut(), drag.pressed) {
-        let pointer = pressed.at.y / ui - list_top;
+        let pointer = pressed.press.at.y / ui - list_top;
         // A sheet drawn anew has no place on the screen for a frame, and
         // nothing can be measured against it.
         let stands = view > 0.0;
         if held && stands {
-            let push = if pointer < EDGE {
-                (pointer - EDGE).max(-EDGE) / EDGE
-            } else if pointer > view - EDGE {
-                (pointer - view + EDGE).min(EDGE) / EDGE
-            } else {
-                0.0
-            };
-            if push != 0.0 {
-                let next = scrolled(
-                    scroll.y,
-                    push * SCROLL * time.delta_secs(),
-                    list.size().y,
-                    list.content_size().y,
-                    scale,
-                );
+            let by = grasp::edge_scroll(pointer, view, time.delta_secs());
+            if by != 0.0 {
+                let next = scrolled(scroll.y, by, list.size().y, list.content_size().y, scale);
                 if next.to_bits() != scroll.y.to_bits() {
                     scroll.y = next;
                 }
@@ -661,17 +615,8 @@ pub fn move_the_rows(
             } else {
                 row.top + row.off
             };
-            // A row makes room once the carried one covers half of it, from
-            // whichever side it comes.
-            let to = laid
-                .iter()
-                .enumerate()
-                .filter(|(i, (_, other))| {
-                    let middle = other.top + other.height / 2.0;
-                    let edge = if *i > from { at + row.height } else { at };
-                    *i != from && middle < edge
-                })
-                .count();
+            let rows = laid.iter().map(|(_, other)| (other.top, other.height));
+            let to = grasp::place_among(rows, from, (at, row.height));
             // The order goes with the row, so the numbers and what they lead
             // to are said as it moves.
             if stands && to != carried.to {
@@ -703,10 +648,7 @@ pub fn move_the_rows(
     // ---- and one step on the way there --------------------------------------
     let step = crate::hud::motion::exp_step(GLIDE, time.delta_secs() * speed, still);
     for ((entity, row), aim) in laid.iter_mut().zip(aim) {
-        let mut off = row.off + (aim - row.off) * step;
-        if (off - aim).abs() < 0.3 {
-            off = aim;
-        }
+        let off = grasp::glide(row.off, aim, step);
         row.off = off;
         let Ok((.., mut transform, mut layer)) = rows.get_mut(*entity) else {
             continue;
@@ -773,7 +715,10 @@ pub fn move_the_rows(
 
     // ---- let go ---------------------------------------------------------------
     if drag.pressed.is_some() && !held {
-        let scrolls = drag.pressed.take().is_some_and(|pressed| pressed.scrolls);
+        let scrolls = drag
+            .pressed
+            .take()
+            .is_some_and(|pressed| pressed.press.scrolls);
         if let Some(carried) = drag.carried.take() {
             crate::triggersheet::place(&mut duel, carried.object, carried.to);
             crate::triggersheet::carry(&mut duel, None);

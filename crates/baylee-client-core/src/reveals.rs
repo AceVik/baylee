@@ -45,10 +45,51 @@
 //! opponent's tutor on their own turn would then close on the pass that
 //! follows it, before anybody had seen it.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_view::{CardIdentity, LogEntry, LogEvent, LogObject, LogTail, PlayerView};
+use baylee_view::{
+    CardIdentity, LogEntry, LogEvent, LogObject, LogTail, LogZone, Phase, PlayerView,
+};
+use serde::{Deserialize, Serialize};
+
+mod notebook;
+pub use notebook::{Note, Notebook, Page};
+mod action;
+pub use action::Action;
+
+/// Which surface opens when a card is revealed.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Display {
+    /// Full sheet.
+    #[default]
+    Large,
+    /// A pill with the first card.
+    Small,
+    /// Record the cards without opening anything.
+    Book,
+}
+
+impl Display {
+    /// Cycle through the three positions in display order.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Large => Self::Small,
+            Self::Small => Self::Book,
+            Self::Book => Self::Large,
+        }
+    }
+}
+
+/// Device preferences, independent of the seat the player occupies.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Preferences {
+    /// Anyone outside the team.
+    pub others: Display,
+    /// Another player on the same team.
+    pub teammates: Display,
+}
 
 use crate::gamelog::LogBook;
 
@@ -66,6 +107,14 @@ pub struct ShownCard {
     pub card: Option<CardIdentity>,
     /// The registry token, for a token.
     pub token: Option<u16>,
+    /// Origin when the line establishes one.
+    pub from: Option<LogZone>,
+    /// Destination when public.
+    pub to: Option<LogZone>,
+    /// Earlier sighting of this card on the same page.
+    pub previous: Option<u32>,
+    /// Certainty of this particular copy's placement when read in the notebook.
+    pub certain: bool,
 }
 
 /// One seat's reveal, as it is held up.
@@ -78,16 +127,53 @@ pub struct Reveal {
     /// Counts every reveal this game held up, from 1, so a renderer can tell
     /// one reveal from the next that shows the same card.
     pub number: u64,
+    /// Turn of the reveal, even if read a turn later.
+    pub turn: u32,
+    /// Phase recorded by the host.
+    pub phase: Option<Phase>,
+    /// A named public source, when explicitly supplied.
+    pub cause: Option<CardIdentity>,
+    /// How many times this group was shown.
+    pub times: u32,
+    /// Start folded to the pill.
+    pub small: bool,
+    done: bool,
 }
 
 /// The reveals this seat is being shown, oldest first.
 #[derive(Clone, Default, Debug)]
+#[allow(clippy::struct_excessive_bools)] // Spectating, tile mode, the settings menu and an unsaved preference are independent.
 pub struct Reveals {
     queue: VecDeque<Reveal>,
     /// The `seq` of the view that came with the last telling from line 0:
     /// every chunk of that telling is history.
     retold: Option<u64>,
+    /// Unprojected lines between two chunks of a long retelling.
+    history: Option<Notebook>,
+    /// One public reveal and its moves can straddle two chunks. Do not
+    /// match a later private move just because an old handle was reused.
+    history_shown: BTreeSet<ObjectId>,
+    history_time: Option<(u32, u64)>,
     numbered: u64,
+    cursor: Option<usize>,
+    /// What this seat has seen in this game.
+    pub notebook: Notebook,
+    /// Which reveals to stand up.
+    pub preferences: Preferences,
+    /// Whether a local change still needs saving.
+    pub changed_preferences: bool,
+    /// Other seats on this player's team, from the public roster.
+    pub teammates: Vec<PlayerId>,
+    /// A spectator did not make the choices of the seat they are following.
+    pub watching: bool,
+    /// Show cards instead of rows.
+    pub tiles: bool,
+    /// Type selected in this page's statistics.
+    pub kind: Option<crate::deckbuilder::Group>,
+    /// The two display controls are open.
+    pub options: bool,
+    /// Last sheet explicitly dismissed, for its flight out.
+    pub dismissed: Option<u64>,
 }
 
 impl Reveals {
@@ -104,67 +190,193 @@ impl Reveals {
     ///
     /// Returns whether a reveal was queued.
     pub fn heard(&mut self, tail: &LogTail, view: &PlayerView, new: &[LogEntry]) -> bool {
-        if tail.entries.is_empty() {
-            // A question asked again carries `{from: 0, entries: []}`; it
-            // tells nothing, and must not mark the frames after it history.
-            return false;
-        }
-        if tail.from == 0 {
+        if tail.from == 0 && !tail.entries.is_empty() {
             self.retold = Some(view.seq);
+            self.history = None;
+            self.history_shown.clear();
         }
-        if self.retold == Some(view.seq) {
-            return false;
+        let history = self.retold == Some(view.seq);
+        let lines = if history { &tail.entries[..] } else { new };
+        let before = self.notebook.clone();
+        if history {
+            self.notebook = self.history.take().unwrap_or_default();
+        } else {
+            self.history = None;
+            self.history_shown.clear();
         }
         let mut found: Vec<Reveal> = Vec::new();
-        for entry in new {
-            let LogEvent::Revealed { player, cards } = &entry.event else {
-                continue;
-            };
-            if *player == view.seat {
-                continue;
+        for (i, entry) in lines.iter().enumerate() {
+            let shown_move = self.shown_move(entry);
+            if !history {
+                self.collect(&mut found, entry, &lines[i + 1..], view);
             }
-            let shown = cards.iter().filter_map(|object| match object {
-                LogObject::Known {
-                    id, card, token, ..
-                } if (card.is_some() || token.is_some())
-                    && !view.looking_at.iter().any(|o| o.id == *id) =>
-                {
-                    Some(ShownCard {
-                        id: *id,
-                        card: *card,
-                        token: *token,
-                    })
+            self.notebook.read(entry, view.seat, shown_move);
+        }
+        if history {
+            self.history = Some(self.notebook.clone());
+            self.notebook.open = before.open;
+            self.notebook.hand_only = before.hand_only;
+            self.notebook.pins.clone_from(&before.pins);
+        }
+        self.notebook.observe(view);
+        self.notebook.changed_since(&before);
+        self.enqueue(found)
+    }
+
+    fn shown_move(&mut self, line: &LogEntry) -> bool {
+        let time = (line.turn, line.at);
+        if self.history_time != Some(time) {
+            self.history_shown.clear();
+            self.history_time = Some(time);
+        }
+        match &line.event {
+            LogEvent::Revealed { cards, .. } => {
+                self.history_shown
+                    .extend(cards.iter().filter_map(|o| match o {
+                        LogObject::Known { id, .. } => Some(*id),
+                        _ => None,
+                    }));
+            }
+            LogEvent::Moved { object, .. } => {
+                if let LogObject::Known { id, .. } = object {
+                    return self.history_shown.remove(id);
                 }
-                LogObject::Known { .. } | LogObject::FaceDown { .. } | LogObject::Hidden => None,
+            }
+            _ => self.history_shown.clear(),
+        }
+        false
+    }
+
+    fn collect(
+        &self,
+        found: &mut Vec<Reveal>,
+        entry: &LogEntry,
+        following: &[LogEntry],
+        view: &PlayerView,
+    ) {
+        let LogEvent::Revealed {
+            player,
+            cards,
+            reveal_context,
+        } = &entry.event
+        else {
+            return;
+        };
+        let mode = if self.teammates.contains(player) {
+            self.preferences.teammates
+        } else {
+            self.preferences.others
+        };
+        if (*player == view.seat && !self.watching) || mode == Display::Book {
+            return;
+        }
+        let shown = cards.iter().filter_map(|object| match object {
+            LogObject::Known {
+                id, card, token, ..
+            } if (card.is_some() || token.is_some())
+                && !view.looking_at.iter().any(|o| o.id == *id) =>
+            {
+                let route = following
+                    .iter()
+                    .take_while(|l| l.turn == entry.turn)
+                    .find_map(|l| match &l.event {
+                        LogEvent::Moved {
+                            object: LogObject::Known { id: moved, .. },
+                            from,
+                            to,
+                            ..
+                        } if moved == id => Some((*from, *to)),
+                        _ => None,
+                    });
+                Some(ShownCard {
+                    id: *id,
+                    card: *card,
+                    token: *token,
+                    from: reveal_context
+                        .origin
+                        .or_else(|| route.map(|(from, _)| from)),
+                    to: route.map(|(_, to)| to),
+                    previous: card.and_then(|c| self.notebook.previous(*player, c)),
+                    certain: true,
+                })
+            }
+            LogObject::Known { .. } | LogObject::FaceDown { .. } | LogObject::Hidden => None,
+        });
+        // A neighbouring cast is an announcement. Only the log can name
+        // which effect was resolving when these cards were shown.
+        let cause = reveal_context.cause;
+        let same = |r: &Reveal| r.player == *player && r.turn == entry.turn && r.cause == cause;
+        if !found.iter().any(same) {
+            found.push(Reveal {
+                player: *player,
+                cards: Vec::new(),
+                number: 0,
+                turn: entry.turn,
+                phase: entry.phase,
+                cause,
+                times: entry.repeat.max(1),
+                small: mode == Display::Small,
+                done: false,
             });
-            // One frame's reveals by one seat are one picture: a search that
-            // reveals and an effect that reveals again are read together.
-            if !found.iter().any(|r| r.player == *player) {
-                found.push(Reveal {
-                    player: *player,
-                    cards: Vec::new(),
-                    number: 0,
-                });
-            }
-            let Some(reveal) = found.iter_mut().find(|r| r.player == *player) else {
-                continue;
-            };
-            for card in shown {
-                if !reveal.cards.iter().any(|c| c.id == card.id) {
-                    reveal.cards.push(card);
-                }
+        }
+        let Some(reveal) = found.iter_mut().find(|r| same(r)) else {
+            return;
+        };
+        for card in shown {
+            if !reveal.cards.iter().any(|c| c.id == card.id) {
+                reveal.cards.push(card);
             }
         }
+    }
+
+    /// The public zones and public hand counts can change without log lines.
+    pub fn observe(&mut self, view: &PlayerView) {
+        let before = self.notebook.clone();
+        self.notebook.observe(view);
+        self.notebook.changed_since(&before);
+    }
+
+    fn enqueue(&mut self, found: Vec<Reveal>) -> bool {
         let mut queued = false;
         for mut reveal in found.into_iter().filter(|r| !r.cards.is_empty()) {
+            if let Some(held) = self.queue.iter_mut().find(|r| {
+                r.turn == reveal.turn
+                    && r.player == reveal.player
+                    && r.cause == reveal.cause
+                    && r.cards.len() == reveal.cards.len()
+                    && r.cards.iter().zip(&reveal.cards).all(|(a, b)| {
+                        (r.cause.is_some() || a.id == b.id)
+                            && a.card.map(|c| c.index) == b.card.map(|c| c.index)
+                            && a.token == b.token
+                    })
+            }) {
+                held.times = held.times.saturating_add(reveal.times);
+                continue;
+            }
+            let current = self.current().map(|r| r.number);
+            self.queue
+                .retain(|r| !r.done || r.turn == reveal.turn || current == Some(r.number));
+            self.cursor = self
+                .queue
+                .iter()
+                .position(|r| Some(r.number) == current)
+                .or(Some(self.queue.len()));
             self.numbered += 1;
             reveal.number = self.numbered;
             self.queue.push_back(reveal);
             queued = true;
-            if self.queue.len() > 1 + WAITING_CAP {
+            if self.waiting() > WAITING_CAP {
                 // The oldest *waiting* one, never the one standing: taking
                 // that away would be a picture vanishing under the player.
-                self.queue.remove(1);
+                if let Some(i) = self
+                    .queue
+                    .iter()
+                    .enumerate()
+                    .find_map(|(i, r)| (!r.done && Some(i) != self.cursor).then_some(i))
+                {
+                    self.queue.remove(i);
+                    self.cursor = self.cursor.map(|c| c - usize::from(i < c));
+                }
             }
         }
         queued
@@ -184,20 +396,66 @@ impl Reveals {
     /// The reveal standing now.
     #[must_use]
     pub fn current(&self) -> Option<&Reveal> {
-        self.queue.front()
+        self.queue.get(self.cursor?)
     }
 
     /// How many wait behind it.
     #[must_use]
     pub fn waiting(&self) -> usize {
-        self.queue.len().saturating_sub(1)
+        self.queue
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| !r.done && Some(*i) != self.cursor)
+            .count()
     }
 
     /// The player put the standing reveal away: the next one, if any, stands
     /// up in its place. The only way a reveal goes (owner, 10.10.2026: it
     /// stays until the player reacts). Returns whether there was one.
     pub fn dismiss(&mut self) -> bool {
-        self.queue.pop_front().is_some()
+        self.kind = None;
+        if self.notebook.open.take().is_some() {
+            self.options = false;
+            return true;
+        }
+        let Some(i) = self.cursor else { return false };
+        self.dismissed = Some(self.queue[i].number);
+        self.queue[i].done = true;
+        self.cursor = self.queue.iter().position(|r| !r.done);
+        self.options = false;
+        true
+    }
+
+    /// Put all waiting sheets away, keeping this turn's history.
+    pub fn dismiss_all(&mut self) {
+        self.kind = None;
+        self.dismissed = self.current().map(|s| s.number);
+        for reveal in &mut self.queue {
+            reveal.done = true;
+        }
+        self.cursor = None;
+        self.options = false;
+    }
+
+    /// The one-based position and number of sheets in reach.
+    #[must_use]
+    pub fn position(&self) -> (usize, usize) {
+        (self.cursor.map_or(0, |i| i + 1), self.queue.len())
+    }
+
+    /// Read the neighbouring sheet without dismissing this one.
+    pub fn step(&mut self, forward: bool) {
+        if let Some(i) = self.cursor {
+            let next = if forward {
+                (i + 1).min(self.queue.len() - 1)
+            } else {
+                i.saturating_sub(1)
+            };
+            if next != i {
+                self.kind = None;
+                self.cursor = Some(next);
+            }
+        }
     }
 }
 

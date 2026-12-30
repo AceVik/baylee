@@ -354,8 +354,17 @@ fn a_row_is_lit_under_the_pointer_and_never_grows() {
             baylee_client_core::test_support::ViewBuilder::new(2)
                 .with_graveyard(
                     0,
-                    (10..16)
-                        .map(|s| baylee_client_core::test_support::printed(s, 0, "Forest", 1))
+                    // More than a few: those are drawn as cards in every
+                    // view.
+                    (0..12u16)
+                        .map(|s| {
+                            baylee_client_core::test_support::printed(
+                                10 + u32::from(s),
+                                0,
+                                "Forest",
+                                s,
+                            )
+                        })
                         .collect(),
                 )
                 .build(),
@@ -377,7 +386,7 @@ fn a_row_is_lit_under_the_pointer_and_never_grows() {
         let rows = lifts(&mut app);
         assert_eq!(
             rows.len(),
-            6,
+            12,
             "{mode:?}: the list drew a row per card in the pile, and did \
              not: {rows:?}"
         );
@@ -390,7 +399,7 @@ fn a_row_is_lit_under_the_pointer_and_never_grows() {
 
     let mut app = dialog_in(ViewMode::Grid);
     let tiles = lifts(&mut app);
-    assert_eq!(tiles.len(), 6, "the grid drew a tile per card: {tiles:?}");
+    assert_eq!(tiles.len(), 12, "the grid drew a tile per card: {tiles:?}");
     assert!(
         tiles.iter().all(|lift| *lift > 0.0),
         "nothing in this dialog lifts at all, so the rows standing at zero \

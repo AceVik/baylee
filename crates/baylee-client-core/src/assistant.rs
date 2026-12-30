@@ -16,6 +16,7 @@
 
 use crate::cardquery::{self, Key, Value};
 mod prints;
+pub mod zone;
 use crate::i18n::{Lang, Phrase};
 use crate::lobby::play::{ClockChoice, ClockPreset, Decks, Kind, TableDraft, clock_label};
 use baylee_core::preset::TableMode;
@@ -62,8 +63,9 @@ pub const fn declined(reason: Declined) -> Phrase {
         Declined::Running => Phrase::AssistRunning,
         Declined::Exhausted => Phrase::AssistExhausted,
         Declined::Busy => Phrase::AssistBusy,
-        // The zone dialog, the only one that can ask for too much, says more.
-        Declined::TooLarge | Declined::Other => Phrase::AssistFailed,
+        // Only the zone dialog can ask about too much.
+        Declined::TooLarge => Phrase::ZoneHelpTooMany,
+        Declined::Other => Phrase::AssistFailed,
     }
 }
 

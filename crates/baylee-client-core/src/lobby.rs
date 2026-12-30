@@ -28,6 +28,7 @@ pub mod hosted;
 pub mod library;
 pub mod local_table;
 pub mod observations;
+mod ownlist;
 pub mod play;
 pub mod profilebook;
 pub mod resume;
@@ -1446,6 +1447,8 @@ pub struct Lobby {
     /// A deck was asked for from its tile and has not landed: a failure takes
     /// the player back to the list instead of leaving an empty builder.
     opening_deck: bool,
+    /// The list of the deck being played, for the table.
+    own_list: ownlist::OwnList,
     /// A house deck just copied by **Add and use**: once the list names it,
     /// it becomes the next game's deck.
     use_once_listed: Option<String>,

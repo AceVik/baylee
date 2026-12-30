@@ -25,8 +25,8 @@ KindTeamsAbout = Side by side. You win together.
 # A game type; the product's own name.
 KindGiant = Two-Headed Giant
 
-# What it is, for somebody who never played it.
-KindGiantAbout = Two pairs, each with one turn and one life.
+# What Two-Headed Giant is, for somebody who never played it. The two of a pair take one turn together and have one life total together, not a single life.
+KindGiantAbout = Two pairs. Each pair shares its turn and its life total.
 
 # A game type.
 KindStar = Star

@@ -246,10 +246,19 @@ fn a_frame_after_a_long_absence_dials_once_and_says_the_line_was_lost() {
 fn connectivity_loss_drops_both_previously_queued_and_new_input_until_a_view_arrives() {
     let (mut app, link, _) = app_with(LinkState::Down, ORDINARY);
     with_lifecycle(&mut app, DuelPhase::Playing);
+    let asks = |app: &mut App| {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.receive_choice(Pending::YesNo {
+            player: PlayerId::new(0),
+            prompt: baylee_engine::choice::YesNoPrompt::Generic,
+            source: None,
+        });
+    };
+    asks(&mut app);
     {
         let mut duel = app.world_mut().resource_mut::<Duel>();
         duel.curtain_up = true;
-        duel.submit(PlayerAction::YesNo(false));
+        assert!(duel.submit(PlayerAction::YesNo(false)));
     }
     advance(&mut app, 0.1);
     *link.lock().unwrap() = LinkState::Connecting;
@@ -263,9 +272,12 @@ fn connectivity_loss_drops_both_previously_queued_and_new_input_until_a_view_arr
     *link.lock().unwrap() = LinkState::Up;
     advance(&mut app, 0.1);
     assert!(app.world().resource::<Messages<Sent>>().is_empty());
-    app.world_mut()
+    asks(&mut app);
+    let answers = app
+        .world_mut()
         .resource_mut::<Duel>()
         .submit(PlayerAction::YesNo(true));
+    assert!(answers, "an answer that never left is not given");
     advance(&mut app, 0.1);
     assert_eq!(app.world().resource::<Messages<Sent>>().len(), 1);
 }
@@ -768,6 +780,8 @@ fn an_answer_about_life_lost_with_the_link_is_given_again() {
     assert_eq!(duel.outbox, no, "the first symbol's answer, again");
     // Sent this time, and the second symbol's question gets its own.
     duel.take_outbox();
+    let asked = duel.interaction.take().expect("a question");
+    duel.interaction = Some(Interaction::new(asked.pending().clone(), PlayerId::new(0)));
     take_the_chosen_life(&mut duel);
     assert_eq!(duel.outbox, [PlayerAction::YesNo(true)]);
 }

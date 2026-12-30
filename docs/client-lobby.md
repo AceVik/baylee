@@ -1464,7 +1464,7 @@ administrator sees"):
   eight. Over each stand the seat's colour and name, how long the game has been
   waiting for it, and a button for its library and its sideboard. On a phone the
   tab on the shelf opens them.
-- **A library** opens in the zone browser in its order from the top, with the
+- **A library** opens in the zone dialog in its order from the top, with the
   browser's search and each card's place (`#12`), from that button, from the pile
   on the table and from the browser's tabs. *All* lists no library: it is a
   hundred cards nobody asked for.

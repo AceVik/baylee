@@ -826,7 +826,7 @@ impl Writer<'_> {
                     vec![Piece::plain(label)],
                 )
             }
-            LogEvent::Revealed { player, cards } => self.about(
+            LogEvent::Revealed { player, cards, .. } => self.about(
                 *player,
                 Phrase::LogRevealedYou,
                 Phrase::LogRevealed,

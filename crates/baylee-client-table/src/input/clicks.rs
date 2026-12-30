@@ -2,6 +2,8 @@
 
 #[allow(clippy::wildcard_imports)] // the input module's shared vocabulary
 use super::*;
+use crate::hud::tray::stand;
+use baylee_client_core::browser::spot::Spot;
 
 fn sort_hand(duel: &mut Duel, order: crate::hand_order::HandOrder) {
     duel.hand_order = order;
@@ -89,6 +91,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         MenuAction::DismissReveal => {
             duel.reveals.dismiss();
         }
+        MenuAction::Reveal(action) => crate::hud::revealed::act(duel, action),
         MenuAction::AsASpectator | MenuAction::OpenHidden(_) => duel.administrators_click(action),
         MenuAction::FoldReveal => {
             let number = duel.reveals.current().map(|r| r.number);
@@ -437,6 +440,96 @@ fn trigger_sheet_click(
             .is_some_and(|drag| drag.takes_the_click())
 }
 
+/// Out to the band, or back to where it was. It is a toggle over one
+/// question, `is_maximised`, rather than a remembered flag, because the
+/// window can be resized under a maximised sheet and a flag would then be
+/// saying something the rectangle does not.
+///
+/// `duel.tray_restore` is the other half and is *not* the store: what the
+/// sheet goes back to is the last rectangle the player arranged, and the
+/// store now holds the band. Nothing restores to a placement nobody chose,
+/// which is why an empty `tray_restore` restores to centred rather than to
+/// whatever `settings.zone_browser` last was.
+pub(super) fn grow_or_restore(
+    duel: &mut Duel,
+    settings: &mut ClientSettings,
+    glide: Option<&mut TrayGlide>,
+    band: (f32, f32),
+) {
+    if !stand::is_the_players(duel) {
+        return;
+    }
+    let now = match (duel.tray_stand, duel.browser.for_choice()) {
+        (at, true) => at.place(band).0,
+        _ => stand::looked_from(&duel.browser, settings, band, f32::INFINITY).0,
+    };
+    let next = if now.is_maximised(band) {
+        duel.tray_restore
+            .take()
+            .map_or_else(|| Placement::centred(band), |p| p.fit(band))
+    } else {
+        duel.tray_restore = Some(now);
+        Placement::maximised(band)
+    };
+    stand::put(duel, settings, next, None, band);
+    settings.save();
+    if let Some(glide) = glide {
+        glide.fly(now, next);
+    }
+}
+
+/// The dialog's presses that change the answer without a row: a chosen card
+/// put back, every card taken, the last change undone.
+fn change_the_answer(
+    duel: &mut Duel,
+    entity: Entity,
+    tray: &mut TrayWidgets,
+    parents: &Query<&ChildOf>,
+) -> bool {
+    if let Some(card) = find_in_lineage(entity, &tray.taken, parents) {
+        // That very card, whatever shares its line in the list.
+        if let Some(it) = duel.building() {
+            it.toggle(card.object);
+        }
+    } else if find_in_lineage(entity, &tray.folds, parents).is_some() {
+        duel.browser.show_others();
+    } else if let Some(act) = find_in_lineage(entity, &tray.acts_of_it, parents) {
+        act.on(&mut duel.browser);
+    } else if let Some(act) = find_in_lineage(entity, &tray.helps, parents) {
+        let words = find_in_lineage(entity, &tray.ready, parents);
+        act.on(&mut duel.browser, words, tray.help.as_deref_mut());
+    } else if find_in_lineage(entity, &tray.all, parents).is_some() {
+        if let Some(it) = duel.building() {
+            it.take_everything();
+        }
+    } else if find_in_lineage(entity, &tray.undo, parents).is_some() {
+        if let Some(it) = duel.building() {
+            it.undo_last_edit();
+        }
+    } else if find_in_lineage(entity, &tray.none_back, parents).is_some() {
+        duel.takes_none_back();
+    } else {
+        return false;
+    }
+    true
+}
+
+/// A press on a card of the list. The second of two in a row sends it, where
+/// one card is the whole answer.
+fn press_card(duel: &mut Duel, card: ObjectId, twice: bool) {
+    let whole = twice && one_card_answers(duel);
+    let picked = |duel: &Duel| super::activation::line_is_taken(duel, card);
+    if !(whole && picked(duel)) {
+        super::activation::activate_row(duel, card);
+    }
+    if whole
+        && picked(duel)
+        && let Some(action) = committed_answer(duel)
+    {
+        duel.submit(action);
+    }
+}
+
 pub(super) fn browser_click(
     duel: &mut Duel,
     entity: Entity,
@@ -446,12 +539,23 @@ pub(super) fn browser_click(
     if trigger_sheet_click(duel, entity, tray, parents) {
         return true;
     }
+    // The buttons on a line stand inside it and are asked first.
+    if let Some(step) = find_in_lineage(entity, &tray.steps, parents) {
+        super::activation::step_the_line(duel, step.object, step.more);
+        return true;
+    }
     if let Some(card) = find_in_lineage(entity, &tray.cards, parents) {
         duel.browser.stop_typing();
+        duel.browser.point_out(card.object);
         // A hidden card is read and never played: whoever is shown it holds
         // no seat.
         if duel.hidden_card(card.object).is_none() {
-            activate_card(duel, card.object);
+            // The keys go on from the card that was pressed. A look round the
+            // piles leaves them to the table.
+            if duel.browser.answers_here(duel.interaction.as_ref()) {
+                duel.browser.stand_on(Spot::Row(card.object));
+            }
+            press_card(duel, card.object, tray.again(Pressed::Card(card.object)));
         }
         return true;
     }
@@ -459,18 +563,13 @@ pub(super) fn browser_click(
     // that would work, so a refusal here is a sheet one frame behind the
     // model, and the next frame draws it right.
     if let Some(slot) = find_in_lineage(entity, &tray.slots, parents) {
-        if let Some(it) = duel.interaction.as_mut() {
+        if let Some(it) = duel.building() {
             it.place_held(slot.0);
         }
         return true;
     }
-    // A tab inside the open tray ticks a zone's box; a chip outside it opens
-    // and closes the whole panel. Two different jobs, so two components.
-    //
-    // "Alle" is the one chip that is not a box being ticked — it is every box
-    // being cleared, which is the same state and is why `Browser` keeps one
-    // set and not a set plus a flag. Everything else toggles, so a second
-    // click on a pile takes it back out of the merge.
+    // The box at the end of a pile's row stands inside that row and is asked
+    // first: it adds the pile to what is listed, where the row shows it alone.
     if let Some(tab) = find_in_lineage(entity, &tray.tabs, parents) {
         match tab.zone {
             Some(zone) => duel.browser.tick(zone),
@@ -478,48 +577,31 @@ pub(super) fn browser_click(
         }
         return true;
     }
+    if let Some(pile) = find_in_lineage(entity, &tray.piles, parents) {
+        duel.browser.show(pile.zone);
+        return true;
+    }
+    if change_the_answer(duel, entity, tray, parents) {
+        return true;
+    }
     if find_in_lineage(entity, &tray.close, parents).is_some() {
-        duel.browser.toggle_by_hand();
+        duel.put_the_sheet_down();
+        return true;
+    }
+    if find_in_lineage(entity, &tray.bar, parents).is_some() {
+        duel.bring_the_question_back();
         return true;
     }
     // The same call from the other end. The button on the ledge is the only
     // one of the two that is drawn while the sheet is *down*, which is what
     // makes "minimised" a true word for the state `close` writes.
     if find_in_lineage(entity, &tray.zones, parents).is_some() {
-        duel.browser.toggle_by_hand();
+        duel.toggle_the_sheet();
         return true;
     }
-    // Out to the band, or back to where it was. It is a toggle over one
-    // question — `is_maximised` — rather than a remembered flag, because the
-    // window can be resized under a maximised sheet and a flag would then be
-    // saying something the rectangle does not.
-    //
-    // `duel.tray_restore` is the other half and is *not* the store: what the
-    // sheet goes back to is the last rectangle the player arranged, and the
-    // store now holds the band. Nothing restores to a placement nobody chose,
-    // which is why an empty `tray_restore` restores to centred rather than to
-    // whatever `settings.zone_browser` last was.
     if find_in_lineage(entity, &tray.grow, parents).is_some() {
         let band = crate::hud::band_of(&tray.windows, tray.ui.as_deref());
-        let now = tray
-            .settings
-            .zone_browser
-            .map_or_else(|| Placement::centred(band), |p| p.fit(band));
-        let next = if now.is_maximised(band) {
-            duel.tray_restore
-                .take()
-                .map_or_else(|| Placement::centred(band), |p| p.fit(band))
-        } else {
-            duel.tray_restore = Some(now);
-            Placement::maximised(band)
-        };
-        tray.settings.zone_browser = Some(next);
-        tray.settings.save();
-        *tray.glide = TrayGlide(Some(Flight {
-            from: now,
-            to: next,
-            t: 0.0,
-        }));
+        grow_or_restore(duel, &mut tray.settings, Some(&mut tray.glide), band);
         return true;
     }
     // The dialog's way out, which exists only when the question's minimum is
@@ -529,7 +611,10 @@ pub(super) fn browser_click(
     // confirmed after. There is no cancel on the wire; the two together are
     // the closest thing to one there is.
     if find_in_lineage(entity, &tray.cancel, parents).is_some() {
-        if let Some(it) = duel.interaction.as_mut() {
+        if !duel.means_none() {
+            return true;
+        }
+        if let Some(it) = duel.building() {
             it.cancel();
         }
         if let Some(action) = duel.interaction.as_ref().and_then(Interaction::confirm) {
@@ -537,12 +622,24 @@ pub(super) fn browser_click(
         }
         return true;
     }
+    controls_of_the_list(duel, entity, tray, parents)
+}
+
+/// A click on what says how the list is shown: its order, its shape, the
+/// search box with its builder, and the head it is moved by.
+fn controls_of_the_list(
+    duel: &mut Duel,
+    entity: Entity,
+    tray: &mut TrayWidgets,
+    parents: &Query<&ChildOf>,
+) -> bool {
     if let Some(sort) = find_in_lineage(entity, &tray.sort, parents) {
         if sort.reverse {
             duel.browser.reverse();
         } else {
             duel.browser.cycle_sort();
         }
+        stand::keep_the_order(&duel.browser, &mut tray.settings);
         return true;
     }
     // The one control on this panel that writes to the settings store rather
@@ -551,11 +648,8 @@ pub(super) fn browser_click(
     // to pick it again next launch. Saved on the click and not on a timer —
     // it is one small file and a click is the moment the player decided.
     if let Some(view) = find_in_lineage(entity, &tray.views, parents) {
-        let mode = view.mode;
-        if tray.settings.zone_view != mode {
-            tray.settings.zone_view = mode;
-            tray.settings.save();
-        }
+        let few = stand::is_few(duel);
+        stand::show_as(&duel.browser, &mut tray.settings, view.mode, few);
         return true;
     }
     // The builder's own buttons, before the box they sit under: the panel is
@@ -575,9 +669,16 @@ pub(super) fn browser_click(
     // the next one, so a player can leave the panel open and keep playing.
     // A click here also shuts the builder: the box and the builder are two
     // editors of one string, and only one of them may hold the caret.
+    if find_in_lineage(entity, &tray.grips, parents).is_some() {
+        if tray.again(Pressed::Head) && !tray.grow.is_empty() {
+            let band = crate::hud::band_of(&tray.windows, tray.ui.as_deref());
+            grow_or_restore(duel, &mut tray.settings, Some(&mut tray.glide), band);
+        }
+        return true;
+    }
     if find_in_lineage(entity, &tray.filter, parents).is_some() {
         duel.browser.close_builder();
-        if duel.browser.is_typing() {
+        if duel.browser.types_in_the_box() {
             duel.browser.stop_typing();
         } else {
             duel.browser.start_typing();

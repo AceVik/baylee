@@ -626,10 +626,7 @@ mod tests {
              mit Planechase und fünf Ländern."
         );
         draft.modes.switch(TableMode::SameDeck, true);
-        assert!(
-            de(&draft)
-                .ends_with("mit Planechase, fünf Ländern und demselben Deck für alle.")
-        );
+        assert!(de(&draft).ends_with("mit Planechase, fünf Ländern und demselben Deck für alle."));
         let mut draft = TableDraft::with_decks("modern");
         draft.press_decks(&RulesPress::Format("pauper".into()), &[]);
         draft.seat(6);

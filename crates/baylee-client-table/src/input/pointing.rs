@@ -110,6 +110,15 @@ pub fn pointer(
         if duel.inspection.consumed(click.pointer.id) || touched.reading.blocked(click.pointer.id) {
             continue;
         }
+        // The click that ends a carry or a scroll is no press on what it
+        // ended over, in the dialog or at the table behind it.
+        if tray
+            .card_drag
+            .as_ref()
+            .is_some_and(|drag| drag.takes_the_click())
+        {
+            continue;
+        }
         // While the free table's boards are being arranged, the table's own
         // presses — a card, a pile, the felt, a seat's plate or step — move
         // boards (`free::hold_the_boards`) and answer nothing here; the HUD
@@ -436,7 +445,7 @@ pub fn pointer(
                     None
                 }
                 PromptAction::DamageAmount(value) => {
-                    if let Some(interaction) = duel.interaction.as_mut()
+                    if let Some(interaction) = duel.building()
                         && matches!(
                             interaction.pending(),
                             baylee_engine::choice::Pending::ChooseNumber {
@@ -455,9 +464,22 @@ pub fn pointer(
             }
             continue;
         }
-        // A click on nothing interactive closes the card preview.
+        // Bevy still sends the click of a control that was drawn anew since it
+        // was pressed, on what is gone. That is no click beside it.
+        if !tray.nodes.contains(e) {
+            continue;
+        }
+        // A click on nothing interactive closes the card preview, and beside
+        // a question's dialog it puts the dialog aside.
         duel.hovered = None;
         duel.hovered_at = None;
+        if duel.browser.is_open()
+            && duel.browser.answering()
+            && !choices.dragged(click)
+            && find_in_lineage(e, &tray.panel, &parents).is_none()
+        {
+            duel.put_the_sheet_down();
+        }
     }
 
     // The tap nobody heard, sent here — `docs/observed-faults.md` 35.
@@ -587,9 +609,11 @@ pub fn pointer_hover(
     mut overs: MessageReader<PointerOver>,
     mut outs: MessageReader<PointerOut>,
     mut moves: MessageReader<bevy::window::CursorMoved>,
-    (mut grace, mut choice_touch, windows, pointers): (
+    (mut grace, mut choice_touch, carried, on_the_way, windows, pointers): (
         Local<u8>,
         ChoiceTouch,
+        Option<Res<crate::hud::tray::drag::CardDrag>>,
+        Query<(), With<crate::hud::tray::settle::Settling>>,
         Query<&Window, Changed<Window>>,
         Query<(
             &bevy::picking::pointer::PointerId,
@@ -616,6 +640,18 @@ pub fn pointer_hover(
     ),
     mut duel: ResMut<Duel>,
 ) {
+    // Nothing is read under a card that is on its way.
+    if carried.is_some_and(|drag| drag.carries()) {
+        overs.clear();
+        outs.clear();
+        moves.clear();
+        if duel.hovered.is_some() {
+            duel.hovered = None;
+            duel.hovered_at = None;
+        }
+        *last = None;
+        return;
+    }
     // `hovered` has four writers and only one of them is this system. A hover
     // this system did not write knows nothing about where it came from, so it
     // is `Elsewhere` — which is the permissive answer, and has to be: the
@@ -722,6 +758,9 @@ pub fn pointer_hover(
                     || cards.iter().any(|v| v.object == object)
                     || seen_in_a_pile(&duel, object)
                     || duel.hidden_card(object).is_some()
+                    // A row shown large by its key, of a library being
+                    // searched: that card lies nowhere else.
+                    || tray_cards.iter().any(|t| t.object == object)
             }
         };
         if !alive {
@@ -817,6 +856,11 @@ pub fn pointer_hover(
                     HoverSource::Hand
                 };
             } else if let Some((row, t)) = lineage_bearer(over.entity, &tray_cards, &parents) {
+                // A card gliding home from under the pointer is not one the
+                // pointer went to.
+                if on_the_way.contains(row) {
+                    continue;
+                }
                 // A row or tile in the zone browser: placed beside the row's
                 // or tile's box in logical window pixels (`PreviewAt::in_ui`
                 // divides the UI scale back out), preferring the right window

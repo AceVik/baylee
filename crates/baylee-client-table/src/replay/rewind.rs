@@ -128,6 +128,13 @@ impl Duel {
             table_pattern: old.table_pattern,
             // Counts on: the first question after a jump is a new one too.
             question_number: old.question_number,
+            // ---- forgotten: a replay answers nothing, so nothing is put
+            // aside or half built in one.
+            kept_draft: None,
+            in_flight: None,
+            aside: Default::default(),
+            answered_for: Default::default(),
+            written: Default::default(),
             hand_order: old.hand_order,
             hand_groups: old.hand_groups,
             statics: old.statics,
@@ -176,6 +183,7 @@ impl Duel {
             resize_drag: old.resize_drag,
             tray_drag: old.tray_drag,
             tray_restore: old.tray_restore,
+            tray_stand: old.tray_stand,
             browser: old.browser,
             game_menu: old.game_menu,
             steps_open: old.steps_open,

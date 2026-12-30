@@ -217,9 +217,34 @@ impl Duel {
     /// Queuing rather than sending directly keeps every mutation of the game on
     /// one system boundary, which is what lets input handlers stay plain
     /// functions of the board model.
-    pub fn submit(&mut self, action: PlayerAction) {
-        if self.link_note.is_some() || self.refuses_unsettled(&action) {
-            return;
+    ///
+    /// It is also the one door there is, so this is where an action that has
+    /// no place in the question standing stays: [`guard::admits`] decides,
+    /// for a click, a drag, a key, the controller and the client's own
+    /// standing orders alike. What stays is said in one sentence, where there
+    /// is one to say. Returns whether it left.
+    pub fn submit(&mut self, action: PlayerAction) -> bool {
+        self.send(action, true)
+    }
+
+    /// [`Self::submit`] for what the client sends on the player's standing
+    /// word and not on a press: kept back, it says nothing.
+    pub(crate) fn submit_quietly(&mut self, action: PlayerAction) -> bool {
+        self.send(action, false)
+    }
+
+    fn send(&mut self, action: PlayerAction, aloud: bool) -> bool {
+        if self.link_note.is_some() {
+            return false;
+        }
+        if let Err(held) = baylee_client_core::guard::admits(self.standing(), &action) {
+            if aloud {
+                self.say_held(held);
+            }
+            return false;
+        }
+        if self.refuses_unsettled(&action) {
+            return false;
         }
         if self.trigger_sheet.is_some()
             && let PlayerAction::Arrange { piles } = &action
@@ -293,6 +318,7 @@ impl Duel {
             i.mark_sent();
         }
         self.outbox.push(action);
+        true
     }
 
     /// Whether the link note says the ranked game is held waiting for a host, a review, a command, the seats or the verifier.
@@ -497,7 +523,12 @@ impl Duel {
             // If no decision is pending and no cards are being shown to this
             // seat, a `ForChoice` browser has nothing left to answer and must
             // not stay stranded un-dismissible on screen (report 01a23111).
-            if self.interaction.is_none() && v.looking_at.is_empty() && self.browser.for_choice() {
+            // One kept over a lost link comes back with its question.
+            if self.interaction.is_none()
+                && self.kept_draft.is_none()
+                && v.looking_at.is_empty()
+                && self.browser.for_choice()
+            {
                 self.browser.follow(v, None);
             }
         }
@@ -1643,14 +1674,27 @@ impl Duel {
         {
             self.priority_legal = Some((player, legal.clone()));
         }
+        // The same cards asked for by another card are another question.
+        let asker = |note: Option<&DecisionNote>| note.map(|n| (n.source, n.ability));
+        let kept = self.kept_draft.take();
+        self.in_flight = None;
         let mut asked = Interaction::new_keeping(
             pending,
             self.view
                 .as_ref()
                 .map_or(seat, baylee_client_core::decision::resource_player),
-            self.interaction.as_ref(),
+            self.interaction
+                .as_ref()
+                .or(kept.as_ref())
+                .filter(|old| asker(old.note()) == asker(note.as_deref())),
         )
         .about(note);
+        if !asked.is_kept() {
+            self.aside = aside::Aside {
+                question: self.aside.question.wrapping_add(1),
+                ..aside::Aside::default()
+            };
+        }
         let hand = self
             .view
             .as_ref()
@@ -1682,10 +1726,11 @@ impl Duel {
     #[must_use]
     pub fn writes_into_a_chooser(&self) -> bool {
         use baylee_client_core::interaction::Prompt;
-        matches!(
-            self.interaction.as_ref().map(Interaction::prompt),
-            Some(Prompt::ChooseSubtype { .. } | Prompt::ChooseCardName { .. })
-        )
+        !self.question_is_aside()
+            && matches!(
+                self.interaction.as_ref().map(Interaction::prompt),
+                Some(Prompt::ChooseSubtype { .. } | Prompt::ChooseCardName { .. })
+            )
     }
 
     /// What the chooser standing is searching for, and in which pool.
@@ -1813,6 +1858,7 @@ impl Duel {
         if let Some(v) = self.view.as_ref() {
             self.browser.follow(v, self.interaction.as_ref());
         }
+        self.lay_out_the_sheet();
         self.list_the_often();
         self.clear_hover_for_new_browser(was_choosing);
         self.hover_the_river_label(label_before);
@@ -2300,6 +2346,9 @@ impl Duel {
     /// that entry". A later stack still cancels the engine hold, and a real
     /// decision still stops the client autopilot.
     pub fn skip_turn(&mut self) {
+        if self.rests_from_skipping() {
+            return;
+        }
         let Some(view) = self.view.as_ref() else {
             return;
         };

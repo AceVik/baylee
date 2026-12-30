@@ -145,6 +145,13 @@ a reference or is imitated; room names and effects are the game's data and
 stand in no picture. Prompts and job numbers are beside the pictures, in
 `art/baylee/table/ring/README.md` and `art/baylee/table/dungeon/README.md`.
 
+The six heads of the zone dialog (29 December 2026) are generated from text
+prompts alone, without a reference picture: a shelf of books, a mossy
+wall, a door ajar and the like, with no person, no letters, no card frame and
+no mana symbol. Prompts, job numbers and digests are in
+`art/baylee/zones/README.md`. A card's own picture is shown there as Scryfall
+serves it, whole, and not cut into a banner of our own.
+
 The 16 November run-ending/editor pass rechecked the same
 [Fan Content Policy and FAQ](https://company.wizards.com/en/legal/fancontentpolicy).
 The victory and defeat landscapes are original generated fantasy settings,

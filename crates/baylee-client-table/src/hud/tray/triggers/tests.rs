@@ -10,6 +10,8 @@ use crate::triggersheet::{go, keep_up};
 use baylee_client_core::prefs::Preferences;
 use bevy::ecs::system::RunSystemOnce as _;
 
+mod carrying;
+
 const WINDOW: Vec2 = Vec2::new(1280.0, 800.0);
 const ANKH: &str = "Ankh of Mishra";
 const GEOPEDE: &str = "Tunneling Geopede";

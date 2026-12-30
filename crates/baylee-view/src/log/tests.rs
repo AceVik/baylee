@@ -146,6 +146,7 @@ fn naming() -> Vec<(LogEvent, Vec<u16>)> {
         (LogEvent::Transformed { object: known(1) }, vec![1]),
         (
             LogEvent::Revealed {
+                reveal_context: LogReveal::default(),
                 player: player(),
                 cards: vec![known(1), known(2)],
             },
@@ -329,4 +330,39 @@ fn every_kind_of_line_reads_back_whole() {
         let read: LogEntry = serde_json::from_str(&older).unwrap();
         assert_eq!((read.phase, read.step), (None, None));
     }
+}
+
+#[test]
+fn the_reveal_origin_costs_no_byte_on_the_frozen_layout() {
+    let LogObject::Known { card, .. } = known(2) else {
+        unreachable!()
+    };
+    let line = LogEvent::Revealed {
+        player: player(),
+        cards: vec![known(1)],
+        reveal_context: LogReveal {
+            origin: Some(LogZone::Hand),
+            cause: card,
+        },
+    };
+    let tail = LogTail {
+        from: 1,
+        entries: vec![self::line(line.clone())],
+    };
+    assert_eq!(tail.prints().map(PrintRef::get).collect::<Vec<_>>(), [1, 2]);
+    let bytes = baylee_core::wire::encode(&line);
+    let frozen = crate::seats::with_legacy_mana(|| baylee_core::wire::encode(&line));
+    let before = LogEvent::Revealed {
+        player: player(),
+        cards: vec![known(1)],
+        reveal_context: LogReveal::default(),
+    };
+    assert_eq!(
+        frozen,
+        crate::seats::with_legacy_mana(|| baylee_core::wire::encode(&before))
+    );
+    let old: LogEvent =
+        crate::seats::with_legacy_mana(|| baylee_core::wire::decode(&frozen).unwrap());
+    assert_eq!(old, before);
+    assert_eq!(baylee_core::wire::decode::<LogEvent>(&bytes).unwrap(), line);
 }

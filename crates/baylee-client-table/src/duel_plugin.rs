@@ -77,9 +77,17 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::StepLights>()
         .init_resource::<hud::revealed::RevealRevision>()
         .init_resource::<hud::TrayCarry>()
+        .init_resource::<hud::tray::ZonePictures>()
+        .init_resource::<hud::tray::PilesSeen>()
+        .init_resource::<crate::zonehelp::ZoneHelp>()
+        .init_resource::<hud::tray::drag::CardDrag>()
+        .init_resource::<hud::tray::settle::CardSpots>()
+        .add_observer(hud::tray::settle::a_card_leaves)
+        .add_observer(hud::tray::settle::a_chosen_card_leaves)
         .init_resource::<hud::tray::triggers::drag::TriggerDrag>()
         .init_resource::<hud::StackDrag>()
-        .init_resource::<input::TrayGlide>();
+        .init_resource::<input::TrayGlide>()
+        .init_resource::<input::LastPress>();
     app.add_systems(
         Update,
         (
@@ -340,7 +348,18 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::update_ai_log,
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
-                    hud::revealed::sync.after(hud::sync_ledge),
+                    (
+                        hud::revealed::swipe,
+                        hud::revealed::read_filter,
+                        hud::revealed::read_row,
+                        hud::revealed::save_mode,
+                        hud::revealed::sync,
+                        hud::revealed::tick,
+                        hud::revealed::leave,
+                        hud::revealed::peek,
+                    )
+                        .chain()
+                        .after(hud::sync_ledge),
                     // Every hand of a table an administrator follows.
                     (
                         hud::administrator::sync,
@@ -438,9 +457,38 @@ pub(super) fn add_present_systems(app: &mut App) {
                 ),
                 // After the dialog too: a veil it has just spawned is painted
                 // on the frame it appears rather than standing clear for one.
-                hud::dim_the_table
-                    .after(hud::sync_overlay)
-                    .after(hud::sync_tray),
+                (
+                    hud::dim_the_table
+                        .after(hud::sync_overlay)
+                        .after(hud::sync_tray),
+                    // The bar of a question put aside, and before it what
+                    // opens that question again in its last seconds.
+                    (
+                        crate::aside::reopen_in_time,
+                        crate::aside::let_a_reason_go.before(hud::sync_overlay),
+                        hud::tray::drag::press_the_cards,
+                    )
+                        .before(hud::sync_tray),
+                    crate::zonehelp::carry.before(hud::sync_tray),
+                    hud::tray::helper::count_the_wait.after(hud::sync_tray),
+                    hud::tray::stand::lay_out_the_dialog.before(hud::sync_tray),
+                    hud::tray::stand::show_the_dock.after(hud::sync_tray),
+                    hud::tray::spot::show_the_spot.after(hud::sync_tray),
+                    // A card carried between two trays, and one that settles
+                    // where it was put: over what the hover paints.
+                    hud::tray::remember_the_piles.after(hud::sync_tray),
+                    (
+                        hud::tray::settle::send_the_cards,
+                        hud::tray::settle::settle_the_cards,
+                        hud::tray::drag::carry_the_cards,
+                        hud::tray::drag::light_the_chosen,
+                    )
+                        .chain()
+                        .after(hud::sync_tray)
+                        .after(crate::ambience::feel),
+                    hud::sync_the_bar.after(hud::sync_overlay),
+                    hud::breathe_the_bar.after(hud::sync_the_bar),
+                ),
                 // The end screen settles as that veil rises, off the very
                 // number `dim_the_table` has just written: one movement, one
                 // rate, one `reduce_motion`.
@@ -560,9 +608,13 @@ pub(super) fn add_input_systems(app: &mut App) {
             .in_set(DuelSet::Input)
             .run_if(in_state(DuelPhase::Playing)),
     );
-    // The wheel, on its own because it is the one input that outlives the
-    // game: the end sheet's log scrolls (#262), and every other system above
-    // would be answering a question nobody is asking any more.
+    // The log and its notebook remain readable after the last answer.
+    app.add_systems(
+        Update,
+        hud::revealed::finished
+            .in_set(DuelSet::Input)
+            .run_if(in_state(DuelPhase::Finished)),
+    );
     app.add_systems(
         Update,
         hud::scrolls
@@ -577,6 +629,8 @@ impl Plugin for DuelPlugin {
         crate::ui_button::install(app);
         sound::install(app);
         crate::outside::install(app);
+        hud::tray::presses::install(app);
+        crate::shellkit::entry::install::<Duel>(app);
         face::world_text::install(app);
         add_present_systems(app);
         #[cfg(target_os = "android")]
@@ -616,6 +670,19 @@ impl Plugin for DuelPlugin {
             (hud::hint::seat::place, hud::hint::place)
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),
+        );
+        // A card of the zone dialog that glides or is carried is drawn off the
+        // place the layout has just given it.
+        app.add_systems(
+            PostUpdate,
+            (
+                hud::tray::drag::draw_the_carried,
+                hud::tray::settle::start_the_cards,
+            )
+                .chain()
+                .after(bevy::ui::UiSystems::Layout)
+                .before(bevy::ui::UiSystems::PostLayout)
+                .run_if(not(in_state(DuelPhase::Closed))),
         );
         app.add_systems(
             PostUpdate,
@@ -786,6 +853,7 @@ impl Plugin for DuelPlugin {
                     recall::answer_what_is_known,
                     searched::keep_searches,
                     standing_orders(),
+                    aside::restart::keep_the_question,
                     flush_outbox,
                     // After the answer went out, so a question answered by
                     // the standing orders this frame reads as answered, and

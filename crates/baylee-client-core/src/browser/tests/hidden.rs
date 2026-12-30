@@ -62,7 +62,7 @@ fn an_administrator_reads_a_library_in_its_order() {
     browser.sort_by(SortKey::Name);
     assert!(browser.open_hidden(library));
     assert_eq!(names(&browser, &view), ["Zed", "Bear", "Able"]);
-    assert_eq!(browser.tab_count(library, &view, None), 3);
+    assert_eq!(browser.tab_count(library, &view), 3);
 
     browser.set_filter("able");
     let rows = browser.rows(&view, None, Names::projected());

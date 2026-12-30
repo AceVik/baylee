@@ -356,7 +356,7 @@ pub fn spawn_finish(
     // status chips. Otherwise they flash at full strength on the first frame.
     commands.queue(move |world: &mut World| capture_colours(world, columns.summary));
     if let Some(log) = columns.log {
-        write_the_log(&mut commands, &fonts, log, lang, duel.log.len());
+        write_the_log(&mut commands, &fonts, log, lang, &duel);
     }
 
     let exits = commands
@@ -652,16 +652,36 @@ fn log_caption(commands: &mut Commands, fonts: &UiFonts, lang: Lang, count: usiz
         .id()
 }
 
+fn seen_link(commands: &mut Commands, fonts: &UiFonts, caption: Entity, lang: Lang, duel: &Duel) {
+    if let Some(player) = duel
+        .view
+        .as_ref()
+        .and_then(|v| v.seats.iter().find(|s| s.player != v.seat))
+    {
+        let button = super::tray::chips::chip(commands, false);
+        commands
+            .entity(button)
+            .insert(super::MenuButton {
+                action: super::MenuAction::Reveal(baylee_client_core::reveals::Action::Book(
+                    player.player,
+                    false,
+                )),
+            })
+            .with_child((
+                Text::new(Phrase::SeenBook.text(lang)),
+                tf(fonts, LOG_PT),
+                TextColor(palette::INK),
+                Pickable::IGNORE,
+            ));
+        commands.entity(caption).insert_children(1, &[button]);
+    }
+}
+
 /// The finished book starts at the top. Only search, filter and fold
 /// changes affect its contents once the engine has sent the last entry.
-fn write_the_log(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    sheet: Entity,
-    lang: Lang,
-    count: usize,
-) {
-    let caption = log_caption(commands, fonts, lang, count);
+fn write_the_log(commands: &mut Commands, fonts: &UiFonts, sheet: Entity, lang: Lang, duel: &Duel) {
+    let caption = log_caption(commands, fonts, lang, duel.log.len());
+    seen_link(commands, fonts, caption, lang, duel);
     let controls = commands
         .spawn((
             Node {
@@ -1746,9 +1766,36 @@ mod tests {
         assert!(unchanged::<ImageNode>(world, painted));
     }
 
-    /// The wheel reaches the log once the game is over, and only a game in
-    /// hand or just ended: the schedule is the client's own
-    /// (`add_input_systems`), whose every other system stops at `Playing`.
+    #[test]
+    fn the_finished_log_opens_and_closes_the_reveal_notebook_locally() {
+        let mut app = App::new();
+        app.insert_resource(logged(7))
+            .add_message::<bevy::picking::events::PointerClick>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, crate::hud::revealed::finished);
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::AltLeft);
+            keys.press(KeyCode::KeyG);
+        }
+        app.update();
+        assert_eq!(
+            app.world().resource::<Duel>().reveals.notebook.open,
+            Some(PlayerId::new(1))
+        );
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::Escape);
+        }
+        app.update();
+        let duel = app.world().resource::<Duel>();
+        assert!(duel.reveals.notebook.open.is_none());
+        assert!(duel.outbox().is_empty());
+    }
+
+    /// The wheel reaches the log in a game in hand or just ended, through
+    /// the client's own schedule (`add_input_systems`).
     #[test]
     fn a_wheel_scrolls_the_log_after_the_game() {
         use bevy::input::mouse::MouseScrollUnit;
@@ -1762,6 +1809,8 @@ mod tests {
             app.add_plugins(bevy::state::app::StatesPlugin)
                 .init_state::<crate::DuelPhase>()
                 .add_message::<PointerScroll>()
+                .add_message::<bevy::picking::events::PointerClick>()
+                .init_resource::<ButtonInput<KeyCode>>()
                 .insert_resource(logged(7))
                 .insert_resource(crate::settings::ClientSettings::default())
                 .insert_resource(fonts())

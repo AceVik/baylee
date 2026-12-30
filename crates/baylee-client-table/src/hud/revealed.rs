@@ -1,121 +1,88 @@
-//! The sheet that holds up cards another seat revealed (owner, 07.10.2026).
-//!
-//! `baylee_client_core::reveals` decides which cards and for how long; this
-//! draws [`Reveals::current`] and nothing else. The cards are drawn the way
-//! the log's own links preview them (#300): from the printing the line named
-//! ([`LogLink::art`]) and not from an object on the table, because a card
-//! revealed out of a library or a hand is no object this seat's view holds.
-//!
-//! Since 08.10.2026 (the owner: *"the same sheet style as discard/target
-//! selection"*) it is the decision sheet's paper with the sheet's own parts
-//! (`ledge::drawer::sheet`): a head saying *"Bo reveals"* and how many more
-//! wait, with the fold and a close cross; the cards large, each carrying the
-//! log's own [`LogLink`] so the pointer on one opens the table's preview of
-//! that printing; and a foot with the close answer and `Esc`'s cap. The
-//! fold (`Duel::reveal_fold`, keyed on the reveal's number) folds it to the
-//! sheet's pill over the shelf, and the next reveal stands up open.
-//!
-//! Since 10.10.2026 (the owner: *"like the target selection for a cast, it
-//! should move down into the decision area … and must not close by itself"*)
-//! it stands where the decision sheet does, grown out of the shelf at the
-//! bottom (`ledge::drawer::root_node`), open at its foot, its shadow cast
-//! upward, on the log's rung ([`Z_LOG`]). It has no clock: it stays until
-//! the cross, the foot's answer or `Esc` (`input::answering`'s ladder) put
-//! it away. While a decision sheet of this seat's own stands in that place
-//! the reveal steps aside, still waiting, and comes back once the question is
-//! answered: it never covers what this seat has to answer, and a zone dialog
-//! and the hover preview stand over it. It does not move, so `reduce_motion`
-//! has nothing to hold still; nothing is drawn on a print, and every card
-//! shows its own picture whole.
-//!
-//! Since 12.10.2026 (the owner: *"the revealed cards view, the hover preview
-//! flickers then"*) it survives the overlay's rebuilds (`OverlayTree::reveal`):
-//! the overlay swept it away on every rebuild, and the preview a pointer on
-//! one of its cards opens *is* a rebuild, so the sheet stood up again, the
-//! card under the pointer was a new entity, the preview closed, the pointer
-//! found the new card, and round again while it rested. Its own gate redraws
-//! it for its own pictures only ([`RevealRevision`]'s `arrivals`). The card
-//! under the pointer wears the candle edge ([`light_the_hovered`]) and its
-//! preview opens at that card's edge ([`CardLens`]); the head says how to
-//! enlarge a card while nothing waits, and the foot's answer says what it
-//! does: *Next* while another reveal waits, *Done* for the last.
-//!
-//! [`Reveals::current`]: baylee_client_core::reveals::Reveals::current
-
+//! Reveals and the local notebook use the zone dialog's paper. A question
+//! can take the space back without changing a page or answering the host.
 use super::{
-    CardLens, EDGE, HudRoot, LogLink, MenuAction, TOP_CLEAR, UiFonts, Z_LOG, card_radius, palette,
-    sheet_radius, spawn_card_art,
+    CardLens, HudRoot, LogLink, MenuAction, UiFonts, Z_LOG, card_radius, palette, spawn_card_art,
+    tray,
 };
 use crate::Duel;
 use crate::cardmat::{CardLook, CardUiMaterial, UiCardMaterials, UiCards, finish_of};
+use crate::shellkit::phone;
 use crate::textures::CardTextures;
+use baylee_client_core::deckbuilder::Group;
 use baylee_client_core::i18n::{Lang, Phrase, seat_name};
 use baylee_client_core::images::{ArtSize, ImageKey};
-use baylee_client_core::reveals::{Reveal, fit};
+use baylee_client_core::reveals::{Action, Display, Preferences, Reveal, ShownCard};
+use baylee_core::ids::{ObjectId, PlayerId};
+use baylee_view::{CardIdentity, LogZone};
 use bevy::prelude::*;
 
-/// The widest a revealed card is drawn, in logical pixels: big enough that
-/// its rules text reads, which is the point of showing it.
-pub const WIDEST: f32 = 240.0;
+mod contents;
+mod controls;
+pub(crate) use controls::{can_page, finished, keys, read_filter, read_row, reads_column, swipe};
 
-/// The most of the window's width the sheet takes.
-const MOST_ACROSS: f32 = 0.8;
+pub(crate) fn act(duel: &mut Duel, action: Action) {
+    if matches!(action, Action::Book(_, _)) {
+        duel.log_open = false;
+    }
+    duel.reveals.act(action);
+}
 
-/// The paper round the cards and their side rail.
-const PAD: f32 = 16.0;
+pub(crate) fn visible(duel: &Duel) -> bool {
+    controls::free(duel)
+        && (duel.reveals.notebook.open.is_some()
+            || (duel.ending().is_none() && duel.reveals.current().is_some()))
+}
+mod edges;
+mod frame;
+pub(crate) use edges::peek;
+mod motion;
+pub use motion::{leave, tick};
+mod place;
 
-/// Between two cards, and between the cards and their rail.
-const GAP: f32 = 14.0;
+/// Widest single print in logical pixels.
+pub const WIDEST: f32 = 240.;
+const GAP: f32 = 12.;
+const _: () = assert!(Z_LOG < super::Z_SHEET && Z_LOG < super::Z_PREVIEW);
 
-/// The right-hand rail: title, guidance and the way through the reveals.
-/// Keeping those beside rather than above and below the cards leaves the
-/// cards' whole height for the cards themselves.
-const RAIL_W: f32 = 224.0;
-
-/// The rung is the claim, so it is checked where it is made: a sheet only
-/// showing the game stands under a dialog answering a question and under the
-/// hover preview.
-const _: () = assert!(
-    Z_LOG < super::Z_SHEET && Z_LOG < super::Z_PREVIEW,
-    "a reveal never stands over what this seat has to answer"
-);
-
-/// The sheet.
+/// Root retained when the rest of the overlay changes.
 #[derive(Component)]
 pub struct RevealSheet;
-
-/// One card on it, for whoever counts them (a test, `/state`).
+/// A print with a log preview.
 #[derive(Component)]
 pub struct RevealCard;
-
-/// The folded reveal: a press opens it again.
+/// The button that restores a minimised reveal.
 #[derive(Component)]
 pub struct RevealPill;
 
-/// What the sheet was last drawn from.
-#[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
+/// Everything that can change the standing sheet.
+#[derive(Resource, Default, PartialEq, Debug)]
+#[allow(clippy::struct_excessive_bools)] // Independent display switches in the redraw key.
 pub struct RevealRevision {
-    /// Which reveal, by its number; `None` for none.
     number: Option<u64>,
-    /// How many wait behind it, which the head says.
-    waiting: usize,
-    /// Folded to its pill.
+    first: Option<ShownCard>,
+    total: usize,
+    menu: bool,
     folded: bool,
-    /// Stepped aside for a decision sheet standing in its place.
-    yielding: bool,
+    position: (usize, usize),
+    waiting: usize,
+    times: u32,
+    book: Option<PlayerId>,
+    revision: u64,
+    hand: bool,
+    tiles: bool,
+    kind: Option<Group>,
+    options: bool,
+    preferences: Preferences,
+    window: Vec2,
+    phone: bool,
     lang: Option<Lang>,
-    /// What the close answer is marked with.
-    marks: crate::pad::Marks,
-    /// The window, in whole pixels.
-    window: (i32, i32),
-    /// How many of its own cards' pictures have arrived, so a card whose
-    /// picture lands is drawn again — and only then. It was the textures'
-    /// whole epoch, which moves whenever any picture anywhere lands or is
-    /// evicted, and every move stood the sheet up again under the pointer.
     arrivals: usize,
-    /// What a text face is drawn from: the card texts' generation, the held
-    /// face key and the text-view setting.
     faces: (u64, bool, bool),
+    anchors: Vec<(PlayerId, Rect)>,
+    pins: Vec<(PlayerId, CardIdentity)>,
+    lands: (usize, usize),
+    yielding: bool,
+    ending: bool,
 }
 
 /// What draws a revealed card's text face where its art is not there (the
@@ -156,13 +123,62 @@ impl RevealFaces<'_> {
     }
 }
 
-/// Draws the reveal standing, and takes the sheet away when none is.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+/// Shared table geometry, preferences and card texts.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Extras<'w, 's> {
+    plates: Query<
+        'w,
+        's,
+        (
+            &'static super::ledge::players::PlayerButton,
+            &'static ComputedNode,
+            &'static bevy::ui::UiGlobalTransform,
+        ),
+    >,
+    offsets: Local<'s, controls::Offsets>,
+    columns: Query<'w, 's, (&'static controls::Reading, &'static ScrollPosition)>,
+    outgoing: motion::Outgoing<'w, 's>,
+    faces: RevealFaces<'w>,
+    prefs: Option<Res<'w, crate::prefs::Prefs>>,
+    font_assets: Option<Res<'w, Assets<Font>>>,
+    shown: Option<Res<'w, crate::table::ShownRig>>,
+}
+
+fn link(card: &ShownCard) -> LogLink {
+    LogLink {
+        card: card.card,
+        token: card.token,
+    }
+}
+
+fn noted(note: &baylee_client_core::reveals::Note) -> ShownCard {
+    ShownCard {
+        id: ObjectId::new(0, 0),
+        card: Some(note.card),
+        token: None,
+        from: None,
+        to: note.zone,
+        previous: Some(note.turn),
+        certain: note.certain,
+    }
+}
+
+/// Persist just a deliberate change of display mode.
+pub fn save_mode(mut duel: ResMut<Duel>, mut settings: ResMut<crate::settings::ClientSettings>) {
+    if duel.reveals.changed_preferences {
+        settings.reveals = duel.reveals.preferences;
+        settings.save();
+        duel.reveals.changed_preferences = false;
+    }
+}
+
+/// Build the page on changes to its own model or geometry.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Gather the Bevy resources once, then lend the art builder to both surfaces.
 pub fn sync(
     mut commands: Commands,
     duel: Res<Duel>,
     roots: Query<Entity, With<HudRoot>>,
-    standing: Query<Entity, With<RevealSheet>>,
+    standing: Query<Entity, (With<RevealSheet>, Without<motion::Leaving>)>,
     mut revision: ResMut<RevealRevision>,
     mut textures: ResMut<CardTextures>,
     assets: Res<AssetServer>,
@@ -172,113 +188,303 @@ pub fn sync(
     settings: Res<crate::settings::ClientSettings>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (prefs, hand): (Option<Res<crate::prefs::Prefs>>, crate::pad::InHand),
-    faces: RevealFaces,
+    mut extras: Extras,
 ) {
-    // Nothing over the end screen: it shows the whole log, this line too.
-    let yielding = super::ledge::drawer::sheet_asked(&duel);
-    let shown = duel
-        .reveals
+    let r = &duel.reveals;
+    let book = &r.notebook;
+    for (column, offset) in &extras.columns {
+        extras.offsets.remember(*column, offset.0);
+    }
+    let ending = duel.ending().is_some();
+    let yielding = !controls::free(&duel);
+    let open = book.open.filter(|_| !yielding);
+    let shown = r
         .current()
-        .filter(|_| duel.ending().is_none() && !yielding);
-    let window = crate::hud::scale::window_space(&windows, ui.as_deref())
-        .unwrap_or(Vec2::new(1280.0, 720.0));
-    let lang = Lang::of(&settings.lang);
-    let marks = hand.marks();
-    let next = RevealRevision {
-        number: shown.map(|r| r.number),
-        waiting: duel.reveals.waiting(),
-        folded: shown.is_some_and(|r| duel.reveal_fold.is_folded(Some(r.number))),
-        yielding,
-        lang: Some(lang),
-        window: (window.x as i32, window.y as i32),
-        arrivals: shown.map_or(0, |r| arrived(r, &textures)),
-        faces: faces.revision(&settings),
-        marks,
-    };
-    if *revision == next && standing.is_empty() == shown.is_none() {
+        .filter(|_| !ending && !yielding && open.is_none());
+    if !ending
+        && !yielding
+        && revision.number.is_some()
+        && revision.number == r.dismissed
+        && shown.map(|s| s.number) != revision.number
+        && let Ok(root) = roots.single()
+    {
+        extras.outgoing.send(&mut commands, root);
+    }
+    let auxiliary = !yielding
+        && !ending
+        && (!book.pins.is_empty()
+            || duel.view.as_ref().is_some_and(|v| {
+                v.seats.iter().any(|s| {
+                    book.page(s.player)
+                        .is_some_and(|p| p.hand().next().is_some())
+                })
+            }));
+    if open.is_none() && shown.is_none() && !auxiliary {
+        if !standing.is_empty() {
+            for sheet in &standing {
+                commands.entity(sheet).try_despawn();
+            }
+            if yielding {
+                revision.yielding = true;
+            } else {
+                *revision = default();
+                *extras.offsets = default();
+            }
+        }
         return;
+    }
+    let Some(statics) = duel.told_statics() else {
+        return;
+    };
+    let window =
+        super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280., 720.));
+    let phone = super::sheet_edges(window).1 < super::HAND_ZONE_H
+        || windows.single().is_ok_and(|w| w.height() < 500.);
+    let lang = Lang::of(&settings.lang);
+    let faces = &extras.faces;
+    let folded = shown.is_some_and(|s| s.small != duel.reveal_fold.is_folded(Some(s.number)));
+    let mut anchors = place::anchors(
+        &duel,
+        extras.shown.as_deref(),
+        window,
+        settings.text_size.factor(),
+    );
+    if phone {
+        // The narrow table has a fixed column of plates in place of
+        // the seats projected through the camera. Follow its actual layout.
+        anchors = extras
+            .plates
+            .iter()
+            .filter_map(|(button, node, at)| {
+                let scale = node.inverse_scale_factor();
+                let rect = Rect::from_center_size(
+                    (at.translation * scale).round(),
+                    (node.size() * scale).round(),
+                );
+                (!rect.is_empty() && rect.min.y >= 0. && rect.max.y < window.y - 60.)
+                    .then_some((button.player, rect))
+            })
+            .collect();
+        anchors.sort_by_key(|(player, _)| *player);
+    }
+    let mut lands = (0, 0);
+    if let Some(reveal) = shown
+        && let Some(view) = &duel.view
+    {
+        for obj in &view.battlefield {
+            if obj.controller == reveal.player
+                && obj.types.contains(baylee_core::types::TypeSet::LAND)
+            {
+                lands.0 += 1;
+                lands.1 += usize::from(!obj.status.is_tapped());
+            }
+        }
+    }
+    let arrived = |link: LogLink| {
+        link.art(ArtSize::Normal)
+            .is_some_and(|k| textures.has_arrived(k))
+    };
+    let page = open.and_then(|p| book.page(p));
+    let arrivals = shown
+        .into_iter()
+        .flat_map(|s| &s.cards)
+        .filter(|c| arrived(link(c)))
+        .count()
+        + page
+            .into_iter()
+            .flat_map(|p| &p.cards)
+            .filter(|n| {
+                arrived(LogLink {
+                    card: Some(n.card),
+                    token: None,
+                })
+            })
+            .count()
+        + book
+            .pins
+            .iter()
+            .filter(|(_, card)| {
+                arrived(LogLink {
+                    card: Some(*card),
+                    token: None,
+                })
+            })
+            .count();
+    let next = RevealRevision {
+        number: shown.map(|s| s.number),
+        first: shown.and_then(|s| s.cards.first().copied()),
+        total: shown.map_or(0, |s| s.cards.len()),
+        menu: duel.game_menu,
+        folded,
+        waiting: r.waiting(),
+        position: r.position(),
+        times: shown.map_or(0, |s| s.times),
+        book: open,
+        hand: book.hand_only || (!duel.watching && open == Some(statics.your_seat)),
+        tiles: r.tiles,
+        kind: r.kind,
+        options: r.options,
+        preferences: r.preferences,
+        window,
+        phone,
+        lang: Some(lang),
+        arrivals,
+        faces: faces.revision(&settings),
+        revision: if open.is_some() || auxiliary {
+            book.revision
+        } else {
+            0
+        },
+        pins: book.pins.clone(),
+        anchors,
+        lands,
+        yielding,
+        ending,
+    };
+    if *revision == next && !standing.is_empty() {
+        return;
+    }
+    let entering = next.number != revision.number || revision.folded;
+    if next.number != revision.number
+        || next.book != revision.book
+        || next.hand != revision.hand
+        || next.tiles != revision.tiles
+    {
+        *extras.offsets = default();
+    } else if next.kind != revision.kind {
+        extras.offsets.body = Vec2::ZERO;
     }
     *revision = next;
     for sheet in &standing {
         commands.entity(sheet).try_despawn();
     }
-    let (Some(reveal), Some(statics), Ok(root)) = (shown, duel.told_statics(), roots.single())
-    else {
-        return;
-    };
-    let mut cards = match (ui_materials, material_assets) {
-        (Some(cache), Some(assets)) => Some((cache, assets)),
-        _ => None,
-    };
-    let mut cards = cards.as_mut().map(|(cache, assets)| UiCards {
+    let Ok(root) = roots.single() else { return };
+    let mut materials = ui_materials.zip(material_assets);
+    let mut cards = materials.as_mut().map(|(cache, assets)| UiCards {
         cache: cache.as_mut(),
         assets: assets.as_mut(),
     });
-    let sheet = spawn_sheet(
-        &mut commands,
-        &Paper {
-            reveal,
-            waiting: duel.reveals.waiting(),
-            name: seat_name(lang, Some(statics), reveal.player),
+    let back = textures.card_back();
+    let mut card = |commands: &mut Commands, link: LogLink, width: f32| {
+        let height = width * 88.0 / 63.0;
+        let Some(key) = link.art(ArtSize::Normal) else {
+            return blank(commands, width, height);
+        };
+        let built = faces.face(link.card, &settings, &textures, key);
+        let image = textures.get(key, statics, &assets);
+        let card = spawn_card_art(
+            commands,
             lang,
-            window,
-            folded: next.folded,
-            cancel_cap: marks.of(prefs.as_deref(), baylee_client_core::prefs::Action::Cancel),
-            finger: marks == crate::pad::Marks::Bare,
-        },
-        &fonts,
-        &mut |commands, link, width| {
-            let height = width * 88.0 / 63.0;
-            let Some(key) = link.art(ArtSize::Normal) else {
-                return blank(commands, width, height);
-            };
-            let built = faces.face(link.card, &settings, &textures, key);
-            let image = textures.get(key, statics, &assets);
-            let card = spawn_card_art(
-                commands,
-                lang,
-                image,
-                built.as_ref(),
-                width,
-                height,
-                crate::face::Detail::Full,
-                &fonts,
-                CardLook::art(key, finish_of(statics, Some(key))),
-                cards.as_mut(),
-                &crate::face::Widths::of(None),
-            );
-            commands.entity(card).insert((
-                Node {
-                    width: px(width),
-                    height: px(height),
-                    flex_shrink: 0.0,
-                    border_radius: card_radius(width),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
-            card
-        },
-    );
-    crate::hud::add_child_if_alive(&mut commands, root, sheet);
+            image,
+            built.as_ref(),
+            width,
+            height,
+            crate::face::Detail::Full,
+            &fonts,
+            CardLook::art(key, finish_of(statics, Some(key))),
+            cards.as_mut(),
+            &crate::face::Widths::of(None),
+        );
+        commands.entity(card).insert((
+            Node {
+                width: px(width),
+                height: px(height),
+                flex_shrink: 0.0,
+                border_radius: card_radius(width),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+        card
+    };
+    let band = commands
+        .spawn((
+            RevealSheet,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            ZIndex(if ending {
+                super::Z_WAITING + 1
+            } else if duel.game_menu {
+                super::Z_MENU + 1
+            } else {
+                Z_LOG
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    if ending {
+        commands.entity(band).insert(GlobalZIndex(super::G_FINISH));
+    }
+    super::add_child_if_alive(&mut commands, root, band);
+    let mut paper = Paper {
+        compact: false,
+        offsets: *extras.offsets,
+        duel: &duel,
+        fonts: &fonts,
+        font_assets: extras.font_assets.as_deref(),
+        lang,
+        rev: &revision,
+        texts: faces.texts.as_deref(),
+        card: &mut card,
+        back,
+        entering,
+        reduced: extras.prefs.is_some_and(|p| p.all().reduce_motion),
+        lens: extras
+            .shown
+            .as_deref()
+            .and_then(|s| s.rig())
+            .map(|rig| crate::table::Lens::new(rig, window)),
+    };
+    if auxiliary {
+        edges::draw(&mut commands, &mut paper, band);
+    }
+    let notes;
+    let reveal = if let Some(player) = open {
+        notes = page.map_or_else(Vec::new, |page| {
+            if revision.hand {
+                page.known_hand().map(noted).collect()
+            } else {
+                page.cards.iter().map(noted).collect()
+            }
+        });
+        frame::Content {
+            player,
+            cards: &notes,
+            event: None,
+        }
+    } else if let Some(s) = shown {
+        frame::Content {
+            player: s.player,
+            cards: &s.cards,
+            event: Some(s),
+        }
+    } else {
+        return;
+    };
+    frame::sheet(&mut commands, &mut paper, band, &reveal);
 }
 
-/// How many of `reveal`'s pictures are on the GPU.
-fn arrived(reveal: &Reveal, textures: &CardTextures) -> usize {
-    reveal
-        .cards
-        .iter()
-        .filter_map(|shown| {
-            LogLink {
-                card: shown.card,
-                token: shown.token,
-            }
-            .art(ArtSize::Normal)
-        })
-        .filter(|key| textures.has_arrived(*key))
-        .count()
+struct Paper<'a> {
+    compact: bool,
+    offsets: controls::Offsets,
+    duel: &'a Duel,
+    fonts: &'a UiFonts,
+    font_assets: Option<&'a Assets<Font>>,
+    texts: Option<&'a crate::cardtext::CardTexts>,
+    lang: Lang,
+    rev: &'a RevealRevision,
+    card: &'a mut dyn FnMut(&mut Commands, LogLink, f32) -> Entity,
+    entering: bool,
+    back: Handle<Image>,
+    reduced: bool,
+    lens: Option<crate::table::Lens>,
 }
 
 /// Lights the revealed card the pointer is on (`Duel::hovered_log`), so the
@@ -305,241 +511,6 @@ pub fn light_the_hovered(
             commands.entity(card).try_remove::<Outline>();
         }
     }
-}
-
-/// What one sheet says.
-struct Paper<'a> {
-    reveal: &'a Reveal,
-    waiting: usize,
-    name: String,
-    lang: Lang,
-    window: Vec2,
-    /// Folded to its pill.
-    folded: bool,
-    /// `Esc`'s cap, for the foot's close.
-    cancel_cap: Option<String>,
-    /// A finger enlarges a card by resting on it.
-    finger: bool,
-}
-
-/// The sheet: a full-width band over the shelf, where the decision sheet
-/// stands, that the pointer passes through,
-/// and in it the decision sheet's own paper — head ("Bo reveals", how many
-/// more wait, the fold and the close cross), the cards, and a foot with the
-/// close answer and `Esc`'s cap. Folded, the band holds the sheet's pill.
-fn spawn_sheet(
-    commands: &mut Commands,
-    paper: &Paper<'_>,
-    fonts: &UiFonts,
-    card: &mut dyn FnMut(&mut Commands, LogLink, f32) -> Entity,
-) -> Entity {
-    use super::ledge::drawer::sheet;
-    let band = commands
-        .spawn((
-            RevealSheet,
-            super::ledge::drawer::root_node(),
-            ZIndex(Z_LOG),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head = sheet::Head {
-        title: Phrase::RevealedBy.fill(paper.lang, &[&paper.name]),
-        detail: if paper.waiting > 0 {
-            vec![Phrase::RevealedWaiting.fill(paper.lang, &[&paper.waiting.to_string()])]
-        } else {
-            let enlarge = if paper.finger {
-                Phrase::ChoiceHold
-            } else {
-                Phrase::RevealedHint
-            };
-            vec![enlarge.text(paper.lang).to_string()]
-        },
-        source: None,
-        folded: paper.folded,
-    };
-    if paper.folded {
-        let pill = sheet::spawn_pill(
-            commands,
-            fonts,
-            &head,
-            None,
-            (MenuAction::FoldReveal, None),
-            UiRect::ZERO,
-        );
-        commands.entity(pill).insert(RevealPill);
-        commands.entity(band).add_child(pill);
-        return band;
-    }
-    let room = room(paper.window);
-    let (width, across) = fit(paper.reveal.cards.len(), room, GAP, WIDEST);
-    let rows = paper.reveal.cards.len().max(1).div_ceil(across);
-    #[allow(clippy::cast_precision_loss)] // a handful of cards
-    let (across_f, rows_f) = (across as f32, rows as f32);
-    let row_w = across_f * width + (across_f - 1.0) * GAP;
-    let grid_h = rows_f * width * 88.0 / 63.0 + (rows_f - 1.0) * GAP;
-    let page = commands
-        .spawn((
-            Node {
-                width: px(row_w + RAIL_W + GAP + 2.0 * PAD),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: px(GAP),
-                padding: UiRect::all(px(PAD)),
-                // Open at the foot, as the decision sheet is: it grows out of
-                // the shelf rather than standing on it.
-                border: UiRect {
-                    bottom: px(0),
-                    ..UiRect::all(px(1))
-                },
-                border_radius: BorderRadius {
-                    bottom_left: px(0).into(),
-                    bottom_right: px(0).into(),
-                    ..sheet_radius()
-                },
-                ..default()
-            },
-            BackgroundColor(palette::DOCK_GROUND),
-            BorderColor::all(palette::DOCK_EDGE),
-            // Upward, onto the table, as the decision sheet's.
-            palette::elevation_upward(),
-            // The paper only shows the game, and the pointer goes through it
-            // to the table: a reveal held up over three lands took the click
-            // meant for Arid Mesa while the seat had its move (QA
-            // 06.12.2026, #23). The cards' links and the controls keep the
-            // pointer, each its own.
-            Pickable::IGNORE,
-        ))
-        .id();
-    let grid = spawn_grid(commands, paper, (width, row_w, grid_h), card);
-    let top = sheet::spawn_head(
-        commands,
-        fonts,
-        &head,
-        None,
-        (MenuAction::FoldReveal, None),
-        Some(MenuAction::DismissReveal),
-    );
-    let foot = spawn_foot(commands, paper, fonts);
-    let rail = commands
-        .spawn((
-            Node {
-                width: px(RAIL_W),
-                min_width: px(RAIL_W),
-                min_height: px(grid_h),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
-                row_gap: px(GAP),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(rail).add_children(&[top, foot]);
-    commands.entity(page).add_children(&[grid, rail]);
-    commands.entity(band).add_child(page);
-    band
-}
-
-/// The cards, large, each with the log's own link on it.
-fn spawn_grid(
-    commands: &mut Commands,
-    paper: &Paper<'_>,
-    (width, row_w, height): (f32, f32, f32),
-    card: &mut dyn FnMut(&mut Commands, LogLink, f32) -> Entity,
-) -> Entity {
-    let grid = commands
-        .spawn((
-            Node {
-                width: px(row_w),
-                height: px(height),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::Center,
-                column_gap: px(GAP),
-                row_gap: px(GAP),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    for shown in &paper.reveal.cards {
-        let link = LogLink {
-            card: shown.card,
-            token: shown.token,
-        };
-        let picture = card(commands, link, width);
-        commands.entity(picture).insert(RevealCard);
-        // On top of the picture, the log's own link: the pointer on it
-        // opens the table's large preview of that printing, as a [link] in
-        // the log does (`hover_log_links`), and a press answers nothing.
-        let lens = commands
-            .spawn((
-                link,
-                CardLens,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(0),
-                    top: px(0),
-                    width: percent(100),
-                    height: percent(100),
-                    ..default()
-                },
-            ))
-            .id();
-        commands.entity(picture).add_child(lens);
-        commands.entity(grid).add_child(picture);
-    }
-    grid
-}
-
-/// The foot: the close answer with `Esc`'s cap, across the side rail.
-fn spawn_foot(commands: &mut Commands, paper: &Paper<'_>, fonts: &UiFonts) -> Entity {
-    use super::ledge::drawer::sheet;
-    let foot = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Row,
-                justify_content: JustifyContent::FlexEnd,
-                padding: UiRect::top(px(10)),
-                border: UiRect::top(px(1)),
-                ..default()
-            },
-            BorderColor::all(palette::DOCK_EDGE),
-            Pickable::IGNORE,
-        ))
-        .id();
-    // Says what pressing it does: the next reveal while one waits, else
-    // done with this one. "Close" read as a window being shut on the game.
-    let label = if paper.waiting > 0 {
-        Phrase::RevealNext
-    } else {
-        Phrase::RevealDone
-    };
-    let close = sheet::footer_button(
-        commands,
-        fonts,
-        MenuAction::DismissReveal,
-        label.text(paper.lang),
-        paper.cancel_cap.as_deref(),
-    );
-    commands
-        .entity(close)
-        .entry::<Node>()
-        .and_modify(|mut node| node.width = percent(100));
-    commands.entity(foot).add_child(close);
-    foot
-}
-
-/// The room the cards have in a window this big: across, at most
-/// [`MOST_ACROSS`] of it inside the margins, less their own rail and the
-/// paper; down, from under the report button's corner to the hand zone, less
-/// only the paper. Head and foot stand beside the cards, not above and below.
-pub fn room(window: Vec2) -> (f32, f32) {
-    let across = (window.x * MOST_ACROSS).min(window.x - 2.0 * EDGE) - 2.0 * PAD - RAIL_W - GAP;
-    let down = window.y - TOP_CLEAR - super::HAND_ZONE_H - EDGE - 2.0 * PAD;
-    (across.max(0.0), down.max(0.0))
 }
 
 /// A card with no picture to draw: a token whose art is not in this build.

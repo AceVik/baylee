@@ -248,7 +248,7 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
     if index == baylee_client_core::interaction::UNDO {
         if duel.cast_menu.is_none()
             && !duel.outbox.iter().any(crate::answers_the_question)
-            && let Some(i) = duel.interaction.as_mut().filter(|i| i.is_mine())
+            && let Some(i) = duel.building().filter(|i| i.is_mine())
         {
             i.undo_last_edit();
         }
@@ -276,7 +276,7 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
     if page_damage_choice(duel, index) {
         return;
     }
-    if let Some(i) = duel.interaction.as_mut()
+    if let Some(i) = duel.building()
         && matches!(
             i.pending(),
             baylee_engine::choice::Pending::ChooseTargets { .. }
@@ -331,7 +331,7 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
     if !offered {
         return;
     }
-    let action = duel.interaction.as_mut().and_then(|i| {
+    let action = duel.building().and_then(|i| {
         if !crate::choices::pick(i, index) {
             return None;
         }
@@ -398,7 +398,7 @@ fn page_draft(duel: &mut Duel, index: usize) -> bool {
     if !matches!(index, NEXT | PREVIOUS | TOGGLE) {
         return false;
     }
-    let Some(i) = duel.interaction.as_mut().filter(|i| {
+    let Some(i) = duel.interaction.as_ref().filter(|i| {
         i.is_mine()
             && (i.is_combat()
                 || matches!(
@@ -412,8 +412,10 @@ fn page_draft(duel: &mut Duel, index: usize) -> bool {
     let last = rows.pages() - 1;
     match index {
         TOGGLE if rows.switch => {
-            i.toggle_choice_detail();
-            duel.target_page = 0;
+            if let Some(i) = duel.building() {
+                i.toggle_choice_detail();
+                duel.target_page = 0;
+            }
         }
         PREVIOUS => duel.target_page = duel.target_page.min(last).saturating_sub(1),
         NEXT => duel.target_page = duel.target_page.saturating_add(1).min(last),
@@ -424,7 +426,7 @@ fn page_draft(duel: &mut Duel, index: usize) -> bool {
 
 /// Combat rows edit a draft; the ordinary confirmation remains the only send.
 fn pick_attack_choice(duel: &mut Duel, index: usize) -> bool {
-    let Some(i) = duel.interaction.as_mut() else {
+    let Some(i) = duel.building() else {
         return false;
     };
     if !matches!(
@@ -444,7 +446,7 @@ fn pick_attack_choice(duel: &mut Duel, index: usize) -> bool {
 /// The block list's rows edit the draft as the table's clicks do
 /// (report 31); the ordinary confirmation remains the only send.
 fn pick_block_choice(duel: &mut Duel, index: usize) -> bool {
-    let Some(i) = duel.interaction.as_mut() else {
+    let Some(i) = duel.building() else {
         return false;
     };
     if !matches!(

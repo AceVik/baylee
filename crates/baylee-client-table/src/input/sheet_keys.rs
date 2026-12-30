@@ -249,7 +249,7 @@ pub(super) fn move_the_cursor(fired: Fired, duel: &mut Duel) -> bool {
     // Over no card, the key acts on what `C` aimed at: a player has no card
     // for the cursor to stand on, and was out of the keyboard's reach.
     if fired.has(Action::ActivateCard)
-        && let Some(i) = duel.interaction.as_mut()
+        && let Some(i) = duel.building()
         && i.offers_seats()
         && i.toggle_focused() != SelectionOutcome::Rejected
     {
@@ -278,7 +278,7 @@ pub(super) fn arrange_keys(fired: Fired, duel: &mut Duel) -> bool {
     if !duel.browser.answers_here(duel.interaction.as_ref()) {
         return false;
     }
-    let Some(i) = duel.interaction.as_mut() else {
+    let Some(i) = duel.building() else {
         return false;
     };
     // The order of triggers is one column, so the keys up and down walk it,
@@ -307,19 +307,10 @@ pub(super) fn arrange_keys(fired: Fired, duel: &mut Duel) -> bool {
     if held.is_none() {
         return false;
     }
-    let mut consumed = false;
-    for (action, nudge) in [
-        (Action::CursorLeft, Nudge::Earlier),
-        (Action::CursorRight, Nudge::Later),
-        (Action::CursorUp, Nudge::PrevRow),
-        (Action::CursorDown, Nudge::NextRow),
-    ] {
-        if fired.has(action) {
-            i.nudge(nudge);
-            consumed = true;
-        }
-    }
-    consumed
+    let step = |on, back| isize::from(fired.has(on)) - isize::from(fired.has(back));
+    let lines = step(Action::CursorDown, Action::CursorUp);
+    let along = step(Action::CursorRight, Action::CursorLeft);
+    (lines, along) != (0, 0) && super::zone_keys::carry(duel, lines, along)
 }
 
 /// Combat: where the next declaration points, and the answer that declares
@@ -347,50 +338,17 @@ pub(super) fn aim_and_declare(fired: Fired, duel: &mut Duel) -> bool {
     false
 }
 
-/// The dialog's own keyboard, for the two keys that meant something else.
+/// `Enter` and `Space` on the sheet of the triggers. `Enter` takes the order
+/// it suggests, or sends the one that was made. `Space` passes at the table, in
+/// a rhythm this question arrives in the middle of, so here it only takes up
+/// the row the keyboard is on and puts it down again.
 ///
-/// `docs/proposals/redesign-proposal.md` §6 is the spec: "Tab moves through rows, Space
-/// toggles, Enter confirms". [`Action::CombatFocusNext`] was already the first
-/// of those — its own doc says walking a `Mode::Objects` offer is the same
-/// gesture as aiming at a blocker — and the other two both belonged to
-/// something else.
-///
-/// [`Action::Confirm`] means "I am done here" *and* "pass priority", which is
-/// right in every window but two, and this is the first of them: a
-/// `ChooseCards { min: 0 }` arrives while a player is passing priority through
-/// a stack of triggers, and the next press in that rhythm answered it with
-/// "nothing found" — silently, with no trace and no undo on the wire. A Solemn
-/// Simulacrum's search for a basic land was thrown away that way twice, and
-/// the land count never moved. The second window is the combat declaration,
-/// which is not a sheet and so is guarded where the key is read instead; see
-/// [`committed_answer`].
-///
-/// [`Action::Primary`] is Enter, and it did reach confirm — but only as
-/// [`the_click`]'s *third* branch, behind the card under the pointer. A card
-/// under the pointer is the ordinary state of a table with a dialog standing
-/// over it, so the key §6 gives the dialog was the one key the dialog was
-/// least likely to get: the pointer resting on the permanent whose ability
-/// asked the question is enough to take it.
-///
-/// So while the dialog is the surface holding the question, both keys belong
-/// to it. The confirm key ticks the focused row instead of sending — a stray
-/// press then does something the player can see and take back — and the
-/// primary key sends. Neither reaches the table behind the sheet, which is
-/// the whole point: `answers_here` is only true when the answer is *not* on
-/// the table, because [`baylee_client_core::browser::Browser::follow`] opens
-/// the sheet for a choice exactly when nothing on the table can answer it.
-///
-/// Returns whether it consumed the frame.
-pub(super) fn browser_answer_keys(fired: Fired, duel: &mut Duel) -> bool {
-    if !duel.browser.answers_here(duel.interaction.as_ref()) {
+/// Neither reaches the table behind the sheet, whether it did anything or not.
+pub(super) fn trigger_answer_keys(fired: Fired, duel: &mut Duel) -> bool {
+    if !crate::triggersheet::stands(duel) {
         return false;
     }
     if fired.has(Action::Primary) {
-        // Consumes the frame even when the answer is not complete — a `min`
-        // not reached yet, so `confirm` says no. The alternative is Enter
-        // falling through to the hovered card, which is the defect this
-        // branch exists to close, and it would fire on exactly the presses a
-        // player makes while still building the answer.
         if crate::triggersheet::takes_the_suggestion(duel) {
             return true;
         }
@@ -402,10 +360,7 @@ pub(super) fn browser_answer_keys(fired: Fired, duel: &mut Duel) -> bool {
     if !fired.has(Action::Confirm) {
         return false;
     }
-    // Consumes the frame even when the focus stands on nothing selectable:
-    // the point is that this key does not reach `confirm` while the dialog
-    // is up, and a `Rejected` that fell through would reach it.
-    if let Some(i) = duel.interaction.as_mut() {
+    if let Some(i) = duel.building() {
         i.toggle_focused();
     }
     true

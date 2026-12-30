@@ -63,7 +63,7 @@ fn asked(duel: &Duel) -> Option<(Question, Option<usize>)> {
 
 fn choose(duel: &mut Duel, index: usize) {
     duel.dungeons.read = None;
-    if let Some(interaction) = duel.interaction.as_mut() {
+    if let Some(interaction) = duel.building() {
         interaction.choose_index(index);
     }
 }

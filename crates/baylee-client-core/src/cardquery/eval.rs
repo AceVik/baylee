@@ -120,7 +120,9 @@ impl Surface<'static> {
     ///
     /// The flags follow the same rule. `is:token` reads `token`,
     /// `is:basic` the supertypes and `is:commander` the `commander` bit — all
-    /// three projected. `is:playable` is the deckbuilder's word for what this
+    /// three projected. `is:new`, `is:castable` and `is:taken` are about the
+    /// pile and the question rather than the card, and only a list that lies
+    /// on a table can answer them. `is:playable` is the deckbuilder's word for what this
     /// build implements, and a card already on the table is past caring.
     ///
     /// Rarity, set and format are no characteristics at all: they are facts
@@ -142,7 +144,14 @@ impl Surface<'static> {
             Key::Loyalty,
             Key::Is,
         ],
-        flags: &[Flag::Token, Flag::Basic, Flag::Commander],
+        flags: &[
+            Flag::Token,
+            Flag::Basic,
+            Flag::Commander,
+            Flag::New,
+            Flag::Castable,
+            Flag::Taken,
+        ],
     };
 }
 

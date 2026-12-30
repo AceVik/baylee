@@ -147,6 +147,28 @@ fn a_hover_this_system_did_not_write_is_left_alone() {
     );
 }
 
+/// `Space` in the dialog shows the row large. A card of a library being
+/// searched lies in no pile and in no hand: its row is what holds it.
+#[test]
+fn a_searched_card_shown_by_its_key_stays_shown() {
+    use baylee_client_core::test_support::ViewBuilder;
+    use bevy::prelude::*;
+
+    let (mut app, _) = hover_app(ViewBuilder::new(2).build());
+    let row = app
+        .world_mut()
+        .spawn(crate::hud::TrayCard { object: obj(5) })
+        .id();
+    app.world_mut().resource_mut::<crate::Duel>().hovered = Some(obj(5));
+    app.update();
+    app.update();
+    let shown = |app: &App| app.world().resource::<crate::Duel>().hovered;
+    assert_eq!(shown(&app), Some(obj(5)));
+    app.world_mut().despawn(row);
+    app.update();
+    assert_eq!(shown(&app), None, "and it goes with its row");
+}
+
 /// The other half of `a_hand_card_that_is_played_takes_its_hover_with_it`.
 ///
 /// The same event — the card under the hover is played, its hand node is

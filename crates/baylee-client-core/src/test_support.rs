@@ -4,6 +4,9 @@
 //! describes only the thing it is testing: a test about token grouping should
 //! not also be a test about how to spell a `PlayerView`.
 
+mod questions;
+pub use questions::{Asked, KINDS, every_question, kind_of};
+
 use baylee_core::color::ColorSet;
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId, PrintRef, SeatSet};
 use baylee_core::types::{SubtypeSet, SupertypeSet, TypeSet};
@@ -423,6 +426,7 @@ pub fn revealed_line(player: u8, slot: u32, print: u16) -> baylee_view::LogEntry
         repeat: 1,
         at: 0,
         event: baylee_view::LogEvent::Revealed {
+            reveal_context: baylee_view::LogReveal::default(),
             player: PlayerId::new(player),
             cards: vec![baylee_view::LogObject::Known {
                 id: ObjectId::new(slot, 0),

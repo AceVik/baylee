@@ -52,6 +52,7 @@ mod range;
 mod sheet_keys;
 mod sheets;
 mod trigger_keys;
+mod zone_keys;
 
 pub use activation::*;
 pub use answering::*;
@@ -63,6 +64,7 @@ pub use picking::*;
 pub use pointing::*;
 pub use sheet_keys::*;
 pub use sheets::*;
+use zone_keys::one_card_answers;
 
 #[cfg(test)]
 pub mod tests;

@@ -132,6 +132,152 @@ fn fire_foretell(
 /// is evidence and is honoured. `glide` snaps the transform onto its target
 /// once inside `SETTLED`, so the comparison is exact rather than a second
 /// threshold that could disagree with the first.
+/// A press on a card of the table while a question waits for this seat.
+fn press_in_a_question(duel: &mut Duel, object: ObjectId) -> Answer {
+    duel.cast_menu = None;
+    duel.ability_menu = None;
+    if answer_with(duel, object) || open_pile(duel, object) {
+        return Answer::Took;
+    }
+    if duel.browser.is_open() && duel.browser.answering() {
+        // A press beside the dialog puts it aside.
+        duel.put_the_sheet_down();
+        return Answer::Took;
+    }
+    // Why this very card is no answer says more than that one is due.
+    if let Some(reason) = super::range::rejected_card(duel, object) {
+        duel.last_error = Some(baylee_client_core::i18n::Refusal::Said(reason));
+    } else if let Some(held) = duel.standing().at_rest() {
+        duel.say_held(held);
+    }
+    Answer::Refused
+}
+
+/// A press on a card in the dialog. In a question it answers or does nothing:
+/// a card that is not offered is no press beside the dialog.
+pub(super) fn activate_row(duel: &mut Duel, object: ObjectId) -> Answer {
+    if !duel.standing().needs_an_answer() {
+        return activate_card(duel, object);
+    }
+    if press_the_line(duel, object) {
+        return Answer::Took;
+    }
+    if let Takes::No(held @ baylee_client_core::guard::Held::Full) = takes(duel, object) {
+        duel.say_held(held);
+        return Answer::Refused;
+    }
+    if answer_with(duel, object) {
+        return Answer::Took;
+    }
+    let offered = duel
+        .interaction
+        .as_ref()
+        .is_some_and(|i| i.selectable().contains(&object));
+    if !offered {
+        duel.say_held(baylee_client_core::guard::Held::NotOffered);
+    }
+    Answer::Refused
+}
+
+/// The cards that share a line of the list with `card`, and are the same to
+/// whoever reads them.
+fn copies_of(duel: &Duel, card: ObjectId) -> Vec<ObjectId> {
+    duel.view.as_ref().map_or_else(
+        || vec![card],
+        |view| duel.browser.copies(view, duel.interaction.as_ref(), card),
+    )
+}
+
+/// Whether the answer holds `card` or another on its line.
+pub(super) fn line_is_taken(duel: &Duel, card: ObjectId) -> bool {
+    duel.interaction.as_ref().is_some_and(|asked| {
+        copies_of(duel, card)
+            .iter()
+            .any(|id| asked.is_selected(*id))
+    })
+}
+
+/// What becomes of a card of the list that is carried to the chosen ones.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Takes {
+    /// It is chosen, or one more of the equal cards on its line.
+    One,
+    /// The answer holds it, and every other on its line.
+    Already,
+    /// It may not be chosen, and why.
+    No(baylee_client_core::guard::Held),
+}
+
+/// Whether the answer takes `card`, or another on its line.
+pub(crate) fn takes(duel: &Duel, card: ObjectId) -> Takes {
+    use baylee_client_core::guard::Held;
+    let Some(asked) = duel.interaction.as_ref() else {
+        return Takes::No(Held::NothingAsked);
+    };
+    let copies = copies_of(duel, card);
+    let free = |id: &ObjectId| asked.is_selectable(*id) && !asked.is_selected(*id);
+    if !copies.iter().any(free) {
+        return if copies.iter().any(|id| asked.is_selected(*id)) {
+            Takes::Already
+        } else {
+            Takes::No(Held::NotOffered)
+        };
+    }
+    // Where one is the whole answer, another takes its place.
+    let full = asked
+        .bounds()
+        .is_some_and(|(_, most)| most > 1 && asked.pick_count() >= most);
+    if full {
+        Takes::No(Held::Full)
+    } else {
+        Takes::One
+    }
+}
+
+/// Chooses `card`, or one more of the equal ones on its line, where the
+/// answer takes one ([`takes`]).
+pub(crate) fn take_one(duel: &mut Duel, card: ObjectId) {
+    step_the_line(duel, card, true);
+}
+
+/// Takes one `more` of the equal cards on a line, or gives the last one taken
+/// back. Whether the answer is another now.
+pub(super) fn step_the_line(duel: &mut Duel, card: ObjectId, more: bool) -> bool {
+    let copies = copies_of(duel, card);
+    let Some(asked) = duel.building() else {
+        return false;
+    };
+    let one = if more {
+        let free = |id: &&ObjectId| asked.selectable().contains(id) && !asked.is_selected(**id);
+        copies.iter().find(free).copied()
+    } else {
+        asked.selected().filter(|id| copies.contains(id)).last()
+    };
+    one.is_some_and(|id| {
+        matches!(
+            asked.toggle(id),
+            SelectionOutcome::Added | SelectionOutcome::Removed
+        )
+    })
+}
+
+/// A press on a line of several equal cards takes one more of them. Where the
+/// answer has no room for another, or holds them all, it gives one back.
+fn press_the_line(duel: &mut Duel, card: ObjectId) -> bool {
+    let several = duel.browser.answers_here(duel.interaction.as_ref())
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|it| !it.is_ordering())
+        && copies_of(duel, card).len() > 1;
+    let full = duel.interaction.as_ref().is_some_and(|asked| {
+        asked
+            .bounds()
+            .is_some_and(|(_, most)| asked.pick_count() >= most)
+    });
+    several && (!full && step_the_line(duel, card, true) || step_the_line(duel, card, false))
+}
+
 /// The one way a card becomes an action: play it when the engine offers
 /// that, otherwise select it for the pending choice. Clicks and the
 /// keyboard cursor both end here, so they can never disagree.
@@ -167,6 +313,12 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         return Answer::Took;
     }
     duel.armed = None;
+    // While a question waits a card is an answer to it, a pile is opened to
+    // look at, and nothing is played: no chooser opens and no plan is laid
+    // that would stand there until it could be sent.
+    if duel.standing().needs_an_answer() {
+        return press_in_a_question(duel, object);
+    }
     // A card with more than one way to be cast is asked about **first**, and
     // that ordering is the whole of AZ. Both branches under this one commit
     // to a way without saying so: the engine offers a card in `castable` only
@@ -216,26 +368,15 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         duel.last_error = None;
         duel.cast_answer = Some((object, mode.kind));
         duel.cast_price = Some(mode.cost);
-        arm(
-            duel,
-            object,
-            Deed::Run {
-                plan: mode.plan,
-                then: crate::RunEnd::Cast,
-            },
-        );
+        let then = crate::RunEnd::Cast;
+        let plan = mode.plan;
+        arm(duel, object, Deed::Run { plan, then });
         return Answer::Took;
     }
     if let Some(plan) = draft_to_cast(duel, object) {
         duel.last_error = None;
-        arm(
-            duel,
-            object,
-            Deed::Run {
-                plan,
-                then: crate::RunEnd::Cast,
-            },
-        );
+        let then = crate::RunEnd::Cast;
+        arm(duel, object, Deed::Run { plan, then });
         return Answer::Took;
     }
     if let Some(action) = duel.interaction.as_ref().and_then(|i| i.play_card(object)) {
@@ -295,9 +436,7 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     if answer_with(duel, object) || open_pile(duel, object) {
         Answer::Took
     } else {
-        if let Some(reason) =
-            super::range::rejected_card(duel, object).or_else(|| hand_refusal(duel, object))
-        {
+        if let Some(reason) = hand_refusal(duel, object) {
             duel.last_error = Some(baylee_client_core::i18n::Refusal::Said(reason));
         }
         Answer::Refused
@@ -329,8 +468,7 @@ fn draft_to_cast(duel: &Duel, object: ObjectId) -> Option<baylee_client_core::ma
 fn answer_with(duel: &mut Duel, object: ObjectId) -> bool {
     let members = members_of(duel, object);
     if duel
-        .interaction
-        .as_mut()
+        .building()
         .is_some_and(|i| i.toggle_group(&members) != SelectionOutcome::Rejected)
     {
         return true;
@@ -350,8 +488,7 @@ fn answer_with(duel: &mut Duel, object: ObjectId) -> bool {
         .collect();
     match under.as_slice() {
         [only] => duel
-            .interaction
-            .as_mut()
+            .building()
             .is_some_and(|i| i.toggle_group(only) != SelectionOutcome::Rejected),
         _ => false,
     }
@@ -397,7 +534,7 @@ pub fn activate(duel: &mut Duel, object: ObjectId, whole: bool) -> Answer {
         .and_then(|fan| fan.whole(duel.board.as_ref()?, object))
         .unwrap_or_else(|| members_of(duel, object));
     let answered = members.len() > 1
-        && duel.interaction.as_mut().is_some_and(|i| {
+        && duel.building().is_some_and(|i| {
             i.legal_actions().is_none() && i.toggle_all(&members) != SelectionOutcome::Rejected
         });
     if answered {
@@ -1248,7 +1385,9 @@ pub fn fire_armed(duel: &mut Duel) {
                 .as_ref()
                 .and_then(|i| i.play_card(armed.object))
             {
-                Some(action) => duel.submit(action),
+                Some(action) => {
+                    duel.submit(action);
+                }
                 None => duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn)),
             }
         }

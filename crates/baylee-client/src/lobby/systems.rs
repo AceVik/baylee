@@ -37,6 +37,7 @@ pub(super) fn lend_the_pool(
     };
     lend_the_facts(&mut state, &mailbox, &mut duel);
     name_the_deck(&state, &mut duel);
+    lend_the_own_list(&mut state, &mailbox, &mut duel);
     if !duel.naming_a_card() {
         return;
     }
@@ -76,6 +77,28 @@ fn name_the_deck(state: &LobbyState, duel: &mut ResMut<crate::Duel>) {
             state.lobby.account_name()
         };
         duel.searches.deck = Some(baylee_client_core::searched::key(account, &deck.id));
+    }
+}
+
+/// Lends the table the list of the deck this seat plays, where the game runs
+/// elsewhere: a game this client hosts has said it with its first frame.
+fn lend_the_own_list(
+    state: &mut ResMut<LobbyState>,
+    mailbox: &Mailbox,
+    duel: &mut ResMut<crate::Duel>,
+) {
+    if duel.view.is_none() || duel.statics.is_none() || !duel.own_deck.is_empty() {
+        return;
+    }
+    let list = state.lobby.own_list();
+    if !list.is_empty() {
+        duel.own_deck = list.to_vec();
+        return;
+    }
+    // Asked for once: read first, so that a table at rest changes nothing.
+    if state.lobby.wants_the_own_list() {
+        let request = state.lobby.own_list_for_the_table();
+        dispatch(state, mailbox, request);
     }
 }
 

@@ -1,692 +1,121 @@
-//! The rows: every card in the ticked zones as a line, a big line or a
-//! tile.
+//! The rows: a card, or several equal ones, on a plate of its own.
 
+use super::looks::{EDGE, Inks, PLATE_R, Stands, glow, plate_ground, plate_light, spawn_edge};
+use super::notes::{note_of, spawn_note};
 #[allow(clippy::wildcard_imports)] // the tray's own vocabulary
 use super::*;
+use baylee_client_core::browser::Line;
+use baylee_client_core::card_face::{Stats, TextBlock};
 
-/// The rows in the shape the view asks for: a line each, a big line each,
-/// or tiles.
-#[allow(clippy::too_many_arguments)] // the rows, the shape, and the stores
+/// One more, or one fewer, of the equal cards on a line.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TrayStep {
+    /// Any card of the line.
+    pub object: ObjectId,
+    /// Whether one is added.
+    pub more: bool,
+}
+
+/// How a line stands towards the answer.
+pub(super) fn stands(ctx: &GridCtx<'_>, line: &Line) -> Stands {
+    if line.taken > 0 || line.row.standing.selected {
+        Stands::Chosen
+    } else if ctx.asked && !line.row.standing.selectable {
+        Stands::Rest
+    } else {
+        Stands::Plain
+    }
+}
+
+/// The lines as rows, small or `large`.
 pub(super) fn spawn_rows(
     commands: &mut Commands,
     list: Entity,
-    lang: Lang,
-    rows: &[BrowseRow],
-    mode: ViewMode,
-    grid: GridCtx<'_>,
-    faces: &FaceCtx<'_>,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    cards: &mut Option<&mut UiCards<'_>>,
+    lines: &[Line],
+    large: bool,
+    ctx: &GridCtx<'_>,
+    stores: &mut Stores<'_, '_, '_>,
 ) {
-    match mode {
-        ViewMode::Detailed | ViewMode::Large => {
-            let mut last = None;
-            for row in rows {
-                if last != Some(run_of(row)) {
-                    if let Some(head) = spawn_run_head(commands, lang, row, &grid) {
-                        commands.entity(list).add_child(head);
-                    }
-                    last = Some(run_of(row));
-                }
-                let node = if mode == ViewMode::Large {
-                    spawn_big_row(
-                        commands,
-                        lang,
-                        row,
-                        grid.view,
-                        grid.statics,
-                        textures,
-                        assets,
-                        grid.fonts,
-                        faces,
-                        cards,
-                        reach_in(grid.lit, row.id),
-                        row.zone.badge_in(grid.view, grid.interaction),
-                    )
-                } else {
-                    spawn_row(
-                        commands,
-                        lang,
-                        row,
-                        grid.view,
-                        grid.statics,
-                        textures,
-                        assets,
-                        grid.fonts,
-                        faces,
-                        cards,
-                        reach_in(grid.lit, row.id),
-                        row.zone.badge_in(grid.view, grid.interaction),
-                        type_beside(grid.measure),
-                    )
-                };
-                commands.entity(list).add_child(node);
-            }
-        }
-        ViewMode::Grid => spawn_grid(commands, list, lang, rows, grid, textures, assets, cards),
+    for line in lines {
+        let row = spawn_row(commands, line, large, ctx, stores);
+        commands.entity(list).add_child(row);
     }
 }
 
-/// One row of the list: a checkbox, a thumbnail, the name, the cost in pips,
-/// the type line and the pile it is in. The type line stands `beside` the
-/// name, or under it where the list is too narrow for both ([`type_beside`]).
-#[allow(clippy::too_many_arguments)] // the row, the view, and the stores
+/// The measures of a row.
+struct Cut {
+    high: f32,
+    pad: f32,
+    thumb: f32,
+    mark: f32,
+    name: f32,
+    kind: f32,
+    /// Whether the first words of the card stand under its type.
+    text: bool,
+}
+
+impl Cut {
+    fn of(large: bool, measure: f32) -> Self {
+        let phone = FINGER.get().phone;
+        let (high, pad, thumb) = super::list_row();
+        if large && !phone {
+            return Self {
+                high: TRAY_BIG_ROW_H,
+                pad: TRAY_BIG_ROW_PAD,
+                thumb: TRAY_BIG_THUMB_W,
+                mark: TRAY_BIG_BOX,
+                name: TRAY_NAME_SIZE + 1.5,
+                kind: super::letters(TRAY_TYPE_SIZE + 0.5),
+                text: true,
+            };
+        }
+        Self {
+            high,
+            pad,
+            thumb,
+            mark: TRAY_BOX,
+            name: if phone {
+                TRAY_NAME_SIZE - 1.0
+            } else {
+                TRAY_NAME_SIZE
+            },
+            kind: super::letters(TRAY_TYPE_SIZE),
+            text: !phone && measure >= 300.0,
+        }
+    }
+}
+
+/// One line of the list: the card's edge, a box to tick where it can be
+/// taken, its picture, and beside that its name with the price, its type and
+/// the first words it says. What else there is to be said stands at the right.
 fn spawn_row(
     commands: &mut Commands,
-    lang: Lang,
-    row: &BrowseRow,
-    view: &PlayerView,
-    statics: &GameStatic,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    fonts: &UiFonts,
-    faces: &FaceCtx<'_>,
-    cards: &mut Option<&mut UiCards<'_>>,
-    reach: Option<crate::Reach>,
-    zone: Phrase,
-    beside: bool,
+    line: &Line,
+    large: bool,
+    ctx: &GridCtx<'_>,
+    stores: &mut Stores<'_, '_, '_>,
 ) -> Entity {
-    let (high, pad, thumb) = super::list_row();
-    let slot = row_slot(commands, row, high, pad);
-
-    let mark = spawn_mark(commands, fonts, row, TRAY_BOX);
-    commands.entity(slot).add_child(mark);
-
-    let thumb = spawn_thumb(
-        commands, lang, row, statics, textures, assets, fonts, cards, thumb,
-    );
-    light_thumb(commands, thumb, reach);
+    let cut = Cut::of(large, ctx.measure);
+    let row = &line.row;
+    let stand = stands(ctx, line);
+    let slot = row_slot(commands, line, stand, &cut, ctx.asked);
+    let edge = spawn_edge(commands, row.edge(), stand);
+    commands.entity(slot).add_child(edge);
+    if ctx.asked {
+        let mark = spawn_mark(commands, ctx.fonts, row, cut.mark);
+        commands.entity(slot).add_child(mark);
+    }
+    let thumb = spawn_picture(commands, ctx, row, cut.thumb, stand, stores);
+    light_thumb(commands, thumb, reach_in(ctx.lit, row.id));
     commands.entity(slot).add_child(thumb);
 
-    // ---- the name ----
-    //
-    // The one thing on the row that grows, with `flex_basis: 0` beside it:
-    // grow alone divides only the slack left after every fixed column, which
-    // on a narrow sheet is nothing at all.
-    let name = dialog_text(
-        commands,
-        fonts,
-        &row.name,
-        TRAY_NAME_SIZE,
-        palette::DIALOG_INK,
-    );
-    let grows = Node {
-        flex_grow: 1.0,
-        flex_basis: px(0),
-        min_width: px(0),
-        ..default()
-    };
-    let words = if beside {
-        clipped(commands, name, grows)
-    } else {
-        let line = Node {
-            width: percent(100),
-            ..default()
-        };
-        let name = clipped(commands, name, line);
-        commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(3),
-                    ..grows
-                },
-                Pickable::IGNORE,
-            ))
-            .add_child(name)
-            .id()
-    };
-    commands.entity(slot).add_child(words);
-
-    // ---- the cost, drawn and not spelled ----
-    //
-    // The face is what carries it: a `BrowseRow` has the projected mana
-    // *value*, which is what the sort key reads, and a number is not a price.
-    let pips = spawn_cost(commands, fonts, row, view, faces);
-    commands.entity(slot).add_child(pips);
-
-    // ---- the type line ----
-    let built = facts_of(row, view, faces);
-    let types = built
-        .as_ref()
-        .map_or_else(String::new, |f| f.type_line.clone());
-    let type_line = dialog_text(
-        commands,
-        fonts,
-        &types,
-        super::letters(TRAY_TYPE_SIZE),
-        palette::DIALOG_SOFT,
-    );
-    let (width, column) = if beside {
-        (px(TRAY_TYPE_W), slot)
-    } else {
-        (percent(100), words)
-    };
-    let type_line = clipped(
-        commands,
-        type_line,
-        Node {
-            width,
-            flex_shrink: 0.0,
-            ..default()
-        },
-    );
-    commands.entity(column).add_child(type_line);
-
-    let badge = spawn_badge(commands, lang, fonts, row, zone);
-    commands.entity(slot).add_child(badge);
-
-    slot
-}
-
-/// Every card in the ticked zones, as tiles.
-///
-/// The owner's *"einfach nur alle Karten in der Zone wie auf einer
-/// Produktseite"*. The rows are the same rows the lists draw — same filter,
-/// same sort, same order — and the only thing that changes is that they are
-/// laid across and wrapped instead of down.
-///
-/// The runs keep the sort's order rather than being regrouped by zone, which
-/// is not a choice: [`BrowseZone`]'s `Ord` **is** the tab order and
-/// `Browser::rows` already emits zone by zone in it, so walking the rows in
-/// order and starting a new run whenever the zone changes gives exactly the
-/// grouping the tabs promise. A grid that sorted itself again would be a
-/// second opinion about an order that already has one.
-#[allow(clippy::too_many_arguments)] // the rows, the measure, and the stores
-fn spawn_grid(
-    commands: &mut Commands,
-    list: Entity,
-    lang: Lang,
-    rows: &[BrowseRow],
-    ctx: GridCtx<'_>,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    cards: &mut Option<&mut UiCards<'_>>,
-) {
-    // Packed as whole tiles and drawn as pictures: what is shared out is the
-    // node the wrap sees, and [`TRAY_TILE_CHROME`] is the difference.
-    let (_, tile, air) = grid_across(
-        ctx.measure,
-        TRAY_BIG_THUMB_W + TRAY_TILE_CHROME,
-        TRAY_TILE_MAX + TRAY_TILE_CHROME,
-        TRAY_TILE_GAP,
-    );
-    let art = tile - TRAY_TILE_CHROME;
-    let mut run: Option<((bool, BrowseZone), Entity)> = None;
-    for row in rows {
-        let open = match run {
-            Some((of, node)) if of == run_of(row) => node,
-            _ => {
-                if let Some(head) = spawn_run_head(commands, lang, row, &ctx) {
-                    commands.entity(list).add_child(head);
-                }
-                let node = commands
-                    .spawn((
-                        Node {
-                            flex_direction: FlexDirection::Row,
-                            flex_wrap: FlexWrap::Wrap,
-                            column_gap: px(air),
-                            row_gap: px(super::air(super::TRAY_TILE_GAP)),
-                            padding: UiRect::axes(
-                                px(super::air(super::TRAY_SIDE)),
-                                px(super::air(super::TRAY_TILE_GAP)),
-                            ),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(list).add_child(node);
-                run = Some((run_of(row), node));
-                node
-            }
-        };
-        let node = spawn_tile(commands, lang, row, &ctx, textures, assets, cards, art);
-        commands.entity(open).add_child(node);
-    }
-}
-
-/// The run a row stands in: the cards found often before are one of their
-/// own, ahead of their pile's.
-const fn run_of(row: &BrowseRow) -> (bool, BrowseZone) {
-    (row.often.is_some(), row.zone)
-}
-
-/// The line that starts one pile's run of tiles, or the one of the cards a
-/// search found often before. `None` where there is nothing to tell apart.
-///
-/// The pile's name and then a rule to the right edge, which is the cheapest
-/// thing that reads as a heading in a panel whose only other horizontal line
-/// is the rule under a row. It is drawn only when more than one pile is
-/// showing: with one tab ticked the tabs above have already said which, and a
-/// heading repeating the tab would be chrome on every grid the panel draws.
-fn spawn_run_head(
-    commands: &mut Commands,
-    lang: Lang,
-    row: &BrowseRow,
-    ctx: &GridCtx<'_>,
-) -> Option<Entity> {
-    if !ctx.headed && ctx.often.is_none() {
-        return None;
-    }
-    let says = match ctx.often {
-        Some(often) if row.often.is_some() => often.to_owned(),
-        _ => zone_label(
-            lang,
-            row.zone,
-            ctx.view,
-            ctx.statics,
-            ctx.browser,
-            ctx.interaction,
-        ),
-    };
-    let head = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: px(super::air(super::TRAY_GAP)),
-                padding: UiRect::new(
-                    px(super::air(super::TRAY_SIDE)),
-                    px(super::air(super::TRAY_SIDE)),
-                    px(super::air(super::TRAY_TILE_GAP)),
-                    px(0),
-                ),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let words = dialog_label(commands, ctx.fonts, &says, 10.5, palette::DIALOG_SOFT);
-    let rule = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                height: px(1),
-                ..default()
-            },
-            BackgroundColor(palette::DIALOG_LINE),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_children(&[words, rule]);
-    // The list is the player's: the way to forget it stands beside it.
-    if row.often.is_some() {
-        let forget = crate::hud::answer_sized(
-            commands,
-            ctx.fonts,
-            &format!("{}…", Phrase::SeatKeyForget.text(lang)),
-            crate::hud::ButtonWeight::Secondary,
-            None,
-            crate::hud::CORNER_BUTTON,
-            super::letters(TRAY_TYPE_SIZE),
-        );
-        commands.entity(forget).insert(crate::hud::MenuButton {
-            action: crate::hud::MenuAction::Remembered,
-        });
-        commands.entity(head).add_child(forget);
-    }
-    Some(head)
-}
-
-/// One card in the grid.
-///
-/// Nothing is written on it and nothing under it. A name under a 73-pixel
-/// column clips on most of the pool, and a clipped name is worse than no name
-/// — the hover preview already says which card this is, in full, with its
-/// text. What the tile has to carry instead is the two things a picture
-/// cannot say for itself: whether it is chosen, and where the keyboard is.
-///
-/// Those two are the same colour at two geometries, which is deliberate.
-/// Chosen is the tile's **own** border going candle, tight against the art;
-/// focus is a rail standing outside it. So a tile that is both reads as two
-/// concentric rings and neither can be mistaken for the other — where a wash
-/// over the art, which is what the list uses, would dim the one thing the
-/// tile is *for*.
-///
-/// The ordering number is the list's own candle disc, moved into the tile's
-/// top-left corner over the art. Carrying the same mark between the views is
-/// what lets a player change view in the middle of an ordering without having
-/// to learn it again.
-#[allow(clippy::too_many_arguments)] // the row, the context, and the stores
-fn spawn_tile(
-    commands: &mut Commands,
-    lang: Lang,
-    row: &BrowseRow,
-    ctx: &GridCtx<'_>,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    cards: &mut Option<&mut UiCards<'_>>,
-    width: f32,
-) -> Entity {
-    // The focus rail is a border the tile always reserves and only the
-    // focused one paints, for the reason a row reserves its own: a ring that
-    // appeared would move the tile, and a grid that stepped about as the
-    // focus crossed it is worse to read than a grid with no focus at all.
-    let tile = commands
-        .spawn((
-            TrayCard { object: row.id },
-            UiButton,
-            Node {
-                width: px(width + TRAY_TILE_CHROME),
-                padding: UiRect::all(px(2.0)),
-                border: UiRect::all(px(TRAY_FOCUS)),
-                // The card's own corner plus what stands outside it, so the
-                // focus ring is concentric with the picture rather than
-                // squarer than it — the same arithmetic the panel's head
-                // does against the sheet.
-                border_radius: BorderRadius::all(px(width * 0.0476 + TRAY_TILE_CHROME / 2.0)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            },
-            // Nothing, chosen or not — and that is the one place this tile
-            // parts company with a row. A row says chosen with a wash across
-            // its whole line; a tile's whole line *is* the picture, so the
-            // wash would dim the one thing it is for. The candle edge below
-            // carries the claim instead. Written as the plain rest colour
-            // because `Feel` owns this field from its first tick: a wash set
-            // here and not named in the `Feel` is a wash nobody ever sees.
-            BackgroundColor(Color::NONE),
-            BorderColor::all(if row.standing.focused {
-                palette::CANDLE_EDGE
-            } else {
-                Color::NONE
-            }),
-            // Both ends stated, because `Feel::new` shades towards white and
-            // keeps the alpha: a tile resting at nothing would be lifted to a
-            // brighter nothing and never answer the pointer.
-            //
-            // Lifted, where a row is not. A row is a line of writing and
-            // growing it grows the sentence; a tile is a picture, and the
-            // pointer picking it up a little is what a picture answers with.
-            // The gap is what it grows into — a `UiTransform` scale moves
-            // nothing else on the row it is in.
-            Feel::rising_to(Color::NONE, palette::DIALOG_LIT),
-        ))
-        .id();
-
-    let art = spawn_thumb(
-        commands,
-        lang,
-        row,
-        ctx.statics,
-        textures,
-        assets,
-        ctx.fonts,
-        cards,
-        width,
-    );
-    light_thumb(commands, art, reach_in(ctx.lit, row.id));
-    // Chosen is the art's own edge, which is why it is inserted here rather
-    // than being a property of the tile: a second frame around the picture
-    // would read as a card in a holder.
-    if row.standing.selected {
-        commands
-            .entity(art)
-            .insert(Outline::new(px(2), px(0), palette::CANDLE));
-    }
-    commands.entity(tile).add_child(art);
-
-    // The ordering number, over the art's top-left corner. Nothing is drawn
-    // for a plain tick: the candle edge above has already said it, and a box
-    // in the corner of a picture is a box over a picture.
-    if row.place.is_some() {
-        let disc = spawn_mark(commands, ctx.fonts, row, 20.0);
-        commands.entity(disc).insert(Node {
-            position_type: PositionType::Absolute,
-            left: px(4),
-            top: px(4),
-            width: px(20),
-            height: px(20),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(10)),
-            ..default()
-        });
-        commands.entity(tile).add_child(disc);
-    }
-    // How often it was found before, or an administrator's word on it, quiet
-    // in the lower corner: a tile has no badge to say it in.
-    let tag = row
-        .often
-        .map(often_words)
-        .or_else(|| secret_words(lang, row));
-    if let Some(words) = tag {
-        let says = dialog_text(
-            commands,
-            ctx.fonts,
-            &words,
-            super::letters(TRAY_BADGE_SIZE),
-            palette::DIALOG_SOFT,
-        );
-        let tag = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: px(4),
-                    bottom: px(4),
-                    padding: UiRect::axes(px(5), px(2)),
-                    border_radius: btn_radius(),
-                    ..default()
-                },
-                BackgroundColor(palette::DIALOG),
-                Pickable::IGNORE,
-            ))
-            .add_child(says)
-            .id();
-        commands.entity(tile).add_child(tag);
-    }
-    tile
-}
-
-/// What is printed on the row's card: a hidden one by the card it is, and
-/// any other by what the view shows of it.
-fn facts_of(row: &BrowseRow, view: &PlayerView, faces: &FaceCtx<'_>) -> Option<CardFace> {
-    if let Some(card) = row.secret.and_then(|secret| secret.card) {
-        return crate::face::of_identity(card.index, card.face, faces.texts);
-    }
-    view.object(row.id).map(|o| faces.facts(o)).or_else(|| {
-        baylee_client_core::decision::known_cards(view)
-            .find(|h| h.id == row.id)
-            .map(|h| crate::face::of_hand(h, faces.texts))
-    })
-}
-
-/// What only an administrator reads on a row: a card's place in its library
-/// from the top, or that it lies face down.
-fn secret_words(lang: Lang, row: &BrowseRow) -> Option<String> {
-    let secret = row.secret?;
-    match secret.depth {
-        Some(depth) => Some(format!("#{depth}")),
-        None => secret
-            .face_down
-            .then(|| Phrase::CardFaceDown.text(lang).to_string()),
-    }
-}
-
-/// The card's price, drawn and not spelled.
-///
-/// The face is what carries it: a [`BrowseRow`] has the projected mana
-/// *value*, which is what the sort key reads, and a number is not a price.
-fn spawn_cost(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    row: &BrowseRow,
-    view: &PlayerView,
-    faces: &FaceCtx<'_>,
-) -> Entity {
-    let pips = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: px(2),
-                flex_shrink: 0.0,
-                // A reserve rather than a fit, so the type lines beside them
-                // start in one column down the whole list. A cost longer than
-                // four pips takes the room it needs and pushes the name in,
-                // which is the right way round: the name has the slack.
-                min_width: px(TRAY_COST_W),
-                justify_content: JustifyContent::FlexEnd,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let built = facts_of(row, view, faces);
-    for symbol in built.iter().flat_map(|face| face.cost.iter()) {
-        let pip = crate::manaui::spawn_pip(
-            commands,
-            fonts,
-            baylee_client_core::manapip::pip(*symbol),
-            TRAY_PIP,
-        );
-        commands.entity(pips).add_child(pip);
-    }
-    pips
-}
-
-/// How often a card was found before: "3×", in every language.
-fn often_words(times: u16) -> String {
-    format!("{times}×")
-}
-
-/// Which pile the card is in, as a bordered word.
-///
-/// The bare zone word, with no seat on it: at a table of four the tabs above
-/// already say whose pile is being looked through, and a seat name in a badge
-/// this size is a smear. A token says so here instead — a graveyard holds
-/// cards and tokens together and they are not the same thing, since a token
-/// ceases to exist the next time state-based actions are checked (CR 111.7),
-/// so a row that looked like a card would invite a player to plan around
-/// something already gone.
-///
-/// Both lists draw it, and the large one draws it on a line of its own: a
-/// merged list is the whole reason the badge exists, and dropping it there
-/// would leave two Kommandozonen ticked and nothing on a row saying which one
-/// a card came out of.
-fn spawn_badge(
-    commands: &mut Commands,
-    lang: Lang,
-    fonts: &UiFonts,
-    row: &BrowseRow,
-    zone: Phrase,
-) -> Entity {
-    let words = if let Some(times) = row.often {
-        often_words(times)
-    } else if let Some(words) = secret_words(lang, row) {
-        words
-    } else if row.token {
-        Phrase::IsToken.text(lang).to_string()
-    } else if let Some((_, symbols)) = row.symbols {
-        // What the card is worth to the price being paid: the number, and the
-        // symbol itself after it.
-        symbols.to_string()
-    } else if let Some(time) = row.time {
-        // A suspended card says how long it still waits: the one fact about
-        // it this list has that its tab does not already say.
-        Phrase::TraySuspended.fill(lang, &[&time.to_string()])
-    } else {
-        zone.text(lang).to_string()
-    };
-    let symbol = row
-        .symbols
-        .filter(|_| !row.token)
-        .map(|(color, _)| baylee_client_core::manapip::of_color(color));
-    let (size, ink) = if symbol.is_some() {
-        (super::letters(TRAY_TYPE_SIZE), palette::DIALOG_INK)
-    } else {
-        (super::letters(TRAY_BADGE_SIZE), palette::DIALOG_SOFT)
-    };
-    let text = dialog_text(commands, fonts, &words, size, ink);
-    let badge = commands
-        .spawn((
-            Node {
-                width: px(TRAY_BADGE_W * super::letters(TRAY_BADGE_SIZE) / TRAY_BADGE_SIZE),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                column_gap: px(3),
-                padding: UiRect::horizontal(px(5)),
-                border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
-                flex_shrink: 0.0,
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BorderColor::all(palette::DIALOG_LINE),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(badge).add_child(text);
-    if let Some(symbol) = symbol {
-        let pip = crate::manaui::spawn_pip(commands, fonts, symbol, super::letters(TRAY_TYPE_SIZE));
-        commands.entity(badge).add_child(pip);
-    }
-    badge
-}
-
-/// One row of the **large** list: the box, a picture at the one size the art
-/// actually has, and beside them the name over the pile it came from.
-///
-/// It is the detailed row with the type line taken out and the picture
-/// doubled, and the type line is the right thing to lose: it was the widest
-/// fixed column on the row, and at 73 pixels the frame's colour and a
-/// creature's silhouette are legible off the art itself. The name goes up one
-/// size and the cost stays beside it, because a name and a price are what a
-/// player is scanning for; the badge takes the second line, which is where the
-/// room the type line gave up goes.
-///
-/// The box grows with the row rather than staying at 15: this is the view a
-/// player picks when they are *choosing*, and a tick target that shrank
-/// relative to everything around it would be the control going the wrong way.
-#[allow(clippy::too_many_arguments)] // the row, the view, and the stores
-fn spawn_big_row(
-    commands: &mut Commands,
-    lang: Lang,
-    row: &BrowseRow,
-    view: &PlayerView,
-    statics: &GameStatic,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    fonts: &UiFonts,
-    faces: &FaceCtx<'_>,
-    cards: &mut Option<&mut UiCards<'_>>,
-    reach: Option<crate::Reach>,
-    zone: Phrase,
-) -> Entity {
-    let slot = row_slot(commands, row, TRAY_BIG_ROW_H, TRAY_BIG_ROW_PAD);
-
-    let mark = spawn_mark(commands, fonts, row, TRAY_BIG_BOX);
-    commands.entity(slot).add_child(mark);
-
-    let thumb = spawn_thumb(
-        commands,
-        lang,
-        row,
-        statics,
-        textures,
-        assets,
-        fonts,
-        cards,
-        TRAY_BIG_THUMB_W,
-    );
-    light_thumb(commands, thumb, reach);
-    commands.entity(slot).add_child(thumb);
-
-    // The two lines beside the picture. The column grows and its children are
-    // the ones allowed to clip, so a long name shortens instead of pushing
-    // the cost off the row.
+    let face = facts_of(row, ctx.view, ctx.faces);
     let words = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
-                row_gap: px(6),
+                row_gap: px(if cut.text { 2.0 } else { 1.0 }),
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 min_width: px(0),
@@ -695,44 +124,284 @@ fn spawn_big_row(
             Pickable::IGNORE,
         ))
         .id();
+    let Inks {
+        loud, kind: ink, ..
+    } = Inks::of(stand);
+    let title = spawn_title(commands, ctx, line, face.as_ref(), (cut.name, loud));
+    commands.entity(words).add_child(title);
+    let kind = face
+        .as_ref()
+        .map_or_else(String::new, |face| face.type_line.clone());
+    if let Some(kind) = marks::spawn_kind(commands, ctx, row, &kind, (cut.kind, ink)) {
+        commands.entity(words).add_child(kind);
+    }
+    if cut.text
+        && let Some(says) = face.as_ref().and_then(first_words)
+    {
+        let says = spawn_says(commands, ctx.fonts, &says, stand);
+        commands.entity(words).add_child(says);
+    }
+    commands.entity(slot).add_child(words);
+    if let Some(stats) = face.as_ref().and_then(stats_of) {
+        let stats = dialog_label(commands, ctx.fonts, &stats, cut.name - 0.5, loud);
+        commands.entity(slot).add_child(stats);
+    }
+    if let Some(note) = note_of(ctx, row) {
+        let note = spawn_note(commands, ctx.fonts, note);
+        commands.entity(slot).add_child(note);
+    }
+    if ctx.asked && ctx.several && line.copies.len() > 1 && row.standing.selectable {
+        let step = spawn_stepper(commands, ctx.fonts, ctx.lang, line);
+        commands.entity(slot).add_child(step);
+    }
+    if row.pile.is_some() && FINGER.get().side > 0.0 {
+        let grip = spawn_grip(commands, ctx.fonts);
+        commands.entity(slot).add_child(grip);
+    }
+    slot
+}
 
+/// What a finger takes a row of an order along by at once: anywhere else on
+/// it, it rests first or scrolls.
+fn spawn_grip(commands: &mut Commands, fonts: &UiFonts) -> Entity {
+    let glyph = commands
+        .spawn((
+            Text::new(glyph::GRIP.to_string()),
+            icon_tf(fonts, 13.0),
+            TextColor(palette::DIALOG_SOFT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .spawn((
+            super::drag::CardGrip,
+            Node {
+                width: px(tall(24.0)),
+                align_self: AlignSelf::Stretch,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::default(),
+        ))
+        .add_child(glyph)
+        .id()
+}
+
+/// The name, its price beside it and how many of it there are.
+fn spawn_title(
+    commands: &mut Commands,
+    ctx: &GridCtx<'_>,
+    line: &Line,
+    face: Option<&CardFace>,
+    (size, ink): (f32, Color),
+) -> Entity {
     let title = commands
         .spawn((
             Node {
-                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(super::air(super::TRAY_GAP)),
+                column_gap: px(8),
                 width: percent(100),
+                min_width: px(0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let name = dialog_text(
+    if line.row.marks.fresh {
+        let new = marks::spawn_new(commands, ctx.lang);
+        commands.entity(title).add_child(new);
+    }
+    let name = elided(commands, tf_bold(ctx.fonts, size), &line.row.name, ink);
+    commands.entity(title).add_child(name);
+    if line.copies.len() > 1 {
+        let many = format!("\u{d7}{}", line.copies.len());
+        let many = dialog_label(commands, ctx.fonts, &many, size - 1.0, palette::LEDGE_SOFT);
+        commands.entity(title).add_child(many);
+    }
+    if let Some(face) = face.filter(|face| !face.cost.is_empty()) {
+        let cost = spawn_cost(commands, ctx.fonts, face, size + 1.5);
+        commands.entity(title).add_child(cost);
+    }
+    if let Some(mark) = helper::mark_of(commands, ctx, line.row.id) {
+        commands.entity(title).add_child(mark);
+    }
+    title
+}
+
+/// The card's price, drawn and not spelled.
+fn spawn_cost(commands: &mut Commands, fonts: &UiFonts, face: &CardFace, pip: f32) -> Entity {
+    let pips = commands
+        .spawn((
+            Node {
+                column_gap: px(1.5),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for symbol in &face.cost {
+        let pip = crate::manaui::spawn_pip(
+            commands,
+            fonts,
+            baylee_client_core::manapip::pip(*symbol),
+            pip,
+        );
+        commands.entity(pips).add_child(pip);
+    }
+    pips
+}
+
+/// The first thing the card says, on one line.
+fn first_words(face: &CardFace) -> Option<String> {
+    let says = face
+        .body
+        .iter()
+        .find(|block| matches!(block, TextBlock::Rules(_)))?
+        .text();
+    let line = says.lines().find(|line| !line.trim().is_empty())?;
+    Some(line.trim().to_owned())
+}
+
+/// The first words of the card, quietly, running out at the right.
+fn spawn_says(commands: &mut Commands, fonts: &UiFonts, says: &str, stand: Stands) -> Entity {
+    let ink = Inks::of(stand).says;
+    let line = crate::manaui::spawn_rich(commands, fonts, says, TRAY_SAYS_SIZE, ink);
+    commands
+        .entity(line)
+        .insert(TextLayout::linebreak(bevy::text::LineBreak::NoWrap));
+    let clip = clipped(
         commands,
-        fonts,
-        &row.name,
-        TRAY_NAME_SIZE + 1.5,
-        palette::DIALOG_INK,
-    );
-    let name = clipped(
-        commands,
-        name,
+        line,
         Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            min_width: px(0),
+            width: percent(100),
             ..default()
         },
     );
-    let pips = spawn_cost(commands, fonts, row, view, faces);
-    commands.entity(title).add_children(&[name, pips]);
+    let out = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(0),
+                top: px(0),
+                bottom: px(0),
+                width: px(40),
+                ..default()
+            },
+            looks::runs_out(stand),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(clip).add_child(out);
+    clip
+}
 
-    let badge = spawn_badge(commands, lang, fonts, row, zone);
-    commands.entity(words).add_children(&[title, badge]);
-    commands.entity(slot).add_child(words);
+/// A creature's numbers, or a planeswalker's.
+fn stats_of(face: &CardFace) -> Option<String> {
+    Some(match face.stats? {
+        Stats::PowerToughness {
+            power, toughness, ..
+        } => format!("{power}/{toughness}"),
+        Stats::Loyalty(loyalty) => loyalty.to_string(),
+    })
+}
 
-    slot
+/// One fewer, how many of how many, one more.
+pub(super) fn spawn_stepper(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    line: &Line,
+) -> Entity {
+    let (taken, all) = (line.taken, line.copies.len());
+    let step = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(4),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let button = |commands: &mut Commands, mark: char, more: bool, lit: bool| {
+        let side = tall(24.0);
+        let hint = if more {
+            Phrase::BrowseOneMore
+        } else {
+            Phrase::BrowseOneFewer
+        };
+        let ink = if lit {
+            palette::DIALOG_INK
+        } else {
+            palette::DIALOG_LINE
+        };
+        let button = commands
+            .spawn((
+                Node {
+                    width: px(side),
+                    height: px(side),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(palette::DIALOG),
+                BorderColor::all(palette::DIALOG_LINE),
+                children![(
+                    Text::new(mark.to_string()),
+                    icon_tf(fonts, 9.0),
+                    TextColor(ink),
+                    Pickable::IGNORE,
+                )],
+            ))
+            .id();
+        if lit {
+            commands.entity(button).insert((
+                TrayStep {
+                    object: line.row.id,
+                    more,
+                },
+                UiButton,
+                crate::hud::Hint(hint.text(lang).to_owned()),
+                Feel::rising_to(palette::DIALOG, palette::DIALOG_LIT),
+            ));
+        }
+        button
+    };
+    let fewer = button(commands, glyph::MINUS, false, taken > 0);
+    let said = dialog_label(
+        commands,
+        fonts,
+        &format!("{taken}/{all}"),
+        TRAY_TYPE_SIZE,
+        palette::DIALOG_INK,
+    );
+    let more = button(commands, glyph::PLUS, true, taken < all);
+    commands.entity(step).add_children(&[fewer, said, more]);
+    step
+}
+
+/// What is printed on the row's card: a hidden one by the card it is, and
+/// any other by what the view shows of it.
+pub(super) fn facts_of(
+    row: &BrowseRow,
+    view: &PlayerView,
+    faces: &FaceCtx<'_>,
+) -> Option<CardFace> {
+    if let Some(card) = row.secret.and_then(|secret| secret.card) {
+        return crate::face::of_identity(card.index, card.face, faces.texts);
+    }
+    view.object(row.id).map(|o| faces.facts(o)).or_else(|| {
+        baylee_client_core::decision::known_cards(view)
+            .find(|h| h.id == row.id)
+            .map(|h| crate::face::of_hand(h, faces.texts))
+    })
 }
 
 /// What a zone tab reads. A pile belonging to a seat says whose it is,
@@ -761,80 +430,146 @@ pub(super) fn zone_label(
             Phrase::BrowseZoneOf.fill(lang, &[&name, &who])
         }
     };
-    let count = browser.tab_count(zone, view, interaction);
+    let count = browser.tab_count(zone, view);
     Phrase::BrowseTabCount.fill(lang, &[&named, &count.to_string()])
 }
 
-/// The row itself: the thing a click lands on, before anything is written in
-/// it.
+/// The plate a line stands on: the thing a press lands on, before anything is
+/// written on it.
 ///
-/// Both lists build one of these, which is what keeps them one list in two
-/// sizes rather than two lists — the picking, the chosen wash, the focus rail
-/// and the hover behaviour are stated once here and neither view may differ
-/// about them.
+/// Its ground is lit from the left in the card's own colour. A chosen one
+/// glows; one the keyboard stands on has the candle's rim. Every plate keeps
+/// the room for its rim, so that nothing moves as it passes.
 ///
-/// Candle, and a wash of it rather than a fill: a chosen row is still a row
-/// being read. The tick and the ink carry the claim.
-///
-/// The hot end is stated both ways round, because `Feel`'s own hover keeps a
-/// colour's alpha (see [`Feel::hot`]): an unchosen row rests at nothing and
-/// would be lifted to a brighter nothing, and a chosen one rests at a tenth
-/// and would be lifted to a paler tenth. A hundred rows that did not answer
-/// the pointer is the whole list not answering it.
-pub(super) fn row_slot(commands: &mut Commands, row: &BrowseRow, height: f32, pad: f32) -> Entity {
-    let (fill, hot) = if row.standing.selected {
-        (palette::CANDLE_WASH, palette::CANDLE_WASH_LIT)
+/// Lit under the pointer and never lifted: growing a line of writing grows
+/// the sentence on it. The hot end is stated both ways round, because
+/// `Feel`'s own hover keeps a colour's alpha (see [`Feel::hot`]).
+fn row_slot(
+    commands: &mut Commands,
+    line: &Line,
+    stand: Stands,
+    cut: &Cut,
+    ticked: bool,
+) -> Entity {
+    let row = &line.row;
+    let (high, pad) = (cut.high, cut.pad);
+    let air = if FINGER.get().phone { 1.0 } else { 2.0 };
+    let (fill, hot) = plate_ground(stand);
+    let gap = super::air(super::TRAY_GAP);
+    let tick = if ticked { cut.mark + gap } else { 0.0 };
+    let words = EDGE + super::air(8.0) + tick + cut.thumb + gap;
+    let rim = if row.standing.focused {
+        palette::CANDLE
+    } else if stand == Stands::Chosen {
+        palette::CANDLE_EDGE
     } else {
-        (Color::NONE, palette::DIALOG_LIT)
+        palette::DIALOG_LINE.with_alpha(if stand == Stands::Rest { 0.4 } else { 1.0 })
     };
-    commands
+    let slot = commands
         .spawn((
             TrayCard { object: row.id },
             UiButton,
             Node {
-                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(super::air(super::TRAY_GAP)),
-                width: percent(100),
-                // Explicit rather than whatever the thumbnail happens to make
-                // it: the sheet's whole height is counted in rows, so a row
-                // whose height was an accident of its tallest child would put
-                // that arithmetic one text metric away from being wrong.
-                height: px(height),
-                padding: UiRect::axes(px(super::air(super::TRAY_SIDE)), px(pad)),
-                // Every row carries the focus rail's width, and only the
-                // focused one carries its colour: a border that appeared
-                // would shift that row's whole content sideways, and a list
-                // whose rows step in and out as the focus passes is worse to
-                // read than no focus at all.
-                border: UiRect {
-                    left: px(TRAY_FOCUS),
-                    bottom: px(1),
-                    ..default()
-                },
+                column_gap: px(gap),
+                height: px(high - 2.0 * air),
+                margin: UiRect::axes(px(super::air(TRAY_PLATE_SIDE)), px(air)),
+                padding: UiRect::new(
+                    px(EDGE + super::air(8.0)),
+                    px(super::air(12.0)),
+                    px((pad - air - 1.0).max(0.0)),
+                    px((pad - air - 1.0).max(0.0)),
+                ),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(PLATE_R)),
                 flex_shrink: 0.0,
-                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(fill),
-            BorderColor {
-                left: if row.standing.focused {
-                    palette::CANDLE_EDGE
-                } else {
-                    Color::NONE
-                },
-                bottom: palette::DIALOG_LINE,
-                ..BorderColor::all(Color::NONE)
-            },
-            // Lit, never lifted. A row is a *line of writing* — a tick, a
-            // picture, a name, the pips, a type line — and `Feel::lift`'s own
-            // doc names that as the case that must stay at zero: growing a
-            // row grows the sentence on it. A hundred of them under a moving
-            // pointer is a list that reflows while it is being read, which is
-            // half of what the owner reported as the dialog flickering.
+            plate_light(row.edge(), stand, words),
+            BorderColor::all(rim),
             Feel::tinting_to(fill, hot),
         ))
-        .id()
+        .id();
+    if stand == Stands::Chosen {
+        commands.entity(slot).insert(glow(9.0));
+    }
+    grabbable(commands, slot, row);
+    slot
+}
+
+/// A card of an order says under the pointer that it can be taken along.
+pub(super) fn grabbable(commands: &mut Commands, card: Entity, row: &BrowseRow) {
+    if row.pile.is_some() {
+        let held = row.standing.selected;
+        commands
+            .entity(card)
+            .insert(crate::shellkit::pointer::Grabbable { held });
+    }
+}
+
+/// A card's picture on a row or a tile, darker where the question does not
+/// take it.
+pub(super) fn spawn_picture(
+    commands: &mut Commands,
+    ctx: &GridCtx<'_>,
+    row: &BrowseRow,
+    width: f32,
+    stand: Stands,
+    stores: &mut Stores<'_, '_, '_>,
+) -> Entity {
+    let small = width <= TRAY_TILE_MAX;
+    let sized = |size| BrowseRow {
+        art: row.art.map(|art| ImageKey { size, ..art }),
+        ..row.clone()
+    };
+    let mut draw = |commands: &mut Commands, row: &BrowseRow| {
+        spawn_thumb(
+            commands,
+            ctx.lang,
+            row,
+            ctx.statics,
+            stores.textures,
+            ctx.assets,
+            ctx.fonts,
+            stores.cards,
+            width,
+        )
+    };
+    let picture = draw(commands, row);
+    commands.entity(picture).insert(super::drag::TrayPicture);
+    if !small && row.art.is_some() {
+        // The large picture over the small one, which is there at once.
+        let large = draw(commands, &sized(ArtSize::Normal));
+        commands
+            .entity(large)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.position_type = PositionType::Absolute;
+                node.left = px(0);
+                node.top = px(0);
+            });
+        commands.entity(picture).add_child(large);
+    }
+    if stand == Stands::Rest {
+        let shade = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    top: px(0),
+                    bottom: px(0),
+                    border_radius: card_radius(width),
+                    ..default()
+                },
+                BackgroundColor(palette::DIALOG.with_alpha(0.58)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(picture).add_child(shade);
+    }
+    picture
 }
 
 /// The box a row is ticked in, or the number saying where it stands in an
@@ -854,7 +589,12 @@ pub(super) fn row_slot(commands: &mut Commands, row: &BrowseRow, height: f32, pa
 /// `size` is the one thing the three views differ about, and the glyph inside
 /// is scaled from it rather than given: a mark that kept a nine-point tick
 /// while its box grew to twenty would be a tick rattling around in a box.
-fn spawn_mark(commands: &mut Commands, fonts: &UiFonts, row: &BrowseRow, size: f32) -> Entity {
+pub(super) fn spawn_mark(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    row: &BrowseRow,
+    size: f32,
+) -> Entity {
     let (fill, edge, radius, glyph_in) = if row.place.is_some() {
         (
             palette::CANDLE,

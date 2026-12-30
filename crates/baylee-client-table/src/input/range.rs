@@ -28,7 +28,7 @@ pub(super) fn rejected_card(duel: &Duel, object: ObjectId) -> Option<Phrase> {
 
 /// Keep a rejected target press from moving the camera.
 pub(super) fn aim_at(duel: &mut Duel, player: PlayerId) -> bool {
-    let Some(choice) = duel.interaction.as_mut() else {
+    let Some(choice) = duel.building() else {
         return false;
     };
     if choice.toggle_player(player) != SelectionOutcome::Rejected {

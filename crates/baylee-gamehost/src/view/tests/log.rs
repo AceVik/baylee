@@ -88,13 +88,9 @@ fn thoughtseize_reveals_only_the_target_hand_to_every_seat() {
     let target_hand = engine.state().zones.list(ZoneLocation::Hand(them)).clone();
     let mut log = GameLog::new(engine.state());
     let from = log.len();
+    let source = view.battlefield[0].id;
     engine
-        .apply(
-            me,
-            PlayerAction::ActivateManaAbility {
-                source: view.battlefield[0].id,
-            },
-        )
+        .apply(me, PlayerAction::ActivateManaAbility { source })
         .unwrap();
     let spell = view
         .hand
@@ -127,7 +123,15 @@ fn thoughtseize_reveals_only_the_target_hand_to_every_seat() {
         let revealed: Vec<ObjectId> = events
             .iter()
             .filter_map(|event| match event {
-                LogEvent::Revealed { cards, .. } => Some(cards.iter().filter_map(handle)),
+                LogEvent::Revealed {
+                    cards,
+                    reveal_context,
+                    ..
+                } => {
+                    assert_eq!(reveal_context.origin, Some(baylee_view::LogZone::Hand));
+                    assert_eq!(reveal_context.cause, None);
+                    Some(cards.iter().filter_map(handle))
+                }
                 _ => None,
             })
             .flatten()
@@ -475,6 +479,55 @@ fn a_card_found_in_a_library_is_named_to_the_table_only_once_revealed() {
             .all(|o| matches!(o, LogObject::Known { .. }))),
         "the searcher knows both"
     );
+}
+
+#[test]
+fn a_revealed_draw_names_only_an_explicit_public_source() {
+    let player = PlayerId::new(0);
+    for (public, same_card) in [(true, true), (true, false), (false, true)] {
+        let (mut engine, mut log) = a_logged_table();
+        let ids = library(&engine, player, 2);
+        let (source, object) = (ids[0], ids[1]);
+        let state = engine.dev_state_mut(player).unwrap();
+        let zone = if public {
+            ZoneLocation::Battlefield
+        } else {
+            ZoneLocation::Hand(player)
+        };
+        state
+            .move_object(source, zone, ZonePosition::Top, Cause::Effect)
+            .unwrap();
+        state
+            .move_object(
+                object,
+                ZoneLocation::Hand(player),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+        log.consume(state);
+        let from = log.len();
+        state.journal.record(GameEvent::Revealed {
+            player,
+            cards: vec![object],
+        });
+        state.journal.record(GameEvent::DrawRevealed {
+            player,
+            source,
+            object: if same_card { object } else { source },
+        });
+        log.consume(state);
+        for seat in [player, PlayerId::new(1)] {
+            let events = told_since(&log, seat, from);
+            let LogEvent::Revealed { reveal_context, .. } = &events[0] else {
+                panic!("missing reveal")
+            };
+            assert_eq!(reveal_context.origin, Some(LogZone::Hand));
+            let expected =
+                (public && same_card).then(|| state.object(source).unwrap().card.unwrap().index);
+            assert_eq!(reveal_context.cause.map(|card| card.index), expected);
+        }
+    }
 }
 
 /// A card put from a hand into a library (a Brainstorm's put-back) is

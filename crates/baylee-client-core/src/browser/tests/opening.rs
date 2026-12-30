@@ -242,10 +242,10 @@ fn the_tray_button_puts_the_sheet_away_and_brings_it_back_as_it_was() {
     b.set_filter("t:land");
     assert!(b.is_open());
 
-    assert!(b.toggle_by_hand(), "the button refused a sheet it owns");
+    b.toggle_by_hand();
     assert!(!b.is_open(), "the sheet did not go away");
 
-    assert!(b.toggle_by_hand(), "the button refused to bring it back");
+    b.toggle_by_hand();
     assert!(b.is_open(), "the sheet did not come back");
     assert_eq!(
         ticks(&b),
@@ -259,16 +259,10 @@ fn the_tray_button_puts_the_sheet_away_and_brings_it_back_as_it_was() {
     );
 }
 
-/// And it refuses while a question owns the sheet.
-///
-/// A question opens this panel because one of its answers is somewhere the
-/// table cannot show. A tray button that put that away would leave the
-/// player holding a question, no way to answer it and no sign of where it
-/// went — which is exactly the shape of the fault
-/// `a_tap_on_a_pile_does_not_take_the_sheet_from_a_question` records from
-/// the other door.
+/// A question's sheet is put aside by it, and never lost: the question is
+/// still this sheet's, and the next press shows it as it was.
 #[test]
-fn the_tray_button_does_not_take_a_question_off_the_screen() {
+fn the_tray_button_puts_a_questions_sheet_aside_and_brings_it_back() {
     let view = ViewBuilder::new(2)
         .with_looking_at(vec![printed(4, 0, "Forest", 3)])
         .build();
@@ -287,13 +281,60 @@ fn the_tray_button_does_not_take_a_question_off_the_screen() {
     b.follow(&view, Some(&it));
     assert!(b.answers_here(Some(&it)), "the sheet holds the question");
 
-    assert!(
-        !b.may_be_put_away(),
-        "the sheet claims it may be put away while a question owns it"
+    b.set_filter("t:land");
+    let before = ticks(&b);
+
+    b.toggle_by_hand();
+    assert!(!b.is_open() && b.is_put_aside(), "it did not go aside");
+    assert!(b.answering(), "the question lost its sheet");
+    assert!(!b.dims_the_table(), "the table stays dark behind nothing");
+
+    b.toggle_by_hand();
+    assert!(b.is_open() && !b.is_put_aside(), "it did not come back");
+    assert_eq!(ticks(&b), before, "it came back on another pile");
+    assert_eq!(
+        b.filter().trim(),
+        "t:land",
+        "it came back without its words"
     );
-    assert!(!b.toggle_by_hand(), "the button claimed it did something");
-    assert!(b.is_open(), "the question was taken off the screen");
     assert!(b.answers_here(Some(&it)), "and its keys stopped working");
+}
+
+/// The same question told again leaves its sheet as the player left it, and
+/// another one opens afresh.
+#[test]
+fn a_sheet_put_aside_stays_aside_until_another_question_comes() {
+    let view = ViewBuilder::new(2)
+        .with_looking_at(vec![printed(4, 0, "Forest", 3)])
+        .build();
+    let asked = |min| Pending::ChooseCards {
+        player: me(),
+        options: vec![ObjectId::new(4, 0)],
+        min,
+        max: 1,
+        prompt: ChoicePrompt::Generic,
+        total: None,
+    };
+    let first = Interaction::new(asked(1), me());
+    let mut b = Browser::new();
+    b.follow(&view, Some(&first));
+    b.set_filter("t:land");
+    b.put_down();
+    assert!(b.is_put_aside());
+
+    let again = Interaction::new_keeping(asked(1), me(), Some(&first));
+    b.follow(&view, Some(&again));
+    assert!(b.is_put_aside(), "a new view opened it");
+    assert_eq!(b.filter().trim(), "t:land", "a new view took its words");
+
+    let other = Interaction::new_keeping(asked(0), me(), Some(&again));
+    b.follow(&view, Some(&other));
+    assert!(b.is_open(), "the next question stayed out of sight");
+    assert_eq!(b.filter(), "", "it is read through the last one's words");
+
+    b.put_down();
+    b.follow(&view, None);
+    assert!(!b.answering() && !b.is_open(), "its question is over");
 }
 
 #[test]
@@ -322,7 +363,7 @@ fn a_mixed_target_sheet_keeps_its_obscured_battlefield_answer_reachable() {
     let mut browser = Browser::new();
     browser.follow(&view, Some(&it));
     assert!(browser.is_open());
-    assert!(!browser.may_be_put_away());
+    assert!(browser.answering());
     assert!(browser.answers_here(Some(&it)));
     assert_eq!(browser.locked(), None);
     assert!(browser.zones(&view).contains(&BrowseZone::Battlefield));
@@ -352,7 +393,7 @@ fn a_mixed_target_sheet_keeps_its_obscured_battlefield_answer_reachable() {
     browser.follow(&view, Some(&only_stack));
     assert_eq!(browser.locked(), Some(BrowseZone::Stack));
     assert!(!browser.zones(&view).contains(&BrowseZone::Battlefield));
-    assert!(!browser.may_be_put_away());
+    assert!(browser.answering());
     let rows = browser.rows(&view, Some(&only_stack), Names::projected());
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, obj(20));
@@ -693,13 +734,9 @@ fn a_tab_of_cards_from_outside_the_game_says_so() {
     let card = view.looking_at[0].id;
     let names = |view: &PlayerView, pending| {
         let it = Interaction::new(pending, me());
-        let zone = BrowseZone::Looking;
-        (
-            zone.label_in(view, Some(&it)),
-            zone.badge_in(view, Some(&it)),
-        )
+        BrowseZone::Looking.label_in(view, Some(&it))
     };
-    let outside = (Phrase::BrowseOutside, Phrase::BrowseOutsideShort);
+    let outside = Phrase::BrowseOutside;
     let priority = Pending::Priority {
         player: me(),
         legal: Box::new(LegalActions {
@@ -715,7 +752,7 @@ fn a_tab_of_cards_from_outside_the_game_says_so() {
         max: 3,
         reason: NumberPrompt::X,
     };
-    let shown = (Phrase::BrowseLooking, Phrase::BrowseLooking);
+    let shown = Phrase::BrowseLooking;
     assert_eq!(names(&view, number()), shown);
     view.casting = Some(card);
     assert_eq!(names(&view, number()), outside);

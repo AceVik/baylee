@@ -2689,6 +2689,14 @@ source. A face-down card's entitlement is the view's own `may_know_card`.
 log is earned as one met in its view: `GameStatic` goes out before the frame
 that names it.
 
+On a public reveal, `reveal_context` can name the hand or library all the
+cards came from. The first move after the reveal in the journal batch gives
+the origin before the move. Mixed or uncertain origins and cards belonging
+to another seat leave it empty. The cause can name an already public card
+when the journal records the resolution, search and reveal in succession,
+or explicitly names the effect revealing that draw. A private look or
+search adds nothing. The version-113 layout omits this field.
+
 ### What gets a line
 
 Turns (a header per turn), lands, spells, abilities put on the stack,
@@ -4005,9 +4013,15 @@ bound.
   nowhere) reads none: the only record it files is one the client wrote of
   a game it hosted itself, checked as a record's shape and marked as the
   client's (`docs/feedback.md` §"To Baylee Central instead").
-  A reviewed manual `POST /reports` bug on the official gateway may include
-  `bughunter_request_id` beside `client`. Only the authenticated gateway
-  can add the live session proof for Central. Both values stay outside the
+  For a person signed in through Central, only the official gateway adds
+  `human: {sid, request_id}` to the metadata it posts to Central at
+  `POST /v1/reports`. It takes the session ID from the live login and
+  generates a fresh UUIDv7 for the submission. Both are 16-byte arrays.
+  This applies to every kind, including crashes, without requiring a seat.
+  Central checks the login at filing for [Telegram notices](feedback.md#administrator-notifications).
+  A reviewed manual bug with a valid `bughunter_request_id` beside `client`
+  carries only `bughunter`, which also qualifies for a notice. Each proof
+  travels with a per-submission alias and stays out of the uploads and
   game record. See [account credit and retries](feedback.md#bughunter-account-credit).
 - **It names nobody.** Seats are numbers, and the gateway keeps which account
   sat where beside it (`game_record_seat`), a link that goes with the
@@ -4445,7 +4459,7 @@ count of open watch sockets).
   (`baylee-view`): a type with no field for a private hand,
   a question, a looked-at card, a clock or a policy. `revealed_hands` holds
   only continuously public hands and defaults to an empty list in older
-  frames. The client presents these through the existing zone browser. Its objects are built by
+  frames. The client presents these through the existing zone dialog. Its objects are built by
   `gamehost::view::spectator_view` for `SPECTATOR`, an id above
   `SeatSet::MAX_SEAT` that no player has and no seat set holds, so a
   face-down object is a blank. The log is told as to that id: every line

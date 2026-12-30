@@ -364,7 +364,7 @@ flank seat shows it a quarter round, as their boards are (the owner,
 12.11.2026). The card under the pointer rises over the rest without moving
 sideways, which keeps it under the cursor. The pile's remaining cards stay
 where they lie, as a stack under the hand, and a press on the card they show
-opens the zone browser as one on the top card does. A library does not fan: it has no
+opens the zone dialog as one on the top card does. A library does not fan: it has no
 cards to show (CR 401.2), and the number beside it says what a fan of backs
 said. Authorized search/scry cards continue to appear through the choice
 interface. Command slots never fan. All movement uses the existing card
@@ -2719,13 +2719,14 @@ Only confirmed hits emit sparks and lifelink can send light back. Each batch
 draws up to 24 strikes within a shared limit of 64 live effects. Reduced
 motion keeps a stationary fading ring. Sound respects the player's preference.
 
-The stack, zone browser and ability menu share the table's dark surface and
+The stack, zone dialog and ability menu share the table's dark surface and
 gold accents. The stack's plus/minus button animates a clipped, scrollable body;
 its title and count remain visible. Its fold progress survives HUD rebuilds.
-The zone browser opens at 1020 × 738 logical pixels, fitted to its available
-band, and its entrance does not restart when filtering or receiving artwork.
-A question opens the zone browser at the centre of the table. The stack panel
-leaves its centre fixed, with equal space on both sides when the window allows.
+The zone dialog opens at 1020 × 738 logical pixels, fitted to its band, and
+its entrance does not restart when filtering or receiving artwork. A question
+opens it where its kind was last put, else in the middle of the table
+(§"The zone dialog"). The stack panel leaves that middle fixed, with equal
+space on both sides when the window allows.
 Since the panel moves freely (0.4.1) the rule is the window's centre unless
 the sheet would cover the panel (reports 01a266f2, 01a2667b: a trigger order
 and a stack target browser stood left of the centre beside the panel). In its
@@ -3061,17 +3062,17 @@ there at the height it is drawn (`stack::place::placed`): edge to edge
 across, and from under the corner buttons, where its column starts, down to
 its column's foot over the hand zone, whose bar and hand would be drawn
 over it, and over the players' strip where it stands beside it. The release keeps the place on this device (`ClientSettings::stack_panel_at`,
-beside the zone browser's and the chat window's places). A window made
+beside the zone dialog's and the chat window's places). A window made
 smaller moves the panel inside at every read and never writes that clamp
 back. A double click on the head puts it back in its column. Like the
-zone browser's sheet it is not a `PointerDrag`: the overlay is rebuilt on
+zone dialog's sheet it is not a `PointerDrag`: the overlay is rebuilt on
 every hover, so `stack::stack_drag` keeps the grip's offset from a press and
 reads the cursor every frame, and the drag writes only the stored place,
 which `stack::room_for` turns into the panel's room for both the rebuild and
 `fold_the_stack`. A press that starts on the head and ends on an entry or
 the table is no click on either. In return the seats' plates no longer step
 aside for it (§"Two lines, and a plate at the mat's end"). The game log, the
-zone browser and the Tower drawer keep left of the panel's column while
+zone dialog and the Tower drawer keep left of the panel's column while
 a stack is open and the panel stands in it (`stack::stack_clearance`); put
 elsewhere, it leaves the column empty and they keep their own edges. A
 phone's panel is not moved: it stands where `panel_room` puts it.
@@ -7125,6 +7126,9 @@ Both answers are untrusted plain text. Neither can issue a game action,
 prevent reporting or submit a report. A cancelled start reply must be
 discarded even if the player has already asked another question.
 
+The zone dialog has the same worker beside its list, for a filter and for a
+question about the cards shown (§"The assistant beside the list").
+
 The session offer selects `log_explanation` when Central has loaded its
 printing catalog. Otherwise the existing `game_log` path remains available.
 Both screens share one question dialog, excerpt builder and citation state.
@@ -7312,7 +7316,7 @@ English. The walk over the pool is kept between frames
 ## What the search box understands
 
 `baylee_client_core::cardquery` is the language both search boxes read — the
-deck builder's and the zone browser's. It is **Scryfall's**, or the part of it
+deck builder's and the zone dialog's. It is **Scryfall's**, or the part of it
 this client has the facts to answer, and that is not a stylistic choice: it is
 the language every player of this game already knows, from the site they look
 their cards up on, and a second one invented here would have to be learned for
@@ -7641,7 +7645,7 @@ box like any other.
 ### One drawing, two registers
 
 `filterui::Register` is six colours — a ground, a control's ground, a line,
-two inks, and one colour that means *on*. The zone browser passes
+two inks, and one colour that means *on*. The zone dialog passes
 `Register::TRAY` (candle on dark oak) and the deck builder `Register::LOBBY`
 (teal on slate), and nothing else about the panel differs. That both surfaces
 draw from one function is the test of whether the split was made in the right
@@ -8393,7 +8397,7 @@ A pile card is lit wherever it is drawn, by one predicate,
 `Duel::reach_of`: `Reach::Offered` when the engine will play, cast or activate
 it with what is floating, `Reach::Taps` when this client would tap for it
 first. On the felt that is the pile's top card and the cards a hover fans out
-(`glow::ACTIVATABLE` and `glow::REACHABLE`); in the zone browser it is the
+(`glow::ACTIVATABLE` and `glow::REACHABLE`); in the zone dialog it is the
 hand's halo on the row's picture, gold and indigo, in all three views. The
 browser's rebuild gate holds the lit list itself rather than trusting `seq`,
 because the sets it reads come from the interaction as well as the view.
@@ -9596,7 +9600,7 @@ and a number on another's are never compared at all — two roots both at zero
 are tied, and the tie is broken by whichever was rebuilt last. The bar carried
 `ZIndex(0)` with a comment naming the overlay's own 1/2/3/10 as what stands
 over it, and every one of those numbers is inside `HudRoot`, a different
-stacking context. The zone browser is what found it: the local seat's phase
+stacking context. The zone dialog is what found it: the local seat's phase
 tiles were being drawn straight through an opaque dialog.
 
 **Both rows of standing orders are seen at once in the settings screen**, and
@@ -10734,7 +10738,7 @@ absolutely-positioned first child instead — an absolute child is measured
 against its parent's *padding* box, which is exactly the ring that was
 missing — carrying `Pickable::IGNORE` and a radius one pixel tighter than
 the panel's so the two curves are concentric. The prompt slip and the ability
-sheet go through it; the zone browser did too, until §1.3 made it a panel.
+sheet go through it; the zone dialog did too, until §1.3 made it a panel.
 
 The slip's prose is set in **Faustina Italic**, which is a second font file
 and has to be: Faustina is variable on `wght` alone, `TextFont` in Bevy 0.19
@@ -10761,7 +10765,7 @@ treatment rather than two that drift apart the first time either is adjusted.
 
 Brass does not appear as **text** on parchment anywhere: measured, it carries
 1.9:1 against `PARCHMENT` (`SLIP_ASIDE` carries 4.9, `PARCHMENT_INK` 13.7),
-which is why the zone browser's current tab read fainter than the ones beside
+which is why the zone dialog's current tab read fainter than the ones beside
 it back when the browser was parchment too. It keeps its job as a *light* —
 the card glow, the ordering badge — where it sits on its own fill.
 `the_parchment_writes_no_letters_in_brass` holds it, over both parchment
@@ -11222,349 +11226,298 @@ row says too. Rows and levels are the same in every build.
 
 `POST /music` of the harness plays any scene by its name.
 
-## The zone browser is a dialog, which is a different material
+## While a question waits
 
-`docs/proposals/redesign-proposal.md` §1.3 draws the line and §6 applies it:
-**parchment is a sheet you read from, a panel is a place you work in.** The
-browser was parchment, and a grid of ten card columns, on the argument that a
-graveyard is something a player *reads*. It is not — §6 puts a checkbox, a
-tally and a Confirm on it, and that is work — so it is a dark panel in its
-own warm near-black (`palette::DIALOG` and the four inks beside it; the HUD's
-older `PANEL` is a cool near-black and is the one surface in this client that
-was never on a candlelit table).
+The owner, 29.12.2026: what may not be closed may be minimised, and while it
+is, nothing is played but what the rules allow.
 
-What is in it is a **list by default, and a grid on request**. A row is a
-checkbox, a thumbnail, the name, the cost in pips, the type line and a badge
-saying which pile it is in. The chosen row goes **candle** — a wash rather
-than a fill, because a chosen row is still a row being read — and never the
-teal §1 retires; `the_dialog_says_nothing_in_teal` reads the file back.
+**Two kinds of opening.** *Looking* round the piles is free: the game goes on
+beside the sheet and every door closes it. *Answering* is a question of the
+engine's (`client-core::guard::in_dialog` says which kinds open the dialog,
+arm by arm, without a catch-all): no door answers it, declines it or loses
+anything of it. `Esc`, `G`, the minimise button, the shelf's door, the
+controller's back button and a press beside the sheet all **put it aside**.
+Declining is a button of its own, there only where the rules let a player
+take nothing; where there was a card to take it asks back once
+(`Duel::means_none`), and a changed choice takes the asking back.
 
-The list is the default because **choosing is reading**: a fetchland offers
-the whole library, and which of ninety lands is answered in the type line and
-the cost, which are words. A grid answers "show me more at once" by growing
-sideways, which buys nothing for those three facts — they fit in one measure
-and everything past it is blank — while a list grows down, which is where a
-hundred cards are. That argument used to end with the grid deleted, and it was
-one step short: *not every opening of this panel is a choice*. A player
-tapping their own graveyard to see what is in it is browsing, and browsing a
-pile of cards is what a grid is for. So `browser::ViewMode` is three shapes
-for the same rows — `Detailed`, `Large`, `Grid` — chosen by three icon
-segments at the right end of the controls row, and the sideways axis is a
-click rather than a refusal.
+**The bar** (`hud::tray::bar`) stands for a question put aside, at one place
+over every layer of the table: what is asked, by which card, how many are
+chosen, the clock, "back to the choice". A press on it, `Esc`, `G` or the
+shelf's door brings the dialog back as it was. Its rim breathes while the
+question waits and quicker in the last thirty seconds; with reduced motion, or
+with no clock at the table, it stands still. Ten seconds before the clock runs
+out the dialog opens by itself, once (`aside::reopen_in_time`): a player who
+puts it aside again means it. The order of triggers has its own bar and is
+under the same rule.
 
-Only the name gives way on a `Detailed` row. Where the sheet is too narrow for
-a name of twenty characters with the type line beside it (`tray::type_beside`,
-a window 1280 wide with the stack open), the type line stands under the name
-in the same row height.
+**One door out.** Everything the client sends goes through `Duel::submit`,
+which asks `guard::admits(standing, action)`: the question standing, whose it
+is, whether a spell being cast may be taken back, whether a payment window is
+open, whether the question is put aside, and whether its answer has left. In a
+question only its own answer goes, as the engine's own check
+(`Pending::answer_fault`) knows it; in a payment window what pays; and at any
+time conceding and the settings. A click, a drag, a key, the controller and
+the client's standing orders all end there, so none needs a rule of its own.
+`Standing::at_rest` is the same judgement for what only *begins* something
+(arming a card, laying a plan, skipping the turn), which would otherwise stand
+there until it could be sent.
 
-Three things fix those three shapes, and none of them is a taste. **The
-picture has one size.** Card art is fetched at `ArtSize::Small`, 146 × 204
-device pixels, so a 73-logical-pixel card is one texel to one pixel at
-scale 2 and the next size up costs eleven times the texture — a hundred-card
-library at `ArtSize::Normal` is 133 MB against a 96 MB budget on a phone. So
-the large row's thumbnail *is* 73 and a grid tile grows to at most 100, and
-no view asks for a different image than the row it replaces: switching shape
-costs no fetch and no VRAM at all.
-**The grid packs at that floor and grows into the gaps**, never into the
-picture (`browser::grid_across`, the same rule `seatbar::Density::for_length`
-uses on a mat): as many tiles as fit at 73, then shared out to fill the
-measure. What is shared out is the **tile** and not the picture in it, which
-is the one piece of this arithmetic that has already been wrong once: a tile
-is `TRAY_TILE_CHROME` wider than its art — the focus rail on both sides and
-the air that keeps the picture off it — so packing pictures and then drawing
-each of them eight pixels wider puts every full row over its measure by a
-whole tile, which `bevy_ui` answers by wrapping the last one onto a line of
-its own. A zone holding two cards cannot show that and a graveyard always
-would. The sheet's own `MIN_W` guarantees three columns, and three is exactly
-the count at which the 100 cap can still be reached: the grid draws its
-widest pictures in a ten-pixel window around a 380-pixel sheet and packs at
-the art's own floor at every width above it. The two tests say which of them
-checks which — the tray counts the widths where the cap binds, and the core
-test holds `grid_across` at a measure narrow enough that it binds outright.
-And **the sheet's arithmetic stays the detailed row's**: `TRAY_ROWS`,
-`DEFAULT_H` and `MIN_H` describe the panel a player opens, so changing view
-changes the flow inside it and never the rectangle it stands in.
+**One door in.** What a press, a key or a gesture changes about an answer goes
+through `Duel::building`, which is shut while the question is aside: nobody
+changes a choice they do not see
+(`the_input_changes_an_answer_through_one_door`). What is refused is said in
+one sentence (`Held::sentence`), and the bar's rim flashes.
 
-What each shape drops is the interesting half. The **large** list loses the
-type line and nothing else — it was the widest fixed column, and at 73 pixels
-a frame's colour and a creature's silhouette are legible off the art itself —
-and puts the name (one step larger, with the cost beside it) over the pile
-badge on a second line. The badge stays because a merged multi-zone list is
-the whole reason it exists. The **grid** writes nothing at all: a name under a
-73-pixel column clips on most of the pool, and the hover preview already says
-which card this is in full. What a tile still has to carry is the two things
-a picture cannot say for itself, and they are the same colour at two
-geometries — chosen is the art's own edge going candle, focus is a rail
-standing outside the tile — so a tile that is both reads as two concentric
-rings. An ordering's place number is the list's own candle disc moved into the
-tile's corner, because a player who changes view mid-ordering must not have to
-learn the mark again. Tiles run in one flow under a single ticked tab and in
-headed runs when several are ticked, which needs no regrouping: `BrowseZone`'s
-`Ord` *is* the tab order and `Browser::rows` already emits zone by zone in it.
+**The choice is kept** over a new view, the same question sent again, a lost
+link, a resized window and a restart. A question is the same one when its
+seat, its kind, its whole contents and the card that asks are
+(`Interaction::is_draft_of`, `Duel::install_question`); the view's number is
+no part of it, because every chat line brings a new view. An answer the game
+refuses comes back as the choice it was (`Duel::take_back_the_answer`). Two
+questions one after another never share a choice, however alike they read: an
+answer that left takes its draft with it, and so does one the house gave for
+this seat, which its log says (`Duel::hear_who_answered` reads the line's
+number and how often it repeats).
 
-An **arrangement** (`Pending::Arrange` — "put them back in any order", "the
-rest on the bottom in any order") is answered by *moving* cards rather than
-naming them, and `client-core/src/arrange.rs` is the whole model. It starts
-as an answer — every card in the first pile that can take them all, in the
-order they were offered — so a player who is content sends at once, and no
-card can go missing from the answer on the way. A tap takes a card up (the
-candle edge, because held is what `is_selected` means here); the next tap
-puts it down in front of the card tapped; the same tap again lets go of it
-where it is. The number in each tile's corner is its place in its pile, top
-first, and the rows stand in that order, because a number and a position
-that disagreed would shuffle under a player's pointer. The keyboard has the
-same three gestures and one more: the focus keys walk the cards, the tick
-takes one up and puts it down, and while a card is held the cursor keys
-nudge it one place along its pile or to the end of the pile above or below —
-the move a pointer makes by tapping the neighbour. `Esc` lets go of a held
-card before it undoes anything, and only a second one puts every card back.
-A choice is re-sent whole with every view, so `Interaction::new_keeping`
-keeps a half-built arrangement when the same seat is asked the same cards
-into the same piles again.
+**Over a restart** a small document beside the settings holds the question,
+what was chosen, the words in the search box and whether it was put aside
+(`client-core::waiting`, `aside::restart`). It names cards by their number in
+the game and nothing else about them, is never sent, belongs to one game, and
+goes with the answer. What it holds is put together again by the edits a
+player makes, each held to what the question offers, and one that does not
+come out the same is dropped.
 
-The sheet draws an arrangement **pile by pile** in every view — a heading
-naming where the cards go and how many are there ("Unter die Bibliothek
-(1)"), the pile's cards, then the pile's **end**. The end is a control only
-while a card is held that could go there (`Arrangement::can_place`), and a
-tap on it puts that card last in the pile: a tap on a card puts the held one
-*in front of* it, so without the end the last place of a pile, and every
-place in an empty one, were reachable from the keyboard alone. With nothing
-held an empty pile still shows its end as a quiet "Leer", so a scry's bottom
-reads as somewhere to put a card before anything has been put there. The
-place numbers restart in each pile, the graveyard's pile carries none (its
-order is not the player's), and the sort control is not drawn: the order on
-the sheet *is* the answer and `Browser::rows` sorts it by nothing else.
-`TrayRevision` holds the arrangement itself, because neither `selected` (an
-arrangement keeps no picks) nor `aim` (a position a nudged card can keep)
-sees every move.
+`input::tests::guard` walks every kind of question that opens the dialog
+through every way out and back, everything a player might try meanwhile, a new
+view, a lost link and a refusal; `aside::restart::tests` through a restart.
 
-The mode lives in `ClientSettings` beside the sheet's rectangle, and its
-reader is hand-written for the reason `Keymap`'s is: the store is
-`from_str(…).ok().unwrap_or_default()`, so a view mode retired in a later
-build would refuse the whole file and take that player's sheet placement,
-their language and their remembered username with it. An unknown name reads as
-the default instead.
+## The zone dialog
 
-The footer is two buttons and both of them send what `PromptAction::Confirm`
-sends. **Confirm is lit only when the answer is complete, and Cancel is drawn
-only when the minimum is zero**, which is `Interaction::bounds` answering both
-questions: there is no cancel action on the wire, so a question that will take
-an empty answer is answered by *sending* one and a question that will not has
-no way out to offer. Over cards none of which has to be taken Confirm waits
-for one of them, here and on the ledge's row: the confirm key also passes
-priority, and it declined a reveal land, a discard or a land from the hand
-before its player had read the question. Taking none is an answer with its own
-words, its own button and `N` (`Interaction::nothing_answer`); where nothing is
-offered Confirm goes on as before. Cards that must add up to something
-(evidence, CR 701.59a) have no such answer: none of them is refused, so
-neither the button nor `N` offers it. The sheet's button names its key, and
-while the filter box holds the caret, where `N` is a letter, the key that
-leaves the box before it: "None · Enter, N" (`tray::none_keys`), or no key once
-a card is ticked, which that `Enter` would send. Cancel is not Confirm with
-different words, though — `Interaction::cancel` clears the answer first,
-because a player who ticked a card and then changed their mind must not have
-that card sent under the word "Cancel".
+One dialog shows every pile at the table: libraries while a card is searched
+in them, graveyards, exile, the stack, what is revealed, and the battlefield
+or the hand where a question asks for cards there. It has two uses. **Looking**
+is a player's own doing: the game goes on beside it and every door closes it.
+**Answering** is a question of the engine's, and nothing closes it
+(§"While a question waits"). `Browser` (`client-core::browser`) holds what it
+shows and decides everything about it; `hud/tray/` draws it, `input::zone_keys`
+and `input::clicks` hear it. Its words are `zone-dialog.ftl`'s.
 
-Two sizes are derived from all of that rather than chosen. `TRAY_PANEL_W` is
-**one row** — the fixed columns plus a measure for the name and one for the
-type line — and `Placement::DEFAULT_H` is the chrome plus eight rows **and a
-half**, the half being what says the list continues without a scrollbar. The
-grid before it was cut to four *whole* rows for the opposite reason: most of a
-fifth row of cards was space nothing could ever be put in. `MIN_W` and `MIN_H`
-are the same arithmetic at the floor — ten characters of name, and two whole
-rows.
+Parchment is a sheet to read from, a dark panel is a place to work in, and
+this is a place to work in: warm near-black (`palette::DIALOG` and the inks
+beside it), candle for what is chosen or can be done, and never the retired
+teal (`the_dialog_says_nothing_in_teal`).
 
-**The dialog is drawn on a revision of its own**, and that is the answer to
-the owner's second report about it: *„Das Zonen-Dialog ist noch sehr instabil!
-Beim Hover flackert alles"*. `HudRevision` carries `hovered`, so the overlay
-tree is torn down and written again on every pointer move that changes which
-object is under the cursor — and the dialog is a hundred rows that the pointer
-moves *across*. What a player sees is the row they are reaching for going out
-as they reach it: the replacement is a new entity whose `Feel` starts at
-`warmth: 0`, and picking needs a frame to send `Over` to something that did
-not exist when it last looked. `tray::TrayRevision` counts what the dialog
-actually draws from — the `BrowserGate`, the snapshot, what is ticked, where
-the keyboard is standing, arrivals, the text-face latch, the window — and no
-hover at all, because the dialog reads none: `Feel` lights a row through
-picking frame by frame with nothing rebuilt, and a row's focus ring is
-`Interaction::aim`, the keyboard's row rather than the pointer's. The
-placement is deliberately not in the gate either; `input::tray_drag` writes
-the panel's `Node` directly so that dragging the sheet does not rebuild it.
+### The frame
 
-**A tick still rebuilds the rows, so the rows hand their warmth on (report
-11, 12.10.2026).** What is ticked is in the gate, as it must be, and so the
-row just clicked — the row under the pointer — came back as a new entity at
-`warmth: 0` with no picking state: it went dark and lit again on every
-choice, and a tile shrank and grew back. Measured at a twentieth of the
-clock: the clicked row read `(89, 61, 27)` right after the click and rose to
-`(111, 76, 31)`; now it reads `(110, 75, 31)` on the first frame. `sync_tray`
-writes each row's `Feel::warmth` and `PickingInteraction` into `TrayCarry`
-before it tears them down, and `tray::carry_the_rows` (after `sync_tray`,
-before `ambience::feel`) gives them to the new rows by object. The table's
-veil is kept rather than spawned again (a new one stood clear until
-`dim_the_table` painted it), and `dim_the_table` runs after `sync_tray`.
+Five bands and one slot (`browser::frame`, arithmetic alone): the **head**
+(which pile, the question, the card that asks, the clock, the ways out), the
+**rail** with every pile at the table, the **row of controls**, the **list**,
+and in a question what is **chosen** and the **foot** with the answers. The
+slot beside the list holds the statistics or the assistant, never both; under
+480 pixels of list it lies over the list instead.
 
-**A gate field may not be a projection that throws state away.** Naming every
-field closed the hole the sort buttons fell into; it did not close the one a
-field's *type* can open. `BrowserGate::filter` was the box's `String`, and the
-box draws more than its string — `tray::filter_runs` asks
-`TextBuffer::segments` for head, selection and tail and puts the caret bar
-between two of them — so every caret move was invisible to the comparison and
-the box stood still until the text changed. Measured in the running client on
-14.09.2026: `abcdef`, then five `ArrowLeft`s, three of them holding shift,
-moved the box by **zero** pixels, and the `Backspace` after them deleted the
-**b**, which is the model saying the caret had been standing at 2 the whole
-time. The gate holds the `TextBuffer` now, whose own `PartialEq` carries the
-caret and the anchor; the type change is its own counter-test, because the
-expression that dropped them no longer compiles.
+- **The rail** names what no seat owns first, then every seat, the viewer's
+  first and the others in turn order, each with the piles that hold a card.
+  Its library and its hand are numbers and no piles: nobody may look through
+  them (CR 401.2, 402.3). A press shows a pile alone, the box at its end adds
+  it to what is shown; nothing ticked means all of them. A tick does not
+  outlive its pile. Where every card a question offers lies in one pile, that
+  pile is fixed (`Browser::locked`), and another one can be looked into and
+  left again (`peek`) without the answer moving.
+- **The place** is a rectangle in the band between the window's top and the
+  hand. Looking keeps the one rectangle it always had
+  (`ClientSettings::zone_browser`). A question stands where its *kind* was
+  last put, kept as parts of the band so that it means the same on another
+  window (`browser::habit`, `ClientSettings::zone_habits`), with the shape, the order and the edge it was
+  docked to. One that was never moved comes to the middle, and where that
+  would hide what it is about, against the first of the right, left and lower
+  edges that does not (`tray::stand`). What is written in the search box, the
+  chips and the ticks go with their question: a filter left from the last
+  search would hide cards in the next.
+- **The edges.** Dragged against the left, right or lower edge, the dialog
+  stands there as a column of 420 or a shelf of 300 pixels, and the table
+  beside it stays lit. Over the band it is large.
+- **The veil** (`hud::dim_the_table`) darkens the table behind a question whose
+  whole answer is in here (`Browser::dims_the_table`), and behind no other: a
+  hand the player has to click is not darkened. It is cold where the dialog is
+  warm, swallows no click, and its fade lives in the `Veil` resource, because
+  the tree under it is built anew with every tick.
+- **On a phone** the head is one line, the rail its marks and counts, what is
+  chosen and the answers stand in a column at the right thumb (`tray::thumb`),
+  and the search box is a lens until it is pressed. Nothing of that moves the
+  layout at a desk.
 
-**The builder the gear opens is in the gate too (report 01a2385f,
-03.12.2026).** It floats over the sheet (`filterui::floating_popover`) and is
-drawn out of the same `Browser`, but the gate held nothing of it, so every
-press in it that left the box's text alone — the gear itself when the box was
-not typing, "Bedingung hinzufügen…" unfolding its menu, ✕ and "Fertig" —
-changed the model and drew nothing until another seat's move rebuilt the sheet
-by chance. `BrowserGate::builder` holds the whole `FilterPanel`, as the
-drawer's `Naming::panel` already did for the card-name chooser;
-`sheet_tests::every_press_in_the_filter_builder_is_drawn` presses all three
-and reads what `sync_tray` draws.
+### The list
 
-It is the **sixth** retained tree and it is *not* a sixth root: the veil
-stands at `Z_VEIL` and the panel at `Z_SHEET` with the shelf's `Z_LEDGE`
-between them, and a `ZIndex` orders a node only among its own parent's
-children — so the two are two children of `HudRoot` which `sync_overlay`
-passes over by marker, the same bargain the shelf and the drawer already have.
-Wrapping them in one node to make a single root would put the shelf behind the
-veil, and the shelf is where the question the dialog is answering is written.
-The marker on the outer one is `TrayBand` rather than `TrayPanel`: the sheet
-is the rectangle a drag writes and has to stay the inner node, and a sweep
-told to keep the inner one despawns the band and takes the sheet with it.
+`Browser::rows` says which cards are listed and in what order,
+`browser::group` lays them out. **Equal cards are one line** with their number;
+where a question takes several of them the line has a `−` and a `+`. Another
+printing is still the same card; a counter on it or the card that holds it in
+exile makes it a line of its own, and the order cards lie in never stacks. **In a question what may be taken stands first**; what may not
+stands last, folded where it is long. A long offer is cut under headings by
+type or by cost, a look at the piles under the piles themselves. The first
+order is one per kind of question (`browser::reading`): a search is read by
+type, a graveyard from the card that came last, a price from the oldest.
 
-**The sheet is minimised into a tray, and is not closed at all.** The owner
-asked for the strip on 19.09.2026 — *"Baue den Tray ein. Die Actions Bar ist
-voll, aber an der Actions Bar hängt manchmal so ein Info text. Auf eine
-ähnliche Art und Weise ist der Tray so ein Attachement an die Actions Bar nur
-rechtsbündig und kleiner von der Höhe her"*, and then the rule that gives it
-its job: *"Er wird aber nicht mehr geschlossen sondern in den Tray minimiert.
-Demnach ist der Button im Tray immer sichtbar und öffnet beim Klick den Zonen
-Dialog."* `hud::ledge::tray` was that strip — the **third** retained
-attachment on this ledge after the drawer and the mana pool, hanging off the
-same top edge with the same one pixel of overlap, right-aligned where the
-drawer is centred, and shorter than the shelf by the four pixels the shelf
-spends on breathing room around its own button row. Since #264 its two doors
-stand in the bar itself, left of the burger, and the mana pool has its strip
+A line is the card's picture in small, its name with the price beside it, its
+type, the first words of its text, its size, and an edge and a wash in its
+colours (`tray::looks`: gold for many, silver for none, brown-green for a
+land). Quiet marks say what the client was told (`tray::marks`): when a card
+came to its pile and from where, what holds it there, and whether it could be
+played from there; a card new since the last look says so. The log does not
+name what moved a card, so nothing here does. Three shapes share the lines:
+detailed, large and tiles (`browser::ViewMode`), and none asks for another
+size of picture than the one before it. The picture's own card is never
+covered with words but in the corners.
+
+**A handful of cards is shown as cards.** Up to eight (`browser::FEW`) stand as
+large as all of them can, the dialog no higher than they need, the keyboard on
+the first; where that is smaller than an ordinary tile (several piles on a
+phone, the statistics beside them) they are tiles in a list that scrolls. The
+shape of a handful is remembered apart from the shape of a list.
+
+**An order** (`Pending::Arrange`) is answered by moving cards, and
+`client-core::arrange` is its whole model: every card starts in the first pile
+that takes them all, so a player who is content sends at once. A few of them
+lie in trays side by side, "top" and "bottom" for a scry, each card with the
+number of its turn. A card is carried to its place, or pressed and then its
+place, or moved by the arrows once it is taken up. Where the piles are long
+they stand one over the other with an end to press.
+
+**Cards are carried** (`tray::drag`), as one more way and never the only one.
+A mouse carries from six pixels on. A finger rests 180 ms first, or takes a row
+by its grip; one that moves sooner scrolls the list, and where nothing scrolls
+it carries at once. A card a finger has rested on lifts (of a line its
+picture), so that it is seen to come along. What was pressed is remembered
+before the dialog is drawn anew (`press_the_cards`), which may fall into the
+frame of the press. What is common with the rows of the trigger sheet is one
+module (`tray::grasp`).
+
+- *An order follows its card.* The draft moves with the pointer
+  (`Interaction::carry_to`), so the others make room, the numbers change and
+  the gap stands where the card will lie, all by the one layout there is. The
+  whole way is one step to take back. Over no pile that would take it, it lies
+  where it lay.
+- *A choice changes when the card is let go of*: into the tray of what is
+  chosen, which lights up under it, or out of it. A card that may not be
+  chosen, or one too many, does not come along, and the shelf says why; on a
+  phone, where the dialog covers the shelf, the column at the thumb does. The
+  reason goes with the next card taken or put back (`aside::let_a_reason_go`).
+  That tray has no order of its own: some cards put what is chosen on a
+  library in the order it was picked, and no question says that it does, so
+  the dialog claims nothing about it.
+- *Nothing is answered by it.* The click that ends a carry is no click,
+  neither in the dialog nor at the table behind it. `Esc`, a second finger, a
+  window that is left, the dialog put aside and another question put the card
+  back, and the hand has to come up before it presses anything again.
+- The card is drawn under the pointer after the layout
+  (`draw_the_carried`), so a redraw under it is not seen.
+
+**The chips** (`browser::chips`, over eight cards) are the filter's words one
+press away, each with the number of cards it leaves: the kinds the list holds,
+a cost that halves it, its colours, what is new or can be cast. A chip writes
+its word into the search box and a second press takes it out, so what is
+typed, pressed and built is one text (§"What the search box understands").
+
+What a search found before stands first (§"What a search found before stands
+first"). The dialog has no memory of its own beyond that: what a scry showed
+is not kept.
+
+### The statistics
+
+`Ctrl`/`Cmd` + `I` or the button at the end of the controls opens them beside
+the list (`browser::figures`): kinds, curve, colours, creatures, and what
+rules count in a graveyard, each gauge under the name the card's own text
+gives the ability in the player's language. Under five cards one sentence is
+all there is to say.
+
+**The own library is counted from the player's own list**, less every card the
+player has seen elsewhere (`figures::odds`), and never from what the host
+holds. It gives the chance of a card of each kind in the next draw and over
+the turns ahead. Where the list is not known the block is left out, and where a card
+of it may lie elsewhere, face down for one, the cards are called unseen and
+not "in the library". Everything in the
+statistics is counting what the player may see, so it is there at every table,
+ranked included.
+
+### The assistant beside the list
+
+The wand (`Ctrl`/`Cmd` + `J`) opens it. It does two things: it writes a filter
+for the player's words (Central's `search`), and it answers a question about
+the cards (`zone_help`, `client-core::assistant::zone`). What Central does not
+offer is not drawn, and without an account the wand is drawn off and says why.
+
+- **It chooses nothing.** An answer is up to three marks, each with a
+  sentence, and a few lines beside them. A mark is a wand and a number on the
+  card, never a tick; it moves no card up the list; and nothing takes "the
+  marked ones". A filter goes into the search box, with one press back, and
+  not over words the player has typed since.
+- **What goes along.** To explain: the question, the card that asks, and the
+  cards pointed at or chosen. To advise: the cards the list shows, this seat's
+  hand and the board too. Cards go as the catalogue's own numbers, seats
+  without names; a face-down card, a token and a card the catalogue lacks are
+  only counted. A library's order is not told. A list too long for one
+  question goes as far as it may, says so, and is narrowed with the search
+  box. The small print under the field says all this before anything is sent.
+- **Advice is for a game against the house** (`zonehelp::advice`): every other
+  seat is the house's, nobody is away, and no rank is at stake. Elsewhere only
+  explanations are offered, and the aside says why. The rule is this client's:
+  Central cannot see a table.
+- **An ask belongs to its question.** It runs while the dialog is put aside,
+  and is called off when the question ends or the assistant is shut; a late
+  answer lands nowhere. Under twenty seconds on the clock nothing is sent. A
+  card Central lacks is left out and the rest asked once more, uncharged.
+- **How it travels.** The table's crate knows no account: the dialog and the
+  client crate's `zone_assistant` meet in the `ZoneHelp` resource, and the
+  account's one job carries the ask. It is held to the same secrets check as
+  the log's questions (`log_assistant::transmit`).
+
+### What it is drawn from
+
+**It is drawn anew only when it shows something else** (`tray::sync`,
+`TrayRevision`). The gate holds what the dialog is drawn from, the
+`BrowserGate` field by field (`the_browsers_gate_is_filled_field_by_field`),
+the snapshot, what is ticked, the arrangement, the window; and no hover, because
+a list of a hundred rows rebuilt under a moving pointer went out as it was
+reached. A gate field may not be a projection that throws state away: a gate
+that held the box's `String` instead of its `TextBuffer` never saw the caret
+move. What changes in place is written in place, the clock, the text fields and
+the assistant's seconds among it.
+
+**A rebuild is not seen.** The rows hand their warmth on
+(`tray::carry_the_rows`), the scroll stays, and **a press outlives the drawing
+it began on**: a control is what it does and not its entity
+(`ui_button::know`, `tray::presses`), or the first press after the dialog
+opened, which already takes the keyboard out of the search box, would land on
+nothing. A press held down is let go of when another question comes.
+
+**Motion** says where something went: the dialog comes out of the shelf's door
+and goes into its bar, a chosen card settles into its tray from its row, and
+one that was carried from where it was let go of (`tray::settle`). With reduced
+motion all of it is there at once.
+
+**The keyboard is in the search box from the start**
+(`input::browser_takes_the_keyboard`), because a term typed into a panel that
+did not listen was a row of deeds at the table. The keystroke that opened the
+dialog is not the box's. Where the platform has a keyboard of its own the box
+waits for a tap. The keys are `docs/keyboard-map.md` §"The zone dialog".
+
+**One question has one place to answer it.** `Browser::answers_here` is the one
+predicate: the dialog draws its foot exactly when it is true, and the shelf
+draws no answers exactly then. A graveyard opened by hand while the engine asks
+about the battlefield has no foot.
+
+`hud::Z_VEIL` to `Z_WAITING` are the order of the table's layers, in one
+place: the veil, the shelf, the dialog, the menu, the preview, and the bar of a
+question put aside over all of them. A large preview stands beside the dialog
+and never over the question.
+
+## The shelf's strips, its icons and its menu
+
+The shelf has two doors to the zone dialog and the log at its right end,
+left of the burger, and a strip over its left end for the mana pool
 (§"The players' strip, and the bar's right end (#264)").
-
-What changed to make "minimised" true is **nothing about the state**.
-`Browser::close` has always kept the ticks, the filter and the placement; the
-sheet has always come back exactly as it was left. What it never had was
-anything that said so. A window with an `✕` and no taskbar entry has been
-dismissed, and the same window with a button still standing on the shelf has
-been put down — so the button is the whole difference, and
-`Browser::toggle_by_hand` is one method rather than two because there is no
-third state to name.
-
-**Four doors, and two of them had been lying.** `G`, `Escape`, the button on
-the sheet's own head and now the tray's each decided for themselves whether
-the sheet could be put away, and the head's button and `Escape` decided it
-wrong: on a sheet a *question* opened they closed it, `Browser::follow`
-re-opened it on the very next frame, and both were indistinguishable from
-controls nobody had wired — which is what they had looked like for as long as
-they had existed. `Browser::may_be_put_away` is the one predicate now. The
-head's button is drawn only on a hand-opened sheet, exactly as the resize
-corner beside it already was; the tray's is drawn always and **held** on a
-question, because a button that is there and does nothing is worse than one
-that is visibly not now; and `Escape` falls through to clearing a half-built
-selection, which is what a player pressing it in front of a question means.
-
-**The strip is over the sheet, and that rung is a requirement.** A sheet is
-placed in a band that stops `EDGE` — twelve pixels — above the hand zone,
-which was exactly enough while the shelf was the only thing on that edge. The
-tray is seventeen pixels taller than that gap, so a **maximised** sheet covers
-more than half of its button, and *"Demnach ist der Button im Tray immer
-sichtbar"* was asked in the same breath as the strip itself. So `Z_TRAY` is a
-new rung between `Z_SHEET` and `Z_PREVIEW`: the strip is lifted over the
-sheet, rather than the band being shortened for every sheet by the height of a
-strip that stands at one end of it. It stays under the preview because a
-preview describes what is under the pointer and the button is something a
-pointer can be over.
-
-**Putting the sheet down is a movement, and so is bringing it back.** The
-owner asked for it with the strip — *"Mit minimize Animation (und reverse
-Animation)"* — and the shape it needed is the one `sync_drawer` and
-`zoom_the_drawer` already use one panel along: `sync_tray` does not despawn a
-sheet whose browser has shut, it sets `TrayReveal::closing` and returns, and
-`reveal_tray` flies the sheet into the tray and takes it off the tree at the
-end. Two details are load-bearing. The gate is on `showing = drawn &&
-!closing` rather than on `drawn`, or a standing sheet beside a shut browser
-fails the early return on every frame and the body despawns the thing that is
-still moving. And the despawn is in `reveal_tray` and not in `sync_tray`,
-`.after` it, because a sheet reopened on the frame its `t` reaches 1 would
-otherwise be despawned by one system and rebuilt by the other in the same
-frame.
-
-What travels is a `UiTransform`, and where it travels to is arithmetic rather
-than a guess: `ledge::tray::zones_button_centre` derives the button's middle
-from `root_node`'s own numbers, the panel's middle is read off its `Node`, and
-the scale falls to 8% — not the button's own 2.4%, at which the last third of
-the movement is a dot sliding along the shelf rather than a sheet arriving.
-`the_sheet_is_aimed_at_the_button_the_layout_actually_draws` reads the layout
-back out of the node instead of restating it, because nothing in a running
-client would notice the two disagreeing.
-
-The veil goes with it, and that is what made `TrayVeil` necessary. `TableVeil`
-is worn by two surfaces — this dialog's and the end screen's — painted by one
-system on purpose, and the dialog's teardown used to despawn every one of
-them. It could not tell them apart, so a game that ended while anything about
-the dialog changed lost its darkening and `dim_the_table` had no node left to
-paint. Now the dialog owns a marked veil, tears down only that, and the veil
-outlives the browser being shut so that it can fade while the sheet is in the
-air.
-
-**The maximise button moved into the head, and it is a move rather than a new
-control.** *"Der maximieren Button wandert neben den minimieren Button"*, and
-the gesture it names already existed: a press and a release on the resize
-corner that travelled less than four pixels between them. It could not be a
-`Pointer<Click>` — a resize *ends* over the corner, because the corner travels
-under the hand, so every drag would have fired one — and it existed at all
-because the corner drew a `⤢`, which is an argument from a mark rather than
-from a control. The mark and the gesture both moved; the corner now wears a
-double-headed diagonal arrow and does one thing. The button joined
-`tray_drag`'s press-exclusion list beside the minimise button and the zone
-tabs, which is the third time that list has grown with the header.
-
-It is animated as well — *"Das Maximiere und reverse soll auch schön animiert
-sein"* — and what travels there is the **rectangle**, not a transform.
-`Placement::lerp` is written into the `Node` on every frame by
-`input::glide_the_sheet`, so the sheet is re-laid-out the whole way across and
-its rows stay rows; a `UiTransform` stretched from 1020×738 to the band's
-shape would carry the type column, the thumbnails and the row heights with it
-and arrive as a distorted picture that snapped straight at the end. The store
-holds the **target** from the first frame, which is the same split
-`input::tray_drag` already keeps and the reason `write_placement` exists: a
-rebuild mid-flight has to land where the sheet is going.
-
-**The sheet opens wider, and the height is what did not move.** *"Der Zonen
-Dialog bleibt wie er ist, er soll nur etwas größer werden"*, and the
-arithmetic decided which axis. Measured at the 1728 × 1052 window this was
-asked on, the band is 1728 wide and 837 tall: the sheet was taking 52% of the
-one and 88% of the other, and a list has no size between two halves of a row
-— the next stop up is a ninth and a half at 808, which is 96% of that band and
-the dialog-reads-as-a-screen that `DEFAULT_H` has refused twice. So
-`DEFAULT_W` went 900 → 1020 and `DEFAULT_H` stayed, with all 120 new pixels
-reaching the two columns that carry words.
-
-Reading those two constants side by side found three sentences that had gone
-stale without a test noticing, which is worth recording because each was
-invisible in the same way. `DEFAULT_W`'s doc opened "One row wide — what
-`TRAY_PANEL_W` in the renderer computes", and the sheet had been 198 px wider
-than a row since it went 702 → 900 with nothing written down; the seam's test
-is a **floor**, and 900 passed it by not being the number the prose claimed.
-`DEFAULT_H`'s said "seven rows and a half" and so did `TRAY_ROWS`' own doc,
-with `8.5` written directly underneath it — the zone tabs moving into the
-title row handed 30 px of chrome back and the sheet spent them on the row it
-had just given up, which is the opposite of what both paragraphs said. In
-every case the *constant* was right and the test read the constant.
 
 **The mana pool is the same strip on the other side.** *"Der Manavorrat soll
 auch ein repositioneng bekommen. Es soll symetrisch zum Tray aussehen nur auf
@@ -11730,7 +11683,7 @@ digit per thousand builds and seven characters when the tree is dirty — so
 the test bounds the panel over the worst shape that string can take, and then
 asserts the real one is no longer than that shape.
 
-`Esc` gained a rung between the preview and the zone browser, and a press
+`Esc` gained a rung between the preview and the zone dialog, and a press
 anywhere outside puts the menu away (`close_the_menu_on_a_press_outside_it`).
 That system spares the panel's lineage *and* the burger, and the burger is
 why it needs a list at all: a press and a click land on different frames, so
@@ -11783,227 +11736,10 @@ the `-` the drawer's stepper spends on arithmetic. Both codepoints were read
 out of the shipped icon font's own cmap and rasterised before they were
 written down.
 
-**A place you work in is a place the keyboard is already in.** The filter box
-takes the keyboard as the panel opens (`input::browser_takes_the_keyboard`)
-and gives it back on `Esc` or `Enter`, after which the sheet can stand open
-through a turn with the letters at the table again. It was the other way
-round — the box took the keyboard only on a click — and the owner found the
-cost the first time they used the search: fifteen of the twenty-six bare
-letters are bound actions, so a term typed into a freshly opened panel was
-fifteen keystrokes fired at the game. One of them is `T`, which latches the
-text view on and **persists it**, which is why the report came back as *"Alle
-Karten sind falsch rum"* a session later rather than as anything about
-searching. `K`/`B` and `Y`/`N` are worse and quieter: they reach the engine,
-and there is no undo.
+## What takes a pointer's hit
 
-Three details hold it. The keystroke that *opened* the panel is not a
-keystroke for the box — `G` opens the sheet on a frame where nothing reads the
-message queue and a `KeyboardInput` outlives its frame, so `keyboard` advances
-its reader past whatever is standing on the frame the box gains the keyboard,
-or the panel opens with `g` already typed into it. The shell refuses to take
-the keyboard at all where the platform owns its own typing (a phone's
-`<input>` is raised by a tap and by nothing else) or while an ordering is
-being made, which draws no filter box. And `Browser::start_typing` promotes
-only a sheet that was **shut**: writing `Opening::ByHand` over one a question
-opened would set `answers_here()` false and kill that question's own keys on a
-dialog still standing, which is what clicking the filter box did to a search
-prompt for as long as the box could be clicked.
-
-**A zone tab is a box to tick, and the boxes are the title bar.** The owner
-asked for both on 14.09.2026 — a checkbox at the start of each zone's name so
-that ticking several *merges* them, and the chips moved up into the title row
-with the word "Zonen" dropped, because the chips say what the panel is better
-than a label repeating the name of the thing that was just opened. So
-`Browser::tabs` is a `BTreeSet` and **the empty set is what "Alle" means**:
-there is no fourth state to remember, unticking the last pile lands back on
-everything instead of on a panel showing nothing, and `Browser::shows` is the
-one place that meaning lives. It is a `BTreeSet` and not a `HashSet` because
-`BrowseZone`'s `Ord` *is* the tab order, and a set that iterated differently
-each run would be a second opinion about it. Two rules keep a tick honest: a
-tap on a pile and a reveal **replace** the ticks rather than joining them — a
-reveal merged into a graveyard is a reveal nobody can find — and a tick does
-not outlive its pile, so a graveyard that empties takes its own tick with it.
-Tabs in the title row means the row is also the drag grip, which is settled
-the way the minimise button already settles it: `input::tray_drag` lets the
-specific control claim the press before the row it stands on.
-
-Every zone tab says how many cards are in it, in brackets, which is not
-decoration: `bracketed` is what greys a run, so `Graveyard (12)` draws as a
-name with a grey aside and reads as one. It is also the only thing the
-deleted pile-chip strip said that nothing else on the sheet did — and the
-dialog keeps the rule in its own two inks (`dialog_text`), rather than
-borrowing `slip_text`, whose aside grey and warm letter-shadow are both about
-lifting ink off parchment.
-
-**The tabs are grouped by seat, and they wrap.** The row was one line cut at
-the sheet's edge: at four seats the last seat's piles were tabs nobody could
-reach, and a pile's name said whose it was only by a word in front of it
-(played 12.11.2026; the owner asked the same day for a dialog that is
-"thought through and complete"). "All" and what no seat owns (a reveal, the
-stack, a battlefield a question asks about) come first. Then every seat is a
-group, the viewer's first and the others in turn order: its name once, a tab
-for each of its piles that holds a card, and two numbers, the cards in its
-library and in its hand. Those two are numbers and not tabs because nobody
-may look through them (CR 401.2, CR 402.3), and a seat whose piles are all
-empty is still there with them, so the sheet says where every card at the
-table is. A group never breaks: it goes to the next line whole
-(`TRAY_SEAT_GAP` between groups), the title row grows by that line and the
-list gives it up, and the minimise button stays on the first line.
-
-**The sheet moves and resizes, and remembers where it was put.**
-`browser::Placement` is a rectangle inside the *band* — everything between the
-window's top edge and the hand bar; it used to start under the phase rail, a
-hundred and ten pixels down — in logical pixels rather than fractions of it,
-because the grid inside is cards at a fixed size and a sheet that scaled with
-the window would show a different number of columns on every screen. `fit`
-shrinks before it moves (a sheet moved first can be pushed off the far edge
-by its own width) and never writes itself back, so a window briefly dragged
-narrow does not overwrite where the player put it. The geometry lives in
-`ClientSettings` and not `Preferences`: it is a fact about this screen, not
-about the account.
-
-**A sheet a question opened is not furniture, and reads none of that.**
-`Opening::ForChoice` is the client's own doing — it arrives with the question
-and is taken away with it — so `Browser::placement` centres it on whatever
-window it meets and `input::tray_drag` refuses to move it. Both halves are
-needed and the writing half is the one easy to miss: the remembered rectangle
-that sent the dialog to the left third of a window was 854 wide at `left:
-437`, which is *centred* in a 1728-pixel band and 164 pixels left of centre
-in the 2056-pixel one it was drawn in. `fit` clamps a rectangle inside a band
-and has no opinion about the middle of it, so a sheet placed by one window
-kept that place in the next. A drag that still wrote to the store would put
-the panel back there a rebuild later, and would leave the *hand-opened*
-sheet standing somewhere nobody chose.
-
-The same opening pins the tab. `Browser::locked` is beside `tabs` rather than
-inside it because the two answer different questions — `tabs` is which piles
-are showing, `locked` is whether the player may change that — and it is
-decided by
-the **offer** and never by the prompt kind: every id in
-`Interaction::selectable` living in one `BrowseZone` pins that zone, and an
-id on the battlefield or in hand pins nothing, which is right, because a
-question answerable by clicking a permanent must not lock the sheet to a
-pile. A pinned tab is drawn without `Button` or `Feel` and with
-`Pickable::IGNORE`: a control that lights under the pointer and then refuses
-the click is worse than one that never invited it.
-
-A `ForChoice` sheet also draws **no resize corner**. The drag is refused
-there, so the handle would be a control that lights under the pointer and
-then does nothing — the same rule the pinned tabs obey, applied to the one
-piece of furniture left inviting a gesture nobody can make.
-
-**The table goes dark behind a dialog that holds the whole answer**, and
-behind no other. `Browser::dims_the_table` is `locked().is_some()` and
-deliberately not `for_choice()`: a question opens this sheet whenever *any*
-of its answers is somewhere the table cannot show, which is not the same as
-every answer being in here. A `ChooseCards` spanning the cards being revealed
-and the player's own hand opens the sheet and locks no tab, and a veil over
-that question would be darkening the hand the player has to click. A reveal
-with no choice attached falls out the same way and is right for the same
-reason: cards being shown are not a question.
-
-The veil is one full-window node, `Pickable::IGNORE`, painting
-`palette::TABLE_VEIL`. Darkening is the whole of the ask — a veil that also
-swallowed clicks would be making a claim the model does not make — so a click
-on it falls through to `input::pointer`'s "nothing interactive" branch, which
-clears the preview, which is what a click on empty felt has always done. Its
-colour is **cold**, and that is an argument rather than a taste: the dialog
-is srgb8 (28, 25, 19) and the veiled cloth is (13, 20, 25) — `TABLE_VEIL`
-over `tabletop::FELT_CLOTH` at the veil's own alpha — so the two stand
-within a dozen levels of each other on every channel and separate on
-temperature rather than on brightness. The second number was (15, 29, 26)
-while the cloth was green, and the argument it was written for survived the
-redesign because it was never about the hue the cloth happened to be: a warm
-panel over a cold table reads as two things whatever the table is made of.
-
-The veil used to be the same blue-black the hand bar's own
-ground was, and that is no longer true of the ground: the owner asked for a
-container on 14.09.2026, and the hand zone is now `frontal`'s cloth in
-`palette::DIALOG` — the dialog's own colour, with nothing cool about it. The
-veil is over the *table* and the container is the dialog's register, so the
-two no longer have to match. The alpha was measured on screen either side of one
-`Confirm`, because a `BackgroundColor` composites in **linear** space where
-an alpha buys far less darkening than sRGB arithmetic predicts: 0.70 takes
-the felt (29, 53, 43) → (15, 29, 26) and a seat bar's ink 173 → 100 — a
-little over half everywhere, and everything still legible. 0.60 read as
-weather rather than as a table that had been put down.
-
-How far the fade has risen lives in the `hud::Veil` **resource** and not on
-the node, and that is load-bearing: the overlay is a retained tree, every
-tick of a checkbox rebuilds it, and a fade held on the node would start again
-at each of them — a table that flickered while a player chose a card. It
-rises and never falls on screen, because the dialog is torn down the instant
-it is answered and the veil goes with it; the number still eases back down
-with nothing to draw, which is what makes the next question fade in from
-nothing rather than snap from wherever the last one stopped.
-
-**One question gets one Confirm, and the dialog's footer is the one that
-stays.** `Browser::answers_here` is the single predicate both surfaces read:
-the sheet draws its tally and its footer exactly when it is true, and the
-prompt slip draws no answer row and no pick hint exactly then. Without it a
-player ticking a fetchland's target was shown "Bestätigen" twice on one
-screen — once under the rows the answer is made of, once out on the slip —
-and had to work out whether the two meant the same thing. They do; §6 of *A
-Table You Want To Sit At* says a dialog is a place you **work**, so the
-button belongs under the work. The slip's pick hint goes with it for the
-same reason from the other side: for a `ChooseCards` it reads "click a card
-on the board", and the board is behind a veil with nothing on it to click.
-
-The footer also names the two keys, in the player's own key map: "Space
-ticks a row · Enter confirms" (`tray::keys_hint`; QA 06.12.2026, #4, where
-`Space` un-ticked the card meant to be confirmed), but not on an ordering,
-whose `Space` takes a card up.
-
-The predicate is `for_choice()` and **not** `dims_the_table()` — a choice
-spanning this sheet and the hand is still sent from here, there being nowhere
-else to send it from, even while the table behind it stays lit. And it is
-narrower than the interaction's own `bounds()`, which is what the footer read
-before: a graveyard opened *by hand* while the engine asks about the
-battlefield is not that question's dialog, and grew a tally and a Confirm for
-a question none of its rows could answer. Nothing else on the sheet narrows
-with it — a row is drawn as selected because it *is*, whoever draws the send.
-The keyboard is unaffected either way: `Action::Confirm` reaches
-`Interaction::confirm` in `input::answer_the_question` and has never been
-gated on a drawn button.
-
-`hud::Z_STACK` through `hud::Z_PREVIEW` are the six numbers that order is
-written in, in one place, for the reason the seat bars gave: a `ZIndex`
-orders a node only among its own parent's children, so these mean something
-only against each other. The prompt slip stands *above* the veil — dimming
-the sentence that states the question would be the veil contradicting itself
-— and the hover preview above the dialog, because a card held up to the
-light is held over whatever raised it. They order nothing outside `HudRoot`:
-bevy sorts root nodes by `(GlobalZIndex, ZIndex)` and only then walks each
-subtree, so the seat bars are wholly below all six and the departing card,
-the ability sheet and a life flash wholly above them.
-
-Two things about the mechanics are worth knowing before touching them. The
-drag is a `Pointer<Press>` that records *what* is held plus a per-frame read
-of `Window::cursor_position`, **not** `Pointer<Drag>` — the duel HUD is a
-retained tree rebuilt on every snapshot, hover and selection, so a drag chain
-bound to the header entity dies when that entity is despawned mid-gesture
-(the lobby can use the gesture because its tree is not rebuilt per hover).
-And the geometry is kept *out* of `HudRevision` for the same reason from the
-other side: a rebuild per pixel of a drag would make the sheet unusable. The
-system writes the sheet's own `Node` and the in-memory settings; only the
-release touches disk.
-
-`HudRevision` did gain the window's logical size, which nothing in it
-followed before — a HUD built for one size simply stayed that way through a
-resize, latent everywhere the overlay reads `windows` and not latent at all
-once the sheet is placed from a band whose height is the window's.
-
-A drag cannot be proved through `dev-control`: `/pointer` presses and
-releases in one call, so there is no frame in the middle with the cursor
-somewhere else. `input::dragging` proves it headlessly on the sheet's own
-`Node` instead. That test also found the first reason a test must not reach
-the settings store: releasing the pointer wrote the developer's real
-`~/.config/baylee/client-settings.json`, moving the sheet in their own client
-by the delta the test had invented. The store is now shut in every test
-process (§"In the browser", "Only the player's client opens that store").
-
-The diagnosis is the part worth keeping. Reading the HUD for a full-screen
-node that might be swallowing the ray found nothing — `HudRoot` has carried
+No press reached a card once, and how that was found is worth keeping.
+Reading the HUD for a full-screen node that might be swallowing the ray found nothing — `HudRoot` has carried
 `Pickable::IGNORE` since it was written. A temporary probe over `PointerHits`
 answered it in one build instead:
 
@@ -12601,7 +12337,7 @@ for every seat waiting on it alike: each vote is announced as it is cast (CR
 608.2d), and the log says the same line by line (`LogVoted`).
 
 A line that talks about **another chair** names it, and `i18n::seat_name` is
-the single place that decides how. Four sentences want it — a zone browser's
+the single place that decides how. Four sentences want it — a zone dialog's
 tab, the player chooser's rows, "waiting for …", and a draw offer — and three
 spellings had grown between them: `Phrase::SeatNumbered`, a developer's `#1`,
 and a bare `PlayerId` printed straight into the sentence, which is how the
@@ -12735,7 +12471,7 @@ there is nothing else to call it by.
 
 The seven callers are the stack panel's title, its `Ability · <name>`
 subtitle and its target chips, the combat line's aim, the ends of a combat
-tally, the zone browser's rows, and the ability sheet's heading. It stays one
+tally, the zone dialog's rows, and the ability sheet's heading. It stays one
 function: a new place that writes a card name calls `face::name_of`, and if it
 cannot reach a `PlayerView` it is drawing the wrong thing.
 
@@ -13136,110 +12872,83 @@ seat's question says the same, and the house takes the graveyard for a creature
 out of reach of its lands that a spell in its hand can return
 (`policy::bury`).
 
-### Another seat's reveal is held up (07.10.2026)
+### Another seat's reveal is held up
 
-A reveal shows a card to every player "for a brief time" (CR 701.20a), and
-the host tells every seat which card: the log names it `Known` to all of them.
-The client showed it only to the seat its question was about, because the
-zone browser draws `PlayerView::looking_at` and the host fills that for the
-searcher alone. Everyone else got a line in a log they might not have open
-(the owner's report: Mystical Tutor, General Tazri, Vendilion Clique, a wish,
-a reveal-land).
+A reveal shows a card to every player (CR 701.20a). The log names that
+card even if the next view has it face down in a library. A look, a search
+and a private draw do not do that. The client never asks for a card or
+sends an answer to open, read or close this sheet.
 
-`baylee-client-core/src/reveals.rs` decides, without a renderer.
-`Reveals::take` is the one door the log comes in by: `poll_host` hands it
-every frame's tail with that frame's view, it appends to the book
-(`LogBook::append`) and hears the entries that were new. From those it keeps
-each `LogEvent::Revealed` by **another** seat, with only the cards the line
-named `Known` with a card or a token. A `Hidden` card and a `FaceDown` one
-(CR 708.5) are never shown, and a line naming nothing else shows nothing.
-A card the seat's own `looking_at` already shows is left out, because the
-sheet its question opened draws it. The seat's own reveal is not echoed:
-it chose the card and saw it.
+**What comes in.** `poll_host` gives the same tail and view to
+`Reveals::take` and the game log. Only a new `Revealed` line can raise a
+sheet. It must name another seat and a `Known` card or registry token.
+A card already on this seat's question (`looking_at`) needs no second
+picture. A tail from line zero and its continuations at the same view
+sequence rebuild the notebook silently. Seeking in a replay starts again
+from the chosen perspective's log.
 
-**Only news stands up.** The host tells a socket the whole log again on
-every attach, reattach and rebuild, and every such telling starts at line 0;
-a live socket's tails start where the last ended. So a tail from 0 is history,
-and so is every further chunk of the same telling, which repeats its view's
-`seq` (`LOG_TAIL_CAP`). A reveal from before the socket attached, or one it
-missed while it was down, is in the log and never stands up. An empty tail
-from 0 (a question asked again) tells nothing and marks nothing.
+A public hand or library origin can travel on the line. A following move
+of the very object in the same tail gives the route. A public source
+identified by the host for a search or a revealed draw is a preview link.
+Announcing a cast or an ability alone cannot identify the effect resolving
+when a card is shown. Leave a missing fact out.
+The turn and phase are those of the reveal, even if it waits until later.
 
-**A frame's reveals by one seat are one picture**; reveals by different seats
-queue, oldest first, at most `WAITING_CAP` (6) waiting, and the oldest
-waiting one is let go past that (never the one standing). **It has no
-clock** (owner, 10.10.2026: *"must not close by itself: it stays until the
-player reacts"*; it stood 7 to 15 s before): only `Reveals::dismiss`, the
-player's own answer, takes it away. It does **not** go when this seat answers something: the
-autopilot and standing orders answer for it, and an opponent's tutor on their
-own turn would close on the pass that follows it before anybody saw it.
+**What stays.** One seat's cards with the same cause in one frame share
+a page. A repeat
+in that turn counts on the same page when the cause and cards agree.
+Without a named cause the same objects must have been shown. The oldest
+of more than six waiting pages leaves the queue. The page being read
+never times out. Previous and next also reach pages put away this turn.
+Done, the cross, Escape or a downward swipe put away one page. Done with
+all puts away the queue. The minus leaves a pill with a picture. The
+three dots choose large, small or notebook only, separately for teammates
+and other seats. The device saves those preferences.
 
-`hud::revealed` draws `Reveals::current` and nothing else: since 10.10.2026
-the decision sheet's paper in the decision sheet's place, grown out of the
-shelf (`ledge::drawer::root_node`, open at its foot, its shadow upward, like
-the cast's target sheet), with "Bo reveals" (and
-"N more to come" while others wait) over the cards. Each card is drawn the
-way a log link previews it (#300), from the printing the line named
-(`LogLink::art`, `ArtSize::Normal`) and not from an object on the table,
-since a card revealed out of a library or a hand is no object the seat's
-view holds. Every card is drawn, at one size: `reveals::fit` finds the widest
-(at most 240 logical pixels) at which all of them fit the room between the
-report corner and the hand zone, in one row where that costs nothing. Nothing
-is drawn on a print, and the sheet does not move, so `reduce_motion` has
-nothing to hold.
+The paper, header, chips and figures come from the zone dialog. One card
+has its printed name, mana, type, rules and earlier sighting beside it.
+For a fixed cost the public count of lands and untapped lands stands next
+to the printed mana symbols. Colours, other sources, extra costs and timing
+can change whether the spell is legal. No line predicts a play. Up to six
+cards stand in a row. A shared route is said once. From seven on, type
+groups and a column of figures accompany a list or pictures. Press a type
+in the figures to see only those cards. Press it again for the whole page.
+The figures still count the whole page. The view switches stand beside the
+title. The phone keeps Done below the facts or the figures. A question
+other than priority or an open zone browser takes the space back.
+The page, its scroll position and
+its folded state survive the interruption. The result suppresses
+reveals and leaves the notebook accessible.
 
-It stands on the log's rung (`Z_LOG`), a sheet only showing the game. While a
-decision sheet of this seat's own is asked (`drawer::sheet_asked`) the reveal
-steps aside, still queued, and stands up again once the question is answered.
-A zone dialog answering a question stands over it, the hover preview over that, and
-the band across the window lets the pointer through. It takes no key but
-`Esc`, which puts it away first among the standing panels, one reveal a
-press (docs/keyboard-map.md), and a press on the sheet does the same
-(`MenuAction::DismissReveal`). Nothing is held up over the end screen, which
-shows the whole log. Tests: `reveals::tests` (the edge, the filter, the
-queue, no clock, the fit), `log_feed_tests::another_seat_s_reveal_…` (the
-join through `poll_host`), `hud::revealed::tests` (the sheet), and
-`input::tests::menu` (`Esc`, and a question in front of a reveal answered
-by its own key).
+**Seen.** The notebook is local to this game and perspective. Open it
+from the sheet, the eye at a plate, a reveal in the log or the finished
+log's caption. Hover over the eye or hold a finger there for small cards.
+The arrow in the notebook changes seats. Each seat has a hand and a list
+of the cards seen from its deck. The hand switch shows only cards certain
+to be there. The eye in the sheet includes uncertain sightings. The total
+is given when the opening hand and library counts establish it. This
+player's page shows what was
+publicly known about this hand. A rule showing a hand supplies that hand
+directly. A private disclosure does not.
 
-**In the decision sheet's style (08.10.2026).** The owner: *"the card reveal
-… in the same sheet style as discard/target selection … also minimisable,
-and closable by click or Esc."* The sheet is now the decision sheet's paper
-(the drawer's dock ground and edge) built from its own parts
-(`ledge::drawer::sheet`): the head (*"Bo reveals"*, *"N more to come"* under
-it, the fold and a close cross), the cards large, and a foot with *"Close"*
-and `Esc`'s cap (`sheet::footer_button`). Each card carries the log's own
-`LogLink` on a node over its picture, so the pointer on it opens the table's
-large preview of that printing (`hover_log_links`), as a [link] in the log
-does. The fold (`MenuAction::FoldReveal`, `Duel::reveal_fold` keyed on the
-reveal's number) folds it to the sheet's pill at the top centre; the pill
-opens it again, and the next reveal stands up open. Its rules are as
-before: news only, at `Z_LOG` under anything this seat answers, queued, and
-timed — folded or not. The whole paper is no longer a button: the cross,
-the foot's answer and `Esc` put it away, and a press on a card previews it.
-Tests: `a_reveal_is_the_sheet_with_its_fold_its_close_and_a_preview_on_every_card`,
-`a_folded_reveal_is_a_pill_and_the_next_one_opens`.
+Count copies by card identity. Two shown together are two. A public play,
+discard or move accounts for one copy, even under a different handle.
+An unseen departure makes the remaining sightings uncertain. An empty
+hand strikes them all. Public zones in the view settle where the cards
+are now, including resolutions with no separate movement line. A pin
+keeps a small print beside its player until it is released or seen
+elsewhere. Four can stand at once.
 
-**It holds still under the pointer (12.10.2026).** The owner: *"the revealed
-cards view, the hover preview flickers then"*. Measured with dev-control's
-`/reveal` (a reveal by another seat of this seat's first hand cards, the sheet
-only) and `/state.reveal` (the sheet's entity and `hovered_log`): with the
-pointer resting on a card the sheet's entity was a different one on every
-read and `hovered_log` came and went. The overlay's rebuild sweeps every
-child of `HudRoot` it does not name, the reveal sheet was not named, and the
-preview a pointer on a revealed card opens is part of that tree: the rebuild
-took the sheet, `revealed::sync` stood it up again, the card under the
-pointer was a new entity, `hover_log_links` let the hover go, the preview
-closed, the pointer found the new card, and round again. The sheet is now
-named (`OverlayTree::reveal`) and survives the sweep; its own gate redraws it
-for its own pictures only (the count of its cards' arrivals, not the
-textures' epoch, which every picture landing anywhere moved). The card under
-the pointer wears the candle edge (`revealed::light_the_hovered`), its
-preview opens at that card's edge (`LogHover::card`, set for a link that is a
-`CardLens` over a whole picture) rather than wherever the pointer came in,
-the head says *"Point at a card to enlarge it"* while nothing waits, and the
-foot's answer says what it does: *Next* while another reveal waits, *Done*
-for the last.
+**Drawing.** `hud::revealed` keeps its own root through overlay rebuilds.
+A card travels for 260 ms, starting 45 ms after the preceding one until
+the 700 ms limit. A known destination can receive the dismissed card in
+180 ms. Reduced motion uses a fade. The last frame restores the layout's
+transform and retires the motion. There is no veil over the table.
+See [the keyboard map](keyboard-map.md) for the controls.
+`POST /reveal` in a development client stages a local scene. It accepts a
+seat number or name in `player`, visible names in `cards` and `cause`,
+and zone names in `origin` and `destination`. It changes neither the game
+nor the log.
 
 ## Reporting a problem (#309, #310)
 
@@ -14533,7 +14242,7 @@ unsaved rows are the builder's own draft, restored when the same deck
 opens), a waiting room, the game (hosted: its id and seat; the house's:
 its record file, the seat, the seat names and the engine's hash), and how
 the table was being looked at (this game's arrangement, the visited seat,
-the hand drawer, the question's fold, the zone browser). The handoff holds
+the hand drawer, the question's fold, the zone dialog). The handoff holds
 the file's nonce and the session, and travels only through pipes; never a
 file, an argument, the environment or a log. A hosted seat's own token
 does not travel at all.
@@ -14577,7 +14286,7 @@ continue where you left off". Then:
 - **The lobby**: the hub's tab, the settings section and the builder with
   its deck, once the lobby has settled (at most 30 s).
 - **The table**: once it has a view, its arrangement switch, the visit,
-  the drawer, the fold and the zone browser, written once and only where
+  the drawer, the fold and the zone dialog, written once and only where
   they differ.
 
 **What it does not do.** A browser or phone build replaces nothing and so
@@ -14603,7 +14312,7 @@ gateway, agent and database, dev-control (`/shell {"update_ready":…}`
 fakes a ready update in a `dev-control` build, whose restart starts the
 same build again): a hosted game against the house, the offer held through
 the player's question and shown after the answer, Restart now, and the new
-process back at the same table, seat, `seq` and hand, the zone browser
+process back at the same table, seat, `seq` and hand, the zone dialog
 open as it was, with the held-seat note; an offline game at turn 5 back at
 the same `seq`, hand and visit, and played on.
 
@@ -16046,7 +15755,7 @@ on, which `focus` is silent about because `Interaction::combat_focus` returns
 `CombatFocus::None` outside the two combat modes. Both are reported rather
 than the second in place of the first: `CombatFocus` says whether the thing
 aimed at is a defender or an attacker, and `Pick` drops that. Without `aim`,
-proving that a key moved the focus inside the zone browser takes two
+proving that a key moved the focus inside the zone dialog takes two
 screenshots and a pixel diff, which is what it took the once.
 
 ### Recording real render frames

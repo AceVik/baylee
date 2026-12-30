@@ -47,6 +47,23 @@ pub(crate) struct Marks {
     update: Has<crate::update::UpdateButton>,
 }
 
+/// The zone dialog's, and the bar it waits as.
+type DialogButtons = Or<(
+    With<crate::hud::TrayTab>,
+    With<crate::hud::tray::TrayPile>,
+    With<crate::hud::TrayMinimise>,
+    With<crate::hud::TrayMaximise>,
+    With<crate::hud::WaitingBar>,
+    With<crate::hud::TraySort>,
+    With<crate::hud::TrayView>,
+    With<crate::hud::TrayGear>,
+    With<crate::hud::TrayFilter>,
+    With<crate::hud::tray::TrayTaken>,
+    With<crate::hud::tray::TrayAll>,
+    With<crate::hud::tray::TrayUndo>,
+    With<crate::hud::tray::TrayNoneBack>,
+)>;
+
 /// The table's own buttons, which answer through their own components.
 pub(crate) type TableButtons = Or<(
     With<crate::hud::MenuButton>,
@@ -54,13 +71,7 @@ pub(crate) type TableButtons = Or<(
     With<crate::hud::AbilityButton>,
     With<crate::hud::ChoiceButton>,
     With<crate::hud::PlayerTab>,
-    With<crate::hud::TrayTab>,
-    With<crate::hud::TrayMinimise>,
-    With<crate::hud::TrayMaximise>,
-    With<crate::hud::TraySort>,
-    With<crate::hud::TrayView>,
-    With<crate::hud::TrayGear>,
-    With<crate::hud::TrayFilter>,
+    DialogButtons,
     With<crate::filterui::FilterAct>,
     With<crate::report::DeskPress>,
 )>;

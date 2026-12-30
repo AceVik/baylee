@@ -222,7 +222,12 @@ fn context(duel: &Duel, turn: Option<u32>) -> Vec<String> {
     )
 }
 
-fn transmit(assist: &mut Assist, ask: Ask, keys: &bugreport::Keyring) -> Result<(), Phrase> {
+/// Sends `ask`, unless it cannot go or holds a secret of this device.
+pub(crate) fn transmit(
+    assist: &mut Assist,
+    ask: Ask,
+    keys: &bugreport::Keyring,
+) -> Result<(), Phrase> {
     let task = ask.task();
     if let Some(reason) = assist.core.hold(task) {
         return Err(reason);
@@ -264,7 +269,7 @@ pub(crate) struct Sources<'w> {
     text: Option<Res<'w, crate::cardtext::TextGateway>>,
 }
 impl Sources<'_> {
-    fn keys(&self, state: &LobbyState) -> Option<bugreport::Keyring> {
+    pub(crate) fn keys(&self, state: &LobbyState) -> Option<bugreport::Keyring> {
         Some(crate::report::keyring(
             Some(state),
             self.host.as_deref(),
