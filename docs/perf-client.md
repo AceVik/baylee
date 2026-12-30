@@ -1692,6 +1692,11 @@ three steps below; `/hide` says so there. A software rasteriser
 (llvmpipe, 960 × 540, with a spread of a third) went from about 40 to 25 ms for
 the felt, and to 16 at effects Low, which used to cost it as much as High.
 
+In the client itself, a duel at rest at 3840 × 2160 with the card at a steady
+780 to 1110 MHz, the whole opaque pass, sky and all, takes 0.58 million cycles
+(six readings of four seconds). The felt alone takes 0.47 in the lab once its
+tables are there and 1.9 before, so they do arrive.
+
 What did it, dearest first:
 
 - **What stands still is worked out once.** The felt's slow fields and the
@@ -1700,7 +1705,8 @@ What did it, dearest first:
   they are there. The loading screen's motes are placed on the CPU, which also
   says for each column and row of the picture which of them it can show, a bit
   for each: until the dial opens nearly every pixel asks for none, and then for
-  about ten, where each asked for all 28.
+  about ten, where each asked for all 28. Asking for all 28 again moves no
+  pixel by more than two levels, while it opens or before.
 - **One picture of noise** (`tilenoise`) instead of four hashes a value.
 - **`select()` works out both sides.** A card worked out foil, sickness and
   sweep for every pixel and threw them away. A branch on a uniform is free, and
