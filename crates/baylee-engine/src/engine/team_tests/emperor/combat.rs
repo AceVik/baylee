@@ -56,7 +56,7 @@ fn cr506_choose_just_one_defending_player_before_combat_priority() {
     assert_eq!(g.pending().asked(), Some(p(5)));
 }
 
-fn deploy(g: &mut Game) -> ObjectId {
+pub(super) fn deploy(g: &mut Game) -> ObjectId {
     let source = theirs(g, p(1), GRIZZLY_BEARS);
     let activate = PlayerAction::ActivateAbility {
         source,

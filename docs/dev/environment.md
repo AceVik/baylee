@@ -424,6 +424,10 @@ A client built with `dev-control` reads `BAYLEE_DEV_SEED` (a number): every game
 starts takes that seed, so a scene plays the same game again
 (`cargo tools pgo client`). A shipped build has no such switch.
 
+At an offline table `BAYLEE_DEV_GAME_TYPE` supplies the game type as JSON
+to the same setup check, with the type's default loop policy. For example,
+`{"Emperor":{}}` needs six seats. Only `dev-control` reads this setting.
+
 It also reads `BAYLEE_DEV_DECKS` (showcase deck keys, `;`-separated, such as
 `ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred`): offline, those decks
 from `data/decks/showcase/` replace the built-in ones in that order, the

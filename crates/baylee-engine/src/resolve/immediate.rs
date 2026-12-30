@@ -305,7 +305,7 @@ pub(super) fn exec_immediate(
         }
         // CR 104.4c.
         Effect::DrawGame => {
-            if state.game_end.is_none() && state.is_emperor_game() {
+            if state.game_end.is_none() && state.limits_range() {
                 state.game_end = Some(state.emperor_draw([you].into_iter().collect()));
             } else if state.game_end.is_none() {
                 state.game_end = Some(crate::win::GameResult {

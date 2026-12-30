@@ -5,8 +5,9 @@ Planechase is a **mode** of a table, a switch beside the game type, and so is
 with one planar deck for the whole table (CR 901.15).
 
 Planechase, five lands and Same Deck work together or separately in a
-duel, free-for-all, teams, Two-Headed Giant, Star, Traitor and
-[Hidden Teams](engine-internals.md#hidden-teams).
+duel, free-for-all, teams, Two-Headed Giant, Star, Traitor,
+[Hidden Teams](engine-internals.md#hidden-teams) and
+[Emperor](emperor.md) with wide range.
 Each plane uses the current opponents. A face-down team remains opposed
 to every other seat. [Traitor](engine-internals.md#traitor) has its own truce.
 

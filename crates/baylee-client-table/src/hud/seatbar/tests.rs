@@ -49,6 +49,8 @@ fn emperor_labels_follow_reach_and_local_draws() {
         winners: SeatSet::new(),
         final_traitor: None,
         emperor: Some(baylee_view::EmperorTable {
+            limited: true,
+            choosing_defender: false,
             reach,
             adjacent: [SeatSet::new(); 6],
             defender: None,
@@ -58,7 +60,32 @@ fn emperor_labels_follow_reach_and_local_draws() {
     });
     assert!(emperor_hint(&view, Some(me), Lang::En, far, "B".into()).contains("Out of range"));
     assert!(emperor_name(&view, Lang::De, far, "B".into()).starts_with("Kaiser"));
+    let mut wide = view.clone();
+    let ring = wide.table.as_mut().unwrap().emperor.as_mut().unwrap();
+    ring.limited = false;
+    ring.drawn = SeatSet::new();
+    ring.reach = [(0..6).map(PlayerId::new).collect(); 6];
+    let hint = emperor_hint(&wide, Some(me), Lang::En, far, "B".into());
+    assert!(hint.contains("reach everyone") && !hint.contains("Out of range"));
     let mut duel = crate::Duel::default();
+    duel.receive_view(wide);
+    let near = PlayerId::new(5);
+    duel.receive_choice(baylee_engine::choice::Pending::ChooseAttackers {
+        player: me,
+        attackers: vec![baylee_core::ids::ObjectId::new(7, 0)],
+        defenders: vec![baylee_core::ids::Defender::Player(near)],
+        required: vec![],
+        alone: vec![],
+        minimum_required: None,
+        limits: vec![],
+    });
+    assert!(attackable(&duel, near));
+    assert!(!attackable(&duel, far));
+    duel.receive_choice(baylee_engine::choice::Pending::ChoosePlayer {
+        player: me,
+        options: vec![near, far],
+    });
+    assert!(!attackable(&duel, near));
     duel.receive_view(view);
     let result = baylee_engine::win::GameResult {
         winner: Some(baylee_engine::win::Victor::Team(2)),

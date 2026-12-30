@@ -42,6 +42,10 @@ impl TeamTable {
 /// immediately. Neither depends on any player's hand or library.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct EmperorTable {
+    /// Whether the table applies CR 801.
+    pub limited: bool,
+    /// True for the defender choice, false for players chosen by a spell.
+    pub choosing_defender: bool,
     /// Currently reachable seats, indexed by the observer's chair.
     pub reach: [SeatSet; 6],
     /// Adjacent opposing players within reach of each chair.

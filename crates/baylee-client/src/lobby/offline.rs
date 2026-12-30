@@ -1121,7 +1121,19 @@ impl Offline {
                 team: chair.team,
             })
             .collect();
-        let preset = match local_table::new_game(crate::host::fresh_seed(), &chairs, &room.setup) {
+        let setup = &room.setup;
+        #[cfg(feature = "dev-control")]
+        let mut fixture;
+        #[cfg(feature = "dev-control")]
+        let setup = if let Ok(kind) = std::env::var("BAYLEE_DEV_GAME_TYPE") {
+            fixture = setup.clone();
+            fixture.game_type = Some(serde_json::from_str(&kind).expect("BAYLEE_DEV_GAME_TYPE"));
+            fixture.loop_policy = None;
+            &fixture
+        } else {
+            setup
+        };
+        let preset = match local_table::new_game(crate::host::fresh_seed(), &chairs, setup) {
             Ok(preset) => preset,
             Err(why) => return LobbyEvent::Failed(why),
         };

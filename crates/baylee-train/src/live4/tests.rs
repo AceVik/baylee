@@ -269,11 +269,12 @@ fn observes_passive_changes_deduplicates_resends_and_never_resets_on_statics() {
 #[test]
 fn specialized_tables_delegate_every_live_decision_to_the_house() {
     use baylee_core::preset::{GameType, Role, TraitorTable};
-    for kind in [
-        GameType::Star,
-        GameType::Traitor,
-        GameType::HiddenTeams,
-        GameType::Emperor,
+    for (kind, limited) in [
+        (GameType::Star, false),
+        (GameType::Traitor, false),
+        (GameType::HiddenTeams, false),
+        (GameType::Emperor, false),
+        (GameType::Emperor, true),
     ] {
         let (mut seat, calls) = adapter();
         let count = if kind == GameType::Emperor { 6 } else { 5 };
@@ -284,6 +285,8 @@ fn specialized_tables_delegate_every_live_decision_to_the_house() {
             final_traitor: None,
             division: (kind == GameType::HiddenTeams).then(baylee_view::TeamTable::default),
             emperor: (kind == GameType::Emperor).then_some(baylee_view::EmperorTable {
+                limited,
+                choosing_defender: false,
                 reach: [baylee_core::ids::SeatSet::new(); 6],
                 adjacent: [baylee_core::ids::SeatSet::new(); 6],
                 defender: None,

@@ -429,10 +429,12 @@ fn table_preset(
     preset.house_rules = game.house_rules.clone();
     baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
-    if matches!(
-        game.setup.game_type,
-        Some(baylee_core::preset::SpecialGameType::Emperor)
-    ) {
+    if game
+        .setup
+        .game_type
+        .as_ref()
+        .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+    {
         // The unassigned house list is public. Do not name a player's
         // choice, including a deck chosen for a house seat.
         for (seat, spec) in game.seats.iter().zip(&preset.seats) {
@@ -451,7 +453,7 @@ fn table_preset(
     if baylee_engine::emperor::unavailable_at_table(&preset, baylee_cards::by_index).is_some() {
         return Err(err(
             StatusCode::BAD_REQUEST,
-            "A deck is unavailable in Emperor.",
+            "A deck is unavailable with official range.",
         ));
     }
     if !game.setup.modes.is_none() {
@@ -481,10 +483,12 @@ fn hold_emperor_decks(
     preset: &baylee_core::preset::GamePreset,
     decks: &lobby::lineup::Decks,
 ) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if matches!(
-        preset.house_rules.game_type,
-        Some(baylee_core::preset::SpecialGameType::Emperor)
-    ) {
+    if preset
+        .house_rules
+        .game_type
+        .as_ref()
+        .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+    {
         let cards = decks.iter().flatten().flat_map(|d| {
             d.main
                 .iter()
@@ -495,7 +499,7 @@ fn hold_emperor_decks(
         if baylee_engine::emperor::unavailable(cards, baylee_cards::by_index).is_some() {
             return Err(err(
                 StatusCode::BAD_REQUEST,
-                "A deck is unavailable in Emperor.",
+                "A deck is unavailable with official range.",
             ));
         }
     }

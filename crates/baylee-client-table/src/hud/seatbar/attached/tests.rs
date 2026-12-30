@@ -86,6 +86,7 @@ fn plates_over(view: &PlayerView) -> App {
             ),
             None,
             false,
+            false,
             &PhaseOrders::default(),
             &fonts,
             &mut EmblemArt::default(),
@@ -176,6 +177,32 @@ fn no_maximum_hand_size_is_the_infinity_mark_alone() {
 }
 
 /// The crown stands on the monarch's plate and on no other.
+#[test]
+fn emperor_plates_give_each_crown_two_guards() {
+    use baylee_core::ids::SeatSet;
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(6).build();
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Emperor,
+        roles: None,
+        winners: SeatSet::new(),
+        final_traitor: None,
+        division: None,
+        emperor: Some(baylee_view::EmperorTable {
+            limited: false,
+            choosing_defender: false,
+            reach: [(0..6).map(PlayerId::new).collect(); 6],
+            adjacent: [SeatSet::new(); 6],
+            defender: None,
+            drawn: SeatSet::new(),
+        }),
+    });
+    let labels = words(&mut plates_over(&view));
+    for (glyph, count) in [(glyph::CROWN, 2), (glyph::SHIELD, 4), (glyph::BULLSEYE, 0)] {
+        let icon = glyph.to_string();
+        assert_eq!(labels.iter().filter(|s| **s == icon).count(), count);
+    }
+}
+
 #[test]
 fn the_crown_is_on_the_monarchs_plate() {
     let mut view = baylee_client_core::test_support::ViewBuilder::new(4).build();
@@ -884,6 +911,7 @@ fn the_lines_fit(more: u8) {
         &view.seats[1],
         (SeatRole::House, None),
         None,
+        false,
         false,
         &PhaseOrders::default(),
         &fonts,

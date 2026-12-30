@@ -8641,11 +8641,13 @@ The value `{"Traitor":{}}` is for four to eight individual
 seats. [Traitor](engine-internals.md#traitor) deals the roles from the
 game seed. The public preset carries only the host's life and truce settings.
 
-Use `"game_type":"Emperor"` for [Emperor](emperor.md). It requires six
-seats and the Comprehensive Rules draw policy. In view 121 the public
-`table.emperor` gives each seat's directed reach and adjacent enemies,
-the current defender and the seats that drew. A choice between two
-defenders uses `ChoosePlayer`. Deployment is a granted activated ability
+Use `"game_type":{"Emperor":{"range":"wide"}}` for [Emperor](emperor.md).
+It requires six seats. Omitting `range` defaults to `wide`. Only `official`
+requires the Comprehensive Rules draw policy and the card inventory.
+In view 121 the public `table.emperor` gives `limited`, each seat's reach
+and eligible neighbours, the current defender and the seats that drew.
+While `choosing_defender` is true the attacker chooses between two neighbours
+with `ChoosePlayer`. Deployment is a granted activated ability
 followed by `ChooseTargets`.
 
 View 120 introduced the same frames and patches for Star and Traitor. A specialized
@@ -8690,9 +8692,8 @@ ordinary-only.
 
 `RoomSetup.modes` is what a host switched on beside the game type.
 The switches can be combined wherever the game type allows them. Every
-hosted type allows five basic lands and a common deck. Emperor refuses
-Planechase pending verification of CR 801.18, every other hosted type,
-including Two-Headed Giant, Star, Traitor and Hidden Teams, allows it.
+hosted type allows five basic lands and a common deck. Only Emperor
+with official range refuses Planechase pending verification of CR 801.18.
 A table without modes omits the field.
 
 | Field | Mode |

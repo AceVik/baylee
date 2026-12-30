@@ -43,7 +43,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         // CR 801.16. Only the confirming traversal counts. A spell
         // that set it off and players who passed are not participants.
-        if self.state.is_emperor_game() {
+        if self.state.limits_range() {
             let mut controllers = baylee_core::ids::SeatSet::new();
             for entry in self.state.journal.entries().iter().skip(start) {
                 let player = match entry.event {

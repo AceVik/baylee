@@ -1,1 +1,1 @@
-EmperorDeck = 有套牌無法用於皇帝模式。
+EmperorDeck = 有套牌無法在官方影響範圍下使用。

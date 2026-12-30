@@ -43,12 +43,18 @@ mod tests {
     #[test]
     fn emperor_refusals_preserve_the_card_name() {
         assert_eq!(
-            known_server_message(Lang::De, "Emperor does not yet support Planechase because planes ignore range of influence."),
-            Some("Bei Planechase gilt die Reichweite nicht für Welten. Kaiser unterstützt diese Ausnahme noch nicht.".to_owned())
+            known_server_message(
+                Lang::De,
+                "Planechase needs wide range because planes ignore range limits."
+            ),
+            Some(
+                "Welten wirken unabhängig von der Reichweite. Wähle für Planechase „Unbegrenzt“."
+                    .to_owned()
+            )
         );
         assert_eq!(
             server_message(Lang::De, "Unavailable in Emperor: Karn, the Great Creator"),
-            "Bei Kaiser nicht spielbar: Karn, the Great Creator"
+            "Mit offizieller Reichweite nicht spielbar: Karn, the Great Creator"
         );
     }
     /// The reason a held-back answer gives stands beside the button, so each

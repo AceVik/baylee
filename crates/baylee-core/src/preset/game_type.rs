@@ -37,12 +37,31 @@ pub enum SpecialGameType {
     Star,
     /// The table's starting totals and truce.
     Traitor(TraitorSettings),
-    /// Two teams of three.
-    Emperor,
+    /// Two teams of three, with a choice of spell and ability range.
+    Emperor(EmperorSettings),
     /// One against the rest.
     Archenemy,
     /// The sizes and reveal window, never the assignments.
     HiddenTeams(HiddenTeamsSettings),
+}
+
+/// How far spells and abilities reach. Combat always uses neighbours.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EmperorRange {
+    /// The ordinary range of a team table.
+    #[default]
+    Wide,
+    /// CR 801 and 809.3. Count live seats when the turn begins.
+    Official,
+}
+
+/// Public settings for the fixed six-seat formation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EmperorSettings {
+    /// Omit for unrestricted play.
+    pub range: EmperorRange,
 }
 
 /// The two starting totals are independent. Omitted totals use the
@@ -153,13 +172,24 @@ const fn reveal_window() -> u16 {
 }
 
 impl SpecialGameType {
+    /// Only tables playing CR 801 need the inventory and draw policy.
+    #[must_use]
+    pub const fn limits_range(&self) -> bool {
+        matches!(
+            self,
+            Self::Emperor(EmperorSettings {
+                range: EmperorRange::Official
+            })
+        )
+    }
+
     /// The row of the table that applies to these settings.
     #[must_use]
     pub const fn kind(&self) -> GameType {
         match self {
             Self::Star => GameType::Star,
             Self::Traitor(_) => GameType::Traitor,
-            Self::Emperor => GameType::Emperor,
+            Self::Emperor(_) => GameType::Emperor,
             Self::Archenemy => GameType::Archenemy,
             Self::HiddenTeams(_) => GameType::HiddenTeams,
         }
@@ -238,7 +268,7 @@ impl GameType {
             Self::TwoHeadedGiant => (4..=4, true, Any, true),
             Self::Star => (5..=5, true, Any, true),
             Self::Traitor => (4..=8, true, Any, true),
-            Self::Emperor => (6..=6, false, Any, true),
+            Self::Emperor => (6..=6, true, Any, true),
             Self::Archenemy => (3..=4, false, Any, false),
         };
         GameTypeRules {
@@ -342,10 +372,14 @@ impl GameType {
         let giant = setup.two_headed_giant;
         let kind = Self::resolve(chairs, has_teams, giant, setup.game_type.as_ref());
         kind.validate_combination(chairs, has_teams, giant, &setup.modes)?;
-        if kind == Self::Emperor
-            && setup
-                .loop_policy
-                .is_some_and(|p| p != super::LoopPolicy::CompRulesDraw)
+        if setup
+            .game_type
+            .as_ref()
+            .is_some_and(SpecialGameType::limits_range)
+            && (setup.modes.planechase.is_some()
+                || setup
+                    .loop_policy
+                    .is_some_and(|p| p != super::LoopPolicy::CompRulesDraw))
         {
             return Err(PresetError::GameTypeConflict);
         }
@@ -386,7 +420,10 @@ impl GameType {
             {
                 return Err(PresetError::GameTypeConflict);
             }
-            if kind == Self::Emperor && house.loop_policy != super::LoopPolicy::CompRulesDraw {
+            if special.limits_range()
+                && (house.modes.planechase.is_some()
+                    || house.loop_policy != super::LoopPolicy::CompRulesDraw)
+            {
                 return Err(PresetError::GameTypeConflict);
             }
             if kind == Self::Emperor

@@ -31,7 +31,8 @@ A forced reveal is public. Its one action wakes the model even through
 a plan or an `until`. The menu warns that passing priority forfeits it.
 
 At an [Emperor](../emperor.md) table the prompt names the emperor to
-protect and the seats in range this turn. Deployment appears on the
+protect and distinguishes table-wide reach from this turn's official range.
+It lists legal defenders separately. Deployment appears on the
 creature's activation menu. The next question offers its legal teammates.
 
 An API or MCP seat reads the same board. The narrator names the face-up

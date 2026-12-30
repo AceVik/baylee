@@ -474,6 +474,15 @@ impl Builder<'_, '_> {
                         format!("QUESTION: Choose a player for {what}: \"{sentence}\"")
                     }
                     Some((what, None)) => format!("QUESTION: Choose a player for {what}."),
+                    None if self
+                        .table
+                        .view
+                        .table
+                        .and_then(|t| t.emperor)
+                        .is_some_and(|ring| ring.choosing_defender) =>
+                    {
+                        "QUESTION: Choose one adjacent opponent to attack this combat.".into()
+                    }
                     None => "QUESTION: Choose a player.".into(),
                 };
                 self.line(question);

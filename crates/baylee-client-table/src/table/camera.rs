@@ -134,7 +134,9 @@ impl CameraRig {
             // at three seats the left one reaches the arrangement pill's
             // corner: this arrangement's home keeps below the pill's line
             // (DESIGN-v8 §2.2's fallback — the arm pays, never the others).
-            Arrangement::UprightRing => Self::ring_home(layout, canvas.below_the_pill(), shot),
+            Arrangement::UprightRing => {
+                Self::ring_home(layout, canvas.below_the_pill(), shot, false)
+            }
             Arrangement::Pods => Self::pods_home(layout, canvas.below_the_pill()),
             // The rail's stop 0: the arc's middle (DESIGN-v8 §1 row 4).
             Arrangement::ArcRail => Self::rail_shot(
@@ -151,7 +153,7 @@ impl CameraRig {
             | Arrangement::Turntable
             | Arrangement::Spotlight
             | Arrangement::TurntableRows
-            | Arrangement::FocusRing => Self::ring_home(layout, canvas, shot),
+            | Arrangement::FocusRing => Self::ring_home(layout, canvas, shot, false),
         }
     }
 
@@ -185,7 +187,12 @@ impl CameraRig {
     }
 
     /// The ring's home shot ([`Self::home_shot`]).
-    fn ring_home(layout: &TableLayout, canvas: Canvas, shot: Shot) -> (Self, Binds) {
+    fn ring_home(
+        layout: &TableLayout,
+        canvas: Canvas,
+        shot: Shot,
+        formation: bool,
+    ) -> (Self, Binds) {
         let Some((min, max)) = layout.extent() else {
             return (Self::default(), Binds::Deep);
         };
@@ -229,6 +236,7 @@ impl CameraRig {
         };
         if class == Frame::Phone
             && ring
+            && !formation
             && let Some(local) = layout.local()
         {
             // My own pod and nothing else, in my own (unturned) frame: the
@@ -1202,7 +1210,8 @@ pub fn frame_table(
     )
     .with_hand(&duel)
     .with_clearance(edges.as_deref(), window, ui.as_deref());
-    let canvas = panels.available(canvas, layout);
+    let formation = duel.emperor().is_some();
+    let canvas = panels.available(canvas, layout, formation);
     // The device's lean and visit camera, and the arrangement in effect at
     // this table — not the device's default, which this game's switch, the
     // per-count memory and the offer may all have overruled.
@@ -1228,7 +1237,11 @@ pub fn frame_table(
     let (mut next, frame, binds) = if let Some((rig, frame, binds)) = visit {
         (rig, Some(frame), binds)
     } else {
-        let (mut rig, binds) = CameraRig::home_shot(layout, canvas, shot);
+        let (mut rig, binds) = if formation {
+            CameraRig::ring_home(layout, canvas, shot, true)
+        } else {
+            CameraRig::home_shot(layout, canvas, shot)
+        };
         if let Some(change) = &duel.regroup {
             let target = duel.free.base.as_ref().unwrap_or(&change.to);
             let (to, _) = CameraRig::home_shot(target, canvas, shot);

@@ -574,7 +574,7 @@ pub fn choice_options_with_context(
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => vec![],
     };
-    if state.is_emperor_game() {
+    if state.limits_range() {
         options.retain(|&id| state.object_in_range(you, id));
     }
     options
@@ -659,7 +659,7 @@ fn stack_target_options_impl(
             target_options_with_x_kind(spec, state, you, context, Some(obj.x_value), Some(is_spell))
         });
     target_domain::retain(state, &mut objects, target_domain::stack_walls(obj));
-    if state.is_emperor_game() {
+    if state.limits_range() {
         objects.retain(|&id| state.object_in_range(you, id));
     }
     objects.retain(|id| *id != obj.id && aura_target_permitted(state, obj, *id));

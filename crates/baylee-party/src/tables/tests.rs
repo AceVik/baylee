@@ -427,10 +427,10 @@ fn every_special_game_type_keeps_its_settings_at_the_lan_table() {
             sizes: vec![2, 3],
             top_cards: 7,
         }),
-        SpecialGameType::Emperor,
+        SpecialGameType::Emperor(baylee_core::preset::EmperorSettings::default()),
     ] {
         let mut room = Room::settled();
-        let chairs = if kind == SpecialGameType::Emperor {
+        let chairs = if matches!(kind, SpecialGameType::Emperor(_)) {
             6
         } else {
             5

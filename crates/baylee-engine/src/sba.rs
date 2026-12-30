@@ -670,7 +670,7 @@ fn attachment_sbas(
             continue;
         }
         // CR 801.8–9. This also covers a Fortification and an Aura on a player.
-        if state.is_emperor_game()
+        if state.limits_range()
             && (obj
                 .attached_to
                 .is_some_and(|id| !state.object_in_range(obj.controller, id))
@@ -1298,7 +1298,7 @@ fn world_rule(state: &GameState) -> smallvec::SmallVec<[baylee_core::ids::Object
         return smallvec::SmallVec::new();
     }
     // CR 801.12. All comparisons use the same pre-SBA battlefield.
-    if state.is_emperor_game() {
+    if state.limits_range() {
         return worlds
             .iter()
             .filter_map(|&(id, stamp)| {

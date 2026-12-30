@@ -119,6 +119,19 @@ pub(super) fn write(
             node.overflow = Overflow::clip_x();
         });
     let mut parts = vec![name];
+    if facts.attackable {
+        parts.insert(
+            0,
+            icon(
+                commands,
+                fonts,
+                glyph::BULLSEYE,
+                palette::CANDLE,
+                ICON_GAP,
+                step,
+            ),
+        );
+    }
     if facts.lost() {
         parts.push(icon(commands, fonts, glyph::SKULL, soft, 0.0, step));
         commands.entity(line).add_children(&parts);

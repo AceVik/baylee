@@ -60,6 +60,7 @@ impl Summary {
         };
         let mut details = Vec::new();
         details.extend(model::hidden_teams_label(lang, &game.setup));
+        details.extend(model::emperor_label(lang, &game.setup));
         if game.setup.two_headed_giant {
             details.push(Phrase::TemplateGiant.text(lang).to_owned());
         }

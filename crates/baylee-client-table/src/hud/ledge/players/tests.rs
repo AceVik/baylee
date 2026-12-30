@@ -288,6 +288,7 @@ fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFact
         mark: None,
         own: at == 0,
         turn: at == 0,
+        attackable: false,
     }
 }
 
