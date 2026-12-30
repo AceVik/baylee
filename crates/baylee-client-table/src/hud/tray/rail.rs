@@ -177,6 +177,8 @@ fn spawn_seat(
 
 fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail) -> Entity {
     let narrow = kind == Rail::Marks;
+    // The box merges piles into one list, which a pinned question has not.
+    let boxed = !narrow && d.browser.locked().is_none();
     let ink = if pile.rests && !pile.shown {
         palette::DIALOG_SOFT
     } else {
@@ -209,8 +211,10 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
                 row_gap: px(1),
                 padding: if narrow {
                     UiRect::ZERO
-                } else {
+                } else if boxed {
                     UiRect::left(px(10))
+                } else {
+                    UiRect::new(px(10), px(12), px(0), px(0))
                 },
                 border: UiRect::left(px(2)),
                 flex_shrink: 0.0,
@@ -241,14 +245,21 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
             } else {
                 palette::DIALOG_SOFT
             }),
-            Node {
-                // Every mark in one column, however wide its glyph.
-                min_width: px(if narrow { 0.0 } else { 14.0 }),
-                ..default()
-            },
-            TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
+        .id();
+    // Every mark in one column, however wide its glyph.
+    let mark = commands
+        .spawn((
+            Node {
+                min_width: px(14),
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(mark)
         .id();
     commands.entity(row).add_child(mark);
     if narrow {
@@ -279,11 +290,9 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
         );
         commands.entity(row).add_child(figure);
     }
-    // The box merges piles into one list, which a pinned question has not.
-    if !narrow {
-        let merges = d.browser.locked().is_none() && pile.zone.is_some();
+    if boxed {
         let shown = pile.shown && !d.browser.shows_every_zone();
-        let slot = spawn_box(commands, d.fonts, pile.zone.filter(|_| merges), shown);
+        let slot = spawn_box(commands, d.fonts, pile.zone, shown);
         commands.entity(row).add_child(slot);
     }
     row
@@ -299,6 +308,7 @@ fn spawn_box(
     let slot = commands
         .spawn(Node {
             width: px(30),
+            margin: UiRect::left(px(-6)),
             height: percent(100),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,

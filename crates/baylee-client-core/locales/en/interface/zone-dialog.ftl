@@ -19,10 +19,8 @@ GuardBy = by { $card }
 # The button that puts a question aside, on hover.
 GuardAsideTip = Put aside to look at the table. Your choice stays.
 
-# Said after the first press on "None", where there was something to take.
-GuardNoneAgain = Take none of them? Press again to confirm.
-
-# The button itself after the first press.
+# Asked after the first press on "None", where there was something to take.
+# Beside it stand "Back" and "None".
 GuardNoneSure = Really none?
 
 # In the dialog's list of piles: the top cards of a library this seat knows.

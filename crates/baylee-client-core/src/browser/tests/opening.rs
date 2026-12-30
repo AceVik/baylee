@@ -734,13 +734,9 @@ fn a_tab_of_cards_from_outside_the_game_says_so() {
     let card = view.looking_at[0].id;
     let names = |view: &PlayerView, pending| {
         let it = Interaction::new(pending, me());
-        let zone = BrowseZone::Looking;
-        (
-            zone.label_in(view, Some(&it)),
-            zone.badge_in(view, Some(&it)),
-        )
+        BrowseZone::Looking.label_in(view, Some(&it))
     };
-    let outside = (Phrase::BrowseOutside, Phrase::BrowseOutsideShort);
+    let outside = Phrase::BrowseOutside;
     let priority = Pending::Priority {
         player: me(),
         legal: Box::new(LegalActions {
@@ -756,7 +752,7 @@ fn a_tab_of_cards_from_outside_the_game_says_so() {
         max: 3,
         reason: NumberPrompt::X,
     };
-    let shown = (Phrase::BrowseLooking, Phrase::BrowseLooking);
+    let shown = Phrase::BrowseLooking;
     assert_eq!(names(&view, number()), shown);
     view.casting = Some(card);
     assert_eq!(names(&view, number()), outside);

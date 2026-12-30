@@ -224,8 +224,9 @@ fn a_letter_is_the_search_boxs_wherever_the_keyboard_stands() {
     assert!(duel(&app).outbox().is_empty());
 }
 
-/// Taking nothing is a button of its own that the keyboard goes to, and it
-/// asks back once.
+/// Taking nothing is a button of its own that the keyboard goes to. It asks
+/// back once, and the keyboard stands on the way back then: a second `Enter`
+/// gives nothing away.
 #[test]
 fn nothing_is_taken_by_going_to_its_button() {
     let (mut app, window) = searching(0);
@@ -238,6 +239,11 @@ fn nothing_is_taken_by_going_to_its_button() {
     plays(&mut app, window, &["Enter"]);
     assert!(duel(&app).outbox().is_empty(), "there was a card to take");
     assert!(duel(&app).none_is_asked());
+    plays(&mut app, window, &["Enter"]);
+    assert!(duel(&app).outbox().is_empty() && !duel(&app).none_is_asked());
+    plays(&mut app, window, &["Enter", "Tab"]);
+    assert!(duel(&app).none_is_asked());
+    assert_eq!(duel(&app).browser.spot(), Some(Spot::Send));
     plays(&mut app, window, &["Enter"]);
     assert_eq!(duel(&app).outbox(), chose(&[]));
 }

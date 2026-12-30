@@ -4,7 +4,6 @@ GuardNotOffered = O jogo não oferece isso agora.
 GuardBack = Voltar à escolha
 GuardBy = por { $card }
 GuardAsideTip = Deixar de lado para olhar a mesa. Sua escolha fica guardada.
-GuardNoneAgain = Não pegar nenhum? Pressione de novo para confirmar.
 GuardNoneSure = Nenhum mesmo?
 BrowseKnown = Conhecidas
 BrowseGrow = Ampliar

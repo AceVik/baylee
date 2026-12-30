@@ -1,7 +1,7 @@
 //! The dialog's tree, built: the head over the rail of piles, the row of
 //! controls, the list, what is chosen and the answers.
 
-use super::chosen::{Stores, spawn_chosen};
+use super::chosen::{Stores, spawn_chosen, spawn_inline};
 use super::controls::{spawn_builder, spawn_controls, spawn_syntax_help};
 use super::footer::spawn_footer;
 use super::head::{Asked, spawn_head};
@@ -186,13 +186,17 @@ pub(super) fn spawn_tray(
         let thumb = super::thumb::spawn_thumb_column(commands, d, it, &taken, &mut stores);
         commands.entity(body).add_child(thumb);
     } else {
-        if let Some(it) =
-            answering.filter(|it| it.bounds().is_some() && !it.is_ordering() && !d.compact())
-        {
+        let counts =
+            answering.filter(|it| it.bounds().is_some() && !it.is_ordering() && !d.compact());
+        let shelf = d.look.dock == Some(Dock::Bottom);
+        if let Some(it) = counts.filter(|_| !shelf) {
             let band = spawn_chosen(commands, d, it, &taken, &mut stores);
             commands.entity(column).add_child(band);
         }
-        if let Some(foot) = spawn_footer(commands, d, answering) {
+        let middle = counts
+            .filter(|_| shelf && !d.keys.none_asked)
+            .map(|it| spawn_inline(commands, d, it, &taken, &mut stores));
+        if let Some(foot) = spawn_footer(commands, d, answering, middle) {
             commands.entity(column).add_child(foot);
         }
         if !d.compact() && !FINGER.get().phone && d.look.dock.is_none() {
@@ -417,9 +421,10 @@ fn spawn_list(
     let bar = crate::hud::ledge::log::scrollbar(
         commands,
         list,
+        // In no colour that means chosen.
         (
-            palette::DOCK_EDGE.with_alpha(0.35),
-            palette::CANDLE.with_alpha(0.8),
+            palette::DIALOG_LINE.with_alpha(0.5),
+            palette::DIALOG_SOFT.with_alpha(0.6),
         ),
         crate::hud::ledge::log::at_rest,
     );

@@ -146,34 +146,44 @@ fn an_answer_held_back_says_what_is_missing() {
             let why = app.world().get::<crate::hud::Hint>(button).unwrap();
             assert!(!why.0.is_empty());
         }
-        words_under(&app, button)
+        assert_eq!(words_under(&app, button), "Confirm");
+        all_words(&mut app)
     };
     let missing = |n: &str| Phrase::BrowseStillMissing.fill(Lang::En, &[n]);
-    assert_eq!(said(&search(2, 3, &[])), missing("2"));
-    assert_eq!(said(&search(2, 3, &[1])), missing("1"));
-    assert_eq!(said(&search(2, 3, &[1, 2])), "Confirm");
-    assert_eq!(said(&search(0, 3, &[])), "Confirm");
+    assert!(said(&search(2, 3, &[])).contains(&missing("2")));
+    assert!(said(&search(2, 3, &[1])).contains(&missing("1")));
+    said(&search(2, 3, &[1, 2]));
+    said(&search(0, 3, &[]));
     // Of a sum it is the sum that is missing, not a number of cards.
-    assert_eq!(said(&evidence(&[1])), "2 more needed");
-    assert_eq!(said(&evidence(&[2])), "Confirm");
+    assert!(said(&evidence(&[1])).contains(&"2 more needed".to_owned()));
+    said(&evidence(&[2]));
 }
 
-/// Declining asks back on the button itself.
+/// Declining asks back with the way back where the press was, and what sends
+/// it elsewhere.
 #[test]
-fn taking_nothing_is_asked_back_on_its_button() {
+fn taking_nothing_is_asked_back_beside_where_it_was_pressed() {
     let it = search(0, 1, &[]);
-    let said = |none_asked| {
+    let foot = |none_asked| {
         let keys = SaidKeys {
             hint: None,
             none_asked,
         };
         let mut app = asked_dialog(&it, standing(), &keys);
         let none = the_one::<TrayNone>(&mut app).expect("a search may find nothing");
-        words_under(&app, none)
+        let named = it.nothing_answer().expect("a search may find nothing");
+        assert_eq!(words_under(&app, none), named.text(Lang::En));
+        let foot = app.world().get::<ChildOf>(none).unwrap().parent();
+        let kids: Vec<Entity> = app.world().get::<Children>(foot).unwrap().iter().collect();
+        let from_the_end = kids.iter().rev().position(|kid| *kid == none).unwrap();
+        let back = the_one::<TrayNoneBack>(&mut app);
+        assert_eq!(back.is_some(), none_asked);
+        let asks = all_words(&mut app).contains(&Phrase::GuardNoneSure.text(Lang::En).to_owned());
+        assert_eq!(asks, none_asked);
+        from_the_end
     };
-    let named = it.nothing_answer().expect("a search may find nothing");
-    assert_eq!(said(false), named.text(Lang::En));
-    assert_eq!(said(true), Phrase::GuardNoneSure.text(Lang::En));
+    assert_eq!(foot(false), 1);
+    assert_eq!(foot(true), 0);
 }
 
 /// The two answers never share the foot's width: what changes the choice

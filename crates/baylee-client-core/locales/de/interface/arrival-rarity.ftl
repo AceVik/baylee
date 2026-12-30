@@ -49,7 +49,6 @@ NoRoomForCopy = kein Platz für noch eine Kopie davon
 CouldNotReachTable = Tisch nicht erreichbar: { $error }
 BrowseLooking = Gezeigt
 BrowseOutside = Außerhalb der Partie
-BrowseOutsideShort = Außerhalb
 BrowseHand = Hand
 BrowseBattlefield = Spielfeld
 BrowseGraveyard = Friedhof

@@ -4,7 +4,6 @@ GuardNotOffered = 今はその操作を選べません。
 GuardBack = 選択に戻る
 GuardBy = { $card }による
 GuardAsideTip = わきに置いてテーブルを見ます。選択はそのまま残ります。
-GuardNoneAgain = 何も選びませんか？もう一度押すと確定します。
 GuardNoneSure = 本当に選びませんか？
 BrowseKnown = 既知
 BrowseGrow = 大きく表示

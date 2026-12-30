@@ -9,8 +9,9 @@ use super::rows::zone_label;
 use super::*;
 use crate::hud::LogLink;
 use crate::hud::tray::bar::{WaitingClock, zone_mark};
-use baylee_client_core::browser::frame::Frame;
+use baylee_client_core::browser::frame::{Frame, Rail};
 use baylee_client_core::decisionclock::ClockText;
+use bevy::text::LineBreak;
 
 /// The question in its own words, and the card that asks it.
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -184,21 +185,26 @@ fn spawn_mark(commands: &mut Commands, d: &Drawing<'_>, phone: bool) -> Entity {
         .id()
 }
 
-/// The pile over the question, or the question over the card that asks.
+/// A line of the head.
+fn spawn_line(commands: &mut Commands) -> Entity {
+    commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                min_width: px(0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// The pile over the question, or the question over the card that asks. In a
+/// narrow dialog the question has two lines and the card stands beside the
+/// pile.
 fn spawn_words(commands: &mut Commands, d: &Drawing<'_>, phone: bool) -> Entity {
-    let line = |commands: &mut Commands| {
-        commands
-            .spawn((
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(8),
-                    min_width: px(0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id()
-    };
+    let narrow = !phone && d.frame().rail == Rail::Marks && !d.compact();
     let words = commands
         .spawn((
             Node {
@@ -239,7 +245,7 @@ fn spawn_words(commands: &mut Commands, d: &Drawing<'_>, phone: bool) -> Entity 
         .question
         .as_deref()
         .filter(|_| d.answering().is_some());
-    let upper = line(commands);
+    let upper = spawn_line(commands);
     let headline = title.as_deref().or(question).unwrap_or_default();
     let text = dialog_label(commands, d.fonts, headline, large, palette::DIALOG_INK);
     commands.entity(upper).add_child(text);
@@ -253,9 +259,14 @@ fn spawn_words(commands: &mut Commands, d: &Drawing<'_>, phone: bool) -> Entity 
     if below.is_none() && by.is_none() {
         return words;
     }
-    let lower = line(commands);
+    let lower = spawn_line(commands);
     if let Some(question) = below {
         let text = dialog_text(commands, d.fonts, question, small, palette::DIALOG_INK);
+        if narrow {
+            commands
+                .entity(text)
+                .insert(TextLayout::linebreak(LineBreak::WordBoundary));
+        }
         commands.entity(lower).add_child(text);
     }
     if let Some((by, link)) = by {
@@ -264,7 +275,12 @@ fn spawn_words(commands: &mut Commands, d: &Drawing<'_>, phone: bool) -> Entity 
             // The pointer on it shows the card.
             commands.entity(text).insert((link, Pickable::default()));
         }
-        commands.entity(lower).add_child(text);
+        let beside = if narrow && d.browser.peek().is_none() {
+            upper
+        } else {
+            lower
+        };
+        commands.entity(beside).add_child(text);
     }
     commands.entity(words).add_child(lower);
     words
@@ -294,7 +310,8 @@ fn spawn_way_back(commands: &mut Commands, d: &Drawing<'_>, size: f32) -> Entity
             },
             UiButton,
             Node {
-                height: px(tall(22.0)),
+                // The head keeps its height: a finger has all of it.
+                height: px(tall(22.0).min(32.0)),
                 align_items: AlignItems::Center,
                 padding: UiRect::horizontal(px(8)),
                 border_radius: btn_radius(),

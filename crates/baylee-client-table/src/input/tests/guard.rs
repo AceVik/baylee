@@ -7,7 +7,7 @@
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
 use baylee_client_core::guard::{Held, InDialog, in_dialog};
-use baylee_client_core::i18n::{Phrase, Refusal};
+use baylee_client_core::i18n::Refusal;
 use baylee_client_core::test_support::{Asked, ViewBuilder, every_question, printed};
 use baylee_view::{ClockAnswer, LogEntry, LogEvent, LogTail, PlayerView};
 use bevy::input::ButtonInput;
@@ -587,10 +587,7 @@ fn none_of_them_is_asked_back_once() {
     let none = app.world_mut().spawn(crate::hud::TrayNone).id();
     click(&mut app, none);
     assert_eq!(duel(&app).outbox(), &[], "one press gave the cards away");
-    assert_eq!(
-        duel(&app).last_error,
-        Some(Refusal::Said(Phrase::GuardNoneAgain))
-    );
+    assert!(duel(&app).none_is_asked());
     app.world_mut()
         .resource_mut::<crate::Duel>()
         .building()
@@ -598,6 +595,11 @@ fn none_of_them_is_asked_back_once() {
         .toggle(obj(1));
     click(&mut app, none);
     assert_eq!(duel(&app).outbox(), &[], "the pick did not take it back");
+    let back = app.world_mut().spawn(crate::hud::tray::TrayNoneBack).id();
+    click(&mut app, back);
+    assert!(!duel(&app).none_is_asked(), "the way back is a way back");
+    click(&mut app, none);
+    assert_eq!(duel(&app).outbox(), &[], "and it is asked anew");
     click(&mut app, none);
     assert_eq!(
         duel(&app).outbox(),

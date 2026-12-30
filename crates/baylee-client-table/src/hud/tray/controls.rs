@@ -5,7 +5,7 @@ use super::footer::{spawn_control, spawn_view};
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;
 use baylee_client_core::browser::SortKey;
-use baylee_client_core::browser::frame::Frame;
+use baylee_client_core::browser::frame::{Dock, Frame};
 
 /// Under this width the order is a mark with its name on hover.
 const NAMED: f32 = 560.0;
@@ -53,6 +53,10 @@ pub(super) fn spawn_controls(commands: &mut Commands, d: &Drawing<'_>) -> Entity
         let field = spawn_box(commands, d);
         let sorting = spawn_sorting(commands, d);
         commands.entity(row).add_child(field).add_children(&sorting);
+    }
+    if d.look.dock == Some(Dock::Bottom) {
+        // Tiles are the one shape there is room for.
+        return row;
     }
     let views = commands
         .spawn((

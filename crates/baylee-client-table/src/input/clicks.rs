@@ -492,6 +492,8 @@ fn change_the_answer(
         if let Some(it) = duel.building() {
             it.undo_last_edit();
         }
+    } else if find_in_lineage(entity, &tray.none_back, parents).is_some() {
+        duel.takes_none_back();
     } else {
         return false;
     }

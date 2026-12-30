@@ -191,7 +191,11 @@ pub fn sync_tray(
         typing: duel.browser.is_typing(),
         sort: duel.browser.sort(),
         descending: duel.browser.descending(),
-        view: super::tray::stand::view_mode(&duel.browser, &settings),
+        view: super::tray::stand::view_mode(
+            &duel.browser,
+            &settings,
+            super::tray::stand::docked(&duel, &settings),
+        ),
         builder: duel.browser.builder().cloned(),
         peek: duel.browser.peek(),
         spot: duel.browser.spot(),

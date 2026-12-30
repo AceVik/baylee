@@ -1,7 +1,6 @@
-//! The dialog's controls: its foot, the view switch, and the control each of
-//! them is.
+//! The dialog's foot: what changes the answer at the left, and the answers at
+//! the right.
 
-use super::chosen::tally;
 #[allow(clippy::wildcard_imports)] // the tray's own vocabulary
 use super::*;
 use baylee_client_core::Interaction;
@@ -17,17 +16,24 @@ pub struct TrayUndo;
 #[derive(Component)]
 pub struct TrayAll;
 
-/// Under this width a button of the foot says what it does on hover only.
+/// Asked whether nothing is meant: back to the choice.
+#[derive(Component)]
+pub struct TrayNoneBack;
+
+/// Under this width a button of the foot says what it does on hover only, and
+/// the answers are no wider than they must be.
 const WORDED: f32 = 620.0;
 
 /// The answers: what changes the choice at the left, taking nothing and
 /// sending it at the right, where they never move.
 ///
-/// `None` for a question no card count answers.
+/// `None` for a question no card count answers. `middle` stands between them
+/// in place of the keys' names.
 pub(super) fn spawn_footer(
     commands: &mut Commands,
     d: &Drawing<'_>,
     interaction: Option<&Interaction>,
+    middle: Option<Entity>,
 ) -> Option<Entity> {
     let it = interaction?;
     it.bounds()?;
@@ -66,7 +72,14 @@ pub(super) fn spawn_footer(
             Pickable::IGNORE,
         ))
         .id();
-    if let Some(hint) = d.keys.hint.as_deref().filter(|_| !it.is_ordering()) {
+    if d.keys.none_asked {
+        let words = Phrase::GuardNoneSure.text(d.lang);
+        let said = dialog_label(commands, d.fonts, words, 13.0, palette::DIALOG_INK);
+        commands.entity(said).insert(Pickable::IGNORE);
+        commands.entity(legend).add_child(said);
+    } else if let Some(middle) = middle {
+        commands.entity(legend).add_child(middle);
+    } else if let Some(hint) = d.keys.hint.as_deref().filter(|_| !it.is_ordering()) {
         let said = dialog_text(commands, d.fonts, hint, 11.0, palette::DIALOG_SOFT);
         commands.entity(said).insert((FooterKeys, Pickable::IGNORE));
         commands.entity(legend).add_child(said);
@@ -167,12 +180,14 @@ fn small_button(
     button
 }
 
-/// Which of the two answers can be given now.
-pub fn answers_now(it: &Interaction) -> Foot {
+/// Which of the two answers can be given now. Asked whether nothing is meant
+/// (`none_asked`), both stand: the way back, and that it is.
+pub fn answers_now(it: &Interaction, none_asked: bool) -> Foot {
     let (min, max) = it.bounds().unwrap_or_default();
+    let decline = min == 0 && max > 0 && !acknowledges(it) && it.nothing_adds_up();
     Foot {
-        decline: min == 0 && max > 0 && !acknowledges(it) && it.nothing_adds_up(),
-        send: it.can_confirm() && !it.nothing_picked_yet(),
+        decline,
+        send: (decline && none_asked) || (it.can_confirm() && !it.nothing_picked_yet()),
     }
 }
 
@@ -196,9 +211,16 @@ pub(super) fn spawn_answers(
     high: f32,
 ) -> Vec<Entity> {
     let mut out = Vec::new();
-    let now = answers_now(it);
+    let now = answers_now(it, false);
+    if now.decline && d.keys.none_asked {
+        return asked_back(commands, d, it, high);
+    }
     if now.decline {
-        out.push(spawn_none(commands, d, it, high));
+        let words = none_words(d, it);
+        let stood = d.browser.spot() == Some(Spot::Decline);
+        let none = spawn_quiet(commands, d, words, stood, (high, NONE_W));
+        commands.entity(none).insert(TrayNone);
+        out.push(none);
     }
     if let Some(PlayerAction::ChooseTargetBatch { count, .. }) =
         baylee_client_core::targeting::batch_answer(it, d.view)
@@ -227,16 +249,52 @@ pub(super) fn spawn_answers(
     out
 }
 
+/// "None of them" was pressed: the way back where it stood, so that a second
+/// press in the same place gives nothing away, and that it is meant where the
+/// answer is sent.
+fn asked_back(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    it: &Interaction,
+    high: f32,
+) -> Vec<Entity> {
+    let spot = d.browser.spot();
+    let back = Phrase::Back.text(d.lang);
+    let back = spawn_quiet(commands, d, back, spot != Some(Spot::Send), (high, NONE_W));
+    commands.entity(back).insert(TrayNoneBack);
+    let sure = spawn_quiet(
+        commands,
+        d,
+        none_words(d, it),
+        spot == Some(Spot::Send),
+        (high, SEND_W),
+    );
+    commands.entity(sure).insert(TrayNone);
+    vec![back, sure]
+}
+
+/// What taking nothing is called for this question.
+fn none_words(d: &Drawing<'_>, it: &Interaction) -> &'static str {
+    it.nothing_answer()
+        .unwrap_or(Phrase::BrowseNone)
+        .text(d.lang)
+}
+
 /// How wide the two answers are at least.
 const NONE_W: f32 = 120.0;
 const SEND_W: f32 = 190.0;
 
-fn answer_node(high: f32, wide: f32) -> Node {
+fn answer_node(d: &Drawing<'_>, high: f32, wide: f32) -> Node {
     let phone = FINGER.get().phone;
+    let wide = if d.frame().list < WORDED {
+        wide * 0.75
+    } else {
+        wide
+    };
     Node {
         height: px(high),
         min_width: if phone { percent(100) } else { px(wide) },
-        padding: UiRect::horizontal(px(if phone { 6.0 } else { 14.0 })),
+        padding: UiRect::horizontal(px(if phone { 6.0 } else { 12.0 })),
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         border: UiRect::all(px(1)),
@@ -247,9 +305,10 @@ fn answer_node(high: f32, wide: f32) -> Node {
 }
 
 /// Lit only when the answer is complete. Held back it is no button and never
-/// lights under the pointer to promise a click it will refuse: it says what
-/// is missing, on itself or on hover. Nor is it lit over cards none of which
-/// has to be taken while none is, because that answer has a button beside it.
+/// lights under the pointer to promise a click it will refuse: the tray over
+/// it says what is missing, and it says so on hover. Nor is it lit over cards
+/// none of which has to be taken while none is, because that answer has a
+/// button beside it.
 fn spawn_send(
     commands: &mut Commands,
     d: &Drawing<'_>,
@@ -264,12 +323,12 @@ fn spawn_send(
             ..
         }
     );
-    let (_, missing) = tally(d, it);
-    let words = match missing.filter(|_| !ready) {
-        Some(missing) => missing,
-        None if acknowledges(it) => Phrase::DeclineCast.text(d.lang).to_owned(),
-        None if face_down => Phrase::ConfirmFaceDown.text(d.lang).to_owned(),
-        None => Phrase::BrowseConfirm.text(d.lang).to_owned(),
+    let words = if acknowledges(it) {
+        Phrase::DeclineCast
+    } else if face_down {
+        Phrase::ConfirmFaceDown
+    } else {
+        Phrase::BrowseConfirm
     };
     let stood = d.browser.spot() == Some(Spot::Send);
     let fill = if ready {
@@ -284,7 +343,7 @@ fn spawn_send(
     };
     let button = commands
         .spawn((
-            answer_node(high, SEND_W),
+            answer_node(d, high, SEND_W),
             BackgroundColor(fill),
             BorderColor::all(rim),
         ))
@@ -294,7 +353,7 @@ fn spawn_send(
     } else {
         palette::DIALOG_SOFT
     };
-    let words = dialog_label(commands, d.fonts, &words, 13.0, ink);
+    let words = dialog_label(commands, d.fonts, words.text(d.lang), 13.0, ink);
     commands.entity(button).add_child(words);
     if ready {
         commands.entity(button).insert((
@@ -323,18 +382,16 @@ fn spawn_send(
     button
 }
 
-/// Taking nothing, asked back once where there was something to take.
-fn spawn_none(commands: &mut Commands, d: &Drawing<'_>, it: &Interaction, high: f32) -> Entity {
-    let asked = d.keys.none_asked;
-    let stood = d.browser.spot() == Some(Spot::Decline);
-    let words = if asked {
-        Phrase::GuardNoneSure.text(d.lang)
-    } else {
-        it.nothing_answer()
-            .unwrap_or(Phrase::BrowseNone)
-            .text(d.lang)
-    };
-    let ink = if asked || stood {
+/// A quiet answer beside the one that sends the choice; the keyboard has
+/// `stood` on it.
+fn spawn_quiet(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    words: &str,
+    stood: bool,
+    (high, wide): (f32, f32),
+) -> Entity {
+    let ink = if stood {
         palette::DIALOG_INK
     } else {
         palette::DIALOG_SOFT
@@ -342,11 +399,10 @@ fn spawn_none(commands: &mut Commands, d: &Drawing<'_>, it: &Interaction, high: 
     let words = dialog_label(commands, d.fonts, words, 13.0, ink);
     commands
         .spawn((
-            TrayNone,
             UiButton,
-            answer_node(high, NONE_W),
+            answer_node(d, high, wide),
             BackgroundColor(Color::NONE),
-            BorderColor::all(if asked || stood {
+            BorderColor::all(if stood {
                 palette::CANDLE
             } else {
                 palette::DIALOG_LINE

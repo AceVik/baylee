@@ -148,15 +148,6 @@ impl BrowseZone {
             self.label()
         }
     }
-
-    /// [`Self::label_in`] where only a word fits: the badge on a row.
-    #[must_use]
-    pub fn badge_in(self, view: &PlayerView, interaction: Option<&Interaction>) -> Phrase {
-        match self.label_in(view, interaction) {
-            Phrase::BrowseOutside => Phrase::BrowseOutsideShort,
-            name => name,
-        }
-    }
 }
 
 /// Every zone with something in it, in tab order.

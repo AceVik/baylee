@@ -49,7 +49,6 @@ NoRoomForCopy = 해당 카드의 복사본을 더 추가할 공간이 없습니�
 CouldNotReachTable = 테이블에 연결하지 못했습니다: { $error }
 BrowseLooking = 표시됨
 BrowseOutside = 게임 외부
-BrowseOutsideShort = 게임 외부
 BrowseHand = 손
 BrowseBattlefield = 전장
 BrowseGraveyard = 무덤

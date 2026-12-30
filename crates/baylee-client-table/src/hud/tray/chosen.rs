@@ -52,6 +52,45 @@ pub(super) fn tally(d: &Drawing<'_>, it: &Interaction) -> (String, Option<String
     )
 }
 
+/// What is chosen in one line of the foot, for a dialog along the lower edge.
+pub(super) fn spawn_inline(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    it: &Interaction,
+    taken: &[BrowseRow],
+    stores: &mut Stores<'_, '_, '_>,
+) -> Entity {
+    const WIDE: f32 = 24.0;
+    let line = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(6),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for card in taken {
+        let card = spawn_taken(commands, d, card, WIDE, stores);
+        commands.entity(line).add_child(card);
+    }
+    let (said, missing) = tally(d, it);
+    let words = [(said, palette::DIALOG_INK)]
+        .into_iter()
+        .chain(missing.map(|missing| (missing, palette::CANDLE)));
+    for (words, ink) in words {
+        let words = dialog_label(commands, d.fonts, &words, 12.0, ink);
+        commands.entity(words).insert(Node {
+            margin: UiRect::left(px(8)),
+            flex_shrink: 0.0,
+            ..default()
+        });
+        commands.entity(line).add_child(words);
+    }
+    line
+}
+
 /// The band over the foot.
 pub(super) fn spawn_chosen(
     commands: &mut Commands,

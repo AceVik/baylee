@@ -49,7 +49,6 @@ NoRoomForCopy = aucune place pour un exemplaire supplémentaire
 CouldNotReachTable = impossible de joindre la table : { $error }
 BrowseLooking = Affichées
 BrowseOutside = En dehors de la partie
-BrowseOutsideShort = En dehors
 BrowseHand = Main
 BrowseBattlefield = Champ de bataille
 BrowseGraveyard = Cimetière

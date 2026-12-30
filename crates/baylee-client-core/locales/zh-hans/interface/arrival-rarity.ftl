@@ -49,7 +49,6 @@ NoRoomForCopy = 无法再加入该牌
 CouldNotReachTable = 无法连接牌桌：{ $error }
 BrowseLooking = 已显示
 BrowseOutside = 游戏外
-BrowseOutsideShort = 游戏外
 BrowseHand = 手牌
 BrowseBattlefield = 战场
 BrowseGraveyard = 坟墓场

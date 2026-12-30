@@ -37,22 +37,26 @@ pub(super) fn spawn_thumb_column(
             Pickable::IGNORE,
         ))
         .id();
+    let line = |words: String, ink: Color| {
+        (
+            Text::new(words),
+            tf_bold(d.fonts, letters(11.0)),
+            TextColor(ink),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        )
+    };
     if !it.is_ordering() {
-        // What is missing stands on the button held back for it.
-        let (said, _) = tally(d, it);
-        let words = commands
-            .spawn((
-                Text::new(said),
-                tf_bold(d.fonts, letters(11.0)),
-                TextColor(palette::DIALOG_INK),
-                Node {
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(column).add_child(words);
+        let (said, missing) = tally(d, it);
+        let said = commands.spawn(line(said, palette::DIALOG_INK)).id();
+        commands.entity(column).add_child(said);
+        if let Some(missing) = missing {
+            let missing = commands.spawn(line(missing, palette::CANDLE)).id();
+            commands.entity(column).add_child(missing);
+        }
     }
     let cards = commands
         .spawn((
@@ -78,6 +82,11 @@ pub(super) fn spawn_thumb_column(
         commands.entity(cards).add_child(node);
     }
     commands.entity(column).add_child(cards);
+    if d.keys.none_asked {
+        let words = Phrase::GuardNoneSure.text(d.lang).to_owned();
+        let asked = commands.spawn(line(words, palette::DIALOG_INK)).id();
+        commands.entity(column).add_child(asked);
+    }
     let answers = spawn_answers(commands, d, it, ANSWER);
     commands.entity(column).add_children(&answers);
     column

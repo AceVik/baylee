@@ -60,9 +60,13 @@ pub fn looked_from(
     }
 }
 
-/// Which shape the list is drawn in.
+/// Which shape the list is drawn in. Along the lower edge there is no height
+/// for rows: the cards stand side by side there.
 #[must_use]
-pub fn view_mode(browser: &Browser, settings: &ClientSettings) -> ViewMode {
+pub fn view_mode(browser: &Browser, settings: &ClientSettings, dock: Option<Dock>) -> ViewMode {
+    if dock == Some(Dock::Bottom) {
+        return ViewMode::Grid;
+    }
     settings
         .zone_habits
         .get(browser.habit())

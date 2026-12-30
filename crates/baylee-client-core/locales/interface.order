@@ -1654,7 +1654,6 @@ NoRoomForCopy
 CouldNotReachTable
 BrowseLooking
 BrowseOutside
-BrowseOutsideShort
 BrowseHand
 BrowseBattlefield
 BrowseGraveyard
@@ -6867,7 +6866,6 @@ GuardNotOffered
 GuardBack
 GuardBy
 GuardAsideTip
-GuardNoneAgain
 GuardNoneSure
 BrowseKnown
 BrowseGrow

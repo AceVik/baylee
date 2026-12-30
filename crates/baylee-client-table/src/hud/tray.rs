@@ -85,7 +85,7 @@ mod veil;
 pub use bar::{WaitingBar, breathe_the_bar, sync_the_bar};
 pub use carry::*;
 pub use chosen::TrayTaken;
-pub use footer::{TrayAll, TrayUndo, answers_now};
+pub use footer::{TrayAll, TrayNoneBack, TrayUndo, answers_now};
 pub use keys::*;
 #[allow(clippy::wildcard_imports)] // the dialog's own parts
 use light::*;

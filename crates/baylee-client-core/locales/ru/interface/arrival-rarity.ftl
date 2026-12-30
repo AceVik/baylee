@@ -49,7 +49,6 @@ NoRoomForCopy = для ещё одного экземпляра нет мест�
 CouldNotReachTable = не удалось подключиться к столу: { $error }
 BrowseLooking = Показанные
 BrowseOutside = Вне игры
-BrowseOutsideShort = Вне игры
 BrowseHand = Рука
 BrowseBattlefield = Поле битвы
 BrowseGraveyard = Кладбище

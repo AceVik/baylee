@@ -57,6 +57,7 @@ pub struct TrayWidgets<'w, 's> {
     pub(super) acts: Query<'w, 's, &'static crate::filterui::FilterAct>,
     pub(super) done: Query<'w, 's, &'static crate::filterui::FilterDone>,
     pub(super) cancel: Query<'w, 's, &'static TrayNone>,
+    pub(super) none_back: Query<'w, 's, &'static crate::hud::tray::TrayNoneBack>,
     pub(super) settings: ResMut<'w, crate::settings::ClientSettings>,
     /// The sheet's other size button, and the two things it takes to answer
     /// it. A placement is only meaningful against the band it was measured

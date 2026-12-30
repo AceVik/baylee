@@ -61,6 +61,7 @@ type DialogButtons = Or<(
     With<crate::hud::tray::TrayTaken>,
     With<crate::hud::tray::TrayAll>,
     With<crate::hud::tray::TrayUndo>,
+    With<crate::hud::tray::TrayNoneBack>,
 )>;
 
 /// The table's own buttons, which answer through their own components.

@@ -1,7 +1,7 @@
 //! The zone dialog in `/state`: what it stands on, and its controls by name.
 use super::{ComputedNode, UiGlobalTransform};
 use crate::Duel;
-use crate::hud::tray::{TrayAll, TrayPile, TrayTaken, TrayUndo, WaitingBar};
+use crate::hud::tray::{TrayAll, TrayNoneBack, TrayPile, TrayTaken, TrayUndo, WaitingBar};
 use crate::hud::{TrayMaximise, TrayMinimise, TraySort, TrayTab, TrayView};
 use baylee_client_core::browser::BrowseZone;
 use bevy::prelude::*;
@@ -17,6 +17,7 @@ type Control = AnyOf<(
     &'static TrayMaximise,
     &'static TrayAll,
     &'static TrayUndo,
+    &'static TrayNoneBack,
     &'static WaitingBar,
 )>;
 
@@ -29,7 +30,7 @@ impl Dialog<'_, '_> {
     /// `Pile(All)`, `Tick(Graveyard(0))`, `View(Grid)`, `Taken(12)`, …
     pub(super) fn named(&self) -> impl Iterator<Item = (String, &ComputedNode, Vec2)> {
         self.controls.iter().map(|(control, node, at)| {
-            let (pile, tick, view, sort, taken, minimise, maximise, all, undo, _) = control;
+            let (pile, tick, view, sort, taken, minimise, maximise, all, undo, back, _) = control;
             let zone = |zone: Option<BrowseZone>| {
                 zone.map_or_else(|| "All".to_owned(), |zone| format!("{zone:?}"))
             };
@@ -51,6 +52,8 @@ impl Dialog<'_, '_> {
                 "TakeAll".to_owned()
             } else if undo.is_some() {
                 "UndoTaken".to_owned()
+            } else if back.is_some() {
+                "NoneBack".to_owned()
             } else {
                 "WaitingBar".to_owned()
             };

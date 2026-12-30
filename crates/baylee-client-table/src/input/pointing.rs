@@ -735,6 +735,9 @@ pub fn pointer_hover(
                     || cards.iter().any(|v| v.object == object)
                     || seen_in_a_pile(&duel, object)
                     || duel.hidden_card(object).is_some()
+                    // A row shown large by its key, of a library being
+                    // searched: that card lies nowhere else.
+                    || tray_cards.iter().any(|t| t.object == object)
             }
         };
         if !alive {

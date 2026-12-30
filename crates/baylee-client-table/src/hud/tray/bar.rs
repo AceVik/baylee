@@ -22,7 +22,7 @@ pub struct WaitingBar;
 pub struct WaitingClock;
 
 /// How wide it stands on a desk, and how high everywhere.
-const WIDE: f32 = 640.0;
+const WIDE: f32 = 720.0;
 const HIGH: f32 = 44.0;
 /// How wide on a phone, beside the doors.
 const NARROW: f32 = 260.0;

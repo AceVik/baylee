@@ -123,8 +123,13 @@ impl Duel {
             return true;
         }
         self.aside.none_asked = self.interaction.as_ref().map(Interaction::pick_count);
-        self.last_error = Some(Refusal::Said(Phrase::GuardNoneAgain));
+        self.last_error = None;
         false
+    }
+
+    /// The player was asked whether they mean "none of them", and does not.
+    pub fn takes_none_back(&mut self) {
+        self.aside.none_asked = None;
     }
 
     /// The game refused the answer that had left: its question stands, and

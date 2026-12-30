@@ -257,17 +257,21 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
             }
         }
         For::Band { back } => {
+            let asked = duel.none_is_asked();
             let foot = duel
                 .interaction
                 .as_ref()
                 .filter(|asked| duel.browser.answers_here(Some(asked)))
-                .map(answers_now)
+                .map(|it| answers_now(it, asked))
                 .unwrap_or_default();
             let boxed = At::of(duel).boxed;
             duel.browser.next_band(&order.cards, foot, boxed, back);
         }
         For::Press => match duel.browser.spot() {
             Some(Spot::Row(card)) => take(duel, card),
+            // Asked back, the way back stands where "none" stood, and "none"
+            // where the answer is sent.
+            Some(Spot::Decline) if duel.none_is_asked() => duel.takes_none_back(),
             Some(Spot::Decline) => decline(duel),
             Some(Spot::Send) => send(duel),
             None => walk(duel, &order.cards, 0),
@@ -357,6 +361,10 @@ pub(super) fn one_card_answers(duel: &Duel) -> bool {
 }
 
 fn send(duel: &mut Duel) {
+    if duel.none_is_asked() {
+        decline(duel);
+        return;
+    }
     if !duel.own_press() {
         return;
     }

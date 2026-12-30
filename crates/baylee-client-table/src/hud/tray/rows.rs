@@ -22,6 +22,7 @@ pub(super) fn spawn_rows(
     match mode {
         ViewMode::Detailed | ViewMode::Large => {
             let mut last = None;
+            let noted = rows.iter().any(|row| note_of(lang, row).is_some());
             for row in rows {
                 if last != Some(run_of(row)) {
                     if let Some(head) = spawn_run_head(commands, lang, row, &grid) {
@@ -42,7 +43,6 @@ pub(super) fn spawn_rows(
                         faces,
                         cards,
                         reach_in(grid.lit, row.id),
-                        row.zone.badge_in(grid.view, grid.interaction),
                     )
                 } else {
                     spawn_row(
@@ -57,8 +57,8 @@ pub(super) fn spawn_rows(
                         faces,
                         cards,
                         reach_in(grid.lit, row.id),
-                        row.zone.badge_in(grid.view, grid.interaction),
                         type_beside(grid.measure),
+                        noted,
                     )
                 };
                 commands.entity(list).add_child(node);
@@ -68,9 +68,10 @@ pub(super) fn spawn_rows(
     }
 }
 
-/// One row of the list: a checkbox, a thumbnail, the name, the cost in pips,
-/// the type line and the pile it is in. The type line stands `beside` the
-/// name, or under it where the list is too narrow for both ([`type_beside`]).
+/// One row of the list: a checkbox, a thumbnail, the name, the cost in pips
+/// and the type line, and what else is to be said of the card where any row
+/// here is `noted`. The type line stands `beside` the name, or under it where
+/// the list is too narrow for both ([`type_beside`]).
 #[allow(clippy::too_many_arguments)] // the row, the view, and the stores
 fn spawn_row(
     commands: &mut Commands,
@@ -84,8 +85,8 @@ fn spawn_row(
     faces: &FaceCtx<'_>,
     cards: &mut Option<&mut UiCards<'_>>,
     reach: Option<crate::Reach>,
-    zone: Phrase,
     beside: bool,
+    noted: bool,
 ) -> Entity {
     let (high, pad, thumb) = super::list_row();
     let slot = row_slot(commands, row, high, pad);
@@ -158,8 +159,11 @@ fn spawn_row(
         super::letters(TRAY_TYPE_SIZE),
         palette::DIALOG_SOFT,
     );
-    let (width, column) = if beside {
+    let (width, column) = if beside && noted {
         (px(TRAY_TYPE_W), slot)
+    } else if beside {
+        // Without notes their room is the type line's.
+        (px(TRAY_TYPE_W + TRAY_GAP + TRAY_BADGE_W), slot)
     } else {
         (percent(100), words)
     };
@@ -174,8 +178,10 @@ fn spawn_row(
     );
     commands.entity(column).add_child(type_line);
 
-    let badge = spawn_badge(commands, lang, fonts, row, zone);
-    commands.entity(slot).add_child(badge);
+    if noted {
+        let note = spawn_note(commands, fonts, note_of(lang, row));
+        commands.entity(slot).add_child(note);
+    }
 
     slot
 }
@@ -561,54 +567,53 @@ fn often_words(times: u16) -> String {
     format!("{times}×")
 }
 
-/// Which pile the card is in, as a bordered word.
+/// What is said of a card beside its name, cost and type.
+struct Note {
+    words: String,
+    /// The symbol the words count.
+    symbol: Option<baylee_client_core::manapip::Pip>,
+}
+
+/// The one thing to be said of a card that its pile's heading, its name and
+/// its type line do not say: how often it was found before, how deep it lies,
+/// what it is worth to a price paid in symbols, how long it stays suspended.
 ///
-/// The bare zone word, with no seat on it: at a table of four the tabs above
-/// already say whose pile is being looked through, and a seat name in a badge
-/// this size is a smear. A token says so here instead — a graveyard holds
-/// cards and tokens together and they are not the same thing, since a token
-/// ceases to exist the next time state-based actions are checked (CR 111.7),
-/// so a row that looked like a card would invite a player to plan around
-/// something already gone.
+/// A token says that it is one: a graveyard holds cards and tokens together,
+/// and a token ceases to exist the next time state-based actions are checked
+/// (CR 111.7), so a row that looked like a card would invite a player to plan
+/// around something already gone.
 ///
-/// Both lists draw it, and the large one draws it on a line of its own: a
-/// merged list is the whole reason the badge exists, and dropping it there
-/// would leave two Kommandozonen ticked and nothing on a row saying which one
-/// a card came out of.
-fn spawn_badge(
-    commands: &mut Commands,
-    lang: Lang,
-    fonts: &UiFonts,
-    row: &BrowseRow,
-    zone: Phrase,
-) -> Entity {
-    let words = if let Some(times) = row.often {
-        often_words(times)
-    } else if let Some(words) = secret_words(lang, row) {
-        words
-    } else if row.token {
-        Phrase::IsToken.text(lang).to_string()
-    } else if let Some((_, symbols)) = row.symbols {
-        // What the card is worth to the price being paid: the number, and the
-        // symbol itself after it.
-        symbols.to_string()
-    } else if let Some(time) = row.time {
-        // A suspended card says how long it still waits: the one fact about
-        // it this list has that its tab does not already say.
-        Phrase::TraySuspended.fill(lang, &[&time.to_string()])
-    } else {
-        zone.text(lang).to_string()
+/// The pile is not said here. A list of several is headed pile by pile
+/// ([`spawn_run_head`]), and one alone is named in the dialog's head.
+fn note_of(lang: Lang, row: &BrowseRow) -> Option<Note> {
+    let plain = |words| Note {
+        words,
+        symbol: None,
     };
-    let symbol = row
-        .symbols
-        .filter(|_| !row.token)
-        .map(|(color, _)| baylee_client_core::manapip::of_color(color));
-    let (size, ink) = if symbol.is_some() {
-        (super::letters(TRAY_TYPE_SIZE), palette::DIALOG_INK)
-    } else {
-        (super::letters(TRAY_BADGE_SIZE), palette::DIALOG_SOFT)
-    };
-    let text = dialog_text(commands, fonts, &words, size, ink);
+    if let Some(times) = row.often {
+        return Some(plain(often_words(times)));
+    }
+    if let Some(words) = secret_words(lang, row) {
+        return Some(plain(words));
+    }
+    if row.token {
+        return Some(plain(Phrase::IsToken.text(lang).to_string()));
+    }
+    if let Some((color, symbols)) = row.symbols {
+        return Some(Note {
+            words: symbols.to_string(),
+            symbol: Some(baylee_client_core::manapip::of_color(color)),
+        });
+    }
+    let time = row.time?;
+    Some(plain(
+        Phrase::TraySuspended.fill(lang, &[&time.to_string()]),
+    ))
+}
+
+/// A row's note as a bordered word, or the room it would take, so that the
+/// type lines stand in one column.
+fn spawn_note(commands: &mut Commands, fonts: &UiFonts, note: Option<Note>) -> Entity {
     let badge = commands
         .spawn((
             Node {
@@ -623,12 +628,23 @@ fn spawn_badge(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BorderColor::all(palette::DIALOG_LINE),
+            BorderColor::all(if note.is_some() {
+                palette::DIALOG_LINE
+            } else {
+                Color::NONE
+            }),
             Pickable::IGNORE,
         ))
         .id();
+    let Some(note) = note else { return badge };
+    let (size, ink) = if note.symbol.is_some() {
+        (super::letters(TRAY_TYPE_SIZE), palette::DIALOG_INK)
+    } else {
+        (super::letters(TRAY_BADGE_SIZE), palette::DIALOG_SOFT)
+    };
+    let text = dialog_text(commands, fonts, &note.words, size, ink);
     commands.entity(badge).add_child(text);
-    if let Some(symbol) = symbol {
+    if let Some(symbol) = note.symbol {
         let pip = crate::manaui::spawn_pip(commands, fonts, symbol, super::letters(TRAY_TYPE_SIZE));
         commands.entity(badge).add_child(pip);
     }
@@ -636,15 +652,15 @@ fn spawn_badge(
 }
 
 /// One row of the **large** list: the box, a picture at the one size the art
-/// actually has, and beside them the name over the pile it came from.
+/// actually has, and beside them the name, with what else is to be said of
+/// the card under it.
 ///
 /// It is the detailed row with the type line taken out and the picture
 /// doubled, and the type line is the right thing to lose: it was the widest
 /// fixed column on the row, and at 73 pixels the frame's colour and a
 /// creature's silhouette are legible off the art itself. The name goes up one
 /// size and the cost stays beside it, because a name and a price are what a
-/// player is scanning for; the badge takes the second line, which is where the
-/// room the type line gave up goes.
+/// player is scanning for.
 ///
 /// The box grows with the row rather than staying at 15: this is the view a
 /// player picks when they are *choosing*, and a tick target that shrank
@@ -662,7 +678,6 @@ fn spawn_big_row(
     faces: &FaceCtx<'_>,
     cards: &mut Option<&mut UiCards<'_>>,
     reach: Option<crate::Reach>,
-    zone: Phrase,
 ) -> Entity {
     let slot = row_slot(commands, row, TRAY_BIG_ROW_H, TRAY_BIG_ROW_PAD);
 
@@ -733,8 +748,11 @@ fn spawn_big_row(
     let pips = spawn_cost(commands, fonts, row, view, faces);
     commands.entity(title).add_children(&[name, pips]);
 
-    let badge = spawn_badge(commands, lang, fonts, row, zone);
-    commands.entity(words).add_children(&[title, badge]);
+    commands.entity(words).add_child(title);
+    if let Some(note) = note_of(lang, row) {
+        let note = spawn_note(commands, fonts, Some(note));
+        commands.entity(words).add_child(note);
+    }
     commands.entity(slot).add_child(words);
 
     slot

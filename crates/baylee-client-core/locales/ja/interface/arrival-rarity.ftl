@@ -49,7 +49,6 @@ NoRoomForCopy = これ以上同じカードを入れられません
 CouldNotReachTable = 卓に接続できませんでした：{ $error }
 BrowseLooking = 表示中
 BrowseOutside = ゲームの外部
-BrowseOutsideShort = 外部
 BrowseHand = 手札
 BrowseBattlefield = 戦場
 BrowseGraveyard = 墓地

@@ -1421,6 +1421,13 @@ fn asked_dialog(it: &baylee_client_core::Interaction, look: Look, keys: &SaidKey
     app
 }
 
+/// Every line that stands.
+fn all_words(app: &mut App) -> Vec<String> {
+    let mut lines = app.world_mut().query_filtered::<Entity, With<Text>>();
+    let lines: Vec<Entity> = lines.iter(app.world()).collect();
+    lines.iter().map(|line| words_under(app, *line)).collect()
+}
+
 /// Every word under `root`, in the order it is drawn.
 fn words_under(app: &App, root: Entity) -> String {
     let world = app.world();
