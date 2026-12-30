@@ -101,6 +101,8 @@ impl Duel {
             // reveals held up off it (a telling from line 0 reveals nothing).
             log: Default::default(),
             reveals: Default::default(),
+            planes: Default::default(),
+            glass: Default::default(),
             throws: Default::default(),
             reveal_fold: Default::default(),
             hovered_log: None,

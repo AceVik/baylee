@@ -204,7 +204,10 @@ pub fn registry() -> Registry<'static> {
     // the board is built only through here.
     baylee_client_core::images::know_second_pictures(baylee_cards::sides::has_back_image);
     Registry {
-        auxiliary: Some(&crate::itemart::identity::auxiliary),
+        auxiliary: Some(&|object| {
+            crate::itemart::identity::auxiliary(object)
+                || baylee_client_core::planeworld::on_plate(object)
+        }),
         named: &NAMED,
         token_name: &TOKEN_NAME,
         token_face: &crate::tokenart::matching_body,

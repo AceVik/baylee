@@ -52,6 +52,16 @@ fn p(seat: u8) -> PlayerId {
 
 /// A table of `seats` at the start of its game, seen as the client frames it.
 fn table_of(seats: u8, window: Vec2, dice: DicePrefs, reduced: bool) -> App {
+    arranged_table(seats, window, dice, reduced, None)
+}
+
+fn arranged_table(
+    seats: u8,
+    window: Vec2,
+    dice: DicePrefs,
+    reduced: bool,
+    arrangement: Option<baylee_client_core::tableview::Arrangement>,
+) -> App {
     let mut app = App::new();
     let players: Vec<PlayerId> = (0..seats).map(p).collect();
     let mut duel = Duel {
@@ -77,7 +87,16 @@ fn table_of(seats: u8, window: Vec2, dice: DicePrefs, reduced: bool) -> App {
         }),
         ..Duel::default()
     };
-    let mut view = ViewBuilder::new(seats).build();
+    if let Some(arrangement) = arrangement {
+        duel.arrangement = arrangement;
+    }
+    let mut builder = ViewBuilder::new(seats);
+    if arrangement.is_some() {
+        let mut plane = baylee_client_core::test_support::printed(900, 0, "Grixis", 0);
+        plane.types = baylee_core::types::TypeSet::PLANE;
+        builder = builder.with_command(0, vec![plane]);
+    }
+    let mut view = builder.build();
     (view.turn, view.active) = (1, p(1));
     duel.view = Some(view);
     let (duel, rig) = laid(duel, window);
@@ -276,12 +295,59 @@ fn whatever_is_thrown_lies_on_its_shadow_and_not_in_it() {
 }
 
 #[test]
-fn the_planar_die_is_thrown_from_outside_the_log() {
+fn planar_landings_in_every_offered_arrangement() {
+    use baylee_client_core::tableview::Arrangement;
+    let mut count = 0;
+    let mut missed = Vec::new();
+    for window in [FULL_HD, Vec2::new(844., 390.), Vec2::new(3840., 2160.)] {
+        for seats in 2..=8 {
+            for arrangement in
+                Arrangement::offered_at(usize::from(seats), TableFrame::of(window.x, window.y))
+            {
+                let mut app = arranged_table(seats, window, on(), true, Some(arrangement));
+                under_way(&mut app);
+                throw(&mut app, seats - 1, What::Planar(PlanarFace::Planeswalk));
+                wait(&mut app, 0.3);
+                let lens = seen(&app, window);
+                let world = app.world();
+                let duel = world.resource::<Duel>();
+                let mut floor = super::spot::Floor::default();
+                for slot in duel.layout.as_ref().unwrap().on_felt() {
+                    let half = slot.half_extent
+                        + Vec2::splat(baylee_client_core::tabletop::MAT_MARGIN * slot.scale);
+                    let quad =
+                        attached::drawn_quad(slot.center - half, half * 2., -slot.facing, 1.);
+                    floor.mats.extend(lens.corners(quad));
+                }
+                let show = world.resource::<Show>();
+                if !show
+                    .casts()
+                    .any(|(parts, _)| parts.iter().all(|rect| !floor.on_mat(*rect)))
+                {
+                    eprintln!(
+                        "miss {seats} {arrangement:?} {:?} {:?}",
+                        floor.mats,
+                        show.casts().collect::<Vec<_>>()
+                    );
+                    missed.push((window, seats, arrangement));
+                }
+                count += 1;
+            }
+        }
+    }
+    eprintln!("{count} planar landings, {} obstructed", missed.len());
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+#[test]
+fn the_planar_die_names_its_roller_and_result() {
     let mut app = table_of(2, FULL_HD, on(), false);
     under_way(&mut app);
     throw(&mut app, 0, What::Planar(PlanarFace::Chaos));
     wait(&mut app, 2.0);
-    assert_eq!((pieces(&mut app), words(&mut app)), (2, vec!["You".into()]));
+    assert_eq!(pieces(&mut app), 2);
+    assert!(words(&mut app).contains(&"You".into()));
+    assert!(words(&mut app).contains(&"Chaos".into()));
 }
 
 #[test]

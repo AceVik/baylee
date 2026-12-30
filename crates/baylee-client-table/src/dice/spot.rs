@@ -117,6 +117,9 @@ pub(super) struct Floor {
     pub tracks: Vec<Rect>,
     /// The seats' boards, which are better left alone.
     pub boards: Vec<(PlayerId, Rect)>,
+    /// The actual printed rectangles in perspective. A pile strip or
+    /// the corner outside a rotated board can still be open glass.
+    pub mats: Vec<[Vec2; 4]>,
 }
 
 impl Floor {
@@ -148,6 +151,125 @@ pub(super) fn shared(a: Rect, b: Rect) -> f32 {
 
 /// How far apart the points are that are tried, in parts of the free width.
 const STEPS: f32 = 30.0;
+
+impl Floor {
+    pub(super) fn on_mat(&self, area: Rect) -> bool {
+        let rect = [
+            area.min,
+            Vec2::new(area.max.x, area.min.y),
+            area.max,
+            Vec2::new(area.min.x, area.max.y),
+        ];
+        self.mats
+            .iter()
+            .any(|mat| crate::hud::seatbar::attached::overlaps(mat, &rect))
+    }
+}
+
+/// One die belongs in the open middle, whichever seat rolled it.
+/// On a narrow strip of glass the caption fits beside the die.
+pub(super) fn planar(floor: &Floor, need: &Need, radius: f32) -> Option<(Vec2, f32, Vec2)> {
+    trace!(
+        ?floor,
+        ?need,
+        radius,
+        "Looking for space for the planar die"
+    );
+    // Measure closeness as a fraction of the visible table. A phone can
+    // have only a thin band of glass beside the phase track. A point on
+    // that band beats a point a few pixels nearer on the far rail.
+    let span = floor.free.size().max(Vec2::ONE);
+    let middle = floor.free.center();
+    let centre = floor.dial.map_or(middle, |dial| {
+        dial.center()
+            .clamp(middle - span * 0.20, middle + span * 0.20)
+    });
+    // Sample the strip between the two mats finely enough to fit a die
+    // with less than a quarter of its radius to spare.
+    let step = (radius * 0.15).max(3.).max(floor.free.width() / 320.);
+    let mut points = vec![centre];
+    let mut y = floor.free.min.y;
+    while y < floor.free.max.y {
+        let mut x = floor.free.min.x;
+        while x < floor.free.max.x {
+            points.push(Vec2::new(x, y));
+            x += step;
+        }
+        y += step;
+    }
+    let distance = |p: &Vec2| ((*p - centre) / span).length_squared();
+    points.sort_unstable_by(|a, b| distance(a).total_cmp(&distance(b)));
+    let clear = |area: Rect, rim: bool| {
+        area.intersect(floor.free) == area
+            && !floor.on_mat(area)
+            && (rim || floor.dial.is_none_or(|dial| shared(dial, area) <= 0.))
+            && floor
+                .closed
+                .iter()
+                .chain(&floor.tracks)
+                .all(|other| shared(*other, area) <= 0.)
+    };
+    // At phone height the free strip between the boards can be thinner
+    // than one line of type. Look for an independent space for that line
+    // before pushing the die away from the centre.
+    let room = std::cell::OnceCell::new();
+    // Try a smaller die near the dial before accepting a large one at
+    // the rail. Only use the dial's margin if neither strip has space.
+    let (near, far) = points.split_at(points.partition_point(|p| distance(p) <= 0.20 * 0.20));
+    let clear_of_dial = [near, far].into_iter().flat_map(|area| {
+        [1., 0.85, 0.7, 0.58]
+            .into_iter()
+            .map(move |scale| (area, scale, false))
+    });
+    let on_rim = [0.7, 0.52, 0.4].map(|scale| (points.as_slice(), scale, true));
+    for (area, scale, rim) in clear_of_dial.chain(on_rim) {
+        let size = radius * scale;
+        let mut split = None;
+        for &at in area {
+            let [die, words] = need.parts(at, size);
+            if !clear(die, rim) || !floor.carries(need, at, size) {
+                continue;
+            }
+            let beside = f32::midpoint(die.width(), words.width()) + AIR;
+            let level = die.center().y - words.center().y;
+            for offset in [
+                Vec2::ZERO,
+                Vec2::new(beside, level),
+                Vec2::new(-beside, level),
+            ] {
+                let area = Rect::from_center_size(words.center() + offset, words.size());
+                if clear(area, rim) {
+                    return Some((at, size, offset));
+                }
+            }
+            let options: &Vec<Rect> = room.get_or_init(|| {
+                points
+                    .iter()
+                    .map(|p| Rect::from_center_size(*p, words.size()))
+                    .filter(|area| clear(*area, false))
+                    .collect()
+            });
+            let distance = |r: &Rect| r.center().distance_squared(die.center());
+            if let Some(best) = options
+                .iter()
+                .filter(|r| shared(die.inflate(AIR), **r) <= 0.)
+                .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            {
+                let pair = (at, size, best.center() - words.center());
+                // On a phone the track can divide the glass into two
+                // pockets. Try the other one before reading across it.
+                if best.center().distance(die.center()) <= beside {
+                    return Some(pair);
+                }
+                split.get_or_insert(pair);
+            }
+        }
+        if split.is_some() {
+            return split;
+        }
+    }
+    None
+}
 
 /// The point nearest to where `wish` is where `need` has room for dice `radius` in
 /// size, and the size they have there.
@@ -292,6 +414,49 @@ mod tests {
             boards,
             ..Floor::default()
         }
+    }
+
+    #[test]
+    fn a_smaller_planar_die_beside_the_dial_beats_a_large_one_on_the_rail() {
+        let need = Need::of(1, 0., WORDS);
+        // The 1080p replay leaves 79.7 pixels between the mats. The
+        // smaller die takes 77.3 of them including its clearance.
+        let mut floor = floor(
+            vec![
+                Rect::new(178., 12., 1800., 380.4),
+                Rect::new(162., 460.1, 1757., 860.),
+            ],
+            vec![],
+        );
+        let dial = Rect::new(888.9, 362.2, 1031.1, 479.);
+        floor.dial = Some(dial);
+        let (at, size, offset) = planar(&floor, &need, 59.4).unwrap();
+        let [die, words] = need.parts(at, size);
+        assert!(size < 60. && die.center().distance(dial.center()) < 200.);
+        for rect in [
+            die,
+            Rect::from_center_size(words.center() + offset, words.size()),
+        ] {
+            assert!(shared(dial, rect) <= 0.);
+            assert!(floor.closed.iter().all(|other| shared(*other, rect) <= 0.));
+        }
+    }
+
+    #[test]
+    fn the_planar_caption_stays_with_the_die_when_only_one_side_fits_both() {
+        let need = Need::of(1, 0., WORDS);
+        let mut floor = floor(
+            vec![
+                Rect::new(0., 0., 675., 62.),
+                Rect::new(136., 62., 704., 240.),
+            ],
+            vec![],
+        );
+        floor.free = Rect::new(6., 6., 838., 240.);
+        let (at, size, offset) = planar(&floor, &need, 22.).unwrap();
+        let [die, words] = need.parts(at, size);
+        assert!(die.center().x > 704.);
+        assert!(die.center().distance(words.center() + offset) < 110.);
     }
 
     #[test]

@@ -11,6 +11,42 @@ use baylee_avif::{AlignedPlanes, Bounds, Frame, Player, ROW_ALIGNMENT, Sequence}
 const OPAQUE: &[u8] = include_bytes!("fixtures/opaque.avif");
 
 #[test]
+fn a_still_has_one_bounded_colour_sample_and_needs_no_timing_track() {
+    let bytes = include_bytes!("fixtures/probe.avif");
+    let bounds = &Bounds::SHIPPED_LOOP;
+    let track = Sequence::read(bytes, bounds).unwrap().colour;
+    let first = track.samples[0];
+    // Keep ffmpeg's description of its first image. Replacing the timing
+    // box with padding leaves the item's offset into mdat intact.
+    let field = |tag: &[u8; 4]| bytes.windows(4).position(|s| s == tag).unwrap();
+    let mut still = bytes[..first.offset + first.len].to_vec();
+    still[8..12].copy_from_slice(b"avif");
+    let movie = field(b"moov");
+    still[movie..movie + 4].copy_from_slice(b"free");
+    let size = u32::try_from(first.len + 8).unwrap();
+    let media = field(b"mdat");
+    still[media - 4..media].copy_from_slice(&size.to_be_bytes());
+    let decode = |data: &[u8]| Player::poster(data, bounds, track.width, track.height);
+    // The probe leaves primaries and transfer unspecified. The publisher
+    // states both explicitly, even on a still with the right dimensions.
+    assert!(decode(&still).is_err());
+    let colour = field(b"nclx") + 4;
+    still[colour..colour + 4].copy_from_slice(b"\0\x01\0\x01");
+    let frame = decode(&still).unwrap();
+    assert_eq!((frame.width, frame.height), (track.width, track.height));
+    let mut incomplete = still.clone();
+    let info = field(b"iinf");
+    incomplete[info..info + 4].copy_from_slice(b"free");
+    assert!(decode(&incomplete).is_err());
+    assert!(decode(bytes).is_err());
+    assert!(Player::poster(&still, bounds, 16, 16).is_err());
+    assert!(Player::poster(&still, &Bounds::PICTURE, track.width, track.height).is_err());
+    assert!(decode(&still[..still.len() - 1]).is_err());
+    still.extend_from_slice(b"\0\0\0\x08mdat");
+    assert!(decode(&still).is_err());
+}
+
+#[test]
 fn ffmpegs_sequence_is_read_as_six_frames_of_a_tenth_that_repeat() {
     let seq = Sequence::read(OPAQUE, &Bounds::PICTURE).unwrap();
     let ts = seq.colour.timescale;

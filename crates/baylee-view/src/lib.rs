@@ -395,6 +395,8 @@ pub use turn::{DayNight, Phase, Step};
 /// public division and hand sharing permissions of hidden teams, and adds the
 /// Emperor payload and loss cause. The game type selects which of them the
 /// table snapshot holds.
+/// It also adds the public face-down deck count to the binary
+/// [`LogEvent::Planeswalked`] line, which carries no card identities.
 pub const VIEW_VERSION: u32 = 121;
 
 // ------------------------------------------------------------------- targets

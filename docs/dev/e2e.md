@@ -209,6 +209,43 @@ throws at one eighth speed. The log names each temporary recording directory.
 Use the `virtual_us` timestamps in `frames.jsonl` to play the PNGs at game
 speed. The recorder captures video only, even when the effects are audible.
 
+## Planechase
+
+The ignored `plane_review` tests use a passive offline client and its
+local engine. Set `BAYLEE_E2E_CLIENT` to the dev-control executable and
+`BAYLEE_PLANE_SHOTS` to a fresh directory. `BAYLEE_DEV_WORLDS` names a
+directory of numbered 1280 × 720 trial JPEGs and the trial loop
+`10.avif`. Beside it, `stills/` holds just the JPEGs. Use an isolated
+profile and a display large enough for the UHD window.
+
+Run the table library test
+`planechase_spectator_reconnect_and_replay_back_two_planes` with
+`BAYLEE_PLANE_FIXTURE` set to an existing output directory to write the
+local record and its three positions. For the visual run set that variable
+to the resulting `plane.jsonl`, keeping `plane.json` beside it. Run
+`cargo test -p baylee-client-e2e --test plane_review -- --ignored --test-threads=1`.
+
+For the signed run set `BAYLEE_PLANE_PACK` to the publisher's local
+`public` directory and run just the `signed` tests. The driver starts
+its own loopback server and supplies `BAYLEE_DEV_PLANE_PORT`. It serves
+only the public plane path. Here `BAYLEE_DEV_WORLDS` supplies the two
+trial mats. `BAYLEE_PLANE_ART` may point to a shelf of cached card JPEGs.
+An offline draw never downloads a missing print. The driver also opens
+each type of table with five lands, ends a game during a passage and
+checks the glass with a missing film and a missing still.
+
+The ignored table library test `packed_planes_on_loopback` takes the same
+pack directory. It checks every slot, bad responses and the time to the
+first decoded still at three line speeds without starting a window.
+
+The row check measures the controls and the dealt cards in each offered
+arrangement. The passage check steps the recorded game forward one frame
+at a time. With the scene paused, `POST /seed` with `plane_step_ms`
+advances the glass, mats and dice by that interval. The strip records the world
+number, front radius, mat fade and film opacity in `frames.tsv`. The signed
+strip includes the throw and its landing. The rapid
+pair also seeks back over both changes.
+
 ## Multiplayer and visual checks
 
 `cargo dev e2e scenery_toggles_on_login_gateways_and_lobby` takes three

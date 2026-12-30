@@ -201,6 +201,44 @@ land-driven atmosphere renderer and its full-table blended shader have been
 removed; atmosphere intensity now controls the sky's aurora and sparks. The
 lobby backdrop remains separate from the duel.
 
+In [Planechase](planechase.md) the slab shows the world under the glass.
+`felt.wesl` centres a 16∶9 landscape under the dial and crops it to the
+table. A smooth shoulder scales all three linear channels together. It
+leaves black at zero and brings the lanes down further than the middle.
+Step and turn letters have a dark ground of their own. The sky takes its
+two lights from the horizon. A planeswalk opens from the dial in 1.2 seconds.
+The mats fade out and back over two seconds. Reduced motion and a replay
+seek cut straight to the new plane. A still stands in for a missing or
+parked film, and the ordinary table for a missing still. Low effects
+freeze the film and sky but keep the passage. Ending the game during
+a passage brings the mats back and stops the film.
+
+The [signed media catalog](dev/media.md#client-contract-for-the-first-rollout)
+maps each Oracle ID to desktop and phone renditions. As soon as the public
+command zone changes, even while the die is in flight, the client asks for
+that plane's AVIF still. It cannot know the next plane ahead of time. A
+slow still leaves the old world in place until the new one can open. The
+client checks the signed length and SHA-256 even on a cache hit, then the
+exact size. It asks for at most one matching six-second film from the same
+catalog entry. Hardware AV1 comes first, then hardware HEVC. Only a native
+desktop can fall back to software AV1. Phones use 1280 × 720, desktops
+1920 × 1080. A browser with little memory takes the smaller pair too.
+Low uses the small still alone. The cache holds up to 200 MiB of plane files.
+The two sky colours in `planeworld/palette.rs` are sampled from each horizon.
+
+The plane shares a line with the arrangement menu. On a phone it sits
+between the two side columns with 44-point targets. The camera and stack
+keep the line clear. The controller's name gives way before the plane's.
+The sheet shows both in full, the number of planes left, the rules and
+the last three rolls. It turns the plane print to landscape and uses
+the world's still while the print is missing. In a phone replay the
+perspective stays on the transport, leaving the top line to the plane.
+A seat can roll on the line, at the foot of the sheet or with
+Shift+J. The price and light come from that seat's current offer, even
+in a team. Watching or reading a record never lets a seat roll.
+The public log drives both the history and the [die](#dice-and-coins-on-the-table).
+Seeking or reconnecting restores the history without throwing again.
+
 `felt.wesl` draws polished smoked glass over a slab of midnight mineral that
 channels are cut into, with water and molten rock standing in their beds
 (`glass_at`). The cut has depth to the eye and costs no second pass: the
@@ -10729,13 +10767,13 @@ throw are [`baylee-dice`](../crates/baylee-dice/README.md); the table half is
 `baylee_client_core::dice`.
 
 **The result is the engine's.** It comes in the log (`DiceRolled`,
-`CoinFlipped`), which every seat already reads, so there is no new view field
+`CoinFlipped`, `PlanarDieRolled`), which every seat already reads, so there is no new view field
 and no other random number. The throw is worked out backwards from it. Only
 lines a live socket hears happen are thrown: a telling from the log's first
 line is history (the rule of `reveals`), and a jump in a replay takes the
 dice with it. What one player throws of one kind in one frame is one throw.
 
-**A throw never holds anything up.** It takes no click, stands under every
+**Play during a throw.** It takes no click, stands under every
 question, sheet and plate, and the game goes on beside it. It lies for 1.7 s
 (0.45 s where the next one waits or a card comes to lie under it), at most three wait, and the log has all of
 them. It looks for bare felt between the dial and its player's board, then on that
@@ -10750,6 +10788,7 @@ left out.
 | d100 | two d10, tens and units |
 | any other number of sides | a d20 without figures, the number under it |
 | a coin | a sun for won, a broken star for lost |
+| a planar die | a d6 with four blank faces and our chaos and planeswalk marks |
 
 Under it stands whose throw it is, and the result once it lies: dice that
 roll do not say yet what they will say.
@@ -10786,11 +10825,15 @@ kept at every seat, so the ring does not tell who will begin. Where no such
 ring exists, in a small window with more than four seats or on a phone with
 more than two, everybody's die lies on their own board like any other throw.
 
-**Other sources.** `Duel::throws.throw(player, what)` takes a throw from
-anywhere, and `dice::thrown` is the one place that maps log lines. The planar
-die is ready there: `What::Planar(PlanarFace)`, a d6 with our own two marks
-and four bare faces. Its caption names the player and leaves what it means to
-the format.
+**The planar die.** `dice::thrown` maps each live result to
+`Duel::throws.throw(player, What::Planar(face))`. The die seeks bare glass
+near the dial, clear of the projected mats, cards and labels. It can shrink
+and its caption can move aside. The caption names the roller and, on
+landing, the face. If only one fits, the face replaces the name on
+landing. The passage and the local automatic pass on a plane's
+trigger wait for the face to lie still for 0.45 seconds. A player can
+answer immediately. The engine, the other seats and the watchers keep
+their own time.
 
 With reduced motion the dice lie at once, with one quiet tap. "Short" shows
 the last tumble only, "off" leaves a throw to the log.

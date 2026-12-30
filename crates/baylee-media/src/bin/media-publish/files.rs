@@ -1,8 +1,8 @@
 //! The signer only reads a flat set of eight regular files. It never uses
 //! paths, names, lengths or hashes supplied by a staging manifest.
 
-use super::{Error, MANIFEST, Result};
-use baylee_media::{Catalog, Scene, digest, hex};
+use super::{Error, MANIFEST, PLANE_CATALOG, Result};
+use baylee_media::{Catalog, Scene, hex};
 use std::{
     fs::{self, File},
     io::{Read, Write},
@@ -76,7 +76,7 @@ fn movie(path: &Path, expected: Scene) -> Result<Vec<u8>> {
         return Err(Error::Files);
     }
     let data = read(path, expected.length as usize)?;
-    if data.len() != expected.length as usize || digest(&data) != expected.digest {
+    if !expected.matches(&data) {
         return Err(Error::Mismatch);
     }
     Ok(data)
@@ -124,13 +124,13 @@ pub(super) fn validate(dir: &Path, catalog: &Catalog, signed: bool) -> Result<()
         let name = entry.file_name();
         if !entry.file_type()?.is_file()
             || !(names.iter().any(|expected| name == expected.as_str())
-                || signed && name == MANIFEST)
+                || signed && (name == MANIFEST || name == PLANE_CATALOG))
         {
             return Err(Error::Files);
         }
         count += 1;
     }
-    if count != names.len() + usize::from(signed) {
+    if count != names.len() + 2 * usize::from(signed) {
         return Err(Error::Files);
     }
     for (name, scene) in names.into_iter().zip(catalog.scenes) {

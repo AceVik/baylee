@@ -60,6 +60,7 @@ struct MatParams {
     /// which is why this cannot be a flipped uv and has to be a flag.
     ledge_outer: f32,
     phase_offset: f32,
+    fade: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: MatParams;
@@ -428,7 +429,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             }
         }
         let pigment = varnish(art.rgb, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), time, decoration.x - 1u);
-        let paint = 0.86 * art.a * sqrt(params.accent.w);
+        let paint = 0.86 * art.a * sqrt(params.accent.w) * (1.0 - params.fade);
         let opacity = alpha + (1.0 - alpha) * paint;
         // Warm fireflies on amber prints, cool crystals on blue prints.
         let tint = mix(vec3<f32>(0.46, 0.84, 1.0), vec3<f32>(1.0, 0.68, 0.24), smoothstep(-0.08, 0.08, pigment.r - pigment.b));

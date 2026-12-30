@@ -940,9 +940,7 @@ pub(super) fn ground(q: f32, lean: f32) -> f32 {
 pub struct Canvas {
     /// The window, in logical pixels.
     pub window: Vec2,
-    /// Covered at the top. Nothing any more — kept because the field is what
-    /// a future panel across the top would say so in, and because the framing
-    /// arithmetic below is written in terms of all four sides.
+    /// Height reserved for the plane and any display cutout.
     pub top: f32,
     /// Covered at the bottom: the hand zone.
     pub bottom: f32,
@@ -995,7 +993,7 @@ impl Canvas {
             let margin = edges.margin(window, ui.map_or(1., |s| s.0));
             self.left += margin.x;
             self.right += margin.x;
-            self.top = self.top.max(margin.y);
+            self.top += margin.y;
             self.bottom = self.bottom.max(margin.y);
         }
         self
@@ -1044,7 +1042,15 @@ impl Canvas {
     /// Keep a player's hand space reserved through the last cast and the
     /// next draw. Folded phone, spectator and replay controls really do
     /// change the available viewport, for both layout and camera.
-    pub(crate) fn with_hand(self, duel: &Duel) -> Self {
+    pub(crate) fn with_hand(mut self, duel: &Duel) -> Self {
+        if duel
+            .view
+            .as_ref()
+            .and_then(baylee_client_core::planeworld::plane)
+            .is_some()
+        {
+            self.top = crate::hud::planeplate::clearance(self.window);
+        }
         self.with_drawer(duel.hand_drawn_open, duel.hand_keeps)
             .with_spectator(duel.spectator_layout() && !duel.hand_drawn_open)
             .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)

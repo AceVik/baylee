@@ -339,6 +339,7 @@ pub struct BarRevision {
     roles: Vec<(PlayerId, SeatRole)>,
     /// Whether the game has a day/night designation, which widens the hinge.
     designated: bool,
+    plane: bool,
     /// The interface's language.
     lang: Option<Lang>,
     /// The text step, which the plates are drawn at.
@@ -715,6 +716,7 @@ pub fn sync_seat_bars(
             .collect(),
         designated,
         lang: Some(lang),
+        plane: baylee_client_core::planeworld::plane(view).is_some(),
         step: Some(settings.text_size),
         mark_shown: any_mark.then_some(shown).flatten(),
         emblem_textures: if any_emblems {

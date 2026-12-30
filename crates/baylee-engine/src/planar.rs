@@ -60,6 +60,12 @@ impl std::fmt::Debug for Planar {
 }
 
 impl Planar {
+    /// Number of cards in the face-down deck, excluding the current plane.
+    #[must_use]
+    pub fn remaining(&self) -> u32 {
+        u32::try_from(self.deck.len()).unwrap_or(u32::MAX)
+    }
+
     /// Only the multiset is public. Shuffling the live order with a known
     /// policy seed would let a search recover it by undoing the shuffle.
     #[cfg(any(test, feature = "fork"))]

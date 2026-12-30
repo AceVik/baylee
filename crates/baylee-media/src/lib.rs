@@ -1,15 +1,19 @@
 //! A signed inventory of approved Baylee media. Callers supply the pinned
 //! public key separately and enforce their own minimum accepted revision.
 //!
-//! The signed bytes begin with `baylee-media\0` and version byte 1, then a
+//! The signed bytes begin with `baylee-media\0` and a version byte, then a
 //! big-endian u64 revision, eight (big-endian u32 length, SHA-256) pairs,
-//! a big-endian u16 artwork count and the ordered SHA-256 digests. The final
+//! a big-endian u16 artwork count and the ordered SHA-256 digests. Version
+//! 2 adds a u8 count of planes, each with a 36-byte Oracle ID, a u8 length,
+//! a UTF-8 name and six (length, SHA-256) pairs. Version 1 has no planes. The final
 //! 64 bytes are the Ed25519 signature over all preceding bytes. The domain
 //! and version are part of the signed message. No extensions or padding.
 
 #![forbid(unsafe_code)]
 
+mod planes;
 mod trust;
+pub use planes::{PLANE_ORIGIN, PLANE_PATH, Plane, Rendition};
 pub use trust::{
     approved, baseline, catalog, configured, install_cached, install_live, previous, verify_release,
 };
@@ -17,13 +21,17 @@ pub use trust::{
 use ed25519_dalek::{SIGNATURE_LENGTH, Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
-const DOMAIN: &[u8] = b"baylee-media\0\x01";
+const DOMAIN: &[u8] = b"baylee-media\0";
 const MAX_ARTWORK: usize = 8192;
 const MAX_SCENE: u32 = 32 * 1024 * 1024;
-const MIN_SIGNED_BYTES: usize = DOMAIN.len() + 8 + 8 * (4 + 32) + 2 + SIGNATURE_LENGTH;
+const MIN_SIGNED_BYTES: usize = DOMAIN.len() + 1 + 8 + 8 * (4 + 32) + 2 + SIGNATURE_LENGTH;
+const V1_MAX: usize = MIN_SIGNED_BYTES + MAX_ARTWORK * 32;
 
 /// Hard upper bound on a complete catalog including its signature.
-pub const MAX_SIGNED_BYTES: usize = MIN_SIGNED_BYTES + MAX_ARTWORK * 32;
+pub const MAX_SIGNED_BYTES: usize = V1_MAX + planes::MAX_BYTES;
+
+/// Name of the signed inventory with plane artwork on the media branch.
+pub const PLANE_CATALOG: &str = "catalog-v2.bin";
 
 /// One specific encoding of a background animation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,6 +40,32 @@ pub struct Scene {
     pub length: u32,
     /// SHA-256 over the complete file.
     pub digest: [u8; 32],
+}
+
+impl Scene {
+    const EMPTY: Self = Self {
+        length: 0,
+        digest: [0; 32],
+    };
+
+    /// Check the entire file, including the container, before parsing it.
+    #[must_use]
+    pub fn matches(self, bytes: &[u8]) -> bool {
+        u32::try_from(bytes.len()) == Ok(self.length) && digest(bytes) == self.digest
+    }
+
+    fn read(input: &mut &[u8]) -> Result<Self, Error> {
+        Ok(Self {
+            length: u32::from_be_bytes(take(input)?),
+            digest: take(input)?,
+        })
+    }
+
+    #[cfg(any(feature = "signing", test))]
+    fn write(self, output: &mut Vec<u8>) {
+        output.extend_from_slice(&self.length.to_be_bytes());
+        output.extend_from_slice(&self.digest);
+    }
 }
 
 /// A versioned set of approved media. Authorization to use a particular
@@ -44,6 +78,8 @@ pub struct Catalog {
     pub scenes: [Scene; 8],
     /// Strictly increasing SHA-256 digests, in byte order.
     pub artwork: Vec<[u8; 32]>,
+    /// Public paintings in strictly increasing Oracle ID order.
+    pub planes: Vec<Plane>,
 }
 
 /// A rejection never contains the input, keys or signature.
@@ -64,12 +100,26 @@ pub enum Error {
     /// The artwork list is too long, unordered, ambiguous or incomplete.
     #[error("invalid media artwork list")]
     Artwork,
+    /// Unknown, duplicate, incomplete or oversized plane rendition.
+    #[error("invalid media plane list")]
+    Plane,
     /// Incorrect length or a non-hexadecimal character.
     #[error("invalid hexadecimal encoding")]
     Hex,
 }
 
 impl Catalog {
+    /// The matching inventory for clients which predate plane artwork.
+    #[must_use]
+    pub fn legacy(&self) -> Self {
+        Self {
+            revision: self.revision,
+            scenes: self.scenes,
+            artwork: self.artwork.clone(),
+            planes: Vec::new(),
+        }
+    }
+
     /// True for approved artwork in this catalog.
     #[must_use]
     pub fn permits(&self, digest: &[u8; 32]) -> bool {
@@ -101,7 +151,7 @@ impl Catalog {
                 return Err(Error::Scene);
             }
         }
-        Ok(())
+        self.validate_planes()
     }
 }
 
@@ -125,28 +175,37 @@ pub fn verify(bytes: &[u8], public_key: &[u8; 32]) -> Result<Catalog, Error> {
         .split_last_chunk::<SIGNATURE_LENGTH>()
         .ok_or(Error::Format)?;
     let mut fields = body.strip_prefix(DOMAIN).ok_or(Error::Format)?;
+    let [version] = take(&mut fields)?;
+    if !matches!(version, 1 | 2) || (version == 1 && bytes.len() > V1_MAX) {
+        return Err(Error::Format);
+    }
     let key = VerifyingKey::from_bytes(public_key).map_err(|_| Error::Signature)?;
     key.verify_strict(body, &Signature::from_bytes(signature))
         .map_err(|_| Error::Signature)?;
 
     let revision = u64::from_be_bytes(take(&mut fields)?);
-    let mut scenes = [Scene {
-        length: 0,
-        digest: [0; 32],
-    }; 8];
+    let mut scenes = [Scene::EMPTY; 8];
     for scene in &mut scenes {
-        scene.length = u32::from_be_bytes(take(&mut fields)?);
-        scene.digest = take(&mut fields)?;
+        *scene = Scene::read(&mut fields)?;
     }
     let count = usize::from(u16::from_be_bytes(take(&mut fields)?));
-    let (artwork, remainder) = fields.as_chunks::<32>();
-    if !remainder.is_empty() || artwork.len() != count {
+    if count > MAX_ARTWORK {
+        return Err(Error::Artwork);
+    }
+    let (artwork, mut tail) = fields.split_at_checked(count * 32).ok_or(Error::Format)?;
+    let planes = if version == 2 {
+        planes::read(&mut tail)?
+    } else {
+        Vec::new()
+    };
+    if !tail.is_empty() {
         return Err(Error::Format);
     }
     let catalog = Catalog {
         revision,
         scenes,
-        artwork: artwork.to_vec(),
+        artwork: artwork.as_chunks::<32>().0.to_vec(),
+        planes,
     };
     catalog.validate()?;
     Ok(catalog)
@@ -165,13 +224,16 @@ pub fn sign(catalog: &Catalog, key: &ed25519_dalek::SigningKey) -> Result<Vec<u8
     let count = u16::try_from(catalog.artwork.len()).map_err(|_| Error::Artwork)?;
     let mut output = Vec::with_capacity(MIN_SIGNED_BYTES + catalog.artwork.len() * 32);
     output.extend_from_slice(DOMAIN);
+    output.push(if catalog.planes.is_empty() { 1 } else { 2 });
     output.extend_from_slice(&catalog.revision.to_be_bytes());
     for scene in &catalog.scenes {
-        output.extend_from_slice(&scene.length.to_be_bytes());
-        output.extend_from_slice(&scene.digest);
+        scene.write(&mut output);
     }
     output.extend_from_slice(&count.to_be_bytes());
     output.extend_from_slice(catalog.artwork.as_flattened());
+    if !catalog.planes.is_empty() {
+        planes::write(&mut output, &catalog.planes)?;
+    }
     let signature = key.try_sign(&output).map_err(|_| Error::Signature)?;
     output.extend_from_slice(&signature.to_bytes());
     Ok(output)

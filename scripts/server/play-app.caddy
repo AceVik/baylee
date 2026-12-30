@@ -4,8 +4,8 @@
 # The files are those of play.caddy, from the same signed release: one build,
 # which names its files under /play/ and is a gateway's page there and Baylee's
 # own here. The page knows by its address which of the two it is
-# (`crates/baylee-client/web/boot.js`). Nothing else is served at this origin,
-# and nothing behind it answers: no gateway, no Central, no upload.
+# (`crates/baylee-client/web/boot.js`). Its signed plane files have a separate
+# static directory. Nothing behind it answers: no gateway, no Central, no upload.
 #
 # Install (as root), unchanged; it is the whole site:
 #
@@ -77,6 +77,11 @@ play.baylee.app {
 	}
 
 	encode zstd gzip
+	# Keep public plane files across releases of the page (docs/dev/media.md).
+	@plane path /assets/planes/*.avif /assets/planes/*.mp4
+	file_server @plane {
+		root /opt/baylee/media
+	}
 	file_server {
 		precompressed zstd br
 	}

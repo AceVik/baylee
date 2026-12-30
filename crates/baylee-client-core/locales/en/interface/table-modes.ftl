@@ -12,3 +12,7 @@ ModePlanes2009 = Planes: 2009
 
 # The gateway sent the room back without a mode that was switched on.
 ModeUnknownHost = This gateway cannot host the chosen modes.
+
+# How many cards are face down in the shared planar deck.
+# Arguments: number
+PlaneDeck = Planar deck · { $number }

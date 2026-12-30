@@ -107,6 +107,9 @@ impl State {
         let decoder = match &mut self.decoder {
             Some(decoder) => decoder,
             none => {
+                if film.hardware_only && film.backend == Backend::SoftwareAv1 {
+                    return None;
+                }
                 match Decoder::open(Arc::clone(&film.bytes), film.backend, &Bounds::SHIPPED_LOOP) {
                     Ok(opened) => none.insert(opened),
                     Err(error) => {
@@ -275,7 +278,8 @@ pub(super) fn copy(
     let Some(loops) = loops else {
         return;
     };
-    for lp in loops.iter() {
+    let table = loops.table_film();
+    for lp in loops.iter().chain(&table) {
         let mut state = lp.reel.0.borrow_mut();
         if lp.failed.load(Ordering::Acquire) {
             // For the session: nothing of it is wanted again.
@@ -345,6 +349,11 @@ pub(super) fn copy(
 const FULL: (u32, u32) = (3840, 2160);
 const SMALL: (u32, u32) = (1280, 720);
 
+pub(super) fn small() -> bool {
+    static SMALL_DEVICE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SMALL_DEVICE.get_or_init(|| handheld() || little_memory())
+}
+
 /// The films this browser plays. Hardware takes the full picture, as on the
 /// desktop. Without it the browser's software decoder takes the small AV1
 /// track: on a busy machine of 24 threads the full one took the page from 46
@@ -355,24 +364,13 @@ const SMALL: (u32, u32) = (1280, 720);
 /// None of them is fetched against what the visitor asked of their browser:
 /// a pair is some 33 MB.
 pub(super) async fn rendition() -> Result<Rendition, Still> {
-    if let Some(still) = asked_not_to() {
-        return Err(still);
-    }
-    if !draws_pictures().await.unwrap_or(false) {
-        return Err(Still::NoDecoder);
-    }
-    let modest = handheld() || little_memory();
+    let modest = small();
     let size = if modest { SMALL } else { FULL };
-    for (backend, codec) in [
-        (Backend::HardwareAv1, "av01.0.13M.08"),
-        (Backend::HardwareHevc, "hvc1.1.6.L153.B0"),
-    ] {
-        if decodes(codec, size, true).await {
-            return Ok(Rendition {
-                backend,
-                small: modest,
-            });
-        }
+    if let Some(backend) = plane_decoder(size).await? {
+        return Ok(Rendition {
+            backend,
+            small: modest,
+        });
     }
     if !decodes("av01.0.13M.08", SMALL, false).await {
         return Err(Still::NoDecoder);
@@ -381,6 +379,26 @@ pub(super) async fn rendition() -> Result<Rendition, Still> {
         backend: Backend::SoftwareAv1,
         small: true,
     })
+}
+
+/// Probe the actual movie size. A desktop plane can play even where a
+/// full-size lobby loop exceeds the hardware decoder's limits.
+pub(super) async fn plane_decoder(size: (u32, u32)) -> Result<Option<Backend>, Still> {
+    if let Some(still) = asked_not_to() {
+        return Err(still);
+    }
+    if !draws_pictures().await.unwrap_or(false) {
+        return Err(Still::NoDecoder);
+    }
+    for (backend, codec) in [
+        (Backend::HardwareAv1, "av01.0.13M.08"),
+        (Backend::HardwareHevc, "hvc1.1.6.L153.B0"),
+    ] {
+        if decodes(codec, size, true).await {
+            return Ok(Some(backend));
+        }
+    }
+    Ok(None)
 }
 
 #[wasm_bindgen]

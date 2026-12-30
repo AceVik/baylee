@@ -39,6 +39,82 @@ pub use in_process::{install, install_resumed};
 #[cfg(feature = "dev-control")]
 pub mod snapshot;
 
+/// A passive landscape review starts directly at a real local table.
+///
+/// # Errors
+/// Rejects a bad seat count, an empty deck or a missing engine.
+#[cfg(feature = "dev-control")]
+pub fn plane_table() -> Result<Option<Box<dyn DuelHost>>, String> {
+    use baylee_cards::decks::{load_acceptance, preset_for_all};
+    use baylee_core::preset::{HouseRules, RULES_REVISION, SeatController};
+    const DECKS: &str = include_str!("../../../../data/acceptance-decks.txt");
+    let Ok(count) = std::env::var("BAYLEE_DEV_PLANE_SEATS") else {
+        return Ok(None);
+    };
+    if !crate::harness::offline_pictures() {
+        return Err("a plane review needs a passive offline client".to_owned());
+    }
+    let count = count
+        .parse::<usize>()
+        .ok()
+        .filter(|n| (2..=8).contains(n))
+        .ok_or("expected two to eight seats")?;
+    let home = load_acceptance(DECKS, "Allytifact")?;
+    let house = load_acceptance(DECKS, "Victory")?;
+    let mode = std::env::var("BAYLEE_DEV_PLANE_GAME").ok();
+    let mut decks = vec![if mode.is_some() { &home } else { &house }; count];
+    decks[0] = &home;
+    let mut preset = preset_for_all(fresh_seed(), &decks);
+    preset.seats[0].controller = SeatController::Open;
+    preset.house_rules = HouseRules {
+        rules_revision: RULES_REVISION,
+        ..HouseRules::for_a_table()
+    };
+    if let Some(game) = mode {
+        use baylee_core::preset::{GameType, RoomSetup, SpecialGameType, TableModes};
+        let mut setup = RoomSetup {
+            modes: TableModes::supported(),
+            ..RoomSetup::default()
+        };
+        let kind = match game.as_str() {
+            "duel" => GameType::Duel,
+            "free" => GameType::FreeForAll,
+            "teams" => GameType::Teams,
+            "giant" => {
+                setup.two_headed_giant = true;
+                setup.starting_life = 60;
+                GameType::TwoHeadedGiant
+            }
+            "star" => {
+                setup.game_type = Some(SpecialGameType::Star);
+                GameType::Star
+            }
+            "traitor" => {
+                setup.game_type = Some(SpecialGameType::Traitor(
+                    baylee_core::preset::TraitorSettings::default(),
+                ));
+                GameType::Traitor
+            }
+            _ => return Err(format!("unknown plane table {game}")),
+        };
+        let teams = kind
+            .initial_teams(count)
+            .ok_or("wrong seat count for this game")?;
+        for (seat, team) in preset.seats.iter_mut().zip(teams) {
+            seat.team = team;
+        }
+        baylee_cards::decks::apply_room_setup(&mut preset, &setup)?;
+    }
+    deal_the_dev_board(&mut preset);
+    if preset.house_rules.planar_deck.is_empty() {
+        return Err("BAYLEE_DEV_PLANE must name at least one plane".to_owned());
+    }
+    let names = ["Alma", "Ben", "Cleo", "Dara", "Eli", "Finn", "Gio", "Hana"];
+    let host = install(&preset, PlayerId::new(0), &names[..count])
+        .ok_or("could not start a local plane table")?;
+    Ok(Some(host.0))
+}
+
 #[cfg(test)]
 use baylee_local_link::envelopes::push_host_message;
 pub use baylee_local_link::envelopes::{SeatViews, host_message, try_merge_log_chunk};
@@ -158,6 +234,7 @@ pub fn deal_the_dev_board(preset: &mut GamePreset) {
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_BOARD", DevZone::Battlefield);
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_HAND", DevZone::Hand);
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_COMMANDER", DevZone::Command);
+    deal_the_dev_zone(preset, "BAYLEE_DEV_PLANE", DevZone::Plane);
     deal_the_dev_life(preset);
     if let Err(why) = wear_the_decks_printings(preset, &before, showcase) {
         panic!("BAYLEE_DEV_SEAT_*: {why}");

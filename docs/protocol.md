@@ -338,7 +338,7 @@ leaves a returning commander in exile. The trained AI's encoder 7 parts a group
 of permanents by them from rules revision 6 on, by goaded and returning from
 revision 7, so a record from before converts as it did.
 
-## The planar die and a planeswalk (view 119)
+## The planar die and a planeswalk (views 119 and 121)
 
 A table that plays [Planechase](planechase.md) tells two lines more, both public:
 `LogEvent::PlanarDieRolled` names the player and the face (blank, chaos or
@@ -347,9 +347,10 @@ the plane that is up now, with `first` for the one a game starts on, where
 nobody planeswalked (CR 901.5). A seat that may roll finds the roll among its
 offers, `GrantedActionKind::RollPlanarDie`, with its price as that offer's cost.
 
-No field is new. The plane is an object of type Plane in the planar controller's
-`command` list, for seats and watchers alike, and no worker that sends the
-version-113 layout plays such a table.
+The plane is an object of type Plane in the planar controller's `command`
+list, for seats and watchers alike. From view 121, `Planeswalked.remaining`
+gives the public count of face-down planes. A late watcher and a replay
+seek read the last such entry. The deck's order stays with the engine.
 
 ## Colorless mana pays generic costs first (view 116)
 
