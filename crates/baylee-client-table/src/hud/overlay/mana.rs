@@ -45,14 +45,20 @@ impl Row {
     /// The size of its type: as large as its lines hold the words broken where
     /// they are broken, and never too small to read.
     fn size(&self, space: f32, widths: &Widths<'_>) -> f32 {
-        const SMALLEST: f32 = 11.0;
+        const SMALLEST: f32 = 9.0;
         let em = widths.marked(&self.text).max(1.0);
-        let lines = usize::from(self.lines);
-        let mut size = (0.89 * f32::from(self.lines) * space / em).clamp(SMALLEST, 14.0);
-        while lines > 1 && size > SMALLEST && broken(&self.text, space / size, widths) > lines {
+        let mut size = (0.89 * f32::from(self.lines) * space / em).clamp(11.0, 14.0);
+        while size > SMALLEST && !self.holds(size, space, widths) {
             size = (size - 0.5).max(SMALLEST);
         }
         size
+    }
+
+    /// Whether its lines hold the words at `size`. One line is cut where it
+    /// ends, and never broken.
+    fn holds(&self, size: f32, space: f32, widths: &Widths<'_>) -> bool {
+        let em = size * crate::hud::UI_SCALE;
+        self.lines == 1 || broken(&self.text, space / em, widths) <= usize::from(self.lines)
     }
 
     fn spawn(
@@ -82,6 +88,12 @@ impl Row {
             .id();
         let em = widths.marked(&self.text).max(1.0);
         let scale = self.size(space, widths);
+        // As wide as it is drawn, where it has to be cut to stay in its lines.
+        let drawn = if self.holds(scale, space, widths) {
+            em * scale
+        } else {
+            em * scale * crate::hud::UI_SCALE
+        };
         for pip in self.before {
             let icon = crate::manaui::spawn_pip(commands, fonts, pip, size);
             commands.entity(row).add_child(icon);
@@ -91,7 +103,7 @@ impl Row {
         } else {
             tf_bold(fonts, scale)
         };
-        let words = fit_caption(self.text, self.lines, space, em * scale);
+        let words = fit_caption(self.text, self.lines, space, drawn);
         let text = commands
             .spawn((
                 Text::default(),
