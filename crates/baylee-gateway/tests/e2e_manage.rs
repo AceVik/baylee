@@ -150,7 +150,7 @@ impl House {
         let leader = baylee_cards::pool::rows()
             .iter()
             .find(|c| c.commander && c.identity == "G")
-            .map(|c| c.english_name.to_string())
+            .map(|c| c.english_name.clone())
             .expect("this pool has a green commander");
         let deck = serde_json::json!({
             "name": "led", "format": "commander", "commanders": [leader],
