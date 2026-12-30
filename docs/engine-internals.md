@@ -940,6 +940,16 @@ left in the same instruction counts as it is right after the event. The notes
 are forgotten with the scan. Rules revision 6; below it the rules that stand at
 the scan decide.
 
+From rules revision 8 a battlefield departure looks back (CR 603.10a).
+Before the first permanent moves, `GameState::before_departure` keeps the
+rules that repeat or suppress triggers and the grants in force. Each grant
+keeps its own effect id, its source and wording, and the recipients and
+their controllers. An Equipment still knows its wearer at that point.
+Every move of the instruction shares this record, even when a token enters
+between two moves. The next instruction asks afresh. A Cleric returning
+after a sacrifice cannot give Relic Vial a trigger for that sacrifice.
+The trigger scan drops these records along with the other rules it read.
+
 ### Records kept only for a card that reads them
 
 Some records are kept only in a game with a card that asks for them: base power
@@ -2017,9 +2027,8 @@ all of Young Wolf.
 The bits are read **before** the departure, after the copy and ability layers
 (`return_keyword_counts`, kept with the journal's entry of the move): `move_object`
 clears the object's layer cache (CR 400.7), and afterwards a *granted* undying would
-be gone. What an effect granted as a triggered ability is kept in the same way until
-the triggers are collected, with the last event it stood for
-(`trigger/ended_grants.rs`, from rules revision 8 on).
+be gone. For granted abilities see
+[the rules at the event](#which-rules-about-triggering-an-event-is-asked-about).
 
 What makes them different from prowess is the intervening `if`: "if it had no
 +1/+1 counters on it" is a question about the creature **as it last existed

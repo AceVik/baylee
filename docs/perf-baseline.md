@@ -2177,3 +2177,23 @@ load of 7 to 15.
 The question costs nothing that shows here. A cost below about 6 % would not show: the
 program differs from its own copy by that much in these rows, and by up to 11 % in the
 other paths of the same run.
+
+### A separate grant on each creature (2026-12-30)
+
+`grants/wrath_60/individual` gives each creature its own death trigger. Each
+grant used to walk the journal for every creature before checking which one it
+was given to. With twelve creatures the test counted 2,016 visits to departures.
+Checking the recipient first brings that down to at most 144.
+
+Both builds already kept grants as they stood before a departure at revision 8.
+Only the check before walking the journal changed between them. The figures
+are medians of six paired rounds in alternating order on a shared Mac, 20
+Criterion samples apiece, dev profile with the engine at opt-level 1 and
+debug information off. The small differences in the first two rows are
+within the spread of the rounds.
+
+| Path | Before | After |
+|---|---:|---:|
+| `grants/wrath_60/no_lord` | 568 µs | 555 µs |
+| `grants/wrath_60/a_lord` | 1120 µs | 1088 µs |
+| `grants/wrath_60/individual` | 2378 µs | 1180 µs |

@@ -1121,38 +1121,47 @@ fn collect_for_objects(
         .iter()
         .filter(|fx| is_grant_triggered(fx))
         .map(Granted::in_force);
-    let granted: smallvec::SmallVec<[Granted<'_>; 4]> =
-        if !state.effects.may_grant_triggered() && state.ltb_trigger_grants.is_empty() {
-            smallvec::SmallVec::new()
-        } else if !all_kinds && (!newly_phased_out.is_empty() || !newly_departed.is_empty()) {
-            let phased_out = state
-                .effects
-                .parked_slice()
+    let mut granted: smallvec::SmallVec<[Granted<'_>; 4]> = smallvec::SmallVec::new();
+    if state.effects.may_grant_triggered() || !state.ltb_trigger_grants.is_empty() {
+        granted.extend(in_force);
+        if !all_kinds && (!newly_phased_out.is_empty() || !newly_departed.is_empty()) {
+            granted.extend(
+                state
+                    .effects
+                    .parked_slice()
+                    .iter()
+                    .filter(|fx| fx.source.is_some_and(|s| newly_phased_out.contains(&s)))
+                    .filter(|fx| is_grant_triggered(fx))
+                    .map(Granted::in_force),
+            );
+            // COMPAT(rules_revision 8): only what left with the grantor
+            // was asked, once for the whole batch.
+            if state.rules_revision < ended_grants::REVISION {
+                granted.extend(
+                    state
+                        .ltb_trigger_grants
+                        .iter()
+                        .filter(|fx| {
+                            !state.effects.contains(fx.id)
+                                && fx.source.is_some_and(|s| newly_departed.contains(&s))
+                                && is_grant_triggered(fx)
+                        })
+                        .map(Granted::in_force),
+                );
+            }
+        }
+    }
+    for span in &state.trigger_rules.departures {
+        granted.extend(
+            span.grants
                 .iter()
-                .filter(|fx| fx.source.is_some_and(|s| newly_phased_out.contains(&s)))
-                .filter(|fx| is_grant_triggered(fx))
-                .map(Granted::in_force);
-            in_force
-                .chain(phased_out)
-                .chain(
-                    state
-                        .ended_grants(&newly_departed)
-                        .filter(|grant| is_grant_triggered(grant.effect)),
-                )
-                .collect()
-        // COMPAT(rules_revision 8): below it what stayed on the battlefield was
-        // not asked about a grant that ended.
-        } else if state.rules_revision < ended_grants::REVISION {
-            in_force.collect()
-        } else {
-            in_force
-                .chain(
-                    state
-                        .ended_grants(&[])
-                        .filter(|grant| is_grant_triggered(grant.effect)),
-                )
-                .collect()
-        };
+                .filter(|g| is_grant_triggered(&g.effect))
+                .map(|g| Granted {
+                    effect: &g.effect,
+                    frozen: Some((span, g)),
+                }),
+        );
+    }
     let batch_has_zone_changes = events
         .iter()
         .any(|entry| matches!(entry.event, GameEvent::ZoneChanged { .. }));
@@ -1403,6 +1412,21 @@ fn collect_for_objects(
                 Definition(&'static AbilityDef),
             }
             let fx = grant.effect;
+            // A wipe of N creatures can have N separate grants. Walk the
+            // journal only for the permanent that was given this one.
+            if matches!(fx.filter, crate::effects::EffectFilter::ObjectIs(id, _) if id != permanent)
+            {
+                continue;
+            }
+            let frozen = grant.frozen.map(|(_, grant)| grant);
+            let recipient = if let Some(grant) = frozen {
+                let Some(recipient) = grant.recipient(permanent) else {
+                    continue;
+                };
+                Some(recipient)
+            } else {
+                None
+            };
             let (firing, body) = match &fx.modifier {
                 baylee_cards_dsl::Modifier::GrantTriggered {
                     trigger,
@@ -1461,7 +1485,7 @@ fn collect_for_objects(
                     | Trigger::TappedForTeamwork(_)
                     | Trigger::OneOrMoreBecomeTapped(_)
             );
-            let text = state.effect_text(fx);
+            let text = frozen.map_or_else(|| state.effect_text(fx), |grant| grant.text);
             let context = RuleContext {
                 source: permanent,
                 text,
@@ -1475,20 +1499,23 @@ fn collect_for_objects(
                 Trigger::PhasesOut(_) | Trigger::PhasesOutOrLeavesBattlefield(_)
             );
             let look_back = is_phase_out_trigger || trigger_looks_back(trigger);
-            if (!all_kinds && !look_back) || (phased_out_only && !is_phase_out_trigger) {
+            if (!all_kinds && !look_back)
+                || (phased_out_only && !is_phase_out_trigger && frozen.is_none())
+            {
                 continue;
             }
-            if grant.is_over() && !look_back {
+            if frozen.is_some() && !look_back {
                 continue;
             }
             for entry in events {
-                if !grant.stood_at(entry.seq) {
+                if !grant.stood_at(state, entry, look_back) {
                     continue;
                 }
                 if observes_tap && events::tap_event_object(&entry.event).is_none() {
                     continue;
                 }
-                if phased_out_only
+                if frozen.is_none()
+                    && phased_out_only
                     && !matches!(
                         entry.event,
                         GameEvent::PhaseChanged {
@@ -1499,7 +1526,8 @@ fn collect_for_objects(
                 {
                     continue;
                 }
-                if batch_has_phasing
+                if frozen.is_none()
+                    && batch_has_phasing
                     && (was_phased_out_at(
                         events,
                         permanent,
@@ -1520,18 +1548,26 @@ fn collect_for_objects(
                 {
                     continue;
                 }
-                let source = source_at_event_with_moves(state, obj, &moves, entry.seq, look_back);
+                let source = recipient
+                    .and_then(|r| state.source_object(r.identity))
+                    .unwrap_or_else(|| {
+                        source_at_event_with_moves(state, obj, &moves, entry.seq, look_back)
+                    });
                 if observes_tap && source.zone != Zone::Battlefield {
                     continue;
                 }
-                let controller = if observes_tap {
+                let controller = if let Some(recipient) = recipient {
+                    recipient.controller
+                } else if observes_tap {
                     events::tap_observer_controller(source, entry, &control_changes, &moves)
                 } else {
                     source.controller
                 };
                 // A grant belongs to its recipient's battlefield incarnation,
                 // not the new card in the graveyard (CR 603.10a).
-                let applies = if look_back {
+                let applies = if recipient.is_some() {
+                    true
+                } else if look_back {
                     crate::effects::applies_to_snapshot(state, fx, source)
                 } else if controller == source.controller {
                     crate::effects::applies_to(state, fx, source)
@@ -1541,7 +1577,6 @@ fn collect_for_objects(
                     crate::effects::applies_to(state, fx, &source)
                 };
                 if !applies
-                    || grant.is_said_again(state, source)
                     || !condition_matches(
                         state,
                         firing.condition,
@@ -1660,7 +1695,21 @@ fn collect_for_objects(
                     let event_ability = activated_stack_ability(&entry.event);
                     let event_object_identity =
                         event_object.and_then(|id| event_identity_for(trigger, entry, id, state));
-                    let event_mana_value = cast_mana_value(state, entry);
+                    // COMPAT(rules_revision 8): earlier scans read the last
+                    // move of the card. A blink has already cleared that value.
+                    let event_mana_value = if frozen.is_some() {
+                        entry.departure.as_ref().and_then(|departure| {
+                            let departed = baylee_core::ids::DamageSourceRef {
+                                object: event_object?,
+                                version: departure.version,
+                            };
+                            state
+                                .source_object(departed)
+                                .map(|o| o.characteristics().mana_value())
+                        })
+                    } else {
+                        cast_mana_value(state, entry)
+                    };
                     let event_departure = entry
                         .departure
                         .as_ref()
@@ -1670,7 +1719,10 @@ fn collect_for_objects(
                         event_amount_for(trigger, &entry.event, events, state, controller, context);
                     let found_objects =
                         event_found_for(trigger, &entry.event, events, state, controller, context);
-                    let grantor = fx.source.and_then(|id| state.source_identity(id));
+                    let grantor = frozen.map_or_else(
+                        || fx.source.and_then(|id| state.source_identity(id)),
+                        |grant| grant.grantor,
+                    );
                     for _ in 0..times {
                         let (ability_index, abilities, synthetic_effects, synthetic_target) =
                             match body {
@@ -1699,7 +1751,9 @@ fn collect_for_objects(
                         triggers.push(PendingTrigger {
                             event_counters: event_counters.clone(),
                             text,
-                            source_version: Some(source.version),
+                            source_version: Some(
+                                recipient.map_or(source.version, |r| r.identity.version),
+                            ),
                             related_objects: None,
                             found_objects: found_objects.clone(),
                             grantor,
@@ -1716,7 +1770,7 @@ fn collect_for_objects(
                             source: permanent,
                             ability_index,
                             controller,
-                            timestamp: source.timestamp,
+                            timestamp: recipient.map_or(source.timestamp, |r| r.timestamp),
                             event_object,
                             implicit_target: matches!(trigger, Trigger::Ward)
                                 .then_some(event_object)

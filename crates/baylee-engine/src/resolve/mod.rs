@@ -3024,7 +3024,7 @@ fn bring_up_to_date(state: &mut GameState) {
     // after `exec`, which may have suspended in the middle of one.
     crate::replacement::expire_departed_rules(state);
     state.note_trigger_rules();
-    state.note_ended_grants();
+    state.close_departures();
 }
 
 fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {

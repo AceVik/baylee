@@ -1092,11 +1092,7 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
                     target: None,
                 },
             };
-            s.ltb_trigger_grants
-                .push(crate::trigger::ended_grants::EndedGrant {
-                    effect,
-                    until: None,
-                });
+            s.ltb_trigger_grants.push(effect);
         }),
         ("ltb_controllers", |s, id| {
             s.ltb_controllers.push((id, PlayerId::new(1)));
@@ -1304,7 +1300,7 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
 /// the hash is what it was.
 #[test]
 fn how_far_back_a_grant_stood_changes_the_snapshot_hash() {
-    use crate::trigger::ended_grants::{EndedGrant, REVISION};
+    use crate::trigger::ended_grants::{Departure, REVISION};
     let (mut base, id) = hash_fixture();
     let effect = crate::effects::ContinuousEffect {
         id: baylee_core::ids::EffectId::new(0),
@@ -1327,8 +1323,12 @@ fn how_far_back_a_grant_stood_changes_the_snapshot_hash() {
             .map(|(until, held)| {
                 let mut state = base.clone();
                 state.rules_revision = revision;
-                let effect = effect.clone();
-                state.ltb_trigger_grants.push(EndedGrant { effect, until });
+                state.trigger_rules.departures.push(Departure {
+                    after: last - 2,
+                    until,
+                    rules: Vec::new(),
+                    grants: Vec::new(),
+                });
                 state.grants_held_at = held;
                 state.snapshot_hash()
             })
