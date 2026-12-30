@@ -1725,9 +1725,13 @@ After capturing the inputs, the exporter follows the losing witness from
 the exact divergence against a winning pass. It requires a direct,
 ungrouped, voluntary basic-land tap, an empty pool, a single unit produced,
 no payment opportunity, the recorded pass and an observed step change
-with an empty pool. Ambiguous cases keep only their existing choice label.
-This proves expiry on the witnessed line. It cannot establish that every
-continuation after the tap loses.
+with an empty pool. This proves expiry on the witnessed line. It cannot
+establish that every continuation after the tap loses. Ambiguous cases
+keep only their existing choice label.
+
+An indivisible source that produces more than a useful payment needs
+incurs no penalty, even if the remaining mana expires at the boundary.
+For example, Sol Ring can produce two mana to pay a cost of one.
 
 The cost is 0.002 per verified unit, capped at 0.02 per turn and 0.5 per
 game. Even alternative branches from the same puzzle share those limits

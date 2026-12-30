@@ -177,12 +177,16 @@ mod tests {
 
     // Synthetic prefix only. No play to a result, model, or puzzle corpus.
     fn fixture(hand: &[&str]) -> Result<Session> {
+        position(&["Forest", "Plains", "Grizzly Bears"], hand)
+    }
+
+    fn position(board: &[&str], hand: &[&str]) -> Result<Session> {
         let file = tempfile::NamedTempFile::new()?;
         serde_json::to_writer(
             &file,
             &serde_json::json!({
                 "name": "priority fixture", "life": [20, 20], "hand": hand,
-                "board": [["Forest", "Plains", "Grizzly Bears"], []],
+                "board": [board, []],
                 "library": ["Forest", "Island"], "max_turns": 1,
             }),
         )?;
@@ -240,6 +244,57 @@ mod tests {
             expired(&mut game, &[tap(0), PlayerAction::PassPriority]),
             None
         );
+        Ok(())
+    }
+
+    #[test]
+    fn unavoidable_surplus_from_one_indivisible_payment_is_free() -> Result<()> {
+        let setup = || position(&["Sol Ring"], &["Bonesplitter"]);
+        let mut game = setup()?;
+        let (super::Pending::Priority { legal, .. }, view) =
+            game.view_for_with_context(SEAT).context("priority")?
+        else {
+            anyhow::bail!("expected initial priority");
+        };
+        let source = view.battlefield[0].id;
+        let produce = if legal.mana_abilities.contains(&source) {
+            PlayerAction::ActivateManaAbility { source }
+        } else {
+            let &(_, ability_index) = legal
+                .abilities
+                .iter()
+                .find(|(id, _)| *id == source)
+                .context("Sol Ring mana ability")?;
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index,
+            }
+        };
+        let cast = PlayerAction::CastSpell {
+            card: view.hand[0].id,
+        };
+        let line = [
+            produce,
+            cast,
+            PlayerAction::PassPriority, // resolve the artifact
+            PlayerAction::PassPriority, // leave the main phase
+        ];
+        game.act_slice(SEAT, line[0].clone(), 0)
+            .map_err(anyhow::Error::msg)?;
+        assert_eq!(game.state().players[0].mana_pool.total(), 2);
+        game.act_slice(SEAT, line[1].clone(), 0)
+            .map_err(anyhow::Error::msg)?;
+        assert_eq!(game.state().players[0].mana_pool.total(), 1);
+        let before = game.state().turn;
+        for action in &line[2..] {
+            game.act(SEAT, action.clone()).map_err(anyhow::Error::msg)?;
+            if game.needs_pump() {
+                let _ = game.pump();
+            }
+        }
+        assert_ne!(before.phase, game.state().turn.phase);
+        assert_eq!(game.state().players[0].mana_pool.total(), 0);
+        assert_eq!(expired(&mut setup()?, &line), None);
         Ok(())
     }
 }
