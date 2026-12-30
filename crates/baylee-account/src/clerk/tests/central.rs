@@ -387,7 +387,8 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
         let (name, value) = line.split_once(": ")?;
         name.eq_ignore_ascii_case("referer").then_some(value)
     }) {
-        let path = head.split_whitespace().nth(1).unwrap_or_default();
+        let asked = head.split_whitespace().nth(1).unwrap_or_default();
+        let path = asked.split('?').next().unwrap_or_default();
         let named = (path.to_owned(), from.to_owned());
         // What the website's own page asks for next is not the player's page.
         if path != "/consent" {
@@ -415,7 +416,7 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     if head.starts_with("OPTIONS ") {
         return reply(stream, "204 No Content", &origin, &[]);
     }
-    if head.starts_with("GET /authorize-page ") {
+    if head.starts_with("GET /authorize-page?request=") {
         return reply(stream, "200 OK", "", WEBSITE.as_bytes());
     }
     let length = head
