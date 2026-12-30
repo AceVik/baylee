@@ -244,7 +244,9 @@ finger can answer a controller can answer too.
   any deed, with a new question and with any change of the game, else after six
   seconds. The right stick pressed holds it open until it is pressed again, the
   focus moves or anything is done; Back then puts away the picture and nothing
-  else. The picture says so under the card.
+  else. The picture says so under the card. While none is up Back shuts what is
+  seen, and the card cursor stays where it is. On a telephone the picture stands
+  over the bar of the answers, and held open it has the whole height.
 
 The parts of the table are no `Action`: they are not in the stored keymap, which
 an older client must be able to read.

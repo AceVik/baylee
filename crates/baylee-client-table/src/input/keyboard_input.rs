@@ -282,7 +282,7 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
     }
     if duel.dungeons.open.is_some() {
         super::dungeon::show(duel, None);
-    } else if duel.hovered.is_some() {
+    } else if duel.hovered.is_some() && !fired.by_pad() {
         duel.hovered = None;
         duel.hovered_at = None;
     } else if duel.reveals.current().is_some() {

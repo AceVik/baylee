@@ -685,8 +685,9 @@ pub(super) enum PreviewAt {
     /// the pointer instead, the way an ordinary tooltip does.
     Pointer(Vec2),
     /// A card anywhere that a controller's focus rests on: at a side of the
-    /// table, where it covers as little of the middle as it can.
-    Resting(Rect),
+    /// table, where it covers as little of the middle as it can. Held open, it
+    /// may be larger.
+    Resting(Rect, bool),
     /// A hover with no pointer behind it: the keyboard cursor names a card
     /// without standing anywhere, so the panel falls back to the middle.
     Loose,
@@ -713,7 +714,7 @@ impl PreviewAt {
         };
         match self {
             Self::Card(rect) => Self::Card(of(rect)),
-            Self::Resting(rect) => Self::Resting(of(rect)),
+            Self::Resting(rect, held) => Self::Resting(of(rect), held),
             Self::Pointer(at) => Self::Pointer(at / scale),
             other => other,
         }
@@ -937,7 +938,9 @@ pub(super) fn preview_place(
             window.y - HAND_ZONE_H - 10.0 - panel.y,
         )),
         PreviewAt::Card(rect) => beside(rect, panel, low, high, window),
-        PreviewAt::Resting(rect) => return at_a_side(rect, panel, window, keep_out),
+        PreviewAt::Resting(rect, held) => {
+            return at_a_side(rect, panel, window, keep_out, held);
+        }
         // The pointer is a rectangle of no size: the same arithmetic, with
         // the gap measured from the one point there is.
         PreviewAt::Pointer(p) => beside(Rect::from_corners(p, p), panel, low, high, window),
@@ -945,15 +948,47 @@ pub(super) fn preview_place(
     keep_out.map_or(place, |out| clear_of(place, panel, out, low, high))
 }
 
+/// How far the middle of the table reaches to either side, of the window's
+/// width.
+const MIDDLE: f32 = 0.17;
+
+/// What a resting picture leaves free over and under itself: the corner's
+/// buttons, the seats and the answers. Held open on a telephone it may stand
+/// over the hand and the answers as under a finger, for there is no other room
+/// to read a card in.
+fn resting_edges(window: Vec2, held: bool) -> (f32, f32) {
+    /// The row of seats over the bar.
+    const SEATS: f32 = 46.0;
+    let (top, foot) = crate::hud::sheet_edges(window);
+    if foot >= HAND_ZONE_H {
+        (top, foot + SEATS)
+    } else {
+        (top, if held { 0.0 } else { foot })
+    }
+}
+
+/// The window as a resting picture is fitted into it, for
+/// [`preview_art_size`], which takes the desk's own edges off it: one side of
+/// the table, or of an open sheet, as long as a card can be read there.
+pub(super) fn resting_space(window: Vec2, keep_out: Option<Rect>, held: bool) -> Vec2 {
+    let (top, foot) = resting_edges(window, held);
+    let side = window.x * (0.5 - MIDDLE);
+    let wide = keep_out.map_or(side, |out| {
+        let beside = out.min.x.max(window.x - out.max.x) - PREVIEW_GAP + PREVIEW_INSET;
+        side.min(beside.max(190.0))
+    });
+    Vec2::new(wide, window.y + TOP_CLEAR + HAND_ZONE_H - top - foot)
+}
+
 /// Beside `card`, and out of the middle of the table, where both boards meet
 /// and the questions stand: at the card's own edge where that is clear of it,
 /// else pushed out to one side. The card and `keep_out` are left free before
 /// the middle is.
-fn at_a_side(card: Rect, panel: Vec2, window: Vec2, keep_out: Option<Rect>) -> Vec2 {
-    /// How far the middle reaches to either side, of the window's width.
-    const MIDDLE: f32 = 0.17;
-    let (low, high) = band(panel, window);
-    let y = (card.center().y - panel.y / 2.0).clamp(low.y, high.y);
+fn at_a_side(card: Rect, panel: Vec2, window: Vec2, keep_out: Option<Rect>, held: bool) -> Vec2 {
+    let (low, high) = viewport(panel, window);
+    let (top, foot) = resting_edges(window, held);
+    let floor = (window.y - foot - PREVIEW_INSET - panel.y).max(top);
+    let y = (card.center().y - panel.y / 2.0).clamp(top, floor);
     let half = window.x / 2.0;
     let (from, to) = (half - MIDDLE * window.x, half + MIDDLE * window.x);
     let left_of = |edge: f32| edge - PREVIEW_GAP - panel.x;

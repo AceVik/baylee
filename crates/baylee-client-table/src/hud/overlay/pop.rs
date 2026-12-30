@@ -132,7 +132,7 @@ pub fn toward(at: crate::hud::hand::PreviewAt, place: Vec2, panel: Vec2) -> Vec2
     let centre = place + panel / 2.0;
     match at {
         PreviewAt::Hand(_) => Vec2::Y,
-        PreviewAt::Card(card) | PreviewAt::Resting(card) => {
+        PreviewAt::Card(card) | PreviewAt::Resting(card, _) => {
             (card.center() - centre).normalize_or_zero()
         }
         PreviewAt::Pointer(pointer) => (pointer - centre).normalize_or_zero(),

@@ -7,7 +7,7 @@ use baylee_engine::choice::{LegalActions, Pending};
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
 use super::super::overlay::menu::{GROUND, HUB, Part, share};
-use super::PadButton::{Down, East, Left, Right, South, StickRight, TriggerLeft as MENU, Up};
+use super::PadButton::{Down, East, Left, Menu, Right, South, StickRight, TriggerLeft as MENU, Up};
 use super::answers::board;
 use super::whole::whole_in;
 use super::*;
@@ -112,6 +112,29 @@ fn a_picture_is_held_open_by_one_button_and_back_puts_only_it_away() {
     bench.wait(1);
     assert!(!pictured(&mut bench));
     assert!(bench.sent().is_empty());
+}
+
+/// The cursor stands on a card and no picture is up: Back shuts the menu that is
+/// seen, with one press.
+#[test]
+fn back_is_not_spent_on_a_picture_that_is_not_there() {
+    let mut bench = playing(DESK);
+    bench.plays(&[Right]);
+    bench.wait(130);
+    assert!(!pictured(&mut bench), "it has gone by itself");
+    // In front of a question, and between two of them.
+    for asked in [true, false] {
+        if !asked {
+            bench.app.world_mut().resource_mut::<Duel>().interaction = None;
+        }
+        bench.plays(&[Menu]);
+        bench.wait(10);
+        assert!(bench.app.world().resource::<Duel>().game_menu, "{asked}");
+        bench.plays(&[East]);
+        let duel = bench.app.world().resource::<Duel>();
+        assert!(!duel.game_menu, "one press shuts it: {asked}");
+        assert!(duel.hovered.is_some(), "the cursor stands where it stood");
+    }
 }
 
 /// With a mouse the picture is the pointer's, as it always was.

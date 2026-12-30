@@ -558,7 +558,7 @@ pub fn sync_overlay(
             } else if by_pad.is_some()
                 && let Some(looks) = looks
             {
-                PreviewAt::Resting(looks.at.place)
+                PreviewAt::Resting(looks.at.place, looks.held)
             } else {
                 at
             };
@@ -660,7 +660,8 @@ pub fn sync_overlay(
                 None => super::preview_keys::turn(reading, reverse.is_some() || held),
             };
             // As large as under a finger where the whole table is drawn small.
-            let large = held || keeps.is_some() && ui.as_deref().is_some_and(|ui| ui.0 < 0.8);
+            let on_a_phone = crate::hud::sheet_edges(window).1 < HAND_ZONE_H;
+            let large = held || keeps.is_some() && on_a_phone;
             let guidance = hovered
                 .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
             // What only an administrator's preview says: the others see a blank.
@@ -720,6 +721,8 @@ pub fn sync_overlay(
             let plate = object.and_then(crate::platemat::words_of);
             let fit_window = if held {
                 super::preview::rail::reading_space(window, keep_out, plate.is_some())
+            } else if let Some(looks) = by_pad.and(looks) {
+                super::hand::resting_space(window, keep_out, looks.held)
             } else {
                 window
             };
