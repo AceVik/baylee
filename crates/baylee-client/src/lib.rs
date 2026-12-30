@@ -75,6 +75,7 @@ pub(crate) mod notices;
 // decoder is as good a wall; until then a seat shows letters, and no rank badge on arrival.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod portraits;
+pub(crate) mod raise;
 pub mod report;
 pub(crate) mod reward;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

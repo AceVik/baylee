@@ -107,6 +107,7 @@ mod fought;
 mod gains_suspend;
 mod granted_abilities_and_phasing;
 mod granted_cycling;
+mod granted_last_words;
 mod granted_replicate;
 mod grantor;
 mod graveyard_and_facedown_casting;

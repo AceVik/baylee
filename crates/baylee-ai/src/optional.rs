@@ -627,7 +627,7 @@ impl HeuristicAgent {
         if self.aims_by_side()
             && let Aim::Object(target_id) = aim
             && let Some(target_obj) = view.object(target_id)
-            && let Some(side) = baylee_engine::target_side::effects_side(then, context.x)
+            && let Some(side) = self.read_side(then, context.x)
         {
             let target_is_hostile = hostile(target_obj.controller);
             return match side {

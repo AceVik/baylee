@@ -16,6 +16,8 @@ use baylee_engine::engine::Engine;
 use baylee_engine::state::{CardLookup, GameState};
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 
+#[path = "basics/grants.rs"]
+mod grants;
 #[path = "basics/rally.rs"]
 mod rally;
 
@@ -532,6 +534,7 @@ criterion_group!(
     bench_leave_battlefield,
     bench_stack_drain,
     bench_wide_attack,
+    grants::bench,
     rally::bench
 );
 criterion_main!(basics);

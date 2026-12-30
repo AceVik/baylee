@@ -2014,14 +2014,12 @@ effects come from a `&'static` list rather than from the card: setting the
 bit is the whole of writing the card, and `keywords = KeywordSet::UNDYING` is
 all of Young Wolf.
 
-The bit that is read is the **printed** one. `move_object` clears the
-object's layer cache (CR 400.7) and `Characteristics` falls back to the base,
-so by the time this scan runs a continuous effect that *granted* undying has
-stopped applying and left nothing behind — the same last-known-information
-problem as the counters below, one field over, and not closed: it would need
-a look-back store for the projected keywords. Mikaeus, the Unhallowed is the
-one card in the pool that grants undying, and it is `Coverage::Partial` for
-three reasons of which this is one.
+The bits are read **before** the departure, after the copy and ability layers
+(`return_keyword_counts`, kept with the journal's entry of the move): `move_object`
+clears the object's layer cache (CR 400.7), and afterwards a *granted* undying would
+be gone. What an effect granted as a triggered ability is kept in the same way until
+the triggers are collected, with the last event it stood for
+(`trigger/ended_grants.rs`, from rules revision 8 on).
 
 What makes them different from prowess is the intervening `if`: "if it had no
 +1/+1 counters on it" is a question about the creature **as it last existed

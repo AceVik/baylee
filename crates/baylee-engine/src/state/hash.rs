@@ -69,6 +69,7 @@ impl GameState {
             pending_copied_faces,
             ltb_mana_values,
             ltb_trigger_grants,
+            grants_held_at,
             ltb_controllers,
             ltb_powers,
             ltb_abilities,
@@ -373,11 +374,22 @@ impl GameState {
         if let Some(then) = trigger_rules.hashed(replacement_rules) {
             (691_u16, then).hash(&mut h);
         }
+        // How far back, and not where in a journal, which is not hashed either.
+        let events_since = |seq: u64| self.journal.last_seq().saturating_sub(seq);
         if !ltb_trigger_grants.is_empty() {
             h.usize(ltb_trigger_grants.len());
-            for fx in ltb_trigger_grants {
-                hash_effect(&mut h, fx);
+            for kept in ltb_trigger_grants {
+                hash_effect(&mut h, &kept.effect);
+                // COMPAT(rules_revision 8): below it nothing says how long one
+                // stood.
+                if self.rules_revision >= 8 {
+                    kept.until.map(events_since).hash(&mut h);
+                }
             }
+        }
+        // COMPAT(rules_revision 8): below it nothing reads it.
+        if self.rules_revision >= 8 && self.may_grant_or_repeat_triggers() {
+            (692_u16, events_since(*grants_held_at)).hash(&mut h);
         }
         h.usize(ltb_characteristics.len());
         for (object, was) in ltb_characteristics {

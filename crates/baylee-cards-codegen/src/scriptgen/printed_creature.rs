@@ -65,15 +65,20 @@ pub(super) fn correct(script: &mut CardScript) {
     }
 }
 
+/// The line of the card's text (`card`) that a script describes as `said`, or
+/// the description where no line is it.
+fn as_the_card_says<'a>(card: &'a str, said: &'a str) -> &'a str {
+    line_described(card, said).unwrap_or(said)
+}
+
 /// The line of the card's text (`card`) that a script describes as `said`. A
 /// description may use other words, "all Wizards" for "Wizard creatures": the
 /// line is the one that shares most of its words, two in three at least.
-fn as_the_card_says<'a>(card: &'a str, said: &'a str) -> &'a str {
-    let words = |text: &'a str| text.split_whitespace().collect::<Vec<_>>();
-    let described = words(said);
-    let mut nearest = (said, 0, false);
+pub(super) fn line_described<'a>(card: &'a str, said: &str) -> Option<&'a str> {
+    let described = said.split_whitespace().collect::<Vec<_>>();
+    let mut nearest = ("", 0, false);
     for line in card.lines() {
-        let mut left = words(line);
+        let mut left = line.split_whitespace().collect::<Vec<_>>();
         let all = described.len() + left.len();
         let shared = described
             .iter()
@@ -91,8 +96,8 @@ fn as_the_card_says<'a>(card: &'a str, said: &'a str) -> &'a str {
         }
     }
     match nearest {
-        (line, 667.., false) => line,
-        _ => said,
+        (line, 667.., false) => Some(line),
+        _ => None,
     }
 }
 
@@ -133,7 +138,7 @@ fn asked_and_rest(said: &str) -> (String, String) {
 }
 
 /// A printed text in lower case and without its reminders.
-fn printed(text: &str) -> String {
+pub(super) fn printed(text: &str) -> String {
     without_reminders(text).to_lowercase()
 }
 

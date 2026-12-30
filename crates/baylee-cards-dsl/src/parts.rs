@@ -51,6 +51,8 @@ pub enum Part<'a> {
     Metric(&'a crate::SpellCastMetric),
     /// What a static ability does.
     Modifier(&'a crate::Modifier),
+    /// What may be targeted.
+    Target(&'a crate::TargetSpec),
     /// What an ability triggers on.
     Trigger(&'a crate::Trigger),
 }

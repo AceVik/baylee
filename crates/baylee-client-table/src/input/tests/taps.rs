@@ -381,3 +381,48 @@ fn a_click_on_a_scrollbar_inside_a_card_s_row_chooses_nothing() {
         "the row answers for its card"
     );
 }
+
+/// The hand of a phone sinks as a card is chosen, so the second tap falls on
+/// a hand that peeks: it plays the chosen card and does not open the hand.
+#[test]
+fn over_a_hand_that_peeks_only_the_chosen_card_is_played() {
+    use baylee_client_core::BoardModel;
+    use baylee_client_core::board::Openings;
+    use baylee_client_core::test_support::ViewBuilder;
+
+    let view = ViewBuilder::new(2)
+        .with_hand(vec![("Ornithopter", 0, 30), ("Ornithopter", 0, 31)])
+        .build();
+    let board = BoardModel::from_view(&view, Openings::none(), &[], crate::cardart::registry());
+    let [chosen, other] = [board.hand[0].id, board.hand[1].id];
+    let mut app = hand_app();
+    *app.world_mut().resource_mut::<crate::Duel>() = crate::Duel {
+        board: Some(board),
+        hand_keeps: 45.0,
+        ..window_with(vec![], vec![chosen, other])
+    };
+    let tap = |app: &mut bevy::app::App, object| {
+        let card = row_card(app, object);
+        finger_down(app, card);
+        app.update();
+        finger_up(app, card);
+        finger_click(app, card);
+        app.update();
+        let duel = app.world().resource::<crate::Duel>();
+        (
+            duel.armed.as_ref().map(|a| a.object),
+            duel.outbox().to_vec(),
+        )
+    };
+    assert_eq!(tap(&mut app, chosen), (None, vec![]), "it opens the hand");
+    app.world_mut()
+        .resource_mut::<crate::Duel>()
+        .hand_drawn_open = true;
+    assert_eq!(tap(&mut app, chosen), (Some(chosen), vec![]));
+    app.world_mut()
+        .resource_mut::<crate::Duel>()
+        .hand_drawn_open = false;
+    assert_eq!(tap(&mut app, other), (Some(chosen), vec![]), "it opens it");
+    let sent = vec![PlayerAction::CastSpell { card: chosen }];
+    assert_eq!(tap(&mut app, chosen), (None, sent));
+}

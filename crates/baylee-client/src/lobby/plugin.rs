@@ -28,7 +28,7 @@ impl Plugin for LobbyPlugin {
         app.add_systems(
             PostUpdate,
             field::lift_form
-                .before(bevy::ui::UiSystems::Layout)
+                .before(crate::raise::Raise)
                 .run_if(resource_exists::<UiScale>),
         );
         app.add_message::<bevy::window::FileDragAndDrop>();
@@ -99,6 +99,7 @@ impl Plugin for LobbyPlugin {
         orders::register(app);
         // The pointer's shape over the lobby and every table.
         crate::cursor::install(app);
+        crate::raise::install(app);
         // The wheel scrolls every list the same way; the lobby remembers
         // where its own were left (`remember_wheel`).
         baylee_client_kit::scroll::install(app);

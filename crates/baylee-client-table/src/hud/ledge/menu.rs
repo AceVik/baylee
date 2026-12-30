@@ -515,9 +515,17 @@ pub fn sync_menu(
     // Which way the panel is going. A change of direction restarts the
     // movement; a redraw in the same direction leaves it where it is, so a
     // concession armed inside an open panel does not reopen it.
+    let page = |of: &MenuRevision| (of.guidance.is_some(), of.remembered.is_some());
+    let turned = page(&next) != page(&revision);
     if next.open == fold.closing {
         fold.closing = !next.open;
         fold.t = 0.0;
+        // It opens at its head, wherever it was left the last time.
+        if next.open {
+            commands.entity(panel).insert(ScrollPosition::default());
+        }
+    } else if turned {
+        commands.entity(panel).insert(ScrollPosition::default());
     }
     (*revision).clone_from(&next);
 

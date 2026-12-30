@@ -7,12 +7,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Register current permanent rules through the shared state synchronizer.
     pub(crate) fn sync_static_effects(&mut self) {
         self.state.sync_board_rules(&self.lookup);
+        // Not while a resolution is held: the instruction it is in goes on, and
+        // what it moves next leaves together with what it has moved.
+        if self.resolution.is_none() {
+            self.state.close_ended_grants();
+        }
     }
 }
 
 impl crate::state::GameState {
     /// Keeps the effect table in sync with the battlefield: registers
     /// static abilities of permanents, drops effects whose source left.
+    ///
+    /// It can run between two moves of one instruction, when the first of them
+    /// put something onto the battlefield (`Self::capture_entry_history`), so it
+    /// does not say that an event is over.
     #[allow(clippy::too_many_lines)] // Phasing, lapsed rules and provenance-aware registration form one sync pass.
     pub(crate) fn sync_board_rules(&mut self, lookup: &impl CardLookup) {
         use baylee_cards_dsl::Duration;
@@ -201,14 +210,6 @@ impl crate::state::GameState {
                     index: index as u32,
                     base: abilities.base_text(index),
                 };
-                let context = crate::text_changes::RuleContext {
-                    source: id,
-                    text: origin.resolve(&self.text_changes),
-                    resolved_name: None,
-                    resolved_subtype: None,
-                    reference: None,
-                    event_mana_value: None,
-                };
                 let registered = self
                     .effects
                     .iter()
@@ -223,19 +224,8 @@ impl crate::state::GameState {
                                 .is_none_or(|(_, text)| *text == origin)
                     })
                     .map(|fx| fx.id);
-                let this_lost = lost || crate::layers::ability_is_lost(self, obj, index as u32);
-                let gone_with_the_ability = (this_lost && !outlives_its_ability(sa.layer))
-                    || (text_lost && !outlives_its_rules_text(sa.layer));
-                if gone_with_the_ability
-                    || sa.condition.is_some_and(|condition| {
-                        !crate::eval::condition_holds_with_context(
-                            self, controller, context, condition,
-                        )
-                    })
-                {
-                    if let Some(effect) = registered {
-                        lapsed.push(effect);
-                    }
+                if self.static_says_nothing(obj, index, sa, controller, origin) {
+                    lapsed.extend(registered);
                     continue;
                 }
                 if let Some(effect) = registered {
@@ -301,9 +291,7 @@ impl crate::state::GameState {
                 if (lost && !outlives_its_ability(layer))
                     || (text_lost && !outlives_its_rules_text(layer))
                 {
-                    if let Some(effect) = registered {
-                        lapsed.push(effect);
-                    }
+                    lapsed.extend(registered);
                     continue;
                 }
                 if registered.is_none() {
@@ -328,8 +316,9 @@ impl crate::state::GameState {
         let (emblems, lapsed_emblems) = emblem_statics(self, lookup);
         lapsed.extend(lapsed_emblems);
         if !lapsed.is_empty() {
-            self.effects
-                .remove_where(|effect| lapsed.contains(&effect.id));
+            self.end_effects(self.last_event_before_a_lapse(), |effect| {
+                lapsed.contains(&effect.id)
+            });
         }
         to_register.extend(
             emblems
@@ -347,6 +336,82 @@ impl crate::state::GameState {
         self.sync_replacement_rules(lookup);
         #[cfg(any(test, feature = "test-support"))]
         crate::ability_log::note_sources(self, lookup);
+    }
+
+    /// Whether the static ability `sa`, at `index` of `obj`, says nothing now:
+    /// `obj` lost it and it is not one that goes on (CR 613.6), or its condition
+    /// does not hold.
+    fn static_says_nothing(
+        &self,
+        obj: &crate::object::GameObject,
+        index: usize,
+        sa: &baylee_cards_dsl::StaticAbility,
+        controller: PlayerId,
+        origin: crate::text_changes::TextOrigin,
+    ) -> bool {
+        let now = obj.characteristics();
+        let lost =
+            now.abilities_lost.is_some() || crate::layers::ability_is_lost(self, obj, index as u32);
+        (lost && !outlives_its_ability(sa.layer))
+            || (now.rules_text_lost && !outlives_its_rules_text(sa.layer))
+            || sa.condition.is_some_and(|condition| {
+                let context = crate::text_changes::RuleContext {
+                    source: obj.id,
+                    text: origin.resolve(&self.text_changes),
+                    resolved_name: None,
+                    resolved_subtype: None,
+                    reference: None,
+                    event_mana_value: None,
+                };
+                !crate::eval::condition_holds_with_context(self, controller, context, condition)
+            })
+    }
+
+    /// The effects that grant or repeat triggered abilities and that the next
+    /// [`Self::sync_board_rules`] would end although their source is still
+    /// there. Asked between two instructions, where it changes nothing.
+    pub(crate) fn lapsed_trigger_grants(
+        &self,
+    ) -> smallvec::SmallVec<[baylee_core::ids::EffectId; 4]> {
+        self.effects
+            .iter()
+            .filter(|fx| crate::trigger::ended_grants::is_about_triggering(&fx.modifier))
+            .filter(|fx| self.static_has_lapsed(fx))
+            .map(|fx| fx.id)
+            .collect()
+    }
+
+    fn static_has_lapsed(&self, fx: &crate::effects::ContinuousEffect) -> bool {
+        use crate::effects::EffectOrigin;
+        let source = fx.source.and_then(|id| self.object(id));
+        let Some(source) = source.filter(|object| object.zone == Zone::Battlefield) else {
+            return false;
+        };
+        if let EffectOrigin::GrantedStatic(grant) = fx.origin {
+            return !self.effects.iter().any(|by| {
+                by.id == grant
+                    && !self.static_has_lapsed(by)
+                    && crate::effects::granted_static_for(self, by, source).is_some()
+            });
+        }
+        let text = self
+            .effect_text_overrides
+            .iter()
+            .find(|(id, _)| *id == fx.id);
+        let Some(&(_, origin)) = text.filter(|_| fx.origin == EffectOrigin::Static) else {
+            return false;
+        };
+        let crate::text_changes::TextOrigin::Ability {
+            source: of, index, ..
+        } = origin
+        else {
+            return false;
+        };
+        let index = index as usize;
+        let abilities = source.printed_abilities(self.bases.as_ref());
+        of.version == source.version
+            && matches!(abilities.iter().nth(index), Some(AbilityDef::Static(sa))
+                if self.static_says_nothing(source, index, sa, source.controller, origin))
     }
 
     /// Drops the replacement rules of sources that left the battlefield,

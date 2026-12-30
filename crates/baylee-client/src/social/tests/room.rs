@@ -445,3 +445,46 @@ fn the_box_with_the_caret_says_so() {
     rig.frames(1);
     assert_eq!(served(&rig), None);
 }
+
+/// While a phone's keyboard writes for the chat its window stands on it and keeps
+/// inside the screen, and it comes down again with the keyboard.
+#[cfg(feature = "dev-control")]
+#[test]
+fn the_window_stands_on_the_keyboard() {
+    use crate::softkeys::{Place, SoftKeyboard};
+    use baylee_client_core::lobby::FieldKind;
+    use baylee_client_core::textbuf::TextBuffer;
+
+    let mut rig = rig();
+    rig.app.world_mut().resource_mut::<ChatUi>().open = true;
+    rig.frames(3);
+    let stands = |rig: &mut Rig| {
+        let world = rig.app.world_mut();
+        let mut windows = world.query_filtered::<&Node, With<crate::social::window::LobbyChat>>();
+        let node = windows.single(world).unwrap();
+        let (Val::Px(foot), Val::Px(height)) = (node.bottom, node.height) else {
+            panic!("{:?}, {:?}", node.bottom, node.height);
+        };
+        (foot, foot + height)
+    };
+    let before = stands(&mut rig);
+    assert!(before.0 < 300.0);
+
+    let mut soft = SoftKeyboard::default();
+    soft.pretend(300);
+    rig.app.insert_resource(soft);
+    rig.frames(2);
+    assert_eq!(stands(&mut rig), before, "it writes for another field");
+
+    let field = &TextBuffer::new("");
+    let mut soft = rig.app.world_mut().resource_mut::<SoftKeyboard>();
+    soft.serve(Place::Chat, FieldKind::Message, field);
+    rig.frames(2);
+    let raised = stands(&mut rig);
+    assert!((raised.0 - 300.0).abs() < 0.5, "{raised:?}");
+    assert!(raised.1 <= 720.0, "{raised:?}");
+
+    rig.app.insert_resource(SoftKeyboard::default());
+    rig.frames(2);
+    assert_eq!(stands(&mut rig), before);
+}

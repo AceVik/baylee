@@ -1077,7 +1077,7 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
             s.ltb_mana_values.push((id, 3));
         }),
         ("ltb_trigger_grants", |s, id| {
-            s.ltb_trigger_grants.push(crate::effects::ContinuousEffect {
+            let effect = crate::effects::ContinuousEffect {
                 id: baylee_core::ids::EffectId::new(999),
                 source: Some(id),
                 controller: PlayerId::new(0),
@@ -1091,7 +1091,12 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
                     effects: &[],
                     target: None,
                 },
-            });
+            };
+            s.ltb_trigger_grants
+                .push(crate::trigger::ended_grants::EndedGrant {
+                    effect,
+                    until: None,
+                });
         }),
         ("ltb_controllers", |s, id| {
             s.ltb_controllers.push((id, PlayerId::new(1)));
@@ -1292,6 +1297,45 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
         })
         .collect();
     assert!(blind.is_empty(), "the snapshot hash cannot see {blind:?}");
+}
+
+/// How long a granted ability stood, and since when it has not been asked, decide
+/// what still triggers from rules revision 8 on. Below it neither is read, and
+/// the hash is what it was.
+#[test]
+fn how_far_back_a_grant_stood_changes_the_snapshot_hash() {
+    use crate::trigger::ended_grants::{EndedGrant, REVISION};
+    let (mut base, id) = hash_fixture();
+    let effect = crate::effects::ContinuousEffect {
+        id: baylee_core::ids::EffectId::new(0),
+        source: None,
+        controller: PlayerId::new(0),
+        origin: crate::effects::EffectOrigin::Resolution,
+        layer: baylee_cards_dsl::Layer::Ability,
+        timestamp: 0,
+        duration: baylee_cards_dsl::Duration::Indefinitely,
+        filter: crate::effects::EffectFilter::object(&base, id),
+        modifier: baylee_cards_dsl::Modifier::Rule(baylee_cards_dsl::StaticRule::TriggersAgain),
+    };
+    base.effects.register(effect.clone());
+    let last = base.journal.last_seq();
+    assert!(last > 2, "events to count back over");
+    let hashes = |revision| {
+        [None, Some(last), Some(last - 1)]
+            .into_iter()
+            .flat_map(|until| [(until, last), (until, last - 2)])
+            .map(|(until, held)| {
+                let mut state = base.clone();
+                state.rules_revision = revision;
+                let effect = effect.clone();
+                state.ltb_trigger_grants.push(EndedGrant { effect, until });
+                state.grants_held_at = held;
+                state.snapshot_hash()
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
+    assert_eq!((hashes(REVISION), hashes(REVISION - 1)), (6, 1));
 }
 
 /// Two identical pending abilities can resolve against different second players.

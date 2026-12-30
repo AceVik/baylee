@@ -37,6 +37,7 @@ mod dust_to_dust;
 mod eerie_procession;
 mod eldritch_evolution;
 mod entreat_the_dead;
+mod epic_fight;
 mod essence_filter;
 mod fabricate;
 mod fade_away;
