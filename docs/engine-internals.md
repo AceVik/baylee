@@ -452,6 +452,16 @@ not turn face up for that assignment. Strike-step membership remains separate
 (CR 510.4); the restriction neither moves a first striker into the regular
 step nor allows a double striker to assign damage in either step.
 
+### Exerting an attacker (CR 508.1g, 701.43d)
+
+From rules revision 9 the attacker's controller chooses whether to exert
+before the mana window. The declaration carries the source version and
+ability index through payment. A failed payment leaves no exertion.
+Paying a cost can create one reflexive trigger for that clause. It enters
+the same ordering pass as the attack and exertion triggers. There is no
+priority between choosing the attackers and exerting one. Earlier games
+keep the resolving choice.
+
 ### What must attack, and what may attack whom (CR 508.1c–d)
 Combat restrictions and requirements are statics the layers carry as rules
 modifiers (`Layer::Text`, beside the other modifiers that change what a

@@ -11,6 +11,7 @@ mod bribery;
 mod brilliant_plan;
 mod burning_fields;
 mod cave_in;
+mod concussive_bolt;
 mod cone_of_flame;
 mod demon_s_grasp;
 mod devastate;

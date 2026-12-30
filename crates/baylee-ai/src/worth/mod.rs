@@ -4011,6 +4011,20 @@ impl HeuristicAgent {
         }
     }
 
+    /// Compare the skipped untap with the reflexive effect and exertion
+    /// triggers. No ability is on the stack during declaration (CR 508.1g).
+    #[must_use]
+    pub fn exert_attacker(&self, view: &PlayerView, attacker: ObjectId) -> bool {
+        let Some(object) = view.object(attacker) else {
+            return false;
+        };
+        let effects = printed_list(object)
+            .iter()
+            .find_map(baylee_engine::trigger::attack_exertion)
+            .unwrap_or_default();
+        self.exert_may_worth(view, Origin::of(view, attacker), effects, 0)
+    }
+
     /// Whether `"you may exert ~"` (`[Effect::ExertSource]`) is worth taking
     /// given a trailing reflexive payoff or any `Trigger::Exerted` listeners on
     /// this seat's battlefield (CR 701.43a, CR 603.12).

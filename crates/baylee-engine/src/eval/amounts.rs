@@ -7,6 +7,56 @@ use crate::zone::{Zone, ZoneLocation};
 use baylee_cards_dsl::{Amount, CounterKind, Filter, ZoneSel};
 use baylee_core::ids::{ObjectId, PlayerId};
 
+/// Equipment an attacking creature wore when it left. The equipment can
+/// still be in play, detached or worn by someone else (CR 608.2h).
+pub(crate) fn departed_equipment(
+    amount: &Amount,
+    state: &GameState,
+    source: ObjectId,
+    version: Option<u32>,
+) -> Option<u32> {
+    use baylee_core::generated::subtypes::artifact::EQUIPMENT;
+    // COMPAT(rules_revision 9): only live attachments were counted.
+    if state.rules_revision < 9 {
+        return None;
+    }
+    let (filter, greatest) = match amount {
+        Amount::CountOf {
+            filter,
+            zone: ZoneSel::Battlefield,
+        } => (*filter, false),
+        Amount::GreatestManaValueAmong(filter) => (*filter, true),
+        _ => return None,
+    };
+    if !matches!(
+        filter,
+        Filter::And([Filter::HasSubtype(EQUIPMENT), Filter::AttachedToSource])
+    ) {
+        return None;
+    }
+    let version = version?;
+    if state.object(source).is_some_and(|o| o.version == version) {
+        return None;
+    }
+    let worn = state.journal.departure_attachments(source, version)?;
+    let equipment = worn.iter().filter_map(|&id| {
+        let chars = state.last_known_characteristics(id).or_else(|| {
+            state
+                .object_or_departed(id)
+                .map(crate::object::GameObject::characteristics)
+        })?;
+        chars
+            .subtypes
+            .contains(EQUIPMENT)
+            .then(|| chars.mana_value())
+    });
+    Some(if greatest {
+        equipment.max().unwrap_or(0)
+    } else {
+        u32::try_from(equipment.count()).unwrap_or(u32::MAX)
+    })
+}
+
 /// "The tapped creature's power" (station, CR 702.184a): the permanent the
 /// payment of `paid_on`'s cost tapped, at its power now if it is still on
 /// the battlefield as that object, and as it last existed there otherwise
@@ -427,6 +477,9 @@ pub(crate) fn amount_with_event_amount(
         return 0;
     };
     let this = context.source;
+    if let Some(value) = departed_equipment(amount, state, this, source_version) {
+        return value;
+    }
     let eval_nested = |inner: &Amount| {
         amount_with_event_amount(inner, state, you, context, x, source_version, event_amount)
     };

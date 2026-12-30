@@ -17,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::CAZUR_RUTHLESS_STALKER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ukkima, Stalking Shadow",
         mana_cost = mana!("{1}{U}{B}"),

@@ -612,8 +612,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(card)
                 .map_or(0, |o| o.counters.get(baylee_cards_dsl::CounterKind::Time));
-            if remaining == 1 {
-                // Last counter removed: cast it without paying (CR 702.62a).
+            // COMPAT(rules_revision 9): the last counter used to disappear
+            // without an event. Now queue_new_triggers sees the removal
+            // and schedules the cast as it does for time travel (CR 702.62).
+            if remaining == 1 && self.state.rules_revision < 9 {
                 if let Some(obj) = self.state.object_mut(card) {
                     obj.counters.set(baylee_cards_dsl::CounterKind::Time, 0);
                 }
@@ -624,7 +626,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         version: self.state.object(card).map_or(0, |o| o.version),
                     },
                 ));
-            } else if remaining > 1 {
+            } else if remaining > 0 {
                 crate::replacement::remove_counters(
                     &mut self.state,
                     card,

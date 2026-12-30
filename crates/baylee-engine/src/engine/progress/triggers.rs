@@ -267,6 +267,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         let track_mana_spent = self.state.per_turn.track_mana_types_spent.0;
         if let Some(object) = self.state.object_mut(top) {
+            // A reflexive copy keeps its parent beside the synthetic body.
+            if trigger.synthetic_effects.is_some()
+                && let Some(parent) = &trigger.abilities
+            {
+                object.take_abilities(parent.clone());
+            }
             if source_snow_spent > 0 {
                 object
                     .riders
@@ -2180,19 +2186,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         };
         let condition = if loc.index == baylee_core::ids::AbilityRef::SYNTHETIC {
-            obj.riders
-                .iter()
-                .find_map(|rider| match rider {
-                    crate::object::Rider::SyntheticCondition(cond) => Some(**cond),
-                    _ => None,
-                })
-                .filter(|c| {
-                    !matches!(
-                        c,
-                        baylee_cards_dsl::Condition::Station(_)
-                            | baylee_cards_dsl::Condition::TriggerOnly(_)
-                    )
-                })
+            obj.riders.iter().find_map(|rider| match rider {
+                crate::object::Rider::SyntheticCondition(cond) => Some(**cond),
+                _ => None,
+            })
         } else {
             let abilities = obj.own_abilities.as_ref().map_or_else(
                 || {
@@ -2204,18 +2201,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 },
                 crate::copiable_abilities::AbilityDefs::from,
             );
-            abilities
-                .get(loc.index as usize)
-                .and_then(crate::trigger::intervening_clause)
-                .filter(|c| {
-                    !matches!(
-                        c,
-                        baylee_cards_dsl::Condition::Station(_)
-                            | baylee_cards_dsl::Condition::TriggerOnly(_)
-                    )
+            let ability = abilities.get(loc.index as usize);
+            // COMPAT(rules_revision 9): the event filter used to be
+            // checked only when the ability triggered.
+            if self.state.rules_revision >= 9
+                && let Some(failed) = ability.and_then(|def| {
+                    trigger::printed_conditions::selector_failed(&self.state, obj, loc.source, def)
                 })
+            {
+                return failed;
+            }
+            ability.and_then(crate::trigger::intervening_clause)
         };
-        if condition.is_none() {
+        if matches!(
+            condition,
+            None | Some(
+                baylee_cards_dsl::Condition::Station(_)
+                    | baylee_cards_dsl::Condition::TriggerOnly(_)
+            )
+        ) {
             return false;
         }
         if condition == Some(baylee_cards_dsl::Condition::RelatedCardStillExiled) {

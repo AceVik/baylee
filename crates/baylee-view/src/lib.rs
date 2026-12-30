@@ -386,7 +386,8 @@ pub use turn::{DayNight, Phase, Step};
 /// sends the frozen version-113 layout plays such a table.
 ///
 /// 120 adds the specialized table snapshot, two patch fields and the
-/// private reveal offer. Ordinary frames keep their previous bytes.
+/// private reveal offer. The appended prompts `YesNoPrompt::Exert` and
+/// `YesNoPrompt::SearchAndShuffle` are used from rules revision 9.
 pub const VIEW_VERSION: u32 = 120;
 
 // ------------------------------------------------------------------- targets

@@ -18,7 +18,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::JENNY_FLINT),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Madame Vastra",
         mana_cost = mana!("{2}{G}{U}"),

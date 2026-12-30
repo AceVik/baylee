@@ -13,7 +13,7 @@ card!(
     scryfall_id = "2bcf1ed6-5e5b-4035-9d21-f84ac4fc4fbd",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sandstorm Crasher",
         mana_cost = mana!("{3}{R}"),

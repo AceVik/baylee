@@ -20,7 +20,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING.union(KeywordSet::VIGILANCE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krond the Dawn-Clad",
         mana_cost = mana!("{G}{G}{G}{W}{W}{W}"),

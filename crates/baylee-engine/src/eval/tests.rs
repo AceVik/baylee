@@ -1643,3 +1643,46 @@ fn intervening_if_spent_to_cast_amounts_read_source_incarnation_lki() {
 }
 
 mod filters;
+
+#[test]
+fn untapped_intervening_clause_reads_the_departure_even_after_return() {
+    use crate::{event::Cause, zone::ZonePosition};
+    use baylee_cards_dsl::ZoneRef;
+    static CHECK: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Untapped]);
+    let mut state = empty_state();
+    state.rules_revision = baylee_core::preset::RULES_REVISION;
+    let id = creature(&mut state, P0, KeywordSet::EMPTY);
+    let version = state.object(id).unwrap().version;
+    state
+        .move_object(
+            id,
+            ZoneLocation::Exile(P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    state
+        .move_object(
+            id,
+            ZoneLocation::Battlefield,
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    state.set_tapped(id, true);
+    let context = live_context(&state, id);
+    assert_eq!(
+        last_known::source_matches(&state, &CHECK, P0, context, Some(version)),
+        Some(true)
+    );
+    assert_eq!(
+        last_known::source_matches(
+            &state,
+            &Filter::InZone(ZoneRef::Battlefield),
+            P0,
+            context,
+            Some(version)
+        ),
+        None
+    );
+}

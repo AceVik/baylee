@@ -2505,3 +2505,44 @@ fn an_open_x_reads_as_open() {
         "Wähle eine Zahl (0 oder mehr)"
     );
 }
+
+#[test]
+fn exert_question_names_the_attacker_and_cannot_use_a_standing_answer() {
+    let attacker = obj(25);
+    let question = YesNoPrompt::Exert { attacker };
+    let prompt = Prompt::YesNo {
+        question,
+        whose: None,
+    };
+    let names = |id| (id == attacker).then(|| "Glorybringer".to_string());
+    for (lang, start) in [
+        (Lang::En, "Exert Glorybringer?"),
+        (Lang::De, "Glorybringer erschöpfen?"),
+    ] {
+        assert!(
+            prompt
+                .headline_naming(lang, Turn::Mine, None, false, &names)
+                .starts_with(start)
+        );
+    }
+    assert!(!question.automatable());
+    assert!(question.declining_does_nothing());
+}
+
+#[test]
+fn optional_search_names_the_shuffle_without_offering_a_graveyard() {
+    let question = YesNoPrompt::SearchAndShuffle;
+    let prompt = Prompt::YesNo {
+        question,
+        whose: None,
+    };
+    for (lang, words) in [(Lang::En, "shuffle"), (Lang::De, "mischen")] {
+        assert!(
+            prompt
+                .headline_naming(lang, Turn::Mine, None, false, &|_| None)
+                .contains(words)
+        );
+    }
+    assert!(!question.automatable());
+    assert!(question.declining_does_nothing());
+}

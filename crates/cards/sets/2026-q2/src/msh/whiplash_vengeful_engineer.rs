@@ -24,7 +24,7 @@ card!(
     scryfall_id = "6f6e6767-4d20-469c-9f4b-7286b8cc1979",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Whiplash, Vengeful Engineer",
         mana_cost = mana!("{B}"),

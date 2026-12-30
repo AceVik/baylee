@@ -21,7 +21,7 @@ card!(
         toughness = Some(2),
     ),],
     abilities = &[
-        static_ability!(Filter::This, Modifier::BlocksEachAttackerIfAble),
+        static_ability!(Filter::This, Modifier::MustBlock),
         static_ability!(
             Filter::And(&[Filter::CREATURE, Filter::Attacking, Filter::AttackingYou]),
             Modifier::ModifyPT(-1, 0),

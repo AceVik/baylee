@@ -230,7 +230,28 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         }
         Effect::CreateTokenN { token, amount } => {
             let count = amount2(&amount, state, you, res);
-            let made = create_tokens_with_text(state, you, token, None, count, res.text);
+            // The reader writes repeated investigations as a count of the
+            // standard Clue. Each one is a separate creation for replacements
+            // such as Peregrin Took (CR 701.16a, 614.5). Read X just once.
+            // COMPAT(rules_revision 9): earlier games made one batch.
+            let made = if state.rules_revision >= 9
+                && count > 1
+                && token.subtypes == [baylee_core::generated::subtypes::artifact::CLUE]
+                && token.name == "Clue"
+            {
+                let mut made = Vec::new();
+                for _ in 0..count {
+                    made.extend(create_tokens_with_text(
+                        state, you, token, None, 1, res.text,
+                    ));
+                    if state.numeric_failure.is_some() || state.has_left(you) {
+                        break;
+                    }
+                }
+                made
+            } else {
+                create_tokens_with_text(state, you, token, None, count, res.text)
+            };
             remember_created_tokens(state, res, &made);
             None
         }

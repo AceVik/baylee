@@ -6,7 +6,7 @@
 //! Set: EOC #2 — Edge of Eternities Commander | Scryfall ID: 46900ec7-eb18-45c4-8e90-a48b665cfdee | Oracle ID: 554df866-3dbb-4811-8573-6033481591aa
 // IMPLEMENTED — station (tap another creature you control as the cost, its
 // power in charge counters, sorcery speed), artifact-creature at 8+, 8+
-// flying, the 8+ artifact hexproof/indestructible grant, and the 1+ modal
+// flying, the 8+ artifact hexproof/indestructible grant, and the 1+
 // counter trigger. Both sentences after a station symbol are that symbol's
 // (CR 722.2): the grant is printed in the 8+ striation beside Flying.
 
@@ -69,34 +69,28 @@ card!(
             Modifier::AddKeyword(HEXPROOF_INDESTRUCTIBLE),
             condition = Some(Condition::Station(8))
         ),
-        // 1+: modal combat trigger (a +1/+1 counter or two charge
-        // counters on up to one other artifact). The permanent has it while
-        // it has a charge counter, so it triggers only then; once triggered
-        // it resolves whatever happens to the Spacecraft (CR 113.7a).
-        modal_triggered!(
+        // The controller names up to one target on the stack and chooses
+        // the kind of counter on resolution, only for a target (CR 608.2d).
+        triggered!(
             Trigger::StepBegin {
                 step: StepKind::CombatBegin,
                 whose: PlayerRel::You,
             },
-            &[
-                // "up to one other target artifact": with nothing else on
-                // the board this trigger still goes on the stack and does
-                // nothing, where a count of exactly one would take it off.
-                mode!(
-                    &[Effect::AddCounter {
-                        kind: CounterKind::P1P1,
-                        amount: Amount::Fixed(1),
-                    }],
-                    targets = Some(TargetReq::up_to_one(TargetSpec::Object(&OTHER_ARTIFACT)))
-                ),
-                mode!(
-                    &[Effect::AddCounter {
-                        kind: CounterKind::Charge,
-                        amount: Amount::Fixed(2),
-                    }],
-                    targets = Some(TargetReq::up_to_one(TargetSpec::Object(&OTHER_ARTIFACT)))
-                ),
-            ],
+            &[Effect::ForEachTarget {
+                effects: &[Effect::ChooseOne {
+                    choices: &[
+                        Effect::AddCounter {
+                            kind: CounterKind::P1P1,
+                            amount: Amount::Fixed(1),
+                        },
+                        Effect::AddCounter {
+                            kind: CounterKind::Charge,
+                            amount: Amount::Fixed(2),
+                        },
+                    ],
+                }],
+            }],
+            targets = Some(TargetReq::up_to_one(TargetSpec::Object(&OTHER_ARTIFACT))),
             condition = Some(Condition::Station(1))
         ),
     ],

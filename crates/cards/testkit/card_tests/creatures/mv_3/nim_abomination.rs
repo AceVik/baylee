@@ -167,3 +167,11 @@ fn nim_abomination_drains_only_while_it_stands_untapped_at_your_end_step() {
          condition and not decoration"
     );
 }
+
+#[test]
+fn nim_abomination_after_departure() {
+    baylee_card_testkit::card_tests::departure::untapped(
+        card_index("b0713b1e-544d-4549-9371-61ac7f6c2a6a"),
+        baylee_card_testkit::card_tests::departure::When::End,
+    );
+}

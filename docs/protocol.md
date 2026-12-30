@@ -846,6 +846,99 @@ upkeep begins and when the ability resolves. Thran Lens leaves spells on
 the stack their printed colors. The legacy table holds the 45 previous
 definitions for games below this revision.
 
+Revision 9 asks each attacker's controller whether to exert it during
+declaration (CR 508.1g, 701.43d). `YesNoPrompt::Exert { attacker }` names
+the public permanent. Declining leaves no attack trigger. Accepting pays
+only when the declaration succeeds. The reflexive ability then stacks
+with other waiting triggers and its controller chooses targets as usual.
+Below revision 9 the same definitions ask on resolution. The new prompt
+is appended in view 120. Protocol 70 and the frozen layout stay as they
+were, since a revision 0 game cannot ask it.
+
+This covers Ahn-Crop Champion, Ahn-Crop Crasher, Anep, Vizier of Hazoret,
+Battlefield Scavenger, Bitterblade Warrior, Champion of Rhonas, Clockwork
+Droid, Devoted Crop-Mate, Emberhorn Minotaur, Glory-Bound Initiate,
+Glorybringer, Gust Walker, Hooded Brawler, Khenra Scrapper, Nef-Crop
+Entangler, Oketra's Avenger, Resolute Survivors, Rhet-Crop Spearmaster,
+Rhonas's Stalwart, Rohirrim Chargers, Sandstorm Crasher, Tah-Crop Elite,
+Themberchaud, Trueheart Twins, Vizier of the True and Watchful Naga.
+
+Revision 9 also changes three readings of existing definitions.
+
+- Partner with and Turtle Tracks ask each targeted player whether to
+  search, before any inspection or shuffle. View 120 appends
+  `YesNoPrompt::SearchAndShuffle` for this choice. A player can accept
+  and fail to find a card (CR 701.23b). Below 9 the search always began.
+- A restriction on blocking for all creatures, your creatures or opposing
+  creatures includes later arrivals (CR 611.2c). This covers Concussive
+  Bolt, Cosmotronic Wave, Hazardous Blast, Jace, Arcane Strategist, Keeper
+  of Keys, Reverse the Polarity, Tezzeret's Gatebreaker and Veiling Oddity.
+  Suspend now records the last time counter removed at upkeep. Below 9
+  that removal was silent and blocking restrictions fixed their set.
+- A source that left in response still answers a question about its last
+  state on the battlefield (CR 608.2h), even after returning. That includes
+  its attachments. Below 9 the battlefield guard asked about the live card.
+  This covers Angelic Sell-Sword, Erebos's Emissary, Everflame Eidolon,
+  Genesis Chamber, Howling Mine, Krond the Dawn-Clad, Nim Abomination,
+  Reservoir Kraken, Targ Wrangler, Tetsuo, Imperial Champion and Whiplash,
+  Vengeful Engineer.
+
+Deadly Brew and Rise of the Witch-king gather sacrifices before moving
+any creature. Mind Swords, Mindleech Ghoul and Nicol Bolas, God-Pharaoh
+keep every hand choice private until the last player chooses. These use
+the same card selections in active player order (CR 101.4). Below
+revision 9 each card moved as soon as its owner chose it.
+
+Revision 9 treats each investigation as a separate token creation
+(CR 701.16a). Below 9 repeated investigations made a single batch.
+This applies to Armed with Proof, Carnage Interpreter, Confirm Suspicions,
+Constable Odo, Detective's Satchel, Disorder in the Court, Ethereal
+Investigator, Ezrim, Agency Chief, Follow Him, Lonis, Genetics Expert,
+Piper Wright, Publick Reporter, Resonance Technician, Secrets of the Key,
+Sophina, Spearsage Deserter, Tivit, Seller of Secrets and Wavesifter.
+
+Ogre Savant, Revenant Patriarch and Steamcore Weird check the mana spent
+as they enter, before asking for targets (CR 603.4). Below revision 9
+these triggers checked only as they resolved.
+
+Tracker, Karplusan Yeti and Gargantuan Gorilla use the departed source's
+last power when it deals damage (CR 608.2h). A returned card cannot take
+the damage back. Below revision 9 these effects required a live dealer.
+
+Revision 9 carries four choices across the instructions that use them.
+
+- Oko, Shadowmoor Scion's emblem keeps the creature type chosen as it
+  was created. Below 9 the emblem had no chosen type.
+- Aurora Shifter's reflexive copy retains the beginning-of-combat
+  ability that made the trigger (CR 707.9a). Below 9 the copy lost it.
+- Dan Lewis grants equip and the power bonus to the artifacts his effect
+  made Equipment in layer 4 (CR 613.6). Below 9 both grants missed them.
+- Aid from the Cowl lets its controller put a revealed nonpermanent on
+  the bottom. Below 9 that card was forgotten when nothing could enter.
+
+Revision 9 reads two counts of the source as questions about its last
+battlefield state (Archmage's Newt and Replicating Ring, CR 608.2h).
+Below 9 the count fell to zero on departure. Three event conditions are
+checked again on resolution (Obscura Ascendancy, Phyrexian Totem and
+Senu, Keen-Eyed Protector). Park Heights Pegasus checks only as it draws.
+Below 9 the first three checked only on triggering and the Pegasus checked
+at both times (CR 603.4).
+
+Thirteen definitions change in revision 9, with their former text in
+`legacy`. Everybody Lives! stops direct wins. Jasmine Dragon Tea Shop
+can pay to activate an Ally. Machine God's Effigy copies a land creature
+as an artifact alone. Scarecrow's protection lasts even if it leaves in
+response. Tireless Provisioner chooses Food or Treasure on resolution.
+Provoke and Watchdog require one block even if the blocker can take
+a second attacker. Commander's Insight counts the targeted player's
+commander casts. Svogthos, the Restless Tomb keeps counting as the
+number of creature cards in the graveyard changes. Axgard Armory finds
+at most one Aura and one Equipment. Heroism prevents combat damage
+and leaves damage that cannot be prevented intact. Inspirit, Flagship
+Vessel names a target before its controller chooses the counters on
+resolution. Whippoorwill lets the creature die and exiles its card
+from the graveyard when the delayed trigger resolves.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting

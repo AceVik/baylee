@@ -723,11 +723,46 @@ pub(super) fn exec_choice(
             finds,
             optional,
         } => {
+            // Partner with and "any number of target players may each
+            // search". Other searches use 'optional' for "up to" as well,
+            // which still instructs the player to search (CR 701.23).
+            // COMPAT(rules_revision 9): these offers began as searches.
+            let ask = state.rules_revision >= 9
+                && owner_searches
+                && optional
+                && mana_value.is_none()
+                && match (library, filter, finds) {
+                    (PlayerRel::Chosen, baylee_cards_dsl::Filter::Named(_), [find]) => {
+                        *find == baylee_cards_dsl::Find::HAND
+                    }
+                    (PlayerRel::EventPlayer, baylee_cards_dsl::Filter::And(parts), [find]) => {
+                        *find == baylee_cards_dsl::Find::BATTLEFIELD
+                            && *parts
+                                == [
+                                    baylee_cards_dsl::Filter::LAND,
+                                    baylee_cards_dsl::Filter::HasSupertype(
+                                        baylee_core::types::SupertypeSet::BASIC,
+                                    ),
+                                ]
+                    }
+                    _ => false,
+                };
             // A player the relation cannot name (a target that has gone)
             // searches nothing.
             let library = players_of(library, state, you, res).first().copied()?;
             // Ours to search and to take, or theirs to do both.
             let searcher = if owner_searches { library } else { you };
+            if ask {
+                if !super::search::allowed(state, res, library, searcher) {
+                    return None;
+                }
+                res.awaiting = Some(AwaitingOp::ConfirmOptionalSearch { filter, finds });
+                return Some(Pending::YesNo {
+                    player: searcher,
+                    prompt: YesNoPrompt::SearchAndShuffle,
+                    source: resolving_ability(state, res),
+                });
+            }
             // The number is the resolution's, read once as the search
             // begins: the sacrifice was paid before any of this, and a
             // search does not change it.

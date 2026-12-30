@@ -18,7 +18,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::ROCKSTEADY_MUTANT_MARAUDER),
     keywords = KeywordSet::DEATHTOUCH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bebop, Skull & Crossbones",
         mana_cost = mana!("{1}{B}"),

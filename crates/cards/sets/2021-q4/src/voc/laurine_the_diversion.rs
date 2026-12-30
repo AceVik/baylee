@@ -23,7 +23,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::KAMBER_THE_PLUNDERER),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Laurine, the Diversion",
         mana_cost = mana!("{2}{R}"),

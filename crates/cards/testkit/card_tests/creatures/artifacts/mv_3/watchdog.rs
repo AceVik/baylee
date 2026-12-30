@@ -80,3 +80,34 @@ fn tapped_watchdog_neither_weakens_attackers_nor_has_to_block() {
     lk::through_combat(&mut e);
     assert_eq!(e.state().players[0].life, 18);
 }
+
+#[test]
+fn watchdog_one_block_suffices() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0, P1};
+    use baylee_core::generated::index::BRAVE_THE_SANDS;
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[gray_ogre(), GRIZZLY_BEARS],
+            &[watchdog(), BRAVE_THE_SANDS],
+            &[],
+            &[],
+        );
+        let a = on_battlefield(&e, P0, gray_ogre()).unwrap();
+        let b = on_battlefield(&e, P0, GRIZZLY_BEARS).unwrap();
+        let dog = on_battlefield(&e, P1, watchdog()).unwrap();
+        lk::attack(&mut e, &[a, b]);
+        assert!(
+            e.apply(P1, PlayerAction::DeclareBlockers { blockers: vec![] })
+                .is_err()
+        );
+        let answer = e.apply(
+            P1,
+            PlayerAction::DeclareBlockers {
+                blockers: vec![(dog, b)],
+            },
+        );
+        assert_eq!(answer.is_ok(), revision >= 9, "{answer:?}");
+    }
+}

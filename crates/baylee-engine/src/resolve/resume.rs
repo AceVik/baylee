@@ -1754,6 +1754,27 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
+        AwaitingOp::ExileHands {
+            player,
+            count,
+            remaining,
+            mut selected,
+        } => {
+            for &id in chosen {
+                if let Some(obj) = state.object(id) {
+                    selected.push((
+                        player,
+                        baylee_core::ids::DamageSourceRef {
+                            object: id,
+                            version: obj.version,
+                        },
+                    ));
+                }
+            }
+            if let Some(pending) = super::exile_hands::ask(state, res, count, remaining, selected) {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::DiscardChain {
             player,
             count,

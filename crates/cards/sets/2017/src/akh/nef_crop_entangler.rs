@@ -13,7 +13,7 @@ card!(
     scryfall_id = "768e0458-a524-49d7-b481-273d6616e16f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nef-Crop Entangler",
         mana_cost = mana!("{1}{R}"),

@@ -2321,7 +2321,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             (Pending::YesNo { player: p, .. }, PlayerAction::YesNo(answer)) if *p == player => {
                 if self.attack_sacrifice.is_some() {
-                    return self.answer_attack_phyrexian(answer);
+                    return self.answer_attack_yes_no(answer);
                 }
                 if matches!(self.pending_plan, Some(PlanKind::OwedTokens)) {
                     self.pending_plan = None;

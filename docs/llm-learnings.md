@@ -9968,3 +9968,24 @@ their Oracle text, and what they needed from the engine.
   `BAYLEE_TEST_RULES_REVISION=8` a test of old behaviour fails because it is old.
   Compare the failures at the revision before with those at this one, then run the
   shared ones without the override.
+
+## 2026-12-30 — Ask before starting a search or declaring an attacker
+
+An optional search has two independent decisions. First the player can
+decline without seeing the library or shuffling. After consenting they can
+still fail to find a card with the stated quality (CR 701.23b). Check the
+journal as well as the hand. Partner with can name another player, who
+makes both decisions.
+
+An exert cost in an attack declaration belongs to the attacker's
+controller, including on a shared team turn. The first priority window
+comes after payment. A target of "when you do" is chosen for the reflexive
+trigger, and a declined cost puts no such ability on the stack (CR 508.1g,
+701.43d). Compare the same attack in a game below revision 9 before
+changing how these clauses are read.
+
+A count of tokens alone cannot distinguish investigating twice from a
+single creation of two Clues. Peregrin Took supplies the witness. It adds
+a Food once per creation (CR 614.5), so two investigations make two Foods.
+For a repeated keyword, count the triggers. A single keyword flag can
+represent multiple instances through the layer calculation.

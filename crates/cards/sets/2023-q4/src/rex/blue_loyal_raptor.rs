@@ -22,7 +22,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::OWEN_GRADY_RAPTOR_TRAINER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blue, Loyal Raptor",
         mana_cost = mana!("{2}{G}{U}"),

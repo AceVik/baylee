@@ -25,7 +25,7 @@ card!(
     oracle_id = "dc39c52b-9bee-4cec-a970-1867314944ef",
     scryfall_id = "5aa96f63-d5c3-47d3-a54d-a67883406fc5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Erebos's Emissary",
         mana_cost = mana!("{3}{B}"),

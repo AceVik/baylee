@@ -17,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::SILVAR_DEVOURER_OF_THE_FREE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trynn, Champion of Freedom",
         mana_cost = mana!("{3}{W}"),

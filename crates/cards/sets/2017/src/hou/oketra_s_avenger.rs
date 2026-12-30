@@ -11,7 +11,7 @@ card!(
     oracle_id = "8f064160-3afe-408a-85b4-b335eae8571c",
     scryfall_id = "06a644b4-a2f7-4219-935b-237936b07948",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oketra's Avenger",
         mana_cost = mana!("{1}{W}"),

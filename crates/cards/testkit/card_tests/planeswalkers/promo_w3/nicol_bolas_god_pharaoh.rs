@@ -77,3 +77,11 @@ fn nicol_bolas_god_pharaoh_burn_and_ultimate() {
     assert_eq!(engine.state().object(ring).unwrap().zone, Zone::Exile);
     assert!(on_battlefield(&engine, p1, forest()).is_some());
 }
+
+#[test]
+fn nicol_bolas_god_pharaoh_gathers_choices() {
+    baylee_card_testkit::card_tests::simultaneous::hand(
+        card_index("cb33e07b-9599-4979-991f-df0c43ddac31"),
+        simultaneous::Hand::Bolas,
+    );
+}

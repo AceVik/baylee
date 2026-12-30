@@ -17,7 +17,7 @@ card!(
     scryfall_id = "8897c406-fdec-44af-bc66-eacf245874a8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     partner = PartnerKind::PartnerWith(index::SOULBLADE_CORRUPTER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soulblade Renewer",
         mana_cost = mana!("{4}{G}"),

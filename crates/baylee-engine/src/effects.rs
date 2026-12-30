@@ -1788,6 +1788,17 @@ pub(crate) fn applies_to_snapshot(
     {
         return false;
     }
+    // COMPAT(rules_revision 9): the grant once rechecked a type
+    // exclusion even after the same ability had added that subtype.
+    if state.rules_revision >= 9
+        && matches!(
+            fx.modifier,
+            Modifier::GrantActivatedDefinition(_) | Modifier::GrantStatic { .. }
+        )
+        && let Some(applied) = crate::layers::subtype_grant(state, obj, fx)
+    {
+        return applied;
+    }
     matches_filter(state, fx, obj)
 }
 

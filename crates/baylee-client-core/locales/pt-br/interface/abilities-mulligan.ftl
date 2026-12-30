@@ -160,3 +160,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Mão inicial: começar o jogo com { $card } no campo de batalha com um marcador de sorte? Se fizer isso, você exila um card da sua mão.
 LuckOfferYes = Ao campo de batalha, exilar um card
 LuckOfferNo = Manter na mão
+
+ExertAttacker = Exaurir esta criatura atacante? Ela não será desvirada durante sua próxima etapa de desvirar.
+
+ExertNamedAttacker = Exaurir { $card }? Essa criatura não será desvirada durante sua próxima etapa de desvirar.
+
+SearchAndShuffleAsk = Procurar no grimório e depois embaralhá-lo?

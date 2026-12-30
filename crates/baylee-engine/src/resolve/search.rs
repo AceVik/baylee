@@ -801,7 +801,16 @@ pub(super) fn resume_consent(
         }
         Some(AwaitingOp::ConfirmOptionalSearch { filter, finds }) => {
             res.awaiting = None;
-            let you = res.controller;
+            // The chosen player (or the current player of the loop) owns
+            // the decision and the library, even under Opposition Agent.
+            let you = match res.effects.get(res.pc) {
+                Some(Effect::SearchLibraryOf {
+                    library,
+                    owner_searches: true,
+                    ..
+                }) => *players_of(*library, state, res.controller, res).first()?,
+                _ => res.controller,
+            };
             if answer {
                 begin_search(
                     state,

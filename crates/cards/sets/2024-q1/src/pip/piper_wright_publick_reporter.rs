@@ -19,7 +19,7 @@ card!(
     scryfall_id = "916bf331-455a-4694-93d3-15dcf6971072",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Piper Wright, Publick Reporter",
         mana_cost = mana!("{1}{U}"),

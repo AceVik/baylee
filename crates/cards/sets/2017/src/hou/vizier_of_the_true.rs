@@ -12,7 +12,7 @@ card!(
     oracle_id = "0e31d70e-2b5e-4c32-81cf-aed2a13e8aa5",
     scryfall_id = "c1800882-e886-48d5-ac85-0a8e5841dc9a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vizier of the True",
         mana_cost = mana!("{3}{W}"),

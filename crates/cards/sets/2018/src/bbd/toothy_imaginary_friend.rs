@@ -17,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::PIR_IMAGINATIVE_RASCAL),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Toothy, Imaginary Friend",
         mana_cost = mana!("{3}{U}"),

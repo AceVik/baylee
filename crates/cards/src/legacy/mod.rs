@@ -532,28 +532,36 @@ mod r7_spirit_bonds;
 mod r7_szarel_genesis_shepherd;
 mod r8_acrobatic_cheerleader;
 mod r8_avenging_arrow;
+mod r8_axgard_armory;
 mod r8_cautious_survivor;
 mod r8_charred_graverobber;
 mod r8_codie_vociferous_codex;
+mod r8_commander_s_insight;
 mod r8_compound_fracture;
 mod r8_cynical_loner;
 mod r8_defiant_survivor;
 mod r8_emeria_the_sky_ruin;
+mod r8_everybody_lives;
 mod r8_executioner_s_swing;
 mod r8_felidar_guardian;
 mod r8_glimmer_seeker;
 mod r8_growth_cycle;
 mod r8_hagra_diabolist;
+mod r8_heroism;
 mod r8_house_cartographer;
 mod r8_incremental_blight;
 mod r8_incremental_growth;
+mod r8_inspirit_flagship_vessel;
+mod r8_jasmine_dragon_tea_shop;
 mod r8_kezzerdrix;
 mod r8_kona_rescue_beastie;
+mod r8_machine_god_s_effigy;
 mod r8_mortuary_mire;
 mod r8_mystic_sanctuary;
 mod r8_nesting_grounds;
 mod r8_padeem_consul_of_innovation;
 mod r8_photon_lady_of_light;
+mod r8_provoke;
 mod r8_questing_phelddagrif;
 mod r8_rebellious_captives;
 mod r8_red_guardian_super_soldier;
@@ -564,16 +572,21 @@ mod r8_rootwise_survivor;
 mod r8_rulik_mons_warren_chief;
 mod r8_salt_vampire;
 mod r8_savior_of_the_small;
+mod r8_scarecrow;
 mod r8_shrewd_storyteller;
 mod r8_sorrow_s_path;
 mod r8_soulherder;
+mod r8_svogthos_the_restless_tomb;
 mod r8_the_lady_of_otaria;
 mod r8_thran_lens;
+mod r8_tireless_provisioner;
 mod r8_torment_of_scarabs;
 mod r8_torsten_founder_of_benalia;
 mod r8_treacherous_greed;
 mod r8_tuktuk_scrapper;
 mod r8_veteran_survivor;
+mod r8_watchdog;
+mod r8_whippoorwill;
 mod r8_witch_s_cottage;
 
 /// One card's definition below the revision that changed it.
@@ -750,6 +763,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::AWE_FOR_THE_GUILDS,
         fixed_in: 3,
         old: &r2_awe_for_the_guilds::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::AXGARD_ARMORY,
+        fixed_in: 9,
+        old: &r8_axgard_armory::CARD,
     },
     Row {
         card: baylee_core::generated::index::BALDUVIAN_DEAD,
@@ -985,6 +1003,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::COME_BACK_WRONG,
         fixed_in: 6,
         old: &r5_come_back_wrong::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::COMMANDER_S_INSIGHT,
+        fixed_in: 9,
+        old: &r8_commander_s_insight::CARD,
     },
     Row {
         card: baylee_core::generated::index::COMMANDER_WILLIAM_RIKER,
@@ -1280,6 +1303,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ETHEREAL_ELK,
         fixed_in: 6,
         old: &r5_ethereal_elk::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::EVERYBODY_LIVES,
+        fixed_in: 9,
+        old: &r8_everybody_lives::CARD,
     },
     Row {
         card: baylee_core::generated::index::EXECUTIONER_S_SWING,
@@ -1642,6 +1670,11 @@ static ROWS: &[Row] = &[
         old: &r2_hero_of_oxid_ridge::CARD,
     },
     Row {
+        card: baylee_core::generated::index::HEROISM,
+        fixed_in: 9,
+        old: &r8_heroism::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::HIDDEN_RETREAT,
         fixed_in: 6,
         old: &r5_hidden_retreat::CARD,
@@ -1727,6 +1760,11 @@ static ROWS: &[Row] = &[
         old: &r5_insidious_dreams::CARD,
     },
     Row {
+        card: baylee_core::generated::index::INSPIRIT_FLAGSHIP_VESSEL,
+        fixed_in: 9,
+        old: &r8_inspirit_flagship_vessel::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::INTREPID_PALEONTOLOGIST,
         fixed_in: 6,
         old: &r5_intrepid_paleontologist::CARD,
@@ -1765,6 +1803,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::JANDOR_FORTUNED_TRAVELER,
         fixed_in: 6,
         old: &r5_jandor_fortuned_traveler::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::JASMINE_DRAGON_TEA_SHOP,
+        fixed_in: 9,
+        old: &r8_jasmine_dragon_tea_shop::CARD,
     },
     Row {
         card: baylee_core::generated::index::JASMINE_SEER,
@@ -1965,6 +2008,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MACH_1_SWOOPING_SCOUNDREL,
         fixed_in: 6,
         old: &r5_mach_1_swooping_scoundrel::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MACHINE_GOD_S_EFFIGY,
+        fixed_in: 9,
+        old: &r8_machine_god_s_effigy::CARD,
     },
     Row {
         card: baylee_core::generated::index::MAGMATIC_CHASM,
@@ -2362,6 +2410,11 @@ static ROWS: &[Row] = &[
         old: &r5_prophecy::CARD,
     },
     Row {
+        card: baylee_core::generated::index::PROVOKE,
+        fixed_in: 9,
+        old: &r8_provoke::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::PSIONIC_SLIVER,
         fixed_in: 6,
         old: &r5_psionic_sliver::CARD,
@@ -2652,6 +2705,11 @@ static ROWS: &[Row] = &[
         old: &r5_scalding_salamander::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SCARECROW,
+        fixed_in: 9,
+        old: &r8_scarecrow::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SCOUR,
         fixed_in: 6,
         old: &r5_scour::CARD,
@@ -2927,6 +2985,11 @@ static ROWS: &[Row] = &[
         old: &r5_supernatural_rescue::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SVOGTHOS_THE_RESTLESS_TOMB,
+        fixed_in: 9,
+        old: &r8_svogthos_the_restless_tomb::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SWORN_DEFENDER,
         fixed_in: 3,
         old: &r2_sworn_defender::CARD,
@@ -3090,6 +3153,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TIMELESS_WITNESS,
         fixed_in: 6,
         old: &r5_timeless_witness::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TIRELESS_PROVISIONER,
+        fixed_in: 9,
+        old: &r8_tireless_provisioner::CARD,
     },
     Row {
         card: baylee_core::generated::index::TOMB_TYRANT,
@@ -3272,6 +3340,11 @@ static ROWS: &[Row] = &[
         old: &r0_warping_wurm::CARD,
     },
     Row {
+        card: baylee_core::generated::index::WATCHDOG,
+        fixed_in: 9,
+        old: &r8_watchdog::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::WAYTA_TRAINER_PRODIGY,
         fixed_in: 3,
         old: &r2_wayta_trainer_prodigy::CARD,
@@ -3285,6 +3358,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::WHEEL_AND_DEAL,
         fixed_in: 6,
         old: &r5_wheel_and_deal::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WHIPPOORWILL,
+        fixed_in: 9,
+        old: &r8_whippoorwill::CARD,
     },
     Row {
         card: baylee_core::generated::index::WHITE_ORCHID_PHANTOM,

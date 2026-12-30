@@ -126,3 +126,11 @@ fn mind_swords_withholds_alternative_cost_without_your_own_swamp() {
         "opponent's Swamp must not unlock Mind Swords's alternative cost"
     );
 }
+
+#[test]
+fn mind_swords_gathers_choices() {
+    baylee_card_testkit::card_tests::simultaneous::hand(
+        card_index("4af20f8c-2ba0-49d5-a64e-d3668cec30cd"),
+        simultaneous::Hand::Swords,
+    );
+}

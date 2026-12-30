@@ -55,9 +55,31 @@ pub(super) fn arm(
     // and the controller is whoever controlled that ability as it resolved.
     let timestamp = state.object(res.source).map_or(0, |o| o.timestamp);
     for _ in 0..times {
-        state.reflexive.push(PendingTrigger {
+        state.reflexive.push(PendingTrigger::reflexive(
+            res.source,
+            res.controller,
+            timestamp,
+            res.text,
+            effects,
+            target,
+        ));
+    }
+}
+
+impl PendingTrigger {
+    /// A "when you do" ability created during resolution or payment of
+    /// an optional attack cost (CR 603.12, 701.43d).
+    pub(crate) fn reflexive(
+        source: baylee_core::ids::ObjectId,
+        controller: baylee_core::ids::PlayerId,
+        timestamp: u64,
+        text: crate::text_changes::TextChangeMap,
+        effects: &'static [Effect],
+        target: Option<TargetSpec>,
+    ) -> Self {
+        Self {
             event_counters: None,
-            text: res.text,
+            text,
             source_version: None,
             related_objects: None,
             found_objects: None,
@@ -72,10 +94,10 @@ pub(super) fn arm(
             event_departure: None,
             event_amount: None,
             event_player: None,
-            source: res.source,
+            source,
             ability_index: AbilityRef::SYNTHETIC,
             abilities: None,
-            controller: res.controller,
+            controller,
             timestamp,
             // Never the event's object, and no implicit target. On the
             // untargeted synthetic path the stacker puts `implicit_target`
@@ -95,7 +117,7 @@ pub(super) fn arm(
             chosen_mode: None,
             synthetic_condition: None,
             in_chosen_order: false,
-        });
+        }
     }
 }
 
@@ -299,7 +321,7 @@ pub(super) fn arm_general(
             event_player: rem.player,
             source: res.source,
             ability_index: AbilityRef::SYNTHETIC,
-            abilities: None,
+            abilities: copy_parent(state, res, effects),
             controller: res.controller,
             timestamp,
             event_object: rem.object,
@@ -312,6 +334,36 @@ pub(super) fn arm_general(
             in_chosen_order: false,
         });
     }
+}
+
+/// "Except it has this ability" refers to the ability containing the
+/// reflexive trigger (CR 707.9a). Save that entry while it still resolves.
+fn copy_parent(
+    state: &GameState,
+    res: &Resolution,
+    effects: &[Effect],
+) -> Option<crate::object::AbilityList> {
+    use crate::object::AbilityList;
+    use baylee_cards_dsl::CopyMod;
+    // COMPAT(rules_revision 9): synthetic triggers used to carry no parent.
+    if state.rules_revision < 9
+        || !effects.iter().any(|effect| {
+            matches!(effect, Effect::BecomeCopy { mods, .. }
+            if mods.contains(&CopyMod::KeepResolvingAbility))
+        })
+    {
+        return None;
+    }
+    let index = state.object(res.on_stack)?.ability?.index;
+    let list = state.printed_ability_list(res.on_stack)?;
+    let entry = list.entry(index as usize)?;
+    Some(crate::copiable_abilities::compose(
+        AbilityList::NONE,
+        &list,
+        index,
+        &[CopyMod::KeepResolvingAbility],
+        Some(entry),
+    ))
 }
 
 /// `Effect::ReflexiveAbility`: what [`arm_general`] makes, with the ability

@@ -32,6 +32,11 @@ fn the_new_miracle_question_preserves_the_old_cast_prompt_bytes() {
 
     assert_eq!(encode(&cast), old);
     assert_eq!(encode(&reveal), appended);
+    assert_eq!(
+        encode(&ask(YesNoPrompt::Exert { attacker: card })),
+        [17, 0, 53, 7, 0]
+    );
+    assert_eq!(encode(&ask(YesNoPrompt::SearchAndShuffle)), [17, 0, 54, 0]);
     assert!(matches!(
         decode::<Pending>(&old).unwrap(),
         Pending::YesNo { player: actor, prompt: YesNoPrompt::Miracle { card: subject }, source: None }
@@ -288,6 +293,11 @@ fn a_timed_out_seat_does_nothing_wherever_the_question_allows_it() {
         ),
         (yes_no(YesNoPrompt::AdditionalVote), no.clone()),
         (yes_no(YesNoPrompt::SearchLibrary), None),
+        (yes_no(YesNoPrompt::SearchAndShuffle), no.clone()),
+        (
+            yes_no(YesNoPrompt::Exert { attacker: object() }),
+            no.clone(),
+        ),
         (
             yes_no(YesNoPrompt::GuessNamedCardInHand {
                 holder: p,
@@ -540,7 +550,7 @@ fn a_timed_out_seat_does_nothing_wherever_the_question_allows_it() {
 }
 
 /// How many kinds [`kind_of`] tells apart.
-const KINDS: usize = 77;
+const KINDS: usize = 79;
 
 /// Which kind of question this is, numbered without gaps. No wildcard
 /// arm: a new `Pending` variant or yes/no prompt does not compile here
@@ -625,6 +635,8 @@ fn kind_of(pending: &Pending) -> usize {
                 YesNoPrompt::AdditionalVote => 20,
                 YesNoPrompt::SearchLibrary => 21,
                 YesNoPrompt::RevealForMiracle { .. } => 52,
+                YesNoPrompt::Exert { .. } => 53,
+                YesNoPrompt::SearchAndShuffle => 54,
             }
         }
         Pending::ChoosePile { .. } => 23,
@@ -867,6 +879,8 @@ fn expected_automatable(prompt: YesNoPrompt) -> bool {
         | YesNoPrompt::PayPact { .. }
         | YesNoPrompt::Miracle { .. }
         | YesNoPrompt::RevealForMiracle { .. }
+        | YesNoPrompt::Exert { .. }
+        | YesNoPrompt::SearchAndShuffle
         | YesNoPrompt::Madness { .. }
         | YesNoPrompt::CastWithoutPaying { .. }
         | YesNoPrompt::CastPaying { .. }
@@ -970,6 +984,8 @@ fn only_the_questions_whose_answer_cannot_go_stale_are_automatable() {
         },
         YesNoPrompt::Miracle { card: object() },
         YesNoPrompt::RevealForMiracle { card: object() },
+        YesNoPrompt::Exert { attacker: object() },
+        YesNoPrompt::SearchAndShuffle,
         YesNoPrompt::Madness { card: object() },
         YesNoPrompt::CastWithoutPaying { card: object() },
         YesNoPrompt::CastPaying { card: object() },

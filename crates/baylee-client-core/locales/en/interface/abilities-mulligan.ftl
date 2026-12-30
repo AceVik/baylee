@@ -458,3 +458,11 @@ LuckOfferYes = Onto the battlefield, exile a card
 
 # The answer that keeps that land in the hand
 LuckOfferNo = Keep it in my hand
+
+# Optional attack cost (CR 701.43).
+ExertAttacker = Exert this attacker? It won’t untap during your next untap step.
+
+# Arguments: card
+ExertNamedAttacker = Exert { $card }? It won’t untap during your next untap step.
+
+SearchAndShuffleAsk = Search your library and shuffle it afterward?
