@@ -3,6 +3,7 @@
 //! known where the chat is, and to no game gateway.
 
 use super::fakegw::{Client, Gateway};
+use crate::i18n::Lang;
 use crate::social::invitation::STANDS_MS;
 use crate::social::{
     Body, ChatPhrase, ChatPrefs, Door, Effect, Intent, Invitation, Invited, Key, LineState, Offer,
@@ -101,6 +102,24 @@ fn watching_and_drafts_lead_where_they_say() {
         invited(&mut gw, &mut alice, &mut bob, table(offer, false, None));
         assert_eq!(bob.social.contacts().invites[0].to, to);
     }
+}
+
+#[test]
+fn the_notice_of_a_table_elsewhere_speaks_the_readers_language() {
+    let (mut gw, mut alice, mut bob) = pair(true);
+    let there = Some("https://other.example.org".into());
+    bob.social.on_offer(there, None, bob.now);
+    let to = table(Offer::Join, false, None);
+    invited(&mut gw, &mut alice, &mut bob, to);
+    let toast = bob.log.iter().find_map(|effect| match effect {
+        Effect::Toast(toast) => Some(toast),
+        _ => None,
+    });
+    let (_, line) = bob
+        .social
+        .toast_line(toast.expect("a notice"), Lang::De)
+        .expect("its line");
+    assert_eq!(line.text, "Einladung zu Friday auf play.example.org");
 }
 
 #[test]

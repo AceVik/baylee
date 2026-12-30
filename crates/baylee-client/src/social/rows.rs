@@ -813,11 +813,7 @@ pub(crate) fn fill_row(
                     icon_tf(fonts, z(inks.pt)),
                     inks.accent,
                 );
-                let words = if machine.is_here(to) {
-                    ChatPhrase::InvitationLine.fill(lang, &[&to.name])
-                } else {
-                    ChatPhrase::InvitationElsewhere.fill(lang, &[&to.name, to.host()])
-                };
+                let words = machine.invitation_line(to, lang);
                 span(
                     commands,
                     format!("  {words}"),

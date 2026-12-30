@@ -10,6 +10,7 @@ use baylee_seal::testkit::Seeded;
 use baylee_seal::{Recipient, RestKind, at_rest_open};
 
 use super::fakegw::{Client, Gateway};
+use crate::i18n::Lang;
 use crate::social::convs::Body;
 use crate::social::{
     ChatLine, ChatPhrase, ChatPrefs, Effect, HttpTag, InView, Intent, LineKey, LineKind, LineState,
@@ -1519,7 +1520,7 @@ fn a_toast_shows_the_line_that_raised_it_cut_short_and_never_a_hidden_one() {
     assert_eq!(toast.line, Some(only_key(&alice, DM_AB)));
     bob.say(&mut gw, "/w Alice a later line");
     alice.deliver(&mut gw);
-    let (from, body) = alice.social.toast_line(&toast).expect("its line");
+    let (from, body) = alice.social.toast_line(&toast, Lang::En).expect("its line");
     assert_eq!(from.tag, BOB);
     assert_eq!(
         body.text,
@@ -1527,7 +1528,11 @@ fn a_toast_shows_the_line_that_raised_it_cut_short_and_never_a_hidden_one() {
         "the raising line, cut as the preview cuts it, not the newest"
     );
     alice.act(&mut gw, Intent::Ignore { tag: BOB.into() });
-    assert_eq!(alice.social.toast_line(&toast), None, "an ignored line");
+    assert_eq!(
+        alice.social.toast_line(&toast, Lang::En),
+        None,
+        "an ignored line"
+    );
 }
 
 #[test]

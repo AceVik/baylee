@@ -14,6 +14,7 @@ use baylee_seal::{DeviceSecrets, Entropy, RestKind, at_rest_open, at_rest_seal};
 use central_api::presence::{Activity as Doing, Choice};
 
 use crate::bugreport::refs::{Candidates, CardRef, PlayerRef};
+use crate::i18n::Lang;
 
 use super::commands::Target;
 use super::compose::{ComposeContext, Composer, ComposerKey, ComposerOutcome, LinkedCard};
@@ -1468,15 +1469,15 @@ impl Social {
     }
 
     /// Who wrote the message that raised `toast` and what the toast shows
-    /// of it ([`Body::preview`]): `None` without such a line, once it is
+    /// of it ([`Self::in_short`]): `None` without such a line, once it is
     /// gone from memory, when it is hidden (an ignored sender) or mine.
     #[must_use]
-    pub fn toast_line(&self, toast: &ChatToast) -> Option<(Person, Body)> {
+    pub fn toast_line(&self, toast: &ChatToast, lang: Lang) -> Option<(Person, Body)> {
         let key = toast.line.as_ref()?;
         let line = self.conversation(&key.conv)?.line(&key.id)?;
         match &line.kind {
             LineKind::Message { from, mine, body } if !*mine && !line.hidden => {
-                Some((from.clone(), body.preview()))
+                Some((from.clone(), self.in_short(body, lang)))
             }
             _ => None,
         }
@@ -1643,6 +1644,29 @@ impl Social {
     #[must_use]
     pub fn is_here(&self, to: &Invitation) -> bool {
         self.here.as_ref() == Some(&to.origin)
+    }
+
+    /// What a line says that is an invitation, in the reader's language: its text is
+    /// English, for a client that knows no invitation.
+    #[must_use]
+    pub fn invitation_line(&self, to: &Invitation, lang: Lang) -> String {
+        if self.is_here(to) {
+            ChatPhrase::InvitationLine.fill(lang, &[&to.name])
+        } else {
+            ChatPhrase::InvitationElsewhere.fill(lang, &[&to.name, to.host()])
+        }
+    }
+
+    /// One short line of `body` ([`Body::preview`]).
+    #[must_use]
+    pub fn in_short(&self, body: &Body, lang: Lang) -> Body {
+        body.invitation().map_or_else(
+            || body.preview(),
+            |to| Body {
+                text: self.invitation_line(to, lang),
+                ..Body::default()
+            },
+        )
     }
 
     /// The draft last told by [`Self::on_draft`].

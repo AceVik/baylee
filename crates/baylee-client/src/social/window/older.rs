@@ -369,7 +369,7 @@ pub(super) fn talks(machine: &Social, ui: &ChatUi, query: &str, lang: Lang) -> V
                 .and_then(|conv| machine.conversation(&conv))
                 .and_then(|conv| {
                     let line = conv.lines.iter().rev().find(|line| !line.hidden)?;
-                    let said = line.body()?.preview().text;
+                    let said = machine.in_short(line.body()?, lang).text;
                     Some(format!("{} · {}", rows::clock(line.at), said))
                 });
             Talk { tab, last }
