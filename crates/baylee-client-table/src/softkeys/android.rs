@@ -207,6 +207,12 @@ impl super::Hold<'_> {
 }
 
 impl Inner {
+    /// [`forward_keypad`] writes them into the editor.
+    #[allow(clippy::unused_self)] // no other platform has one to ask
+    pub(super) fn takes_real_keys(&self) -> bool {
+        true
+    }
+
     pub(super) fn install(app: &mut bevy::prelude::App) {
         app.add_systems(bevy::prelude::Update, forward_keypad);
         super::app::install(app);

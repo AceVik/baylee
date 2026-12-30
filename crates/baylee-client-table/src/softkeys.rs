@@ -197,6 +197,14 @@ impl Hold<'_> {
         }
     }
 
+    /// The player put the keyboard away. The caret stays in the field, and with
+    /// it an editor that a real keyboard's keys go through.
+    pub fn put_away(&mut self) {
+        if !self.keys.inner.takes_real_keys() {
+            self.close();
+        }
+    }
+
     /// Whether the field that stood over this one is gone, and the input has to
     /// be opened again.
     pub fn returned(&mut self) -> bool {

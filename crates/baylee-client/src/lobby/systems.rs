@@ -902,7 +902,7 @@ pub(super) fn softkeys(
                 }
                 SoftKey::Dismiss => {
                     state.lobby.builder_mut().picker_close_sets();
-                    keys.close();
+                    keys.put_away();
                 }
             }
         }
@@ -985,7 +985,7 @@ pub(super) fn softkeys(
             // Escape is "put the keyboard away", never "send the form": a
             // password field that signed you in on the key you pressed to
             // back out of it would be the worst possible reading.
-            SoftKey::Dismiss => keys.close(),
+            SoftKey::Dismiss => keys.put_away(),
         }
     }
 }

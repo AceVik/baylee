@@ -120,6 +120,11 @@ impl super::Hold<'_> {
 }
 
 impl Inner {
+    #[allow(clippy::unused_self)] // Android's editor is the one that does
+    pub(super) fn takes_real_keys(&self) -> bool {
+        false
+    }
+
     pub(super) fn install(app: &mut App) {
         install(app);
     }
