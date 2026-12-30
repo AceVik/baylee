@@ -15,7 +15,7 @@ use baylee_client_core::graphics::{
     SceneSize, VSync,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
-use baylee_client_core::prefs::MotionSpeed;
+use baylee_client_core::prefs::{CoinMaterial, DiceMaterial, DiceThrows, MotionSpeed};
 use baylee_client_core::settings_map::{self, Row, Section};
 use baylee_client_core::sky::SkyMode;
 use baylee_client_core::tableview::{Arrangement, RingLean, VisitCamera};
@@ -313,6 +313,65 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         Press::Settings(SettingsPress::PickSky(SkyMode::ALL[i]))
     });
     out.row(Row::Sky, control);
+    dice_rows(out, view);
+}
+
+/// What a die of this material is called.
+const fn dice_name(material: DiceMaterial) -> Phrase {
+    match material {
+        DiceMaterial::Rock => Phrase::DiceRock,
+        DiceMaterial::Sapphire => Phrase::DiceSapphire,
+        DiceMaterial::Emerald => Phrase::DiceEmerald,
+        DiceMaterial::Ruby => Phrase::DiceRuby,
+        DiceMaterial::Amethyst => Phrase::DiceAmethyst,
+        DiceMaterial::Topaz => Phrase::DiceTopaz,
+        DiceMaterial::Smoke => Phrase::DiceSmoke,
+        DiceMaterial::Rainbow => Phrase::DiceRainbow,
+        DiceMaterial::Ivory => Phrase::DiceIvory,
+        DiceMaterial::Onyx => Phrase::DiceOnyx,
+    }
+}
+
+/// The player's own dice and coin, and how everybody's throws are shown.
+fn dice_rows(out: &mut Out, view: &View) {
+    let lang = out.lang;
+    let dice = view.prefs.dice;
+    let names = labels(lang, &DiceMaterial::ALL.map(dice_name));
+    let control = out.seg(
+        "dice",
+        &names,
+        index(&DiceMaterial::ALL, &dice.material),
+        |i| Press::Settings(SettingsPress::Dice(DiceMaterial::ALL[i])),
+    );
+    out.block(Row::Dice, &[control]);
+    let names = labels(
+        lang,
+        &CoinMaterial::ALL.map(|coin| match coin {
+            CoinMaterial::Gold => Phrase::CoinGold,
+            CoinMaterial::Silver => Phrase::CoinSilver,
+            CoinMaterial::Copper => Phrase::CoinCopper,
+            CoinMaterial::Dice => Phrase::CoinLikeDice,
+        }),
+    );
+    let control = out.seg("coin", &names, index(&CoinMaterial::ALL, &dice.coin), |i| {
+        Press::Settings(SettingsPress::Coin(CoinMaterial::ALL[i]))
+    });
+    out.row(Row::Coin, control);
+    let names = labels(
+        lang,
+        &DiceThrows::ALL.map(|throws| match throws {
+            DiceThrows::On => Phrase::DiceThrowsOn,
+            DiceThrows::Short => Phrase::DiceThrowsShort,
+            DiceThrows::Off => Phrase::DiceThrowsOff,
+        }),
+    );
+    let control = out.seg(
+        "dice-throws",
+        &names,
+        index(&DiceThrows::ALL, &dice.throws),
+        |i| Press::Settings(SettingsPress::DiceThrows(DiceThrows::ALL[i])),
+    );
+    out.row(Row::DiceThrows, control);
 }
 
 /// The arrangement rows (DESIGN-v8 §2.4): the default as one button per

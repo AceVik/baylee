@@ -49,7 +49,12 @@ impl Default for Launch {
             text_step: TextStep::M,
             lang: "en".to_owned(),
             settings: Map::new(),
-            preferences: Map::new(),
+            preferences: Map::from_iter([(
+                // Every game would begin with a roll for the first turn, and a
+                // walk that is about something else would wait for it to go.
+                "dice".to_owned(),
+                serde_json::json!({"throws": "off"}),
+            )]),
             env: Vec::new(),
             args: Vec::new(),
             monitor: None,

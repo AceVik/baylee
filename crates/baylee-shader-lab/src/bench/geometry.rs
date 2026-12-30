@@ -4,24 +4,41 @@
 use crate::scenes::{Scene, Shape};
 
 /// A vertex, already projected: everything a fragment of ours asks for.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Corner {
-    clip: [f32; 4],
-    world: [f32; 4],
-    normal: [f32; 3],
-    uv: [f32; 2],
+    /// Where it is on the screen.
+    pub clip: [f32; 4],
+    /// Where it is in the world.
+    pub world: [f32; 4],
+    /// Outwards; a die's in its own space.
+    pub normal: [f32; 3],
+    /// Where it is in its picture.
+    pub uv: [f32; 2],
+    /// A die's: its place in the die's own space.
+    pub place: [f32; 3],
+    /// A die's: the distance to the nearest edge and the mark's cell.
+    pub rim_cell: [f32; 2],
+    /// A die's: the camera in its own space.
+    pub eye: [f32; 3],
+    /// A die's: its own X and Y in the world.
+    pub turn: [[f32; 3]; 2],
 }
 
-pub const FLOATS: u64 = 13;
+pub const FLOATS: u64 = 27;
 
 impl Corner {
+    /// Its numbers, as a vertex buffer has them.
     pub fn push(&self, out: &mut Vec<u8>) {
         let all = self
             .clip
             .iter()
             .chain(&self.world)
             .chain(&self.normal)
-            .chain(&self.uv);
+            .chain(&self.uv)
+            .chain(&self.place)
+            .chain(&self.rim_cell)
+            .chain(&self.eye)
+            .chain(self.turn.as_flattened());
         for value in all {
             out.extend_from_slice(&value.to_le_bytes());
         }
@@ -131,12 +148,22 @@ pub fn shape(scene: &Scene, size: [u32; 2]) -> (Vec<Corner>, f64) {
         vec![a, b, c, c, b, d]
     };
     match &scene.shape {
+        Shape::Die(corners) => {
+            let covered = corners
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|triangle| covered(&triangle.map(|c| c.clip), &[0, 1, 2], area))
+                .sum();
+            (corners.clone(), covered)
+        }
         Shape::Panel => {
             let corner = |u: f32, v: f32| Corner {
                 clip: [u * 2.0 - 1.0, 1.0 - v * 2.0, 0.5, 1.0],
                 world: [u, 0.0, v, 1.0],
                 normal: [0.0, 1.0, 0.0],
                 uv: [u, v],
+                ..Corner::default()
             };
             let corners = [
                 corner(0.0, 0.0),
@@ -157,6 +184,7 @@ pub fn shape(scene: &Scene, size: [u32; 2]) -> (Vec<Corner>, f64) {
                     world: [world[0], world[1], world[2], 1.0],
                     normal: [0.0, 1.0, 0.0],
                     uv: [u, v],
+                    ..Corner::default()
                 }
             };
             let corners = [
@@ -193,6 +221,7 @@ pub fn shape(scene: &Scene, size: [u32; 2]) -> (Vec<Corner>, f64) {
                     world: [world[0], world[1], world[2], 1.0],
                     normal: [0.0, 1.0, 0.0],
                     uv: [p[0] / span[0] + 0.5, 0.5 - p[1] / span[1]],
+                    ..Corner::default()
                 }
             };
             let ring: Vec<Corner> = rim.iter().map(|p| at(*p)).collect();

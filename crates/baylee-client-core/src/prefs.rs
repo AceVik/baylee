@@ -21,7 +21,9 @@ use crate::automation::{PhaseOrders, RAIL_ROWS, RailRow, RailSide};
 use crate::i18n::Phrase;
 use std::collections::BTreeMap;
 
+mod dice;
 mod motion;
+pub use dice::{CoinMaterial, DiceMaterial, DicePrefs, DiceThrows};
 pub use motion::MotionSpeed;
 
 /// Everything a player can ask the client to do with one keystroke.
@@ -1067,6 +1069,10 @@ pub struct Preferences {
     pub reduce_motion: bool,
     /// Pace of visual movement. Never changes the game clock or a player's deadlines.
     pub motion_speed: MotionSpeed,
+    /// How the player's own dice look and how throws are shown. With the
+    /// account like the pace above: they are the player's dice, wherever
+    /// they sit down.
+    pub dice: DicePrefs,
     /// What is drawn behind the table.
     ///
     /// Weather, not rules: see [`crate::sky`] for why a client may decide

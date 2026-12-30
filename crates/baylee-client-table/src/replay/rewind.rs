@@ -100,6 +100,7 @@ impl Duel {
             // reveals held up off it (a telling from line 0 reveals nothing).
             log: Default::default(),
             reveals: Default::default(),
+            throws: Default::default(),
             reveal_fold: Default::default(),
             hovered_log: None,
             trigger_sheet: None,
@@ -212,6 +213,7 @@ impl Duel {
             administrator: old.administrator,
             link_note: old.link_note,
             replay: old.replay,
+            starter_given: old.starter_given,
         };
     }
 }

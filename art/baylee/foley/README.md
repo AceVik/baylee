@@ -1,6 +1,6 @@
 # Baylee sound effects
 
-The client loads 36 short stereo WAV masters from `out/` on first use.
+The client loads 40 short stereo WAV masters from `out/` on first use.
 They serve gameplay, rewards, Tower interactions and chat. Music has its
 own renderer and assets.
 
@@ -35,14 +35,28 @@ editor takes the crack off, as if a roof lay between, and the lobby plays them
 far under the music while the new year's fireworks run. Pass
 `firework-a firework-b firework-c rocket` to rebuild just these.
 
-The local dice preview uses two additional ElevenLabs Sound Effects v2
+The dice use two additional ElevenLabs Sound Effects v2
 takes from 19 December 2026. Both were prompted as isolated resin dice
 contacts on a tabletop. A low-pass filter softens each click. A quieter,
 slower copy of the same impact adds a low thud at the moment of contact.
 Pass `dice-body dice-tip` to the editor to rebuild just these masters.
 Each has a short attack so the throw clock can trigger
-it on contact, with separate pitch, pan and gain per bounce. These two
-recordings are only linked into native development clients with `dev-control`.
+it on contact, with separate pitch, pan and gain per bounce.
+
+A coin rings. `coin_ring.wav` and `coin_tap.wav` are our own: the modes of a
+round metal plate, each doubled so it shimmers, worked out by `coin.rs` with
+no recording and no model behind them. Under them lies the thud of one Mirelo
+take of 30 December 2026 (job `466dfaac-083e-4e37-acc3-1bf9761628da`, the
+third of four variants, 7.6 credits), made from text alone: "One single heavy
+gold coin lands on a thick wool felt cloth over a wooden table: one soft warm
+ring, then it wobbles round its rim faster and faster and settles flat. Close
+microphone, dry, isolated." It has the felt and none of the metal, hence the
+ring. Rebuild the two sources, then the masters:
+
+```sh
+rustc --edition 2024 -O coin.rs -o ../../../target/coin && ../../../target/coin
+../../../target/prepare-foley coin-ring coin-tap
+```
 
 ## Reproduce the masters
 

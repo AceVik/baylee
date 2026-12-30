@@ -38,7 +38,7 @@ impl Face {
     }
 }
 
-const FACES: [Face; 2] = [
+const FACES: [Face; 3] = [
     Face {
         family: "Upkeep Dice",
         ttf: "../../../../crates/baylee-client-table/src/upkeep_dice/UpkeepDice.ttf",
@@ -55,6 +55,15 @@ const FACES: [Face; 2] = [
                 "bolt",
                 "grave",
             ],
+        }],
+    },
+    Face {
+        family: "Baylee Dice",
+        ttf: "../../../../crates/baylee-dice/src/BayleeDice.ttf",
+        sheets: &[Sheet {
+            svg: "../../dice/marks.svg",
+            first: 0xe980,
+            names: &["won", "lost", "planeswalk", "chaos"],
         }],
     },
     Face {

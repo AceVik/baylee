@@ -15,6 +15,7 @@ mod bind;
 mod geometry;
 
 use bind::descriptor;
+pub use geometry::Corner;
 
 /// The renderer's own target.
 const TARGET: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -154,6 +155,15 @@ impl Card {
     /// # Errors
     /// If the card gives nothing back.
     pub fn picture(&self, stand: &Stand, size: [u32; 2], behind: [f64; 4]) -> Result<RgbaImage> {
+        self.layers(&[stand], size, behind)
+    }
+
+    /// Draws scenes over each other, the first one lowest, over `behind`,
+    /// and reads the picture back.
+    ///
+    /// # Errors
+    /// If the card gives nothing back.
+    pub fn layers(&self, stands: &[&Stand], size: [u32; 2], behind: [f64; 4]) -> Result<RgbaImage> {
         let target = self.target(size);
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
@@ -177,7 +187,9 @@ impl Card {
                 })],
                 ..Default::default()
             });
-            stand.draw(&mut pass, 1);
+            for stand in stands {
+                stand.draw(&mut pass, 1);
+            }
         }
         let row = (size[0] * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {

@@ -797,6 +797,7 @@ pub(crate) fn reset_section(
             edit.reduce_motion = defaults.reduce_motion;
             edit.motion_speed = defaults.motion_speed;
             edit.sky = defaults.sky;
+            edit.dice = defaults.dice;
         }
         Section::Audio => {
             if let Some(settings) = settings {
