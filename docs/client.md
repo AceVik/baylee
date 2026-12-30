@@ -10726,6 +10726,18 @@ challenge (`outside::Behind::starter_given`), and a game played back from a
 record that says so. Somebody who only watches such a duel over the network
 is not told, and sees a roll that ends with the player who began.
 
+These dice stand on one ring round the turn dial (`dice::ring`), each on the
+line from its middle to the thrower's board: your own below it, the others
+where they sit. The ring is measured on the table, so it is seen as the
+dial's rim is, and it is the closest one outside that rim on which every die
+and every caption keeps clear of name plates, cards and answers. The dice may
+lie over the phase tracks before they are drawn much smaller. The captions
+are of one size, a long name is shortened, and one slides sideways under its
+die where a neighbour needs the room. The room for the longest caption is
+kept at every seat, so the ring does not tell who will begin. Where no such
+ring exists, in a small window with more than four seats or on a phone with
+more than two, everybody's die lies on their own board like any other throw.
+
 **Other sources.** `Duel::throws.throw(player, what)` takes a throw from
 anywhere, and `dice::thrown` is the one place that maps log lines. The planar
 die is ready there: `What::Planar(PlanarFace)`, a d6 with our own two marks

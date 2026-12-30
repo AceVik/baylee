@@ -34,7 +34,7 @@ pub(crate) struct Seen {
     /// Where the hand begins.
     pub hand: f32,
     /// The seats' plates and phase tracks.
-    pub panels: Vec<[Vec2; 4]>,
+    pub panels: Vec<(attached::Panel, [Vec2; 4])>,
     /// How far the camera has gone round the table.
     pub yaw: f32,
 }
@@ -61,12 +61,13 @@ impl Stage<'_, '_> {
                     return None;
                 };
                 (node.display != Display::None).then(|| {
-                    attached::drawn_quad(
+                    let quad = attached::drawn_quad(
                         Vec2::new(x, y),
                         panel.size(),
                         turn.rotation.as_radians(),
                         turn.scale.x,
-                    )
+                    );
+                    (*panel, quad)
                 })
             })
             .collect();

@@ -4,7 +4,8 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{spot::Floor, stage::Seen};
 use crate::{
-    Duel, hud,
+    Duel,
+    hud::{self, seatbar::attached::Panel},
     table::{self, CardRest, PileVisual},
     ui_button::UiButton,
 };
@@ -68,7 +69,20 @@ impl Things<'_, '_> {
             ),
             ..default()
         };
-        let mut close = |rect: Rect| floor.closed.push(rect.inflate(AIR));
+        for (panel, quad) in &seen.panels {
+            let rect = round(quad).inflate(AIR);
+            match panel {
+                Panel::Phases => floor.tracks.push(rect),
+                Panel::Identity | Panel::Turn | Panel::Emblems { .. } => floor.closed.push(rect),
+            }
+        }
+        // A step of a phase track is a button of its own.
+        let (tracks, closed) = (&floor.tracks, &mut floor.closed);
+        let mut close = |rect: Rect| {
+            if !tracks.iter().any(|track| track.contains(rect.center())) {
+                closed.push(rect.inflate(AIR));
+            }
+        };
         let cards = self.cards.iter().map(|(rest, seen)| (&rest.0, seen));
         for (stands, visible) in cards.chain(self.piles.iter()) {
             if visible.get()
@@ -86,9 +100,6 @@ impl Things<'_, '_> {
                 close(Rect::from_center_size(middle, size));
             }
         }
-        for panel in &seen.panels {
-            close(round(panel));
-        }
         for corner in hud::hud_corners(seen.size) {
             close(corner);
         }
@@ -103,9 +114,10 @@ impl Things<'_, '_> {
             Vec2::new(reach, reach),
             Vec2::new(-reach, reach),
         ];
-        if let Some(dial) = seen.lens.corners(dial) {
-            close(round(&dial));
-        }
+        floor.dial = seen
+            .lens
+            .corners(dial)
+            .map(|dial| round(&dial).inflate(AIR));
         for slot in layout.on_felt() {
             let (sin, cos) = slot.facing.sin_cos();
             let half = slot.footprint();

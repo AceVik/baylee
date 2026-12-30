@@ -212,7 +212,8 @@ fn sync_scene(
         return;
     };
     let Some(place) = stage.seen().and_then(|seen| {
-        let (at, pixels) = lanes::fit(seen.size, seen.hand, &seen.panels);
+        let panels: Vec<[Vec2; 4]> = seen.panels.iter().map(|(_, quad)| *quad).collect();
+        let (at, pixels) = lanes::fit(seen.size, seen.hand, &panels);
         seen.under(at, pixels)
     }) else {
         return;

@@ -5,6 +5,7 @@ use baylee_client_core::{
     dice::{Coins, Dice, PlanarFace, Throws, What},
     layout::TableLayout,
     prefs::{DicePrefs, DiceThrows},
+    tableview::TableFrame,
     test_support::ViewBuilder,
 };
 use baylee_core::ids::PlayerId;
@@ -14,7 +15,15 @@ use bevy::prelude::*;
 
 use super::{flight, kit, show, show::Show};
 use crate::{
-    Duel, hud::UiFonts, outside::Behind, prefs::Prefs, settings::ClientSettings, table::ShownRig,
+    Duel,
+    hud::{
+        UiFonts,
+        seatbar::attached::{self, Panel},
+    },
+    outside::Behind,
+    prefs::Prefs,
+    settings::ClientSettings,
+    table::{CameraRig, Canvas, Lens, ShownRig},
 };
 
 /// A system that asks for one thing twice stops the client the first time it
@@ -34,6 +43,7 @@ fn no_system_asks_for_the_same_thing_twice() {
 }
 
 const FULL_HD: Vec2 = Vec2::new(1920.0, 1080.0);
+const LAPTOP: Vec2 = Vec2::new(1366.0, 768.0);
 const PHONE: Vec2 = Vec2::new(844.0, 390.0);
 
 fn p(seat: u8) -> PlayerId {
@@ -44,9 +54,7 @@ fn p(seat: u8) -> PlayerId {
 fn table_of(seats: u8, window: Vec2, dice: DicePrefs, reduced: bool) -> App {
     let mut app = App::new();
     let players: Vec<PlayerId> = (0..seats).map(p).collect();
-    let canvas = crate::table::Canvas::hud(window);
     let mut duel = Duel {
-        layout: Some(TableLayout::new(&players, canvas.aspect(), None)),
         statics: Some(GameStatic {
             view_version: baylee_view::VIEW_VERSION,
             game_id: "dice-on-the-table".into(),
@@ -72,12 +80,29 @@ fn table_of(seats: u8, window: Vec2, dice: DicePrefs, reduced: bool) -> App {
     let mut view = ViewBuilder::new(seats).build();
     (view.turn, view.active) = (1, p(1));
     duel.view = Some(view);
+    let (duel, rig) = laid(duel, window);
     let mut prefs = Prefs::default();
     prefs.edit().dice = dice;
     prefs.edit().reduce_motion = reduced;
     let mut held = Window::default();
     held.resolution.set(window.x, window.y);
     app.world_mut().spawn((held, bevy::window::PrimaryWindow));
+    let lens = Lens::new(rig, window);
+    for (panel, (at, tilt, scale)) in panels(&duel, &lens) {
+        app.world_mut().spawn((
+            panel,
+            Node {
+                left: px(at.x),
+                top: px(at.y),
+                ..default()
+            },
+            UiTransform {
+                rotation: Rot2::radians(tilt),
+                scale: Vec2::splat(scale),
+                ..default()
+            },
+        ));
+    }
     app.init_resource::<Assets<Image>>()
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<Font>>()
@@ -88,7 +113,7 @@ fn table_of(seats: u8, window: Vec2, dice: DicePrefs, reduced: bool) -> App {
         .init_resource::<Show>()
         .insert_resource(prefs)
         .insert_resource(duel)
-        .insert_resource(ShownRig::standing(framed(seats, window)))
+        .insert_resource(ShownRig::standing(rig))
         .add_systems(Startup, kit::lay_out)
         .add_systems(
             Update,
@@ -108,23 +133,41 @@ fn table_of(seats: u8, window: Vec2, dice: DicePrefs, reduced: bool) -> App {
     app
 }
 
-/// The rig the camera settles on for this table.
-fn framed(seats: u8, window: Vec2) -> crate::table::CameraRig {
+/// Everybody's name plate and phase track, where the client stands them.
+fn panels(duel: &Duel, lens: &Lens) -> Vec<(Panel, (Vec2, f32, f32))> {
+    let players = duel.layout.iter().flat_map(TableLayout::on_felt);
+    players
+        .flat_map(|slot| [Panel::Identity, Panel::Phases].map(|panel| (slot.player, panel)))
+        .filter_map(|(player, panel)| {
+            Some((panel, attached::pose(duel, Some(lens), player, panel, 1.0)?))
+        })
+        .collect()
+}
+
+/// `duel` on its table as the client lays it out in `window`, and the rig the
+/// camera settles on.
+fn laid(mut duel: Duel, window: Vec2) -> (Duel, CameraRig) {
+    let canvas = Canvas::for_table(window, duel.arrangement).with_hand(&duel);
+    duel.canvas_aspect = Some(canvas.aspect());
+    duel.canvas_frame = Some(TableFrame::of(window.x, window.y));
+    crate::rebuild_board(&mut duel);
     let mut app = App::new();
-    app.init_resource::<crate::table::CameraRig>()
+    app.init_resource::<CameraRig>()
         .init_resource::<crate::table::CameraPose>()
+        .insert_resource(duel)
         .add_systems(Update, crate::table::frame_table);
-    let players: Vec<PlayerId> = (0..seats).map(p).collect();
-    let canvas = crate::table::Canvas::hud(window);
-    app.insert_resource(Duel {
-        layout: Some(TableLayout::new(&players, canvas.aspect(), None)),
-        ..Duel::default()
-    });
     let mut held = Window::default();
     held.resolution.set(window.x, window.y);
     app.world_mut().spawn(held);
     app.update();
-    *app.world().resource::<crate::table::CameraRig>()
+    let duel = app.world_mut().remove_resource::<Duel>().expect("a duel");
+    (duel, *app.world().resource::<CameraRig>())
+}
+
+/// How the table of `app` is seen.
+fn seen(app: &App, window: Vec2) -> Lens {
+    let rig = app.world().resource::<ShownRig>().rig();
+    Lens::new(rig.expect("a rig"), window)
 }
 
 fn wait(app: &mut App, seconds: f32) {
@@ -313,6 +356,147 @@ fn everybody_rolls_for_the_first_turn_once() {
         wait(&mut app, 3.0);
         assert_eq!(pieces(&mut app), 0, "it is not rolled again");
     }
+}
+
+/// Where a die is seen, from what it covers of the window.
+fn die(covers: Rect) -> Vec2 {
+    covers.center() - Vec2::Y * super::spot::AIR * 0.5
+}
+
+/// Whether a ring round the dial fits between the name plates of `seats`. In
+/// a small window with more than four they stand on it, and everybody rolls
+/// on their own board.
+fn ringed(seats: u8, window: Vec2) -> bool {
+    seats <= 4 || window == FULL_HD
+}
+
+/// The first roll of `seats` in `window`, begun by `begins`: each player's
+/// die and what is written under it. Checked for what holds at every table.
+fn first_roll(seats: u8, window: Vec2, begins: u8, family: &str) -> Vec<[Rect; 2]> {
+    let at = format!("{seats} seats at {window}, {begins} begins{family}");
+    let mut app = table_of(seats, window, on(), false);
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    duel.view.as_mut().expect("a view").active = p(begins);
+    for seat in &mut duel.statics.as_mut().expect("a table").seats {
+        seat.display_name.push_str(family);
+    }
+    wait(&mut app, 1.0);
+    let lens = seen(&app, window);
+    let duel = app.world().resource::<Duel>();
+    let layout = duel.layout.as_ref().expect("a table");
+    let rim = super::ring::rim(duel);
+    let casts: Vec<([Rect; 2], String)> = app.world().resource::<Show>().casts().collect();
+    assert_eq!(casts.len(), usize::from(seats), "{at}");
+    let mut out = Vec::new();
+    for (parts, who) in &casts {
+        let seat = who.split(' ').nth(1).map_or(0, |n| n.parse().unwrap());
+        let on = lens.on_plane(die(parts[0]), crate::table::TABLE_Y);
+        let on = on.map(|on| Vec2::new(on.x, -on.z)).expect("felt");
+        let board = layout.slot(p(seat)).expect("a seat").footprint_center();
+        let off = on.normalize().angle_to(board.normalize());
+        let straight = off.abs() < 0.01 || !ringed(seats, window);
+        assert!(straight, "{at}: {who} lies {off} off its line");
+        out.push(on.length());
+        // The die stands over its own words.
+        let words = parts[1].inflate(0.5);
+        assert!(words.min.x <= parts[0].center().x && parts[0].center().x <= words.max.x);
+        for (panel, (corner, tilt, scale)) in panels(duel, &lens) {
+            if !matches!(panel, Panel::Identity) {
+                continue;
+            }
+            let plate = attached::drawn_quad(corner, panel.size(), tilt, scale);
+            for part in parts {
+                let part = attached::drawn_quad(part.min, part.size(), 0.0, 1.0);
+                assert!(!attached::overlaps(&plate, &part), "{at}: {who} on a plate");
+            }
+        }
+    }
+    let least = out.iter().copied().fold(f32::INFINITY, f32::min);
+    let most = out.iter().copied().fold(0.0, f32::max);
+    if ringed(seats, window) {
+        assert!(most - least < most * 0.01, "{at}: {out:?}");
+        assert!(
+            least > rim,
+            "{at}: {least} from the middle, the dial reaches {rim}"
+        );
+    }
+    // One size, the dice and the pills under them.
+    let deep = |part: usize| casts.iter().map(move |(it, _)| it[part].height());
+    for part in [0, 1] {
+        let first = deep(part).next().expect("dice");
+        assert!(deep(part).all(|it| (it - first).abs() < 0.01), "{at}");
+    }
+    let radius = (casts[0].0[0].height() - super::spot::AIR) / 2.07;
+    assert!(radius > 16.0, "{at}: dice of {radius} pixels");
+    casts.into_iter().map(|(parts, _)| parts).collect()
+}
+
+#[test]
+fn everybody_s_die_stands_on_one_ring_round_the_dial() {
+    for window in [FULL_HD, LAPTOP, PHONE] {
+        for seats in 2..=8 {
+            // A phone sees one board at a time of more than two.
+            if window == PHONE && seats > 2 {
+                continue;
+            }
+            for family in ["", " von der Hohenburg"] {
+                let first = first_roll(seats, window, 0, family);
+                for begins in 1..seats {
+                    // Nothing about the ring says who will begin.
+                    let other = first_roll(seats, window, begins, family);
+                    if !ringed(seats, window) {
+                        continue;
+                    }
+                    for (a, b) in first.iter().zip(&other) {
+                        assert!((a[0].center() - b[0].center()).length() < 0.1);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_table_of_four_is_rolled_for_below_beside_and_above_the_dial() {
+    let mut app = table_of(4, FULL_HD, on(), false);
+    wait(&mut app, 1.0);
+    let dial = seen(&app, FULL_HD).project(Vec2::ZERO).expect("the dial");
+    let show = app.world().resource::<Show>();
+    let ways: Vec<Vec2> = show
+        .casts()
+        .map(|(parts, _)| die(parts[0]) - dial)
+        .collect();
+    let [mine, left, far, right] = ways[..] else {
+        panic!("{ways:?}");
+    };
+    assert!(mine.y > 100.0 && mine.x.abs() < 2.0, "{ways:?}");
+    assert!(far.y < -100.0 && far.x.abs() < 2.0, "{ways:?}");
+    assert!(left.x < -100.0 && left.y.abs() < 2.0, "{ways:?}");
+    assert!(right.x > 100.0 && right.y.abs() < 2.0, "{ways:?}");
+    assert!((left.x + right.x).abs() < 2.0, "{ways:?}");
+}
+
+#[test]
+fn a_sheet_over_the_middle_sends_the_first_roll_beside_it() {
+    let mut app = table_of(2, FULL_HD, on(), false);
+    let sheet = Rect::new(450.0, 95.0, 1470.0, 800.0);
+    app.world_mut().spawn((
+        crate::hud::TrayPanel,
+        ComputedNode {
+            size: sheet.size(),
+            inverse_scale_factor: 1.0,
+            ..ComputedNode::DEFAULT
+        },
+        UiGlobalTransform::from_translation(sheet.center()),
+        InheritedVisibility::VISIBLE,
+    ));
+    wait(&mut app, 1.0);
+    let casts: Vec<Rect> = app.world().resource::<Show>().covered().collect();
+    assert_eq!(casts.len(), 2);
+    assert!(
+        casts.iter().all(|it| it.intersect(sheet).is_empty()),
+        "{casts:?}"
+    );
 }
 
 #[test]

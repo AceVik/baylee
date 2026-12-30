@@ -24,7 +24,7 @@ pub(super) struct Need {
 }
 
 /// Between the dice and what is written under them.
-const AIR: f32 = 6.0;
+pub(super) const AIR: f32 = 6.0;
 
 impl Need {
     /// `count` dice whose rows are turned by `turn` against the screen, seen
@@ -50,15 +50,26 @@ impl Need {
         at + Vec2::Y * self.below.mul_add(radius, AIR)
     }
 
-    pub(super) fn covers(&self, at: Vec2, radius: f32) -> Rect {
-        let half = (self.half * radius).max(self.words.x * 0.5);
+    /// Where dice are thrown at for their own middle to be seen at `middle`:
+    /// they stand on the point they are thrown at.
+    pub(super) fn around(&self, middle: Vec2, radius: f32) -> Vec2 {
+        middle + Vec2::Y * (self.above - self.below) * 0.5 * radius
+    }
+
+    /// The dice, and what is written under them.
+    pub(super) fn parts(&self, at: Vec2, radius: f32) -> [Rect; 2] {
         let foot = self.foot(at, radius);
-        Rect::new(
-            at.x - half,
-            self.above.mul_add(-radius, at.y),
-            at.x + half,
-            foot.y + self.words.y,
-        )
+        let dice = Vec2::new(self.half * radius, self.above * radius);
+        let words = Vec2::new(self.words.x * 0.5, self.words.y);
+        [
+            Rect::from_corners(at - dice, Vec2::new(at.x + dice.x, foot.y)),
+            Rect::from_corners(foot - Vec2::X * words.x, foot + words),
+        ]
+    }
+
+    pub(super) fn covers(&self, at: Vec2, radius: f32) -> Rect {
+        let [dice, words] = self.parts(at, radius);
+        dice.union(words)
     }
 }
 
@@ -97,11 +108,22 @@ pub(super) struct Floor {
     /// The corners of the felt, one after the other. Dice lie on the table
     /// and not on the sky beside it.
     pub table: Option<[Vec2; 4]>,
-    /// What is never to be covered: cards, piles, plates, the dial, another
-    /// throw of the same moment.
+    /// What is never to be covered: cards, piles, plates, another throw of
+    /// the same moment.
     pub closed: Vec<Rect>,
+    /// The turn dial in the middle.
+    pub dial: Option<Rect>,
+    /// The seats' phase tracks.
+    pub tracks: Vec<Rect>,
     /// The seats' boards, which are better left alone.
     pub boards: Vec<(PlayerId, Rect)>,
+}
+
+impl Floor {
+    /// All a throw keeps clear of.
+    fn shut(&self) -> impl Iterator<Item = &Rect> {
+        self.closed.iter().chain(&self.dial).chain(&self.tracks)
+    }
 }
 
 /// Who throws, and where on the screen their dice should lie.
@@ -119,7 +141,7 @@ enum Boards {
     Anybodys,
 }
 
-fn shared(a: Rect, b: Rect) -> f32 {
+pub(super) fn shared(a: Rect, b: Rect) -> f32 {
     let both = a.intersect(b);
     both.width().max(0.0) * both.height().max(0.0)
 }
@@ -156,7 +178,7 @@ pub(super) fn spot(floor: &Floor, need: &Need, wish: Wish, radius: f32) -> (Vec2
             let covers = need.covers(at, radius);
             covers.intersect(floor.free) == covers
                 && floor.carries(need, at, radius)
-                && floor.closed.iter().all(|it| shared(*it, covers) <= 0.0)
+                && floor.shut().all(|it| shared(*it, covers) <= 0.0)
                 && floor
                     .boards
                     .iter()
@@ -185,7 +207,7 @@ pub(super) fn spot(floor: &Floor, need: &Need, wish: Wish, radius: f32) -> (Vec2
         .map(|at| {
             let covers = need.covers(at, radius);
             let out = covers.width() * covers.height() - shared(covers, floor.free);
-            let over: f32 = floor.closed.iter().map(|it| shared(*it, covers)).sum();
+            let over: f32 = floor.shut().map(|it| shared(*it, covers)).sum();
             let beside = !floor.carries(need, at, radius);
             let out = if beside {
                 out + covers.width() * covers.height()
@@ -199,20 +221,32 @@ pub(super) fn spot(floor: &Floor, need: &Need, wish: Wish, radius: f32) -> (Vec2
     (least.map_or(wish, |(at, _)| at), radius)
 }
 
-/// A place for each of `wishes`, all of one size and thrown together: found
+/// A place for each of `wishes`, all of one size and thrown together.
+pub(super) fn spots(floor: &Floor, need: &Need, wishes: &[Wish], radius: f32) -> (Vec<Vec2>, f32) {
+    let mut found = together(floor.clone(), need, wishes, radius);
+    // Laid out large the first of them leave the last hardly any room, and
+    // all are drawn as small as that one.
+    for smaller in [0.85, 0.7, 0.6, 0.5] {
+        if found.1 >= radius * smaller {
+            break;
+        }
+        let next = together(floor.clone(), need, wishes, radius * smaller);
+        if next.1 > found.1 {
+            found = next;
+        }
+    }
+    found
+}
+
+/// Places `radius` in size or smaller: found
 /// one after the other, then changed between them while that brings them
 /// nearer to where they want to be, so that whoever is asked first does not
 /// take what lies before somebody else.
-pub(super) fn spots(
-    floor: &mut Floor,
-    need: &Need,
-    wishes: &[Wish],
-    radius: f32,
-) -> (Vec<Vec2>, f32) {
+fn together(mut floor: Floor, need: &Need, wishes: &[Wish], radius: f32) -> (Vec<Vec2>, f32) {
     let mut radius = radius;
     let mut places = Vec::with_capacity(wishes.len());
     for wish in wishes {
-        let (at, smaller) = spot(floor, need, *wish, radius);
+        let (at, smaller) = spot(&floor, need, *wish, radius);
         floor.closed.push(need.covers(at, smaller));
         radius = smaller;
         places.push(at);
@@ -256,6 +290,7 @@ mod tests {
             table: None,
             closed,
             boards,
+            ..Floor::default()
         }
     }
 
@@ -326,7 +361,7 @@ mod tests {
             first(960.0, 230.0),
             first(1220.0, 370.0),
         ];
-        let (places, radius) = spots(&mut floor, &need, &wishes, 59.0);
+        let (places, radius) = spots(&floor, &need, &wishes, 59.0);
         for (k, at) in places.iter().enumerate() {
             let covers = need.covers(*at, radius);
             assert!(shared(covers, dial) + shared(covers, plate) <= 0.0);

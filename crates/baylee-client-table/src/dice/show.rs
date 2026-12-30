@@ -25,6 +25,7 @@ use super::{
     flight::{self, Die, Flight, Piece, Pieces, Place},
     floor::Things,
     kit::Workshop,
+    ring::{self, Ring},
     spot::{Need, Wish, spots},
     stage::{Seen, Stage},
 };
@@ -46,6 +47,8 @@ const SHORT: f32 = 0.5;
 /// A throw waits this long, so that what the game asks along with its result
 /// is laid out and the dice can lie beside it.
 const SETTLED: f32 = 0.12;
+/// The room for a name in the first roll: up to eight stand round one dial.
+const NAME: f32 = 110.0;
 /// The table is given this long to be looked at before the first roll.
 const FIRST_AFTER: f32 = 0.7;
 
@@ -76,15 +79,19 @@ struct First {
 struct Cast {
     flight: Flight,
     place: Place,
-    /// Where on the felt its caption hangs.
-    foot: Vec3,
+    /// Where on the felt its caption hangs while they roll, and once they
+    /// lie.
+    feet: [Vec3; 2],
     /// What it says while they roll, and once they lie.
     rolling: Words,
     rest: Words,
     /// Where it is heard from: 0 at the left of the window, 1 at its right.
     side: f32,
-    /// What it covered of the window when it was thrown.
+    /// What it covered of the window when it was thrown, and of that the
+    /// dice and the words.
     covers: Rect,
+    #[cfg(any(test, feature = "dev-control"))]
+    parts: [Rect; 2],
     /// Whether no card lay there then.
     clear: bool,
     /// How large its dice are, in the HUD's own units.
@@ -104,8 +111,7 @@ impl Show {
     #[must_use]
     pub fn diagnostic(&self, ui: f32) -> serde_json::Value {
         let casts = self.scene.iter().map(|cast| {
-            let covers = cast.covers;
-            let rect = [covers.min.x, covers.min.y, covers.width(), covers.height()];
+            let told = |it: Rect| [it.min.x, it.min.y, it.width(), it.height()].map(|n| n * ui);
             serde_json::json!({
                 "number": cast.flight.number,
                 "dice": cast.flight.dice.len(),
@@ -115,7 +121,8 @@ impl Show {
                 "who": cast.rolling.who,
                 "what": cast.rest.what,
                 "note": cast.rest.note,
-                "rect": rect.map(|length| length * ui),
+                "rect": told(cast.covers),
+                "parts": cast.parts.map(told),
             })
         });
         serde_json::json!({
@@ -128,6 +135,13 @@ impl Show {
     #[cfg(test)]
     pub(super) fn covered(&self) -> impl Iterator<Item = Rect> {
         self.scene.iter().map(|cast| cast.covers)
+    }
+
+    /// The same, and whose they are.
+    #[cfg(test)]
+    pub(super) fn casts(&self) -> impl Iterator<Item = ([Rect; 2], String)> {
+        let whose = |cast: &Cast| (cast.parts, cast.rolling.who.clone());
+        self.scene.iter().map(whose)
     }
 
     fn clear(&mut self) {
@@ -280,6 +294,9 @@ fn pixels(size: Vec2, count: usize) -> f32 {
 struct Throw {
     parts: Vec<Part>,
     by: Thrower,
+    /// The way to it from the dial, and how wide what is said under it may
+    /// become, for the roll for the first turn.
+    ring: Option<(Vec2, f32)>,
     rolling: Words,
     rest: Words,
     hold: f32,
@@ -297,7 +314,7 @@ fn cast_one(
     number: u64,
     throw: Throw,
     seen: &Seen,
-    (at, pixels): (Vec2, f32),
+    (ring::Place { at, aside }, pixels): (ring::Place, f32),
     need: &Need,
     workshop: &mut Workshop,
 ) -> Option<Cast> {
@@ -339,15 +356,26 @@ fn cast_one(
             model,
         });
     }
-    let foot = seen.under(need.foot(at, pixels), pixels)?.origin;
+    // What it says at the end stands where the most it might have said does.
+    let more = throw.rest.wide() > throw.rolling.wide_with("20");
+    let aside = [aside[0], aside[usize::from(more)]].map(|by| Vec2::X * by);
+    let foot = need.foot(at, pixels);
+    let feet = [
+        seen.under(foot + aside[0], pixels)?.origin,
+        seen.under(foot + aside[1], pixels)?.origin,
+    ];
+    let [die, words] = need.parts(at, pixels);
+    let words = Rect::from_center_size(words.center() + aside[1], words.size());
     Some(Cast {
         flight: Flight::new(number, dice, throw.hold),
         place,
-        foot,
+        feet,
         rolling: throw.rolling,
         rest: throw.rest,
         side: (at.x / seen.size.x).clamp(0.0, 1.0),
-        covers: need.covers(at, pixels),
+        covers: die.union(words),
+        #[cfg(any(test, feature = "dev-control"))]
+        parts: [die, words],
         clear: true,
         #[cfg(feature = "dev-control")]
         pixels,
@@ -451,6 +479,7 @@ pub(super) fn start(
         throws.push(Throw {
             parts,
             by,
+            ring: None,
             rolling,
             rest,
             hold,
@@ -460,17 +489,49 @@ pub(super) fn start(
     let Some(first) = throws.first() else {
         return;
     };
-    let wide = |throw: &Throw| throw.rolling.wide().max(throw.rest.wide());
-    let words = Vec2::new(throws.iter().map(wide).fold(0.0, f32::max), caption::HIGH);
     let count = first.parts.len();
-    let need = Need::of(count, first.turn(&seen), words);
-    let wishes: Vec<Wish> = throws.iter().map(|throw| throw.by.wish).collect();
+    let turn = first.turn(&seen);
+    let need = |wide: f32| Need::of(count, turn, Vec2::new(wide, caption::HIGH));
+    let wide = |throw: &Throw| throw.rolling.wide().max(throw.rest.wide());
+    let pixels = pixels(seen.size, count);
     let mut floor = things.floor(&duel, &seen);
-    let (places, size) = spots(&mut floor, &need, &wishes, pixels(seen.size, count));
-    for (throw, at) in throws.into_iter().zip(places) {
+    let seats: Option<Vec<ring::Seat>> = throws
+        .iter()
+        .map(|throw| {
+            let (way, most) = throw.ring?;
+            let needs = [throw.rolling.wide_with("20"), most].map(need);
+            Some(ring::Seat { way, needs })
+        })
+        .collect();
+    let first_roll = seats.is_some();
+    let places = seats.and_then(|seats| {
+        let ring = Ring {
+            lens: &seen.lens,
+            rim: ring::rim(&duel),
+            seats: &seats,
+        };
+        ring.places(&floor, pixels)
+    });
+    let (places, size) = places.unwrap_or_else(|| {
+        let need = need(throws.iter().map(wide).fold(0.0, f32::max));
+        let wishes: Vec<Wish> = throws.iter().map(|throw| throw.by.wish).collect();
+        let (mut places, mut size) = spots(&floor, &need, &wishes, pixels);
+        // As on the ring: over the phase tracks before too small to be read.
+        if first_roll && size < pixels * 0.5 {
+            floor.tracks.clear();
+            (places, size) = spots(&floor, &need, &wishes, pixels);
+        }
+        let under = |at| ring::Place {
+            at,
+            aside: [0.0; 2],
+        };
+        (places.into_iter().map(under).collect(), size)
+    });
+    for (throw, place) in throws.into_iter().zip(places) {
         show.numbered += 1;
         let number = show.numbered;
-        let Some(mut cast) = cast_one(number, throw, &seen, (at, size), &need, &mut workshop)
+        let need = need(wide(&throw));
+        let Some(mut cast) = cast_one(number, throw, &seen, (place, size), &need, &mut workshop)
         else {
             continue;
         };
@@ -500,26 +561,40 @@ fn first_round(first: &mut First, reader: &Reader, short: bool) -> Vec<Throw> {
         .filter_map(|(side, result)| {
             let players = &roll.sides.get(*side)?.players;
             let by = reader.thrower(*players.first()?, false);
+            let names = reader.names(players);
             let rolling = Words {
-                who: reader.names(players),
+                who: caption::shortened(names, NAME * players.len() as f32),
+                even: true,
                 ..default()
             };
-            let mut rest = Words {
-                what: result.to_string(),
-                ..rolling.clone()
-            };
-            if last && *side == roll.begins {
-                let mine = reader.me().is_some_and(|me| players.contains(&me));
-                rest.who.clear();
-                rest.gilt = true;
-                rest.note = if mine {
+            let mine = reader.me().is_some_and(|me| players.contains(&me));
+            let begins = |number: u8| Words {
+                who: String::new(),
+                what: number.to_string(),
+                note: if mine {
                     Phrase::DiceBeginsYou.text(reader.lang).to_string()
                 } else {
                     Phrase::DiceBegins.fill(reader.lang, &[&rolling.who])
-                };
+                },
+                gilt: true,
+                even: true,
+            };
+            let tied = |number: u8| Words {
+                what: number.to_string(),
+                note: Phrase::DiceTied.text(reader.lang).to_string(),
+                ..rolling.clone()
+            };
+            let most = begins(20).wide().max(tied(20).wide());
+            let rest = if last && *side == roll.begins {
+                begins(*result)
             } else if !last && *result == highest {
-                rest.note = Phrase::DiceTied.text(reader.lang).to_string();
-            }
+                tied(*result)
+            } else {
+                Words {
+                    what: result.to_string(),
+                    ..rolling.clone()
+                }
+            };
             let hold = match (last, short) {
                 (true, false) => HOLD_FIRST,
                 (true, true) => HOLD,
@@ -530,9 +605,13 @@ fn first_round(first: &mut First, reader: &Reader, short: bool) -> Vec<Throw> {
                 marks: baylee_dice::Marks::Numbers,
                 result: *result,
             };
+            let layout = reader.duel.layout.as_ref();
             Some(Throw {
                 parts: vec![part],
                 by,
+                ring: layout
+                    .and_then(|layout| ring::towards(layout, players))
+                    .map(|way| (way, most)),
                 rolling,
                 rest,
                 hold,
@@ -637,7 +716,8 @@ pub(super) fn stand(
     for cast in &show.scene {
         cast.flight
             .stand(&cast.place, reduced, &mut materials, &mut pieces);
-        let Some(at) = lens.as_ref().and_then(|lens| lens.project_world(cast.foot)) else {
+        let foot = cast.feet[usize::from(!cast.flight.rolling())];
+        let Some(at) = lens.as_ref().and_then(|lens| lens.project_world(foot)) else {
             continue;
         };
         // The words go as the dice do.

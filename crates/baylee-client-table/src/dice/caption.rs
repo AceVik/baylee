@@ -5,6 +5,7 @@
 //! plates, under everything a player answers with, and nothing the pointer
 //! could press.
 
+use baylee_client_core::textface::ELLIPSIS;
 use bevy::prelude::*;
 
 use crate::{
@@ -15,6 +16,9 @@ use crate::{
 /// The height kept free for a caption, and the width for its row.
 pub(super) const HIGH: f32 = 30.0;
 const ROW: f32 = 420.0;
+/// How large the thrower and the result are written.
+const WHO: f32 = 14.0;
+const WHAT: f32 = 18.0;
 
 /// What a caption says at one moment.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -27,14 +31,52 @@ pub(super) struct Words {
     pub note: String,
     /// The throw decided something: the pill is drawn in gold.
     pub gilt: bool,
+    /// It stands beside others it is compared with.
+    pub even: bool,
 }
 
 impl Words {
     /// The width it needs, near enough to keep it off the cards.
     pub(super) fn wide(&self) -> f32 {
         let letters = |text: &str, size: f32| crate::hud::text_width(text, size, true);
-        letters(&self.who, 14.0) + letters(&self.what, 18.0) + letters(&self.note, 13.0) + 48.0
+        letters(&self.who, WHO)
+            + letters(&self.what, WHAT)
+            + letters(&self.note, self.note_size())
+            + 48.0
     }
+
+    /// The width it needs with `what` in it.
+    pub(super) fn wide_with(&self, what: &str) -> f32 {
+        let what = what.to_owned();
+        Self {
+            what,
+            ..self.clone()
+        }
+        .wide()
+    }
+
+    /// Beside others all that is said about a player is of one size.
+    const fn note_size(&self) -> f32 {
+        if self.even { WHO } else { 13.0 }
+    }
+}
+
+/// `name`, shortened to `room` where it stands beside others.
+pub(super) fn shortened(name: String, room: f32) -> String {
+    let wide = |name: &str| crate::hud::text_width(name, WHO, true);
+    if wide(&name) <= room {
+        return name;
+    }
+    let mut cut = name;
+    while cut.pop().is_some() {
+        let end = cut.trim_end().len();
+        cut.truncate(end);
+        let shown = format!("{cut}{ELLIPSIS}");
+        if wide(&shown) <= room {
+            return shown;
+        }
+    }
+    cut
 }
 
 /// The caption of the flight with this number.
@@ -148,9 +190,13 @@ fn spawn(commands: &mut Commands, fonts: &UiFonts, it: &Under) {
                     }
                 };
                 let quiet = if it.words.gilt { ink } else { palette::MUTED };
-                say(&it.words.who, tf_bold(fonts, 14.0), quiet);
-                say(&it.words.what, tf_bold(fonts, 18.0), ink);
-                say(&it.words.note, tf(fonts, 13.0), palette::MUTED);
+                say(&it.words.who, tf_bold(fonts, WHO), quiet);
+                say(&it.words.what, tf_bold(fonts, WHAT), ink);
+                say(
+                    &it.words.note,
+                    tf(fonts, it.words.note_size()),
+                    palette::MUTED,
+                );
             });
         });
 }

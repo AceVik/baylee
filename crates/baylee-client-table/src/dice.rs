@@ -6,6 +6,7 @@ mod cast;
 pub(crate) mod flight;
 mod floor;
 pub(crate) mod kit;
+mod ring;
 mod show;
 mod spot;
 pub(crate) mod stage;

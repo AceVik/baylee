@@ -61,6 +61,18 @@ fn clear_of_everything(screen: &Screen) -> Result<()> {
                 control.rect
             );
         }
+        for plate in screen.at("/plates").as_array().into_iter().flatten() {
+            // A plate beside the table is told lying: what it covers either
+            // way round is its middle.
+            let name = place(plate)?;
+            let (x, y) = name.centre();
+            let deep = name.w.min(name.h);
+            let name = Rect::new(x - deep * 0.5, y - deep * 0.5, deep, deep);
+            ensure!(
+                plate["shown"] != true || dice.overlap(&name).is_empty(),
+                "a throw at {dice} on the name plate at {name}"
+            );
+        }
         let radius = cast["radius"].as_f64().unwrap_or_default();
         ensure!(radius >= 9., "dice of {radius} pixels");
     }
@@ -231,20 +243,46 @@ fn throws_of_cards(client: &mut Client, shots: bool) -> Result<()> {
 
 const BOARD: &str = "Frenetic Efreet; Arcane Investigator; Luck Bobblehead; Luck Bobblehead; Luck Bobblehead; Luck Bobblehead; Luck Bobblehead; Island; Island; Island; Island; Island; Island; Mountain; Mountain; 1:Grizzly Bears";
 
+/// A table of `seats` against the house, and its roll for the first turn.
+fn rolls_for_the_first_turn(viewport: Viewport, seats: usize) {
+    e2e::run_with(launch(viewport), |client| {
+        client.play_offline()?;
+        if seats == 2 {
+            client.click(press("Play(PlayHouse)"))?;
+        } else {
+            client.click(press("Play(CreateTable)"))?;
+            client.click(press(format!("Play(Players({seats}))")))?;
+            client.click(press("Play(Open)"))?;
+            let last = format!("Room(Inspect({}))", seats - 1);
+            client.wait_until("all requested chairs", |s| s.control(&last).is_some())?;
+            client.click(press("Room(StartRoom(0))"))?;
+        }
+        first_roll(client, seats)
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e dice"]
+fn dice_two_players_roll_for_the_first_turn() {
+    rolls_for_the_first_turn(Viewport::FULL_HD, 2);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e dice"]
+fn dice_two_players_roll_on_a_phone() {
+    rolls_for_the_first_turn(Viewport::PHONE, 2);
+}
+
 #[test]
 #[ignore = "opens a client window: cargo dev e2e dice"]
 fn dice_four_players_roll_for_the_first_turn() {
-    e2e::run_with(launch(Viewport::FULL_HD), |client| {
-        client.play_offline()?;
-        client.click(press("Play(CreateTable)"))?;
-        client.click(press("Play(Players(4))"))?;
-        client.click(press("Play(Open)"))?;
-        client.wait_until("all requested chairs", |s| {
-            s.control("Room(Inspect(3))").is_some()
-        })?;
-        client.click(press("Room(StartRoom(0))"))?;
-        first_roll(client, 4)
-    });
+    rolls_for_the_first_turn(Viewport::FULL_HD, 4);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e dice"]
+fn dice_eight_players_roll_for_the_first_turn() {
+    rolls_for_the_first_turn(Viewport::FULL_HD, 8);
 }
 
 #[test]
