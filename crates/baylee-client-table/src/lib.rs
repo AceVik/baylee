@@ -1284,6 +1284,7 @@ pub struct Duel {
 }
 
 pub mod duel;
+pub mod early;
 
 pub mod duel_plugin;
 
