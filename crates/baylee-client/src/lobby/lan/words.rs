@@ -32,6 +32,11 @@ pub(super) fn refusal(why: Refusal, deck: Option<&SentDeck>, lang: Lang) -> Stri
         Refusal::DeckShape => Phrase::LanRefusedShape,
         Refusal::NotReady => Phrase::LanRefusedNotReady,
         Refusal::Setup => Phrase::LanRefusedSetup,
+        Refusal::GameType => {
+            return baylee_client_core::i18n::ServerPhrase::UnsupportedGameType
+                .text(lang)
+                .to_owned();
+        }
         Refusal::Name => Phrase::LanBadName,
         Refusal::Full => Phrase::LanFull,
         Refusal::Engine => Phrase::LanRefusedEngine,

@@ -117,7 +117,10 @@ impl Bootstrap {
     pub fn preset(&self) -> Result<baylee_core::preset::GamePreset, String> {
         match &self.initial {
             Initial::New { preset: json, .. } => {
-                serde_json::from_slice(json).map_err(|_| "the local game setup is invalid".into())
+                let preset: baylee_core::preset::GamePreset =
+                    serde_json::from_slice(json).map_err(|_| "the local game setup is invalid")?;
+                baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
+                Ok(preset)
             }
             Initial::Resume { record, .. } | Initial::Replay { record, .. } => {
                 recorded_preset(record)
@@ -145,6 +148,7 @@ pub fn recorded_preset(record: &[u8]) -> Result<baylee_core::preset::GamePreset,
     else {
         return Err("the record has no header".into());
     };
+    baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
     let expected = Contract::new(preset.house_rules.loop_policy)
         .execution
         .variant;
@@ -152,6 +156,59 @@ pub fn recorded_preset(record: &[u8]) -> Result<baylee_core::preset::GamePreset,
         return Err("the record requires a different local engine variant".into());
     }
     Ok(*preset)
+}
+
+#[test]
+fn a_special_game_type_never_selects_an_ordinary_local_engine() {
+    use baylee_core::preset::{
+        FormatId, GamePreset, HouseRules, SeatCapabilities, SeatController, SeatSpec,
+        SpecialGameType,
+    };
+    let chair = SeatSpec {
+        controller: SeatController::Open,
+        capabilities: SeatCapabilities::default(),
+        deck: vec![],
+        sideboard: vec![],
+        commanders: vec![],
+        starting_life: None,
+        starting_hand: None,
+        starting_battlefield: vec![],
+        emblems: vec![],
+        team: None,
+    };
+    let preset = GamePreset {
+        seed: 1,
+        format: FormatId::Freeform,
+        house_rules: HouseRules {
+            game_type: Some(SpecialGameType::Star),
+            ..HouseRules::new_table()
+        },
+        seats: vec![chair; 5],
+        prints: vec![],
+        modifiers: vec![],
+        rules: baylee_core::card_metadata::RulesMetadata::default(),
+    };
+    preset.validate().unwrap();
+    let open = Bootstrap {
+        initial: Initial::New {
+            preset: serde_json::to_vec(&preset).unwrap(),
+            name: String::new(),
+        },
+        seat: PlayerId::new(0),
+        names: vec![],
+        external: vec![],
+    };
+    let header = baylee_record::Line::Header {
+        record: baylee_record::RECORD_VERSION,
+        build: String::new(),
+        preset: Box::new(preset),
+        hash: String::new(),
+        seen: None,
+        execution: None,
+    };
+    let record = serde_json::to_vec(&header).unwrap();
+    assert!(open.preset().unwrap_err().contains("game type"));
+    assert!(recorded_preset(&record).unwrap_err().contains("game type"));
 }
 
 /// One command for the owned engine.

@@ -376,6 +376,8 @@ fn table_preset(
     game: &lobby::LobbyGame,
     seed: u64,
 ) -> Result<baylee_core::preset::GamePreset, (StatusCode, Json<ErrorBody>)> {
+    baylee_core::preset::GameType::check_hosted(game.setup.game_type.as_ref())
+        .map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
     if let Some(lab) = &game.lab {
         return crate::lab::preset(blocks, game, lab);
     }

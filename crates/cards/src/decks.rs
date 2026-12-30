@@ -878,7 +878,8 @@ pub fn apply_room_setup(
     preset: &mut GamePreset,
     setup: &baylee_core::preset::RoomSetup,
 ) -> Result<(), String> {
-    setup.validate(preset.seats.len())?;
+    setup.validate_for_host(preset.seats.len())?;
+    baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
     // Planechase, lane C: write `setup.modes` into the house rules, with the
     // planar deck of its sets, and deal the five lands. Until then a table
     // with a mode is refused rather than started as a plain one.
@@ -1479,6 +1480,26 @@ mod partner_tests {
         assert_eq!(preset, before);
         setup.modes.five_lands = false;
         apply_room_setup(&mut preset, &setup).expect("a plain room starts");
+    }
+
+    #[test]
+    fn a_special_game_type_never_becomes_an_ordinary_room() {
+        use baylee_core::preset::{RoomSetup, SpecialGameType};
+        let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
+        let mut preset = preset_for_all(1, &[&deck; 5]);
+        let setup = RoomSetup {
+            game_type: Some(SpecialGameType::Star),
+            ..RoomSetup::default()
+        };
+        let before = preset.clone();
+        assert!(
+            apply_room_setup(&mut preset, &setup)
+                .unwrap_err()
+                .contains("game type")
+        );
+        assert_eq!(preset, before);
+        preset.house_rules.game_type = setup.game_type;
+        assert!(apply_room_setup(&mut preset, &RoomSetup::default()).is_err());
     }
 
     /// The planar deck takes planes alone and is no seat's, and a deal that is

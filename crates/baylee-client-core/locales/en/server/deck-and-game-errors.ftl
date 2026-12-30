@@ -8,6 +8,8 @@ EverySeatIsOnTheSameTeam = every seat is on the same team; a game needs at least
 
 GameAlreadyStarted = game already started
 
+UnsupportedGameType = this host does not support that game type
+
 HashingFailed = hashing failed
 
 HouseDeckMissing = house deck missing

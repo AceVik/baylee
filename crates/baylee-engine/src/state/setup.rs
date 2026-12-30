@@ -44,6 +44,12 @@ impl GameState {
             starting_player
         };
         let mut state = Self {
+            variant: preset
+                .house_rules
+                .game_type
+                .as_ref()
+                .map(variant::VariantState::from_type)
+                .transpose()?,
             two_headed_giant: preset.house_rules.two_headed_giant,
             format: preset.format,
             arena: Arena::with_capacity(512),

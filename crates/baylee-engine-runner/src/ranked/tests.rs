@@ -282,7 +282,8 @@ fn a_ranked_game_has_no_rule_of_its_own() {
         })
     };
     assert_eq!(ruled(|_| ()), None);
-    let changes: [Change; 12] = [
+    let changes: [Change; 13] = [
+        |p| p.house_rules.game_type = Some(baylee_core::preset::SpecialGameType::Star),
         |p| p.seats[1].starting_life = Some(21),
         |p| p.seats[1].starting_life = None,
         |p| p.seats[1].starting_hand = Some(vec![]),

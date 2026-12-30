@@ -67,6 +67,7 @@ pub fn from_proto(msg: &v1::GamePresetMsg) -> Result<GamePreset, String> {
         // ever starts such a table.
         modes: baylee_core::preset::TableModes::default(),
         planar_deck: Vec::new(),
+        game_type: None,
         mulligan_free_first: h.mulligan_free_first,
         free_mulligans: h.free_mulligans.map(|n| u8::try_from(n).unwrap_or(u8::MAX)),
         starting_counters: h

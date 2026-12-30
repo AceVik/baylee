@@ -776,7 +776,7 @@ fn agreed(ai: &MatchReport, (match_id, person, receipt): &(Id, Played, QueueStat
             .expect("the seat saw the game's end on its socket");
         let won = match result.winner {
             Some(Victor::Player(winner)) => Some(winner == PlayerId::new(seat)),
-            Some(Victor::Team(_)) => panic!("a duel has no teams"),
+            Some(Victor::Team(_) | Victor::Seats(_)) => panic!("a duel can have only one winner"),
             None => None,
         };
         let central = match outcome {
@@ -1261,7 +1261,7 @@ fn carousel_receipt(report: &MatchReport) -> ranked::Receipt {
         .expect("the seat saw the game's end on its socket");
     let won = match result.winner {
         Some(Victor::Player(winner)) => Some(winner == PlayerId::new(receipt.seat)),
-        Some(Victor::Team(_)) => panic!("a duel has no teams"),
+        Some(Victor::Team(_) | Victor::Seats(_)) => panic!("a duel can have only one winner"),
         None => None,
     };
     assert_eq!(

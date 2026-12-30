@@ -573,6 +573,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // loop without a player being able to stop it (see `crate::loops`).
         let mut watch = D::Segment::default();
         loop {
+            if let Some(result) = self.state.game_end
+                && self.state.has_variant()
+            {
+                self.end_game(result);
+                return;
+            }
             if self.offer_counter_order() || self.advance_combat_damage() {
                 return;
             }
@@ -1292,8 +1298,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         // An effect ended it: "you win the game" (CR 104.2b), "the game is
         // a draw" (CR 104.4c). Immediately (CR 104.1), whoever is standing.
-        if let Some(result) = self.state.game_end {
-            return Some(result);
+        // A variant settles the objective once per departure batch. A
+        // neutral survivor is no reason to keep playing after a Star win.
+        if self.state.game_end.is_some() || self.state.has_variant() {
+            return self.state.game_end;
         }
         // The game is decided by *sides*, not by heads: a seat with no team
         // is a side of one, so a game with no teams in it counts exactly the

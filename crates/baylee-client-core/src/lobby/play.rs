@@ -750,6 +750,7 @@ impl TableDraft {
             // Planechase, lane D: what the sheet's switches say. The five lands
             // become one of them, and the permanents below go.
             modes: TableModes::default(),
+            game_type: None,
         };
         if self.template == Template::FiveLand {
             setup.seats = (0..self.players)

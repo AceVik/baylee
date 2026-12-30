@@ -193,6 +193,9 @@ impl GameState {
             colorless_pays_generic_first: _,
             rules_revision: _,
             two_headed_giant: _,
+            // Star's circle is public. A new variant must account for its
+            // private state before a simulation may carry it.
+            variant: None | Some(super::variant::VariantState::Star),
             // The snapshot hash's cache of its own bytes; a clone starts
             // without it.
             snapshot_memo: _,

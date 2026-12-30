@@ -855,7 +855,7 @@ none allowed. The block is made and journalled as `BecameBlocker`, so block
 triggers fire. Blocking restrictions are not asked: they bind a declaration
 (CR 509.1b), and this is an effect.
 
-## Teams: an opponent is a side
+## Sides and opponents
 A seat carries a `team` from the preset. `GameState::side_of` answers which
 side it plays for — its team, or itself when it has none — and `Side` is an
 enum rather than an `Option<u8>` so that two teamless seats cannot compare
@@ -867,9 +867,9 @@ Opposition Agent, an opponent's graveyard. Rules that say *each other player*
 — a draw offer, a symmetrical effect — deliberately do not, because a
 teammate is not an opponent but is certainly another player.
 
-The game is decided between sides, not heads: `game_result()` counts the
+In ordinary games `game_result()` counts the
 distinct sides still standing, so one side left is a win and none is a draw.
-The winner is a `Victor` — a seat or a team — because a team wins as a team
+The winner is a `Victor`. A team wins as a team
 however many of its members died getting there (CR 104.2c);
 `Session::winning_seats` turns one back into the seat list `GameEnded`
 carries. `GamePreset::validate` refuses a table where every seat shares a
@@ -879,6 +879,31 @@ team, which would otherwise be over at the first state-based-action pass.
 it can tell no two states of one game apart. Ordinary teams keep individual
 turns and life totals. `HouseRules.two_headed_giant` selects two teams of two
 with shared turns, life and poison.
+
+### Star
+
+Star is a house rule for five seats in a circle. Seat `i` has exactly two
+opponents, `(i + 2) % 5` and `(i + 3) % 5`. Leaving the game never moves a
+seat. The two neighbours are other players with sides of their own. They
+may target through hexproof, receive no teammate privileges and cannot be
+attacked. Attack options follow the opponent, the controller of a
+planeswalker or the protector of a battle (CR 508, 802). Each seat takes
+its own turns and keeps its own life and poison totals.
+
+After loss prevention and replacements, `after_departures` checks the whole
+batch of simultaneous losses once (CR 704.3). A concession or a loss by
+effect also completes a batch. Every survivor whose two original opponents
+have left wins immediately, even under a prohibition on winning (CR 104.2a).
+One winner gives `Victor::Player`, several give `Victor::Seats`. The latter
+records membership directly, independent of teams or who is still in play.
+No survivors means a draw. An explicit win, including one replacing a draw,
+still follows CR 104.2b. A draw by agreement needs every remaining player.
+The first decision stands.
+
+Only a specialized game has `VariantState`. Star needs just a tag. Setting
+it uses no randomness. Checkpoints and forks retain it, and only its
+presence adds bytes to the state and loop hashes. The ordinary game has
+the same hashes at every rules revision as before.
 
 ### Two-Headed Giant totals
 

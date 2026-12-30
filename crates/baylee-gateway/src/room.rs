@@ -41,7 +41,7 @@ pub(crate) async fn configure(
     let account = authed(&state, &headers).await?;
     let facts = state.pool_table().await;
     body.setup
-        .validate(body.chairs)
+        .validate_for_host(body.chairs)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
     if body.name.chars().count() > 60
         || body

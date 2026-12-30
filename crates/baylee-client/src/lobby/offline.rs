@@ -953,7 +953,7 @@ impl Offline {
     }
 
     fn configure_room(&mut self, update: baylee_core::preset::RoomUpdate) -> LobbyEvent {
-        if let Err(why) = update.setup.validate(update.chairs) {
+        if let Err(why) = update.setup.validate_for_host(update.chairs) {
             return LobbyEvent::Failed(why);
         }
         let Some(room) = self.room.as_mut() else {

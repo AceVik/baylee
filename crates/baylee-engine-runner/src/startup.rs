@@ -57,6 +57,11 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         let Ok(preset) = serde_json::from_slice::<GamePreset>(&setup.preset_json) else {
             return vec![ended(&setup.game_id, "the preset did not decode")];
         };
+        if let Err(why) =
+            baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())
+        {
+            return vec![ended(&setup.game_id, why)];
+        }
         let Some(identity) = baylee_protocol::execution::Identity::from_metadata(&setup.execution)
         else {
             return vec![ended(&setup.game_id, "invalid engine execution identity")];

@@ -130,6 +130,17 @@ fn a_room_with_one_side_is_no_game() {
 }
 
 #[test]
+fn a_special_game_type_never_reaches_a_table_plan() {
+    let mut game = lobby::LobbyGame::blank("table".into(), 1);
+    game.seats = (0..5).map(|at| chair(at, SeatKind::Ai, None)).collect();
+    game.setup.game_type = Some(baylee_core::preset::SpecialGameType::Star);
+    assert_eq!(
+        status(table_preset(&Blocks::default(), &game, 4)),
+        Some(StatusCode::BAD_REQUEST)
+    );
+}
+
+#[test]
 fn giant_room_uses_the_selected_variant_even_with_house_decks() {
     let mut game = lobby::LobbyGame::blank("table".into(), 1);
     game.seats = [2, 1, 2, 1]

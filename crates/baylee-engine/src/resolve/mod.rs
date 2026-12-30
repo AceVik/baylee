@@ -3181,6 +3181,11 @@ fn order_before_continuing(
     res: &mut Resolution,
     next: Option<Pending>,
 ) -> Option<Flow> {
+    // COMPAT(game_type): a departure can settle the objective during an
+    // instruction. Stop before asking another question or running the next.
+    if state.game_end.is_some() && state.has_variant() {
+        return Some(Flow::Complete);
+    }
     if matches!(res.awaiting, Some(AwaitingOp::Entry { .. })) {
         return next.map(Flow::Wait);
     }

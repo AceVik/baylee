@@ -63,6 +63,8 @@ fn start(
             return Err("game does not need an engine");
         }
         let preset = game.preset.as_ref().ok_or("no game preset")?;
+        // Even a restored or pinned engine may predate the JSON field.
+        baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
         let variant = execution::standard_variant(preset.house_rules.loop_policy);
         let mut agents = state.agents.lock();
         let pinned = game.execution.as_ref().filter(|identity| {

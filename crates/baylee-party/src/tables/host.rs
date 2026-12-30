@@ -68,6 +68,8 @@ impl Tables {
         let table = self.find(table)?;
         table.gathering()?;
         let chairs = usize::from(chairs);
+        baylee_core::preset::GameType::check_hosted(setup.game_type.as_ref())
+            .map_err(|_| Refusal::GameType)?;
         setup.validate(chairs).map_err(|_| Refusal::Setup)?;
         if table.chairs.iter().skip(chairs).any(Chair::is_person) {
             return Err(Refusal::Taken);
@@ -208,6 +210,8 @@ impl Tables {
     ) -> Result<(), Refusal> {
         let table = self.find(table)?;
         table.gathering()?;
+        baylee_core::preset::GameType::check_hosted(table.setup.game_type.as_ref())
+            .map_err(|_| Refusal::GameType)?;
         if !table.startable() {
             return Err(Refusal::NotReady);
         }

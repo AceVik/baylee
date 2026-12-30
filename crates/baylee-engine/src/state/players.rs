@@ -161,14 +161,17 @@ impl GameState {
             .map_or(Side::Solo(player), Side::Team)
     }
 
-    /// Whether `other` is an opponent of `player` — a different side, which
-    /// in a game with no teams is simply a different seat.
+    /// Whether `other` is an opponent of `player`. In Star a neighbor
+    /// belongs to another side but is neutral.
     ///
     /// Every rule that says "opponent" goes through here. The ones that say
     /// "each other player" (a draw offer, a symmetrical effect) deliberately
     /// do not: a teammate is not an opponent, but they are another player.
     #[must_use]
     pub fn is_opponent(&self, other: PlayerId, player: PlayerId) -> bool {
+        if let Some(variant) = &self.variant {
+            return variant.is_opponent(other, player);
+        }
         other != player && self.side_of(other) != self.side_of(player)
     }
 

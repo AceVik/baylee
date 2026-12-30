@@ -159,6 +159,7 @@ impl GameState {
             colorless_pays_generic_first: _,
             rules_revision: _,
             two_headed_giant: _,
+            variant,
             // Drained by every pass, before anyone can look.
             token_cleanup: _,
             // This hash's cache of its own bytes, read below.
@@ -471,6 +472,10 @@ impl GameState {
             h.u16(1384);
             planar.hash(&mut h);
         }
+        // COMPAT(game_type): ordinary presets contribute no tag or value.
+        if let Some(variant) = variant {
+            variant.hash_into(&mut h);
+        }
         h.finish()
     }
 
@@ -607,6 +612,9 @@ impl GameState {
                 h.u32(position(entry.creature.object));
                 entry.goader.hash(&mut h);
             }
+        }
+        if let Some(variant) = &self.variant {
+            variant.hash_into(&mut h);
         }
         h.finish()
     }

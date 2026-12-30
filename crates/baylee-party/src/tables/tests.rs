@@ -390,6 +390,22 @@ fn one_judgement_at_a_time_and_only_one_that_still_holds_is_shown() {
 }
 
 #[test]
+fn a_special_game_type_is_refused_before_any_chair_changes() {
+    let mut room = Room::settled();
+    let before = room.view();
+    let setup = RoomSetup {
+        game_type: Some(baylee_core::preset::SpecialGameType::Star),
+        ..RoomSetup::default()
+    };
+    assert_eq!(
+        room.tables
+            .configure(room.table, 5, setup, HOST, &mut room.wanted),
+        Err(Refusal::GameType)
+    );
+    assert_eq!(room.view(), before);
+}
+
+#[test]
 fn a_change_of_the_rules_takes_back_every_ready_and_keeps_people_in_their_chairs() {
     let mut room = Room::settled();
     let setup = RoomSetup {

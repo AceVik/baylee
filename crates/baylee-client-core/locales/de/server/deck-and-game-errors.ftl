@@ -3,6 +3,7 @@ DeckTooLarge = Das Deck ist zu groß.
 EmptyCardPool = Der Kartenvorrat ist leer.
 EverySeatIsOnTheSameTeam = Alle Plätze gehören zum selben Team. Es werden mindestens zwei Seiten benötigt.
 GameAlreadyStarted = Das Spiel hat bereits begonnen.
+UnsupportedGameType = Auf diesem Host ist diese Spielart nicht verfügbar.
 HashingFailed = Das Passwort konnte nicht verarbeitet werden.
 HouseDeckMissing = Das vorgefertigte Deck fehlt.
 InvalidCardCount14UnlimitedFor = Ungültige Kartenanzahl: 1–4, bei Standardländern unbegrenzt.

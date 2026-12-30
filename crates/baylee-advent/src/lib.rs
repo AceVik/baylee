@@ -358,6 +358,7 @@ fn build_preset(bp: &DoorBlueprint) -> Result<GamePreset, PuzzleError> {
         adventure: Vec::new(),
         modes: baylee_core::preset::TableModes::default(),
         planar_deck: Vec::new(),
+        game_type: None,
         rule_pack: None,
         scenario: Some(ScenarioSetup {
             ordered_libraries: true,

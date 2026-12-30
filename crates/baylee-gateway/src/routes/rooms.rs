@@ -33,6 +33,17 @@ pub(super) fn may_make_a_game(
     }
 }
 
+// The ordinary create route predates room configuration. Keep accepting
+// unrelated additions but never silently discard the game a caller chose.
+fn no_game_type<'de, D: serde::Deserializer<'de>>(field: D) -> Result<(), D::Error> {
+    if Option::<serde::de::IgnoredAny>::deserialize(field)?.is_some() {
+        return Err(serde::de::Error::custom(
+            "this host does not support that game type",
+        ));
+    }
+    Ok(())
+}
+
 /// What `POST /lobby/games` opens.
 ///
 /// @description A game against the house AI (`mode: ai`), or a room the
@@ -40,6 +51,14 @@ pub(super) fn may_make_a_game(
 /// @openapi
 #[derive(Deserialize)]
 pub(crate) struct CreateGameBody {
+    /// @openapi skip
+    #[serde(
+        default,
+        rename = "game_type",
+        alias = "setup",
+        deserialize_with = "no_game_type"
+    )]
+    _game_type: (),
     /// @description One of the caller's decks (`GET /decks`). Required for
     /// `mode: ai`; a room may be opened without one, and its host picks one
     /// before the game starts.

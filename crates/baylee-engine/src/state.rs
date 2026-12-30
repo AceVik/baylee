@@ -59,6 +59,7 @@ mod tests;
 mod turned_face_up;
 pub(crate) mod unspent_mana;
 mod upkeep_history;
+mod variant;
 mod who_says;
 
 pub(crate) use hash::{
@@ -579,6 +580,8 @@ pub struct GameState {
     pub format: FormatId,
     /// Opt-in to CR 810. Ordinary team games keep individual turns.
     two_headed_giant: bool,
+    /// A specialized game's own rules and state, never part of a view.
+    variant: Option<variant::VariantState>,
     /// All game objects.
     pub arena: Arena<GameObject>,
     /// Ordered zone contents.
@@ -1308,6 +1311,7 @@ impl GameState {
             reanimation_sources,
             colorless_pays_generic_first,
             two_headed_giant,
+            variant,
             rules_revision,
             // The snapshot hash's cache of its own bytes, not state.
             snapshot_memo: _,
@@ -1504,6 +1508,9 @@ impl GameState {
             ("state.two_headed_giant", format!("{two_headed_giant}")),
             ("state.rules_revision", format!("{rules_revision}")),
         ]);
+        if let Some(variant) = variant {
+            out.push(("state.variant", format!("{variant:?}")));
+        }
     }
 }
 
@@ -1692,7 +1699,7 @@ impl GameState {
             return 0;
         };
         // CR 810.9: one player's event and history, one shared total.
-        for head in self.heads(player) {
+        for head in std::iter::once(player).chain(self.life_partner(player)) {
             self.players[usize::from(head.get())].life = new;
         }
         self.life_totals_changed();

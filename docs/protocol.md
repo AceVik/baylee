@@ -8450,11 +8450,33 @@ artifact does not fall back to another policy. The older numeric protobuf
 `HouseRules.loop_policy` retains 0 = break and 1 = draw, adds 2 = Off, and refuses
 unknown numbers. Missing numeric fields retain their legacy meaning.
 
+### Game types
+
+`RoomSetup.game_type` and `HouseRules.game_type` carry the same optional
+specialized rules. Both omit the field when unset. For an ordinary game,
+`GameType::resolve` reads the existing chair count, team assignments and
+`two_headed_giant` flag. `GameType::rules` in core gives the seat counts
+and compatible modes and decks. A type's public settings belong to that
+type. A secret assignment has no field here or in a view, including an
+administrator's view.
+
+The engine accepts `"game_type":"Star"` for five individual seats. Only
+the two opposite seats are opponents. Several survivors can win at once
+([Star](engine-internals.md#star)). The game result can name an explicit
+set of seats and `GameEnded.winners` already carries that list.
+
+No specialized type is advertised. The gateway, offline and LAN hosts
+refuse a specialized room or preset, including ranked and Tower play.
+An unknown type fails to decode. The ordinary create request cannot
+install a setup. The older protobuf preset remains ordinary-only. No
+specialized table reaches a seat, spectator or older engine, and the
+ordinary wire layout and version numbers stay the same.
+
 ### Table modes
 
-`RoomSetup.modes` is what a host switched on beside the game type; every mode
-goes with every type and with every other mode. It is left out when there is
-none, so a table without modes is the bytes it always was.
+`RoomSetup.modes` is what a host switched on beside the game type.
+Ordinary games, including Two-Headed Giant, allow both modes together.
+Star allows five lands alone. A table without modes omits the field.
 
 | Field | Mode |
 | --- | --- |

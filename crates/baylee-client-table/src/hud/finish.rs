@@ -482,6 +482,19 @@ fn spectators_verdict(
         None => Phrase::TheGameIsADraw.text(lang).to_string(),
         Some(Victor::Player(p)) => Phrase::LogWonOne.fill(lang, &[statics.seat_name(p)]),
         Some(Victor::Team(n)) => Phrase::TheirTeamWon.fill(lang, &[&n.to_string()]),
+        Some(Victor::Seats(seats)) => {
+            let names = seats
+                .iter()
+                .map(|p| statics.seat_name(p))
+                .collect::<Vec<_>>();
+            let names = match names.split_last() {
+                Some((last, rest)) if !rest.is_empty() => {
+                    Phrase::LogAnd.fill(lang, &[&rest.join(", "), last])
+                }
+                _ => names.join(", "),
+            };
+            Phrase::LogWonMany.fill(lang, &[&names])
+        }
     })
 }
 
