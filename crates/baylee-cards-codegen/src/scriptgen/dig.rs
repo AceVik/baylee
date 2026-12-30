@@ -143,7 +143,12 @@ impl Tx<'_> {
                 None => return self.deny(format!("a `Dig` moving `ChangeNum$ {n}` cards")),
             },
         };
-        let optional = self.dig_flag(p, "Optional")?;
+        let optional = self.dig_flag(p, "Optional")?
+            || (p.peek("DestinationZone2") == Some("Graveyard")
+                && p.has("ChangeValid")
+                && self.rule_sentence().is_some_and(|s| {
+                    s.contains("you may put ") && s.contains("card from among them into your hand")
+                }));
         if optional {
             p.take("PromptToSkipOptionalAbility");
             p.take("OptionalAbilityPrompt");
@@ -1074,16 +1079,13 @@ impl Tx<'_> {
         let found_raw = p.take("FoundDestination");
         let revealed_raw = p.take("RevealedDestination");
         let pos = p.take("RevealedLibraryPosition");
-        let random_order = match p.take("RevealRandomOrder").as_deref() {
-            None => false,
-            Some("True") => true,
-            Some(_) => return None,
+        let mut flag = |name| match p.take(name).as_deref() {
+            None => Some(false),
+            Some("True") => Some(true),
+            Some(_) => None,
         };
-        let shuffle = match p.take("Shuffle").as_deref() {
-            None => false,
-            Some("True") => true,
-            Some(_) => return None,
-        };
+        let random_order = flag("RevealRandomOrder")?;
+        let shuffle = flag("Shuffle")?;
         if !p.exhausted() {
             return None;
         }
@@ -1156,6 +1158,11 @@ impl Tx<'_> {
             None if matches!(otherwise, "SearchDest::Graveyard" | "SearchDest::Exile") => otherwise,
             _ => return None,
         };
+        if !shuffle
+            && let Some(linked) = self.exile_from_each_library(player, matched, otherwise, &name)
+        {
+            return Some(vec![linked]);
+        }
         let mut out = vec![format!(
             "Effect::RevealUntilMatching {{ player: {player}, filter: &{name}, matched: {matched}, otherwise: {otherwise} }}"
         )];
@@ -1163,6 +1170,25 @@ impl Tx<'_> {
             out.push(format!("Effect::ShuffleLibrary {{ who: {player} }}"));
         }
         Some(out)
+    }
+
+    fn exile_from_each_library(
+        &self,
+        player: &str,
+        matched: &str,
+        otherwise: &str,
+        name: &str,
+    ) -> Option<String> {
+        (player == "PlayerRel::Opponent"
+            && matched == "SearchDest::Exile" && otherwise == matched
+            && self.rule_sentence().is_some_and(|s| s.contains("each opponent exiles cards from the top of their library until"))
+            && self.oracle.to_lowercase().contains("cast a card exiled with"))
+        .then(||format!(
+                "Effect::RepeatEach {{ domain: RepeatDomain::EachOpponent, effects: &[\
+                 Effect::RevealUntilThen {{ library: PlayerRel::EventPlayer, filter: &{name}, \
+                 count: Amount::Fixed(1), max_revealed: None, exile_while_revealing: true, \
+                 found: RevealUntilFound::ExileLinked, rest: RevealUntilRest::Exile, then: &[] }}] }}"
+            ))
     }
 
     // -------------------------------------------------------------------------
@@ -1573,21 +1599,8 @@ impl Tx<'_> {
         // Exile->Hand fallback, non-found Exile->Library bottom via
         // `parse_exile_rest_to_bottom`, or post-cast `Shuffle`).
         if parsed.count_is_one && self.sub_is_api(Some(&sub_name), "Play") {
-            if let Some(followup) =
-                self.try_dig_until_play_followup(&sub_name, &parsed, target, targets_a_player)
-            {
-                if followup.add_shuffle {
-                    parsed.trailing_shuffle = true;
-                }
-                if let Some(r) = followup.new_rest {
-                    parsed.rest = r;
-                }
-                *sub = followup.trailing;
-                return Some(Self::finish_reveal_until_effects(
-                    &parsed,
-                    &followup.then_effs,
-                ));
-            }
+            // Read "put the rest" after an optional cast first. A card
+            // left uncast goes back together with the other exiled cards.
             if (parsed.remember_found || parsed.imprint_found)
                 && (parsed.remember_revealed || parsed.imprint_revealed)
                 && !parsed.optional_whole
@@ -1629,6 +1642,21 @@ impl Tx<'_> {
                     *sub = trailing;
                     return Some(effs);
                 }
+            }
+            if let Some(followup) =
+                self.try_dig_until_play_followup(&sub_name, &parsed, target, targets_a_player)
+            {
+                if followup.add_shuffle {
+                    parsed.trailing_shuffle = true;
+                }
+                if let Some(r) = followup.new_rest {
+                    parsed.rest = r;
+                }
+                *sub = followup.trailing;
+                return Some(Self::finish_reveal_until_effects(
+                    &parsed,
+                    &followup.then_effs,
+                ));
             }
         }
 
@@ -5514,6 +5542,15 @@ impl Tx<'_> {
             }
         };
 
+        // A single choice across all graveyards, even though no player
+        // is specified. The spell discount refers to these very cards.
+        let any_graveyard = origin == "Graveyard"
+            && destination == "Exile"
+            && change_type == "Card"
+            && def_player_raw.is_none()
+            && self
+                .rule_sentence()
+                .is_some_and(|s| s.contains("exile a card from a graveyard"));
         let movement = match destination.as_str() {
             "Battlefield" if lib_pos.is_none() => {
                 if eff_owner != "PlayerRel::You" {
@@ -5522,6 +5559,14 @@ impl Tx<'_> {
                 format!("ChooseMove::Battlefield {{ tapped: {tapped} }}")
             }
             "Hand" if !tapped && lib_pos.is_none() => "ChooseMove::Hand".to_string(),
+            "Exile"
+                if !tapped
+                    && lib_pos.is_none()
+                    && any_graveyard
+                    && self.oracle.contains("cards exiled with") =>
+            {
+                "ChooseMove::ExileLinked".to_string()
+            }
             "Exile" if !tapped && lib_pos.is_none() => "ChooseMove::Exile".to_string(),
             "Library" if !tapped => match lib_pos.as_deref() {
                 None | Some("0") => "ChooseMove::TopOfLibrary".to_string(),
@@ -5542,7 +5587,12 @@ impl Tx<'_> {
                 if cleaned.contains("Own") || cleaned.contains("Ctrl") {
                     return None;
                 }
-                (format!("ChooseZone::Graveyard({eff_owner})"), true, cleaned)
+                let owner = if any_graveyard {
+                    "PlayerRel::EachPlayer"
+                } else {
+                    eff_owner
+                };
+                (format!("ChooseZone::Graveyard({owner})"), true, cleaned)
             }
             _ => return None,
         };
@@ -5757,11 +5807,28 @@ impl super::Tx<'_> {
             return None;
         }
         let trailing = self.wave29c_consume_remember_cleanup(after_tok)?;
+        let fallback = Self::not_cast_from("ExileAll");
         let effect = format!(
-            "Effect::CaptureAffected {{              first: &[Effect::ExileTop {{ who: {who}, count: Amount::Fixed(1) }}],              then: &[Effect::ForEachRemembered {{ filter: &Filter::Any, effects: &[              Effect::Play {{ source: PlaySource::Subject(TargetSpec::EventObject),              filter: {filter_ref}, controller: PlayerRel::You, count: PlayCount::One,              cost: {cost}, cast_only: {cast_only}, copy: false,              exile_instead_of_graveyard: false, optional: true }}] }},              Effect::IfCondition {{ condition: Condition::AmountCompare {{              left: &Amount::CountOf {{ filter: &Filter::IsRemembered, zone: ZoneSel::ExileAll }},              op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},              then: &[{}], otherwise: &[] }}] }}",
+            "Effect::CaptureAffected {{ \
+                first: &[Effect::ExileTop {{ who: {who}, count: Amount::Fixed(1) }}], \
+                then: &[Effect::Play {{ source: PlaySource::Remembered, \
+                    filter: {filter_ref}, controller: PlayerRel::You, count: PlayCount::One, \
+                    cost: {cost}, cast_only: {cast_only}, copy: false, \
+                    exile_instead_of_graveyard: false, optional: true }}, \
+                Effect::IfCondition {{ condition: {fallback}, then: &[{}], otherwise: &[] }}] }}",
             tok_chain.effects.join(", ")
         );
         Some((effect, trailing))
+    }
+
+    /// "If you don't cast it" also holds when the library was empty.
+    pub(super) fn not_cast_from(zone: &str) -> String {
+        format!(
+            "Condition::Any(&[\
+            Condition::Not(&Condition::AmountAtLeast(Amount::RememberedCount, 1)), \
+            Condition::AmountAtLeast(Amount::CountOf {{ filter: &Filter::IsRemembered, \
+                zone: ZoneSel::{zone} }}, 1)])"
+        )
     }
 
     fn dig_exile_remembered_omen_machine(

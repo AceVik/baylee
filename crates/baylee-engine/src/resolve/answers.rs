@@ -1516,6 +1516,34 @@ pub(super) fn resume_arranged_inner(
     }
     let library = ZoneLocation::Library(res.controller);
     match (awaiting, piles) {
+        (AwaitingOp::LibraryEnds(ends), [top, bottom]) => {
+            if let Some(question) = ends.resume(state, res, top, bottom) {
+                return next_choice(state, res, since, question);
+            }
+        }
+        (
+            mut op @ (AwaitingOp::PutBackOnTop
+            | AwaitingOp::HandToBottom
+            | AwaitingOp::PayOrPutBack { .. }),
+            [order],
+        ) => {
+            // An arrangement reads from the top down. Moving a card to
+            // the top covers the previous one, moving it under does not.
+            let hand = state.zones.list(ZoneLocation::Hand(res.controller));
+            if let AwaitingOp::PayOrPutBack { cards, .. } = &mut op {
+                cards.retain(|id| hand.contains(id));
+            }
+            let mut cards: Vec<_> = order
+                .iter()
+                .copied()
+                .filter(|id| hand.contains(id))
+                .collect();
+            if !matches!(op, AwaitingOp::HandToBottom) {
+                cards.reverse();
+            }
+            res.awaiting = Some(op);
+            return super::resume::resume_inner(state, res, &cards);
+        }
         (AwaitingOp::GraveyardToTopOrder { player }, [top]) => {
             if let Some(question) = graveyard_top::place(state, res, player, top.clone()) {
                 return next_choice(state, res, since, question);
@@ -1754,6 +1782,18 @@ pub(super) fn resume_tax_choice_inner(
     }
     debug_assert!(!paid || actually_paid, "tax was offered as payable");
     let (effects, on_payment) = match outcome {
+        ManaPaymentOutcome::AnyOpponent { mana, unpaid, next } => {
+            if !actually_paid {
+                let since = state.journal.last_seq();
+                if let Some(pending) =
+                    super::any_player_payment::opponent(state, res, mana, unpaid, next)
+                {
+                    return next_choice(state, res, since, pending);
+                }
+            }
+            res.pc += 1;
+            return run(state, res);
+        }
         ManaPaymentOutcome::AnyPlayer { life, unpaid, next } => {
             if !actually_paid {
                 let since = state.journal.last_seq();
@@ -1941,6 +1981,19 @@ pub(super) fn resume_targets_inner(
 )]
 pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: usize) -> Flow {
     subjects::begin_resume(state, res);
+    if matches!(res.awaiting, Some(AwaitingOp::JointPayment(_))) {
+        let Some(AwaitingOp::JointPayment(payments)) = res.awaiting.take() else {
+            unreachable!()
+        };
+        let flow = if let Some(pending) = payments.mode(state, res, index) {
+            Flow::Wait(pending)
+        } else {
+            res.pc += 1;
+            run(state, res)
+        };
+        subjects::flush(state, res);
+        return flow;
+    }
     if matches!(res.awaiting, Some(AwaitingOp::Dungeon { .. })) {
         return dungeon::resume(state, res, index);
     }

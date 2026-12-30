@@ -17,19 +17,19 @@ fn scathe_zombies() -> CardIndex {
 
 /// Walks to the next cumulative-upkeep question and returns its price.
 #[track_caller]
-fn walk_to_price(engine: &mut Engine<RegistryLookup>) -> baylee_core::mana::ManaCost {
+fn walk_to_price(engine: &mut Engine<RegistryLookup>) -> u16 {
     pass_until(engine, |e| {
         matches!(
             e.pending(),
             Pending::YesNo {
-                prompt: YesNoPrompt::PayMana { .. },
+                prompt: YesNoPrompt::PayTax { .. },
                 ..
             }
         )
     });
     let Pending::YesNo {
         player,
-        prompt: YesNoPrompt::PayMana { cost },
+        prompt: YesNoPrompt::PayTax { mana: cost },
         ..
     } = engine.pending().clone()
     else {
@@ -45,8 +45,9 @@ fn walk_to_price(engine: &mut Engine<RegistryLookup>) -> baylee_core::mana::Mana
 fn elephant_grass_stops_black_creatures_from_attacking_you() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest()])
-        .battlefield(1, &[scathe_zombies(), grizzly_bears()])
+        .battlefield(1, &[scathe_zombies(), grizzly_bears(), forest(), forest()])
         .hand(0, &[elephant_grass()])
         .start();
     keep_mulligans(&mut engine);
@@ -75,6 +76,7 @@ fn elephant_grass_stops_black_creatures_from_attacking_you() {
 fn elephant_grass_is_sacrificed_when_its_growing_upkeep_goes_unpaid() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest(), forest(), forest()])
         .hand(0, &[elephant_grass()])
         .start();
@@ -84,14 +86,14 @@ fn elephant_grass_is_sacrificed_when_its_growing_upkeep_goes_unpaid() {
     pass_until(&mut engine, stack_is_empty);
     reach_their_main_phase(&mut engine, p1);
 
-    assert_eq!(walk_to_price(&mut engine), baylee_core::mana!("{1}"));
+    assert_eq!(walk_to_price(&mut engine), 1);
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     tap_all_mana(&mut engine, p0);
     engine.apply(p0, PlayerAction::PassPriority).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(on_battlefield(&engine, p0, elephant_grass()).is_some());
 
-    assert_eq!(walk_to_price(&mut engine), baylee_core::mana!("{2}"));
+    assert_eq!(walk_to_price(&mut engine), 2);
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(on_battlefield(&engine, p0, elephant_grass()).is_none());

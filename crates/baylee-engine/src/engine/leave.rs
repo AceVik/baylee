@@ -112,6 +112,39 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.ask_the_board_again(asked == Some(player)) {
             return;
         }
+        if asked != Some(player)
+            && let Some(res) = self.resolution.as_mut()
+            && let Some(flow) = resolve::refresh_change(&mut self.state, res)
+        {
+            let res = self
+                .resolution
+                .take()
+                .expect("the change of targets in progress");
+            self.go_on_with(res, flow);
+            return;
+        }
+        if let Some(mut res) = self.payment_without_an_artifact() {
+            let flow = resolve::resume_tax_choice(&mut self.state, &mut res, false);
+            self.go_on_with(res, flow);
+            return;
+        }
+        if let Some(activator) = asked.filter(|p| *p != player)
+            && (self.discard_lost_its_spell() || self.tap_pair_lost_a_creature(activator))
+        {
+            self.reverse_activation(activator);
+            self.awaiting_answer = false;
+            self.run_until_choice();
+            return;
+        }
+        if asked != Some(player) && self.must_reselect_opponents_objects() {
+            if let Some(PlanKind::SyntheticTriggerTarget { trigger, .. }) = self.pending_plan.take()
+            {
+                self.trigger_queue.push_front(trigger);
+            }
+            self.awaiting_answer = false;
+            self.run_until_choice();
+            return;
+        }
         if asked == Some(player) {
             self.drop_the_leavers_question(player);
         } else if !self.refresh_attack_sacrifice()
@@ -119,6 +152,47 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 || relation.is_some_and(|relation| !self.relate_again(relation)))
         {
             self.cannot_comply();
+        }
+    }
+
+    /// A departure can change control as well as remove an earlier
+    /// target. Rebuild the mandatory group from the surviving opponents
+    /// before taking another answer (CR 800.4a, 603.3d).
+    fn must_reselect_opponents_objects(&self) -> bool {
+        // COMPAT(rules_revision 9): earlier games kept the original group.
+        self.state.rules_revision >= 9
+            && matches!(&self.pending_plan,
+                Some(PlanKind::Trigger { per_opponent: Some(group), .. }
+                    | PlanKind::SyntheticTriggerTarget { per_opponent: Some(group), .. })
+                    if group.min_per_player > 0
+                        && matches!(group.spec, baylee_cards_dsl::TargetSpec::ObjectOfEachOpponent(_)))
+    }
+
+    /// The artifact's owner can leave while another opponent is deciding
+    /// whether to pay or while that opponent is producing the mana.
+    fn payment_without_an_artifact(&mut self) -> Option<Resolution> {
+        let gone = |res: &Resolution| {
+            matches!(
+                res.awaiting,
+                Some(AwaitingOp::PlayerMayPay {
+                    outcome: resolve::ManaPaymentOutcome::AnyOpponent { .. },
+                    ..
+                })
+            ) && res.targeted
+                && resolve::this_to_affect(&self.state, res).is_none()
+        };
+        match self.pending {
+            Pending::YesNo { .. } => self.resolution.take_if(|res| gone(res)),
+            Pending::Priority { .. } => {
+                let window = self.mana_window.take_if(|window| {
+                    matches!(&window.suspended, super::PaymentContinuation::Tax(res) if gone(res))
+                })?;
+                let super::PaymentContinuation::Tax(res) = window.suspended else {
+                    unreachable!()
+                };
+                Some(*res)
+            }
+            _ => None,
         }
     }
 
@@ -315,6 +389,64 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // every question is held to (`Pending::fit_to_options`). Only a
         // target choice left short is this function's caller's to settle.
         self.pending.fit_to_options() || !matches!(self.pending, Pending::ChooseTargets { .. })
+    }
+
+    /// Conceding can take a borrowed creature away or end the effect
+    /// that made it share a type with another creature.
+    fn tap_pair_lost_a_creature(&mut self, player: PlayerId) -> bool {
+        let Some(PlanKind::PayActivationCost {
+            source,
+            chosen,
+            remaining: Some(n),
+            ..
+        }) = &self.pending_plan
+        else {
+            return false;
+        };
+        let Pending::ChooseCards {
+            options,
+            prompt: crate::choice::ChoicePrompt::CostTap,
+            max: 1,
+            ..
+        } = &mut self.pending
+        else {
+            return false;
+        };
+        // COMPAT(rules_revision 9): earlier tap costs had no second
+        // question restricted by the first creature's types.
+        if self.state.rules_revision < 9
+            || chosen.len() + usize::try_from(*n).unwrap_or_default() != 2
+        {
+            return false;
+        }
+        let still_here = |id| {
+            self.state
+                .object(id)
+                .is_some_and(|o| o.controller == player && o.zone == crate::zone::Zone::Battlefield)
+        };
+        if !still_here(*source) || chosen.iter().any(|id| !still_here(*id)) {
+            return true;
+        }
+        options.retain(|id| still_here(*id));
+        super::cost_wizard::retain_partners(&self.state, options, chosen.first().copied());
+        options.is_empty()
+    }
+
+    /// A discard whose price is the spell's mana value cannot pay
+    /// for an activation whose sole target went with its owner.
+    fn discard_lost_its_spell(&self) -> bool {
+        // COMPAT(rules_revision 9): the discard used to stand on its own.
+        self.state.rules_revision >= 9
+            && self.activation_x.is_some()
+            && matches!(
+                self.pending,
+                Pending::ChooseCards {
+                    prompt: crate::choice::ChoicePrompt::CostDiscard,
+                    ..
+                }
+            )
+            && matches!(&self.pending_plan, Some(PlanKind::PayActivationCost { targets, .. })
+                if matches!(targets.as_slice(), [spell] if self.state.object(*spell).is_none()))
     }
 
     /// A target choice that has lost the options it needed.

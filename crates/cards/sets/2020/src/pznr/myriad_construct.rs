@@ -19,7 +19,7 @@ card!(
     index = index::MYRIAD_CONSTRUCT,
     oracle_id = "f54111c8-9c20-4a73-a7c4-24d216e7de07",
     scryfall_id = "fe102126-9aee-4b50-8bc6-1e979132eb3e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Myriad Construct",
         mana_cost = mana!("{4}"),
@@ -46,11 +46,12 @@ card!(
             source_controller: None,
             first_time_each_turn: false
         },
-        &[Effect::SacrificeSelfThen {
-            then: &[Effect::CreateTokenN {
+        &[
+            Effect::SacrificeSelf,
+            Effect::CreateTokenN {
                 token: &generated_tokens::CONSTRUCT_ARTIFACT_1_1,
-                amount: Amount::SacrificedTotalPower
-            }]
-        }]
+                amount: Amount::SourcePower
+            }
+        ]
     ),],
 );

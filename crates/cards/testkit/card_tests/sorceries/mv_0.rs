@@ -4,4 +4,5 @@
 use super::*;
 
 mod ancestral_vision;
+mod living_end;
 mod profane_tutor;

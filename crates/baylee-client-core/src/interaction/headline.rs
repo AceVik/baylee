@@ -289,9 +289,14 @@ impl Prompt {
                 |attacker| Phrase::ChooseRiverLabelFor.fill(lang, &[&attacker]),
             ),
             Self::Arrange {
+                split_library: true,
+                ..
+            } => Phrase::OrderBothEnds.text(lang).to_owned(),
+            Self::Arrange {
                 reason,
                 onto,
                 library,
+                ..
             } => arrange_line(lang, *reason, *onto, *library, statics),
             Self::CostChoice => Phrase::CostChoiceHeading.text(lang).to_owned(),
             Self::LuckOffer { card } => super::opening_hand::luck_offer_line(card, lang),
@@ -1464,6 +1469,7 @@ pub fn held_choices_line(
                 baylee_view::ChosenAction::Discard => Phrase::ChoiceToDiscard,
                 baylee_view::ChosenAction::Destroy => Phrase::ChoiceToDestroy,
                 baylee_view::ChosenAction::ReturnToHand => Phrase::ChoiceToReturn,
+                baylee_view::ChosenAction::ChangeControl => Phrase::ChoiceToGiveControl,
             };
             phrase.fill(lang, &[&who, &object])
         })

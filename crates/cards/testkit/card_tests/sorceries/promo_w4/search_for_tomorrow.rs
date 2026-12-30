@@ -17,6 +17,7 @@ fn search_for_tomorrow_fetches_basic_untapped_from_hand_and_suspend() {
 
     // Case 1: cast from hand for {2}{G}; verify nonbasic Badlands is excluded.
     let mut cast = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest(), forest(), forest()])
         .hand(0, &[search_for_tomorrow(), badlands()])
         .start();
@@ -64,6 +65,7 @@ fn search_for_tomorrow_fetches_basic_untapped_from_hand_and_suspend() {
 
     // Case 2: suspend for {G} with 2 time counters -> fetches untapped basic on turn 5.
     let mut susp = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest()])
         .hand(0, &[search_for_tomorrow()])
         .start();
@@ -76,6 +78,7 @@ fn search_for_tomorrow_fetches_basic_untapped_from_hand_and_suspend() {
     assert_eq!(susp.state().object(card).unwrap().zone, Zone::Exile);
     assert_eq!(counters_on(&susp, card, CounterKind::Time), 2);
 
+    accept_free_cast(&mut susp, p0);
     pass_until(&mut susp, |e| {
         matches!(
             e.pending(),

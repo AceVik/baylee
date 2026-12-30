@@ -239,7 +239,7 @@ pub(super) fn resume_chain(
     }
 }
 
-fn next_in_chain(
+pub(super) fn next_in_chain(
     state: &mut GameState,
     res: &mut Resolution,
     count: u8,

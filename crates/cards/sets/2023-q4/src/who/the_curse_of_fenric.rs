@@ -22,7 +22,7 @@ card!(
     oracle_id = "ef7fce1b-0d95-4f92-a8ad-09d9756fa0e4",
     scryfall_id = "0e399b70-d793-4833-8317-557fa98a611c",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "The Curse of Fenric",
         mana_cost = mana!("{2}{G}{W}"),
@@ -55,17 +55,15 @@ card!(
                 ),
                 Effect::continuous(
                     &Filter::This,
+                    Modifier::BecomeTypes {
+                        types: TypeSet::CREATURE,
+                        subtypes: &[subtypes::creature::HORROR]
+                    },
+                    Duration::Indefinitely
+                ),
+                Effect::continuous(
+                    &Filter::This,
                     Modifier::AddSupertype(SupertypeSet::LEGENDARY),
-                    Duration::Indefinitely
-                ),
-                Effect::continuous(
-                    &Filter::This,
-                    Modifier::AddType(TypeSet::CREATURE),
-                    Duration::Indefinitely
-                ),
-                Effect::continuous(
-                    &Filter::This,
-                    Modifier::ReplaceCreatureTypes(subtypes::creature::HORROR),
                     Duration::Indefinitely
                 ),
                 Effect::continuous(

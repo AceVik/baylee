@@ -18,6 +18,7 @@ fn rift_bolt_deals_three_from_hand_and_after_suspend_one() {
 
     // Case 1: cast from hand for {2}{R} targeting opponent.
     let mut cast = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(), mountain(), mountain()])
         .hand(0, &[rift_bolt()])
         .start();
@@ -38,6 +39,7 @@ fn rift_bolt_deals_three_from_hand_and_after_suspend_one() {
 
     // Case 2: suspend for {R} with 1 time counter -> casts free on turn 3 upkeep to kill 3/3.
     let mut susp = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain()])
         .battlefield(1, &[index::HILL_GIANT])
         .hand(0, &[rift_bolt()])
@@ -52,6 +54,7 @@ fn rift_bolt_deals_three_from_hand_and_after_suspend_one() {
     assert_eq!(susp.state().object(card).unwrap().zone, Zone::Exile);
     assert_eq!(counters_on(&susp, card, CounterKind::Time), 1);
 
+    accept_free_cast(&mut susp, p0);
     pass_until(&mut susp, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });

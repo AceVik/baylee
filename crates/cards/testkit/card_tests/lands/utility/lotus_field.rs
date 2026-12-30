@@ -11,14 +11,12 @@ fn lotus_field_enters_tapped_sacrifices_two_lands_and_adds_three_mana() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(119, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest(), forest()])
         .hand(0, &[lotus_field()])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
-
-    let f1 = all_on_battlefield(&engine, p0, forest())[0];
-    let f2 = all_on_battlefield(&engine, p0, forest())[1];
 
     let lotus = play_land(&mut engine, p0, lotus_field());
     assert!(entered_tapped(&engine, lotus), "Lotus Field enters tapped");
@@ -30,15 +28,22 @@ fn lotus_field_enters_tapped_sacrifices_two_lands_and_adds_three_mana() {
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
     });
+    assert!(matches!(
+        engine.pending(),
+        Pending::ChooseCards {
+            min: 1,
+            max: 1,
+            prompt: ChoicePrompt::KeepLands,
+            ..
+        }
+    ));
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![f1] })
-        .unwrap();
-
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { .. })
-    });
-    engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![f2] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![lotus],
+            },
+        )
         .unwrap();
 
     pass_until(&mut engine, stack_is_empty);

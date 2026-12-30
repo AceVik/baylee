@@ -13,7 +13,7 @@ card!(
     oracle_id = "0673f4e0-66ff-458c-b4ba-eb067e560cce",
     scryfall_id = "2a3c6780-8ac2-489c-a347-19dbe977df43",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Regisaur Alpha",
         mana_cost = mana!("{3}{R}{G}"),
@@ -25,7 +25,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::DINOSAUR),
                 Filter::Another,
                 Filter::ControlledByYou

@@ -14,7 +14,7 @@ card!(
     oracle_id = "78bac92f-333f-4c43-bccf-03c3772ee99b",
     scryfall_id = "5f661095-3645-4e44-ac39-752e417c2174",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Corpses of the Lost",
         mana_cost = mana!("{2}{B}"),
@@ -23,7 +23,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SKELETON),
                 Filter::ControlledByYou
             ]),
@@ -31,7 +30,6 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SKELETON),
                 Filter::ControlledByYou
             ]),

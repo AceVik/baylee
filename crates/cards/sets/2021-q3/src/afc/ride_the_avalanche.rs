@@ -10,18 +10,21 @@ card!(
     oracle_id = "d49c94fa-712a-47c0-b571-4db7e064a590",
     scryfall_id = "9e32eded-f9a2-4512-b82e-64445f8df8a3",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ride the Avalanche",
         mana_cost = mana!("{G}{U}"),
         types = TypeSet::INSTANT,
     ),],
     abilities = &[spell!(&[
-        Effect::continuous(
-            &Filter::Any,
-            Modifier::SpellsHaveFlash(None),
-            Duration::UntilEndOfTurn
-        ),
+        Effect::AddGlobalTempModifier {
+            filter: &Filter::Any,
+            modifier: Modifier::GrantFlash {
+                who: PlayerRel::You,
+                filter: &Filter::Any
+            },
+            duration: Duration::UntilNextMatchingSpell
+        },
         Effect::RegisterDelayedTrigger {
             when: DelayedTriggerWhen::OnTrigger {
                 trigger: &Trigger::SpellCast(&Filter::ControlledByYou),

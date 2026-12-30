@@ -75,8 +75,22 @@ fn cast_and_put_on_the_bottom(
         .map(|card| in_hand(engine, p0, *card).expect("the card is in hand"))
         .collect();
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: chosen })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: chosen.clone(),
+            },
+        )
         .expect("a subset of the hand is a legal answer");
+    if chosen.len() > 1 {
+        let mut order = chosen;
+        order.reverse();
+        assert_eq!(legends_kit::arrange(engine, &order), p0);
+        assert_eq!(
+            engine.state().zones.list(ZoneLocation::Library(p0))[0],
+            *order.last().unwrap()
+        );
+    }
     pass_until(engine, stack_is_empty);
     Some((min, max, options))
 }
@@ -89,6 +103,7 @@ fn cast_and_put_on_the_bottom(
 fn valakut_awakening_puts_cards_on_the_bottom_and_draws_that_many_plus_one() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(), mountain(), mountain()])
         .hand(0, &[valakut_awakening(), forest(), plains(), island()])
         .start();
@@ -155,6 +170,7 @@ fn valakut_awakening_puts_cards_on_the_bottom_and_draws_that_many_plus_one() {
 fn valakut_awakening_putting_nothing_back_draws_one() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(), mountain(), mountain()])
         .hand(0, &[valakut_awakening(), forest()])
         .start();
@@ -183,6 +199,7 @@ fn valakut_awakening_putting_nothing_back_draws_one() {
 fn valakut_awakening_putting_the_whole_hand_back_draws_one_more_than_it_held() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(), mountain(), mountain()])
         .hand(0, &[valakut_awakening(), forest(), plains()])
         .start();
@@ -207,6 +224,7 @@ fn valakut_awakening_putting_the_whole_hand_back_draws_one_more_than_it_held() {
 fn valakut_awakening_with_an_empty_hand_still_draws_one() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(), mountain(), mountain()])
         .hand(0, &[valakut_awakening()])
         .start();

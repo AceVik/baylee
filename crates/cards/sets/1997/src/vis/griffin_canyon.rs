@@ -21,11 +21,18 @@ card!(
             Cost::TAP,
             &[
                 Effect::UntapTarget,
-                Effect::PumpTarget {
-                    power: Amount::Fixed(1),
-                    toughness: Amount::Fixed(1),
-                    keywords: KeywordSet::EMPTY,
-                    duration: Duration::UntilEndOfTurn
+                Effect::IfCondition {
+                    condition: Condition::ObjectMatches {
+                        what: &TargetSpec::Object(&Filter::Any),
+                        filter: &Filter::CREATURE
+                    },
+                    then: &[Effect::PumpTarget {
+                        power: Amount::Fixed(1),
+                        toughness: Amount::Fixed(1),
+                        keywords: KeywordSet::EMPTY,
+                        duration: Duration::UntilEndOfTurn
+                    }],
+                    otherwise: &[]
                 }
             ],
             target = Some(TargetSpec::Object(&TARGET1))

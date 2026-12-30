@@ -392,6 +392,9 @@ impl Tx<'_> {
             self.body.statics.truncate(saved_statics_len);
             return None;
         }
+        chain
+            .effects
+            .extend(self.name_card_effect(&mut p.clone(), None, false)?);
         chain.effects.push(format!(
             "Effect::RevealRandomDiscardNamed {{ player: {who}, count: {count} }}"
         ));

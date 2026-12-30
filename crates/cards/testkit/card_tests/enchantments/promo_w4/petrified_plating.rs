@@ -11,6 +11,7 @@ fn petrified_plating() -> CardIndex {
 fn petrified_plating_suspends_for_two_turns_then_casts_free_to_enchant_creature() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest(), grizzly_bears()])
         .hand(0, &[petrified_plating()])
         .start();
@@ -35,6 +36,7 @@ fn petrified_plating_suspends_for_two_turns_then_casts_free_to_enchant_creature(
     });
     assert_eq!(counters_on(&engine, exiled_id, CounterKind::Time), 1);
 
+    accept_free_cast(&mut engine, p0);
     pass_until(&mut engine, |e| {
         e.state().turn.number >= 5 && matches!(e.pending(), Pending::ChooseTargets { .. })
     });

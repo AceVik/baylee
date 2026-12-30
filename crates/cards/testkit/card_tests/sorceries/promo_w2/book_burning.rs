@@ -7,15 +7,15 @@ fn book_burning() -> CardIndex {
     card_index("644a8946-4890-4c2b-978f-02eedc95b5ad")
 }
 
-/// `Book Burning` asks players in APNAP order whether to take 6 damage; if no
-/// one does, target player mills six cards. If any player accepts the 6 damage,
-/// later players are not asked and no cards are milled.
+/// Book Burning asks every player in APNAP order. Only if they all
+/// decline does the target mill six cards.
 #[test]
 fn book_burning_mills_six_unless_any_player_takes_six_damage() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
 
     // Case 1: neither player takes 6 damage -> target opponent mills 6.
     let mut milled = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(); 2])
         .hand(0, &[book_burning()])
         .start();
@@ -52,6 +52,7 @@ fn book_burning_mills_six_unless_any_player_takes_six_damage() {
 
     // Case 2: P1 chooses to take 6 damage -> no mill.
     let mut opp_paid = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(); 2])
         .hand(0, &[book_burning()])
         .start();
@@ -85,8 +86,9 @@ fn book_burning_mills_six_unless_any_player_takes_six_damage() {
         .any(|entry| matches!(entry.event, GameEvent::DamageDealt { amount: 6, .. }));
     assert!(dealt, "Book Burning deals 6 damage rather than life loss");
 
-    // Case 3: active player takes 6 damage -> P1 is never asked and no mill.
+    // Both players can take the damage. Neither has to mill.
     let mut self_paid = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(); 2])
         .hand(0, &[book_burning()])
         .start();
@@ -101,9 +103,10 @@ fn book_burning_mills_six_unless_any_player_takes_six_damage() {
         matches!(e.pending(), Pending::YesNo { .. })
     });
     self_paid.apply(p0, PlayerAction::YesNo(true)).unwrap();
+    self_paid.apply(p1, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut self_paid, |e| at_rest(e, p0));
 
     assert_eq!(life_of(&self_paid, p0), 14);
-    assert_eq!(life_of(&self_paid, p1), 20);
+    assert_eq!(life_of(&self_paid, p1), 14);
     assert_eq!(library_size(&self_paid, p1), lib_before);
 }

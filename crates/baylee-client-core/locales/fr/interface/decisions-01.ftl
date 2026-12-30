@@ -158,3 +158,5 @@ NounCardsToTop =
         [one] carte à mettre au-dessus de votre bibliothèque
        *[other] cartes à mettre au-dessus de votre bibliothèque
     }
+
+ChoiceToGiveControl = { $player } cède le contrôle de { $object }

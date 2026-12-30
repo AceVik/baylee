@@ -817,6 +817,159 @@ and Incremental Growth need three distinct targets. Codie, Vociferous
 Codex permits instants and sorceries. Into the Fire also damages battles.
 The Lady of Otaria and Torsten, Founder of Benalia reveal the whole group.
 
+At revision 9 Dragonsoul Knight, Evolved Sleeper and Ichthyomorphosis
+replace just the creature types. One with the Stars keeps enchantment
+subtypes. The second chapter of The Curse of Fenric replaces the other
+card types (CR 205.1a). Quirion Druid replaces the land's colours with
+green (CR 105.3). The six earlier definitions remain in `legacy`.
+
+Dimir Cutpurse and Psychic Symbiont make the opponent discard before
+their controller draws. Mindculling draws first. Goblin Tinkerer destroys
+the artifact before the artifact deals its damage (CR 608.2c).
+
+Frenzied Gorespawn and Sylvan Primordial require one target for each
+opponent who has a legal one. If a player leaves between picks, the
+controller chooses again from the surviving opponents' permanents.
+Black Sun's Twilight and Speak Secrets require the return when possible.
+Strongbox Raider exiles and chooses before its permission to play.
+
+Daredevil Dragster and Myriad Construct draw or make tokens even if
+the sacrifice fails. Ouphe Vandals destroys the source even if the
+ability cannot be countered (CR 609.3). Heart-Shaped Herb returns the
+creature under its owner's control. Promise of Tomorrow and Purgatory
+return cards under the ability controller's control (CR 110.2a).
+
+Archivist of Gondor and Nullstone Gargoyle check their conditions only
+when they trigger. Barrowin of Clan Undurr checks for a completed dungeon
+on resolution (CR 603.4). Rescue Retriever also prevents noncombat damage.
+Polukranos, Unchained and Ugin's Conjurant prevent the whole hit even
+when they have fewer counters than damage to prevent.
+
+Stubborn Denial, Chandra's Defeat and Take Out the Trash check the
+condition before offering payment. Dungeoneer's Pack can be activated
+only as a sorcery. Scarwood Bandits offers the price to each opponent
+in turn order until one pays. A departed player is skipped and the
+offer ends if the artifact leaves with its owner.
+
+Jodah, the Unifier compares against the triggering spell's mana value
+and puts an uncast legend back with the other exiled cards. Vaan, Street
+Thief and Yennett, Cryptic Sovereign also make the Treasure or draw the
+card when the library was empty.
+
+Simian Sling and Tormentor's Helm let the blocked creature deal the
+damage. Mordant Dragon repeats the damage dealt even if its power has
+changed. Ian the Reckless hits both its controller and the chosen target.
+Greatsword of Tyr and Strategic Intervention improve the attacker even
+when another creature is targeted to tap. Power equal to the number
+of Islands suffices to block Kraken of the Straits. Reverend Mother
+Jessica can target only creatures with strictly less power.
+
+Memoricide permits a choice of any number in the graveyard and hand.
+Cranial Extraction takes all matches from the graveyard but can fail
+to find cards in the hidden hand (CR 701.23b).
+
+Force Away checks for a creature with power 4 or greater after the
+return, before offering the draw and discard together. Clear the Stage
+offers the return only for a chosen graveyard card. Vessel of Nascency
+can put all four cards into the graveyard.
+
+Catastrophe stops destroyed creatures from regenerating even in land
+mode, but a land that is not a creature can regenerate. Blinding Beam
+keeps every creature from untapping during the chosen player's next
+untap step, whoever controls it.
+
+Flesh counts the exiled creature card's power and Ruinous Intrusion
+the exiled permanent's mana value. Revelation of Power checks the target
+itself for a counter. Fire Servant doubles only red spell damage.
+Cemetery Prowler can exile from any graveyard and counts the exiled
+card's types towards the cost reduction. A player who accepts Sidisi,
+Undead Vizier's search must find a card if able.
+
+Crush of Tentacles checks that its surge cost was paid. Blood Tribute's
+kicker counts the life actually lost. Kozilek, the Great Distortion
+can target only a spell whose mana value matches a card in hand and
+requires a matching discard. If the spell leaves with its owner during
+payment the player keeps the card. Sepulchral Primordial lets its
+controller return any subset of the targets still legal at resolution.
+
+Kellan counts attachments on himself for each other creature. Beluna
+discounts only permanent spells. Boarded Window counts damage. Commander
+Mustard grants a damage trigger and Desert Were-Worm untaps all attackers.
+Mishra's copy is an artifact creature even if the original's artifact
+type was temporary. Monstrosity of the Lake puts a stun counter on
+creatures that were already tapped too.
+
+Thief of Blood drains counters as it enters. Valkmira prevents one
+damage per recipient from each source. Surrak, Elusive Hunter sees a
+creature spell targeted on the stack as well as a creature in play.
+
+Ride the Avalanche gives flash to the next spell only. Storm King's
+Thunder remembers X when the spell is cast. Mana-Charged Dragon counts
+all the mana paid. Krang & Shredder link the cards exiled from each
+opponent's library. Forth Eorlingas! triggers once even when several
+players take combat damage together.
+
+Goblin Flectomancer lets its controller decline the change. To make
+the change every target must move. Weight of Conscience compares the
+creature types of the two creatures tapped for the cost. Moxite
+Refinery removes all the counters for one activation from one permanent.
+
+On Raven's Run the third target must differ from both earlier ones.
+The Fantastic Four spend the same modes on entry and on casting a spell.
+Jenson checks the spell as it was on the stack. You Find Some Prisoners
+lets the caster choose the exiled card. Dementia Sliver asks for a name
+before the reveal. Dwarven Armorer's controller chooses the counter on
+resolution. Tiana offers the return at the next end step.
+
+Head of the Hunt and Nemata, Primeval Warden create their tokens in a
+trigger after the exile. New Way Forward deals damage and draws cards
+in a trigger after prevention. Teferi, Who Slows the Sunset's emblem
+draws during each opponent's draw step before priority. Ms. Marvel,
+Kamala Khan gains a static ability that can be removed.
+
+After choosing two or more cards from hand for the top or bottom of
+the library, the player orders them in one private `Arrange` pile
+(Brainstorm, Sylvan Library, Valakut Awakening). The first card of a
+top pile is drawn first. The last of a bottom pile goes underneath
+everything else. Earlier games take the order directly from the picks.
+
+For Aetherspouts each owner orders two piles, top and bottom, in one
+`Arrange` answer. Both piles read from the top down. The commander
+replacement precedes the question and all the attacking permanents
+stay in play until the last owner has answered.
+
+A creature type by itself includes a noncreature permanent or card
+of that type. “Goblin” can include a kindred artifact. “Goblin
+creature” still requires both types. The distinction applies to
+targets, counts, triggers, searches and effects on the battlefield.
+
+Sludge Titan and Yuna's Decision wait for the land choice before
+moving the creature card. A card with both types can move only once.
+Cleansing Meditation, Deep Space 9, Living Death, Living End, Random
+Encounter, Scrap Mastery, Tezzeret, Master of the Bridge and Thwart
+the Grave put the cards back together. An entering Clone cannot copy
+another card returning alongside it (CR 614.12). Sword of Hearth and
+Home keeps the creature in exile through the search, then puts it
+and the land onto the battlefield before the shuffle.
+
+Lord of Tresserhorn and Lotus Field take two sacrifices together.
+Each player chooses in turn before any sacrifice for Bellowing Mauler,
+Braids, Arisen Nightmare, Fandaniel, Telophoroi Ascian, Plaguecrafter
+and Skull Storm. Only players who made no sacrifice take the second
+instruction. Riches waits for all the choices before changing control.
+The appended `ChosenAction::ChangeControl` in view 122 identifies
+these public choices in the view and journal (CR 101.4b).
+
+Players choose discards before any hand changes for Borderland
+Explorer, Creeping Dread, Entropic Battlecruiser, Mog, Moogle Warrior,
+Possessed Portal and The Long Reach of Night. A held discard has no
+card identity in the view (CR 101.4d). The players who declined the
+last two cards' discard costs choose their sacrifices together.
+For Rottenmouth Viper, Torment of Hailfire and Zoyowa Lava-Tongue,
+the players choose between discarding, sacrificing and declining
+before anyone pays. A repeated process gathers a fresh set of
+answers each time.
+
 Academy Rector, Arena Rector, Cavalier of Thorns, Greenwarden of Murasa,
 Iname as One and Rooting Kavu must still be there to exile when their
 death triggers resolve.

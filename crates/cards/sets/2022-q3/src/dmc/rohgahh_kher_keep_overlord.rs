@@ -25,7 +25,7 @@ card!(
     scryfall_id = "84e87400-cc3f-4476-b177-2c36a65f277b",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rohgahh, Kher Keep Overlord",
         mana_cost = mana!("{3}{B}{R}"),
@@ -38,7 +38,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::KOBOLD),
                 Filter::Another,
                 Filter::ControlledByYou

@@ -908,6 +908,12 @@ pub(super) fn exec_choice(
             mana,
             effect,
         } => {
+            // COMPAT(rules_revision 9): only the first opponent used to
+            // have a chance to pay for "unless an opponent pays".
+            if rel == PlayerRel::Opponent && state.rules_revision >= 9 {
+                let mana = u16::try_from(amount2(&mana, state, you, res)).unwrap_or(u16::MAX);
+                return super::any_player_payment::opponent(state, res, mana, effect, 0);
+            }
             // `players_of`, not `eval::players`: ward names the *caster*
             // (`ControllerOfTarget`), which the state alone cannot answer.
             let player = payment_player(state, res, rel, op)?;

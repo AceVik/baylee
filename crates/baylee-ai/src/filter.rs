@@ -1734,6 +1734,9 @@ impl HeuristicAgent {
             | Effect::TapAllOf { who, filter } => {
                 self.battlefield_has(filter, view, &self.seats(*who, view)?, Some(this))
             }
+            Effect::DestroyLandsWithoutCreatureRegeneration => {
+                self.battlefield_has(&Filter::LAND, view, &everyone, Some(this))
+            }
             Effect::DestroyAll { filter, .. }
             | Effect::ExileAll { filter, .. }
             | Effect::PutAllInLibrary { filter, .. }

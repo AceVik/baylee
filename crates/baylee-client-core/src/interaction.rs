@@ -366,6 +366,8 @@ pub enum Prompt {
         /// The one place they all go, when there is only one — which is
         /// what says whether the first card named is the top card or not.
         onto: Option<ArrangePlace>,
+        /// Both library ends are available, with no minimum in either pile.
+        split_library: bool,
         /// Another player's library the cards go back into (Architects of
         /// Will aimed at them), named by the line; `None` for the deciding
         /// player's own, and wherever [`Interaction::prompt_in`] was not
@@ -1065,6 +1067,10 @@ impl Interaction {
             },
             Pending::Arrange { piles, prompt, .. } => Prompt::Arrange {
                 reason: *prompt,
+                split_library: *prompt == ArrangePrompt::Order
+                    && matches!(piles.as_slice(), [top, bottom]
+                        if top.place==ArrangePlace::LibraryTop && bottom.place==ArrangePlace::LibraryBottom
+                            && top.min==0 && bottom.min==0),
                 onto: match piles.as_slice() {
                     [pile] => Some(pile.place),
                     _ => None,

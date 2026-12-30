@@ -749,7 +749,7 @@ pub(super) struct PerOpponent {
 }
 
 impl PerOpponent {
-    /// A trigger's "for each opponent, up to one target creature that player
+    /// A trigger's "for each opponent, [up to one] target creature that player
     /// controls". The player each target was chosen for stays with it, so
     /// it is illegal once somebody else controls it (CR 608.2b) and a copy's
     /// new target is that player's too (CR 707.10c, 115.7d).
@@ -759,6 +759,7 @@ impl PerOpponent {
     fn for_each_opponent(
         spec: baylee_cards_dsl::TargetSpec,
         remaining: Vec<PlayerId>,
+        min: u8,
         chooser: PlayerId,
         revision: u16,
     ) -> Self {
@@ -766,7 +767,8 @@ impl PerOpponent {
             spec,
             gathered: SmallVec::new(),
             remaining,
-            min_per_player: 0,
+            // COMPAT(rules_revision 9): each opponent could be skipped.
+            min_per_player: u32::from(revision >= 9 && min > 0),
             current: None,
             groups: SmallVec::new(),
             use_zone_group: revision >= 6,

@@ -78,7 +78,7 @@ impl Tx<'_> {
 
     /// The card types and subtypes that replace others: every card type
     /// (`RemoveCardTypes$`), the creature types, or the land types.
-    fn lane_only_types(
+    pub(super) fn lane_only_types(
         &mut self,
         p: &mut Params,
         filter: &str,

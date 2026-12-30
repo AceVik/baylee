@@ -539,6 +539,39 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             })
     }
 
+    /// Two events of the same modal ability spend the same modes.
+    /// `COMPAT(rules_revision 9)`: the entry and cast events used to get
+    /// independent allowances even when they had the same list of modes.
+    fn modal_key(&self, t: &crate::trigger::PendingTrigger) -> u32 {
+        use baylee_cards_dsl::{ModalRestriction, Trigger};
+        let key = t.fire_key();
+        if self.state.rules_revision >= 9 && key == t.ability_index && key > 0 {
+            let abilities = self.trigger_abilities(t);
+            let Ok(slot) = usize::try_from(t.ability_index) else {
+                return key;
+            };
+            if let (
+                Some(AbilityDef::ModalTriggered {
+                    trigger: Trigger::ETB,
+                    modes: entry,
+                    restriction: ModalRestriction::OncePerTurn,
+                    ..
+                }),
+                Some(AbilityDef::ModalTriggered {
+                    trigger: Trigger::SpellCast(_),
+                    modes: cast,
+                    restriction: ModalRestriction::OncePerTurn,
+                    ..
+                }),
+            ) = (abilities.get(slot - 1), abilities.get(slot))
+                && entry == cast
+            {
+                return key - 1;
+            }
+        }
+        key
+    }
+
     fn modal_trigger_mask(
         &self,
         t: &crate::trigger::PendingTrigger,
@@ -553,7 +586,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 object: t.source,
                 version,
             },
-            t.fire_key(),
+            self.modal_key(t),
         );
         match restriction {
             ModalRestriction::None | ModalRestriction::AtRandomUnless(_) => None,
@@ -601,7 +634,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     object: t.source,
                     version,
                 },
-                t.fire_key(),
+                self.modal_key(t),
             );
             let used = match restriction {
                 ModalRestriction::None | ModalRestriction::AtRandomUnless(_) => return,
@@ -1818,6 +1851,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         let first = super::super::PerOpponent::for_each_opponent(
                             req.spec,
                             opponents,
+                            req.min,
                             t.controller,
                             self.state.rules_revision,
                         );
@@ -1891,6 +1925,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     let first = super::super::PerOpponent::for_each_opponent(
                         self.bound_trigger_target(&t, spec),
                         self.opponents_in_turn_order(t.controller),
+                        req.min,
                         t.controller,
                         self.state.rules_revision,
                     );
@@ -1915,6 +1950,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     );
                     match gathered {
                         None => return,
+                        Some(done) if done.min_per_player > 0 && done.gathered.is_empty() => {
+                            // No opponent has a legal target (CR 603.3d).
+                            self.cleanup_check_acted();
+                            continue;
+                        }
                         Some(done) => {
                             self.push_synthetic_trigger_with_targets(
                                 &t,

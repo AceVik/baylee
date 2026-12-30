@@ -103,5 +103,6 @@ mod vampirism;
 mod viscerid_armor;
 mod ward_of_lights;
 mod warp_artifact;
+mod weight_of_conscience;
 mod wings_of_aesthir;
 mod wings_of_hope;

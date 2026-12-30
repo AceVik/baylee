@@ -680,6 +680,7 @@ pub(super) fn exec_immediate(
         | Effect::ReturnAllOwnedToHand { .. }
         | Effect::DestroyAllWithManaValue { .. }
         | Effect::DestroyAll { .. }
+        | Effect::DestroyLandsWithoutCreatureRegeneration
         | Effect::DestroyAllOf { .. }
         | Effect::ExileAll { .. }
         | Effect::ChooseYoursThen { .. }
@@ -1188,13 +1189,15 @@ pub(super) fn exec_immediate(
             }
             None
         }
-        // CR 603.7c: an event object that has left its zone is none here,
-        // and nothing about it holds.
         Effect::IfEventObjectMatches { filter, then } => {
-            let holds = res
-                .event_object
-                .and_then(|t| state.object(t))
-                .is_some_and(|o| {
+            // CR 608.2h. A spell may have been countered or resolved
+            // while its cast trigger was waiting.
+            // COMPAT(rules_revision 9): only the current face was examined.
+            let spell = (state.rules_revision >= 9)
+                .then(|| super::event_object_as_seen(state, res))
+                .flatten()
+                .filter(|o| o.zone == crate::zone::Zone::Stack);
+            let holds = spell.or_else(|| res.event_object.and_then(|t| state.object(t))).is_some_and(|o| {
                     eval::matches_with_context(filter, state, o, you, res.rule_context())
                 });
             if holds {
@@ -4410,12 +4413,18 @@ pub(super) fn exec_immediate(
             }
             None
         }
-        Effect::DestroyCounteredAbilitySource => {
-            // Only an ability actually countered earlier in this resolution
-            // records its source. A spell, an uncounterable ability, or a
-            // source that has left the battlefield, returned or not (CR
-            // 400.7), destroys nothing.
-            if let Some(src) = res.countered_source
+        Effect::DestroyCounteredAbilitySource | Effect::DestroyTargetedAbilitySource => {
+            // A successful counter removed the ability. Otherwise only
+            // "and destroy" reads the source still recorded on the stack.
+            let source = res.countered_source.or_else(|| {
+                if matches!(op, Effect::DestroyTargetedAbilitySource) {
+                    let target = *res.targets.first()?;
+                    state.recorded_ability_source(target)
+                } else {
+                    None
+                }
+            });
+            if let Some(src) = source
                 && subjects::on_battlefield(state, src)
             {
                 crate::sba::destroy(state, src.object);
@@ -4924,7 +4933,13 @@ pub(super) fn exec_immediate(
             crate::planar::planeswalk(state);
             None
         }
-        Effect::TargetPlayersCreaturesDontUntapNextUntap => {
+        Effect::TargetPlayersCreaturesDontUntapNextUntap
+        | Effect::CreaturesDontUntapDuringTargetPlayersNextUntap => {
+            let filter = if matches!(op, Effect::TargetPlayersCreaturesDontUntapNextUntap) {
+                &baylee_cards_dsl::Filter::YOUR_CREATURE
+            } else {
+                &baylee_cards_dsl::Filter::CREATURE
+            };
             for player in players_of(PlayerRel::TargetPlayerOrController, state, you, res) {
                 let timestamp = state.next_timestamp();
                 state.effects.register(crate::effects::ContinuousEffect {
@@ -4935,9 +4950,7 @@ pub(super) fn exec_immediate(
                     layer: baylee_cards_dsl::Modifier::DoesNotUntap.layer(),
                     timestamp,
                     duration: baylee_cards_dsl::Duration::UntilYourNextUntapStep,
-                    filter: crate::effects::EffectFilter::Dsl(
-                        &baylee_cards_dsl::Filter::YOUR_CREATURE,
-                    ),
+                    filter: crate::effects::EffectFilter::Dsl(filter),
                     modifier: baylee_cards_dsl::Modifier::DoesNotUntap,
                 });
             }

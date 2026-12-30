@@ -18,10 +18,7 @@ card!(
     ),],
     abilities = &[spell!(&[Effect::ChooseOne {
         choices: &[
-            Effect::DestroyAll {
-                filter: &Filter::LAND,
-                no_regen: true,
-            },
+            Effect::DestroyLandsWithoutCreatureRegeneration,
             Effect::DestroyAll {
                 filter: &Filter::CREATURE,
                 no_regen: true,

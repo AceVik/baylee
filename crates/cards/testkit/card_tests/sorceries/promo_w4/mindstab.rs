@@ -18,6 +18,7 @@ fn mindstab_makes_target_player_discard_three_from_hand_and_suspend() {
 
     // Case 1: cast from hand for {5}{B}.
     let mut cast = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[swamp(), swamp(), swamp(), swamp(), swamp(), swamp()])
         .hand(0, &[mindstab()])
         .hand(1, &[plains(), island(), mountain(), forest()])
@@ -59,6 +60,7 @@ fn mindstab_makes_target_player_discard_three_from_hand_and_suspend() {
 
     // Case 2: suspend for {B} with 4 time counters -> casts free on turn 9 upkeep.
     let mut susp = Duel::new(SEED, swamp())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[swamp()])
         .hand(0, &[mindstab()])
         .hand(1, &[plains(), island()])
@@ -76,6 +78,7 @@ fn mindstab_makes_target_player_discard_three_from_hand_and_suspend() {
         assert!(walk_to_own_main(&mut susp, p0));
     }
 
+    accept_free_cast(&mut susp, p0);
     pass_until(&mut susp, |e| {
         matches!(e.pending(), Pending::ChoosePlayer { .. })
     });

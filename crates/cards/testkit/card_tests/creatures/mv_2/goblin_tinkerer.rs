@@ -11,6 +11,35 @@ fn goblin_tinkerer() -> CardIndex {
     card_index("0afc2d2f-4fdb-440f-9c35-45bf103c0437")
 }
 
+#[test]
+fn the_destroyed_artifact_deals_damage_after_leaving() {
+    use baylee_engine::event::GameEvent;
+    use legends_kit as lk;
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[goblin_tinkerer()],
+            &[MANDIBLE_JUSTICIAR],
+            &[],
+            &[],
+        );
+        let id = lk::obj(&e, P1, MANDIBLE_JUSTICIAR);
+        let start = e.state().journal.len();
+        lk::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+        lk::use_ability(&mut e, P0, goblin_tinkerer(), 0, &[id], &[]);
+        let events = &e.state().journal.entries()[start..];
+        let left = events
+            .iter()
+            .position(|entry| matches!(entry.event,GameEvent::ZoneChanged{object,..} if object==id))
+            .unwrap();
+        let hit=events.iter().position(|entry|matches!(entry.event,GameEvent::DamageDealt{source:Some(source),amount:2,..} if source==id)).unwrap();
+        assert_eq!(left < hit, revision >= 9);
+        assert_eq!(e.state().players[1].life, 22);
+        assert!(in_graveyard(&e, P0, goblin_tinkerer()).is_some());
+    }
+}
+
 /// Goblin Tinkerer (0afc2d2f-4fdb-440f-9c35-45bf103c0437) — {1}{R} 1/2:
 /// "{R}, {T}: Destroy target artifact. That artifact deals damage equal to its
 /// mana value to this creature."

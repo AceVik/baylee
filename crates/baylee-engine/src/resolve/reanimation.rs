@@ -34,7 +34,8 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             owner_control,
             counters,
         } => {
-            let objects: SmallVec<[ObjectId; 2]> = if matches!(target, TargetSpec::EventObject) {
+            let mut objects: SmallVec<[ObjectId; 2]> = if matches!(target, TargetSpec::EventObject)
+            {
                 if let Some(card) = subjects::event_in_graveyard(state, res) {
                     smallvec::smallvec![card.object]
                 } else {
@@ -43,6 +44,29 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             } else {
                 moving_objects(state, res, target)
             };
+            // COMPAT(rules_revision 9): two target groups in the same
+            // return used to enter one at a time (Thwart the Grave).
+            if state.rules_revision >= 9
+                && matches!(target, TargetSpec::CardInGraveyard(_, PlayerRel::You))
+                && let Some(Effect::WithSecondTarget(
+                    [
+                        Effect::GraveyardToBattlefield {
+                            target: TargetSpec::CardInGraveyard(_, PlayerRel::You),
+                            owner_control: second_control,
+                            counters: second_counters,
+                        },
+                    ],
+                )) = res.effects.get(res.pc + 1)
+                && *second_control == owner_control
+                && *second_counters == counters
+            {
+                for &id in &res.second_targets {
+                    if !objects.contains(&id) {
+                        objects.push(id);
+                    }
+                }
+                res.pc += 1;
+            }
             return_all(state, &objects, you, owner_control, counters);
             None
         }
@@ -406,6 +430,71 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
             source_and_targets(state, res, target)
         }
     };
+    move_cards(state, res, spec, raw_candidates, counter_pair, live_source);
+}
+
+/// One instruction can refer to the cards it just exiled or destroyed.
+/// Check each identity before staging the whole return (CR 400.7j, 614.12).
+pub(super) fn return_remembered(
+    state: &mut GameState,
+    res: &mut Resolution,
+    effects: &[Effect],
+    steps: &[super::wave3_ops::RepeatStep],
+) -> bool {
+    use super::wave3_ops::RepeatStep;
+    use baylee_cards_dsl::{MoveSubject, ZoneRef};
+    let [
+        Effect::MoveAndModify {
+            subject: subject @ MoveSubject::Target(TargetSpec::EventObject),
+            expected_origin: origin @ (Some(ZoneRef::Exile | ZoneRef::Graveyard) | None),
+            blink: false,
+            owner_control,
+            tapped,
+            face: None,
+            counters: None,
+            modifiers: [],
+            duration,
+            attach_source: false,
+            when_source_leaves: None,
+        },
+    ] = effects
+    else {
+        return false;
+    };
+    let cards: SmallVec<[ObjectId; 4]> = steps
+        .iter()
+        .filter_map(|step| {
+            let RepeatStep::Remembered(card) = step else {
+                return None;
+            };
+            subjects::is_current(state, card.reference).then_some(card.reference.object)
+        })
+        .collect();
+    let spec = MoveAndModifySpec {
+        subject: *subject,
+        expected_origin: *origin,
+        blink: false,
+        owner_control: *owner_control,
+        tapped: *tapped,
+        face: None,
+        counters: None,
+        modifiers: &[],
+        duration: *duration,
+        attach_source: false,
+        when_source_leaves: None,
+    };
+    move_cards(state, res, spec, cards, None, None);
+    true
+}
+
+fn move_cards(
+    state: &mut GameState,
+    res: &mut Resolution,
+    spec: MoveAndModifySpec,
+    raw_candidates: SmallVec<[ObjectId; 4]>,
+    counter_pair: Option<(baylee_cards_dsl::CounterKind, u16)>,
+    live_source: Option<baylee_core::ids::DamageSourceRef>,
+) {
     // The cards one instruction moves are one event, all of a zone and several
     // targets alike: each departure is read before any of them leaves, and
     // they enter together, so an Aura among them can't enchant another arrival
@@ -811,7 +900,7 @@ fn stage_returns(state: &mut GameState, cards: &[ObjectId]) -> (SmallVec<[Object
 
 /// Returns the cards of one instruction, several of them as one event
 /// ([`stage_returns`]).
-fn return_all(
+pub(super) fn return_all(
     state: &mut GameState,
     cards: &[ObjectId],
     controller: PlayerId,

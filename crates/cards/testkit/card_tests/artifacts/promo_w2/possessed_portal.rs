@@ -74,3 +74,23 @@ fn possessed_portal_skips_draws_and_forces_discard_or_sacrifice_each_end_step() 
     assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p1)).len(), 1);
     assert_eq!(library_size(&engine, p0), p0_lib_before);
 }
+
+#[test]
+fn neither_player_discards_before_both_choose() {
+    use legends_kit::{self as lk, P0, P1};
+    let mut e = lk::game_now(SEED, &[possessed_portal()], &[], &[plains()], &[island()]);
+    let a = in_hand(&e, P0, plains()).unwrap();
+    let b = in_hand(&e, P1, island()).unwrap();
+    assert_eq!(lk::card_choice(&mut e).0, P0);
+    lk::choose(&mut e, &[a]);
+    assert_eq!(lk::card_choice(&mut e).0, P1);
+    assert_eq!(lk::zone_of(&e, a), Zone::Hand);
+    let held = e.held_choices();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].player, P0);
+    assert!(held[0].object.is_none());
+    lk::choose(&mut e, &[b]);
+    lk::settle(&mut e);
+    assert_eq!(lk::zone_of(&e, a), Zone::Graveyard);
+    assert_eq!(lk::zone_of(&e, b), Zone::Graveyard);
+}

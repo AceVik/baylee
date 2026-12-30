@@ -14,7 +14,7 @@ card!(
     scryfall_id = "3ffe34d4-72f4-4562-a948-8909b9321e59",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Head of the Hunt",
         mana_cost = mana!("{2}{B}{B}"),
@@ -31,10 +31,10 @@ card!(
             controller_lki: Some(PlayerRel::EachOpponent),
             damaged_by: DamagedByScope::Any,
             link_to_source: false,
-            rider: GraveyardExileRider::CreateToken {
+            rider: GraveyardExileRider::WhenExiled(&[Effect::CreateTokenN {
                 token: &generated_tokens::WOLF_2_2_GREEN,
-                count: 1
-            }
+                amount: Amount::Fixed(1)
+            }])
         }
     ),],
 );

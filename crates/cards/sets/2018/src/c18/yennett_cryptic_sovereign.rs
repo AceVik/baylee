@@ -16,7 +16,7 @@ card!(
     keywords = KeywordSet::FLYING
         .union(KeywordSet::VIGILANCE)
         .union(KeywordSet::MENACE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yennett, Cryptic Sovereign",
         mana_cost = mana!("{2}{W}{U}{B}"),
@@ -62,11 +62,19 @@ card!(
                     }],
                     otherwise: &[]
                 },
-                Effect::ForEachRemembered {
-                    filter: &Filter::InZone(ZoneRef::Library),
-                    effects: &[Effect::DrawCards {
-                        amount: Amount::Fixed(1)
-                    }]
+                Effect::IfCondition {
+                    condition: Condition::Any(&[
+                        Condition::Not(&Condition::AmountAtLeast(Amount::RememberedCount, 1)),
+                        Condition::AmountAtLeast(
+                            Amount::CountOf {
+                                filter: &Filter::IsRemembered,
+                                zone: ZoneSel::LibraryYou
+                            },
+                            1
+                        )
+                    ]),
+                    then: &[Effect::draw(1)],
+                    otherwise: &[]
                 }
             ]
         }]

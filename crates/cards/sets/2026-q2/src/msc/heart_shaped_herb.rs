@@ -10,7 +10,7 @@ card!(
     index = index::HEART_SHAPED_HERB,
     oracle_id = "20418984-bc6d-42e5-ada6-30b5281925c0",
     scryfall_id = "1725b91a-bac4-4f91-b2b5-bb66086b54a3",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heart-Shaped Herb",
         mana_cost = mana!("{4}"),
@@ -42,7 +42,7 @@ card!(
                             subject: MoveSubject::Target(TargetSpec::EventObject),
                             expected_origin: None,
                             blink: false,
-                            owner_control: false,
+                            owner_control: true,
                             tapped: false,
                             face: None,
                             counters: Some((CounterKind::P1P1, Amount::Fixed(3))),

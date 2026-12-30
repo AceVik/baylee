@@ -14,7 +14,7 @@ card!(
     oracle_id = "a086f7a5-1319-4c5d-b23f-41bec2f81027",
     scryfall_id = "ec691418-1075-477f-b0df-f0d064588baf",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Archivist of Gondor",
         mana_cost = mana!("{2}{U}"),
@@ -38,7 +38,9 @@ card!(
                 amount: Amount::Fixed(1),
                 who: PlayerRel::ActivePlayer
             }],
-            condition = Some(Condition::IsMonarch(PlayerRel::ActivePlayer))
+            condition = Some(Condition::TriggerOnly(&Condition::IsMonarch(
+                PlayerRel::ActivePlayer
+            )))
         ),
     ],
 );

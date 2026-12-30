@@ -428,6 +428,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 | resolve::AwaitingOp::ChooseEffect { .. }
                                 | resolve::AwaitingOp::ChooseEffectRestricted { .. }
                                 | resolve::AwaitingOp::ChoosePayCostOrDecline { .. }
+                                | resolve::AwaitingOp::JointPayment(_)
                                 | resolve::AwaitingOp::PlayersChooseMode { .. }
                                 | resolve::AwaitingOp::SecretGuessChoose { .. }
                                 | resolve::AwaitingOp::Colors { .. }
@@ -3292,6 +3293,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                             || self.state.object(*id).and_then(|o| o.zone_owner)
                                                 == first_owner)
                                 });
+                                // Only the shared-type tap cost asks for two
+                                // creatures in successive one-card questions.
+                                if *prompt == crate::choice::ChoicePrompt::CostTap
+                                    && *max == 1
+                                    && remaining == Some(1)
+                                {
+                                    super::cost_wizard::retain_partners(
+                                        &self.state,
+                                        options,
+                                        chosen.first().copied(),
+                                    );
+                                }
                                 if is_forage_first {
                                     *prompt = crate::choice::ChoicePrompt::CostExile;
                                 }

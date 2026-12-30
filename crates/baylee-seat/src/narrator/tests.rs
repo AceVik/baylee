@@ -1545,6 +1545,38 @@ fn ordering_another_players_library_names_that_player() {
     assert!(!question.contains("P2"), "{question}");
 }
 
+#[test]
+fn library_orders_name_the_ends_and_the_direction() {
+    use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt};
+    let (view, _) = board();
+    for place in [ArrangePlace::LibraryTop, ArrangePlace::LibraryBottom] {
+        let text = question_of(
+            view.clone(),
+            Pending::Arrange {
+                player: ME,
+                cards: vec![id(101), id(82)],
+                piles: vec![ArrangePile::all_of(place, 2)],
+                prompt: ArrangePrompt::Order,
+            },
+        );
+        assert!(text.contains("list them from the top down"), "{text}");
+    }
+    let text = question_of(
+        view,
+        Pending::Arrange {
+            player: ME,
+            cards: vec![id(101), id(82)],
+            piles: vec![
+                ArrangePile::up_to(ArrangePlace::LibraryTop, 2),
+                ArrangePile::up_to(ArrangePlace::LibraryBottom, 2),
+            ],
+            prompt: ArrangePrompt::Order,
+        },
+    );
+    assert!(text.contains("top or bottom of your library"), "{text}");
+    assert!(text.contains("Order each pile from the top down"), "{text}");
+}
+
 /// Jace, the Mind Sculptor's +2 asks in a scry's shape about the top of
 /// P2's library. It is no scry (CR 701.22a is "your library"), and both
 /// piles are P2's library.
@@ -3102,6 +3134,11 @@ fn board_shows_chosen_card_type_second_subtype_number_linked_exile_and_held_choi
             object: None,
             action: baylee_view::ChosenAction::Discard,
         },
+        baylee_view::HeldChoice {
+            player: THEM,
+            object: Some(lens.id),
+            action: baylee_view::ChosenAction::ChangeControl,
+        },
     ];
     let pending = Pending::ChooseCards {
         player: ME,
@@ -3122,7 +3159,7 @@ fn board_shows_chosen_card_type_second_subtype_number_linked_exile_and_held_choi
     assert!(text.contains("chosen by P2 to sacrifice"), "{text}");
     assert!(
         text.contains(
-            "Choices held so far: P2 to sacrifice Serra Angel #45, you to discard a card."
+            "Choices held so far: P2 to sacrifice Serra Angel #45, you to discard a card, P2 to give up control of Extraplanar Lens #70."
         ),
         "{text}"
     );

@@ -5,6 +5,34 @@ use super::*;
 use baylee_cards_dsl::SkippedPart;
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
+    /// Resolve the draw step's other draws in APNAP order before priority
+    /// (CR 121.2c, 504.1). Each emblem adds a draw, even on a shared turn.
+    fn draw_during_opponents_steps(&mut self) {
+        let draws: smallvec::SmallVec<[_; 2]> = self
+            .state
+            .effects
+            .iter()
+            .filter(|fx| {
+                matches!(
+                    fx.modifier,
+                    baylee_cards_dsl::Modifier::DrawDuringOpponentsDrawSteps
+                ) && self
+                    .active_heads()
+                    .any(|head| self.state.is_opponent(head, fx.controller))
+            })
+            .map(|fx| fx.controller)
+            .collect();
+        if draws.is_empty() {
+            return;
+        }
+        for offset in 0..self.state.players.len() {
+            let player = self.state.apnap_player(offset);
+            for _ in draws.iter().filter(|&&seat| seat == player) {
+                self.state.draw_cards(player, 1);
+            }
+        }
+    }
+
     /// Deals one combat damage step's damage, and what toxic adds to it.
     ///
     /// "Combat damage dealt to a player by a creature with toxic causes that
@@ -181,6 +209,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         for head in self.active_heads() {
                             self.state.draw_cards(head, 1);
                         }
+                        self.draw_during_opponents_steps();
                         self.offer_queued_draw();
                     }
                     (Phase::Beginning, Step::Draw)

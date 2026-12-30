@@ -329,8 +329,8 @@ fn phased_out_matches(
 /// A cast or an activation announces its targets in its own event, and a
 /// copy or a retargeting effect journals each target it newly acquired
 /// ([`GameEvent::BecameTarget`], [`GameEvent::PlayerBecameTarget`]). An
-/// object counts only while it is a permanent: a card in a graveyard a spell
-/// targets is not "a permanent you control".
+/// object counts only while it is a permanent unless a branch names spells.
+/// A card targeted in a graveyard is never a permanent.
 fn targeted_by_opponent(
     event: &GameEvent,
     state: &GameState,
@@ -339,10 +339,32 @@ fn targeted_by_opponent(
     context: RuleContext,
     you: PlayerId,
 ) -> u32 {
+    use baylee_cards_dsl::{Filter, ZoneRef};
     let fits = |target: ObjectId| {
         state.object(target).is_some_and(|o| {
-            o.zone == Zone::Battlefield
-                && eval::matches_with_context(filter, state, o, you, context)
+            let matches = |f: &Filter| eval::matches_with_context(f, state, o, you, context);
+            if o.zone == Zone::Battlefield {
+                return matches(filter);
+            }
+            // COMPAT(rules_revision 9): even an explicit spell branch used
+            // to be restricted to the battlefield.
+            if state.rules_revision < 9
+                || o.zone != Zone::Stack
+                || o.kind != crate::object::ObjectKind::Spell
+            {
+                return false;
+            }
+            let spell = |branch: &Filter| match branch {
+                Filter::And(parts) if parts.contains(&Filter::InZone(ZoneRef::Stack)) => {
+                    matches(branch)
+                }
+                Filter::InZone(ZoneRef::Stack) => true,
+                _ => false,
+            };
+            match filter {
+                Filter::Or(branches) => branches.iter().any(spell),
+                _ => spell(filter),
+            }
         })
     };
     match *event {

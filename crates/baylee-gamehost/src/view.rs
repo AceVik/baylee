@@ -566,6 +566,7 @@ pub const fn choice_action_view(
         E::Discard => baylee_view::ChosenAction::Discard,
         E::Destroy => baylee_view::ChosenAction::Destroy,
         E::ReturnToHand => baylee_view::ChosenAction::ReturnToHand,
+        E::ChangeControl => baylee_view::ChosenAction::ChangeControl,
     }
 }
 

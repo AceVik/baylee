@@ -23,7 +23,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::GOBLIN),
                 Filter::Another
             ]),
@@ -31,7 +30,6 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::GOBLIN),
                 Filter::Another
             ]),

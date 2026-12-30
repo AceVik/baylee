@@ -1110,6 +1110,29 @@ fn a_one_pile_ordering_says_which_end_the_first_card_is() {
     }
 }
 
+#[test]
+fn each_owner_can_order_both_ends_without_scrying() {
+    let order = interaction(Pending::Arrange {
+        player: me(),
+        cards: vec![obj(1), obj(2)],
+        prompt: ArrangePrompt::Order,
+        piles: vec![
+            ArrangePile::up_to(ArrangePlace::LibraryTop, 2),
+            ArrangePile::up_to(ArrangePlace::LibraryBottom, 2),
+        ],
+    });
+    let en = order.prompt().headline(Lang::En, Turn::Mine, None, false);
+    assert!(
+        en.contains("top or bottom") && en.contains("top down"),
+        "{en}"
+    );
+    let de = order.prompt().headline(Lang::De, Turn::Mine, None, false);
+    assert!(
+        de.contains("oben oder unten") && de.contains("von oben nach unten"),
+        "{de}"
+    );
+}
+
 /// Arrangement headlines name both destinations. The top/graveyard choice
 /// is shared by surveil and explore, so it must not claim either mechanic.
 #[test]

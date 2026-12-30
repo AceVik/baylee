@@ -7,18 +7,9 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TARGET1: Filter = Filter::Or(&[
-    Filter::And(&[
-        Filter::CREATURE,
-        Filter::HasSubtype(subtypes::creature::VAMPIRE),
-    ]),
-    Filter::And(&[
-        Filter::CREATURE,
-        Filter::HasSubtype(subtypes::creature::WEREWOLF),
-    ]),
-    Filter::And(&[
-        Filter::CREATURE,
-        Filter::HasSubtype(subtypes::creature::ZOMBIE),
-    ]),
+    Filter::HasSubtype(subtypes::creature::VAMPIRE),
+    Filter::HasSubtype(subtypes::creature::WEREWOLF),
+    Filter::HasSubtype(subtypes::creature::ZOMBIE),
 ]);
 
 card!(

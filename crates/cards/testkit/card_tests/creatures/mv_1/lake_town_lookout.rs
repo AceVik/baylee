@@ -11,6 +11,7 @@ use super::*;
 fn lake_town_lookout_dies_draws_and_discards_without_token() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[lake_town_lookout(), swamp(), swamp(), swamp()])
         .hand(0, &[heroes_downfall()])
         .start();
@@ -60,7 +61,7 @@ fn lake_town_lookout_dies_draws_and_discards_without_token() {
     };
     assert_eq!(player, p0);
     assert_eq!((min, max), (1, 1));
-    assert_eq!(prompt, ChoicePrompt::Generic);
+    assert_eq!(prompt, ChoicePrompt::Discard);
     assert!(
         in_graveyard(&engine, p0, lake_town_lookout()).is_some(),
         "lookout is in graveyard"

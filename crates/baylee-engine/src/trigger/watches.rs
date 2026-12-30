@@ -828,6 +828,22 @@ pub(super) fn damage_watch_triggers(
                         damaged_players.push(damaged_player);
                     }
                 }
+                // COMPAT(rules_revision 9): Forth Eorlingas! used to
+                // trigger separately for each opponent. Its "one or more
+                // players" describes the entire combat damage event, while
+                // Aphelia's "that player" still needs one trigger per player.
+                if state.rules_revision >= 9
+                    && !damaged_players.is_empty()
+                    && matches!(
+                        base.synthetic_effects,
+                        Some([baylee_cards_dsl::Effect::BecomeMonarch(
+                            baylee_cards_dsl::PlayerRel::You
+                        )])
+                    )
+                {
+                    triggers.push(base);
+                    continue;
+                }
                 for damaged_player in damaged_players {
                     triggers.push(PendingTrigger {
                         event_counters: None,

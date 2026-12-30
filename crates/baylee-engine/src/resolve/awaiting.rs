@@ -2056,6 +2056,21 @@ pub enum AwaitingOp {
         /// Private selections, including their hand incarnations.
         selected: Vec<(PlayerId, baylee_core::ids::DamageSourceRef)>,
     },
+    /// Gather a choice from every player before applying a joint instruction.
+    JointChoice(super::joint_choice::Selection),
+    /// Gather a mode and its payment from each player before any card moves.
+    JointPayment(Box<super::joint_payment::Payments>),
+    /// The two ordered piles each owner returns to their library.
+    LibraryEnds(Box<super::library_ends::Ends>),
+    /// The creature already chosen before the optional land (CR 608.2d).
+    AlsoChooseLand {
+        /// The creature that has yet to move.
+        creature: baylee_core::ids::DamageSourceRef,
+        /// Where both cards start.
+        zone: baylee_cards_dsl::ChooseZone,
+        /// Where they go together.
+        movement: baylee_cards_dsl::ChooseMove,
+    },
 }
 
 /// Work to resume after an optional life payment.
@@ -2159,6 +2174,15 @@ pub enum ManaPaymentOutcome {
         most: Option<u8>,
         /// What the payments buy together.
         then: &'static [Effect],
+    },
+    /// "Unless an opponent pays": stop at the first payment.
+    AnyOpponent {
+        /// Generic mana in each offer.
+        mana: u16,
+        /// Consequence if every opponent declines.
+        unpaid: &'static Effect,
+        /// Next APNAP offset, including departed seats.
+        next: usize,
     },
 }
 
@@ -3009,6 +3033,23 @@ impl AwaitingOp {
                 255_u8, 1382_u16, player, count, remaining, selected,
             ))
             .max(1),
+            Self::JointChoice(selection) => {
+                crate::state::structural_fingerprint(&(255_u8, 1383_u16, selection)).max(1)
+            }
+            Self::JointPayment(payments) => {
+                crate::state::structural_fingerprint(&(255_u8, 1384_u16, payments)).max(1)
+            }
+            Self::LibraryEnds(ends) => {
+                crate::state::structural_fingerprint(&(255_u8, 1385_u16, ends)).max(1)
+            }
+            Self::AlsoChooseLand {
+                creature,
+                zone,
+                movement,
+            } => {
+                crate::state::structural_fingerprint(&(255_u8, 1386_u16, creature, zone, movement))
+                    .max(1)
+            }
             _ => 0,
         }
     }
@@ -3018,6 +3059,8 @@ impl AwaitingOp {
     #[must_use]
     pub fn held_choices(&self) -> &[(PlayerId, baylee_core::ids::DamageSourceRef)] {
         match self {
+            Self::JointChoice(selection) => selection.battlefield_picks(),
+            Self::JointPayment(payments) => &payments.sacrifices,
             Self::DestroyChosen { chosen, .. }
             | Self::SacrificeFilter { chosen, .. }
             | Self::PutCountersOnChosenControlled { chosen, .. }

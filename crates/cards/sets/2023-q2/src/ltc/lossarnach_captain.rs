@@ -12,7 +12,6 @@ use baylee_core::generated::subtypes;
 static TRIGGER1: Filter = Filter::Or(&[
     Filter::This,
     Filter::And(&[
-        Filter::CREATURE,
         Filter::ControlledByYou,
         Filter::Another,
         Filter::HasSubtype(subtypes::creature::HUMAN),

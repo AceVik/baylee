@@ -397,7 +397,10 @@ pub use turn::{DayNight, Phase, Step};
 /// table snapshot holds.
 /// It also adds the public face-down deck count to the binary
 /// [`LogEvent::Planeswalked`] line, which carries no card identities.
-pub const VIEW_VERSION: u32 = 121;
+///
+/// 122 adds [`ChosenAction::ChangeControl`] for a permanent chosen
+/// for a simultaneous change of control from rules revision 9.
+pub const VIEW_VERSION: u32 = 122;
 
 // ------------------------------------------------------------------- targets
 

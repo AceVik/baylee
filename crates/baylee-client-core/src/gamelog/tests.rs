@@ -1312,6 +1312,7 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
         baylee_view::ChosenAction::Discard,
         baylee_view::ChosenAction::Destroy,
         baylee_view::ChosenAction::ReturnToHand,
+        baylee_view::ChosenAction::ChangeControl,
     ] {
         out.push(LogEvent::CardsChosen {
             player,

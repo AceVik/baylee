@@ -7,7 +7,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static SEARCH2: Filter = Filter::HasSubtype(subtypes::land::FOREST);
+static SOUGHT2: Filter = Filter::HasSubtype(subtypes::land::FOREST);
 
 card!(
     index = index::SYLVAN_PRIMORDIAL,
@@ -15,7 +15,7 @@ card!(
     scryfall_id = "0483c869-38dc-4b0b-82f3-dd08a1ab985f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sylvan Primordial",
         mana_cost = mana!("{5}{G}{G}"),
@@ -26,19 +26,20 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::CaptureAffected {
-            first: &[Effect::destroy(TargetSpec::ObjectOfEachOpponent(
-                &Filter::NONCREATURE
-            ))],
-            then: &[Effect::SearchLibraryUpTo {
-                filter: &SEARCH2,
-                count: Amount::RememberedCount,
-                find: &Find::BATTLEFIELD_TAPPED
-            }]
-        }],
-        targets = Some(TargetReq::up_to(
-            TargetSpec::ObjectOfEachOpponent(&Filter::NONCREATURE),
-            255
-        ))
+        &[
+            Effect::destroy(TargetSpec::ObjectOfEachOpponent(&Filter::NONCREATURE)),
+            Effect::SearchLibraryFor {
+                library: PlayerRel::You,
+                receiver: PlayerRel::You,
+                count: Amount::ThisWay(ThisWay::Destroyed(&Filter::Any)),
+                filter: &SOUGHT2,
+                find: &Find::BATTLEFIELD_TAPPED,
+                optional: false
+            }
+        ],
+        targets = Some(TargetReq {
+            min: 1,
+            ..TargetReq::up_to(TargetSpec::ObjectOfEachOpponent(&Filter::NONCREATURE), 255)
+        })
     ),],
 );

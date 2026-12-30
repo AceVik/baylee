@@ -8,12 +8,12 @@ fn avizoa() -> CardIndex {
     card_index("91520db8-2d50-4c17-9f0e-2f92f63285f7")
 }
 
-/// Partial Avizoa retains its flying body. The optional pump is unavailable
-/// until each activation can create an independent future untap obligation.
+/// Leave the optional activation unused so the Islands untap next turn.
 #[test]
-fn avizoa_flies_over_a_ground_blocker_without_the_unsupported_pump() {
+fn avizoa_flies_over_a_ground_blocker_without_using_the_pump() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, island())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[island(), island(), island(), island()])
         .battlefield(1, &[GRIZZLY_BEARS])
         .hand(0, &[avizoa()])
@@ -28,23 +28,10 @@ fn avizoa_flies_over_a_ground_blocker_without_the_unsupported_pump() {
         panic!("expected priority, got {:?}", engine.pending());
     };
     assert!(
-        !legal
+        legal
             .abilities
             .iter()
-            .any(|(source, _)| *source == jellyfish),
-        "the unsupported pump is not offered"
-    );
-    assert!(
-        engine
-            .apply(
-                p0,
-                PlayerAction::ActivateAbility {
-                    source: jellyfish,
-                    ability_index: 0,
-                },
-            )
-            .is_err(),
-        "the pump cannot be activated by naming the missing ability"
+            .any(|(source, _)| *source == jellyfish)
     );
 
     reach_their_main_phase(&mut engine, p1);
@@ -53,7 +40,7 @@ fn avizoa_flies_over_a_ground_blocker_without_the_unsupported_pump() {
         all_on_battlefield(&engine, p0, island())
             .into_iter()
             .all(|id| !is_tapped(&engine, id)),
-        "the omitted activation creates no skipped untap"
+        "the unused ability creates no skipped untap"
     );
     pass_until(
         &mut engine,

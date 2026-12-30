@@ -778,6 +778,20 @@ fn apply_batch_choose_move(
             arrange_batches,
             arrange_is_chosen,
         ),
+        // COMPAT(rules_revision 9): a group chosen from graveyards used
+        // to enter one at a time. Stage the group as for a targeted return.
+        ChooseMove::Battlefield { tapped: false }
+            if state.rules_revision >= 9
+                && ids.len() > 1
+                && ids
+                    .iter()
+                    .all(|id| state.object(*id).is_some_and(|o| o.zone == Zone::Graveyard)) =>
+        {
+            super::reanimation::return_all(state, ids, you, false, None);
+            ids.iter()
+                .filter_map(|&id| state.source_identity(id))
+                .collect()
+        }
         other => {
             let mut refs = Vec::with_capacity(ids.len());
             for &id in ids {

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "c41554e7-2a07-4cc7-b01b-44deed08e588",
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kozilek, the Great Distortion",
         mana_cost = mana!("{8}{C}{C}"),
@@ -38,7 +38,7 @@ card!(
         activated!(
             cost!(Discard(&Filter::CmcExactlyX)),
             &[Effect::CounterTargetSpell],
-            target = Some(TargetSpec::Spell(&Filter::Any))
+            target = Some(TargetSpec::Spell(&Filter::CmcExactlyX))
         ),
     ],
 );
