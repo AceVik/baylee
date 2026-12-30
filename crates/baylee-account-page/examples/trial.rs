@@ -67,7 +67,10 @@ async fn visit(said: &mut Value) -> Result<bool, JsValue> {
                 return Err("no sign-in begins".into());
             };
             said["beside"] = opened_beside(&window)?;
+            // The website brings the page back. A reload would overtake it.
+            kept.set_item(SAID, &said.to_string())?;
             leave::for_the_website(&address)?;
+            return Ok(true);
         }
         2 => {
             // The code is out of the address before anything else runs.

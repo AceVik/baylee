@@ -444,7 +444,11 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
         kept.turned_away = Some(Instant::now());
         return reply(stream, "429 Too Many Requests", &origin, &[]);
     }
-    kept.asked.push(serde_json::from_slice(&body).unwrap());
+    let Ok(request) = serde_json::from_slice(&body) else {
+        drop(kept);
+        panic!("Central knows no such request: {head}");
+    };
+    kept.asked.push(request);
     let answer = serde_json::from_slice(&body)
         .ok()
         .and_then(|request| kept.answer(request));
