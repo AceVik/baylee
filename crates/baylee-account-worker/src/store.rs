@@ -4,7 +4,7 @@
 //! It is sealed with AES-256-GCM under a Web Crypto key made for that one record
 //! and never extractable, bound to what the caller names, and both lie in
 //! `IndexedDB`. This is how Central's website keeps the chat identity
-//! (`central:docs/central-chat.md`), and it buys the same: the sealed
+//! (`central:docs/accounts/central-chat.md`), and it buys the same: the sealed
 //! bytes alone are worth nothing, but whoever runs code in this origin, or reads
 //! the browser's profile, where the key lies beside them, has everything.
 

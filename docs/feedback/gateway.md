@@ -260,7 +260,7 @@ Set `BAYLEE_REPORTS_TO=central`.
 Where reports go is the operator's choice: `feedback` (the default, all of
 the above) or `central`, which files them with Baylee Central, whose
 administrators read them on its website (baylee-central
-`central:docs/reports.md`). The route, its body and its budget stay the
+`central:docs/operations/reports.md`). The route, its body and its budget stay the
 same. The gateway prepares the report for Central as follows.
 
 - **Under the gateway's own Central link** (`docs/central-login.md`): the

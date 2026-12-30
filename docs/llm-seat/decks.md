@@ -12,7 +12,7 @@ A league also controls which models can take over during a game.
 ## The setup at Central
 
 An administrator sets an AI player up on Central's website (
-baylee-central `central:docs/ai-players.md` §11): its decks, for a language
+baylee-central `central:docs/play/ai-setup.md` §11): its decks, for a language
 model a prompt, and what the model may change in its decks. The runner asks
 for it every 15 seconds (`ai::Request::Setup`, `ranked/desk.rs`). A Central
 from before it refuses the question; the account then plays the files on this
@@ -50,7 +50,7 @@ answer it offers nothing.
 ## The AIs of the upper leagues
 
 `--league <file>` flies an AI whose model Central names (`Setup.seat`,
-baylee-central `central:docs/ai-players.md` §13; `ranked/league.rs` and the
+baylee-central `central:docs/play/ai-setup.md` §13; `ranked/league.rs` and the
 program's `ranked_league.rs`): the model, how hard it thinks, the ways to it,
 the substitutes, and the limits, all from the administration page. The file
 says what this machine has for them, never a key:
