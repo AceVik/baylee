@@ -8,10 +8,8 @@ use crate::planar::{create_plane, put_back};
 use crate::state::GameState;
 use crate::text_changes::TextChangeMap;
 use crate::trigger::PendingTrigger;
-use crate::zone::Zone;
 use baylee_cards_dsl::{AbilityDef, Trigger, TriggerZone};
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_core::preset::DeckEntry;
 
 /// The planar controller controls the abilities (CR 311.7). Save each
 /// ability list now, before the sources disappear. The ordinary queue asks
@@ -115,7 +113,7 @@ impl GameState {
         &mut self,
         controller: PlayerId,
         source: ObjectId,
-        deck: Vec<DeckEntry>,
+        deck: Vec<baylee_core::preset::DeckEntry>,
     ) {
         self.planar = Some(Box::new(crate::planar::Planar {
             controller,
