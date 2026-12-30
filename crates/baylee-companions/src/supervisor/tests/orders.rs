@@ -407,8 +407,13 @@ async fn a_part_is_started_anew_when_no_game_minds() {
     world.runs(NEW).await;
     assert!(world.in_order(&[format!("gateway {NEW} stops"), starts.clone()]));
     assert_eq!(world.count(&format!("agent {NEW} stops")), 0);
-    let update = world.told().update;
-    assert_eq!((update.turn, update.stage), (None, Stage::Idle));
+    // The new gateway writes its line before its supervisor has told of it.
+    world
+        .until("the turn is over", |w| {
+            let update = w.told().update;
+            (update.turn, update.stage) == (None, Stage::Idle)
+        })
+        .await;
 
     assert_eq!(world.order(AGENT_ANEW).await, None);
     world
