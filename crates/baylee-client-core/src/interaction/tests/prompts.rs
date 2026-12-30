@@ -1027,7 +1027,7 @@ fn a_payment_window_says_what_it_is_instead_of_your_move() {
         );
         assert_eq!(
             i.prompt().headline(Lang::De, turn, None, true),
-            "Du schuldest Mana. Klicke ein Land, um es zu tauschen; getappt wird erst beim Bezahlen."
+            "Du schuldest Mana. Wähle ein Land, um es zu tauschen; getappt wird erst beim Bezahlen."
         );
     }
 }
