@@ -284,3 +284,91 @@ fn the_resolve_key_sends_nothing_over_an_empty_stack() {
         "nothing more this turn still holds"
     );
 }
+
+/// An open table with a standing "let it resolve" order for a card that is
+/// not on it yet, the autopilot running, and a clock the test moves.
+fn table_with_an_order() -> Table {
+    use baylee_client_core::recall::{Entry, Span};
+    let mut table = Table::new();
+    let mut prefs = prefs::Prefs::default();
+    let ability = baylee_core::ids::AbilityRef::new(baylee_core::ids::CardIndex::new(12), 0);
+    prefs.edit().recall.push(Entry {
+        pass: true,
+        ..Entry::empty(ability.into(), Span::Always)
+    });
+    table
+        .app
+        .insert_resource(prefs)
+        .init_resource::<Time<Real>>()
+        .add_systems(Update, run_autopilot.after(poll_host).before(flush_outbox));
+    table.hear(vec![statics(), view(), HostMessage::Curtain]);
+    table
+}
+
+/// The seat's own upkeep, which the standard rail skips, with the card the
+/// order is about in view.
+fn upkeep(seq: u64) -> Vec<HostMessage> {
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(
+            1,
+            vec![baylee_client_core::test_support::printed(
+                200, 1, "Shown", 12,
+            )],
+        )
+        .build();
+    view.seq = seq;
+    view.phase = baylee_view::Phase::Beginning;
+    view.step = baylee_view::Step::Upkeep;
+    let asked = Pending::Priority {
+        player: PlayerId::new(0),
+        legal: Box::new(baylee_engine::choice::LegalActions {
+            can_pass: true,
+            lands: vec![baylee_core::ids::ObjectId::new(9, 0)],
+            ..Default::default()
+        }),
+    };
+    vec![
+        HostMessage::View(Box::new(view), None),
+        HostMessage::Choice(Box::new(asked), None),
+    ]
+}
+
+/// A setting is answered with the standing question sent again, so a pass
+/// made before that copy arrives would be made twice, and the second one
+/// would pass the next stop.
+#[test]
+fn the_standing_orders_pass_once_when_a_setting_brings_the_question_back() {
+    let mut table = table_with_an_order();
+    table.hear(upkeep(1));
+    assert_eq!(table.told(), ["ready", "action"], "the order first");
+    table.hear(vec![]);
+    table.hear(vec![]);
+    assert_eq!(
+        table.told(),
+        ["ready", "action"],
+        "no pass while the order is unanswered"
+    );
+    table.hear(upkeep(2));
+    table.hear(vec![]);
+    assert_eq!(
+        table.told(),
+        ["ready", "action", "action"],
+        "one pass, at the question the order brought back"
+    );
+}
+
+/// A setting that changes nothing is answered with nothing: the wait ends.
+#[test]
+fn a_setting_nobody_answers_holds_the_standing_orders_only_briefly() {
+    let mut table = table_with_an_order();
+    table.hear(upkeep(1));
+    table.hear(vec![]);
+    assert_eq!(table.told(), ["ready", "action"]);
+    table
+        .app
+        .world_mut()
+        .resource_mut::<Time<Real>>()
+        .advance_by(std::time::Duration::from_secs(3));
+    table.hear(vec![]);
+    assert_eq!(table.told(), ["ready", "action", "action"]);
+}

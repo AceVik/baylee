@@ -302,6 +302,7 @@ fn tune(spec: &Spec, chosen: Option<&Chosen>, flags: &Overrides) -> Result<Setti
     if let Some(profile) = profile {
         settings.session_api = profile.session_api.unwrap_or(false);
         settings.lookup = profile.lookup;
+        settings.keep_reports = profile.send_reports == Some(false);
         if let Some(effort) = profile.effort.as_ref().filter(|_| !flags.default_effort) {
             settings.effort = Some(effort.clone());
         }

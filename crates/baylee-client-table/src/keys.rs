@@ -182,7 +182,20 @@ impl<'a> Binds<'a> {
 /// hold `&mut Prefs` while still knowing what was pressed — and so the keymap
 /// is walked once a frame rather than once per question asked of it.
 #[derive(Clone, Copy)]
-pub struct Fired([bool; Action::ALL.len()]);
+pub struct Fired {
+    flags: [bool; Action::ALL.len()],
+    /// A controller's button is among them.
+    by_pad: bool,
+}
+
+impl From<[bool; Action::ALL.len()]> for Fired {
+    fn from(flags: [bool; Action::ALL.len()]) -> Self {
+        Self {
+            flags,
+            by_pad: false,
+        }
+    }
+}
 
 impl Fired {
     /// Resolve letter shortcuts by the character on the active keyboard
@@ -220,7 +233,7 @@ impl Fired {
                 }
             });
         }
-        Self(flags)
+        Self::from(flags)
     }
 
     /// Resolves every action against this frame's key state.
@@ -231,7 +244,7 @@ impl Fired {
         for (slot, action) in Action::ALL.into_iter().enumerate() {
             flags[slot] = binds.just_pressed(action);
         }
-        Self(flags)
+        Self::from(flags)
     }
 
     /// The same flags, built from actions rather than from keys.
@@ -248,19 +261,28 @@ impl Fired {
                 flags[slot] = true;
             }
         }
-        Self(flags)
+        Self::from(flags)
     }
 
     /// The same flags with a controller's buttons among them
-    /// ([`crate::pad`]): from here on nobody can tell which it was.
+    /// ([`crate::pad`]): from here on they do the same.
     #[must_use]
     pub fn with_pad(mut self, asks: Option<&crate::pad::PadAsks>) -> Self {
         for action in asks.into_iter().flat_map(|asks| &asks.table) {
             if let Some(slot) = Action::ALL.iter().position(|a| a == action) {
-                self.0[slot] = true;
+                self.flags[slot] = true;
+                self.by_pad = true;
             }
         }
         self
+    }
+
+    /// Whether a controller asked. The picture of the card under its cursor is
+    /// not up all the time as it is with a mouse or the keys, so its way out
+    /// must not be spent on it ([`crate::pad::glance`]).
+    #[must_use]
+    pub const fn by_pad(&self) -> bool {
+        self.by_pad
     }
 
     /// Whether an action fired.
@@ -269,14 +291,14 @@ impl Fired {
         Action::ALL
             .iter()
             .position(|a| *a == action)
-            .is_some_and(|slot| self.0[slot])
+            .is_some_and(|slot| self.flags[slot])
     }
 
     /// Whether nothing fired at all — the usual case, and worth an early
     /// return before a handler starts looking at the board.
     #[must_use]
     pub fn quiet(&self) -> bool {
-        !self.0.iter().any(|f| *f)
+        !self.flags.iter().any(|f| *f)
     }
 
     /// What the live table hears: everything, or in a replay everything
@@ -304,7 +326,7 @@ impl Fired {
     pub fn without(mut self, actions: &[Action]) -> Self {
         for action in actions {
             if let Some(slot) = Action::ALL.iter().position(|a| a == action) {
-                self.0[slot] = false;
+                self.flags[slot] = false;
             }
         }
         self

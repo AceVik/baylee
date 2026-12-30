@@ -55,16 +55,7 @@ impl Companion {
 }
 
 fn sign_in(client: &Client, username: &str, password: &str) -> Result<()> {
-    let saved = |screen: &Screen| {
-        screen.controls().iter().find_map(|control| {
-            let row = control
-                .press
-                .strip_prefix("Front(SelectGateway(")?
-                .strip_suffix("))")?;
-            screen.control(&format!("Front(ForgetGateway({row}))"))?;
-            Some(control.press.clone())
-        })
-    };
+    let saved = |screen: &Screen| screen.own_gateway().map(|card| card.press.clone());
     let door = client.wait_until("Central sign-in or the local gateway row", |s| {
         s.control("Shared(Focus(Username))").is_some() || saved(s).is_some()
     })?;

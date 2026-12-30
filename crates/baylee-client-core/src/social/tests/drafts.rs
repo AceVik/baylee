@@ -4,7 +4,7 @@
 use baylee_protocol::social::{Down, DraftInvite, InviteAnswer, Person, Snapshot, TableBrief};
 
 use super::fakegw::{Client, Gateway};
-use crate::social::{ChatPhrase, Contacts, Effect, Intent, Invited, Method};
+use crate::social::{ChatPhrase, Contacts, Door, Effect, Intent, Invited, Method};
 
 fn alice() -> Client {
     Client::new(&mut Gateway::default(), "af03", "Alice#af03", 1)
@@ -65,7 +65,7 @@ fn an_invite_to_a_draft_is_shown_and_joins_it() {
     let joined = act(&mut alice, answered(true));
     assert!(joined.contains(&Effect::JoinDraft {
         draft: "pod-1".into(),
-        invite: "i1".into(),
+        door: Door::Invite("i1".into()),
     }));
     assert!(alice.social.contacts().invites.is_empty());
 }

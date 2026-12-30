@@ -535,7 +535,11 @@ pub(super) fn poll(
                         &mut settings,
                     );
                 }
-                Reply::Gateway { url, probe } => {
+                Reply::Gateway { url, probe, millis } => {
+                    // Marks the state changed only where a bar comes or goes.
+                    if state.bypass_change_detection().picker.timed(&url, millis) {
+                        state.set_changed();
+                    }
                     if state.adding.as_ref() != Some(&url) && state.probes.get(&url) == Some(&probe)
                     {
                         continue;
@@ -773,6 +777,7 @@ pub(super) fn softkeys(
     mut keys: ResMut<SoftKeyboard>,
     input: Res<crate::shellkit::InputClass>,
     mut state: ResMut<LobbyState>,
+    mut prefs: ResMut<crate::prefs::Prefs>,
     mut scrolled: ResMut<Scrolled>,
     mailbox: Res<Mailbox>,
     mut epoch: Local<u64>,
@@ -827,7 +832,7 @@ pub(super) fn softkeys(
     };
     if journey.as_ref().is_some_and(|j| j.active())
         || entrance.active()
-        || state.lobby.library().page.is_some()
+        || state.lobby.history_open()
         || state.confirmation.is_some()
     {
         keys.close();
@@ -970,14 +975,7 @@ pub(super) fn softkeys(
                     keys.close();
                     continue;
                 }
-                let request = if matches!(state.lobby.screen(), Screen::Table) {
-                    // "Done" on the table screen means the search that was
-                    // just typed; there is no form here to send.
-                    state.lobby.search_again()
-                } else {
-                    state.lobby.submit()
-                };
-                dispatch(&mut state, &mailbox, request);
+                submit(&mut state, &mut prefs, &mailbox);
             }
             // Escape is "put the keyboard away", never "send the form": a
             // password field that signed you in on the key you pressed to
@@ -985,6 +983,26 @@ pub(super) fn softkeys(
             SoftKey::Dismiss => keys.close(),
         }
     }
+}
+
+/// A touch keyboard's action key in a field of the lobby: what Enter does.
+pub(super) fn submit(
+    state: &mut LobbyState,
+    prefs: &mut ResMut<crate::prefs::Prefs>,
+    mailbox: &Mailbox,
+) {
+    if super::gateway::on_show(state) && !state.lobby.gateway_chosen() {
+        super::keyboard::submit_gateway(state, prefs, mailbox);
+        return;
+    }
+    let request = if matches!(state.lobby.screen(), Screen::Table) {
+        // "Done" on the table screen means the search that was just typed;
+        // there is no form here to send.
+        state.lobby.search_again()
+    } else {
+        state.lobby.submit()
+    };
+    dispatch(state, mailbox, request);
 }
 
 /// Where card art comes from for the lobby as it stands, and the session the
@@ -1054,8 +1072,14 @@ pub(super) fn art_follows_the_session(
 /// screen is the account's: that one lives in the account's document, and
 /// written here it would stay on the device after signing out.
 pub(super) fn keep_gateways(state: &LobbyState, settings: &mut crate::settings::ClientSettings) {
+    // What is only laid out for a look is nobody's.
+    #[cfg(feature = "dev-control")]
+    if state.picker.staged {
+        return;
+    }
     settings.gateways = state.device_gateways().to_vec();
     settings.gateway_uses.clone_from(&state.uses);
+    settings.default_gateway.clone_from(&state.picker.default);
     settings.guests.clone_from(&state.guests);
     settings.save();
 }
@@ -1456,6 +1480,7 @@ mod tests {
             box_.push(Reply::Gateway {
                 url: "http://127.0.0.1:1".into(),
                 probe: Probe::Asking,
+                millis: None,
             });
         }
         app.update();

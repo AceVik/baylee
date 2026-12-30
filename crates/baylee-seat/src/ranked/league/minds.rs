@@ -119,6 +119,10 @@ impl Mind for Telling {
         self.mind.end_game(game, seat);
     }
 
+    fn reports_stay_here(&self) -> bool {
+        self.mind.reports_stay_here()
+    }
+
     fn reports(&self, game: &str, seat: u8) -> Vec<crate::reports::Filed> {
         self.mind.reports(game, seat)
     }

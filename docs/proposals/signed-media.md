@@ -15,7 +15,7 @@ may advance the compiled inventory. It checks both downloads and cached
 bytes before parsing a movie. Network failure leaves the cached version
 or the bundled still.
 
-[Table art](../../crates/baylee-client/src/lobby/advent_table/cache.rs) uses
+[Table art](../../crates/baylee-client/src/lobby/advent_table/way/cache.rs) uses
 account-scoped encrypted storage and refreshes permission before reuse. The
 server supplies an expected digest, which must also be on the client's
 independently approved list. This prevents a compromised authority from

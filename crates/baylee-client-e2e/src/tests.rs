@@ -163,7 +163,7 @@ fn a_target_that_is_missing_or_ambiguous_is_refused_with_the_alternatives() {
 }
 
 #[test]
-fn the_gateway_row_the_client_lists_by_itself_cannot_be_clicked() {
+fn the_production_gateway_s_card_cannot_be_clicked() {
     let front = screen(FRONT_PHONE);
     let row = front.control("Front(SelectGateway(0))").unwrap().rect;
     let (x, y) = row.centre();
@@ -171,14 +171,49 @@ fn the_gateway_row_the_client_lists_by_itself_cannot_be_clicked() {
     assert!(refused.contains("production"), "{refused}");
     let (x, y) = front.locate(&label("Play offline")).unwrap().centre();
     assert!(front.refuse_a_real_gateway(x, y).is_ok());
-    // A saved row has a bin, and may be clicked.
-    let saved = edited(FRONT_PHONE, |_, state| {
-        state["lobby_controls"].as_array_mut().unwrap().push(
-            json!({"press": "Front(ForgetGateway(0))", "at_x": 1, "at_y": 1, "w": 2, "h": 2}),
-        );
-    });
+    let leads = |kind: &str| {
+        edited(FRONT_PHONE, |_, state| {
+            state["account"]["gateways"] = json!([kind]);
+        })
+    };
     let (x, y) = row.centre();
-    assert!(saved.refuse_a_real_gateway(x, y).is_ok());
+    assert!(leads("official").refuse_a_real_gateway(x, y).is_err());
+    assert!(leads("official").own_gateway().is_none());
+    assert!(leads("other").refuse_a_real_gateway(x, y).is_ok());
+    let own = leads("local");
+    assert!(own.refuse_a_real_gateway(x, y).is_ok());
+    assert_eq!(own.own_gateway().unwrap().press, "Front(SelectGateway(0))");
+}
+
+/// The header's menu leads to the account's other gateways, and to production
+/// no more than the front door does.
+#[test]
+fn the_production_gateway_cannot_be_reached_from_the_header() {
+    let menu = |kinds: Value| {
+        edited(FRONT_PHONE, |_, state| {
+            state["account"]["gateways"] = kinds;
+            state["lobby_controls"]
+                .as_array_mut()
+                .expect("the controls")
+                .push(json!({
+                    "at_x": 700.0, "at_y": 60.0, "w": 200.0, "h": 40.0,
+                    "entity": 90_001, "duel_exit": false,
+                    "press": "Header(ToGateway(1))",
+                }));
+        })
+    };
+    for kinds in [json!(["local", "official"]), json!(["local"]), Value::Null] {
+        let refused = menu(kinds.clone()).refuse_a_real_gateway(700.0, 60.0);
+        let refused = refused.expect_err("it leads to production").to_string();
+        assert!(
+            refused.contains("Header(ToGateway(1))"),
+            "{kinds}: {refused}"
+        );
+    }
+    for own in ["local", "other"] {
+        let menu = menu(json!(["official", own]));
+        assert!(menu.refuse_a_real_gateway(700.0, 60.0).is_ok(), "{own}");
+    }
 }
 
 #[test]

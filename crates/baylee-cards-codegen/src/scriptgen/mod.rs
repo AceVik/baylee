@@ -117,6 +117,7 @@ mod meld;
 mod names;
 mod numeric_conditions;
 mod offered_search;
+mod planes;
 mod player_count;
 mod prevention;
 mod printed;

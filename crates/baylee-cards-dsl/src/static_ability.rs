@@ -2721,6 +2721,11 @@ pub enum Modifier {
     /// an unearth cost equal to its mana cost (CR 702.84a; *Grixis*): the
     /// sibling of [`Self::GrantsEncoreManaCost`].
     GrantsUnearthManaCost,
+    /// Each player reveals each card they draw, including extra draws.
+    RevealsEveryDraw,
+    /// Spells sharing a card type with the top card of any library
+    /// cannot be cast. A land with that type can still be played.
+    CantCastSharingLibraryTop,
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3707,6 +3712,8 @@ impl Modifier {
             | Self::SpendManaOn { .. }
             | Self::RevealsFirstDrawOnOwnTurns
             | Self::RevealsFirstDrawEachTurn
+            | Self::RevealsEveryDraw
+            | Self::CantCastSharingLibraryTop
             | Self::SearchTakeover
             | Self::RemoveCountersInsteadOfUntapping(_)
             | Self::DoesNotUntap
@@ -5224,6 +5231,8 @@ mod tests {
             },
             Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::RevealsFirstDrawEachTurn,
+            Modifier::RevealsEveryDraw,
+            Modifier::CantCastSharingLibraryTop,
             Modifier::SpendManaAs {
                 from: baylee_core::mana::ManaColor::White,
                 to: baylee_core::mana::ManaColor::Red,

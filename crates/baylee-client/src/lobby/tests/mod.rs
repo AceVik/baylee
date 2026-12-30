@@ -35,6 +35,7 @@ pub(in crate::lobby) mod front_keys;
 mod front_terms;
 mod front_warm;
 mod gateway;
+mod gateways;
 mod guests;
 mod header;
 mod home;

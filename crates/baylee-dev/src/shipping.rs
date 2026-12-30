@@ -96,6 +96,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("baylee-party-firewall feature \"test-support\"")
                 || l.contains("baylee-companions feature \"test-source\"")
                 || l.contains("baylee-account-worker feature \"trial\"")
+                || l.contains("baylee-quick feature \"dev-software\"")
         })
         .count()
 }
@@ -117,8 +118,8 @@ fn foresight_mentions(graph: &[u8]) -> usize {
 /// [`verification_hooks_unshipped`] leaves the training crates out and would
 /// not see one of their defaults enable `simulation`. The whole workspace's
 /// graph, inverted on the crates that own a hook, must name none. The control:
-/// the trainer's own build (`baylee-train/onnx`) turns gamehost's `simulation`
-/// on, and the same inverted graph must say so.
+/// the trainer's own build turns gamehost's `simulation` on, and the
+/// development seal enables `dev-software`. The graph must show both.
 pub fn verification_hooks_not_unified(steps: &mut Steps) {
     let started = Instant::now();
     let inverted = |extra: &[&str]| {
@@ -134,35 +135,43 @@ pub fn verification_hooks_not_unified(steps: &mut Steps) {
         "baylee-cards",
         "-i",
         "baylee-client-world",
+        "-i",
+        "baylee-quick",
     ]);
-    let trainer = inverted(&[
+    let development = inverted(&[
         "-p",
         "baylee-train",
+        "-p",
+        "baylee-quick",
         "--features",
-        "onnx",
+        "baylee-train/onnx,baylee-quick/dev-software",
         "-i",
         "baylee-engine",
+        "-i",
+        "baylee-quick",
     ]);
     let secs = started.elapsed().as_secs();
-    match (unified, trainer) {
-        (Some(unified), Some(trainer)) if unified.status.success() && trainer.status.success() => {
+    match (unified, development) {
+        (Some(unified), Some(dev)) if unified.status.success() && dev.status.success() => {
             let leaks = hook_mentions(&unified.stdout);
-            let control = hook_mentions(&trainer.stdout);
-            if leaks == 0 && control > 0 {
+            let graph = String::from_utf8_lossy(&dev.stdout);
+            let trainer = graph.contains("baylee-gamehost feature \"simulation\"");
+            let software = graph.contains("baylee-quick feature \"dev-software\"");
+            if leaks == 0 && trainer && software {
                 println!(
-                    "STEP verification-hooks-unified ok (0 in the --workspace graph, {control} in the trainer's, {secs}s)"
+                    "STEP verification-hooks-unified ok (0 in the --workspace graph, simulation and software seal in development, {secs}s)"
                 );
                 steps.record(true);
             } else {
                 println!(
-                    "STEP verification-hooks-unified FAILED - {leaks} hooks in the --workspace graph (must be 0), {control} in baylee-train/onnx's (must be >0)"
+                    "STEP verification-hooks-unified FAILED - {leaks} hooks in the --workspace graph (must be 0), development controls simulation={trainer}, software={software}"
                 );
                 steps.record(false);
             }
         }
-        (unified, trainer) => {
+        (unified, development) => {
             println!("STEP verification-hooks-unified FAILED - cargo tree did not run");
-            for out in [unified, trainer]
+            for out in [unified, development]
                 .into_iter()
                 .flatten()
                 .filter(|o| !o.status.success())
@@ -280,9 +289,10 @@ baylee-client-world feature \"dev-control\"
 baylee-client-table feature \"test-support\"
 baylee-client-table feature \"embedded-host\"
 baylee-account-worker feature \"trial\"
+baylee-quick feature \"dev-software\"
 baylee-engine feature \"default\"
 ";
-        assert_eq!(hook_mentions(graph), 9);
+        assert_eq!(hook_mentions(graph), 10);
         assert_eq!(foresight_mentions(graph), 1);
         assert_eq!(hook_mentions(b"baylee-engine feature \"default\"\n"), 0);
         assert_eq!(

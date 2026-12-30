@@ -609,6 +609,10 @@ Which chairs send how, and with which record (`link::Reporter`):
   else they stay in the reports file (route `"none"`).
 
 `join --no-send-reports` sends none either way and still writes the file.
+A profile with `"send_reports": false` does the same for every game it plays,
+ranked and as a fallback too: its model's reports stay in `reports.jsonl`
+(for a model too small to report real bugs; without the line a profile sends
+as above).
 The LLM collector (`llm_collector4 collect`) sends every game's reports
 by default (owner, 01.11.2026; there is no cap of 200 games any more):
 how many reach the triage is bounded by its private gateway's budget an

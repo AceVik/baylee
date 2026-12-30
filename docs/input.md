@@ -128,7 +128,7 @@ directly.
 | Behind left, held | – | accept adds to the other zone | accept takes the whole group, send the whole series; with a direction the menu round the stick |
 | Behind right | – | a page further | held for 0.6 s the next phase, for 1.5 s the next turn |
 | Left stick pressed | the list of keys | search | the hand's drawer |
-| Right stick pressed | – | – | the card as text |
+| Right stick pressed | – | – | the card's picture stays open; with the lower left button behind held, the card as text |
 | Small left | friends | friends | the next target of an attack, or the next seat |
 | Small right | settings | settings | the game's menu |
 
@@ -174,10 +174,19 @@ finger can answer a controller can answer too.
   that side, and Accept presses it. What the table hears is the click of a mouse,
   so what guards an answer from a click guards it from a button. Back closes what
   stands open, or goes back to the cards.
-- **A question that is answered by its buttons** has the ring at once, on *Keep*,
-  on *Yes* or on the first row, and never on a refusal. `padmap::asks::begins`
-  says for every `Prompt` how a controller answers it. It has no arm for the
-  rest, so a new question does not compile until somebody has decided that.
+- **Every question has its focus as it comes**, and the button that takes it is
+  drawn there. A test goes through all of them. `padmap::asks::begins` says for
+  every `Prompt` how a controller answers it. It has no arm for the rest, so a
+  new question does not compile until somebody has decided that.
+  - A question with buttons: the ring on *Keep*, on *Yes* or on the first row,
+    and never on a refusal.
+  - An attack, a block and targets: the ring on the first row of the sheet that
+    takes something, a target that is not the player's own first. The sheet lies
+    over the table, so the cards under it are not what is looked at.
+  - Other cards (to discard, to choose, to put below): the card cursor goes to
+    the first that the question takes, unless it stands on one.
+  - A list that is walked by itself (a pile, a source, a creature type): its
+    first row.
 - **Accept waits** 350 ms on a control of a new question, like Send. A player who
   taps on need not stop for it: the first press after that is heard.
   - The same holds for a ring that was *put* somewhere, as on a menu that opens,
@@ -213,7 +222,9 @@ finger can answer a controller can answer too.
   right and left count.
 - **The menu round the stick** (`padmap::wheel`) stands open while the lower left
   button behind is held: the holds, the two passes, *remember*, chat, log and
-  piles. It is drawn after a quarter of a second, and the stick or the cross
+  piles. Each has an eighth of the circle, with its picture from the bar, the
+  chosen one is filled, and the middle says what it does and which button does
+  it. It is drawn after a quarter of a second, and the stick or the cross
   chooses once it has been in the middle since: the same button is tapped for
   whole groups with the stick on its way. Letting go does what is chosen, and the
   middle does nothing. Neither does a controller that is unplugged or a window
@@ -223,8 +234,22 @@ finger can answer a controller can answer too.
   turn, and says which of the two letting go would do.
 - **The signs**: whatever names a key names the controller's button instead while
   one is in hand (`pad::sign`): the answers, on a telephone too, the way out of a
-  sheet and of a reveal. Most answers have none, because the ring goes to them,
-  and the rows of a sheet lose their digits for the same reason.
+  sheet and of a reveal. Most answers have none written on them. Accept's sign
+  then stands at the lower corner of the ring (at the upper one a cross means
+  "close"), or over the card under the cursor if the
+  question takes it, and Send's at the button that it presses
+  (`pad/overlay/badge.rs`). The rows of a sheet lose their digits. A telephone's
+  sheet does not speak of tapping and holding.
+- **The picture of a card** (`pad/glance.rs`) does not follow the focus, which
+  always stands somewhere. It comes when the focus was moved and has rested for
+  450 ms, on a card or on a row that names one. It stands beside the card, clear
+  of an open sheet and of the middle third of the window. It goes at once with
+  any deed, with a new question and with any change of the game, else after six
+  seconds. The right stick pressed holds it open until it is pressed again, the
+  focus moves or anything is done; Back then puts away the picture and nothing
+  else. The picture says so under the card. While none is up Back shuts what is
+  seen, and the card cursor stays where it is. On a telephone the picture stands
+  over the bar of the answers, and held open it has the whole height.
 
 The parts of the table are no `Action`: they are not in the stored keymap, which
 an older client must be able to read.

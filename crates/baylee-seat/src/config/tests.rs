@@ -640,3 +640,24 @@ fn session_lifecycle_is_an_explicit_profile_option() {
     );
     assert!(plan.settings.session_api);
 }
+
+#[test]
+fn a_profile_may_keep_its_reports_here() {
+    let file = SeatSettings::parse(
+        r#"{
+          "profiles": {
+            "small": {"provider": "openai", "model": "tiny", "game_tokens": 1000,
+                      "send_reports": false},
+            "other": {"provider": "openai", "model": "tiny", "game_tokens": 1000}
+          }
+        }"#,
+    )
+    .expect("a file");
+    let keeps = |name| {
+        planned(None, Some(&file), Some(name), &Overrides::default())
+            .settings
+            .keep_reports
+    };
+    assert!(keeps("small"));
+    assert!(!keeps("other"), "a profile without the line sends");
+}

@@ -1222,12 +1222,17 @@ pub(super) const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_
 /// before `/info` answers that route, and a server that answers neither is
 /// not a gateway. Without the second question a mistyped *path* on a real
 /// web server would be saved as an old gateway.
+///
+/// How long the first answer took is what the bars on its card show: nothing
+/// is asked for them.
 pub(super) fn probe_gateway(url: String, mailbox: &Mailbox) {
     let box_ = Arc::clone(&mailbox.0);
     let (info, older) = probe_requests(&url);
+    let asked = bevy::platform::time::Instant::now();
     crate::transport::fetch(info, move |answer| {
+        let millis = u32::try_from(asked.elapsed().as_millis()).ok();
         if let Some(probe) = read_info(&answer) {
-            post_probe(&box_, url.clone(), probe.clone());
+            post_probe(&box_, url.clone(), probe.clone(), millis);
             if let Probe::Known(known) = probe
                 && known.games_running.is_none()
             {
@@ -1237,14 +1242,14 @@ pub(super) fn probe_gateway(url: String, mailbox: &Mailbox) {
                     if let Ok(resp) = h_ans
                         && let Some(enriched) = known.with_health(&resp.bytes)
                     {
-                        post_probe(&box_, url, Probe::Known(enriched));
+                        post_probe(&box_, url, Probe::Known(enriched), millis);
                     }
                 });
             }
             return;
         }
         crate::transport::fetch(older, move |answer| {
-            post_probe(&box_, url, read_older(&answer));
+            post_probe(&box_, url, read_older(&answer), millis);
         });
     });
 }
@@ -1264,9 +1269,9 @@ pub(super) fn probe_requests(url: &str) -> (ehttp::Request, ehttp::Request) {
     )
 }
 
-fn post_probe(mailbox: &Mutex<Vec<Reply>>, url: String, probe: Probe) {
+fn post_probe(mailbox: &Mutex<Vec<Reply>>, url: String, probe: Probe, millis: Option<u32>) {
     if let Ok(mut mailbox) = mailbox.lock() {
-        mailbox.push(Reply::Gateway { url, probe });
+        mailbox.push(Reply::Gateway { url, probe, millis });
     }
 }
 

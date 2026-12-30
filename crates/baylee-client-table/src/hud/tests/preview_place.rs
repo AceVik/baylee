@@ -30,6 +30,66 @@ fn the_panel_never_lands_under_the_pointer_that_opened_it() {
     }
 }
 
+/// A controller's focus rests on a card, and its picture stands beside it and
+/// out of the middle, where the boards meet: for a card in hand, on either
+/// board, under an open sheet, at a desk and on a telephone.
+#[test]
+fn a_resting_picture_leaves_the_middle_free() {
+    let phone = Vec2::new(1055.0, 487.0);
+    for (window, held) in [
+        (WINDOW, false),
+        (Vec2::new(1440.0, 900.0), false),
+        (phone, false),
+        (phone, true),
+    ] {
+        let sheet = Rect::from_center_size(
+            Vec2::new(window.x / 2.0, window.y * 0.45),
+            Vec2::new(620.0, 400.0),
+        );
+        for keep_out in [None, Some(sheet)] {
+            // The foot under the picture: what stands in the card's way, and
+            // the button that holds it open.
+            let foot = 88.0;
+            let space = super::super::hand::resting_space(window, keep_out, held)
+                - Vec2::Y * (HAND_ZONE_H + foot);
+            let want = super::super::hand::preview_want(1.0);
+            let panel = super::super::hand::preview_art_size(want, 6.0, space)
+                + Vec2::new(12.0, 12.0 + foot);
+            // It is large enough to read, and leaves the answers free.
+            let (small, floor) = match (window == phone, held) {
+                (false, _) => (320.0, HAND_ZONE_H + 40.0),
+                (true, false) => (180.0, crate::hud::PHONE_FLOOR),
+                (true, true) if keep_out.is_none() => (250.0, 0.0),
+                (true, true) => (180.0, 0.0),
+            };
+            assert!(panel.x > small, "{window} {held} {keep_out:?}: {panel}");
+            for across in 1_u8..20 {
+                for down in [0.12, 0.45, 0.9] {
+                    let at = Vec2::new(f32::from(across) / 20.0, down) * window;
+                    let card = Rect::from_center_size(at, Vec2::new(70.0, 100.0));
+                    let at = PreviewAt::Resting(card, held);
+                    let place = preview_place(at, panel, window, keep_out);
+                    let drawn = Rect::from_corners(place, place + panel);
+                    let clear = |other: Rect| drawn.intersect(other).is_empty();
+                    let told = format!("{window}: {card:?} {keep_out:?} -> {drawn:?}");
+                    // Held open on a telephone it is what the hand is read
+                    // from, and must not leap to the other side for a card.
+                    assert!(floor == 0.0 || clear(card), "over the card: {told}");
+                    assert!(keep_out.is_none_or(clear), "over the sheet: {told}");
+                    let inner = Rect::from_center_size(
+                        window / 2.0,
+                        Vec2::new(window.x * 0.2, window.y * 2.0),
+                    );
+                    assert!(clear(inner), "over the middle: {told}");
+                    assert!(drawn.min.x >= 0.0 && drawn.max.x <= window.x, "{told}");
+                    assert!(drawn.min.y >= 0.0, "{told}");
+                    assert!(drawn.max.y <= window.y - floor, "over the answers: {told}");
+                }
+            }
+        }
+    }
+}
+
 /// Whatever it is anchored to, the panel stays inside the part of the
 /// window a player can see it in — which is the whole of it now bar the
 /// hand at the bottom.

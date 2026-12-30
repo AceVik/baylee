@@ -132,9 +132,11 @@ game's end of it. They are two modules with memories of their own:
   that cannot be asked costs nobody the session.
 - **Only while somebody is there.** The game tells the worker once a minute that it is
   used (`Far::used`): a key, the pointer, a finger, a running game, a search for a
-  Ranked opponent. The session is renewed every ten minutes only if that was said
-  since the last time. A page left open ends its session half an hour after its last
-  renewal, and the player signs in again.
+  Ranked opponent, a chair at a table that waits for others. The session is renewed
+  every ten minutes only if that was said since the last time. A page left open ends
+  its session half an hour after its last renewal, and the player signs in again. The
+  worker's last word tells such an end from one that came from elsewhere
+  (`Far::went_unused`), and the form says which it was.
 - **End.** The worker ends, and its memory with it, when the account is gone or
   either side fails. A sign-out and a message it cannot read also end the session at
   Central.
@@ -1313,6 +1315,10 @@ development page need it. It stays so in 0.5.5, and this is what follows:
   visitor's own network included, exactly as any program on that machine could. It
   gets what a stranger gets: the gateway's public answers and, where guests are let
   in, a guest's seat. Limits count by address, so such a page uses up its visitor's.
+- A page may send a bearer, a JSON body and the word that it knows a playmat's border
+  (`authorization`, `content-type`, `baylee-mat-framing`), and no other header. The
+  last one gives no right. A gateway from before 0.5.5 does not allow it, so the
+  browser refuses the question, and the worker asks that gateway again without it.
 - It gets nothing of the visitor. These routes know a bearer and nothing else: they
   never send `Access-Control-Allow-Credentials` and never read a cookie, so a browser
   adds nothing by itself. The three routes that do know a cookie (a sign-in on an

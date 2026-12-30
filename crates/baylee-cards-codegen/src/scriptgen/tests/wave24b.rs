@@ -692,7 +692,7 @@ fn wave24b_refuses_engine_gaps_and_non_paper_scripts() {
         "Name:Graveyard Mutate\nManaCost:3 B G\nTypes:Creature\nPT:4/4\n\
          S:Mode$ Continuous | Affected$ Creature.YouOwn | AffectedZone$ Graveyard | \
          ValidSA$ Spell.Dash | MayPlay$ True",
-        // Alchemy / Un-set / Planechase strictly refused.
+        // Alchemy and stickers.
         "Name:Alchemy MakeCard\nManaCost:1 U\nTypes:Sorcery\n\
          A:SP$ MakeCard | Name$ Lightning Bolt",
         "Name:Alchemy ValidBattlefieldHand\nManaCost:4 U\nTypes:Instant\n\
@@ -700,9 +700,6 @@ fn wave24b_refuses_engine_gaps_and_non_paper_scripts() {
          A:SP$ Draw | NumCards$ 1\n\
          SVar:X:Count$ValidBattlefield,Hand Artifact.YouCtrl",
         "Name:Unset Sticker\nManaCost:1 W\nTypes:Creature\nPT:2/2\nK:StickerSheet",
-        "Name:Planechase\nTypes:Plane\n\
-         T:Mode$ PlaneswalkedTo | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | NumCards$ 1",
     ] {
         assert!(refused_w24b(bad), "should refuse: {bad}");
     }

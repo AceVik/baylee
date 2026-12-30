@@ -10,7 +10,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Not while a resolution is held: the instruction it is in goes on, and
         // what it moves next leaves together with what it has moved.
         if self.resolution.is_none() {
-            self.state.close_ended_grants();
+            self.state.close_departures();
         }
     }
 }
@@ -180,6 +180,7 @@ impl crate::state::GameState {
                         }),
                 );
         let mut to_register = Vec::new();
+        let mut grants_triggers = false;
         let mut lapsed: smallvec::SmallVec<[baylee_core::ids::EffectId; 8]> =
             smallvec::SmallVec::new();
         for id in ids {
@@ -196,6 +197,7 @@ impl crate::state::GameState {
                 if !obj.zone.matches_ref(sa.source_zone) {
                     continue;
                 }
+                grants_triggers |= crate::trigger::ended_grants::is_about_triggering(&sa.modifier);
                 let controller = if matches!(obj.zone, Zone::Battlefield | Zone::Stack) {
                     obj.controller
                 } else {
@@ -313,12 +315,14 @@ impl crate::state::GameState {
                 }
             }
         }
+        if grants_triggers {
+            self.effects.note_static_trigger_grant();
+        }
         let (emblems, lapsed_emblems) = emblem_statics(self, lookup);
         lapsed.extend(lapsed_emblems);
         if !lapsed.is_empty() {
-            self.end_effects(self.last_event_before_a_lapse(), |effect| {
-                lapsed.contains(&effect.id)
-            });
+            self.effects
+                .remove_where(|effect| lapsed.contains(&effect.id));
         }
         to_register.extend(
             emblems
@@ -365,53 +369,6 @@ impl crate::state::GameState {
                 };
                 !crate::eval::condition_holds_with_context(self, controller, context, condition)
             })
-    }
-
-    /// The effects that grant or repeat triggered abilities and that the next
-    /// [`Self::sync_board_rules`] would end although their source is still
-    /// there. Asked between two instructions, where it changes nothing.
-    pub(crate) fn lapsed_trigger_grants(
-        &self,
-    ) -> smallvec::SmallVec<[baylee_core::ids::EffectId; 4]> {
-        self.effects
-            .iter()
-            .filter(|fx| crate::trigger::ended_grants::is_about_triggering(&fx.modifier))
-            .filter(|fx| self.static_has_lapsed(fx))
-            .map(|fx| fx.id)
-            .collect()
-    }
-
-    fn static_has_lapsed(&self, fx: &crate::effects::ContinuousEffect) -> bool {
-        use crate::effects::EffectOrigin;
-        let source = fx.source.and_then(|id| self.object(id));
-        let Some(source) = source.filter(|object| object.zone == Zone::Battlefield) else {
-            return false;
-        };
-        if let EffectOrigin::GrantedStatic(grant) = fx.origin {
-            return !self.effects.iter().any(|by| {
-                by.id == grant
-                    && !self.static_has_lapsed(by)
-                    && crate::effects::granted_static_for(self, by, source).is_some()
-            });
-        }
-        let text = self
-            .effect_text_overrides
-            .iter()
-            .find(|(id, _)| *id == fx.id);
-        let Some(&(_, origin)) = text.filter(|_| fx.origin == EffectOrigin::Static) else {
-            return false;
-        };
-        let crate::text_changes::TextOrigin::Ability {
-            source: of, index, ..
-        } = origin
-        else {
-            return false;
-        };
-        let index = index as usize;
-        let abilities = source.printed_abilities(self.bases.as_ref());
-        of.version == source.version
-            && matches!(abilities.iter().nth(index), Some(AbilityDef::Static(sa))
-                if self.static_says_nothing(source, index, sa, source.controller, origin))
     }
 
     /// Drops the replacement rules of sources that left the battlefield,

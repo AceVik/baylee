@@ -98,6 +98,9 @@ ToastWatchInvite = { $player }が{ $table }の観戦に招待しています
 # An invite to a booster draft that waits for players.
 # Arguments: player, table
 ToastDraftInvite = { $player }がブースタードラフトに招待しています: { $table }
+InvitationLine = { $table }への招待
+InvitationElsewhere = { $gateway }の{ $table }への招待
+InvitationGoThere = そのGatewayに切り替える
 ToastGroupInvite = { $player }がグループ{ $group }に招待しています
 ToastGroupInvited = グループ{ $group }に招待されました
 ToastReported = 報告しました。ありがとうございます。
@@ -105,6 +108,8 @@ ToastWhisper = { $player }のささやき：{ $message }
 ToastWhisperQuiet = { $player }からささやき
 ToastMention = { $player }があなたをメンションしました
 ToastGroupLine = { $player }が{ $group }にメッセージを送りました
+ToastTableLine = { $player }が卓にメッセージを送りました
+ToastTeamLine = { $player }がチームにメッセージを送りました
 ToastOnline = { $player }がオンラインになりました
 ToastTooManyDevices = このアカウントのチャット端末は上限に達しています。「設定 → チャットとプライバシー」で1台削除してください
 ToastRegisterFailed = この端末でチャットを開始できませんでした

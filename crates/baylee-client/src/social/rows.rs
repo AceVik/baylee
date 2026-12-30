@@ -801,6 +801,25 @@ pub(crate) fn fill_row(
                     tf_bold(fonts, z(inks.pt)),
                     body_col,
                 );
+            } else if let Some(to) = body.invitation() {
+                let icon = if to.offer == social::Offer::Watch {
+                    glyph::EYE
+                } else {
+                    glyph::PLAY
+                };
+                span(
+                    commands,
+                    icon.to_string(),
+                    icon_tf(fonts, z(inks.pt)),
+                    inks.accent,
+                );
+                let words = machine.invitation_line(to, lang);
+                span(
+                    commands,
+                    format!("  {words}"),
+                    tf_bold(fonts, z(inks.pt)),
+                    body_col,
+                );
             } else if let Some(social::Attachment::Reaction { mark, .. }) = &body.attachment
                 && body.text == mark.text()
             {

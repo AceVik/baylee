@@ -455,8 +455,18 @@ pub(super) fn trigger_count_for_source_at(
     controller: PlayerId,
     entry: Option<&crate::event::JournalEntry>,
 ) -> u32 {
-    let _ = controller;
-    times_triggered_for_entry(state, trigger_event_kind(trigger), source, entry)
+    let look_back =
+        trigger_looks_back(trigger) || matches!(trigger, Trigger::PhasesOutOrLeavesBattlefield(_));
+    let kind = trigger_event_kind(trigger);
+    if state.rules_revision >= super::ended_grants::REVISION
+        && look_back
+        && source.controller != controller
+    {
+        let mut then = source.clone();
+        then.controller = controller;
+        return count_at_event(state, kind, &then, entry, look_back);
+    }
+    count_at_event(state, kind, source, entry, look_back)
 }
 
 const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEventKind {
@@ -671,13 +681,37 @@ pub(super) fn times_triggered_for_entry(
     source_obj: &crate::object::GameObject,
     journal_entry: Option<&crate::event::JournalEntry>,
 ) -> u32 {
+    // The keyword abilities that ask here as something leaves (undying,
+    // persist and modular) all look back.
+    count_at_event(state, event_kind, source_obj, journal_entry, true)
+}
+
+fn count_at_event(
+    state: &GameState,
+    event_kind: baylee_cards_dsl::TriggerEventKind,
+    source_obj: &crate::object::GameObject,
+    journal_entry: Option<&crate::event::JournalEntry>,
+    look_back: bool,
+) -> u32 {
     let mut count = 1u32;
     if event_kind == baylee_cards_dsl::TriggerEventKind::EntersBattlefield
         && journal_entry.is_some_and(|entry| entry_is_silent(state, &entry.event, Some(entry.seq)))
     {
         return 0;
     }
-    for entry in state.trigger_rules_at(journal_entry.map(|entry| entry.seq)) {
+    // COMPAT(rules_revision 8): earlier games asked the rules after the
+    // instruction even for a death (CR 603.10a).
+    let use_departure = look_back
+        && state.rules_revision >= super::ended_grants::REVISION
+        && journal_entry.is_some_and(super::ended_grants::is_departure);
+    let rules = if use_departure && let Some(entry) = journal_entry {
+        state
+            .departure_at(entry.seq)
+            .map_or(&[][..], |span| &span.rules)
+    } else {
+        state.trigger_rules_at(journal_entry.map(|entry| entry.seq))
+    };
+    for entry in rules {
         match entry.rule {
             baylee_cards_dsl::ReplacementRule::TriggerMultiplier {
                 source_filter,
@@ -738,7 +772,9 @@ pub(super) fn times_triggered_for_entry(
             _ => {}
         }
     }
-    count + crate::static_rules::triggers_again(state, source_obj, journal_entry)
+    let entry =
+        journal_entry.filter(|_| look_back || state.rules_revision < super::ended_grants::REVISION);
+    count + crate::static_rules::triggers_again(state, source_obj, entry)
 }
 
 fn departed_cause_matches(
@@ -2183,10 +2219,16 @@ fn matches(
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
         }
-        // Planechase, lane A: a planar roll is a die roll too, so `DieRolled`
-        // without a `min_result` and `DiceRolledOnce` hear
-        // `GameEvent::PlanarDieRolled`; what reads a result does not (CR
-        // 901.9d).
+        // The die was rolled, but has no numerical result (CR 901.9d).
+        (
+            Trigger::DieRolled {
+                who,
+                min_result: None,
+            }
+            | Trigger::DiceRolledOnce { who, .. },
+            GameEvent::PlanarDieRolled { player, .. },
+        ) => eval::players_for_source(*who, state, you, Some(source))
+            .is_some_and(|seats| seats.contains(player)),
         (Trigger::DieRolled { who, min_result }, GameEvent::DiceRolled { player, result, .. }) => {
             min_result.is_none_or(|min| *result >= u32::from(min))
                 && eval::players_for_source(*who, state, you, Some(source))
@@ -2471,10 +2513,26 @@ fn matches(
         (Trigger::AtOnce { .. } | Trigger::ManaAbilityResolves(_), _) => {
             super::at_once::matches(trigger, event, batch, state, you, context)
         }
-        // Planechase, lane A: `ChaosEnsues` hears a chaos face, and
-        // `PlaneswalkedTo` a `Planeswalked` to its own plane that left one
-        // behind (CR 901.5). `PlaneswalkedAway` is queued from the plane that
-        // is turned down, before it is gone.
+        (
+            Trigger::ChaosEnsues,
+            GameEvent::PlanarDieRolled {
+                face: baylee_core::planar::PlanarFace::Chaos,
+                ..
+            },
+        ) => true,
+        // Turning up the starting plane leaves no plane behind (CR 901.5).
+        (
+            Trigger::PlaneswalkedTo,
+            GameEvent::Planeswalked {
+                from: Some(_), to, ..
+            },
+        ) => *to == source,
+        (
+            Trigger::PlaneswalkedAway,
+            GameEvent::Planeswalked {
+                from: Some(old), ..
+            },
+        ) => *old == source,
         _ => false,
     }
 }

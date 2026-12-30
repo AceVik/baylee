@@ -28,7 +28,7 @@ mod tower;
 
 pub use funding::funding_read;
 pub use invites::friend_invite_info;
-pub(crate) use page::FromThePage;
+pub(crate) use page::{FromThePage, is_past};
 pub use pairing::{PairedSession, PairingClaim};
 pub use ranked::{RankedModelPlay, player_awards, player_games, ranked_read};
 

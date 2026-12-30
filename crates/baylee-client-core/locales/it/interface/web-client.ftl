@@ -10,6 +10,7 @@ WebSignInStale = Questo accesso è già stato usato o ha richiesto troppo tempo.
 WebSignInNotYours = Questo accesso non è stato iniziato in questo browser, quindi è stato scartato. Se qualcuno ti ha mandato il link, non fidarti.
 WebApprovedGateways = Nel browser puoi raggiungere i gateway approvati da Baylee. Gli altri si raggiungono con l’app installata.
 
+WebWentUnused = Sei stato disconnesso perché questa pagina non è stata usata per mezz’ora. Accedi di nuovo.
 WebSignedOut = Qui sei disconnesso. Su baylee.app potresti essere ancora connesso.
 
 WebSignOutFailed = La disconnessione non è arrivata al gateway. Questo browser è ancora connesso: ricarica la pagina e disconnettiti di nuovo.

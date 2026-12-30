@@ -14,6 +14,7 @@ use crate::shellkit::hands::Hands;
 use crate::{Duel, DuelPhase};
 
 mod answers;
+mod seen;
 mod table;
 mod whole;
 

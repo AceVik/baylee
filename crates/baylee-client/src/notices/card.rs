@@ -267,7 +267,7 @@ pub(super) fn social(
     });
     if let Some((machine, (from, body))) = machine
         .filter(|m| m.prefs().toast_text)
-        .and_then(|m| m.toast_line(toast).map(|line| (m, line)))
+        .and_then(|m| m.toast_line(toast, kit.language).map(|line| (m, line)))
     {
         if !matches!(toast.about, About::Chat(Conv::Dm { .. })) {
             let shown = rows::short_name(&machine.shown_name(&from));
@@ -293,7 +293,7 @@ pub(super) fn social(
             .iter()
             .find(|i| i.id == *id)
             .map(|i| i.from.clone()),
-        _ => m.toast_line(toast).map(|(from, _)| from),
+        _ => m.toast_line(toast, kit.language).map(|(from, _)| from),
     });
     let plain = tf(kit.fonts, kit.m.small);
     match toast

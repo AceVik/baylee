@@ -60,8 +60,9 @@ pub(crate) fn render_ability_lines(root: &Path) -> anyhow::Result<String> {
     // printing is cached under: a double-faced card is `A // B` there and
     // its front face alone in `CardDef::name`.
     let names = acceptance::all_names(&rows, &pool_text);
-    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> =
-        baylee_cards::all().map(|def| (def.name(), def)).collect();
+    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> = baylee_cards::registered()
+        .map(|def| (def.name(), def))
+        .collect();
 
     let mut table: Vec<String> =
         vec![String::from("&[],"); baylee_cards::generated::BY_INDEX.len()];
@@ -215,8 +216,9 @@ pub(crate) fn render_oracle(root: &Path) -> anyhow::Result<String> {
     let rows = acceptance::parse_decks(&decks_text)?;
     let pool_text = fs::read_to_string(root.join("data/card-pool.txt")).unwrap_or_default();
     let names = acceptance::all_names(&rows, &pool_text);
-    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> =
-        baylee_cards::all().map(|def| (def.name(), def)).collect();
+    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> = baylee_cards::registered()
+        .map(|def| (def.name(), def))
+        .collect();
 
     let mut table: Vec<String> =
         vec![String::from("&[],"); baylee_cards::generated::BY_INDEX.len()];

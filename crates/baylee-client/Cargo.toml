@@ -239,9 +239,6 @@ baylee-client-mcp.workspace = true
 baylee-keyring = { path = "../baylee-keyring" }
 baylee-worker.workspace = true
 tokio.workspace = true
-# The front door's two loops (`src/vista/loops.rs`): AVIF sequences the
-# client ships and decodes itself. Desktop only; elsewhere the stills stand.
-baylee-avif.workspace = true
 # The cache fill stops before the disk is full (`src/cachefill.rs`): how much
 # room the cache's disk has left, on every desktop.
 sysinfo = { workspace = true, features = ["disk"] }
@@ -271,6 +268,9 @@ bevy = { workspace = true, features = ["system_clipboard"] }
 # back end.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_arch = "wasm32"))'.dependencies]
 rfd.workspace = true
+# The moving sleeves and playmats (`lobby/advent/assets/motion.rs`). On a phone their
+# stills stand.
+baylee-avif.workspace = true
 
 # The window icon a Windows or X11 client sets on itself (`window_icon.rs`).
 # Not macOS, whose Dock icon is the application's (`app_icon.rs`), nor a

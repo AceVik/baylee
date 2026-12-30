@@ -52,13 +52,29 @@ fn a_browser_on_another_origin_may_read_what_the_gateway_answers() {
         head.contains("access-control-allow-origin: *"),
         "no allowed origin on the preflight: {head}"
     );
-    assert!(
-        head.contains("access-control-allow-headers: authorization, content-type"),
-        "the bearer token may not be sent: {head}"
+    // Exactly these, so that nothing is opened beside them unseen: the bearer token,
+    // what makes a body JSON, and the words that a client knows a playmat's border
+    // and the game types.
+    let line = |name: &str| {
+        let lines = head.lines().filter_map(|line| line.split_once(": "));
+        let said = lines.filter(|(key, _)| *key == name);
+        said.map(|(_, value)| value.trim()).collect::<Vec<_>>()
+    };
+    let border = central_api::advent::framing::CAPABILITY_HEADER;
+    let types = baylee_protocol::GAME_TYPES_HEADER;
+    assert_eq!(
+        line("access-control-allow-headers"),
+        [format!(
+            "authorization, content-type, {border}, {types}"
+        )]
+    );
+    assert_eq!(
+        line("access-control-allow-methods"),
+        ["get, post, put, patch, delete, options"]
     );
     assert!(
-        head.contains("post"),
-        "POST is not among the allowed methods: {head}"
+        !head.contains("access-control-allow-credentials"),
+        "credentials must never be allowed beside a wildcard origin: {head}"
     );
 
     // The other half: a simple request, which no preflight protects.

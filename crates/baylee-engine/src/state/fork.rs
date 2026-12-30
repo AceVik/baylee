@@ -264,10 +264,11 @@ impl GameState {
         idle(&|| token_offer.is_none(), "token_offer")?;
         idle(&|| owed_tokens.is_empty(), "owed_tokens")?;
         idle(&|| token_cleanup.is_empty(), "token_cleanup")?;
-        // Planechase, lane A: the fork deals the face-down planar deck again
-        // from the policy's seed. Until it does, a game with planes is not
-        // forked: its deck's order is hidden from every seat.
-        idle(&|| planar.is_none(), "planar")?;
+        // The only object in the shared deck is public. The other cards
+        // have no object identities and are dealt from the policy seed.
+        if let Some(planar) = planar {
+            idle(&|| planar.face_up.is_some_and(|id| !hidden(id)), "planar")?;
+        }
 
         let named = |what: &'static str, ids: Vec<ObjectId>| {
             if ids.into_iter().any(hidden) {

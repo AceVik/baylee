@@ -651,6 +651,7 @@ fn the_field_paths_are_the_file_s_own() {
         key_env: Some("K".into()),
         base_url: Some("https://x".into()),
         lookup: Some(LookupSource::Scryfall),
+        send_reports: Some(false),
         fallback: vec!["backup".into()],
         ..Profile::new(Provider::Anthropic, "m")
     };

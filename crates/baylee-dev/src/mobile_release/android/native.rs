@@ -57,8 +57,18 @@ fn inspect(sdk: &Sdk, path: &Path, sysroot: &Path) -> Result<bool> {
 /// Without one of the latter the app would end the moment Android calls it.
 fn missing(report: &str) -> Vec<String> {
     let class = dex::CLASS.replace('.', "_");
+    // The listener is dormant until the client links the seal. As soon as
+    // one callback is linked, Android must be able to call all five.
+    let listener = format!("Java_{}_", dex::BIOMETRIC_CLASS.replace('.', "_"));
+    let linked = report.contains(&listener);
     std::iter::once("ANativeActivity_onCreate".to_owned())
         .chain(dex::NATIVE.map(|method| format!("Java_{class}_{method}")))
+        .chain(
+            dex::BIOMETRIC_NATIVE
+                .into_iter()
+                .filter(|_| linked)
+                .map(|method| format!("{listener}{method}")),
+        )
         .filter(|name| {
             !report.lines().any(|line| {
                 line.split_whitespace().next_back() == Some(name) && !line.contains(" UND ")
@@ -136,6 +146,20 @@ mod tests {
             |name: &str, place: &str| format!("  7: 0 4 FUNC GLOBAL DEFAULT {place} {name}\n");
         let whole: String = symbols.iter().map(|name| line(name, "14")).collect();
         assert!(missing(&whole).is_empty());
+        let callbacks = dex::BIOMETRIC_NATIVE
+            .map(|name| format!("Java_app_baylee_client_BayleeBiometric_{name}"));
+        let linked = whole.clone()
+            + &callbacks
+                .iter()
+                .map(|name| line(name, "14"))
+                .collect::<String>();
+        assert!(missing(&linked).is_empty());
+        for callback in callbacks {
+            assert_eq!(
+                missing(&linked.replace(&line(&callback, "14"), "")),
+                [callback]
+            );
+        }
         for name in symbols {
             assert_eq!(missing(&whole.replace(&line(name, "14"), "")), [name]);
             let asked_for = whole.replace(&line(name, "14"), &line(name, "UND"));

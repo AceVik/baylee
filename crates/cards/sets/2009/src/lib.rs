@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "con_/absorb_vis.rs"]
 pub mod absorb_vis;
+#[path = "ohop/academy_at_tolaria_west.rs"]
+pub mod academy_at_tolaria_west;
 #[path = "m10/acidic_slime.rs"]
 pub mod acidic_slime;
 #[path = "m10/acolyte_of_xathrid.rs"]
@@ -27,6 +29,8 @@ pub mod adventuring_gear;
 pub mod aerie_mystics;
 #[path = "zen/aether_figment.rs"]
 pub mod aether_figment;
+#[path = "ohop/agyrem.rs"]
+pub mod agyrem;
 #[path = "zen/akoum_refuge.rs"]
 pub mod akoum_refuge;
 #[path = "m10/alluring_siren.rs"]
@@ -75,6 +79,8 @@ pub mod baloth_woodcrasher;
 pub mod banefire;
 #[path = "m10/baneslayer_angel.rs"]
 pub mod baneslayer_angel;
+#[path = "ohop/bant.rs"]
+pub mod bant;
 #[path = "arb/bant_sojourners.rs"]
 pub mod bant_sojourners;
 #[path = "arb/bant_sureblade.rs"]
@@ -175,6 +181,8 @@ pub mod child_of_night;
 pub mod cliff_threader;
 #[path = "con_/cliffrunner_behemoth.rs"]
 pub mod cliffrunner_behemoth;
+#[path = "ohop/cliffside_market.rs"]
+pub mod cliffside_market;
 #[path = "arb/cloven_casting.rs"]
 pub mod cloven_casting;
 #[path = "arb/colossal_might.rs"]
@@ -273,6 +281,8 @@ pub mod electropotence;
 pub mod elemental_appeal;
 #[path = "m10/elite_vanguard.rs"]
 pub mod elite_vanguard;
+#[path = "ohop/eloren_wilds.rs"]
+pub mod eloren_wilds;
 #[path = "m10/elvish_archdruid.rs"]
 pub mod elvish_archdruid;
 #[path = "con_/ember_weaver.rs"]
@@ -325,10 +335,14 @@ pub mod extractor_demon;
 pub mod faerie_mechanist;
 #[path = "zen/feast_of_blood.rs"]
 pub mod feast_of_blood;
+#[path = "ohop/feeding_grounds.rs"]
+pub mod feeding_grounds;
 #[path = "zen/felidar_sovereign.rs"]
 pub mod felidar_sovereign;
 #[path = "arb/fieldmist_borderpost.rs"]
 pub mod fieldmist_borderpost;
+#[path = "ohop/fields_of_summer.rs"]
+pub mod fields_of_summer;
 #[path = "con_/fiery_fall.rs"]
 pub mod fiery_fall;
 #[path = "m10/fiery_hellhound.rs"]
@@ -375,6 +389,8 @@ pub mod glacial_fortress;
 pub mod glassdust_hulk;
 #[path = "con_/gleam_of_resistance.rs"]
 pub mod gleam_of_resistance;
+#[path = "ohop/glimmervoid_basin.rs"]
+pub mod glimmervoid_basin;
 #[path = "m10/glorious_charge.rs"]
 pub mod glorious_charge;
 #[path = "arb/glory_of_warfare.rs"]
@@ -403,6 +419,8 @@ pub mod goblin_shortcutter;
 pub mod goblin_war_paint;
 #[path = "arb/godtracker_of_jund.rs"]
 pub mod godtracker_of_jund;
+#[path = "ohop/goldmeadow.rs"]
+pub mod goldmeadow;
 #[path = "arb/gorger_wurm.rs"]
 pub mod gorger_wurm;
 #[path = "m10/gorgon_flail.rs"]
@@ -421,6 +439,8 @@ pub mod greenweaver_druid;
 pub mod griffin_sentinel;
 #[path = "zen/grim_discovery.rs"]
 pub mod grim_discovery;
+#[path = "ohop/grixis.rs"]
+pub mod grixis;
 #[path = "arb/grixis_grimblade.rs"]
 pub mod grixis_grimblade;
 #[path = "con_/grixis_illusionist.rs"]
@@ -479,6 +499,8 @@ pub mod ignite_disorder;
 pub mod illusionary_servant;
 #[path = "arb/illusory_demon.rs"]
 pub mod illusory_demon;
+#[path = "ohop/immersturm.rs"]
+pub mod immersturm;
 #[path = "m10/indestructibility.rs"]
 pub mod indestructibility;
 #[path = "con_/infectious_horror.rs"]
@@ -493,6 +515,10 @@ pub mod into_the_roil;
 pub mod iona_shield_of_emeria;
 #[path = "zen/ior_ruin_expedition.rs"]
 pub mod ior_ruin_expedition;
+#[path = "ohop/isle_of_vesuva.rs"]
+pub mod isle_of_vesuva;
+#[path = "ohop/izzet_steam_maze.rs"]
+pub mod izzet_steam_maze;
 #[path = "m10/jackal_familiar.rs"]
 pub mod jackal_familiar;
 #[path = "arb/jenara_asura_of_war.rs"]
@@ -569,6 +595,8 @@ pub mod kor_skyfisher;
 pub mod kraken_hatchling;
 #[path = "con_/kranioceros.rs"]
 pub mod kranioceros;
+#[path = "ohop/krosa.rs"]
+pub mod krosa;
 #[path = "zen/landbind_ritual.rs"]
 pub mod landbind_ritual;
 #[path = "con_/lapse_of_certainty.rs"]
@@ -579,6 +607,8 @@ pub mod lavalanche;
 pub mod leonin_armorguard;
 #[path = "zen/lethargy_trap.rs"]
 pub mod lethargy_trap;
+#[path = "ohop/lethe_lake.rs"]
+pub mod lethe_lake;
 #[path = "arb/lich_lord_of_unx.rs"]
 pub mod lich_lord_of_unx;
 #[path = "m10/lifelink.rs"]
@@ -589,6 +619,8 @@ pub mod lightning_reaver;
 pub mod lightwielder_paladin;
 #[path = "zen/living_tsunami.rs"]
 pub mod living_tsunami;
+#[path = "ohop/llanowar.rs"]
+pub mod llanowar;
 #[path = "arb/lord_of_extinction.rs"]
 pub mod lord_of_extinction;
 #[path = "arb/lorescale_coatl.rs"]
@@ -665,6 +697,8 @@ pub mod merfolk_wayfinder;
 pub mod messenger_falcons;
 #[path = "con_/might_of_alara.rs"]
 pub mod might_of_alara;
+#[path = "ohop/minamo.rs"]
+pub mod minamo;
 #[path = "m10/mind_control.rs"]
 pub mod mind_control;
 #[path = "arb/mind_funeral.rs"]
@@ -695,10 +729,14 @@ pub mod molten_ravager;
 pub mod monstrous_carabid;
 #[path = "arb/morbid_bloom.rs"]
 pub mod morbid_bloom;
+#[path = "ohop/murasa.rs"]
+pub mod murasa;
 #[path = "zen/murasa_pyromancer.rs"]
 pub mod murasa_pyromancer;
 #[path = "arb/mycoid_shepherd.rs"]
 pub mod mycoid_shepherd;
+#[path = "ohop/naar_isle.rs"]
+pub mod naar_isle;
 #[path = "con_/nacatl_hunt_pride.rs"]
 pub mod nacatl_hunt_pride;
 #[path = "con_/nacatl_outlander.rs"]
@@ -709,6 +747,8 @@ pub mod nacatl_savage;
 pub mod narrow_escape;
 #[path = "m10/nature_s_spiral.rs"]
 pub mod nature_s_spiral;
+#[path = "ohop/naya.rs"]
+pub mod naya;
 #[path = "arb/naya_hushblade.rs"]
 pub mod naya_hushblade;
 #[path = "arb/naya_sojourners.rs"]
@@ -757,12 +797,16 @@ pub mod oran_rief_recluse;
 pub mod oran_rief_survivalist;
 #[path = "zen/oran_rief_the_vastwood.rs"]
 pub mod oran_rief_the_vastwood;
+#[path = "ohop/otaria.rs"]
+pub mod otaria;
 #[path = "m10/palace_guard.rs"]
 pub mod palace_guard;
 #[path = "arb/pale_recluse.rs"]
 pub mod pale_recluse;
 #[path = "con_/paleoloth.rs"]
 pub mod paleoloth;
+#[path = "ohop/panopticon.rs"]
+pub mod panopticon;
 #[path = "con_/paragon_of_the_amesha.rs"]
 pub mod paragon_of_the_amesha;
 #[path = "zen/paralyzing_grasp.rs"]
@@ -783,6 +827,8 @@ pub mod pitfall_trap;
 pub mod planar_cleansing;
 #[path = "zen/plated_geopede.rs"]
 pub mod plated_geopede;
+#[path = "ohop/pools_of_becoming.rs"]
+pub mod pools_of_becoming;
 #[path = "arb/predatory_advantage.rs"]
 pub mod predatory_advantage;
 #[path = "zen/predatory_urge.rs"]
@@ -813,6 +859,8 @@ pub mod quest_for_the_holy_relic;
 pub mod rakka_mar;
 #[path = "p09/rampaging_baloths.rs"]
 pub mod rampaging_baloths;
+#[path = "ohop/raven_s_run.rs"]
+pub mod raven_s_run;
 #[path = "arb/reborn_hope.rs"]
 pub mod reborn_hope;
 #[path = "zen/reckless_scholar.rs"]
@@ -861,6 +909,8 @@ pub mod safe_passage;
 pub mod sages_of_the_anima;
 #[path = "con_/salvage_slasher.rs"]
 pub mod salvage_slasher;
+#[path = "ohop/sanctum_of_serra.rs"]
+pub mod sanctum_of_serra;
 #[path = "arb/sanctum_plowbeast.rs"]
 pub mod sanctum_plowbeast;
 #[path = "arb/sangrite_backlash.rs"]
@@ -891,6 +941,8 @@ pub mod scute_mob;
 pub mod scythe_tiger;
 #[path = "zen/sea_gate_loremaster.rs"]
 pub mod sea_gate_loremaster;
+#[path = "ohop/sea_of_sand.rs"]
+pub mod sea_of_sand;
 #[path = "zen/seascape_aerialist.rs"]
 pub mod seascape_aerialist;
 #[path = "con_/sedraxis_alchemist.rs"]
@@ -915,6 +967,8 @@ pub mod shatterskull_giant;
 pub mod shepherd_of_the_lost;
 #[path = "zen/shieldmate_s_blessing.rs"]
 pub mod shieldmate_s_blessing;
+#[path = "ohop/shiv.rs"]
+pub mod shiv;
 #[path = "zen/shoal_serpent.rs"]
 pub mod shoal_serpent;
 #[path = "m10/siege_mastodon.rs"]
@@ -937,6 +991,8 @@ pub mod silvercoat_lion;
 pub mod singe_mind_ogre;
 #[path = "zen/sky_ruin_drake.rs"]
 pub mod sky_ruin_drake;
+#[path = "ohop/skybreen.rs"]
+pub mod skybreen;
 #[path = "arb/skyclaw_thrash.rs"]
 pub mod skyclaw_thrash;
 #[path = "con_/skyward_eye_prophets.rs"]
@@ -949,6 +1005,8 @@ pub mod slave_of_bolas;
 pub mod sludge_strider;
 #[path = "zen/soaring_seacliff.rs"]
 pub mod soaring_seacliff;
+#[path = "ohop/sokenzan.rs"]
+pub mod sokenzan;
 #[path = "m10/solemn_offering.rs"]
 pub mod solemn_offering;
 #[path = "zen/sorin_markov.rs"]
@@ -997,6 +1055,8 @@ pub mod stonework_puma;
 pub mod stormcaller_s_boon;
 #[path = "m10/stormfront_pegasus.rs"]
 pub mod stormfront_pegasus;
+#[path = "ohop/stronghold_furnace.rs"]
+pub mod stronghold_furnace;
 #[path = "arb/stun_sniper.rs"]
 pub mod stun_sniper;
 #[path = "con_/suicidal_charge.rs"]
@@ -1029,6 +1089,20 @@ pub mod tempest_owl;
 pub mod terra_stomper;
 #[path = "zen/territorial_baloth.rs"]
 pub mod territorial_baloth;
+#[path = "ohop/the_aether_flues.rs"]
+pub mod the_aether_flues;
+#[path = "ohop/the_dark_barony.rs"]
+pub mod the_dark_barony;
+#[path = "ohop/the_eon_fog.rs"]
+pub mod the_eon_fog;
+#[path = "ohop/the_fourth_sphere.rs"]
+pub mod the_fourth_sphere;
+#[path = "ohop/the_great_forest.rs"]
+pub mod the_great_forest;
+#[path = "ohop/the_hippodrome.rs"]
+pub mod the_hippodrome;
+#[path = "ohop/the_maelstrom.rs"]
+pub mod the_maelstrom;
 #[path = "arb/thopter_foundry.rs"]
 pub mod thopter_foundry;
 #[path = "con_/thornling.rs"]
@@ -1069,12 +1143,16 @@ pub mod turntimber_basilisk;
 pub mod turntimber_grove;
 #[path = "zen/turntimber_ranger.rs"]
 pub mod turntimber_ranger;
+#[path = "ohop/turri_island.rs"]
+pub mod turri_island;
 #[path = "zen/umara_raptor.rs"]
 pub mod umara_raptor;
 #[path = "arb/unbender_tine.rs"]
 pub mod unbender_tine;
 #[path = "m10/undead_slayer.rs"]
 pub mod undead_slayer;
+#[path = "ohop/undercity_reaches.rs"]
+pub mod undercity_reaches;
 #[path = "zen/unstable_footing.rs"]
 pub mod unstable_footing;
 #[path = "con_/unstable_frontier.rs"]
@@ -1115,6 +1193,8 @@ pub mod vedalken_heretic;
 pub mod vedalken_outlander;
 #[path = "arb/veinfire_borderpost.rs"]
 pub mod veinfire_borderpost;
+#[path = "ohop/velis_vel.rs"]
+pub mod velis_vel;
 #[path = "arb/vengeful_rebirth.rs"]
 pub mod vengeful_rebirth;
 #[path = "zen/verdant_catacombs.rs"]

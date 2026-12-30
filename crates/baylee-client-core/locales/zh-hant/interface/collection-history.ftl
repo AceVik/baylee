@@ -37,7 +37,6 @@ AllSettings = 所有設定
 ForgetGateway = 從此清單移除
 ForgetGatewayQuestion = 從此清單移除「{ $name }」？
 ForgetGatewayHint = 只有此裝置會忘記它。你的 Account 和 Deck 仍保留在 Gateway 上。
-GatewayAnswering = 回答中
 SourceCode = 原始碼（AGPL-3.0）：{ $url }
 ImpressumAction = 法律聲明
 ImpressumLink = 法律聲明（Impressum）· { $host }

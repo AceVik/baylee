@@ -96,6 +96,15 @@ impl Tx<'_> {
                 None
             };
         p.drop_prose();
+        if self.is_plane()
+            && chain.effects.is_empty()
+            && chain.target.is_none()
+            && let Some((effect, target)) = self.plane_instruction(&api, &p)
+        {
+            chain.target = target;
+            chain.effects.push(effect);
+            return Some(());
+        }
         if self.outgrown_check.is_some()
             && p.peek("ConditionCheckSVar") == self.outgrown_check.as_deref()
         {
@@ -8153,6 +8162,9 @@ impl Tx<'_> {
                     return None;
                 }
                 vec!["Effect::SkipNextTurn".to_string()]
+            }
+            "Planeswalk" if target.is_none() && !targets_a_player => {
+                vec!["Effect::Planeswalk".to_string()]
             }
             // "Take an extra turn after this one" (Time Walk; CR 500.7).
             // One turn, and yours: another count or another player is a

@@ -11,6 +11,8 @@ use baylee_protocol::social::{
 };
 use central_api::presence::Table;
 
+use super::Door;
+use super::invitation::{Invitation, Offer};
 use super::text::clean_name;
 use super::words::ChatPhrase;
 
@@ -38,6 +40,9 @@ pub struct HeldInvite {
     pub to: Invited,
     /// When it lapses, Unix milliseconds.
     pub expires_at: u64,
+    /// What opens it. One a friend's message brought is none of the gateway's: it
+    /// knows nothing of it and is told nothing.
+    pub door: Door,
 }
 
 impl HeldInvite {
@@ -45,6 +50,7 @@ impl HeldInvite {
     #[must_use]
     pub fn table(invite: TableInvite, now_ms: u64) -> Self {
         Self {
+            door: Door::Invite(invite.id.clone()),
             id: invite.id,
             from: invite.from,
             table: clean_name(&invite.table.name),
@@ -62,6 +68,7 @@ impl HeldInvite {
         let name = clean_name(&invite.table.name);
         let opens = invite.opens.as_deref().map(clean_name);
         Self {
+            door: Door::Invite(invite.id.clone()),
             id: invite.id,
             from: invite.from,
             table: match opens.filter(|opens| !opens.is_empty() && !name.contains(opens)) {
@@ -71,6 +78,33 @@ impl HeldInvite {
             to: Invited::Draft(invite.draft),
             expires_at: now_ms + u64::from(invite.expires_in) * 1000,
         }
+    }
+
+    /// One the message `id` of `from` carried, good until `expires_at`.
+    #[must_use]
+    pub fn told(id: String, from: Person, to: &Invitation, expires_at: u64) -> Self {
+        Self {
+            id,
+            from,
+            table: to.name.clone(),
+            to: match to.offer {
+                Offer::Join => Invited::Join(to.id.clone()),
+                Offer::Watch => Invited::Watch(to.id.clone()),
+                Offer::Draft => Invited::Draft(to.id.clone()),
+            },
+            expires_at,
+            door: match &to.key {
+                Some(key) => Door::Key(key.clone()),
+                None if to.locked => Door::Ask(to.name.clone()),
+                None => Door::Open,
+            },
+        }
+    }
+
+    /// Whether the gateway holds it, and hears what becomes of it.
+    #[must_use]
+    pub const fn gateways(&self) -> bool {
+        matches!(self.door, Door::Invite(_))
     }
 
     /// The sentence that asks: who invites, and to which table.
@@ -129,6 +163,18 @@ impl Contacts {
                 .collect(),
             settings: snapshot.settings,
         }
+    }
+
+    /// Everything from a snapshot, and what no snapshot knows: the invites friends'
+    /// messages brought, as long as those are friends.
+    pub fn renew(&mut self, snapshot: &Snapshot, now_ms: u64) {
+        let before = std::mem::replace(self, Self::from_snapshot(snapshot, now_ms));
+        let told = before.invites.into_iter().filter(|held| {
+            let from = &held.from.tag;
+            !held.gateways() && self.is_friend(from) && !self.is_blocked(from)
+        });
+        let told: Vec<HeldInvite> = told.collect();
+        self.invites.extend(told);
     }
 
     /// The friend `tag`.
@@ -207,13 +253,17 @@ impl Contacts {
                     presence: presence.unwrap_or_else(Presence::offline),
                 });
             }
-            FriendEvent::Removed => self.friends.retain(|f| f.person.tag != tag),
+            FriendEvent::Removed => {
+                self.friends.retain(|f| f.person.tag != tag);
+                self.invites.retain(|i| i.gateways() || i.from.tag != tag);
+            }
             FriendEvent::RequestGone => {
                 drop_from(&mut self.incoming);
                 drop_from(&mut self.outgoing);
             }
             FriendEvent::Blocked => {
                 self.friends.retain(|f| f.person.tag != tag);
+                self.invites.retain(|i| i.gateways() || i.from.tag != tag);
                 drop_from(&mut self.incoming);
                 drop_from(&mut self.outgoing);
                 drop_from(&mut self.blocked);

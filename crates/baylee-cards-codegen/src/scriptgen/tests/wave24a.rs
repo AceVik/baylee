@@ -813,14 +813,14 @@ fn non_paper_and_unsupported_remember_changed_chains_stay_refused() {
         riders.abilities[0]
     );
 
-    // Alchemy Perpetual / Planechase must stay refused.
+    // Perpetual changes still have no duration in the reader.
     assert!(refused_w24(
         "Name:Divine Purge\nManaCost:1 W W\nTypes:Sorcery\n\
          A:SP$ ChangeZoneAll | Origin$ Battlefield | Destination$ Exile | ChangeType$ Creature | RememberChanged$ True | SubAbility$ DBAnimate\n\
          SVar:DBAnimate:DB$ Animate | Duration$ Perpetual | Defined$ Remembered | StaticAbilities$ RaiseCost\n\
          SVar:RaiseCost:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2",
     ));
-    assert!(refused(
+    assert!(!refused(
         "Name:Planechase Sample\nTypes:Plane\n\
          T:Mode$ PlaneswalkedTo | TriggerZones$ Command | Execute$ TrigBranch\n\
          SVar:TrigBranch:DB$ Branch | BranchConditionSVar$ X | TrueSubAbility$ DBDraw\n\

@@ -65,9 +65,6 @@ type Inbox = Arc<Mutex<Option<Reply>>>;
 #[derive(Resource)]
 pub(crate) struct RankedSocket {
     pub(crate) generation: u64,
-    // PLATFORM-TODO(browser): goes when a page fetches the artwork
-    // (`lobby/advent_table/page.rs`).
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     pub(crate) look: Option<baylee_account::advent::Equipment>,
     pub(crate) match_id: Id,
     pub(crate) game_id: Id,

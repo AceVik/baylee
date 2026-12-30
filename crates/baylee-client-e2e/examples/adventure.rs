@@ -196,14 +196,14 @@ fn drive(mut client: Client, test: impl FnOnce(&mut Client) -> Result<()>) -> Re
 
 fn guest(client: &mut Client, name: &str) -> Result<()> {
     // The isolated settings contain exactly one saved address. The framework
-    // also refuses clicks on gateway rows without their own delete button.
+    // also refuses clicks on the production gateway's card.
     let shortcut = "Front(StackGateway { save: false })";
     for action in ["Front(WithoutAccount)", shortcut, "Front(GuestFace)"] {
         let screen = client.wait_until(action, |s| {
             s.at_rest()
                 && s.control(action).is_some()
                 && (action != shortcut
-                    || (s.control("Front(ForgetGateway(0))").is_some()
+                    || (s.own_gateway().is_some()
                         && (s.shows("Baylee Adventure") || s.shows("Baylee Local Dev"))))
         })?;
         if action == shortcut {

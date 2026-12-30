@@ -22,6 +22,42 @@ use super::{Arrivals, ChatUi, OsEntropy};
 // Pointer release contracts run the real drawer handler and Bevy dispatch
 // in `drawer::tests`; each other social surface tests its own handler too.
 
+// ── Invitations ─────────────────────────────────────────────────────────
+
+#[test]
+fn a_game_without_a_name_is_offered_by_the_players_own() {
+    use baylee_client_core::lobby::{GameListing, GameSummary, LobbyEvent};
+    let mut state = crate::lobby::LobbyState::new();
+    state.gateway = "http://127.0.0.1:1".into();
+    let at = TableContext {
+        game: "01a2c5df-ed2a-73d5-aaa1-7ba3e2569e20".into(),
+        playing: true,
+        roster: Vec::new(),
+        me_seat: Some(0),
+        my_team: None,
+        watching: false,
+        format: None,
+    };
+    for (name, host, says) in [
+        ("", None, "Mika#af03"),
+        ("", Some("Ida#0b1c"), "Ida#0b1c"),
+        ("Elves", None, "Elves"),
+    ] {
+        let game = GameSummary {
+            id: at.game.clone(),
+            name: name.into(),
+            host: host.map(Into::into),
+            spectators_allowed: true,
+            ..Default::default()
+        };
+        state
+            .lobby
+            .apply(LobbyEvent::Games(GameListing::of(vec![game])));
+        let offer = super::offer_of(&state, Some(&at), "Mika#af03").expect("it may be watched");
+        assert_eq!(offer.name, says);
+    }
+}
+
 // ── Arrivals ────────────────────────────────────────────────────────────
 
 fn key(conv: &ConvId, id: &str) -> LineKey {

@@ -1567,6 +1567,7 @@ pub(super) fn resume_arranged_inner(
                 let _ = state.move_object(card, library, ZonePosition::Top, Cause::Effect);
             }
         }
+        (AwaitingOp::DigBottom, [bottom]) if crate::planar::put_back(state, bottom) => {}
         (AwaitingOp::DigBottom, [bottom]) => {
             // The last card listed is the bottom card, so the list goes in
             // from its top end: each card put on the bottom goes under the

@@ -81,6 +81,9 @@ ToastFriendAccepted
 ToastJoinInvite
 ToastWatchInvite
 ToastDraftInvite
+InvitationLine
+InvitationElsewhere
+InvitationGoThere
 ToastGroupInvite
 ToastGroupInvited
 ToastReported
@@ -412,3 +415,5 @@ CheckDeviceMissing
 CheckAsksYou
 CheckKeysBroken
 UnopenedAhead
+ToastTableLine
+ToastTeamLine

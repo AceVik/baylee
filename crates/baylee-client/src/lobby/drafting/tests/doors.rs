@@ -3,7 +3,7 @@
 use super::super::fixture::{INVITE, OTHER, PASSWORD};
 use super::*;
 use crate::lobby::tests::front_keys::press_key;
-use crate::lobby::{ChatJoin, ChatJoins, Field};
+use crate::lobby::{ChatJoin, ChatJoins, Door, Field};
 use bevy::input::keyboard::Key;
 
 const JOIN: fn(u64) -> Press = |version| Press::Draft(Action::Join(0, version));
@@ -177,7 +177,7 @@ fn an_accepted_invite_opens_the_page_and_the_locked_pod() {
     press(&mut app, Press::Draft(Action::Close));
     lobby_mut(&mut app).read_book(crate::lobby::Chapter::Decks);
     app.update();
-    let join = ChatJoin::Draft(OTHER.into(), INVITE.into());
+    let join = ChatJoin::Draft(OTHER.into(), Door::Invite(INVITE.into()));
     app.world_mut().resource_mut::<ChatJoins>().0.push(join);
     for _ in 0..4 {
         app.update();
@@ -194,7 +194,7 @@ fn an_accepted_invite_opens_the_page_and_the_locked_pod() {
 fn an_invite_that_came_too_late_is_said() {
     let pod = Pod::default();
     let mut app = desk_at(Some(&pod));
-    let join = ChatJoin::Draft(OTHER.into(), INVITE.into());
+    let join = ChatJoin::Draft(OTHER.into(), Door::Invite(INVITE.into()));
     app.world_mut().resource_mut::<ChatJoins>().0.push(join);
     for _ in 0..4 {
         app.update();

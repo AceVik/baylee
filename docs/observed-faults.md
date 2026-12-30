@@ -4466,26 +4466,20 @@ that gave the ability, for a soulbond pair and for "triggers an additional time"
 "Until end of turn", and what an Aura or Equipment gives that leaves with its
 creature, were right.
 
-From rules revision 8 on an ended grant is kept until the triggers are collected,
-with the last event it stood for (`trigger/ended_grants.rs`, tests in
-`mechanics_tests/granted_last_words.rs`). One instruction of a resolution is one
-event, and what is granted is asked again before each. So who dies after the giver, by
-the next words of the same ability, had nothing of it, and an ability that is lost or a
-condition that changes hands ends there although the journal has no entry for it. What it still cannot tell:
+From rules revision 8 on the first departure of an instruction keeps what was
+granted just before it, to whom and under whose control, and which rules repeated
+or suppressed triggers (`trigger/ended_grants.rs`, tests in
+`mechanics_tests/granted_last_words`). All who leave together share that answer.
+The next instruction asks afresh. Losing an ability or changing hands later cannot
+take a trigger away. A grant that comes back cannot see a death in between.
 
-- An ability that both of a soulbond pair have about *other* creatures is not kept for
-  the one that stays.
-- A creature dies, and by the next words of the same ability the permanent that gave
-  it the ability phases out: the creature's death is not seen, because what a
-  phased-out permanent says is set aside and not kept.
+Cases outside those tests include the following.
+
 - "For as long as this remains tapped" (or "as you control this") ends by one part of
   a cost and the creature is the next part: it still counts as given. Whether a
   card in the pool pays so has not been counted.
-- A permanent that stays is asked as it is when the triggers are collected. A creature
-  that saw another die and then, by the next words, lost its own abilities does not
-  trigger, whether they were printed on it or given.
-- A condition stops and holds again within one resolution, and a creature dies in
-  between: it counts as if the condition had held all along.
+- A permanent that stays is still asked about its printed abilities as it is when
+  the triggers are collected. It may have lost one since the death it saw.
 - One instruction moves a permanent off the battlefield, what enters in its place asks
   something or has more to do, and the same instruction then moves another: the
   triggers are collected in between (`Engine::continue_entry_queue`), and the second

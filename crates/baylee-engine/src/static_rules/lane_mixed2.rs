@@ -30,8 +30,8 @@ pub(crate) fn damage_of_power(state: &GameState, object: &GameObject, power: i16
 /// (CR 603.2d).
 ///
 /// An ability that triggers as its permanent leaves looks back (CR 603.10a):
-/// `entry` knows which incarnation left, and the state keeps the effects that
-/// ended because their own source left in the same event.
+/// `entry` identifies the instruction and the state keeps the effects that
+/// applied to that incarnation just before it.
 pub(crate) fn triggers_again(
     state: &GameState,
     source: &GameObject,
@@ -40,6 +40,24 @@ pub(crate) fn triggers_again(
     const RULE: StaticRule = StaticRule::TriggersAgain;
     if !state.effects.may_have_rules(RULE.bit()) {
         return 0;
+    }
+    // COMPAT(rules_revision 8): below it the surviving rules and those
+    // of a departed source count together for the entire batch.
+    if state.rules_revision >= crate::trigger::ended_grants::REVISION
+        && let Some(entry) = entry.filter(|e| crate::trigger::ended_grants::is_departure(e))
+    {
+        let count = state
+            .departure_at(entry.seq)
+            .into_iter()
+            .flat_map(|span| &span.grants)
+            .filter(|grant| {
+                grant.effect.modifier == Modifier::Rule(RULE)
+                    && grant
+                        .recipient(source.id)
+                        .is_some_and(|r| r.identity.version == source.version)
+            })
+            .count();
+        return u32::try_from(count).unwrap_or(u32::MAX);
     }
     let left = entry
         .filter(|e| {
@@ -59,10 +77,6 @@ pub(crate) fn triggers_again(
     let then = state
         .ltb_trigger_grants
         .iter()
-        // COMPAT(rules_revision 8): below it nothing says when one ended, and one
-        // that is over counts for every event the scan reads.
-        .filter(|kept| kept.stood_at(entry.map(|entry| entry.seq)))
-        .map(|kept| &kept.effect)
         .filter(|fx| fx.modifier == Modifier::Rule(RULE));
     let ended = |fx: &ContinuousEffect| match fx.filter {
         EffectFilter::ObjectIs(id, version) => {

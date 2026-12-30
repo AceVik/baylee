@@ -1,0 +1,14 @@
+GatewayDefaultBadge = Основной
+GatewayMakeDefault = Сделать основным
+GatewayNoDefault = Больше не основной
+GatewayCopyAddress = Скопировать адрес
+GatewayAddressFirst = Сначала введите адрес.
+GatewayAnswersIn = Отвечает за { $millis } мс
+GatewayRankedHint = С аккаунтом Baylee ваши рейтинговые партии здесь засчитываются.
+GatewayLocalHint = В вашей сети
+GatewayTooNew = Новее вашего Baylee
+GatewayTooOld = Старее вашего Baylee
+GatewayVeryOld = Очень старая версия
+GatewayOperatorUpdates = Оператор должен обновить
+GatewayDown = Сейчас не отвечает.
+GatewayMenuHint = Адрес и другое

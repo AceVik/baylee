@@ -44,6 +44,9 @@ enum Mood {
     Answers,
     /// Not yet.
     Silent,
+    /// An empty page or a section not offered by this version.
+    Empty,
+    Unsupported,
     /// Not this time.
     Fails(Trouble),
 }
@@ -58,10 +61,31 @@ impl Stood {
     fn answer(&self, wanted: &Wanted) -> Option<Result<Answered, Trouble>> {
         match self.mood {
             Mood::Answers => Some(self.who.answer(wanted)),
-            Mood::Silent => None,
+            Mood::Silent | Mood::Empty | Mood::Unsupported => None,
             Mood::Fails(trouble) => Some(Err(trouble)),
         }
     }
+}
+
+/// Two states that real servers can only give for some of the sections.
+/// Stand them in every frame, without removing a section from the rail.
+pub(super) fn preview(stood: Option<&Stood>, mut sheet: super::Sheet, lang: Lang) -> super::Sheet {
+    use baylee_client_core::i18n::Phrase;
+    use baylee_client_core::manage::desk::section::Side;
+    use baylee_client_core::manage::desk::sheet::State;
+    let state = match stood.map(|stood| stood.mood) {
+        Some(Mood::Empty) => State::Empty(Phrase::ManageNothingYet.text(lang).to_owned()),
+        Some(Mood::Unsupported) => {
+            let message = match sheet.section.side() {
+                Side::Gateway => Phrase::ManageVersionUnavailable,
+                Side::Central => Phrase::ManageNotThereYet,
+            };
+            State::Refused(message.text(lang).to_owned(), false)
+        }
+        _ => return sheet,
+    };
+    sheet.blocks = vec![Block::State(state)];
+    sheet
 }
 
 impl Page {
@@ -120,6 +144,7 @@ pub(super) fn stand(page: &mut Page, desk: Desk) {
 /// - `loading`, `refused`, `ended`, `old`: no answer yet, none at all, a right
 ///   that is over, and answers from a while ago with none since
 /// - `found`: the search with something typed into it
+/// - `empty`, `unsupported`: no readings, or this version lacks the page
 /// - `ask`: the question before the first thing it offers to do; `ask2` and so
 ///   on, before the ones after it
 pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
@@ -138,7 +163,11 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
             () => Starts::Itself,
         },
     };
-    let mood = if has("loading") {
+    let mood = if has("empty") {
+        Mood::Empty
+    } else if has("unsupported") {
+        Mood::Unsupported
+    } else if has("loading") {
         Mood::Silent
     } else if has("refused") || has("old") {
         Mood::Fails(Trouble::Unreachable)
@@ -176,7 +205,13 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     if answered {
         who.stand(&mut desk, CLOCK, when);
     }
-    if has("open")
+    // The first table with a button may only offer to watch. The first
+    // ordinary game also offers the question about ending it.
+    if has("open") && has("tables") && has("ask") {
+        let game = baylee_client_core::manage::desk::Detail::Table("game-0".into());
+        press(&mut desk, Act::Open(game));
+        who.stand(&mut desk, CLOCK, 0.0);
+    } else if has("open")
         && let Some(act) = desk
             .sheet(Lang::En, CLOCK, 0.0)
             .blocks

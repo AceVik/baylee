@@ -424,13 +424,13 @@ It can never take `app.baylee.client`.
 
 Five things about that are worth knowing before changing any of them.
 
-**The package has one class**, `app.baylee.client.BayleeActivity`, a
+**The package has two classes.** `app.baylee.client.BayleeActivity` is a
 `NativeActivity` with five methods that have no body: Android hands the
 answer of its document picker, a link, its memory warning and the activity's
 end to methods of the activity's class, and `NativeActivity` keeps them to
 itself. Nobody compiles Java for it. `mobile_release/android/dex.rs` writes
-the 1 KB of `classes.dex` for exactly this class, and a test reads it back;
-the bodies are `crates/baylee-client/src/activity.rs`, found by their names
+the tables of `classes.dex` for both classes, and a test reads them back.
+The activity bodies are in `crates/baylee-client/src/activity.rs`, found by their names
 (`Java_app_baylee_client_BayleeActivity_…`). The builder refuses a library
 that lacks one. To add a method, add it to both. Android calls them on its own
 thread, before the game is up and while it sleeps, so a body leaves what it
@@ -438,6 +438,13 @@ was told in a static and does no more. The old name,
 `android.app.NativeActivity`, is still there as an `activity-alias` with the
 icon: an icon on a home screen names what it starts, and one placed before
 0.5.5 would vanish with the name.
+
+`BayleeBiometric` extends the system prompt callback and implements the
+negative button listener. Only `baylee-quick` loads it, through the activity's
+class loader on API 30 or later. Its callbacks are dormant until the client
+links that crate. The play and development manifests declare `USE_BIOMETRIC`.
+All packages disable backup. The [device record](native-credential-store.md#device-sign-in)
+also goes in Android's no-backup directory.
 
 **An Android app never calls `main`.** It loads `libbaylee_client_android.so`
 and calls `android_main`, which is why `crates/baylee-client-android` exists at

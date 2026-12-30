@@ -181,3 +181,21 @@ fn the_footer_uses_the_current_cached_plan_and_leaves_taps_editable() {
     assert!(duel.pay_staged.is_struck(source));
     assert!(duel.outbox().is_empty());
 }
+
+/// A line with two rows to it is drawn small enough for its words, which are
+/// not broken where the arithmetic would like: on a telephone "Für diese Karte
+/// gibt es kein gültiges Ziel mehr" ran into a third row and was cut off.
+#[test]
+fn words_that_have_two_rows_take_no_third() {
+    let widths = crate::face::Widths::of(None);
+    for lang in Lang::ALL {
+        for wide in [157.0, 190.0, 250.0, 340.0] {
+            let text = Phrase::CardHasNoTarget.text(lang);
+            let row = super::Row::new(text, bevy::color::Color::WHITE, 2);
+            let size = row.size(wide, &widths);
+            // As large as it is drawn, not as it is asked for.
+            let rows = super::broken(text, wide / (size * crate::hud::UI_SCALE), &widths);
+            assert!(rows <= 2, "{lang:?} {wide}: {rows} rows at {size}");
+        }
+    }
+}

@@ -385,7 +385,6 @@ pub(super) fn ask(tx: &Sender<Job>, path: &str, body: &str) -> Receiver<String> 
     answers
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn direct_replays_can_run_dev_control_without_the_advent_plugin() {
     let (mut app, tx) = harness();

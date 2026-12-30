@@ -34,6 +34,7 @@ use baylee_client_core::lobby::{
     Field, GameMode, GameQuery, GameSummary, Lobby, LobbyEvent, LobbyRequest, MAX_CHAIRS,
     MIN_CHAIRS, Registration, Screen, SeatKind, Tab, Tone,
 };
+use baylee_client_core::social::Door;
 use baylee_client_core::textbuf::{Dir, Step as Reach, TextBuffer};
 use baylee_core::ids::PlayerId;
 use baylee_core::preset::Finish;
@@ -134,22 +135,16 @@ pub struct LobbyState {
     pub(crate) probes: std::collections::HashMap<String, Probe>,
     /// The typed address being asked before it is saved.
     pub(crate) adding: Option<String>,
-    /// How often each saved address was signed in to, which orders
-    /// [`Self::gateways`]. Written back to the settings file on every use.
+    /// How often each saved address was signed in to, and which was last.
+    /// Written back to the settings file on every use.
     pub(crate) uses: baylee_client_core::lobby::gateway_use::GatewayUses,
     /// The guest this device holds at each gateway, by address (#269), as
     /// the settings file keeps it. Handed to the lobby when its gateway is
     /// chosen.
     pub(crate) guests: std::collections::BTreeMap<String, client_core::lobby::KeptGuest>,
-    /// The saved gateway the arrow keys are on, if they have been used.
-    pub(crate) gateway_cursor: Option<usize>,
-    /// Which compatibility/online slice of the gateway list is shown.
-    pub(crate) gateway_filter: baylee_client_core::lobby::gateway_list::GatewayFilter,
-    /// How each compatibility group of the gateway list is ordered.
-    pub(crate) gateway_sort: baylee_client_core::lobby::gateway_list::GatewaySort,
-    /// Which gateway compatibility groups are folded (`Compatible`,
-    /// `Incompatible`, `Offline`). The lower two start folded.
-    pub(crate) gateway_collapsed: [bool; 3],
+    /// The order the cards of the gateways stand in, and what else their
+    /// choice keeps.
+    pub(crate) picker: gateway::Picker,
     /// Whether the front door's gear menu is open.
     pub(crate) front_menu: bool,
     /// The source address as a QR code, for the front door's colophon
@@ -721,7 +716,7 @@ impl LobbyState {
         let page = gateway_list::page_gateway(served.as_deref(), &raw)
             .map(|page| gateway_list::moved(&page).to_string());
         let configured = gateway_list::moved(&raw).to_string();
-        let mut gateways = gateway_list::with_page(
+        let gateways = gateway_list::with_page(
             gateway_list::with_pinned(
                 stored
                     .gateways
@@ -736,25 +731,14 @@ impl LobbyState {
         if !gateways.contains(&configured) {
             lobby.set_field(Field::Gateway, &configured);
         }
-        // Ordered once, here, and not while the list is on screen: a row
-        // that moved under the pointer would be a row chosen by mistake.
-        stored.gateway_uses.order(&mut gateways);
-        // A release puts the keyboard's row on the live gateway, and a page
-        // on the gateway that served it, so Enter plays there; choosing is
-        // still the player's step.
-        let gateway_cursor =
-            gateway_list::starting_row(&gateways, !cfg!(debug_assertions), page.as_deref());
-        Self {
+        let mut state = Self {
             central: None,
             #[cfg(target_arch = "wasm32")]
             web: websign::Web::new(page.is_some()),
             gateways,
             uses: stored.gateway_uses,
             guests: stored.guests,
-            gateway_cursor,
-            gateway_filter: baylee_client_core::lobby::gateway_list::GatewayFilter::All,
-            gateway_sort: baylee_client_core::lobby::gateway_list::GatewaySort::LastUsed,
-            gateway_collapsed: [false, true, true],
+            picker: gateway::Picker::default(),
             front_menu: false,
             source_code: None,
             discord_code: None,
@@ -883,7 +867,10 @@ impl LobbyState {
             clipboard_out: None,
             #[cfg(test)]
             opened_urls: Mutex::new(Vec::new()),
-        }
+        };
+        state.picker.default = stored.default_gateway;
+        state.open_the_list();
+        state
     }
 }
 
@@ -902,6 +889,13 @@ impl LobbyState {
             return &central.local_gateways;
         }
         &self.gateways
+    }
+
+    /// The row of the gateway whose origin this is, in the list on screen.
+    pub(crate) fn gateway_at(&self, origin: &str) -> Option<usize> {
+        let own =
+            |url: &String| client_core::social::doing::origin_of(url).as_deref() == Some(origin);
+        self.displayed_gateways().iter().position(own)
     }
 
     /// This device's own gateways: the list on screen, or the one Central's
@@ -1156,12 +1150,13 @@ impl Mailbox {
     }
 }
 
-/// Where the chat asked to sit down, with the invite that stands in for the
-/// password.
+/// Where the chat asked to sit down, and what opens it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ChatJoin {
-    Table(String, Option<String>),
-    Draft(String, String),
+    Table(String, Door),
+    Draft(String, Door),
+    /// The table is at the gateway of this origin, and the player is not.
+    Elsewhere(String),
 }
 
 /// Tables and drafts the chat asked to sit down at: a friend's invite's Join
@@ -1170,8 +1165,26 @@ pub(crate) enum ChatJoin {
 pub(crate) struct ChatJoins(pub(crate) Vec<ChatJoin>);
 
 /// Sits down where the chat asked, as the listing's Join does.
-fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
+fn chat_joins(
+    mut asks: ResMut<ChatJoins>,
+    mut state: ResMut<LobbyState>,
+    mailbox: Res<Mailbox>,
+    mut prefs: ResMut<crate::prefs::Prefs>,
+    mut scrolled: ResMut<Scrolled>,
+    mut settings: Option<ResMut<crate::settings::ClientSettings>>,
+) {
     if asks.0.is_empty() {
+        return;
+    }
+    if let Some(ChatJoin::Elsewhere(origin)) =
+        asks.0.pop_if(|a| matches!(a, ChatJoin::Elsewhere(_)))
+    {
+        asks.0.clear();
+        let (state, scrolled) = (&mut state, &mut scrolled);
+        clicks::switch_gateway(state, &mut prefs, scrolled, &mailbox, &mut settings, None);
+        // The ring goes to its card and no further: nobody enters it unasked.
+        let at = state.gateway_at(&origin);
+        state.picker.fresh = at.and_then(|at| state.displayed_gateways().get(at).cloned());
         return;
     }
     state.hub = Hub::Play;
@@ -1180,10 +1193,17 @@ fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbo
         // A table this player waits at keeps its chair behind the draft.
         state.room_away = matches!(ask, ChatJoin::Draft(..)) && state.lobby.awaiting().is_some();
         let request = match ask {
-            ChatJoin::Table(game, Some(invite)) => state.lobby.join_invited(&game, &invite),
-            ChatJoin::Table(game, None) => state.lobby.join(&game),
-            ChatJoin::Draft(draft, invite) => {
-                drafting::join_invited(&mut state, draft, invite);
+            ChatJoin::Table(game, Door::Ask(name)) => {
+                state.play.password_for = Some(game);
+                state.play.password_name = Some(name);
+                state.lobby.set_field(Field::RoomPassword, "");
+                state.lobby.focus_on(Field::RoomPassword);
+                None
+            }
+            ChatJoin::Elsewhere(_) => None,
+            ChatJoin::Table(game, door) => state.lobby.join_invited(&game, door),
+            ChatJoin::Draft(draft, door) => {
+                drafting::join_invited(&mut state, draft, door);
                 None
             }
         };
@@ -1253,6 +1273,8 @@ enum Reply {
     Gateway {
         url: String,
         probe: Probe,
+        /// How long the answer took, in milliseconds.
+        millis: Option<u32>,
     },
     /// `GET /me` (WP0b-3).
     Me(client_core::lobby::strips::Me),
@@ -1360,7 +1382,6 @@ pub(crate) fn stays_signed_in(world: &World) {
 }
 
 pub(crate) mod advent;
-#[cfg_attr(target_arch = "wasm32", path = "lobby/advent_table/page.rs")]
 mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1397,6 +1418,8 @@ pub(crate) fn diagnostics(state: &LobbyState) -> String {
     state.diagnostics()
 }
 mod gateway;
+#[cfg(feature = "dev-control")]
+pub(crate) use gateway::Staged as StagedGateway;
 mod hint;
 mod history;
 pub(crate) mod home;

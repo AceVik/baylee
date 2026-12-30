@@ -62,6 +62,9 @@ pub(crate) struct PlayUi {
     pub(crate) picker: bool,
     /// Stable room identity while its password prompt is open.
     pub(crate) password_for: Option<String>,
+    /// That table's name where a friend's invite named it: it may stand on a page
+    /// of the list that is not here.
+    pub(crate) password_name: Option<String>,
     /// What Play shows in a window the home covers.
     pub(crate) page: StepPage,
     /// Whether the sheet of open tables on Play's step is unfolded to every
@@ -92,9 +95,18 @@ impl Default for PlayUi {
             sheet_opener: None,
             picker: false,
             password_for: None,
+            password_name: None,
             page: StepPage::Step,
             unfolded: false,
         }
+    }
+}
+
+impl PlayUi {
+    /// Puts the question for a locked table's password away.
+    pub(super) fn close_password(&mut self) {
+        self.password_for = None;
+        self.password_name = None;
     }
 }
 
@@ -227,11 +239,15 @@ fn protected(
     let Some(id) = &state.play.password_for else {
         return;
     };
-    let Some(game) = state.lobby.games().iter().find(|game| game.id == *id) else {
+    let listed = state.lobby.games().iter().find(|game| game.id == *id);
+    let Some(name) = listed
+        .map(strips::table_name)
+        .or_else(|| state.play.password_name.clone())
+    else {
         return;
     };
     let ask = discovery::Protected {
-        name: &strips::table_name(game),
+        name: &name,
         refused: None,
         live: if state.lobby.busy() {
             Live::No(Phrase::VeilTalking.text(state.lobby.lang()))
@@ -928,6 +944,7 @@ impl PlayPress {
                 if let Some((game, locked)) = game {
                     if locked {
                         state.play.password_for = Some(game);
+                        state.play.password_name = None;
                         state.lobby.set_field(Field::RoomPassword, "");
                         state.lobby.focus_on(Field::RoomPassword);
                     } else {
@@ -1159,7 +1176,7 @@ pub(super) fn close_sheet(state: &mut LobbyState) {
         super::deck_picker::finish(state);
     }
     state.play.picker = false;
-    state.play.password_for = None;
+    state.play.close_password();
     if matches!(
         state.lobby.focus(),
         Field::RoomName
@@ -1195,9 +1212,11 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
         state.room_mcp_sheet = None;
     }
     if state.play.password_for.as_ref().is_some_and(|id| {
-        state.lobby.awaiting().is_some() || !state.lobby.games().iter().any(|game| &game.id == id)
+        state.lobby.awaiting().is_some()
+            || (state.play.password_name.is_none()
+                && !state.lobby.games().iter().any(|game| &game.id == id))
     }) {
-        state.play.password_for = None;
+        state.play.close_password();
         state.lobby.park_caret();
     }
     if state.starts.open() && !super::room::presets::here(&state) {

@@ -1,4 +1,4 @@
-//! The one class in the package, written here because nothing else of
+//! The two classes in the package, written here because nothing else of
 //! Baylee's is Java.
 //!
 //! Android hands an activity's answers (a chosen file, a link while the
@@ -20,13 +20,17 @@
 //! }
 //! ```
 //!
-//! The native halves are `src/activity.rs` in the client. Loading the
+//! The second class extends BiometricPrompt.AuthenticationCallback and implements
+//! DialogInterface.OnClickListener. Its five native methods live in baylee-quick.
+//! Only an unlock on API 30 or later loads it through the activity class loader.
+//!
+//! The activity’s native halves are `src/activity.rs` in the client. Loading the
 //! library before the class is used is what lets Android find them by name,
 //! however early it calls.
 //!
 //! The [format](https://source.android.com/docs/core/runtime/dex-format) is a
 //! header, sorted tables that name each other by index, and the data they
-//! point to. This writes these tables for this class and is no general
+//! point to. This writes these tables for both classes and is no general
 //! writer. The indexes below are positions in `STRINGS`, `TYPES`, `PROTOS`
 //! and `METHODS`; a test holds every table to the order the format asks for.
 
@@ -44,68 +48,104 @@ pub(super) const NATIVE: [&str; 5] = [
     "onTrimMemory",
 ];
 
+pub(super) const BIOMETRIC_CLASS: &str = "app.baylee.client.BayleeBiometric";
+pub(super) const BIOMETRIC_NATIVE: [&str; 5] = [
+    "onAuthenticationError",
+    "onAuthenticationFailed",
+    "onAuthenticationHelp",
+    "onAuthenticationSucceeded",
+    "onClick",
+];
+
 /// Every name and descriptor, in the order of its bytes. All are ASCII, so
 /// a string's length in UTF-16 is its length in bytes.
-const STRINGS: [&str; 20] = [
+const STRINGS: [&str; 33] = [
     "<clinit>",
     "<init>",
     "I",
     "Landroid/app/NativeActivity;",
+    "Landroid/content/DialogInterface$OnClickListener;",
+    "Landroid/content/DialogInterface;",
     "Landroid/content/Intent;",
+    "Landroid/hardware/biometrics/BiometricPrompt$AuthenticationCallback;",
+    "Landroid/hardware/biometrics/BiometricPrompt$AuthenticationResult;",
     "Landroid/os/Bundle;",
     "Lapp/baylee/client/BayleeActivity;",
+    "Lapp/baylee/client/BayleeBiometric;",
+    "Ljava/lang/CharSequence;",
     "Ljava/lang/String;",
     "Ljava/lang/System;",
     "V",
     "VI",
     "VIIL",
+    "VIL",
     "VL",
+    "VLI",
     "baylee_client_android",
     "loadLibrary",
     "onActivityResult",
+    "onAuthenticationError",
+    "onAuthenticationFailed",
+    "onAuthenticationHelp",
+    "onAuthenticationSucceeded",
+    "onClick",
     "onCreate",
     "onDestroy",
     "onNewIntent",
     "onTrimMemory",
 ];
 
-/// The types, each its descriptor's string.
-const TYPES: [u16; 8] = [2, 3, 4, 5, 6, 7, 8, 9];
+const TYPES: [u16; 14] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 const INT: u16 = 0;
 const NATIVE_ACTIVITY: u16 = 1;
-const INTENT: u16 = 2;
-const BUNDLE: u16 = 3;
-const BAYLEE: u16 = 4;
-const STRING: u16 = 5;
-const SYSTEM: u16 = 6;
-const VOID: u16 = 7;
+const LISTENER: u16 = 2;
+const DIALOG: u16 = 3;
+const INTENT: u16 = 4;
+const CALLBACK: u16 = 5;
+const RESULT: u16 = 6;
+const BUNDLE: u16 = 7;
+const BAYLEE: u16 = 8;
+const BIOMETRIC: u16 = 9;
+const TEXT: u16 = 10;
+const STRING: u16 = 11;
+const SYSTEM: u16 = 12;
+const VOID: u16 = 13;
 
-/// The methods' shapes: the short form's string and the parameters. All
-/// return nothing.
-const PROTOS: [(u16, &[u16]); 6] = [
-    (9, &[]),
-    (10, &[INT]),
-    (11, &[INT, INT, INTENT]),
-    (12, &[INTENT]),
-    (12, &[BUNDLE]),
-    (12, &[STRING]),
+/// The methods' shapes: the short form's string and the parameters.
+const PROTOS: [(u16, &[u16]); 9] = [
+    (15, &[]),
+    (16, &[INT]),
+    (17, &[INT, INT, INTENT]),
+    (18, &[INT, TEXT]),
+    (20, &[DIALOG, INT]),
+    (19, &[INTENT]),
+    (19, &[RESULT]),
+    (19, &[BUNDLE]),
+    (19, &[STRING]),
 ];
 
 /// The methods named: class, shape, name.
-const METHODS: [(u16, u16, u16); 9] = [
+const METHODS: [(u16, u16, u16); 16] = [
     (NATIVE_ACTIVITY, 0, 1),
+    (CALLBACK, 0, 1),
     (BAYLEE, 0, 0),
     (BAYLEE, 0, 1),
-    (BAYLEE, 2, 15),
-    (BAYLEE, 4, 16),
-    (BAYLEE, 0, 17),
-    (BAYLEE, 3, 18),
-    (BAYLEE, 1, 19),
-    (SYSTEM, 5, 14),
+    (BAYLEE, 2, 23),
+    (BAYLEE, 7, 29),
+    (BAYLEE, 0, 30),
+    (BAYLEE, 5, 31),
+    (BAYLEE, 1, 32),
+    (BIOMETRIC, 0, 1),
+    (BIOMETRIC, 3, 24),
+    (BIOMETRIC, 0, 25),
+    (BIOMETRIC, 3, 26),
+    (BIOMETRIC, 6, 27),
+    (BIOMETRIC, 4, 28),
+    (SYSTEM, 8, 22),
 ];
 const SUPER_INIT: u16 = 0;
-const LOAD_LIBRARY: u16 = 8;
-const LIBRARY: u16 = 13;
+const LOAD_LIBRARY: u16 = 15;
+const LIBRARY: u16 = 21;
 
 const PUBLIC: u32 = 0x1;
 const PROTECTED: u32 = 0x4;
@@ -198,19 +238,22 @@ impl Writer {
 struct Placed {
     strings: Vec<u32>,
     parameters: Vec<u32>,
-    class: u32,
+    activity: u32,
+    biometric: u32,
+    interfaces: u32,
 }
 
 /// Writes the code, the parameters, the strings and the class.
 fn write_data(data: &mut Writer) -> Placed {
-    data.section(0x2001, 2);
+    data.section(0x2001, 3);
     let load = data.code(0, &LOAD);
     let construct = data.code(1, &CONSTRUCT);
+    let callback = data.code(1, &[0x1070, 1, 0, 0x000e]);
 
     data.align();
     data.section(
         0x1001,
-        PROTOS.iter().filter(|(_, args)| !args.is_empty()).count(),
+        PROTOS.iter().filter(|(_, args)| !args.is_empty()).count() + 1,
     );
     let mut parameters = Vec::new();
     for (_, types) in PROTOS {
@@ -227,6 +270,11 @@ fn write_data(data: &mut Writer) -> Placed {
     }
 
     data.section(0x2002, STRINGS.len());
+    data.align();
+    let interfaces = data.at();
+    data.word(1);
+    data.half(LISTENER);
+
     let mut strings = Vec::new();
     for text in STRINGS {
         strings.push(data.at());
@@ -235,16 +283,16 @@ fn write_data(data: &mut Writer) -> Placed {
         data.bytes.push(0);
     }
 
-    let class = data.section(0x2000, 1);
+    let activity = data.section(0x2000, 2);
     // No fields, two methods of its own, five that override.
     for count in [0, 0, 2, 5] {
         data.uleb(count);
     }
     // Within a list, a method is told by its distance from the one before.
     for (step, access, code) in [
-        (1, STATIC | CONSTRUCTOR, load),
+        (2, STATIC | CONSTRUCTOR, load),
         (1, PUBLIC | CONSTRUCTOR, construct),
-        (3, PROTECTED | IN_LIBRARY, 0),
+        (4, PROTECTED | IN_LIBRARY, 0),
         (1, PROTECTED | IN_LIBRARY, 0),
         (1, PROTECTED | IN_LIBRARY, 0),
         (1, PROTECTED | IN_LIBRARY, 0),
@@ -255,10 +303,25 @@ fn write_data(data: &mut Writer) -> Placed {
         }
     }
 
+    let biometric = data.at();
+    for count in [0, 0, 1, 5] {
+        data.uleb(count);
+    }
+    for value in [9, PUBLIC | CONSTRUCTOR, callback] {
+        data.uleb(value);
+    }
+    for step in [10, 1, 1, 1, 1] {
+        data.uleb(step);
+        data.uleb(PUBLIC | IN_LIBRARY);
+        data.uleb(0);
+    }
+
     Placed {
         strings,
         parameters,
-        class,
+        activity,
+        biometric,
+        interfaces,
     }
 }
 
@@ -266,7 +329,7 @@ fn write_data(data: &mut Writer) -> Placed {
 pub(super) fn classes() -> Vec<u8> {
     // The data first, at the offsets the tables before it will leave room for.
     let ids =
-        HEADER + 4 * STRINGS.len() + 4 * TYPES.len() + 12 * PROTOS.len() + 8 * METHODS.len() + 32;
+        HEADER + 4 * STRINGS.len() + 4 * TYPES.len() + 12 * PROTOS.len() + 8 * METHODS.len() + 64;
     let mut data = Writer::default();
     data.bytes.resize(ids, 0);
     let placed = write_data(&mut data);
@@ -301,18 +364,23 @@ pub(super) fn classes() -> Vec<u8> {
         dex.half(shape);
         dex.word(name.into());
     }
-    table(&mut dex, 0x0006, 1);
-    for value in [
-        BAYLEE.into(),
-        PUBLIC,
-        NATIVE_ACTIVITY.into(),
-        0, // no interfaces
-        NONE,
-        0, // no annotations
-        placed.class,
-        0, // no static values
+    table(&mut dex, 0x0006, 2);
+    for (class, parent, interfaces, body) in [
+        (BAYLEE, NATIVE_ACTIVITY, 0, placed.activity),
+        (BIOMETRIC, CALLBACK, placed.interfaces, placed.biometric),
     ] {
-        dex.word(value);
+        for value in [
+            class.into(),
+            PUBLIC,
+            parent.into(),
+            interfaces,
+            NONE,
+            0,
+            body,
+            0,
+        ] {
+            dex.word(value);
+        }
     }
     debug_assert_eq!(dex.bytes.len(), ids);
     dex.bytes.extend_from_slice(&data.bytes[ids..]);
@@ -431,7 +499,7 @@ mod tests {
     /// not by the indexes they were written with.
     #[test]
     #[allow(clippy::too_many_lines)] // One file, read from its header to its code.
-    fn the_file_holds_the_one_class_with_its_methods() {
+    fn the_file_holds_both_classes_with_their_methods() {
         let dex = classes();
         let string = |at: usize| {
             let from = index(&dex, index(&dex, 60) + 4 * at);
@@ -464,35 +532,42 @@ mod tests {
             format!("{class}{name}({})", shape(half(at + 2)))
         };
 
+        assert_eq!(index(&dex, 96), 2);
         let class = index(&dex, 100);
         let descriptor = format!("L{};", CLASS.replace('.', "/"));
         assert_eq!(kind(index(&dex, class)), descriptor);
         assert_eq!(word(&dex, class + 4), PUBLIC);
         assert_eq!(kind(index(&dex, class + 8)), "Landroid/app/NativeActivity;");
 
-        let mut at = index(&dex, class + 24);
-        let mut uleb = || {
-            let (mut value, mut shift) = (0usize, 0);
-            loop {
-                let byte = dex[at];
-                at += 1;
-                value |= usize::from(byte & 0x7f) << shift;
-                shift += 7;
-                if byte < 0x80 {
-                    return value;
+        assert_eq!(index(&dex, class + 12), 0);
+        let read = |class: usize, direct: usize| {
+            let mut at = index(&dex, class + 24);
+            let mut uleb = || {
+                let (mut value, mut shift) = (0usize, 0);
+                loop {
+                    let byte = dex[at];
+                    at += 1;
+                    value |= usize::from(byte & 0x7f) << shift;
+                    shift += 7;
+                    if byte < 0x80 {
+                        return value;
+                    }
+                }
+            };
+            assert_eq!([uleb(), uleb(), uleb(), uleb()], [0, 0, direct, 5]);
+            let mut found = Vec::new();
+            for list in [direct, 5] {
+                let mut which = 0;
+                for _ in 0..list {
+                    which += uleb();
+                    let (access, code) = (uleb(), uleb());
+                    found.push((method(which), access, code));
                 }
             }
+            assert!(found[direct..].iter().all(|(.., code)| *code == 0));
+            found
         };
-        assert_eq!([uleb(), uleb(), uleb(), uleb()], [0, 0, 2, 5]);
-        let mut found = Vec::new();
-        for list in [2, 5] {
-            let mut which = 0;
-            for _ in 0..list {
-                which += uleb();
-                let (access, code) = (uleb(), uleb());
-                found.push((method(which), access, code));
-            }
-        }
+        let found = read(class, 2);
         let names: Vec<_> = found
             .iter()
             .map(|(name, access, _)| (name.trim_start_matches(&descriptor), *access))
@@ -540,6 +615,56 @@ mod tests {
             (
                 0x1070,
                 "Landroid/app/NativeActivity;<init>()",
+                &[0, 0xe][..]
+            )
+        );
+
+        let class = class + 32;
+        let descriptor = "Lapp/baylee/client/BayleeBiometric;";
+        assert_eq!(
+            descriptor,
+            format!("L{};", BIOMETRIC_CLASS.replace('.', "/"))
+        );
+        assert_eq!(kind(index(&dex, class)), descriptor);
+        assert_eq!(word(&dex, class + 4), PUBLIC);
+        assert_eq!(
+            kind(index(&dex, class + 8)),
+            "Landroid/hardware/biometrics/BiometricPrompt$AuthenticationCallback;"
+        );
+        let interfaces = index(&dex, class + 12);
+        assert_eq!(index(&dex, interfaces), 1);
+        assert_eq!(
+            kind(half(interfaces + 4)),
+            "Landroid/content/DialogInterface$OnClickListener;"
+        );
+        let found = read(class, 1);
+        let names: Vec<_> = found
+            .iter()
+            .map(|(name, access, _)| (name.strip_prefix(descriptor).unwrap(), *access))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("<init>()", 0x1_0001),
+                ("onAuthenticationError(ILjava/lang/CharSequence;)", 0x101),
+                ("onAuthenticationFailed()", 0x101),
+                ("onAuthenticationHelp(ILjava/lang/CharSequence;)", 0x101),
+                (
+                    "onAuthenticationSucceeded(Landroid/hardware/biometrics/BiometricPrompt$AuthenticationResult;)",
+                    0x101
+                ),
+                ("onClick(Landroid/content/DialogInterface;I)", 0x101),
+            ]
+        );
+        for ((name, _), native) in names[1..].iter().zip(BIOMETRIC_NATIVE) {
+            assert_eq!(name.split('(').next(), Some(native));
+        }
+        let construct = code(found[0].2);
+        assert_eq!(
+            (construct[0], method(construct[1]).as_str(), &construct[2..]),
+            (
+                0x1070,
+                "Landroid/hardware/biometrics/BiometricPrompt$AuthenticationCallback;<init>()",
                 &[0, 0xe][..]
             )
         );

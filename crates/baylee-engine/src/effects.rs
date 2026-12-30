@@ -417,6 +417,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SpendManaOn { .. }
         | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::RevealsFirstDrawEachTurn
+        | Modifier::RevealsEveryDraw
+        | Modifier::CantCastSharingLibraryTop
         | Modifier::SearchTakeover
         // CR 611.2c locks the set for an effect that changes
         // characteristics or control; this changes a rule, so a permanent
@@ -653,6 +655,7 @@ impl RuleHints {
     const SET_NAME: u32 = 1 << 26;
     const GOADED: u32 = 1 << 27;
     const COUNTS_UNSPENT_MANA: u32 = 1 << 28;
+    const STATIC_TRIGGER_GRANT: u32 = 1 << 29;
 
     const fn contains(&self, bit: u32) -> bool {
         self.0 & bit != 0
@@ -712,6 +715,15 @@ impl EffectTable {
 
     pub(crate) const fn may_grant_triggered(&self) -> bool {
         self.hints.contains(RuleHints::GRANT_TRIGGERED)
+    }
+
+    /// Includes a static whose condition does not hold yet.
+    pub(crate) const fn note_static_trigger_grant(&mut self) {
+        self.hints.insert_if(RuleHints::STATIC_TRIGGER_GRANT, true);
+    }
+
+    pub(crate) const fn may_have_static_trigger_grants(&self) -> bool {
+        self.hints.contains(RuleHints::STATIC_TRIGGER_GRANT)
     }
 
     pub(crate) const fn may_have_indefinite_object(&self) -> bool {
@@ -1037,6 +1049,7 @@ impl EffectTable {
                     | Modifier::MatchingSpellCastLimitPerTurn { .. }
                     | Modifier::OpponentsCantCast(_)
                     | Modifier::PlayersCantCast { .. }
+                    | Modifier::CantCastSharingLibraryTop
                     | Modifier::PlayerCantCast { .. }
                     | Modifier::PlayersCantPlay(_)
                     | Modifier::CantEnterBattlefield(_)
@@ -1061,6 +1074,7 @@ impl EffectTable {
             matches!(
                 fx.modifier,
                 Modifier::RevealAllLibraryTops
+                    | Modifier::RevealsEveryDraw
                     | Modifier::RevealLibraryTop
                     | Modifier::LookAtLibraryTop
                     | Modifier::MayLookAtTopOfLibrary { .. }
@@ -1791,7 +1805,7 @@ pub(crate) fn matches_filter(
             filter,
             state,
             obj,
-            fx.controller,
+            state.static_you(fx, obj.controller),
             crate::text_changes::RuleContext {
                 source: fx.source.unwrap_or(obj.id),
                 text: state.effect_text(fx),
@@ -1914,9 +1928,8 @@ pub(crate) fn sync_granted_statics(state: &mut crate::state::GameState) {
         matches!(fx.origin, EffectOrigin::GrantedStatic(_))
             && !wanted.iter().any(|candidate| same(fx, candidate))
     };
-    if state.effects.iter().any(ends) {
-        state.end_effects(state.last_event_before_a_lapse(), ends);
-    }
+    // A phased-out recipient's granted static is parked. It ends too.
+    state.effects.remove_where(ends);
     for effect in wanted {
         if !state.effects.iter().any(|existing| same(existing, &effect)) {
             let EffectOrigin::GrantedStatic(grant_id) = effect.origin else {
@@ -3053,6 +3066,8 @@ mod tests {
             Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
             Modifier::MustAttackSeats(baylee_core::ids::SeatSet::new()),
             Modifier::GrantsUnearthManaCost,
+            Modifier::RevealsEveryDraw,
+            Modifier::CantCastSharingLibraryTop,
         ]
     }
 
@@ -3091,7 +3106,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            369,
+            371,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3244,7 +3259,8 @@ mod tests {
         // CantPhaseIn modifies a rule, as CantPhaseOut does (+1 -> 270).
         // GainToxic gives an ability (+1 locking -> 103).
         // GrantsUnearthManaCost gives one, as GrantsUnearth does (+1 -> 104).
-        assert_eq!((locking, all.len() - locking), (104, 270));
+        // Revealing draws and forbidding casts change rules (+2 -> 272).
+        assert_eq!((locking, all.len() - locking), (104, 272));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole
@@ -3415,6 +3431,43 @@ mod tests {
              second slot"
         );
         assert_eq!(granted_activated(&state, other).count(), 1);
+    }
+
+    #[test]
+    fn revision_seven_hashes_a_granted_static_as_its_recipient_phases_out_and_in() {
+        let mut game = state();
+        game.rules_revision = 7;
+        let leader = permanent(&mut game, "Inspiring Leader");
+        let commander = permanent(&mut game, "Commander");
+        game.effects.register(effect(
+            leader,
+            EffectFilter::object(&game, commander),
+            Modifier::GrantStatic {
+                filter: &Filter::And(&[Filter::YOUR_CREATURE, Filter::IsToken]),
+                modifier: &Modifier::ModifyPT(2, 2),
+            },
+        ));
+        sync_granted_statics(&mut game);
+        game.phase_out(&[commander]);
+        game.effects.follow_phasing(|id| id == commander);
+        assert_eq!(game.effects.parked_slice().len(), 1);
+
+        // The old sweep removed the parked effect and registered a new one
+        // on phasing in. Both the generation and the effect id enter the hash.
+        let mut old = game.clone();
+        old.effects
+            .remove_where(|fx| matches!(fx.origin, EffectOrigin::GrantedStatic(_)));
+        sync_granted_statics(&mut game);
+        let out = [game.snapshot_hash(), old.snapshot_hash()];
+        for state in [&mut game, &mut old] {
+            state.phase_in(commander);
+            state.effects.follow_phasing(|_| false);
+            sync_granted_statics(state);
+        }
+        assert_eq!(
+            [out[0], game.snapshot_hash()],
+            [out[1], old.snapshot_hash()]
+        );
     }
 
     #[test]
