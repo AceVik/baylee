@@ -218,6 +218,22 @@ impl PadAsks {
     }
 }
 
+/// The system's own way back was taken: Android's button or its swipe. It is an
+/// Escape as well.
+#[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WentBack;
+
+/// Leaves what no Escape leaves ([`InShell::bare`]), as a controller's button
+/// does.
+fn leave_by_back(mut went: MessageReader<WentBack>, place: Where, mut asks: ResMut<PadAsks>) {
+    if went.read().last().is_none() || place.table().is_some() {
+        return;
+    }
+    let ask = padmap::in_shell(Door::Back, false, place.in_shell());
+    asks.shell
+        .extend(ask.filter(|ask| !matches!(ask, Ask::Key(_))));
+}
+
 /// The systems that read and decide, in [`PreUpdate`] after bevy's own.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct PadSystems;
@@ -230,11 +246,12 @@ pub fn install(app: &mut App) {
         .init_resource::<shell::PadKeys>()
         .add_message::<Steer>()
         .add_message::<PadSign>()
+        .add_message::<WentBack>()
         .add_systems(
             PreUpdate,
             (
                 shell::deliver.before(bevy::input::InputSystems),
-                (read_pads, decide)
+                (read_pads, decide, leave_by_back)
                     .chain()
                     .in_set(PadSystems)
                     .after(bevy::input::InputSystems)

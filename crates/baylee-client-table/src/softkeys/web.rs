@@ -797,6 +797,9 @@ impl Inner {
         false
     }
 
+    #[allow(clippy::unused_self)] // here a field is opened again with its words
+    pub(super) fn follow(&mut self, _value: &str, _typed: bool) {}
+
     pub(super) fn install(app: &mut App) {
         app.add_systems(PreUpdate, hear.before(InputSystems))
             .add_systems(Last, settle);

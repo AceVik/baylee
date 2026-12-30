@@ -866,7 +866,9 @@ pub(super) fn softkeys(
             keys.open(builder.focus().kind(), builder.focused_text());
             return;
         }
-        for key in keys.drain() {
+        let came = keys.drain();
+        let typed = !came.is_empty();
+        for key in came {
             match key {
                 SoftKey::Text {
                     value,
@@ -906,6 +908,7 @@ pub(super) fn softkeys(
                 }
             }
         }
+        keys.follow(state.lobby.builder().focused_text(), typed);
         return;
     }
     *build_epoch = state.lobby.builder().focus_epoch();
@@ -949,7 +952,9 @@ pub(super) fn softkeys(
         keys.drain();
         return;
     }
-    for key in keys.drain() {
+    let came = keys.drain();
+    let typed = !came.is_empty();
+    for key in came {
         match key {
             // The element's caret comes with it: the browser is the authority
             // on where the next character goes, and this client draws that
@@ -988,6 +993,7 @@ pub(super) fn softkeys(
             SoftKey::Dismiss => keys.put_away(),
         }
     }
+    keys.follow(state.lobby.field(state.lobby.focus()), typed);
 }
 
 /// A touch keyboard's action key in a field of the lobby: what Enter does.

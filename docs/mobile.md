@@ -763,7 +763,13 @@ panning is disabled. The lobby measures the covered height and lifts the
 form only as far as the caret needs, keeping the UI scale constant.
 Back dismisses the keyboard without submitting. With no keyboard up it means
 what Escape means on a desktop: the topmost sheet, menu or prompt closes
-(`standalone::back_is_escape`). Life and mulligans use
+(`standalone::back_is_escape`). The lobby and the deck builder hear it though
+the system does their typing (`keyboard::go_back`), and a caret left in a search
+does not hold its page. A desktop's Escape leaves neither the builder nor the
+settings; Back does, as a controller's button does (`pad::WentBack`). A real
+keyboard types on after Back, its arrows, Home and End too, and a field that a
+cross or an Escape emptied is emptied in the editor (`Hold::follow`). Life and
+mulligans use
 numeric input and the clock requests time input. Android 11 and later use
 IME insets. Earlier versions have a best-effort system inset fallback.
 

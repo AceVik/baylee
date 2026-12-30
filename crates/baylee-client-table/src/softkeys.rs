@@ -225,6 +225,15 @@ impl Hold<'_> {
         }
     }
 
+    /// What the field holds, told after what was typed has gone into it. A cross
+    /// or an Escape empties a field without anybody typing, and the platform's
+    /// editor has to forget the words as well.
+    pub fn follow(&mut self, value: &str, typed: bool) {
+        if self.keys.owner == Some(self.owner) {
+            self.keys.inner.follow(value, typed);
+        }
+    }
+
     /// Takes the input, unless a field that reads keys stands over this one.
     fn may_open(&mut self) -> bool {
         if self.keys.stands_over() {

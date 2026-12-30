@@ -162,15 +162,22 @@ fn run_player() {
 }
 
 /// Android's back button arrives as a browser's back key, which no screen
-/// reads. It means here what Escape means: the topmost thing closes.
+/// reads. It means here what Escape means: the topmost thing closes. What no
+/// Escape leaves, it leaves as a controller's button does.
 // PLATFORM(android): as said.
 #[cfg(target_os = "android")]
-fn back_is_escape(mut keys: MessageMutator<bevy::input::keyboard::KeyboardInput>) {
+fn back_is_escape(
+    mut keys: MessageMutator<bevy::input::keyboard::KeyboardInput>,
+    mut went: MessageWriter<crate::pad::WentBack>,
+) {
     use bevy::input::keyboard::Key;
     for key in keys.read() {
         if key.key_code == KeyCode::BrowserBack || key.logical_key == Key::BrowserBack {
             key.key_code = KeyCode::Escape;
             key.logical_key = Key::Escape;
+            if key.state.is_pressed() && !key.repeat {
+                went.write(crate::pad::WentBack);
+            }
         }
     }
 }

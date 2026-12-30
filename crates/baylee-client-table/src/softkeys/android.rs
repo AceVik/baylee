@@ -70,6 +70,10 @@ fn forward_keypad(
             KeyCode::Digit9 | KeyCode::Numpad9 => 16,
             KeyCode::Backspace => 67,
             KeyCode::Delete => 112,
+            KeyCode::ArrowLeft => 21,
+            KeyCode::ArrowRight => 22,
+            KeyCode::Home => 122,
+            KeyCode::End => 123,
             _ => 0,
         };
         // A digit's key with Shift held is another sign.
@@ -184,6 +188,8 @@ struct Session {
     height: u32,
     /// What the editor is to hold instead of what it was last seen with.
     write: Option<(TextBuffer, TextBuffer)>,
+    /// What the lobby's field held a frame ago.
+    held: Option<Zeroizing<String>>,
 }
 
 struct Sample {
@@ -284,6 +290,7 @@ impl Inner {
             last: None,
             height: previous.as_ref().map_or(0, |s| s.height),
             write: None,
+            held: None,
         });
         on_ui(move |env, activity| {
             // Preserve the input connection while switching fields. Detaching
@@ -298,6 +305,24 @@ impl Inner {
             editor.lock().unwrap().view = Some(view);
             result
         });
+    }
+
+    /// Writes into the editor what the client put into the field by itself. What
+    /// it made of something typed stays the field's own.
+    pub(super) fn follow(&mut self, value: &str, typed: bool) {
+        let Some(session) = self.session.as_mut().filter(|_| !self.relay.serves()) else {
+            return;
+        };
+        if session.held.as_ref().is_some_and(|held| **held == value) {
+            return;
+        }
+        let first = session
+            .held
+            .replace(Zeroizing::new(value.to_owned()))
+            .is_none();
+        if let Some(seen) = session.last.as_ref().filter(|_| !typed && !first) {
+            session.write = Some((TextBuffer::new(&seen.text), TextBuffer::new(value)));
+        }
     }
 
     pub(super) fn close(&mut self) {
