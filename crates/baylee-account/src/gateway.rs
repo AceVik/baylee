@@ -10,6 +10,8 @@ mod deck_import;
 #[cfg(feature = "client")]
 #[path = "gateway/event_art.rs"]
 mod event_art;
+#[path = "gateway/player_replays.rs"]
+mod player_replays;
 #[cfg(feature = "client")]
 #[path = "gateway/published_deck.rs"]
 mod published_deck;

@@ -33,6 +33,11 @@ fn lobby_tables() -> Router<Shared> {
 fn replays() -> Router<Shared> {
     Router::new()
         .route("/replays", get(list_replays))
+        .route("/players/{handle}/replays", get(routes::player_replays))
+        .route(
+            "/players/{handle}/replays/{game}/tape",
+            post(routes::player_replay_tape),
+        )
         .route("/replays/{game}/tape", post(replay_tape))
         .route("/replays/{game}/share", put(share_replay))
         .route("/replays/{game}/archived", put(archive_replay))

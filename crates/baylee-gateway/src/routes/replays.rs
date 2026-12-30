@@ -23,6 +23,9 @@ use crate::ranked::played::{self, Own};
 use crate::replays::{self, JobError, Refused};
 use crate::{ErrorBody, Shared, err};
 
+mod players;
+pub(crate) use players::{player_replay_tape, player_replays};
+
 /// The most games one page of `GET /replays` lists.
 pub const MAX_PAGE: u64 = 50;
 
@@ -418,6 +421,17 @@ struct Lens {
 }
 
 impl Lens {
+    fn public(names: Vec<String>) -> Self {
+        Self {
+            seat: 0,
+            perspective: baylee_protocol::v1::project_record::Perspective::Public,
+            own: false,
+            hands: Vec::new(),
+            others: Vec::new(),
+            names,
+        }
+    }
+
     /// The lens `ask` asks of a game with `seats`, for the account whose
     /// seat is `mine`.
     /// A seat's hidden cards are shown only where it is mine, an AI seat, or
@@ -436,14 +450,7 @@ impl Lens {
             TapePerspective::AllHands => Perspective::AllHands,
         };
         if perspective == Perspective::Public {
-            return Ok(Self {
-                seat: 0,
-                perspective,
-                own: false,
-                hands: Vec::new(),
-                others: Vec::new(),
-                names,
-            });
+            return Ok(Self::public(names));
         }
         let seat = ask.seat.unwrap_or(mine);
         if usize::from(seat) >= seats.len() {
@@ -546,6 +553,11 @@ pub(crate) async fn replay_tape(
     let me = account_of(&session)?;
     let ask: TapeAsk = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "the body is not a tape request"))?;
+    check_service(&state)?;
+    seated_tape(state, session, me, game_id, ask).await
+}
+
+fn check_service(state: &Shared) -> Result<(), Refusal> {
     if !state.replay_jobs.on() {
         return Err(err(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -553,12 +565,22 @@ pub(crate) async fn replay_tape(
         ));
     }
     // An update that has waited long would wait for the job too.
-    if crate::keep::closed_to_new(&state) {
+    if crate::keep::closed_to_new(state) {
         return Err(err(
             StatusCode::SERVICE_UNAVAILABLE,
             crate::admission::UPDATING,
         ));
     }
+    Ok(())
+}
+
+async fn seated_tape(
+    state: Shared,
+    session: crate::store::Session,
+    me: Uuid,
+    game_id: String,
+    ask: TapeAsk,
+) -> Result<Response, Refusal> {
     let db_down = |e: sea_orm::DbErr| crate::db_down(&anyhow::Error::from(e));
     // A game that goes on is said so to a player who sits at it, before its
     // record is looked for: the record's row is written with its first
@@ -591,17 +613,36 @@ pub(crate) async fn replay_tape(
     if goes_on(&state, &game_id) {
         return Err(err(StatusCode::CONFLICT, "the game is still being played"));
     }
+    let lens = Lens::of(&seats, &ask, seat)?;
+    project(
+        &state,
+        &session.account_id,
+        game_id,
+        bytes,
+        lens,
+        ask.verify,
+    )
+    .await
+}
+
+async fn project(
+    state: &Shared,
+    account: &str,
+    game_id: String,
+    bytes: u64,
+    lens: Lens,
+    verify: TapeVerify,
+) -> Result<Response, Refusal> {
     if bytes > replays::MAX_RECORD_BYTES {
         return Err(err(
             StatusCode::PAYLOAD_TOO_LARGE,
             "that game's record is too large to replay",
         ));
     }
-    let lens = Lens::of(&seats, &ask, seat)?;
-    if let Some(why) = crate::maintenance::refusal(&state) {
+    if let Some(why) = crate::maintenance::refusal(state) {
         return Err(err(StatusCode::SERVICE_UNAVAILABLE, why));
     }
-    let _slot = replays::admit(&state.replay_jobs, &session.account_id).map_err(|r| match r {
+    let _slot = replays::admit(&state.replay_jobs, account).map_err(|r| match r {
         Refused::TooMany => err(StatusCode::TOO_MANY_REQUESTS, "too many replays asked for"),
         Refused::Busy => err(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -609,7 +650,7 @@ pub(crate) async fn replay_tape(
         ),
     })?;
     let tape = replays::run(
-        &state,
+        state,
         replays::Ask {
             game_id,
             seat: lens.seat,
@@ -617,7 +658,7 @@ pub(crate) async fn replay_tape(
             own: lens.own,
             hands: lens.hands,
             others: lens.others,
-            note: ask.verify == TapeVerify::Note,
+            note: verify == TapeVerify::Note,
             names: lens.names,
         },
     )
@@ -625,7 +666,7 @@ pub(crate) async fn replay_tape(
     .inspect_err(|e| {
         // An ask no engine took costs the account nothing of its budget.
         if matches!(e, JobError::Held(_) | JobError::NoCapacity) {
-            state.replay_jobs.give_back(&session.account_id);
+            state.replay_jobs.give_back(account);
         }
     })
     .map_err(|e| match e {
@@ -638,7 +679,14 @@ pub(crate) async fn replay_tape(
         JobError::TooLarge => err(StatusCode::BAD_GATEWAY, "the replay is too large"),
         JobError::Failed => err(StatusCode::BAD_GATEWAY, "the replay could not be made"),
     })?;
-    Ok(([(header::CONTENT_TYPE, "application/gzip")], tape).into_response())
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/gzip"),
+            (header::CACHE_CONTROL, "private, no-store"),
+        ],
+        tape,
+    )
+        .into_response())
 }
 
 /// `PUT /replays/{game}/share`'s body.

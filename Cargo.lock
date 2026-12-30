@@ -862,6 +862,7 @@ version = "0.5.4-beta.o1"
 dependencies = [
  "baylee-core",
  "baylee-media",
+ "baylee-protocol",
  "baylee-tower-api",
  "bytes",
  "central-api",

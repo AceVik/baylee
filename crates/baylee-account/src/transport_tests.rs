@@ -170,6 +170,45 @@ const STATUSES: [(u16, Error); 8] = [
 const JWKS: &str = "application/jwk-set+json";
 
 #[test]
+fn a_visitors_routes_encode_the_handle_and_accept_an_older_gateway() {
+    let server = Server::new(vec![
+        Reply::new(404),
+        Reply::new(404),
+        Reply::json(200, r#"{"games":[],"next":null}"#),
+        Reply::new(200).of_type("text/plain", "wrong type"),
+        Reply::new(200).of_type("application/gzip", [0x1f, 0x8b, 8]),
+        Reply::json(200, r#"{"games":[],"next":"bad cursor"}"#),
+    ]);
+    let gateway = server.gateway();
+    let game = uuid::Uuid::now_v7();
+    let list = |who| gateway.player_replays("visitor", who, Some(game), 25);
+    let tape = || gateway.player_replay_tape("visitor", "Public#abcd", game);
+    assert!(list("../#abcd").is_err());
+    assert_eq!(list("Public#abcd"), Ok(None));
+    assert_eq!(tape(), Ok(None));
+    assert_eq!(
+        list("Public#abcd"),
+        Ok(Some(crate::player_replays::PlayerReplays::default()))
+    );
+    assert_eq!(tape(), Err(Error::Rejected));
+    assert_eq!(tape(), Ok(Some(vec![0x1f, 0x8b, 8])));
+    assert_eq!(list("Public#abcd"), Err(Error::Rejected));
+    let seen = server.seen();
+    assert_eq!(
+        seen[0].line(),
+        format!("GET /players/Public%23abcd/replays?limit=25&after={game} HTTP/1.1")
+    );
+    assert_eq!(
+        seen[1].line(),
+        format!("POST /players/Public%23abcd/replays/{game}/tape HTTP/1.1")
+    );
+    assert!(
+        seen.iter()
+            .all(|s| s.header("Authorization") == Some("Bearer visitor"))
+    );
+}
+
+#[test]
 fn the_key_set_is_fetched_without_credentials_and_returned_as_sent() {
     let server = Server::new(vec![Reply::new(200).of_type(JWKS, "{\"keys\":[]}")]);
     assert_eq!(server.central().jwks().unwrap(), b"{\"keys\":[]}");

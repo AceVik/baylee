@@ -171,6 +171,16 @@ errands! {
     /// Reads a page of the ranked games a player's public profile shows.
     Games: player_games(handle: String, after: Option<GameCursor>) -> PlayerGames
         = |central| crate::account::player_games(central, &handle, after);
+    /// Finished games a visitor can see here. None when unavailable on this gateway.
+    PlayerReplays: player_replays(origin: String, bearer: Zeroizing<String>, handle: String, after: Option<Uuid>, limit: u8)
+        -> Option<crate::player_replays::PlayerReplays>
+        = |central| gateway(central, &origin)
+            .and_then(|gateway| gateway.player_replays(&bearer, &handle, after, limit));
+    /// A spectator recording, as gzip JSON Lines. None when unavailable here.
+    PlayerTape: player_replay_tape(origin: String, bearer: Zeroizing<String>, handle: String, game: Uuid)
+        -> Option<Vec<u8>>
+        = |central| gateway(central, &origin)
+            .and_then(|gateway| gateway.player_replay_tape(&bearer, &handle, game));
     /// Reads what Baylee costs and what was given.
     Funding: funding_read() -> Funding = |central| crate::account::funding_read(central);
     /// Reads whom a friend invite is from.

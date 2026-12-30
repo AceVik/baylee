@@ -320,7 +320,7 @@ pub(crate) fn agent(https_only: bool) -> ureq::Agent {
 }
 
 /// [`agent`]'s strict settings, taking at most `total` for one exchange.
-fn agent_for(https_only: bool, total: Duration) -> ureq::Agent {
+pub(crate) fn agent_for(https_only: bool, total: Duration) -> ureq::Agent {
     connected(https_only, total)
         .https_only(https_only)
         .proxy(None)

@@ -10,8 +10,8 @@
 //! client <──200 the tape──
 //! ```
 //!
-//! The record is read here, after the route found the asking account's seat
-//! in the table (`records::seat_of`), and goes only to the job's engine, on
+//! The record is read here, after the route checked the account's seat
+//! or public replay eligibility, and goes only to the job's engine, on
 //! the engine link it came from; a player is sent the tape, never the record
 //! (`records::for_projection` has its one caller here, which a test holds).
 //! Nothing is stored: the tape is gathered in memory and answered.
@@ -30,6 +30,45 @@ use tokio::sync::oneshot;
 use crate::{Shared, auth};
 
 mod execution;
+
+/// Only an ordinary, joinable room with watching enabled, or a ranked
+/// assignment. A rematch reserves its chairs. The direct AI game has no
+/// open room. Drafts are removed by the caller once it checks the pod.
+pub(crate) fn public_table(
+    game: &crate::lobby::LobbyGame,
+    preset: &baylee_core::preset::GamePreset,
+) -> Option<baylee_db::records::public::Table> {
+    use baylee_core::preset::GameType;
+    if game.ranked.is_none()
+        && !(game.public_in_lobby()
+            && game.host.is_some()
+            && game.password_hash.is_none()
+            && game.parent.is_none()
+            && game.allow_spectators)
+    {
+        return None;
+    }
+    let house = &preset.house_rules;
+    let kind = GameType::resolve(
+        preset.seats.len(),
+        preset.seats.iter().any(|s| s.team.is_some()),
+        house.two_headed_giant,
+        house.game_type.as_ref(),
+    );
+    let modes = [
+        (house.modes.five_lands, "five_lands"),
+        (house.modes.same_deck, "same_deck"),
+        (house.modes.planechase.is_some(), "planechase"),
+    ];
+    Some(baylee_db::records::public::Table {
+        game_type: format!("{kind:?}"),
+        modes: modes
+            .into_iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, key)| key.to_owned())
+            .collect(),
+    })
+}
 
 /// The largest record a job takes, compressed: past it `413`.
 pub const MAX_RECORD_BYTES: u64 = 8 * 1024 * 1024;
@@ -95,6 +134,8 @@ pub struct Jobs {
     per_account: Mutex<HashMap<String, u32>>,
     /// Asks per account, for [`ASKS_PER_WINDOW`].
     asks: auth::RateLimiter,
+    pub(crate) lookups: auth::RateLimiter,
+    pub(crate) visitors: tokio::sync::Semaphore,
     /// `BAYLEE_REPLAY_JOBS`: how many run at once; 0 = replays are off.
     pub max: usize,
     /// `BAYLEE_REPLAY_JOB_SECS`: how long a job may take ([`JOB_TIMEOUT`]).
@@ -109,6 +150,8 @@ impl Jobs {
             running: Mutex::new(HashMap::new()),
             per_account: Mutex::new(HashMap::new()),
             asks: auth::RateLimiter::new(ASK_WINDOW, ASKS_PER_WINDOW),
+            lookups: auth::RateLimiter::new(ASK_WINDOW, 60),
+            visitors: tokio::sync::Semaphore::new(4),
             max,
             timeout,
         }
@@ -228,7 +271,7 @@ pub struct Ask {
 
 /// The record of `ask.game_id`, played again by an engine an agent starts
 /// for the job, as its tape (one gzip stream). The caller has checked that
-/// the asking account sat at the game and the record's size.
+/// access to the requested perspective and the record's size.
 ///
 /// # Errors
 /// [`JobError`]: no agent with room, a held admission, no tape in time, a
@@ -457,6 +500,28 @@ pub fn deck_colours(spec: &baylee_core::preset::SeatSpec) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spectator_permission_alone_does_not_make_a_table_open() {
+        let deck =
+            baylee_cards::decks::from_lines("table", &["60 Island".to_owned()], &[], &[]).unwrap();
+        let mut preset = baylee_cards::decks::preset_for_all(1, &[&deck; 2]);
+        preset.house_rules.modes.five_lands = true;
+        let mut room = crate::lobby::LobbyGame::blank("table".to_owned(), 1);
+        assert!(public_table(&room, &preset).is_none());
+        room.host = Some("host".into());
+        let table = public_table(&room, &preset).unwrap();
+        assert_eq!(table.game_type, "Duel");
+        assert_eq!(table.modes, ["five_lands"]);
+        room.allow_spectators = false;
+        assert!(public_table(&room, &preset).is_none());
+        room.allow_spectators = true;
+        room.password_hash = Some(String::new());
+        assert!(public_table(&room, &preset).is_none());
+        room.password_hash = None;
+        room.parent = Some("previous".to_owned());
+        assert!(public_table(&room, &preset).is_none());
+    }
 
     fn piece(seq: u32, bytes: usize, last: bool) -> v1::TapeChunk {
         v1::TapeChunk {

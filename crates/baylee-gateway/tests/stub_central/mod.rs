@@ -51,6 +51,8 @@ pub struct Shared {
     ranked: Mutex<Option<ranked::Reservation>>,
     /// The ranked matches that were finished.
     history: Mutex<ranked::History>,
+    public: Mutex<HashSet<u8>>,
+    withdraw: Mutex<Option<u8>>,
     ranked_capacity: AtomicU64,
     web: Mutex<webplay::Web>,
     /// The account each first byte names.
@@ -175,6 +177,8 @@ impl Stub {
             reports: Mutex::default(),
             ranked: Mutex::default(),
             history: Mutex::default(),
+            public: Mutex::default(),
+            withdraw: Mutex::default(),
             ranked_capacity: AtomicU64::new(0),
             web: Mutex::default(),
             accounts: Mutex::default(),
@@ -197,6 +201,15 @@ impl Stub {
     /// From now on it says `says` to everything.
     pub fn say(&self, says: Says) {
         *self.shared.says.lock().expect("the answer") = says;
+    }
+
+    pub fn publish(&self, keys: &[u8]) {
+        *self.shared.public.lock().unwrap() = keys.iter().copied().collect();
+    }
+
+    /// Make the account private as soon as its name has been read.
+    pub fn withdraw_after_read(&self, key: u8) {
+        *self.shared.withdraw.lock().unwrap() = Some(key);
     }
 
     /// How many answers it has given.
@@ -452,6 +465,13 @@ fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
         webplay::website(line, body, shared).or_else(|| webplay::reply(shared, body))
     {
         return answer;
+    }
+    if let Some(answer) = ranked::book(shared, body) {
+        return (
+            "200 OK",
+            "application/json",
+            central_api::encode(&answer).unwrap(),
+        );
     }
     match central_api::decode::<Request>(body) {
         Ok(Request::RankedHost { request }) => match ranked::reply(shared, request) {
