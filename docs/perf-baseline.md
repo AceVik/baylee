@@ -2150,9 +2150,30 @@ program from before against a copy of itself: what the machine alone makes of no
 | `state/snapshot_hash` | 4.76 µs | 4.52 µs | −5.0 % | −4.0 % |
 
 No path got slower by more than the machine's own spread, and no gain is claimed: a
-difference below about 6 % does not show in this run. No bench has a board whose grants
-end, so the cost of keeping them is not in the table, and the `fork` bench was not run.
+difference below about 6 % does not show in this run. No bench in it has a board whose
+grants end, and the `fork` bench was not run.
 
 The fastest round is the wrong number under load. Taken from it, the program differed from
 its own copy by up to 30 %, and a first run without the copy showed the change 36 % faster
 at a layer refresh it does not touch.
+
+### A creature that gives every other a trigger (2026-12-30)
+
+Since then each instruction of a resolution asks which grants have ended.
+`benches/basics/grants.rs` has the board for it: sixty creatures, and in the second row of
+each pair one more that gives all of them "When this creature dies, you gain 1 life". One
+ability with three instructions resolves, or one that destroys all creatures. "Before" is
+the engine without any of this (43036db7ce), "after" the finished change (b3893ec534), both
+at revision 8. Twelve rounds as above, on another shared machine, of 16 threads, under a
+load of 7 to 15.
+
+| Path | Before | After | Change | Same |
+|---|---|---|---|---|
+| `grants/three_instructions/no_lord` | 312.7 µs | 325.1 µs | +4.0 % | −4.6 % |
+| `grants/three_instructions/a_lord` | 366.6 µs | 374.5 µs | +2.2 % | ±0.0 % |
+| `grants/wrath_60/no_lord` | 490.1 µs | 494.3 µs | +0.8 % | +5.8 % |
+| `grants/wrath_60/a_lord` | 1253 µs | 1201 µs | −4.2 % | −5.3 % |
+
+The question costs nothing that shows here. A cost below about 6 % would not show: the
+program differs from its own copy by that much in these rows, and by up to 11 % in the
+other paths of the same run.
