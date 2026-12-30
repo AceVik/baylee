@@ -723,7 +723,7 @@ impl PreviewAt {
     /// What is pointed at, where that has a place of its own.
     pub(super) const fn rect(self) -> Option<Rect> {
         match self {
-            Self::Card(rect) => Some(rect),
+            Self::Card(rect) | Self::Resting(rect, _) => Some(rect),
             Self::Pointer(at) => Some(Rect { min: at, max: at }),
             Self::Hand(_) | Self::Loose => None,
         }
