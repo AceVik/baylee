@@ -392,6 +392,9 @@ impl Disclosure {
 pub struct GameContext {
     /// The registered deck is public and every chair has its own copy.
     pub same_deck: bool,
+    /// The game type decides who opposes whom (Star, Traitor), and that can
+    /// change: each question says it, the stable first part does not.
+    pub sides_in_play: bool,
     /// The table's id, as the host names it to every seat. The bridge's own:
     /// it keys the seat's state, and nothing a mind reads carries it (no
     /// prompt, no directory name, no session label).

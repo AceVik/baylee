@@ -535,6 +535,7 @@ fn contexts(
         );
         contexts.push(Arc::new(GameContext {
             same_deck: preset.house_rules.modes.same_deck,
+            sides_in_play: preset.house_rules.game_type.is_some(),
             game_id: receipt.game.clone(),
             seat: PlayerId::new(seat as u8),
             seats: 2,

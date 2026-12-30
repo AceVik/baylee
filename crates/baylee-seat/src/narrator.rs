@@ -751,7 +751,7 @@ pub fn prefix(context: &GameContext, deck_text: DeckText) -> String {
             context.teams.get(seat).copied().flatten(),
         ) {
             (Some(a), Some(b)) if a == b => "your teammate",
-            _ if context.seats >= 4 => "another player",
+            _ if context.sides_in_play => "another player",
             _ => "an opponent",
         };
         seat_line(&mut out, seat, side);
