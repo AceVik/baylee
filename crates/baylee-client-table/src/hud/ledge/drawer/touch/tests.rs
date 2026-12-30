@@ -144,6 +144,9 @@ fn a_gesture_is_only_suggested_on_touch_and_with_an_actual_card() {
     let mut help = |draft: &DrawerRevision| draft.gestures(&mut world.commands(), &fonts, Lang::De);
     assert!(help(&mouse).is_none());
     assert!(help(&finger).is_some());
+    finger.pad = true;
+    assert!(help(&finger).is_none(), "a controller taps nothing");
+    finger.pad = false;
     finger.faces.clear();
     assert!(help(&finger).is_none());
 }

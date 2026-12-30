@@ -196,6 +196,8 @@ finger can answer a controller can answer too.
 - **A question in a sheet** is entered anew at its first row. Only the game menu,
   the log, the bar of a replay and the button in the corner keep the ring when
   another question comes.
+- **What a finger may do is not said to a controller.** The line under a sheet's
+  title on tapping and holding a card goes while a controller is in hand.
 - **In a dialog that holds the answer** Accept ticks a row, and Send is
   `Action::Primary`, which sends there.
 - **An order** (triggers, the top of a library) is made with the same three:

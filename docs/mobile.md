@@ -685,9 +685,9 @@ own and are not moved by a change there.
   swipe up opens it,
   a swipe down, the arrow beside it or playing a card lets it sink. It is
   open while the engine asks for cards of the hand.
-- **Playing a card**: two taps, the second on the armed card, or drag it out
-  of the open hand past the bar. Lands take two taps as well; *Settings →
-  Gameplay* has the switch for one.
+- **Playing a card**: two taps, the second on the armed card, also where the
+  hand has sunk between them, or drag it out of the open hand past the bar.
+  Lands take two taps as well; *Settings → Gameplay* has the switch for one.
 - **The players** stand in a column of small plates down the left edge: life,
   hand, whose turn it is. A tap shows that player's board, a second tap or
   one on oneself brings one's own back, a hold reads the details. When a
@@ -706,8 +706,12 @@ own and are not moved by a change there.
 - **The doors** stand in a column down the right edge: the menu, the zones,
   and skip while there is something to skip. Log, chat and the rest are in
   the menu, whose door shows a dot when something in it is new. What they
-  open stands beside them, so the same door closes it.
-  A tap outside closes a menu, the steps and a card's abilities.
+  open stands beside them, so the same door closes it. The two standing
+  orders are switches in the menu: a row says whether its order holds, and a
+  hold says what it does. The menu opens at its head each time. A tap outside
+  closes a menu, the steps and a card's abilities.
+- **The order of triggers** stands at the lower edge over the whole bar, its
+  answer where the bar's was.
 - **Reading**: hold a card. Slide sideways to turn it, upwards for its words
   as text.
 - **The guard**: an answer that sends is deaf for 350 ms after a new question
