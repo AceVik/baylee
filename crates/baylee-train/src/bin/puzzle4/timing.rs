@@ -1,6 +1,6 @@
 //! Evidence for distinct decisions of a hand-authored puzzle.
 //! Keep actions, future views and the preset out of the neural inputs.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -187,19 +187,63 @@ fn inputs(path: &Path, count: usize) -> Result<Value> {
 }
 
 enum Capture {
-    Row(Value),
+    Row {
+        data: Value,
+        expiry: Option<(u32, u32)>,
+    },
     Skipped(Value),
+}
+
+// A choice of a group of similar lands does not identify a physical source.
+// In particular never assign one member's observed outcome to the entire group.
+pub(super) fn exact_tap(menu: &EncodedCandidates4, rejected: usize, bad: &PlayerAction) -> bool {
+    let candidate = &menu.candidates[rejected];
+    matches!(bad, PlayerAction::ActivateManaAbility { .. })
+        && candidate.group_object_ids.is_empty()
+        && candidate.action.as_ref() == Some(bad)
+}
+
+// A rejected witness contributes at most one divergence. Treat even alternate
+// branches of one puzzle as sharing a budget, ordered by the winning prefix,
+// so adding witnesses cannot multiply the credit for saving mana.
+#[derive(Default)]
+struct ManaBudget {
+    turns: BTreeMap<u32, u32>,
+    game: u32,
+}
+
+impl ManaBudget {
+    fn charge_milli(&mut self, turn: u32, units: u32) -> u32 {
+        let spent = self.turns.entry(turn).or_default();
+        let debit = units
+            .saturating_mul(2)
+            .min(20 - *spent)
+            .min(500 - self.game);
+        *spent += debit;
+        self.game += debit;
+        debit
+    }
+}
+
+struct Contrast<'a> {
+    prefix: &'a [PlayerAction],
+    preferred: &'a PlayerAction,
+    rejected_line: &'a [PlayerAction],
+    verify_mana: bool,
 }
 
 fn capture(
     model: &Arc<BatchedNet4>,
     puzzle: &Puzzle,
     file: &Path,
-    prefix: &[PlayerAction],
-    good: &PlayerAction,
-    bad: &PlayerAction,
+    comparison: Contrast<'_>,
     mode: Mode,
 ) -> Result<Capture> {
+    let good = comparison.preferred;
+    let bad = comparison
+        .rejected_line
+        .first()
+        .context("missing rejected action")?;
     let mut session = puzzle.launch()?;
     session.discard_frames();
     ensure!(!session.needs_pump(), "expected initial solver priority");
@@ -212,7 +256,7 @@ fn capture(
     // Match blind play's observation cadence, including the house actions.
     // Only the shared history is visible. The decision graph reads the
     // recurrent state, which advances solely through observe().
-    let mut previous = prefix.iter();
+    let mut previous = comparison.prefix.iter();
     let mut observations = 0;
     loop {
         ensure!(observations < 4096, "unreached decision");
@@ -233,6 +277,7 @@ fn capture(
     let kind = format!("{:?}", menu.pending_kind);
     let skip =
         |reason: &str| Capture::Skipped(json!({"kind":kind,"reason":reason,"head":menu.head}));
+    let mut direct = false;
     let mut row = match mode {
         Mode::Timing => {
             ensure!(
@@ -258,6 +303,7 @@ fn capture(
                 Ok(pair) => pair,
                 Err(reason) => return Ok(skip(reason)),
             };
+            direct = *good == PlayerAction::PassPriority && exact_tap(&menu, rejected, bad);
             json!({"preferred":preferred,"rejected":rejected,"kind":kind})
         }
     };
@@ -289,10 +335,27 @@ fn capture(
     );
     row["baseline"] = json!(baseline);
     row["tensors"] = inputs(file, menu.candidates.len())?;
-    Ok(Capture::Row(row))
+    // The policy has already finished. Only now follow the rejected actions
+    // from the exact state that supplied the shortlist and recurrent inputs.
+    let expiry = if comparison.verify_mana && direct {
+        super::waste::expired(&mut session, comparison.rejected_line)
+    } else {
+        None
+    };
+    Ok(Capture::Row { data: row, expiry })
 }
 
-pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path, mode: Mode) -> Result<()> {
+pub(super) fn export(
+    model: &Arc<BatchedNet4>,
+    input: &Path,
+    out: &Path,
+    mode: Mode,
+    verify_mana: bool,
+) -> Result<()> {
+    ensure!(
+        !verify_mana || mode == Mode::Choice,
+        "mana evidence needs choice pairs"
+    );
     let base = input.parent().context("no manifest directory")?;
     let pairs: Vec<Pair> = serde_json::from_slice(&std::fs::read(input)?)?;
     let mut seen = BTreeSet::new();
@@ -321,6 +384,7 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path, mode: M
         };
         let good = witness(&puzzle, &base.join(pair.win), SEAT, mode)?;
         let mut windows = BTreeSet::new();
+        let mut expiry = BTreeMap::new();
         for loss in std::iter::once(pair.loss).chain(pair.additional_losses) {
             let bad = witness(&puzzle, &base.join(&loss), PlayerId::new(1), mode)?;
             let at = divergence(&good, &bad, mode).with_context(|| loss.display().to_string())?;
@@ -330,7 +394,13 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path, mode: M
                 file.display()
             );
             let raw = out.join(format!("{}.rows", rows.len()));
-            let result = capture(model, &puzzle, &raw, &good[..at], &good[at], &bad[at], mode)
+            let comparison = Contrast {
+                prefix: &good[..at],
+                preferred: &good[at],
+                rejected_line: &bad[at..],
+                verify_mana: verify_mana && pair.split == "fit",
+            };
+            let result = capture(model, &puzzle, &raw, comparison, mode)
                 .with_context(|| format!("{} at action {at}", file.display()))?;
             let mut row = match result {
                 Capture::Skipped(mut info) => {
@@ -341,7 +411,15 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path, mode: M
                     skipped.push(info);
                     continue;
                 }
-                Capture::Row(row) => row,
+                Capture::Row {
+                    data,
+                    expiry: proof,
+                } => {
+                    if let Some((turn, units)) = proof {
+                        expiry.insert(at, (rows.len(), turn, units));
+                    }
+                    data
+                }
             };
             let menu = hex(&Sha256::digest(serde_json::to_vec(&row["tensors"])?));
             ensure!(menus.insert(menu.clone()), "repeated neural inputs");
@@ -356,6 +434,14 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path, mode: M
                     mode == Mode::Timing && good[0] == PlayerAction::PassPriority,
                 ));
             }
+        }
+        let mut budget = ManaBudget::default();
+        for (index, turn, units) in expiry.into_values() {
+            let row = &mut rows[index];
+            row["mana_waste"] = json!({
+                "turn": turn, "units": units, "tap": row["rejected"], "pass": row["preferred"],
+                "milli": budget.charge_milli(turn, units)
+            });
         }
         if mode == Mode::Timing {
             ensure!(windows.contains(&0), "need a first-decision comparison");
@@ -383,6 +469,9 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path, mode: M
         .as_deref()
         .context("missing checkpoint digest")?;
     output["source_sha256"] = json!(source);
+    if verify_mana {
+        output["mana_contract"] = json!("sol_expired_tap_v1");
+    }
     output["rows"] = Value::Array(rows);
     atomic_json(&out.join("pairs.json"), &output)
 }
@@ -394,6 +483,19 @@ mod tests {
     use baylee_core::ids::ObjectId;
     use baylee_train::features4::{Candidate4, EncodedCandidates4, HeadKind4, PendingKind4};
     use clap::Parser as _;
+
+    #[test]
+    fn expiry_budget_spans_windows_and_turns() {
+        let mut budget = super::ManaBudget::default();
+        assert_eq!(budget.charge_milli(1, 3), 6);
+        assert_eq!(budget.charge_milli(1, 9), 14);
+        assert_eq!(budget.charge_milli(1, 1), 0);
+        for turn in 2..=25 {
+            assert_eq!(budget.charge_milli(turn, u32::MAX), 20);
+        }
+        assert_eq!(budget.charge_milli(26, 1), 0);
+        assert_eq!(super::ManaBudget::default().charge_milli(1, 1), 2);
+    }
 
     #[test]
     fn timing_requires_distinct_opposite_choices() -> Result<()> {
@@ -474,6 +576,12 @@ mod tests {
             &pending,
             &[pass.clone(), cast.clone(), tap.clone(), indexed.clone()],
         );
+        assert!(super::exact_tap(&menu, 2, &tap));
+        assert!(!super::exact_tap(&menu, 3, &tap));
+        assert!(!super::exact_tap(&menu, 3, &indexed));
+        menu.candidates[2].group_object_ids = vec![source, ObjectId::new(4, 0)];
+        assert!(!super::exact_tap(&menu, 2, &tap));
+        menu.candidates[2].group_object_ids.clear();
         assert_eq!(choice_indices(&menu, &pending, &cast, &pass), Ok((1, 0)));
         assert_eq!(choice_indices(&menu, &pending, &indexed, &pass), Ok((3, 0)));
         assert_eq!(
@@ -547,6 +655,11 @@ mod tests {
         }
         let mut choice = args;
         choice[5] = "--choice-pairs";
+        assert!(
+            Args::try_parse_from(args[..5].iter().copied().chain(["--verify-mana-waste"])).is_err()
+        );
+        assert!(Args::try_parse_from(args.into_iter().chain(["--verify-mana-waste"])).is_err());
+        assert!(Args::try_parse_from(choice.into_iter().chain(["--verify-mana-waste"])).is_ok());
         assert!(Args::try_parse_from(choice).is_ok());
         for flag in [
             "--authored",

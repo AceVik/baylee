@@ -18,6 +18,7 @@ use std::sync::Arc;
 mod authored;
 mod calendar;
 mod timing;
+mod waste;
 
 #[derive(Parser)]
 struct Args {
@@ -46,6 +47,9 @@ struct Args {
     /// Compare the first differing single-choice actions in authored win/loss traces.
     #[arg(long, conflicts_with_all = ["authored", "calendar", "timing_pairs", "traces", "depths"])]
     choice_pairs: Option<PathBuf>,
+    /// Check for avoidable mana expiry on the rejected branch of fit choices only.
+    #[arg(long, requires = "choice_pairs", conflicts_with_all = ["authored", "calendar", "timing_pairs", "traces", "depths"])]
+    verify_mana_waste: bool,
 }
 
 const SEAT: PlayerId = PlayerId::new(0);
@@ -240,10 +244,16 @@ fn main() -> Result<()> {
     }
     directory.create(&args.out)?;
     if let Some(path) = &args.timing_pairs {
-        return timing::export(&model, path, &args.out, timing::Mode::Timing);
+        return timing::export(&model, path, &args.out, timing::Mode::Timing, false);
     }
     if let Some(path) = &args.choice_pairs {
-        return timing::export(&model, path, &args.out, timing::Mode::Choice);
+        return timing::export(
+            &model,
+            path,
+            &args.out,
+            timing::Mode::Choice,
+            args.verify_mana_waste,
+        );
     }
     let mut report = json!({"model":id,"depths":args.depths,"policy":"strict_raw","authored":args.authored,
         "temperature":0,"catalog":"exact","initial_deck_known":false,"calendar":tasks.is_some(),

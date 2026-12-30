@@ -7,12 +7,106 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import torch
 
 from model5.deliberation import Deliberation, G3_DEPTHS
 from train_puzzle5 import (Case, ChoiceCase, CONTRACT, MULTI_CONTRACT, CHOICE_CONTRACT,
-                           INPUT_NAMES, metrics, read_pairs, recompose, run, train)
+                           INPUT_NAMES, MANA_CONTRACT, cache_case, mana_loss, mana_targets, metrics,
+                           read_pairs, recompose, run, train, validate_mana)
+
+
+class ManaPenalty(unittest.TestCase):
+    """Scalar logits and synthetic menus only. No optimizer or game corpus."""
+
+    def setUp(self):
+        self.tap = ChoiceCase("a", "fit", 0, 2, (), "d1", 1, "Priority", 2, True)
+        self.proof = {"tap": 2, "pass": 0, "units": 1, "turn": 1, "milli": 2}
+        self.row = dict(position_sha256="a"*64, split="fit", decision_sha256="1"*64,
+                        prefix_len=1, preferred=0, rejected=2, baseline=2, kind="Priority",
+                        tensors=dict(cand_mask=dict(dtype="bool", dims=[1, 3], data=[True]*3)),
+                        mana_waste=self.proof)
+
+    def test_only_the_wasted_tap_receives_the_extra_gradient(self):
+        # pass, useful tap, expired tap, spell
+        z = torch.tensor([1., 1., 1., 2.], requires_grad=True)
+        loss = mana_loss(self.tap, z)
+        torch.testing.assert_close(loss, torch.tensor(0.001))
+        (gradient,) = torch.autograd.grad(loss, z)
+        torch.testing.assert_close(gradient, torch.tensor([0., 0., 0.0005, 0.]))
+        for score in (-1000., 1000.):
+            loss = mana_loss(self.tap, torch.tensor([1., 1., score, 2.]))
+            self.assertTrue(0.0 <= loss <= 0.002)
+
+    def test_cannot_charge_a_skipped_tap_or_a_control(self):
+        other = ChoiceCase("b", "fit", 2, 0, (), "d2", 0, "Priority")
+        self.assertEqual(mana_targets([other, self.tap]), [1])
+        self.tap.tap_reachable = False
+        with self.assertRaisesRegex(ValueError, "no verified"):
+            mana_targets([other, self.tap])
+        other.split = "dev"
+        with self.assertRaisesRegex(ValueError, "fit choices"):
+            mana_targets([other])
+
+    def test_only_shortlisted_taps_reach_deliberation(self):
+        class Fixture(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.deliberation = Deliberation(8, 8, 2, 11, 2, budgeted=True).eval()
+
+            def forward(self, *inputs):
+                return None, self.deliberation(*inputs, depth=torch.tensor([3]), limit=3)
+
+        net = Fixture()
+        block = net.deliberation
+        for score, included in ((-3., False), (2., True)):
+            args = (torch.zeros(1, 3, 8), torch.tensor([[1., 0., score]]),
+                    torch.ones(1, 3, dtype=torch.bool), torch.zeros(1, 4, 8),
+                    torch.zeros(1, 4, dtype=torch.bool))
+            row = dict(self.row, baseline=2 if included else 0)
+            with patch("train_puzzle5.inputs_for", return_value=args):
+                case = cache_case(net, row, "cpu", CHOICE_CONTRACT)
+            self.assertIs(case.tap_reachable, included)
+            self.assertFalse(block.collect)
+            self.assertIsNone(block.trace)
+            for depth in G3_DEPTHS:
+                penalty = mana_loss(case, case.logits(block, depth))
+                (grad,) = torch.autograd.grad(penalty, block.correction.bias)
+                self.assertEqual(grad.item() > 0, included)
+
+    def test_evidence_tied_to_the_exact_fit_choice(self):
+        dev = dict(self.row, split="dev", position_sha256="b"*64, decision_sha256="2"*64)
+        del dev["mana_waste"]
+        data = dict(contract=CHOICE_CONTRACT, source_sha256="s", mana_contract=MANA_CONTRACT,
+                    rows=[self.row, dev])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pairs.json"
+            path.write_text(json.dumps(data))
+            self.assertEqual(read_pairs(path, "s")[0], data["rows"])
+            for change in (dict(tap=1), {"pass": 2}, dict(units=True), dict(units=2),
+                           dict(milli=3), dict(turn=0)):
+                self.row["mana_waste"] = dict(self.proof, **change)
+                path.write_text(json.dumps(data))
+                with self.assertRaises(ValueError):
+                    read_pairs(path, "s")
+            self.row["mana_waste"] = self.proof
+            with self.assertRaises(ValueError):
+                validate_mana(dict(data, mana_contract=None))
+            dev["mana_waste"] = self.proof
+            with self.assertRaises(ValueError):
+                validate_mana(data)
+
+    def test_cap_uses_actual_turn_and_prefix_order(self):
+        rows = [dict(self.row, prefix_len=i, mana_waste=dict(self.proof, milli=2 if i < 10 else 0))
+                for i in reversed(range(11))]
+        data = dict(contract=CHOICE_CONTRACT, mana_contract=MANA_CONTRACT, rows=rows)
+        validate_mana(data)
+        rows[0]["mana_waste"]["milli"] = 2
+        with self.assertRaisesRegex(ValueError, "budget"):
+            validate_mana(data)
+        rows[0]["mana_waste"]["turn"] = 2
+        validate_mana(data)
 
 
 class ChoiceTraining(unittest.TestCase):

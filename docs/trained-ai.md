@@ -1710,6 +1710,35 @@ weights-only candidate. Export with `export_onnx4.py --model NEW_CANDIDATE
 above on both models. Include unseen cards and check for regressions
 at every depth before drawing conclusions about solving ability.
 
+#### Targeting an avoidable mana tap
+
+For a paired ablation, add `--verify-mana-waste` to the Rust
+`--choice-pairs` export. Use the same resulting file and starting checkpoint
+for both fits. Add `--mana-penalty` to `train_puzzle5.py` only for the
+treatment arm. The flag is off by default. A run requesting the penalty
+fails if no verified tap can receive its gradient. Keep the two outputs
+separate. Never sum previous deltas, mix checkpoint identities or train on
+held-out groups, calendar tasks, diagnostic games or live records.
+
+The `sol_expired_tap_v1` annotation is additional evidence on a fit row.
+After capturing the inputs, the exporter follows the losing witness from
+the exact divergence against a winning pass. It requires a direct,
+ungrouped, voluntary basic-land tap, an empty pool, a single unit produced,
+no payment opportunity, the recorded pass and an observed step change
+with an empty pool. Ambiguous cases keep only their existing choice label.
+This proves expiry on the witnessed line. It cannot establish that every
+continuation after the tap loses.
+
+The cost is 0.002 per verified unit, capped at 0.02 per turn and 0.5 per
+game. Even alternative branches from the same puzzle share those limits
+in prefix order. The auxiliary loss multiplies the cost by the sigmoid
+of the tap score minus the detached pass score, with the same position
+weight as the ordinary pair loss. Only the tap gets a direct additional
+gradient. Shared deliberation weights can still affect other decisions.
+Count verified taps outside the frozen shortlist separately. Compare free
+solves, useful payments and missed defenses at all four depths as well as
+the incidence of waste. A lower auxiliary loss alone is insufficient.
+
 #### Learning when to pass the stack
 
 Run `priority4 --fit FIT_RECORDS --dev DEV_RECORDS --out NEW_REPORT.json`

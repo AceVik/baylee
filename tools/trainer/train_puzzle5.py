@@ -24,6 +24,7 @@ from model5.deliberation import G3_DEPTHS
 CONTRACT = "sol_timing_v1"
 MULTI_CONTRACT = "sol_timing_v2"
 CHOICE_CONTRACT = "sol_choice_v1"
+MANA_CONTRACT = "sol_expired_tap_v1"
 CONTRACTS = (CONTRACT, MULTI_CONTRACT, CHOICE_CONTRACT)
 DTYPES = {"bool": torch.bool, "f32": torch.float32, "i64": torch.int64}
 INTEGER_INPUTS = {"edge_index", "edge_type", "cand_entity_idx", "cand_seat_idx",
@@ -48,6 +49,30 @@ def validate_choice(row):
                 for i in (row.get("preferred"), row.get("rejected"), row.get("baseline")))
             and row["preferred"] != row["rejected"],
             "preferred and rejected must be distinct legal candidates and baseline must be legal")
+
+
+def validate_mana(data):
+    """Validate trusted Rust labels. Never infer waste from a pass preference."""
+    proofs = [row for row in data["rows"] if "mana_waste" in row]
+    if "mana_contract" not in data and not proofs:
+        return
+    require(data["contract"] == CHOICE_CONTRACT and data.get("mana_contract") == MANA_CONTRACT,
+            "expected replay-verified choice pairs for mana supervision")
+    turns, games = Counter(), Counter()
+    for row in sorted(proofs, key=lambda r: r["prefix_len"]):
+        proof = row["mana_waste"]
+        require(row["split"] == "fit" and row.get("kind") == "Priority"
+                and isinstance(proof, dict) and set(proof) == {"turn", "units", "tap", "pass", "milli"}
+                and all(type(n) is int for n in proof.values())
+                and proof["turn"] > 0 and proof["units"] == 1
+                and proof["tap"] == row["rejected"] and proof["pass"] == row["preferred"],
+                "expected an exact fit-only basic mana tap against passing")
+        sha = row["position_sha256"]
+        key = (sha, proof["turn"])
+        debit = min(2 * proof["units"], 20 - turns[key], 500 - games[sha])
+        require(proof["milli"] == debit, "inconsistent mana budget")
+        turns[key] += debit
+        games[sha] += debit
 
 
 def read_pairs(path, source):
@@ -95,6 +120,7 @@ def read_pairs(path, source):
         require(directions == {(s, p) for s in ("fit", "dev") for p in (False, True)},
                 "fit and dev must each have both pass and tap preferences at the root")
         require(roots == set(positions), "every position needs a root decision")
+    validate_mana(data)
     return data["rows"], hashlib.sha256(raw).hexdigest(), contract
 
 
@@ -169,6 +195,8 @@ class ChoiceCase(Menu):
     decision_sha256: str
     prefix_len: int
     kind: str | None = None
+    mana_milli: int = 0
+    tap_reachable: bool = False
 
     def margin(self, logits):
         return logits[self.preferred] - logits[self.rejected]
@@ -200,7 +228,21 @@ def cache_case(net, row, device, contract=CONTRACT):
     else:
         case = Case(sha, row["split"], row["prefer_pass"], row["pass"], row["taps"], captures[0],
                     row.get("decision_sha256"), row.get("prefix_len", 0))
-    direct = case.logits(net.deliberation, 3)
+    block = net.deliberation
+    if "mana_waste" in row:
+        # All depths start with the same frozen shortlist. Only the rejected
+        # tap itself can receive the auxiliary gradient, so it must be present.
+        case.mana_milli = row["mana_waste"]["milli"]
+        old_collect, old_trace = block.collect, block.trace
+        try:
+            block.collect = True
+            direct = case.logits(block, 3)
+            trace = block.trace
+            case.tap_reachable = bool(((trace["index"] == case.rejected) & trace["chosen"]).any())
+        finally:
+            block.collect, block.trace = old_collect, old_trace
+    else:
+        direct = case.logits(block, 3)
     torch.testing.assert_close(direct, full, rtol=1e-5, atol=1e-5)
     top = case.top(full)
     require(top == case.top(direct) == row["baseline"],
@@ -237,9 +279,25 @@ def metrics(block, cases):
     return result
 
 
-def train(block, fit, cycles, lr, trust_kl=0.0):
+def mana_targets(fit):
+    require(all(isinstance(case, ChoiceCase) and case.split == "fit" for case in fit),
+            "mana penalty requires fit choices only")
+    indices = [i for i, case in enumerate(fit) if case.mana_milli and case.tap_reachable]
+    require(indices, "no verified, trainable waste taps in fit data")
+    return indices
+
+
+def mana_loss(case, logits):
+    """Bounded pair probability. Stop the extra gradient at the pass score."""
+    tap = logits[case.rejected]
+    anchor = logits[case.preferred].detach()
+    return (case.mana_milli / 1000) * torch.sigmoid(tap - anchor)
+
+
+def train(block, fit, cycles, lr, trust_kl=0.0, mana_penalty=False):
     require(fit and all(case.split == "fit" for case in fit), "fit positions only")
     require(math.isfinite(trust_kl) and trust_kl >= 0, "trust-kl must be finite and nonnegative")
+    targets = mana_targets(fit) if mana_penalty else []
     params = list(block.parameters())
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=0)
     weights = params[0].new_tensor(position_weights(fit))
@@ -257,6 +315,9 @@ def train(block, fit, cycles, lr, trust_kl=0.0):
             gaps = torch.stack([case.margin(z) for case, z in zip(fit, logits)])
             pairwise = weights @ F.softplus(-gaps)
             loss = pairwise
+            if targets:
+                penalty = weights[targets] @ torch.stack([mana_loss(fit[i], logits[i]) for i in targets])
+                loss = loss + penalty
             if trust_kl:
                 kl = weights @ torch.stack([
                     F.kl_div(case.log_policy(z), initial, log_target=True, reduction="sum")
@@ -269,6 +330,8 @@ def train(block, fit, cycles, lr, trust_kl=0.0):
             history.append(dict(cycle=cycle + 1, depth=depth, loss=loss.item(), grad_norm=norm.item()))
             if trust_kl:
                 history[-1].update(pairwise=pairwise.item(), kl=kl.item())
+            if targets:
+                history[-1].update(pairwise=pairwise.item(), mana_loss=penalty.item())
     return history
 
 
@@ -302,6 +365,10 @@ def recompose(checkpoint, net, trial, source, digest, contract=CONTRACT):
     result[key] = {k: trial[k] for k in ("contract", "source_sha256", "pairs_sha256", "optimizer_updates")}
     if "trust_kl" in trial:
         result[key]["trust_kl"] = trial["trust_kl"]
+    if "mana_penalty" in trial:
+        require(contract == CHOICE_CONTRACT and trial["mana_penalty"] == MANA_CONTRACT,
+                "invalid mana penalty contract")
+        result[key]["mana_penalty"] = MANA_CONTRACT
     result["step_num"] = updates
     return result
 
@@ -313,6 +380,10 @@ def run(args):
     with path.open("rb") as stream:
         source = hashlib.file_digest(stream, "sha256").hexdigest()
     rows, digest, contract = read_pairs(args.pairs, source)
+    mana = getattr(args, "mana_penalty", False)
+    if mana:
+        require(args.apply_delta is None and any("mana_waste" in row for row in rows),
+                "mana penalty requires a new fit with verified expiry evidence")
     checkpoint, net, _ = load_export_checkpoint(path)
     require(checkpoint["model_version"] == 5 and checkpoint["encoder_version"] == 11
             and net.cfg.thinking_revision == 3, "need a G3 Encoder11 checkpoint")
@@ -332,8 +403,10 @@ def run(args):
     block = net.deliberation.requires_grad_(True)
     cases = [cache_case(net, row, args.device, contract) for row in rows]
     del net, rows
+    fit = [case for case in cases if case.split == "fit"]
+    eligible = len(mana_targets(fit)) if mana else 0
     initial = metrics(block, cases)
-    history = train(block, [case for case in cases if case.split == "fit"], args.cycles, args.lr, args.trust_kl)
+    history = train(block, fit, args.cycles, args.lr, args.trust_kl, mana)
     final = metrics(block, cases)
     delta = {"deliberation." + key: value.detach().cpu() for key, value in block.state_dict().items()}
     require(delta.keys() == original.keys() and all(torch.isfinite(v).all() for v in delta.values()),
@@ -343,6 +416,9 @@ def run(args):
     updates = len(history)
     run_info = dict(contract=contract, source_sha256=source, pairs_sha256=digest, optimizer_updates=updates,
                     trust_kl=args.trust_kl)
+    if mana:
+        run_info.update(mana_penalty=MANA_CONTRACT, mana_targets=eligible,
+                        mana_outside_shortlist=sum(c.mana_milli > 0 and not c.tap_reachable for c in fit))
     report = dict(**run_info, weighting="equal_positions", device=args.device,
                   cycles=args.cycles, lr=args.lr, initial=initial,
                   final=final, changed_tensors=changed, updates=history)
@@ -361,6 +437,8 @@ def main():
     parser.add_argument("--apply-delta", type=Path, help="restore an offline candidate from delta.pt and exit")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--cycles", type=int, default=8)
+    parser.add_argument("--mana-penalty", action="store_true",
+                        help="also downrank verified wasted fit taps from puzzle4 --verify-mana-waste")
     parser.add_argument("--lr", type=float, default=0.00005)
     parser.add_argument("--trust-kl", type=float, default=0.0,
                         help="penalty on KL(initial || current) across each full fit menu at the same depth")
