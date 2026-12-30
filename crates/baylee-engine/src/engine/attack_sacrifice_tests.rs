@@ -573,3 +573,134 @@ fn a_creature_sacrificed_to_its_own_attack_never_becomes_an_attacker() {
         "no attack was made"
     );
 }
+
+/// The board of a three-player game in which `P0` has declared a Glorybringer
+/// at `P1` and is asked whether to exert it. `owner` owns the dragon.
+fn exerting(seed: u64, owner: PlayerId) -> (Engine<RegistryLookup>, ObjectId) {
+    let mut engine = Duel::table(seed, index::FOREST, 3)
+        .battlefield(usize::from(owner.get()), &[index::GLORYBRINGER])
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: baylee_core::preset::RULES_REVISION,
+            ..baylee_core::preset::HouseRules::default()
+        })
+        .start();
+    keep_mulligans(&mut engine);
+    reach_main_phase(&mut engine, P0);
+    let dragon = on_battlefield(&engine, owner, index::GLORYBRINGER).expect("the dragon");
+    let object = engine.state.object_mut(dragon).expect("the dragon");
+    object.controller = P0;
+    object.base_controller = P0;
+    declare(&mut engine, &[dragon]);
+    assert!(
+        matches!(
+            engine.pending(),
+            Pending::YesNo {
+                player: P0,
+                prompt: crate::choice::YesNoPrompt::Exert { attacker },
+                ..
+            } if *attacker == dragon
+        ),
+        "{:?}",
+        engine.pending()
+    );
+    (engine, dragon)
+}
+
+/// CR 508.1b: an attack is announced at a player still in the game. The
+/// attacked player leaves while the attacker is asked whether to exert, before
+/// anything is tapped or paid, so the declaration is made again.
+#[test]
+fn an_attacked_player_who_leaves_during_the_exert_question_reopens_the_declaration() {
+    let (mut engine, dragon) = exerting(508_004, P0);
+
+    engine.apply(P1, PlayerAction::Concede).unwrap();
+
+    assert!(
+        matches!(
+            engine.pending(),
+            Pending::ChooseAttackers { player: P0, .. }
+        ),
+        "nobody is left to attack at that seat: {:?}",
+        engine.pending()
+    );
+    assert!(!attacking(&engine, dragon));
+}
+
+/// CR 800.4a: a borrowed attacker leaves with its owner, and nobody is asked
+/// any longer whether to exert it.
+#[test]
+fn a_borrowed_attacker_leaving_with_its_owner_takes_the_exert_question_along() {
+    let p2 = PlayerId::new(2);
+    let (mut engine, dragon) = exerting(508_005, p2);
+
+    engine.apply(p2, PlayerAction::Concede).unwrap();
+
+    assert!(
+        !matches!(engine.pending(), Pending::YesNo { .. }),
+        "the dragon has left: {:?}",
+        engine.pending()
+    );
+    assert!(!attacking(&engine, dragon));
+}
+
+/// A bystander's departure changes nothing about the declaration: the same
+/// question stands, and the attack goes on once it is answered.
+#[test]
+fn a_bystander_leaving_keeps_the_exert_question() {
+    let (mut engine, dragon) = exerting(508_006, P0);
+    let before = format!("{:?}", engine.pending());
+
+    engine
+        .apply(PlayerId::new(2), PlayerAction::Concede)
+        .unwrap();
+
+    assert_eq!(format!("{:?}", engine.pending()), before);
+    engine.apply(P0, PlayerAction::YesNo(false)).unwrap();
+    assert!(attacking(&engine, dragon));
+}
+
+/// CR 508.1g, CR 508.1h: whether to exert is chosen before the attack tax is
+/// paid. Closing the payment short takes the exertion back with the attack, and
+/// paying it exerts the attacker once.
+#[test]
+fn an_exertion_waits_for_the_attack_tax_and_falls_with_it() {
+    for pays in [false, true] {
+        let mut engine = Duel::new(508_007, index::FOREST)
+            .battlefield(0, &[index::GLORYBRINGER, index::FOREST, index::FOREST])
+            .battlefield(1, &[index::GRIZZLY_BEARS])
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: baylee_core::preset::RULES_REVISION,
+                ..baylee_core::preset::HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, P0);
+        tax_attacks_on_p1(&mut engine, PROPAGANDA);
+        let dragon = creature(&engine, index::GLORYBRINGER);
+
+        declare(&mut engine, &[dragon]);
+        engine.apply(P0, PlayerAction::YesNo(true)).unwrap();
+        assert!(engine.payment_window().is_some(), "{{2}} is owed");
+        if pays {
+            tap_all_mana(&mut engine, P0);
+        }
+        engine.apply(P0, PlayerAction::PassPriority).unwrap();
+
+        let exertions = engine
+            .state()
+            .journal
+            .entries()
+            .iter()
+            .filter(|entry| matches!(entry.event, GameEvent::PermanentExerted { .. }))
+            .count();
+        assert_eq!(exertions, usize::from(pays));
+        assert_eq!(attacking(&engine, dragon), pays);
+        assert_eq!(
+            matches!(engine.pending(), Pending::ChooseTargets { player: P0, .. }),
+            pays,
+            "only an exertion that was paid takes the target of \"when you do\": {:?}",
+            engine.pending()
+        );
+        assert!(stack_is_empty(&engine));
+    }
+}

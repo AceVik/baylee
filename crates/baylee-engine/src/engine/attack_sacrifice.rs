@@ -570,7 +570,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(work) = self.attack_sacrifice.take() else {
             return false;
         };
-        if valid_payments(&self.state, work.player, &work.attackers, &work.payments)
+        if self.still_declarable(&work)
+            && valid_payments(&self.state, work.player, &work.attackers, &work.payments)
             && payable(
                 &self.state,
                 work.player,
@@ -588,6 +589,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.awaiting_answer = false;
         self.run_until_choice();
         true
+    }
+
+    /// Whether everything the unpaid declaration names is still in the game:
+    /// a player who leaves takes their creatures along and is attacked no
+    /// more (CR 508.1b, CR 800.4a).
+    fn still_declarable(&self, work: &AttackSacrificeWork) -> bool {
+        // COMPAT(rules_revision 9): below it the declaration went on at a
+        // player who had left, and asked about a creature that left with them.
+        if self.state.rules_revision < 9 {
+            return true;
+        }
+        let legal = crate::combat::defender_options(&self.state, work.player);
+        work.attackers.iter().all(|(creature, defending)| {
+            legal.contains(defending)
+                && self
+                    .state
+                    .object(*creature)
+                    .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield)
+        })
     }
 
     #[allow(clippy::too_many_lines)]
