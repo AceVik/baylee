@@ -280,6 +280,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             (Pending::Priority { player: p, .. }, PlayerAction::PassPriority) if *p == player => {
                 self.state.pass_reveal_action(player);
+                self.state.record_team_pass(player, self.passes == 0);
                 self.passes += 1;
                 Ok(())
             }
@@ -1715,6 +1716,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // anything that could be.
                     PlanKind::UntapChoice(_)
                     | PlanKind::CleanupDiscard(_)
+                    | PlanKind::TeamDiscard(_)
                     | PlanKind::UntapLimit { .. }
                     | PlanKind::UntapReplacements(_)
                     | PlanKind::BlockTapCost(_) => {

@@ -275,15 +275,26 @@ fn specialized_tables_delegate_every_live_decision_to_the_house() {
         (GameType::HiddenTeams, false),
         (GameType::Emperor, false),
         (GameType::Emperor, true),
+        (GameType::Archenemy, false),
     ] {
         let (mut seat, calls) = adapter();
-        let count = if kind == GameType::Emperor { 6 } else { 5 };
+        let count = match kind {
+            GameType::Emperor => 6,
+            GameType::Archenemy => 4,
+            _ => 5,
+        };
         calls.borrow_mut().expected_seats = Some(count.into());
         seat.hear(&table_of(count)).unwrap();
         let mut view = ViewBuilder::new(count).build();
         view.table = Some(baylee_view::TableFacts {
             final_traitor: None,
             division: (kind == GameType::HiddenTeams).then(baylee_view::TeamTable::default),
+            archenemy: (kind == GameType::Archenemy).then_some(baylee_view::ArchenemyTable {
+                boss: PlayerId::new(0),
+                primary: PlayerId::new(0),
+                ally_primary: Some(PlayerId::new(1)),
+                active_members: [PlayerId::new(0)].into_iter().collect(),
+            }),
             emperor: (kind == GameType::Emperor).then_some(baylee_view::EmperorTable {
                 limited,
                 choosing_defender: false,

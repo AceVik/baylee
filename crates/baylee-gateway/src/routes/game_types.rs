@@ -53,7 +53,7 @@ fn knows(list: &str, kind: Option<&SpecialGameType>) -> bool {
         Some(SpecialGameType::Traitor(_)) => "Traitor",
         Some(SpecialGameType::HiddenTeams(_)) => "HiddenTeams",
         Some(SpecialGameType::Emperor(_)) => "Emperor",
-        Some(_) => return false,
+        Some(SpecialGameType::Archenemy(_)) => "Archenemy",
     };
     list.split(',').any(|entry| entry.trim() == name)
 }
@@ -137,6 +137,9 @@ mod tests {
         });
         assert!(!knows("Star,Traitor", Some(&hidden)));
         assert!(knows(baylee_protocol::GAME_TYPES, Some(&hidden)));
+        let boss = SpecialGameType::Archenemy(baylee_core::preset::ArchenemySettings::default());
+        assert!(!knows("Star,Traitor,HiddenTeams,Emperor", Some(&boss)));
+        assert!(knows(baylee_protocol::GAME_TYPES, Some(&boss)));
         assert!(!knows("Starfish", Some(&star)));
         let emperor = SpecialGameType::Emperor(baylee_core::preset::EmperorSettings::default());
         assert!(!knows("Star,Traitor", Some(&emperor)));

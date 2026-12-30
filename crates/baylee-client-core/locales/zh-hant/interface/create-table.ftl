@@ -23,6 +23,7 @@ KindDraftAbout = 先選牌，再用選到的牌組套牌。
 KindChaosAbout = 依序使用三個不同系列的輪抽。
 BaronLife = 男爵的生命
 TruceSetting = 停戰輪數
+KindArchenemyAbout = 一人對抗聯手的其他所有人。不使用陰謀牌。
 TeamCardDepth = 隊伍牌深度
 TeamCardHelp = 你的隊伍牌在牌庫頂的 { $depth } 張牌之中。抽到自己的隊伍牌時，就會公開隊伍。
 OwnSaid = { $name }：{ $value }

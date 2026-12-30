@@ -42,6 +42,10 @@ for its own rolls. When the mana is still in lands, one menu answer can
 tap them and roll. The regular log tells the seat the result and any
 change of plane. Five basic lands are visible before the mulligan.
 
+In Archenemy the prompt names the solo player and the players responsible
+for declaring attackers and blockers. The allies take one turn together.
+Each controller pays for their own creatures.
+
 ## An agent over MCP
 
 For casual games the desktop also has an in-process

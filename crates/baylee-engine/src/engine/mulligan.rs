@@ -20,7 +20,7 @@
 //! until the window closes: nothing happens in a game before turn 1.
 
 use super::{Engine, EngineError};
-use crate::choice::{ArrangePrompt, Pending, PlayerAction};
+use crate::choice::{ArrangePrompt, ChoicePrompt, Pending, PlayerAction};
 use crate::event::{Cause, LossReason};
 use crate::rng::GameRng;
 use crate::sba;
@@ -48,6 +48,8 @@ pub(crate) struct SeatMulligan {
     /// What this seat is being asked, a `Mulligan`, `MulliganBottom`, or
     /// an opening scry or hand action (CR 103.6), or `None` while waiting.
     question: Option<Pending>,
+    /// An Archenemy declaration waits until both teams have declared.
+    redraw: Option<u8>,
     /// The stream this seat's mulligans shuffle with.
     rng: GameRng,
     /// Whether this seat's kept opening hand has been scanned for CR 103.6 actions.
@@ -66,12 +68,14 @@ impl SeatMulligan {
     pub(crate) fn fingerprint(&self) -> u64 {
         let Self {
             question,
+            redraw,
             rng,
             opening_hand_scanned,
             opening_hand_queue,
             opening_hand_current,
         } = self;
         let (asked, taken, free, count) = match question {
+            None if redraw.is_some() => (6, redraw.unwrap_or_default(), false, 0),
             None => (0, 0, false, 0),
             Some(Pending::Mulligan {
                 taken,
@@ -118,6 +122,7 @@ pub(crate) fn open(
 ) -> Vec<SeatMulligan> {
     (0..seats)
         .map(|seat| SeatMulligan {
+            redraw: None,
             question: Some(Pending::Mulligan {
                 player: PlayerId::new(seat as u8),
                 taken: 0,
@@ -151,6 +156,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[must_use]
     pub fn pending_for(&self, seat: PlayerId) -> Option<&Pending> {
         match &self.mulligans {
+            Some(window) if self.state.archenemy().is_some() => {
+                let question = window.get(usize::from(seat.get()))?.question.as_ref()?;
+                let first = self.pending.asked()?;
+                (self.state.turn_member(first, seat)
+                    && std::mem::discriminant(question) == std::mem::discriminant(&self.pending))
+                .then_some(question)
+            }
             Some(window) => window.get(seat.get() as usize)?.question.as_ref(),
             None => (self.decision_actor() == Some(seat)).then_some(&self.pending),
         }
@@ -174,6 +186,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[must_use]
     pub fn awaited(&self) -> SeatSet {
         match &self.mulligans {
+            Some(_) if self.state.archenemy().is_some() => self
+                .state
+                .players
+                .iter()
+                .filter_map(|p| self.pending_for(p.id).map(|_| p.id))
+                .collect(),
             Some(window) => window
                 .iter()
                 .filter_map(|seat| seat.question.as_ref()?.asked())
@@ -192,11 +210,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         action: PlayerAction,
     ) -> Result<(), EngineError> {
         let seat = player.get() as usize;
-        let question = self
-            .mulligans
-            .as_ref()
-            .and_then(|window| window.get(seat))
-            .and_then(|s| s.question.clone());
+        let question = self.pending_for(player).cloned();
         // The seat's own question states what it takes, as every question
         // does (`Pending::answer_fault`); a concession answers none of them
         // and is always legal.
@@ -207,6 +221,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let next = match (question, action) {
             (_, PlayerAction::Concede) => {
+                self.mulligans.as_mut().expect("open window")[seat].redraw = None;
                 sba::eliminate_player(&mut self.state, player, LossReason::Conceded);
                 None
             }
@@ -214,33 +229,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let count = self.mulligan_bottom_count(player, taken);
                 (count > 0).then_some(Pending::MulliganBottom { player, count })
             }
+            (Some(Pending::Mulligan { taken, .. }), PlayerAction::MulliganTake)
+                if self.state.archenemy().is_some() =>
+            {
+                self.mulligans.as_mut().expect("open window")[seat].redraw = Some(taken);
+                None
+            }
             (Some(Pending::Mulligan { taken, .. }), PlayerAction::MulliganTake) => {
                 // Until the opening hand would be zero cards, and no further
                 // (CR 103.5): the question says so (`can_take`), and the
                 // check above refused a mulligan past it.
                 debug_assert!(self.may_mulligan(player, taken), "can_take was checked");
-                // Hand goes back, reshuffle, redraw the seat's opening size.
-                let hand = self.state.zones.list(ZoneLocation::Hand(player)).clone();
-                for card in hand {
-                    self.state.move_object(
-                        card,
-                        ZoneLocation::Library(player),
-                        ZonePosition::Bottom,
-                        Cause::Effect,
-                    )?;
-                }
-                let window = self.mulligans.as_mut().expect("the window is open");
-                self.state
-                    .shuffle_library_with(player, &mut window[seat].rng);
-                let opening = self.house_rules.opening_for(player.get());
-                self.state
-                    .deal_opening(player, opening.cards, &self.house_rules.adventure);
-                Some(Pending::Mulligan {
-                    player,
-                    taken: taken + 1,
-                    next_is_free: taken + 1 < opening.free_mulligans,
-                    can_take: self.may_mulligan(player, taken + 1),
-                })
+                Some(self.redraw_opening(player, taken)?)
             }
             (Some(Pending::MulliganBottom { .. }), PlayerAction::ChooseObjects { objects }) => {
                 // The count, and no card named twice, were the question's
@@ -279,6 +279,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 crate::resolve::finish_scry(&mut self.state, player, top, bottom, Some(count));
                 None
             }
+            (
+                Some(Pending::ChooseCards {
+                    prompt: ChoicePrompt::OpeningHandAction,
+                    ..
+                }),
+                PlayerAction::ChooseObjects { objects },
+            ) => {
+                let seat_state = &mut self.mulligans.as_mut().expect("open window")[seat];
+                if let Some(card) = objects.first() {
+                    let queue = &mut seat_state.opening_hand_queue;
+                    let index = queue
+                        .iter()
+                        .position(|(id, ..)| id == card)
+                        .ok_or(EngineError::MismatchedAction)?;
+                    seat_state.opening_hand_current = queue.remove(index);
+                    self.apply_opening_hand_yes_no(player, seat, true)?
+                        .or_else(|| self.opening_choice(player))
+                } else {
+                    seat_state.opening_hand_queue.clear();
+                    None
+                }
+            }
             (Some(Pending::ChooseCards { .. }), PlayerAction::ChooseObjects { objects }) => {
                 if !objects.iter().all(|card| self.in_hand(player, *card)) {
                     return Err(EngineError::IllegalAction("card not in hand"));
@@ -296,7 +318,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             .retain(|&(c, _, _)| c != card);
                     }
                 }
-                None
+                self.opening_choice(player)
             }
             (Some(_), _) => return Err(EngineError::MismatchedAction),
             (None, _) => {
@@ -308,7 +330,58 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(window) = self.mulligans.as_mut() {
             window[seat].question = next;
         }
+        if self.state.archenemy().is_some() {
+            self.finish_declarations()?;
+        }
         self.settle_mulligans();
+        Ok(())
+    }
+
+    fn redraw_opening(&mut self, player: PlayerId, taken: u8) -> Result<Pending, EngineError> {
+        let hand = self.state.zones.list(ZoneLocation::Hand(player)).clone();
+        for card in hand {
+            self.state.move_object(
+                card,
+                ZoneLocation::Library(player),
+                ZonePosition::Bottom,
+                Cause::Effect,
+            )?;
+        }
+        let window = self.mulligans.as_mut().expect("open window");
+        self.state
+            .shuffle_library_with(player, &mut window[usize::from(player.get())].rng);
+        let opening = self.house_rules.opening_for(player.get());
+        self.state
+            .deal_opening(player, opening.cards, &self.house_rules.adventure);
+        Ok(Pending::Mulligan {
+            player,
+            taken: taken + 1,
+            next_is_free: taken + 1 < opening.free_mulligans,
+            can_take: self.may_mulligan(player, taken + 1),
+        })
+    }
+
+    /// CR 805.3a. Nobody sees a replacement hand while a declaration is due.
+    fn finish_declarations(&mut self) -> Result<(), EngineError> {
+        if self
+            .mulligans
+            .iter()
+            .flatten()
+            .any(|s| matches!(s.question, Some(Pending::Mulligan { .. })))
+        {
+            return Ok(());
+        }
+        for n in 0..self.state.players.len() {
+            let player = self.state.apnap_player(n);
+            let seat = usize::from(player.get());
+            let taken = self.mulligans.as_mut().expect("open window")[seat]
+                .redraw
+                .take();
+            if let Some(taken) = taken {
+                let question = self.redraw_opening(player, taken)?;
+                self.mulligans.as_mut().expect("open window")[seat].question = Some(question);
+            }
+        }
         Ok(())
     }
 
@@ -334,7 +407,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(window) = &self.mulligans else {
             return;
         };
-        if let Some(question) = window.iter().find_map(|seat| seat.question.clone()) {
+        let next = if self.state.archenemy().is_some() {
+            (0..window.len())
+                .filter_map(|n| {
+                    window[usize::from(self.state.apnap_player(n).get())]
+                        .question
+                        .as_ref()
+                })
+                .min_by_key(|q| !matches!(q, Pending::Mulligan { .. }))
+                .cloned()
+        } else {
+            window.iter().find_map(|seat| seat.question.clone())
+        };
+        if let Some(question) = next {
             self.pending = question;
             self.awaiting_answer = true;
             return;
@@ -457,11 +542,76 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
-    fn offer_next_opening_hand_action(&mut self) -> bool {
+    /// CR 805.3b. Only the player sees these options. Every nonempty hand
+    /// has the same chance to act, including one without a Leyline. An
+    /// action is public and opens another chance until the player passes.
+    fn opening_choice(&self, player: PlayerId) -> Option<Pending> {
+        self.state.archenemy()?;
+        if self.state.zones.list(ZoneLocation::Hand(player)).is_empty() {
+            return None;
+        }
+        let queue = &self.mulligans.as_ref()?[usize::from(player.get())].opening_hand_queue;
+        let options: Vec<_> = queue
+            .iter()
+            .map(|&(card, ..)| card)
+            .filter(|&card| self.in_hand(player, card))
+            .collect();
+        Some(Pending::ChooseCards {
+            player,
+            min: 0,
+            max: u8::from(!options.is_empty()),
+            options,
+            prompt: ChoicePrompt::OpeningHandAction,
+            total: None,
+        })
+    }
+
+    fn scan_opening_hand(&mut self, p: PlayerId) {
         use baylee_cards_dsl::{AbilityDef, ReplacementRule};
+        let seat_idx = usize::from(p.get());
+        let mut candidates = std::collections::VecDeque::new();
+        for &card in self.state.zones.list(ZoneLocation::Hand(p)) {
+            let Some(obj) = self.state.object(card) else {
+                continue;
+            };
+            for (idx, ability) in obj.abilities(&self.lookup).iter().enumerate() {
+                let idx_u32 = u32::try_from(idx).unwrap_or(0);
+                match ability {
+                    AbilityDef::Replacement(
+                        ReplacementRule::OpeningHandBattlefieldWithLuckCounterExilingHandCard,
+                    ) if !self.state.is_active_player(p) => {
+                        candidates.push_back((card, idx_u32, OpeningHandAction::GemstoneCaverns));
+                    }
+                    AbilityDef::Replacement(ReplacementRule::OpeningHandOnBattlefield) => {
+                        candidates.push_back((card, idx_u32, OpeningHandAction::Battlefield));
+                    }
+                    AbilityDef::Replacement(ReplacementRule::OpeningHandRevealAtFirstUpkeep(
+                        effects,
+                    )) => {
+                        candidates.push_back((
+                            card,
+                            idx_u32,
+                            OpeningHandAction::RevealAtFirstUpkeep(effects),
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(w) = self.mulligans.as_mut() {
+            w[seat_idx].opening_hand_scanned = true;
+            w[seat_idx].opening_hand_queue = candidates;
+        }
+    }
+
+    fn offer_next_opening_hand_action(&mut self) -> bool {
         let seats = self.state.players.len();
+        let mut first = None;
         for offset in 0..seats {
             let p = self.state.apnap_player(offset);
+            if first.is_some_and(|other| !self.state.turn_member(other, p)) {
+                break;
+            }
             let seat_idx = usize::from(p.get());
             if self.state.has_left(p) {
                 continue;
@@ -471,52 +621,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .as_ref()
                 .is_some_and(|w| w[seat_idx].opening_hand_scanned);
             if !scanned {
-                let mut candidates = std::collections::VecDeque::new();
-                for &card in self.state.zones.list(ZoneLocation::Hand(p)) {
-                    let Some(obj) = self.state.object(card) else {
-                        continue;
-                    };
-                    for (idx, ability) in obj.abilities(&self.lookup).iter().enumerate() {
-                        let idx_u32 = u32::try_from(idx).unwrap_or(0);
-                        match ability {
-                            AbilityDef::Replacement(
-                                ReplacementRule::OpeningHandBattlefieldWithLuckCounterExilingHandCard,
-                            ) if !self.state.is_active_player(p) => {
-                                candidates.push_back((
-                                    card,
-                                    idx_u32,
-                                    OpeningHandAction::GemstoneCaverns,
-                                ));
-                            }
-                            AbilityDef::Replacement(ReplacementRule::OpeningHandOnBattlefield) => {
-                                candidates.push_back((
-                                    card,
-                                    idx_u32,
-                                    OpeningHandAction::Battlefield,
-                                ));
-                            }
-                            AbilityDef::Replacement(
-                                ReplacementRule::OpeningHandRevealAtFirstUpkeep(effects),
-                            ) => {
-                                candidates.push_back((
-                                    card,
-                                    idx_u32,
-                                    OpeningHandAction::RevealAtFirstUpkeep(effects),
-                                ));
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                if let Some(w) = self.mulligans.as_mut() {
-                    w[seat_idx].opening_hand_scanned = true;
-                    w[seat_idx].opening_hand_queue = candidates;
-                }
+                self.scan_opening_hand(p);
                 // The scan is once per kept hand, after every player's
                 // London bottoms, and the queue survives the private scry.
                 if self.offer_opening_scry(p) {
                     return true;
                 }
+            }
+            if self.state.archenemy().is_some() {
+                if !scanned && let Some(q) = self.opening_choice(p) {
+                    if first.is_none() {
+                        first = Some(p);
+                        self.pending = q.clone();
+                        self.awaiting_answer = true;
+                    }
+                    self.mulligans.as_mut().expect("open window")[seat_idx].question = Some(q);
+                }
+                continue;
             }
             while let Some((card, ability_idx, action)) = self
                 .mulligans
@@ -554,7 +675,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 return true;
             }
         }
-        false
+        first.is_some()
     }
 
     pub(crate) fn clear_opening_hand_reveals(&mut self) {

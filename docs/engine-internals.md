@@ -1007,6 +1007,28 @@ instruction to its controller's range and the families refused at setup.
 The combat step chooses one defender before priority. Deployment uses
 the regular grant, cost, stack and control layers.
 
+### Archenemy
+
+The host chooses one chair against two or three allies. This house variant
+omits schemes and uses individual totals even with Commander decks. The
+archenemy takes the first turn and draws. Choosing the starter consumes
+no random number. Only this variant hashes its turn group bookkeeping.
+
+Under CR 805 the first living ally leads the group. The archenemy declares
+mulligans first. Redraws wait for the other team. Each nonempty hand gets
+the same opportunity to act under CR 805.3b. Only its owner sees which
+cards qualify. The allies may answer in any order. Each player draws, plays
+lands, spends mana and loses independently. A team passes only after all
+its living members pass in succession. Its primary orders the team's
+triggers and makes one attack or block declaration. A controller chooses
+which active player a singular effect means. An extra or skipped turn
+applies to the whole team. Combat payments come from each controller in
+order. A declined declaration returns reversible payments.
+
+An ally leaving hands the lead to the next living ally if necessary.
+Eliminating the archenemy wins for the original allied team, including
+members who left (CR 104.2c). Losing both sides at once draws the game.
+
 ### Two-Headed Giant totals
 
 Both player states mirror the same life and poison totals. Apply replacement

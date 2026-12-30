@@ -2122,7 +2122,7 @@ fn matches(
             }
             match whose {
                 PlayerRel::You => state.turn_member(you, *active),
-                PlayerRel::EachOtherPlayer => *active != you || state.two_headed_giant(),
+                PlayerRel::EachOtherPlayer => *active != you || state.shared_turns(),
                 // "Each opponent's upkeep" is the upkeep of whichever
                 // opponent is active, which is what "an opponent's" says.
                 PlayerRel::Opponent | PlayerRel::EachOpponent => state.is_opponent(*active, you),

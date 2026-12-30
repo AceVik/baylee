@@ -428,10 +428,13 @@ fn every_special_game_type_keeps_its_settings_at_the_lan_table() {
             top_cards: 7,
         }),
         SpecialGameType::Emperor(baylee_core::preset::EmperorSettings::default()),
+        SpecialGameType::Archenemy(baylee_core::preset::ArchenemySettings::default()),
     ] {
         let mut room = Room::settled();
         let chairs = if matches!(kind, SpecialGameType::Emperor(_)) {
             6
+        } else if matches!(kind, SpecialGameType::Archenemy(_)) {
+            4
         } else {
             5
         };
@@ -448,17 +451,19 @@ fn every_special_game_type_keeps_its_settings_at_the_lan_table() {
 }
 
 #[test]
-fn an_unsupported_game_type_is_refused_before_any_chair_changes() {
+fn five_chair_archenemy_is_refused_before_any_chair_changes() {
     let mut room = Room::settled();
     let before = room.view();
     let setup = RoomSetup {
-        game_type: Some(baylee_core::preset::SpecialGameType::Archenemy),
+        game_type: Some(baylee_core::preset::SpecialGameType::Archenemy(
+            baylee_core::preset::ArchenemySettings::default(),
+        )),
         ..RoomSetup::default()
     };
     assert_eq!(
         room.tables
             .configure(room.table, 5, setup, HOST, &mut room.wanted),
-        Err(Refusal::GameType)
+        Err(Refusal::Setup)
     );
     assert_eq!(room.view(), before);
 }

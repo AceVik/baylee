@@ -147,9 +147,7 @@ fn custom(game: &GameSummary, i: u8) -> bool {
 
 fn position(game: &GameSummary, kit: Kit, i: u8) -> String {
     let setup = game.setup.seats.get(usize::from(i));
-    let life = setup
-        .and_then(|s| s.life)
-        .unwrap_or(game.setup.starting_life);
+    let life = teams::life(&game.setup, i);
     let hp = Phrase::RoomSeatLife.fill(kit.lang(), &[&life.to_string()]);
     let count = setup.map_or(0, |s| s.permanents.len());
     let cards = Phrase::RoomStartingCards.fill(kit.lang(), &[&count.to_string()]);

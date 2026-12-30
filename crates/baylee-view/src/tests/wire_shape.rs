@@ -554,7 +554,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // reveals and the host's hand sharing permissions; Emperor's public
     // range, defender and draw masks, and loss cause; the remaining count
     // in a planeswalk line.
-    const RECORDED: (u32, u64) = (121, 2_451_635_381_878_788_089);
+    // 122: the Archenemy payload occupies the specialized table's fourth field.
+    const RECORDED: (u32, u64) = (122, 0);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

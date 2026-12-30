@@ -39,6 +39,7 @@ impl Stats {
 
 struct Previous {
     shared_turn: Option<(PlayerId, PlayerId)>,
+    archenemy: Option<baylee_view::ArchenemyTable>,
     board: Vec<Stats>,
     life: Vec<(PlayerId, i32)>,
     standing: CombatView,
@@ -62,6 +63,7 @@ impl ForecastCache {
         if self.0.as_ref().is_none_or(|old| {
             old.focus != focus
                 || old.shared_turn != shared_turn
+                || old.archenemy != view.archenemy()
                 || old.draft != draft
                 || old.standing != view.combat
                 || board().ne(old.board.iter().copied())
@@ -69,6 +71,7 @@ impl ForecastCache {
         }) {
             self.0 = Some(Previous {
                 shared_turn,
+                archenemy: view.archenemy(),
                 board: board().collect(),
                 life: life().collect(),
                 standing: view.combat.clone(),

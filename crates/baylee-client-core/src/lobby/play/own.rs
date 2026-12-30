@@ -1,5 +1,5 @@
 //! What a type alone asks: the Baron's life, how the hidden teams are cut,
-//! how far an Emperor's spells reach. A row of [`super::kinds::KINDS`] names
+//! how far an Emperor's spells reach, who is the archenemy. A row of [`super::kinds::KINDS`] names
 //! its questions and the page asks them under the tiles, so a type brings a
 //! new one by an entry here and by nothing on the page.
 
@@ -9,8 +9,8 @@ use crate::i18n::{Lang, Phrase};
 use crate::lobby::GameSummary;
 use baylee_cardtext::RulesPick;
 use baylee_core::preset::{
-    EmperorRange, EmperorSettings, GameType, HiddenTeamsSettings, LoopPolicy, RoomSetup,
-    SpecialGameType, TableMode, TraitorSettings,
+    ArchenemySettings, EmperorRange, EmperorSettings, GameType, HiddenTeamsSettings, LoopPolicy,
+    RoomSetup, SpecialGameType, TableMode, TraitorSettings,
 };
 
 /// One question of a type.
@@ -26,6 +26,10 @@ pub enum Own {
     Depth,
     /// How far spells and abilities reach.
     Range,
+    /// On which chair the archenemy sits.
+    Boss,
+    /// The archenemy's starting life.
+    BossLife,
 }
 
 /// How a question is asked, and its answer of now.
@@ -36,7 +40,7 @@ pub enum Asked {
     /// One of many that are turned through, and the widest of them.
     Turned(String, String),
     /// One of a few beside each other, each with whether it holds.
-    OneOf(Vec<(Phrase, bool)>),
+    OneOf(Vec<(String, bool)>),
 }
 
 /// The answers a new table has.
@@ -53,6 +57,11 @@ pub struct Settings {
     pub depth: u16,
     /// How far an Emperor table's spells reach.
     pub range: EmperorRange,
+    /// The archenemy's chair, from zero.
+    pub boss: usize,
+    /// The archenemy's starting life where the host set one; else
+    /// [`TableDraft::boss_life`] says it.
+    pub boss_life: Option<i32>,
 }
 
 impl Default for Settings {
@@ -63,6 +72,8 @@ impl Default for Settings {
             sizes: Vec::new(),
             depth: DEPTH,
             range: EmperorRange::default(),
+            boss: 0,
+            boss_life: None,
         }
     }
 }
@@ -150,7 +161,11 @@ impl Settings {
                 own.depth = teams.top_cards;
             }
             Some(SpecialGameType::Emperor(emperor)) => own.range = emperor.range,
-            Some(SpecialGameType::Star | SpecialGameType::Archenemy) | None => {}
+            Some(SpecialGameType::Archenemy(archenemy)) => {
+                own.boss = usize::from(archenemy.boss);
+                own.boss_life = archenemy.boss_life;
+            }
+            Some(SpecialGameType::Star) | None => {}
         }
         own
     }
@@ -166,6 +181,8 @@ impl Own {
             Self::Sizes => Phrase::KindTeams,
             Self::Depth => Phrase::TeamCardDepth,
             Self::Range => Phrase::EmperorRange,
+            Self::Boss => Phrase::ArchenemySeat,
+            Self::BossLife => Phrase::ArchenemyLife,
         }
     }
 }
@@ -179,7 +196,12 @@ impl TableDraft {
                 None
             }
             GameType::Star => Some(SpecialGameType::Star),
-            GameType::Archenemy => Some(SpecialGameType::Archenemy),
+            // The life of the page is each ally's.
+            GameType::Archenemy => Some(SpecialGameType::Archenemy(ArchenemySettings {
+                boss: u8::try_from(own.boss).unwrap_or(0),
+                boss_life: Some(self.boss_life()),
+                ally_life: Some(self.life.clamp(1, 999)),
+            })),
             GameType::Traitor => Some(SpecialGameType::Traitor(TraitorSettings {
                 starting_life: Some(self.life.clamp(1, 999)),
                 baron_life: Some(self.baron_life()),
@@ -199,6 +221,34 @@ impl TableDraft {
     #[must_use]
     pub fn baron_life(&self) -> i32 {
         self.own.baron.unwrap_or(self.life * 2).clamp(1, 999)
+    }
+
+    /// The archenemy's starting life: twice each ally's until it is set.
+    #[must_use]
+    pub fn boss_life(&self) -> i32 {
+        self.own.boss_life.unwrap_or(self.life * 2).clamp(1, 999)
+    }
+
+    /// What whoever wears the crown starts with, where that is not what
+    /// everybody else does.
+    #[must_use]
+    pub fn crown_life(&self) -> Option<i32> {
+        match self.kind {
+            Kind::Traitor => Some(self.baron_life()),
+            Kind::Archenemy => Some(self.boss_life()),
+            _ => None,
+        }
+    }
+
+    /// The chairs that wear a crown where the type says or the host chose who
+    /// does.
+    #[must_use]
+    pub fn crowned(&self) -> Vec<usize> {
+        if self.kind == Kind::Archenemy {
+            vec![self.own.boss]
+        } else {
+            self.kind.row().crowned.to_vec()
+        }
     }
 
     /// Whether its spells reach only so many seats (CR 801). Such a table
@@ -254,10 +304,11 @@ impl TableDraft {
 
     /// One of those questions with its answer of now.
     #[must_use]
-    pub fn asked(&self, own: Own) -> Asked {
+    pub fn asked(&self, lang: Lang, own: Own) -> Asked {
         let own_is = &self.own;
         match own {
             Own::BaronLife => Asked::Number(self.baron_life().to_string(), "999"),
+            Own::BossLife => Asked::Number(self.boss_life().to_string(), "999"),
             Own::Truce => Asked::Number(own_is.truce.to_string(), "10"),
             Own::Depth => Asked::Number(own_is.depth.to_string(), "40"),
             Own::Sizes => {
@@ -271,7 +322,19 @@ impl TableDraft {
             Own::Range => Asked::OneOf(
                 RANGES
                     .iter()
-                    .map(|(range, name)| (*name, *range == own_is.range))
+                    .map(|(range, name)| (name.text(lang).to_owned(), *range == own_is.range))
+                    .collect(),
+            ),
+            Own::Boss => Asked::OneOf(
+                (0..self.players)
+                    .map(|at| {
+                        let name = if at == self.you {
+                            Phrase::SeatYou.text(lang).to_owned()
+                        } else {
+                            (at + 1).to_string()
+                        };
+                        (name, at == own_is.boss)
+                    })
                     .collect(),
             ),
         }
@@ -286,11 +349,10 @@ impl TableDraft {
                 value.saturating_sub(1).max(least)
             }
         };
+        let life = |life: i32| Some((life + if on { 5 } else { -5 }).clamp(5, 995));
         match own {
-            Own::BaronLife => {
-                let life = self.baron_life() + if on { 5 } else { -5 };
-                self.own.baron = Some(life.clamp(5, 995));
-            }
+            Own::BaronLife => self.own.baron = life(self.baron_life()),
+            Own::BossLife => self.own.boss_life = life(self.boss_life()),
             Own::Truce => self.own.truce = by(self.own.truce, 0, TRUCES),
             Own::Depth => self.own.depth = by(self.own.depth, 2, DEEPEST.max(self.own.depth)),
             Own::Sizes => {
@@ -307,15 +369,24 @@ impl TableDraft {
                     .position(|(range, _)| *range == self.own.range);
                 self.answer(own, turned(at.unwrap_or(0), RANGES.len(), on));
             }
+            Own::Boss => self.answer(own, turned(self.own.boss, self.players, on)),
         }
     }
 
     /// The answer at `at` of a question that shows its few answers.
     pub fn answer(&mut self, own: Own, at: usize) {
-        if own == Own::Range
-            && let Some((range, _)) = RANGES.get(at)
-        {
-            self.own.range = *range;
+        match own {
+            Own::Range => {
+                if let Some((range, _)) = RANGES.get(at) {
+                    self.own.range = *range;
+                }
+            }
+            Own::Boss => {
+                if at < self.players {
+                    self.own.boss = at;
+                }
+            }
+            Own::BaronLife | Own::Truce | Own::Sizes | Own::Depth | Own::BossLife => {}
         }
     }
 
@@ -339,12 +410,12 @@ impl TableDraft {
     #[must_use]
     pub fn own_said(&self, lang: Lang, own: Own) -> String {
         let named = |said: &str| said_of(lang, own, said);
-        match self.asked(own) {
+        match self.asked(lang, own) {
             Asked::Number(said, _) => named(&said),
             Asked::Turned(said, _) => said,
             Asked::OneOf(all) => {
                 let now = all.iter().find(|(_, holds)| *holds);
-                named(now.map_or("", |(name, _)| name.text(lang)))
+                named(now.map_or("", |(name, _)| name))
             }
         }
     }
@@ -358,19 +429,24 @@ impl TableDraft {
         self.asks()
             .iter()
             .filter(|own| match own {
-                _ if all => true,
+                _ if all => **own != Own::Boss,
                 Own::BaronLife => self.own.baron.is_some(),
                 Own::Truce => self.own.truce != usual.truce,
                 Own::Sizes => true,
                 Own::Depth => self.own.depth != usual.depth,
                 Own::Range => self.own.range != usual.range,
+                // Its chair wears the crown, and says so.
+                Own::Boss => false,
+                Own::BossLife => self.own.boss_life.is_some(),
             })
             .map(|own| self.own_said(lang, *own))
             .collect()
     }
 
-    /// Cuts the hidden teams anew where they are not as many as the chairs.
-    pub(super) fn keep_sizes(&mut self) {
+    /// Cuts the hidden teams anew where they are not as many as the chairs,
+    /// and keeps the archenemy at the table.
+    pub(super) fn keep_own(&mut self) {
+        self.own.boss = self.own.boss.min(self.players.saturating_sub(1));
         if self.kind != Kind::Hidden {
             return;
         }
@@ -423,6 +499,30 @@ mod tests {
         );
     }
 
+    /// Whoever is alone wears the crown on whatever chair the host gives them.
+    #[test]
+    fn the_archenemy_sits_where_the_host_says_and_stays_at_the_table() {
+        let mut draft = TableDraft::of(Kind::Archenemy);
+        assert_eq!((draft.players, draft.crowned()), (4, vec![0]));
+        assert_eq!(draft.sides(), [1, 2, 2, 2]);
+        draft.answer(Own::Boss, 3);
+        assert_eq!(
+            (draft.sides(), draft.crowned()),
+            (vec![2, 2, 2, 1], vec![3])
+        );
+        draft.answer(Own::Boss, 4);
+        assert_eq!(draft.own.boss, 3, "no such chair");
+        draft.you = 1;
+        let Asked::OneOf(chairs) = draft.asked(Lang::En, Own::Boss) else {
+            panic!("the chairs");
+        };
+        let said: Vec<&str> = chairs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(said, ["1", "You", "3", "4"]);
+        draft.seat(3);
+        assert_eq!(draft.crowned(), [2]);
+        assert_eq!(draft.setup().validate_for_host(3), Ok(()));
+    }
+
     /// Each answer goes to the room, comes back from it as it was sent, and is
     /// one core takes.
     #[test]
@@ -434,7 +534,8 @@ mod tests {
             }
             for turns in 0..3 {
                 let setup = draft.setup();
-                let teams = draft.sides().iter().any(|side| *side > 0);
+                // Only an Emperor table has its teams on its chairs.
+                let teams = kind == Kind::Emperor;
                 let core = GameType::validate_room(&setup, draft.players, teams);
                 assert_eq!(core, Ok(draft.kind.game(draft.players).unwrap()));
                 let sides = usize::from(teams) * 2;
@@ -482,6 +583,12 @@ mod tests {
         assert_eq!(draft.own.baron, Some(85));
         assert_eq!(draft.own_words(Lang::De, false), ["Leben des Barons: 85"]);
         assert_eq!(draft.own_words(Lang::De, true).len(), draft.asks().len());
+        // Twice what each ally has, whatever the decks and the page say.
+        let mut draft = TableDraft::with_decks("commander");
+        draft.play(Kind::Archenemy);
+        assert_eq!((draft.life, draft.boss_life()), (40, 80));
+        draft.life = 25;
+        assert_eq!(draft.own_words(Lang::En, true), ["Archenemy’s life: 50"]);
         assert!(draft.own_help(Lang::De).is_none());
         let hidden = TableDraft::of(Kind::Hidden);
         assert!(hidden.own_help(Lang::De).unwrap().contains("10"));

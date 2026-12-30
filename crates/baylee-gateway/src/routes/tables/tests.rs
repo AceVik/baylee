@@ -161,7 +161,15 @@ fn the_game_type_reaches_the_table_plan_and_the_rematch() {
             sizes: vec![2, 3],
             top_cards: 7,
         }),
+        SpecialGameType::Archenemy(baylee_core::preset::ArchenemySettings {
+            boss: 2,
+            boss_life: Some(71),
+            ally_life: Some(29),
+        }),
     ] {
+        if matches!(kind, SpecialGameType::Archenemy(_)) {
+            game.seats.truncate(4);
+        }
         game.setup.game_type = Some(kind);
         let preset = table_preset(&Blocks::default(), &game, 4)
             .map_err(|(status, _)| status)

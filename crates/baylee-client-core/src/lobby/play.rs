@@ -776,12 +776,16 @@ impl Lobby {
         let draft = self.room_edit.as_ref().filter(|d| d.host)?;
         let setup = &draft.update.setup;
         let game = self.games.iter().find(|game| game.id == draft.id);
-        Some(TableDraft::of_room(
+        let mut table = TableDraft::of_room(
             setup,
             draft.update.chairs,
             game.map_or(0, teams_of),
             game.map_or_default(|game| game.rules.pick()),
-        ))
+        );
+        table.you = game
+            .and_then(|game| game.seats.iter().position(|seat| seat.you))
+            .unwrap_or(0);
+        Some(table)
     }
 
     /// **Apply** from the page over a room this client hosts: the chairs, the
@@ -906,6 +910,8 @@ pub struct Marks {
     pub kind: Kind,
     /// Each chair's team, from one, and zero for a chair on its own.
     pub sides: Vec<u8>,
+    /// The chairs that wear a crown.
+    pub crowned: Vec<usize>,
     /// The modes the table adds, in the page's order.
     pub modes: Vec<TableMode>,
 }
@@ -914,15 +920,17 @@ impl Marks {
     /// Those of a listed or waiting table.
     #[must_use]
     pub fn of(game: &GameSummary) -> Self {
-        let kind = Kind::of_game(game);
+        let rules = baylee_cardtext::RulesPick::default();
+        let table = TableDraft::of_room(&game.setup, game.seats.len(), teams_of(game), rules);
         let side = |seat: &super::GameSeat| seat.team.unwrap_or(0);
         Self {
-            kind,
-            sides: if kind == Kind::Teams {
+            kind: table.kind,
+            sides: if table.kind == Kind::Teams {
                 game.seats.iter().map(side).collect()
             } else {
-                kind.sides(game.seats.len(), 2)
+                table.sides()
             },
+            crowned: table.crowned(),
             modes: game.setup.modes.each().collect(),
         }
     }

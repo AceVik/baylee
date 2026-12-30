@@ -20,6 +20,7 @@ fn hidden_teams_name_only_face_up_players_and_the_game_menu_checks_public_permis
         roles: None,
         final_traitor: None,
         winners: baylee_core::ids::SeatSet::new(),
+        archenemy: None,
         emperor: None,
     });
     assert!(with_role(Lang::De, "A".into(), None, &view, view.seat).contains('?'));
@@ -48,6 +49,7 @@ fn emperor_labels_follow_reach_and_local_draws() {
         roles: None,
         winners: SeatSet::new(),
         final_traitor: None,
+        archenemy: None,
         emperor: Some(baylee_view::EmperorTable {
             limited: true,
             choosing_defender: false,
@@ -103,6 +105,7 @@ fn a_role_label_comes_from_the_public_cards_or_the_readers_own_card() {
     view.table = Some(baylee_view::TableFacts {
         division: None,
         final_traitor: None,
+        archenemy: None,
         emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
@@ -772,4 +775,29 @@ fn phase_steps_and_turn_handoff_update_seat_bars_in_place() {
         all_texts.iter().any(|t| t == "17"),
         "opponent life updated to 17"
     );
+}
+
+#[test]
+fn archenemy_identifies_the_combat_declarers() {
+    let [lead, boss, mate, last] = [0, 1, 2, 3].map(PlayerId::new);
+    let mut view = ViewBuilder::new(4).build();
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Archenemy,
+        roles: None,
+        division: None,
+        final_traitor: None,
+        emperor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        archenemy: Some(baylee_view::ArchenemyTable {
+            boss,
+            primary: lead,
+            ally_primary: Some(lead),
+            active_members: [lead, mate, last].into_iter().collect(),
+        }),
+    });
+    let name = |p| with_role(Lang::De, "Name".into(), None, &view, p);
+    assert!(name(boss).contains("Erzfeind"));
+    assert!(name(boss).contains(Phrase::DeclaresBlocks.text(Lang::De)));
+    assert!(name(lead).contains(Phrase::DeclaresAttacks.text(Lang::De)));
+    assert!(!name(last).contains(Phrase::DeclaresAttacks.text(Lang::De)));
 }

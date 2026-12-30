@@ -241,6 +241,26 @@ pub(crate) fn choose_blocks_with_rules(
         .map(|f| f.power)
         .sum();
     let mut walkers = walkers_under_attack(board, &attacking);
+    // In Archenemy each teammate has a separate lethal threshold. Account
+    // for damage already stopped by a required or more profitable block.
+    let allied_danger = |id, taken: &BTreeSet<ObjectId>| {
+        if view.archenemy().is_none() {
+            return false;
+        }
+        let Defender::Player(ally) = aimed(id) else {
+            return false;
+        };
+        if ally == view.seat || !view.shares_turn(ally, view.seat) {
+            return false;
+        }
+        let power = attacking
+            .iter()
+            .filter(|&&a| !taken.contains(&a) && aimed(a) == Defender::Player(ally))
+            .filter_map(|&a| board.fighter(a))
+            .map(|a| a.power.max(0))
+            .fold(0, i32::saturating_add);
+        view.seat(ally).is_some_and(|p| power >= p.life)
+    };
     // Every attacker the engine offered a pairing against that the view
     // cannot describe. `Board::fighter` is three `?` in a row — the object, its
     // power, its toughness — and each of them reads to a caller as "no such
@@ -440,7 +460,8 @@ pub(crate) fn choose_blocks_with_rules(
                         if lethal {
                             at_me
                         } else {
-                            rescues(&walkers, aimed(*id), saved, blocker)
+                            allied_danger(*id, &taken)
+                                || rescues(&walkers, aimed(*id), saved, blocker)
                         },
                         !e.blocker_dies,
                         e.attacker_dies,
@@ -472,7 +493,7 @@ pub(crate) fn choose_blocks_with_rules(
             // whatever tramples through anyway.
             let saved = attacker.power - spillover(attacker, blocker);
             let at_me = aimed(attacker_id) == me;
-            let worth_it = if lethal && at_me {
+            let worth_it = if lethal && at_me || allied_danger(attacker_id, &taken) {
                 // Rule 1. Any block that stops damage is worth making, and a
                 // creature that dies for it has done its job.
                 saved > 0

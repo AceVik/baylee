@@ -33,7 +33,7 @@ impl GameState {
     /// Whether a player participates in the turn represented by this seat.
     #[must_use]
     pub fn turn_member(&self, player: PlayerId, leader: PlayerId) -> bool {
-        player == leader || (self.two_headed_giant && self.side_of(player) == self.side_of(leader))
+        player == leader || (self.shared_turns() && self.side_of(player) == self.side_of(leader))
     }
 
     /// Whether this is the player's own turn.

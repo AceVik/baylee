@@ -7,6 +7,18 @@ pub(in crate::lobby) mod drag;
 mod labels;
 pub(in crate::lobby) use labels::{Edit, editing, open, save};
 
+/// Match the starting total on the chair, in its details and in the seat picker.
+pub(super) fn life(setup: &baylee_core::preset::RoomSetup, at: u8) -> i32 {
+    if let Some(baylee_core::preset::SpecialGameType::Archenemy(s)) = setup.game_type {
+        return s.life(usize::from(at), setup.starting_life);
+    }
+    setup
+        .seats
+        .get(usize::from(at))
+        .and_then(|s| s.life)
+        .unwrap_or(setup.starting_life)
+}
+
 pub(super) fn label(game: &GameSummary, lang: Lang, team: u8) -> String {
     game.team_name(team).map_or_else(
         || Phrase::SeatSide.fill(lang, &[&team.to_string()]),
@@ -14,7 +26,18 @@ pub(super) fn label(game: &GameSummary, lang: Lang, team: u8) -> String {
     )
 }
 
-pub(super) fn side(game: &GameSummary, lang: Lang, team: Option<u8>) -> String {
+pub(super) fn side(game: &GameSummary, lang: Lang, at: u8, team: Option<u8>) -> String {
+    if let Some(baylee_core::preset::SpecialGameType::Archenemy(s)) = game.setup.game_type {
+        return (if at == s.boss {
+            Phrase::Archenemy
+        } else if at == u8::from(s.boss == 0) {
+            Phrase::AllyLeader
+        } else {
+            Phrase::ArchenemyAlly
+        })
+        .text(lang)
+        .to_owned();
+    }
     if matches!(
         game.setup.game_type,
         Some(baylee_core::preset::SpecialGameType::HiddenTeams(_))

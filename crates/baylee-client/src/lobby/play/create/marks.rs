@@ -13,7 +13,14 @@ pub(in crate::lobby) fn kind(
     height: f32,
 ) -> Entity {
     let size = seats::MARK.high(height);
-    seats::table(commands, kit, marks.kind, &marks.sides, &size)
+    seats::table(
+        commands,
+        kit,
+        marks.kind,
+        &marks.sides,
+        &marks.crowned,
+        &size,
+    )
 }
 
 /// The modes the table adds, each a small picture `height` units high.

@@ -397,7 +397,9 @@ async fn a_giant_team_starts_only_if_no_two_decks_of_its_sets_overlap() {
     let host = login(port, "gianthost", "Gianthost");
     let (game, seat_token) = room(port, &host, 4);
     let modes = json!({"planechase":{"sets":["First2009"]},"five_lands":true});
-    assert_eq!(read(port, &host, "/info")["table_modes"], modes);
+    let mut offered = modes.clone();
+    offered["same_deck"] = json!(true);
+    assert_eq!(read(port, &host, "/info")["table_modes"], offered);
     let configure = json!({
         "name": "giants", "chairs": 4,
         "setup": { "two_headed_giant": true, "starting_life": 30, "modes": modes },

@@ -40,9 +40,41 @@ pub enum SpecialGameType {
     /// Two teams of three, with a choice of spell and ability range.
     Emperor(EmperorSettings),
     /// One against the rest.
-    Archenemy,
+    Archenemy(ArchenemySettings),
     /// The sizes and reveal window, never the assignments.
     HiddenTeams(HiddenTeamsSettings),
+}
+
+/// A scheme-free table. Life totals are per player, even with commanders.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ArchenemySettings {
+    /// Zero-based chair, independent of who hosts the table.
+    pub boss: u8,
+    /// Defaults to twice the deck format's life.
+    pub boss_life: Option<i32>,
+    /// Defaults to the deck format's life for each ally.
+    pub ally_life: Option<i32>,
+}
+
+impl ArchenemySettings {
+    fn valid(self, chairs: usize) -> bool {
+        usize::from(self.boss) < chairs
+            && [self.boss_life, self.ally_life]
+                .into_iter()
+                .flatten()
+                .all(|life| (1..=999).contains(&life))
+    }
+
+    /// The two defaults are independent of each other.
+    #[must_use]
+    pub fn life(self, chair: usize, format_life: i32) -> i32 {
+        if chair == usize::from(self.boss) {
+            self.boss_life.unwrap_or(format_life.saturating_mul(2))
+        } else {
+            self.ally_life.unwrap_or(format_life)
+        }
+    }
 }
 
 /// How far spells and abilities reach. Combat always uses neighbours.
@@ -190,7 +222,7 @@ impl SpecialGameType {
             Self::Star => GameType::Star,
             Self::Traitor(_) => GameType::Traitor,
             Self::Emperor(_) => GameType::Emperor,
-            Self::Archenemy => GameType::Archenemy,
+            Self::Archenemy(_) => GameType::Archenemy,
             Self::HiddenTeams(_) => GameType::HiddenTeams,
         }
     }
@@ -269,7 +301,7 @@ impl GameType {
             Self::Star => (5..=5, true, Any, true),
             Self::Traitor => (4..=8, true, Any, true),
             Self::Emperor => (6..=6, true, Any, true),
-            Self::Archenemy => (3..=4, false, Any, false),
+            Self::Archenemy => (3..=4, true, Any, true),
         };
         GameTypeRules {
             seats,
@@ -323,6 +355,7 @@ impl GameType {
                 | Self::Traitor
                 | Self::HiddenTeams
                 | Self::Emperor
+                | Self::Archenemy
         )
     }
 
@@ -388,6 +421,11 @@ impl GameType {
         {
             return Err(PresetError::GameTypeConflict);
         }
+        if let Some(SpecialGameType::Archenemy(settings)) = &setup.game_type
+            && !settings.valid(chairs)
+        {
+            return Err(PresetError::GameTypeConflict);
+        }
         if let Some(SpecialGameType::Traitor(settings)) = &setup.game_type
             && !settings.valid()
         {
@@ -412,6 +450,11 @@ impl GameType {
         let giant = house.two_headed_giant;
         let kind = Self::resolve(chairs, teams, giant, house.game_type.as_ref());
         if let Some(special) = &house.game_type {
+            if let SpecialGameType::Archenemy(settings) = special
+                && !settings.valid(chairs)
+            {
+                return Err(PresetError::GameTypeConflict);
+            }
             if !kind.hosted() {
                 return Err(PresetError::UnsupportedGameType);
             }
@@ -449,7 +492,7 @@ impl GameType {
                 || !house.adventure.is_empty()
                 || !house.supplies.is_empty()
                 || !preset.modifiers.is_empty()
-                || preset.format == FormatId::Custom
+                || (preset.format == FormatId::Custom && kind != Self::Archenemy)
                 || (!kind.rules().commander
                     && (preset.format == FormatId::Commander
                         || preset.seats.iter().any(|s| !s.commanders.is_empty())))

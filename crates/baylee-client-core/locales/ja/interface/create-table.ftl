@@ -23,6 +23,7 @@ KindDraftAbout = カードを選んで、それでデッキを組みます。
 KindChaosAbout = 異なる3つのセットを順番に使うドラフトです。
 BaronLife = 男爵のライフ
 TruceSetting = 休戦ラウンド数
+KindArchenemyAbout = 1人が、力を合わせた残り全員と戦います。計略は使いません。
 TeamCardDepth = チームカードの深さ
 TeamCardHelp = チームカードはライブラリーの上から{ $depth }枚の中にあります。引いた人はチームを公開します。
 OwnSaid = { $name }：{ $value }

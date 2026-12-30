@@ -931,7 +931,10 @@ pub fn apply_room_setup(
     for at in 0..candidate.seats.len() {
         let settings = setup.seats.get(at);
         candidate.seats[at].starting_life = (!setup.two_headed_giant
-            && !matches!(special, Some(SpecialGameType::Traitor(_))))
+            && !matches!(
+                special,
+                Some(SpecialGameType::Traitor(_) | SpecialGameType::Archenemy(_))
+            ))
         .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
         if let Some(settings) = settings {
             for (position, line) in settings.permanents.iter().enumerate() {

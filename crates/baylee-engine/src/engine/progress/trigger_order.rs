@@ -224,7 +224,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn drop_triggers_without_target(&mut self) -> bool {
         // COMPAT(rules_revision 1): below it, a trigger without a legal target
         // is still offered for ordering.
-        if !self.house_rules.order_triggers || self.state.rules_revision < 1 {
+        if (!self.house_rules.order_triggers && self.state.archenemy().is_none())
+            || self.state.rules_revision < 1
+        {
             return false;
         }
         let Some(front) = self.trigger_queue.front() else {
@@ -256,7 +258,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(super) fn ask_trigger_order(&mut self) -> bool {
-        if !self.house_rules.order_triggers {
+        if !self.house_rules.order_triggers && self.state.archenemy().is_none() {
             return false;
         }
         let Some(front) = self.trigger_queue.front() else {
@@ -293,10 +295,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.pending_plan = Some(PlanKind::TriggerOrder);
         // The captain orders both heads' triggers. Individual controllers
         // still choose the modes and targets of their own abilities.
-        let player = self
-            .state
-            .other_head(controller)
-            .map_or(controller, |p| controller.min(p));
+        let player = self.state.turn_primary(controller);
         self.pending = Pending::Arrange {
             player,
             cards: (0..n).rev().map(ObjectId::queued_trigger).collect(),
@@ -433,7 +432,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     fn same_to_order(&self, a: &PendingTrigger, b: &PendingTrigger) -> bool {
         let aim = |t: &PendingTrigger| t.implicit_target.filter(|id| *id != t.source);
         if a.controller != b.controller
-            || (self.state.two_headed_giant() && a.event_player != b.event_player)
+            || (self.state.shared_turns() && a.event_player != b.event_player)
             || a.text != b.text
             || a.chosen_mode != b.chosen_mode
             || a.related_objects != b.related_objects

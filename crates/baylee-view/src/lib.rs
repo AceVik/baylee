@@ -82,7 +82,7 @@ pub use spectator::SpectatorView;
 mod table;
 pub use statics_stream::{MorePrints, StaticFrame, StaticLost, StaticReader, StaticSender};
 pub use status::ObjectStatus;
-pub use table::{EmperorTable, TableFacts, TeamTable};
+pub use table::{ArchenemyTable, EmperorTable, TableFacts, TeamTable};
 pub use turn::{DayNight, Phase, Step};
 
 /// Protocol version of the view payload. Bumped on any breaking change so a
@@ -397,7 +397,10 @@ pub use turn::{DayNight, Phase, Step};
 /// table snapshot holds.
 /// It also adds the public face-down deck count to the binary
 /// [`LogEvent::Planeswalked`] line, which carries no card identities.
-pub const VIEW_VERSION: u32 = 121;
+///
+/// 122 carries the Archenemy chair, members of the active team and combat
+/// declarers. Only the Archenemy payload uses the new layout.
+pub const VIEW_VERSION: u32 = 122;
 
 // ------------------------------------------------------------------- targets
 

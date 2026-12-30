@@ -32,6 +32,59 @@ pub fn sacrifice(card: CardIndex) {
     }
 }
 
+/// "If you sacrificed a creature this way, you may return another permanent
+/// card from your graveyard": the offer comes after every player has
+/// sacrificed, leaves out the card just sacrificed, and is not made to a
+/// caster who had nothing to sacrifice.
+pub fn sacrifice_returns_another(card: CardIndex, to: Zone) {
+    for revision in [8, RULES_REVISION] {
+        for sacrifices in [true, false] {
+            let mine: &[CardIndex] = if sacrifices { &[gray_ogre()] } else { &[] };
+            let mut e = lk::game_at(
+                revision,
+                SEED,
+                mine,
+                &[gray_ogre(), serra_angel()],
+                &[card, serra_angel()],
+                &[],
+            );
+            let buried = lk::into_graveyard(&mut e, P0, serra_angel());
+            let theirs = on_battlefield(&e, P1, serra_angel()).unwrap();
+            lk::float(&mut e, P0, &[(ManaColor::Black, 3), (ManaColor::Green, 1)]);
+            cast_with_floating(&mut e, P0, card);
+            lk::go_on(&mut e);
+            let own = on_battlefield(&e, P0, gray_ogre());
+            if matches!(e.pending(), Pending::ChooseCards { player: P0, .. }) {
+                lk::choose(&mut e, own.as_slice());
+            }
+            lk::choose(&mut e, &[theirs]);
+            assert_eq!(lk::zone_of(&e, theirs), Zone::Graveyard);
+            if let Some(own) = own {
+                assert_eq!(lk::zone_of(&e, own), Zone::Graveyard);
+                let Pending::ChooseCards {
+                    player,
+                    options,
+                    min,
+                    max,
+                    ..
+                } = e.pending()
+                else {
+                    panic!("rev {revision}: no card offered, got {:?}", e.pending());
+                };
+                assert_eq!((*player, *min, *max), (P0, 0, 1));
+                assert_eq!(options, &[buried], "another permanent card");
+                lk::choose(&mut e, &[buried]);
+            }
+            pass_until(&mut e, stack_is_empty);
+            assert_eq!(
+                lk::zone_of(&e, buried),
+                if sacrifices { to } else { Zone::Graveyard },
+                "rev {revision}, sacrificed: {sacrifices}"
+            );
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum Hand {
     Ghoul,

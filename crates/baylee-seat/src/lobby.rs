@@ -560,6 +560,50 @@ impl Lobby {
         Ok(())
     }
 
+    /// Says ready as soon as the room lets this seat, and returns once it
+    /// counts as ready: at a table whose players share one deck, only after
+    /// its host has named the list. A room its host started meanwhile plays
+    /// with this seat in it, so it is as good as ready.
+    ///
+    /// # Errors
+    /// When the room is gone, closed or refuses the seat.
+    pub async fn be_ready(
+        &self,
+        session: &Session,
+        game_id: &str,
+        every: Duration,
+    ) -> anyhow::Result<()> {
+        loop {
+            match self.room(session, game_id).await? {
+                Some(room) if room.playing() => return Ok(()),
+                Some(room) if room.waiting() => {
+                    if room.should_ready() {
+                        return self.ready_unless_playing(session, game_id).await;
+                    }
+                    if room.seats.iter().any(|seat| seat.you && seat.ready) {
+                        return Ok(());
+                    }
+                    tokio::time::sleep(every).await;
+                }
+                Some(room) => bail!("the room {game_id} is {}", room.state),
+                None => bail!("the room {game_id} is gone"),
+            }
+        }
+    }
+
+    /// Says ready. The gateway counts a host's own chair ready once it holds
+    /// a deck, so the host may start the room before a slow bridge says so;
+    /// that room plays, and the refusal means nothing.
+    async fn ready_unless_playing(&self, session: &Session, game_id: &str) -> anyhow::Result<()> {
+        let Err(refused) = self.ready(session, game_id).await else {
+            return Ok(());
+        };
+        match self.room(session, game_id).await? {
+            Some(room) if room.playing() => Ok(()),
+            _ => Err(refused),
+        }
+    }
+
     /// Waits, looking every `every`, until the room's game is on, saying
     /// ready again whenever the room lists this session's chair as not
     /// ready: a host rearranging the table takes every player's yes back,
@@ -579,7 +623,7 @@ impl Lobby {
                 Some(room) if room.playing() => return Ok(()),
                 Some(room) if room.waiting() => {
                     if room.should_ready() {
-                        self.ready(session, game_id).await?;
+                        self.ready_unless_playing(session, game_id).await?;
                     }
                     tokio::time::sleep(every).await;
                 }
@@ -805,6 +849,38 @@ impl Lobby {
         answer
             .expect_ok("file the game's reports")?
             .string("report_id")
+    }
+
+    /// [`Lobby::be_ready`] for a chair held on its host's ticket. A chair
+    /// whose host picks its deck waits for that deck, and reads it first.
+    ///
+    /// # Errors
+    /// When the room is gone, closed or refuses the chair, or the deck its
+    /// host picked cannot be read.
+    pub async fn be_chair_ready(&self, chair: &Chair, every: Duration) -> anyhow::Result<()> {
+        loop {
+            match self.chair_status(chair).await? {
+                Some(status) if status.state == "playing" => return Ok(()),
+                Some(status) if status.state == "waiting" => {
+                    if status.ready {
+                        return Ok(());
+                    }
+                    if !status.mcp_deck_locked {
+                        return self.chair_ready(chair).await;
+                    }
+                    if let Some(mut deck) = status.deck {
+                        deck.resolve()?;
+                        return self.chair_ready(chair).await;
+                    }
+                    tokio::time::sleep(every).await;
+                }
+                Some(status) => bail!("the room {} is {}", chair.game_id, status.state),
+                None => bail!(
+                    "the room {} is gone, or its host took the chair back",
+                    chair.game_id
+                ),
+            }
+        }
     }
 
     /// [`Lobby::wait_for_start`] for a chair taken on a host's ticket,

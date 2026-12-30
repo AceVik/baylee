@@ -780,7 +780,7 @@ pub(super) fn attackers_declared_against(
         let owner = state
             .object_or_departed(object)
             .map_or(state.turn.active, |o| o.controller);
-        if attackers.contains(&owner) && (!state.two_headed_giant() || declaring == Some(owner)) {
+        if attackers.contains(&owner) && (!state.shared_turns() || declaring == Some(owner)) {
             first_idx = Some(i);
             attacking_player = Some(owner);
             break;

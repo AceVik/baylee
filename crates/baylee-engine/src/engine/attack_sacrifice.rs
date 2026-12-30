@@ -260,8 +260,8 @@ fn options(
     }
 }
 
-/// The two pools are independent, but both sets of Phyrexian symbols
-/// must fit in the team's one remaining life total.
+/// Check each pool and its controller's life. Only the Giant heads
+/// must also fit both payments in the team's remaining life.
 fn affordable<'a>(
     state: &GameState,
     taxes: &CombatTaxes,
@@ -289,7 +289,7 @@ fn affordable<'a>(
         };
         total = total.saturating_add(life);
     }
-    state.can_pay_life(taxes.primary.player, total)
+    state.archenemy().is_some() || state.can_pay_life(taxes.primary.player, total)
 }
 
 /// Whether mandatory permanent-choice `costs` can all still be paid from what
@@ -570,7 +570,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(work) = self.attack_sacrifice.take() else {
             return false;
         };
-        if valid_payments(&self.state, work.player, &work.attackers, &work.payments)
+        if self.still_declarable(&work)
+            && valid_payments(&self.state, work.player, &work.attackers, &work.payments)
             && payable(
                 &self.state,
                 work.player,
@@ -588,6 +589,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.awaiting_answer = false;
         self.run_until_choice();
         true
+    }
+
+    /// Whether everything the unpaid declaration names is still in the game:
+    /// a player who leaves takes their creatures along and is attacked no
+    /// more (CR 508.1b, CR 800.4a).
+    fn still_declarable(&self, work: &AttackSacrificeWork) -> bool {
+        // COMPAT(rules_revision 9): below it the declaration went on at a
+        // player who had left, and asked about a creature that left with them.
+        if self.state.rules_revision < 9 {
+            return true;
+        }
+        let legal = crate::combat::defender_options(&self.state, work.player);
+        work.attackers.iter().all(|(creature, defending)| {
+            legal.contains(defending)
+                && self
+                    .state
+                    .object(*creature)
+                    .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield)
+        })
     }
 
     #[allow(clippy::too_many_lines)]

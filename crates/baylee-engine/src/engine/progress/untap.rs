@@ -345,6 +345,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .iter()
                     .filter(|id| counted(**id) && !chosen.contains(id) && !open.contains(id)),
             );
+            if self.state.archenemy().is_some()
+                && let Some(next) = self.active_heads().find(|&head| head > active)
+            {
+                return self.choose_untaps(next, stays);
+            }
             if active == self.state.turn.active
                 && let Some(partner) = self.state.other_head(active)
             {

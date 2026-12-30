@@ -966,7 +966,29 @@ impl<'a> Table<'a> {
     fn game_type(&self, text: &mut String) {
         let Some(table) = self.view.table else { return };
         let me = self.view.seat;
-        if let Some(division) = table.division {
+        if let Some(t) = table.archenemy {
+            let _ = writeln!(
+                text,
+                "Archenemy without schemes. {} plays alone and must defeat all allies. All other players win together by defeating the archenemy. Allies take one shared turn. Each controller pays their own costs and keeps separate life, mana and cards.",
+                Self::player_id(t.boss)
+            );
+            let _ = writeln!(
+                text,
+                "{} declares all attacks this turn.",
+                Self::player_id(t.primary)
+            );
+            if let Some(p) = if t.primary == t.boss {
+                t.ally_primary
+            } else {
+                Some(t.boss)
+            } {
+                let _ = writeln!(
+                    text,
+                    "{} declares all blocks. Allies may block for each other.",
+                    Self::player_id(p)
+                );
+            }
+        } else if let Some(division) = table.division {
             let sizes = division
                 .sizes
                 .into_iter()

@@ -10,6 +10,41 @@ fn seats(n: u8) -> Vec<PlayerId> {
     (0..n).map(PlayerId::new).collect()
 }
 
+#[test]
+fn archenemy_keeps_the_turn_label_clear_and_the_chairs_pickable() {
+    use baylee_client_core::tableview::WindowClass;
+    for window in [
+        Vec2::new(1920., 1080.),
+        Vec2::new(1366., 768.),
+        Vec2::new(844., 390.),
+    ] {
+        let canvas = Canvas::hud(window).below_the_pill();
+        for n in [3, 4] {
+            for solo in seats(n) {
+                let mut group: Vec<_> = seats(n)
+                    .into_iter()
+                    .map(|p| Seat::on(p, Some(if p == solo { 1 } else { 2 })))
+                    .collect();
+                for _ in 0..n {
+                    let layout = TableLayout::seated(&group, canvas.aspect(), None);
+                    let lens = Lens::new(CameraRig::home(&layout, canvas), window);
+                    for seat in layout.on_felt() {
+                        if canvas.class() == WindowClass::Phone && !seat.is_local {
+                            continue;
+                        }
+                        let at = lens.project(seat.center).unwrap();
+                        assert!(at.y >= canvas.top && at.y < window.y - canvas.bottom);
+                        assert!(at.x >= 0. && at.x <= window.x);
+                        let picked = lens.on_plane(at, TABLE_Y).unwrap();
+                        assert!(picked.distance(to_world(seat.center, TABLE_Y)) < 0.01);
+                    }
+                    group.rotate_left(1);
+                }
+            }
+        }
+    }
+}
+
 /// Where a point on the felt lands, in normalised device coordinates.
 ///
 /// Written out forwards on purpose: [`CameraRig::home`] inverts the same

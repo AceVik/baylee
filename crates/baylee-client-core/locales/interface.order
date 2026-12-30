@@ -7296,6 +7296,18 @@ LostEmperorYou
 LostEmperorOther
 LogLostEmperorYou
 EmperorUnavailable
+Archenemy
+ArchenemySeat
+ArchenemyLife
+ArchenemyRules
+AllyLeader
+ArchenemyAlly
+DeclaresAttacks
+DeclaresBlocks
+AlliesTurn
+ArchenemyTurn
+OpeningAction
+OpeningPass
 ManageDidReportTokenCreated
 ManageDidReportTokenRevoked
 ManageDidPictureKept
@@ -7326,3 +7338,4 @@ TeamCardDepth
 TeamCardHelp
 OwnSaid
 ModeOnlyWith
+KindArchenemyAbout

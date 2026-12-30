@@ -756,7 +756,7 @@ impl<'a> AttackRules<'a> {
     pub const fn reaching(self, mana: u64) -> Self {
         self.with_reach(super::ManaReach {
             primary: mana,
-            partner: None,
+            others: [None; 2],
         })
     }
 

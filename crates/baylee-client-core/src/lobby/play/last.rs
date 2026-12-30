@@ -104,6 +104,7 @@ mod tests {
             (Kind::Traitor, 7, 2),
             (Kind::Hidden, 7, 2),
             (Kind::Emperor, 6, 2),
+            (Kind::Archenemy, 3, 2),
         ] {
             let mut draft = TableDraft::with_decks("modern");
             draft.play(kind);

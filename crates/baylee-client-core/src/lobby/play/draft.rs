@@ -34,6 +34,9 @@ pub struct TableDraft {
     pub players: usize,
     /// Starting life: each player's, or each team's where it shares one.
     pub life: i32,
+    /// Which chair is the player's own: the first, until a waiting room says
+    /// otherwise.
+    pub you: usize,
     /// Free mulligans.
     pub mulligans: u8,
     /// A listed clock or the host's exact duration.
@@ -113,6 +116,7 @@ impl Default for TableDraft {
             loop_policy: LoopPolicy::Off,
             players: 4,
             life: room.starting_life,
+            you: 0,
             mulligans: room.free_mulligans,
             clock: ClockChoice::Preset(0),
             spectators: None,
@@ -171,7 +175,11 @@ impl TableDraft {
             own: Settings::of_room(setup),
             ..Self::default()
         };
+        if let Some(baylee_core::preset::SpecialGameType::Archenemy(archenemy)) = &setup.game_type {
+            draft.life = archenemy.ally_life.unwrap_or(draft.life);
+        }
         // Twice the life is what nobody set.
+        draft.own.boss_life = draft.own.boss_life.filter(|life| *life != draft.life * 2);
         draft.own.baron = draft.own.baron.filter(|life| *life != draft.life * 2);
         draft
     }
@@ -289,7 +297,7 @@ impl TableDraft {
         {
             self.teams = *usual;
         }
-        self.keep_sizes();
+        self.keep_own();
     }
 
     /// Plays decks of one choice, at the life they start with.
@@ -403,9 +411,13 @@ impl TableDraft {
         }
     }
 
-    /// Each chair's team, for a type that has teams to deal.
+    /// Each chair's side, from one, and zero for a chair on its own.
     #[must_use]
     pub fn sides(&self) -> Vec<u8> {
+        if self.kind == Kind::Archenemy {
+            let side = |at| if at == self.own.boss { 1 } else { 2 };
+            return (0..self.players).map(side).collect();
+        }
         self.kind.sides(self.players, self.teams)
     }
 

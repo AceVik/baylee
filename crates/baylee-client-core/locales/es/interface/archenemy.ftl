@@ -1,0 +1,12 @@
+Archenemy = Archienemigo
+ArchenemySeat = Asiento del archienemigo
+ArchenemyLife = Vidas del archienemigo
+ArchenemyRules = Sin planes. El archienemigo empieza y gana si derrota a todos los aliados. Los aliados ganan si derrotan al archienemigo. Comparten turno y cada uno conserva sus vidas y su maná. El líder declara atacantes y bloqueadoras por todo el equipo.
+AllyLeader = Líder
+ArchenemyAlly = Aliado
+DeclaresAttacks = Declara atacantes
+DeclaresBlocks = Declara bloqueadoras
+AlliesTurn = Turno de los aliados
+ArchenemyTurn = Turno del archienemigo
+OpeningAction = Usa una carta de tu mano inicial o pasa
+OpeningPass = No hay acciones iniciales disponibles. Continúa.

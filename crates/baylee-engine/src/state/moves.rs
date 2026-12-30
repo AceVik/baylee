@@ -2199,6 +2199,7 @@ impl GameState {
             // would make the draw step's first card the turn's second.
             let first_in_draw_step = self.next_draw_is_first_in_draw_step(player);
             if first_in_draw_step {
+                self.mark_draw_step(player);
                 if self.turn.active == player {
                     self.per_turn.drew_in_draw_step = true;
                 } else {
@@ -2265,7 +2266,9 @@ impl GameState {
     /// was drawn leaves the next one the first.
     pub(crate) fn next_draw_is_first_in_draw_step(&self, player: PlayerId) -> bool {
         self.in_own_draw_step(player)
-            && if self.turn.active == player {
+            && if let Some(start) = self.member_start(player) {
+                !start.drew
+            } else if self.turn.active == player {
                 !self.per_turn.drew_in_draw_step
             } else {
                 !self.per_turn.other_head.drew_in_draw_step

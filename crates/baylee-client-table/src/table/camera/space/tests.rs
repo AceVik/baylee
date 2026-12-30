@@ -25,6 +25,7 @@ fn emperor_keeps_the_crowns_between_the_generals_from_every_chair() {
                 defender: None,
                 drawn: SeatSet::new(),
             }),
+            archenemy: None,
         });
         for (width, height) in [(1920., 1080.), (1366., 768.), (844., 390.)] {
             let mut duel = Duel {

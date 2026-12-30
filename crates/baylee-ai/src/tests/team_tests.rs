@@ -45,6 +45,7 @@ fn emperor_targets_follow_the_offer_even_when_the_far_emperor_is_visible() {
                 defender: None,
                 drawn: SeatSet::new(),
             }),
+            archenemy: None,
         });
         let question = Pending::ChooseTargets {
             player: v.seat,

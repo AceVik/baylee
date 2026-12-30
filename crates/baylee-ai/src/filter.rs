@@ -1625,9 +1625,7 @@ impl HeuristicAgent {
             PlayerRel::You => vec![view.seat],
             PlayerRel::EachPlayer => every().collect(),
             PlayerRel::ActivePlayer => every().filter(|p| *p == view.active).collect(),
-            PlayerRel::NonactivePlayers => every()
-                .filter(|p| *p != view.active && Some(*p) != view.active_partner)
-                .collect(),
+            PlayerRel::NonactivePlayers => every().filter(|p| !view.is_active(*p)).collect(),
             // The one seat with strictly the most life, as the view shows
             // every seat's life; nobody on a tie.
             PlayerRel::MostLife => {
@@ -1779,9 +1777,7 @@ fn player_rel_for_seat(
         PlayerRel::You => Some(seat == view.seat),
         PlayerRel::Opponent | PlayerRel::EachOpponent => Some(agent.hostile(seat, view.seat)),
         PlayerRel::ActivePlayer => Some(seat == view.active),
-        PlayerRel::NonactivePlayers => {
-            Some(seat != view.active && Some(seat) != view.active_partner)
-        }
+        PlayerRel::NonactivePlayers => Some(!view.is_active(seat)),
         PlayerRel::EachPlayer => Some(true),
         PlayerRel::EachOtherPlayer => Some(seat != view.seat),
         PlayerRel::EnchantedPlayer => {

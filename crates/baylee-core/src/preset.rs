@@ -144,8 +144,8 @@ mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod game_type;
 pub use game_type::{
-    EmperorRange, EmperorSettings, GameType, GameTypeRules, HiddenTeamsSettings, Role, SameDeck,
-    SpecialGameType, TraitorSettings, TraitorTable, star_enemies,
+    ArchenemySettings, EmperorRange, EmperorSettings, GameType, GameTypeRules, HiddenTeamsSettings,
+    Role, SameDeck, SpecialGameType, TraitorSettings, TraitorTable, star_enemies,
 };
 mod modes;
 pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableMode, TableModes};

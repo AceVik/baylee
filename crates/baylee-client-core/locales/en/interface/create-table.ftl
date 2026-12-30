@@ -73,6 +73,9 @@ BaronLife = The Baron’s life
 # A Traitor table's own setting: for how many rounds nobody may attack the Baron's side.
 TruceSetting = Rounds of truce
 
+# What Archenemy is, for somebody who never played it; those who did miss the schemes.
+KindArchenemyAbout = One against all the others together. Played without schemes.
+
 # A Hidden Teams table's own setting: among how many of the top cards of a library the card lies that carries its player's team.
 TeamCardDepth = Team card depth
 

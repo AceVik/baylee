@@ -7,8 +7,8 @@ use crate::lobby::{Hub, central};
 use api::ai::AiOpponents;
 use api::{QueueState, Rank};
 use baylee_client_core::aiplayers::Opponents;
-use baylee_client_core::lobby::play::{Kind, TableDraft};
 use baylee_client_core::lobby::play::own::Own;
+use baylee_client_core::lobby::play::{Kind, TableDraft};
 use baylee_client_core::lobby::{
     DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent, SeatKind,
 };
@@ -634,6 +634,7 @@ pub(crate) fn typed_tables(state: &mut LobbyState) -> bool {
         ("Wer hält zum Baron?", Kind::Traitor, 7, &[]),
         ("Verdeckte Karten", Kind::Hidden, 6, &[]),
         ("Kaiserwetter", Kind::Emperor, 6, &TableMode::ALL[1..2]),
+        ("Alle gegen Mistral", Kind::Archenemy, 4, &TableMode::ALL[..1]),
         ("Offenes Duell", Kind::FreeForAll, 2, &TableMode::ALL[2..]),
     ]
     .map(|(name, kind, chairs, modes)| {

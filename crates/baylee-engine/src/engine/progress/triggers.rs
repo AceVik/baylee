@@ -412,7 +412,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         spec: baylee_cards_dsl::TargetSpec,
     ) -> baylee_cards_dsl::TargetSpec {
         use baylee_cards_dsl::{TargetSpec, Trigger};
-        if self.state.two_headed_giant()
+        if self.state.shared_turns()
             && let Some(bound) = crate::trigger::shared_step::bind_target(trigger, spec)
         {
             return bound;

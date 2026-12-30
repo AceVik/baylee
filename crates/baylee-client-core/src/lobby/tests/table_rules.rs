@@ -364,7 +364,10 @@ fn a_room_leaves_its_teams_before_it_plays_a_named_type() {
         let Some(LobbyRequest::ConfigureRoom { update, .. }) = asked else {
             panic!("{kind:?}: {asked:?}");
         };
-        assert_eq!((update.chairs, &update.setup.game_type), (chairs, &draft.setup().game_type));
+        assert_eq!(
+            (update.chairs, &update.setup.game_type),
+            (chairs, &draft.setup().game_type)
+        );
         lobby.busy = false;
         assert_eq!(lobby.take_pending_setup(), None, "{kind:?}");
     }

@@ -24,6 +24,54 @@ fn traitor() -> SpecialGameType {
     SpecialGameType::Traitor(TraitorSettings::default())
 }
 
+#[test]
+fn archenemy_allies_roll_separately_and_the_next_lead_inherits_the_plane() {
+    let mut settings = four_seats(false);
+    settings.house_rules.starting_player = None;
+    settings.house_rules.game_type = Some(SpecialGameType::Archenemy(
+        baylee_core::preset::ArchenemySettings {
+            boss: B.get(),
+            ..Default::default()
+        },
+    ));
+    let mut game = game(&settings, vec![plane(HILL, "Hill", &[])]);
+    while let Pending::Mulligan { player, .. } = *game.pending() {
+        game.apply(player, PlayerAction::MulliganKeep).unwrap();
+    }
+    while let Pending::ChooseCards {
+        player,
+        prompt: crate::choice::ChoicePrompt::OpeningHandAction,
+        ..
+    } = *game.pending()
+    {
+        game.apply(player, PlayerAction::ChooseObjects { objects: vec![] })
+            .unwrap();
+    }
+    to_main(&mut game, B);
+    check_owner(&game, B);
+    to_main(&mut game, A);
+    check_owner(&game, A);
+    let plane = up(&game);
+    for seat in [A, C, D] {
+        if seat == D {
+            // C's action reopened the priority round for the entire team.
+            assert_eq!(offer(&game).0, A);
+            game.apply(A, PlayerAction::PassPriority).unwrap();
+        }
+        assert_eq!(offer(&game).0, seat);
+        assert_eq!(cost(&game), Some(0));
+        add_pool(&mut game, seat, ManaColor::Green, 1);
+        next_face(&mut game, 2);
+        game.apply(seat, ROLL).unwrap();
+        assert_eq!(cost(&game), Some(1));
+        game.apply(seat, PlayerAction::PassPriority).unwrap();
+    }
+    game.apply(A, PlayerAction::Concede).unwrap();
+    assert_eq!(game.state.turn.active, C);
+    assert_eq!(up(&game), plane);
+    check_owner(&game, C);
+}
+
 fn holder(game: &Bench, role: Role) -> PlayerId {
     (0..5)
         .map(PlayerId::new)

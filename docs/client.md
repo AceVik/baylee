@@ -15,6 +15,14 @@ everyone sees every role, including in the last frame of a replay. The
 result names the Traitor even if the card stayed down throughout play.
 Star keeps both neighbours on the board as neutral players.
 
+In Archenemy the ring seats the archenemy opposite the allied row.
+The step lights follow the living members taking the turn together.
+Seat labels identify the players who declare attacks and blocks.
+The hand, mana window and life counter still belong to each player.
+Each nonempty opening hand gets a chance to act or pass. The automatic
+pass for empty priority windows is off at this table, so a pause cannot
+identify a hand with a response. Explicit passes and stops still work.
+
 In [Emperor](emperor.md) each row has a crown between two shields. The
 seat bar marks legal defenders while you choose attackers. Seat hints
 explain wide or official range. Select a ready creature to find deployment,

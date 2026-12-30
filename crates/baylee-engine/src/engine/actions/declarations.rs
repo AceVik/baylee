@@ -59,6 +59,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .copied()
             .chain(legal.abilities.iter().map(|&(source, _)| source))
             .collect();
+        if self.state.archenemy().is_some() {
+            // A joint declaration and its payment stops are public. Any
+            // card in hand might be a Spirit Guide. Only the payer sees
+            // which of them can actually make mana in the window.
+            sources.extend_from_slice(
+                self.state
+                    .zones
+                    .list(crate::zone::ZoneLocation::Hand(player)),
+            );
+        }
         sources.sort_unstable();
         sources.dedup();
         u64::try_from(sources.len() + legal.granted_actions.len()).unwrap_or(u64::MAX)
@@ -173,7 +183,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .map(|cost| AttackSacrificeCost::from(cost).for_payer(player, tax.player)),
             );
         }
-        if !self.state.can_pay_life(player, taxes.life()) {
+        if !taxes.can_pay_life(&self.state) {
             return Err(EngineError::IllegalAction(
                 "cannot pay life required to declare those attackers",
             ));
@@ -311,7 +321,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 "chosen permanents no longer pay the attack sacrifice cost",
             ));
         }
-        if !self.state.can_pay_life(player, taxes.life()) {
+        if !taxes.can_pay_life(&self.state) {
             return Err(EngineError::IllegalAction(
                 "cannot pay life required to declare those attackers",
             ));
@@ -923,12 +933,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         opened: &super::WindowStart,
     ) -> bool {
         self.awaiting_answer = false;
-        let ok = if tapped.is_empty() && !self.state.two_headed_giant() {
+        let ok = if tapped.is_empty() && !self.state.shared_turns() {
             self.declare_blockers_paying(defending, blockers, false)
                 .is_ok()
         } else {
             let rules = combat::BlockRules::new(&self.state);
-            let legal = if self.state.two_headed_giant() {
+            let legal = if self.state.shared_turns() {
                 self.validate_blocks(&rules, defending, blockers, false)
                     .is_ok()
             } else {
@@ -936,7 +946,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.state.combat.is_attacking(a) && rules.can_declare(defending, b, a)
                 })
             };
-            let locked = if self.state.two_headed_giant() {
+            let locked = if self.state.shared_turns() {
                 taxes.clone()
             } else {
                 self.block_taxes(&rules, defending, blockers, false)

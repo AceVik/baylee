@@ -175,6 +175,15 @@ kinds! {
         crowned: &[1, 4],
         own: &[Own::Range],
     }
+    /// One against all the others together (CR 904).
+    Archenemy {
+        types: &[GameType::Archenemy],
+        name: Phrase::Archenemy,
+        about: Phrase::KindArchenemyAbout,
+        crowned: &[0],
+        camps: &[1, 2, 2, 2],
+        own: &[Own::Boss, Own::BossLife],
+    }
     /// A booster draft.
     Draft {
         packs: Some(Packs::Draft),
@@ -400,7 +409,8 @@ mod tests {
                 Kind::Star,
                 Kind::Traitor,
                 Kind::Hidden,
-                Kind::Emperor
+                Kind::Emperor,
+                Kind::Archenemy
             ]
         );
     }
@@ -429,7 +439,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen, (7 + 7 + 1 + 1 + 5 + 7 + 1) * 7 * (1 << MODES.len()));
+        assert_eq!(
+            seen,
+            (7 + 7 + 1 + 1 + 5 + 7 + 1 + 2) * 7 * (1 << MODES.len())
+        );
     }
 
     #[test]

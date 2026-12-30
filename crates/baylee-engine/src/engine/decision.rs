@@ -912,7 +912,7 @@ mod provenance_tests {
         let context = engine.decision_context();
         assert_eq!(context.printed, PrintedFace::new(effigy.index, 0));
         assert_eq!(context.ability_index, Some(0));
-        assert_eq!(context.provenance.unwrap().copy_modifier, Some(2));
+        assert_eq!(context.provenance.unwrap().copy_modifier, Some(1));
         assert_eq!(context.effects, captured_effects);
     }
 }

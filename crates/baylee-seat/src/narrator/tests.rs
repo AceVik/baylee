@@ -840,6 +840,7 @@ fn emperor_prompt_names_the_protected_chair_and_reachable_seats() {
         roles: None,
         winners: SeatSet::new(),
         final_traitor: None,
+        archenemy: None,
         emperor: Some(baylee_view::EmperorTable {
             limited: true,
             choosing_defender: false,
@@ -896,6 +897,7 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
     view.table = Some(baylee_view::TableFacts {
         division: None,
         final_traitor: None,
+        archenemy: None,
         emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
@@ -958,6 +960,7 @@ fn hidden_teams_tell_the_model_only_face_up_teams_even_when_allowed_to_share() {
         game_type: baylee_core::preset::GameType::HiddenTeams,
         roles: None,
         winners: baylee_core::ids::SeatSet::new(),
+        archenemy: None,
         emperor: None,
     });
     let pending = priority(&view);
@@ -985,6 +988,7 @@ fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
     view.table = Some(baylee_view::TableFacts {
         division: None,
         final_traitor: None,
+        archenemy: None,
         emperor: None,
         game_type: baylee_core::preset::GameType::Star,
         roles: None,
@@ -3218,4 +3222,32 @@ fn optional_search_explains_both_library_outcomes() {
         .text;
     assert!(text.contains("search and then shuffle"));
     assert!(text.contains("leave the library untouched"));
+}
+
+#[test]
+fn archenemy_prompt_names_the_lead_and_individual_payments() {
+    let [lead, boss, mate, last] = [0, 1, 2, 3].map(baylee_core::ids::PlayerId::new);
+    let (mut view, log) = board();
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Archenemy,
+        roles: None,
+        division: None,
+        final_traitor: None,
+        emperor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        archenemy: Some(baylee_view::ArchenemyTable {
+            boss,
+            primary: lead,
+            ally_primary: Some(lead),
+            active_members: [lead, mate, last].into_iter().collect(),
+        }),
+    });
+    let pending = priority(&view);
+    let request = request(view, pending, log);
+    let mut narrator = Narrator::new(&request.context);
+    narrator.hear(&request.log);
+    let text = narrator.wake(&request, &[], None).text;
+    assert!(text.contains("Archenemy without schemes"));
+    assert!(text.contains("declares all attacks") && text.contains("declares all blocks"));
+    assert!(text.contains("Each controller pays their own costs"));
 }

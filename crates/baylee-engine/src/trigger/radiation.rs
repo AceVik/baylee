@@ -15,7 +15,7 @@ pub(super) fn collect(
     events: &[JournalEntry],
     triggers: &mut Vec<PendingTrigger>,
 ) {
-    for player in state.heads(state.turn.active) {
+    for player in state.turn_members(state.turn.active) {
         if state.has_left(player) || state.players[usize::from(player.get())].rad == 0 {
             continue;
         }

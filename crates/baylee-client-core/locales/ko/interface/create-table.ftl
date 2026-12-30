@@ -23,6 +23,7 @@ KindDraftAbout = 먼저 카드를 고르고, 그 카드로 덱을 만듭니다.
 KindChaosAbout = 서로 다른 세 세트를 차례로 쓰는 드래프트입니다.
 BaronLife = 남작의 생명점
 TruceSetting = 휴전 라운드
+KindArchenemyAbout = 한 명이 힘을 합친 나머지 모두와 싸웁니다. 계략 카드는 사용하지 않습니다.
 TeamCardDepth = 팀 카드 깊이
 TeamCardHelp = 팀 카드는 서고 맨 위 { $depth }장 안에 있습니다. 자기 팀 카드를 뽑으면 팀이 공개됩니다.
 OwnSaid = { $name }: { $value }

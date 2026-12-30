@@ -278,6 +278,7 @@ fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFact
         portrait: None,
         colour: palette::ACCENT,
         team: None,
+        side_label: None,
         plate: SeatPlate::of(view, PlayerId::new(at)).expect("a seat"),
         role: if at == 0 {
             SeatRole::Present

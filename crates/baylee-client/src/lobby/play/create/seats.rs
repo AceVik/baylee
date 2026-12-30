@@ -314,6 +314,10 @@ struct Table<'a> {
     size: &'a Size,
     kind: Kind,
     sides: &'a [u8],
+    /// The chairs that wear a crown.
+    crowned: &'a [usize],
+    /// The player's own chair, which stands nearest.
+    you: usize,
     /// Its lines go along with chairs that walk ([`settle`]).
     walks: bool,
 }
@@ -325,11 +329,19 @@ impl Table<'_> {
 
     fn at(&self, chair: usize) -> Vec2 {
         let ring = Vec2::new(self.px(self.size.ring.x), self.px(self.size.ring.y));
-        place(self.kind, chair, self.sides.len()) * ring
+        let total = self.sides.len().max(1);
+        let from_you = if self.kind == Kind::Giant {
+            // The pairs change places, and so do the two of a pair.
+            let pair = (chair / 2 + total - self.you / 2) % (total / 2).max(1);
+            pair * 2 + (chair + self.you) % 2
+        } else {
+            (chair + total - self.you % total) % total
+        };
+        place(self.kind, from_you, total) * ring
     }
 
     fn crowned(&self, chair: usize) -> bool {
-        self.kind.row().crowned.contains(&chair)
+        self.crowned.contains(&chair)
     }
 
     /// A chair's colour: its team's, its own where everybody plays alone,
@@ -466,20 +478,21 @@ impl Table<'_> {
                 self.strand(commands, table, bond, look);
             }
         }
-        for one in 1..total {
+        for one in 0..total {
             for two in one + 1..total {
-                if self.fights(one, two) && total <= 6 {
+                if one != self.you && two != self.you && self.fights(one, two) && total <= 6 {
                     let look = (1., tokens::INK.with_alpha(0.16));
                     self.strand(commands, table, whole([one, two], false), look);
                 }
             }
         }
-        for other in (1..total).filter(|other| self.fights(0, *other)) {
+        for other in (0..total).filter(|other| *other != self.you && self.fights(self.you, *other))
+        {
             let colour = self.tint(other).with_alpha(0.85);
             for piece in 0..self.size.pieces {
                 let part = |n: u8| f32::from(n) / f32::from(self.size.pieces);
                 let arc = Strand {
-                    between: [0, other],
+                    between: [self.you, other],
                     part: [part(piece), part(piece + 1)],
                     bent: true,
                 };
@@ -495,7 +508,7 @@ impl Table<'_> {
         for at in 0..self.sides.len() {
             let to = self.at(at);
             let tint = self.tint(at);
-            let own = at == 0 && you.is_some();
+            let own = at == self.you && you.is_some();
             // A crown needs room to be seen on a tile.
             let king = you.is_none() && self.crowned(at);
             let mut node = self.middle(Vec2::splat(if king { side * 1.45 } else { side }));
@@ -539,15 +552,32 @@ impl Table<'_> {
                     ),
                 ));
                 let words = if own {
-                    commands
+                    let crowned = self.crowned(at);
+                    let size = self.kit.m.text * if crowned { 0.85 } else { 1. };
+                    let word = commands
                         .spawn((
                             Text::new(you),
-                            tf_bold(self.kit.fonts, self.kit.m.text),
+                            tf_bold(self.kit.fonts, size),
+                            bevy::text::LineHeight::RelativeToFont(1.),
                             TextColor(tokens::INK_ON_LIGHT),
                             TextLayout::no_wrap(),
                             Pickable::IGNORE,
                         ))
-                        .id()
+                        .id();
+                    if crowned {
+                        // The crown over the word, both on the one disc.
+                        commands
+                            .entity(chair)
+                            .entry::<Node>()
+                            .and_modify(|mut node| node.flex_direction = FlexDirection::Column);
+                        commands.entity(chair).with_child((
+                            Text::new(glyph::CROWN.to_string()),
+                            icon_tf(self.kit.fonts, self.kit.m.text * 0.7),
+                            TextColor(tokens::INK_ON_LIGHT),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                    word
                 } else {
                     commands
                         .spawn((
@@ -586,7 +616,7 @@ fn emblem(row: &KindRow) -> Option<char> {
 pub(super) fn small(commands: &mut Commands, kit: Kit, kind: Kind, size: &Size) -> Entity {
     let shown = kind.row().shown;
     let sides = kind.sides(shown, kind.divisions(shown).first().copied().unwrap_or(2));
-    table(commands, kit, kind, &sides, size)
+    table(commands, kit, kind, &sides, kind.row().crowned, size)
 }
 
 /// A table of this type with a chair for each of `sides`, without words.
@@ -595,6 +625,7 @@ pub(super) fn table(
     kit: Kit,
     kind: Kind,
     sides: &[u8],
+    crowned: &[usize],
     size: &Size,
 ) -> Entity {
     let table = Table {
@@ -602,6 +633,8 @@ pub(super) fn table(
         size,
         kind,
         sides,
+        crowned,
+        you: 0,
         walks: false,
     };
     let room = table.room(commands);
@@ -635,11 +668,14 @@ pub(super) fn large(
     size: &Size,
 ) -> Entity {
     let sides = draft.sides();
+    let crowned = draft.crowned();
     let table = Table {
         kit,
         size,
         kind: draft.kind,
         sides: &sides,
+        crowned: &crowned,
+        you: draft.you,
         walks: true,
     };
     let room = table.room(commands);
@@ -747,6 +783,28 @@ fn lies_on_it(
     } else if draft.kind.shares_life() {
         let team = caption(commands, Phrase::LifePerTeam.text(kit.lang()));
         commands.entity(words).add_child(team);
+    }
+    if let Some(life) = draft.crown_life() {
+        // Whoever wears the crown starts with another number.
+        let crown = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(4.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_child((
+                Text::new(glyph::CROWN.to_string()),
+                icon_tf(kit.fonts, kit.m.small * 0.85),
+                TextColor(tokens::GOLD),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let life = controls::label(commands, kit, &life.to_string(), kit.m.small, tokens::GOLD);
+        commands.entity(crown).add_child(life);
+        commands.entity(words).add_child(crown);
     }
     words
 }

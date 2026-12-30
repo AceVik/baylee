@@ -195,6 +195,7 @@ fn emperor_plates_give_each_crown_two_guards() {
             defender: None,
             drawn: SeatSet::new(),
         }),
+        archenemy: None,
     });
     let labels = words(&mut plates_over(&view));
     for (glyph, count) in [(glyph::CROWN, 2), (glyph::SHIELD, 4), (glyph::BULLSEYE, 0)] {

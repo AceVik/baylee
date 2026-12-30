@@ -23,6 +23,7 @@ KindDraftAbout = Escolha cartas e monte seu deck.
 KindChaosAbout = Um draft de três coleções diferentes, uma após a outra.
 BaronLife = Vida do Barão
 TruceSetting = Rodadas de trégua
+KindArchenemyAbout = Um contra todos os outros juntos. Joga-se sem esquemas.
 TeamCardDepth = Profundidade do card
 TeamCardHelp = Seu card de equipe está entre os { $depth } do topo. Quem compra o seu revela a equipe.
 OwnSaid = { $name }: { $value }

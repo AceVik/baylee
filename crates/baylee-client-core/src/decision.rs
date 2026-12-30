@@ -18,7 +18,7 @@ pub fn turn_focus(view: &PlayerView) -> PlayerId {
 /// defending pair partition a Giant table. Ordinary teams take separate turns.
 #[must_use]
 pub fn shares_turn(view: &PlayerView, a: PlayerId, b: PlayerId) -> bool {
-    a == b || (view.two_headed_giant() && view.is_active(a) == view.is_active(b))
+    view.shares_turn(a, b)
 }
 
 /// Resource owner only during an entitled local decision; otherwise the viewer.
@@ -206,6 +206,7 @@ mod tests {
         view.table = Some(baylee_view::TableFacts {
             division: None,
             final_traitor: None,
+            archenemy: None,
             emperor: None,
             game_type: baylee_core::preset::GameType::Star,
             roles: None,

@@ -382,7 +382,7 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
             Press::Play(PlayPress::Turn(own, false)),
             Press::Play(PlayPress::Turn(own, true)),
         );
-        let answer = match draft.asked(own) {
+        let answer = match draft.asked(lang, own) {
             Asked::Number(value, widest) => {
                 controls::stepper_room(commands, kit, &value, widest, less, more)
             }
@@ -390,7 +390,7 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
                 controls::turner(commands, kit, &value, &widest, less, more)
             }
             Asked::OneOf(all) => {
-                let words: Vec<&str> = all.iter().map(|(name, _)| name.text(lang)).collect();
+                let words: Vec<&str> = all.iter().map(|(name, _)| name.as_str()).collect();
                 let now = all.iter().position(|(_, holds)| *holds);
                 let now = now.unwrap_or(all.len());
                 controls::segmented(commands, kit, &words, now, |at| {

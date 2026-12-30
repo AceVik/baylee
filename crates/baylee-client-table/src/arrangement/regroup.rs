@@ -10,6 +10,9 @@ pub(crate) fn roster(duel: &Duel) -> Vec<Seat> {
         return Vec::new();
     };
     let team_of = |player: baylee_core::ids::PlayerId| {
+        if let Some(t) = view.archenemy() {
+            return Some(if t.boss == player { 1 } else { 2 });
+        }
         if duel.emperor().is_some() {
             return Some(1 + player.get() / 3);
         }

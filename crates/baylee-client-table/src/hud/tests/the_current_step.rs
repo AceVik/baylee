@@ -69,6 +69,7 @@ fn at(player: PlayerId, phase: Phase, step: Step) -> Shown {
         turn: 3,
         active: player,
         active_partner: None,
+        archenemy: None,
         phase,
         step,
     }

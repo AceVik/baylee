@@ -1,0 +1,12 @@
+Archenemy = Archenemy
+ArchenemySeat = Place de l’archennemi
+ArchenemyLife = Vie de l’archennemi
+ArchenemyRules = Sans machinations. L’archennemi commence et gagne s’il élimine tous les alliés. Les alliés gagnent en éliminant l’archennemi. Ils jouent leur tour ensemble. Chacun garde ses points de vie et son mana. Le capitaine déclare les attaquants et les bloqueurs de l’équipe.
+AllyLeader = Capitaine
+ArchenemyAlly = Allié
+DeclaresAttacks = Déclare les attaquants
+DeclaresBlocks = Déclare les bloqueurs
+AlliesTurn = Tour des alliés
+ArchenemyTurn = Tour de l’archennemi
+OpeningAction = Utilisez une carte de votre main de départ ou passez
+OpeningPass = Aucune action de départ disponible. Continuez.

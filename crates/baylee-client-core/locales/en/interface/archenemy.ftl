@@ -1,0 +1,12 @@
+Archenemy = Archenemy
+ArchenemySeat = Archenemy’s seat
+ArchenemyLife = Archenemy’s life
+ArchenemyRules = No schemes. The archenemy goes first and wins by defeating every ally. Allies win by defeating the archenemy. They share a turn and keep their own life and mana. Their lead player declares attacks and blocks for the team.
+AllyLeader = Lead ally
+ArchenemyAlly = Ally
+DeclaresAttacks = Declares attacks
+DeclaresBlocks = Declares blocks
+AlliesTurn = Allies’ turn
+ArchenemyTurn = Archenemy’s turn
+OpeningAction = Use a card from your opening hand or pass
+OpeningPass = No opening action available. Continue.

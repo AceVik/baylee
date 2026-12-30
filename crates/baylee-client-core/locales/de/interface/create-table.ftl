@@ -23,6 +23,7 @@ KindDraftAbout = Karten wählen, daraus ein Deck bauen.
 KindChaosAbout = Ein Draft aus drei verschiedenen Sets, eins nach dem anderen.
 BaronLife = Leben des Barons
 TruceSetting = Runden Waffenruhe
+KindArchenemyAbout = Einer gegen alle anderen zusammen. Gespielt wird ohne Komplotte.
 TeamCardDepth = Tiefe der Teamkarte
 TeamCardHelp = Deine Teamkarte liegt irgendwo in deinen obersten { $depth } Karten. Wer seine zieht, zeigt sein Team.
 OwnSaid = { $name }: { $value }

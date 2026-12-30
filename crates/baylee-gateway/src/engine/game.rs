@@ -484,12 +484,35 @@ fn engine_ended(
     }
 }
 fn plays_modes(game: &crate::lobby::LobbyGame, link: u32) -> bool {
+    if link < baylee_protocol::ARCHENEMY_LINK
+        && [
+            game.setup.game_type.as_ref(),
+            game.preset
+                .as_ref()
+                .and_then(|p| p.house_rules.game_type.as_ref()),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|kind| matches!(kind, baylee_core::preset::SpecialGameType::Archenemy(_)))
+    {
+        return false;
+    }
     link >= baylee_protocol::TABLE_MODES_LINK
         || (game.setup.modes.is_none()
             && game
                 .preset
                 .as_ref()
                 .is_none_or(|p| p.house_rules.modes.is_none()))
+}
+
+#[test]
+fn archenemy_needs_a_capable_engine_even_without_modes() {
+    let mut game = crate::lobby::LobbyGame::blank("table".into(), 1);
+    game.setup.game_type = Some(baylee_core::preset::SpecialGameType::Archenemy(
+        baylee_core::preset::ArchenemySettings::default(),
+    ));
+    assert!(!plays_modes(&game, baylee_protocol::ARCHENEMY_LINK - 1));
+    assert!(plays_modes(&game, baylee_protocol::ENGINE_LINK));
 }
 
 #[test]
