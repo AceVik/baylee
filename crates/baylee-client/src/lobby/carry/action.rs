@@ -24,7 +24,7 @@ pub(super) enum Card {
 }
 
 impl Card {
-    fn slot(self, deck: &DeckBuilder) -> Option<usize> {
+    pub(super) fn slot(self, deck: &DeckBuilder) -> Option<usize> {
         match self {
             Self::Search(slot) | Self::Leader(slot) => Some(slot),
             Self::Row(at) => Some(deck.entries(deck.zone()).get(at)?.slot),
@@ -143,7 +143,7 @@ impl Card {
 }
 
 #[derive(PartialEq)]
-enum Source {
+pub(super) enum Source {
     Card(Card, u64, Subject),
     Pack(drafting::Slot, String, u32),
     Seat(u8, String, u64),
@@ -153,7 +153,8 @@ enum Source {
 pub(super) struct Grip {
     press: Press,
     session: u64,
-    source: Source,
+    pub source: Source,
+    pub preview: Option<crate::lobby::HoverCard>,
     pub name: String,
     pub places: Vec<Target>,
     pub folders: Vec<(usize, Group)>,
@@ -177,6 +178,14 @@ fn folders_for(state: &LobbyState, prefs: &Prefs, id: &str) -> Vec<(usize, Group
 }
 
 impl Grip {
+    pub fn slot(&self, state: &LobbyState) -> Option<usize> {
+        if let Source::Card(card, ..) = self.source {
+            card.slot(state.lobby.builder())
+        } else {
+            None
+        }
+    }
+
     pub fn new(state: &LobbyState, prefs: &Prefs, press: Press) -> Option<Self> {
         let lobby = &state.lobby;
         if state.confirmation.is_some()
@@ -229,7 +238,8 @@ impl Grip {
                 {
                     return None;
                 }
-                if game.seats.get(usize::from(from))?.open() {
+                let seat = game.seats.get(usize::from(from))?;
+                if seat.open() {
                     return None;
                 }
                 let places = (0..u8::try_from(game.seats.len()).ok()?)
@@ -238,7 +248,11 @@ impl Grip {
                     .collect();
                 (
                     Source::Seat(from, game.id.clone(), game.places.as_ref()?.revision),
-                    format!("P{} · {}", from + 1, Phrase::PlaceMove.text(lobby.lang())),
+                    if seat.you {
+                        Phrase::You.text(lobby.lang()).to_owned()
+                    } else {
+                        places::occupant(seat, lobby.lang())
+                    },
                     places,
                 )
             }
@@ -265,6 +279,7 @@ impl Grip {
         Some(Self {
             press,
             source,
+            preview: None,
             name,
             session: lobby.session_serial(),
             places,
