@@ -273,9 +273,9 @@ pub(super) fn clicks(
         let written = press_entity
             .and_then(|entity| subjects.get(entity).ok())
             .or(gone.as_ref());
-        if let Some(written) = written
-            && Subject::of(&state, &prefs, press).as_ref() != Some(written)
-        {
+        // The open book sends a press on to where its deck or game stands now.
+        let now = || Subject::of(&state, &prefs, state.as_meant(press)?);
+        if written.is_some_and(|written| now().as_ref() != Some(written)) {
             continue;
         }
         if let Some(control) = press_entity {

@@ -125,7 +125,12 @@ fn a_long_version_leaves_about_beside_the_form() {
         .iter_mut(app.world_mut())
         .find(|(of, text)| of.parent() == version && text.0 == baylee_build::VERSION)
         .expect("the version");
-    said.0 = "10.12.14-beta.o12 #123456".into();
+    // A build out of a checkout has a number of its own beside the version.
+    said.0 = if baylee_build::BUILD_NUMBER.is_empty() {
+        "10.12.14-beta.o12 #123456".into()
+    } else {
+        "10.12.14-beta.o12".into()
+    };
     settle(&mut app);
     // The legal line opens the same page, so the button is asked for by its mark.
     let mut pills = app

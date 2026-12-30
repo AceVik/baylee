@@ -139,10 +139,19 @@ pub fn elide_cells(
         } else {
             elide.over = n;
         }
-        if elide.over <= elide.fits + 1 && n == elide.fits {
+        // As many letters as the line has room for, by the width of those just
+        // laid out. A letter or so from the truth, so the line comes to rest
+        // within a frame or two and is never seen searching.
+        let room = ((n + 1) as f32 * clip_w / laid_w) as usize;
+        let room = room.saturating_sub(1);
+        if fits && (room <= n || elide.over <= n + 1) {
             continue;
         }
-        let next = usize::midpoint(elide.fits, elide.over);
+        let next = if elide.over <= elide.fits + 1 {
+            elide.fits
+        } else {
+            room.clamp(elide.fits + 1, elide.over - 1)
+        };
         elide.trying = Some(next);
         let prefix: String = elide.full.chars().take(next).collect();
         let cleaned = prefix.trim_end_matches([' ', ',', ';', ':', '\u{b7}', '-', '\u{2014}']);
@@ -156,6 +165,51 @@ pub fn elide_cells(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Real letters differ in width; the line may still not be seen hunting
+    /// for its length: from the first cut it moves by a few letters at most.
+    #[test]
+    fn a_cut_line_comes_to_rest_without_searching() {
+        let width = |c: char| match c {
+            'i' | 'l' | 'j' | 't' | '-' => 4.0_f32,
+            'm' | 'w' | 'M' | 'G' => 15.0,
+            '\u{2026}' => 10.0,
+            _ => 9.0,
+        };
+        let full = "Glutklauen-Räuber, immer im Winter wieder";
+        let mut app = App::new();
+        app.add_systems(Update, elide_cells);
+        let clip = app
+            .world_mut()
+            .spawn(ComputedNode {
+                size: Vec2::new(150., 20.),
+                ..default()
+            })
+            .id();
+        let label = app
+            .world_mut()
+            .spawn((Text::new(full), ElideText::new(full), ChildOf(clip)))
+            .id();
+        let mut seen = Vec::new();
+        for _ in 0..8 {
+            let text = app.world().get::<Text>(label).unwrap().0.clone();
+            let laid = text.chars().map(width).sum::<f32>();
+            seen.push((text.chars().count(), laid));
+            app.world_mut()
+                .get_mut::<bevy::text::TextLayoutInfo>(label)
+                .unwrap()
+                .size
+                .x = laid;
+            app.update();
+        }
+        let (last, laid) = *seen.last().unwrap();
+        assert!(laid <= 150.5 && laid > 130., "{seen:?}");
+        assert!(seen[3..].iter().all(|(n, _)| *n == last), "{seen:?}");
+        assert!(
+            seen[1..].iter().all(|(n, _)| n.abs_diff(last) <= 4),
+            "{seen:?}"
+        );
+    }
 
     #[test]
     fn a_new_measurement_replaces_the_old_full_width() {
