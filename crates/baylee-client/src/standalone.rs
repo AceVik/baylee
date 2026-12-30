@@ -248,6 +248,7 @@ fn client_app(training: bool) -> App {
     };
 
     let mut app = App::new();
+    baylee_client_table::early::install(&mut app);
     errors::install(&mut app);
     #[cfg(baylee_mobile_pgo)]
     if training {
