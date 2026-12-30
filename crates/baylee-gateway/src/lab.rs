@@ -32,7 +32,7 @@
 //! it played, and an orchestrator plays a broken pair again.
 
 use crate::ranked::deck::mode;
-use crate::routes::{DeckBody, MAX_SEATS, MAX_WAITING_ROOMS, loaded_deck, validate_deck};
+use crate::routes::{DeckBody, MAX_SEATS, loaded_deck, validate_deck};
 use crate::{
     Deserialize, ErrorBody, HeaderMap, Json, Path, Serialize, Shared, State, StatusCode, auth, err,
     lobby, store,
@@ -517,6 +517,8 @@ pub(crate) async fn create(
         Some(first) => mirrored(&state, &host, first, format, &decks)?,
     };
     let game_id = auth::new_id();
+    let house = seats.iter().filter(|s| s.kind == lobby::SeatKind::Ai);
+    let house = house.count();
     let chairs = seats
         .iter()
         .filter(|s| s.kind == lobby::SeatKind::Human)
@@ -524,12 +526,9 @@ pub(crate) async fn create(
         .collect();
     {
         let mut lobby = state.lobby.lock();
-        if lobby.waiting().filter(|g| g.hosted_by(&host)).count() >= MAX_WAITING_ROOMS {
-            return Err(err(
-                StatusCode::TOO_MANY_REQUESTS,
-                "you already host as many waiting rooms as you may",
-            ));
-        }
+        crate::routes::room_for_a_room(&state.settings, &lobby, &host)?;
+        crate::routes::ai_players(&state.settings, &lobby, &host, house)?;
+        crate::routes::place_here(&state.settings, &lobby)?;
         let mut game = lobby::LobbyGame::blank(game_id.clone(), auth::now_secs());
         game.state = lobby::LobbyState::Waiting;
         game.host = Some(host.clone());

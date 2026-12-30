@@ -3,7 +3,8 @@
 
 use super::{Arrangement, Canvas, Duel, TableLayout};
 use crate::hud::PlayersStrip;
-use baylee_client_core::{BoardModel, layout::Seat, tableview::TableFrame};
+use baylee_client_core::layout::{LaneKind, Seat, phone};
+use baylee_client_core::{BoardModel, tableview::TableFrame};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -33,6 +34,13 @@ impl TableSpace<'_, '_> {
         if *visibility == Visibility::Hidden {
             return canvas;
         }
+        // A phone's table has the whole width over the question's bar: the
+        // plates and the tools lie over its far corners, which the lean
+        // leaves empty.
+        if TableFrame::of(canvas.window.x, canvas.window.y) == TableFrame::Phone {
+            canvas.bottom = canvas.bottom.max(crate::hud::PHONE_FLOOR);
+            return canvas;
+        }
         // How far it stands up over the hand's shelf. Under a finger its
         // chips are taller, and from three seats the tray lifts them too.
         let top = (place.translation.y - node.size().y / 2.) * node.inverse_scale_factor;
@@ -60,15 +68,37 @@ impl TableSpace<'_, '_> {
 pub(crate) fn playing_layout(duel: &Duel, seats: &[Seat], board: &BoardModel) -> TableLayout {
     let aspect = duel.canvas_aspect.unwrap_or(16.0 / 9.0);
     let frame = duel.canvas_frame.unwrap_or(TableFrame::Wide);
+    let across = crate::boards::across(duel).filter(|_| seats.len() > 2);
+    let laid = |player| across.is_none_or(|other| player == other || player == seats[0].player);
+    let pods = || board.pods.iter().filter(|pod| laid(pod.player));
+    let rows = || pods().flat_map(|pod| &pod.lanes);
+    if frame == TableFrame::Phone
+        && (seats.len() <= 2 || matches!(duel.arrangement, Arrangement::Ring | Arrangement::Free))
+    {
+        let held: Vec<phone::Rows> = seats
+            .iter()
+            .map(|seat| {
+                let pod = board.pods.iter().find(|pod| pod.player == seat.player);
+                LaneKind::ALL.map(|kind| {
+                    pod.is_some_and(|pod| {
+                        let mut lanes = pod.lanes.iter();
+                        lanes.any(|lane| lane.kind == kind && !lane.groups.is_empty())
+                    })
+                })
+            })
+            .collect();
+        let busiest = rows().map(|lane| stable_cells(duel, lane)).max();
+        let busiest = busiest.unwrap_or_default();
+        return across
+            .and_then(|other| TableLayout::phone_pair(seats, other, aspect, &held, busiest))
+            .unwrap_or_else(|| TableLayout::phone(seats, aspect, &held, busiest));
+    }
     // The free table lays its boards over this same live ring.
     if seats.len() >= 3
         && matches!(duel.arrangement, Arrangement::Ring | Arrangement::Free)
         && frame != TableFrame::Phone
     {
-        let busiest = board
-            .pods
-            .iter()
-            .flat_map(|pod| &pod.lanes)
+        let busiest = rows()
             .map(|lane| stable_cells(duel, lane))
             .max()
             .unwrap_or_default();

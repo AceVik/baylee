@@ -12,6 +12,7 @@ use crate::lobby::home::scene::{Reel, Stage};
 use crate::lobby::home::{Heat, Home};
 use crate::lobby::scenery::{Cover, Scenery};
 use crate::quality::{FilmOnly, InUse};
+use crate::sizes::Sizes;
 use crate::vista::{FrontScene, Vista};
 use baylee_client_core::lobby::home::{Area, MASTER, View};
 use baylee_client_core::season::lights::{CELLS, EACH, Kind, LIGHTS, Light, Lights};
@@ -242,6 +243,7 @@ pub(super) fn install(app: &mut App) {
 
 /// What needs no renderer.
 pub(super) fn systems(app: &mut App) {
+    crate::sizes::install(app);
     app.init_resource::<Pictures>()
         .init_resource::<Shining>()
         .add_systems(PreUpdate, ask.after(super::tell))
@@ -260,6 +262,7 @@ pub(super) fn systems(app: &mut App) {
 /// back when the look is over.
 fn ask(
     server: Res<AssetServer>,
+    mut sizes: ResMut<Sizes>,
     front: Option<Res<crate::vista::VistaArt>>,
     holidays: Option<ResMut<Holidays>>,
     home: Option<Res<Home>>,
@@ -290,14 +293,14 @@ fn ask(
         if !wanted {
             *tree = None;
         } else if tree.is_none() {
-            *tree = Some(server.load(path));
+            *tree = Some(sizes.colours(&server, path));
         }
     }
     if !december {
         pictures.glimmer = None;
     } else if pictures.glimmer.is_none() {
         let path = GLIMMER[usize::from(branches)];
-        pictures.glimmer = Some(crate::lobby::home::scene::numbers(&server, path));
+        pictures.glimmer = Some(sizes.numbers(&server, path));
     }
     if !any {
         pictures.frost = None;
@@ -319,7 +322,7 @@ fn ask(
     // One that cannot be read is not waited for: the season then turns
     // without it.
     let come = |handle: &Handle<Image>| {
-        server.is_loaded(handle.id())
+        sizes.are_there(&server, handle)
             || matches!(server.load_state(handle.id()), LoadState::Failed(_))
     };
     let shared = pictures.shared.iter().flatten().all(come);

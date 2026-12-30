@@ -254,11 +254,6 @@ impl Door for AtGateway {
 
     fn order(&self, order: &Order) -> Result<(), Trouble> {
         let session = self.session().ok_or(Trouble::Unreachable)?;
-        if !order.signed() {
-            return session
-                .order(&order.path(), &order.body(""))
-                .map_err(ordering);
-        }
         // Central signs this very order, for this moment and once.
         let asked = order.token().ok_or(Trouble::NotNow)?;
         let gateway = self.gateway.clone();
@@ -270,7 +265,10 @@ impl Door for AtGateway {
                 // right to read stands as it did.
                 Error::Rejected | Error::TermsRequired => Trouble::Refused,
                 error => opening(error),
-            })?;
+            })?
+            // It changes which programs run there, and the last sign-in with
+            // the password is too long ago.
+            .ok_or(Trouble::Password)?;
         session
             .order(&order.path(), &order.body(token.expose()))
             .map_err(ordering)

@@ -113,7 +113,10 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // On the rail the shoulder is its whole height, so the ramp never starts
     // and the two ends are the same number.
     let fall = clamp((y - params.ramp.x) / max(h - params.ramp.x, 1.0), 0.0, 1.0);
-    var alpha = params.ramp.y + (params.ramp.z - params.ramp.y) * pow(fall, RAMP);
+    var alpha = params.ramp.y;
+    if fall > 0.0 {
+        alpha += (params.ramp.z - params.ramp.y) * pow(fall, RAMP);
+    }
     alpha = alpha + params.ramp.w * wave;
     alpha = alpha + 2.0 * fold * params.grain * breath;
 
@@ -194,27 +197,38 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
 
     // Hand-only furniture: broad end caps, engraved diamonds and five tiny
     // mineral inserts along the foot. Their positions and colours never move.
+    // Each stands behind a question for the strip it lies in: most of the
+    // panel is in none of them.
     if params.surface.y < 0.5 {
-        let endcap = 1.0 - smoothstep(16.0, 30.0, side);
-        dye = dye * (1.0 - endcap * 0.30);
-        let seam = 1.0 - smoothstep(0.35, 1.1, abs(side - 12.0));
-        dye = mix(dye, params.lip.rgb, seam * 0.44);
+        if side < 30.0 {
+            let endcap = 1.0 - smoothstep(16.0, 30.0, side);
+            dye = dye * (1.0 - endcap * 0.30);
+            let seam = 1.0 - smoothstep(0.35, 1.1, abs(side - 12.0));
+            dye = mix(dye, params.lip.rgb, seam * 0.44);
+        }
         let shoulder = abs(y - (params.ramp.x + 8.0));
-        let channel = 1.0 - smoothstep(0.35, 1.0, shoulder);
-        let wings = smoothstep(38.0, 90.0, abs(x))
-            * smoothstep(20.0, 36.0, side);
-        dye = mix(dye, params.lip.rgb, channel * wings * 0.24);
+        if shoulder < 1.0 {
+            let channel = 1.0 - smoothstep(0.35, 1.0, shoulder);
+            let wings = smoothstep(38.0, 90.0, abs(x))
+                * smoothstep(20.0, 36.0, side);
+            dye = mix(dye, params.lip.rgb, channel * wings * 0.24);
+        }
         let diamond = abs(side - 12.0) + abs(y - (params.ramp.x + 14.0));
-        let etch = 1.0 - smoothstep(0.4, 1.0, abs(diamond - 4.0));
-        dye = mix(dye, params.lip.rgb, etch * 0.70);
-        for (var i = 0u; i < 5u; i = i + 1u) {
-            let centre_x = (f32(i) - 2.0) * 14.0;
-            // On the tooled line, or `surface.z` above it (a lobby panel).
-            let cut = abs(x - centre_x) + abs(foot - 7.0 - params.surface.z);
+        if diamond < 5.0 {
+            let etch = 1.0 - smoothstep(0.4, 1.0, abs(diamond - 4.0));
+            dye = mix(dye, params.lip.rgb, etch * 0.70);
+        }
+        // On the tooled line, or `surface.z` above it (a lobby panel).
+        let off_the_line = abs(foot - 7.0 - params.surface.z);
+        if off_the_line < 4.3 {
+            // They stand further apart than they are wide, so the nearest is
+            // the only one there can be.
+            let place = clamp(round(x / 14.0), -2.0, 2.0);
+            let cut = abs(x - place * 14.0) + off_the_line;
             let socket = 1.0 - smoothstep(3.2, 4.3, cut);
             let gem = 1.0 - smoothstep(1.7, 2.8, cut);
             dye = mix(dye, params.lip.rgb * 0.65, socket);
-            dye = mix(dye, params.inlays[i].rgb * 0.65, gem);
+            dye = mix(dye, params.inlays[u32(place + 2.0)].rgb * 0.65, gem);
         }
     }
 

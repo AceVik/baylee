@@ -450,6 +450,7 @@ pub(super) fn scryfall_links(
     mut hovered_span: Local<Option<Entity>>,
     mut decorated: Local<Option<(Entity, String, Color)>>,
     mut pin: ResMut<Pinned>,
+    help: Option<Res<crate::ui_button::TouchHelp>>,
 ) {
     if pin.0.is_some_and(|(span, _)| !spans.contains(span))
         || keys
@@ -518,7 +519,7 @@ pub(super) fn scryfall_links(
         if click.button != bevy::picking::pointer::PointerButton::Primary {
             continue;
         }
-        if super::super::menu::held(click) {
+        if super::super::menu::held(click, help.as_deref()) {
             pin.0 = None;
             continue;
         }

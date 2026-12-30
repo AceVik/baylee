@@ -9,7 +9,7 @@ pub(super) fn draw(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run
         top,
         kit,
         Phrase::EchoesEquipped,
-        Phrase::EchoesRunEquipmentHint,
+        super::equipment_hint(kit),
     );
     let space = crate::lobby::parts::grow(commands);
     commands.entity(top).add_child(space);
@@ -54,7 +54,7 @@ pub(super) fn draw(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run
                 ui,
                 Goods::Relic(item.definition),
                 None,
-                Some(Phrase::EchoesRunEquipmentHint.text(lang)),
+                Some(super::equipment_hint(kit).text(lang)),
                 62.0,
                 Emphasis::None,
                 ui.choices.item == Some(item.id),

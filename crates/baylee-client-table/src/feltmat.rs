@@ -2,11 +2,23 @@
 //! Analytic reflections and caustics keep the surface in one opaque pass;
 //! card art stays unlit and independent of the eased day/night exposure.
 
+use baylee_client_core::feltcut::{self, CutField};
+use baylee_client_core::feltveins::VeinTable;
+use baylee_client_core::feltwarp::{self, WarpField};
 use baylee_client_core::tabletop;
-use bevy::asset::embedded_asset;
+use bevy::asset::{RenderAssetUsages, embedded_asset};
+use bevy::image::ImageSampler;
+use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, ShaderType};
-use bevy::shader::ShaderRef;
+use bevy::render::render_resource::{
+    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+    TextureDimension, TextureFormat,
+};
+use bevy::shader::{ShaderDefVal, ShaderRef};
+
+use crate::beside::Beside;
+use crate::tilenoise::TileNoise;
 
 /// Everything the felt shader needs.
 #[derive(Clone, Copy, ShaderType, Debug, Default)]
@@ -273,139 +285,204 @@ impl Default for TablePattern {
 /// over the felt and stops at the cardboard.
 pub const WASH_GAIN: f32 = 1.80;
 
+/// Which dressing a slab's pipeline is built for: the kind of [`TableTheme`],
+/// as `felt.wesl` numbers them (`TABLE_THEME`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Dressing(u32);
+
+impl From<&FeltMaterial> for Dressing {
+    fn from(material: &FeltMaterial) -> Self {
+        Self(material.params.theme.x as u32)
+    }
+}
+
 /// The slab.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(Dressing)]
 pub struct FeltMaterial {
     /// Everything the shader computes from. The cloth itself is arithmetic
-    /// (see the module header); the one texture below is a table of numbers
-    /// the arithmetic would otherwise redo on every pixel.
+    /// (see the module header); the textures below are numbers the
+    /// arithmetic would otherwise redo on every pixel.
     #[uniform(0)]
     pub params: FeltParams,
-    /// Every vein cell's point, computed once per cut
-    /// (`baylee_client_core::feltveins`, [`vein_points`]).
-    #[texture(1)]
+    /// The points every part of every vein cell is near, worked out once per
+    /// cut (`baylee_client_core::feltveins`, [`vein_points`]).
+    #[texture(1, sample_type = "u_int")]
     pub veins: Handle<Image>,
     /// The cloth's slow fields — the warp, the heat, the silt — baked once
-    /// per cut off the main thread ([`BakeWarp`]); a one-texel stand-in
-    /// until then, which the shader does not read ([`FeltParams::warp`]).
+    /// per cut off the main thread ([`Bake`]); a one-texel stand-in until
+    /// then, which the shader does not show ([`FeltParams::warp`]).
     #[texture(2)]
     #[sampler(3)]
     pub warp: Handle<Image>,
+    /// How far every place is from the nearest channel, baked with them over
+    /// the same rectangle and read through the same sampler.
+    #[texture(4)]
+    pub cut: Handle<Image>,
+    /// The client's picture of noise, which grains the water, the molten
+    /// rock and the rail ([`TileNoise`], kept by [`take_the_noise`]).
+    #[texture(5)]
+    #[sampler(6)]
+    pub noise: Handle<Image>,
 }
 
-/// The baked fields as the texture the felt samples: four half floats a
-/// texel, filtered linearly, clamped at the edges. `RENDER_WORLD` only, like
-/// the vein table.
-#[must_use]
-pub fn warp_image(field: &baylee_client_core::feltwarp::WarpField) -> Image {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::image::ImageSampler;
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    let mut bytes = Vec::with_capacity(field.texels.len() * 8);
-    for texel in &field.texels {
-        for value in texel {
-            bytes.extend_from_slice(&half::f16::from_f32(*value).to_le_bytes());
+/// Hands every slab, and every piece of one, the picture of noise: the grey
+/// it is until it is painted, and then the painted one, which is another
+/// handle. Runs after the slab is cut, in the same frame.
+pub fn take_the_noise(
+    noise: Res<TileNoise>,
+    slabs: Query<&MeshMaterial3d<FeltMaterial>>,
+    mut materials: ResMut<Assets<FeltMaterial>>,
+) {
+    for slab in &slabs {
+        if materials
+            .get(&slab.0)
+            .is_some_and(|felt| felt.noise != noise.0)
+            && let Some(mut felt) = materials.get_mut(&slab.0)
+        {
+            felt.noise = noise.0.clone();
         }
     }
-    let mut image = Image::new(
+}
+
+/// Numbers as a texture the felt samples: half floats, filtered linearly,
+/// clamped at the edges, `levels` from the finest copy to the coarsest.
+/// `RENDER_WORLD` only, like the vein table.
+fn grid<'a>(
+    size: [u32; 2],
+    format: TextureFormat,
+    levels: impl IntoIterator<Item = &'a [f32]>,
+) -> Image {
+    let mut image = Image::new_uninit(
         Extent3d {
-            width: field.width,
-            height: field.height,
+            width: size[0],
+            height: size[1],
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        bytes,
-        TextureFormat::Rgba16Float,
+        format,
         RenderAssetUsages::RENDER_WORLD,
     );
+    let (mut bytes, mut count) = (Vec::new(), 0);
+    for level in levels {
+        bytes.extend(
+            level
+                .iter()
+                .flat_map(|value| half::f16::from_f32(*value).to_le_bytes()),
+        );
+        count += 1;
+    }
+    image.data = Some(bytes);
+    image.texture_descriptor.mip_level_count = count;
     image.sampler = ImageSampler::linear();
     image
 }
 
-/// The stand-in a slab is cut with until its fields are baked: one texel,
-/// of the format the shader's binding expects, never read.
-#[must_use]
-pub fn no_warp() -> Image {
-    warp_image(&baylee_client_core::feltwarp::WarpField {
-        width: 1,
-        height: 1,
-        origin: [0.0, 0.0],
-        size: [1.0, 1.0],
-        texels: vec![[0.0; 4]],
-    })
+/// The baked slow fields as the felt samples them.
+fn warp_image(field: &WarpField) -> Image {
+    let size = [field.width, field.height];
+    let texels = field.texels.as_flattened();
+    grid(size, TextureFormat::Rgba16Float, [texels])
 }
 
-/// The slow fields of a cut being baked beside the frames, on the slab they
-/// are for: the texture and the rect it covers. Until it is there the shader
-/// works them out for every pixel.
-#[derive(Component)]
-pub struct BakeWarp(crate::beside::Beside<(Image, Vec4)>);
+/// The baked distances from the channels as the felt samples them.
+fn cut_image(field: &CutField) -> Image {
+    let levels = field.levels.iter().map(Vec::as_slice);
+    grid([field.width, field.height], TextureFormat::R16Float, levels)
+}
 
-impl BakeWarp {
-    /// Starts baking the fields for a slab `span` across under `pattern`.
+/// The stand-ins a slab is cut with until its grids are baked, for
+/// [`FeltMaterial::warp`] and [`FeltMaterial::cut`]: one texel each, of the
+/// format the shader's binding expects, never shown.
+#[must_use]
+pub fn nothing_baked() -> [Image; 2] {
+    [
+        grid([1, 1], TextureFormat::Rgba16Float, [&[0.0; 4][..]]),
+        grid([1, 1], TextureFormat::R16Float, [&[0.0][..]]),
+    ]
+}
+
+/// What stands still on a slab, baked: the cloth's slow fields, the distance
+/// from its channels, and the rectangle both cover ([`FeltParams::warp`]).
+struct Baked {
+    warp: Image,
+    cut: Image,
+    rect: Vec4,
+}
+
+/// The grids of a cut being baked beside the frames, on the slab they are
+/// for. Until they are there the shader works them out for every pixel.
+#[derive(Component)]
+pub struct Bake(Beside<Baked>);
+
+impl Bake {
+    /// Starts baking for a slab `span` across under `pattern`, whose vein
+    /// table is `veins`.
     #[must_use]
-    pub fn start(span: Vec2, pattern: Vec4) -> Self {
+    pub fn start(span: Vec2, pattern: Vec4, veins: VeinTable) -> Self {
         let (span, pattern) = (span.to_array(), pattern.to_array());
-        Self(crate::beside::Beside::start(|mut breath| async move {
-            let mut bake = baylee_client_core::feltwarp::Bake::for_table(span, pattern);
-            while bake.row() {
+        Self(Beside::start(|mut breath| async move {
+            let mut warp = feltwarp::Bake::for_table(span, pattern);
+            while warp.row() {
                 breath.take().await;
             }
-            let field = bake.field();
-            (warp_image(&field), Vec4::from_array(field.rect()))
+            let warp = warp.field();
+            let mut cut = feltcut::Bake::over(&warp);
+            while cut.row(pattern, &warp, &veins) {
+                breath.take().await;
+            }
+            Baked {
+                cut: cut_image(&cut.field()),
+                rect: Vec4::from_array(warp.rect()),
+                warp: warp_image(&warp),
+            }
         }))
     }
 }
 
-/// Puts a finished bake on its slab's material: the shader reads the grid
+/// Puts a finished bake on its slab's material: the shader reads the grids
 /// from the next frame on. A slab cut again meanwhile has a new bake on it,
 /// and the old one was dropped with its component, unfinished.
-pub fn install_the_warp(
+pub fn install_the_bake(
     mut commands: Commands,
-    mut bakes: Query<(Entity, &mut BakeWarp, &MeshMaterial3d<FeltMaterial>)>,
+    mut bakes: Query<(Entity, &mut Bake, &MeshMaterial3d<FeltMaterial>)>,
     mut materials: ResMut<Assets<FeltMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     for (entity, mut bake, material) in &mut bakes {
-        let Some((image, rect)) = bake.0.arrived() else {
+        let Some(baked) = bake.0.arrived() else {
             continue;
         };
-        commands.entity(entity).remove::<BakeWarp>();
+        commands.entity(entity).remove::<Bake>();
         if let Some(mut material) = materials.get_mut(&material.0) {
-            // The old texture goes with its last handle, not before: a
-            // tearing table's pieces may still be drawn with a copy of it.
-            material.warp = images.add(image);
-            material.params.warp = rect;
+            // The old textures go with their last handle, not before: a
+            // tearing table's pieces may still be drawn with a copy of them.
+            material.warp = images.add(baked.warp);
+            material.cut = images.add(baked.cut);
+            material.params.warp = baked.rect;
         }
     }
 }
 
 /// The vein table for a slab `span` across under `pattern`: the image the
-/// felt reads its cell points from, and the offsets that go in
-/// [`FeltParams::veins`].
+/// felt reads its cell points from, the offsets that go in
+/// [`FeltParams::veins`], and the table itself, for its [`Bake`].
 ///
 /// `RENDER_WORLD` only: nothing on the CPU reads it again, so its bytes leave
-/// the main world once uploaded. A duel's table is a few kilobytes.
+/// the main world once uploaded. A duel's table is under half a megabyte.
 #[must_use]
-pub fn vein_points(span: Vec2, pattern: Vec4) -> (Image, Vec4) {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    let table =
-        baylee_client_core::feltveins::VeinTable::for_table(span.to_array(), pattern.to_array());
-    let (width, height, texels) = if table.texels.is_empty() {
-        (1, 1, vec![0, 0])
-    } else {
-        (table.width, table.height, table.texels)
-    };
+pub fn vein_points(span: Vec2, pattern: Vec4) -> (Image, Vec4, VeinTable) {
+    let table = VeinTable::for_table(span.to_array(), pattern.to_array());
+    let texels = table.texels.as_flattened();
     let image = Image::new(
         Extent3d {
-            width,
-            height,
+            width: table.width,
+            height: table.height,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        texels,
-        TextureFormat::Rg8Unorm,
+        texels.iter().flat_map(|word| word.to_le_bytes()).collect(),
+        TextureFormat::Rgba32Uint,
         RenderAssetUsages::RENDER_WORLD,
     );
     #[allow(clippy::cast_precision_loss)]
@@ -415,7 +492,7 @@ pub fn vein_points(span: Vec2, pattern: Vec4) -> (Image, Vec4) {
         table.offsets[1][0] as f32,
         table.offsets[1][1] as f32,
     );
-    (image, offsets)
+    (image, offsets, table)
 }
 
 impl Material for FeltMaterial {
@@ -433,6 +510,24 @@ impl Material for FeltMaterial {
     /// because there is no table there, not because the table is see-through.
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Opaque
+    }
+
+    /// One pipeline a dressing. The theme is chosen before the table is cut
+    /// and holds for the game, so a game builds one of them, under the
+    /// table's cover.
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(fragment) = &mut descriptor.fragment {
+            let Dressing(theme) = key.bind_group_data;
+            fragment
+                .shader_defs
+                .push(ShaderDefVal::UInt("TABLE_THEME".into(), theme));
+        }
+        Ok(())
     }
 }
 
@@ -457,6 +552,58 @@ impl Plugin for FeltMaterialPlugin {
 #[cfg(test)]
 mod pattern_tests {
     use super::*;
+
+    /// The polynomial `colour.wesl` decodes a colour with is the sRGB curve
+    /// to half of one of a screen's levels, and falls nowhere.
+    #[test]
+    fn the_shaders_colours_are_srgb() {
+        let source = include_str!("shaders/colour.wesl");
+        let factors = [1, 2, 3, 4, 5]
+            .map(|at| crate::cardmat::testing::wgsl_const(source, &format!("LINEAR_{at}")));
+        let mut last = 0.0;
+        for step in 0..=1000u16 {
+            let shown = f32::from(step) / 1000.0;
+            let light = factors
+                .iter()
+                .rev()
+                .fold(0.0, |sum, factor| (sum + factor) * shown);
+            assert!(light >= last, "falls at {shown}");
+            last = light;
+            let back = Srgba::from(LinearRgba::rgb(light, light, light)).red;
+            assert!(
+                (back - shown).abs() * 255.0 < 0.5,
+                "{shown} shows as {back}"
+            );
+        }
+    }
+
+    /// A slab is grained with the picture of noise there is, and with the
+    /// painted one as soon as it takes the grey one's place.
+    #[test]
+    fn a_slab_takes_the_noise_there_is() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>()
+            .init_resource::<Assets<FeltMaterial>>()
+            .add_systems(Update, take_the_noise);
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+        let [grey, painted] = nothing_baked().map(|image| images.add(image));
+        let felt = FeltMaterial {
+            params: FeltParams::default(),
+            veins: Handle::default(),
+            warp: Handle::default(),
+            cut: Handle::default(),
+            noise: Handle::default(),
+        };
+        let mut felts = app.world_mut().resource_mut::<Assets<FeltMaterial>>();
+        let felt = felts.add(felt);
+        app.world_mut().spawn(MeshMaterial3d(felt.clone()));
+        for noise in [grey, painted] {
+            app.insert_resource(TileNoise(noise.clone()));
+            app.update();
+            let felts = app.world().resource::<Assets<FeltMaterial>>();
+            assert_eq!(felts.get(&felt).map(|felt| &felt.noise), Some(&noise));
+        }
+    }
 
     #[test]
     fn distinct_seeds_produce_stable_bounded_shader_domains() {
@@ -600,12 +747,10 @@ mod warp_tests {
         app.add_plugins(MinimalPlugins)
             .init_resource::<Assets<Image>>()
             .init_resource::<Assets<FeltMaterial>>()
-            .add_systems(Update, install_the_warp);
+            .add_systems(Update, install_the_bake);
         let (span, pattern) = (Vec2::new(6.0, 4.0), Vec4::new(3.0, 5.0, 64.0, 128.0));
-        let stand_in = app
-            .world_mut()
-            .resource_mut::<Assets<Image>>()
-            .add(no_warp());
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+        let [stand_in, no_cut] = nothing_baked().map(|image| images.add(image));
         let material = app
             .world_mut()
             .resource_mut::<Assets<FeltMaterial>>()
@@ -613,44 +758,48 @@ mod warp_tests {
                 params: FeltParams::default(),
                 veins: Handle::default(),
                 warp: stand_in.clone(),
+                cut: no_cut.clone(),
+                noise: Handle::default(),
             });
+        let (_, _, veins) = vein_points(span, pattern);
         let slab = app
             .world_mut()
             .spawn((
                 MeshMaterial3d(material.clone()),
-                BakeWarp::start(span, pattern),
+                Bake::start(span, pattern, veins),
             ))
             .id();
-        for _ in 0..2000 {
+        for _ in 0..20_000 {
             app.update();
-            if app.world().get::<BakeWarp>(slab).is_none() {
+            if app.world().get::<Bake>(slab).is_none() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert!(
-            app.world().get::<BakeWarp>(slab).is_none(),
-            "the bake finished"
-        );
+        assert!(app.world().get::<Bake>(slab).is_none(), "the bake finished");
         let materials = app.world().resource::<Assets<FeltMaterial>>();
         let felt = materials.get(&material).expect("the material");
-        let field =
-            baylee_client_core::feltwarp::WarpField::for_table(span.to_array(), pattern.to_array());
+        let field = WarpField::for_table(span.to_array(), pattern.to_array());
         assert_eq!(felt.params.warp, Vec4::from_array(field.rect()));
         assert_ne!(felt.warp, stand_in, "the stand-in was replaced");
-        let image = app
-            .world()
-            .resource::<Assets<Image>>()
-            .get(&felt.warp)
-            .expect("the grid's texture");
+        assert_ne!(felt.cut, no_cut, "and so was the other");
+        let images = app.world().resource::<Assets<Image>>();
+        let image = images.get(&felt.warp).expect("the grid's texture");
         assert_eq!((image.width(), image.height()), (field.width, field.height));
+        let image = images.get(&felt.cut).expect("the distances");
+        // Down to one texel, and a byte count that says so.
+        let levels = image.texture_descriptor.mip_level_count;
+        assert_eq!(levels, image.width().max(image.height()).ilog2() + 1);
+        let texels: u32 = (0..levels)
+            .map(|level| (image.width() >> level).max(1) * (image.height() >> level).max(1))
+            .sum();
+        assert_eq!(image.data.as_ref().map(Vec::len), Some(texels as usize * 2));
     }
 
     /// The texture holds the grid's numbers as half floats, texel for texel.
     #[test]
     fn the_texture_holds_the_grid() {
-        let field =
-            baylee_client_core::feltwarp::WarpField::for_table([3.0, 2.0], [0.0, 0.0, 0.0, 0.0]);
+        let field = WarpField::for_table([3.0, 2.0], [0.0, 0.0, 0.0, 0.0]);
         let image = warp_image(&field);
         let bytes = image.data.as_ref().expect("bytes");
         assert_eq!(bytes.len(), field.texels.len() * 8);

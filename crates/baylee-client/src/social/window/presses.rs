@@ -127,6 +127,7 @@ pub(super) fn presses(
             ChatPress::Field => {
                 ui.history_find = None;
                 ui.typing = true;
+                ui.asked = true;
                 ui.field = Field::Composer;
             }
             ChatPress::Send => {

@@ -12,6 +12,7 @@ fn slot(facing: f32) -> SeatSlot {
         is_local: true,
         scale: 1.0,
         parked: false,
+        rows: [1.0; 3],
     }
 }
 

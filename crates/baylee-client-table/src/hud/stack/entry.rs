@@ -53,6 +53,45 @@ pub(in crate::hud) fn stack_item_goods(
         })
 }
 
+/// What a row of the stack is called.
+pub(super) fn title_of(
+    item: &baylee_client_core::board::StackItem,
+    lang: Lang,
+    view: &PlayerView,
+    faces: &FaceCtx<'_>,
+) -> String {
+    let title = if let Some(goods) = stack_item_goods(item, view) {
+        crate::towerui::words::name(goods, lang)
+    } else {
+        view.object(item.id).map_or_else(
+            || item.name.clone(),
+            |o| {
+                if (item.copy_original.is_some() || item.face_down)
+                    && let Some(card) = o.card
+                {
+                    faces
+                        .texts
+                        .get(card.index, card.face)
+                        .map(|t| t.name)
+                        .or_else(|| {
+                            baylee_cards::by_index(card.index)
+                                .and_then(|d| d.faces.get(usize::from(card.face)))
+                                .map(|f| f.name.to_string())
+                        })
+                        .unwrap_or_else(|| crate::face::name_of(o, view, faces.texts))
+                } else {
+                    crate::face::name_of(o, view, faces.texts)
+                }
+            },
+        )
+    };
+    if title.is_empty() || title == "Face-down" {
+        Phrase::CardFaceDown.text(lang).to_owned()
+    } else {
+        title
+    }
+}
+
 /// One row of the stack panel: the object, what it is, and what it points at.
 ///
 /// `full` is the top of the stack — the sentence the panel is about. Every
@@ -303,36 +342,7 @@ pub(in crate::hud) fn spawn_stack_entry(
         } else {
             0.0
         };
-    let title = if let Some(goods) = item_goods {
-        crate::towerui::words::name(goods, lang)
-    } else {
-        view.object(item.id).map_or_else(
-            || item.name.clone(),
-            |o| {
-                if (item.copy_original.is_some() || item.face_down)
-                    && let Some(card) = o.card
-                {
-                    faces
-                        .texts
-                        .get(card.index, card.face)
-                        .map(|t| t.name)
-                        .or_else(|| {
-                            baylee_cards::by_index(card.index)
-                                .and_then(|d| d.faces.get(usize::from(card.face)))
-                                .map(|f| f.name.to_string())
-                        })
-                        .unwrap_or_else(|| crate::face::name_of(o, view, faces.texts))
-                } else {
-                    crate::face::name_of(o, view, faces.texts)
-                }
-            },
-        )
-    };
-    let title = if title.is_empty() || title == "Face-down" {
-        Phrase::CardFaceDown.text(lang).to_owned()
-    } else {
-        title
-    };
+    let title = title_of(item, lang, view, faces);
     // Keep an effect visible even when the name alone would use the
     // whole queue line. The subtitle retains the spell name and seat,
     // just as it does for an ability and the source it came from.

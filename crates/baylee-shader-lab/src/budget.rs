@@ -12,7 +12,7 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 
-use crate::compose::Library;
+use crate::compose::{self, Library};
 use crate::cost::{self, Cost};
 
 /// The shaders by name, with what each asks for or may ask for.
@@ -27,16 +27,22 @@ const HEAD: &str = "\
 # Written by `cargo run -p baylee-shader-lab -- budget`, never by hand.
 ";
 
-/// What every shader of a checkout asks for now.
+/// What every shader of a checkout asks for now, each of its pipelines on a
+/// line of its own.
 ///
 /// # Errors
 /// If one of them does not compose or validate.
 pub fn counted(library: &Library) -> Result<Costs> {
     library
         .entries()
-        .map(|entry| {
-            let (_, module) = library.module(entry)?;
-            let name = entry.trim_end_matches(".wesl").to_owned();
+        .flat_map(|entry| {
+            compose::pipelines(entry)
+                .into_iter()
+                .map(move |(mark, constants)| (entry, mark, constants))
+        })
+        .map(|(entry, mark, constants)| {
+            let (_, module) = library.module(entry, constants)?;
+            let name = format!("{}{mark}", entry.trim_end_matches(".wesl"));
             Ok((name, cost::of_fragment(&module)))
         })
         .collect()

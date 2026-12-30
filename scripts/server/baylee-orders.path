@@ -1,0 +1,11 @@
+# Installed to /etc/systemd/system/ with baylee-orders.service and
+# baylee-orders.conf (docs/releasing.md §"Orders from the game client").
+[Unit]
+Description=Baylee: an administrator's order from the game client
+
+[Path]
+# Looked at again when a run is over, so an order that came meanwhile is taken.
+PathExists=/run/baylee-orders/in/order.json
+
+[Install]
+WantedBy=multi-user.target

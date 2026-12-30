@@ -215,7 +215,7 @@ fn entries<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &
     let visitor = facts.whose == Whose::Other;
     let high = tall(pen, 17.0) + tall(pen, 14.0) + 6.0;
     let high = high.max(if pen.touch {
-        46.0 * pen.point / pen.s
+        super::PHONE_ROW * pen.point / pen.s
     } else {
         0.0
     });

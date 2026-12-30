@@ -681,7 +681,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
 
     /// Counts a finished `search` that began at `started` by the table's
     /// clock into the table's stats, and says in the log where the host's
-    /// wall guard gave it up.
+    /// wall guard gave it up: once a game, for a host that is too busy for one
+    /// search is so for the next, and the stats count them all.
     fn count_search(&mut self, search: &Search<'_>, started: std::time::Duration) {
         let kind = kind(search.pending);
         let mut cost = self.foresight.cost;
@@ -706,14 +707,16 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         );
         if cost.walled {
             stats.walled += 1;
+        }
+        if cost.walled && stats.walled == 1 {
             tracing::warn!(
                 game = %self.game_id,
                 seat = search.player.get(),
                 question = ["priority", "attack", "block"][kind],
                 ms = cost.micros / 1000,
                 work = cost.work,
-                "a house search ran past the host's wall guard and was given up; \
-                 the level's own answer stands"
+                "a house search ran past the host's wall guard and was given up, the \
+                 first of this game; the level's own answer stands"
             );
         }
         // A hosted table keeps counts, not a row a search.

@@ -10,6 +10,7 @@ EchoesPlanLife = 获得生命，耗尽对手
 EchoesPlanStorm = 连锁施放咒语，用好每一点法术力
 EchoesPlanLegends = 将传奇盟友集结在同一面旗帜下
 EchoesRunEquipmentHint = 右键装备或存放。拖到栏位上交换。
+EchoesRunEquipmentTouch = 轻触选择，点箭头装备或存放。拖到栏位上交换。
 EchoesRunBagEmpty = 你的物品栏为空。购买的物品会显示在这里。
 EchoesRunNewest = 最新
 EchoesRunFamily = 物品系列

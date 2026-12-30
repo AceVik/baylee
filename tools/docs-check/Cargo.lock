@@ -12,4 +12,4 @@ dependencies = [
 [[package]]
 name = "central-docs-check"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=c5a99a1f69105a3c5a1e4c0250a781c0fce1ed1d#c5a99a1f69105a3c5a1e4c0250a781c0fce1ed1d"

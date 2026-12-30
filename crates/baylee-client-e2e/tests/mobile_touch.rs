@@ -133,7 +133,18 @@ fn help_is_readable_without_pressing_or_swiping_the_button() {
         let open = client.wait_until("one short tap opens the language picker", |s| {
             !closed(s) && panel(s, "TouchHelp").is_none()
         })?;
-        ensure!(open.locate(&press("Shared(PickLang(En))"))?.h >= 38.);
+        // Drawn; a finger reaches 44 (`touch_sizes`).
+        ensure!(open.locate(&press("Shared(PickLang(En))"))?.h >= 34.5);
+        for language in open.controls() {
+            if language.press.starts_with("Shared(PickLang(") {
+                ensure!(
+                    open.window().contains(&language.rect, 1.0),
+                    "{} leaves the glass: {}",
+                    language.press,
+                    language.rect
+                );
+            }
+        }
         client.screenshot("picker")?;
         Ok(())
     });
@@ -313,7 +324,9 @@ fn from_lobby_to_hand_without_a_mouse() {
             .cards_in("hand")
             .max_by(|a, b| a.rect.x.total_cmp(&b.rect.x))
             .unwrap();
-        let (x, y) = card.rect.centre();
+        // The hand peeks: a finger finds the head of a card.
+        let (x, _) = card.rect.centre();
+        let y = card.rect.y.midpoint(s.window().h);
         client.touch_start(1, x, y)?;
         client.wait_until("held card preview", |s| s.hovered() == Some(card.object))?;
         std::thread::sleep(Duration::from_millis(250));

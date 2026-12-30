@@ -26,7 +26,6 @@ use crate::table::CardVisual;
 use crate::{Deed, Duel, HoverSpot};
 use baylee_client_core::abilitysheet;
 use baylee_client_core::arrange::{Arrangement, Nudge};
-use baylee_client_core::automation::AutoPilot;
 use baylee_client_core::browser::Placement;
 use baylee_client_core::filterdialog::FilterPanel;
 use baylee_client_core::i18n::{Phrase, Refusal};
@@ -40,6 +39,7 @@ use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
 
 mod activation;
+pub mod answer_guard;
 mod answering;
 mod browser_input;
 mod clicks;

@@ -70,7 +70,7 @@ fn protected_eight_seat_rows_keep_the_virtual_pitch_and_all_filters_are_reachabl
             app.update();
         }
         let world = app.world_mut();
-        let pitch = m.scaled(discovery::row_stride(m.frame));
+        let pitch = m.scaled(discovery::row_stride(&m));
         let mut rows = world.query_filtered::<(&ComputedNode, &bevy::ui::UiGlobalTransform), With<discovery::TableCard>>()
             .iter(world)
             .map(|(node, transform)| {

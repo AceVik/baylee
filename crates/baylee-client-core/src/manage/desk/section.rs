@@ -11,7 +11,66 @@ pub enum Side {
     Central,
 }
 
-/// A section of the page.
+/// What sections are about: the page's first choice, at the same places for a
+/// gateway and for Central.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Group {
+    /// How it is, and what wants somebody.
+    Today,
+    /// What is played.
+    Play,
+    /// Who plays.
+    People,
+    /// Cards and AI opponents; Central's AI players.
+    Cards,
+    /// What it runs on; what Central is connected to.
+    Machine,
+    /// Who ordered what.
+    History,
+}
+
+impl Group {
+    /// Every group in the order of the page.
+    pub const ALL: [Self; 6] = [
+        Self::Today,
+        Self::Play,
+        Self::People,
+        Self::Cards,
+        Self::Machine,
+        Self::History,
+    ];
+
+    /// The heading its sections stand under in the list: three on either side,
+    /// in the order they are used, and none over the page one comes to first.
+    #[must_use]
+    pub const fn heading(self) -> Option<Self> {
+        match self {
+            Self::Today => None,
+            Self::Play | Self::Cards => Some(Self::Play),
+            Self::People => Some(Self::People),
+            Self::Machine | Self::History => Some(Self::Machine),
+        }
+    }
+
+    /// Its name on that side.
+    #[must_use]
+    pub fn name(self, side: Side, lang: Lang) -> &'static str {
+        match (self, side) {
+            (Self::Today, _) => Phrase::ManageToday,
+            (Self::Play, _) => Phrase::ManageGroupPlay,
+            (Self::People, _) => Phrase::ManageGroupPeople,
+            (Self::Cards, Side::Gateway) => Phrase::ManageSectionCards,
+            (Self::Cards, Side::Central) => Phrase::ManageSectionAiPlayers,
+            (Self::Machine, Side::Gateway) => Phrase::ManageGroupMachine,
+            (Self::Machine, Side::Central) => Phrase::ManageGroupNetwork,
+            (Self::History, _) => Phrase::ManageGroupHistory,
+        }
+        .text(lang)
+    }
+}
+
+/// A section of the page. A client keeps some by their place: a new one goes to
+/// the end.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Section {
     /// How the gateway is right now.
@@ -61,11 +120,23 @@ pub enum Section {
     Gateways,
     /// Who changed what.
     Audit,
+    /// The gateway's parts, their versions and its updates.
+    Services,
+    /// The gateway's database and its backups.
+    Database,
+    /// What the gateway logged, and what went wrong.
+    Log,
+    /// The gateway's limits and switches.
+    Settings,
+    /// Who ordered what at the gateway.
+    Orders,
+    /// Central's ranked seasons.
+    Seasons,
 }
 
 impl Section {
-    /// Every section in the order of the list.
-    pub const ALL: [Self; 23] = [
+    /// Every section, in the order of the list.
+    pub const ALL: [Self; 29] = [
         Self::Overview,
         Self::Tables,
         Self::Games,
@@ -79,6 +150,7 @@ impl Section {
         Self::Ai,
         Self::Notices,
         Self::Server,
+        Self::Services,
         Self::Central,
         Self::Ladder,
         Self::Matches,
@@ -89,6 +161,11 @@ impl Section {
         Self::Chat,
         Self::Gateways,
         Self::Audit,
+        Self::Database,
+        Self::Log,
+        Self::Settings,
+        Self::Orders,
+        Self::Seasons,
     ];
 
     /// Whose it is.
@@ -107,7 +184,12 @@ impl Section {
             | Self::Connections
             | Self::Ai
             | Self::Notices
-            | Self::Server => Side::Gateway,
+            | Self::Server
+            | Self::Services
+            | Self::Database
+            | Self::Log
+            | Self::Settings
+            | Self::Orders => Side::Gateway,
             Self::Central
             | Self::Ladder
             | Self::Matches
@@ -117,7 +199,37 @@ impl Section {
             | Self::Challenges
             | Self::Chat
             | Self::Gateways
-            | Self::Audit => Side::Central,
+            | Self::Audit
+            | Self::Seasons => Side::Central,
+        }
+    }
+
+    /// What it is about.
+    #[must_use]
+    pub const fn group(self) -> Group {
+        match self {
+            Self::Overview | Self::Central => Group::Today,
+            Self::Tables
+            | Self::Games
+            | Self::Statistics
+            | Self::Balance
+            | Self::Notices
+            | Self::Ladder
+            | Self::Matches
+            | Self::Seasons
+            | Self::Challenges => Group::Play,
+            Self::Players | Self::Hours | Self::Connections | Self::Accounts | Self::Reports => {
+                Group::People
+            }
+            Self::Cards | Self::CardUse | Self::Ai | Self::AiPlayers => Group::Cards,
+            Self::Server
+            | Self::Services
+            | Self::Database
+            | Self::Log
+            | Self::Settings
+            | Self::Gateways
+            | Self::Chat => Group::Machine,
+            Self::Orders | Self::Audit => Group::History,
         }
     }
 
@@ -175,7 +287,12 @@ impl Section {
             Self::Challenges => Phrase::ManageSectionChallenges,
             Self::Chat => Phrase::ManageSectionChat,
             Self::Gateways => Phrase::ManageTabGateways,
-            Self::Audit => Phrase::ManageSectionAudit,
+            Self::Audit | Self::Orders => Phrase::ManageSectionAudit,
+            Self::Services => Phrase::ManageSectionServices,
+            Self::Database => Phrase::ManageSectionDatabase,
+            Self::Log => Phrase::ManageSectionLog,
+            Self::Settings => Phrase::ManageSectionSettings,
+            Self::Seasons => Phrase::ManageSectionSeasons,
         }
         .text(lang)
     }
@@ -207,6 +324,12 @@ impl Section {
             Self::Chat => "chat",
             Self::Gateways => "gateways",
             Self::Audit => "audit",
+            Self::Services => "services",
+            Self::Database => "database",
+            Self::Log => "log",
+            Self::Settings => "settings",
+            Self::Orders => "orders",
+            Self::Seasons => "seasons",
         }
     }
 
@@ -224,4 +347,68 @@ pub struct Rights {
     pub gateway: bool,
     /// It is one of Central's administrators. None until Central said it.
     pub central: Option<bool>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn a_section_has_a_key_and_a_name_of_its_own() {
+        let keys: BTreeSet<&str> = Section::ALL.into_iter().map(Section::key).collect();
+        assert_eq!(keys.len(), Section::ALL.len());
+        for lang in Lang::ALL {
+            for side in [Side::Gateway, Side::Central] {
+                let of_side = || {
+                    Section::ALL
+                        .into_iter()
+                        .filter(|section| section.side() == side)
+                };
+                let names: BTreeSet<&str> = of_side().map(|section| section.name(lang)).collect();
+                assert_eq!(names.len(), of_side().count(), "{lang:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn three_headings_stand_over_either_side_and_none_over_its_first_page() {
+        for side in [Side::Gateway, Side::Central] {
+            let of_side = || {
+                Section::ALL
+                    .into_iter()
+                    .filter(move |section| section.side() == side)
+            };
+            let bare: Vec<Section> = of_side()
+                .filter(|section| section.group().heading().is_none())
+                .collect();
+            let first = of_side().next().expect("one");
+            assert_eq!(bare, [first], "{side:?}");
+            let headings: std::collections::BTreeSet<Group> = of_side()
+                .filter_map(|section| section.group().heading())
+                .collect();
+            assert_eq!(headings.len(), 3, "{side:?}");
+        }
+    }
+
+    #[test]
+    fn either_side_has_something_in_every_group() {
+        for side in [Side::Gateway, Side::Central] {
+            for group in Group::ALL {
+                assert!(
+                    Section::ALL
+                        .into_iter()
+                        .any(|section| section.side() == side && section.group() == group),
+                    "{side:?} {group:?}"
+                );
+            }
+            for lang in Lang::ALL {
+                let names: BTreeSet<&str> = Group::ALL
+                    .iter()
+                    .map(|group| group.name(side, lang))
+                    .collect();
+                assert_eq!(names.len(), Group::ALL.len(), "{lang:?}");
+            }
+        }
+    }
 }

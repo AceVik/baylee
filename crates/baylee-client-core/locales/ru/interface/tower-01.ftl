@@ -32,6 +32,7 @@ EchoesRunLibrary = Библиотека
 EchoesRunSideboard = Сайдборд
 EchoesRunTableItems = Предметы похода
 EchoesRunTableHint = Наведите для подробностей. Нажмите на доступный предмет, чтобы выбрать способность. Видны только ваши запасы зелий.
+EchoesRunTableTouch = Удерживайте предмет для подробностей. Коснитесь доступного, чтобы выбрать способность. Видны только ваши запасы зелий.
 EchoesRunOpponent = Оппонент
 EchoesRunNoEquipment = Нет снаряжения
 TowerRuleUpkeepLife = В начале вашего поддержания вы получаете 1 жизнь.

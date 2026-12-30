@@ -94,7 +94,13 @@ pub(super) fn ways_out(
     if revision.over {
         return;
     }
-    let burger = menu::burger(commands, fonts, lang, revision);
+    let burger = menu::burger(
+        commands,
+        fonts,
+        lang,
+        revision.doors.built,
+        revision.menu_open,
+    );
     commands.entity(column).add_child(burger);
 }
 
@@ -424,7 +430,7 @@ pub(super) fn armed_row(
     fonts: &UiFonts,
     lang: Lang,
     caps: &[Option<String>],
-    row: Entity,
+    (row, back): (Entity, Entity),
     words: &super::overlay::ArmedWords,
     controls: Controls,
 ) {
@@ -432,9 +438,9 @@ pub(super) fn armed_row(
         text: Phrase::ArmedCancel.text(lang).to_string(),
         cost: None,
     };
-    for (i, (action, words, weight)) in [
-        (MenuAction::SendArmed, words, Weight::Candle),
-        (MenuAction::CancelArmed, &cancel, Weight::Ghost),
+    for (i, (action, words, weight, row)) in [
+        (MenuAction::SendArmed, words, Weight::Candle, row),
+        (MenuAction::CancelArmed, &cancel, Weight::Ghost, back),
     ]
     .into_iter()
     .enumerate()

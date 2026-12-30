@@ -4,3 +4,6 @@ AutoPassTurnsSwitch = Züge automatisch passen
 AutoPassStackSwitch = Stapel automatisch passen
 AutoPassTurnsHint = Gibt in den Zügen der anderen für dich die Priorität ab; jede Entscheidung bleibt bei dir.
 AutoPassStackHint = Gibt für dich die Priorität ab, solange etwas auf dem Stapel liegt; jede Entscheidung bleibt bei dir.
+SkipHoldHint = Tippen: nächste Phase. Halten: nächster Zug.
+StepYourTurn = Dein Zug
+WholePile = Alle { $count }

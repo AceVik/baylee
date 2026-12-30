@@ -173,9 +173,14 @@ and a secant), so a bank that faces the viewer is seen and one that faces
 away hides behind its lip; the banks are shaded by one painted light
 (`CUT_LIGHT`), lit from below by what runs in the bed, and the lip that faces
 the light carries one pale line. Away from a channel the slab is its top and
-none of this runs. At effects `Low` (`Effects::carved`, `FeltParams::flat`)
-the march and the water's caustics are left out and the channels are drawn as
-from straight above at every angle: `Low` is where a software rasteriser
+none of this runs. Where the channels are stands still for as long as the
+table keeps its shape, so it is worked out once beside the frame and read as a
+picture (`client-core::feltwarp`, `feltcut`); until it is there the shader
+works it out. What flows is grained by the client's one picture of noise
+(`tilenoise`). At effects `Low` (`Effects::carved`, `FeltParams::flat`)
+the march, the water's caustics and the finer half of every current are left
+out and the channels are drawn as from straight above at every angle: `Low` is
+where a software rasteriser
 starts, and `Medium` and `High` keep the carved table
 (`docs/perf-client.md` §"The flat path at effects Low").
 Water ripples and caustics travel faster than the molten
@@ -1585,27 +1590,27 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   recorded, not held (`print_the_arrangements`).
 - **The hand as a drawer on a phone** (WA11, the owner's of 07.10.2026;
   `client-core::handdrawer`, `hud/hand_drawer.rs`): on a phone held
-  sideways the hand zone took 202 of 386 px. Shut (the default once the
-  table is open; open while it is prepared under its cover, or the
-  entrance waits on cards it never draws — measured: the table stood in
-  `Opening` for good), the hand zone, the actions bar and every panel of
-  the HUD's standing on the zone's top (`hand_drawer::rides`, read off the
-  node: the players' and the pool's strips, the tray's row, the burger's
-  menu, the answers' drawer, the log) stand the cards' height lower — the
-  bar at the bottom edge, reachable — and the table's canvas reaches down
-  to the bar (`Canvas::with_drawer` against `Duel::hand_drawn_open`,
-  through `track_canvas` and `frame_table`, so the table re-frames by
-  itself). A tab at the bar's top right says the hand's count and, in the
-  playable gold, how many of its cards are castable; a
-  tap on it, a swipe up or down on it (a third of its height), or `I`
-  (`Action::HandDrawer`, out of `Keymap::legacy()`) opens and shuts it. It
+  sideways the hand zone took 202 of 386 px. Since 0.5.5 it is never quite
+  shut: it **peeks**, about 45 points of its cards over the window's edge,
+  and those that can be played now a little higher. The actions bar
+  and every panel of the HUD's standing on the zone's top
+  (`hand_drawer::rides`, read off the node) stand as much lower, and the
+  table's canvas reaches down to the bar (`Canvas::with_drawer` against
+  `Duel::hand_drawn_open`, through `track_canvas` and `frame_table`, so the
+  table re-frames by itself). While the table is prepared under its cover
+  the hand is open, or the entrance waits on cards it never draws (measured:
+  the table stood in `Opening` for good). A tap or a swipe up on the peeking
+  hand, the arrow beside it, or `I` (`Action::HandDrawer`, out of
+  `Keymap::legacy()`) opens it; a swipe down, the arrow, a card played or a
+  payment begun lets it sink. What the bar, the players and the doors look
+  like there is in `docs/mobile.md` §"The table on a phone". It
   opens by itself for a question **answered from the hand** — the opening
   hand (keep, mulligan, the cards to bottom), a discard, a choice of cards
   any of which is in the hand — and goes back to what the player had once
   the question is answered; a tap while one holds it open asks it shut for
   afterwards. **Not** for a priority with something castable (decided): that
   is nearly every priority of one's own main phase, and a drawer that opened
-  on each would never be shut — the tab's count says it instead
+  on each would never be shut — the cards that stand higher say it
   (`the_drawer_opens_for_the_hand_s_questions_and_remembers_the_player_s_choice`).
   The slide is the client's own path: a fraction eased over `SLIDE_SECS`
   (0.28 s) written to the nodes' `UiTransform` only while it moves; reduced
@@ -3013,6 +3018,11 @@ marked stop), and the standing answers stand under the list, shown only while
 they fit whole beside a top row (`StackControls`), never cut in half. So at
 640 × 360 with the drawer open the top entry is whole: name, targets, the
 sentence and its bar (`phone_stack_tests`).
+Since 0.5.5 it folds by itself to its head, which then has the top spell's
+name, while everything on the stack is the reader's own, and opens for what
+another player adds (`StackFold::fold_by_itself`): it lies over the one board
+a phone shows. What the player does with the arrow stands until the top
+changes.
 
 **The next entry's sentence scrolls; its targets never do** (the owner,
 08.10.2026: *"Sometimes the effects on the stack are quite long and you
@@ -16179,7 +16189,9 @@ specified in `docs/protocol.md` under “The curtain”.
 
 The original `loading.wesl` draws a suspended brass instrument, etched rings,
 converging particles and three readiness lights. The shared portal accelerates
-into that centre and reveals the already rendered destination. The same UI
+into that centre and reveals the already rendered destination. The particles
+are placed once a frame on the CPU (`client-core::passage`), which also tells
+every column and row of the picture which of them it can show. The same UI
 material briefly covers the roster during its entrance and exit so every
 slot fades together. This needs no extra render target or blur.
 It stops drawing after entry. Reduced motion keeps the artwork still and uses

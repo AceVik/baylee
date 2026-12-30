@@ -9,7 +9,7 @@
 // nothing is uploaded for it.
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::lobby::home::painting::{MASTER, BRASS, GLEAM, DUST_LIGHT, waves, falls, dust, brightness, kept_on, taken_down, on_the_ribbon, ribbon_uv, dyed};
+import baylee_client::lobby::home::painting::{MASTER, BRASS, GLEAM, DUST_LIGHT, waves, falls, burns, dust, brightness, kept_on, taken_down, on_the_ribbon, ribbon_uv, dyed, read_at};
 
 const LIGHTS: i32 = 10;
 const PLATES: i32 = 3;
@@ -24,13 +24,14 @@ struct HomeParams {
     // covers.
     look: vec4<f32>,
     // An ellipse of light each: its middle and its two radii, as shares of
-    // the master.
+    // the master. Those that burn come first.
     shapes: array<vec4<f32>, 10>,
     // The same light's strength: at rest, what the flame's flicker adds,
     // what the slow breath adds, and what the invitation adds.
     powers: array<vec4<f32>, 10>,
     // When the wait for the next invitation began, in the renderer's clock,
-    // how much of the words is there, and how far the flame leans.
+    // how much of the words is there, how far the flame leans, and how many
+    // of the lights burn.
     since: vec4<f32>,
     // Where raised letters stand on brass: the plate's middle and half its
     // size in the master's pixels (nothing: no letters), and the rows of the
@@ -70,7 +71,7 @@ const EDGE_ENDS: f32 = 163.0;
 const BEYOND: vec3<f32> = vec3<f32>(0.004025, 0.002732, 0.002125);
 
 fn picture(t: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
-    return textureSampleLevel(t, picture_sampler, uv, 0.0);
+    return read_at(t, picture_sampler, uv, params.look.w);
 }
 
 // The room without any light of ours, at a point of the master in its own
@@ -109,10 +110,18 @@ fn room(at: vec2<f32>) -> vec3<f32> {
 
 // How much of the lit painting shows here.
 fn light(at: vec2<f32>, t: f32) -> f32 {
-    let now = waves(t, params.look.y, params.since.x);
+    // The waves are worked out where the first light falls: most of the
+    // painting lies in none.
+    var now = vec4<f32>(0.0);
     var dark = 1.0;
-    for (var i = 0; i < LIGHTS; i = i + 1) {
-        dark = dark * (1.0 - falls(params.shapes[i], params.powers[i], now, at / MASTER));
+    for (var i = 0; i < min(i32(params.since.w), LIGHTS); i = i + 1) {
+        let near = falls(params.shapes[i], at / MASTER);
+        if near > 0.0 {
+            if now.x == 0.0 {
+                now = waves(t, params.look.y, params.since.x);
+            }
+            dark = dark * (1.0 - near * burns(params.powers[i], now));
+        }
     }
     return 1.0 - dark;
 }
@@ -164,28 +173,13 @@ fn painted(on_the_glass: vec2<f32>, shown: f32) -> vec3<f32> {
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let at = (in.uv - params.master.xy) / params.master.zw * MASTER;
-    // The light is soft, so one answer serves every sample of a pixel.
     var shown = 0.0;
     if at.y > params.band.x && at.y < params.band.x + params.band.y
         && at.x >= 0.0 && at.x <= MASTER.x {
         shown = light(at, globals.time)
             * smoothstep(params.band.w, params.band.w + 23.0, at.y);
     }
-    var rgb: vec3<f32>;
-    if params.look.w > 1.25 {
-        // The picture is drawn smaller than it is, and it has no smaller
-        // copies of itself: four samples a quarter pixel off the middle keep
-        // its fine lines from breaking up.
-        let q = params.look.w * 0.25;
-        rgb = 0.25 * (
-            painted(at + vec2<f32>(-q, -q), shown)
-            + painted(at + vec2<f32>(q, -q), shown)
-            + painted(at + vec2<f32>(-q, q), shown)
-            + painted(at + vec2<f32>(q, q), shown)
-        );
-    } else {
-        rgb = painted(at, shown);
-    }
+    var rgb = painted(at, shown);
     if params.look.y * params.band.z > 0.5 {
         rgb = rgb + DUST_LIGHT * dust(at, globals.time);
     }

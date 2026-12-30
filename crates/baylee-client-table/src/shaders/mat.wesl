@@ -155,14 +155,9 @@ const BREATH_SECONDS: f32 = 7.0;
 const TURN_BASE: f32 = 0.38;
 const BREATH_LOW: f32 = 0.55;
 
-/// How much of the light is left where the rim has already faded out.
-///
-/// Not zero: `falloff` is 1 at the very edge and 0 an inch in, so tying the
-/// light to it alone puts the whole of it in the outermost pixel, where the
-/// coverage ramp is also eating it. Raised from 0.45, which is the rest of
-/// "und auch glühen": the same light spread across three times the width of
-/// border is a glow, and in one pixel it is an outline.
-const TURN_REACH: f32 = 0.85;
+/// How far in from the edge that light is worked out: it falls off as a glow
+/// does, and here less of it is left than a dark screen has a step for.
+const RUNNING_REACH: f32 = 1.4;
 
 /// The field as a shallow tray of smoked glass let into the table.
 ///
@@ -194,11 +189,16 @@ fn mat_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
+/// How far round the mat a point of it lies, 0 to 1.
+fn turn_at(p: vec2<f32>, half: vec2<f32>) -> f32 {
+    return atan2(p.y * half.x, p.x * half.y) / TAU + 0.5;
+}
+
 // One soft light per patch of cloth. A mote fades before reaching the
 // edge of its cell and the next one starts elsewhere. No texture read or
 // particle entity; a printed mat supplies the colour at this very pixel.
 fn drifting_light(p: vec2<f32>, inset: f32, pixel: f32, time: f32) -> f32 {
-    if params.motion <= 0.0 || inset < 0.18 {
+    if params.motion <= 0.0 || inset < 0.18 || pixel > 0.067 {
         return 0.0;
     }
     let cell = p * vec2<f32>(0.62, 0.51) + params.accent.rg;
@@ -206,12 +206,21 @@ fn drifting_light(p: vec2<f32>, inset: f32, pixel: f32, time: f32) -> f32 {
     let key = hash + vec3<f32>(dot(hash, hash.yzx + vec3<f32>(33.33)));
     let seed = fract((key.xx + key.yz) * key.zy);
     let phase = fract(seed.x + time * (0.084 + seed.y * 0.036));
-    let glow = 4.0 * phase * (1.0 - phase);
     let direction = select(1.0, -1.0, params.ledge_outer > 0.5);
+    let place = fract(cell);
+    // A mote reaches a tenth of a unit, so four fifths of its cell are done
+    // here, before the wind is worked out.
+    let down = (place.y - 0.5 - direction * (phase - 0.5) * 0.69) * 1.96;
+    if abs(down) >= 0.1 {
+        return 0.0;
+    }
     let wind = 0.065 * sin(phase * TAU + seed.x * TAU);
-    let point = vec2<f32>(0.23 + seed.y * 0.54 + wind, 0.5 + direction * (phase - 0.5) * 0.69);
-    let d = (fract(cell) - point) * vec2<f32>(1.61, 1.96);
-    let r2 = dot(d, d);
+    let across = (place.x - 0.23 - seed.y * 0.54 - wind) * 1.61;
+    let r2 = across * across + down * down;
+    if r2 >= 0.01 {
+        return 0.0;
+    }
+    let glow = 4.0 * phase * (1.0 - phase);
     let radius = 0.010 + seed.y * 0.012;
     let core = 1.0 - smoothstep(0.0, radius * radius + pixel * pixel, r2);
     let halo = 1.0 - smoothstep(0.0, 0.010, r2);
@@ -240,12 +249,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // One pixel of edge, whatever the mat's size and wherever the camera is.
     let aa = max(fwidth(d), 1e-5);
     let footprint = fwidth(p);
-    // Which way the nearest edge faces on the screen, for the tray's shadow.
     let slope = vec2<f32>(dpdx(d), dpdy(d));
-    let facing = dot(slope / max(length(slope), 1e-6), TRAY_LIGHT);
     let coverage = clamp(0.5 - d / aa, 0.0, 1.0);
+    // Nothing, which the blend leaves as it was, and not a `discard`: a phone
+    // that meets one gives up drawing only what is seen.
     if coverage <= 0.0 {
-        discard;
+        return vec4<f32>(0.0);
     }
 
     // The seat's ledge and three lanes, brightest at the front where the
@@ -279,21 +288,28 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         lane = LANE_MID;
     }
     let to_seam = min(abs(v - a), abs(v - b));
-    let lane_seam = clamp(1.0 - to_seam / (SEAM_W * params.size.y), 0.0, 1.0) * SEAM;
+    var seam = clamp(1.0 - to_seam / (SEAM_W * params.size.y), 0.0, 1.0) * SEAM;
     // The ledge's own boundary is a seam too, and a brighter one: it is where
     // a seat's ground stops being a place cards stand on and becomes a shelf
     // they are described on.
     // Dividers end in engraved shoulders rather than crossing the whole
     // field like spreadsheet rules. The lane boundaries do not move.
-    let seam_end = smoothstep(0.015, 0.065, in.uv.x) * (1.0 - smoothstep(0.935, 0.985, in.uv.x));
-    let seam = lane_seam * seam_end;
+    if seam > 0.0 {
+        seam *= smoothstep(0.015, 0.065, in.uv.x) * (1.0 - smoothstep(0.935, 0.985, in.uv.x));
+    }
 
     // The rim: the one part meant to be read from across the table, since it
     // is what carries the seat's colour.
     let inset = -d;
     let falloff = clamp(1.0 - inset / max(params.rim, 1e-4), 0.0, 1.0);
-    let border = pow(falloff, RIM_FALL);
-    let hue = pow(falloff, HUE_FALL);
+    // The rim is a tenth of a unit wide, and inside it there is no power of
+    // nothing to work out.
+    var border = 0.0;
+    var hue = 0.0;
+    if falloff > 0.0 {
+        border = pow(falloff, RIM_FALL);
+        hue = pow(falloff, HUE_FALL);
+    }
 
     // And the light that says whose turn it is, on the rim and nowhere else.
     // It is *added* to the rim rather than replacing it, so a seat's own
@@ -304,22 +320,24 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // seconds; `breath` is the whole rim rising and falling together on its
     // own seven-second clock; and `TURN_BASE` is the light both of them move
     // over, which is what makes it a glow rather than a signal.
-    let turn = atan2(field_p.y * field_half.x, field_p.x * field_half.y) / TAU + 0.5;
-    let lead = fract(time / TURN_SECONDS);
-    // A circular distance gives the swell a soft front as well as a tail:
-    // no jump from zero to full light when the travelling phase wraps.
-    let distance = abs(fract(turn - lead + 0.5) - 0.5);
-    let swell = 1.0 - smoothstep(0.0, TURN_ARC * 0.5, distance);
-    let breath = mix(
-        BREATH_LOW,
-        1.0,
-        0.5 + 0.5 * sin(time * TAU / BREATH_SECONDS)
-    );
-    let reach = smoothstep(0.0, TURN_REACH, falloff);
-    let flow = TURN_BASE + (1.0 - TURN_BASE) * swell;
-    let halo = exp(-inset * 7.5);
-    let running = params.on_turn * (0.58 + 0.42 * flow * breath) * halo * 0.95
-        + params.awaited * (0.30 + 0.10 * breath) * halo;
+    //
+    // One seat in two to eight is on turn, and no other has any of it.
+    var running = 0.0;
+    if params.on_turn + params.awaited > 0.0 && inset < RUNNING_REACH {
+        let lead = fract(time / TURN_SECONDS);
+        // A circular distance gives the swell a soft front as well as a tail:
+        // no jump from zero to full light when the travelling phase wraps.
+        let distance = abs(fract(turn_at(field_p, field_half) - lead + 0.5) - 0.5);
+        let swell = 1.0 - smoothstep(0.0, TURN_ARC * 0.5, distance);
+        let breath = mix(
+            BREATH_LOW,
+            1.0,
+            0.5 + 0.5 * sin(time * TAU / BREATH_SECONDS)
+        );
+        let flow = TURN_BASE + (1.0 - TURN_BASE) * swell;
+        running = exp(-inset * 7.5) * (params.on_turn * (0.58 + 0.42 * flow * breath) * 0.95
+            + params.awaited * (0.30 + 0.10 * breath));
+    }
 
     // And the mark for a chair nobody is sitting in: the rim broken into
     // dashes. A gain of mean 1, so a held chair is not a *dimmer* chair —
@@ -335,8 +353,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // through its whole width, so a gain on `border` alone would flatten
     // against the clamp and draw nothing at all on exactly the chairs the
     // house most often holds.
-    let dash = mix(1.0, 1.0 + DASH_DEPTH * cos(turn * DASH_COUNT * TAU), params.held);
-
+    var dash = 1.0;
+    if params.held > 0.0 {
+        let around = turn_at(field_p, field_half) * DASH_COUNT * TAU;
+        dash = mix(1.0, 1.0 + DASH_DEPTH * cos(around), params.held);
+    }
 
     // Brightness scales the alpha, not the colour, which is the one thing
     // that changed meaning when the mat stopped being a white texture under a
@@ -345,29 +366,41 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // grey rim over it and staying just as visible as everyone else.
     // A recessed double frame, with short corner shoulders. This detail
     // belongs to the object, while the outer light still belongs to the seat.
-    let inner = 1.0 - smoothstep(0.010, 0.010 + aa, abs(inset - 0.14));
-    let shoulder = smoothstep(0.64, 0.87, abs(p.x) / half.x);
-    let tooling = inner * (0.12 + shoulder * 0.55);
-    let grain = fract(sin(dot(floor(p * 95.0), vec2<f32>(12.9898, 78.233))) * 43758.5453);
+    var tooling = 1.0 - smoothstep(0.010, 0.010 + aa, abs(inset - 0.14));
+    if tooling > 0.0 {
+        let shoulder = smoothstep(0.64, 0.87, abs(p.x) / half.x);
+        tooling *= 0.12 + shoulder * 0.55;
+    }
+    var surface = lane * (0.86 + 0.14 * cos(p.y * 1.4));
+    // The grain is a 95th of a unit: only a camera close to the mat has
+    // pixels small enough for it.
     let resolved = 1.0 - smoothstep(0.2, 0.6, max(footprint.x, footprint.y) * 95.0);
-    let surface = lane * (0.86 + 0.14 * cos(p.y * 1.4)) + (grain - 0.5) * 0.002 * resolved;
+    if resolved > 0.0 {
+        let grain = fract(sin(dot(floor(p * 95.0), vec2<f32>(12.9898, 78.233))) * 43758.5453);
+        surface += (grain - 0.5) * 0.002 * resolved;
+    }
     let value = (surface + seam + (border * RIM_LIGHT + running) * dash + tooling * 0.085)
         * params.accent.w;
-    let base_colour = mix(vec3<f32>(1.0), params.accent.rgb, hue);
-    let signal_colour = mix(params.accent.rgb, vec3<f32>(0.25, 0.72, 0.82), params.awaited * 0.20);
+    var ink = mix(vec3<f32>(1.0), params.accent.rgb, hue);
+    if running > 0.0 {
+        let signal = mix(params.accent.rgb, vec3<f32>(0.25, 0.72, 0.82), params.awaited * 0.20);
+        ink = mix(ink, signal, clamp(running * 12.0, 0.0, 1.0));
+    }
     let design = vec4<f32>(bitcast<f32>(decoration.y), bitcast<f32>(decoration.z), 0.0, bitcast<f32>(decoration.w));
     let ranked = rank_corner(engravings, engraving_sampler, (field_half - abs(field_p)) / min(1.65, field_half.y * 0.62), design, time);
-    let colour = mix(mix(mix(base_colour, signal_colour, clamp(running * 12.0, 0.0, 1.0)), FRAME_INK, tooling * 0.5), ranked.rgb, ranked.a);
+    let colour = mix(mix(ink, FRAME_INK, tooling * 0.5), ranked.rgb, ranked.a);
     // The tray's shade lies under the mat's light: the cloth is darkened
     // first and the veil, the seams and the rim are laid over what is left,
     // which is one straight-alpha colour again once the two are folded.
     // It fades with the seat, as everything else of the mat does.
-    let wall = 1.0 - smoothstep(0.0, TRAY_REACH, inset);
-    let shade = clamp(
-        (TRAY_SMOKE + wall * wall * (TRAY_AO + TRAY_WALL * max(facing, 0.0))) * params.accent.w,
-        0.0,
-        0.9
-    );
+    var smoke = TRAY_SMOKE;
+    if inset < TRAY_REACH {
+        let wall = 1.0 - smoothstep(0.0, TRAY_REACH, inset);
+        // Which way the nearest edge faces on the screen.
+        let facing = dot(slope / max(length(slope), 1e-6), TRAY_LIGHT);
+        smoke += wall * wall * (TRAY_AO + TRAY_WALL * max(facing, 0.0));
+    }
+    let shade = clamp(smoke * params.accent.w, 0.0, 0.9);
     let light = clamp(value + ranked.a * params.accent.w, 0.0, 1.0);
     let alpha = 1.0 - (1.0 - shade) * (1.0 - light);
     let dust = drifting_light(field_p, inset, max(footprint.x, footprint.y), time) * (1.0 - ranked.a);

@@ -27,6 +27,31 @@ const HOLD_SHADERS: [&str; 4] = [
     "crates/baylee-dice/src",
 ];
 
+/// A pipeline's own constants (`constants::NAME` in the shader), as its
+/// material sets them.
+pub type Constants = [(&'static str, u32)];
+
+/// The shaders built as several pipelines, with what each is called in the
+/// budget. One that is not here has a single pipeline and no constants.
+const PIPELINES: [(&str, &str, &Constants); 4] = [
+    (FELT, "", &[("TABLE_THEME", 0)]),
+    (FELT, "+advent", &[("TABLE_THEME", 1)]),
+    (FELT, "+ranked", &[("TABLE_THEME", 2)]),
+    (FELT, "+adventure", &[("TABLE_THEME", 3)]),
+];
+const FELT: &str = "baylee_client_table/shaders/felt.wesl";
+
+/// The pipelines of the shader filed under `entry`: what tells each apart,
+/// and its constants.
+pub fn pipelines(entry: &str) -> Vec<(&'static str, &'static Constants)> {
+    let own: Vec<_> = PIPELINES
+        .iter()
+        .filter(|(name, ..)| *name == entry)
+        .map(|(_, mark, constants)| (*mark, *constants))
+        .collect();
+    if own.is_empty() { vec![("", &[])] } else { own }
+}
+
 /// Every shader of one checkout, by the path Bevy files it under
 /// (`baylee_client_table/shaders/felt.wesl`).
 pub struct Library {
@@ -113,11 +138,12 @@ impl Library {
             .map(|(name, _)| name.as_str())
     }
 
-    /// The WGSL the renderer gets for the shader filed under `entry`.
+    /// The WGSL the renderer gets for the shader filed under `entry`, built
+    /// with these constants.
     ///
     /// # Errors
     /// If there is no such shader or an import of it cannot be resolved.
-    pub fn compose(&self, entry: &str) -> Result<String> {
+    pub fn compose(&self, entry: &str, constants: &Constants) -> Result<String> {
         let number = self
             .files
             .keys()
@@ -125,11 +151,16 @@ impl Library {
             .ok_or_else(|| anyhow!("no shader {entry}"))?;
         // The group a material's own bindings stand in, on the table and in
         // the interface alike as far as anything here can tell.
-        let group = ShaderDefVal::UInt("MATERIAL_BIND_GROUP".into(), 3);
+        let mut defs = vec![ShaderDefVal::UInt("MATERIAL_BIND_GROUP".into(), 3)];
+        defs.extend(
+            constants
+                .iter()
+                .map(|(name, value)| ShaderDefVal::UInt((*name).into(), *value)),
+        );
         let wgsl = self
             .composed
             .borrow_mut()
-            .get(0, id(number), &[group])
+            .get(0, id(number), &defs)
             .map_err(|error| anyhow!("{entry}: {error}"))?;
         Ok(wgsl.as_ref().clone())
     }
@@ -139,8 +170,8 @@ impl Library {
     ///
     /// # Errors
     /// As [`Self::compose`], and if naga refuses the shader.
-    pub fn module(&self, entry: &str) -> Result<(String, naga::Module)> {
-        let wgsl = self.compose(entry)?;
+    pub fn module(&self, entry: &str, constants: &Constants) -> Result<(String, naga::Module)> {
+        let wgsl = self.compose(entry, constants)?;
         let module = naga::front::wgsl::parse_str(&wgsl)
             .map_err(|error| anyhow!("{entry}: {}", error.emit_to_string(&wgsl)))?;
         naga::valid::Validator::new(

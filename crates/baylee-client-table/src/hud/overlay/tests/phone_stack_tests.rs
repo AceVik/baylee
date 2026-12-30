@@ -16,7 +16,8 @@ const PHONES: [(f32, f32); 2] = [(640.0, 360.0), (844.0, 390.0)];
 
 /// The bar's top edge, where the drawer has it.
 fn zone_top(window: Vec2, shown: f32) -> f32 {
-    window.y - crate::hud::HAND_ZONE_H + crate::hud::hand_drawer::drop_at(shown)
+    window.y - crate::hud::HAND_ZONE_H
+        + crate::hud::hand_drawer::drop_at(shown, crate::hud::hand_drawer::PEEK)
 }
 
 /// Every phone, either way the drawer stands, leaves the body a whole top

@@ -1,0 +1,208 @@
+{
+  "at": "2026-12-24T18:30:00Z",
+  "maintenance": {
+    "planned": {
+      "begins": "2026-12-24T19:00:00Z",
+      "ends": "2026-12-24T20:00:00Z",
+      "end_games": false
+    },
+    "ends": 9,
+    "stays": 5
+  },
+  "limits": [
+    {
+      "key": "tables",
+      "value": 200,
+      "usual": 10000,
+      "least": 1,
+      "most": 10000,
+      "locked": false,
+      "since": "2026-12-20T09:12:00Z",
+      "by": "Edda#1040",
+      "now": 14
+    },
+    {
+      "key": "tables_a_player",
+      "value": 8,
+      "usual": 8,
+      "least": 1,
+      "most": 50,
+      "locked": false,
+      "since": null,
+      "by": null,
+      "now": null
+    },
+    {
+      "key": "ai_seats_a_player",
+      "value": 64,
+      "usual": 64,
+      "least": 1,
+      "most": 400,
+      "locked": false,
+      "since": null,
+      "by": null,
+      "now": null
+    },
+    {
+      "key": "guests",
+      "value": 50,
+      "usual": 1000,
+      "least": 1,
+      "most": 100000,
+      "locked": true,
+      "since": null,
+      "by": null,
+      "now": 11
+    },
+    {
+      "key": "reports_an_hour",
+      "value": 64,
+      "usual": 64,
+      "least": 1,
+      "most": 2000,
+      "locked": false,
+      "since": null,
+      "by": null,
+      "now": null
+    },
+    {
+      "key": "reconnect_secs",
+      "value": 120,
+      "usual": 180,
+      "least": 10,
+      "most": 3600,
+      "locked": false,
+      "since": "2026-12-22T20:41:00Z",
+      "by": "Finn#1041",
+      "now": null
+    },
+    {
+      "key": "room_grace_secs",
+      "value": 60,
+      "usual": 60,
+      "least": 10,
+      "most": 600,
+      "locked": false,
+      "since": null,
+      "by": null,
+      "now": null
+    }
+  ],
+  "switches": [
+    {
+      "key": "chat",
+      "on": true,
+      "locked": false,
+      "since": null,
+      "by": null
+    },
+    {
+      "key": "card_table",
+      "on": true,
+      "locked": true,
+      "since": null,
+      "by": null
+    },
+    {
+      "key": "ban_lists",
+      "on": false,
+      "locked": false,
+      "since": "2026-12-23T10:05:00Z",
+      "by": "Edda#1040"
+    }
+  ],
+  "upkeep": {
+    "running": null,
+    "tasks": [
+      {
+        "key": "analyse",
+        "possible": true,
+        "last": "2026-12-23T03:10:00Z",
+        "took_ms": 840,
+        "done": true
+      },
+      {
+        "key": "vacuum",
+        "possible": true,
+        "last": "2026-12-21T03:12:00Z",
+        "took_ms": 73400,
+        "done": true
+      },
+      {
+        "key": "tallies",
+        "possible": false,
+        "last": null,
+        "took_ms": null,
+        "done": null
+      }
+    ]
+  },
+  "log": {
+    "parts": ["gateway", "play", "chat", "central", "models"],
+    "raised": { "part": "central", "until": "2026-12-24T18:52:00Z" }
+  },
+  "models": [
+    {
+      "host": "home",
+      "profile": "quill",
+      "name": "Quill",
+      "state": "available",
+      "enabled": true,
+      "games": 2
+    },
+    {
+      "host": "home",
+      "profile": "sable",
+      "name": "Sable",
+      "state": "busy",
+      "enabled": true,
+      "games": 4
+    },
+    {
+      "host": "attic",
+      "profile": "tern",
+      "name": "Tern",
+      "state": "needs_login",
+      "enabled": true,
+      "games": 0
+    },
+    {
+      "host": "attic",
+      "profile": "wren",
+      "name": "Wren",
+      "state": "disabled",
+      "enabled": false,
+      "games": 0
+    }
+  ],
+  "operators": [
+    {
+      "name": "BAYLEE_ADMIN_TOKEN",
+      "set": true
+    },
+    {
+      "name": "BAYLEE_AGENT_TOKEN",
+      "set": true
+    },
+    {
+      "name": "BAYLEE_SEATHOST_TOKEN",
+      "set": true
+    },
+    {
+      "name": "BAYLEE_FEEDBACK_TOKEN",
+      "set": false
+    },
+    {
+      "name": "BAYLEE_FEEDBACK_KEY",
+      "set": false
+    },
+    {
+      "name": "BAYLEE_DIRECT_REPORT_KEY",
+      "set": false
+    },
+    {
+      "name": "BAYLEE_BACKUP_STAMP",
+      "set": true
+    }
+  ]
+}

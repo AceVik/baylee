@@ -174,7 +174,7 @@ impl Agents {
 
 mod start;
 pub use start::start_engine;
-pub(crate) use start::start_replica;
+pub(crate) use start::{start_draft_match, start_replica};
 
 /// Tells whoever is running a game that it can stop.
 pub(crate) fn stop_engine(state: &Shared, game_id: &str) {
@@ -244,7 +244,7 @@ pub(crate) fn stop_engine(state: &Shared, game_id: &str) {
 /// @receive `Heartbeat`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `heartbeat`, every `heartbeat_secs`: still here. It needs no answer."
 /// @send `AgentWelcome`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `agent_welcome`: accepted. `agent_id` is the gateway's id for this link, and `heartbeat_secs` how often to send a `Heartbeat`."
 /// @send `Error`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `error`, `code` 1: the agent's protocol is not the gateway's, and `message` names both. The only frame; the socket closes after it."
-/// @send `StartEngine`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `start_engine`: start an engine for `game_id` (a replay job's id begins `replay-`). `engine_token` is one game's authority, which the engine shows in its `EngineHello` and which never leaves the agent's machine; `gateway_url` is where the engine dials back (`BAYLEE_ENGINE_URL`; a local agent hands its engines the unix socket instead)."
+/// @send `StartEngine`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `start_engine`: start an engine for `game_id` (a replay job's id begins `replay-`). `engine_token` is one game's authority, which the engine shows in its `EngineHello` and which never leaves the agent's machine; `gateway_url` is where the engine dials back (`BAYLEE_ENGINE_URL`; a local agent hands its engines the unix socket instead). `kind` is which kind of game it is, one lower-case word for the agent's own log."
 /// @send `StopEngine`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `stop_engine`: the game `game_id` is over and its engine can go."
 pub async fn agent_ws(
     State(state): State<Shared>,

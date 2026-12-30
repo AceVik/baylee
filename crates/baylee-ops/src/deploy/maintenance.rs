@@ -2,6 +2,10 @@
 //! an agent ends its engines, regardless of systemd's `KillMode`.
 use super::{Deploy, Run, Stop, must, say, short};
 
+/// What an administrator orders from the game client (`crate::orders`). It is
+/// installed on every server and does nothing until its units are.
+pub(super) const ORDERS: &str = "baylee-orders";
+
 impl Deploy {
     pub(super) fn admission_held(hold: &str) -> bool {
         !hold.is_empty() && Self::health().is_some_and(|(_, _, admission)| admission == "held")
@@ -15,7 +19,11 @@ impl Deploy {
         let mut owner = vec!["baylee-agent"];
         owner.extend(super::engine::BINARIES);
         self.install_staged(&owner)?;
-        for command in ["baylee-deploy", "baylee-invite", "baylee-reboot"] {
+        let orders = self.p.staged(ORDERS).is_file().then_some(ORDERS);
+        for command in ["baylee-deploy", "baylee-invite", "baylee-reboot"]
+            .into_iter()
+            .chain(orders)
+        {
             must(&mut self.sudo(&[
                 "install",
                 "-m755",

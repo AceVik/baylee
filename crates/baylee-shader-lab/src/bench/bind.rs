@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use baylee_client_core::halves::Halves;
 use image::RgbaImage;
 use naga::{AddressSpace, Binding, ImageClass, Module, ShaderStage, TypeInner};
 use wgpu::util::DeviceExt as _;
@@ -182,7 +183,7 @@ impl Card {
                 image::Rgba([level(0.55), level(0.4), level(0.35), 255])
             })
         };
-        let (levels, colour, repeats) = match picture {
+        let (size, bytes, levels, colour, repeats) = match picture {
             Picture::Numbers {
                 size,
                 format,
@@ -198,7 +199,7 @@ impl Card {
                 );
                 return Ok((texture, *repeats));
             }
-            Picture::Painting(size) => (vec![painted(*size)], true, false),
+            Picture::Painting(size) => (*size, painted(*size).into_raw(), 1, true, false),
             Picture::File {
                 path,
                 colour,
@@ -208,24 +209,11 @@ impl Card {
                 let first = image::open(root.join(path))
                     .with_context(|| format!("opening {}", path.display()))?
                     .to_rgba8();
-                let mut levels = vec![first];
-                let halvings = if *mips {
-                    levels[0].width().max(levels[0].height()).ilog2()
-                } else {
-                    0
-                };
-                for _ in 0..halvings {
-                    let last = levels.last().expect("one");
-                    let (w, h) = (last.width(), last.height());
-                    let next = image::imageops::resize(
-                        last,
-                        (w / 2).max(1),
-                        (h / 2).max(1),
-                        image::imageops::FilterType::Triangle,
-                    );
-                    levels.push(next);
-                }
-                (levels, *colour, *repeats)
+                let size = [first.width(), first.height()];
+                let mut bytes = first.into_raw();
+                let mut halves = Halves::of(size[0], size[1], *colour);
+                while *mips && halves.row(&mut bytes) {}
+                (size, bytes, halves.sizes(), *colour, *repeats)
             }
         };
         let format = if colour {
@@ -233,14 +221,9 @@ impl Card {
         } else {
             wgpu::TextureFormat::Rgba8Unorm
         };
-        let bytes: Vec<u8> = levels
-            .iter()
-            .flat_map(|level| level.as_raw().clone())
-            .collect();
-        let size = [levels[0].width(), levels[0].height()];
         let texture = self.device.create_texture_with_data(
             &self.queue,
-            &descriptor(size, levels.len() as u32, format),
+            &descriptor(size, levels, format),
             wgpu::util::TextureDataOrder::LayerMajor,
             &bytes,
         );

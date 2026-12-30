@@ -32,6 +32,7 @@ EchoesRunLibrary = 牌库
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = 远征物品
 EchoesRunTableHint = 悬停查看详情。点击可用物品选择其异能。只能看到自己的药水库存。
+EchoesRunTableTouch = 长按物品查看详情。轻触可用物品选择其异能。只能看到自己的药水库存。
 EchoesRunOpponent = 对手
 EchoesRunNoEquipment = 无装备
 TowerRuleUpkeepLife = 在你的维持开始时，你获得 1 点生命。

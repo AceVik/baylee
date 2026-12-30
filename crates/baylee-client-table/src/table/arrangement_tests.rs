@@ -77,7 +77,7 @@ pub(super) fn seen(arrangement: Arrangement, n: u8, window: Vec2) -> Vec<(Player
     let frame = TableFrame::of(window.x, window.y);
     let arrangement = arrangement.effective(usize::from(n), frame);
     // A phone's hand drawer shut, as it stands by default (WA11).
-    let canvas = Canvas::for_table(window, arrangement).with_drawer(false);
+    let canvas = Canvas::for_table(window, arrangement).with_drawer(false, 0.0);
     let seats = roster(n);
     let shot = Shot {
         arrangement,
@@ -472,6 +472,8 @@ fn the_table_tears_into_pieces_and_is_one_slab_again_when_docked() {
             },
             veins: Handle::default(),
             warp: Handle::default(),
+            cut: Handle::default(),
+            noise: Handle::default(),
         });
     let rest = Transform::from_xyz(0.0, TABLE_Y, 0.0)
         .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
@@ -862,7 +864,7 @@ fn print_the_packing() {
                 if arrangement != wanted {
                     continue;
                 }
-                let canvas = Canvas::for_table(window, arrangement).with_drawer(false);
+                let canvas = Canvas::for_table(window, arrangement).with_drawer(false, 0.0);
                 let shot = Shot {
                     arrangement,
                     ..Shot::default()

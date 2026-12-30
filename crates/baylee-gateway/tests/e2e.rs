@@ -25,7 +25,15 @@ mod stub_central;
 mod e2e_account;
 mod e2e_admin;
 mod e2e_administration;
+mod e2e_administration_figures;
 mod e2e_administration_full;
+mod e2e_administration_hands;
+mod e2e_administration_log;
+mod e2e_administration_maintenance;
+mod e2e_administration_orders;
+mod e2e_administration_settings;
+#[cfg(unix)]
+mod e2e_administration_versions;
 mod e2e_admission;
 mod e2e_art;
 mod e2e_banlists;
@@ -58,6 +66,8 @@ mod e2e_hosted_llm;
 mod e2e_house_difficulty;
 mod e2e_hvh;
 mod e2e_images;
+#[cfg(all(target_os = "linux", feature = "test-packages"))]
+mod e2e_joint;
 mod e2e_lab;
 mod e2e_late_socket;
 mod e2e_lobby_feed;

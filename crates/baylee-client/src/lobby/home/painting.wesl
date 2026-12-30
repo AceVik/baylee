@@ -7,6 +7,24 @@
 const MASTER: vec2<f32> = vec2<f32>(2720.0, 1536.0);
 const TAU: f32 = 6.2831853;
 
+// One pixel of a painting, which covers `step` of its texels each way: four
+// samples a quarter pixel off the middle, or its fine lines break up, and out
+// of the smaller copy that has two texels to the pixel. One sample of a copy
+// would do for the memory, and is seen: the wood and the letters go soft.
+fn read_at(picture: texture_2d<f32>, by: sampler, uv: vec2<f32>, step: f32) -> vec4<f32> {
+    if step <= 1.25 {
+        return textureSampleLevel(picture, by, uv, 0.0);
+    }
+    let size = max(log2(step) - 1.0, 0.0);
+    let q = step * 0.25 / vec2<f32>(textureDimensions(picture));
+    return 0.25 * (
+        textureSampleLevel(picture, by, uv - q, size)
+        + textureSampleLevel(picture, by, uv + vec2<f32>(q.x, -q.y), size)
+        + textureSampleLevel(picture, by, uv + vec2<f32>(-q.x, q.y), size)
+        + textureSampleLevel(picture, by, uv + q, size)
+    );
+}
+
 // The dust in the lantern's light, in the master's own pixels: where it may
 // be, which is all table and no figure, how it drifts in a second, and how
 // large and how bright a mote gets.
@@ -45,13 +63,23 @@ fn waves(t: f32, moves: f32, since: f32) -> vec4<f32> {
     );
 }
 
-// How much of one light falls at a point, in shares of the master.
-fn falls(shape: vec4<f32>, strength: vec4<f32>, waves: vec4<f32>, at: vec2<f32>) -> f32 {
-    let power = clamp(dot(strength, waves), 0.0, 1.0);
-    if power <= 0.0 || shape.z <= 0.0 {
+// How near a point, in shares of the master, is to the middle of a light: 1
+// there, and 0 from its rim on, which is what most points say of most lights.
+fn falls(shape: vec4<f32>, at: vec2<f32>) -> f32 {
+    if shape.z <= 0.0 {
         return 0.0;
     }
-    return power * (1.0 - smoothstep(0.55, 1.0, length((at - shape.xy) / shape.zw)));
+    let out = (at - shape.xy) / shape.zw;
+    let far = dot(out, out);
+    if far >= 1.0 {
+        return 0.0;
+    }
+    return 1.0 - smoothstep(0.55, 1.0, sqrt(far));
+}
+
+// How strong a light is now ([`waves`]).
+fn burns(strength: vec4<f32>, waves: vec4<f32>) -> f32 {
+    return clamp(dot(strength, waves), 0.0, 1.0);
 }
 
 // How much dust is lit here. A mote fades in and out at the rim of the
@@ -70,8 +98,9 @@ fn dust(at: vec2<f32>, t: f32) -> f32 {
         let along = fract(start + DUST_DRIFT * (0.8 + 0.04 * n) * t / DUST_OVER);
         let mote = DUST_FROM + along * DUST_OVER;
         let size = 3.2 + 0.09 * n;
-        let near = 1.0 - smoothstep(0.0, size, distance(at, mote));
-        if near > 0.0 {
+        let off = at - mote;
+        if dot(off, off) < size * size {
+            let near = 1.0 - smoothstep(0.0, size, length(off));
             let rim = sin(TAU * 0.5 * along.x) * sin(TAU * 0.5 * along.y);
             let glint = 0.75 + 0.25 * sin(TAU * t / (3.0 + 0.4 * n) + n);
             lit = max(lit, 0.25 * near * rim * glint);

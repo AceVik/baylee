@@ -15,6 +15,7 @@
 //! - `bench`: drawing and timing them.
 //! - `compare`: how far two pictures are apart.
 //! - `dice`: the dice of `baylee-dice` as scenes, and their gallery.
+//! - `poster`: old and new beside each other, for people to judge.
 //!
 //! The last four need a graphics card and the feature `card`, which nothing
 //! else turns on.
@@ -31,5 +32,7 @@ pub mod compose;
 pub mod cost;
 #[cfg(feature = "card")]
 pub mod dice;
+#[cfg(feature = "card")]
+pub mod poster;
 #[cfg(feature = "card")]
 pub mod scenes;

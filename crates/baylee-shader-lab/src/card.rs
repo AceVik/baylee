@@ -12,7 +12,8 @@ use baylee_shader_lab::bench::{Card, Reading, Stand, View};
 use baylee_shader_lab::compare::{apart, page, sheet};
 use baylee_shader_lab::compose::Library;
 use baylee_shader_lab::dice::{gallery, lying};
-use baylee_shader_lab::scenes::{self, Scene};
+use baylee_shader_lab::poster::{self, Pair};
+use baylee_shader_lab::scenes::{self, Scene, Values};
 use image::RgbaImage;
 
 use super::Asked;
@@ -28,6 +29,12 @@ impl Asked {
         all.retain(|scene| {
             self.scenes.is_empty() || self.scenes.iter().any(|part| is_meant(scene, part))
         });
+        for scene in &mut all {
+            for (name, numbers) in &self.with {
+                scene.values.retain(|(own, _)| own != name);
+                scene.values.push((name, Values::F(numbers.clone())));
+            }
+        }
         all
     }
 
@@ -81,7 +88,7 @@ fn time_one(
 ) -> Result<()> {
     let mut stands: Vec<Stand> = Vec::new();
     for (name, root, library) in libraries {
-        let (wgsl, module) = library.module(scene.shader)?;
+        let (wgsl, module) = library.module(scene.shader, &scene.constants)?;
         let stand = card
             .stand(root, scene, &wgsl, &module, asked.view(), false)
             .with_context(|| format!("{} in {name}", scene.name))?;
@@ -110,6 +117,25 @@ fn time_one(
             ms * scene.at_once,
         );
     }
+    Ok(())
+}
+
+/// Drawn pictures side by side for people, with the client's own letters.
+pub fn lay_out(asked: &Asked) -> Result<()> {
+    let out = asked.out.as_ref().context("--out FILE")?;
+    let pairs: Vec<Pair> = asked
+        .pairs
+        .iter()
+        .map(|[words, old, new]| Pair {
+            words: words.clone(),
+            old: old.into(),
+            new: new.into(),
+        })
+        .collect();
+    let font = Path::new("crates/baylee-client/assets/fonts/AlegreyaSans-Medium.ttf");
+    let sheet = poster::sheet(font, &asked.title, &pairs)?;
+    image::DynamicImage::from(sheet).to_rgb8().save(out)?;
+    println!("wrote {}", out.display());
     Ok(())
 }
 
@@ -164,7 +190,10 @@ pub fn dice(asked: &Asked) -> Result<()> {
             let mut stands = Vec::new();
             for scene in &scenes {
                 if !composed.contains_key(scene.shader) {
-                    composed.insert(scene.shader, library.module(scene.shader)?);
+                    composed.insert(
+                        scene.shader,
+                        library.module(scene.shader, &scene.constants)?,
+                    );
                 }
                 let (wgsl, module) = &composed[scene.shader];
                 stands.push(card.stand(&root, scene, wgsl, module, view, false)?);
@@ -190,10 +219,17 @@ fn draw_one(
 ) -> Result<RgbaImage> {
     let size = asked.view().size(scene);
     let mut last = None;
-    let mut first = None;
+    let mut first = match &asked.against {
+        Some(folder) => {
+            let path = folder.join(format!("{}-now.png", scene.name));
+            let before = image::open(&path).with_context(|| format!("{}", path.display()))?;
+            Some(before.to_rgba8())
+        }
+        None => None,
+    };
     {
         for (name, root, library) in libraries {
-            let (wgsl, module) = library.module(scene.shader)?;
+            let (wgsl, module) = library.module(scene.shader, &scene.constants)?;
             let stand = |see_through| {
                 card.stand(root, scene, &wgsl, &module, asked.view(), see_through)
                     .with_context(|| format!("{} in {name}", scene.name))

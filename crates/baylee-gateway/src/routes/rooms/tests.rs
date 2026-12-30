@@ -11,19 +11,46 @@ fn waiting(lobby: &mut lobby::Lobby, id: &str, host: &str, state: LobbyState) {
 
 #[test]
 fn an_account_keeps_only_so_many_rooms_waiting() {
+    let settings = Settings::new(crate::settings::Given::default());
     let mut lobby = lobby::Lobby::default();
-    for n in 0..MAX_WAITING_ROOMS - 1 {
+    for n in 0..WAITING_ROOMS - 1 {
         waiting(&mut lobby, &format!("w{n}"), "host", LobbyState::Waiting);
     }
     // What is played, over or another's counts for nobody here.
     waiting(&mut lobby, "p", "host", LobbyState::Playing);
     waiting(&mut lobby, "o", "host", LobbyState::Over);
     waiting(&mut lobby, "x", "other", LobbyState::Waiting);
-    assert!(room_for_a_room(&lobby, "host").is_ok());
+    assert!(room_for_a_room(&settings, &lobby, "host").is_ok());
     waiting(&mut lobby, "last", "host", LobbyState::Waiting);
-    let (status, _) = room_for_a_room(&lobby, "host").expect_err("full");
+    let (status, _) = room_for_a_room(&settings, &lobby, "host").expect_err("full");
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-    assert!(room_for_a_room(&lobby, "other").is_ok());
+    assert!(room_for_a_room(&settings, &lobby, "other").is_ok());
+}
+
+#[test]
+fn ai_players_are_counted_over_all_tables_of_a_host() {
+    let settings = Settings::new(crate::settings::Given::default());
+    let most = settings.most(Limit::AiSeatsAPlayer);
+    let mut lobby = lobby::Lobby::default();
+    let mut seated = 0;
+    for (n, state) in [LobbyState::Waiting, LobbyState::Playing, LobbyState::Over]
+        .into_iter()
+        .enumerate()
+    {
+        waiting(&mut lobby, &n.to_string(), "host", state);
+        let game = lobby.games.get_mut(&n.to_string()).expect("just made");
+        game.seats = (0..7).map(lobby::LobbySeat::open).collect();
+        for seat in &mut game.seats {
+            seat.kind = lobby::SeatKind::Ai;
+        }
+        seated += if state == LobbyState::Over { 0 } else { 7 };
+    }
+    assert!(ai_players(&settings, &lobby, "host", most - seated).is_ok());
+    let more = ai_players(&settings, &lobby, "host", most - seated + 1);
+    let (status, _) = more.expect_err("one too many");
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(ai_players(&settings, &lobby, "other", most).is_ok());
+    assert!(place_here(&settings, &lobby).is_ok());
 }
 
 #[test]

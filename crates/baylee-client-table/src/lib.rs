@@ -65,6 +65,7 @@ pub mod arrowmat;
 pub mod artreader;
 pub mod badgemat;
 pub mod beside;
+pub mod boards;
 pub mod cachefill;
 pub mod card_loading;
 pub mod cardart;
@@ -99,6 +100,7 @@ pub mod hand_order;
 pub mod harness;
 pub mod host;
 pub mod hud;
+pub mod sizes;
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 mod upkeep_dice;
 pub use hud::logpanel::citations::{LogCitations, LogMarkKind};
@@ -709,6 +711,10 @@ pub struct Duel {
     /// the perspective where the player put it. Off by its negative so a
     /// `Duel::default()` follows, as the setting does by default.
     pub control_follow_off: bool,
+    /// Whether a land in the hand is only chosen by the first press and
+    /// played by the second, as every spell is: a finger's way, unless the
+    /// device's settings say otherwise (`TableView::one_tap_lands`).
+    pub lands_take_two: bool,
     /// Whose payment a click on a card arms: the Mana-AI's pick or the
     /// heuristic planner's (*Mana-Bezahlung*, copied from the device's settings
     /// by [`arrangement::choose`]). The other is computed beside it and the
@@ -742,6 +748,9 @@ pub struct Duel {
     /// differs from it is seated again ([`arrangement::lay_the_interest`]),
     /// whoever moved the interest.
     pub interest_laid: Option<PlayerId>,
+    /// What a phone's table, which shows one board at a time, shows by
+    /// itself ([`boards`]).
+    pub boards: boards::Boards,
     /// The free table (the owner, 16.12.2026; [`free`]): the player's
     /// placements of the boards in effect at this table, the ring they are
     /// laid over, how high each board lies, and whether the pointer is
@@ -764,6 +773,12 @@ pub struct Duel {
     /// which is what the table's canvas is framed against
     /// (`Canvas::with_drawer`). Written by `hud::hand_drawer::slide_the_hand`.
     pub hand_drawn_open: bool,
+    /// How much of the hand stays up when the drawer is shut
+    /// (`hud::hand_drawer::keeps`), as drawn.
+    pub hand_keeps: f32,
+    /// Whether a finger carries a card out of the hand just now
+    /// (`hud::hand_drawer::carry`).
+    pub hand_carried: bool,
     /// The card the pointer or keyboard cursor is on.
     pub hovered: Option<ObjectId>,
     /// The *place* the pointer is on, for a pile that is drawn through no
@@ -1123,6 +1138,8 @@ pub struct Duel {
     /// away because the opponent passed priority is a menu a player cannot
     /// read.
     pub game_menu: bool,
+    /// Whether a phone's sheet of the turn's steps is open.
+    pub steps_open: bool,
     /// Independent run items, public opponent equipment and private owned potions.
     pub tower_inventory: bool,
     /// Whether the game log's panel is open (#262).
@@ -1616,7 +1633,13 @@ fn changed_ability_orders(
 /// that turns one off does so for the question that came on this very frame,
 /// and then what the orders pass.
 fn standing_orders() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::system::ScheduleSystem> {
-    (hud::press_switches, run_autopilot).chain()
+    (
+        hud::press_switches,
+        hud::hold_to_skip,
+        hud::take_the_whole_pile,
+        run_autopilot,
+    )
+        .chain()
 }
 
 /// Applies the standing orders and the autopilot: hands control back at
@@ -2183,6 +2206,7 @@ pub fn rebuild_board(duel: &mut Duel) {
     );
     let mut layout = table::playing_layout(duel, &seats, &board);
     duel.interest_laid = duel.visiting;
+    duel.boards.note_laid(boards::across(duel));
     reclaim_unused_command_space(&mut layout, view);
     // The free table: every board carried as the player put it, over the
     // ring just seated, which stays the table the camera frames.

@@ -427,7 +427,7 @@ fn rows<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &Pen
         (tall(pen, 20.0) + tall(pen, 15.0) + 14.0).max(76.0)
     };
     let high = high.max(if pen.touch {
-        46.0 * pen.point / pen.s
+        super::PHONE_ROW * pen.point / pen.s
     } else {
         0.0
     });

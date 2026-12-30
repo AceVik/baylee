@@ -23,13 +23,20 @@ pub(super) mod ai_log;
 mod controls;
 mod icons;
 pub(in crate::hud) use controls::Controls;
+pub use controls::stands_as_a_phone;
+pub(crate) use controls::{PHONE_DOORS, PHONE_FLOOR};
 pub(super) mod drawer;
+pub(super) mod handtools;
 pub mod log;
 pub(super) mod menu;
 pub(super) mod players;
+mod rail;
 mod remember;
+pub(super) mod skip;
+pub(super) mod steps;
 pub mod switches;
 mod tools;
+pub(super) mod whole;
 // The transport bar a replay stands in the shelf's middle.
 pub mod replay_bar;
 // Not `hud::tray`, which is the zone dialog. These are the two doors in the
@@ -87,6 +94,10 @@ pub struct LedgeRevision {
     chosen_index: Option<usize>,
     /// Identity of the damage question represented by the confirmation button.
     decision_id: Option<baylee_client_core::interaction::DecisionId>,
+    /// The open pile the question may take whole, for a finger.
+    whole: Option<(ObjectId, usize)>,
+    /// Whether the draft holds a change to take back, on a phone's bar.
+    can_undo: bool,
     hand_order: crate::hand_order::HandOrder,
     /// Which snapshot of the game.
     pub(super) seq: Option<u64>,
@@ -100,6 +111,8 @@ pub struct LedgeRevision {
     pub(super) over: bool,
     /// The question, as the sentence says it.
     pub(super) prompt: Option<String>,
+    /// Whether that sentence tells of a fight that reaches this seat.
+    pub(super) threatened: bool,
     /// A refusal, which replaces that sentence.
     ///
     /// A [`Refusal`] rather than a rendered `String` for the reason

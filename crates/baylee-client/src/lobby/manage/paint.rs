@@ -35,6 +35,16 @@ pub(super) const fn hue(hue: Hue) -> Color {
     }
 }
 
+/// The colour of the `n`th line of the time before: that of the line it goes
+/// with, the fainter the longer ago.
+pub(super) fn before(plot: &Plot, n: usize) -> Color {
+    let alpha = if n < plot.series.len() { 0.5 } else { 0.28 };
+    plot.before
+        .get(n)
+        .map_or(REST, |series| hue(series.hue))
+        .with_alpha(alpha)
+}
+
 /// The colour of a field's cell that is `share` of the largest: one hue, from
 /// next to nothing to all of it.
 pub(super) fn heat(share: f32) -> Color {
@@ -156,8 +166,8 @@ impl Canvas {
         self.lay(x, y, colour, cover);
         if let Some(pixel) = self.pixels.get_mut(at) {
             let same = (0..3).all(|c| (was[c] - colour[c]).abs() < 0.02);
-            if same && was[3] > 0.5 {
-                pixel[3] = pixel[3].min(was[3].max(cover.clamp(0.0, 1.0)));
+            if same && was[3] > 0.5 * colour[3] {
+                pixel[3] = pixel[3].min(was[3].max(colour[3] * cover.clamp(0.0, 1.0)));
             }
         }
     }
@@ -202,6 +212,17 @@ pub(super) fn paint(plot: &Plot, axis: &Axis, brush: Brush) -> Vec<u8> {
         let alpha = if strong { 0.30 } else { 0.10 };
         let area = Rect::new(0.0, at - 1.0, brush.size.x as f32, at);
         canvas.block(area, 0.0, false, brush.ink.with_alpha(alpha));
+    }
+    if let Some(limit) = axis.limit(plot) {
+        // Broken, so that it is none of the lines behind.
+        let at = up(limit).round().clamp(brush.unit, height);
+        let (dash, colour) = (7.0 * brush.unit, brush.ink.with_alpha(0.5));
+        let mut left = 0.0;
+        while left < brush.size.x as f32 {
+            let area = Rect::new(left, at - brush.unit, left + dash, at);
+            canvas.block(area, 0.0, false, colour);
+            left += dash * 1.7;
+        }
     }
     match plot.shape {
         Shape::Bars => stacked(&mut canvas, plot, axis, brush),
@@ -287,6 +308,18 @@ fn lines(canvas: &mut Canvas, plot: &Plot, axis: &Axis, brush: Brush) {
         let at = height - axis.share(value) as f32 * height;
         at.clamp(stroke * 0.5, (height - stroke * 0.5).max(stroke * 0.5))
     };
+    for (n, series) in plot.before.iter().enumerate() {
+        let colour = before(plot, n).to_srgba().to_f32_array();
+        let known = |place: usize| {
+            let value = series.values.get(place).copied().flatten()?;
+            Some(Vec2::new((place as f32 + 0.5) * each, up(value)))
+        };
+        for place in 0..plot.places.len() {
+            if let (Some(here), Some(next)) = (known(place), known(place + 1)) {
+                canvas.line(here, next, stroke * 0.6, colour);
+            }
+        }
+    }
     let alone = plot.series.len() == 1;
     for series in &plot.series {
         let colour = hue(series.hue).to_srgba().to_f32_array();
@@ -378,7 +411,7 @@ mod tests {
         }
     }
 
-    fn painted(plot: &Plot) -> impl Fn(u32, u32) -> [u8; 4] {
+    fn painted(plot: &Plot) -> impl Fn(u32, u32) -> [u8; 4] + use<> {
         let brush = Brush {
             size: SIZE,
             unit: 1.0,
@@ -426,6 +459,40 @@ mod tests {
         let on_line = |x: u32| (0..100).any(|y| is(pixel(x, y), HUES[0]));
         assert!(on_line(40) && on_line(160));
         assert!(!on_line(100), "a gap is no zero and no bridge");
+    }
+
+    #[test]
+    fn the_time_before_and_the_limit_are_fainter_than_what_is() {
+        let mut plot = chart(Shape::Lines, vec![vec![Some(10.0); 5]]);
+        let of = |value: f64, plot: &Plot| Series {
+            values: vec![Some(value); 5],
+            ..plot.series[0].clone()
+        };
+        plot.before = vec![of(5.0, &plot), of(2.0, &plot)];
+        let highest = |pixel: &dyn Fn(u32, u32) -> [u8; 4], rows: std::ops::Range<u32>| {
+            rows.map(|y| pixel(100, y)[3]).max().unwrap_or(0)
+        };
+        let pixel = painted(&plot);
+        let (now, day, week) = (
+            highest(&pixel, 0..5),
+            highest(&pixel, 47..54),
+            highest(&pixel, 76..84),
+        );
+        assert!(now > day && day > week, "{now} {day} {week}");
+        // Every other line of the ground is as faint as before.
+        plot.before.clear();
+        let without = painted(&plot);
+        let ground = highest(&without, 30..36);
+        plot.limit = Some(6.7);
+        let limited = painted(&plot);
+        let along = |pixel: &dyn Fn(u32, u32) -> [u8; 4]| {
+            (0..200).filter(|x| pixel(*x, 32)[3] > ground).count()
+        };
+        assert_eq!(along(&without), 0);
+        let dashes = along(&limited);
+        assert!((60..180).contains(&dashes), "{dashes}");
+        plot.limit = Some(90.0);
+        assert_eq!(along(&painted(&plot)), 0, "one far above is not drawn");
     }
 
     /// A line of many short pieces is as dark as one long one, and no darker

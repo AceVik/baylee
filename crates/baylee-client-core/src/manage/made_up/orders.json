@@ -1,0 +1,180 @@
+{
+  "orders": [
+    {
+      "id": "01a2ad16-3720-700e-800e-000000000100",
+      "at": "2026-12-24T18:10:00Z",
+      "by": "Edda#1040",
+      "door": "client",
+      "action": "maintenance.begin",
+      "object": null,
+      "value": "starts_in=50 minutes=60 end_games=false",
+      "player": null,
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad16-360f-700e-800e-000000000099",
+      "at": "2026-12-24T17:58:00Z",
+      "by": "Edda#1040",
+      "door": "client",
+      "action": "announcement.make",
+      "object": null,
+      "value": null,
+      "player": null,
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad16-34fe-700e-800e-000000000098",
+      "at": "2026-12-24T17:41:00Z",
+      "by": "Finn#1041",
+      "door": "client",
+      "action": "account.ban",
+      "object": null,
+      "value": null,
+      "player": {
+        "id": "01a2ad15-48d8-700a-800a-000000000003",
+        "handle": "Dov#1003"
+      },
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad15-33ed-700e-800e-000000000097",
+      "at": "2026-12-24T16:20:00Z",
+      "by": "Finn#1041",
+      "door": "client",
+      "action": "table.remove",
+      "object": "01a2ad10-1a10-700b-800b-000000000007",
+      "value": null,
+      "player": {
+        "id": "01a2ad14-5a90-700a-800a-000000000002",
+        "handle": "Cleo#1002"
+      },
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad15-32dc-700e-800e-000000000096",
+      "at": "2026-12-24T09:02:00Z",
+      "by": "ops",
+      "door": "console",
+      "action": "backup.start",
+      "object": null,
+      "value": null,
+      "player": null,
+      "card": null,
+      "done": false
+    },
+    {
+      "id": "01a2ad15-31cb-700e-800e-000000000095",
+      "at": "2026-12-23T20:15:00Z",
+      "by": null,
+      "door": "client",
+      "action": "switch.set",
+      "object": "ban_lists",
+      "value": "off",
+      "player": null,
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad14-30ba-700e-800e-000000000094",
+      "at": "2026-12-23T19:30:00Z",
+      "by": "Edda#1040",
+      "door": "client",
+      "action": "card.block",
+      "object": "1204",
+      "value": null,
+      "player": null,
+      "card": "Shahrazad",
+      "done": true
+    },
+    {
+      "id": "01a2ad14-2fa9-700e-800e-000000000093",
+      "at": "2026-12-22T20:41:00Z",
+      "by": "Finn#1041",
+      "door": "client",
+      "action": "limit.set",
+      "object": "reconnect_secs",
+      "value": "120",
+      "player": null,
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad14-2e98-700e-800e-000000000092",
+      "at": "2026-12-22T20:40:00Z",
+      "by": "Finn#1041",
+      "door": "client",
+      "action": "limit.set",
+      "object": "reconnect_secs",
+      "value": "20",
+      "player": null,
+      "card": null,
+      "done": false
+    },
+    {
+      "id": "01a2ad13-2d87-700e-800e-000000000091",
+      "at": "2026-12-21T03:12:00Z",
+      "by": "Edda#1040",
+      "door": "client",
+      "action": "db.upkeep",
+      "object": "vacuum",
+      "value": null,
+      "player": null,
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad13-2c76-700e-800e-000000000090",
+      "at": "2026-12-20T09:12:00Z",
+      "by": "Edda#1040",
+      "door": "client",
+      "action": "limit.set",
+      "object": "tables",
+      "value": "200",
+      "player": null,
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad13-2b65-700e-800e-000000000089",
+      "at": "2026-12-19T12:00:00Z",
+      "by": "ops",
+      "door": "console",
+      "action": "llm.profile.disable",
+      "object": "attic/wren",
+      "value": null,
+      "player": null,
+      "card": null,
+      "done": true
+    },
+    {
+      "id": "01a2ad12-2a54-700e-800e-000000000088",
+      "at": "2026-12-18T21:07:00Z",
+      "by": "Edda#1040",
+      "door": "client",
+      "action": "game.close",
+      "object": "01a2ad0f-0b00-700b-800b-000000000003",
+      "value": null,
+      "player": null,
+      "card": null,
+      "done": null
+    },
+    {
+      "id": "01a2ad12-2943-700e-800e-000000000087",
+      "at": "2026-12-18T10:00:00Z",
+      "by": "ops",
+      "door": "console",
+      "action": "auth_mode.set",
+      "object": null,
+      "value": "central",
+      "player": null,
+      "card": null,
+      "done": true
+    }
+  ],
+  "next": null,
+  "kept_days": 365
+}

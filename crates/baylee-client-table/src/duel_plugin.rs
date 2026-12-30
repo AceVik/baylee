@@ -63,6 +63,10 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::PreviewPop>()
         .init_resource::<hud::TrayReveal>()
         .init_resource::<hud::MenuRevision>()
+        .init_resource::<hud::SkipHold>()
+        .init_resource::<input::answer_guard::AnswerGuard>()
+        .init_resource::<hud::StepRevision>()
+        .init_resource::<hud::HandToolsRevision>()
         .init_resource::<hud::LogRevision>()
         .init_resource::<hud::logpanel::focus::Focus>()
         .init_resource::<hud::log_search::LogSearch>()
@@ -103,7 +107,8 @@ pub(super) fn add_present_systems(app: &mut App) {
                 table::sync_table_deco,
                 table::animate_table_deco,
                 dial::turn_the_dial,
-                feltmat::install_the_warp,
+                feltmat::install_the_bake,
+                feltmat::take_the_noise,
             )
                 .chain(),
             sky::hang_sky,
@@ -127,6 +132,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // Where the camera stands this frame and the cards have glided:
                 // a count is grown to be read at the size its card is drawn.
                 table::size_the_counts.after(table::apply_camera_rig),
+                table::read_on_a_phone,
                 // Where the camera is this frame, as well as the cards.
                 table::fit_the_shells.after(table::apply_camera_rig),
             )
@@ -307,7 +313,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::sync_menu
                         .after(hud::sync_ledge)
                         .after(crate::outside::TellTheTable),
-                    (hud::grow_the_menu, hud::hang_pictures).after(hud::sync_menu),
+                    (hud::grow_the_menu, hud::hang_pictures, hud::roomy_rows).after(hud::sync_menu),
                     // The game log's panel, in the same nest for the same
                     // reason, and after the shelf because it stands on the
                     // strip that hangs off it. `follow_the_log` reads where
@@ -372,9 +378,14 @@ pub(super) fn add_present_systems(app: &mut App) {
                 (
                     // The standing orders beside the doors are kept when the
                     // doors are redrawn, so they come after them.
-                    (hud::sync_tray_strip, hud::sync_switches)
+                    (
+                        hud::sync_tray_strip,
+                        hud::sync_switches,
+                        hud::doors_clear_the_bar,
+                    )
                         .chain()
                         .after(hud::sync_ledge),
+                    (hud::sync_steps, hud::sync_hand_tools).after(hud::sync_ledge),
                     hud::sync_players.after(hud::sync_ledge),
                     hud::glow_the_players.after(hud::sync_players),
                     hud::show_the_tags.after(hud::sync_players),
@@ -488,7 +499,11 @@ pub(super) fn add_input_systems(app: &mut App) {
             // click it turns into arrive on the same frame, so a
             // finger put down *after* its own tap had been answered
             // would leave the card pressed with nothing to lift it.
-            touch::watch_the_finger.before(input::pointer),
+            (
+                touch::watch_the_finger,
+                input::answer_guard::watch_the_question,
+            )
+                .before(input::pointer),
             // Before `pointer`, and on the *press* rather than the
             // click it becomes: a click on another card has to close
             // this sheet and then open that one, which is two things
@@ -497,7 +512,12 @@ pub(super) fn add_input_systems(app: &mut App) {
             // And the game menu, on the same mechanics and the same
             // ordering: a press outside it shuts it, and a press on its
             // own button is spared so the click can toggle.
-            input::close_the_menu_on_a_press_outside_it.before(input::pointer),
+            // A phone's sheet of steps goes the same way.
+            (
+                input::close_the_menu_on_a_press_outside_it,
+                hud::close_the_steps_on_a_press_outside,
+            )
+                .before(input::pointer),
             input::pointer,
             input::pointer_hover
                 .before(input::pointer)
@@ -507,6 +527,10 @@ pub(super) fn add_input_systems(app: &mut App) {
                 .after(crate::outside::TellTheTable)
                 .before(input::pointer)
                 .before(input::pointer_hover),
+            // Told apart from that by its one finger.
+            crate::boards::swipe_the_board
+                .after(table::inspect_table)
+                .after(input::pointer),
             // Before the wheel, so a wheel over a card the pointer has just
             // reached scrolls that card's preview from its top (#259).
             hud::follow_the_hover

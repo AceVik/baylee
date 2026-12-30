@@ -106,6 +106,12 @@ pub(super) fn attach(
                 column_gap: kit.m.px(tokens::SPACE[0] + 2.0),
                 ..default()
             },
+            // The row names a key.
+            if kit.m.touch() {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            },
             Pickable::IGNORE,
             ChildOf(tip),
         ))
@@ -427,8 +433,11 @@ pub fn compare_levels(
     for (mut levels, mut shown, mut node) in &mut tips {
         // Shown by the controls this frame (still hidden while it waits for
         // its first measure, which is the moment to grow it).
-        let want = held && node.display == Display::Flex;
-        any |= want;
+        // A finger has no Shift: its overlay was asked for by holding the
+        // item, and stands open where the window has the height.
+        let finger = levels.metrics.touch() && !levels.metrics.low;
+        let want = (held || finger) && node.display == Display::Flex;
+        any |= want && held;
         if want == levels.open {
             continue;
         }

@@ -4,11 +4,9 @@
 
 use crate::Shared;
 
-/// Sweeps once.
+/// Sweeps once, whether chat is on or not: what was held when it was switched
+/// off is held no longer for that.
 pub(crate) async fn sweep(state: &Shared) {
-    if !state.social.on() {
-        return;
-    }
     match baylee_db::social::sweep(&state.db, time::OffsetDateTime::now_utc()).await {
         Ok(swept) if swept.slots > 0 || swept.messages > 0 => tracing::info!(
             slots = swept.slots,

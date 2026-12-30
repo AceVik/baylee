@@ -2075,10 +2075,10 @@ pub fn field(
         .spawn((
             Role::Field,
             Node {
-                min_height: px_fixed(kit.m.control),
+                min_height: px_fixed(kit.m.field),
                 width: Val::Percent(100.0),
-                padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),
-                column_gap: kit.m.px(8.0),
+                padding: UiRect::axes(px_fixed(kit.m.field_pad), px_fixed(0.0)),
+                column_gap: px_fixed(kit.m.field_pad / 1.5),
                 align_items: AlignItems::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),

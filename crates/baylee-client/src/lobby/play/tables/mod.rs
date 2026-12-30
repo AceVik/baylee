@@ -243,7 +243,7 @@ fn finish_tables(
         kit.m.px(if order.is_empty() {
             176.
         } else {
-            rows * discovery::row_stride(kit.m.frame) - discovery::GAP
+            rows * discovery::row_stride(&kit.m) - discovery::GAP
         })
     } else {
         Val::Auto

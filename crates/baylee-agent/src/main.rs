@@ -13,6 +13,7 @@
 //! processes and the reconnect loop.
 #![deny(unsafe_code)]
 
+mod life;
 mod owner;
 mod supervision;
 use supervision::supervise;
@@ -52,7 +53,7 @@ type Running = Arc<Mutex<HashMap<String, OwnedEngine>>>;
 /// An assigned artifact and its still-owned process stop switch.
 struct OwnedEngine {
     execution: baylee_protocol::execution::Identity,
-    stop: Option<oneshot::Sender<()>>,
+    stop: Option<oneshot::Sender<life::Stop>>,
     /// The process, once it runs: what [`measuring`] reads.
     pid: Option<u32>,
 }
@@ -105,7 +106,7 @@ async fn stop_all(running: &Running) {
         let mut entries = running.lock().expect("agent process table");
         for engine in entries.values_mut() {
             if let Some(switch) = engine.stop.take() {
-                let _ = switch.send(());
+                let _ = switch.send(life::Stop::LetGo);
             }
         }
     }
@@ -226,12 +227,7 @@ async fn main() {
         }
         Asked::Run => {}
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        // The log's reader may be gone before this program is, and the engines
-        // must outlive that: a line nobody takes is no reason to panic.
-        .log_internal_errors(false)
-        .init();
+    baylee_worker::log::begin("agent", std::io::stdout);
     let mut config = match AgentConfig::from_env() {
         Ok(config) => config,
         Err(reason) => {
@@ -279,8 +275,9 @@ async fn main() {
         capacity = config.capacity,
         engine = %config.engine_bin.display(),
         slots = ?config.foresight_slots,
-        "baylee-agent starting"
+        "the agent's settings"
     );
+    life::started(config.capacity);
 
     let running: Running = Arc::new(Mutex::new(HashMap::new()));
     let mut wait = RETRY_START;
@@ -302,7 +299,7 @@ async fn main() {
         };
         stop_all(&running).await;
         if ended == Ended::Closed {
-            tracing::info!("gateway closed the control socket");
+            life::lost();
         }
         let (now, next) = redial_after(&ended, wait);
         tokio::select! {
@@ -311,6 +308,7 @@ async fn main() {
         }
         wait = next;
     }
+    life::ended();
 }
 
 /// Leaves the gateway its engines where nobody but it can still store their
@@ -470,7 +468,7 @@ where
                 agent_id,
                 heartbeat_secs,
             } => {
-                tracing::info!(agent_id, "registered with the gateway");
+                life::connected(&agent_id);
                 tasks.welcomed(config, &out, running, heartbeat_secs);
             }
             Order::Start {
@@ -478,14 +476,15 @@ where
                 engine_token,
                 gateway_url,
                 execution,
+                kind,
             } => start(
                 config,
                 running,
                 &out,
-                &game_id,
+                (&game_id, &kind),
                 &engine_token,
                 &gateway_url,
-                execution.as_ref(),
+                execution.as_deref(),
             ),
             Order::Stop { game_id } => stop(running, &game_id),
             // Error level: nothing this agent does will be accepted until
@@ -554,7 +553,7 @@ fn start(
     config: &AgentConfig,
     running: &Running,
     out: &mpsc::UnboundedSender<Envelope>,
-    game_id: &str,
+    (game_id, kind): (&str, &str),
     engine_token: &str,
     gateway_url: &str,
     execution: Option<&baylee_protocol::execution::Identity>,
@@ -642,7 +641,7 @@ fn start(
             return;
         }
     };
-    tracing::info!(game_id, pid = child.id(), "engine started");
+    let engine = life::Engine::started(game_id, kind, child.id());
     if let Some(engine) = running
         .lock()
         .expect("agent process table")
@@ -656,7 +655,7 @@ fn start(
         stop_rx,
         running.clone(),
         out.clone(),
-        game_id.to_string(),
+        engine,
     ));
 }
 
@@ -669,7 +668,7 @@ fn stop(running: &Running, game_id: &str) {
         .get_mut(game_id)
         .and_then(|engine| engine.stop.take());
     if let Some(switch) = switch {
-        let _ = switch.send(());
+        let _ = switch.send(life::Stop::Over);
     } else {
         tracing::debug!(game_id, "stop for a game this agent is not running");
     }
@@ -737,7 +736,7 @@ mod tests {
                 &config,
                 &running,
                 &out,
-                game,
+                (game, "room"),
                 "one-game-token",
                 "ws://127.0.0.1:1",
                 requested,
@@ -782,7 +781,7 @@ mod tests {
             rx,
             running.clone(),
             out,
-            game.into(),
+            super::life::Engine::started(game, "room", Some(pid)),
         ));
         pid
     }

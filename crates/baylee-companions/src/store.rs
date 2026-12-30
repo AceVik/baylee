@@ -117,6 +117,12 @@ impl Held {
     }
 }
 
+/// Where the packages of the state directory `state` lie.
+#[must_use]
+pub fn packages(state: &Path) -> PathBuf {
+    state.join("packages")
+}
+
 /// The packages of one state directory.
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -130,7 +136,7 @@ impl Store {
     /// # Errors
     /// The directory cannot be made.
     pub fn open(state: &Path, keys: Vec<VerifyingKey>) -> io::Result<Self> {
-        let dir = state.join("packages");
+        let dir = packages(state);
         match baylee_package::create_private_dir(&dir) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
             _ => {}
@@ -228,6 +234,14 @@ impl Store {
     #[must_use]
     pub fn refused(&self, signed: &Signed) -> bool {
         recent(&self.about(REFUSED, signed))
+    }
+
+    /// Whether there is a package of `version`, which nobody checked.
+    pub(crate) fn has(&self, version: &str) -> bool {
+        self.dirs().iter().any(|dir| {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy();
+            name.rsplit_once('-').is_some_and(|(v, _)| v == version)
+        })
     }
 
     /// The package of `version`, every program of it checked.

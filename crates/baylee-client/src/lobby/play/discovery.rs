@@ -7,8 +7,10 @@ use crate::shellkit::prompt::Lead;
 pub(super) const GAP: f32 = 8.;
 
 /// Fixed virtual-list pitch, including the gap between entries.
-pub(in crate::lobby) const fn row_stride(frame: ShellFrame) -> f32 {
-    match frame {
+pub(in crate::lobby) fn row_stride(m: &crate::shellkit::ShellMetrics) -> f32 {
+    match m.frame {
+        // Two lines, with who sits there beside the name.
+        ShellFrame::Phone if m.on_a_phones_glass() => 68.,
         // Three lines of a phone's text, held to its floor in points.
         ShellFrame::Phone => 100.,
         ShellFrame::Compact => 80.,

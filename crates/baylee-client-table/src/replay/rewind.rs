@@ -147,12 +147,14 @@ impl Duel {
             perspective: Default::default(),
             perspective_epoch: old.perspective_epoch.wrapping_add(1),
             control_follow_off: old.control_follow_off,
+            lands_take_two: old.lands_take_two,
             mana_payment: old.mana_payment,
             mana_preview: None,
             mana_format: old.mana_format,
             arrangement_menu_asked: old.arrangement_menu_asked,
             arrangement_latch: old.arrangement_latch,
             interest_laid: old.interest_laid,
+            boards: Default::default(),
             // The player's placements and the arranging hands: the next view
             // lays the boards again over its ring.
             free: old.free,
@@ -163,6 +165,8 @@ impl Duel {
             hand_drawer: old.hand_drawer,
             hand_shown: old.hand_shown,
             hand_drawn_open: old.hand_drawn_open,
+            hand_keeps: old.hand_keeps,
+            hand_carried: false,
             hand_scroll: old.hand_scroll,
             rows: old.rows,
             resize_drag: old.resize_drag,
@@ -170,6 +174,7 @@ impl Duel {
             tray_restore: old.tray_restore,
             browser: old.browser,
             game_menu: old.game_menu,
+            steps_open: old.steps_open,
             tower_inventory: old.tower_inventory,
             log_open: old.log_open,
             // The chat's door is a press this frame; the panel's being the

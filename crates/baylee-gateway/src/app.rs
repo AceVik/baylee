@@ -68,9 +68,6 @@ pub(super) struct AppState {
     /// Who comes in: guests, Baylee Central's accounts, or both
     /// (`BAYLEE_AUTH_MODE` or the console, `authmode.rs`).
     pub(super) auth_mode: authmode::Setting,
-    /// How many guests there may be at once (`BAYLEE_GUEST_CAP`, 1000 unless
-    /// set, `0` for no bound); `None` when unbounded. See [`guest_cap`].
-    pub(super) guest_cap: Option<u64>,
     /// What this gateway calls itself to a client (`BAYLEE_GATEWAY_NAME`),
     /// already checked by [`display_name`]. `None` when unset, and the client
     /// names it by its address instead.
@@ -214,13 +211,9 @@ pub(super) struct AppState {
     /// The accounts with a lobby socket open, as a count for
     /// `GET /lobby/stats` (`presence.rs`); memory only.
     pub(super) presence: presence::Presence,
-    /// How long a lost seat is waited for while other players are at the
-    /// table (`BAYLEE_RECONNECT_SECS`, default 180), for a room that names
-    /// no window of its own (`clock.rs`).
-    pub(super) reconnect_secs: u32,
-    /// How long a waiting room keeps the chair of a player whose client went
-    /// away (`BAYLEE_ROOM_GRACE_SECS`, default 60; `departure.rs`).
-    pub(super) room_grace: std::time::Duration,
+    /// The limits and switches an administrator may set, and the operator's
+    /// variables that decide them (`settings.rs`).
+    pub(super) settings: crate::settings::Settings,
     /// When this process started serving (unix seconds), for the admin
     /// console's uptime.
     pub(super) started_at: u64,
@@ -241,6 +234,13 @@ pub(super) struct AppState {
     /// (`BAYLEE_ADMISSION_HOLD`, `admission.rs`), for a deploy draining
     /// every agent's games.
     pub(super) admission: admission::Hold,
+    /// The maintenance an administrator ordered, planned or under way
+    /// (`maintenance.rs`).
+    pub(super) maintenance: crate::maintenance::Maintenance,
+    /// Whether the store is being tidied up (`manage/upkeep.rs`).
+    pub(super) upkeep: crate::manage::upkeep::Upkeep,
+    /// How much the log says, and which part of it says more for a while.
+    pub(super) log: crate::logdetail::LogDetail,
     /// What the administration tells players: announcements and lines to a
     /// table (`announce.rs`).
     pub(super) board: crate::announce::Board,
@@ -249,8 +249,7 @@ pub(super) struct AppState {
     /// The replay jobs running now (`replays.rs`, `BAYLEE_REPLAY_JOBS`);
     /// memory only.
     pub(super) replay_jobs: replays::Jobs,
-    /// Friends, presence and chat (`social/`, `BAYLEE_SOCIAL`,
-    /// `BAYLEE_SOCIAL_KEEP_DAYS`); memory beside the database's tables.
+    /// Friends, presence and chat (`social/`, `BAYLEE_SOCIAL_KEEP_DAYS`); memory beside the database's tables.
     pub(super) social: social::Social,
     /// The supervisor that started this gateway, where one did
     /// (`supervised.rs`).

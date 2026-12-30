@@ -86,3 +86,19 @@ fn interruption_and_the_next_press_dismiss_the_old_explanation() {
         assert!(help.shown().is_none());
     }
 }
+
+#[test]
+fn a_tap_a_slow_frame_hands_over_is_no_hold() {
+    let slow = Duration::from_millis(700);
+    let mut help = press(Some(BUTTON));
+    help.end(ID, let_go(Duration::ZERO, slow), false);
+    assert!(!help.consumed(ID), "the tap was read as a hold");
+    assert_eq!(help.held(ID), Some(false));
+
+    // Found down by a frame that late, it is one.
+    let mut help = press(Some(BUTTON));
+    help.tick(slow);
+    help.end(ID, let_go(slow, slow), false);
+    assert!(help.consumed(ID));
+    assert_eq!(help.held(ID), Some(true));
+}

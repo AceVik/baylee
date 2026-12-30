@@ -28,7 +28,7 @@ fn ends_at(step: usize) -> u64 {
 }
 
 /// The step an answer of `nanos` is on: the first that ends no sooner.
-fn step_of(nanos: u64) -> usize {
+pub(super) fn step_of(nanos: u64) -> usize {
     let micros = nanos.div_ceil(1000);
     (0..STEPS - 1)
         .find(|step| ends_at(*step) >= micros)
@@ -107,6 +107,13 @@ impl Counted {
         }
     }
 
+    /// Adds what `other` counted.
+    pub(super) fn join(&mut self, other: &Self) {
+        for (of, more) in self.0.iter_mut().zip(other.0) {
+            *of += more;
+        }
+    }
+
     /// How many there are.
     pub fn all(&self) -> i64 {
         self.0.iter().sum()
@@ -115,6 +122,11 @@ impl Counted {
     /// The end of the step at which `percent` of a hundred have answered, in
     /// whole milliseconds; `None` for no answer.
     pub fn within(&self, percent: i64) -> Option<u32> {
+        u32::try_from(self.within_micros(percent)?.div_ceil(1000)).ok()
+    }
+
+    /// The same in microseconds.
+    pub(super) fn within_micros(&self, percent: i64) -> Option<u64> {
         let all = self.all();
         let mut left = (all * percent + 99) / 100;
         if left == 0 {
@@ -123,7 +135,7 @@ impl Counted {
         for (step, count) in self.0.iter().enumerate() {
             left -= count;
             if left <= 0 {
-                return u32::try_from(ends_at(step).div_ceil(1000)).ok();
+                return Some(ends_at(step));
             }
         }
         None

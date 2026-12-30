@@ -272,9 +272,13 @@ pub fn watch_the_finger(
         }
         if let PointerId::Touch(id) = up.pointer.id
             && (help.as_ref().is_some_and(|h| h.consumed(up.pointer.id))
-                || now
-                    .zip(touched.since)
-                    .is_some_and(|(end, start)| end.saturating_sub(start) >= HOLD)
+                || help
+                    .as_ref()
+                    .and_then(|help| help.held(up.pointer.id))
+                    .or(now
+                        .zip(touched.since)
+                        .map(|(end, start)| end.saturating_sub(start) >= HOLD))
+                    .unwrap_or_default()
                 || touches.as_ref().is_some_and(|f| {
                     f.just_canceled(id)
                         || f.get_released(id)
@@ -385,8 +389,10 @@ pub fn settle(
     // interface out again, and a shade at rest is every hand card's, every
     // frame.
     for (card, mut node) in &mut nodes {
-        if let Some(touch) = touched.cards.get(&card.object) {
-            let top = Val::Px(touch.lift());
+        let raise = crate::hud::hand_drawer::raise_of(&duel, card.object);
+        let lift = touched.cards.get(&card.object).map(Touch::lift);
+        if let Some(lift) = lift.or((duel.hand_keeps > 0.0).then_some(0.0)) {
+            let top = Val::Px(lift + raise);
             if node.top != top {
                 node.top = top;
             }

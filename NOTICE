@@ -148,6 +148,12 @@ under the MIT License or the Apache License 2.0, whose texts are beside that
 folder. The modified files are under src/ and carry that project's own later
 change (vendor/README.md names them).
 
+vendor/winit/ is a modified copy of winit 0.30.13 by the winit contributors
+(https://github.com/rust-windowing/winit), licensed under the Apache License
+2.0, whose text is in that folder. The modified file is
+src/platform_impl/android/mod.rs, and src/platform_impl/android/joystick.rs is
+added; both carry a change of the Baylee project (vendor/README.md).
+
 Linux builds dynamically link the system's GNOME libsecret library
 (https://gitlab.gnome.org/GNOME/libsecret), licensed under LGPL-2.1-or-later.
 Its copyright notices include Collabora Ltd. (2011) and Red Hat Inc. (2012).

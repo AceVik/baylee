@@ -83,7 +83,7 @@ impl Tower {
             .client
             .control(&Request::Advertise {
                 engines: inventory.installed,
-                available: if state.admission.held() {
+                available: if crate::maintenance::refusal(state).is_some() {
                     Vec::new()
                 } else {
                     inventory.available.clone()
@@ -96,7 +96,7 @@ impl Tower {
         Ok(routes::Availability {
             host,
             origin: self.origin.clone(),
-            engines: if state.admission.held() {
+            engines: if crate::maintenance::refusal(state).is_some() {
                 Vec::new()
             } else {
                 inventory.available

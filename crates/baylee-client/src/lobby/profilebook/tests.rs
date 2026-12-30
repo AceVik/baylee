@@ -5,6 +5,17 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::Fit;
 use bevy::prelude::*;
 
+/// To the left comes the next leaf, as a page is turned; a list pushed up or
+/// down and a finger that only trembled turn none.
+#[test]
+fn a_finger_drawn_sideways_turns_a_leaf() {
+    let turned = |x, y| super::swipe(Vec2::new(x, y));
+    assert_eq!(turned(-80.0, 12.0), Some(1));
+    assert_eq!(turned(80.0, -12.0), Some(-1));
+    assert_eq!(turned(-80.0, 70.0), None, "a list pushed down");
+    assert_eq!(turned(-30.0, 0.0), None, "a finger that trembled");
+}
+
 fn spread(w: f32, h: f32) -> Mount {
     let fit = Fit::of((w, h), (w, h)).expect("the home covers this window");
     Mount::spread(Kind::Home, &fit, 1.0)
@@ -222,9 +233,10 @@ fn escape_goes_to_the_chapters_first_leaf_and_then_out_of_a_book_over_a_page() {
 #[test]
 fn the_paper_shader_compiles() {
     let source = include_str!("leaf.wesl");
-    let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
+    let input = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
         @builtin(position) position: vec4<f32> };\n";
-    crate::cardmat::testing::check_wgsl(source, prelude);
+    let painting = include_str!("../home/painting.wesl");
+    crate::cardmat::testing::check_wgsl(source, &format!("{input}{painting}"));
     let ink = super::pen::INK.to_linear();
     let ink = format!("{:.4}, {:.4}, {:.4}", ink.red, ink.green, ink.blue);
     assert!(source.contains(&ink), "{ink}");

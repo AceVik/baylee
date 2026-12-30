@@ -1,0 +1,12 @@
+# Installed to /etc/systemd/system/ with baylee-orders-state.service
+# (docs/releasing.md §"Orders from the game client").
+[Unit]
+Description=Baylee: once a minute, how the backup stands
+
+[Timer]
+OnBootSec=30s
+OnCalendar=minutely
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
