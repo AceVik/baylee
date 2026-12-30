@@ -276,6 +276,7 @@ pub const fn at_table(door: Door, shifted: bool, now: AtTable) -> Option<Action>
         Door::Send => Action::Confirm,
         Door::Legend => Action::HandDrawer,
         Door::Read if shifted => Action::ToggleTextView,
+        Door::View if shifted => Action::PlayerBook,
         Door::View if now.aims => Action::CombatFocusNext,
         Door::View => Action::FocusNextSeat,
         // The table's own: the parts of it, the menus, and the picture of the
@@ -469,6 +470,7 @@ pub const fn door_of(action: Action) -> Option<(Door, bool)> {
         Action::Confirm | Action::Primary => (Door::Send, false),
         Action::ConfirmTargetBatch => (Door::Send, true),
         Action::NextPhase | Action::NextTurn => (Door::Skip, false),
+        Action::PlayerBook => (Door::View, true),
         Action::HandDrawer => (Door::Legend, false),
         Action::ToggleTextView => (Door::Read, true),
         Action::CombatFocusNext | Action::FocusNextSeat => (Door::View, false),

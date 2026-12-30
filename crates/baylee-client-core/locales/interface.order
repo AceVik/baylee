@@ -6003,6 +6003,10 @@ BookEloCurve
 BookGamesPlayed
 BookWins
 BookBestStreak
+PlayerCardAgainst
+PlayerCardStreak
+PlayerCardPlace
+PlayerCardFigures
 BookHighestElo
 BookLargestGain
 BookAisBeaten

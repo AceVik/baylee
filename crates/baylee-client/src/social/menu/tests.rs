@@ -3,7 +3,8 @@ use crate::ui_button::testing;
 use bevy::picking::pointer::{PointerAction, PointerId};
 
 #[test]
-fn touch_hold_on_a_name_opens_the_line_menu_and_tap_whispers() {
+fn holding_a_line_opens_its_menu_holding_a_name_opens_the_book_and_tapping_whispers() {
+    use crate::lobby::ranked_profile::{Page, table};
     use crate::ui_button::TOUCH_HOLD;
     use bevy::camera::NormalizedRenderTarget;
     use bevy::picking::{backend::HitData, pointer::Location};
@@ -13,6 +14,7 @@ fn touch_hold_on_a_name_opens_the_line_menu_and_tap_whispers() {
         .init_resource::<ChatUi>()
         .init_resource::<MenuAt>()
         .add_systems(Update, clicks_on_lines);
+    table::install_links(&mut app);
     let key = LineKey {
         conv: baylee_client_core::social::ConvId::Global,
         id: "line".into(),
@@ -30,15 +32,17 @@ fn touch_hold_on_a_name_opens_the_line_menu_and_tap_whispers() {
         ))
         .id();
     let position = Vec2::new(120., 80.);
-    for (entity, duration, menu) in [
-        (row, TOUCH_HOLD, true),
-        (name, TOUCH_HOLD, true),
+    for (entity, duration, menu, book) in [
+        (row, TOUCH_HOLD, true, false),
+        (name, TOUCH_HOLD, false, true),
         (
             name,
             TOUCH_HOLD.saturating_sub(std::time::Duration::from_millis(1)),
             false,
+            false,
         ),
     ] {
+        app.world_mut().insert_resource(Page::default());
         app.world_mut().resource_mut::<ChatUi>().row_menu = None;
         app.world_mut().write_message(crate::test_pointer::aim(
             PointerId::Touch(1),
@@ -60,7 +64,8 @@ fn touch_hold_on_a_name_opens_the_line_menu_and_tap_whispers() {
         app.update();
         let ui = app.world().resource::<ChatUi>();
         assert_eq!(ui.row_menu.as_ref(), menu.then_some(&key));
-        assert_eq!(ui.typing, !menu);
+        assert_eq!(app.world().resource::<Page>().visible(), book);
+        assert_eq!(ui.typing, !menu && !book);
         assert_eq!(app.world().resource::<MenuAt>().0, position);
     }
 }

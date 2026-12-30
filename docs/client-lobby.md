@@ -335,8 +335,9 @@ page refreshes 15 seconds after the last result. An unchanged page keeps
 its rows. A failed background read keeps the last result and retries
 after 30 seconds. Changing a filter takes priority over an outstanding
 read. A changed page boundary invalidates later cursors and the page count.
-Each row opens its player's public profile. Hovering over a row previews the
-rank, Elo, placement progress and public record beside the pointer.
+Each row opens its player's public profile. Hovering over a row shows the
+player card with the standing for that track. A position includes the total
+only when the last page establishes it.
 An unnamed account stays anonymous in the profile.
 
 ### AI players
@@ -1482,6 +1483,21 @@ shortest listing there is. Nothing but these two lists is read from it there.
 The native client opens a player's profile from the account menu, an occupied
 human seat, the portrait in a contacts row, a chat author's menu or a named
 leaderboard entry.
+
+### The player card
+
+A seat, a contact, a chat author and a leaderboard row share the card
+with the table's plates and chips. Rest the pointer there to read it.
+Follow the pointer onto the card to press its book button. A right click
+on the player also opens the book. Hold a name on a touch screen, or hold
+a plate to pin the card and use its book button.
+
+The public profile supplies the player's standing. The selected deck's
+own record supplies its frame. A name alone cannot identify another
+player's deck. The card adds medals and a current winning streak when
+the public answers arrive. It compares finished duels on this device
+by full handle. It leaves out unknown figures. A private profile adds
+no history to what the table already shows.
 
 ### The profile as a book
 

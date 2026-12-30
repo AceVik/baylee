@@ -543,6 +543,7 @@ fn seed_the_scenario(
                 images::answer(&images, &assets)
             }
         } else {
+            crate::lobby::ranked_profile::table::sample::seed(&job.body, &mut commands);
             if let Some(home) = seed::lay_the_home(&job.body) {
                 commands.insert_resource(home);
             }

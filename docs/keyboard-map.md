@@ -82,6 +82,7 @@ away a sheet that lies over it.
 | The whole merged card at once: declare, block or pick every permanent it stands for, as far as the choice takes (the pointer's `⇧`-click) | `⇧E` | implemented |
 | Visit the next seat in ring order — the camera stands behind a teammate's seat and across from an opponent's (`VisitCamera::Auto`), no card moves (past the last: home) | `F` | implemented |
 | Visit the previous seat in ring order | `⇧F` | implemented |
+| Open the book of the player on the card, aimed at or visited | `F4` or hold the left trigger and press View | implemented |
 | Back to my seat (also `Esc` when nothing else is open, my own chip, the visited chip again) | `H` | implemented |
 | While I control other players (Mindslaver, CR 724.5): play from the next chair — my own, then each player I control, round past the end; its hand, mana and questions are shown (`CyclePerspective`; also a press on the controlled player's chip, and mine to come back; a chair chosen so holds until the next decision; `docs/client.md` §"Playing another player's turn") | `U` | implemented |
 | Choose the table's arrangement (DESIGN-v8): the menu under the top-left pill; while it is up every key is the menu's — `↑` `↓` (or `W` `S`) walk the rows, `Enter`/`Space` choose, `1`–`9` choose a row, `Esc` or `P` shut it | `P`, the pill, or the game menu's row | implemented |
@@ -567,6 +568,8 @@ deed here, wherever the keyboard stands.
 | A card that is carried back to where it was; until it lies somewhere no other key does anything | `Esc` |
 | Out of the field → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
 
+### The sheet a question opened
+
 **`Space` answers nothing here.** At the table it passes, in a rhythm a search
 arrives in the middle of, and a press meant for the table once threw a search
 away. **Taking none has no key of its own.** It is a button the keyboard goes
@@ -579,7 +582,7 @@ A question whose keys these are is one `Browser::answers_here` says yes to: the
 dialog was opened for a choice (`Browser::follow` is the only door that does
 it), the choice is this seat's, and it has bounds. A tap on a pile is refused
 while one stands, since it would hand the dialog to the pile. The sheet of the
-triggers draws in the same place and has its own keys (§"Confirm / pass" above,
+triggers draws in the same place and has its own keys (the “Confirm / pass” row above,
 and `docs/client.md` on it).
 
 A controller's directions go from control to control and *Accept* presses the

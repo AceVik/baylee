@@ -24,7 +24,7 @@ mod model;
 mod ribbon;
 pub(super) use ribbon::ribbon;
 pub(super) use tell::open_own;
-pub(in crate::lobby) mod table;
+pub(crate) mod table;
 mod tell;
 pub(crate) use model::{Profile, badge, deck_frame, frame};
 #[cfg(test)]
@@ -149,6 +149,8 @@ impl Page {
 #[derive(Default)]
 struct Entry {
     profile: Option<Profile>,
+    honours: Option<baylee_client_core::awards::Awards>,
+    streak: Option<usize>,
     retry_at: f64,
     failed: bool,
     /// Central shows no such profile: it is kept private, or there is none.
@@ -306,6 +308,8 @@ impl Book {
             key,
             Entry {
                 closed: false,
+                honours: None,
+                streak: None,
                 profile: Some(profile),
                 retry_at: f64::INFINITY,
                 failed: false,
@@ -388,6 +392,24 @@ pub(super) fn install(app: &mut App) {
                     .before(super::profilebook::Read),
             ),
         );
+    app.add_systems(
+        Update,
+        (
+            table::doors::links,
+            table::doors::shortcut,
+            table::doors::open
+                .before(act)
+                .run_if(resource_exists::<Messages<bevy::picking::events::PointerClick>>)
+                .run_if(resource_exists::<crate::hud::UiFonts>),
+        ),
+    );
+    app.add_systems(
+        Update,
+        (table::inspect, table::rise)
+            .chain()
+            .run_if(resource_exists::<crate::hud::UiFonts>)
+            .run_if(resource_exists::<crate::settings::ClientSettings>),
+    );
     app.init_resource::<Book>()
         .init_resource::<Page>()
         .init_resource::<NewDiscs>()
@@ -540,6 +562,7 @@ fn read(
     mut page: ResMut<Page>,
     mut book: ResMut<Book>,
     discs: VisibleDiscs,
+    cards: Query<&crate::hud::hint::seat::face::BookLink>,
 ) {
     let before = book.revision;
     tick(
@@ -549,7 +572,35 @@ fn read(
         page.bypass_change_detection(),
         book.bypass_change_detection(),
         &discs,
+        cards.single().ok().map(|link| link.0.as_str()),
     );
+    if !page.visible()
+        && let Ok(link) = cards.single()
+        && !state.central_terms_pending()
+        && book.arrival_profile(&link.0).is_some()
+        && book.mine.as_ref() != Some(&link.0)
+    {
+        let book = book.bypass_change_detection();
+        let now = time.elapsed_secs_f64();
+        let key = &link.0;
+        if book.known.get(key).is_some_and(|e| e.honours.is_none()) {
+            awards::visit(book, Some(key), now);
+            if let Some(visited) = book
+                .visited
+                .as_ref()
+                .filter(|v| v.handle == *key && !v.first)
+                && let Some(entry) = book.known.get_mut(key)
+            {
+                entry.honours.clone_from(&visited.held.awards);
+            }
+        }
+        if book.known.get(key).is_some_and(|e| e.streak.is_none()) {
+            games::visit(book, Some(key), now);
+            if let Some(entry) = book.known.get_mut(key) {
+                entry.streak = book.visited_games.streak(key);
+            }
+        }
+    }
     if before != book.revision {
         book.set_changed();
     }
@@ -592,6 +643,7 @@ fn tick(
     page: &mut Page,
     book: &mut Book,
     discs: &VisibleDiscs,
+    hovered: Option<&str>,
 ) {
     session(book, state, page);
     if page.refresh {
@@ -632,7 +684,18 @@ fn tick(
     if book.reading.is_some() {
         return;
     }
-    let priority = book.priority(page, table_handles(state, duel), now, terms_pending);
+    let priority = book
+        .priority(
+            page,
+            hovered.into_iter().chain(table_handles(state, duel)),
+            now,
+            terms_pending,
+        )
+        .or_else(|| {
+            hovered.filter(|key| {
+                !terms_pending && model::account_id(key).is_some() && book.due(key, now, false)
+            })
+        });
     if now < book.next_poll && priority.is_none() {
         return;
     }
@@ -746,6 +809,8 @@ fn receive(book: &mut Book, now: f64) {
             entry.profile = Some(profile);
         } else if revoked {
             entry.profile = None;
+            entry.honours = None;
+            entry.streak = None;
         }
         entry.failed = failed;
         entry.closed = revoked;
