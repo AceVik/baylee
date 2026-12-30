@@ -40,13 +40,23 @@ fn colour(place: Place) -> Color {
     }
 }
 
+/// What a place in the strip lies on. Folders belong to the book, whose places
+/// are leather; everything else lies on the lobby's panel.
+fn slab(target: Target, hot: bool) -> Color {
+    match target {
+        Target::Folder(_) if hot => Color::srgb(0.420, 0.205, 0.120),
+        Target::Folder(_) => Color::srgb(0.305, 0.156, 0.098),
+        _ => tokens::PANEL.with_alpha(1.),
+    }
+}
+
 fn light(
     c: &mut Commands,
     area: Rect,
     ink: Color,
     hot: bool,
     allowed: bool,
-    strip: bool,
+    slab: Option<Color>,
 ) -> Entity {
     let edge = if !allowed {
         0.24
@@ -55,8 +65,8 @@ fn light(
     } else {
         0.52
     };
-    let ground = if strip {
-        tokens::PANEL.with_alpha(1.)
+    let ground = if let Some(slab) = slab {
+        slab
     } else if !allowed {
         Color::BLACK.with_alpha(0.26)
     } else {
@@ -268,7 +278,8 @@ impl Picture {
         for (i, &p) in board.places.iter().enumerate() {
             let hot = Some(i) == board.hot;
             let ink = colour(p);
-            let e = light(c, p.light, ink, hot, p.reason.is_none(), p.strip);
+            let slab = p.strip.then(|| slab(p.target, hot));
+            let e = light(c, p.light, ink, hot, p.reason.is_none(), slab);
             if p.strip {
                 let text = if p.area.width() < 85. {
                     "…".into()
@@ -294,7 +305,7 @@ impl Picture {
             && let Some(place) = board.hit()
         {
             self.lights
-                .push(light(c, area, colour(place), true, true, false));
+                .push(light(c, area, colour(place), true, true, None));
         }
         if let Some((text, ink)) = caption(grip, board.hit(), kit.lang()) {
             let span = match text.chars().count() {
