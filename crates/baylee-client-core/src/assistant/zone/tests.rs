@@ -175,7 +175,12 @@ fn the_board_is_what_everybody_sees_and_the_own_hand() {
         .iter()
         .map(|it| it.tapped)
         .collect();
-    assert_eq!(taps, [false, true]);
+    let shown: Vec<_> = board.seats[0]
+        .permanents
+        .iter()
+        .map(|it| asked.ask.cards[usize::from(it.card)].printing_id.clone())
+        .collect();
+    assert_eq!(taps, [false, true], "{shown:?}");
     assert_eq!(board.seats[1].graveyard, 1);
     // The face-down permanent and the token are counted and not named.
     assert_eq!(asked.ask.unlisted, 2);
@@ -246,6 +251,7 @@ fn an_ask_without_what_the_catalogue_lacks_still_marks_the_right_cards() {
     sendable(&left);
     // Two in the list, one in the hand.
     assert_eq!(left.ask.unlisted, 3);
+    assert_eq!(left.unseen, 2);
     assert_eq!(left.ask.cards.len(), 2);
     let board = left.ask.board().expect("advice has a board");
     assert!(board.hand.is_empty());

@@ -15,7 +15,6 @@ pub struct KeyClaims<'w, 's> {
     stack_text: Option<ResMut<'w, crate::hud::StackTextScroll>>,
     focus: Option<Res<'w, crate::shellkit::focus::FocusReport>>,
     log_search: Option<ResMut<'w, crate::hud::log_search::LogSearch>>,
-    clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
     pad: Option<Res<'w, crate::pad::PadAsks>>,
     zones: super::zone_keys::Around<'w, 's>,
@@ -74,7 +73,7 @@ impl KeyClaims<'_, '_> {
             fired,
             typed,
             visible,
-            self.clipboard.as_deref_mut(),
+            self.zones.clipboard.as_deref_mut(),
         )
     }
 }

@@ -114,6 +114,15 @@ impl Source for Duel {
 }
 
 impl ZoneHelp {
+    /// An account that offers this.
+    #[cfg(test)]
+    pub(crate) fn offering(offered: Offered) -> Self {
+        Self {
+            offered,
+            ..Self::default()
+        }
+    }
+
     /// Whether an ask of the dialog's is out for `task`.
     #[must_use]
     pub fn waits_for(&self, task: Task) -> bool {

@@ -135,7 +135,7 @@ pub(super) struct Around<'w, 's> {
     windows: Query<'w, 's, &'static Window>,
     ui: Option<Res<'w, UiScale>>,
     help: Option<ResMut<'w, crate::zonehelp::ZoneHelp>>,
-    clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
+    pub(super) clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
 }
 
 /// The keys of the open dialog. Whether they are taken: then nothing behind

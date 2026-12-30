@@ -3,6 +3,7 @@ mod chips;
 mod figures;
 mod filtering;
 mod grouping;
+mod helper;
 mod hidden;
 mod offers;
 mod opening;

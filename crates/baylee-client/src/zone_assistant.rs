@@ -72,9 +72,12 @@ fn sync(
     mut state: ResMut<LobbyState>,
     phase: Res<State<DuelPhase>>,
     duel: Option<Res<Duel>>,
-    mut help: ResMut<ZoneHelp>,
+    help: Option<ResMut<ZoneHelp>>,
     sources: Sources,
 ) {
+    let Some(mut help) = help else {
+        return;
+    };
     let open = *phase.get() == DuelPhase::Playing && duel.is_some_and(|it| it.browser.is_open());
     if !open && !help.busy() && matches!(state.assist.zone, Slot::Free) {
         return;
@@ -132,5 +135,7 @@ fn ask_central(state: &mut LobbyState, ask: Ask, sources: &Sources<'_>) -> Slot 
     }
 }
 
+#[cfg(feature = "dev-control")]
+pub(crate) mod fixture;
 #[cfg(test)]
 mod tests;

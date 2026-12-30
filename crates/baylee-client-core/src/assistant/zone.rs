@@ -89,7 +89,8 @@ pub struct Asked {
     pub ask: ZoneAsk,
     /// The cards that can be marked.
     rows: Vec<Row>,
-    /// How many cards of the list are in no line: there were too many.
+    /// How many cards of the list are in no line: there were too many, or
+    /// the catalogue does not have them.
     pub unseen: usize,
 }
 
@@ -123,14 +124,17 @@ struct Cards<'a> {
 
 impl<'a> Cards<'a> {
     fn of(table: Table<'a>) -> Self {
-        let seen = table
-            .view
-            .identities()
-            .filter_map(|seen| Some((seen.object?, (seen.card, seen.face_down))))
-            .collect();
+        // Seen in two places, a card is face down when either says so.
+        let mut cards: BTreeMap<ObjectId, (CardIdentity, bool)> = BTreeMap::new();
+        for it in table.view.identities() {
+            if let Some(object) = it.object {
+                let known = cards.entry(object).or_insert((it.card, false));
+                known.1 |= it.face_down;
+            }
+        }
         Self {
             statics: table.statics,
-            seen,
+            seen: cards,
             named: Vec::new(),
             places: BTreeMap::new(),
             unlisted: 0,
@@ -295,10 +299,12 @@ impl<'a> Table<'a> {
     fn offered(self, cards: &mut Cards<'_>) -> (Vec<Row>, Vec<Offered>, usize) {
         let looks = self.bounds().1 == 0;
         let mut rows: Vec<Row> = Vec::new();
+        let mut lost = 0;
         let mut places: BTreeMap<(LogCard, bool), usize> = BTreeMap::new();
         for row in self.rows.iter().filter(|row| row.secret.is_none()) {
             let Some(card) = cards.entry(row.id) else {
                 cards.unlisted += 1;
+                lost += 1;
                 continue;
             };
             let legal =
@@ -314,11 +320,8 @@ impl<'a> Table<'a> {
             rows[place].objects.push(row.id);
         }
         rows.sort_by_key(|row| !row.legal);
-        let unseen = rows
-            .iter()
-            .skip(MAX_OFFERED)
-            .map(|row| row.objects.len())
-            .sum();
+        let too_many = rows.iter().skip(MAX_OFFERED);
+        let unseen = lost + too_many.map(|row| row.objects.len()).sum::<usize>();
         rows.truncate(MAX_OFFERED);
         rows.sort_by(|a, b| (!a.legal, &a.card).cmp(&(!b.legal, &b.card)));
         let mut offered = Vec::new();
@@ -485,10 +488,12 @@ impl Asked {
             board.offered = std::mem::take(&mut board.offered)
                 .into_iter()
                 .filter_map(|it| {
-                    Some(Offered {
-                        card: now(it.card, it.copies.into())?,
-                        ..it
-                    })
+                    let copies = usize::from(it.copies);
+                    let card = now(it.card, copies);
+                    if card.is_none() {
+                        self.unseen += copies;
+                    }
+                    Some(Offered { card: card?, ..it })
                 })
                 .collect();
             board.hand = std::mem::take(&mut board.hand)

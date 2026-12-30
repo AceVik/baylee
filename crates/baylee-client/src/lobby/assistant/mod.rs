@@ -21,8 +21,8 @@ pub(crate) mod public_file;
 pub(crate) mod search;
 pub(crate) mod table;
 
-#[cfg(test)]
-pub(in crate::lobby) use io::finish;
+#[cfg(any(test, feature = "dev-control"))]
+pub(crate) use io::finish;
 
 use baylee_client_core::assistant::{Assistant, Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::BuildField;

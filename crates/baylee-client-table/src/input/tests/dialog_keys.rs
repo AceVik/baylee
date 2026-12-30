@@ -98,6 +98,7 @@ fn plays(app: &mut App, window: Entity, keys: &[&str]) {
             "Down" => KeyCode::ArrowDown,
             "Right" => KeyCode::ArrowRight,
             "0" => KeyCode::Digit0,
+            "j" => KeyCode::KeyJ,
             "n" => KeyCode::KeyN,
             "o" => KeyCode::KeyO,
             "r" => KeyCode::KeyR,
@@ -301,6 +302,43 @@ fn esc_goes_outwards_one_step_at_a_time() {
     assert_eq!(picked(&app), [obj(1)]);
     assert_eq!(duel(&app).browser.filter(), "n");
     assert!(duel(&app).outbox().is_empty());
+}
+
+/// `Ctrl+J` opens the assistant with the caret in it. What is written there is
+/// written nowhere else, `Enter` sends it and not the answer, and `Esc` takes
+/// the caret out, then shuts it, then puts the dialog aside.
+#[test]
+fn the_assistants_field_keeps_its_letters_and_its_enter() {
+    use crate::zonehelp::{Offered, ZoneHelp};
+    let (mut app, window) = searching(1);
+    app.insert_resource(ZoneHelp::offering(Offered {
+        off: None,
+        cards: true,
+        ..Offered::default()
+    }));
+    plays(&mut app, window, &["Down", "Enter", "Ctrl+j", "n", "o"]);
+    let browser = &duel(&app).browser;
+    assert_eq!(browser.helper_field().text(), "no");
+    assert_eq!(browser.filter(), "", "the search box heard nothing");
+    plays(&mut app, window, &["Enter"]);
+    assert!(duel(&app).browser.sends_to_helper());
+    assert!(duel(&app).outbox().is_empty(), "the question stands");
+    assert_eq!(picked(&app), [obj(1)]);
+
+    let stands = |app: &App| {
+        let duel = duel(app);
+        (
+            duel.browser.is_typing(),
+            duel.browser.helper().is_some(),
+            duel.question_is_aside(),
+        )
+    };
+    plays(&mut app, window, &["Esc"]);
+    assert_eq!(stands(&app), (false, true, false));
+    plays(&mut app, window, &["Esc"]);
+    assert_eq!(stands(&app), (false, false, false));
+    plays(&mut app, window, &["Esc"]);
+    assert_eq!(stands(&app), (false, false, true));
 }
 
 /// A card of an order that is taken up goes with the arrows; before that they

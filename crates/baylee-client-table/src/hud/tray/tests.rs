@@ -8,6 +8,7 @@ mod arranging;
 mod figures;
 mod foot;
 mod frame;
+mod helper;
 mod presses;
 mod rows;
 

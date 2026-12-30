@@ -119,7 +119,7 @@ ZoneHelpBack = 되찾을 가치가 있는 것은?
 
 ZoneHelpTogether = 이 두 장은 어떻게 함께 작용해?
 
-ZoneHelpExplain = { $card } 설명해 줘
+ZoneHelpExplain = { $card } 설명해 주세요
 
 ZoneHelpAsked = 여기서 무엇을 묻는 거야?
 
@@ -145,6 +145,6 @@ ZoneHelpErrs = 도우미의 답입니다. 틀릴 수 있습니다.
 
 ZoneHelpClear = 표시 지우기
 
-ZoneHelpSaw = { $all }장 중 { $seen }장을 봤습니다.
+ZoneHelpSaw = { $all }장 중 { $seen }장을 확인했습니다.
 
 ZoneHelpMark = 도우미: { $why }

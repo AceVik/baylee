@@ -60,6 +60,8 @@ pub(super) struct Helper {
     writing: bool,
     /// The ready question the prompt still is, word for word.
     ready: Option<(String, Kind)>,
+    /// Counts the ready questions taken, for the gate.
+    taken: u32,
     /// The player asked to send it.
     sends: bool,
     out: Option<Out>,
@@ -90,6 +92,9 @@ pub struct Seen {
     /// The field writes itself; the button beside it only knows whether there
     /// is anything to send.
     written: bool,
+    /// The ready question that stands in the field: its button is lit, and
+    /// it may take less with it than words of one's own.
+    ready: Option<u32>,
     writing: bool,
     waits: Option<(u32, Task)>,
     answer: Option<u32>,
@@ -254,6 +259,7 @@ impl Browser {
         let again = self.helper.prompt.text() == words;
         self.helper.prompt.set(words, words.len(), None);
         self.helper.ready = Some((words.to_owned(), kind));
+        self.helper.taken = self.helper.taken.wrapping_add(1);
         self.helper.trouble = None;
         again
     }
@@ -262,12 +268,18 @@ impl Browser {
     /// words of the player's own everything they may.
     #[must_use]
     pub fn helper_kind(&self, advice: bool) -> Kind {
-        let ready = self.helper.ready.as_ref();
-        match ready.filter(|(words, _)| words == self.helper.prompt.text()) {
-            Some((_, Kind::Explain)) => Kind::Explain,
+        match self.ready_kind() {
+            Some(Kind::Explain) => Kind::Explain,
             _ if advice => Kind::Advise,
             _ => Kind::Explain,
         }
+    }
+
+    /// What the ready question takes with it, while the field still holds it
+    /// word for word.
+    fn ready_kind(&self) -> Option<Kind> {
+        let (words, kind) = self.helper.ready.as_ref()?;
+        (words == self.helper.prompt.text()).then_some(*kind)
     }
 
     /// The cards the next question is about: the chosen ones, and the one
@@ -463,6 +475,7 @@ impl Browser {
         Seen {
             door: self.helper.open,
             written: !self.helper.prompt.text().trim().is_empty(),
+            ready: self.ready_kind().map(|_| self.helper.taken),
             writing: self.helper.writing,
             waits: self.helper_waits(),
             answer: self.helper.said.is_some().then_some(self.helper.serial),

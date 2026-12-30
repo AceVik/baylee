@@ -111,7 +111,7 @@ ZoneHelpTake = 你会选哪张，为什么？
 
 ZoneHelpAgainst = 什么能对付对面的战场？
 
-ZoneHelpLeast = 最舍得放弃哪张？
+ZoneHelpLeast = 放弃哪张影响最小？
 
 ZoneHelpTop = 哪些该放在上面？
 

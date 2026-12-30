@@ -392,7 +392,7 @@ fn readable(answer: &Answer) -> bool {
 
 /// Bind every result to the original job and its exact choices before
 /// dispatching to any editor. No answer represents a button press.
-pub(in crate::lobby) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left: u16) {
+pub(crate) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left: u16) {
     if running(state) != Some(id) {
         return;
     }
