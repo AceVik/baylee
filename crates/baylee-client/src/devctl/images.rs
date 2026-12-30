@@ -9,6 +9,40 @@ use bevy::prelude::*;
 /// How many images an answer names.
 const LISTED: usize = 16;
 
+/// Answers `/images {"allocator":true}`: what the graphics library itself has
+/// taken, by the names of what it was taken for. The images are part of it,
+/// and so are the targets and buffers no asset stands for. Null where the
+/// backend keeps no such book.
+pub(super) fn allocator(device: Option<&bevy::render::renderer::RenderDevice>) -> String {
+    let report = device.and_then(|device| device.wgpu_device().generate_allocator_report());
+    let Some(report) = report else {
+        return r#"{"ok":true,"allocated":null}"#.to_string();
+    };
+    let mut named = std::collections::BTreeMap::<&str, (u64, u32)>::new();
+    for one in &report.allocations {
+        let sum = named.entry(&one.name).or_default();
+        sum.0 += one.size;
+        sum.1 += 1;
+    }
+    let mut named: Vec<_> = named.into_iter().collect();
+    named.sort_by_key(|(_, (bytes, _))| std::cmp::Reverse(*bytes));
+    let largest: Vec<_> = named
+        .iter()
+        .take(3 * LISTED)
+        .map(|(name, (bytes, count))| {
+            serde_json::json!({ "name": name, "bytes": bytes, "count": count })
+        })
+        .collect();
+    serde_json::json!({
+        "ok": true,
+        "allocated": report.total_allocated_bytes,
+        "reserved": report.total_reserved_bytes,
+        "blocks": report.blocks.len(),
+        "largest": largest,
+    })
+    .to_string()
+}
+
 /// Answers one `/images`: a count, a sum in bytes and the largest.
 pub(super) fn answer(images: &Assets<Image>) -> String {
     let mut sizes: Vec<(u64, u32, u32, u32, String)> = images
@@ -37,6 +71,10 @@ pub(super) fn answer(images: &Assets<Image>) -> String {
         })
         .collect();
     let total: u64 = sizes.iter().map(|size| size.0).sum();
+    // What is held a second time, for the main world to read.
+    let copies: u64 = (images.iter())
+        .map(|(_, image)| image.data.as_ref().map_or(0, Vec::len) as u64)
+        .sum();
     let count = sizes.len();
     sizes.sort_by_key(|size| std::cmp::Reverse(size.0));
     let largest: Vec<String> = sizes
@@ -50,7 +88,7 @@ pub(super) fn answer(images: &Assets<Image>) -> String {
         })
         .collect();
     format!(
-        "{{\"ok\":true,\"images\":{count},\"bytes\":{total},\"largest\":[{}]}}",
+        "{{\"ok\":true,\"images\":{count},\"bytes\":{total},\"copies\":{copies},\"largest\":[{}]}}",
         largest.join(",")
     )
 }

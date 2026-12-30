@@ -514,7 +514,10 @@ fn seed_the_scenario(
     host: Option<ResMut<crate::social::SocialHost>>,
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
     duel: Option<ResMut<Duel>>,
-    images: Res<Assets<Image>>,
+    (images, device): (
+        Res<Assets<Image>>,
+        Option<Res<bevy::render::renderer::RenderDevice>>,
+    ),
     assets: Res<AssetServer>,
     mut textures: Option<ResMut<crate::textures::CardTextures>>,
     mut rows: Option<ResMut<crate::lobby::thumbnails::Cache>>,
@@ -540,6 +543,8 @@ fn seed_the_scenario(
                 )
             } else if job.body.contains("pictures") {
                 images::pictures(&images, &assets, textures.as_deref(), rows.as_deref())
+            } else if job.body.contains("allocator") {
+                images::allocator(device.as_deref())
             } else {
                 images::answer(&images)
             }
