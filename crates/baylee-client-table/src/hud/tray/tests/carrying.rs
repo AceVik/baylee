@@ -441,12 +441,8 @@ fn a_reason_is_read_and_goes_when_it_is_over() {
 /// whether the list scrolls or not. A mouse has only pressed it.
 #[test]
 fn a_card_lifts_under_a_finger_that_rests() {
-    let hands = [
-        (scry(2), true, true),
-        (choose(60, 60, 3), true, false),
-        (scry(2), false, true),
-    ];
-    for (duel, touch, whole) in hands {
+    for (touch, whole) in [(true, true), (true, false), (false, true)] {
+        let duel = if whole { scry(2) } else { choose(60, 60, 3) };
         let input = if touch {
             InputClass::Touch
         } else {
