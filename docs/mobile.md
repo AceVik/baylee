@@ -931,8 +931,8 @@ did not exercise a signed-in Android session.
 ### Every feature, as it was played
 
 On 29.12.2026, on an **emulator** (API 35, half resolution) with made-up
-accounts at a local stack. The Pixel 6 Pro was not reachable, so none of this
-has been seen on it.
+accounts at a local stack. What a real phone has shown since stands below the
+table.
 
 | Feature | Played | Not played |
 | --- | --- | --- |
@@ -968,6 +968,20 @@ had its picture. When another program starts the client with
 `FLAG_ACTIVITY_CLEAR_TASK` while it runs, Android makes the new activity before
 it takes the old one down: the process ends, and the next start says the client
 closed unexpectedly. The home screen's icon does not do that.
+
+On 30.12.2026 a **Pixel 6 Pro** (Android 17) was played by finger, through
+`adb shell input`, without an account and without a server: a whole game against
+the house AI to its end, Home and back in it three times, targets, a reveal, an
+ability and a sacrifice, the deck search and the builder with the phone's
+keyboard and a real one, the settings, emoji in the report form, a challenge's
+link with the client running, one of no known kind that started the client and
+was dropped, a controller made with `uinput`, and forty tables opened and left. *Back* closed
+what was open and left each page. With the battery saver on, a table a finger
+drags on kept its 60 frames a second and a resting one its 30. Muted music lets
+its thread rest; Android's own sound thread goes on. Not seen on it: anything
+that needs a server or an account (chat, groups, Ranked, Tower, the assistant),
+the screen turned off and on, thirty minutes on a cable, and a package built
+with the profile that is shipped.
 
 On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
 in landscape over wireless debugging. Login, offline setup and the table
