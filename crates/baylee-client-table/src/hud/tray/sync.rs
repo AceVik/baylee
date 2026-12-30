@@ -385,6 +385,11 @@ pub fn sync_tray(
             0.0
         },
         phone: on_a_phone,
+        whole: if on_a_phone {
+            window.y - super::sheet_edges(window).0 - phone::EDGE
+        } else {
+            0.0
+        },
     });
     let size = triggers::Size::of(window * ui, ui, mode.step.factor());
     let (place, maximised, dock) = tray_placement(

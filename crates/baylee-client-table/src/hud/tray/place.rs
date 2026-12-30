@@ -71,11 +71,18 @@ pub(super) fn tray_placement(
         )
     } else if FINGER.get().phone {
         // A phone has no room to stand beside a sheet: it takes all there is.
+        // Under a question's that is the bar and the hand as well, neither of
+        // which has an answer to it.
+        let height = if browser.for_choice() {
+            FINGER.get().whole.max(band.1)
+        } else {
+            band.1
+        };
         Placement {
             left: phone::EDGE,
             top: 0.0,
             width: band.0 - phone::EDGE,
-            height: band.1,
+            height,
         }
     } else if browser.for_choice() {
         // Where the player put it, it stands whatever else is open; against
@@ -106,7 +113,7 @@ pub(super) fn tray_placement(
 
 /// What a finger needs of the sheet being drawn, in the canvas's units.
 /// Nothing under a mouse.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Finger {
     /// A control's least side.
     pub(super) side: f32,
@@ -114,11 +121,14 @@ pub(super) struct Finger {
     pub(super) letters: f32,
     /// The sheet is a phone's: all of its table, with no air to spare.
     pub(super) phone: bool,
+    /// The height from the band's top to a phone's lower edge, its bar and
+    /// hand included.
+    pub(super) whole: f32,
 }
 
 thread_local! {
     pub(super) static FINGER: std::cell::Cell<Finger> = const {
-        std::cell::Cell::new(Finger { side: 0.0, letters: 0.0, phone: false })
+        std::cell::Cell::new(Finger { side: 0.0, letters: 0.0, phone: false, whole: 0.0 })
     };
 }
 
