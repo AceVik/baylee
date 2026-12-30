@@ -204,9 +204,9 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>, folded: bool) -> Entity {
         filter_runs(commands, d.fonts, browser, ink)
     } else if empty {
         let hint = Phrase::BrowseFilter.text(d.lang);
-        vec![dialog_text(commands, d.fonts, hint, 11.5, ink)]
+        vec![elided(commands, tf(d.fonts, 11.5), hint, ink)]
     } else {
-        vec![dialog_text(commands, d.fonts, browser.filter(), 11.5, ink)]
+        vec![elided(commands, tf(d.fonts, 11.5), browser.filter(), ink)]
     };
     let lens = commands
         .spawn((
@@ -265,13 +265,56 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>, folded: bool) -> Entity {
         commands.entity(field).add_child(lens);
         return field;
     }
+    let line = spawn_words(commands, &words, typing);
     let tools = spawn_tools(commands, d);
     commands
         .entity(field)
-        .add_child(lens)
-        .add_children(&words)
+        .add_children(&[lens, line])
         .add_children(&tools);
     field
+}
+
+/// The words in the box, in the room its two buttons leave: a long hint ends
+/// in an ellipsis, and of a long filter being typed the end is seen, where
+/// the caret is.
+fn spawn_words(commands: &mut Commands, words: &[Entity], typing: bool) -> Entity {
+    let node = Node {
+        align_items: AlignItems::Center,
+        flex_grow: 1.0,
+        flex_basis: px(0),
+        min_width: px(0),
+        overflow: Overflow::clip_x(),
+        ..default()
+    };
+    if !typing {
+        return commands
+            .spawn((node, Pickable::IGNORE))
+            .add_children(words)
+            .id();
+    }
+    // As wide as the room at least, so that a short line starts at its left.
+    let run = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                min_width: percent(100),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(words)
+        .id();
+    commands
+        .spawn((
+            Node {
+                justify_content: JustifyContent::FlexEnd,
+                ..node
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(run)
+        .id()
 }
 
 /// What stands at the box's end: its help, and the builder of filters.

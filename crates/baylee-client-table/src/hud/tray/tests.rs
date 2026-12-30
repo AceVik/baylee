@@ -10,6 +10,7 @@ mod figures;
 mod foot;
 mod frame;
 mod helper;
+mod languages;
 mod presses;
 mod rows;
 mod table;
