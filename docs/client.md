@@ -2,10 +2,26 @@
 
 Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
-At a Traitor table the seat bar reads a face-up role or the reader's own
-card. The priority row opens the granted-actions sheet. Pick a permanent,
-spell or ability and confirm the reveal in one action. Passing leaves the
-role hidden. Star keeps both neighbours on the board as neutral players.
+At a Traitor table the seat bar shows your card and the face-up cards.
+An administrator watching with all hands shown sees every role. Switching
+to the spectator view hides the private roles too. When the game ends,
+everyone sees every role, including in the last frame of a replay. The
+result names the Traitor even if the card stayed down throughout play.
+Star keeps both neighbours on the board as neutral players.
+
+The priority row opens the granted-actions sheet. Pick a permanent,
+spell or ability and confirm the reveal in one action. A reveal alone
+never holds up an automatic pass. The same goes for a planar roll at
+any price. Either action stays available while you have priority.
+
+Only the hidden Traitor has the eye switch *Keep the reveal ready* beside
+the pass switches, even while the table waits for someone else. On a
+phone it is with them in the menu. It starts off each game. Turn it on
+to stop whenever the client receives a reveal offer, even while skipping
+ahead or passing the stack. Others can see the table waiting for you.
+Engine holds and yields can still pass before the client gets an offer.
+The switch stays on this device for this game alone. As with the other
+switches, you can bind a key in Settings.
 
 On desktop the lobby also opens [Adventure](adventure.md). The native
 client owns the authenticated world socket. `baylee-world-client-core`
@@ -12095,7 +12111,7 @@ only where `skip` is off and left out of a blob that has none: a client from
 before it reads a hard stop as a stop, and drops it when it saves the
 account's preferences, after which it is a stop.
 
-**The shelf's two switches** (owner, 15.12.2026; `docs/keyboard-map.md`
+**The shelf's two pass switches** (owner, 15.12.2026; `docs/keyboard-map.md`
 §"The shelf's two switches"). *Auto-pass turns* (`skip_opponent_turns`, the
 row above on this page) and *Auto-pass stack* (`AutoRules::pass_stack`,
 appended last to the stored blob, so a client from before reads it as off and
@@ -12115,7 +12131,8 @@ press on them leaves an open sheet or cast chooser open.
 `automation::auto_answer` passes for them only
 `Pending::Priority`, above the opposing-stack guard and below the payment
 and run-item ones; every decision is still asked
-(`automation::shelf_switches`).
+(`automation::shelf_switches`). The hidden Traitor's third switch
+overrides both for a window with a reveal. Its state lives in `Duel`.
 
 **A fresh account starts with three red steps** (owner, 09.12.2026, for
 0.3.4): its own two main phases and an opponent's end step
@@ -15802,7 +15819,7 @@ ability and choice rows by index, which is the handle those two carry
 themselves because both are rebuilt from the current `LegalActions` when
 pressed. A pointer harness needs a button's position the way a keyboard one
 needs its action, and reading it back beats measuring it off a screenshot for
-the same reason `cards` does. The shelf's two switches are in it as `kind: "switch"` with
+the same reason `cards` does. The shelf's switches are in it as `kind: "switch"` with
 `on`, and `tooltip` is the bubble that is up, its `lines` and its `rect`, or
 `null`.
 

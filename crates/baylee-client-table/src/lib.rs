@@ -825,6 +825,8 @@ pub struct Duel {
     pub canvas_frame: Option<baylee_client_core::tableview::TableFrame>,
     /// The engaged autopilot, if any ("next phase" / "end turn").
     pub autopilot: Option<AutoPilot>,
+    /// A private stop for this game only. Never a standing order on the host.
+    pub keep_reveal_ready: bool,
     /// Stack entry chosen as the next manual response boundary.
     pub stack_selected: Option<ObjectId>,
     /// A requested boundary must also suppress the client's phase autopilot.
@@ -1710,7 +1712,9 @@ fn run_autopilot(
     }
     // Each write below is asked for first: this runs every frame, and a
     // `&mut duel` through the `ResMut` marks the whole duel changed.
-    if duel.stack_stop_requested || duel.at_marked_stack_top() {
+    // This also takes precedence over a remembered batch passing between
+    // questions. An engine hold has already acted before a window gets here.
+    if switches.holds_reveal(&duel) || duel.stack_stop_requested || duel.at_marked_stack_top() {
         if !duel.recall.mays.is_idle() {
             duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
         }

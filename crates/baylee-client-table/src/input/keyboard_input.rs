@@ -402,7 +402,10 @@ pub(super) fn look_around(
             duel.skip_turn();
         }
     }
-    // The shelf's two switches. Neither has a key until the player binds one.
+    // The shelf's switches have no key until the player binds one.
+    if fired.has(Action::KeepRevealReady) {
+        duel.toggle_reveal_switch();
+    }
     for rule in baylee_client_core::prefs::AutoRule::ALL {
         if rule.action().is_some_and(|action| fired.has(action)) {
             rule.toggle(&mut prefs.edit().auto);

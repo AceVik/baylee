@@ -3,8 +3,11 @@
 In Star and Traitor each prompt lists the seat's current opponents.
 Star marks neighbours as neutral. Traitor gives the model its own card,
 the Baron, the truce and any public reveal. At instant speed the menu
-offers the hidden Traitor one answer per eligible play. The chosen answer
-reveals the card and takes its action together. Neither the bridge nor
+offers the hidden Traitor one answer per eligible play. A reveal alone
+never wakes the model. The same stops, plans and `until` apply to every
+face-down seat. A planar roll, even one that costs mana, counts as a
+play. When the model is asked, the reveal stays on its menu. The chosen
+answer reveals the card and takes its action together. Neither the bridge nor
 the engine shares reasoning at a Traitor table, even in a debug build.
 
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table

@@ -78,6 +78,7 @@ impl Duel {
             stack_selected: None,
             stack_stop_requested: false,
             autopilot: None,
+            keep_reveal_ready: false,
             // ---- forgotten: what was read off the difference between two
             // views. Across a jump there is no difference to read: a life
             // total that moved by five turns is no flash, no cue.

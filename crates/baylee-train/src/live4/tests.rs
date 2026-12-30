@@ -274,6 +274,7 @@ fn star_and_traitor_delegate_every_live_decision_to_the_house() {
         seat.hear(&table_of(5)).unwrap();
         let mut view = ViewBuilder::new(5).build();
         view.table = Some(baylee_view::TableFacts {
+            final_traitor: None,
             game_type: kind,
             roles: (kind == GameType::Traitor).then_some(TraitorTable {
                 baron: PlayerId::new(1),

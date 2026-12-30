@@ -231,7 +231,7 @@ impl Shelf {
         world
             .query::<(Entity, &switches::ShelfSwitch)>()
             .iter(world)
-            .find(|(_, switch)| switch.0 == rule)
+            .find(|(_, switch)| **switch == switches::ShelfSwitch::Order(rule))
             .map(|(entity, _)| entity)
     }
 

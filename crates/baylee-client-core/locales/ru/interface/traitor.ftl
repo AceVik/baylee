@@ -12,6 +12,10 @@ RolePeasant = Крестьянин
 
 RoleTraitor = Предатель
 
+KeepRevealReady = Пауза для раскрытия
+
+KeepRevealReadyHint = Делать паузу, когда можно раскрыть роль. Другие видят, что ждут вас.
+
 TruceRounds = Осталось раундов перемирия: { $rounds }
 
 OtherTurns = Чужие ходы

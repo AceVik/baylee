@@ -8,6 +8,7 @@ fn a_role_label_comes_from_the_public_cards_or_the_readers_own_card() {
     let mut view = ViewBuilder::new(5).build();
     let [baron, other] = [1, 2].map(PlayerId::new);
     view.table = Some(baylee_view::TableFacts {
+        final_traitor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron,
@@ -30,6 +31,55 @@ fn a_role_label_comes_from_the_public_cards_or_the_readers_own_card() {
         .unwrap()
         .revealed = Some(other);
     assert_eq!(role_card(&view, other), Some(Role::Traitor));
+}
+
+#[test]
+fn an_administrators_role_label_leaves_with_the_hidden_cards() {
+    use baylee_client_core::administrator::Told;
+    use baylee_core::preset::Role;
+    let mut view = ViewBuilder::new(5).with_hidden_role(Role::Peasant).build();
+    view.my_role = None;
+    let mut duel = Duel {
+        watching: true,
+        ..Duel::default()
+    };
+    duel.receive_view(view);
+    let player = PlayerId::new(2);
+    let before = SeatStructure::of(&duel, player).unwrap();
+    assert_eq!(before.card, None);
+    let hidden = baylee_view::AdministratorView {
+        seats: vec![baylee_view::HiddenSeat {
+            player,
+            role: Some(Role::Traitor),
+            hand: vec![],
+            library: vec![],
+            sideboard: vec![],
+        }],
+        ..Default::default()
+    };
+    duel.hear_hidden(
+        Told::Cards {
+            view: hidden.into(),
+            prints: None,
+        },
+        0.0,
+    );
+    assert_eq!(
+        SeatStructure::of(&duel, player).unwrap().card,
+        Some(Role::Traitor)
+    );
+    assert_eq!(role_card(duel.view.as_ref().unwrap(), player), None);
+    assert!(duel.see_as_a_spectator());
+    assert_eq!(SeatStructure::of(&duel, player).unwrap().card, None);
+    duel.view
+        .as_mut()
+        .unwrap()
+        .table
+        .as_mut()
+        .unwrap()
+        .final_traitor = Some(player);
+    assert_eq!(shown_role(&duel, player), Some(Role::Traitor));
+    assert_eq!(shown_role(&duel, PlayerId::new(3)), Some(Role::Peasant));
 }
 
 #[test]

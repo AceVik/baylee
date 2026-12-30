@@ -30,7 +30,7 @@ use std::fmt;
 /// began on, so a client may meet an older one: it reads this layout and no
 /// other. Raise it with every change to a type in this module or to one they
 /// hold (`the_layout_is_what_its_number_says`).
-pub const ADMINISTRATOR_VERSION: u32 = 1;
+pub const ADMINISTRATOR_VERSION: u32 = 2;
 
 /// A card the public table does not name: what it really is, whichever way it
 /// lies.
@@ -66,6 +66,8 @@ impl fmt::Debug for HiddenCard {
 pub struct HiddenSeat {
     /// Whose.
     pub player: PlayerId,
+    /// The dealt card, including a face-down role. Never printed by Debug.
+    pub role: Option<baylee_core::preset::Role>,
     /// The hand, in its player's order.
     pub hand: Vec<HiddenCard>,
     /// The library in its order: the first is the top card, the next one drawn.
@@ -81,7 +83,7 @@ impl fmt::Debug for HiddenSeat {
             .field("hand", &self.hand.len())
             .field("library", &self.library.len())
             .field("sideboard", &self.sideboard.len())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

@@ -104,6 +104,8 @@ pub(super) const TRAY_GAP: f32 = icons::ICON_GAP;
 pub(in crate::hud) struct Doors {
     /// The two standing orders ([`super::switches`]).
     pub(super) switches: bool,
+    /// The hidden Traitor has one more switch.
+    pub(super) reveal: bool,
     /// The AI log's, once an AI seat's mind has said something, in a debug
     /// build ([`Duel::ai_log_heard`]).
     pub(super) ai_log: bool,
@@ -124,6 +126,7 @@ impl Doors {
     pub(super) fn of(duel: &Duel, news: Option<&crate::outside::ChatNews>) -> Self {
         Self {
             switches: super::switches::stand(duel),
+            reveal: duel.reveal_switch().is_some(),
             ai_log: duel.ai_log_heard,
             chat: news.is_some_and(|news| news.door),
             tower: crate::hud::tower::available(duel),
@@ -171,7 +174,7 @@ impl Doors {
     pub(super) fn reserved(self, controls: Controls) -> f32 {
         let doors = self.count() as f32 * (self.built.icon() + TRAY_GAP);
         let switches = if self.switches {
-            super::switches::width(controls)
+            super::switches::width(controls, self.reveal)
         } else {
             0.0
         };

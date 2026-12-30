@@ -16,6 +16,7 @@ mod payments;
 mod phasing;
 pub(crate) mod played;
 mod routes;
+mod traitor;
 mod upkeep;
 
 const ME: PlayerId = PlayerId::new(0);

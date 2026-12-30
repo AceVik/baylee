@@ -336,8 +336,7 @@ pub fn spawn_finish(
             result,
             seat,
             team,
-            losses: (duel.view.as_ref())
-                .map_or_else(Vec::new, |v| table_losses(lang, v, statics, seat)),
+            losses: result_lines(lang, duel.view.as_ref(), statics, seat),
             watched: statics
                 .and_then(|statics| spectators_verdict(lang, *result, statics, duel.watching)),
             closed: duel.closed.as_ref(),
@@ -448,6 +447,24 @@ fn spawn_finish_root(commands: &mut Commands) -> Entity {
     root
 }
 
+/// The public deal, if there was one, followed by the reasons for each loss.
+fn result_lines(
+    lang: Lang,
+    view: Option<&baylee_view::PlayerView>,
+    statics: Option<&baylee_view::GameStatic>,
+    seat: PlayerId,
+) -> Vec<String> {
+    let Some(view) = view else {
+        return Vec::new();
+    };
+    let mut lines = table_losses(lang, view, statics, seat);
+    if let Some(traitor) = view.table.and_then(|table| table.final_traitor) {
+        let name = baylee_client_core::i18n::seat_name(lang, statics, traitor);
+        lines.insert(0, format!("{} · {name}", Phrase::RoleTraitor.text(lang)));
+    }
+    lines
+}
+
 /// Everything the sheet has to say, and who is reading it.
 ///
 /// One argument rather than four, because `spawn_finish` already passes a
@@ -458,8 +475,7 @@ struct Said<'a> {
     result: &'a baylee_engine::win::GameResult,
     seat: baylee_core::ids::PlayerId,
     team: Option<u8>,
-    /// [`table_losses`]: the reader's own loss first, then each other
-    /// seat's that is out.
+    /// [`result_lines`], including the Traitor's name at a role table.
     losses: Vec<String>,
     /// The verdict as a spectator reads it, who neither won nor lost.
     watched: Option<String>,
@@ -1023,6 +1039,28 @@ mod tests {
     fn lines(app: &mut App) -> Vec<String> {
         let mut found = app.world_mut().query::<&Text>();
         found.iter(app.world()).map(|t| t.0.clone()).collect()
+    }
+
+    #[test]
+    fn a_draw_names_the_traitor_even_without_a_reveal() {
+        let mut duel = ended(
+            GameResult {
+                winner: None,
+                reason: EndReason::Draw,
+            },
+            None,
+        );
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(5)
+            .with_hidden_role(baylee_core::preset::Role::Traitor)
+            .build();
+        view.table.as_mut().unwrap().final_traitor = Some(view.seat);
+        view.my_role = None;
+        duel.view = Some(view);
+        assert!(
+            lines(&mut app_at(duel))
+                .iter()
+                .any(|line| line == "Traitor · me")
+        );
     }
 
     #[test]

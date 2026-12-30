@@ -16,7 +16,7 @@ use super::super::{Reach, reachable};
 
 const ME: PlayerId = PlayerId::new(0);
 
-fn entry(name: &str) -> DeckEntry {
+pub(super) fn entry(name: &str) -> DeckEntry {
     DeckEntry {
         card: baylee_cards::decks::by_name(name)
             .unwrap_or_else(|| panic!("{name} is not in the pool")),

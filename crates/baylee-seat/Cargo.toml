@@ -86,6 +86,8 @@ tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 
 [dev-dependencies]
+# Compare two real deals with just the face-down roles exchanged.
+baylee-engine = { workspace = true, features = ["test-support"] }
 flate2.workspace = true
 baylee-cards-pool.workspace = true
 # The self-play driver the measurement and the batching test run on: the

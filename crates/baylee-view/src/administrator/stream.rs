@@ -7,6 +7,7 @@
 use super::{AdministratorView, AskedSeat, HiddenCard, HiddenSeat};
 use crate::game_static::PrintEntry;
 use baylee_core::ids::{PlayerId, PrintRef};
+use baylee_core::preset::Role;
 use baylee_core::wire::{self, Unreadable};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,8 +37,8 @@ pub struct AdministratorFrame {
     number: u32,
     /// Which view of the table this belongs to.
     seq: u64,
-    /// The seats, in their order; empty where it did not change.
-    seats: Vec<PlayerId>,
+    /// The seats and their cards in order. Empty on an unchanged deal.
+    seats: Vec<(PlayerId, Option<Role>)>,
     piles: Vec<Pile>,
     face_down: Option<Vec<HiddenCard>>,
     asked: Vec<AskedSeat>,
@@ -102,14 +103,12 @@ impl AdministratorSender {
             asked: view.asked.clone(),
             ..AdministratorFrame::default()
         };
-        let order: Vec<PlayerId> = view.seats.iter().map(|seat| seat.player).collect();
-        if last.as_ref().is_none_or(|last| {
-            !last
-                .seats
-                .iter()
-                .map(|seat| seat.player)
-                .eq(order.iter().copied())
-        }) {
+        let identity = |seat: &HiddenSeat| (seat.player, seat.role);
+        let order: Vec<_> = view.seats.iter().map(identity).collect();
+        if last
+            .as_ref()
+            .is_none_or(|last| !last.seats.iter().map(identity).eq(order.iter().copied()))
+        {
             frame.seats = order;
         }
         for seat in &view.seats {
@@ -238,17 +237,21 @@ impl AdministratorReader {
             view.seats = frame
                 .seats
                 .into_iter()
-                .map(|player| {
+                .map(|(player, role)| {
                     held.iter()
                         .position(|seat| seat.player == player)
                         .map_or_else(
                             || HiddenSeat {
                                 player,
+                                role,
                                 hand: Vec::new(),
                                 library: Vec::new(),
                                 sideboard: Vec::new(),
                             },
-                            |at| held.swap_remove(at),
+                            |at| HiddenSeat {
+                                role,
+                                ..held.swap_remove(at)
+                            },
                         )
                 })
                 .collect();

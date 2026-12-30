@@ -272,7 +272,10 @@ impl GameState {
             src.hash(&mut h);
             remembered.as_ref().hash(&mut h);
         }
-        game_end.hash(&mut h);
+        // COMPAT(driver_draw): an agreement or loop left this field empty.
+        // Its copy for the last Traitor view must not change a record's
+        // final hash. Draws by effect or departure still count.
+        game_end.filter(|_| !self.driver_draw()).hash(&mut h);
         format.hash(&mut h);
         starting_player.hash(&mut h);
         per_turn.hash(&mut h);

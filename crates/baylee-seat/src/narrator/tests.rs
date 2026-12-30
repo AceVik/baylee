@@ -818,6 +818,7 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
     let (mut view, log) = board();
     view.my_role = Some(Role::Traitor);
     view.table = Some(baylee_view::TableFacts {
+        final_traitor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron: PlayerId::new(1),
@@ -868,6 +869,7 @@ fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
         view.seats.push(other);
     }
     view.table = Some(baylee_view::TableFacts {
+        final_traitor: None,
         game_type: baylee_core::preset::GameType::Star,
         roles: None,
         winners: baylee_core::ids::SeatSet::new(),

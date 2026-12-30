@@ -549,8 +549,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // of a Planechase table's log (CR 901). No field.
     // The fingerprint reads `log.rs` and `lib.rs` again from here on, which it
     // had missed since `shown_hands.rs` before them has tests.
-    // 120: public table facts, the seat's own role and the reveal offer.
-    const RECORDED: (u32, u64) = (120, 6_832_937_084_985_262_113);
+    // 120: public table facts and final deal, the seat's own role and the reveal offer.
+    const RECORDED: (u32, u64) = (120, 387_878_509_658_036_587);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

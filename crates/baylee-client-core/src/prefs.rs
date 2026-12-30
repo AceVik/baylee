@@ -173,14 +173,15 @@ pub enum Action {
     /// Turn [`AutoRule::SkipOpponentTurns`] on or off, as its switch on the
     /// shelf does (unbound by default, like [`Action::Friends`]).
     AutoPassTurns,
-    /// The same for [`AutoRule::PassStack`]. Last in the enum with the row
-    /// above, so a stored keymap's order does not move.
+    /// The same for [`AutoRule::PassStack`].
     AutoPassStack,
+    /// Stop at reveal offers in this game. Only the binding is a preference.
+    KeepRevealReady,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -214,6 +215,7 @@ impl Action {
         Self::HoldForTurn,
         Self::AutoPassTurns,
         Self::AutoPassStack,
+        Self::KeepRevealReady,
         Self::MulliganKeep,
         Self::MulliganTake,
         Self::AnswerYes,
@@ -308,6 +310,7 @@ impl Action {
             Self::Remember => Phrase::RecallChip,
             Self::AutoPassTurns => Phrase::AutoPassTurnsSwitch,
             Self::AutoPassStack => Phrase::AutoPassStackSwitch,
+            Self::KeepRevealReady => Phrase::KeepRevealReady,
         }
     }
 
@@ -349,7 +352,8 @@ impl Action {
             | Self::HoldForStack
             | Self::HoldForTurn
             | Self::AutoPassTurns
-            | Self::AutoPassStack => Phrase::GroupPhases,
+            | Self::AutoPassStack
+            | Self::KeepRevealReady => Phrase::GroupPhases,
             Self::MulliganKeep
             | Self::MulliganTake
             | Self::AnswerYes
@@ -692,6 +696,7 @@ impl Keymap {
         bind(Action::Friends, Vec::new());
         bind(Action::AutoPassTurns, Vec::new());
         bind(Action::AutoPassStack, Vec::new());
+        bind(Action::KeepRevealReady, Vec::new());
         Self { bindings }
     }
 
@@ -747,6 +752,7 @@ impl Keymap {
         map.bindings.remove(&Action::PayLife);
         map.bindings.remove(&Action::AutoPassTurns);
         map.bindings.remove(&Action::AutoPassStack);
+        map.bindings.remove(&Action::KeepRevealReady);
         map
     }
 
@@ -1739,12 +1745,13 @@ mod tests {
     #[test]
     fn the_standard_keymap_binds_every_action_exactly_once() {
         let map = Keymap::standard();
-        // The friends drawer and the shelf's two switches are pointer-first:
+        // The friends drawer and the shelf's switches are pointer-first:
         // they ship with a row and no key (the player may bind one).
         let keyless = [
             Action::Friends,
             Action::AutoPassTurns,
             Action::AutoPassStack,
+            Action::KeepRevealReady,
         ];
         for action in keyless {
             assert!(map.bindings.contains_key(&action), "{action:?} has no row");
@@ -2365,7 +2372,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 58);
+        assert_eq!(Action::ALL.len(), 59);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,
