@@ -16,7 +16,7 @@ fn wrap(binding: Binding) -> Record {
         Blob(vec![11; 256]),
         &Secret::copy(&[1; 32]),
         &Secret::copy(&[2; 32]),
-        &Secret::copy(&[3; 32]),
+        &[3; 32],
     )
     .unwrap()
 }
@@ -31,7 +31,7 @@ fn authenticates_every_byte_including_the_seal_and_metadata() {
         record
             .open(&binding(), &secret, &half)
             .unwrap()
-            .bytes()
+            .as_ref()
             .eq(&[3; 32])
     );
     assert!(record.open(&binding(), &secret, &secret).is_err());
@@ -69,7 +69,7 @@ fn restored_secret_signs_for_the_enrolled_key_before_opening_the_master() {
     let half = Secret::generate().unwrap();
     let master = Secret::generate().unwrap();
     let blob = system.seal(secret.bytes()).unwrap();
-    let record = Record::wrap(binding(), blob, &secret, &half, &master).unwrap();
+    let record = Record::wrap(binding(), blob, &secret, &half, master.bytes()).unwrap();
     drop(secret);
     let restored = Record::parse(&record.encode().unwrap()).unwrap();
     let Some(Outcome::Unsealed(released)) = system.unseal(restored.blob(), None, "test").poll()
@@ -87,7 +87,7 @@ fn restored_secret_signs_for_the_enrolled_key_before_opening_the_master() {
             .is_err()
     );
     let opened = restored.open(&binding(), &released, &half).unwrap();
-    assert!(opened.bytes().eq(master.bytes()));
+    assert!(opened.as_ref().eq(master.bytes()));
     system.forget(restored.blob()).unwrap();
     assert!(matches!(
         system.unseal(restored.blob(), None, "test").poll(),
@@ -166,6 +166,29 @@ fn login_vectors() {
             .verify_strict(&message, &ed25519_dalek::Signature::from_bytes(&signature))
             .unwrap();
     }
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn another_process_cannot_replace_the_record_during_unlock() {
+    const ROOT: &str = "BAYLEE_QUICK_TEST_STORE";
+    if let Some(path) = std::env::var_os(ROOT) {
+        assert!(matches!(crate::Store::at(path.as_ref()), Err(Error::Busy)));
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let store = crate::Store::at(root.path()).unwrap();
+    let id = binding().account;
+    store.mark_offered(id).unwrap();
+    let test = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("another_process_cannot_replace_the_record_during_unlock")
+        .env(ROOT, root.path())
+        .output()
+        .unwrap();
+    assert!(test.status.success());
+    assert!(String::from_utf8_lossy(&test.stdout).contains("1 passed"));
+    drop(store);
+    assert!(crate::Store::at(root.path()).unwrap().offered(id).unwrap());
 }
 
 #[cfg(any(unix, windows))]

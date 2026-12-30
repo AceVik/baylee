@@ -10,6 +10,28 @@ Two-Headed Giant clears the deal. Star and Traitor have their own rules
 for sides. The waiting room and table list show the sizes and X. No
 player chooses a team in this room.
 
+## Device sign-in
+
+After the first password sign-in on a supported device, the lobby
+offers to turn on Touch ID on a Mac or Fingerprint or face on Android.
+Not now puts the offer away for good. The switch is always under
+Settings → Account when the device and Central support it. The list
+there shows when each device was added or last used. Remove one there,
+or remove all. The switch controls only this device.
+
+The sign-in form keeps the password box. A saved name adds a button
+beside Sign in. With several names, the button by the name cycles
+through them and clears the old password. The system checks the finger
+or face only after a press. It handles retries. Cancel returns quietly.
+After a lockout the password box takes focus. When the system's set of
+fingers or faces changes, sign in with the password and turn the switch
+on again. Signing out alone leaves the switch on.
+
+Near the twelve-hour limit, the same control can renew the session at a
+table. An action that needs the account password asks for it in place.
+See [device sign-in](central-login/device.md) and the
+[keyboard map](keyboard-map.md#sign-in-with-a-device).
+
 ## The home
 
 In a window from 4:3 to 21:9 and at least 1180 x 680 large, the lobby opens on

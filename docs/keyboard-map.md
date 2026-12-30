@@ -155,6 +155,18 @@ then `2` reads 12), falls back to the digit alone when appending would leave
 the offered range, and `⌫` takes one off. Twelve presses of `↑` is not a way
 to say "X is my whole hand of lands".
 
+## Sign in with a device
+
+When the name on Central's form has a saved device, the device button
+beside Sign in takes focus. Enter, Space or the controller's confirm
+asks the system to check the player. Focus alone never starts a prompt.
+Tab and Shift+Tab reach the usual password field and Sign in button.
+The device button follows Sign in in this order. With more than one
+saved name, the next-name button follows the username field.
+
+Enter sends the password in the separate proof dialog. Escape cancels
+that operation and leaves the current session alone.
+
 ## Adventure exploration
 
 In character creation and selection, drag horizontally on the preview

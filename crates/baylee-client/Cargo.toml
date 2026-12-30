@@ -141,7 +141,7 @@ embedded-host = ["dep:baylee-engine-local", "baylee-client-table/embedded-host"]
 # control socket inside a game binary is a cheat vector, and the only
 # guarantee worth having is that the code is not in the shipped build at
 # all; the loopback bind is the second lock, not the first.
-dev-control = ["dep:baylee-draft", "baylee-client-table/dev-control", "baylee-client-mcp/dev-control", "baylee-client-world/dev-control", "baylee-party-client/dev-control", "baylee-party-client/test-support"]
+dev-control = ["dep:baylee-draft", "baylee-client-table/dev-control", "baylee-client-mcp/dev-control", "baylee-client-world/dev-control", "baylee-party-client/dev-control", "baylee-party-client/test-support", "baylee-quick/dev-software"]
 
 # Two development features that trade a slower first build for a faster loop,
 # both off by default and neither ever in a shipped build.
@@ -208,6 +208,7 @@ path = "src/main.rs"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
+baylee-quick.workspace = true
 # Card art over HTTP(S) with a disk cache (`src/artreader.rs`, #250).
 # `platform-verifier` so a gateway's mirror is trusted the way the system
 # trusts it, as bevy's reader did.

@@ -22,6 +22,7 @@ mod own;
 mod page;
 mod paged_decks;
 mod pairing;
+mod proof;
 mod ranked;
 mod social;
 mod tower;
@@ -34,8 +35,9 @@ pub use ranked::{RankedModelPlay, player_awards, player_games, ranked_read};
 
 /// Restored native account. All network operations are blocking and belong on a worker.
 pub struct Account {
-    http: CentralHttp,
-    session: Session,
+    pub(crate) http: CentralHttp,
+    pub(crate) session: Session,
+    pub(crate) proof: proof::Proof,
     data: AccountData,
     // Last values submitted by this caller. A background merge must not make a
     // still-open settings form's unchanged values look like new edits.
@@ -136,7 +138,9 @@ impl Account {
         // proof, so right here, and once. A Central that cannot store it now
         // costs this sign-in nothing; the next one tries again.
         let _ = session.ensure_key_check(&http);
-        Self::restore(http, session, step)
+        let mut account = Self::restore(http, session, step)?;
+        account.proof.password_login = true;
+        Ok(account)
     }
 
     /// An AI runner's session of the AI account `account`: the runner token
@@ -167,6 +171,7 @@ impl Account {
         };
         let data = AccountData::unrestored();
         Ok(Self {
+            proof: proof::Proof::default(),
             http,
             session,
             submitted_preferences: data.preferences.clone(),
@@ -186,7 +191,11 @@ impl Account {
 
     /// The signed-in account from a fresh session, a password's or a
     /// pairing's, by [`Self::restored`]. The session ends on any failure.
-    fn restore(http: CentralHttp, session: Session, step: &mut SignInStep) -> Result<Self, Error> {
+    pub(crate) fn restore(
+        http: CentralHttp,
+        session: Session,
+        step: &mut SignInStep,
+    ) -> Result<Self, Error> {
         Self::restored(http, session, step).map_err(|failed| {
             let _ = failed.session.logout(&failed.http);
             failed.error
@@ -219,6 +228,7 @@ impl Account {
             }
         };
         let mut account = Self {
+            proof: proof::Proof::default(),
             http,
             session,
             submitted_preferences: data.preferences.clone(),

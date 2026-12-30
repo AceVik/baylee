@@ -134,13 +134,17 @@ impl Account {
     }
 
     /// What Central keeps for the account and its e-mail address, as a file for
-    /// the player. Needs a password sign-in less than 30 minutes old. The
+    /// the player. Installed clients ask for the password each time. The
     /// website's file holds more: the private details, and the reports of
     /// pictures.
     ///
     /// # Errors
-    /// `Rejected` for an older sign-in.
-    pub fn export_file(&self) -> Result<zeroize::Zeroizing<String>, Error> {
+    /// `Rejected` for a cancelled or refused proof.
+    pub fn export_file(&mut self) -> Result<zeroize::Zeroizing<String>, Error> {
+        // A page worker has no local password dialog or device session.
+        if self.proof.prompt.is_some() || self.proof.device.is_some() {
+            self.prove()?;
+        }
         let export = self.session.export(&self.http)?;
         let email = self.session.email(&self.http, EmailRequest::Status)?;
         export_text(&export, &email)

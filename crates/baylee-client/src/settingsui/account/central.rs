@@ -324,6 +324,7 @@ pub(super) fn rows(out: &mut Out, view: &View) {
         return;
     };
     name(out, view, own);
+    sign_in_devices(out, view);
 
     let public = match &own.public_page {
         Part::Told(shown) => {
@@ -518,6 +519,63 @@ fn beneath(out: &mut Out, lines: &[Entity]) -> Entity {
         .id();
     out.commands.entity(list).add_children(lines);
     list
+}
+
+fn sign_in_devices(out: &mut Out, view: &View) {
+    use crate::lobby::quick::Act;
+    let Some(device) = view.state.quick() else {
+        return;
+    };
+    let Some(method) = device.method else { return };
+    let lang = out.lang;
+    let action = device.here.map_or(Act::Enable, |id| Act::Remove(Some(id)));
+    let toggle = out.toggle("quick", device.here.is_some(), action.press());
+    let explain = if device.waiting {
+        Phrase::VeilTalking
+    } else {
+        Phrase::QuickSystem
+    };
+    let line = out.line(method.text(lang), None, &[toggle]);
+    out.commands.entity(out.column).add_child(line);
+    // Let the explanation wrap across the entire page on a phone.
+    sentence(out, explain.text(lang), tokens::MUTED);
+    if let Some(why) = device.notice {
+        sentence(out, why.text(lang), tokens::DANGER);
+    }
+    if device.devices.is_empty() {
+        return;
+    }
+    let all = out.button_item(
+        "quick-all",
+        0,
+        Phrase::QuickRemoveAll.text(lang),
+        Weight::Secondary,
+        Act::Remove(None).press(),
+    );
+    let title = out.line(Phrase::QuickDevices.text(lang), None, &[all]);
+    out.commands.entity(out.column).add_child(title);
+    for (i, row) in device.devices.iter().enumerate() {
+        let name = if Some(row.id) == device.here {
+            Phrase::QuickHere.text(lang)
+        } else {
+            &row.label
+        };
+        let (when, stamp) = row
+            .last_used_at
+            .map_or((Phrase::QuickAdded, row.added_at), |at| {
+                (Phrase::QuickUsed, at)
+            });
+        let date = when.fill(lang, &[&moment(stamp, lang)]);
+        let remove = out.button_item(
+            "quick-remove",
+            i,
+            Phrase::QuickRemove.text(lang),
+            Weight::Secondary,
+            Act::Remove(Some(row.id)).press(),
+        );
+        let line = out.line(name, Some(&date), &[remove]);
+        out.commands.entity(out.column).add_child(line);
+    }
 }
 
 fn this_device(out: &mut Out, at: usize, since: Option<&str>) -> Entity {

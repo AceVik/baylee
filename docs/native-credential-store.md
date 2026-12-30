@@ -11,11 +11,11 @@ password check. See also [the local chat vault](password-vault.md).
 
 ## Device sign-in
 
-`baylee-quick` owns the device seal and the local record for Central. No
-client or account code calls it yet. The account worker draws 32 random
+`baylee-quick` owns the device seal and the local record for Central.
+The [account worker](central-login/device.md) draws 32 random
 bytes S, seals them locally and enrols the public key. Central returns a
-device id and its own random 32 bytes H. The worker writes a record and
-tests one unlock. If that fails it must undo the enrolment. A later sign-in
+device id and its own random 32 bytes H. The worker tests one unlock
+before publishing a record. If that fails it undoes the enrolment. A later sign-in
 starts only with the person's request. Poll the request without waiting
 and drop it to cancel. A device sign-in gives no fresh password proof.
 
@@ -44,7 +44,10 @@ These header bytes are the associated data for XChaCha20-Poly1305. A
 fresh 24-byte nonce and the 48-byte wrapped master key with tag follow.
 Parsing alone authenticates nothing. Check the binding against the selected
 account and Central's epoch when opening. The locked `quick` folder holds
-four account slots. Updates sync a fresh file before atomic replacement.
+four account slots. The lock spans selection, the system's prompt and
+the decision to keep, publish or remove the record. A private marker
+named for the account remembers that the lobby offered the switch.
+It contains no sign-in material. Updates sync a fresh file before atomic replacement.
 Modes are 0700 and 0600 on Unix. Windows uses the vault's user and system
 ACL policy. Android keeps the folder under `getNoBackupFilesDir()`.
 

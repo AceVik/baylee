@@ -37,6 +37,9 @@ pub(super) fn keyboard(
         MessageWriter<crate::shellkit::focus::spatial::Stayed>,
     ),
 ) {
+    if state.quick().is_some_and(|view| view.proof_open) {
+        return;
+    }
     if journey.as_ref().is_some_and(|j| j.active())
         || entrance.active()
         || desk.is_some_and(|desk| desk.holds_keyboard())

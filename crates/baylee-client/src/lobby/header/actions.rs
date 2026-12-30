@@ -7,6 +7,15 @@ impl HeaderPress {
     pub(in crate::lobby) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
         match self {
             HeaderPress::Gateway => gateway(cx.state),
+            HeaderPress::CheckAdministration => {
+                if cx.state.quick().is_some_and(|v| v.unproven && !v.waiting) {
+                    cx.state.header_menu = None;
+                    super::super::quick::press(
+                        cx.state,
+                        super::super::quick::Act::CheckAdministration,
+                    );
+                }
+            }
             HeaderPress::Language => toggle(cx.state, HeaderMenu::Language),
             HeaderPress::Account => toggle(cx.state, HeaderMenu::Account),
             HeaderPress::CardFill => toggle(cx.state, HeaderMenu::CardFill),

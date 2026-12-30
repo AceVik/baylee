@@ -382,3 +382,4 @@ async fn run(worker: AccountWorker, jobs: mpsc::Receiver<Job>, line: Arc<Line>) 
     line.unused.store(unused, Ordering::Release);
     line.end();
 }
+pub(in crate::lobby) fn install_security(_: &mut bevy::prelude::App) {}

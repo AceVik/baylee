@@ -12,6 +12,9 @@ use std::{
 
 /// Written by the account's program, read by the lobby in every frame.
 pub(super) struct Line {
+    pub(super) unproven: AtomicBool,
+    pub(super) refresh: AtomicBool,
+    pub(super) proof: Mutex<Option<std::sync::mpsc::SyncSender<zeroize::Zeroizing<String>>>>,
     /// The session lives.
     pub(super) active: AtomicBool,
     /// It ran out because nobody used the page.
@@ -36,6 +39,9 @@ pub(super) struct Line {
 impl Default for Line {
     fn default() -> Self {
         Self {
+            unproven: AtomicBool::default(),
+            refresh: AtomicBool::default(),
+            proof: Mutex::default(),
             active: AtomicBool::new(true),
             unused: AtomicBool::default(),
             stays: AtomicBool::default(),
@@ -52,6 +58,11 @@ impl Default for Line {
 impl Line {
     /// The session has ended: signed out, or revoked at Central.
     pub(super) fn end(&self) {
+        self.unproven.store(false, Ordering::Release);
+        self.refresh.store(false, Ordering::Release);
+        if let Ok(mut question) = self.proof.lock() {
+            question.take();
+        }
         self.ws_live.store(false, Ordering::Release);
         self.active.store(false, Ordering::Release);
     }

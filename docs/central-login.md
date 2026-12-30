@@ -42,6 +42,9 @@ specific link or gateway can return to the list.
 
 [Follow the Central token, gateway admission and local bearer](central-login/gateways.md#sessions).
 
+[Sign in with a device](device-sign-in.md) and
+[prove the password on the live session](central-login/device.md).
+
 ### When Central cannot answer
 
 [Revocation and admission after a restart](central-login/gateways.md#when-central-cannot-answer).

@@ -36,6 +36,28 @@ fn name(id: &[u8]) -> String {
 }
 
 impl Native {
+    /// Keep a reference to the current NativeActivity. Call during android_main.
+    ///
+    /// # Errors
+    /// The VM could not attach the worker or retain the activity.
+    pub fn current() -> std::result::Result<Self, SealError> {
+        let context = ndk_context::android_context();
+        let raw: jni::sys::jobject = context.context().cast();
+        // SAFETY: android-activity keeps this VM alive for the process and
+        // this global reference for android_main. JObject is transparent over
+        // jobject. Borrow the handle only until new_global_ref has retained it.
+        // JObject::from_raw would require an owned local reference.
+        let (vm, activity) = unsafe {
+            (
+                JavaVM::from_raw(context.vm().cast()),
+                &*std::ptr::from_ref(&raw).cast::<JObject<'_>>(),
+            )
+        };
+        let vm = vm.map_err(|_| SealError::Failed)?;
+        let env = vm.attach_current_thread().map_err(|_| SealError::Failed)?;
+        Self::new(&env, activity)
+    }
+
     /// Borrow the current activity from its JNI frame and hold a global reference.
     ///
     /// # Errors
@@ -82,7 +104,7 @@ impl Native {
     ///
     /// # Errors
     /// No writable private directory or another process holds the lock.
-    pub fn store(&self) -> std::result::Result<Store, SealError> {
+    pub fn store(&self, _: &std::path::Path) -> std::result::Result<Store, SealError> {
         let path: String = self
             .call(|env| {
                 let file = env

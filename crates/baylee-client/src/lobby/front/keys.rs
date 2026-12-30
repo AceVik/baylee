@@ -68,9 +68,11 @@ const SIGN_IN_STOPS: &[&str] = &[
     "back",
     "retry",
     "username",
+    "quick-name",
     "password",
     "eye",
     "submit",
+    "quick",
     "drop-link",
     "create",
     "register",
@@ -325,12 +327,29 @@ pub(crate) fn kit_to_lobby(
 
 /// The lobby placing its caret moves the kit's focus onto that field.
 pub(crate) fn lobby_to_kit(
-    state: Res<LobbyState>,
+    mut state: ResMut<LobbyState>,
+    buttons: Query<(Entity, &Stop), Without<LobbyField>>,
     fields: Query<(Entity, &LobbyField, &Stop)>,
     mut focus: ResMut<InputFocus>,
     mut remembered: ResMut<Remembered>,
     mut moved: ResMut<MovedByTheLobby>,
 ) {
+    if at_the_door(&state)
+        && !state.terms.up()
+        && state.quick().is_some_and(|view| view.focus)
+        && let Some((entity, stop)) = buttons
+            .iter()
+            .find(|(_, s)| s.id == "quick" && s.table == SIGN_IN.name)
+    {
+        if let Some(central) = &mut state.bypass_change_detection().central {
+            central.quick.focus = false;
+        }
+        state.lobby.park_caret();
+        focus.set(entity, FocusCause::Navigated);
+        moved.0 = Some(*stop);
+        remembered.0 = Some(*stop);
+        return;
+    }
     // A parked caret is the walker's business (focus stands on a control).
     if !bridged(&state) || state.terms.up() || state.lobby.caret_parked() {
         return;

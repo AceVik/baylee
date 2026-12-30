@@ -5,7 +5,13 @@ For the current review rule see [the advisory scope](../central-login.md#bigint-
 
 ## Bigint advisory scope
 
-On 30.12.2026 Baylee pins Central `557e577e6e27f4c4bce127d7f08d2a6a1e9384a9` (its
+On 30.12.2026 Baylee pins Central `01eb08554553fb9b631dacef276f94b8857bc402`
+for device sign-in and password proof on a live session. The central-crypto
+tree `375b4b55ac9f809f8f1a863c941cd4e6d1d6a2b2` adds the device message,
+Ed25519 verification and a borrow of the master key. Its manifest, OPAQUE
+suite and bigint dependencies are unchanged.
+
+On 30.12.2026 Baylee pinned Central `557e577e6e27f4c4bce127d7f08d2a6a1e9384a9` (its
 main branch, #221) for the question the zone dialog asks the assistant
 (`central:docs/assistant.md`): `Ask::ZoneHelp`, its answer, and `Declined::TooLarge`.
 Nothing changed in central-crypto.

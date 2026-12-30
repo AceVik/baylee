@@ -738,6 +738,11 @@ fn lobby_fixtures(
     let sign_in = field(body, "central_lobby") == Some("true");
     let page = field(body, "account_page");
     said.extend(crate::account::show_sample(lobby, sign_in, page));
+    if let Some(scene) = field(body, "quick_sign_in") {
+        let phone = field(body, "phone") == Some("true");
+        let shown = crate::lobby::central::program::device_scene(lobby, scene, phone);
+        said.push(format!("\"quick_sign_in\":{shown}"));
+    }
     if field(body, "ranked_lobby") == Some("true") {
         let populated = visual_fixture::populate(lobby);
         said.push(format!("\"ranked_lobby\":{populated}"));

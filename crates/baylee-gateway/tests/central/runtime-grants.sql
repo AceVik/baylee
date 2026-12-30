@@ -68,6 +68,11 @@ GRANT UPDATE (expires_at, website_session) ON central_identity.play_sessions TO 
 GRANT SELECT, INSERT, DELETE ON central_identity.page_codes, central_identity.socket_tickets,
   central_identity.ranked_page_tickets TO central_runtime;
 GRANT UPDATE (sealed, session_digest) ON central_identity.page_codes TO central_runtime;
+-- Signing in with a device's own key (docs/device-sign-in.md, migration 000087):
+-- the runtime adds a device, notes when it last signed in and removes it; it never
+-- changes a key, a half or whose the device is. The table is new.
+GRANT SELECT, INSERT, DELETE ON central_identity.sign_in_devices TO central_runtime;
+GRANT UPDATE (last_used_at) ON central_identity.sign_in_devices TO central_runtime;
 -- Reports (docs/reports.md): the runtime files them and their parts once,
 -- triages them by column, and deletes them (the trash's purge and the
 -- sweep); it never changes a report's words, a part or the history.
@@ -299,3 +304,11 @@ GRANT SELECT, DELETE, INSERT (account_id,gateway_id,game,seat,stream,sleeve,play
   ON central_identity.advent_table_outfits TO central_runtime;
 -- Public card catalog (operator-ingested, read-only at runtime).
 GRANT SELECT ON central_identity.card_printings, central_identity.card_search_names TO central_runtime;
+
+-- Administrator notifications. Only the trigger records first play.
+GRANT SELECT, UPDATE ON central_identity.telegram_state TO central_runtime;
+GRANT SELECT, INSERT, DELETE ON central_identity.telegram_codes TO central_runtime;
+GRANT SELECT, INSERT, DELETE, UPDATE (german, switches, next_send) ON central_identity.telegram_targets TO central_runtime;
+GRANT SELECT, INSERT, DELETE, UPDATE (message_id, amount, due, attempts, lease)
+  ON central_identity.telegram_jobs TO central_runtime;
+GRANT SELECT ON central_identity.telegram_enabled TO central_runtime;

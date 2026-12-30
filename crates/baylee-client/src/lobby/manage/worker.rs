@@ -184,12 +184,27 @@ impl AtGateway {
         game: &str,
         done: impl FnOnce(&Administration, &baylee_account::SignedToken) -> Result<T, Turned>,
     ) -> Result<T, Trouble> {
-        let session = self.session().ok_or(Trouble::Unreachable)?;
         let (gateway, named) = (self.gateway.clone(), game.to_owned());
-        let token = self
+        let (token, changed) = self
             .central
-            .call(async move |account| account.act_token(gateway, act, named).await)
+            .call(async move |account| {
+                let before = account
+                    .account()
+                    .map(baylee_account::Account::proof_generation);
+                let token = account.act_token(gateway, act, named).await?;
+                Ok((
+                    token,
+                    before
+                        != account
+                            .account()
+                            .map(baylee_account::Account::proof_generation),
+                ))
+            })
             .map_err(opening)?;
+        if changed {
+            self.renew()?;
+        }
+        let session = self.session().ok_or(Trouble::Unreachable)?;
         done(&session, &token).map_err(|turned| acting(turned.error))
     }
 }
@@ -253,19 +268,35 @@ impl Door for AtGateway {
     }
 
     fn order(&self, order: &Order) -> Result<(), Trouble> {
-        let session = self.session().ok_or(Trouble::Unreachable)?;
         // Central signs this very order, for this moment and once.
         let asked = order.token().ok_or(Trouble::NotNow)?;
         let gateway = self.gateway.clone();
-        let token = self
+        let (token, changed) = self
             .central
-            .call(async move |account| account.order_token(gateway, asked).await)
+            .call(async move |account| {
+                let before = account
+                    .account()
+                    .map(baylee_account::Account::proof_generation);
+                let token = account.order_token(gateway, asked).await?;
+                Ok((
+                    token,
+                    before
+                        != account
+                            .account()
+                            .map(baylee_account::Account::proof_generation),
+                ))
+            })
             .map_err(|error| match error {
                 // A Central from before orders says no more than this, and the
                 // right to read stands as it did.
                 Error::Rejected | Error::TermsRequired => Trouble::Refused,
                 error => opening(error),
-            })?
+            })?;
+        if changed {
+            self.renew()?;
+        }
+        let session = self.session().ok_or(Trouble::Unreachable)?;
+        let token = token
             // It changes which programs run there, and the last sign-in with
             // the password is too long ago.
             .ok_or(Trouble::Password)?;
