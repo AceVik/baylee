@@ -166,6 +166,7 @@ fn main() -> Result<()> {
         "draw" => card::draw(&asked),
         #[cfg(feature = "card")]
         "dice" => card::dice(&asked),
+        #[cfg(feature = "card")]
         "sheet" => card::lay_out(&asked),
         #[cfg(not(feature = "card"))]
         "time" | "draw" | "dice" | "sheet" => bail!("{what} needs a build with `--features card`"),

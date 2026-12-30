@@ -2,7 +2,7 @@
 
 use crate::{
     atlas::{Baked, Sheet},
-    look::{Finish, Look},
+    look::{Finish, Paint},
     marks::Marks,
     skin::skin,
     throw::Body,
@@ -124,11 +124,11 @@ pub fn picture(baked: Baked) -> Image {
 }
 
 impl DiceMaterial {
-    /// A die of `body` made of `look`.
+    /// A die of `body` in `paint`.
     #[must_use]
-    pub fn die(look: Look, body: &Body, sheet: Sheet, marks: &Handle<Image>) -> Self {
+    pub fn die(paint: &Paint, body: &Body, sheet: Sheet, marks: &Handle<Image>) -> Self {
         Self {
-            finish: Finish::die(look, body, sheet),
+            finish: Finish::die(paint, body, sheet),
             marks: marks.clone(),
             rung: 0.0,
         }

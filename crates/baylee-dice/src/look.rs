@@ -54,7 +54,7 @@ pub enum Kind {
 }
 
 /// A material's numbers, all colours linear.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Paint {
     /// Which formula.
     pub kind: Kind,
@@ -69,6 +69,37 @@ pub struct Paint {
     pub pool: [f32; 3],
     /// Crystal: how far its colours wander, 0 for a plain colour.
     pub wander: f32,
+}
+
+impl Paint {
+    /// Crystal in the colour of somebody's seat, as it is shown on a screen,
+    /// each channel from 0 to 1: the light of its hue goes through, the rest
+    /// is swallowed, and a dull colour gives a smoky stone.
+    #[must_use]
+    pub fn seat(colour: [f32; 3]) -> Self {
+        let most = colour.into_iter().fold(0.05, f32::max);
+        let left = colour.map(|c| (c / most).powf(3.2) * most.powf(0.7));
+        let pale = left.into_iter().sum::<f32>() > 1.5;
+        let ink = if pale { [16, 30, 52] } else { [255, 249, 230] };
+        Self {
+            kind: Kind::Crystal,
+            body: left.map(|c| c.clamp(0.03, 0.96)),
+            ink: shown(ink),
+            lit: if pale { 0.0 } else { 0.5 },
+            pool: colour.map(|c| (c / most).powf(2.2) * 0.9),
+            wander: 0.0,
+        }
+    }
+
+    /// How far a die in it is rounded, in radii. A cut stone keeps its
+    /// edges; cast resin was polished in a drum.
+    #[must_use]
+    pub const fn rounding(&self) -> f32 {
+        match self.kind {
+            Kind::Crystal => 0.022,
+            Kind::Resin | Kind::Metal => 0.052,
+        }
+    }
 }
 
 /// A display colour's channel as light.
@@ -108,16 +139,6 @@ impl Look {
 
     /// What a coin is minted from. It can be made of anything a die can, too.
     pub const COINS: [Self; 3] = [Self::Gold, Self::Silver, Self::Copper];
-
-    /// How far its edges are rounded, in radii. A cut stone keeps its edges;
-    /// cast resin was polished in a drum.
-    #[must_use]
-    pub const fn rounding(self) -> f32 {
-        match self {
-            Self::Ivory | Self::Onyx | Self::Gold | Self::Silver | Self::Copper => 0.052,
-            _ => 0.022,
-        }
-    }
 
     /// Its numbers.
     #[must_use]
@@ -205,10 +226,9 @@ const RAY: Vec3 = Vec3::new(0.58, 0.0, 0.67);
 const GROUND: f32 = 2.0;
 
 impl Finish {
-    /// A die of `body` made of `look`, its marks on `sheet`.
+    /// A die of `body` in `paint`, its marks on `sheet`.
     #[must_use]
-    pub fn die(look: Look, body: &Body, sheet: Sheet) -> Self {
-        let paint = look.paint();
+    pub fn die(paint: &Paint, body: &Body, sheet: Sheet) -> Self {
         let (tone, kind) = match paint.kind {
             Kind::Resin => (Vec3::from_array(paint.body), 0.0),
             // Light is swallowed by the length of its way: a logarithm here

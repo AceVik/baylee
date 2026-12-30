@@ -113,7 +113,7 @@ impl Eye {
 #[must_use]
 pub fn lying(lying: &Lying, size: [u32; 2]) -> [Scene; 2] {
     let sheet = sheet(lying.marks);
-    let body = Body::new(Solid::new(lying.shape), lying.look.rounding());
+    let body = Body::new(Solid::new(lying.shape), lying.look.paint().rounding());
     let ask = Ask {
         target: Quat::from_rotation_y(lying.yaw) * lying.marks.shown(body.solid(), lying.result),
         side: 1.0,
@@ -123,7 +123,7 @@ pub fn lying(lying: &Lying, size: [u32; 2]) -> [Scene; 2] {
     let path = Path::new(&body, &ask);
     let pose = path.at(&body, lying.seconds.unwrap_or(9.0));
     let eye = Eye::over(lying, size);
-    let finish = Finish::die(lying.look, &body, sheet);
+    let finish = Finish::die(&lying.look.paint(), &body, sheet);
 
     let mut fallen = finish.shadow();
     let (middle, width) = fallen.fall(&body, &pose, Quat::IDENTITY, 1.0, 1.0);

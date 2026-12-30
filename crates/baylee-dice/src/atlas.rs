@@ -9,7 +9,8 @@ use crate::{
     field::{render_glyph, signed_distance, stamp},
     marks::Mark,
 };
-use swash::{FontRef, scale::ScaleContext, shape::ShapeContext};
+use std::borrow::Cow;
+use swash::{CacheKey, FontRef, scale::ScaleContext, shape::ShapeContext};
 
 /// The marks of this crate's own drawing: the coin's two and the planar
 /// die's two (`art/baylee/dice/marks.svg`).
@@ -93,11 +94,34 @@ pub struct Baked {
     pub texels: Vec<u8>,
 }
 
+/// A font that is kept from one mark to the next.
+struct Face {
+    bytes: Cow<'static, [u8]>,
+    offset: u32,
+    key: CacheKey,
+}
+
+impl Face {
+    fn new(bytes: Cow<'static, [u8]>) -> Option<Self> {
+        let font = FontRef::from_index(&bytes, 0)?;
+        let (offset, key) = (font.offset, font.key);
+        Some(Self { bytes, offset, key })
+    }
+
+    fn font(&self) -> FontRef<'_> {
+        FontRef {
+            data: &self.bytes,
+            offset: self.offset,
+            key: self.key,
+        }
+    }
+}
+
 /// Bakes a sheet, a mark at a time.
-pub struct Baker<'a> {
+pub struct Baker {
     sheet: Sheet,
-    numbers: FontRef<'a>,
-    drawings: FontRef<'a>,
+    numbers: Face,
+    drawings: Face,
     left: std::vec::IntoIter<Mark>,
     cell: usize,
     baked: Baked,
@@ -105,17 +129,21 @@ pub struct Baker<'a> {
     shape: ShapeContext,
 }
 
-impl<'a> Baker<'a> {
+impl Baker {
     /// Begins `sheet` with the figures of the font `numbers` and the
     /// drawings of `drawings` ([`SIGNS`], or the upkeep dice's own font).
     /// `None` where one of them is no font.
     #[must_use]
-    pub fn new(sheet: Sheet, numbers: &'a [u8], drawings: &'a [u8]) -> Option<Self> {
+    pub fn new(
+        sheet: Sheet,
+        numbers: impl Into<Cow<'static, [u8]>>,
+        drawings: impl Into<Cow<'static, [u8]>>,
+    ) -> Option<Self> {
         let (width, height) = (COLUMNS * sheet.texels(), sheet.rows() * sheet.texels());
         Some(Self {
             sheet,
-            numbers: FontRef::from_index(numbers, 0)?,
-            drawings: FontRef::from_index(drawings, 0)?,
+            numbers: Face::new(numbers.into())?,
+            drawings: Face::new(drawings.into())?,
             left: sheet.marks().into_iter(),
             cell: 0,
             baked: Baked {
@@ -159,8 +187,9 @@ impl<'a> Baker<'a> {
     /// A drawing fills its em square, the baseline 13/16 down it, as the
     /// font's maker leaves it (`art/baylee/upkeep-dice/font`).
     fn drawing(&mut self, mask: &mut [bool], side: usize, code: u32) {
-        let id = self.drawings.charmap().map(code);
-        let Some(glyph) = render_glyph(&mut self.scale, self.drawings, id, side as f32) else {
+        let font = self.drawings.font();
+        let id = font.charmap().map(code);
+        let Some(glyph) = render_glyph(&mut self.scale, font, id, side as f32) else {
             return;
         };
         let at = glyph.placement;
@@ -217,11 +246,12 @@ impl<'a> Baker<'a> {
     /// Shapes `text` with lining figures: this font's own default is
     /// oldstyle ones, whose 3, 4, 5, 7 and 9 hang below the line.
     fn lay(&mut self, text: &str, size: f32) -> Vec<Laid> {
+        let font = self.numbers.font();
         let mut set = Vec::new();
         let mut pen = 0.0_f32;
         let mut shaper = self
             .shape
-            .builder(self.numbers)
+            .builder(font)
             .size(size)
             .features([("lnum", 1_u16)])
             .build();
@@ -234,7 +264,7 @@ impl<'a> Baker<'a> {
             }
         });
         for (id, x) in glyphs {
-            if let Some(image) = render_glyph(&mut self.scale, self.numbers, id, size) {
+            if let Some(image) = render_glyph(&mut self.scale, font, id, size) {
                 let place = image.placement;
                 set.push(Laid {
                     at: [x.round() as i32 + place.left, -place.top],
