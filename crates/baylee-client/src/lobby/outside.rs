@@ -94,7 +94,13 @@ pub(crate) fn tell_the_table(
         lobby: lobby.is_some(),
         tower_run: lobby.as_deref().is_some_and(super::echoes::current),
         entrance: entrance.is_some_and(|e| e.active()),
-        advent_puzzle: advent.is_some_and(|a| a.is_active()),
+        advent_puzzle: advent
+            .as_deref()
+            .is_some_and(crate::advent_duel::AdventDuel::is_active),
+        starter_given: advent.is_some_and(|a| a.is_active())
+            || lobby.as_deref().is_some_and(|lobby| {
+                super::echoes::current(lobby) || super::challenges::current(lobby)
+            }),
     });
 }
 

@@ -77,6 +77,9 @@ pub struct Behind {
     /// The table is a local Advent puzzle (`advent_duel`), whose own overlay
     /// says how it ended instead of the finish screen.
     pub advent_puzzle: bool,
+    /// Who goes first was given with the game and not left to chance: a
+    /// puzzle, a duel of a Tower run, a day's or a week's challenge.
+    pub starter_given: bool,
 }
 
 /// Where the interface around the table writes [`OuterKeys`], [`ChatNews`]

@@ -151,7 +151,7 @@ fn throw(workshop: &mut Workshop, variant: u32) -> Option<Roll> {
     }
     Some(Roll {
         faces,
-        flight: Flight::new(u64::from(variant), dice, HOLD),
+        flight: Flight::new(flight::PREVIEW + u64::from(variant), dice, HOLD),
     })
 }
 
@@ -168,7 +168,7 @@ fn advance(
     let rolling = state.roll.as_ref().is_some_and(|r| r.flight.rolling());
     if !clicks.read().is_empty() && !rolling {
         let roll = throw(&mut workshop, state.variant);
-        flight::clear(&mut commands, &pieces, |_| true);
+        flight::clear(&mut commands, &pieces, |number| number >= flight::PREVIEW);
         if let Some(roll) = &roll {
             let Workshop { kit, materials, .. } = &mut workshop;
             roll.flight.spawn(&mut commands, kit, materials);
@@ -188,10 +188,13 @@ fn advance(
         roll.flight.step(
             time.delta_secs() * speed,
             prefs.all().reduce_motion,
-            |side, step, _| effects.die_contact(step, side == 1),
+            |side, _, contact| {
+                let at = if side == 1 { 0.68 } else { 0.32 };
+                effects.die_contact(contact, false, (side, 1), at);
+            },
         );
         if roll.flight.over() {
-            flight::clear(&mut commands, &pieces, |_| true);
+            flight::clear(&mut commands, &pieces, |number| number >= flight::PREVIEW);
             state.roll = None;
         }
     }

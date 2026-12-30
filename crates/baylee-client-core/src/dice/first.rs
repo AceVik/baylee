@@ -149,15 +149,18 @@ pub fn roll(statics: &GameStatic, starting: PlayerId) -> Option<FirstRoll> {
 mod tests {
     use super::*;
 
-    /// The same on every machine and in every version: these are written
-    /// down, not worked out.
+    /// The same on every machine and in every version, or two clients would
+    /// tell two stories about one game. Worked out apart from this code.
     #[test]
     fn the_same_game_rolls_the_same_everywhere() {
-        let two = rounds(0xaf63_dc4c_8601_ec8c, 2, 1);
-        let four = rounds(0xaf63_dc4c_8601_ec8c, 4, 0);
-        println!("{two:?}\n{four:?}");
-        assert_eq!(two, rounds(0xaf63_dc4c_8601_ec8c, 2, 1));
-        assert_eq!(four, rounds(0xaf63_dc4c_8601_ec8c, 4, 0));
+        let seed = 0xaf63_dc4c_8601_ec8c;
+        assert_eq!(rounds(seed, 2, 1), [[(0, 4), (1, 16)]]);
+        assert_eq!(rounds(seed, 4, 0), [[(0, 16), (1, 10), (2, 1), (3, 6)]]);
+        // A tie, and the two who tied.
+        assert_eq!(
+            rounds(10, 4, 2),
+            [vec![(0, 1), (1, 2), (2, 13), (3, 13)], vec![(2, 5), (3, 3)],]
+        );
     }
 
     #[test]

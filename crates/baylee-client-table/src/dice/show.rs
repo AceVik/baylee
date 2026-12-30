@@ -1,0 +1,611 @@
+//! The throws of a game on its table: the dice and coins of cards, and the
+//! roll for who goes first.
+//!
+//! Everything here happens beside the game. A throw is a picture of a result
+//! the log already holds: it takes no click, stands under every question and
+//! every sheet, keeps off the cards ([`super::spot`]) and is gone after a
+//! moment, sooner where the next one waits.
+
+use baylee_client_core::{
+    Lang,
+    dice::{
+        Thrown, What,
+        first::{self, FirstRoll},
+    },
+    i18n::{Phrase, seat_name},
+    prefs::DiceThrows,
+};
+use baylee_core::ids::PlayerId;
+use baylee_dice::{group, look::Paint, throw::Ask};
+use bevy::prelude::*;
+
+use super::{
+    caption::{self, Captions, Under, Words},
+    cast::{self, Part},
+    flight::{self, Die, Flight, Piece, Pieces, Place},
+    floor::Things,
+    kit::Workshop,
+    spot::{Need, spot},
+    stage::{Seen, Stage},
+};
+use crate::{
+    Duel, DuelPhase, hud::UiFonts, outside::Behind, prefs::Prefs, settings::ClientSettings,
+    sound::Effects, table,
+};
+
+/// How long dice lie before they go: time to look over and read a number.
+const HOLD: f32 = 1.7;
+/// The same where the player wants it short.
+const HOLD_SHORT: f32 = 0.95;
+/// What is left of it where another throw waits.
+const HOLD_BUSY: f32 = 0.45;
+/// The last round of the roll for the first turn, which everybody waits for.
+const HOLD_FIRST: f32 = 2.3;
+/// How much of a throw is left where it is short: its last tumble.
+const SHORT: f32 = 0.5;
+/// The table is given this long to be looked at before the first roll.
+const FIRST_AFTER: f32 = 0.7;
+
+/// What is on the table, and what of the opening is still to come.
+#[derive(Resource, Default)]
+pub struct Show {
+    scene: Vec<Cast>,
+    next: Option<Thrown>,
+    /// How many throws the game had told of when last looked.
+    told: u64,
+    numbered: u64,
+    first: First,
+}
+
+/// The roll for the first turn: once a game.
+#[derive(Default)]
+struct First {
+    /// The game it was shown in, or was not to be shown in.
+    done: Option<String>,
+    waited: f32,
+    roll: Option<FirstRoll>,
+    round: usize,
+}
+
+/// One player's dice on the table.
+struct Cast {
+    flight: Flight,
+    place: Place,
+    /// Where on the felt its caption hangs.
+    foot: Vec3,
+    /// What it says while they roll, and once they lie.
+    rolling: Words,
+    rest: Words,
+    /// Where it is heard from: 0 at the left of the window, 1 at its right.
+    side: f32,
+    /// What it covered of the window when it was thrown.
+    covers: Rect,
+    /// How large its dice are, in the HUD's own units.
+    pixels: f32,
+}
+
+impl Show {
+    /// Whether anything is thrown or about to be.
+    pub(super) fn busy(&self) -> bool {
+        !self.scene.is_empty() || self.next.is_some() || self.first.roll.is_some()
+    }
+
+    /// The dice on the table as JSON, for the dev-control harness, with
+    /// lengths in the window's pixels: `ui` of them to one of the HUD's.
+    #[cfg(feature = "dev-control")]
+    #[must_use]
+    pub fn diagnostic(&self, ui: f32) -> serde_json::Value {
+        let casts = self.scene.iter().map(|cast| {
+            let covers = cast.covers;
+            let rect = [covers.min.x, covers.min.y, covers.width(), covers.height()];
+            serde_json::json!({
+                "number": cast.flight.number,
+                "dice": cast.flight.dice.len(),
+                "rolling": cast.flight.rolling(),
+                "seconds": cast.flight.seconds,
+                "radius": cast.pixels * ui,
+                "who": cast.rolling.who,
+                "what": cast.rest.what,
+                "note": cast.rest.note,
+                "rect": rect.map(|length| length * ui),
+            })
+        });
+        serde_json::json!({
+            "thrown": self.numbered,
+            "table": casts.collect::<Vec<_>>(),
+        })
+    }
+
+    /// What each player's dice cover of the window.
+    #[cfg(test)]
+    pub(super) fn covered(&self) -> impl Iterator<Item = Rect> {
+        self.scene.iter().map(|cast| cast.covers)
+    }
+
+    fn clear(&mut self) {
+        self.scene.clear();
+        self.next = None;
+        self.first.roll = None;
+    }
+}
+
+/// Everything the table was told to throw, one at a time.
+pub(super) fn fetch(mut duel: ResMut<Duel>, mut show: ResMut<Show>, prefs: Res<Prefs>) {
+    let told = duel.throws.told();
+    if told < show.told {
+        show.clear();
+    }
+    if told != show.told {
+        show.told = told;
+    }
+    // Looked at before it is touched: a table without a throw is not changed.
+    if !duel.throws.waits() {
+        return;
+    }
+    if prefs.all().dice.throws == DiceThrows::Off {
+        duel.throws.clear();
+    } else if !show.busy() {
+        show.next = duel.throws.take();
+    }
+}
+
+/// A new table: nothing of the last one lies on it.
+pub(super) fn tidy(mut show: ResMut<Show>) {
+    show.clear();
+}
+
+/// Works out who rolled what for the first turn, as the game begins and only
+/// then: a table somebody joins later, and one where the first player was
+/// given, begins without.
+pub(super) fn first(
+    duel: Res<Duel>,
+    mut show: ResMut<Show>,
+    prefs: Res<Prefs>,
+    behind: Option<Res<Behind>>,
+    time: Res<Time>,
+) {
+    let (Some(statics), Some(view)) = (&duel.statics, &duel.view) else {
+        return;
+    };
+    let game = &statics.game_id;
+    if show.first.done.as_ref() == Some(game) {
+        return;
+    }
+    let given = behind.is_some_and(|b| b.starter_given) || duel.starter_given;
+    let begun = view.turn > 1 || {
+        use baylee_view::LogEvent::TurnStarted;
+        let mut told = duel.log.entries().iter();
+        told.any(|entry| matches!(entry.event, TurnStarted { .. }))
+    };
+    if given || begun || prefs.all().dice.throws == DiceThrows::Off {
+        show.first.done = Some(game.clone());
+        return;
+    }
+    show.first.waited += time.delta_secs();
+    if show.first.waited < FIRST_AFTER {
+        return;
+    }
+    show.first = First {
+        done: Some(game.clone()),
+        roll: first::roll(statics, view.active),
+        ..default()
+    };
+}
+
+/// What is known about whoever throws.
+struct Thrower {
+    name: String,
+    paint: Paint,
+    /// The turn of their side of the table against the first seat's.
+    facing: f32,
+    /// Where on the screen their dice should lie: between the table's middle
+    /// and their board.
+    wish: Vec2,
+}
+
+/// How far from the middle of the table towards a board's a throw wants to
+/// lie.
+const TOWARDS: f32 = 0.46;
+
+struct Reader<'a> {
+    duel: &'a Duel,
+    prefs: &'a Prefs,
+    lang: Lang,
+    seen: &'a Seen,
+}
+
+impl Reader<'_> {
+    fn me(&self) -> Option<PlayerId> {
+        let view = self.duel.view.as_ref()?;
+        (!self.duel.watching).then_some(view.seat)
+    }
+
+    fn name(&self, player: PlayerId) -> String {
+        if self.me() == Some(player) {
+            return Phrase::You.text(self.lang).to_string();
+        }
+        seat_name(self.lang, self.duel.display_statics(), player)
+    }
+
+    /// Several players are one side.
+    fn names(&self, players: &[PlayerId]) -> String {
+        let names: Vec<String> = players.iter().map(|player| self.name(*player)).collect();
+        names.join(" + ")
+    }
+
+    fn thrower(&self, player: PlayerId, coin: bool) -> Thrower {
+        let slot = self.duel.layout.as_ref().and_then(|it| it.shown(player));
+        let accent = slot.map_or(Color::WHITE, table::seat_accent).to_srgba();
+        let middle = self.seen.size * Vec2::new(0.5, 0.45);
+        Thrower {
+            name: self.name(player),
+            paint: if self.me() == Some(player) {
+                cast::own(self.prefs.all().dice, coin)
+            } else {
+                cast::theirs([accent.red, accent.green, accent.blue], coin)
+            },
+            facing: slot.map_or(0.0, |slot| slot.facing),
+            wish: slot
+                .and_then(|slot| self.seen.lens.project(slot.center * TOWARDS))
+                .unwrap_or(middle),
+        }
+    }
+}
+
+/// How large dice are drawn, in the HUD's own units: they have to be read on
+/// a phone and must not fill a desk.
+fn pixels(size: Vec2, count: usize) -> f32 {
+    let one = (size.y * 0.055).min(size.x * 0.045).clamp(17.0, 60.0);
+    let many = match count {
+        0..=2 => 1.0,
+        3..=5 => 0.86,
+        _ => 0.76,
+    };
+    (one * many).max(16.0)
+}
+
+/// What is thrown at once by one player.
+struct Throw<'a> {
+    parts: &'a [Part],
+    by: Thrower,
+    rolling: Words,
+    rest: Words,
+    hold: f32,
+}
+
+/// Makes the dice of one player and finds them a place. What it covers is
+/// closed for whoever throws with them.
+fn cast_one(
+    number: u64,
+    throw: Throw,
+    seen: &Seen,
+    floor: &mut super::spot::Floor,
+    workshop: &mut Workshop,
+) -> Option<Cast> {
+    let count = throw.parts.len();
+    let turn = -throw.by.facing - seen.yaw;
+    let words = Vec2::new(throw.rolling.wide().max(throw.rest.wide()), caption::HIGH);
+    let need = Need::of(count, turn, words);
+    let (at, pixels) = spot(floor, &need, throw.by.wish, pixels(seen.size, count));
+    let covers = need.covers(at, pixels);
+    floor.closed.push(covers);
+    let mut place = seen.under(at, pixels)?;
+    place.heading = Quat::from_rotation_y(-throw.by.facing);
+    // The reader's own way up, seen from where the dice come from.
+    let upright = Quat::from_rotation_y(-turn);
+    let mut places = group::places(count);
+    // They are read as anybody reads: along the rows, the far one first.
+    let to_reader = |at: &Vec2| {
+        let on = upright.inverse() * Vec3::new(at.x, 0.0, -at.y);
+        (on.z, on.x)
+    };
+    places.sort_by(|a, b| {
+        let (a, b) = (to_reader(a), to_reader(b));
+        let row = (a.0 - b.0).abs() > group::APART * 0.4;
+        if row {
+            a.0.total_cmp(&b.0)
+        } else {
+            a.1.total_cmp(&b.1)
+        }
+    });
+    let mut dice = Vec::with_capacity(count);
+    for (index, (part, at)) in throw.parts.iter().zip(places).enumerate() {
+        let model = workshop.model(part.shape, part.marks, throw.by.paint)?;
+        let variant = (number as u32)
+            .wrapping_mul(0x9e37_79b9)
+            .wrapping_add(index as u32 * 2_654_435);
+        // Never quite straight: nobody lays dice down with a ruler.
+        let askew = ((variant >> 9) % 97) as f32 / 97.0 - 0.5;
+        let shown = part.marks.shown(model.body.solid(), part.result);
+        let ask = Ask {
+            target: upright * Quat::from_rotation_y(askew * 0.24) * shown,
+            side: if (variant >> 5) & 1 == 0 { 1.0 } else { -1.0 },
+            variant,
+            late: group::late(index),
+        };
+        dice.push(Die {
+            path: baylee_dice::throw::Path::new(&model.body, &ask),
+            foot: Vec2::new(at.x, -at.y),
+            model,
+        });
+    }
+    let foot = seen.under(need.foot(at, pixels), pixels)?.origin;
+    Some(Cast {
+        flight: Flight::new(number, dice, throw.hold),
+        place,
+        foot,
+        rolling: throw.rolling,
+        rest: throw.rest,
+        side: (at.x / seen.size.x).clamp(0.0, 1.0),
+        covers,
+        pixels,
+    })
+}
+
+/// What a throw came to, in words and figures.
+fn came_to(lang: Lang, what: &What, shown: usize) -> (String, String) {
+    let more = cast::left_out(what, shown);
+    let left_out = || {
+        if more == 0 {
+            String::new()
+        } else {
+            Phrase::DiceMore.fill(lang, &[&more.to_string()])
+        }
+    };
+    match what {
+        What::Dice(dice) if dice.count == 1 => {
+            let named = baylee_dice::Shape::of_sides(dice.sides).is_some() || dice.sides == 100;
+            let kind = if named {
+                String::new()
+            } else {
+                format!("d{}", dice.sides)
+            };
+            (dice.sum.to_string(), kind)
+        }
+        What::Dice(dice) => (format!("= {}", dice.sum), left_out()),
+        What::Coins(coins) if coins.count == 1 => {
+            let said = if coins.wins == 1 {
+                Phrase::FlipWon
+            } else {
+                Phrase::FlipLost
+            };
+            (said.text(lang).to_string(), String::new())
+        }
+        What::Coins(coins) => (
+            Phrase::DiceCoinsWon.fill(lang, &[&coins.wins.to_string(), &coins.count.to_string()]),
+            left_out(),
+        ),
+        // What it means is the format's to say.
+        What::Planar(_) => (String::new(), String::new()),
+    }
+}
+
+/// Starts what is to be thrown next.
+#[allow(clippy::too_many_arguments)] // a Bevy system
+pub(super) fn start(
+    mut commands: Commands,
+    duel: Res<Duel>,
+    mut show: ResMut<Show>,
+    mut workshop: Workshop,
+    stage: Stage,
+    things: Things,
+    prefs: Res<Prefs>,
+    settings: Res<ClientSettings>,
+) {
+    if !show.scene.is_empty() || !show.busy() || !workshop.ready() {
+        return;
+    }
+    let Some(seen) = stage.seen() else {
+        return;
+    };
+    let reader = Reader {
+        duel: &duel,
+        prefs: &prefs,
+        lang: Lang::of(&settings.lang),
+        seen: &seen,
+    };
+    let short = prefs.all().dice.throws == DiceThrows::Short;
+    let mut throws: Vec<(Vec<Part>, Thrower, Words, Words, f32)> = Vec::new();
+    // The first turn is rolled for before anything a card throws.
+    if show.first.roll.is_some() {
+        throws = first_round(&mut show.first, &reader, short);
+    } else if let Some(thrown) = show.next.take() {
+        let small = seen.size.min_element() < 500.0;
+        let most = if small {
+            group::MOST_SMALL
+        } else {
+            group::MOST
+        };
+        let parts = cast::parts(&thrown.what, most);
+        let by = reader.thrower(thrown.player, matches!(thrown.what, What::Coins(_)));
+        let (what, note) = came_to(reader.lang, &thrown.what, parts.len());
+        let rolling = Words {
+            who: by.name.clone(),
+            ..default()
+        };
+        let rest = Words {
+            what,
+            note,
+            ..rolling.clone()
+        };
+        let hold = if short { HOLD_SHORT } else { HOLD };
+        throws.push((parts, by, rolling, rest, hold));
+    }
+    let mut floor = things.floor(&duel, &seen);
+    for (parts, by, rolling, rest, hold) in throws {
+        show.numbered += 1;
+        let throw = Throw {
+            parts: &parts,
+            by,
+            rolling,
+            rest,
+            hold,
+        };
+        let Some(mut cast) = cast_one(show.numbered, throw, &seen, &mut floor, &mut workshop)
+        else {
+            continue;
+        };
+        if short {
+            cast.flight.begin_at(cast.flight.still - SHORT);
+        }
+        let Workshop { kit, materials, .. } = &mut workshop;
+        cast.flight.spawn(&mut commands, kit, materials);
+        show.scene.push(cast);
+    }
+}
+
+/// The dice of the next round, and what stands under each.
+fn first_round(
+    first: &mut First,
+    reader: &Reader,
+    short: bool,
+) -> Vec<(Vec<Part>, Thrower, Words, Words, f32)> {
+    let Some(roll) = &first.roll else {
+        return Vec::new();
+    };
+    let Some(round) = roll.rounds.get(first.round) else {
+        first.roll = None;
+        return Vec::new();
+    };
+    let last = first.round + 1 == roll.rounds.len();
+    let highest = round.iter().map(|(_, n)| *n).max().unwrap_or_default();
+    let casts = round
+        .iter()
+        .filter_map(|(side, result)| {
+            let players = &roll.sides.get(*side)?.players;
+            let by = reader.thrower(*players.first()?, false);
+            let rolling = Words {
+                who: reader.names(players),
+                ..default()
+            };
+            let mut rest = Words {
+                what: result.to_string(),
+                ..rolling.clone()
+            };
+            if last && *side == roll.begins {
+                let mine = reader.me().is_some_and(|me| players.contains(&me));
+                rest.who.clear();
+                rest.gilt = true;
+                rest.note = if mine {
+                    Phrase::DiceBeginsYou.text(reader.lang).to_string()
+                } else {
+                    Phrase::DiceBegins.fill(reader.lang, &[&rolling.who])
+                };
+            } else if !last && *result == highest {
+                rest.note = Phrase::DiceTied.text(reader.lang).to_string();
+            }
+            let hold = match (last, short) {
+                (true, false) => HOLD_FIRST,
+                (true, true) => HOLD,
+                (false, _) => HOLD_SHORT,
+            };
+            let part = Part {
+                shape: baylee_dice::Shape::D20,
+                marks: baylee_dice::Marks::Numbers,
+                result: *result,
+            };
+            Some((vec![part], by, rolling, rest, hold))
+        })
+        .collect();
+    first.round += 1;
+    if last {
+        first.roll = None;
+    }
+    casts
+}
+
+/// Lets time pass for the dice on the table, with their sounds, and takes
+/// them away when they have been seen.
+#[allow(clippy::too_many_arguments)] // a Bevy system
+pub(super) fn roll(
+    mut commands: Commands,
+    duel: Res<Duel>,
+    mut show: ResMut<Show>,
+    time: Res<Time>,
+    prefs: Res<Prefs>,
+    mut effects: Effects,
+    pieces: Query<(Entity, &Piece)>,
+) {
+    if show.scene.is_empty() && pieces.is_empty() {
+        return;
+    }
+    let prefs = prefs.all();
+    let hurry = duel.throws.waits();
+    let count: usize = show.scene.iter().map(|cast| cast.flight.dice.len()).sum();
+    for cast in &mut show.scene {
+        if hurry {
+            cast.flight.hold = cast.flight.hold.min(HOLD_BUSY);
+        }
+        let speed = if cast.flight.rolling() {
+            prefs.motion_speed.factor()
+        } else {
+            1.0
+        };
+        let side = cast.side;
+        let dice = &cast.flight.dice;
+        let coin = dice
+            .first()
+            .is_some_and(|die| die.model.body.solid().shape == baylee_dice::Shape::Coin);
+        cast.flight.step(
+            time.delta_secs() * speed,
+            prefs.reduce_motion,
+            |die, _, contact| {
+                effects.die_contact(contact, coin, (die, count), side);
+            },
+        );
+    }
+    // Thrown together, gone together.
+    if show.scene.iter().all(|cast| cast.flight.over()) {
+        show.scene.clear();
+    }
+    let scene = &show.scene;
+    flight::clear(&mut commands, &pieces, |number| {
+        number < flight::PREVIEW && !scene.iter().any(|cast| cast.flight.number == number)
+    });
+}
+
+/// Puts the dice and what is written under them where they are this frame.
+pub(super) fn stand(
+    mut commands: Commands,
+    show: Res<Show>,
+    stage: Stage,
+    prefs: Res<Prefs>,
+    fonts: Option<Res<UiFonts>>,
+    mut materials: ResMut<Assets<baylee_dice::render::DiceMaterial>>,
+    mut pieces: Pieces,
+    mut captions: Captions,
+) {
+    if show.scene.is_empty() && captions.is_empty() {
+        return;
+    }
+    let reduced = prefs.all().reduce_motion;
+    let lens = stage.lens();
+    let mut under = Vec::new();
+    for cast in &show.scene {
+        cast.flight
+            .stand(&cast.place, reduced, &mut materials, &mut pieces);
+        let Some(at) = lens.as_ref().and_then(|lens| lens.project_world(cast.foot)) else {
+            continue;
+        };
+        // The words go as the dice do.
+        if !cast.flight.leaving() {
+            under.push(Under {
+                flight: cast.flight.number,
+                at,
+                words: if cast.flight.rolling() {
+                    cast.rolling.clone()
+                } else {
+                    cast.rest.clone()
+                },
+            });
+        }
+    }
+    if let Some(fonts) = fonts {
+        caption::write(&mut commands, &fonts, &mut captions, &under);
+    }
+}
+
+/// Whether there is a table to throw on.
+pub(super) fn on(phase: Res<State<DuelPhase>>, kit: Option<Res<super::kit::Kit>>) -> bool {
+    *phase.get() == DuelPhase::Playing && kit.is_some()
+}

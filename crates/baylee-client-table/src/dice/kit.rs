@@ -107,6 +107,11 @@ pub(crate) struct Workshop<'w> {
 }
 
 impl Workshop<'_> {
+    /// Whether every mark is there: dice thrown before would be blank.
+    pub(crate) fn ready(&self) -> bool {
+        self.kit.presses.iter().all(|press| press.done)
+    }
+
     /// Bakes one more mark. A millisecond or two a frame while the table is
     /// being laid, and nobody waits for it when the first die is thrown.
     pub(crate) fn bake(&mut self) -> bool {
@@ -174,4 +179,14 @@ pub(super) fn lay_out(
 
 pub(super) fn bake(mut workshop: Workshop) {
     workshop.bake();
+}
+
+#[cfg(test)]
+impl Kit {
+    /// As if every mark had been baked: a test without fonts has none.
+    pub(super) fn call_it_baked(&mut self) {
+        for press in &mut self.presses {
+            press.done = true;
+        }
+    }
 }

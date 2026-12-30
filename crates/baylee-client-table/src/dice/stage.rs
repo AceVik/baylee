@@ -35,10 +35,17 @@ pub(crate) struct Seen {
     pub hand: f32,
     /// The seats' plates and phase tracks.
     pub panels: Vec<[Vec2; 4]>,
-    yaw: f32,
+    /// How far the camera has gone round the table.
+    pub yaw: f32,
 }
 
 impl Stage<'_, '_> {
+    /// How the table is seen this frame.
+    pub(crate) fn lens(&self) -> Option<table::Lens> {
+        let size = hud::scale::space(&self.window, self.ui.as_deref());
+        Some(table::Lens::new(self.shown.rig()?, size))
+    }
+
     pub(crate) fn seen(&self) -> Option<Seen> {
         let rig = self.shown.rig()?;
         let size = hud::scale::space(&self.window, self.ui.as_deref());

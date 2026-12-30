@@ -14,6 +14,10 @@ use crate::DuelPhase;
 const GROW: f32 = 0.115;
 pub(crate) const EXIT: f32 = 0.22;
 
+/// The preview's throws are numbered from here: it and the table each clear
+/// away their own.
+pub(crate) const PREVIEW: u64 = 1 << 63;
+
 /// A frame hitch must not dump a backlog of taps into the mixer.
 const STALE: f32 = 0.125;
 
@@ -37,6 +41,8 @@ pub(crate) struct Flight {
     pub hold: f32,
     /// How much light each clear die gathers on the felt.
     pub gather: f32,
+    /// When it was first seen, where that is not at its start.
+    begun: f32,
 }
 
 /// Where on the table a throw is, how large, and which way it faces.
@@ -86,7 +92,19 @@ impl Flight {
             still,
             hold,
             gather,
+            begun: 0.0,
         }
+    }
+
+    /// Leaves out what comes before `seconds`.
+    pub(crate) fn begin_at(&mut self, seconds: f32) {
+        self.begun = seconds.max(0.0);
+        self.seconds = self.begun;
+    }
+
+    /// Whether it is on its way out.
+    pub(crate) fn leaving(&self) -> bool {
+        self.seconds >= self.still + self.hold
     }
 
     /// Whether a die still moves.
@@ -144,7 +162,7 @@ impl Flight {
         if reduced {
             return 1.0;
         }
-        let t = (self.seconds / GROW)
+        let t = ((self.seconds - self.begun) / GROW)
             .min((self.still + self.hold + EXIT - self.seconds) / EXIT)
             .clamp(0.0, 1.0);
         t * t * 2.0_f32.mul_add(-t, 3.0)

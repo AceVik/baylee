@@ -1,13 +1,21 @@
 //! Dice on the table: the shapes, materials and throws of `baylee-dice`,
 //! drawn in the duel's scene.
 
+mod caption;
+mod cast;
 pub(crate) mod flight;
+mod floor;
 pub(crate) mod kit;
+mod show;
+mod spot;
 pub(crate) mod stage;
+#[cfg(test)]
+mod tests;
 
 use bevy::prelude::*;
+pub use show::Show;
 
-use crate::DuelPhase;
+use crate::{DuelPhase, DuelSet, table};
 
 pub(super) fn install(app: &mut App) {
     app.add_plugins(baylee_dice::render::DicePlugin)
@@ -16,5 +24,26 @@ pub(super) fn install(app: &mut App) {
             Update,
             kit::bake
                 .run_if(not(in_state(DuelPhase::Closed)).and_then(resource_exists::<kit::Kit>)),
+        )
+        .init_resource::<show::Show>()
+        .add_systems(OnEnter(DuelPhase::Playing), show::tidy)
+        .add_systems(OnExit(DuelPhase::Playing), show::tidy)
+        .add_systems(
+            Update,
+            (
+                (show::fetch, show::first),
+                show::start,
+                show::roll,
+                show::stand,
+                flight::settle,
+            )
+                // A die spawned this frame is placed in the next: no need to
+                // stop the schedule for it.
+                .chain_ignore_deferred()
+                .in_set(DuelSet::Present)
+                .after(table::apply_camera_rig)
+                .after(table::sync_scene)
+                .after(crate::hud::place_seat_bars)
+                .run_if(show::on),
         );
 }
