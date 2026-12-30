@@ -3,11 +3,6 @@
 # ones do. The list only gets shorter: put one right, then run `docs known`,
 # which strikes what is gone. Nothing is added by hand.
 .claude/skills/dev-control/SKILL.md	section	docs/client.md §"The position is dealt, not played into"
-.github/workflows/client-packages.yml	inexact	docs/feedback.md §"Straight from a client"
-.github/workflows/client-packages.yml	inexact	docs/feedback.md §"To Baylee Central instead"
-.github/workflows/release.yml	inexact	docs/feedback.md §"Straight from a client"
-.github/workflows/release.yml	inexact	docs/feedback.md §"To Baylee Central instead"
-.github/workflows/release.yml	section	docs/releasing.md §"The gateway image"
 NOTICE	inexact	docs/legal.md "The holidays in the lobby"
 NOTICE	inexact	docs/legal.md §"New 4K vista loops"
 NOTICE	inexact	docs/legal.md §"The lobby's painted home"
@@ -32,8 +27,6 @@ crates/baylee-account/src/data.rs	page	docs/ai-players.md §2
 crates/baylee-account/src/data.rs	page	docs/web-accounts.md §"The initial account document"
 crates/baylee-account/src/reports.rs	page	docs/reports.md §"Intake: native listener, raw bodies"
 crates/baylee-ai/src/foresight/prior.rs	inexact	docs/engine-internals.md §"Forking a simulation"
-crates/baylee-ai/src/policy/mod.rs	inexact	docs/house-ai.md §"The frozen reference"
-crates/baylee-ai/src/stall.rs	inexact	docs/house-ai.md §"The frozen reference"
 crates/baylee-ai/tests/common/mod.rs	page	MANA-CLIENT-TESTPLAN.md §F
 crates/baylee-avif/Cargo.toml	page	docs/dependency-proposal/profile-picture.md §0.8
 crates/baylee-avif/src/lib.rs	page	docs/dependency-proposal/profile-picture.md §11
@@ -46,9 +39,7 @@ crates/baylee-client-core/src/aiplayers/record.rs	section	docs/proposals/ai-play
 crates/baylee-client-core/src/assistant.rs	page	docs/assistant.md
 crates/baylee-client-core/src/bans.rs	inexact	docs/protocol.md §"The formats' lists and their changes"
 crates/baylee-client-core/src/bugreport.rs	section	docs/protocol.md "hidden information is unrepresentable, not omitted"
-crates/baylee-client-core/src/bugreport/consent.rs	section	docs/feedback.md "A local game's record"
 crates/baylee-client-core/src/bugreport/refs.rs	page	windows-b6/DESIGN.md §B.3
-crates/baylee-client-core/src/bugreport/route.rs	inexact	docs/feedback.md §"Straight from a client"
 crates/baylee-client-core/src/deckbuilder.rs	inexact	docs/protocol.md §"Pool facts"
 crates/baylee-client-core/src/funding.rs	inexact	docs/legal.md §"Donations"
 crates/baylee-client-core/src/images.rs	inexact	docs/protocol.md §"Card art"
@@ -63,7 +54,6 @@ crates/baylee-client-core/src/lobby/shelf.rs	page	DESIGN-v5.md §6
 crates/baylee-client-core/src/lobby/tests/moderation.rs	inexact	docs/protocol.md §"Acting on an account"
 crates/baylee-client-core/src/lobby/tests/seating.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-client-core/src/manage/central.rs	page	docs/administration.md §"From the game client"
-crates/baylee-client-core/src/manaplan.rs	inexact	docs/house-ai.md §"The frozen reference"
 crates/baylee-client-core/src/music/recorded.rs	inexact	§"The holidays in the lobby"
 crates/baylee-client-core/src/paystage.rs	inexact	docs/protocol.md §"Paying a window in one action"
 crates/baylee-client-core/src/picture.rs	page	docs/profile-pictures.md
@@ -95,7 +85,6 @@ crates/baylee-client-core/src/social/steps.rs	inexact	docs/client.md §"Friends 
 crates/baylee-client-core/src/social/tests/delivery.rs	inexact	docs/client.md §"Friends and chat"
 crates/baylee-client-core/src/textface.rs	page	DESIGN-v5.md §8
 crates/baylee-client-core/src/triggerorder/sheet.rs	inexact	docs/protocol.md §"The order of triggers"
-crates/baylee-client-core/src/usage.rs	inexact	docs/feedback.md §"Offline now"
 crates/baylee-client-core/src/wsticket.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-client-e2e/examples/mana_fixture.rs	inexact	docs/protocol.md §"Mana payments for training"
 crates/baylee-client-e2e/tests/journeys.rs	inexact	docs/client.md §"The Ring"
@@ -226,7 +215,6 @@ crates/baylee-deckio/src/formats/baylee.rs	section	docs/deck-format.md §"Text f
 crates/baylee-deckio/src/formats/json.rs	section	docs/deck-format.md §"JSON format"
 crates/baylee-deckio/tests/formats.rs	section	docs/deck-format.md §"JSON format"
 crates/baylee-dev/src/central.rs	page	docs/operations.md
-crates/baylee-dev/src/land.rs	section	docs/releasing.md §"Landing on main"
 crates/baylee-dev/src/stack/central.rs	page	docs/profile-pictures.md
 crates/baylee-engine-runner/src/driver/control.rs	inexact	docs/protocol.md §"Acting on a game"
 crates/baylee-engine-runner/src/frames.rs	inexact	docs/protocol.md §"Spectators"
@@ -238,26 +226,8 @@ crates/baylee-engine/src/engine/mod.rs	inexact	docs/engine-internals.md §"Forki
 crates/baylee-engine/src/engine/mod.rs	section	docs/engine-internals.md §"A split card is both of its halves"
 crates/baylee-engine/src/engine/simulation.rs	inexact	docs/engine-internals.md §"Forking a simulation"
 crates/baylee-engine/src/state/fork.rs	inexact	docs/engine-internals.md §"Forking a simulation"
-crates/baylee-feedback/src/alive.rs	inexact	docs/feedback.md §"Offline now"
-crates/baylee-feedback/src/console.rs	inexact	docs/feedback.md §"The admin console"
 crates/baylee-feedback/src/console.rs	inexact	docs/protocol.md §"Hosted language-model seats"
 crates/baylee-feedback/src/console.rs	inexact	§"Hosted language-model seats"
-crates/baylee-feedback/src/contact.rs	inexact	docs/feedback.md §"The landing page's contact form"
-crates/baylee-feedback/src/direct.rs	inexact	docs/feedback.md §"Straight from a client"
-crates/baylee-feedback/src/export.rs	inexact	docs/feedback.md §"The one-time copy to Central"
-crates/baylee-feedback/src/guard.rs	inexact	docs/feedback.md §"Intake"
-crates/baylee-feedback/src/impressum.rs	inexact	docs/feedback.md §"The Impressum"
-crates/baylee-feedback/src/lib.rs	inexact	docs/feedback.md §"Intake"
-crates/baylee-feedback/src/lib.rs	inexact	docs/feedback.md §"The gateway"
-crates/baylee-feedback/src/main.rs	inexact	docs/feedback.md §"The one-time copy to Central"
-crates/baylee-feedback/src/migration.rs	inexact	docs/feedback.md §"Reading"
-crates/baylee-feedback/src/moderation.rs	inexact	docs/feedback.md §"The admin console"
-crates/baylee-feedback/tests/console.rs	inexact	docs/feedback.md §"The admin console"
-crates/baylee-feedback/tests/contact.rs	inexact	docs/feedback.md §"The landing page's contact form"
-crates/baylee-feedback/tests/direct.rs	inexact	docs/feedback.md §"Straight from a client"
-crates/baylee-feedback/tests/impressum.rs	inexact	docs/feedback.md §"The Impressum"
-crates/baylee-feedback/tests/moderation.rs	inexact	docs/feedback.md §"The admin console"
-crates/baylee-feedback/tests/ui.rs	inexact	docs/feedback.md §"Offline now"
 crates/baylee-gamehost/src/record/mod.rs	inexact	docs/protocol.md §"The game record"
 crates/baylee-gamehost/src/record/seen.rs	inexact	docs/protocol.md §"The game record"
 crates/baylee-gamehost/src/session/simulation.rs	inexact	docs/engine-internals.md §"Forking a simulation"
@@ -265,9 +235,7 @@ crates/baylee-gamehost/src/session/spectators.rs	inexact	docs/protocol.md §"Spe
 crates/baylee-gamehost/src/view.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-gamehost/src/view/stack.rs	inexact	docs/client.md §"Which ability is on the stack"
 crates/baylee-gamehost/tests/ai_upkeep_payments.rs	inexact	docs/engine-internals.md §"An upkeep payment is a triggered ability on the stack"
-crates/baylee-gamehost/tests/stall_guard.rs	inexact	docs/house-ai.md §"The frozen reference"
 crates/baylee-gateway/src/account.rs	inexact	docs/protocol.md §"Friends and chat"
-crates/baylee-gateway/src/admin.rs	inexact	docs/feedback.md §"The admin console"
 crates/baylee-gateway/src/admin.rs	inexact	docs/protocol.md §"Hosted language-model seats"
 crates/baylee-gateway/src/art.rs	inexact	docs/protocol.md §"Card art"
 crates/baylee-gateway/src/bans/mod.rs	inexact	docs/protocol.md §"The formats' lists and their changes"
@@ -289,7 +257,6 @@ crates/baylee-gateway/src/poolfacts.rs	inexact	docs/protocol.md §"Pool facts"
 crates/baylee-gateway/src/recordexport.rs	inexact	docs/privacy.md §"Game records and reports"
 crates/baylee-gateway/src/recordexport.rs	inexact	docs/protocol.md §"Mana payments for training"
 crates/baylee-gateway/src/report/central.rs	page	docs/reports.md §"Intake"
-crates/baylee-gateway/src/report/direct.rs	inexact	docs/feedback.md §"Straight from a client"
 crates/baylee-gateway/src/report/mod.rs	page	docs/reports.md
 crates/baylee-gateway/src/routes/advent.rs	section	docs/privacy.md §"Server logs"
 crates/baylee-gateway/src/routes/mana.rs	inexact	docs/protocol.md §"Mana payments for training"
@@ -335,9 +302,7 @@ crates/baylee-gateway/tests/e2e_spectate.rs	inexact	docs/protocol.md §"Spectato
 crates/baylee-lab/src/main.rs	inexact	docs/dev-tools.md §"baylee-lab"
 crates/baylee-local-link/src/messages.rs	inexact	docs/protocol.md §"Acting on a game"
 crates/baylee-local-link/src/messages.rs	inexact	docs/protocol.md §"Spectators"
-crates/baylee-ops/src/deploy/mod.rs	inexact	docs/feedback.md §"The admin console"
 crates/baylee-ops/src/gateway.rs	section	docs/protocol.md §"Health"
-crates/baylee-ops/tests/deploy.rs	inexact	docs/feedback.md §"The admin console"
 crates/baylee-pgo/src/training.rs	inexact	docs/trained-ai.md §"Bringing a model onto a new catalog"
 crates/baylee-protocol/proto/baylee/v1/transport.proto	inexact	docs/protocol.md "Mana payments for training"
 crates/baylee-protocol/proto/baylee/v1/transport.proto	inexact	docs/protocol.md "The game log"
@@ -354,7 +319,6 @@ crates/baylee-seat/src/llm.rs	section	§4.6
 crates/baylee-seat/src/llm.rs	section	§8
 crates/baylee-seat/src/llm/prompt.rs	page	docs/ai-players.md §11
 crates/baylee-seat/src/llm/prompt.rs	section	llm-seat.md §5.1
-crates/baylee-seat/src/lobby.rs	inexact	docs/feedback.md §"Straight from a client"
 crates/baylee-seat/src/lookup.rs	inexact	docs/protocol.md §"Card text"
 crates/baylee-seat/src/lookup/catalog.rs	inexact	docs/protocol.md §"Card text"
 crates/baylee-seat/src/memory.rs	inexact	docs/protocol.md §"The game log"
@@ -371,17 +335,11 @@ crates/baylee-seat/src/ranked/names.rs	page	docs/ai-players.md §13
 crates/baylee-seat/src/ranked/player.rs	page	docs/ai-players.md §2
 crates/baylee-seat/src/ranked/rack.rs	page	docs/ai-players.md §11
 crates/baylee-seat/src/ranked/ready.rs	page	docs/ai-players.md §11
-crates/baylee-seat/src/ranked/reports.rs	inexact	docs/feedback.md §"Straight from a client"
-crates/baylee-seat/src/ranked/reports.rs	section	docs/llm-seat.md §"Reports from ranked games"
 crates/baylee-seat/src/ranked/token.rs	page	docs/ai-players.md §2
-crates/baylee-seat/src/reports/body.rs	inexact	docs/feedback.md §"Straight from a client"
-crates/baylee-seat/src/reports/body.rs	inexact	docs/feedback.md §"The gateway: `POST /reports`"
 crates/baylee-seat/src/seat.rs	page	docs/ai-players.md §6
 crates/baylee-seat/src/show.rs	section	llm-seat.md §11
 crates/baylee-seathost/src/lib.rs	inexact	docs/protocol.md §"Hosted language-model seats"
 crates/baylee-tools/src/release/central.rs	page	docs/operations.md "Updates from signed packages"
-crates/baylee-train-ops/src/collector/report_status.rs	inexact	docs/feedback.md §"Reading"
-crates/baylee-train-ops/src/collector/report_status.rs	inexact	docs/feedback.md §"The web UI"
 crates/baylee-train-ops/src/exploration.rs	inexact	docs/trained-ai.md §"Rule proposals as exploration"
 crates/baylee-train-ops/src/tactician_labels.rs	inexact	docs/trained-ai.md §"The tactician, stage S1"
 crates/baylee-train/build.rs	inexact	docs/trained-ai.md "Card catalog compatibility"
@@ -423,26 +381,6 @@ docs/card-dsl.md	inexact	§"The reference object"
 docs/card-dsl.md	section	docs/engine-internals.md §"Prevention shields"
 docs/card-dsl.md	section	docs/engine-internals.md §"Redirection"
 docs/cards.md	inexact	docs/client.md §"Which ability is on the stack"
-docs/central-login.md	inexact	docs/feedback.md §"To Baylee Central instead"
-docs/central-login.md	inexact	docs/protocol.md §"Who may come in new"
-docs/central-login.md	page	docs/ai-players.md §6
-docs/central-login.md	page	docs/crypto-proposal/bigint-advisory.md
-docs/central-login.md	page	docs/crypto-protocol.md §"Pairing"
-docs/central-login.md	page	docs/dependency-proposal/upgrade-2026-12-07.md
-docs/central-login.md	page	docs/dependency-proposal/upgrade-2026-12-09.md
-docs/central-login.md	page	docs/gateway-registry.md
-docs/central-login.md	page	docs/gateway-registry.md §"Gateway tokens"
-docs/central-login.md	page	docs/native-login.md
-docs/central-login.md	page	docs/native-login.md §"Legacy login"
-docs/central-login.md	page	docs/operations.md §"Deploying with the gateway"
-docs/central-login.md	page	docs/operations.md §"Sessions"
-docs/central-login.md	page	docs/operations.md §"The official gateway"
-docs/central-login.md	page	docs/operations.md §"The session tokens release"
-docs/central-login.md	page	docs/postgresql.md
-docs/central-login.md	page	docs/status.md
-docs/central-login.md	page	docs/web-accounts.md §"Pairing"
-docs/central-login.md	section	docs/protocol.md §"Linking the gateway to Baylee Central"
-docs/client.md	inexact	docs/feedback.md §"Straight from a client"
 docs/client.md	inexact	docs/keyboard-map.md §"The shelf's two switches"
 docs/client.md	inexact	docs/legal.md §"Donations"
 docs/client.md	inexact	docs/legal.md §"Pictures for generated tokens"
@@ -497,35 +435,11 @@ docs/client.md	section	§"Playing as a guest"
 docs/client.md	section	§"The shelf's two switches"
 docs/client.md	section	§"Use conditional requests"
 docs/client.md	section	§"What restricted mana may pay for"
-docs/dev/commands.md	page	docs/route-dsl.md
-docs/dev/database.md	inexact	docs/protocol.md §"Mana payments for training"
-docs/dev/environment.md	inexact	docs/feedback.md §"Intake"
-docs/dev/environment.md	inexact	docs/feedback.md §"The Impressum"
-docs/dev/environment.md	inexact	docs/feedback.md §"The admin console"
-docs/dev/environment.md	inexact	docs/feedback.md §"The landing page's contact form"
-docs/dev/environment.md	inexact	docs/feedback.md §"To Baylee Central instead"
-docs/dev/environment.md	inexact	docs/house-ai.md §"The frozen reference"
-docs/dev/environment.md	inexact	docs/protocol.md §"Card art"
-docs/dev/environment.md	inexact	docs/protocol.md §"Hosted language-model seats"
-docs/dev/environment.md	inexact	docs/protocol.md §"Mana payments for training"
-docs/dev/environment.md	inexact	docs/protocol.md §"Opening a socket: tickets"
-docs/dev/environment.md	inexact	docs/protocol.md §"Which side checks the protocol"
-docs/dev/environment.md	inexact	docs/protocol.md §"Who may come in new"
-docs/dev/environment.md	inexact	docs/trained-ai.md §"Baylee AI in Ranked"
 docs/engine-internals.md	inexact	docs/protocol.md §"The order of triggers"
 docs/engine-internals.md	inexact	§"Damage, prevention and redirection"
 docs/engine-internals.md	inexact	§"Ending the game by effect"
 docs/engine-internals.md	inexact	§"For each permanent, its controller"
 docs/engine-internals.md	section	docs/card-identity.md §"`SubtypeId`"
-docs/guide/gateway.de.md	inexact	../protocol.md §"Hosted language-model seats"
-docs/guide/gateway.de.md	inexact	docs/protocol.md §On
-docs/guide/gateway.md	inexact	../protocol.md §"Hosted language-model seats"
-docs/guide/gateway.md	inexact	docs/protocol.md §On
-docs/house-ai.md	inexact	docs/dev/environment.md §"Engine server"
-docs/house-ai.md	inexact	docs/engine-internals.md §"Forking a simulation"
-docs/house-ai.md	inexact	docs/protocol.md §"The order of triggers"
-docs/house-ai.md	inexact	§"The frozen reference"
-docs/house-ai.md	section	§"Mana for an ability"
 docs/keyboard-map.md	inexact	docs/client.md §"Colour or 2 life"
 docs/keyboard-map.md	inexact	docs/client.md §"One payment draft"
 docs/keyboard-map.md	inexact	docs/client.md §"Playing another player's turn"
@@ -545,19 +459,6 @@ docs/legal.md	line	CLAUDE.md:179
 docs/legal.md	page	.claude/ux-b6/DESIGN-v5.md §3
 docs/legal.md	page	docs/assets-sunlight.md
 docs/legal.md	section	docs/client.md §"Profile pictures"
-docs/llm-seat.md	inexact	docs/feedback.md §"Straight from a client"
-docs/llm-seat.md	inexact	docs/feedback.md §"The web UI"
-docs/llm-seat.md	inexact	docs/protocol.md §"Card text"
-docs/llm-seat.md	inexact	docs/protocol.md §"Hosted language-model seats"
-docs/llm-seat.md	inexact	§"The AI log"
-docs/llm-seat.md	page	docs/ai-players.md
-docs/llm-seat.md	page	docs/ai-players.md §11
-docs/llm-seat.md	page	docs/ai-players.md §13
-docs/llm-seat.md	page	docs/ai-players.md §7
-docs/privacy.md	inexact	docs/feedback.md §"Offline now"
-docs/privacy.md	inexact	docs/feedback.md §"The landing page's contact form"
-docs/privacy.md	inexact	docs/feedback.md §"To Baylee Central instead"
-docs/privacy.md	inexact	docs/feedback.md §"What is kept"
 docs/privacy.md	inexact	docs/protocol.md §"Acting on an account"
 docs/privacy.md	inexact	docs/protocol.md §"Card art"
 docs/privacy.md	inexact	docs/protocol.md §"The game record"
@@ -572,8 +473,6 @@ docs/privacy.md	page	docs/reports.md
 docs/privacy.md	section	docs/client.md §"Profile pictures"
 docs/protocol.md	inexact	docs/client.md §"Which ability is on the stack"
 docs/protocol.md	inexact	docs/dev/environment.md §"Engine server"
-docs/protocol.md	inexact	docs/feedback.md §"The admin console"
-docs/protocol.md	inexact	docs/feedback.md §"To Baylee Central instead"
 docs/protocol.md	inexact	§"Accounts are Baylee Central's"
 docs/protocol.md	inexact	§"Acting on a game"
 docs/protocol.md	inexact	§"Acting on an account"
@@ -589,13 +488,6 @@ docs/protocol.md	page	docs/ranked.md §"A host that comes back updated"
 docs/protocol.md	page	docs/ranked.md §"Own finished matches in the gateway's replay list"
 docs/protocol.md	page	docs/terms.md
 docs/protocol.md	section	§"Linking the gateway to Baylee Central"
-docs/releasing.md	inexact	docs/dev/environment.md §"Agent"
-docs/releasing.md	inexact	docs/feedback.md §"To Baylee Central instead"
-docs/releasing.md	inexact	§"Engine server"
-docs/releasing.md	page	docs/backup.md
-docs/releasing.md	page	docs/operations.md "Updates from signed packages"
-docs/releasing.md	section	docs/client.md §"Large data for a scene"
-docs/releasing.md	section	§"Release trust"
 docs/trained-ai.md	inexact	docs/engine-internals.md §"Forking a simulation"
 docs/trained-ai.md	inexact	docs/engine-internals.md §"The count boundary"
 docs/trained-ai.md	inexact	docs/engine-internals.md §"The question boundary"
@@ -607,31 +499,10 @@ docs/trained-ai.md	section	docs/engine-internals.md §"A split card is both of i
 docs/training-runbook.md	inexact	docs/engine-internals.md §"Forking a simulation"
 docs/training-runbook.md	inexact	docs/trained-ai.md §"Rule proposals as exploration"
 docs/training-runbook.md	inexact	§"The question boundary"
-scripts/server/feedback-direct.caddy	inexact	docs/feedback.md §"Intake"
-scripts/server/feedback-direct.caddy	inexact	docs/feedback.md §"Straight from a client"
-scripts/server/feedback-direct.caddy	inexact	§"Intake"
-scripts/server/feedback-direct.caddy	inexact	§"The landing page's contact form"
 scripts/server/play.caddy	inexact	docs/protocol.md §"Card art"
-scripts/server/site.caddy	inexact	docs/feedback.md §"The Impressum"
-scripts/server/site.caddy	inexact	docs/feedback.md §"The landing page's contact form"
 tools/trainer/tactician4.py	inexact	docs/trained-ai.md "The tactician"
 tools/trainer/tactician_v3/__init__.py	inexact	docs/trained-ai.md "The tactician, stage S1"
-web/feedback/README.md	inexact	docs/feedback.md §"Hosted models"
-web/feedback/README.md	inexact	docs/feedback.md §"The admin console"
-web/feedback/README.md	inexact	docs/feedback.md §"The gateway"
-web/feedback/README.md	inexact	docs/feedback.md §"The landing page's contact form"
-web/feedback/README.md	inexact	docs/feedback.md §"The web UI"
-web/feedback/src/Admin.tsx	inexact	docs/feedback.md §"The admin console"
-web/feedback/src/Contact.tsx	inexact	docs/feedback.md §"The landing page's contact form"
 web/feedback/src/admin/Central.tsx	section	docs/protocol.md §"Linking the gateway to Baylee Central"
-web/feedback/src/admin/ModelAccess.tsx	inexact	docs/feedback.md §"Hosted models"
-web/feedback/src/admin/Models.tsx	inexact	docs/feedback.md §"Hosted models"
-web/feedback/src/admin/Moderation.tsx	inexact	docs/feedback.md §"The admin console"
-web/feedback/src/api.ts	inexact	docs/feedback.md §"The web UI"
 web/feedback/src/api.ts	inexact	docs/protocol.md §"Acting on an account"
 web/feedback/src/api.ts	inexact	docs/protocol.md §"Hosted language-model seats"
-web/feedback/src/reports/alias.ts	inexact	docs/feedback.md §"The gateway"
-web/site/README.md	inexact	docs/feedback.md §"The Impressum"
-web/site/README.md	inexact	docs/feedback.md §"The landing page's contact form"
-web/site/site.js	inexact	docs/feedback.md §"The landing page's contact form"
 xtask/src/token_pictures.rs	section	docs/client.md §"Where a token's picture comes from"
