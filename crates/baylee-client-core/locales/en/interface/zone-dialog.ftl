@@ -266,3 +266,6 @@ ZoneHelpSaw = It saw { $seen } of { $all } cards.
 # On a card the assistant marked, on hover.
 # Arguments: why
 ZoneHelpMark = Assistant: { $why }
+
+# The player tried to choose one more card, and the answer holds as many as it may.
+GuardFull = That is as many as may be chosen. Put one back first.

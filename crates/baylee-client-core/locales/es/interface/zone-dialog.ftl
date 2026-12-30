@@ -151,3 +151,5 @@ ZoneHelpClear = Quitar las marcas
 ZoneHelpSaw = Vio { $seen } de { $all } cartas.
 
 ZoneHelpMark = Asistente: { $why }
+
+GuardFull = No se pueden elegir más. Devuelve una antes.

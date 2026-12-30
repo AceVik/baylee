@@ -154,3 +154,5 @@ ZoneHelpClear = Убрать пометки
 ZoneHelpSaw = Просмотрено карт: { $seen } из { $all }.
 
 ZoneHelpMark = Помощник: { $why }
+
+GuardFull = Больше выбрать нельзя. Сначала верните одну.

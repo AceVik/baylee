@@ -55,7 +55,7 @@ FlagDfc = double-faced
 BrowseNone = None
 
 # How an ordering is answered.
-BrowseOrderHint = tap a card, then the card it goes in front of or a pile's end
+BrowseOrderHint = drag a card to its place, or tap the card and then the place
 
 # An arrangement's pile that goes back on top of the library, its
 # first card the new top card.

@@ -151,3 +151,5 @@ ZoneHelpClear = Markierungen entfernen
 ZoneHelpSaw = Gesehen: { $seen } von { $all } Karten.
 
 ZoneHelpMark = Assistent: { $why }
+
+GuardFull = Mehr dürfen es nicht sein. Leg erst eine zurück.

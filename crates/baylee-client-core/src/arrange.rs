@@ -472,6 +472,22 @@ impl Arrangement {
         self.held = None;
     }
 
+    /// Holds `card`, and stands the keyboard on it.
+    pub(crate) const fn take_up(&mut self, card: ObjectId) {
+        self.held = Some(card);
+        self.focus = Some(card);
+    }
+
+    /// Moves the held card and keeps it in hand. Whether it lies elsewhere
+    /// now.
+    pub(crate) fn move_held(&mut self, row: Row, before: usize) -> bool {
+        let Some(held) = self.held else {
+            return false;
+        };
+        let was = self.slot(held);
+        self.move_to(held, row, before) && self.slot(held) != was
+    }
+
     fn row_mut(&mut self, row: Row) -> &mut Vec<ObjectId> {
         match row {
             Row::Unplaced => &mut self.unplaced,
