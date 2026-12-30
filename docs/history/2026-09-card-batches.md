@@ -1,3 +1,5 @@
+# Card batches in September 2026
+
 ## 2026-09-28 — Revealing and choosing are separate permissions
 
 Thoughtseize's partial implementation only charged life. A discard choice

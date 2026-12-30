@@ -1,4 +1,4 @@
-## Crates
+# Earlier notes on crate boundaries
 
 - Graph: core → engine → gamehost → engine-server; gamehost builds view and links `baylee-ai`; engine's choice taxonomy feeds client-core and `baylee-ai` (plays from the view; uses client-core's payment matching); core, view, protocol → client-core → client (Bevy); client-core links protocol only for shared rules such as `names::username`, and `baylee-cards` for the one deck check (`formats::validate`) and a card's name in a refusal. protocol → gateway (axum), agent (`tokio::process`, no rules). Each arrow drops a capability; test at the lowest layer possible.
 - `baylee-view` depends only on `baylee-core` ids, serde.
@@ -71,3 +71,11 @@
 - `baylee-cardtext` sits under core, links only serde: `/catalog/text` wire shape and sentence pairing (`pick`, `align`, `verify`, `split_cost`) for catalog and client.
 - Must build for `wasm32-unknown-unknown`: `baylee-cardtext`, `-core`, `-deckio`, `-dice`, `-party-client`, `-party-wire`, `-protocol`, `-seal`, `-view`, `-client-core`, `-client-kit`, `-client-table`, `-client`.
 
+
+## Decisions on who may see a game
+
+The owner allowed the reasoning log at a debug table for practice on
+6 October 2026. On 25 December 2026 the owner specified a separate
+administrator view for a gateway whose operator enables it. See
+[the seat boundary](../architecture.md#hidden-information-and-seats)
+for the current rules.

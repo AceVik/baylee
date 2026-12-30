@@ -1,3 +1,5 @@
+# Card batches in August 2026
+
 ## 2026-08-29 — orchestrator night batch (21 cards, no local LLM)
 
 Batch: Mana Drain, Tishana's Tidebinder, Everybody Lives!, Misdirection,

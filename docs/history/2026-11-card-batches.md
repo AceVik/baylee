@@ -1,3 +1,5 @@
+# Card batches in November 2026
+
 ## 2026-11-26 — Wave 18 public-view combat/owner filters (`OwnedBy`, `AttackingYouOrYourPlaneswalker`)
 
 - **Combat defender & owner filters are public-view readable**: `PublicObject.owner`

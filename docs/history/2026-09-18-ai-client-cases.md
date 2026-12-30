@@ -1,10 +1,10 @@
-## Manual client cases
+# House AI in the client, third iteration
 
 Built the native client with `--features dev-control` from `1763eee6`, which
 contains the final AI policy, and used the repository's dev-control skill on
 loopback port 28796. Each case selected expert in the real offline lobby and
 answered the current pending question. The subsequent engine-only rebound
-fix was verified by its regressions and the full match rerun above.
+fix was verified by its regressions and the [full match rerun](../ai-results/iteration-3/README.md#paired-games).
 
 1. **Planeswalker choice.** Human battlefield: Restoration Angel; AI
    battlefield: Jace, the Mind Sculptor. Both hands: Forest. On the AI's first

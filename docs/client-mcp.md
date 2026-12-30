@@ -1,9 +1,15 @@
 # Baylee client MCP
 
-The desktop client offers a local **Game Seat** MCP server. An agent plays
-one approved seat and receives the same questions the game authority offers
-that seat. Both offline and online casual tables can have several Game Seat companions. It replaces the agent-CLI seat: since 08.12.2026 no Baylee program starts `claude`, `codex`, `agy` or another agent CLI as a model (`docs/llm-seat.md` §"An agent over MCP"); the agent connects to Baylee itself over MCP. Developers
-can use the separate **Client Dev** MCP server with a `dev-control` build.
+[Documentation](README.md) › Computer players
+
+**What this is.** How a desktop client connects to an agent through the
+Model Context Protocol (MCP). **For** players setting up a seat and developers
+driving the client.
+
+**In short.** Connect the agent to **Game Seat** for one approved seat at
+an offline or online casual table. Several agents may play together. Each
+gets the questions offered to its seat. **Client Dev** is a separate server
+for a `dev-control` build.
 
 ## Set up an agent at an offline table
 

@@ -1,10 +1,21 @@
 # House AI measurements
 
-The scoreboard is `cargo run -p baylee-gamehost --example ai_match -- A B 1,7,42,1337,2,3,5,11`.
-Every seed plays both acceptance-deck orders and both profile assignments (four
-games). The JSON records every seed, assignment, result, action count, refusal
-count and failure trail. A win rate excludes unfinished games; always report
-those alongside it. These are paired observations, not independent trials.
+[Documentation](../README.md) › Computer players
+
+**What this is.** A record of paired matches between house AI profiles.
+**For** anyone comparing these runs with the [second](iteration-2/README.md)
+or [third](iteration-3/README.md) round of tests.
+
+**In short.** Each seed gives four related games. The decks swap sides and
+the profiles swap sides. Always give the unfinished count alongside a win
+rate, since those games fall outside the calculation.
+
+## Reading the results
+
+The [scoreboard](../../crates/baylee-gamehost/examples/ai_match.rs) writes
+JSON with the seed, assignments, result and details of the run. To try the
+same pair of profiles on the current build, run
+`cargo run -p baylee-gamehost --example ai_match -- sharp novice 1,7,42,1337,2,3,5,11`.
 
 `baseline.json` was measured before changing the AI: sharp versus novice,
 14 wins each, no draws, four unfinished out of 32 games. Two were repeated

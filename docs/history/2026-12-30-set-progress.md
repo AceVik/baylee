@@ -1404,3 +1404,19 @@ Eight more were written with new words: *Drown in the Loch*, *Kaito, Bane of
 Nightmares*, *Utopia Sprawl*, *Skrelv, Defector Mite*, *Necromancy*, *Lim-Dûl's
 Vault*, *Siren Stormtamer* and *Metalworker*. *Metalworker* and *Sacellum
 Godspeaker* make mana for the cards revealed from rules revision 6 on.
+
+## Inventory from the registry on 30 December 2026
+
+The `ALL` table in `crates/cards/pool/src/generated.rs` has 29,858
+definitions. Counting declarations and stub markers under `crates/cards/sets/`
+gives the same total. This counts identities, including planes, once each.
+The split declaration in `pcy/abolish.rs` counts as partial.
+
+| Kind | Definitions |
+| --- | ---: |
+| Implemented | 14,477 |
+| Generated | 14,933 |
+| Partial | 106 |
+| Stub | 342 |
+
+Of these, `ohop` accounts for 39 implemented planes and one partial plane.

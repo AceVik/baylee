@@ -1,5 +1,16 @@
 # Personal Adventure epilogues and NPC dialogue
 
+[Documentation](README.md) › Adventure
+
+**What this is.** How personal quests and dialogue work. **For** players,
+story authors and realm operators.
+
+**In short.** Finish the shared campaign to unlock a personal epilogue.
+The coordinator checks each step and awards the rewards. An optional
+writing service can suggest a journey and its words.
+
+## Starting the epilogue
+
 Finish every authored quest in the [active campaign](adventure.md). The last
 person to receive a handover offers three more journeys. Talk to that person
 to accept, follow the current objective and speak to its recipient. Each

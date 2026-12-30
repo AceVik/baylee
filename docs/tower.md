@@ -1,15 +1,22 @@
 # Tower modes
 
-The current **Echoes of the Tower** run is the gateway Lobby's Tower tile. Its
-authority belongs to Baylee; gateways host the duels, and Central retains scoped
-permanent accomplishments. Each new run starts with a chosen 39+1 Commander deck,
+[Documentation](README.md) › Ways to play
+
+**What this is.** How an Echoes of the Tower run works. **For** players
+choosing a deck and developers following a run between duels.
+
+**In short.** Choose a starter, shop, play a duel and improve the deck for
+the next one. The Tower service keeps the run, gateways host duels and
+Central keeps permanent accomplishments. Rewards give no power in a new run.
+
+## Starting a run
+
+Open the Tower tile in the lobby. Each run starts with a 39+1 Commander deck,
 18 gold and no equipment, consumables or previously earned cards. The fifty
 starters (three are offered to each new run) have distinct commanders and
 game plans, calibrated against each other in native duels
-([operations](tower-operations.md) §"Calibration"). Run rewards do not grant power
-to a subsequent run.
+([operations](tower-operations.md) §"Calibration").
 
-The loop is **choose a deck → shop → duel → choose opponent cards → shop**.
 There are six equipment slots and a paginated, sortable bag. Right-click moves an
 item to the next free equipment slot or back to the bag; dragging can exchange
 occupied slots. Buying the third identical Common or Uncommon automatically

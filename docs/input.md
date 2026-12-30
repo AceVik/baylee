@@ -1,9 +1,13 @@
 # Touch, mouse and controller
 
-What the client does with the input in use: what counts as being in the
-player's hand, what a prompt shows, what a controller's buttons mean, and how
-the focus moves without a mouse. The keys themselves are in
-`docs/keyboard-map.md`, a telephone's own rules in `docs/mobile.md`.
+[Documentation](README.md) › Client
+
+**What this is.** How the client chooses prompts, moves focus and reads
+controller buttons. **For** designers and developers changing an interaction.
+
+**In short.** Track what the player is using separately from what they can
+use. A button can mean different things at the table and in a menu. See
+[the key map](keyboard-map.md) and [mobile input](mobile.md).
 
 ## Two values, not one
 

@@ -1,10 +1,13 @@
-# The language-model seat's protocol: fewer tokens, fewer calls
+# Messages for a language-model seat
 
-How the seat bridge (`crates/baylee-seat`) tells a language model a
-decision and reads its answer, and why each part has the shape it has.
-`docs/llm-seat.md` is the settings and the spend; this page is the
-messages. Owner-approved design of 2026-10-06; this page is normative,
-and the code cites its sections.
+[Documentation](README.md) › Computer players
+
+**What this is.** The **normative** format for decisions and replies. **For**
+authors of seat bridges and model integrations.
+
+**In short.** The bridge describes the position and the answers the engine
+offers. It checks the reply before sending it to the table. For settings
+and cost controls, see [language-model seats](llm-seat.md).
 
 Five rules carry most of it:
 

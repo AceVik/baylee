@@ -1,6 +1,17 @@
 # Third AI iteration
 
-The AI now evaluates the selected effect, adapts to deck properties and uses
+[Documentation](../../README.md) › [House AI measurements](../README.md)
+
+**What this is.** Results from the third round of tests of the house AI.
+**For** readers comparing these matches with the [previous run](../iteration-2/README.md).
+
+**In short.** The rules about which cards an agent could see differed
+between runs. Check those rules before attributing a win to a better
+choice of move.
+
+## What this run measured
+
+This version evaluates the selected effect, adapts to deck properties and uses
 seeded variation. Hosted house AIs can request privileged scouting, as
 explicitly authorized for this iteration. Humans, driven AI chairs and
 stand-ins cannot request it. The report never enters a view, print table or

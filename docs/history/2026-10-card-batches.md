@@ -1,3 +1,5 @@
+# Card batches in October 2026
+
 ## 2026-10-31 — *Mirrodin* (`mrd`) Batch 2 review
 
 Two reviewers read the batch against its oracle text. One card played wrong;

@@ -1,5 +1,13 @@
 # Set Report — *Ice Age* (`ice`, Batches 1–4)
 
+[Documentation](../README.md) › [Card coverage](../set-progress.md)
+
+**What this is.** A record of the first four batches of *Ice Age* cards.
+**For** reviewers tracing a decision about a card in those batches.
+
+**In short.** The counts and missing abilities describe the end of that
+run. For the card as it plays today, check its definition and play test.
+
 ## 1. Cards per state
 
 Out of 346 first-printing cards in *Ice Age* (`ice`):

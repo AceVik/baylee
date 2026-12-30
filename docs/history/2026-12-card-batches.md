@@ -1,4 +1,4 @@
-# LLM Learnings — baylee
+# Card batches in December 2026
 
 Running log of what works when delegating card implementations. It began
 with local models (MacBook M1 Max 64 GB, at most one active at a time) and
