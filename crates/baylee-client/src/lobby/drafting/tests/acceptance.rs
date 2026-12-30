@@ -83,6 +83,99 @@ pub(super) fn picking() -> (App, Pod) {
     (app, pod)
 }
 
+#[test]
+fn a_drop_confirms_the_given_card_once_and_never_takes_the_next_pack() {
+    use crate::lobby::{
+        carry::Target,
+        tests::{carrying, in_a_window},
+    };
+    use bevy::picking::pointer::PointerId;
+    let (mut app, pod) = picking();
+    in_a_window(&mut app);
+    app.update();
+    let slot = slot(1, 1, 3);
+    let actions = crate::lobby::drafting::pick(lobby(&app), slot).unwrap();
+    assert_eq!(
+        actions,
+        [
+            Press::Draft(Action::Take(slot)),
+            Press::Draft(Action::Confirm)
+        ]
+    );
+    let card = app
+        .world_mut()
+        .query::<(Entity, &Press)>()
+        .iter(app.world())
+        .find_map(|(e, p)| (*p == Press::Draft(Action::Choose(slot))).then_some(e))
+        .unwrap();
+    carrying::start(&mut app, card, PointerId::Mouse);
+    let pool = app
+        .world_mut()
+        .query::<(Entity, &Target)>()
+        .iter(app.world())
+        .find_map(|(e, t)| (*t == Target::Pick).then_some(e))
+        .unwrap();
+    let centre = Vec2::new(340., 300.);
+    app.world_mut()
+        .entity_mut(pool)
+        .insert((
+            ComputedNode {
+                size: Vec2::splat(100.),
+                inverse_scale_factor: 1.,
+                ..default()
+            },
+            bevy::ui::UiGlobalTransform::from_translation(centre),
+        ))
+        .remove::<bevy::ui::CalculatedClip>();
+    carrying::step(&mut app, PointerId::Mouse, centre, false);
+    carrying::step(&mut app, PointerId::Mouse, centre, true);
+    app.update();
+    assert!(matches!(
+        acts(&pod)[..],
+        [DraftAction::Pick {
+            round: 1,
+            pick: 1,
+            index: 3
+        }]
+    ));
+    assert!(crate::lobby::drafting::offered(lobby(&app), slot).is_none());
+}
+
+#[test]
+fn a_drafted_card_returns_to_the_pool_and_comes_back_as_one_copy() {
+    use crate::lobby::{
+        Zone,
+        tests::{carrying, in_a_window, sized},
+    };
+    use bevy::picking::pointer::PointerId;
+    let (mut app, _) = building(300);
+    in_a_window(&mut app);
+    sized(&mut app, 1440.);
+    app.update();
+    let deck = lobby(&app).lobby.builder();
+    let (at, row) = deck
+        .entries(Zone::Main)
+        .iter()
+        .enumerate()
+        .find(|(_, row)| !deck.station(row.slot))
+        .unwrap();
+    let slot = row.slot;
+    let before = deck.count_of(slot, Zone::Main);
+    let target = carrying::middle(&app);
+    for (from, expected) in [
+        (BuildPress::InspectRow(at), before - 1),
+        (BuildPress::Inspect(slot), before),
+    ] {
+        let row = app.world_mut().spawn(Press::Build(from)).id();
+        carrying::start(&mut app, row, PointerId::Mouse);
+        carrying::step(&mut app, PointerId::Mouse, target, false);
+        carrying::step(&mut app, PointerId::Mouse, target, true);
+        let deck = lobby(&app).lobby.builder();
+        assert_eq!(deck.count_of(slot, Zone::Main), expected);
+        assert!(deck.entries(Zone::Side).is_empty());
+    }
+}
+
 /// One click never picks. Escape takes the choice back, and a click on
 /// another card moves it.
 #[test]

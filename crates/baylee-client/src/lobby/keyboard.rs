@@ -29,7 +29,10 @@ pub(super) fn keyboard(
     desk: Option<Res<crate::report::ReportDesk>>,
     // The `?` overlay and the dev gallery stand over the lobby and type
     // into fields of their own.
-    holds: Option<Res<crate::shellkit::KitHolds>>,
+    (holds, hand): (
+        Option<Res<crate::shellkit::KitHolds>>,
+        Option<Res<super::carry::Hand>>,
+    ),
     // Which stop has the ring: the history sheet's arrows are its stop's.
     (focus, stops, mut stayed): (
         Res<bevy::input_focus::InputFocus>,
@@ -40,7 +43,8 @@ pub(super) fn keyboard(
     if state.quick().is_some_and(|view| view.proof_open) {
         return;
     }
-    if journey.as_ref().is_some_and(|j| j.active())
+    if hand.is_some_and(|h| h.cancelled)
+        || journey.as_ref().is_some_and(|j| j.active())
         || entrance.active()
         || desk.is_some_and(|desk| desk.holds_keyboard())
         || holds.is_some_and(|h| h.0)

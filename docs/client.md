@@ -11392,8 +11392,17 @@ by its grip; one that moves sooner scrolls the list, and where nothing scrolls
 it carries at once. A card a finger has rested on lifts (of a line its
 picture), so that it is seen to come along. What was pressed is remembered
 before the dialog is drawn anew (`press_the_cards`), which may fall into the
-frame of the press. What is common with the rows of the trigger sheet is one
-module (`tray::grasp`).
+frame of the press. The dialog, the trigger sheet and the lobby share
+`baylee_client_table::grasp` for the grip, touch hold and edge scrolling.
+
+In the lobby (`lobby::carry`) the name follows the pointer without a flight
+on release. The destination lights up in gold or shows a refusal in red
+with its reason. In the builder and the deck book a strip of destinations
+keeps even a hidden pane or folder in reach. Carry to its ends to scroll it.
+The grip remembers the card, pack, seat or deck through a redraw. On release
+it checks the subject and destination again and gives the usual presses to
+`clicks`. Escape, a second finger, a lost window focus or a release outside
+a destination leaves the original in place.
 
 - *An order follows its card.* The draft moves with the pointer
   (`Interaction::carry_to`), so the others make room, the numbers change and

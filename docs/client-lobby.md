@@ -628,7 +628,9 @@ nor invites, and the page shows neither.
 Every card of the pack is on the page at once; a phone shows them in one row
 that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
-Enter, a double click or a second tap. The own pool stands beside the pack,
+Enter, a double click or a second tap. Dragging a card onto the pool or the
+compact Pool button chooses and takes it in one gesture. A pack that has
+already moved on cancels the gesture. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
 of it large. The large picture of a card of the pack stands over the pool and
 leaves the whole pack free. While a pick is on its way the button says so and the other
@@ -638,7 +640,8 @@ says so and nothing is sent again by itself.
 
 After the last pack the deck builder opens with the suggested deck. What is
 not in the deck is the sideboard; the basic lands stand first and never run
-out. *Suggest lands* fills the deck up to 40 and can be undone for five
+out. Drag a pool card into the main deck or a deck card back to the pool
+or Sideboard to move one copy. *Suggest lands* fills the deck up to 40 and can be undone for five
 seconds. *Suggest* brings the suggested deck back and asks first if you
 changed it. *Ready* asks once and is final. Changes stay while you look into
 the library, close the page or start the client again. If the time runs out, a changed deck of at
@@ -690,6 +693,12 @@ the listing confirms the move. A tap on the portrait opens the same
 assignment choices. A background refresh preserves the drag across a redraw.
 A release during the refresh waits for the response and is cancelled if
 the room, host, source seat or team assignments changed.
+
+Before play the host can also drag an occupied place on the seat map or in
+the seating list onto another place. This uses the same assignment and lock
+as the seating controls, including a swap when both places are occupied.
+A changed seating revision cancels the move. The create form only sets up
+the chairs. Players take places in the waiting room.
 
 The gateway-agent picker appears on open seats only after the gateway
 lists profiles available to this host, including temporarily unavailable
@@ -1980,6 +1989,8 @@ unsaved edits. Historical dates identify when a version was superseded.
 
 On **My decks**, the star marks a favourite and the copy button creates a
 separate deck. The folder button edits a private folder and up to eight tags.
+Drag one of your decks onto an existing folder to file it while keeping
+its tags. The strip also offers Unfiled for a deck in a folder.
 Search accepts folder names and tags, including an exact `#tag` query.
 Collections combine a folder, a tag or a live condition with the current
 filters. The winning collection requires at least three games and a win
@@ -2010,7 +2021,10 @@ written each frame. Small card images load only inside a scroller's visible clip
 with four new requests per frame and a bounded 256-image reuse cache.
 
 Catalog rows expose explicit main-deck and sideboard additions. Deck rows keep
-quantity, printing and zone-transfer actions together. A printing edit preserves
+quantity, printing and zone-transfer actions together. Drag a search result
+to Main, Sideboard or Commander. Drag a deck row to move one copy, or return
+it to the catalog or Remove to take it out. Dropping a commander on Main
+removes the role and keeps the card. The counts change on release. A printing edit preserves
 all copies and notes in that row and records the exact image identity. If a gateway
 has no catalog, the client can retrieve printing and finish metadata from Scryfall;
 unavailable finishes are disabled. Deck name and search share the account fields'

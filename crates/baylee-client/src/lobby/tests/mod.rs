@@ -22,6 +22,7 @@ mod book_pages;
 mod builder;
 mod builder_wp4;
 mod card_fill;
+pub(in crate::lobby) mod carrying;
 mod central_door;
 mod challenges;
 mod commander_once;

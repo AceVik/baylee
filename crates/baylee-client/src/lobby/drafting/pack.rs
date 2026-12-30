@@ -149,6 +149,7 @@ pub(super) fn draw(
     }
     if let Some(width) = rail(page) {
         let side = pool::panel(c, body, page, view, &orders::DRAFT);
+        c.entity(side).insert(crate::lobby::carry::Target::Pick);
         c.entity(side).entry::<Node>().and_modify(move |mut n| {
             n.width = px_fixed(width);
             n.flex_shrink = 0.;
@@ -495,7 +496,8 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
             Action::Pool(true),
             "pool-sheet",
         );
-        c.entity(pool).insert(LastSlot);
+        c.entity(pool)
+            .insert((LastSlot, crate::lobby::carry::Target::Pick));
     }
     if !page.phone() {
         seats(c, line, page, table, view);

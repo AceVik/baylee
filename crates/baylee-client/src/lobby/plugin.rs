@@ -106,6 +106,7 @@ impl Plugin for LobbyPlugin {
         // The wheel scrolls every list the same way; the lobby remembers
         // where its own were left (`remember_wheel`).
         baylee_client_kit::scroll::install(app);
+        carry::install(app);
         front::donate::install(app);
         header::install(app);
         profilebook::install(app);

@@ -148,18 +148,43 @@ fn remember_click_pulse(
     }
 }
 
+fn outside_menus(state: &mut ResMut<LobbyState>) {
+    if state.front_menu {
+        state.front_menu = false;
+    }
+    if state.header_menu.is_some() {
+        state.header_menu = None;
+    }
+    if state.menu.is_some() {
+        state.menu = None;
+    }
+    if state.build.menu.is_some() {
+        state.build.menu = None;
+    }
+}
+
+fn shifted(press: Press, codes: Option<&ButtonInput<KeyCode>>) -> Press {
+    if let Press::Build(BuildPress::AddFromPool(slot, false)) = press
+        && codes.is_some_and(|c| c.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]))
+    {
+        return Press::Build(BuildPress::AddFromPool(slot, true));
+    }
+    press
+}
+
 /// Turns a click on a lobby control into an intent.
 ///
 /// What every press passes through is here; what one press does is in its
 /// screen's handler (`FrontPress::handle`, `HubPress::handle`, …).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // two pointer streams, then the usual
 pub(super) fn clicks(
-    (mut pointer, mut downs, clicked, rested, subjects): (
+    (mut pointer, mut downs, clicked, rested, subjects, mut hand): (
         MessageReader<PointerClick>,
         MessageReader<bevy::picking::events::PointerPress>,
         crate::ui_button::Clicked,
         super::gateway::Rested,
         Query<&Subject>,
+        Option<ResMut<super::carry::Hand>>,
     ),
     mut ends: MessageReader<PointerDragEnd>,
     mut scrolled: ResMut<Scrolled>,
@@ -219,6 +244,24 @@ pub(super) fn clicks(
     // card list would add whichever card it started on. The scroll it already
     // performed is what the gesture meant.
     let swiped = ends.read().any(|end| end.distance.length() > DRAG_SLOP);
+    if let Some(hand) = hand.as_mut()
+        && hand.spent
+    {
+        pointer.clear();
+        for action in hand.take(&state, &prefs) {
+            run(
+                action,
+                Cx {
+                    state: &mut state,
+                    prefs: &mut prefs,
+                    scrolled: &mut scrolled,
+                    mailbox: &mailbox,
+                    settings: &mut settings,
+                },
+            );
+        }
+        return;
+    }
     if swiped {
         pointer.clear();
         return;
@@ -255,18 +298,7 @@ pub(super) fn clicks(
         let press_entity = in_lineage_entity(target, &presses, &parents);
         let standing = press_entity.and_then(|control| presses.get(control).ok().copied());
         let Some(press) = standing.or(gone_press) else {
-            if state.front_menu {
-                state.front_menu = false;
-            }
-            if state.header_menu.is_some() {
-                state.header_menu = None;
-            }
-            if state.menu.is_some() {
-                state.menu = None;
-            }
-            if state.build.menu.is_some() {
-                state.build.menu = None;
-            }
+            outside_menus(&mut state);
             continue;
         };
         let gone = clicked.gone::<Subject>(target);
@@ -284,15 +316,7 @@ pub(super) fn clicks(
             }
             remember_click_pulse(control, &pulse_targets, &mut pulse_memory);
         }
-        let shift = codes
-            .as_deref()
-            .is_some_and(|c| c.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
-        let press = match press {
-            Press::Build(BuildPress::AddFromPool(slot, false)) if shift => {
-                Press::Build(BuildPress::AddFromPool(slot, true))
-            }
-            other => other,
-        };
+        let press = shifted(press, codes.as_deref());
         let cx = Cx {
             state: &mut state,
             prefs: &mut prefs,

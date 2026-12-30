@@ -160,6 +160,11 @@ fn seat_card(
     let line = frame::deck_row(commands, chair, accent);
     commands.entity(card).add_child(line);
     if game.places.is_some() {
+        if game.yours {
+            commands
+                .entity(card)
+                .insert(crate::lobby::carry::Target::Seat(at));
+        }
         let map = places::map_button(commands, kit, game, at);
         walk(commands, map);
         commands.entity(sides.map).add_child(map);
