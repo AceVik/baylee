@@ -4,7 +4,8 @@ Dice and coins for the table: any shape, in any material, with any marks,
 and one throw that ends on a result somebody else decided.
 
 ```rust
-let body = Body::new(Solid::new(Shape::D20), Look::Sapphire.rounding());
+let paint = Look::Sapphire.paint();
+let body = Body::new(Solid::new(Shape::D20), paint.rounding());
 let target = Marks::Numbers.shown(body.solid(), 17);
 let path = Path::new(&body, &Ask { target, side: 1.0, variant: 4, late: 0.0 });
 let pose = path.at(&body, 0.8);          // 0.8 s after it left the hand
@@ -43,9 +44,17 @@ higher numbers round it than another. `cargo run --release -p baylee-dice
 Resin (ivory, onyx) is opaque with a clear coat. Crystal is traced: the faces
 are planes, so a ray's way through the body, up to three walls, is a few
 divisions a wall, and what it meets outside is a small room the shader brings
-along. No picture of the scene is read, no pass and no camera is added, and a
-die is drawn opaque, so nothing has to be sorted. A colour is a line in
-`Look::paint`.
+along. The far edges show through faintly, each where the light bends it. No
+picture of the scene is read, no pass and no camera is added, and a die is
+drawn opaque, so nothing has to be sorted. A colour is a line in `Look::paint`;
+`Paint::seat` makes one from any colour, which is how the table tells its
+players' dice apart. The rainbow takes its colour from the way
+the light goes. Metal (gold, silver, copper) is for the coin: it is minted,
+with a reeded edge, and a figure on it would drown in its reflections.
+
+Under a die lies its shadow and, under a clear one, the light it gathers: a
+pattern of its shape and turn. `Flight` on the table turns it down where many
+dice lie together.
 
 ## Looking at it
 

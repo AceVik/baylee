@@ -595,7 +595,10 @@ mod tests {
                 for result in 1..=shape.sides() {
                     for k in 0..6 {
                         let variant = u32::from(result) * 131 + k * 977;
-                        let yaw = (k as f32 - 2.5) * 0.08;
+                        // Upright for the thrower, and for a reader who sits
+                        // beside or across from them.
+                        let seat = [0.0, 0.0, 0.0, 1.57, 3.1, -2.2][k as usize];
+                        let yaw = (k as f32 - 2.5) * 0.08 + seat;
                         let ask = Ask {
                             target: Quat::from_rotation_y(yaw)
                                 * marks(shape).shown(body.solid(), result),

@@ -10672,6 +10672,68 @@ the card glow, the ordering badge — where it sits on its own fill.
 `the_parchment_writes_no_letters_in_brass` holds it, over both parchment
 surfaces.
 
+## Dice and coins on the table
+
+A die a card rolls and a coin a card flips fall on the felt, for everybody
+at the table, for watchers and in replays. The shapes, materials and the
+throw are [`baylee-dice`](../crates/baylee-dice/README.md); the table half is
+`crates/baylee-client-table/src/dice/`, the half without a renderer
+`baylee_client_core::dice`.
+
+**The result is the engine's.** It comes in the log (`DiceRolled`,
+`CoinFlipped`), which every seat already reads, so there is no new view field
+and no other random number. The throw is worked out backwards from it. Only
+lines a live socket hears happen are thrown: a telling from the log's first
+line is history (the rule of `reveals`), and a jump in a replay takes the
+dice with it. What one player throws of one kind in one frame is one throw.
+
+**A throw never holds anything up.** It takes no click, stands under every
+question, sheet and plate, and the game goes on beside it. It lies for 1.7 s
+(0.45 s where the next one waits), at most three wait, and the log has all of
+them. It looks for bare felt between the dial and its player's board, then on
+the board where no card lies, smaller if it has to, and only on a table
+covered from edge to edge where it covers least (`dice/spot.rs`). At most ten
+dice are shown, six on a phone; the caption gives the sum and how many were
+left out.
+
+| Rolled | Shown |
+| --- | --- |
+| d3, d4, d6, d8, d10, d12, d20 | that die |
+| d100 | two d10, tens and units |
+| any other number of sides | a d20 without figures, the number under it |
+| a coin | a sun for won, a broken star for lost |
+
+Under it stands whose throw it is, and the result once it lies: dice that
+roll do not say yet what they will say.
+
+**Whose dice.** A player chooses their own in the graphics settings
+(`DicePrefs`: material, coin, how much of a throw is shown), kept with the
+account. Everybody else's are crystal in the colour of their seat, and their
+coins are gold: what a seat wears is an entitlement the gateway checks, and
+the choice of a die is not worth one, so nobody else is told of it.
+
+**Who goes first.** The engine picks the first player with its own seed and
+says no more than who it is. The table shows it as a roll: each side throws a
+d20, the highest begins, and a tie for the highest is thrown again
+(`dice::first`). The numbers are drawn from the game's public surface seed
+until a set ends as the engine decided, so every client, watcher and replay
+sees the same fair roll and nothing about the engine's seed can be read from
+it. Teams of one size roll once each. It is thrown once, while the opening
+hands are looked at, and the hand can be kept meanwhile. Nobody rolls where
+the first player was given: an Advent puzzle, a Tower duel, a Daily or Weekly
+challenge (`outside::Behind::starter_given`), and a game played back from a
+record that says so. Somebody who only watches such a duel over the network
+is not told, and sees a roll that ends with the player who began.
+
+**Other sources.** `Duel::throws.throw(player, what)` takes a throw from
+anywhere, and `dice::thrown` is the one place that maps log lines. The planar
+die is ready there: `What::Planar(PlanarFace)`, a d6 with our own two marks
+and four bare faces. Its caption names the player and leaves what it means to
+the format.
+
+With reduced motion the dice lie at once, with one quiet tap. "Short" shows
+the last tumble only, "off" leaves a throw to the log.
+
 ## The end of a game
 
 `elimination::Bursts` observes a previously active seat acquiring a public
