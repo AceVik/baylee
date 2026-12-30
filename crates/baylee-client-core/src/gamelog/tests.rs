@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_support::{ViewBuilder, printed, statics};
 use baylee_core::ids::{PrintRef, SeatSet};
+use baylee_core::planar::PlanarFace;
 use baylee_view::{LossCause, SeatIdentity};
 
 const ME: PlayerId = PlayerId::new(0);

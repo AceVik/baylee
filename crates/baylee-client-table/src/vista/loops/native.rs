@@ -619,14 +619,15 @@ pub(super) fn copy(
         return;
     };
     pool.reclaim();
-    let any_live = loops.iter().any(|lp| {
+    let table = loops.table_film();
+    let any_live = loops.iter().chain(&table).any(|lp| {
         lp.active.load(Ordering::Acquire) || lp.warm.load(Ordering::Acquire) || lp.showing()
     });
     if !any_live {
         pool.release_idle();
         return;
     }
-    for lp in loops.iter() {
+    for lp in loops.iter().chain(&table) {
         if lp.paused.load(Ordering::Acquire)
             || (!lp.active.load(Ordering::Acquire) && !lp.warm.load(Ordering::Acquire))
         {

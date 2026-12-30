@@ -60,6 +60,8 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         MenuAction::ToggleTowerItems | MenuAction::UseTowerItem(_) => {
             crate::hud::tower::click(duel, action);
         }
+        MenuAction::TogglePlane => duel.planes.open = !duel.planes.open,
+        MenuAction::RollPlanarDie(source, cost) => crate::planeworld::roll(duel, source, cost),
         MenuAction::ToggleGrantedActions
         | MenuAction::PickGranted(_)
         | MenuAction::ConfirmGranted => crate::hud::granted_click(duel, action),

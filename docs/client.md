@@ -170,6 +170,31 @@ land-driven atmosphere renderer and its full-table blended shader have been
 removed; atmosphere intensity now controls the sky's aurora and sparks. The
 lobby backdrop remains separate from the duel.
 
+In [Planechase](planechase.md) the slab shows the world under the glass.
+`felt.wesl` centres a 16∶9 landscape under the dial and crops it to the
+table. The middle admits at most 0.19 relative luminance, the lanes 0.082.
+Step and turn letters have a dark ground of their own. The sky takes its
+two lights from the horizon. A planeswalk opens from the dial in 1.2 seconds.
+The mats fade out and back over two seconds. Reduced motion and a replay
+seek cut straight to the new plane. A still stands in for a missing or
+parked film, and the ordinary table for a missing still.
+
+The client reads `media/planes.tsv` at build time. Each tab-separated row
+starts with the Oracle ID and the full SHA-256 digests of the AVIF still,
+AV1 loop and HEVC loop, in that order. The signed catalog must also approve
+each digest. The public file is named after it, with `.avif` for the first
+two and `.mp4` for the third. The opaque 1280 × 720 still carries one AV1
+sample in `mdat`. The client warms the stills once per table, asks for one
+codec for the face-up plane and keeps up to 200 MiB of plane files. The
+two sky colours in `planeworld/palette.rs` are sampled from each horizon.
+
+The plane's plate opens its rules, controller and last three rolls. The
+seat with an offer can roll there or with Shift+J. On a phone the same
+offer is on the bar. The price comes from that seat's offer, even in a
+team. Watching or reading a record never gives a seat the button to roll.
+The public log drives the badge and the renderer's `PlanarThrow` message.
+Seeking restores the history without playing the throws again.
+
 `felt.wesl` draws polished smoked glass over a slab of midnight mineral that
 channels are cut into, with water and molten rock standing in their beds
 (`glass_at`). The cut has depth to the eye and costs no second pass: the

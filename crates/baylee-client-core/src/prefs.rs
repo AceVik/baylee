@@ -173,14 +173,15 @@ pub enum Action {
     /// Turn [`AutoRule::SkipOpponentTurns`] on or off, as its switch on the
     /// shelf does (unbound by default, like [`Action::Friends`]).
     AutoPassTurns,
-    /// The same for [`AutoRule::PassStack`]. Last in the enum with the row
-    /// above, so a stored keymap's order does not move.
+    /// The same for [`AutoRule::PassStack`].
     AutoPassStack,
+    /// Take the planar die offer on the plane's plate.
+    RollPlanarDie,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -188,6 +189,7 @@ impl Action {
         Self::Cancel,
         Self::ActivateCard,
         Self::GrantedActions,
+        Self::RollPlanarDie,
         Self::ActivateGroup,
         Self::PayLife,
         Self::FoldDecision,
@@ -256,6 +258,7 @@ impl Action {
             Self::Cancel => Phrase::ActCancel,
             Self::ActivateCard => Phrase::ActActivateCard,
             Self::GrantedActions => Phrase::GrantedActions,
+            Self::RollPlanarDie => Phrase::PlaneRoll,
             Self::ActivateGroup => Phrase::ActActivateGroup,
             Self::CursorLeft => Phrase::ActCursorLeft,
             Self::CursorRight => Phrase::ActCursorRight,
@@ -325,6 +328,7 @@ impl Action {
             | Self::UndoDraft
             | Self::Cancel
             | Self::GrantedActions
+            | Self::RollPlanarDie
             | Self::ActivateCard
             | Self::ActivateGroup
             | Self::PayLife
@@ -627,6 +631,7 @@ impl Keymap {
         bind(Action::Cancel, vec![Chord::key("Escape")]);
         bind(Action::ActivateCard, vec![Chord::key("KeyE")]);
         bind(Action::GrantedActions, vec![Chord::key("KeyJ")]);
+        bind(Action::RollPlanarDie, vec![Chord::shift("KeyJ")]);
         bind(Action::ActivateGroup, vec![Chord::shift("KeyE")]);
         bind(Action::CursorLeft, vec![Chord::key("KeyA")]);
         bind(Action::CursorRight, vec![Chord::key("KeyD")]);
@@ -724,6 +729,7 @@ impl Keymap {
         map.bindings.remove(&Action::UndoDraft);
         map.bindings.remove(&Action::Remember);
         map.bindings.remove(&Action::GrantedActions);
+        map.bindings.remove(&Action::RollPlanarDie);
         map.bindings.remove(&Action::FocusPrevSeat);
         map.bindings.remove(&Action::ArrangementMenu);
         map.bindings.remove(&Action::NextArrangement);
@@ -2365,7 +2371,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 58);
+        assert_eq!(Action::ALL.len(), 59);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,

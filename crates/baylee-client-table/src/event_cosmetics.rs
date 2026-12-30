@@ -202,6 +202,7 @@ fn release_trim(mut trimmed: ResMut<TrimmedLibraries>) {
 }
 
 fn apply_surfaces(
+    #[cfg(feature = "dev-control")] mut trial: TrialMats,
     worn: Res<Worn>,
     (atlas, ranks): (
         Option<Res<crate::rank_art::table::Engravings>>,
@@ -212,8 +213,10 @@ fn apply_surfaces(
         &MeshMaterial3d<crate::matmat::MatMaterial>,
     )>,
     mut assets: ResMut<Assets<crate::matmat::MatMaterial>>,
-    mut cards: Option<ResMut<Assets<crate::cardmat::CardMaterial>>>,
-    mut trimmed: Option<ResMut<TrimmedLibraries>>,
+    (mut cards, mut trimmed): (
+        Option<ResMut<Assets<crate::cardmat::CardMaterial>>>,
+        Option<ResMut<TrimmedLibraries>>,
+    ),
     mut libraries: Query<(
         &LibrarySleeve,
         &mut MeshMaterial3d<crate::cardmat::CardMaterial>,
@@ -224,6 +227,8 @@ fn apply_surfaces(
             continue;
         };
         let mat = worn.mat(seat.0);
+        #[cfg(feature = "dev-control")]
+        let mat = mat.or_else(|| trial.at(seat.0));
         let image = mat.map(|m| &m.paint.image);
         let trim = ranks.as_ref().map_or(Vec4::ZERO, |ranks| {
             crate::rank_art::table::trim(ranks.of(seat.0).player)
@@ -303,6 +308,39 @@ fn library_trim<'a>(
         *cache = Some(cards.add(paint));
     }
     cache.as_ref().unwrap_or(base)
+}
+
+/// Two unrelated landscapes stand in for private prints in offline captures.
+#[cfg(feature = "dev-control")]
+#[derive(bevy::ecs::system::SystemParam)]
+struct TrialMats<'w, 's> {
+    duel: Option<Res<'w, crate::Duel>>,
+    images: Option<ResMut<'w, Assets<Image>>>,
+    paints: Local<'s, [Option<MatPaint>; 2]>,
+}
+
+#[cfg(feature = "dev-control")]
+impl TrialMats<'_, '_> {
+    fn at(&mut self, player: PlayerId) -> Option<&MatPaint> {
+        use crate::planeworld::pictures;
+        if !self.duel.as_ref()?.glass.mats {
+            return None;
+        }
+        let i = usize::from(player.get()) % 2;
+        let slot = &mut self.paints[i];
+        if slot.is_none() {
+            let image = pictures::jpeg(&pictures::trial([14, 37][i], "jpg", 2 * 1024 * 1024)?)?;
+            *slot = Some(MatPaint {
+                paint: Paint {
+                    image: self.images.as_mut()?.add(image),
+                    tier: 0,
+                },
+                pixels: Vec2::new(1280.0, 720.0),
+                framing: framing::Framing::default(),
+            });
+        }
+        slot.as_ref()
+    }
 }
 
 /// Adds the worn cosmetics and the systems that apply them to the table, and on native targets the admission of the match's looks.

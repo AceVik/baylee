@@ -740,7 +740,7 @@ pub struct Moving(pub bool);
 /// Both phone tracks use this presentation rate.
 pub(crate) const PHONE_FILM_FPS: u32 = 30;
 
-mod loops;
+pub(crate) mod loops;
 pub use loops::{Loops, Still};
 
 #[cfg(test)]

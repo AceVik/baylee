@@ -173,6 +173,93 @@ pub(crate) fn publish(file: &Path, bytes: &[u8]) -> io::Result<()> {
     result
 }
 
+/// Only the digest in the shipped manifest can choose a public file. A
+/// server cannot turn a private cosmetic into a request for public art.
+#[allow(clippy::unused_async)] // Runs on the delivery worker. A page awaits its fetch.
+pub(super) async fn plane_file(digest: [u8; 32], suffix: &str, limit: usize) -> Option<Vec<u8>> {
+    let name = baylee_media::hex(&digest);
+    let path = crate::artreader::cache_home().map(|root| root.join("planes").join(&name));
+    if let Some(path) = path.as_deref()
+        && let Ok(file) = fs::File::open(path)
+        && file
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= u64::try_from(limit).unwrap_or_default())
+    {
+        let mut bytes = Vec::new();
+        if file
+            .take(u64::try_from(limit + 1).ok()?)
+            .read_to_end(&mut bytes)
+            .is_ok()
+            && bytes.len() <= limit
+            && baylee_media::digest(&bytes) == digest
+        {
+            return Some(bytes);
+        }
+    }
+    if !network_allowed() {
+        return None;
+    }
+    let mut request = ehttp::Request::get(format!("{ORIGIN}/{name}.{suffix}"));
+    request.timeout = Some(Duration::from_secs(30));
+    let (tx, rx) = mpsc::sync_channel(1);
+    crate::transport::fetch_limited(request, limit, move |result| {
+        let _ = tx.send(result);
+    });
+    let response = rx.recv().ok()?.ok()?;
+    let bytes = response.bytes;
+    if response.status != 200 || bytes.len() > limit || baylee_media::digest(&bytes) != digest {
+        return None;
+    }
+    if let Some(file) = path.as_deref()
+        && publish(file, &bytes).is_ok()
+        && let Some(dir) = file.parent()
+    {
+        trim_planes(dir);
+    }
+    Some(bytes)
+}
+
+fn trim_planes(dir: &Path) {
+    let Ok(files) = fs::read_dir(dir) else { return };
+    let mut kept = files
+        .flatten()
+        .filter_map(|file| {
+            baylee_media::from_hex::<32>(file.file_name().to_str()?).ok()?;
+            let meta = file.metadata().ok()?;
+            meta.is_file()
+                .then_some((meta.modified().ok()?, meta.len(), file.path()))
+        })
+        .collect::<Vec<_>>();
+    kept.sort_unstable();
+    let mut total = kept.iter().map(|(_, n, _)| *n).sum::<u64>();
+    for (_, size, path) in kept {
+        if total <= 200 * 1024 * 1024 {
+            break;
+        }
+        if fs::remove_file(path).is_ok() {
+            total = total.saturating_sub(size);
+        }
+    }
+}
+
+/// The publisher supplies a single opaque AVIF still.
+#[allow(clippy::unused_async)] // A page awaits its decoder.
+pub(crate) async fn plane_still(bytes: Vec<u8>) -> Option<bevy::prelude::Image> {
+    use baylee_avif::{Bounds, Player};
+    let bounds = Bounds {
+        max_bytes: 150 * 1024,
+        max_side: 1280,
+        pixel_limit: 1280 * 720,
+        max_samples: 1,
+        max_duration_ms: 10000,
+        exact_side: None,
+    };
+    let frame = Player::poster(&bytes, &bounds, 1280, 720).ok()?;
+    let mut rgb = Vec::new();
+    frame.to_rgba(&mut rgb);
+    Some(super::poster(rgb))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,7 +274,7 @@ mod tests {
         assert!(baylee_media::verify_release(&read(&path).unwrap()).is_err());
         fs::File::create(&path)
             .unwrap()
-            .set_len(MAX_SIGNED_BYTES as u64 + 1)
+            .set_len(u64::try_from(MAX_SIGNED_BYTES).unwrap() + 1)
             .unwrap();
         assert!(read(&path).is_none());
         fs::remove_dir_all(dir).unwrap();

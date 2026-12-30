@@ -4,13 +4,11 @@ PlaneFaceBlank = 빈 면
 PlaneFaceChaos = 혼란
 PlaneFaceWalk = 차원 이동
 
-# Planechase, lane D: translate what follows; it is still English.
-
-PlaneRollFree = Free
-PlaneRollWhy = Only in your main phase, while the stack is empty.
-PlaneController = Controlled by { $player }
-LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
-LogPlanarRoll = { $player } rolled the planar die: { $face }
-LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
-LogPlaneswalked = { $player } planeswalked to { $plane }
-LogPlaneStart = The game starts on { $plane }
+PlaneRollFree = 무료
+PlaneRollWhy = 내 본단계에 스택이 비어 있고 우선권이 있을 때만 굴릴 수 있습니다.
+PlaneController = 조종자 · { $player }
+LogPlanarRollYou = { $you_subject }의 차원 주사위 결과 · { $face }
+LogPlanarRoll = { $player }의 차원 주사위 결과 · { $face }
+LogPlaneswalkedYou = { $you_subject }의 차원 이동 목적지 · { $plane }
+LogPlaneswalked = { $player }의 차원 이동 목적지 · { $plane }
+LogPlaneStart = { $plane }에서 게임을 시작합니다

@@ -100,6 +100,11 @@ impl Table {
                 warp: Handle::default(),
                 cut: Handle::default(),
                 noise: Handle::default(),
+                still: None,
+                prior: None,
+                film_y: None,
+                film_u: None,
+                film_v: None,
             });
         // Start with a slab already cut to the layout: these tests exercise
         // lighting, not the independent asynchronous warp bake at creation.

@@ -4,13 +4,11 @@ PlaneFaceBlank = 空白
 PlaneFaceChaos = カオス
 PlaneFaceWalk = プレインズウォーク
 
-# Planechase, lane D: translate what follows; it is still English.
-
-PlaneRollFree = Free
-PlaneRollWhy = Only in your main phase, while the stack is empty.
-PlaneController = Controlled by { $player }
-LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
-LogPlanarRoll = { $player } rolled the planar die: { $face }
-LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
-LogPlaneswalked = { $player } planeswalked to { $plane }
-LogPlaneStart = The game starts on { $plane }
+PlaneRollFree = 無料
+PlaneRollWhy = あなたのメイン・フェイズ中、スタックが空で優先権があるときのみ振れます。
+PlaneController = コントローラーは{ $player }
+LogPlanarRollYou = { $you_subject }が次元ダイスを振りました（{ $face }）
+LogPlanarRoll = { $player }が次元ダイスを振りました（{ $face }）
+LogPlaneswalkedYou = { $you_subject }が{ $plane }にプレインズウォークしました
+LogPlaneswalked = { $player }が{ $plane }にプレインズウォークしました
+LogPlaneStart = 開始次元は{ $plane }です

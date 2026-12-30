@@ -137,6 +137,7 @@ pub mod participant_names;
 pub mod passing;
 pub mod pipelines;
 pub mod pixels;
+pub mod planeworld;
 pub mod platemat;
 pub mod prefs;
 pub mod quality;
@@ -1079,6 +1080,10 @@ pub struct Duel {
     /// it lives and dies with [`Self::log`]: a new game starts with none, and
     /// a reconnect's telling of the log from its first line stands none up.
     pub reveals: baylee_client_core::reveals::Reveals,
+    /// The public history on the plane's plate and the current passage.
+    pub planes: baylee_client_core::planeworld::Planes,
+    /// Artwork and delivery for the current face-up plane.
+    pub glass: planeworld::Glass,
     /// The game menu's "report a problem" was pressed: `report` opens its
     /// form on the next frame (#309). A flag rather than a call, because the
     /// menu's handler holds only the duel.
@@ -1420,6 +1425,7 @@ fn poll_host(
     mut placing: Option<ResMut<table::Placing>>,
     mut sent: MessageWriter<Sent>,
     mut bursts: Option<ResMut<elimination::Bursts>>,
+    mut throws: Option<ResMut<Messages<planeworld::PlanarThrow>>>,
 ) {
     let Some(mut host) = host else {
         return;
@@ -1460,7 +1466,22 @@ fn poll_host(
                 // on a live socket, never in a telling from the first line.
                 if let Some(tail) = &log {
                     let duel = &mut *duel;
+                    let before = duel.log.rewrites();
                     let added = duel.reveals.take(&mut duel.log, tail, &view);
+                    let replaced = before != duel.log.rewrites();
+                    let live = !jumped && !replaced && tail.from != 0 && duel.view.is_some();
+                    let entries = duel.log.entries();
+                    let start = if replaced {
+                        duel.planes = default();
+                        0
+                    } else {
+                        entries.len() - added
+                    };
+                    duel.planes.hear(&entries[start..], live, |roll| {
+                        if let Some(feed) = &mut throws {
+                            feed.write(planeworld::PlanarThrow(roll));
+                        }
+                    });
                     duel.cues.note_plays(tail, added, view.seq);
                     duel.impacts.note(tail, added, duel.view.as_ref(), &view);
                 }

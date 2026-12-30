@@ -27,6 +27,8 @@ const CURRENT: &str = "catalog.bin";
 /// The one it replaced here.
 const PRIOR: &str = "prior.bin";
 
+pub(crate) use back::plane_still;
+
 /// A film's name where films lie by content: on the media branch and beside a
 /// page (`cargo dev web-staging`). `name` is what the repository calls it.
 pub(crate) fn file_name(scene: &baylee_media::Scene, name: &str) -> String {
@@ -59,6 +61,43 @@ fn stands(kept: &baylee_media::Catalog, adopted: &baylee_media::Catalog) -> bool
 #[must_use]
 pub fn revision() -> u64 {
     catalog().revision
+}
+
+/// Public plane files need both the client's mapping and a signed approval.
+pub(crate) async fn plane_file(oracle: &str, column: usize) -> Option<Vec<u8>> {
+    let row = include_str!(concat!(env!("OUT_DIR"), "/planes.tsv"))
+        .lines()
+        .find(|line| line.split_once('\t').is_some_and(|(key, _)| key == oracle))?;
+    let pin = baylee_media::from_hex::<32>(row.split('\t').nth(column)?).ok()?;
+    let _ = back::kept().await;
+    if !approved(&pin) {
+        refreshed().await;
+        if !approved(&pin) {
+            return None;
+        }
+    }
+    let (suffix, limit) = match column {
+        1 => ("avif", 150 * 1024),
+        2 => ("avif", 4 * 1024 * 1024),
+        3 => ("mp4", 4 * 1024 * 1024),
+        _ => return None,
+    };
+    back::plane_file(pin, suffix, limit).await
+}
+
+fn poster(rgba: Vec<u8>) -> bevy::prelude::Image {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    bevy::prelude::Image::new(
+        Extent3d {
+            width: 1280,
+            height: 720,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        rgba,
+        TextureFormat::Rgba8UnormSrgb,
+        bevy::asset::RenderAssetUsages::RENDER_WORLD,
+    )
 }
 
 #[cfg(test)]

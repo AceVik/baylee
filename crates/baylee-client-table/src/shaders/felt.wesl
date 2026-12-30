@@ -131,6 +131,7 @@ struct FeltParams {
     /// `0` = Standard, `1` = Advent, `2` = Ranked (`z` = tier `0..=11`),
     /// `3` = Adventure (`z` = town, forest or vault).
     theme: vec4<f32>,
+    world: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: FeltParams;
@@ -143,6 +144,55 @@ const THEME: u32 = constants::TABLE_THEME;
 const ADVENT: u32 = 1u;
 const RANKED: u32 = 2u;
 const ADVENTURE: u32 = 3u;
+const PLANE: u32 = 4u;
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var plane_still: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var glass_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var prior_still: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(10) var film_y: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(11) var film_u: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(12) var film_v: texture_2d<f32>;
+
+// The same limited-range BT.709 frames as the vista, or an sRGB texture
+// where the decoder supplied a complete picture.
+fn film_at(uv: vec2<f32>) -> vec3<f32> {
+    let frame = textureSampleLevel(film_y, glass_sampler, uv, 0.0);
+    if params.world.z > 0.5 {
+        return frame.rgb;
+    }
+    let y = (frame.r - 16.0 / 255.0) * (255.0 / 219.0);
+    let u = (textureSampleLevel(film_u, glass_sampler, uv, 0.0).r - 128.0 / 255.0) * (255.0 / 224.0);
+    let v = (textureSampleLevel(film_v, glass_sampler, uv, 0.0).r - 128.0 / 255.0) * (255.0 / 224.0);
+    return to_linear(saturate(vec3<f32>(y + 1.5748*v, y - 0.18733*u - 0.46812*v, y + 1.8556*u)));
+}
+
+// A single cover scale keeps the artist's horizon under the pivot through
+// every arrangement. The picture stays on the slab through camera moves.
+fn world_at(table: vec2<f32>) -> vec3<f32> {
+    let size = vec2<f32>(16.0, 9.0) * max(params.span.x / 16.0, params.span.y / 9.0);
+    let uv = vec2<f32>(0.5) + table * vec2<f32>(1.0, -1.0) / size;
+    let off_axis = abs(uv.y - 0.5);
+    var paint = textureSampleLevel(plane_still, glass_sampler, uv, 0.0).rgb;
+    if params.world.x < 1.0 {
+        let radius = length(table) / length(params.span * 0.5);
+        let front = params.world.x * 1.14 - 0.07 - radius;
+        let old = textureSampleLevel(prior_still, glass_sampler, uv, 0.0).rgb;
+        paint = mix(old, paint, smoothstep(-0.035, 0.035, front));
+        let edge = 1.0 - smoothstep(0.0, 0.032, abs(front));
+        paint += vec3<f32>(0.28, 0.72, 0.95) * edge * edge;
+    } else if params.world.y > 0.0 {
+        // Fields of Summer has wind in the two quiet thirds.
+        let mute = params.world.w * smoothstep(0.095, 0.16667, off_axis);
+        paint = mix(paint, film_at(uv), params.world.y * (1.0 - mute));
+    }
+    let lane = smoothstep(0.055, 0.17, off_axis);
+    let base = vec3<f32>(0.009, 0.016, 0.027);
+    let glass = base + (vec3<f32>(1.0) - base) * paint * mix(0.57, 0.26, lane);
+    // Scale all three channels together so the hue survives a white sky.
+    let luminance = dot(glass, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let ceiling = mix(0.19, 0.082, lane);
+    return glass * min(1.0, ceiling / luminance);
+}
 
 // The molten seam's colours, display-referred: emitted, never lit — white
 // hot at contact, through orange, to a dark red that goes out.
@@ -2286,7 +2336,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let advent = advent_strength();
     let grid = on_the_grid(table);
     var veins = Veins(vec2<f32>(0.0), 1e3, 0.0, 0.0, 0.0, 0.0);
-    if (advent < 1.0) {
+    if (THEME != PLANE && advent < 1.0) {
         let baked_cut = textureSample(cut_field, warp_sampler, grid).x;
         if (is_baked(grid)) {
             veins = baked_veins(grid, baked_cut);
@@ -2342,7 +2392,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // shadow the middle of a big table falls into — that is the lamp
         // below — and no longer a ring painted round the play area.
         let crest = 1.0 - smoothstep(0.0, ROLL, inset);
-        if (advent < 1.0) {
+        if (THEME == PLANE) {
+            // The common rim, engravings and bezel take display colours.
+            colour = sqrt(world_at(table)) + vec3<f32>(crest * ROLL_LIGHT);
+        } else if (advent < 1.0) {
             let to_eye = normalize(view.world_position - in.world_position.xyz);
             // The glass's own reflection: one broad band, and more of the sky
             // the flatter the glass is seen, which is the far side of the
@@ -2462,7 +2515,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The lamp reaches the table's own colour and stops there: the phase
     // light is something the table *emits*, and a step that dimmed towards
     // the ends of the slab would be saying something untrue about the turn.
-    var lit = under_sky(under_lamp(to_linear(colour), table));
+    var lit = vec3<f32>(0.0);
+    if (THEME == PLANE && inset > 0.0) {
+        lit = colour * colour;
+    } else {
+        lit = under_sky(under_lamp(to_linear(colour), table));
+    }
 
     // The firewheel, inside its own reach and nowhere else. The branch is
     // the budget as well as the shape: five flames cost nothing at all over

@@ -39,6 +39,41 @@ pub struct Player {
 }
 
 impl Player {
+    /// Decode one approved, opaque still from the landscape publisher. Its
+    /// single media box holds exactly the AV1 sample. There are no auxiliary
+    /// planes, tiles, or external data references to follow. As with loops,
+    /// only a file matching a digest compiled into the client may use this
+    /// decoder in the client process.
+    ///
+    /// # Errors
+    /// Rejects sequences, invalid boxes, a missing sample or a coded size
+    /// different from the one requested. Checks the AV1 header before
+    /// opening a decoder and the decoded dimensions before copying pixels.
+    pub fn poster(bytes: &[u8], bounds: &Bounds, width: u32, height: u32) -> Result<Frame, Error> {
+        use crate::boxes::{children, needed, only};
+        if bytes.len() > bounds.max_bytes
+            || bounds.max_samples == 0
+            || !bounds.contains_frame(width, height)
+            || bounds
+                .exact_side
+                .is_some_and(|side| width != side || height != side)
+        {
+            return Err(Error::OutOfBounds("poster"));
+        }
+        let atoms = children(bytes)?;
+        let brand = needed(&atoms, b"ftyp", "missing poster brand")?;
+        if !brand.body.starts_with(b"avif") || only(&atoms, b"moov")?.is_some() {
+            return Err(Error::Unsupported("expected a single AVIF still"));
+        }
+        needed(&atoms, b"meta", "missing poster metadata")?;
+        let sample = needed(&atoms, b"mdat", "missing poster sample")?.body;
+        crate::dav1d::check_header(sample, width, height)?;
+        let mut frame = Frame::default();
+        let mut decoder = Decoder::open(1, bounds.max_pixels())?;
+        decoder.decode(sample, width, height, Some(&mut frame), false)?;
+        Ok(frame)
+    }
+
     pub(crate) fn open_carrier(webp: Vec<u8>) -> Result<Self, Error> {
         Self::open_source(Source::Carrier(webp), &Bounds::COSMETIC, 1)
     }

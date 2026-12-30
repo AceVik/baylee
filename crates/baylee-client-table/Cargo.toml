@@ -271,6 +271,9 @@ web-sys = { workspace = true, features = [
     "BlobPropertyBag",
     "ColorSpaceConversion",
     "ImageBitmap",
+    "OffscreenCanvas",
+    "OffscreenCanvasRenderingContext2d",
+    "ImageData",
     "ImageBitmapOptions",
     "PremultiplyAlpha",
     # Whole files the page keeps (`src/files/page.rs`).

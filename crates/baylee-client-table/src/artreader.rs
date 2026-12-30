@@ -187,6 +187,10 @@ pub struct ArtReader {
 
 impl AssetReader for ArtReader {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<VecReader, AssetReaderError> {
+        #[cfg(feature = "dev-control")]
+        if crate::harness::offline_pictures() {
+            return Err(AssetReaderError::NotFound(path.to_owned()));
+        }
         let Some(url) = path
             .to_str()
             .map(|rest| format!("{}://{}", self.scheme, rest.replace(MAIN_SEPARATOR, "/")))

@@ -124,6 +124,7 @@ pub mod phonemarks;
 pub mod phyrexian;
 pub mod picker;
 pub mod picture;
+pub mod planeworld;
 pub mod portrait;
 pub mod prefs;
 pub mod prose;

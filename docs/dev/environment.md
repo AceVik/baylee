@@ -283,6 +283,19 @@ is sent by the client itself just before zero) and
 `data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
 `example_table` show).
 
+`BAYLEE_DEV_PLANE` deals a local table its shared planar deck. Separate plane
+names with semicolons and leave off the seat number. One name fixes the
+opening plane. For offline composition trials a passive client reads
+`BAYLEE_DEV_WORLDS`, a directory of 1280 × 720 stills (`01.jpg` through
+`40.jpg`, in `planeworld/palette.rs` order) and optional loops of the same
+numbers (`.avif` or `.mp4`). The `/seed` fields `plane_world` (1–40, 0 to
+restore the deal), `plane_layout` (an arrangement tag), `plane_open`
+(show the sheet) and `plane_mats`
+(a boolean) change only the picture. The trial uses two landscapes as mats.
+`BAYLEE_DEV_PLANE_SEATS` (2–8) opens this table directly with local seats.
+`BAYLEE_PLANE_SHOTS` names the output directory for the ignored
+`plane_tables` test. Give it a new directory for a fresh run.
+
 `BAYLEE_DEV_GPU=1` has a `dev-control` client time its render passes on the
 graphics card, for `/perf` (`docs/perf-client.md`).
 

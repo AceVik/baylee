@@ -2,6 +2,36 @@
 
 use super::*;
 
+/// WCAG contrast in linear light. The screen blend, film and bright front
+/// all pass through this same ceiling before the text's ground is drawn.
+#[test]
+fn even_the_brightest_world_leaves_the_step_and_turn_readable() {
+    let shader = include_str!("../../../shaders/felt.wesl");
+    let (_, values) = shader
+        .split_once("let ceiling = mix(")
+        .expect("glass ceiling");
+    let (values, _) = values.split_once(", lane);").expect("middle and lanes");
+    let (middle, lane) = values.split_once(',').unwrap();
+    let middle: f32 = middle.parse().unwrap();
+    let lane: f32 = lane.trim().parse().unwrap();
+    assert!(lane > 0.0 && lane < middle && middle < 1.0);
+    assert!(shader.contains("return glass * min(1.0, ceiling / luminance);"));
+    let luminance = |colour: Color| {
+        let c = colour.to_linear();
+        0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue
+    };
+    let opacity = PLANE_GROUND.alpha();
+    for light in [middle, lane] {
+        let background = luminance(PLANE_GROUND) * opacity + light * (1.0 - opacity);
+        for ink in [palette::CANDLE, palette::DOCK_INK] {
+            let foreground = luminance(ink) * ink.alpha() + background * (1.0 - ink.alpha());
+            let contrast = (foreground + 0.05) / (background + 0.05);
+            eprintln!("world {light}, {ink:?}, contrast {contrast:.2} to 1");
+            assert!(contrast >= 4.5, "{ink:?} on {light} measures {contrast}");
+        }
+    }
+}
+
 fn fonts() -> UiFonts {
     UiFonts {
         text: default(),

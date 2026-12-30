@@ -1,7 +1,7 @@
 PlaneRoll = Würfeln
 PlaneRollFree = Kostenlos
-PlaneRollWhy = Nur in deiner Hauptphase und bei leerem Stapel.
-PlaneDice = Vier leere Seiten, einmal Chaos, einmal Weltenwechsel. Der erste Wurf ist frei, jeder weitere kostet ein Mana mehr.
+PlaneRollWhy = Du brauchst Priorität in deiner Hauptphase und der Stapel muss leer sein.
+PlaneDice = Vier leere Seiten, einmal Chaos, einmal Weltenwechsel. Dein erster Wurf pro Zug ist kostenlos. Jeder weitere kostet ein Mana mehr.
 PlaneFaceBlank = Leer
 PlaneFaceChaos = Chaos
 PlaneFaceWalk = Weltenwechsel

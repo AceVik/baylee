@@ -133,6 +133,8 @@ pub struct FeltParams {
     /// `x == 2.0` is Ranked (`z` carries the `rank_art` tier index `0..=11`),
     /// and `x == 3.0` is Adventure (`z` selects the local landscape).
     pub theme: Vec4,
+    /// Radius of the passage, film opacity, RGB frame flag, quiet thirds.
+    pub world: Vec4,
 }
 
 /// Adventure landscapes. The shell selects one from the seat ticket.
@@ -292,7 +294,11 @@ pub struct Dressing(u32);
 
 impl From<&FeltMaterial> for Dressing {
     fn from(material: &FeltMaterial) -> Self {
-        Self(material.params.theme.x as u32)
+        if material.still.is_some() {
+            Self(4)
+        } else {
+            Self(material.params.theme.x as u32)
+        }
     }
 }
 
@@ -324,6 +330,22 @@ pub struct FeltMaterial {
     #[texture(5)]
     #[sampler(6)]
     pub noise: Handle<Image>,
+    /// The current plane's verified still.
+    #[texture(7)]
+    #[sampler(8)]
+    pub still: Option<Handle<Image>>,
+    /// The still we are walking away from.
+    #[texture(9)]
+    pub prior: Option<Handle<Image>>,
+    /// Luma of the loop's current frame, as at the front door.
+    #[texture(10)]
+    pub film_y: Option<Handle<Image>>,
+    /// Blue difference chroma of the current frame.
+    #[texture(11)]
+    pub film_u: Option<Handle<Image>>,
+    /// Red difference chroma of the current frame.
+    #[texture(12)]
+    pub film_v: Option<Handle<Image>>,
 }
 
 /// Hands every slab, and every piece of one, the picture of noise: the grey
@@ -593,6 +615,11 @@ mod pattern_tests {
             warp: Handle::default(),
             cut: Handle::default(),
             noise: Handle::default(),
+            still: None,
+            prior: None,
+            film_y: None,
+            film_u: None,
+            film_v: None,
         };
         let mut felts = app.world_mut().resource_mut::<Assets<FeltMaterial>>();
         let felt = felts.add(felt);
@@ -760,6 +787,11 @@ mod warp_tests {
                 warp: stand_in.clone(),
                 cut: no_cut.clone(),
                 noise: Handle::default(),
+                still: None,
+                prior: None,
+                film_y: None,
+                film_u: None,
+                film_v: None,
             });
         let (_, _, veins) = vein_points(span, pattern);
         let slab = app

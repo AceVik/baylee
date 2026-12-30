@@ -1722,6 +1722,8 @@ fn arrangement_json(believed: &Believed, duel: &Duel) -> String {
         .is_some_and(crate::table::ShownRig::moving);
     serde_json::json!({
         "current": duel.arrangement.tag(),
+        "world": duel.glass.picture(),
+        "plane_open": duel.planes.open,
         "chosen": crate::arrangement::chosen(duel, &table, measured.seats).tag(),
         "game": duel.arrangement_game.map(Arrangement::tag),
         "default": table.arrangement.tag(),

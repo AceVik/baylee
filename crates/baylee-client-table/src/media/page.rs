@@ -230,3 +230,68 @@ pub(crate) fn scene_url(scene: &Scene, name: &str) -> String {
         format!("{ORIGIN}/{file}")
     }
 }
+
+pub(super) async fn plane_file(pin: [u8; 32], suffix: &str, limit: usize) -> Option<Vec<u8>> {
+    let name = format!("{}.{suffix}", baylee_media::hex(&pin));
+    let shelf = Shelf::beside_settings("planes");
+    if let Some(shelf) = &shelf
+        && let Some(bytes) = shelf.read(&name, limit).await
+        && digest(&bytes).await == Some(pin)
+    {
+        return Some(bytes);
+    }
+    let bytes = fetch(&format!("{}/{name}", super::ORIGIN), limit).await?;
+    if digest(&bytes).await != Some(pin) {
+        return None;
+    }
+    if let Some(shelf) = shelf
+        && shelf.write(&name, &bytes).await.is_ok()
+    {
+        let mut files = shelf.list().await;
+        files.sort_by_key(|file| file.since_ms);
+        let mut total = files
+            .iter()
+            .fold(0_u64, |sum, f| sum.saturating_add(f.bytes));
+        for file in files {
+            if total <= 200 * 1024 * 1024 {
+                break;
+            }
+            shelf.remove(&file.name).await;
+            total = total.saturating_sub(file.bytes);
+        }
+    }
+    Some(bytes)
+}
+
+/// The page's AVIF decoder reads the same verified first frame as the app.
+pub(crate) async fn plane_still(bytes: Vec<u8>) -> Option<bevy::prelude::Image> {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::js_sys::{Array, Uint8Array};
+    use web_sys::{Blob, ImageBitmap, OffscreenCanvas, OffscreenCanvasRenderingContext2d};
+    let blob =
+        Blob::new_with_u8_array_sequence(&Array::of1(&Uint8Array::from(bytes.as_slice()))).ok()?;
+    let bitmap: ImageBitmap = JsFuture::from(
+        web_sys::window()?
+            .create_image_bitmap_with_blob(&blob)
+            .ok()?,
+    )
+    .await
+    .ok()?
+    .dyn_into()
+    .ok()?;
+    if (bitmap.width(), bitmap.height()) != (1280, 720) {
+        bitmap.close();
+        return None;
+    }
+    let canvas = OffscreenCanvas::new(1280, 720).ok()?;
+    let context: OffscreenCanvasRenderingContext2d =
+        canvas.get_context("2d").ok()??.dyn_into().ok()?;
+    context
+        .draw_image_with_image_bitmap(&bitmap, 0.0, 0.0)
+        .ok()?;
+    bitmap.close();
+    Some(super::poster(
+        context.get_image_data(0., 0., 1280., 720.).ok()?.data().0,
+    ))
+}

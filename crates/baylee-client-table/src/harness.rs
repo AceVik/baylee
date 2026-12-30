@@ -13,3 +13,8 @@
 pub fn passive() -> bool {
     std::env::var("BAYLEE_DEV_PASSIVE").is_ok_and(|v| v == "1")
 }
+
+/// Keep offline picture trials entirely on the compiled card text.
+pub fn offline_pictures() -> bool {
+    passive() && std::env::var_os("BAYLEE_DEV_WORLDS").is_some()
+}

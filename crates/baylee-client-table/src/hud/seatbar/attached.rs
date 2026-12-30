@@ -1611,6 +1611,14 @@ fn spawn_phases(
         seat.player,
         view.is_active(seat.player),
     );
+    if baylee_client_core::planeworld::plane(view).is_some() {
+        commands.entity(caption).insert(plane_ground());
+        if !view.is_active(seat.player) {
+            commands
+                .entity(caption)
+                .insert(TextColor(palette::DOCK_INK));
+        }
+    }
     let timeline = commands
         .spawn((
             Node {
@@ -2103,6 +2111,9 @@ pub(super) fn spawn_turn(
     fonts: &UiFonts,
 ) {
     let panel = frame(commands, root, view.seat, Panel::Turn);
+    if baylee_client_core::planeworld::plane(view).is_some() {
+        commands.entity(panel).insert(plane_ground());
+    }
     let row = commands
         .spawn((
             Node {
@@ -2139,6 +2150,21 @@ pub(super) fn spawn_turn(
         commands.entity(row).add_child(cell);
     }
     commands.entity(panel).add_child(row);
+}
+
+const PLANE_GROUND: Color = Color::srgba(0.018, 0.029, 0.047, 0.82);
+
+fn plane_ground() -> impl Bundle {
+    (
+        BackgroundColor(PLANE_GROUND),
+        BoxShadow::new(
+            Color::srgba(0.018, 0.029, 0.047, 0.76),
+            px(0),
+            px(0),
+            px(3),
+            px(5),
+        ),
+    )
 }
 
 #[cfg(test)]

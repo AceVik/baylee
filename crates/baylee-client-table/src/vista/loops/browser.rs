@@ -275,7 +275,8 @@ pub(super) fn copy(
     let Some(loops) = loops else {
         return;
     };
-    for lp in loops.iter() {
+    let table = loops.table_film();
+    for lp in loops.iter().chain(&table) {
         let mut state = lp.reel.0.borrow_mut();
         if lp.failed.load(Ordering::Acquire) {
             // For the session: nothing of it is wanted again.

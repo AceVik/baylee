@@ -224,6 +224,10 @@ pub enum MenuAction {
     ToggleGameMenu,
     /// Open or dismiss the temporary-action sheet.
     ToggleGrantedActions,
+    /// Read the face-up plane and the last three rolls.
+    TogglePlane,
+    /// Take the displayed offer only while its price and source still match.
+    RollPlanarDie(ObjectId, u32),
     /// Select an exact temporary offer, without paying.
     PickGranted(baylee_core::ids::GrantedActionId),
     /// Confirm one selected temporary action.
@@ -1863,6 +1867,7 @@ pub mod peeks;
 mod preview_keys;
 pub use preview_keys::shift_keycap;
 pub mod administrator;
+pub(crate) mod planeplate;
 pub mod rail;
 pub mod recallnote;
 pub mod revealed;

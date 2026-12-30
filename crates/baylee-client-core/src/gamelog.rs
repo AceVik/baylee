@@ -18,7 +18,6 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use baylee_core::ids::{CardIndex, Defender, ObjectId, PlayerId};
-use baylee_core::planar::PlanarFace;
 use baylee_view::{
     CardIdentity, ClockAnswer, CounterKind, DayNight, GameStatic, LogAbility, LogEntry, LogEvent,
     LogFrom, LogObject, LogPlace, LogTail, LogTarget, LogZone, LossCause, Phase, PlayerView,
