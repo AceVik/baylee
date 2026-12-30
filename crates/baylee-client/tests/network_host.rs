@@ -532,7 +532,9 @@ fn a_table_that_refuses_the_protocol_is_not_dialled_again() {
     }
     let query = query.expect("the table was dialled");
     assert!(
-        query.ends_with(&format!("&protocol={}", baylee_protocol::PROTOCOL_VERSION)),
+        query
+            .split('&')
+            .any(|part| part == format!("protocol={}", baylee_protocol::PROTOCOL_VERSION)),
         "the socket did not say its protocol: {query}"
     );
     for _ in 0..WAIT_TRIES {
