@@ -88,6 +88,16 @@ fn the_cards_of_a_tray_stand_as_they_were_measured() {
         lines.dedup();
         let expected = (count as usize).div_ceil(laid.across);
         assert_eq!(lines.len(), expected, "{count} in {width}: {places:?}");
+        let mut lists = app
+            .world_mut()
+            .query_filtered::<&ComputedNode, With<TrayScroll>>();
+        let list = lists.single(app.world()).expect("the list");
+        assert!(
+            list.content_size().y <= list.size().y + 0.5,
+            "{count} in {width}: {} high in {}",
+            list.content_size().y,
+            list.size().y
+        );
         let mut panels = app
             .world_mut()
             .query_filtered::<(&ComputedNode, &UiGlobalTransform), With<TrayPanel>>();
