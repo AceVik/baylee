@@ -49,7 +49,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use swash::FontRef;
 use swash::scale::ScaleContext;
-use swash::scale::image::Image as SwashImage;
 use swash::shape::ShapeContext;
 
 /// The atlas every card material samples its marks from.

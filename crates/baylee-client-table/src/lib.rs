@@ -83,6 +83,7 @@ pub mod console;
 pub mod deck_frame;
 pub mod depart;
 pub mod dial;
+mod dice;
 pub mod elimination;
 pub mod event_cosmetics;
 pub mod face;
