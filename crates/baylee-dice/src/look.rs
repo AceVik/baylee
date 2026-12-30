@@ -304,7 +304,7 @@ impl Finish {
     /// Whether it is a shadow.
     #[must_use]
     pub fn lies_on_the_felt(&self) -> bool {
-        self.body.w > GROUND - 0.5
+        (self.body.w - GROUND).abs() < 0.5
     }
 
     /// Puts the shadow under `pose`, where the throw's own space is turned
@@ -340,5 +340,24 @@ impl Finish {
             *row = Vec4::from_array(*four);
         }
         (cast * 0.5, width)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Shape, solid::Solid};
+
+    /// A shadow is blended and drawn last. A die taken for one is drawn
+    /// before its own shadow and lies in the dark.
+    #[test]
+    fn no_material_is_taken_for_a_shadow() {
+        for look in Look::DICE.into_iter().chain(Look::COINS) {
+            let paint = look.paint();
+            let body = Body::new(Solid::new(Shape::Coin), paint.rounding());
+            let finish = Finish::die(&paint, &body, Sheet::Plain);
+            assert!(!finish.lies_on_the_felt(), "{look:?}");
+            assert!(finish.shadow().lies_on_the_felt(), "{look:?}");
+        }
     }
 }
