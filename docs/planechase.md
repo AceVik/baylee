@@ -6,8 +6,8 @@ with one planar deck for the whole table (CR 901.15).
 
 **Built so far** is what the parts agree on: the types, their places on the
 wire and in a record, and an arm for each of them in every `match`. No table
-starts with a mode yet: `apply_room_setup` refuses one. What is still to be filled is
-marked in the code, `rg 'Planechase, lane'`.
+starts with a mode yet: `apply_room_setup` refuses one. What is still to be
+filled is marked in the code, `rg 'Planechase, lane'`.
 
 | Piece | Where |
 | --- | --- |
@@ -32,7 +32,7 @@ A development harness deals a planar deck with `decks::deal_named` and
 
 ## Where a table departs from the rules
 
-Decided for the first release (30.12.2026):
+Accepted for the first release:
 
 - **The planar deck may be smaller than forty cards** (CR 901.15a). Only planes
   that play every printed line are in it, at every table size. It cycles, so it
@@ -40,4 +40,4 @@ Decided for the first release (30.12.2026):
 - **In Two-Headed Giant "you" on a plane is one head.** CR 901.12c applies such
   an ability to both members of the planar controller's team. Who may roll and
   what a static ability says follow that; a triggered ability is controlled by
-  one head and speaks of that head.
+  one head and speaks of that head ([fault 97](observed-faults.md)).

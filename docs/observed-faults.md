@@ -4446,3 +4446,14 @@ legacy copy per card.
 
 A watcher that leaves with the others is not part of it: every departure of one
 resolution is one batch to the triggers (CR 603.10a), in both forms.
+
+## Accepted with Planechase, 2026-12-30
+
+### 97. In Two-Headed Giant a plane's triggered ability speaks of one head — KNOWN
+
+By design of the first set, not played yet. CR 901.12c: "any ability of that plane
+or phenomenon that refers to 'you' applies to both members of the planar
+controller's team." Who may roll the planar die and what a plane's static ability
+says follow that. A plane's triggered ability is controlled by one head, the
+planar controller (CR 901.12b), and its "you" is that head alone. To be mended
+with the second set of planes.
