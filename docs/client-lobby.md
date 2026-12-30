@@ -850,10 +850,10 @@ requests and keeps decoded images in memory only.
 
 On native clients, signed-in accounts reuse the encoded artwork of earned
 sleeves and playmats and the event designs visible at their tables. The
-[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/cache.rs)
+[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/way/cache.rs)
 seals these bytes per account under `cosmetics/` in the user's cache. The
-files survive restarts and client upgrades without an expiry date. Guests
-and the seasonal campaign illustration use memory only.
+files survive restarts and client upgrades without an expiry date. Guests,
+a page and the seasonal campaign illustration use memory only.
 
 On a new load the image worker checks the file's authentication, length,
 SHA-256 digest and image dimensions. Central still checks the requested
