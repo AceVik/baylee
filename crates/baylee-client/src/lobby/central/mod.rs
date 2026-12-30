@@ -844,13 +844,14 @@ pub(super) fn sync_gateways(
     mut prefs: bevy::prelude::ResMut<crate::prefs::Prefs>,
 ) {
     if let Some(over) = state.central_handle().filter(|handle| !handle.is_active()) {
-        // Nobody asked for it, so the way back in says why.
+        // Nobody asked for it, so the way back in stands open and says why.
         let why = if over.went_unused() {
             Phrase::WebWentUnused
         } else {
             Phrase::ShellSessionEnded
         };
         logout(&mut state, &mut prefs);
+        back_to_sign_in(&mut state);
         state.lobby.tell(why, &[]);
         return;
     }
@@ -1340,6 +1341,7 @@ mod tests {
             world.run_system_once(sync_gateways).unwrap();
             let state = world.resource::<LobbyState>();
             assert!(state.central_handle().is_none());
+            assert!(state.central_pending(), "Central's sign-in is open");
             assert_eq!(state.lobby.status(), why.text(state.lobby.lang()));
         }
     }
