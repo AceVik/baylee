@@ -119,10 +119,12 @@ pub(super) fn table(duel: crate::Duel, size: Vec2, input: InputClass) -> Table {
             Update,
             (
                 (
+                    crate::input::browser_takes_the_keyboard,
                     crate::input::keyboard,
                     crate::input::pointer_hover,
                     crate::input::pointer,
                     crate::aside::let_a_reason_go,
+                    drag::press_the_cards,
                 )
                     .chain()
                     .before(crate::hud::sync_overlay),

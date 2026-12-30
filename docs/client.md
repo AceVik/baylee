@@ -11321,9 +11321,11 @@ they stand one over the other with an end to press.
 **Cards are carried** (`tray::drag`), as one more way and never the only one.
 A mouse carries from six pixels on. A finger rests 180 ms first, or takes a row
 by its grip; one that moves sooner scrolls the list, and where nothing scrolls
-it carries at once. A card a finger has rested on lifts, so that it is seen to
-come along. What is common with the rows of the trigger sheet is one module
-(`tray::grasp`).
+it carries at once. A card a finger has rested on lifts (of a line its
+picture), so that it is seen to come along. What was pressed is remembered
+before the dialog is drawn anew (`press_the_cards`), which may fall into the
+frame of the press. What is common with the rows of the trigger sheet is one
+module (`tray::grasp`).
 
 - *An order follows its card.* The draft moves with the pointer
   (`Interaction::carry_to`), so the others make room, the numbers change and

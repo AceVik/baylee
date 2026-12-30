@@ -10,6 +10,7 @@ use crate::hud::tray::bar::WaitingBar;
 use crate::shellkit::InputClass;
 use crate::zonehelp::{Offered, ZoneHelp};
 use baylee_client_core::browser::helper::Door;
+use baylee_client_core::guard::Held;
 use baylee_client_kit::elide::ElideText;
 use bevy::text::TextLayoutInfo;
 use bevy::ui::UiGlobalTransform;
@@ -49,7 +50,7 @@ fn cut(table: &mut Table) -> (Vec<Cut>, usize) {
     for (entity, words, line) in lines {
         let mut boxes: Vec<Rect> = Vec::new();
         let mut next = world.get::<ChildOf>(entity).map(ChildOf::parent);
-        let mut ours = false;
+        let (mut ours, mut scrolls) = (false, false);
         while let Some(at) = next {
             ours |= world.get::<TrayPanel>(at).is_some() || world.get::<WaitingBar>(at).is_some();
             let (Some(node), Some(place)) = (
@@ -65,7 +66,19 @@ fn cut(table: &mut Table) -> (Vec<Cut>, usize) {
             if clips || world.get::<UiButton>(at).is_some() {
                 boxes.push(rect);
             }
+            scrolls |= world
+                .get::<Node>(at)
+                .is_some_and(|node| node.overflow.y == OverflowAxis::Scroll);
             if ours {
+                // What does not scroll is in sight from top to bottom.
+                let out = line.min.y < rect.min.y - 1.0 || line.max.y > rect.max.y + 1.0;
+                if out && !scrolls {
+                    found.push(Cut {
+                        words: words.clone(),
+                        line,
+                        inside: rect,
+                    });
+                }
                 break;
             }
             next = world.get::<ChildOf>(at).map(ChildOf::parent);
@@ -89,7 +102,8 @@ fn cut(table: &mut Table) -> (Vec<Cut>, usize) {
 
 /// What the dialog is looked at for: an order of a few cards and of many, a
 /// choice with one of them taken, a long list with the statistics beside it,
-/// one with the assistant beside it, "none of them" asked back, and the bar.
+/// one with the assistant beside it, "none of them" asked back, each reason
+/// for a card to stay, and the bar.
 fn scenes() -> Vec<(&'static str, crate::Duel)> {
     let mut taken = choose(6, 4, 2);
     taken
@@ -106,6 +120,17 @@ fn scenes() -> Vec<(&'static str, crate::Duel)> {
     helped.browser.toggle_helper(Door::Cards);
     let mut sure = choose(6, 4, 2);
     assert!(!sure.means_none(), "it asks back");
+    let mut full = choose(6, 4, 2);
+    for card in [1, 2] {
+        full.interaction.as_mut().expect("asked").toggle(id(card));
+    }
+    full.say_held(Held::Full);
+    let [first, other] = [Held::AnswerFirst, Held::NotOffered].map(|held| {
+        let mut sure = choose(6, 4, 2);
+        assert!(!sure.means_none(), "it asks back");
+        sure.say_held(held);
+        sure
+    });
     let mut aside = choose(6, 4, 2);
     aside.put_the_sheet_down();
     vec![
@@ -115,6 +140,9 @@ fn scenes() -> Vec<(&'static str, crate::Duel)> {
         ("the statistics", counted),
         ("the assistant", helped),
         ("none of them", sure),
+        ("no more than two", full),
+        ("answer first", first),
+        ("not offered", other),
         ("the bar", aside),
     ]
 }

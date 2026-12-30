@@ -365,6 +365,46 @@ fn a_card_let_go_of_beside_the_tray_is_not_chosen() {
     }
 }
 
+/// Names in the player's language come while the player is about to carry: the
+/// dialog is drawn anew in the very frame of the press, and again while the
+/// card is held. It comes along all the same.
+#[test]
+fn a_card_comes_along_though_the_dialog_is_drawn_anew() {
+    for (size, input, touch) in HANDS {
+        let mut table = table(choose(60, 60, 3), size, input);
+        let comes = |table: &mut Table, name: &str| {
+            let name = crate::cardtext::fixture::german("Forest", name, None);
+            let texts = crate::cardtext::CardTexts::filed(name);
+            table.app.insert_resource(texts);
+        };
+        let first = table.listed(0);
+        let from = table.card(first).center();
+        let mut hand = table.hand(touch);
+        if !touch {
+            hand.goes(&mut table.app, from);
+        }
+        let before = drawn(&mut table);
+        comes(&mut table, "Wald");
+        hand.goes_down(&mut table.app, from);
+        let once = drawn(&mut table);
+        assert_ne!(once, before, "{size} {input:?}: drawn anew");
+        table.wait(220);
+        table
+            .app
+            .insert_resource(crate::cardtext::CardTexts::default());
+        table.wait(16);
+        assert_ne!(drawn(&mut table), once, "{size} {input:?}: and again");
+        let tray = table.seen::<TakenTray>(|_| true)[0].center();
+        hand.travels(&mut table.app, tray);
+        table.wait(80);
+        assert!(table.drag().carries(), "{size} {input:?}");
+        assert_eq!(table.seen::<TakenGap>(|_| true).len(), 1, "its place");
+        hand.lets_go(&mut table.app);
+        assert_eq!(table.picked(), [first], "{size} {input:?}");
+        table.is_at_rest();
+    }
+}
+
 /// What may not be chosen does not come along and says why, and so does one
 /// more than the answer may hold.
 #[test]

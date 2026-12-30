@@ -33,10 +33,11 @@ use std::time::Duration;
 /// How long a finger rests on a card before it takes it along. Shorter than
 /// the hold that reads something: this one shows at once what it does.
 const HOLD: Duration = Duration::from_millis(180);
-/// What is held stands this much larger, and by no more than so many pixels:
-/// a row is as wide as its list, and would stand far out of it.
+/// What is held stands this much larger, by no less and no more than so many
+/// pixels: a row's picture would not be seen to, and a row is as wide as its
+/// list.
 const LIFTED: f32 = 1.05;
-const LIFTED_BY: f32 = 12.0;
+const LIFTED_BY: (f32, f32) = (5.0, 12.0);
 /// The least and the most a carried picture is wide, with a pointer and on a
 /// phone.
 const PICTURE: (f32, f32) = (84.0, 132.0);
@@ -443,12 +444,33 @@ pub struct Bench<'w, 's> {
     ground: Ground<'w, 's>,
 }
 
+/// Remembers what was pressed. Before the dialog is drawn anew: where that
+/// falls into the same frame (a name in the player's language has come, the
+/// press itself changes something), the node under the pointer is gone.
+pub fn press_the_cards(
+    (windows, ui, time): (Query<&Window>, Option<Res<UiScale>>, Res<Time>),
+    mut downs: MessageReader<PointerPress>,
+    duel: Res<crate::Duel>,
+    mut drag: ResMut<CardDrag>,
+    ground: Ground,
+) {
+    let drag = drag.bypass_change_detection();
+    let open = duel.browser.is_open() && !crate::triggersheet::stands(&duel);
+    let pixels = Pixels::of(&windows, ui.as_deref());
+    for down in downs.read() {
+        if open && drag.pressed.is_none() && down.button == PointerButton::Primary {
+            let at = down.pointer.location().position;
+            let press = Press::new(down.pointer.id, at, false, time.elapsed());
+            drag.pressed = ground.pressed(down.entity, &duel, press, pixels);
+        }
+    }
+}
+
 /// Carries a card, or scrolls for a finger. After the rebuild that follows
 /// its being taken up.
 pub fn carry_the_cards(
     mut around: Around,
     pointers: Pointers,
-    mut downs: MessageReader<PointerPress>,
     mut drag: ResMut<CardDrag>,
     mut bench: Bench,
 ) {
@@ -458,14 +480,6 @@ pub fn carry_the_cards(
     let looks_away = around.looks_away();
     let open = bench.duel.browser.is_open() && !crate::triggersheet::stands(&bench.duel);
     let pixels = Pixels::of(&around.windows, around.ui.as_deref());
-    for down in downs.read() {
-        if open && drag.pressed.is_none() && down.button == PointerButton::Primary {
-            let at = down.pointer.location().position;
-            let press = Press::new(down.pointer.id, at, false, around.time.elapsed());
-            let ground = &bench.ground;
-            drag.pressed = ground.pressed(down.entity, &bench.duel, press, pixels);
-        }
-    }
     let Some(mut pressed) = drag.pressed else {
         bench.ground.lift(&mut bench.commands, None);
         return;
@@ -868,7 +882,9 @@ impl Placed<'_, '_> {
 /// How many times as large something `wide` stands while it is held, where
 /// one of the interface's units is `unit` wide.
 fn lifted(wide: f32, unit: f32) -> f32 {
-    1.0 + (LIFTED - 1.0).min(LIFTED_BY * unit / wide.max(1.0))
+    let wide = wide.max(1.0);
+    let (least, most) = LIFTED_BY;
+    1.0 + (wide * (LIFTED - 1.0)).clamp(least * unit, most * unit) / wide
 }
 
 /// Draws what is carried under the pointer. After the layout has set it into
@@ -933,10 +949,16 @@ pub fn draw_the_carried(
     } else {
         home.center()
     };
+    // A finger has seen it lift already.
+    let first = if pressed.lifts {
+        lifted(home.width(), unit)
+    } else {
+        1.0
+    };
     placed.draw(
         node,
         from.lerp(to, carried.out),
-        1.0 + (scale - 1.0) * carried.out,
+        first + (scale - first) * carried.out,
     );
 }
 

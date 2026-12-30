@@ -135,11 +135,18 @@ impl Hand {
 
     /// Presses here.
     pub fn presses(&mut self, app: &mut App, at: Vec2) {
+        if self.finger.is_none() {
+            self.goes(app, at);
+        }
+        self.goes_down(app, at);
+    }
+
+    /// Goes down here, where a mouse is already: all of it in one frame.
+    pub fn goes_down(&mut self, app: &mut App, at: Vec2) {
+        self.at = at;
         if self.finger.is_some() {
-            self.at = at;
             self.touches(app, TouchPhase::Started);
         } else {
-            self.goes(app, at);
             self.clicks(app, ButtonState::Pressed);
         }
     }

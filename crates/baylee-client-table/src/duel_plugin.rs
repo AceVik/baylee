@@ -449,6 +449,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                     (
                         crate::aside::reopen_in_time,
                         crate::aside::let_a_reason_go.before(hud::sync_overlay),
+                        hud::tray::drag::press_the_cards,
                     )
                         .before(hud::sync_tray),
                     crate::zonehelp::carry.before(hud::sync_tray),
