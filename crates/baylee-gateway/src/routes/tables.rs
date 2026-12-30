@@ -253,10 +253,23 @@ pub(crate) fn room_preset(
     seats: &[lobby::LobbySeat],
     seed: u64,
 ) -> Result<baylee_core::preset::GamePreset, (StatusCode, Json<ErrorBody>)> {
+    preset_from_seats(blocks, seats, seed, None)
+}
+
+fn preset_from_seats(
+    blocks: &crate::blocks::Blocks,
+    seats: &[lobby::LobbySeat],
+    seed: u64,
+    shared: Option<&lobby::LobbySeat>,
+) -> Result<baylee_core::preset::GamePreset, (StatusCode, Json<ErrorBody>)> {
     let now = time::OffsetDateTime::now_utc();
+    let shared = shared.map(lobby::LobbySeat::played).transpose()?;
     let mut loaded = Vec::with_capacity(seats.len());
     for seat in seats {
-        let deck = seat.played()?;
+        let deck = match &shared {
+            Some(deck) => std::sync::Arc::clone(deck),
+            None => seat.played()?,
+        };
         // Every deck at the table, the house's included, is asked again
         // here: a card blocked after a deck was chosen, or after everyone
         // said ready, still keeps the game from starting (`blocks.rs`).
@@ -379,12 +392,19 @@ fn table_preset(
     baylee_core::preset::GameType::check_hosted(game.setup.game_type.as_ref())
         .map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
     if let Some(lab) = &game.lab {
-        if game.setup.game_type.is_some() {
+        if game.setup.game_type.is_some() || !game.setup.modes.is_none() {
             return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
         }
         return crate::lab::preset(blocks, game, lab);
     }
-    let mut preset = room_preset(blocks, &game.seats, seed)?;
+    let mut preset = if game.setup.modes.same_deck {
+        let host = game
+            .shared_seat()
+            .ok_or_else(|| err(StatusCode::CONFLICT, "the host must choose one deck"))?;
+        preset_from_seats(blocks, &game.seats, seed, Some(host))?
+    } else {
+        room_preset(blocks, &game.seats, seed)?
+    };
     preset.house_rules = game.house_rules.clone();
     baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;

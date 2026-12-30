@@ -140,6 +140,43 @@ impl Row {
     }
 }
 
+/// The public rows of a Same deck table. Commanders are named separately
+/// and may also occur among the main rows, as in a saved deck.
+///
+/// @description The host's card rows without private notes or identifiers.
+/// @openapi
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SharedDeck {
+    /// Main deck, including the rows chosen as commanders.
+    pub cards: Vec<String>,
+    /// Cards outside the main deck.
+    pub sideboard: Vec<String>,
+    /// Leaders by name.
+    pub commanders: Vec<String>,
+}
+
+impl SharedDeck {
+    /// The first fence starts a private note. Card names never contain it.
+    #[must_use]
+    pub fn from_rows(cards: &[String], sideboard: &[String], commanders: &[String]) -> Self {
+        let public = |rows: &[String]| {
+            rows.iter()
+                .filter_map(|row| {
+                    let row = row
+                        .split_once('#')
+                        .map_or(row.as_str(), |(text, _)| text.trim_end());
+                    (!row.is_empty()).then(|| row.to_owned())
+                })
+                .collect()
+        };
+        Self {
+            cards: public(cards),
+            sideboard: public(sideboard),
+            commanders: public(commanders),
+        }
+    }
+}
+
 /// Why a row could not be read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum RowError {

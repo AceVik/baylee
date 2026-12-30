@@ -180,6 +180,11 @@ fn product(source: &DraftSource) -> DraftProduct {
         DraftSource::Edition { set } => (ProductKind::Edition, Some(set.clone())),
         DraftSource::Booster { set } => (ProductKind::Booster, Some(set.clone())),
         DraftSource::Cube { .. } => (ProductKind::Cube, None),
+        DraftSource::Sealed { set } => (ProductKind::Sealed, Some(set.clone())),
+        DraftSource::Chaos { sets } => (
+            ProductKind::Chaos,
+            sets.as_ref().map(|sets| sets.join(" + ")),
+        ),
     };
     DraftProduct {
         kind,
@@ -275,13 +280,15 @@ impl Table {
             self.room.players.push("AI".into());
         }
         let house = (0..self.room.seats).map(|seat| seat != 0).collect();
-        self.draft = Some(Draft::new(&self.source, house, 7).map_err(|why| refused(&why))?);
+        let draft = Draft::new(&self.source, house, 7).map_err(|why| refused(&why))?;
+        self.room.product = Some(draft.product(&self.source));
+        self.draft = Some(draft);
         Ok(())
     }
 
     /// The chair each other chair meets in a round: a round-robin's circle.
     fn meets(&self, seat: usize, round: usize) -> usize {
-        let last = self.room.seats - 1;
+        let last = self.room.seats.next_multiple_of(2) - 1;
         let spin = round - 1;
         let on = |at: usize| {
             if at == 0 {
@@ -303,7 +310,7 @@ impl Table {
                 wins: 0,
                 losses: 0,
                 draws: 0,
-                matches: (1..self.room.seats)
+                matches: (1..self.room.seats.next_multiple_of(2))
                     .map(|round| DraftMatch {
                         opponent: self.meets(seat, round),
                         result: MatchResult::Open,
@@ -318,6 +325,10 @@ impl Table {
         let at = self.round - 1;
         for row in &mut self.rows {
             let other = row.matches[at].opponent;
+            if other == self.room.seats {
+                row.matches[at].result = MatchResult::Skipped;
+                continue;
+            }
             let won = (row.seat < other) != (self.round.is_multiple_of(3));
             row.matches[at].result = if won {
                 row.wins += 1;
@@ -342,7 +353,7 @@ impl Table {
     }
 
     fn reading(&self, left: Option<u64>) -> DraftTable {
-        let rounds = self.room.seats - 1;
+        let rounds = self.room.seats.next_multiple_of(2) - 1;
         let view = self.draft.as_ref().and_then(|draft| draft.view(0));
         let done = self.round > rounds;
         let paired = !done
@@ -356,7 +367,9 @@ impl Table {
             seconds_left: left.filter(|_| !done),
             round: self.round.min(rounds),
             rounds,
-            opponent: paired.then(|| self.meets(0, self.round)),
+            opponent: paired
+                .then(|| self.meets(0, self.round))
+                .filter(|&i| i < self.room.seats),
             waiting: false,
             done,
             view,

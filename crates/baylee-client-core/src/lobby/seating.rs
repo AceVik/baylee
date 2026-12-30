@@ -479,6 +479,14 @@ impl Lobby {
 
     /// Says whether this player is ready to play.
     pub fn set_ready(&mut self, game_id: &str, ready: bool) -> Option<LobbyRequest> {
+        if ready
+            && self.games().iter().any(|game| {
+                game.id == game_id && game.setup.modes.same_deck && game.shared_deck.is_none()
+            })
+        {
+            self.note(Phrase::RoomSharedWait);
+            return None;
+        }
         if self.busy || !self.has_a_performer() {
             return None;
         }

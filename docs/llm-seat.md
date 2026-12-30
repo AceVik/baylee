@@ -1702,6 +1702,13 @@ the same caps (`BAYLEE_SEAT_CONFIG` passes through).
 
 ## Deck building
 
+For an already seated Sealed player, `Lobby::build_sealed` reads that
+session's deal and asks the model for its main deck. Each pool starts a
+fresh conversation. The prompt explains that all six boosters belong to
+that player, counts the copies and lists the five unlimited basic lands.
+The seat checks the answer against the pool before sending it to the same
+room. The draft's usual deadline and house suggestion still apply.
+
 For a live model's `deck build` and `deck improve`, pass `--ranked-account Name#tag`.
 The tool reads the AI's current public player league for this format from
 Central before booking any spend. A failed look-up stops the run. A new

@@ -63,6 +63,11 @@ pub struct Room {
     /// The table's pace.
     #[serde(default)]
     pub clock: RoomClock,
+    /// Includes the host's Same deck switch before this seat joins.
+    #[serde(default)]
+    pub setup: baylee_core::preset::RoomSetup,
+    /// Only a seated participant can see the host's public rows.
+    pub shared_deck: Option<baylee_core::deckrow::SharedDeck>,
     /// The chairs.
     #[serde(default)]
     pub seats: Vec<RoomSeat>,
@@ -96,6 +101,11 @@ pub struct RoomSeat {
 }
 
 impl Room {
+    fn should_ready(&self) -> bool {
+        (!self.setup.modes.same_deck || self.shared_deck.is_some())
+            && self.seats.iter().any(|seat| seat.you && !seat.ready)
+    }
+
     /// Whether the room is still being set up.
     #[must_use]
     pub fn waiting(&self) -> bool {
@@ -568,7 +578,7 @@ impl Lobby {
             match self.room(session, game_id).await? {
                 Some(room) if room.playing() => return Ok(()),
                 Some(room) if room.waiting() => {
-                    if room.seats.iter().any(|seat| seat.you && !seat.ready) {
+                    if room.should_ready() {
                         self.ready(session, game_id).await?;
                     }
                     tokio::time::sleep(every).await;
@@ -807,7 +817,17 @@ impl Lobby {
         loop {
             match self.chair_status(chair).await? {
                 Some(status) if status.state == "playing" => return Ok(()),
-                Some(status) if status.state == "waiting" => tokio::time::sleep(every).await,
+                Some(status) if status.state == "waiting" => {
+                    // A host can replace the shared list while we wait.
+                    if status.mcp_deck_locked
+                        && !status.ready
+                        && let Some(mut deck) = status.deck
+                    {
+                        deck.resolve()?;
+                        self.chair_ready(chair).await?;
+                    }
+                    tokio::time::sleep(every).await;
+                }
                 Some(status) => bail!("the room {} is {}", chair.game_id, status.state),
                 None => bail!(
                     "the room {} is gone, or its host took the chair back",
@@ -815,6 +835,36 @@ impl Lobby {
                 ),
             }
         }
+    }
+
+    /// Register the signed-in seat's current Sealed pool. The room id
+    /// accompanies the answer even if the table moved while the model worked.
+    ///
+    /// # Errors
+    /// Refuses a missing or closed pool, an invalid reply or a failed request.
+    pub async fn build_sealed(
+        &self,
+        session: &Session,
+        settings: crate::llm::Settings,
+        credentials: crate::llm::Credentials,
+        budget: Duration,
+    ) -> anyhow::Result<()> {
+        let path = "/lobby/draft";
+        let answer = self.call("GET", path, Some(&session.token), None).await?;
+        let lobby: baylee_cards::draft::DraftLobby =
+            serde_json::from_value(answer.expect_ok("read the draft")?.body)?;
+        let table = lobby.current.context("no seated draft")?;
+        let request =
+            crate::deckbuild::sealed::build(&table, settings, credentials, budget).await?;
+        self.call(
+            "POST",
+            path,
+            Some(&session.token),
+            Some(serde_json::to_value(request)?),
+        )
+        .await?
+        .expect_ok("register the Sealed deck")?;
+        Ok(())
     }
 
     /// A ticket for one upgrade of the seat's socket (`POST /ws-ticket`),
@@ -1093,6 +1143,24 @@ mod tests {
     fn an_id_is_escaped_for_an_address() {
         assert_eq!(escape("0193-abc_d"), "0193-abc_d");
         assert_eq!(escape("a b/c?"), "a%20b%2Fc%3F");
+    }
+
+    #[test]
+    fn same_deck_guest_waits_to_read_the_list_before_saying_ready() {
+        let mut room: Room = serde_json::from_value(serde_json::json!({
+            "id": "shared", "state": "waiting", "setup": {"modes":{"same_deck":true}},
+            "seats": [{"seat":1,"you":true}]
+        }))
+        .unwrap();
+        assert!(!room.should_ready());
+        room.shared_deck = Some(baylee_core::deckrow::SharedDeck::from_rows(
+            &["60 Forest".into()],
+            &[],
+            &[],
+        ));
+        assert!(room.should_ready());
+        room.seats[0].ready = true;
+        assert!(!room.should_ready());
     }
 
     #[test]

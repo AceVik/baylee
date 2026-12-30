@@ -17,6 +17,9 @@ pub(crate) enum Action {
     Decade(Option<u16>),
     ClearSearch,
     Set(SetCode),
+    Product(Option<baylee_cards::draft::ProductKind>),
+    Mix(SetCode),
+    RandomSets,
     AllSets,
     Deck(usize),
     Paste,
@@ -182,6 +185,9 @@ impl Action {
             | Self::Decade(_)
             | Self::ClearSearch
             | Self::Set(_)
+            | Self::Product(_)
+            | Self::Mix(_)
+            | Self::RandomSets
             | Self::AllSets
             | Self::Deck(_)
             | Self::Paste
@@ -245,6 +251,21 @@ impl Action {
             Self::Set(code) => {
                 door.chosen = Some(code);
                 door.sheet = true;
+            }
+            Self::Product(kind) => {
+                door.product = kind;
+                door.chaos.clear();
+            }
+            Self::RandomSets => door.chaos.clear(),
+            Self::Mix(code) => {
+                if door.chaos.contains(&code) {
+                    door.chaos.retain(|chosen| *chosen != code);
+                } else if door.chaos.len() < 3 {
+                    door.chaos.push(code);
+                }
+                if door.chaos.len() < 3 {
+                    door.sheet = false;
+                }
             }
             Self::AllSets => {
                 door.chosen = None;

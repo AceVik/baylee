@@ -3,7 +3,8 @@
 //! registry deals the packs.
 
 use baylee_cards::draft::{
-    DraftSet, DraftSets, DraftSource, FACES, MISSING_NAMED, PackKind, PackSlot, SlotKind,
+    DraftSet, DraftSets, DraftSource, FACES, MISSING_NAMED, PackKind, PackSlot, ProductKind,
+    SlotKind,
 };
 
 /// A list longer than this is no answer of a gateway.
@@ -14,6 +15,7 @@ const MAX_NAME: usize = 200;
 /// The choice of sets while a table is being made.
 #[derive(Clone, Debug, Default)]
 pub struct SetShelf {
+    products: Vec<ProductKind>,
     sets: Vec<DraftSet>,
     pick_seconds: Option<u32>,
     build_seconds: Option<u32>,
@@ -33,6 +35,7 @@ impl SetShelf {
         };
         let known = |seconds: u32| (seconds > 0).then_some(seconds);
         *self = Self {
+            products: answer.products,
             pick_seconds: known(answer.pick_seconds),
             build_seconds: known(answer.build_seconds),
             sets: answer.sets,
@@ -71,6 +74,12 @@ impl SetShelf {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.sets.is_empty()
+    }
+
+    /// Additional products must be advertised explicitly.
+    #[must_use]
+    pub fn offers(&self, product: ProductKind) -> bool {
+        self.products.contains(&product)
     }
 
     /// Whether this gateway opens the set's real boosters.

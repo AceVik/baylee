@@ -311,9 +311,16 @@ fn cube_rows(rows: &[String]) -> Option<Vec<String>> {
         .collect()
 }
 
+fn sealed(room: &DraftRoom) -> bool {
+    room.product
+        .as_ref()
+        .is_some_and(|p| p.kind == baylee_cards::draft::ProductKind::Sealed)
+}
+
 fn valid_room(room: &DraftRoom) -> bool {
     valid_id(&room.id).is_some()
-        && matches!(room.seats, 2 | 4 | 6 | 8)
+        && (2..=8).contains(&room.seats)
+        && (room.seats.is_multiple_of(2) || sealed(room))
         && (1..=room.seats).contains(&room.players.len())
         && room.name.len() <= 240
         && room.players.iter().all(|p| p.len() <= 256)
@@ -336,7 +343,7 @@ fn read_lobby(bytes: &[u8]) -> Option<DraftLobby> {
     if let Some(table) = &lobby.current {
         let n = table.room.seats;
         if !valid_room(&table.room)
-            || table.rounds != n - 1
+            || table.rounds != n.next_multiple_of(2) - 1
             || !(1..=table.rounds).contains(&table.round)
             || table.opponent.is_some_and(|i| i >= n)
             || table
@@ -353,7 +360,14 @@ fn read_lobby(bytes: &[u8]) -> Option<DraftLobby> {
                 || view.ready.len() != n
                 || !(1..=6).contains(&view.rounds)
                 || !(1..=view.rounds).contains(&view.round)
-                || !(1..=20).contains(&view.pick)
+                || if sealed(&table.room) {
+                    view.pick != 0
+                        || !view.pack.is_empty()
+                        || view.rounds != 6
+                        || view.phase == baylee_cards::draft::DraftPhase::Picking
+                } else {
+                    !(1..=20).contains(&view.pick)
+                }
                 || view.pack.len() > 20
                 || view.pool.len() > 120
                 || view.main.len() > MAX_MAIN
@@ -395,6 +409,44 @@ mod tests {
         assert!(cube_rows(&["1 private group label".to_owned()]).is_none());
         assert!(cube_rows(&["1 Cryptic Spires circles=WU".to_owned()]).is_none());
         assert!(valid_id("../other/path").is_none());
+    }
+
+    #[test]
+    fn a_sealed_deal_has_no_pick_and_can_rotate_past_an_empty_chair() {
+        let set = baylee_draft::draft_sets(|_| true)
+            .sets
+            .into_iter()
+            .find(baylee_cards::draft::DraftSet::full_size)
+            .unwrap();
+        let source = DraftSource::Sealed { set: set.code };
+        let draft = Draft::new(&source, vec![false, true, true], 7).unwrap();
+        let mut table = DraftTable {
+            room: DraftRoom {
+                id: Uuid::now_v7().to_string(),
+                name: "Friday".to_owned(),
+                seats: 3,
+                players: vec!["Ada".to_owned(), "AI".to_owned(), "AI".to_owned()],
+                product: Some(draft.product(&source)),
+                locked: false,
+            },
+            view: draft.view(0),
+            host: true,
+            game_id: None,
+            seconds_left: Some(599),
+            round: 1,
+            rounds: 3,
+            opponent: None,
+            waiting: false,
+            done: false,
+        };
+        let read = |current: &DraftTable| {
+            read_lobby(
+                &serde_json::to_vec(&serde_json::json!({"rooms":[], "current":current})).unwrap(),
+            )
+        };
+        assert_eq!(read(&table).unwrap().current.as_ref(), Some(&table));
+        table.room.product = None;
+        assert!(read(&table).is_none());
     }
 
     #[test]

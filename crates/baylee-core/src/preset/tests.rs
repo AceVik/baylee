@@ -983,6 +983,7 @@ fn with_modes(cards: u32) -> GamePreset {
             sets: vec![PlanarSet::First2009],
         }),
         five_lands: true,
+        same_deck: false,
     };
     game.house_rules.planar_deck = (0..cards)
         .map(|card| DeckEntry {

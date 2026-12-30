@@ -27,6 +27,16 @@ pub enum DraftSource {
         /// A code from [`super::DraftSets`].
         set: String,
     },
+    /// Open six full-size boosters directly into each player's private pool.
+    Sealed {
+        /// A complete set with full-size boosters.
+        set: String,
+    },
+    /// One full-size booster from a different set each round.
+    Chaos {
+        /// In opening order. Leave out to have the host draw three sets.
+        sets: Option<[String; 3]>,
+    },
 }
 
 impl DraftSource {

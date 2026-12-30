@@ -232,7 +232,9 @@ fn seat_card(
     }
 
     deck::summary(commands, card, line, chair, &mut walk);
-    if let Some(drawn) = state.ai_decks.drawn(&game.id, seat.seat) {
+    if !game.setup.modes.same_deck
+        && let Some(drawn) = state.ai_decks.drawn(&game.id, seat.seat)
+    {
         let said = parts::line(
             commands,
             kit,
@@ -245,7 +247,11 @@ fn seat_card(
     // Ready: a large toggle on my own card (the host starts instead).
     if seat.you && !game.yours {
         let ready = game.i_am_ready();
-        let own_deck = !seat.deck.is_empty();
+        let has_deck = if game.setup.modes.same_deck {
+            game.shared_deck.is_some()
+        } else {
+            !seat.deck.is_empty()
+        };
         let words = crate::lobby::parts::line(
             commands,
             kit,
@@ -259,7 +265,7 @@ fn seat_card(
             ready,
             Press::Room(RoomPress::Ready(index, !ready)),
         );
-        if !own_deck || lobby.busy() {
+        if !has_deck || lobby.busy() {
             commands
                 .entity(toggle)
                 .insert(crate::shellkit::controls::Disabled);
@@ -267,8 +273,10 @@ fn seat_card(
                 commands,
                 toggle,
                 kit,
-                if own_deck {
+                if has_deck {
                     Phrase::VeilTalking.text(lang)
+                } else if game.setup.modes.same_deck {
+                    Phrase::RoomSharedWait.text(lang)
                 } else {
                     Phrase::PlayPickToStart.text(lang)
                 },

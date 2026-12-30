@@ -528,7 +528,7 @@ pub(super) fn summary(
     let game = &state.lobby.games()[index];
     let lang = kit.lang();
     let mine = can_pick_deck(game, seat, crate::lobby::lan::alone(state));
-    let set = if aidecks::unmanned(seat) {
+    let set = if !game.setup.modes.same_deck && aidecks::unmanned(seat) {
         state.lobby.chair_decks(&game.id, seat.seat)
     } else {
         &[]

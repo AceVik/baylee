@@ -285,6 +285,7 @@ const DECK: [&str; 8] = [
 
 pub(crate) fn context() -> GameContext {
     GameContext {
+        same_deck: false,
         game_id: "golden".into(),
         seat: ME,
         seats: 2,
@@ -617,6 +618,7 @@ fn precon() -> GameContext {
         commanders,
     };
     GameContext {
+        same_deck: false,
         game_id: "precon".into(),
         seats: 4,
         teams: vec![None; 4],

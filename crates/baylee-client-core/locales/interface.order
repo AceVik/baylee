@@ -5180,6 +5180,14 @@ DraftTitle
 DraftSets
 DraftBaylee
 DraftCube
+DraftRegular
+DraftSealed
+DraftSealedHelp
+DraftChaos
+DraftChaosHelp
+DraftRandomSets
+RoomSharedList
+RoomSharedWait
 DraftOpen
 DraftAllSets
 DraftComplete

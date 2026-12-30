@@ -94,10 +94,7 @@ fn the_create_sheet_and_presets_use_the_same_combinations() {
         assert_eq!(kind.compatible_modes(&modes), kind.rules().planechase);
         assert_eq!(kind.rules().commander, kind != GameType::Archenemy);
     }
-    assert_eq!(
-        GameType::TwoHeadedGiant.rules().same_deck,
-        SameDeck::CommanderOnly
-    );
+    assert_eq!(GameType::TwoHeadedGiant.rules().same_deck, SameDeck::Any);
     assert_eq!(GameType::Traitor.seat_bounds(), 4..=8);
     assert_eq!(GameType::Star.initial_teams(5), Some(vec![None; 5]));
     let mut room = RoomSetup {

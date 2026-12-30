@@ -114,6 +114,7 @@ fn chosen(name: &str) -> DeckState {
 
 fn table(number: u8, state: TableState, chairs: Vec<ChairView>) -> TableView {
     TableView {
+        shared_deck: None,
         id: id(0x100 + u128::from(number)),
         number,
         state,

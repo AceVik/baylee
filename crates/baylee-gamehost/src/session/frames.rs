@@ -156,6 +156,11 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
                 game_id: self.game_id.clone(),
                 view_version: baylee_view::VIEW_VERSION,
                 statics: frame.statics,
+                shared_list: if frame.more.is_empty() {
+                    self.shared_list.clone()
+                } else {
+                    None
+                },
                 more: frame.more,
             })),
         }

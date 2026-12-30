@@ -44,6 +44,7 @@ pub fn question(budget: Duration) -> Request {
     let me = PlayerId::new(0);
     Request {
         context: Arc::new(GameContext {
+            same_deck: false,
             game_id: "canary".into(),
             seat: me,
             seats: 2,

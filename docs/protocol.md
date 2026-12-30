@@ -7565,12 +7565,25 @@ externally tagged object, for example
 
 | Command | Accepted fields and effect |
 |---|---|
-| `Create` | `name`, `seats` (2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
+| `Create` | `name`, `seats` (2 through 8 for Sealed, otherwise 2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
 | `Join` | `id` and optionally `password` or `invite`. Take a free seat in a waiting draft. |
 | `Start` | `id`. Only the host can start. The house fills empty chairs. |
 | `Leave` | `id`. A waiting host hands the table to the next player. After dealing the house takes the chair for the remainder of the draft. Leaving a draft does not concede a running duel. |
 | `Act` | `id`, `action`. Send `{"Pick":{"round":1,"pick":1,"index":0}}` with the current one-based booster and pick and zero-based card position. During construction send `{"Submit":{"main":[…]}}` with one card index per copy, or `"AutoBuild"` to register the suggestion. |
 | `Play` | `id`, `round` from the current pairing. Both people must accept. A house opponent plays immediately. |
+
+Only offer `Sealed` and `Chaos` where `GET /lobby/draft/sets` names them
+in `products`. Neither is available if that field is absent. Both use
+complete sets with full-size boosters (at least twelve cards).
+`Sealed` takes one `set`. Each chair receives its six boosters directly
+in its private pool and starts in `Building` with an empty pack and pick
+zero. An odd pod has as many rounds as chairs. Each chair skips one round
+with no opponent and no result. In standings this is a skipped match with
+the number of chairs as its opponent index.
+`Chaos` takes `sets`, three distinct codes in opening order. Omit it or
+send null for a server draw without replacement. The room's product names
+the three codes. Each round deals the same set to every chair. This leaves
+the six small boosters of `Edition` code `CHAOS` unchanged.
 
 `Baylee` takes an optional set code and `Cube` takes `cards`, English names
 or counted rows, 45 copies per seat minimum and 1,000 copies maximum.
@@ -8495,13 +8508,26 @@ ordinary-only.
 ### Table modes
 
 `RoomSetup.modes` is what a host switched on beside the game type.
-Ordinary games, including Two-Headed Giant, allow both modes together.
-Star allows five lands alone. A table without modes omits the field.
+The switches can be combined wherever the game type allows them. A table
+without modes omits the field.
 
 | Field | Mode |
 | --- | --- |
 | `planechase.sets` | [Planechase](planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
 | `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
+| `same_deck` | Each player shuffles a separate copy of the host's list. |
+
+Same deck works with any supported game type and its other modes. In
+the waiting room only the host chooses a deck. Seated players receive
+`shared_deck` with the main rows, commander names and sideboard, stripped
+of notes and without collection or folder data. Changing that choice
+clears readiness. On succession the new host must choose again. A rematch
+keeps the shared list everyone saw, even if the host edited the saved deck.
+Each seat keeps its own sleeve and playmat.
+Each seat's whole `GameStaticMsg` includes `shared_list`, the registered
+card indices in the three zones before shuffling, so a bridge also knows
+the list on reconnect. Other games omit it. No shuffle seed or library
+order is sent.
 
 - **Which switches to offer.** `GET /info` gives `table_modes` in the same
   shape as `setup.modes`, with all supported switches on and all supported

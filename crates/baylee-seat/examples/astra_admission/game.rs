@@ -534,6 +534,7 @@ fn contexts(
             "The requested, uploaded, and engine decks differ for seat {seat}"
         );
         contexts.push(Arc::new(GameContext {
+            same_deck: preset.house_rules.modes.same_deck,
             game_id: receipt.game.clone(),
             seat: PlayerId::new(seat as u8),
             seats: 2,
