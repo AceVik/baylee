@@ -233,7 +233,8 @@ finger can answer a controller can answer too.
 - **The signs**: whatever names a key names the controller's button instead while
   one is in hand (`pad::sign`): the answers, on a telephone too, the way out of a
   sheet and of a reveal. Most answers have none written on them. Accept's sign
-  then stands at the corner of the ring, or over the card under the cursor if the
+  then stands at the lower corner of the ring (at the upper one a cross means
+  "close"), or over the card under the cursor if the
   question takes it, and Send's at the button that it presses
   (`pad/overlay/badge.rs`). The rows of a sheet lose their digits. A telephone's
   sheet does not speak of tapping and holding.

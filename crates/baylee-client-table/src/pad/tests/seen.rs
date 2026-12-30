@@ -6,7 +6,7 @@ use baylee_client_core::test_support::statics;
 use baylee_engine::choice::{LegalActions, Pending};
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
-use super::super::overlay::menu::{GROUND, HUB, Part, share};
+use super::super::overlay::menu::{GROUND, HUB, Part, stands};
 use super::PadButton::{Down, East, Left, Menu, Right, South, StickRight, TriggerLeft as MENU, Up};
 use super::answers::board;
 use super::whole::whole_in;
@@ -173,7 +173,14 @@ fn the_menu_has_room_for_its_words() {
     for size in [DESK, PHONE] {
         let mut bench = playing(size);
         #[allow(clippy::cast_precision_loss)] // a window
-        let (middle, by) = (size.as_vec2() / 2.0, share(size.y as f32));
+        let ui = bench
+            .app
+            .world()
+            .get_resource::<UiScale>()
+            .map_or(1.0, |ui| ui.0);
+        let (by, foot) = stands(size.y as f32, ui);
+        let middle = (size.as_vec2() - Vec2::Y * foot) / 2.0;
+        assert_eq!(foot > 0.0, size == DESK, "clear of the answers at a desk");
         for lang in Lang::ALL {
             bench
                 .app

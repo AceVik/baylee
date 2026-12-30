@@ -162,8 +162,9 @@ fn disc(commands: &mut Commands, across: f32) -> Entity {
         .id()
 }
 
-/// What holds a disc in the middle of the window, above everything.
-fn middle() -> impl Bundle {
+/// What holds a disc in the middle of the window, above everything, `foot`
+/// left free under it.
+fn middle(foot: Val) -> impl Bundle {
     (
         Node {
             position_type: PositionType::Absolute,
@@ -171,6 +172,7 @@ fn middle() -> impl Bundle {
             height: percent(100),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
+            padding: UiRect::bottom(foot),
             ..default()
         },
         above(z::TOOLTIP - 1),
@@ -255,5 +257,7 @@ fn skip(
     );
     commands.entity(ground).add_child(text);
     commands.entity(ring).add_child(ground);
-    commands.spawn((Skips(stage), middle())).add_child(ring);
+    commands
+        .spawn((Skips(stage), middle(Val::ZERO)))
+        .add_child(ring);
 }

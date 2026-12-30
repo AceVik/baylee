@@ -72,7 +72,9 @@ fn a_resting_picture_leaves_the_middle_free() {
                     let drawn = Rect::from_corners(place, place + panel);
                     let clear = |other: Rect| drawn.intersect(other).is_empty();
                     let told = format!("{window}: {card:?} {keep_out:?} -> {drawn:?}");
-                    assert!(clear(card), "over the card: {told}");
+                    // Held open on a telephone it is what the hand is read
+                    // from, and must not leap to the other side for a card.
+                    assert!(floor == 0.0 || clear(card), "over the card: {told}");
                     assert!(keep_out.is_none_or(clear), "over the sheet: {told}");
                     let inner = Rect::from_center_size(
                         window / 2.0,

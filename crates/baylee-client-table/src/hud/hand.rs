@@ -1012,7 +1012,10 @@ fn at_a_side(card: Rect, panel: Vec2, window: Vec2, keep_out: Option<Rect>, held
             if both.is_empty() { 0.0 } else { both.width() }
         };
         let middle = Rect::new(from, 0.0, to, window.y);
-        1000.0 * (shares(card) + keep_out.map_or(0.0, shares))
+        // Held open to be read over the hand itself, it stays on its side.
+        let own = if foot > 0.0 { 1000.0 } else { 0.0 };
+        own * shares(card)
+            + 1000.0 * keep_out.map_or(0.0, shares)
             + 10.0 * shares(middle)
             + (place.center().x - card.center().x).abs()
     };

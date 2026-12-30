@@ -52,9 +52,18 @@ const fn marks(deed: Action) -> (char, Option<char>) {
 }
 
 /// How large the menu is drawn in a window `high` points tall, as a share of
-/// its size at a desk.
-pub(in crate::pad) fn share(high: f32) -> f32 {
-    (high * TALL / GROUND).min(1.0)
+/// its size at a desk, and how much is left free under it: the hand and the
+/// answers, where the table over them has the room.
+pub(in crate::pad) fn stands(high: f32, ui: f32) -> (f32, f32) {
+    /// The menu is not made smaller than this to leave them free.
+    const LEAST: f32 = 0.85;
+    let foot = crate::hud::HAND_ZONE_H * ui;
+    let share = |high: f32| (high * TALL / GROUND).min(1.0);
+    if share(high - foot) >= LEAST {
+        (share(high - foot), foot)
+    } else {
+        (share(high), 0.0)
+    }
 }
 
 /// The slice `at` filled, and the rest left as the ground is.
@@ -148,7 +157,11 @@ impl Draws<'_, '_, '_> {
             across + aside * self.long(FAR),
             across - up * self.long(FAR),
         );
-        let ink = if lit { DOCK_GROUND } else { DOCK_INK };
+        let ink = if lit {
+            DOCK_GROUND.with_alpha(1.0)
+        } else {
+            DOCK_INK
+        };
         let (large, small) = marks(deed);
         let place = self
             .commands
@@ -281,7 +294,8 @@ pub(super) fn menu(
     mut commands: Commands,
 ) {
     let high = windows.single().map_or(720.0, Window::height);
-    let by = share(high);
+    let ui = ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON));
+    let (by, foot) = stands(high, ui);
     let drawn = hand
         .signs()
         .filter(|_| wheel.open)
@@ -301,7 +315,7 @@ pub(super) fn menu(
         lang: settings.map_or(Lang::En, |settings| Lang::of(&settings.lang)),
         signs: drawn.1,
         by,
-        ui: ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON)),
+        ui,
     };
     let across = draws.long(GROUND);
     let ground = disc(draws.commands, across);
@@ -318,5 +332,7 @@ pub(super) fn menu(
     }
     parts.push(draws.middle(wheel.at.map(|at| WHEEL[at])));
     draws.commands.entity(ground).add_children(&parts);
-    commands.spawn((drawn, middle())).add_child(ground);
+    commands
+        .spawn((drawn, middle(px(foot / ui))))
+        .add_child(ground);
 }

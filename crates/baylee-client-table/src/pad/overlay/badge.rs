@@ -126,8 +126,8 @@ pub(super) fn badges(
             {
                 let heard = pads.ripe() && at.hears(pads.guard(), clock.elapsed_secs_f64());
                 let place = drawn_at(node, place);
-                let corner = Vec2::new(place.max.x, place.min.y) / by;
-                badge(Action::ActivateCard, heard, corner);
+                // Not the upper corner, where a cross means "close".
+                badge(Action::ActivateCard, heard, place.max / by);
             }
         } else if let Some(card) = cards.focus().filter(|at| carries.takes(at.card)) {
             let top = Vec2::new(card.place.center().x, card.place.min.y);

@@ -42,6 +42,19 @@ impl Row {
         f32::from(self.lines) * LINE
     }
 
+    /// The size of its type: as large as its lines hold the words broken where
+    /// they are broken, and never too small to read.
+    fn size(&self, space: f32, widths: &Widths<'_>) -> f32 {
+        const SMALLEST: f32 = 11.0;
+        let em = widths.marked(&self.text).max(1.0);
+        let lines = usize::from(self.lines);
+        let mut size = (0.89 * f32::from(self.lines) * space / em).clamp(SMALLEST, 14.0);
+        while lines > 1 && size > SMALLEST && broken(&self.text, space / size, widths) > lines {
+            size = (size - 0.5).max(SMALLEST);
+        }
+        size
+    }
+
     fn spawn(
         self,
         commands: &mut Commands,
@@ -67,12 +80,12 @@ impl Row {
                 Pickable::IGNORE,
             ))
             .id();
+        let em = widths.marked(&self.text).max(1.0);
+        let scale = self.size(space, widths);
         for pip in self.before {
             let icon = crate::manaui::spawn_pip(commands, fonts, pip, size);
             commands.entity(row).add_child(icon);
         }
-        let em = widths.marked(&self.text).max(1.0);
-        let scale = (0.89 * f32::from(self.lines) * space / em).clamp(11.0, 14.0);
         let font = if self.color == palette::DOCK_INK {
             tf(fonts, scale)
         } else {
@@ -104,6 +117,24 @@ impl Row {
         }
         row
     }
+}
+
+/// How many lines `text` takes, broken between its words, where `room` ems of
+/// it stand beside each other.
+fn broken(text: &str, room: f32, widths: &Widths<'_>) -> usize {
+    /// The bold cut is as much wider than the one that is measured.
+    const BOLD: f32 = 1.06;
+    let space = widths.marked(" ") * BOLD;
+    let (mut lines, mut at) = (1, 0.0);
+    for word in text.split_whitespace() {
+        let word = widths.marked(word) * BOLD;
+        if at > 0.0 && at + space + word > room {
+            (lines, at) = (lines + 1, word);
+        } else {
+            at += word + if at > 0.0 { space } else { 0.0 };
+        }
+    }
+    lines
 }
 
 /// Keep the start of a long cost visible. Centering an overflowing paragraph
