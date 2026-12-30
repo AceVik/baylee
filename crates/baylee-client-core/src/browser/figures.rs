@@ -66,7 +66,7 @@ pub struct Figures {
     pub costs: Vec<u32>,
     /// How many cards of each mana value, where that says something.
     pub curve: Option<[usize; COLUMNS]>,
-    /// How many cards of each colour, in the colours' own order.
+    /// How many cards of each colour, in the colours' own order. No lands.
     pub shades: Vec<(Shade, usize)>,
     /// The creatures, where there is one with a power.
     pub creatures: Option<Creatures>,
@@ -126,11 +126,13 @@ fn shades(rows: &[&BrowseRow]) -> Vec<(Shade, usize)> {
             _ => Shade::Many,
         }
     };
+    // A land has no colour, and says nothing about the deck's.
+    let spells = || rows.iter().filter(|row| !row.types.contains(TypeSet::LAND));
     Color::ALL
         .into_iter()
         .map(Shade::One)
         .chain([Shade::Many, Shade::Colourless])
-        .map(|it| (it, rows.iter().filter(|row| shade(row) == it).count()))
+        .map(|it| (it, spells().filter(|row| shade(row) == it).count()))
         .filter(|(_, cards)| *cards > 0)
         .collect()
 }

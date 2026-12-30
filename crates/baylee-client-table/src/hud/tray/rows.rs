@@ -258,7 +258,7 @@ fn spawn_says(commands: &mut Commands, fonts: &UiFonts, says: &str, stand: Stand
                 width: px(40),
                 ..default()
             },
-            looks::runs_out(),
+            looks::runs_out(stand),
             Pickable::IGNORE,
         ))
         .id();

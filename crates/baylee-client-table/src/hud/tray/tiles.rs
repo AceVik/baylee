@@ -48,7 +48,7 @@ pub(super) fn spawn_tiles(
                 } else {
                     JustifyContent::FlexStart
                 },
-                padding: UiRect::axes(px(super::air(super::TRAY_SIDE)), px(down / 2.0)),
+                padding: UiRect::axes(px(ctx.side), px(down / 2.0)),
                 flex_shrink: 0.0,
                 ..default()
             },

@@ -276,7 +276,7 @@ fn kinds(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
             Pickable::IGNORE,
         ))
         .id();
-    let legend = pen.line(12.0);
+    let legend = pen.line(8.0);
     for (kind, cards) in &figures.kinds {
         let part = pen
             .commands
@@ -293,12 +293,14 @@ fn kinds(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
             ))
             .id();
         pen.put(bar, &[part]);
+        // Two columns of them, whatever their words are.
         let entry = pen
             .commands
             .spawn((
                 Node {
                     align_items: AlignItems::Center,
                     column_gap: px(5),
+                    width: percent(48),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -410,7 +412,18 @@ fn shades(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
     if figures.shades.len() < 2 {
         return None;
     }
-    let line = pen.line(12.0);
+    let line = pen
+        .commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                width: percent(100),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     for (shade, cards) in &figures.shades {
         let entry = pen
             .commands

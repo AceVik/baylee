@@ -175,35 +175,67 @@ pub(super) enum Stands {
     Rest,
 }
 
+/// `own` as a light over a row's ground that is `strong` where it is whole.
+///
+/// Some chips round a light's strength to one of 256 steps before they lay it
+/// on, and a bright colour that runs out over half a row then ends in visible
+/// bars. So the colour is brought near the ground and laid on thickly: the
+/// same light, in steps nobody sees.
+fn light_of(own: Color, strong: f32) -> impl Fn(f32) -> Color {
+    const THICK: f32 = 0.85;
+    let ground = palette::DIALOG_LIT.to_linear();
+    let near = ground.mix(&own.to_linear(), strong / THICK);
+    move |part| Color::from(near.with_alpha(THICK * part))
+}
+
 /// The light over a row's ground: its card's own colour from the left, and
 /// the candle where it is chosen.
 pub(super) fn plate_light(edge: Edge, stands: Stands) -> BackgroundGradient {
     let stops = match stands {
         Stands::Plain | Stands::Rest => {
-            let own = edge_color(edge);
-            let strong = if stands == Stands::Rest { 0.05 } else { 0.17 };
+            // The pale ones carry further.
+            let whole = match edge {
+                Edge::One(ManaColor::White) | Edge::Artifact => 0.09,
+                _ => 0.15,
+            };
+            let strong = if stands == Stands::Rest {
+                whole * 0.3
+            } else {
+                whole
+            };
+            let own = light_of(edge_color(edge), strong);
             vec![
-                ColorStop::new(own.with_alpha(strong), percent(0.0)),
-                ColorStop::new(own.with_alpha(strong * 0.35), percent(28.0)),
-                ColorStop::new(own.with_alpha(0.0), percent(62.0)),
+                ColorStop::new(own(1.0), percent(0.0)),
+                ColorStop::new(own(0.35), percent(28.0)),
+                ColorStop::new(own(0.0), percent(62.0)),
             ]
         }
-        Stands::Chosen => vec![
-            ColorStop::new(palette::CANDLE.with_alpha(0.30), percent(0.0)),
-            ColorStop::new(palette::CANDLE.with_alpha(0.13), percent(45.0)),
-            ColorStop::new(palette::CANDLE.with_alpha(0.22), percent(100.0)),
-        ],
+        Stands::Chosen => {
+            let candle = light_of(palette::CANDLE, 0.30);
+            vec![
+                ColorStop::new(candle(1.0), percent(0.0)),
+                ColorStop::new(candle(0.43), percent(45.0)),
+                ColorStop::new(candle(0.73), percent(100.0)),
+            ]
+        }
     };
     BackgroundGradient::from(blended(LinearGradient::TO_RIGHT, stops))
 }
 
-/// What lets a line run out at its right end.
-pub(super) fn runs_out() -> BackgroundGradient {
+/// What lets a line run out at its right end, on the plate it stands on.
+pub(super) fn runs_out(stands: Stands) -> BackgroundGradient {
+    let ground = if stands == Stands::Chosen {
+        // As much of the candle as the plate has there.
+        let ground = palette::DIALOG_LIT.to_linear();
+        Color::from(ground.mix(&palette::CANDLE.to_linear(), 0.19))
+    } else {
+        palette::DIALOG_LIT
+    };
     BackgroundGradient::from(blended(
         LinearGradient::TO_RIGHT,
         vec![
-            ColorStop::new(palette::DIALOG_LIT.with_alpha(0.0), percent(0.0)),
-            ColorStop::new(palette::DIALOG_LIT, percent(100.0)),
+            ColorStop::new(ground.with_alpha(0.0), percent(0.0)),
+            ColorStop::new(ground, percent(100.0)),
         ],
     ))
 }

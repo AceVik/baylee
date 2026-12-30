@@ -81,6 +81,7 @@ pub(super) fn spawn_piles(
             let plate = spawn_plate(commands, ctx, arrangement, row, &label);
             let inner = GridCtx {
                 measure: wide - 2.0 * (TRAYS_PAD + 1.0),
+                side: 0.0,
                 ..*ctx
             };
             if run.is_empty() {
@@ -132,6 +133,10 @@ fn short(arrangement: &Arrangement, row: Row, lang: Lang) -> &'static str {
     .text(lang)
 }
 
+/// A tray that takes the held card: a breath of the candle, because it is a
+/// large plate and its rim says it already.
+const TRAY_OPEN: Color = Color::srgba(0.878, 0.604, 0.227, 0.04);
+
 /// One tray: a plate with the pile's name on it. All of it takes the held
 /// card while the pile has room for it.
 fn spawn_plate(
@@ -144,7 +149,7 @@ fn spawn_plate(
     let phone = FINGER.get().phone;
     let live = arrangement.can_place(row);
     let (ground, rim) = if live {
-        (palette::CANDLE_WASH, palette::CANDLE)
+        (TRAY_OPEN, palette::CANDLE)
     } else {
         (palette::DIALOG_LIT.with_alpha(0.55), palette::DIALOG_LINE)
     };
@@ -169,7 +174,7 @@ fn spawn_plate(
         commands.entity(plate).insert((
             ArrangeSlot(row),
             UiButton,
-            Feel::tinting_to(palette::CANDLE_WASH, palette::CANDLE_WASH_LIT),
+            Feel::tinting_to(TRAY_OPEN, palette::CANDLE_WASH),
         ));
     } else {
         commands.entity(plate).insert(Pickable::IGNORE);

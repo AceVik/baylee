@@ -81,6 +81,7 @@ fn laid(line: &Line, width: f32, asked: bool) -> (App, Entity, Vec<(String, Rect
             assets: &assets,
             faces: &faces,
             measure: width - 2.0 * TRAY_SIDE,
+            side: TRAY_SIDE,
             asked,
             several: asked,
             large: None,

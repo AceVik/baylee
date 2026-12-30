@@ -250,6 +250,7 @@ impl<'a> Drawing<'a> {
             assets: self.assets,
             faces: self.faces,
             measure: self.measure(),
+            side: air(TRAY_SIDE),
             asked: asked.is_some(),
             several: asked
                 .and_then(Interaction::bounds)
@@ -369,9 +370,12 @@ fn spawn_column(
         ))
         .id();
     if !d.compact() {
-        let chips = d
-            .browser
-            .chips(d.view, d.interaction, names, FINGER.get().phone);
+        let chips = d.browser.chips(
+            d.view,
+            d.interaction,
+            names,
+            chips::few_at_once(d.frame().list),
+        );
         let chips = (!chips.drawn.is_empty()).then(|| spawn_chips(commands, d, &chips));
         let beside = chips::stand_beside(d.frame().list);
         let controls = spawn_controls(commands, d, chips.filter(|_| beside));

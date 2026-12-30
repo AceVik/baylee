@@ -122,7 +122,7 @@ fn a_pile_is_counted_by_kind_cost_and_colour() {
     assert_eq!(figures.curve, Some([1, 0, 1, 0, 1, 0, 1, 1]));
     assert_eq!(
         figures.shades,
-        [(Shade::One(Color::Red), 1), (Shade::Colourless, 5)]
+        [(Shade::One(Color::Red), 1), (Shade::Colourless, 4)]
     );
     let creatures = figures.creatures.expect("five of them have a power");
     assert_eq!((creatures.count, creatures.power), (5, 10));

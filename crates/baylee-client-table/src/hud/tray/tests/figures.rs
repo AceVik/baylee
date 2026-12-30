@@ -86,7 +86,7 @@ fn a_handful_of_cards_is_a_sentence() {
     let (_, words) = said(&["Shock", "Forest"], &[], 60);
     let chart = Phrase::BuildManaCurve.text(Lang::En);
     assert!(!words.iter().any(|it| it == chart), "{words:?}");
-    assert!(words.iter().any(|it| it.contains(" \u{b7} ")), "{words:?}");
+    assert!(words.iter().any(|it| it == "Creatures 2"), "{words:?}");
 }
 
 /// They close by the button that opens them and by their own.

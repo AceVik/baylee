@@ -38,6 +38,12 @@ const BESIDE: f32 = 1100.0;
 /// The same on a phone, where a line is dearer.
 const BESIDE_ON_A_PHONE: f32 = 620.0;
 
+/// Whether a list of this width shows only the first few of them: they stand
+/// in one line under the controls.
+pub(super) fn few_at_once(list: f32) -> bool {
+    FINGER.get().phone || list < 600.0
+}
+
 /// Whether the chips stand in the row of the search box.
 pub(super) fn stand_beside(list: f32) -> bool {
     list >= if FINGER.get().phone {
@@ -83,16 +89,17 @@ pub(super) fn spawn_chips(commands: &mut Commands, d: &Drawing<'_>, chips: &Chip
             Pickable::IGNORE,
         ))
         .id();
-    for offer in &chips.drawn {
+    let (drawn, more) = in_one_line(d, chips);
+    for offer in &drawn {
         let chip = spawn_chip(commands, d, *offer);
         commands.entity(row).add_child(chip);
     }
     let open = d.browser.shows_every_chip();
-    if chips.more > 0 || open {
+    if more > 0 || open {
         let words = if open {
             glyph::CHEVRON_LEFT.to_string()
         } else {
-            format!("+{}", chips.more)
+            format!("+{more}")
         };
         let more = spawn_plate(commands, TrayAct::MoreChips, false);
         commands
@@ -114,6 +121,48 @@ pub(super) fn spawn_chips(commands: &mut Commands, d: &Drawing<'_>, chips: &Chip
         commands.entity(row).add_child(more);
     }
     row
+}
+
+/// The chips of the first line, and how many more there are: what does not
+/// fit beside the button for the rest waits behind it. A chip that is on
+/// stands as long as it filters.
+fn in_one_line(d: &Drawing<'_>, chips: &Chips) -> (Vec<Offer>, usize) {
+    let mut drawn = chips.drawn.clone();
+    if d.browser.shows_every_chip() || stand_beside(d.frame().list) {
+        return (drawn, chips.more);
+    }
+    let room = 2.0f32.mul_add(-air(TRAY_SIDE), d.frame().list);
+    let wide = |drawn: &[Offer]| {
+        let chips: f32 = drawn
+            .iter()
+            .map(|offer| width_of(*offer, d.lang) + 6.0)
+            .sum();
+        // The button for the rest, which is there as soon as one is left out.
+        chips + 48.0
+    };
+    let all = drawn.len();
+    while wide(&drawn) > room
+        && let Some(last) = drawn.iter().rposition(|offer| !offer.on)
+    {
+        drawn.remove(last);
+    }
+    let more = chips.more + all - drawn.len();
+    (drawn, more)
+}
+
+/// About how wide a chip is drawn.
+fn width_of(offer: Offer, lang: Lang) -> f32 {
+    let words = words_of(offer.chip, lang).0.unwrap_or_default();
+    let mark = match offer.chip {
+        Chip::Colour(_) | Chip::Cost(_) => 20.0,
+        Chip::Castable | Chip::Fresh => 11.0,
+        _ => 0.0,
+    };
+    let count = offer.cards.to_string();
+    // Its padding, its rim, and the gap before the count.
+    27.0 + mark
+        + crate::hud::text_width(&words, chip_size(), true)
+        + crate::hud::text_width(&count, chip_size(), true)
 }
 
 /// The size a chip is written in.

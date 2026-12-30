@@ -196,8 +196,7 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
         let hint = Phrase::BrowseFilter.text(d.lang);
         vec![dialog_text(commands, d.fonts, hint, 11.5, ink)]
     } else {
-        let said = format!("\u{201c}{}\u{201d}", browser.filter());
-        vec![dialog_text(commands, d.fonts, &said, 11.5, ink)]
+        vec![dialog_text(commands, d.fonts, browser.filter(), 11.5, ink)]
     };
     let lens = commands
         .spawn((
