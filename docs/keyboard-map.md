@@ -61,7 +61,7 @@ away a sheet that lies over it.
 | Confirm / pass (takes up a row on the sheet of the triggers, and does not declare an empty attack or block). In the zone dialog it only shows a card | `Space` | implemented |
 | Undo the last local change to attacks, blocks, targets, discards or a numeric choice. A whole pile is one change. The current question stays open and nothing is sent. Text fields take precedence. | `Ctrl+Z` (`Cmd+Z` on macOS, using the active layout) | implemented |
 | While a payment is drafted (an armed spell or ability that taps for its mana, or this seat's CR 605.3a window): Pay — the chosen taps and the suggestion's, as one `PayWindow` in a window. A click (or `Enter`/`E` with the keyboard's card cursor on it; the pointer resting on a land is no cursor, so `Enter` after a correction by mouse pays) on a source that taps strikes it, on any other source of the payment chooses it, its colour settled where one answer will do | `Space` / `Enter` | implemented |
-| Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then the last target clicked for a trigger (its card's preview is still up), then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then a card of an arrangement taken up, then the zone browser (closed, or a question's put aside), then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer on the table, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
+| Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then the last target clicked for a trigger (its card's preview is still up), then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then a card of an arrangement taken up, then the zone dialog (closed, or a question's put aside), then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer on the table, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
 | Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
 | Send what is armed (a second tap on the card does the same) | `Enter` / `Space` / `E` | implemented |
 | Move the card cursor (hand → own board → what a press does something with in own graveyard, exile, command zone or library top → opponents). Of a pile only the cards the table draws are stops; where one below them offers something, the cursor stops at the card that opens the browser, and the browser's cards are stops while it lists them | `W A S D` | implemented |
@@ -81,8 +81,8 @@ away a sheet that lies over it.
 | Declare nothing — no attackers, or no blockers | `O` | implemented |
 | Show a card's text instead of its art (while held) | `Cmd` / `Alt` | implemented |
 | Keep the card text on (latch, persisted) | `T` | implemented |
-| Open the zone browser (graveyards, exile, the stack) | `G`, a tap on the top card of a pile, or on the one left under the hand a hover lifts off (unless that card is lit: then the tap casts it), or the tray's button | implemented |
-| Minimise the zone browser into the tray (the same three doors, and the button on its own head). One a question opened is put aside behind a bar with everything chosen kept, and answers nothing until it is back (`docs/client.md` §"While a question waits") | `Esc` (after the search box) / the button / a press beside a question's dialog; `G` where the box has let the keyboard go | implemented |
+| Open the zone dialog (graveyards, exile, the stack) | `G`, a tap on the top card of a pile, or on the one left under the hand a hover lifts off (unless that card is lit: then the tap casts it), or the tray's button | implemented |
+| Minimise the zone dialog into the tray (the same three doors, and the button on its own head). One a question opened is put aside behind a bar with everything chosen kept, and answers nothing until it is back (`docs/client.md` §"While a question waits") | `Esc` (after the search box) / the button / a press beside a question's dialog; `G` where the box has let the keyboard go | implemented |
 | Bring back a question put aside | `Esc` / `G` / a press on the bar | implemented |
 | Open the game log, or shut it (#262) | `L`, the tray's scroll, or the cross on its head; `Esc` shuts it | implemented |
 | Log assistant, at the table and on the result sheet | `Ctrl`/`Cmd` + `P` toggles preview, with the same modifier `PageUp` and `PageDown` page through it. `Ctrl`/`Cmd` + `1`…`3` fills an empty draft. `Enter` asks the question. A wider excerpt requires an explicit press. `Esc` closes. | implemented |
@@ -465,7 +465,7 @@ arming is where choosing ends, so a confirm key that reached the sheet instead
 would pick a second ability rather than send the first.
 
 **The sheet takes no key it was not offered.** It reads the keyboard only
-while nothing else is typing — the zone browser's filter box is the case that
+while nothing else is typing — the zone dialog's filter box is the case that
 exists — because the digit path drains the whole key queue rather than the
 digits alone, so a sheet that read unconditionally would eat the letters going
 into that box and open an ability with the digits.
@@ -497,7 +497,7 @@ always armed, in two presses rather than three.
 "choose two", spree; `docs/client.md` §"Which way to cast it is asked before
 anything is tapped"). Its rows are its modes, each with a box, and a last row
 that casts what is ticked and carries the `Enter` cap instead of a digit. The
-keys are the zone browser's sheet's (§"The sheet a question opened"): a digit
+keys are the zone dialog's sheet's (§"The sheet a question opened"): a digit
 ticks or unticks the mode on its row and casts nothing, so several digits in a
 row tick several modes; `Space` and the activate key tick the row the cursor
 is on, or press it when it is the cast row or another way to cast; `Enter`
@@ -544,9 +544,12 @@ deed here, wherever the keyboard stands.
 | Take the last change back (outside the box, which keeps the key) | `Ctrl`/`Cmd` + `Z` |
 | Turn the order round / the order the cards lie in | `Ctrl`/`Cmd` + `R` / `Ctrl`/`Cmd` + `0` |
 | Large, and back | `Ctrl`/`Cmd` + `↑`, or a double press on the head |
+| The statistics beside the list | `Ctrl`/`Cmd` + `I` |
+| Unfold the cards the question does not take | `Ctrl`/`Cmd` + `E` |
+| The assistant beside the list, where it can be asked; its field then has the keyboard, and `Enter` in it sends the question to it | `Ctrl`/`Cmd` + `J` |
 | Against the left, right or lower edge, and off it again | `Ctrl`/`Cmd` + `⇧` + `←` `→` `↓` (with words in the box, `←` `→` select there) |
-| Move a card of an order that is taken up | the arrows |
-| Out of the box → the large card away → the card taken up put down → the dialog aside | `Esc` |
+| Move a card of an order that is taken up; past the end of its pile it goes on into the next | the arrows |
+| Out of the field → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
 
 **`Space` answers nothing here.** At the table it passes, in a rhythm a search
 arrives in the middle of, and a press meant for the table once threw a search

@@ -4284,7 +4284,7 @@ count of open watch sockets).
   (`baylee-view`): a type with no field for a private hand,
   a question, a looked-at card, a clock or a policy. `revealed_hands` holds
   only continuously public hands and defaults to an empty list in older
-  frames. The client presents these through the existing zone browser. Its objects are built by
+  frames. The client presents these through the existing zone dialog. Its objects are built by
   `gamehost::view::spectator_view` for `SPECTATOR`, an id above
   `SeatSet::MAX_SEAT` that no player has and no seat set holds, so a
   face-down object is a blank. The log is told as to that id: every line
