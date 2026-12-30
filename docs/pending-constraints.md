@@ -1,18 +1,28 @@
-# What a question holds an answer to
+# Which answers a question accepts
 
-A survey of every refusal `Engine::apply` makes, per kind of question, taken
-on 2026-09-29 against `origin/main` a396e52e, and what became of each one.
-The contract since: **`apply` refuses an answer only for a reason the
-question states in machine-readable form, and takes every answer inside
-what it states.** `Pending::answer_fault(&PlayerAction) -> Option<AnswerFault>`
-is that statement as one pure function: `apply` runs it first and refuses
-with its reason (`EngineError::IllegalAction(fault.reason())`, or
-`MismatchedAction` for an answer of the wrong kind), and a client, the house
-AI and a trained agent can run it before they send. Only the seat comes
-before it: a seat the question does not ask is refused with
-`MismatchedAction` whatever it answered, since a search's options are
-cards in a hidden library and a refusal naming a fault in them would tell
-a bystander which of its guesses were there.
+[Documentation](README.md) › Rules engine
+
+**What this is.** The contract between an offered question and the code
+that accepts its answer. **For** developers of the engine, client and seats.
+
+**In short.** The question must state every constraint an answer has to
+meet. Check the seat first, then use `Pending::answer_fault` to check its
+answer. A seat can run the same check before sending.
+
+## Checking an answer
+
+[The engine](../crates/baylee-engine/src/engine/actions.rs) returns
+`MismatchedAction` to any seat it did not ask. A library search shows
+why. A more specific refusal could tell a bystander which cards were in
+the searcher's library.
+
+The seat being asked can cancel a cancellable cast without answering.
+For an answer, the engine calls the pure function
+`Pending::answer_fault(&PlayerAction) -> Option<AnswerFault>`. A wrong
+kind of answer gives `MismatchedAction`. A broken constraint gives
+`EngineError::IllegalAction(fault.reason())`. Some choices also need a
+check against current game state, such as whether the selected cards
+still have the counters to pay a cost.
 
 The defect that started it: the trained AI's fuzzer (2000 games, main
 f7390913) answers inside what `Pending` states and was refused 38 crew

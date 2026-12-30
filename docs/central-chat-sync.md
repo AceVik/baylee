@@ -1,5 +1,16 @@
 # Central personal chat, archive and device restoration
 
+[Documentation](README.md) › Accounts
+
+**What this is.** How a native client restores conversations on another
+device. **For** developers working on chat, accounts and local storage.
+
+**In short.** The client encrypts chat history before it leaves the device.
+The account worker restores it after sign-in. A failed connection must never
+replace an existing archive with an empty one.
+
+## What the account worker owns
+
 The native client keeps chat keys and history in the client-encrypted Central account.
 OPAQUE authenticates the account; only the serial account worker owns the SDK session
 and master key. A gateway receives an origin-bound admission capability and its own
@@ -287,7 +298,7 @@ table a friend sits at: game gateways no longer know friendships, so a
 client that shares its table (the gateway's `share_table`, no password)
 names it with its report, and Central passes it to the friends that are
 shown the account in a `table` frame of the push socket (Central's
-`docs/push-socket.md` §"Tables"). A friend's client offers to join it only
+`central:docs/push-socket.md` §"Tables"). A friend's client offers to join it only
 at the gateway it is signed in to itself, through the lobby's own join. It cannot overwrite Central contacts/groups or acknowledge a personal
 send. Gateway registration retries independently, and outstanding game sends are
 bounded. Old gateway group deliveries addressed to the current identity can be

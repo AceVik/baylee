@@ -1,24 +1,24 @@
 # LAN party
 
-People on one network play together without an account, without a server and
-without the internet. One of them hosts: the game runs on their computer.
+[Documentation](README.md) › Ways to play
 
-This document is normative for what the programs say to each other and for
-the states a client shows. The types are `crates/baylee-party-wire`; where the
-two differ, the types are right and this text is a fault.
+**What this is.** The **normative** reference for a party on a local network,
+its messages and what each client shows. **For** client and network developers.
+For a game with friends, see [Playing Baylee](guide/playing.md#lan-party).
 
-**State on 23.12.2026.** Built: the trust (`baylee-party-trust`), the messages
-(`baylee-party-wire`), the table's engine (`baylee-engine-table`), the party
-program (`baylee-party`), a guest's connections (`baylee-party-guest`), the
-client's side without its screen (`baylee-party-client`) and the screen
-(`docs/client-lobby.md` §"LAN party"). Not built: discovery.
+**In short.** One player hosts the party on their computer. Guests use its
+address and a code. No account or internet connection is needed. The party
+program runs beside the host's client and starts an engine for each table.
 
 ## Who runs what
 
-```text
-guest's client ──TLS──▶ party program ◀──pipe── host's client
-                             │
-                             └──pipe── baylee-engine-local table   (one per table)
+```mermaid
+flowchart TD
+    accDescr: Guests and the host join the party over TLS. The host also controls the party over a local pipe. The party starts one engine per table.
+    G(Guest client) -->|TLS| P(Party program)
+    H(Host client) -->|Local TLS| P
+    H -->|Host orders| P
+    P -.->|One per table| E{{Local engine}}
 ```
 
 - The **party program** sits beside the host's client and is the only part that
@@ -138,12 +138,24 @@ draw, `Lan::press` takes every button, `Lan::poll` is called once a frame, and a
 of the party's own does the waiting. Where a client cannot take part (a page in a
 browser, a phone) `Lan::joining` and `Lan::hosting` say so.
 
-```text
-Knocking ─▶ Answered ─▶ Inside ─▶ Over
-   │  ▲        │  ▲       │  ▲
-   ▼  │        ▼  │       └──┘ calling
- NoAnswer    refused
+```mermaid
+flowchart TD
+    accDescr: The guest asks for a party, retries if nobody answers, and enters with the code. A lost connection can return to the same party or time out.
+    K(Knocking) --> N(NoAnswer)
+    N -.->|Again| K
+    K --> A(Answered)
+    A -.->|Again| K
+    A -->|Code accepted| I(Inside)
+    I -->|Lost contact| C(Inside, calling)
+    C -.->|Rejoined| I
+    C -->|Timed out| O(Over)
+    I -->|Party ends| O
 ```
+
+A refused code leaves the guest on `Answered` with the reason. The
+[page types](../crates/baylee-party-client/src/page.rs) name the states,
+and [the wire types](../crates/baylee-party-wire/src/lib.rs) settle any
+disagreement about a message.
 
 | `Page` | Shown | Leaves when |
 | --- | --- | --- |

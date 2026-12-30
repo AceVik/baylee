@@ -1,10 +1,14 @@
 # Tower Echoes operator commands
 
-The separate `baylee-tower-service` executable owns Tower publication, economy
-and execution authority in the Baylee repository. Central owns identity and
-permanent accomplishment receipts. This runbook describes local/offline
-provisioning; release approval, calibration, retention and the final least-privilege
-runtime grants remain separate release requirements.
+[Documentation](README.md) › Operations
+
+**What this is.** Local provisioning and checks for Echoes of the Tower.
+**For** operators of the Tower service.
+
+**In short.** `baylee-tower-service` owns publication, the economy and run
+decisions. Central owns identity and permanent accomplishment receipts.
+Keep local provisioning separate from release approval, calibration,
+retention and production grants.
 
 The expanded Commander run catalog uses generator 6 / native `tower-6` and API header
 `baylee-tower-version: 8` on the existing `/v2/player` endpoint and host routes.

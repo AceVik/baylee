@@ -1,13 +1,13 @@
 # Preconstructed decks
 
-**Status: [Implemented] (30.09.2026; the offer rule 02.12.2026).** Wizards'
-retail decks, as lists this repository holds, a status that says which of
-them this build can play, and the two rules that unlock one. The owner's plan
-(30.09): train the house AI's successor on real decks instead of random ones,
-offer the same decks to players among the house decks, and later add
-community decks from sources that allow it. Owner, 02.12.2026: every deck
-whose cards are all `Implemented` or `Generated` is offered to players as a
-template, whether or not a test has played each card.
+[Documentation](README.md) › Decks
+
+**What this is.** How retail deck lists become templates and training decks.
+**For** people importing lists and checking which decks can play.
+
+**In short.** A player can start from a list whose cards are all `Implemented`
+or `Generated`. Training uses a separate check. Read both verdicts before
+treating a missing training deck as an import failure.
 
 | What | Where |
 |---|---|

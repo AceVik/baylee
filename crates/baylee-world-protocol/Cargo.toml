@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+description = "Adventure messages, public views, private character data and travel rules"
 
 [lints]
 workspace = true
