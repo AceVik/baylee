@@ -1,10 +1,10 @@
-//! The order the rows come out in. The pile's own order is the default and is information - it is what "the top card of your graveyard" means - a name or a mana value sort is stable and breaks its ties on that same pile order rather than on whatever the previous sort left behind, reversing reverses the key without reversing the tie-break, a new key starts the right way up, and no key may interleave two zones, because the tabs are the panel's first structure. Which rows exist at all is the filter's and the tabs' business; how one is drawn is the sheet's.
+//! The order the rows come out in. The pile's own order is the default and is information - it is what "the top card of your graveyard" means - a name or a mana value sort is stable and breaks its ties by name and then on that same pile order, never on whatever the previous sort left behind, reversing reverses the key without reversing the tie-break, a new key starts the right way up, and no key may interleave two zones, because the tabs are the panel's first structure. Which rows exist at all is the filter's and the tabs' business; how one is drawn is the sheet's.
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
 
 /// The graveyard's own order is the default and is information: it is
-/// what "the top card of your graveyard" means.
+/// what "the top card of your graveyard" means, so its top stands first.
 #[test]
 fn the_default_order_is_the_pile_s_own_and_survives_being_reversed() {
     let view = ViewBuilder::new(2)
@@ -28,20 +28,20 @@ fn the_default_order_is_the_pile_s_own_and_survives_being_reversed() {
     assert_eq!(
         names(&b),
         [
-            "Zealous Persecution".to_string(),
+            "Mox Diamond".to_string(),
             "Ancestral Vision".to_string(),
-            "Mox Diamond".to_string()
+            "Zealous Persecution".to_string()
         ],
-        "the pile was re-ordered with no sort asked for"
+        "a graveyard is read from its top, the card that came last first"
     );
 
     b.reverse();
     assert_eq!(
         names(&b),
         [
-            "Mox Diamond".to_string(),
+            "Zealous Persecution".to_string(),
             "Ancestral Vision".to_string(),
-            "Zealous Persecution".to_string()
+            "Mox Diamond".to_string()
         ],
         "reversing the pile order did not reverse it"
     );
@@ -80,10 +80,10 @@ fn sorting_by_name_and_by_cost_are_both_stable_and_reversible() {
     assert_eq!(
         names(&b),
         [
-            // Two twos, and the tie is broken by the pile's own order —
-            // never by whatever the previous sort happened to leave.
-            "Zealous Persecution".to_string(),
+            // Two twos, by name — never by whatever the previous sort
+            // happened to leave.
             "Mox Diamond".to_string(),
+            "Zealous Persecution".to_string(),
             "Ancestral Vision".to_string()
         ]
     );
@@ -92,8 +92,8 @@ fn sorting_by_name_and_by_cost_are_both_stable_and_reversible() {
         names(&b),
         [
             "Ancestral Vision".to_string(),
-            "Zealous Persecution".to_string(),
-            "Mox Diamond".to_string()
+            "Mox Diamond".to_string(),
+            "Zealous Persecution".to_string()
         ],
         "descending reversed the tie-break as well as the key"
     );

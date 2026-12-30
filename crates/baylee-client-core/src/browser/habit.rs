@@ -25,6 +25,8 @@ pub struct Habit {
     pub dock: Option<Dock>,
     /// The shape of its rows.
     pub view: Option<ViewMode>,
+    /// The shape of a handful of them ([`super::FEW`]).
+    pub few: Option<ViewMode>,
     /// Their order, and whether it runs backwards.
     pub sort: Option<(SortKey, bool)>,
 }
@@ -74,12 +76,18 @@ impl Share {
     /// The rectangle in `band`, inside it whatever is stored.
     #[must_use]
     pub fn within(self, band: (f32, f32)) -> Placement {
+        self.holding(band, f32::INFINITY)
+    }
+
+    /// The same, but no higher than `most`: what the cards in it need.
+    #[must_use]
+    pub fn holding(self, band: (f32, f32), most: f32) -> Placement {
         let sane = |part: f32, or: f32| if part.is_finite() { part } else { or };
         Placement {
             left: sane(self.left, 0.0) * band.0,
             top: sane(self.top, 0.0) * band.1,
             width: sane(self.width, 1.0) * band.0,
-            height: sane(self.height, 1.0) * band.1,
+            height: (sane(self.height, 1.0) * band.1).min(most),
         }
         .fit(band)
     }

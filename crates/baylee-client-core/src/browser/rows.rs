@@ -3,10 +3,18 @@
 use super::row::{row_art, shows};
 use super::zone::objects_in;
 use super::{
-    BrowseRow, BrowseZone, Browser, Interaction, Names, ObjectId, Opening, PlayerView, RowStanding,
-    shown_hands,
+    BrowseRow, BrowseZone, Browser, Interaction, Names, ObjectId, Opening, PlayerView, RowMarks,
+    RowStanding, shown_hands,
 };
 use crate::images::{ArtSize, ImageKey};
+use baylee_core::types::SupertypeSet;
+
+/// The most cards that are shown large at first: so many are read as cards,
+/// and more of them as a list.
+pub const FEW: usize = 8;
+
+/// The most cards found before that stand first in a search.
+const OFTEN: usize = 3;
 
 impl Browser {
     /// The rows to draw, in tab order and then in each zone's own order.
@@ -49,10 +57,11 @@ impl Browser {
                 self.open,
                 names,
             ));
+            let rest = self.lists_the_rest(zone, view, mine);
             for object in objects_in(view, zone) {
                 // The engine's explicit offer remains the selection authority.
                 let selectable = mine.is_some_and(|it| it.selectable().contains(&object.id));
-                if !self.shows_choice_row(zone, mine, selectable) {
+                if !selectable && !rest {
                     continue;
                 }
                 if let Some(row) = self.turned_up(object, zone, &query, names) {
@@ -64,7 +73,15 @@ impl Browser {
                 // naming the same card and a player knows the one they
                 // learned it under. The projection is also the only name a
                 // *token* has.
-                if !query.is_anything() && !shows(&query, object, &shown, names.surface()) {
+                let marks = RowMarks {
+                    basic: object.supertypes.contains(SupertypeSet::BASIC),
+                    castable: (names.castable)(object.id),
+                    fresh: (names.fresh)(zone, object.id),
+                };
+                let selected = mine.is_some_and(|it| it.is_selected(object.id));
+                if !query.is_anything()
+                    && !shows(&query, object, &shown, (marks, selected), names.surface())
+                {
                     continue;
                 }
                 out.push(BrowseRow {
@@ -77,7 +94,7 @@ impl Browser {
                     zone,
                     standing: RowStanding {
                         selectable,
-                        selected: mine.is_some_and(|it| it.is_selected(object.id)),
+                        selected,
                         focused: mine
                             .and_then(crate::interaction::Interaction::aim)
                             .is_some_and(|pick| {
@@ -91,7 +108,9 @@ impl Browser {
                         .map(|(row, _)| row),
                     mana_value: object.mana_value,
                     types: object.types,
+                    colors: object.colors,
                     token: object.token.is_some(),
+                    marks,
                     time: crate::suspended::time_of(object),
                     symbols: mine.and_then(|it| it.symbols_of(object.id)),
                     often: None,
@@ -141,13 +160,17 @@ impl Browser {
         out
     }
 
-    /// The row the keyboard stands on, where it was walked there. Until then
-    /// it is the one the question's own aim names.
+    /// The row the keyboard stands on, where it was walked there. A
+    /// question's list has none before that: its own aim walks the offer and
+    /// not the list, and would mark a row in the middle of it.
     fn mark_the_spot(&self, rows: &mut [BrowseRow]) {
-        if let Some(super::spot::Spot::Row(at)) = self.spot() {
-            for row in rows {
-                row.standing.focused = row.id == at;
-            }
+        let at = match self.spot() {
+            Some(super::spot::Spot::Row(at)) => Some(at),
+            _ if self.open == Opening::ForChoice => None,
+            _ => return,
+        };
+        for row in rows {
+            row.standing.focused = Some(row.id) == at;
         }
     }
 
@@ -176,8 +199,10 @@ impl Browser {
     }
 
     /// Names the cards that stand first in this search, and how often each
-    /// was found before. Empty for every other question.
-    pub fn remember(&mut self, often: Vec<(ObjectId, u16)>) {
+    /// was found before. Empty for every other question. Only the first
+    /// [`OFTEN`] do: more of them would be a second list before the list.
+    pub fn remember(&mut self, mut often: Vec<(ObjectId, u16)>) {
+        often.truncate(OFTEN);
         self.often = often;
     }
 
@@ -205,59 +230,68 @@ impl Browser {
         rows.sort_by_key(|row| place(row).unwrap_or(usize::MAX));
     }
 
-    /// The zone tab's count, before the text filter. During a library search,
-    /// the shown-card tab counts eligible inspected cards, just as its rows do.
-    /// Other zones retain their full pile counts, including during choices.
+    /// The zone tab's count, before the text filter: every card in the pile,
+    /// whether a question offers it or not.
     #[must_use]
-    pub fn tab_count(
+    pub fn tab_count(&self, zone: BrowseZone, view: &PlayerView) -> usize {
+        self.hidden_count(zone)
+            .unwrap_or_else(|| zone.count_in(view))
+    }
+
+    /// How many cards the list holds before anything is typed, up to `most`.
+    #[must_use]
+    pub fn lists_at_most(
+        &self,
+        most: usize,
+        view: &PlayerView,
+        interaction: Option<&Interaction>,
+    ) -> bool {
+        // Counted by pile first: a library is not read to learn that it is
+        // long.
+        let piles: usize = self
+            .zones(view)
+            .into_iter()
+            .filter(|zone| self.shows(*zone))
+            .map(|zone| match zone {
+                BrowseZone::Battlefield | BrowseZone::Stack => 0,
+                _ => self.tab_count(zone, view),
+            })
+            .sum();
+        if piles > most {
+            return false;
+        }
+        let mut all = self.clone();
+        all.search.field.clear();
+        let listed = all.rows(view, interaction, Names::projected()).len();
+        (1..=most).contains(&listed)
+    }
+
+    /// Whether a question's list shows the cards of `zone` it does not offer.
+    /// It does for every pile it takes a card from, and for the cards shown:
+    /// what may not be taken is read beside what may. The table and the stack
+    /// are no piles, and what else lies there is seen there. A question for a
+    /// target names its cards on the table as well, and lists only those.
+    fn lists_the_rest(
         &self,
         zone: BrowseZone,
         view: &PlayerView,
         interaction: Option<&Interaction>,
-    ) -> usize {
-        if let Some(count) = self.hidden_count(zone) {
-            return count;
-        }
-        if zone != BrowseZone::Looking || self.open != Opening::ForChoice {
-            return zone.count_in(view);
-        }
-        let mine = interaction.filter(|it| it.is_mine());
-        // If even an ineligible row is shown, this inspection needs no scan.
-        if self.shows_choice_row(zone, mine, false) {
-            return zone.count_in(view);
-        }
-        view.looking_at
-            .iter()
-            .filter(|object| mine.is_some_and(|it| it.selectable().contains(&object.id)))
-            .count()
-    }
-
-    /// Whether a row belongs in this choice's presentation. Ordinary browsing
-    /// keeps everything. A search lists only the engine's eligible ids, while
-    /// other private inspections and positional pile choices need all shown
-    /// cards, including those that cannot be selected individually.
-    fn shows_choice_row(
-        &self,
-        zone: BrowseZone,
-        interaction: Option<&Interaction>,
-        selectable: bool,
     ) -> bool {
-        if self.open != Opening::ForChoice || selectable || self.peek.is_some() {
+        if self.open != Opening::ForChoice || self.peek.is_some() || interaction.is_none() {
             return true;
         }
-        let Some(interaction) = interaction else {
-            return true;
-        };
-        zone == BrowseZone::Looking
-            && !matches!(
-                interaction.pending(),
-                baylee_engine::choice::Pending::ChooseCards {
-                    prompt: baylee_engine::choice::ChoicePrompt::SearchLibrary
-                        | baylee_engine::choice::ChoicePrompt::SearchLibraryOrGraveyard
-                        | baylee_engine::choice::ChoicePrompt::SearchLibraryTappedAndHand,
-                    ..
-                }
+        let aims = interaction.is_some_and(|it| {
+            matches!(
+                it.pending(),
+                baylee_engine::choice::Pending::ChooseTargets { .. }
             )
+        });
+        match zone {
+            BrowseZone::Looking => true,
+            BrowseZone::Battlefield | BrowseZone::Stack => false,
+            _ if aims => false,
+            _ => self.offers_from(zone, view, interaction),
+        }
     }
 
     /// The cards of this seat's own hand that `it` arranges, but for the ones
@@ -285,7 +319,9 @@ impl Browser {
                 pile: arrangement.slot(card.id).map(|(row, _)| row),
                 mana_value: card.mana_value,
                 types: card.types,
+                colors: card.colors,
                 token: false,
+                marks: RowMarks::default(),
                 time: None,
                 symbols: None,
                 often: None,
@@ -322,7 +358,9 @@ impl Browser {
                 pile: arrangement.slot(trigger.handle).map(|(row, _)| row),
                 mana_value: 0,
                 types: baylee_core::types::TypeSet::EMPTY,
+                colors: baylee_core::color::ColorSet::EMPTY,
                 token: false,
+                marks: RowMarks::default(),
                 time: None,
                 symbols: None,
                 often: None,

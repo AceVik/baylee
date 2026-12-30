@@ -402,9 +402,10 @@ fn the_row_the_keyboard_stands_on_says_so() {
             .map(|row| row.standing.focused)
             .collect()
     };
-    assert_eq!(focus_of(&it), vec![true, false], "it starts on the first");
+    // A graveyard is read from its top, so the first offered is the lower.
+    assert_eq!(focus_of(&it), vec![false, true], "it starts on the first");
     it.cycle_focus(1);
-    assert_eq!(focus_of(&it), vec![false, true], "and the walk moves it");
+    assert_eq!(focus_of(&it), vec![true, false], "and the walk moves it");
     // Ticking the second leaves the focus exactly where it was: one row
     // is chosen, the same row is focused, and they are still two flags.
     it.toggle_focused();
@@ -413,7 +414,7 @@ fn the_row_the_keyboard_stands_on_says_so() {
         rows.iter()
             .map(|r| (r.standing.focused, r.standing.selected))
             .collect::<Vec<_>>(),
-        vec![(false, false), (true, true)]
+        vec![(true, true), (false, false)]
     );
 }
 
@@ -495,10 +496,10 @@ fn a_discard_to_the_library_draws_the_hand_cards_it_asks_about() {
     );
 }
 
-/// Owner, beta.7: a search read in library order. The sheet a question
-/// opens sorts by name, and the zone's order comes back with the question.
+/// Owner, beta.7: a search read in library order. A search is read by kind,
+/// cost and name, and the zone's order comes back with the question.
 #[test]
-fn a_question_reads_its_cards_by_name() {
+fn a_search_reads_its_cards_by_kind_and_name() {
     let names = ["Swamp", "Forest", "Island"];
     let shown: Vec<_> = (10..13)
         .zip(names)
@@ -518,7 +519,7 @@ fn a_question_reads_its_cards_by_name() {
     );
     let mut b = Browser::new();
     b.follow(&view, Some(&search));
-    assert_eq!(b.sort(), SortKey::Name);
+    assert_eq!(b.sort(), SortKey::Type);
     let rows: Vec<String> = b
         .rows(&view, Some(&search), Names::projected())
         .into_iter()

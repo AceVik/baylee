@@ -1,5 +1,8 @@
 mod answering;
+mod chips;
+mod figures;
 mod filtering;
+mod grouping;
 mod hidden;
 mod offers;
 mod opening;

@@ -263,7 +263,16 @@ impl Arrangement {
             return false;
         };
         let end = self.cards(row).iter().filter(|c| **c != held).count();
-        if !self.move_to(held, row, end) {
+        self.place_at(row, end)
+    }
+
+    /// Puts the held card into `row` with `before` other cards ahead of it.
+    /// `false` when nothing is held or the row is full.
+    pub fn place_at(&mut self, row: Row, before: usize) -> bool {
+        let Some(held) = self.held else {
+            return false;
+        };
+        if !self.move_to(held, row, before) {
             return false;
         }
         self.held = None;
@@ -468,6 +477,20 @@ mod tests {
     fn stack_of(ids: &[ObjectId]) -> Arrangement {
         let count = u32::try_from(ids.len()).unwrap();
         Arrangement::new(ids, &[ArrangePile::all_of(ArrangePlace::Stack, count)])
+    }
+
+    #[test]
+    fn a_held_card_goes_between_any_two() {
+        let ids: Vec<ObjectId> = (1..=3).map(|n| ObjectId::new(n, 0)).collect();
+        let mut order = stack_of(&ids);
+        assert!(!order.place_at(Row::Pile(0), 1), "nothing is held");
+        order.toggle(ids[0]);
+        assert!(order.place_at(Row::Pile(0), 1));
+        assert_eq!(order.cards(Row::Pile(0)), [ids[1], ids[0], ids[2]]);
+        assert_eq!(order.held(), None);
+        order.toggle(ids[1]);
+        assert!(order.place_at(Row::Pile(0), 2), "the last place");
+        assert_eq!(order.cards(Row::Pile(0)), [ids[0], ids[2], ids[1]]);
     }
 
     #[test]

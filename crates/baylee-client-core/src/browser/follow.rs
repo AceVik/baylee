@@ -2,7 +2,7 @@
 //! it opens by itself, on which zone, and when it goes again.
 
 use super::zone::{objects_in, zones_of};
-use super::{BrowseZone, Browser, Interaction, ObjectId, Opening, PlayerView, SortKey};
+use super::{BrowseZone, Browser, Interaction, ObjectId, Opening, PlayerView};
 use crate::guard::{InDialog, in_dialog};
 use std::collections::BTreeSet;
 
@@ -53,12 +53,10 @@ impl Browser {
         if let Some(it) = interaction.filter(|it| Self::wanted(view, it)) {
             self.open = Opening::ForChoice;
             self.kind = (Some(super::habit::kind_name(it.pending())), true);
-            // Cards to choose from read by name, not in the order they lie:
-            // a player looks a card up by its name.
-            if self.sort == SortKey::Place && !self.descending {
-                self.sort = SortKey::Name;
-                self.named_for_choice = true;
-            }
+            self.reads(it.pending());
+            self.others_shown = false;
+            self.every_chip = false;
+            self.figures = None;
             // Which tab the question itself asks for, before "every zone at
             // once", which is the answer for a question that spans them. It
             // also settles an ordering this used to lose: a reveal arrives as
@@ -71,6 +69,7 @@ impl Browser {
             let ticked =
                 under_reveal.filter(|_| Self::asks_nothing_of_the_shown(view, interaction));
             if let Some(ticked) = ticked {
+                self.reads_as_before();
                 self.open = Opening::ByHand;
                 self.tabs = ticked;
             } else {

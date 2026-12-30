@@ -336,12 +336,12 @@ fn a_zone_search_reads_the_same_language_the_deckbuilder_does() {
     assert_eq!(found("is:basic"), ["Forest"], "a projected supertype");
     assert_eq!(
         found("-t:creature"),
-        ["Wrath of God", "Forest"],
+        ["Forest", "Wrath of God"],
         "a leading minus is a negation and not a letter to search for"
     );
     assert_eq!(
         found("t:creature or t:land"),
-        ["Llanowar Elves", "Forest"],
+        ["Forest", "Llanowar Elves"],
         "and an or is an or"
     );
 }

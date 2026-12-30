@@ -30,23 +30,30 @@
 //! way [`BoardModel`](crate::BoardModel) derives lanes from a view. Two
 //! copies of a selection cannot disagree if there is only one.
 
+pub mod chips;
 mod field;
+pub mod figures;
 mod follow;
 pub mod frame;
+pub mod group;
 pub mod habit;
 mod hidden;
 mod order;
 mod place;
+pub mod reading;
 mod row;
 mod rows;
+pub mod seen;
 mod shown_hands;
 pub mod spot;
 mod zone;
 
+pub use group::{Group, Heading, Line};
 pub use hidden::Secret;
 pub use order::{SortKey, ViewMode, grid_across};
 pub use place::Placement;
-pub use row::{BrowseRow, Names, RowStanding};
+pub use row::{BrowseRow, Edge, Names, RowMarks, RowStanding};
+pub use rows::FEW;
 pub use zone::BrowseZone;
 
 use zone::{seats_from, zones_of};
@@ -149,10 +156,19 @@ pub struct Browser {
     search: crate::cardsearch::SearchBox,
     sort: SortKey,
     descending: bool,
-    /// The sheet went to [`SortKey::Name`] for a question by itself, and
-    /// goes back to the zone's order with it (owner, beta.7: a search
-    /// read in library order). A key the player picks clears it.
-    named_for_choice: bool,
+    /// The order the player browses in, while a question is read in its own
+    /// ([`reading`]). It comes back with the question's end.
+    browsing_order: Option<(SortKey, bool)>,
+    /// The player asked to see the cards the question does not offer, though
+    /// there are many.
+    others_shown: bool,
+    /// Whether every chip over the list is shown ([`chips`]).
+    every_chip: bool,
+    /// How many own turns the statistics look ahead, while they are open
+    /// ([`figures`]).
+    figures: Option<u8>,
+    /// The card whose chances they count beside the lands'.
+    pointed: Option<ObjectId>,
     typing: bool,
     typing_epoch: u64,
     /// The cards the engine was showing this seat the last time a view came
@@ -387,10 +403,28 @@ impl Browser {
     /// was put there by a window that is not this one.
     #[must_use]
     pub fn placement(&self, band: (f32, f32), stored: Option<Placement>) -> Placement {
-        match stored {
-            Some(place) if !self.for_choice() => place.fit(band),
-            _ => Placement::centred(band),
+        self.placement_holding(band, stored, f32::INFINITY)
+    }
+
+    /// The same, but no higher than `most`: what the cards in it need.
+    #[must_use]
+    pub fn placement_holding(
+        &self,
+        band: (f32, f32),
+        stored: Option<Placement>,
+        most: f32,
+    ) -> Placement {
+        if self.for_choice() {
+            return Placement::centred_holding(band, most);
         }
+        // Its head stays where it is from pile to pile, however many cards
+        // each has.
+        let place = stored.unwrap_or_else(|| Placement::centred(band));
+        Placement {
+            height: place.height.min(most),
+            ..place
+        }
+        .fit(band)
     }
 
     /// A small complete target offer needs selection controls, not browser tools.
@@ -416,7 +450,8 @@ impl Browser {
         {
             return false;
         }
-        let rows = self.rows(view, Some(it), Names::projected());
+        let mut rows = self.rows(view, Some(it), Names::projected());
+        rows.retain(|row| row.standing.selectable);
         rows.len() == options.len()
             && options
                 .iter()
@@ -485,12 +520,10 @@ impl Browser {
         let was_choice = self.for_choice();
         self.open = Opening::Shut;
         self.typing = false;
+        self.reads_as_before();
         // The lock belongs to the question, and the question is over. Kept
         // any longer it would pin the next sheet the player opened by hand to
         // a zone chosen by something that has already been answered.
-        if std::mem::take(&mut self.named_for_choice) && self.sort == SortKey::Name {
-            self.sort = SortKey::Place;
-        }
         if was_choice || self.locked.is_some() {
             self.tabs.clear();
         }

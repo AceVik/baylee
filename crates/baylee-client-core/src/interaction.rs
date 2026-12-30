@@ -1928,6 +1928,14 @@ impl Interaction {
         }
     }
 
+    /// Puts it into `row` with `before` other cards ahead of it.
+    pub fn place_held_at(&mut self, row: Row, before: usize) -> bool {
+        match &mut self.mode {
+            Mode::Arrange(arrangement) => arrangement.place_at(row, before),
+            _ => false,
+        }
+    }
+
     /// A card's one-based place in the ordered pile it is in, for the
     /// number drawn beside it.
     ///

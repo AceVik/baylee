@@ -46,3 +46,145 @@ BrowseStillMissing = { $count } more
 
 # Over a pile looked at while the question is about another.
 BrowsePeek = Only to look at
+
+# Over the cards the question lets the player choose. Its count follows.
+BrowseOffered = Can be chosen
+
+# Over the cards of the same pile the question does not take.
+BrowseOthers = Cannot be chosen
+
+# The question asks for a card and the pile has none it would take.
+BrowseNothingHere = Nothing here can be chosen.
+
+# The name of a tray: cards that stay on top of the library. Very short.
+ArrangeTop = Top
+
+# The name of a tray: cards that go to the bottom of the library. Very short.
+ArrangeBottom = Bottom
+
+# On several equal cards, on hover: chooses one more of them, or one fewer.
+BrowseOneMore = One more
+
+BrowseOneFewer = One fewer
+
+# A filter of a pile: cards that came since the player last looked there.
+FlagNew = new
+
+# A filter of a pile: cards this player can cast or play from there now.
+FlagCastable = playable now
+
+# A filter of a question: cards already chosen.
+FlagTaken = chosen
+
+# A filter of a pile: every card but basic lands.
+ChipNonbasic = Nonbasic
+
+# On a filter button that reads "≤ 3", on hover.
+# Arguments: value
+ChipAtMost = Mana value { $value } or less
+
+# On a small "+4" behind the filter buttons, on hover.
+ChipsMore = More filters
+
+# Beside a card in a pile: when it came there and from where.
+# Arguments: turn, from
+RowCame = Turn { $turn } · { $from }
+
+# Beside a card in exile: the permanent that holds it there.
+# Arguments: card
+RowExiledWith = exiled with { $card }
+
+# Beside a card in a pile: this player can cast or play it from there now.
+RowPlayable = playable from here
+
+# Under the kinds of a very small pile: the mana values in it, lowest first.
+# Arguments: values
+FiguresCosts = Mana values { $values }
+
+# The creatures of a pile, by their printed numbers. The largest is named after it.
+# Arguments: count, power, size, card
+FiguresCreatures =
+    { $count ->
+        [one] One creature with power { $power }: { $size } { $card }
+       *[other] { $count } creatures with { $power } power together, the largest { $size } { $card }
+    }
+
+# Under the line on the creatures: the numbers are the printed ones.
+FiguresPrinted = Printed values
+
+# A gauge of a graveyard: how many of the cards a mechanic asks for lie there. The name is the mechanic's.
+# Arguments: name, have, need
+GaugeCards = { $name }: { $have } of { $need } cards
+
+# The same, counted in card types.
+# Arguments: name, have, need
+GaugeTypes = { $name }: { $have } of { $need } card types
+
+# The same, counted in permanent cards.
+# Arguments: name, have, need
+GaugePermanents = { $name }: { $have } of { $need } permanent cards
+
+# The same, counted in instants and sorceries.
+# Arguments: name, have, need
+GaugeSpells = { $name }: { $have } of { $need } instants and sorceries
+
+# How many cards of a graveyard can pay for a card that takes them from there. The name is the mechanic's.
+# Arguments: name, card, have
+GaugeFuel = { $name }, { $card }: up to { $have } cards can pay
+
+# A card that can be cast from the graveyard by exiling others. The name is the mechanic's.
+# Arguments: name, card, need, have
+GaugeOthers = { $name }, { $card }: needs { $need } others, { $have } are here
+
+# The heading over the chances of the player's own library.
+OddsLibrary = Your library
+
+# How many lands are left in the player's own library.
+# Arguments: count, cards
+OddsLands =
+    { $count ->
+        [one] 1 land is left among { $cards } cards
+       *[other] { $count } lands are left among { $cards } cards
+    }
+
+# The same where some cards may lie elsewhere unseen, in a face-down pile for one.
+# Arguments: count, cards
+OddsUnseen =
+    { $count ->
+        [one] 1 land is left among your { $cards } unseen cards
+       *[other] { $count } lands are left among your { $cards } unseen cards
+    }
+
+# How many copies of one card are left in the player's own library.
+# Arguments: card, count
+OddsCard = { $card }: { $count } left
+
+# The heading over the chances to draw a land.
+OddsLand = Chance of a land
+
+# The heading over the chances to draw one card the player pointed out.
+# Arguments: card
+OddsOneCard = Chance of { $card }
+
+# Beside a chance: with the next card.
+OddsNext = Next card
+
+# Beside a chance: with one of the next three cards.
+OddsNextThree = Next three cards
+
+# Beside a chance: by the player's draw in that turn, one card a turn.
+# Arguments: turn
+OddsByTurn = By turn { $turn }
+
+# Under the chances.
+OddsPlain = One card per draw step; extra draws are not counted.
+
+# The player knows what lies on top of the own library.
+# Arguments: card
+OddsKnown = You know the next card: { $card }.
+
+# No copy of the chosen card, or no land, is left.
+OddsNone = None left in your library.
+
+# Shown in place of the chances where counting would mislead.
+OddsForeign = Cards from outside your list are in here. Odds would be a guess.

@@ -4,7 +4,7 @@
 use super::{BrowseZone, Color, ObjectId, PlayerView, PublicObject, Secret, TypeSet};
 use crate::cardquery::{Colors, Facts, Flag, Query, Surface};
 use crate::images::{ArtSize, ImageKey};
-use baylee_core::types::SupertypeSet;
+use baylee_core::color::ColorSet;
 
 /// One card in the browser.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -43,6 +43,8 @@ pub struct BrowseRow {
     pub mana_value: u32,
     /// Its projected types, for [`SortKey::Type`] and the row's type line.
     pub types: TypeSet,
+    /// Its projected colours, for the edge it is drawn with ([`Self::edge`]).
+    pub colors: ColorSet,
     /// Whether it is a token rather than a card.
     ///
     /// A graveyard holds both, and they are not the same thing: a token
@@ -50,6 +52,8 @@ pub struct BrowseRow {
     /// 111.7), so a row that looked like a card there would be inviting a
     /// player to plan around something that is about to be gone.
     pub token: bool,
+    /// What a player looks through a pile for.
+    pub marks: RowMarks,
     /// The time counters on it, where it is a suspended card in exile
     /// ([`crate::suspended::time_of`]): the row's badge says them in place of
     /// the zone, since the dialog is where every waiting card is listed.
@@ -62,6 +66,48 @@ pub struct BrowseRow {
     pub often: Option<u16>,
     /// What only an administrator who follows the game unseen reads on it.
     pub secret: Option<Secret>,
+}
+
+/// What a player looks through a pile for, card by card.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct RowMarks {
+    /// Whether it is a basic land.
+    pub basic: bool,
+    /// Whether this seat can cast it, or play it, from where it lies now.
+    pub castable: bool,
+    /// Whether it came since the player last looked at the pile
+    /// ([`super::seen`]).
+    pub fresh: bool,
+}
+
+/// What colour a card's edge is drawn in.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Edge {
+    /// Of one colour.
+    One(Color),
+    /// Of several.
+    Many,
+    /// A land, whatever mana it makes.
+    Land,
+    /// An artifact without a colour.
+    Artifact,
+    /// Anything else without one, and a card nobody may name.
+    Plain,
+}
+
+impl BrowseRow {
+    /// The edge this card is drawn with, from what the view shows of it.
+    #[must_use]
+    pub fn edge(&self) -> Edge {
+        let mut colors = self.colors.iter();
+        match (colors.next(), colors.next()) {
+            _ if self.types.contains(TypeSet::LAND) => Edge::Land,
+            (Some(one), None) => Edge::One(one),
+            (Some(_), Some(_)) => Edge::Many,
+            _ if self.types.contains(TypeSet::ARTIFACT) => Edge::Artifact,
+            _ => Edge::Plain,
+        }
+    }
 }
 
 /// How the pending question stands towards one row.
@@ -132,6 +178,11 @@ pub struct Names<'a> {
     /// Optional compiled card/token/emblem registry so rows for emblems,
     /// copies, and stack abilities sourced from them resolve artwork cleanly.
     pub registry: Option<crate::board::Registry<'a>>,
+    /// Whether this seat can cast a card from where it lies now, its mana
+    /// sources counted in.
+    pub castable: &'a dyn Fn(ObjectId) -> bool,
+    /// Whether a card came to its pile since the player last looked there.
+    pub fresh: &'a dyn Fn(BrowseZone, ObjectId) -> bool,
 }
 
 /// The answer a caller with no card text in reach has: none at all.
@@ -160,6 +211,8 @@ impl Names<'_> {
             facts: None,
             lists: None,
             registry: None,
+            castable: &|_| false,
+            fresh: &|_, _| false,
         }
     }
 
@@ -200,6 +253,7 @@ pub(super) fn shows(
     query: &Query,
     object: &PublicObject,
     shown: &str,
+    (marks, taken): (RowMarks, bool),
     surface: Surface<'_>,
 ) -> bool {
     let line = crate::card_face::projected_type_line(
@@ -211,12 +265,19 @@ pub(super) fn shows(
             letters.push(colour.symbol());
         }
     }
-    let mut flags = Vec::with_capacity(3);
+    let mut flags = Vec::with_capacity(6);
     if object.token.is_some() {
         flags.push(Flag::Token);
     }
-    if object.supertypes.contains(SupertypeSet::BASIC) {
-        flags.push(Flag::Basic);
+    for (says, flag) in [
+        (marks.basic, Flag::Basic),
+        (marks.castable, Flag::Castable),
+        (marks.fresh, Flag::New),
+        (taken, Flag::Taken),
+    ] {
+        if says {
+            flags.push(flag);
+        }
     }
     if object.commander {
         flags.push(Flag::Commander);

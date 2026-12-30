@@ -41,8 +41,15 @@ impl Placement {
     /// as much of it as the band has room for, in the middle.
     #[must_use]
     pub fn centred(band: (f32, f32)) -> Self {
+        Self::centred_holding(band, f32::INFINITY)
+    }
+
+    /// The same, but no higher than `most`: what the cards in it need. A
+    /// question about two cards has no empty half.
+    #[must_use]
+    pub fn centred_holding(band: (f32, f32), most: f32) -> Self {
         let width = Self::DEFAULT_W;
-        let height = Self::DEFAULT_H;
+        let height = Self::DEFAULT_H.min(most);
         Self {
             left: (band.0 - width) / 2.0,
             top: (band.1 - height) / 2.0,

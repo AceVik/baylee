@@ -13,3 +13,91 @@ BrowsePutBack = Zurücklegen
 BrowseTakeAll = Alle { $count } nehmen
 BrowseStillMissing = Noch { $count }
 BrowsePeek = Nur zum Ansehen
+
+BrowseOffered = Wählbar
+
+BrowseOthers = Nicht wählbar
+
+BrowseNothingHere = Hier ist nichts wählbar.
+
+ArrangeTop = Oben
+
+ArrangeBottom = Unten
+
+BrowseOneMore = Eine mehr
+
+BrowseOneFewer = Eine weniger
+
+FlagNew = neu
+
+FlagCastable = jetzt spielbar
+
+FlagTaken = gewählt
+
+ChipNonbasic = Kein Standardland
+
+ChipAtMost = Manabetrag höchstens { $value }
+
+ChipsMore = Weitere Filter
+
+RowCame = Zug { $turn } · { $from }
+
+RowExiledWith = exiliert mit { $card }
+
+RowPlayable = von hier spielbar
+
+FiguresCosts = Manabeträge { $values }
+
+FiguresCreatures =
+    { $count ->
+        [one] Eine Kreatur mit Stärke { $power }: { $size } { $card }
+       *[other] { $count } Kreaturen, Stärke zusammen { $power }, die größte { $size } { $card }
+    }
+
+FiguresPrinted = Gedruckte Werte
+
+GaugeCards = { $name }: { $have } von { $need } Karten
+
+GaugeTypes = { $name }: { $have } von { $need } Kartentypen
+
+GaugePermanents = { $name }: { $have } von { $need } bleibenden Karten
+
+GaugeSpells = { $name }: { $have } von { $need } Spontanzaubern und Hexereien
+
+GaugeFuel = { $name }, { $card }: bis zu { $have } Karten zahlen mit
+
+GaugeOthers = { $name }, { $card }: braucht { $need } weitere, da sind { $have }
+
+OddsLibrary = Deine Bibliothek
+
+OddsLands =
+    { $count ->
+        [one] Noch 1 Land unter { $cards } Karten
+       *[other] Noch { $count } Länder unter { $cards } Karten
+    }
+
+OddsUnseen =
+    { $count ->
+        [one] Noch 1 Land unter deinen { $cards } ungesehenen Karten
+       *[other] Noch { $count } Länder unter deinen { $cards } ungesehenen Karten
+    }
+
+OddsCard = { $card }: noch { $count }
+
+OddsLand = Chance auf ein Land
+
+OddsOneCard = Chance auf { $card }
+
+OddsNext = Nächste Karte
+
+OddsNextThree = Nächste drei Karten
+
+OddsByTurn = Bis Zug { $turn }
+
+OddsPlain = Eine Karte je Ziehsegment, ohne zusätzliche Karten.
+
+OddsKnown = Die nächste Karte kennst du: { $card }.
+
+OddsNone = Keine mehr in der Bibliothek.
+
+OddsForeign = Hier liegen Karten, die nicht aus deiner Liste sind. Chancen wären geraten.

@@ -343,6 +343,12 @@ pub enum Flag {
     Dfc,
     /// It is a token rather than a card (CR 111.1).
     Token,
+    /// In a pile: it came since the player last looked there.
+    New,
+    /// In a pile: this seat can cast it from there now.
+    Castable,
+    /// In a question: it is part of the answer.
+    Taken,
 }
 
 impl Flag {
@@ -358,11 +364,14 @@ impl Flag {
             Self::Basic => "basic",
             Self::Dfc => "dfc",
             Self::Token => "token",
+            Self::New => "new",
+            Self::Castable => "castable",
+            Self::Taken => "taken",
         }
     }
 
     /// Every flag there is, which is what a filter dialog offers from.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::Playable,
         Self::Generated,
         Self::Partial,
@@ -371,6 +380,9 @@ impl Flag {
         Self::Basic,
         Self::Dfc,
         Self::Token,
+        Self::New,
+        Self::Castable,
+        Self::Taken,
     ];
 
     /// The flag a written word asks for.
@@ -581,6 +593,13 @@ impl Query {
 #[must_use]
 pub fn all_of(parts: Vec<Query>) -> Query {
     collapse(parts, true)
+}
+
+/// The disjunction of these parts, in the one shape the language has for it.
+/// Of none of them it is everything, as an emptied filter is.
+#[must_use]
+pub fn any_of(parts: Vec<Query>) -> Query {
+    collapse(parts, false)
 }
 
 /// One branch of a rebuilt tree, with four shapes that have no meaning

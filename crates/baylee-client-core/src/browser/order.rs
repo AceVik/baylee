@@ -1,6 +1,7 @@
 //! The order the rows stand in, and the shape they are drawn in.
 
-use super::{BrowseRow, Browser, ObjectId, TypeSet};
+use super::group::kind_of;
+use super::{BrowseRow, BrowseZone, Browser, ObjectId};
 use crate::i18n::Phrase;
 use std::collections::HashMap;
 
@@ -15,7 +16,9 @@ pub enum SortKey {
     ///
     /// The default, and the only one of the four that is not a sort at all: a
     /// graveyard is a stack of cards in the order they arrived, and that order
-    /// is information — it is what "the top card of your graveyard" means.
+    /// is information — it is what "the top card of your graveyard" means. So
+    /// a graveyard and exile are read from the top, the card that came last
+    /// first; cards shown lie as they were dealt.
     #[default]
     Place,
     /// By name — the one on the row, in that name's own alphabet.
@@ -26,8 +29,8 @@ pub enum SortKey {
     Name,
     /// By mana value.
     ManaValue,
-    /// By type, in the order a permanent is usually read: creatures, then
-    /// other nonland permanents, then lands, then instants and sorceries.
+    /// By kind, in the order a deck list has them, then by mana value, then
+    /// by name.
     Type,
 }
 
@@ -211,22 +214,6 @@ impl<'de> serde::Deserialize<'de> for ViewMode {
     }
 }
 
-/// Where a type line sits in [`SortKey::Type`]'s order.
-///
-/// A permanent is several types at once, so this is a precedence and not a
-/// lookup — the same shape as `board::lane_of`, and for the same reason.
-fn type_rank(types: TypeSet) -> u8 {
-    if types.contains(TypeSet::CREATURE) {
-        0
-    } else if types.contains(TypeSet::LAND) {
-        3
-    } else if types.contains(TypeSet::INSTANT) || types.contains(TypeSet::SORCERY) {
-        4
-    } else {
-        1
-    }
-}
-
 impl Browser {
     /// What the rows are sorted by.
     #[must_use]
@@ -243,7 +230,6 @@ impl Browser {
     /// Sets the key, leaving the direction alone.
     pub const fn sort_by(&mut self, key: SortKey) {
         self.sort = key;
-        self.named_for_choice = false;
     }
 
     /// One button's worth: the next key, and back to ascending with it.
@@ -253,7 +239,6 @@ impl Browser {
     /// a question the player did not ask again.
     pub fn cycle_sort(&mut self) {
         self.sort = self.sort.next();
-        self.named_for_choice = false;
         self.descending = false;
     }
 
@@ -261,7 +246,6 @@ impl Browser {
     pub const fn sort_as(&mut self, key: SortKey, descending: bool) {
         self.sort = key;
         self.descending = descending;
-        self.named_for_choice = false;
     }
 
     /// Turns the current sort round.
@@ -274,52 +258,59 @@ impl Browser {
     /// Zone always wins, whatever the key: the tabs are the panel's first
     /// structure, and a list that interleaved a graveyard with an exile
     /// because both hold a two-drop would have thrown that away. Within a
-    /// zone, the key decides, and every key falls back to the zone's own
-    /// order — so the sort is total and two runs of it agree, which a sort on
-    /// a `Vec` of equal keys does not otherwise guarantee.
+    /// zone, the key decides, then the name for cards of one cost or kind,
+    /// and every key falls back to the zone's own order — so the sort is
+    /// total and two runs of it agree, which a sort on a `Vec` of equal keys
+    /// does not otherwise guarantee.
     pub(super) fn arrange(&self, rows: &mut [BrowseRow]) {
-        if self.sort == SortKey::Place && !self.descending {
-            return;
-        }
         // The zone's own order, captured before anything moves: `sort_by` is
         // stable, but the descending pass reverses within a key and would
         // otherwise turn "the order they arrived in" upside down as a side
         // effect of asking for Z–A.
+        let last = rows.len();
         let places: HashMap<ObjectId, usize> = rows
             .iter()
             .enumerate()
-            .map(|(at, row)| (row.id, at))
+            .map(|(at, row)| {
+                let from_the_top =
+                    matches!(row.zone, BrowseZone::Graveyard(_) | BrowseZone::Exile(_));
+                (row.id, if from_the_top { last - at } else { at })
+            })
             .collect();
         let place = |row: &BrowseRow| places.get(&row.id).copied().unwrap_or(0);
         // Folded once per row and not once per comparison, which is the same
         // reason `places` is a map: a sort asks its key n log n times.
-        let keys: HashMap<ObjectId, String> = if self.sort == SortKey::Name {
+        let keys: HashMap<ObjectId, String> = if self.sort == SortKey::Place {
+            HashMap::new()
+        } else {
             rows.iter()
                 .map(|row| (row.id, crate::prose::sort_key(&row.name)))
                 .collect()
-        } else {
-            HashMap::new()
         };
-        let key = |row: &BrowseRow| keys.get(&row.id).map_or("", String::as_str);
+        let name = |row: &BrowseRow| keys.get(&row.id).map_or("", String::as_str);
         rows.sort_by(|a, b| {
-            let zone = a.zone.cmp(&b.zone);
-            if zone != std::cmp::Ordering::Equal {
-                return zone;
-            }
             let within = match self.sort {
                 // The place *is* the key here, not the tie-break, or asking
                 // for the pile upside down would compare equal and do nothing.
                 SortKey::Place => place(a).cmp(&place(b)),
-                SortKey::Name => key(a).cmp(key(b)),
+                SortKey::Name => name(a).cmp(name(b)),
                 SortKey::ManaValue => a.mana_value.cmp(&b.mana_value),
-                SortKey::Type => type_rank(a.types).cmp(&type_rank(b.types)),
+                SortKey::Type => kind_of(a.types).cmp(&kind_of(b.types)),
             };
             let within = if self.descending {
                 within.reverse()
             } else {
                 within
             };
-            within.then_with(|| place(a).cmp(&place(b)))
+            a.zone
+                .cmp(&b.zone)
+                .then(within)
+                .then_with(|| match self.sort {
+                    SortKey::Type => a.mana_value.cmp(&b.mana_value),
+                    _ => std::cmp::Ordering::Equal,
+                })
+                .then_with(|| name(a).cmp(name(b)))
+                .then_with(|| place(a).cmp(&place(b)))
         });
     }
 }

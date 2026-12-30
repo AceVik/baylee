@@ -71,7 +71,7 @@ impl Frame {
     /// Under this width the rail gives up its names.
     const NAMED_FROM: f32 = 720.0;
     /// The least list that leaves the slot room beside it.
-    const LIST: f32 = 480.0;
+    pub const LIST: f32 = 480.0;
 
     /// The bands of a dialog `width` wide, against `dock` or free.
     #[must_use]
@@ -103,6 +103,69 @@ impl Frame {
     }
 }
 
+/// The room a handful of cards is laid out in.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Room {
+    /// How wide it is.
+    pub wide: f32,
+    /// How high it is.
+    pub high: f32,
+    /// The air between two cards, across and down.
+    pub gap: f32,
+    /// What a card's frame takes beside its picture, both ways.
+    pub chrome: f32,
+    /// What stands over each block of cards.
+    pub heading: f32,
+}
+
+/// A handful of cards, large.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Handful {
+    /// How many stand in a line.
+    pub across: usize,
+    /// How wide each picture is.
+    pub card: f32,
+    /// What all of them take, headings included.
+    pub high: f32,
+}
+
+impl Handful {
+    /// The widest a card is shown in the list: every word on it is read
+    /// there.
+    pub const WIDEST: f32 = 232.0;
+
+    /// The largest cards that let every block of `blocks` stand in `room`
+    /// without scrolling.
+    #[must_use]
+    pub fn of(blocks: &[usize], room: Room) -> Self {
+        #[expect(clippy::cast_precision_loss)] // a handful
+        let number = |count: usize| count as f32;
+        let most = blocks.iter().copied().max().unwrap_or(1).max(1);
+        let headings = number(blocks.len()) * room.heading;
+        let laid = |across: usize| {
+            let lines: usize = blocks.iter().map(|count| count.div_ceil(across)).sum();
+            let lines = number(lines.max(1));
+            let fixed = headings + lines * (room.chrome + room.gap);
+            let wide = (room.wide - number(across - 1) * room.gap) / number(across) - room.chrome;
+            let high = (room.high - fixed) / lines * 63.0 / 88.0;
+            let card = wide.min(high).clamp(1.0, Self::WIDEST);
+            Self {
+                across,
+                card,
+                high: fixed + lines * card * 88.0 / 63.0,
+            }
+        };
+        (2..=most).map(laid).fold(laid(1), |best, next| {
+            // As large with more of them in a line is the lower dialog.
+            if next.card >= best.card - 0.5 {
+                next
+            } else {
+                best
+            }
+        })
+    }
+}
+
 impl Rail {
     /// How wide it is.
     #[must_use]
@@ -118,6 +181,45 @@ impl Rail {
 mod tests {
     use super::super::Placement;
     use super::*;
+
+    #[test]
+    fn a_handful_is_as_large_as_all_of_it_can_stand() {
+        let room = Room {
+            wide: 800.0,
+            high: 518.0,
+            gap: 12.0,
+            chrome: 8.0,
+            heading: 0.0,
+        };
+        for count in 1..=super::super::FEW {
+            let laid = Handful::of(&[count], room);
+            assert!(laid.high <= room.high + 0.5, "{count}: {laid:?}");
+            let across = laid.across.min(count);
+            let wide = across as f32 * (laid.card + room.chrome) + (across - 1) as f32 * room.gap;
+            assert!(wide <= room.wide + 0.5, "{count}: {laid:?}");
+            assert!(laid.card >= 150.0, "{count} are read: {laid:?}");
+        }
+        assert_eq!(Handful::of(&[2], room).card, Handful::WIDEST);
+        // A phone: one line of them, and it stands above the lower edge.
+        let phone = Room {
+            wide: 840.0,
+            high: 380.0,
+            ..room
+        };
+        let laid = Handful::of(&[4], phone);
+        assert_eq!(laid.across, 4);
+        assert!(laid.card > 180.0, "{laid:?}");
+        // What may be taken over what may not: a line each.
+        let two = Handful::of(
+            &[2, 3],
+            Room {
+                heading: 24.0,
+                ..room
+            },
+        );
+        assert!(two.high <= room.high + 0.5, "{two:?}");
+        assert_eq!(two.across, 3);
+    }
 
     #[test]
     fn the_dialog_as_it_opens_shows_names_and_has_room_beside_the_list() {
