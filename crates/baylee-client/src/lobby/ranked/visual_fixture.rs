@@ -8,7 +8,10 @@ use api::ai::AiOpponents;
 use api::{QueueState, Rank};
 use baylee_client_core::aiplayers::Opponents;
 use baylee_client_core::lobby::play::{Kind, TableDraft};
-use baylee_client_core::lobby::{DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent};
+use baylee_client_core::lobby::play::own::Own;
+use baylee_client_core::lobby::{
+    DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent, SeatKind,
+};
 use baylee_core::preset::TableMode;
 use bevy::prelude::*;
 use uuid::Uuid;
@@ -629,11 +632,16 @@ pub(crate) fn typed_tables(state: &mut LobbyState) -> bool {
         ("Riesenrunde", Kind::Giant, 4, &TableMode::ALL[1..2]),
         ("Stern zu fünft", Kind::Star, 5, &TableMode::ALL[..]),
         ("Wer hält zum Baron?", Kind::Traitor, 7, &[]),
+        ("Verdeckte Karten", Kind::Hidden, 6, &[]),
+        ("Kaiserwetter", Kind::Emperor, 6, &TableMode::ALL[1..2]),
         ("Offenes Duell", Kind::FreeForAll, 2, &TableMode::ALL[2..]),
     ]
     .map(|(name, kind, chairs, modes)| {
         let mut table = TableDraft::of(kind);
         table.seat(chairs);
+        if kind == Kind::Emperor {
+            table.answer(Own::Range, 1);
+        }
         for mode in modes {
             table.modes.switch(*mode, true);
         }
@@ -707,6 +715,31 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
             commanders: vec!["Krenko, Mob Boss".into()],
             ..default()
         });
+    }
+    if scene == "filling" {
+        // Three of four have come, one of them the house's.
+        let mut table = TableDraft::with_decks("commander");
+        table.play(Kind::Giant);
+        for mode in [TableMode::Planechase, TableMode::FiveLands] {
+            table.modes.switch(mode, true);
+        }
+        room.name = "Riesenrunde".into();
+        room.setup = table.setup();
+        room.rules.format = Some("commander".into());
+        for ((seat, side), deck) in room.seats.iter_mut().zip(table.sides()).zip(ROOM_DECKS) {
+            seat.team = Some(side);
+            if seat.taken {
+                seat.deck = deck.into();
+                seat.format = "commander".into();
+                seat.ready = !seat.host;
+            }
+        }
+        let house = &mut room.seats[3];
+        house.kind = SeatKind::Ai;
+        house.taken = true;
+        house.deck = ROOM_DECKS[3].into();
+        house.format = "commander".into();
+        house.ready = true;
     }
     if matches!(scene, "guest" | "deck_warnings") {
         room.yours = false;

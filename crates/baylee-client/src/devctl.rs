@@ -753,7 +753,7 @@ fn lobby_fixtures(
     }
     if let Some(
         scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"
-        | "deck_warnings" | "modes"),
+        | "deck_warnings" | "modes" | "filling"),
     ) = field(body, "hosted_room")
     {
         let hosted = visual_fixture::host_room(lobby, scene);

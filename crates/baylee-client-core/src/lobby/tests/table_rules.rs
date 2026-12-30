@@ -330,6 +330,46 @@ fn a_new_tables_teams_follow_its_rules() {
     ));
 }
 
+/// A gateway takes a type with a name of its own only while no chair is on a
+/// team, so the teams go before the rules do.
+#[test]
+fn a_room_leaves_its_teams_before_it_plays_a_named_type() {
+    for (kind, chairs) in [(Kind::Star, 5), (Kind::Hidden, 4), (Kind::Emperor, 6)] {
+        let mut lobby = seated_lobby();
+        let mut room = hosting(&open());
+        let seats = &mut room.games[0].seats;
+        seats.resize_with(6, GameSeat::default);
+        for (seat, at) in seats.iter_mut().zip(0..) {
+            seat.seat = at;
+            seat.team = Some(if at < 3 { 1 } else { 2 });
+        }
+        lobby.games = room.games;
+        lobby.awaiting = room.awaiting;
+        lobby.sync_room_edit();
+        let mut draft = lobby.room_as_draft().expect("the host's");
+        assert_eq!(draft.kind, Kind::Teams);
+        draft.play(kind);
+        assert_eq!(draft.players, if kind == Kind::Hidden { 6 } else { chairs });
+        draft.seat(chairs);
+        let mut asked = lobby.apply_table(&draft);
+        let mut left = 0;
+        while let Some(LobbyRequest::SetSeat { seat, team, .. }) = asked {
+            assert_eq!(team, Some(0), "{kind:?}");
+            lobby.games[0].seats[seat as usize].team = None;
+            left += 1;
+            lobby.busy = false;
+            asked = lobby.take_pending_setup();
+        }
+        assert_eq!(left, chairs, "{kind:?}");
+        let Some(LobbyRequest::ConfigureRoom { update, .. }) = asked else {
+            panic!("{kind:?}: {asked:?}");
+        };
+        assert_eq!((update.chairs, &update.setup.game_type), (chairs, &draft.setup().game_type));
+        lobby.busy = false;
+        assert_eq!(lobby.take_pending_setup(), None, "{kind:?}");
+    }
+}
+
 /// A type and a mode are offered where the gateway names them and nowhere
 /// else, and a draft that wished for more gives it up.
 #[test]

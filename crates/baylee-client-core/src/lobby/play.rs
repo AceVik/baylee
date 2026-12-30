@@ -813,24 +813,42 @@ impl Lobby {
             .setup
             .seats
             .resize_with(update.chairs, RoomSeatSetup::default);
-        let id = draft.id.clone();
+        let (id, setup) = (draft.id.clone(), update.setup.clone());
         let now = self.games.iter().find(|game| game.id == id);
         self.pending_rules = now
             .is_some_and(|game| game.rules.pick() != table.rules)
             .then(|| table.rules.clone());
         self.pending_sides = sides;
+        let named = table.special().is_some();
+        let seated = now.is_some_and(|game| {
+            let mut seats = game.seats.iter().take(table.players);
+            seats.any(|seat| seat.team.is_some())
+        });
+        if named && seated {
+            // Such a type is only taken where no chair is on a team.
+            self.pending_sides = vec![0; table.players];
+            self.pending_setup = Some(setup);
+            return self.next_side(&id);
+        }
         self.save_room(false)
     }
 
     /// What the page chose, once the room it opened is this host's to edit:
     /// its rules, written into the room's draft and sent as one update, after
-    /// it what the table holds a deck to, and last each chair's team. One
-    /// request at a time; `None` until then, and after.
+    /// it what the table holds a deck to, and last each chair's team. A type
+    /// with a name of its own waits until no chair is on a team. One request
+    /// at a time; `None` until then, and after.
     pub fn take_pending_setup(&mut self) -> Option<LobbyRequest> {
         if self.busy {
             return None;
         }
         let id = self.room_edit.as_ref().filter(|d| d.host)?.id.clone();
+        let named = |setup: &RoomSetup| setup.game_type.is_some();
+        if self.pending_setup.as_ref().is_some_and(named)
+            && let Some(side) = self.next_side(&id)
+        {
+            return Some(side);
+        }
         if let Some(setup) = self.pending_setup.take() {
             self.room_edit.as_mut()?.update.setup = setup;
             return self.save_room(false);

@@ -87,8 +87,8 @@ pub fn own_words(lang: Lang, game: &GameSummary, all: bool) -> Vec<String> {
 }
 
 /// Every way to cut `chairs` into teams, each once and the largest team
-/// first: the even ones, then the least uneven, and last whatever leaves
-/// somebody alone.
+/// first: the even ones and two teams before three, then the uneven ones, then
+/// whatever leaves somebody alone, and last everybody alone.
 #[must_use]
 pub fn cuts(chairs: usize) -> Vec<Vec<u8>> {
     fn cut(out: &mut Vec<Vec<u8>>, sizes: &mut Vec<u8>, left: u8, most: u8) {
@@ -109,7 +109,7 @@ pub fn cuts(chairs: usize) -> Vec<Vec<u8>> {
     cut(&mut out, &mut Vec::new(), chairs, chairs);
     out.sort_by_key(|sizes| {
         let (most, least) = (sizes[0], sizes[sizes.len() - 1]);
-        (least == 1, most - least, most)
+        (most == 1, least == 1, most - least, sizes.len())
     });
     out
 }
@@ -371,6 +371,9 @@ impl TableDraft {
 
     /// Cuts the hidden teams anew where they are not as many as the chairs.
     pub(super) fn keep_sizes(&mut self) {
+        if self.kind != Kind::Hidden {
+            return;
+        }
         let settings = HiddenTeamsSettings {
             sizes: self.own.sizes.clone(),
             top_cards: self.own.depth,
@@ -409,6 +412,8 @@ mod tests {
         draft.turn(Own::Sizes, false);
         draft.turn(Own::Sizes, false);
         assert_eq!(draft.own.sizes, [1; 6], "round to the last");
+        draft.seat(3);
+        assert_eq!(draft.own.sizes, [2, 1]);
         draft.seat(4);
         assert_eq!(draft.own.sizes, [2, 2]);
         draft.turn(Own::Depth, false);

@@ -1,15 +1,5 @@
 # Account entry, collection and deck history
 
-## Hidden teams
-
-The Create table sheet offers each division of the chosen chairs into
-two or more teams, including single seats. Choose the sizes and how many
-cards at the top of each library can carry the team (X, initially 10).
-Changing the chair count keeps X and offers a fitting division. Choosing
-Two-Headed Giant clears the deal. Star and Traitor have their own rules
-for sides. The waiting room and table list show the sizes and X. No
-player chooses a team in this room.
-
 ## The home
 
 In a window from 4:3 to 21:9 and at least 1180 x 680 large, the lobby opens on
@@ -651,8 +641,10 @@ answers of its own, and draws the table they come to beside them.
 
 1. **What are we playing?** One type. A line under the tiles says what the
    type under the pointer or the focus is. What a type alone asks for follows
-   directly under it: into how many teams, or a Traitor table's Baron's life and
-   rounds of truce. Draft, Sealed and Chaos Draft open the draft's own page
+   directly under it, with a line that says what the answer means: into how many
+   teams, a Traitor table's Baron's life and rounds of truce, how hidden teams
+   are cut and how deep a team card lies, how far an Emperor's spells reach.
+   Draft, Sealed and Chaos Draft open the draft's own page
    with that product chosen and the password kept.
 2. **With which decks?** A format, or decks of any. Several at once are chosen on
    the sheet of formats and ban lists. The format sets the starting life.
@@ -674,11 +666,19 @@ whether a host opens it is core's table (`GameType`). The page's rows in
 `client_core::lobby::play::kinds` add the order, the words and the picture. A
 new type is one entry in that list and its two phrases: the entry makes the
 `Kind`, and tile, picture, filter, marks and what the room is asked for follow
-from it. Only a type with settings of its own needs a question as well
-(`create/questions.rs::own_settings`), and hidden teams their sizes. More than
-four types stand in two rows of lower tiles.
+from it. A type with settings of its own names them in its entry as well
+(`KindRow::own`), and `client_core::lobby::play::own` says for each what it is
+called, how it is asked, what its answers are and what the room is sent. The
+page draws them all by one function (`create/questions.rs::own_settings`), and
+the waiting room and the list read the same words (`own_words`). More than four
+types stand in two rows of lower tiles.
 `every_table_the_rows_offer_is_one_core_accepts` plays every combination the
 rows offer through `RoomSetup::validate`.
+
+Hidden teams are cut in every way the chairs allow, the even ones first. Another
+number of chairs keeps the depth and takes a fitting cut. An Emperor table's
+official range plays no plane and ends a loop in a draw, so the page shuts both
+choices and says why. With the wide range they come back as they were.
 
 Changing the type keeps everything that still fits. A number of seats or a
 starting life that does not is said once beside its place and comes back with a
@@ -1268,7 +1268,8 @@ fixture's account then hosts a waiting room with one guest and two open
 chairs (`ranked/visual_fixture.rs`, `host_room`), which is the room page and
 a chair's sheet (`Room(OpenChair(0, 2))`) with no gateway behind them.
 `{"hosted_room":"eight"}` instead gives eight long names, long deck titles
-and two teams. Without a local Central endpoint these rooms show synthetic
+and two teams. `{"hosted_room":"filling"}` is a Two-Headed Giant table with
+Planechase and five lands, three of its four chairs taken. Without a local Central endpoint these rooms show synthetic
 public ranks to exercise the avatar frames, podium and division art.
 
 The isolated native check is `cargo dev central client --monitor 1 --challenges`.
