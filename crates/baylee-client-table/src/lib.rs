@@ -1118,8 +1118,9 @@ pub struct Duel {
     /// cleared with it.
     pub subtype_group: usize,
     /// This seat's own decklist, one entry per card, where this client knows
-    /// it (a game it hosts itself, `DuelHost::own_deck`): what the
-    /// creature-type chooser's quick list counts (`choices::type_lists`).
+    /// it: from the game it hosts (`DuelHost::own_deck`), else lent by the
+    /// lobby. The creature-type chooser's quick list counts it
+    /// (`choices::type_lists`), and the zone dialog's chances do.
     pub own_deck: Vec<baylee_core::ids::CardIndex>,
     /// Whether the concede button is waiting for its second press.
     ///

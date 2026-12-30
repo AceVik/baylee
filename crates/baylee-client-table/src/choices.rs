@@ -515,7 +515,7 @@ fn subtype_rows(options: &[SubtypeId], filter: &str, lang: Lang) -> Vec<ChoiceOp
 /// nothing typed, by the letter group `group` (`typechooser::GROUPS`).
 ///
 /// The deck is the seat's own decklist where this client knows it
-/// (`Duel::own_deck`, a game it hosts itself), and otherwise the seat's own
+/// (`Duel::own_deck`), and otherwise the seat's own
 /// cards the view has shown it — the hand, its permanents, its graveyard and
 /// exile, its command zone: what a networked seat has seen of its deck. Only
 /// offered types appear in either list, and every row answers with the
