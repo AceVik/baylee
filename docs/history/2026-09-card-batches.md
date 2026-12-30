@@ -1,0 +1,1719 @@
+## 2026-09-28 — Revealing and choosing are separate permissions
+
+Thoughtseize's partial implementation only charged life. A discard choice
+must belong to the caster, while the whole target hand (including lands)
+is revealed publicly. Reuse the public reveal journal event and the existing
+private chooser projection; do not expose entire hands in every view. Test
+the actual cast at three seats, invalid answers from the victim/bystander,
+land rejection, empty and land-only hands, and self-targeting. A host test
+checks each seat's log and view and that temporary chooser access expires.
+
+## 2026-09-28 — Trigger scope and incomplete keyword implementations
+
+A death look-back must name a source that left in the current event batch;
+scanning every graveyard card made an old Marionette Apprentice drain for
+later deaths. Pair a simultaneous-death test with a later sacrifice. When
+multiple Opposition Agents exist, test reversed seat orders: storage order
+is not timestamp order. Exalted needs a declaration-time trigger, not an
+intervening-if condition checked again on resolution. Count declaration
+events, so a creature removed before trigger collection cannot turn a
+multi-creature attack into an attack alone. Update both Hierarchs and the
+existing Cathedral implementation together, retaining tests for their mana
+abilities and adding a three-player, three-instance exalted scenario.
+
+## 2026-09-28 — A paid spell can still be a stub
+
+Mind Twist had an X mana cost but no effect. Test the complete cast path:
+announce X, choose a player, spend mana, resolve, then compare every seat's
+hand. Random discard uses the engine RNG and never asks either player to
+choose. Test X=0, oversized X and identical replay seeds. Generated stubs
+are repaired through the reader; `adopt` deliberately refuses an unfinished
+stub. Its refusal tests must call `refused`, not the helper that expects a
+fully transcoded card.
+
+## 2026-09-28 — Recheck partial-card notes against today's DSL
+
+Thrun still claimed conditional static abilities could not be expressed,
+although Station and Thorin already had that machinery. Add the missing
+turn predicate and use the existing static layer path. Prove destruction
+on both players' turns, plus expiry and reapplication at turn boundaries;
+a keyword assertion on the initial board would miss the important failure.
+
+## 2026-09-28 — Audit the ways a ward source can exist
+
+Auditing the pool's eight Ward/disguise cards exposed three related gaps:
+Fleshgorger's prototype, Branch of Vitu-Ghazi's disguise and Thorin's
+enduring story. Test the actual cast form and zones, not just a Ward DSL
+node. Prototype and disguise must use their announced characteristics for
+casting prohibitions and restricted mana as well as after payment. A
+face-up special action does not use the stack; its resulting trigger does.
+Retained mana needs a cleanup boundary and a spent-unit test.
+
+Target shortcuts are explicit, bounded answers over already queued identical
+triggers, never a preference for future effects. Compare batch and manual
+snapshot hashes in 2/3/6-seat games. Target explanations use captured printed
+rules; ordinary spells need the full face because the ability-line table maps
+stacked abilities, not every sentence of a spell. Keep AI seat names identical
+on the board and in the chooser, and test the UI with real repeated ETBs.
+
+## 2026-09-28 — Ward is a target-acquisition trigger
+
+Test casts, activated abilities, copies and retargeting separately: a copy
+is not cast, but still acquires its final targets. Retaining a target must
+not trigger again, and targeting the same permanent in two slots triggers
+only once per acquisition. Use the engine's opponent relation, not unequal
+seat IDs. Dynamic life costs must be evaluated at resolution, with source
+last-known information preserved across a blink. Hall of Storm Giants now
+grants timed ward; Fleshgorger pays life using its current power. Tests exercise actual payments and resulting zones, not just DSL
+variants.
+
+## Model scoreboard
+
+Measured over the four-deck batches, 2026-09-16/17. "Written" counts cards
+that survived the header check and compiled; an honest refusal naming the
+missing DSL variant is a **correct** outcome and is counted separately, not
+as a failure.
+
+| Lane | Cards asked | Written | Honest refusals | Input per 30 cards | What that costs |
+|---|---|---|---|---|---|
+| DeepSeek V4.1 Flash (`deepseek-flash[1m]`, API, non-agentic) | 91 | 42 (46%) | 48 | ~0.1–0.4M tokens (241 KB prefix, cached) | money, and very little of it |
+| Gemini 3.8 Flash high (`agy`, agentic, one session per batch) | 93 | 19 (20%) | 73 | ~110–190M tokens (measured off the transcript) | nothing — a subscription, bounded by a **time quota that refreshes** |
+
+Round three is what those two totals fell on: 32 and 33 cards over the last
+65 open stubs of the four decks, of which 6 and 3 were written. That is not
+a regression, it is the tail — what is left after two rounds is the cards
+whose printed sentence the DSL genuinely cannot say, and both lanes said so
+rather than half-building them.
+
+| Lane | Tests asked | Written | Passed the first run |
+|---|---|---|---|
+| DeepSeek V4.1 Flash | 55 | 55 (2 needed a bigger `max_tokens`) | 44 (80%) |
+| Gemini 3.8 Flash high | 5 | 4 + 1 correct refusal | 3 of 4 |
+
+**Read that last column before the one beside it.** The token difference is
+two to three orders of magnitude and it is structural rather than a tuning
+mistake: an agentic session re-reads the repository for itself and pays the
+growing transcript on every step (369 steps for 30 cards), while the API
+lane sends one cacheable 241 KB context and a stub. Both were *measured* —
+`lane.transcript` reads the prefix sum out of the session's own sqlite
+transcript — because an earlier unmeasured fan-out spent an estimated 2.2
+billion input tokens before anybody noticed.
+
+But those tokens are **not a bill**. The Gemini lane runs under a
+subscription and costs no money at all; what it spends is a time quota that
+refreshes. So the two lanes are scarce in different units, and planning has
+to use each one's own: DeepSeek in cards per batch, Gemini in **minutes**.
+The token figure stays worth reading there as the reason a session is slow,
+and as the thing batch size actually buys back — five tests in one session
+cost 46 steps each, the same work split into a single-card session cost 88,
+and nearly all of that gap is orientation paid once.
+
+**They are good at different things, and the numbers say which.** DeepSeek
+writes more than twice as many cards per attempt and every generated engine
+test so far. Gemini refuses more — and its refusals are the better product:
+"`EnterModifier::WithCounters` takes a fixed `u16` and not `Amount::X`, so a
+0/0 Walking Ballista would die to state-based actions on arrival" is a
+precise engine ticket, and a batch of them is a ranked worklist. That one is
+**shipped** (the variant carries an `Amount`, and the refusal was right twice
+over: the projection the state-based action reads was stale as well, so the
+Ballista died on arrival for a second reason nobody had named). Exactly one
+card of the 61 that landed was substantively **wrong** (Mikaeus, DeepSeek,
+two keywords no rule reads), and it was caught by a lint plus a played test,
+not by reading.
+
+### The cross-lane rule (from 2026-09-17)
+
+A card and its test written by the same model share that model's misreading.
+That is not a worry, it is the measured Mikaeus failure: the card granted a
+keyword the engine ignores and its generated test asserted the keyword
+worked, so the pair was internally consistent and wrong. **So the lanes
+swap**: whoever wrote the card does not write its test. A test that goes red
+is then evidence about one of the two readings rather than about neither,
+and the interesting cell — a cross-written test failing *because the card is
+wrong* — is the one worth counting as trust is built and the spot-checks
+thin out.
+
+**The first cross round paid for itself on the refusal, not on a test.**
+Eight cards, eight tests, written the other way round. Seven landed; three
+of DeepSeek's three and three of Gemini's four passed on the first run, and
+the one that did not had asserted that a `RemoveCounterSelf` cost is taken
+as the ability is announced — targets are chosen first (CR 601.2c) and the
+cost is the last step of an activation (CR 601.2h), so the assertion moved
+past the target question rather than the engine moving.
+
+The eighth is the result. Asked for Teferi's Protection's test, Gemini
+returned `SKIP` and named the reason: `finalize_spell` puts the resolving
+instant into the graveyard *after* `Effect::ExileSource` has already exiled
+it, so the one clause the card can express is undone one step later. That
+was true, it is now fixed with its own rules test, and it had been sitting
+under Spirit Water Revival — a `Coverage::Implemented` card with a test
+module of its own — the whole time. A model writing its own test would
+have written around it; a model reading somebody else's card refused to.
+
+**What that says about where each lane belongs.** DeepSeek is the volume
+lane: cheap, parallel, twice the write rate, and its tests now compile and
+pass first time. Gemini is the *reading* lane — slow per card in the unit
+that lane is actually scarce in, and worth those minutes where the answer is
+a judgement about whether something can be said at all, because its refusals
+are precise engine tickets and, as of this round, one of them was a defect
+rather than a gap. Spot-checks should thin out on DeepSeek's volume first; a
+Gemini refusal stays worth reading in full.
+
+Both lanes now live in `scripts/llm/`, one script per (model, job) pair over
+a shared `lane.py`, with the four prompt contracts beside them in
+`prompts/`. They used to be scratchpad files, which made the trust being
+built here last exactly as long as one session.
+
+## 2026-09-05 — salvaging `cards/llm-batch`, and what the transcoder caught
+
+An abandoned branch held 26 hand-written cards. Ten of them had already
+reached `main` by other routes (landgen, the fetchland work), so the salvage
+was the remaining sixteen — the Commander staples: An Offer You Can't Refuse,
+Arcane Signet, Birds of Paradise, Commander's Sphere, Dark Ritual, Farseek,
+Fellwar Stone, Lightning Greaves, Llanowar Elves, Mind Stone, Nature's Lore,
+Negate, Rampant Growth, Swiftfoot Boots, Thought Vessel, Three Visits.
+
+**The branch was not merged, and could not have been.** Three reasons, each
+sufficient:
+
+1. Its `CardIndex` values (194–214) name other cards now. The ledger is
+   append-only, and it has grown from 214 entries to 1343 since the branch
+   was cut — merging would have put sixteen cards at sixteen occupied seats.
+2. The files predate `card!`/`face!` and the prelude, so every one of them
+   restates the defaults the macros exist to supply.
+3. The DSL had moved underneath them. Seven `AddMana*` variants had become
+   one `Effect::AddMana { source: ManaSource, .. }`, and `SearchLibrary` had
+   replaced `dest`/`tapped`/`shuffle` with a `finds: &[Find]` slice. The
+   branch names variants and fields that no longer exist.
+
+So the salvage was the normal path: sixteen names into `data/card-pool.txt`,
+then `xtask codegen`. **The transcoder read eight of the sixteen in full** —
+Birds of Paradise, Dark Ritual, Farseek, Llanowar Elves, Mind Stone, Nature's
+Lore, Negate, Three Visits — and the other eight came out as honest stubs.
+
+The entry worth keeping is Farseek. It searches for "a Plains, Island, Swamp,
+or Mountain card"; the branch had written that as `BASIC_LAND`. That filter
+is not a narrower version of the right one, it is wrong in both directions at
+once: it admits a basic Forest, which the card excludes, and it refuses Blood
+Crypt, which the card allows — and Farseek fetching a shockland is most of
+why the card is played. The transcoder, reading the same sentence off the
+reference script, produced the four-subtype `Or`. Nothing in the gate could have
+told the two apart: both compile, both pass `validate`, both are
+`Coverage::Implemented`.
+
+**So where the transcoder produces a card, prefer it to a hand-written one.**
+Not because a machine reads better than a person, but because the refusal
+rule means it read *every* clause — an LLM that misreads one clause produces
+exactly the same artefact as one that reads them all.
+
+### The test debt was real, but half of it was a measuring error
+
+The sixteen cards are the first or second user of four DSL features, so the
+first question was which of them the engine had never played. Grepping for
+`AddManaCommanderIdentity` and `AddManaLandColor` returned zero cards and
+zero tests — which was fiction: those are the *old* variant names, and the
+features are alive and well covered as `ManaSource::CommanderIdentity`
+(Command Tower) and `ManaSource::LandColor` (Reflecting Pool). Grep the
+spelling the code uses now, or the coverage number is made up.
+
+What survived the correction was genuine, and is now three tests in
+`card_tests`:
+
+- **Equipment had two cards and no engine test at all.** Sword of Hearth and
+  Home and Helm of the Host have been in the pool since M2; nothing had ever
+  equipped anything. `lightning_greaves_grants_both_keywords_to_what_it_is_attached_to`
+  is the first, and it checks the half that matters — the keywords land on
+  the creature, not on the Equipment.
+- **`LandColor { mine: false }` had a card (Exotic Orchard) and no test.**
+  The two sides of that effect differ by one comparison, so a sign error
+  would have produced a Fellwar Stone that reads your own lands and passed
+  every test in the suite.
+- **`CreateTokenForTargetController` had one card (Crib Swap) and no test.**
+  An Offer You Can't Refuse resolves it *after* countering the spell it
+  points at, so "its controller" has to be found through an object that is
+  already a card in a graveyard.
+
+### "The card is already on main" is not the same as "the card is finished"
+
+The plan for the branch was: for each card, does main have a file? If yes,
+nothing to salvage. That test was `[ -f ]`, and it is the wrong test. Nine
+lands answered "yes" and three of them — Evolving Wilds, Terramorphic Expanse
+and Rogue's Passage — were still `// GENERATED STUB`, because both readers
+had refused them: landgen knows thirteen sentence shapes and none of them is
+a library search, and the scripts scripts carry clauses it does not claim.
+Deleting the branch on the strength of the file existing would have thrown
+away the only finished version of three cards.
+
+The check that answers the question is `grep -l "GENERATED STUB"`, and by
+extension: before deleting anything, compare what the two sides *say*, not
+whether both have something to say.
+
+All three are expressible today and are now written in the current DSL rather
+than copied. Two of them are one effect (`Filter::BASIC_LAND` into
+`Find::BATTLEFIELD_TAPPED`, which `search_tests` already covers through
+Cultivate), but the third was not covered at all: Rogue's Passage is the
+first card in the pool to *grant* `KeywordSet::UNBLOCKABLE`, a keyword
+`combat::can_block` has always read and no card had ever produced. Its test
+attacks with two creatures and points the Passage at one, because an empty
+blocker offer proves nothing on its own — a creature that could not block
+anyway produces the same empty list.
+
+Two smaller corrections came out of the same pass. Rampant Growth had
+restated `Filter::BASIC_LAND` as a local `static`, which is the thing
+`filters.rs` exists to stop; and Fellwar Stone's comment blamed
+`granted_mana` for the client planner counting it as zero, when the seam is
+`simple_mana` in `baylee-cards-dsl/src/manaread.rs` refusing a `LandColor`
+source outright. `granted_mana` is about abilities a card does not print;
+Fellwar Stone prints its own. A comment naming the wrong seam sends the next
+reader to the wrong file, which is the same defect class as the fetchland
+comments that said "tapped" where the code says untapped.
+
+### A test that was never run is a test that was not written
+
+The Lightning Greaves test was written in one sitting and first *ran* in the
+next. It went red immediately, and not on anything about the card: equipping
+worked, `attached_to` was set, and the creature had neither haste nor shroud.
+
+`Filter::AttachedToBySource` is an input to the layer projection, and the
+projection is cached behind a single generation counter. Every other write
+that feeds it — a counter, a token, a zone change, a static registering —
+bumps that counter. `Effect::AttachSelf` wrote `attached_to` and bumped
+nothing, and so did the SBA that unattaches an Equipment whose host is gone.
+
+The failure mode is worse than "it does not work", which is why nothing had
+caught it: the grant is not lost, it is *late*. It appears the moment
+anything else invalidates the cache — a creature entering, a counter, damage
+— so a Sword of Hearth and Home has been giving out its +2/+2 since M2, just
+not until something unrelated happened. The test found it only because it
+equipped and then asked immediately.
+
+Two lessons, and the second is the one worth keeping:
+
+- When a new filter reads a field, ask what invalidates the projection when
+  that field changes. "Nothing" is a legal answer for a field nothing reads;
+  it stops being legal the moment a filter reads it.
+- Equipment had two cards in the pool for months, a `validate` that passed
+  and a `codegen --check` that passed, and it did not work. Card data being
+  well-formed says nothing about the rules behind it running. The mechanic
+  has to be *played* once in an engine test, and the test has to be run.
+
+## 2026-09-16 — two cheap models, 27 cards, and the eight tests that failed
+
+The four Commander decks' open stubs, split into two disjoint batches and
+handed to **Gemini 3.8 Flash** (through `agy`) and **DeepSeek V4.1 Flash**
+(through its Anthropic-shaped API, non-agentic: one cacheable 241 KB prefix
+holding `docs/card-dsl.md`, the whole DSL vocabulary, `filters.rs`,
+`tokens.rs` and four finished cards). Both lanes wrote files and neither ran
+`cargo`; the build, the tests and the commit stayed here. 27 cards landed —
+24 `Coverage::Partial`, 3 `Implemented` — taking the pool from 718 to 745
+finished.
+
+Then the same DeepSeek lane was asked for **one engine test per card**, with
+the testkit, the shared helpers, the choice taxonomy and one whole finished
+test file as its context. Twenty-seven came back and **nineteen passed on
+the first build**. That ratio is the entry: a model that cannot run the code
+writes a plausible test, and plausible is not the same as right.
+
+### Seven of the eight failures were the *harness*, not the card
+
+Each is now a comment in the test where the next reader will need it, and
+each belongs in the next batch's prompt:
+
+1. **`tap_all_mana` was the intrinsic list.** It tapped what CR 305.6 gives
+   a basic land type, so it tapped a Forest and never Mana Vault, whose
+   `{T}` is a printed ability activated by index. Three of the 27 assumed it
+   meant "tap everything that makes mana" — and on 20.09.2026 #159 decided
+   the three were right and the kit was wrong. It takes both lists now; the
+   prompt rule below is the current one.
+2. **Affordability is read off the mana *pool*, not off what could still be
+   tapped.** This one cost three tests in three different disguises:
+   Endurance's printed `{1}{G}{G}` was not an option beside its evoke cost,
+   so the wizard had one mode and never asked; Malevolent Hermit's `{U}`
+   ability was missing from the offer entirely; and Mystic Remora's `{4}`
+   was never asked at all, because `Effect::PlayerMayPayOr` fires its
+   fallback outright at a seat whose pool cannot cover the tax. The last of
+   those is an engine simplification worth knowing: a player may in the
+   rules tap lands *during* resolution, and here they may not.
+3. **"You control a commander" is a battlefield sentence.**
+   `casting::controls_a_commander` asks the zone, so a commander waiting in
+   the command zone does not turn on Deflecting Swat's free cast.
+4. **A target requirement that is only a player arrives as
+   `Pending::ChoosePlayer`.** The cast wizard branches on
+   `TargetSpec::AnyPlayer` *before* the object half of targeting, so there
+   is no `ChooseTargets` with an empty object list to inspect.
+5. **A gap-strike needs a control that is not confounded.** Archon of
+   Emeria's missing "nonbasic lands your opponents control enter tapped" was
+   struck by playing Irrigated Farmland, which enters tapped by its own
+   text: the assertion would have passed for a reason with nothing to do
+   with the Archon.
+
+### The eighth was a wrong card, and a gate caught it
+
+Mikaeus, the Unhallowed claimed intimidate on his face and granted undying
+through a static. **No engine rule reads either bit** — `ENFORCED` in
+`keyword_tests` is the list — and the two halves were treated completely
+differently: the face failed the lint on the first compile, and the grant
+was invisible, because `CardDef::all_keywords` reads faces. Worse, the test
+DeepSeek wrote *agreed with the wrong card*: it asserted that the Elf came
+back. A model writes the test its own card deserves, so a test passing is
+evidence about the pair and not about the card.
+
+Both bits came off the card, and the lint now reads every `KeywordSet` in
+the card's whole `Debug` rendering instead of a list of places to look
+(`no_card_mentions_a_keyword_the_engine_ignores`).
+
+### Prompt rules this batch earns
+
+- Never claim a keyword outside `keyword_tests::ENFORCED`, on a face **or**
+  through `Modifier::AddKeyword`, a pump's `keywords`, or a `CopyMod`.
+- Before asserting that an ability is offered or a spell castable, put the
+  mana in the pool: `tap_all_mana` first, and add lands until the pool
+  covers the cost twice over if a tax is to be *asked* rather than skipped.
+  *(Superseded 20.09.2026: the second half was a workaround for a defect.
+  `Effect::PlayerMayPayOr` puts the question whether or not the mana is
+  floating — CR 605.3a lets the player make it inside the question — and
+  `resolve/mod.rs` says so where it asks. The extra lands now test nothing.
+  Its sibling `PlayerMayPayCostOr` does skip a question nobody can answer,
+  which is where this sentence is still true.)*
+- `tap_all_mana` taps every mana ability whose whole price is `{T}`, on a
+  land or not — so a Sol Ring and a Llanowar Elves go with the Forests. If
+  the test needs one of them left standing, name it:
+  `tap_all_mana_but(&mut engine, seat, Some(sol_ring()))` keeps a printing
+  back and `tap_mana_except(&mut engine, seat, object)` keeps one object,
+  and `cast_with_floating` then casts off what is floating.
+- Read the question shape off `choice.rs` rather than assuming
+  `ChooseTargets`: a player-only requirement is `ChoosePlayer`, a cost
+  sacrifice is `ChooseCards { prompt: CostSacrifice }`, an alternative cost
+  is `ChooseCastMode` — and only when more than one mode is affordable.
+- When striking a `Coverage::Partial` gap, pick a control that cannot
+  produce the asserted outcome for any other reason.
+
+## Rounds E and F, 20.09.2026 — 70 lands, and the refusals started clustering
+
+Two rounds back to back over the land stubs, ranked by oracle length
+descending with the refusal shelf subtracted first. E: 40 picked, 38 written
+(9 `Implemented`, 29 `Partial`), 2 refused. F: 40 picked, 32 written (all
+`Partial`), 8 refused. Stubs 550 → 480.
+
+### The budget was refusing cards, and it looked like the model
+
+Five of round E's forty came back with no text at all, and round C had lost
+six the same way. They were `max_tokens`, and nobody could see it: the lane
+returned an empty answer as an empty answer. `lane.py` now raises with
+`stop_reason` and the output token count in the message, and every one of the
+eleven was written **unchanged** on a retry with a bigger budget — no prompt
+change, no different model.
+
+The number itself was a sibling asymmetry of the kind this repo keeps finding:
+`tests_deepseek.py` had asked for 32000 since it was written and
+`cards_deepseek.py` for 16000, with nothing deciding the difference. The cap
+is not a price — DeepSeek bills the tokens generated — so the smaller number
+bought nothing. One card (Great Hall of the Biblioplex) needed 60000 even
+after the raise, so the retry-with-more-budget step stays.
+
+### The lane writes Rust that compiles and that rustfmt disagrees with
+
+A `Coverage::Partial` reason too long for its line is the usual shape.
+`cargo check` accepts it without a word, so round E reached a commit with
+seven unformatted files and the *gate's* fmt step found them. `cargo fmt
+--all` now runs **before** `cargo check`, as the fourth rule in
+`scripts/llm/README.md`.
+
+### A refusal cluster is worth more than a refusal
+
+Round F's eight refusals were not eight problems. **Five** were banding —
+the entire printed text of those cards — and **two** were hideaway. Each
+became one ticket naming every card behind it (#164, #163), which is the
+output a batch should produce when the DSL runs out: not "eight cards
+failed" but "two sentences the DSL cannot say, worth twelve cards between
+them".
+
+Reading them together also showed the lane is inconsistent about the choice
+it has: three hideaway lands were written as an honest `Partial` carrying
+the mana ability, two were refused outright. Both are honest and the
+`Partial` is strictly more useful, since only `Implemented` cards reach the
+deckbuilder.
+
+### A generated constant is not a guessable one
+
+One card arrived naming `generated_tokens::ROBOT_2_2_COLORLESS`. The real
+constant is `ROBOT_ARTIFACT_2_2`, and the model had described the token
+correctly and then spelled its handle the way the oracle text reads. A
+generated table's names come from the generator, not from the card.
+
+### What the test lane taught, which was about the kit
+
+Both of round E's two test failures were the harness rather than a card, and
+the second outlived its test. `tap_mana_except` **iterated**
+`legal.mana_abilities`, which is documented as **only** the CR 305.6
+shortcut, so a nonbasic printing `{T}: Add {C}` was never tapped and a test
+floated fewer mana than it thought (#159). That surfaced only because the test
+expected a success; one expecting a *refusal* would have passed on "not
+enough mana" instead of the rule it names.
+
+Closed the same day. One primitive taps for the whole crate now, it reads
+both lists, and it refuses to return while a land it should have tapped is
+still standing — so the next time either list stops carrying something, the
+kit goes red instead of quietly floating less. What it deliberately does not
+press is a mana ability whose price is something other than its own tap:
+Wall of Roots would be a smaller creature afterwards and Ashnod's Altar
+would have eaten one.
+
+### Prompt rules these batches earn
+
+- Never invent a `generated_tokens::` constant. Grep
+  `crates/cards/src/generated_tokens.rs` for the shape you want and
+  copy the name; the fields are `&TokenDef`, so it is borrowed.
+- `activate(&mut engine, seat, card, index)` finds the **first** object with
+  that card index. A test that seats two copies, or whose preset already
+  places one, must address the object it means directly with
+  `PlayerAction::ActivateAbility`.
+- `tap_mana_except` and `tap_all_mana` reach **every** source whose mana
+  ability costs exactly `{T}` — basics, nonbasics, artifacts, mana
+  creatures. A test that needs one of them untapped afterwards names it, and
+  says in a comment why.
+- `Duel::start` deals **no** opening hand. A test that needs one says so.
+- Prefer an honest `Partial` carrying whatever the card *can* do over a
+  refusal, when one clause is unreadable and the rest is a plain mana
+  ability.
+
+## Round H — eighty lands, and what both lanes got wrong
+
+80 picked, 71 written (25 `Implemented`, 46 `Partial`), 9 honest refusals;
+stubs 432 → 361. DeepSeek 28 of 30 in 5.5 minutes, Gemini 43 of 50 in 19.5
+minutes at 683M input tokens. The shelf — names sent in an earlier round
+that are still stubs — was subtracted before the ranking, which is what kept
+thirty known refusals out of the batch.
+
+### The Gemini lane had no door, and three cards walked through it
+
+`cards_deepseek.py` refuses an answer that rewrote the `//!` block or one of
+`index` / `oracle_id` / `scryfall_id`. The Gemini lane made no such check,
+because `agy` writes the tree itself and there is no answer left to refuse —
+so Skyline Cascade, Iron Hills and Shefet Dunes each arrived with a
+different `oracle_id` and `scryfall_id` while writing the *right* card's
+text. The pool lint `every_card_answers_to_the_oracle_id_it_is_filed_under`
+caught **one** of the three: it panics on the first card it disagrees with,
+so the other two were invisible until that one was fixed and the suite run
+again.
+
+The predicate now lives in `lane.keeps_the_header` and both lanes ask it —
+DeepSeek before it writes, Gemini against `HEAD` afterwards, where the
+answer is `lane.restore_generated` rather than a refusal. A lane that names
+all three at once beats a lint that names one.
+
+### The cross rule paid for itself twice
+
+`Effect::Exile` read `res.targets.first()`, so Pit of Offerings took three
+targets, exiled one and left two — `Coverage::Implemented` and silent. A
+generated test found it because the test was written from the printed
+sentence by a model that had not written the card.
+
+And eleven of the seventy-one tests were wrong, which is the same rule
+working from the other side. Five clusters, now rules 11–16 in both test
+contracts:
+
+- **A mana creature counts.** Five tests asserted `mana_pool.total()`
+  against the number of *lands* while two Llanowar Elves stood beside them,
+  which `tap_all_mana_but` taps like anything else. A creature tapped for
+  mana also cannot attack, which is how the sixth of those tests failed.
+- **A land that entered tapped gives nothing that turn**, and an ability
+  costing `{T}` is not even offered. Mishra's Factory is the sharp case:
+  it animates *itself*, and from that moment CR 302.6 reaches a creature
+  that was never summoned, so its own pump is unpayable until its next turn.
+- **"Spend this mana only …" is `RestrictedMana`.** `ManaPool::available`
+  reads the plain pool and finds none of it — a test asserting zero there is
+  green and describes a land that produces nothing.
+- **`tap_all_mana_but` returns `()`.** Two tests bound its result and
+  compared it to a number.
+- **Boards have to support the claim.** One test expected combat damage from
+  a 0/2, another pointed "target **Dwarf** you control" at an Elf.
+
+### The token budget was the refusal, again
+
+`tests_deepseek.py` asked for 32000 and 7 of 43 came back empty — six
+`stop_reason='max_tokens'`, one truncated fence. All seven were written on a
+retry at 64000 with nothing else changed, which is the measurement
+`cards_deepseek.py` had already made for cards. Both lanes ask for 64000 now.
+
+### The nine refusals, grouped
+
+- **Rooms** (2): Jidoor, Aristocratic Capital // Overture and Midgar, City
+  of Mako // Reactor Raid — two halves on one card with doors to unlock, and
+  `FaceDef` has no shape for it.
+- **Reflexive triggers, CR 603.12** (2): Obscura Storefront and Brokers
+  Hideout — "when you do, …" after an optional cost.
+- Island of Wak-Wak: `Modifier::SetPT(i16, i16)` sets both halves together,
+  so "has base power 0" (layer 7b alone) cannot be said.
+- Grove of the Guardian: `CostPart::TapOther(&Filter)` taps exactly one
+  permanent and carries no count.
+- Echoing Deeps: copying a land card in a graveyard as an enter replacement.
+- Dakmor Salvage: dredge.
+- Scorched Ruins: "sacrifice it unless you sacrifice two untapped lands".
+
+## Round J — the first non-land rounds, and where the tail flattens
+
+The lands were finished in round I, so round J is the first batch drawn from
+the rest: 199 fresh stubs after the shelf comes off, ranked by printed
+length — 60 creatures, 46 instants, 33 enchantments, 30 sorceries, 25
+artifacts, 3 planeswalkers. Three batches of 75/75/49 went to DeepSeek.
+
+**Batch 1: 51 of 75, 26 `Implemented` against 25 `Partial`.
+Batch 2: 42 of 75, 4 against 38.** Same lane, same contract, same prompt —
+what changed is only how deep in the ranking the batch sat. Stubs 241 → 148.
+
+### The residue stops clustering, and that is the finding
+
+Round F's 8 refusals were two tickets and twelve cards, because five of them
+were banding. Grouping batch 2's 38 `Partial` reasons finds **no cluster at
+all**: a copied activated ability, an intervening `if` on an upkeep
+transform, an `Amount` that adds a constant to a count, "if {C} was spent to
+cast it", split second, a fight with a delayed return, cast-a-permanent-of-
+each-type-from-your-graveyard. Every one its own missing sentence.
+
+So the arithmetic that made a blocker worth taking has changed. Past the
+first couple of hundred cards the next rule bought is worth one or two cards
+rather than a dozen, and the instrument to rank with is
+`transcode-report --stubs` rather than another length-sorted batch. Length
+was the right proxy while the shallow end was full; it is a worse one now.
+
+One cluster did survive the grouping and became **#201**: `ReplacementRule`
+has four variants and all four are continuous static abilities, so nothing
+can say the *one-shot* shape — "the next time this would be destroyed this
+turn". That is regenerate (7 unfinished cards) and "if it would die, exile
+it instead" (5 more, three of them the same cards) as one rule.
+
+### `Partial` reasons are claims, and four of them were checked
+
+"No `Effect::Regenerate` exists", "no `Filter` reads a counter on a
+permanent", "none compares a power", "exalted is neither a keyword bit nor a
+trigger". All four true today, all four checked against the DSL rather than
+believed. A stale "cannot be expressed" is how a card that *could* be
+written stays a stub, and `docs/card-dsl.md` is a contract the lanes obey
+literally.
+
+### A layer is part of the claim, not an implementation detail
+
+**Ashaya, Soul of the Wild** came back `Coverage::Implemented` with its `*/*`
+modelled as a printed 0/0 plus `Modifier::ModifyPTPerCount`. That is a
+sensible spelling and it is not the card: a characteristic-defining ability
+applies in layer 7a and `ModifyPTPerCount` derives to 7c, so the two agree
+on every board until a layer-7b effect sets power and toughness and disagree
+after one. `validate`'s printed-`*` check caught it — eight other pool cards
+spell a CDA this way and every one of them already said `Partial`.
+
+### `castable_from_hand` defaults right for one layout and wrong for the other
+
+`FaceDef::castable_from_hand` defaults to `true`, which is correct for a
+modal double-faced card's back face and wrong for a transforming one: CR
+712.8a gives a card in hand only its **front** face's characteristics. **The
+Everflowing Well // The Myriad Pools** — a transform DFC whose back is an
+artifact *land* — left the default in place, and the engine offered and
+accepted it as a land drop out of hand.
+
+Nothing in the pool would have said so. It was found by a sweep written for
+round J's thirteen modal double-faced cards
+(`every_modal_back_face_land_is_played_as_the_land_it_prints`) that plays
+*every* spell-fronted land back in the pool — 58 of them — rather than only
+the thirteen. The thirteen are pinned by name beside it so a shrinking
+population is a failure and not a quieter pass.
+
+Two things that sweep had to learn to be worth running:
+
+- **A back face that shares a type with its front** makes "the front face's
+  type is absent" false about a correct card. The Myriad Pools is an artifact
+  land behind an artifact. The claim that was meant is equality with the back
+  face's own type line.
+- **Fifteen back faces ask a question on arrival** — "you may pay 3 life. If
+  you don't, it enters tapped" — which is asked before the land is on the
+  battlefield, so the harness' `play_land_face` returns a refusal for a
+  perfectly good card. They are named in a pinned list rather than filtered
+  out silently, and Fell Mire, the one of round J's thirteen among them, got
+  a test of its own. A sweep that skips a card and leaves it untested has
+  only moved the gap.
+
+### The quota that looked like a wall
+
+Round I's Gemini card lane wrote **0 of 51** and its test lane 10 of 60, with
+`RESOURCE_EXHAUSTED (code 429): Individual quota reached … Resets in 3h` in
+its own transcript. That reads like "wait three hours" and is not: the quota
+is **per model family, not per account**. The same CLI, the same second,
+refused `gemini-3.7-flash-high` identically and answered
+`gpt-oss-120b-medium`. `BAYLEE_LLM_AGY_MODEL` now overrides the constant and
+every report line names the model — without that, a report saying "Gemini"
+while another model wrote the batch makes the cross rule unauditable
+afterwards, and the cross rule is the one thing about these lanes a later
+reader cannot re-derive from the files.
+
+Two measurements worth keeping: the reset is a **fixed wall-clock time** and
+probing does not push it out (two readings thirteen minutes apart named the
+same instant), and a one-word probe does **not** predict capacity for a
+batch — `gpt-oss-120b-medium` answered a probe and then returned
+`UNAVAILABLE (code 503)` for a ten-card session, twice. `claude-sonnet-4-6`
+took it and wrote 10 of 10.
+
+### What the substituted test lane still got wrong
+
+Three of those ten failed, and all three are rules the contract now carries:
+
+- **`tap_all_mana` presses the card under test.** Creeping Tar Pit's
+  `{T}: Add {U} or {B}` is a mana ability whose whole cost is its tap symbol,
+  so the sweep tapped it and the activation that followed was refused for a
+  land already tapped. `tap_all_mana_but(…, Some(slug()))` is the door.
+- **One producible colour is not a choice.** Horizon of Progress adds "any
+  type a land you control could produce"; over two Forests the engine has one
+  answer and asks nothing, so a test expecting `Pending::ChooseColor` is
+  describing a board it did not build. A Forest and an Island make the
+  question real.
+- **Floating mana is counted too.** Lake of the Dead's line adds `{B}{B}{B}{B}`
+  and the test read five, because `tap_mana_except` had left the fodder Swamp
+  and an Island in the pool first. The line's whole cost is `{T}, Sacrifice a
+  Swamp`, so an empty pool is what makes "four and nothing else" exact.
+
+None of the three is a card defect and all three read like one, which is the
+argument for the coordinator compiling before believing a red test — and for
+the cross rule, since a lane checking its own card would have "fixed" the
+card instead.
+
+## Round K — the lane hits its floor, and what a floor looks like
+
+Seventy fresh stubs to DeepSeek in two batches of thirty-five. **Seven cards
+came back and six were kept**, all `Coverage::Partial`; the other sixty-three
+are honest refusals. Round I ran at roughly two in three written, round J at four in
+five over its first batches. Two in twenty is not a worse lane — it is the
+same lane meeting a residue that no longer contains anything a reader can
+write, and that is the number this round is for.
+
+The refusals are the evidence, not the yield. Grouped by what they name,
+sixty-three refusals over two batches produce **no entry above thirteen**,
+and the two largest are a filter and a search destination rather than a
+mechanic: `Effect::SearchLibrary` (13 mentions) and `Filter::CmcAtMost`
+carrying a fixed `u32` where the card prints X (6). Everything else is a
+singleton — Rooms and their doors, devotion, a delayed triggered ability, a
+counted sacrifice, a draw limit, dilemmas. `transcode-report --stubs` says
+the same thing from the other side: its top entry over the pool's own stubs
+is `AlternateMode:` at eleven, which CLAUDE.md already measured as the worst
+buy on the list, and the rest of the top twenty is ones and twos.
+
+### A lane cannot see a pin
+
+The seventh card was Crop Rotation, and it is the one worth reading. The
+lane wrote it as a `Partial` whose unwritten clause is its printed
+additional cost, "sacrifice a land" — and a dropped *cost* is not a weaker
+card than the printing, it is a cheaper one. An earlier session had already
+found exactly that, reverted the card to a stub, and left the reason behind
+as a test: `crop_rotation_is_a_stub_until_a_spell_can_charge_more_than_mana`
+pins `Coverage::Unimplemented` until a spell cost list can charge something
+that is not mana. That test went red on the lane's card, and the card is a
+stub again.
+
+No lane runs cargo, so **no lane can see a pin**, and the refusal shelf that
+`pick.py` reconstructs is built from `feat(cards)` commit bodies — which is
+a record of what a lane refused, not of what a person decided. The guard is
+the only thing between "a previous session decided this" and the card
+quietly coming back on the next length-sorted pick. Keep such decisions in a
+test, never in a comment on the stub: codegen rewrites every file carrying
+the stub marker, so a note left in one does not survive the next run.
+
+So the lane is finished as a volume instrument, and the two gaps it named
+loudest were worth closing by hand the same afternoon.
+
+**`Amount::BasicLandTypesAmong`** — domain. Three stubs printed "for each
+basic land type among lands you control" and none of the amounts already
+there could say it: `CountOf` counts objects, so two Forests answer 2 where
+the card wants 1 and a Tundra 1 where it wants 2, and a land is colourless,
+so `DistinctColorsAmong` answers 0 for any board of them. Domain is an
+ability word with no rules meaning of its own (CR 207.2c), so the count sits
+on the card and the variant takes a filter rather than hiding "lands you
+control" in the engine. `SubtypeSet::BASIC_LANDS` was already CR 305.6's
+five, which is the reason no sixth list of Plains/Island/Swamp/Mountain/
+Forest was written — the pool has four of those and they are a mapping to
+mana, not this question.
+
+**`Filter::CmcAtMostX`** — "a creature card with mana value X or less". The
+bound is read off the ability's **source**, because `eval::matches` is
+handed `this` and no announced number beside it, and `cast_wizard` already
+writes the announcement to `x_value` there. Threading `x` through the
+matcher would have touched every call site in four crates to reach the same
+value. Three readers had to learn the variant and two of them answer *no*:
+`baylee-ai` and the client's `targeting.rs` both refuse it, because a
+`PlayerView` carries no announced X and answering `true` would let a planner
+count on a tutor finding a card the search may not legally find.
+
+Five cards came out of the two: Gaea's Might, Evasive Action, Power Armor,
+Chord of Calling, and Green Sun's Zenith as a `Partial` — nothing moves a
+resolving spell anywhere but the graveyard, so its own shuffle-back clause
+is still unsayable.
+
+### The test lane has a session size, and it is eleven
+
+Round I's tests were handed over in worklists of thirty-four. The first such
+session wrote **1 of 34** in 10.3 minutes over 101 steps: it read the
+framework, read the cards, announced it had everything it needed, wrote one
+file and ended. The ten-card pilot before it wrote 10 of 10, and the
+thirty-four-card session before that wrote 10. Eleven is the size that
+finishes; thirty-four is a session that spends its steps orienting and then
+runs out while writing.
+
+That is also the last measurement of the day, because both `agy` model
+families answered `RESOURCE_EXHAUSTED (code 429)` within three minutes of
+each other — `claude-sonnet-4-6` first and `gemini-3.8-flash-high` on the
+retry, with a shared reset about four and a half hours out. The cross rule
+has no way around that: DeepSeek wrote these cards and may not test them, so
+the debt waits for the quota rather than moving to the other lane.
+
+## Round L, 22.09.2026 — the contract was lying, and ten cards off a corrected one
+
+Round K ended with the DeepSeek card lane at its floor: 70 fresh stubs in, 7
+written. The obvious next move was to grow the DSL from
+`transcode-report --stubs`, and the ranking said the tail was flat — 81 stubs,
+top cause 7, then 5, 3, 2, 2, 2. Nothing there was worth a night.
+
+What was worth a night was **reading what the lane is told**. `scripts/llm/`
+packs `docs/card-dsl.md` into every card prompt as the authoring contract, and
+that file ends in a hand-kept list of mechanics "not supported yet (M3+)".
+Fourteen entries, each naming an example card.
+
+Thirteen of the fourteen named a card that is `Coverage::Implemented` today.
+
+Mox Opal carries the metalcraft activation condition the entry says cannot be
+written. Bleachbone Verge carries the same rule under the other name — and is
+one of the five example cards the DeepSeek prompt ships, so the lane was
+reading a finished use of a mechanic on one page and a sentence saying it is
+impossible on another. Urza's Saga has its chapters. Mirrorhall Mimic has its
+disturb. Chromatic Lantern has its land grant. Venser's emblem has its
+trigger. City of Brass has its becomes-tapped trigger. Opposition Agent has
+the real search takeover the entry describes as "approximated as a lock". Path
+of Ancestry, Padeem, Reflections of Littjara, Wizard Class, Everybody Lives!
+and the daybound villagers are the rest, most of them with no
+`// NOT SUPPORTED:` line at all. Only battles survived, on the strength of
+Invasion of Ikoria still being a stub.
+
+**A `Coverage::Partial` on a card the engine can play is the expensive kind of
+wrong**, which is why this is worth a section rather than a line. It is not a
+stub, so no residue ranking lists it. It reads as finished, so no sweep asks
+about it. The deckbuilder offers it as second-class and nothing anywhere says
+why. How many of them this list bought is not measurable after the fact — what
+is measurable is that it stopped being able to buy more.
+
+The check costs nothing and is the shape to repeat: an entry names a card, so
+open the card and read its `coverage` and its `// NOT SUPPORTED:` lines. Four
+greps and nine file reads settled all fourteen.
+
+### The residue after that is honest
+
+All 82 remaining stubs went back to the lane in three batches against the
+corrected contract. **Ten came back**, all `Partial` — 2, 4 and 4. That is
+roughly round K's rate and not a jump, which is the answer to "how much was
+the contract costing": on *this* residue, not much, because a stub is by
+construction a card no reader could write. The refusals now name a missing
+`Amount`, a missing `Effect`, a missing `Modifier`, one at a time, and the
+banding cluster (five cards wanting "bands with other legendary creatures")
+is the largest single thing left.
+
+Two of the ten are the afternoon's `Filter::CmcAtMostX` paying for itself
+without being aimed at anything: Reshape and Finale of Devastation both write
+it, and Whir of Invention is the third of the family. Nobody put those cards
+in front of the lane — they were in the batch because every stub was. **That
+is the argument for growing the vocabulary over picking cards**: the lane
+reaches a new word on its own, in a batch nobody aimed at it.
+
+### A blocker entry is a sentence, and `cmcLEX` is two of them
+
+`transcode-report --stubs` ranked `filter atom cmcLEX` at 3 and `cmcEQX` at 2,
+which reads like one rule worth five cards. Reading the five scripts says
+otherwise. `X` is an `SVar` and the five define it two different ways:
+`Count$xPaid` is the announced number, which `Filter::CmcAtMostX` already
+says, and `Sacrificed$CardManaCost/Plus.N` is the mana value of the permanent
+sacrificed as a cost, plus a constant — a different reading with no DSL shape
+at all. Two of the five are the first kind and three are the second, and
+`cmcEQX` is *entirely* the second.
+
+This is the fourth time the same lesson has been paid for (`Pump`, `Mana`,
+`Sacrifice`, now this), and it has a compact form: **a refused value is named
+by what it resolves through, never by its own spelling.** The report already
+does this for `TokenAmount$ X`; the filter atoms do not yet.
+
+### The quota is sometimes per model family and sometimes not
+
+`lane.py` recorded, measured on 22.09 in the afternoon, that a session
+refused by two `gemini-*` models was answered by `gpt-oss-120b-medium`
+through the same CLI in the same second — so a lane held by the quota has a
+way out that is not waiting. At 02:22 the next morning `gpt-oss-120b-medium`
+refused with the same `RESOURCE_EXHAUSTED (code 429)` and the gemini family
+was still reporting `Resets in 1h58m`. Both readings are true and the note
+now says so: try another family, it costs one probe, and be ready for the
+clock.
+
+The sharper half is how a refusal *looks*. `agy` retries an exhausted model
+for the whole `--print-timeout` and then exits **0** with partial output, so
+a two-minute probe that returns nothing is indistinguishable from a slow
+session. The reason is written in exactly one place: the session's own sqlite
+transcript under `~/.gemini/antigravity-cli/conversations`, one
+`API error (attempt N)` row per retry. A lane that is merely being refused
+looks exactly like a lane that is working, and forty minutes of a batch can
+go into finding that out the slow way.
+
+### Nineteen shelf cards and ten round-L cards were tested by hand
+
+The cross rule is not negotiable — a card and its test from one model share
+that model's misreading — so with both `agy` families out, the coordinator
+wrote all twenty-nine tests. That is slower per card than a lane and it
+produced tests a lane does not write, because a person can see what a
+`Coverage::Partial` is *for*: eight of the twenty-nine assert that a gap is
+still there. Land Cap untaps with a depletion counter on it, which the
+printing forbids. Legion's Landing adds exactly one permanent, there being no
+Vampire token to make. Collector Ouphe watches an artifact's ability resolve.
+Grove of the Guardian offers one ability with two untapped creatures standing
+ready to pay for the other.
+
+Every one of those is **meant to fail** one day, and the commit that closes
+the gap is the commit that deletes the assertion. A pin is cheaper than a
+`// TODO` because it cannot rot in silence.
+
+
+## 22.09.2026 — the pin that reads the pool, and a lock the DSL could not say
+
+Two findings, and the first one is about **every** test in this repo that
+says a card does not offer something.
+
+### `legal.abilities` is filtered by `can_afford`, which reads the pool
+
+`abilities.rs` pushes an entry only `if self.can_afford(player, id, cost)`,
+and `can_afford` reads the **mana pool** — not the untapped lands beside it.
+So a missing ability with any mana cost at all is absent from the offer
+whatever the board looks like, and a test asserting
+
+```rust
+assert_eq!(legal.abilities.iter().filter(|(id, _)| *id == land).count(), 1);
+```
+
+over an untapped board would keep passing the day the ability was written.
+It proves nothing, and it looks exactly like a pin that works.
+
+Measured rather than reasoned about. An `activated!` injected into Dungeon
+Descent came back **absent** from the offer at `cost!("{4}", TapSelf)`, at
+`cost!("{1}", TapSelf)` and at `cost!("{4}")` alike, with six untapped
+permanents standing there — and **present** at `cost!(TapSelf)` and at
+`Cost::FREE`. The first repair was to put more lands on the battlefield,
+which is the same vacuous pin with a longer board; the second was
+`tap_mana_except(&mut engine, seat, land)`, keeping the land itself untapped
+because that is what both the mana ability and the missing one tap.
+
+Three pins in `lands.rs` were standing on it (Grove of the Guardian, Dungeon
+Descent, Howltooth Hollow) and each now goes red under an injected ability
+at the card's own printed price. The pool is read as a **delta** afterwards,
+because a seat with mana floating already has some of the colour the mana
+ability makes.
+
+The same trap has a second door: `!legal.castable.contains(&x)`. A
+Counterspell with an empty stack is refused for having no target, so a
+Silence test built on one passed against an engine with the rule removed.
+Both halves are now in `prompts/tests-gemini.md` and
+`prompts/tests-deepseek.md` as rule 3a and rule 9, because the lanes were
+writing this shape by themselves — six of the twenty-two tests that came
+back in the first two chunks of the test-debt run assert on `legal.abilities`
+with nothing floating.
+
+### `Modifier::OpponentsCantCast`, which three cards had already named
+
+Ranger-Captain of Eos carried the gap in its own `// NOT SUPPORTED:` line:
+"no Modifier says the effect's opponents can't cast this kind of spell".
+That is a permission rather than a timing rule, so it is its own variant
+beside `OpponentsCastAsSorcery` and its own `CastError::Forbidden` — a
+player told "sorcery-speed timing not met" on their own main phase with an
+empty stack goes looking for a rule that is not there.
+
+The filter is what turns one bit into a sentence: `Filter::Any` is Silence,
+`Filter::NONCREATURE` is the Ranger-Captain, and Drannith Magistrate needed
+no new rule at all — "from anywhere other than their hands" is
+`Filter::Not(&Filter::InZone(ZoneRef::Hand))`, which makes a commander, a
+flashback card and an adventure in exile one sentence. Stubs 72 → 70, and
+the Ranger-Captain left `Coverage::Partial`.
+
+The blocker-entry lesson holds a fifth time: this was not a missing
+subsystem. `timing_allows` already read two player-scoped modifiers,
+`eval::matches` already answered `InZone`, and what was missing was one
+variant that says "and not at all".
+
+### The number CR 602.2b announces, which nobody was asking for
+
+The pin written for Lair of the Hydra was the finding. `{X}{G}: this land
+becomes an X/X` was paid as `{G}`: `abilities.rs` reached
+`Pending::ChooseNumber` only through `counter_x_part`, which reads the
+storage lands' "remove X storage counters" and nothing about mana, so X was
+0, the land became a 0/0 and a state-based action buried it before anybody
+could attack. Three more cards made the same silent zero — Treasure Vault
+sacrificed itself for no Treasures, Kessig Wolf Run pumped by nothing, Blast
+Zone added no charge counters — and all four read as correct from every
+other side: right header, right effect, right price, `Coverage::Implemented`
+on three of them.
+
+What made it invisible is that a pump of zero and a pump that never happened
+are the same board. The existing Kessig Wolf Run test asserted the trample it
+also grants and said "with X=0" in its own doc comment, which is a test
+documenting the bug it was standing on.
+
+Two halves, and the second is where an activation differs from a cast.
+`pay_cost` now pays `cost.mana.with_x(x)` — without it the variable pip is
+worth nothing, which is a no-op on the cast path, whose wizard substitutes
+before it gets there, and the whole of the cost on an activated one. And the
+question is **bounded by what the pool can pay** rather than offered up to
+`X_CEILING`: a cast that cannot pay unwinds back to the player, an
+activation has nothing to unwind to, so the bound is the legality.
+
+One answer means one question, so a cost carrying both kinds of X would take
+the counter bound and pay the mana with it. No cost in the pool does, and
+`lints::no_cost_announces_two_different_xs` is the guard that fails with the
+card's name the day one prints both — the sibling of the lint that already
+holds the announcement's *order* against the storage lands.
+
+## Round M, 22.09.2026 — sixteen stubs at the cheap lane, and two came back
+
+The Gemini quota was spent for three hours, so the test debt went to the
+coordinator by hand and the DeepSeek lane was pointed at the *stub residue*
+instead: sixteen of the 68 cards the transcoder could not write, picked by
+reading their printed text for sentences the DSL looks able to say.
+
+**Two came back as cards and fourteen as named refusals**, which is the
+expected shape for this population and the reason the batch was worth
+sending anyway: a refusal here is a sentence about the DSL, and fourteen of
+them cost a few cents. Time Sieve is written in full — "{T}, Sacrifice five
+artifacts" is five `CostPart::Sacrifice` parts, one permanent and one
+question each. The refusals name real gaps, and three of them are one rule
+apiece: an `Amount` for the greatest mana value among a filter (Accelerated
+Mutation), an `Amount` reading the *target's* toughness with a branch on it
+(Blood Lust), and a `Modifier` that reduces activation costs with a floor of
+one mana (Training Grounds).
+
+### Dropping a **cost** is not a `Partial`
+
+Crop Rotation came back `Coverage::Partial`, with the printed additional
+cost — "sacrifice a land" — refused by name in a comment and the search
+written in full. That was rejected and the file put back to its stub.
+
+The rule the lane had no way to know, and that the authoring contract now
+has to say: `Partial` is for a clause whose absence makes the card **weaker**
+— a missing ability is an ability the player does not get. A missing *cost*
+makes the card **stronger** than the printing, and a one-mana instant that
+tutors a land onto the battlefield for free is a different and better card
+than the one Wizards printed. There is no honest partial version of that, so
+the coverage is `Unimplemented` and the card stays a stub.
+
+This card is the one the repo had already learnt it on:
+`instants::crop_rotation_is_a_stub_until_a_spell_can_charge_more_than_mana`
+is a pinned limitation that says so, and it is what caught the regression —
+a played test would have passed, because the card *does* find a land.
+
+## 23.09.2026 — eight test batches, 359 tests, and the same six misreadings
+
+Eight lane batches of engine tests over machine-owned cards (DeepSeek
+55 + 35 + 59 + 60 + 60, Gemini 30 + 30 + 30) came back to one reviewer who
+ran them. 27 of the 359 were red — 4, 12 and 11 over the three assemblies —
+and 26 of the reds were the test misreading the harness or the rules. The
+27th was both, and is the one worth reading first (below). What makes the
+other 26 worth a section is that they were the *same* misreadings, batch
+after batch, and that each is one sentence the prompt had not said:
+
+- **CR 302.6.** A creature cast this turn cannot pay `{T}`, so a test that
+  casts Joven and then asks for his `{R}{R}{R}, {T}` finds nothing offered.
+  Seven tests over three batches. The creature starts on the battlefield,
+  or the test walks a turn cycle.
+- **`.battlefield(seat, …)` replaces.** A second call for the same seat
+  drops the first list; Zephid's Islands vanished that way.
+- **A player-only target is `ChoosePlayer`.** Soul Feast, Natural Spring,
+  Last Caress.
+- **"… unless you sacrifice …" asks `(0, 1)` and no yes-or-no first.**
+  Lithophage and Thing from the Deep.
+- **A spell being cast still counts in the hand** while its target
+  question is open.
+- **CR 113.6.** Briarknit Kami does not see its own cast.
+
+All ten such rules are now numbered in both `prompts/tests-*.md`. The
+general point is the one "fix the reader, never the card" makes for the
+transcoder: a prompt that produced the same wrong test three times is the
+defect, and correcting the fourth test by hand only buys a fifth.
+
+**Last Caress was a card defect hiding behind a test defect.** "Target
+player loses 1 life and you gain 1 life. Draw a card." The lane's test
+answered a `ChoosePlayer` as if it were an object target, and it aimed the
+spell at its own caster — the one aim under which "you gain" and "the
+target gains" are the same player. Re-aimed at the opponent it went red for
+the card: the target lost the life, gained it back and drew, and the caster
+got nothing. The transcoder read an absent `Defined$` as "the target"
+whenever the *chain* targeted a player, and a reference sub-ability inherits
+no target — it says `Defined$ Targeted` when it means one. The rule is now
+"this line's own target" (`scriptgen::player_rel_of`), with a regression
+test beside Piranha Marsh's; one card in the pool changed. The lesson for a
+reviewer: a self-targeting test of a drain spell cannot fail on the
+question the spell exists to answer, so an aim that makes two readings
+coincide is a finding in itself.
+
+One mistake was the reviewer's rather than the lane's, and is recorded
+because it is easy to repeat: a regex meant to demote one orphaned `///`
+block rewrote every doc comment followed by a blank line — including four
+in the committed half of a 70 000-line file — and a second regex meant to
+undo it promoted `//` comments that had been `//` on purpose. The repair was
+to take the committed region back from `HEAD` whole. A rewrite over a
+generated-size file is checked against `git diff` hunk by hunk before
+anything else runs. The same pass also lost
+two lane doc blocks written as `//!` — an inner doc, which cannot sit
+mid-file and was dropped rather than turned into `///` — and demoted three
+test descriptions to plain `//` above a card's handle function instead of
+its test; both were recovered from the lane's own files.
+
+A four-card test batch for the damage-to-each cluster (24.09.2026) came back
+green on the first compile and the first run. That had not happened before
+with DeepSeek, and it earned one addition: Dragonback Assault's test played
+"each creature" on both sides of the table and never put a planeswalker
+anywhere. "And each planeswalker" was half of the printed sentence and had
+no witness. A clause with nothing on the board to read it passes whatever
+the rule does, so a reviewer checks every noun the sentence names against
+the board, not only the ones the test asserts about. Karn, the Great Creator
+was added, at loyalty 5 so that 3 damage leaves him standing to be read.
+
+The next four (24.09.2026, the four lands that exile from a graveyard as a
+cost) came back green on the first run too, which makes two batches in a
+row. The finding was the Dragonback one again in a smaller form. Hostile
+Desert's test seeded a graveyard off a library of Forests and asserted that
+the menu was "the one land card in this seat's graveyard". On that board
+the menu is the whole graveyard, so the assertion held under
+`Filter::Any` as well, and the word "land" had no witness. A Llanowar
+Elves was put into the same graveyard, and the test now fails when the
+card's filter is widened; that was injected and seen red. A menu
+assertion only tests a filter if the board also holds something the
+filter must refuse.
+
+The third batch that day (Grove of the Guardian, The Gold Saucer and
+Westvale Abbey, three tests) was the first to go red. Grove's test asserted
+that the first creature was tapped as soon as it was named. It is not,
+because CR 601.2h pays the whole cost at once: every question is answered
+first and nothing moves until the last one. The engine was right and the
+test had the order of the rule wrong. The same test explained the second
+menu's shorter length as "a tapped creature is no longer untapped", when
+the reason is that each answer is taken off the menus after it. Both
+explanations are plausible, which is why the lane wrote them, and a model
+that cannot run the test has no way to tell which one is true. The Gold
+Saucer test had the Dragonback gap again: "sacrifice two artifacts" was
+played with no artifact across the table, so "your" had no witness. One
+was added.
+
+The lane run of 24.09.2026 for step 7 (three tests: Bretagard Stronghold,
+Abstergo Entertainment, Yawgmoth) wasted a third of its work. Yawgmoth
+already had a test in `card_tests/creatures.rs`, and the lane wrote a
+second one for the same printed sentences, which was not adopted. The
+lane is not told which cards have a test, and it cannot find out without
+reading 17 000 lines of card tests. So before a card goes to the lane, grep
+`crates/baylee-engine/src/engine/*_tests.rs` (recursively) for its
+`oracle_id`. A card that already has a test gets its existing test extended
+by hand, or nothing at all.
+
+### 2026-09-28 — event-dependent graveyard targets
+
+Scrap Trawler compares against the departed artifact, not against Trawler.
+Capture its last battlefield mana value before copying is erased, then bind
+that value to this trigger's target requirement. Re-reading either card at
+resolution is wrong. Test a copied Effigy returning its own printed card,
+simultaneous deaths with different values, an equal-value refusal, and the
+event card moving again while its trigger waits. Source: Wizards' [Aether
+Revolt release notes](https://magic.wizards.com/en/news/feature/aether-revolt-release-notes-2017-01-06),
+Scrap Trawler rulings. The old partial-coverage test expected the dead Sol Ring
+to return itself; a passing legacy test can pin the bug rather than the rule.
+
+### 2026-09-28 — kicker can replace the target requirement
+
+Tear Asunder needs its kicker decision before targets, and the offer must
+combine an affordable price with the targets of that same way of casting.
+A cheap ordinary price plus targets found only by the dearer kicked cast is
+not a legal offer. Carry the selected requirement onto the stack for rechecks,
+and let the client's cast chooser plan the complete kicked price. Free casts
+waive the base mana cost but still pay optional additional costs.
+Source: Wizards’ [Dominaria United release notes](https://magic.wizards.com/en/news/feature/dominaria-united-release-notes-2022-08-26), Tear Asunder and Stenn rulings.
+
+### 2026-09-28 — Courser and public library tops
+
+A zone permission is insufficient for playing from the library: both the offer
+and `PlayLand` must validate that this exact card is still on top. The view sends
+only an explicitly revealed top, includes its art/text entitlement, and never
+makes the library browsable. Multi-card draws record each formerly public card.
+CR 401.5 delays revealing a changed top during casting, activation and special
+actions; keep the pre-action top through a shockland's entry choice so paying
+life cannot peek at the next card. Source: [Comprehensive Rules, 401.5](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf).
+
+### Feedback, 28 September: shadow
+
+Shadow is a symmetric blocker/attacker restriction, not unconditional
+unblockability. The same pairing predicate must feed the client's offer and
+validate its submitted declaration. Test both directions with the actual card,
+including a flying non-shadow artifact creature and a three-seat game; combine
+shadow with flying/reach rather than letting either keyword bypass the other.
+Source: [Dauthi Voidwalker release notes](https://magic.wizards.com/en/news/feature/marvel-super-heroes-release-notes).
+Unfinished generated cards are transferred through `xtask codegen --adopt-stub`
+before editing, leaving coverage honest until their remaining rules are done.
+
+Dauthi's graveyard replacement belongs in the zone-move door, not in death
+triggers: it covers discards, mills and resolved spells as well as permanents.
+Read the destination graveyard's player, not the departing object's controller;
+exclude tokens and spell copies and retain the replacement through a simultaneous
+wipe, then expire it before the next instruction. Discard events must still be
+recorded even when the destination is replaced. The named void counter uses the
+custom-counter registry and disappears when its card leaves exile. Tests cover
+three seats, teams, phasing, real Mind Twist/Dark Ritual/Toxic Deluge resolutions,
+and a destroy-all followed by milling in one resolution. Dauthi stays explicitly
+partial: its activated permission to play an exiled card remains unimplemented.
+
+## 29.09.2026 — library group: sacrifices as spell costs, searches of other libraries
+
+A spell's "as an additional cost, sacrifice a ..." is `mandatory_additional_costs =
+&[CostPart::Sacrifice(filter)]`; the cast wizard asks it (`CostSacrifice`), and
+what was sacrificed is readable as `Amount::SacrificedManaValue` at resolution,
+because the creature is a graveyard card by then. Tests must answer the sacrifice
+question outside any `if let`: Crop Rotation once passed over a cost nothing paid.
+
+`SearchLibrary` stays the search for your own library with a static filter.
+"That player may search their library" (Assassin's Trophy, Boseiju) and "search
+target opponent's library" (Bribery) are `SearchLibraryOf`, and the library
+searched is the one shuffled — Path to Exile shuffled its caster's library until
+this round. A derived bound ("mana value X or less, where X is 2 plus ...") is a
+`ManaValueBound`, never a `Filter`, which has no resolution to read it from.
+
+Check a helper's oracle id against the card file before trusting a test built on
+it: `canopy_spider()` first pointed at Bay Falcon, and Natural Order's green
+filter was what caught it. A library of one printing per test, cast twice with
+two different sacrifices, is how a bound is shown to bound.
+
+A new battlefield walk goes through `GameState::battlefield_seen` (phasing), and
+a card spelling the five basic land types must print them or print "with a basic
+land type"; both are convention tests that fire on a first try.
+
+### 2026-09-29 — European Highlander
+
+- **A new `Modifier` also moves counts in `effects.rs`.** The two census
+  tests pin the number of declared variants and the lock/no-lock split
+  (CR 611.2c). A no-layer modifier (one that parks on `Layer::Text`) lands in
+  the "does not lock" half.
+- **A new effect that reads the event object needs its `Debug` spelling
+  registered.** Add it to `this_object_tests::every_event_object_in_the_pool_is_one_the_engine_reads`.
+  Otherwise the census reports the card as reading nothing.
+- **In a card test, `kill` passes priority.** Anything cast afterwards may
+  find the step already over. `bury` destroys without passing.
+- **A characteristic-defining P/T that counts graveyards is stale in a test.**
+  After `seed_graveyard`, the projection has not been refreshed. Call
+  `dev_state_mut(p).refresh_characteristics()` before reading P/T.
+- **A hand-written token cannot be added by a card agent alone.** The
+  token ledger (`generated_tokens.rs`) is written only by full codegen.
+  Voice of Resurgence's */* Elemental is blocked on that.
+
+### 2026-09-29 — friends group: Schwarzrand and Weltenbaum
+
+- **`castable` lists only spells whose mana is already floating.** A test
+  that asks the offer before tapping reads an empty list and blames the
+  card. Tap first (`tap_all_mana`), then ask.
+- **`PlayerRel::Opponent` is the first living opponent, not "that player".**
+  In a cast trigger the player who cast the spell is `ControllerOfEvent`.
+  Heads-up both are the same seat, so only a three-seat test tells them
+  apart. Rhystic Study, Esper Sentinel and Smothering Tithe still use
+  `Opponent`.
+- **Run the sweeps a new walk or event reader trips.** `phasing_tests` counts
+  raw battlefield walks per file (`battlefield_seen` is the door), and
+  `this_object_tests` needs the `Debug` spelling of every new event-object
+  reader. Both fail on a first try; neither is about the card.
+- **`walk_to_own_main` returns at once when you are already in your own
+  main phase.** To reach the *next* one, walk to the opponent's first
+  (`reach_their_main_phase`).
+- **A leaves-the-battlefield trigger asks its filter of the object as it
+  was** (CR 603.10a). The card in the graveyard has lost every effect, so
+  before `ltb_characteristics` a Living Lands Forest died as a land and a
+  returned Enduring Vitality died as a creature. A "dies" filter that
+  depends on a type an effect gave is the case to test.
+- **A printed `*/*` is layer 7a, never a `ModifyPTPerCount` on 0/0.** The
+  pump is 7c and survives a 7b "becomes 1/1" that should win. Write it as
+  `CharacteristicPT`. The same sentence *granted* (Druid Class's land) is no
+  characteristic-defining ability (CR 604.3a) and is `SetPTToCount`, 7b.
+- **A Class payoff that targets gets its own trigger.** A static cannot
+  choose. PR #439 replaced the original counter representation with
+  `Trigger::ClassLevelGained` and a separate level designation.
+- **Two agents built the same piece twice.** `ControllerOfEvent` and
+  `CharacteristicPT` from night-decks replaced this group's
+  `ControllerOfEventObject` and `DefinePTByCount` at the merge. Read the
+  integration branch's DSL before adding a variant, not only `main`'s.
+- **A filter over stack objects matches abilities too.** An ability on the
+  stack has a blank face, so `NONCREATURE` alone is true of it. "Noncreature
+  spells you control" also asks for a noncreature card type (Benevolent
+  Geist).
+
+### 2026-09-29 — friends group, round 2: Weltenbaum's rules pieces
+
+- **Set the harness's counters before walking to a step.** A counter put on
+  a permanent after `reach_main_phase` leaves the projection stale until
+  something else changes; the station test saw a 1/1 where the counters said
+  otherwise. Put them first, then walk.
+- **An ability with a mana cost is offered only once its mana floats.** Ask
+  the offer after tapping, as for `castable`. A test that asked first read
+  "not offered" and blamed the threshold it was written for.
+- **A back face is cast at its own timing** (CR 601.3e, 712.8c, 716.3a).
+  An instant on the back of an enchantment read as a sorcery for as long as
+  the front's timing was the only one asked. A card whose two faces differ
+  in speed is the case to test.
+- **A triggered ability journals `AbilityTriggered`, not `BecameTarget`.**
+  Count a copy's targets off `BecameTarget`, and expect the original's to be
+  missing from it.
+- **An ability on the stack is not projectable.** Insert one with
+  `projectable = false`, or `stack_projectable` panics as it drifts.
+- **A lock by name belongs on the offer, not in each door.** `apply` refuses
+  what `legal.abilities` does not hold, so one narrowing pass over it covers
+  printed, loyalty, granted and in-hand activations at once. Karn's lock
+  sits in every door separately and needed a comment per door.
+- **A board seated by `Duel::battlefield` enters tapped where the card
+  says so** (the Deserts): an older test comment says otherwise. Read the
+  status before tapping it for mana, or take the test to that seat's own
+  turn, after its untap step.
+- **A new field on `GameObject` can cost eight bytes for four.** The
+  footprint test measures alignment, not the field: an `Option<PrintedFace>`
+  grew the object from 296 to 304. Raise the budget deliberately, with a
+  line in `docs/perf-baseline.md`.
+
+### 2026-09-29 — friends group, round 2: Lose Focus and replicate
+
+- **One constructor for a spell copy.** `CopyTargetSpell` copied the object
+  and its object targets but not X, the mode, the face, a kicker or a player
+  target; a copied Blaze dealt 0 to nobody. Replicate needed the same copy,
+  so both go through `resolve::copy_spell` now, and a new copy effect should
+  too.
+- **A count fixed at cast time is a slice of a static table.** The
+  replicate trigger's effects are `&REPLICATE_COPIES[..n]`, one
+  `CopyThisSpell` each, so nothing has to allocate or read the count back
+  at resolution. Storm could take the same shape.
+- **A question that shares an answer with another says which it is.**
+  `ChooseNumber` answers X and replicate alike; the `reason` field is what
+  lets the client's headline and the AI tell them apart. The engine itself
+  tells them apart by the wizard stage.
+- **A trigger's source can be a spell on the stack below it.** An AI reader
+  that looked up "what is resolving" by the source id found the spell before
+  its trigger, and aimed the copy at the spell it was copying. Look for the
+  ability of the source first.
+- **Bound an optional count by what the payment reads.** The replicate
+  bound asks the same `can_pay_mana` with the same `spend_for` as
+  `finish_cast`, so restricted mana (Cavern of Souls) cannot make the offer
+  and the payment disagree.
+
+### 2026-09-29 — friends group, round 2: Walk-In Closet and Rooms
+
+- **A designation that changes the rules text must end what the old text
+  started.** `sync_static_effects` registers statics and drops them only
+  when their source leaves or a condition fails, so a Room placed uncast
+  kept the left door's static it was scanned with before its doors were
+  set. `set_doors` drops the Room's statics and lets the next scan
+  re-register them.
+- **"Enters with" belongs where enter modifiers are.** Giving the door in
+  `apply_enter_modifiers`, before the trigger scan of the same pass, is what
+  lets the Room's own "when you unlock this door" hear its entry.
+- **A reserved index needs one predicate.** Pithing Needle and split second
+  each kept `TURN_FACE_UP` by name; a second special action would have been
+  stopped by both. `choice::is_special_action` is the one question.
+- **A test's second turn must leave the first.** `reach_their_main_phase`
+  returns at once when the seat is already in its main phase; "next turn"
+  needs a pass into the other seat's turn first, or "this turn" is never
+  over.
+
+### 2026-09-29 — European Highlander, second round
+
+- **An item inserted "before `fn x`" lands between `x`'s doc and `x`.** A
+  splice anchored on the `fn` line moves the doc comment onto the new item,
+  and the compiler says nothing. It happened four times in this round.
+  Anchor an insertion on the doc block's first line, and after a batch of
+  splices look for a `///` block followed by a different item than the one
+  it describes.
+- **`Duel::battlefield(seat, …)` replaces, it does not add.** A second call
+  for the same seat throws the first list away. Build one list per seat.
+- **`ManaCost::combine` does not merge generic symbols.** `{W}` plus `{1}`
+  plus `{1}` is `{1}{1}{W}`, which compares unequal to `{2}{W}` and is drawn
+  that way. Add generic mana with `with_more_generic`.
+- **A cast question with one answer is not asked.** When only one set of
+  modes is affordable and legal, the wizard takes it. A test that expects
+  `ChooseCastMode` there fails; assert the spell is on the stack instead.
+- **A copy must carry everything that was chosen for the original.** The
+  spell copy carried the targets but not the chosen mode, so a copied modal
+  spell resolved to nothing (CR 700.2g). Any new per-cast field
+  (`GameObject::modes`) goes into `CopyTargetSpell` too.
+- **An index into a program that gets spliced moves.** A nested list that
+  stops for a question replaces the op at the program counter with its own
+  remaining ops, so every later index shifts. Count such a point from the
+  end of the program: that part is never changed.
+- **Check each term of an AI score against the tie-break.** "Prefer a set
+  with no idle mode" never mattered while the earliest (smallest) set won
+  ties. Only an empty board, where every mode but the unreadable one is
+  idle, showed it doing anything. That board is the case in the test.
+- **Code no card reaches has no test to fail.** A snapshot of the second
+  target instance's last known information and a splice adjustment passed
+  every injection, because nothing in the pool read them. Both were taken
+  out, and the doc says what is not covered.
+
+## 29.09.2026 — library group, round two: piles, a cast out of a graveyard, a single graveyard, crew
+
+- **After a hand edit to a card, run `xtask codegen --tables`, never full
+  codegen.** It rewrites the four compiled-pool tables (`generated_lines.rs`
+  above all) and needs no corpus. `cargo dev gate rules` stops early
+  without `DATABASE_URL`, so give it one while working.
+- **Clippy on client tests runs only in the full gate.** `gate-rules` leaves
+  `baylee-client` out, and `duel_flow.rs` crossed `too_many_lines` there
+  first. Run `gate.sh` before a push, not after.
+- **A new `Pending`, `YesNoPrompt` or `ChoicePrompt` variant moves pinned
+  tables in `choice.rs`.** `kind_of` must number every kind without a gap or a
+  collision, and the timeout table needs one row per kind. `ChoosePile` and
+  `PayPact` once shared a number, and `PayPact` had no row: adding
+  `CastPaying` exposed both.
+- **A reveal to be sorted is shown in the client's Looking tab.** The browser
+  hid rows a `ForChoice` sheet could not select and closed the sheet when the
+  question was not about it. A pile question selects nothing, so the pile was
+  invisible until `rows` exempted the Looking tab.
+- **A Partial's reason can go stale without anyone noticing.** World Shaper
+  named a missing effect that another card had already added (Lumra's
+  sweep). Grep for the machinery before believing a reason. The friends
+  group finished World Shaper the same night with a sweep of its own, so the
+  merge kept one of the two identical effects (`YourGraveyardToBattlefield`)
+  and dropped `ReturnAllFromGraveyard`.
+- **"You may cast that card" during a resolution is a delayed cast plus a
+  payment window.** `Effect::MayCastTarget` asks `CastPaying`. A yes opens a
+  CR 605.3a window for the card's mana cost as the resolution ends, and
+  passing it starts `start_paid_cast`, paid out of the pool. A lock such as
+  "you can't cast additional spells this turn" lives in `PerTurn` and is read
+  by `casting::may_begin_casting`, at every door a cast comes through: the
+  offer, free casts, miracle, and a prepared copy.
+- **`castable` in a test needs the mana already floating.** Tap a land first
+  when a test wants to show that a spell *is* offered.
+- **A new `bool` on `CastWizard` is refused by clippy after three.** Use one
+  small enum field for a cast's origin (`EffectCast`).
+- **`Rider::Linked` is released by more than its host leaving.**
+  `GameState::set_monarch` returns every `Linked` card whose host's
+  controller is not the new monarch, not only Palace Jailer's. A card that
+  exiles "with" itself for good (Unlicensed Hearse) takes `Rider::ExiledWith`,
+  which carries the host's version so a host that returned counts nothing
+  (CR 400.7).
+- **"From a single graveyard" is `CardInGraveyard(filter, PlayerRel::Chosen)`.**
+  The activation asks `ChoosePlayer` over the graveyards holding a match
+  (skipped for one), and the targets are that graveyard's. The enumeration
+  (offer and CR 608.2b re-check) reads every graveyard.
+- **Crew is one question answered with a set.** `CostPart::Crew(n)` asks a
+  `ChooseCards` whose `max` is every creature offered, and `apply` refuses an
+  answer short of the total power. Both hosts answer a refusal by asking the
+  question again, so a short answer costs a click and not the game. Crew is
+  alone in its cost (`lints::crew_is_alone_in_its_cost`), because the payment
+  taps every answer left.
+- **A bare keyword line can lose its ability's sentence.** Unlicensed Hearse
+  prints "Crew 2" with no reminder and no `{`, so the lines reader saw
+  `LineShape::Other` and the crew ability's line was `None`. Read the
+  `generated_lines.rs` diff after `--tables`: a `None` for a new ability is a
+  reader gap.
+- **The house AI answers crew but does not choose to crew.** `policy::crew`
+  taps the strongest creatures until the total is reached. `activate::gains`
+  did not count `CreateContinuousEffect` as a gain, and Conduit of Worlds'
+  `MayCastTarget` was not on that list either. (Since 29.09.2026 the list is
+  `worth::effect_worth`, which prices a continuous effect by its modifier and
+  still has no row for `MayCastTarget`.)
+- **A graveyard cast is not flashback unless flashback paid for it.** The
+  cast wizard used to put `Rider::Flashback` on every instant or sorcery
+  cast from a graveyard, which was true only while the permissions (Wrenn's
+  emblem, Muldrotha) cast permanents alone. Forgotten Cellar's
+  `CastSpellsFromGraveyard` casts instants too, so the rider now asks which
+  door the cast came through (CR 702.34a: "if the flashback cost was paid").
+  Its own replacement exiles the card anyway, so an "it was exiled" check
+  passes either way; assert the rider on the stack.
+- **The `GameObject` budget decides where a per-object fact lives.** "That
+  player" of Ragavan's trigger was first an `Option<PlayerId>` field on
+  `GameObject`; `tests/footprint.rs` measured 312 B against the 304 B
+  budget. It is now `Rider::EventPlayer(PlayerId)`: riders are a
+  `SmallVec` already paid for, and a triggered ability carries no others.
+- **Riders survive zone changes unless something clears them.** `Dashed`
+  and `Escaped` are how a spell was cast, which belongs to the spell and the
+  permanent it becomes and to no later object (CR 400.7).
+  `GameState::move_object` keeps them only on the move to the stack and the
+  stack-to-battlefield move. A blink test is the one that fails without
+  that clearing; a plain cast test passes either way.
+- **`castable` lists a card only once its mana is floating.** A test that
+  reads `legal.castable` for a graveyard or exile cast taps the lands
+  first. The view's `PublicObject::flashback` price is what lets a planner
+  tap for such a cast before it is offered, so a new graveyard cast
+  (escape) adds its price there too.
+- **An existing cost prompt may already answer a new keyword.** Escape's
+  "exile five other cards" is `ChoicePrompt::CostExile` with
+  `min == max == 5`: the house AI pays it with the least valuable cards and
+  client-core already names it. Check the prompt list before adding one.
+- **Look the German keyword up in the catalog, never guess it.** Dash is
+  "Sturmangriff" and escape "Befreiung" in German printings. The first
+  label shipped as "Spurt" from memory. `card_faces.printed_text` for
+  `lang = 'de'` in the local catalog answers it in one query.
+- **A card turned `Implemented` meets checks it was exempt from.** The
+  `validate` "you may" check skips `Partial` cards, so Ragavan first met
+  it when its impulse was written: a new permission effect (here
+  `ExileTopMayCast`) belongs on `OFFERS_A_CHOICE` in xtask with its
+  argument. Run `xtask validate` before the gate after flipping coverage.
+- **An effect that puts a card onto the battlefield names who controls it.**
+  `ExileSelfReturnAsFace` wrote the owner for all 15 uses, and three
+  kinds of sentence were hidden behind that one default: "its owner's",
+  "your", and silence (CR 110.2a). The fix is a field that the card writes
+  from its own printed line, with a lint that holds the field to the line
+  through `lines::ability_line` and `oracle::sentence`. A test where owner
+  and controller are one seat cannot tell the two apart, so steal the
+  permanent first. The harness can register a layer-2 `GainControl` over
+  any permanent, a Saga included (`dev_state_mut`, then
+  `effects.register`).
+
+## 30.09.2026 — Limited Edition Alpha, reader first
+
+- **An absent `ValidPlayer$` on a `Phase` trigger is every player's step.**
+  The reference writes `ValidPlayer$ You` for "your upkeep" and nothing for
+  "each upkeep"; reading the absence as "your" generated Verdant Force as a
+  card that made a Saproling on one upkeep in two, under `Implemented`.
+  Pestilence's "the end step" is the same reading.
+- **X is announced before targets are chosen (CR 601.2b, 601.2c).** A
+  target filter that reads X (`CmcExactlyX`, `CmcAtMostX`) read the card's
+  X as it lay in hand, 0, both in the offer and at the target menu: Spell
+  Blast was never offered against a spell of mana value 2. The card carries
+  the announced X from the X answer on; the offer asks "a target for some
+  X".
+- **A count with no controller named is the whole battlefield, not a
+  refusal.** `IsPresent$ Creature` with no `YouCtrl` was refused as "a
+  count with no player"; it is `Condition::BattlefieldCount`. A filter that
+  names somebody else's (`OppCtrl`) is the third question, refused by name.
+  `PresentCompare$ EQ0` is "none", `BattlefieldCountAtMost(…, 0)`.
+- **The price of "unless" belongs to the line, not to its effect.**
+  `UnlessCost$` was read inside the `Sacrifice` rule only, so Force of
+  Nature's "8 damage to you unless you pay {G}{G}{G}{G}" had no reader. It
+  is lifted in `chain()` for every API and wraps whatever the line says. A
+  colour in the price is printed exactly (`PlayerMayPayManaOr`): charged as
+  generic, a Mountain would keep Phantasmal Forces.
+- **Spell additional costs are refused by the reader.** "As an additional
+  cost to cast this spell, sacrifice a creature" (Sacrifice) is a hand-owned
+  card with `mandatory_additional_costs`; a reader rule for `Sacrificed$`
+  was written and removed again, because it read the effect and not the
+  cost.
+- **A permanent spell keeps what was done to it on the stack (CR 400.7a).**
+  Purelace cast at a creature spell made a white spell and a creature of its
+  old colour: the effect named the spell's version, and the permanent is a
+  new one. `GameState::move_object` re-points `Resolution` effects on the
+  stack-to-battlefield move and no other.
+- **A clone's choice is made before it enters (CR 614.12a).** The reference
+  writes `Choices$ Creature.Other`; nothing that has not entered can be
+  among the choices, so `Other` names nothing and is dropped rather than
+  read as `Filter::Another`. `AddTypes$` is the one except-clause read.
+- **`Defined$ Targeted` is read against the chain's own target.** A player
+  target makes it `Chosen`, an object or spell target makes
+  `TargetedController` its controller (`ControllerOfTarget`); a word that
+  names a target the chain lacks is refused, never guessed as "you".
+- **"Tap or untap" is a yes or a no.** One of the two always does nothing
+  (CR 701.26a, 701.26b), so choosing it is declining:
+  `MayDo { ToggleTapTarget }`, asked on resolution. A pair of modes would
+  have asked on casting, which is Derevi's written deviation.
+- **A trigger's "its controller adds" is not the trigger's controller.**
+  `AddMana` fills the ability controller's pool; Gauntlet of Might's {R}
+  for an opponent's Mountain is the opponent's (`AddManaFor`,
+  `ControllerOfEvent`). Two silent gaps sat under it: `TappedForMana`
+  answered only "you", and the mana event named no event object, so
+  "that player" of Manabarbs was nobody and the damage reached no one.
+- **"It can't be regenerated this turn" outlives the spell.** Destroy's
+  "it can't be regenerated" is a flag on that one destruction; Disintegrate's
+  is a record for the turn (`CantBeRegeneratedThisTurn`), because the
+  destruction it stops is lethal damage checked after the spell is gone,
+  and the shield it ignores may have been made before it (CR 701.19c).
+- **A card test that passes on an empty hand says nothing about a
+  discard.** Wheel of Fortune's test drew seven into hands the testkit had
+  left empty, so the missing "discards their hand" was invisible to it; the
+  test now puts a card in each hand and asks where it went.
+
+- **"Destroy" is only ever of a permanent.** `sba::destroy` moved whatever
+  id it was handed into a graveyard, so a delayed "destroy that creature"
+  whose creature had gone back to its hand would have discarded the card.
+  Every targeted destroy was safe only because CR 608.2b had dropped the
+  target first; an effect about an object it does not target has no such
+  check, and the door now asks for the battlefield itself (CR 701.8a).
+- **"Was it a creature" is asked before the move.** The turn's death tally
+  read the card's types after it had reached the graveyard, where the
+  projection is gone: an animated land died uncounted. Anything that asks
+  what a permanent *was* as it left reads it before `move_object` clears
+  the cache, or reads the last-known record.
+- **A variable that two clauses fill cannot say which one did.** The
+  activation reader claimed the `IsPresent$` family whenever `condition` was
+  non-empty, and "your turn" filled it too, so a stray `PresentZone$` beside
+  `PlayerTurn$` was dropped unread. Record what was read at the moment it is
+  read (`present_read`), not afterwards from a shared result.
+- **"Has been activated" is not "has resolved".** Dragon Whelp counts
+  activations, and an ability is activated once it is on the stack and
+  paid for (CR 602.2): four stacked activations have all been activated
+  before the first resolves. A count taken at resolution would read one
+  there and let the Whelp pump four times for free. The count is taken
+  where "activate only once each turn" takes it, opt-in per ability, so
+  unlimited activations stay out of the loop signature.
+- **"This creature" in a delayed trigger is an object, not an id.** A
+  sacrifice of the source by id sacrifices a Whelp that was bounced and
+  recast; the delayed trigger is about the Whelp as it was (CR 603.7c), so
+  it names the event object and checks its version when it comes due.
+- **A fix for one reader of a spec is not a fix for every reader.** #147
+  taught `zones::spec_object` that `ThisObject` is the source, but the
+  damage side kept its own reader (`life::recipients`), which still read
+  `targets` and shielded nobody for Rock Hydra's "prevent the next 1
+  damage that would be dealt to this creature". Grep for every `match` on
+  the enum, not for the function the last fix touched.
+- **One event can name two objects, and the trigger picks which one it
+  means.** A blocker's declaration names the blocker and the creature it
+  blocks, and the event's own object is the blocker. Cockatrice's "destroy
+  that creature" means the *other* one on both sides of the block, so
+  reading the event alone destroyed the Cockatrice whenever it blocked.
+  `trigger::event_object_for` asks the trigger first.
+- **Two lines in the reference can be one printed ability.** The corpus
+  writes "blocks or becomes blocked by" as a `T:` line per side, the
+  second marked `Secondary$ True`. Read each as its own ability and the
+  card triggers twice per block, or once for a sentence it does not print.
+  Pair the halves, write one ability, and refuse a script that ends with a
+  half unpaired, in `refusal_reason` as well as in `transcode`.
+- **A skipped step is not a step that ran with nothing to do.** Stasis
+  skips the untap step (CR 614.10). Running the step and keeping every
+  permanent tapped would look the same on the board, but it would spend
+  every "until your next untap step" effect, which CR 614.10a says waits
+  for the first untap step that is not skipped. The skip leaves the step
+  before its turn-based actions, not through the step's own ending.
+- **"Can't untap more than one" limits a choice; it does not make one
+  optional.** Winter Orb leaves the default of CR 502.3 in place, that
+  everything untaps, and only stops the untap once the limit is full. So
+  the player names which land untaps and must name one while any can. Two
+  limits add up (the Winter Moon ruling): a basic land counts against "one
+  basic land" and "two lands" both, so the menu shrinks after each answer,
+  and a question's `max` is the smallest room among the limits that cannot
+  take the whole menu.
+- **"As though it had haste" is not haste.** Haste answers two sentences of
+  CR 302.6, attacking and tapping. Instill Energy's "can attack as though it
+  had haste" answers only the first (CR 609.4), so granting the keyword
+  would also have let the creature use its {T} abilities the turn it
+  arrived. Read an "as though" where its one rule is checked, not as a
+  keyword.
+- **"Is a Swamp" is not "loses all abilities".** Evil Presence's land loses
+  what its own text gives it (CR 305.7), and keeps what other effects grant
+  it and gains the Swamp's mana ability; `LoseAllAbilities` would have taken
+  the grants too and, with its layer-6 timestamp rule, let an older grant
+  fall. Read a rule's own list of what goes before borrowing a flag that
+  takes away more.
+- **A Partial keeps whole sentences.** The last 31 Alpha stubs went Partial
+  keeping only sentences the DSL says completely: Pirate Ship's ping,
+  Demonic Hordes' land destruction, Berserk's pump. Demonic Hordes' upkeep
+  ("unless you pay {B}{B}{B}, tap this creature and sacrifice a land of an
+  opponent's choice") is left out whole rather than kept as the tap alone:
+  half a sentence reads as the card and plays as another one. The reason
+  names what is missing and what the card still does.
+- **A placed permanent still enters with its counters.** The printed-sweep
+  bench seeds permanents, and `settle` runs their enter modifiers, so
+  Clockwork Beast's seven +1/+0 counters are on it and it projects a 7/4
+  against a printed 0/4. That is layer 7c (CR 613.4c), not a defect, and the
+  sweep now shields power and toughness for a face that enters with P/T
+  counters, as it does for a static that moves them.
+- **A band is announced, not inferred.** Banding (CR 702.22) is a bit on
+  the creature, but the band is a declaration (508.1e): a player may attack
+  with two creatures with banding and put them in no band. So the engine
+  asks, each attacker with banding in turn, and keeps the answer in combat
+  state, where losing the keyword later does not undo it (702.22e). A
+  keyword read at damage time would have banded creatures nobody banded.
+- **A dead creature reads 0 damage.** A test asserting "the attacker took
+  no damage" passed on the code that dealt it lethal damage, because the
+  creature had died and its object read 0. Assert it is still on the
+  battlefield first; an injection that should fail is how this showed.
+- **A blocker on two creatures deals its power once.** The blocker pass
+  dealt damage per block pair, which was harmless while a creature could
+  block only one; a block spread through a band (702.22h) made a 3/3 deal
+  six. Damage is per creature, divided across what it blocks (510.1d).
+- **"When you control no Islands" is a trigger, not an "if".** The reader
+  already turned `IsPresent$` into an intervening "if" (CR 603.4), and
+  reusing that output for `Mode$ Always` would have made Sea Serpent ask
+  its clause again on resolution: an Island played in response would save
+  it. A state trigger (603.8) checks only when it triggers, so the clause is
+  the trigger's own (`Trigger::State`), and a test moves an Island back in
+  while the ability waits to show it.
+- **A dev move runs no rules.** A test that took an Island away with
+  `dev_state_mut` between two passes saw its state trigger stacked and
+  resolved at once: the round of passes was already complete when the
+  engine first looked, which no game action can arrange. Change the board
+  while the player who acts next holds priority, so their pass is the first
+  moment the engine reads it.
+- **A Partial's tests stand on what it left out.** Pirate Ship's ping
+  tests put the ship on a board with no Island, which was harmless while
+  the sacrifice was missing; once the card was whole, the ship was
+  sacrificed before the first priority and both tests failed at "seated".
+  The reader also moved the ping from ability 0 to ability 2, in the order
+  of the script's lines. A card handed back to the reader has its tests
+  reread.
+- **"Before the combat damage step" is a place in the turn, not a step.**
+  Comparing the current step with a named one answers nothing in a combat
+  with no damage step (CR 506.8e: no attackers, so the window ends with the
+  declare attackers step) and nothing in the second main phase, which is a
+  `Step::Main` like the first. `TurnInfo::position` puts every step on one
+  scale; a test walks a whole turn and asserts both sides of each window.
+- **A synthetic `{0}` spell is `ManaCost::parse("{0}")`.** `ManaCost::ZERO`
+  is *no* mana cost, and a card without one cannot be cast (CR 118.6): the
+  offer answered `NotEnoughMana`, which read like a broken window.
+- **A requirement's maximum is measured in the offer.** CR 509.1c asks for
+  "the maximum possible number of requirements that could be obeyed
+  without disobeying any restrictions", and the restrictions the engine
+  knows are the pairs the block question offers, each blocker's limit and
+  menace's two-or-none. Measuring the maximum anywhere else — over the
+  battlefield, or pair by pair — refuses a declaration the player cannot
+  improve on. The question carries one declaration that reaches it
+  (`obeying`), and the test that matters hands that declaration back and
+  expects it taken.
+- **"Duplicate blocker" was a limit, not a typo check.** Refusing a
+  blocker named twice was CR 509.1a's one-attacker-each, written as a set.
+  A creature that may block two attackers needs the set to hold pairs and
+  the limit to be counted apart, or the refusal names the wrong reason.
+- **"That many" after combat is the step's total.** A trigger that fires
+  once for a step's combat damage (CR 510.2, 603.2c) and read the amount off
+  the entry it fired on counted the first attacker only. A trigger about
+  the player dealt damage sums the batch; a trigger about a source keeps
+  that source's share. Test with two unblocked attackers of different power.
+- **A "may" guard that matches a list whole misses the list with a tail.**
+  `may_clause_possible` asked about `[SacrificeSelf]` alone, so "you may
+  sacrifice this. If you do, …" with a consequence after it was always
+  asked, and a yes paid nothing and bought the rest (Safe Haven). Match the
+  head: the action is the cost (CR 118.12).
+- **Taking an object away with a dev move clears its counters.** A test
+  that wants a departed card *with* counters (what an effect resolving after
+  it left can leave behind) sets them after the move, or the zone check
+  under test is never reached.
+- **Redirection is a replacement, not prevention.** It moves the damage to
+  another door, where that recipient's protection and shields still meet
+  it, and it ignores "can't be prevented". Ask it after the first
+  recipient's shields and before the life: redirecting after
+  `damage_player` would count and trigger on damage the player was never
+  dealt.
+- **"Once to an event" needs a memory that travels with the damage.** A
+  static that redirects is asked again at the door the damage is moved to;
+  without a record of what already applied (CR 614.5), a Bodyguard and a
+  Jade Monolith hand the damage back and forth until the shield runs out.
+- **"As long as this is untapped" can live in the affected filter.** A
+  static condition is registered and dropped between passes, so a check
+  inside one resolution sees the old answer. A filter such as
+  `And(This, Untapped)` is read when the damage is dealt.
+- **Unpreventable damage still meets a prevention effect.** CR 615.12
+  applies it and lets its other parts happen: Rock Hydra's counters come
+  off and the damage is dealt anyway. A guard that skips the effect for
+  unpreventable damage keeps counters the rules take.
+- **A new ability on an old card goes after the ones it had.** A seat's
+  standing answers are keyed by ability index, so Rock Hydra's `{R}` shield
+  kept index 0 and the static and the upkeep ability were appended.
+- **"As long as" makes a printed `*/*` a 7b effect.** CR 604.3a's fifth
+  criterion: a P/T sentence that holds only while a condition does is not
+  characteristic-defining, even on the card. Gaea's Liege was written as a
+  `CharacteristicPT`, which read its Forests in hand too; it is two
+  conditional `SetPTToCount` statics now, 0/0 off the battlefield.
+- **A count that reads combat needs a door, not only a condition.** The
+  projection is re-read when the effect table moves; declaring attackers
+  moves none. A conditional static is swapped between passes and moves it,
+  but a count of the defending player's permanents without a condition
+  would stay stale, so `board_state_changed` asks the modifiers as well as
+  the filters.
+- **An attacker keeps attacking a planeswalker that left** (CR 506.4c), so
+  "defending player" still names that planeswalker's controller. A count
+  that read `None` there made an attacking Gaea's Liege a 0/0.
+- **An activation offer reads the floating pool, not the lands.**
+  `Engine::can_pay_mana` asks the player's mana pool (plus the restricted
+  mana the ability may spend), never the untapped sources. A test that
+  reads "not offered" with the mana still in the lands proves only that
+  the pool was empty; float the cost first, then read the offer, as Rock
+  Hydra's upkeep-only test does in three steps.
+

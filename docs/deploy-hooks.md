@@ -163,7 +163,7 @@ once). The hold refuses new jobs as it refuses new games (`503`).
 ## Keeping games across a deploy
 
 Off unless set (`crates/baylee-ops/src/deploy/keep.rs`,
-`docs/proposals/games-survive-restarts.md`). A gateway that stops stores every
+`docs/history/2026-12-30-proposals/games-survive-restarts.md`). A gateway that stops stores every
 running game's record and keeps the game in its database, and started again
 resumes each on the engine build that began it. With `BAYLEE_DEPLOY_KEEP_GAMES=1`
 in `/etc/baylee/deploy.env`, and an agent unit that reads

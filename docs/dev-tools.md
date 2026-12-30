@@ -235,7 +235,7 @@ corpus without compiling or running the engine. `fixtures` exports its inputs;
 hypothetical independent-win model. These commands are offline and read-only.
 They do not prove live Tower correctness or binary feature exclusion. Contracts,
 limits, exact commands and deferred integration checks are documented in
-[`proposals/tower-echoes-preparation.md`](proposals/tower-echoes-preparation.md).
+[`history/2026-12-30-proposals/tower-echoes-preparation.md`](history/2026-12-30-proposals/tower-echoes-preparation.md).
 
 ## Dev-control
 

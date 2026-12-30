@@ -312,7 +312,7 @@ It offers `dev_state`, `dev_key`, `dev_click`, `dev_text`, and
 owned fixture after testing. Dev MCP tools are compiled only in
 `dev-control` builds.
 
-The [implementation plan](proposals/client-mcp.md) tracks wider
+The [implementation plan](history/2026-12-30-proposals/client-mcp.md) tracks wider
 compatibility tests and the Gateway and Central integration milestones.
 
 The ignored `online_room_pairs_two_agents_and_applies_real_gateway_answers`

@@ -61,7 +61,7 @@ work adds `docs/cards.md`.
 - Git: commits after every working milestone; `rebase` over merge on feature
   branches. Remote: `git@github.com:AceVik/baylee.git`. How often a branch is
   rebased, pushed and landed is in §"Keeping work on `main`" below.
-- LLM delegation learnings are recorded in `docs/llm-learnings.md` — update
+- LLM delegation learnings are recorded in `docs/history/2026-12-card-batches.md` — update
   it after every card batch.
 
 ## The Rust version

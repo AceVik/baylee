@@ -33,7 +33,7 @@ chooser and cost/stack rules. After a verified result, choose three of five
 distinct opponent nonbasic cards on a win, or one on a loss/draw. The authority
 commits card claims, gold and the next shelf atomically. Technical voids do not
 award ordinary duel rewards. Exact costs, bounds, migration and security rules
-are in [the run specification](proposals/tower-run-redesign.md) and
+are in [the run specification](history/2026-12-30-proposals/tower-run-redesign.md) and
 [the authority operations guide](tower-operations.md). Rendered evidence is in
 the specification's evidence ledger; broad human balance calibration remains a
 separate release task.
@@ -286,7 +286,7 @@ screenshot review found no actionable regression; it ran no duplicate tests.
 The owner subsequently specified a global player-echo Tower, executed on gateways
 and owned by a separate service in the Baylee project. The present certified
 expedition is not that new mode. Its successor design and remaining implementation
-criteria are in [Tower echoes](proposals/tower-echoes.md).
+criteria are in [Tower echoes](history/2026-12-30-proposals/tower-echoes.md).
 
 The final targeted Tower control test passed in 0.544 seconds, including both
 client languages, and client all-target `dev-control` clippy passed. Independent
