@@ -438,6 +438,8 @@ fn every_question_shows_its_focus_and_the_button_that_takes_it() {
                 // Passing and a number need no focus: the button is on them. A
                 // card's name can only be sent once one is chosen.
                 "priority" | "number" | "card_name" => signs.contains(&"send"),
+                // What is put in order is sent with the other button.
+                "arrange" => signs.contains(&"accept") && signs.contains(&"send"),
                 // Nothing is divided yet, so nothing can be sent.
                 "prevention" => focus != "nothing",
                 _ => focus != "nothing" && !signs.is_empty(),
