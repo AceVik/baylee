@@ -370,7 +370,8 @@ pub fn register(app: &mut App) {
     );
     app.add_systems(
         Update,
-        title::title_the_hand
+        (title::name_the_hand_anew, title::title_the_hand)
+            .chain()
             .after(crate::hud::sync_overlay)
             .run_if(not(in_state(DuelPhase::Closed))),
     );

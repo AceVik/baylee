@@ -43,7 +43,6 @@ use baylee_cards_pool as _;
 
 pub use baylee_client_table::*;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod advent_duel;
 mod arrival;
 pub mod buildui;
@@ -78,7 +77,6 @@ pub(crate) mod notices;
 pub mod portraits;
 pub(crate) mod raise;
 pub mod report;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod reward;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod seat_api;

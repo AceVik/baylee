@@ -1,6 +1,5 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::rank_art::table::{LineupTrim, SeatFrame};
 
 /// Complete seat assembly:
@@ -70,7 +69,6 @@ pub(super) fn spawn_seat_assembly(
         ))
         .id();
 
-    #[cfg(not(target_arch = "wasm32"))]
     commands.entity(player_plate).insert((
         SeatFrame::Player(seat.player_frame),
         LineupTrim::within(s.top_bar_h + s.pad_y + s.border_w, s.player_plate_height()),
@@ -126,7 +124,6 @@ pub(super) fn spawn_seat_assembly(
         SlotField::PlayerBadgeGlow,
         SlotField::PlayerBadgeArt,
         SlotField::PlayerBadgeFallback,
-        #[cfg(not(target_arch = "wasm32"))]
         seat.player_badge,
         glyph::SHIELD,
         accent,
@@ -179,7 +176,6 @@ pub(super) fn spawn_seat_assembly(
         ))
         .id();
 
-    #[cfg(not(target_arch = "wasm32"))]
     commands.entity(deck_plate).insert((
         SeatFrame::deck(seat.deck_frame),
         LineupTrim::within(s.deck_pad_bot + s.border_w, s.deck_plate_height()),

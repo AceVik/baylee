@@ -56,7 +56,6 @@ pub(super) fn examples(state: &LobbyState, game: &GameSummary) -> [(Phrase, Stri
     ]
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn revision(state: &LobbyState) -> Option<u64> {
     Some(host_game(state)?.places.as_ref()?.revision)
 }

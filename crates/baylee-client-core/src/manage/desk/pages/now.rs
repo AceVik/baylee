@@ -10,13 +10,12 @@ use super::{
 };
 use crate::manage::answers::{Agent, Metrics, Seat, Stage};
 use crate::manage::central::Rated;
+use crate::manage::database::Backup;
 use crate::manage::games::Played;
 use crate::manage::tables::TableNow;
 use crate::manage::{GameSort, Kind, Live, game_rows, say};
 
-/// A backup older than this is looked at.
-const BACKUP_OLD: u64 = 36 * 3600;
-
+/// The front page of a gateway from before `GET /manage/today`.
 pub(super) fn overview(cx: &Cx<'_>) -> Page {
     let Answered::Overview(overview) = cx.get(&Wanted::Overview)? else {
         return Err(State::Loading);
@@ -98,7 +97,7 @@ fn machine(cx: &Cx<'_>) -> Vec<Tile> {
             tiles.push(
                 Tile::new(cx.text(Phrase::ManageLastBackup), cx.clock.moment(lang, at))
                     .noted(Phrase::ManageAgo.fill(lang, &[&say::duration(lang, ago)]))
-                    .meant(if ago > BACKUP_OLD {
+                    .meant(if ago > Backup::LATE {
                         Tone::Bad
                     } else {
                         Tone::Plain

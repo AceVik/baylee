@@ -8,7 +8,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use serde_json::Value;
 
 use super::table::Table;
@@ -46,9 +46,89 @@ struct Seen {
 /// The cookie a sign-in sets, as the gateway spells it on plain http.
 const COOKIE: &str = "baylee-play=5e55; Path=/; HttpOnly; SameSite=Strict";
 
+/// Baylee's own page on this machine: where it stands, and the addresses of a
+/// Central of this machine's (baylee-central `cargo xtask dev-site`). The build is one
+/// with `BAYLEE_ACCOUNT_LOCAL=1`.
+#[derive(Clone, Debug, clap::Args)]
+pub(super) struct Own {
+    /// Serve it as Baylee's own page at `http://127.0.0.1:PORT`.
+    #[arg(long = "own", value_name = "PORT", conflicts_with = "gateway")]
+    pub(super) port: Option<u16>,
+    /// Another `web drive` serves it at that port already: only open a browser on
+    /// it, for a second player.
+    #[arg(long, requires = "port")]
+    served: bool,
+    /// Central itself.
+    #[arg(long, default_value = "http://127.0.0.1:28790")]
+    central: String,
+    /// Its listener for the page.
+    #[arg(long, default_value = "http://127.0.0.1:28796")]
+    listener: String,
+    /// The website.
+    #[arg(long, default_value = "http://127.0.0.1:28794")]
+    site: String,
+    /// The Tower.
+    #[arg(long, default_value = "http://127.0.0.1:28795")]
+    tower: String,
+    /// The gateways the page may reach.
+    #[arg(long, value_delimiter = ',', default_value = "http://127.0.0.1:28766")]
+    gateways: Vec<String>,
+}
+
+impl Own {
+    /// The snippet's policy with this machine's addresses.
+    fn policy(&self, caddy: &str) -> String {
+        let both = |origin: &String| {
+            let host = origin.trim_start_matches("http://");
+            format!("http://{host} ws://{host}")
+        };
+        let gateways: Vec<String> = self.gateways.iter().map(both).collect();
+        caddy
+            .replace(
+                "https://central.baylee.app/v1/page https://central.baylee.app/v1/page/ \
+                 wss://central.baylee.app/v1/page/",
+                &both(&self.listener),
+            )
+            .replace(
+                "wss://tower.baylee.app/",
+                &format!("{}/", self.tower.replacen("http", "ws", 1)),
+            )
+            .replace(baylee_ops::page_site::GATEWAYS, &gateways.join(" "))
+    }
+
+    /// A file of the page, told where it stands and where Central is.
+    fn told(&self, name: &str, body: Vec<u8>) -> Vec<u8> {
+        let (from, to) = match (name, self.port) {
+            ("boot.js", Some(port)) => (
+                "https://play.baylee.app".to_owned(),
+                format!("http://127.0.0.1:{port}"),
+            ),
+            ("index.html", _) => (
+                ".js\" data-account-integrity=".to_owned(),
+                format!(
+                    ".js?central={}&amp;page={}&amp;site={}\" data-account-integrity=",
+                    self.central, self.listener, self.site
+                ),
+            ),
+            _ => return body,
+        };
+        let mut told = String::from_utf8_lossy(&body).replacen(&from, &to, 1);
+        // The digest of a `boot.js` that says where it is on this machine.
+        if name == "index.html"
+            && let Some((before, rest)) = told.split_once("boot.js\" integrity=\"")
+            && let Some((_, after)) = rest.split_once('"')
+        {
+            told = format!("{before}boot.js\"{after}");
+        }
+        told.into_bytes()
+    }
+}
+
 struct Site {
     dist: PathBuf,
     headers: String,
+    /// Baylee's own page, and no gateway's.
+    own: Option<Own>,
     /// A real gateway behind the page, in the place of the few answers here.
     gateway: Option<SocketAddr>,
     /// What is sent in the place of the build's own files.
@@ -64,56 +144,66 @@ pub(super) struct Server {
 /// The headers of `play.caddy`'s one `header` block, as Caddy would send them
 /// from `host`.
 fn headers(caddy: &str, host: &str) -> Result<String> {
-    let block = caddy
-        .split_once("\n\theader {\n")
-        .and_then(|(_, rest)| rest.split_once("\n\t}\n"))
-        .map(|(block, _)| block)
-        .context("play.caddy has no header block")?;
     let mut out = String::new();
-    for line in block.lines() {
-        let (name, value) = line.trim().split_once(' ').context("a header line")?;
+    for (name, value) in baylee_ops::page_site::named(caddy)? {
         // The host here is loopback http, which no browser holds to https.
-        if name == "Strict-Transport-Security" {
-            continue;
+        if name != "Strict-Transport-Security" {
+            let value = value.replace("{host}", host);
+            for part in [&name, ": ", &value, "\r\n"] {
+                out.push_str(part);
+            }
         }
-        let value = value.trim_matches('"').replace("{host}", host);
-        out.push_str(name);
-        out.push_str(": ");
-        out.push_str(&value);
-        out.push_str("\r\n");
     }
-    ensure!(
-        out.contains("Content-Security-Policy: "),
-        "play.caddy sets no policy"
-    );
     Ok(out)
 }
 
 impl Server {
     pub(super) fn start(root: &Path, dist: &Path) -> Result<Self> {
-        Self::before(root, dist, None, HashMap::new())
+        Self::before(root, dist, None, None, HashMap::new())
     }
 
     /// As [`Self::start`], with everything outside `/play` answered by the
-    /// gateway at `gateway`, as Caddy hands it on, and with `instead` in the
-    /// place of the files of `dist` it names.
+    /// gateway at `gateway`, as Caddy hands it on, or as Baylee's `own` page with
+    /// none behind it, and with `instead` in the place of the files of `dist` it
+    /// names.
     pub(super) fn before(
         root: &Path,
         dist: &Path,
         gateway: Option<SocketAddr>,
-        instead: HashMap<PathBuf, Vec<u8>>,
+        own: Option<Own>,
+        mut instead: HashMap<PathBuf, Vec<u8>>,
     ) -> Result<Self> {
         ensure!(
             dist.join("index.html").is_file(),
             "{} is no trunk build",
             dist.display()
         );
-        let caddy = std::fs::read_to_string(root.join("scripts/server/play.caddy"))?;
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        let port = listener.local_addr()?.port();
+        let own = own.filter(|own| own.port.is_some());
+        let caddy = match &own {
+            Some(own) => own.policy(&std::fs::read_to_string(
+                root.join("scripts/server/play-app.caddy"),
+            )?),
+            None => std::fs::read_to_string(root.join("scripts/server/play.caddy"))?,
+        };
+        if let Some(own) = &own {
+            for name in ["index.html", "boot.js"] {
+                let told = own.told(name, std::fs::read(dist.join(name))?);
+                instead.insert(dist.join(name), told);
+            }
+        }
+        let wanted = own.as_ref().and_then(|own| own.port).unwrap_or(0);
+        let listener = match &own {
+            Some(own) if own.served => None,
+            _ => Some(TcpListener::bind(("127.0.0.1", wanted))?),
+        };
+        let port = match &listener {
+            Some(listener) => listener.local_addr()?.port(),
+            None => wanted,
+        };
         let site = Arc::new(Site {
             dist: dist.canonicalize()?,
             headers: headers(&caddy, &format!("127.0.0.1:{port}"))?,
+            own,
             gateway,
             instead: instead
                 .into_iter()
@@ -123,7 +213,7 @@ impl Server {
         });
         let serving = Arc::clone(&site);
         std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
+            for stream in listener.iter().flat_map(TcpListener::incoming).flatten() {
                 let site = Arc::clone(&serving);
                 // A browser that hung up is no failure of the page.
                 std::thread::spawn(move || site.answer(&stream));
@@ -134,6 +224,15 @@ impl Server {
 
     pub(super) fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
+    }
+
+    /// Where the page is opened.
+    pub(super) fn door(&self) -> &'static str {
+        if self.site.own.is_some() {
+            "/"
+        } else {
+            "/play/"
+        }
     }
 
     fn seen<T>(&self, read: impl FnOnce(&Seen) -> T) -> T {
@@ -262,6 +361,10 @@ impl Site {
             && !path.starts_with("/play")
         {
             return self.hand_on(stream, gateway, head, &body);
+        }
+        if self.own.is_some() {
+            let rest = path.strip_prefix("/play").unwrap_or(path);
+            return self.file(stream, rest, &packings, &wanted);
         }
         match path.strip_prefix("/play") {
             // A page of the same origin that loads nothing.

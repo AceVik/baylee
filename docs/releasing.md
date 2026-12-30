@@ -1524,7 +1524,7 @@ server's side, and how to switch it on or back, is `docs/deploy-hooks.md`
 pre-release of its own, tagged `server/<tag>` at the release's commit,
 never "latest", with three assets:
 
-- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz`: the eighteen
+- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz`: the nineteen
   programs the server installs (`baylee_ops::package::PROGRAMS`: gateway,
   catalog, agent, the three engine variants, seat bridge and agent, feedback,
   the deploy commands and the hooks' dispatcher, the Tower's two and
@@ -2108,6 +2108,88 @@ path for the reboot's tests only). That service also brings a deploy hook,
 `50-baylee-backup` (`docs/deploy-hooks.md`), that takes a `vor-deploy`
 snapshot in `before-switch`: with it installed, a deploy does not switch
 without one.
+
+### When a release changes the page's site block
+
+Baylee's own page is served by a block an operator installs, and the run that deploys a
+release then holds the page to that release's block (`docs/central-login.md` §"Baylee's
+own page"). So the block is installed while the release waits staged, before the switch.
+See whether it changed with
+`git diff <deployed>..<staged> -- scripts/server/play-app.caddy`, then as root, from the
+staged release's checkout:
+
+1. `install -m644 scripts/server/play-app.caddy /etc/caddy/sites/play-app.caddy`
+2. `caddy validate --config /etc/caddy/Caddyfile`
+3. `systemctl reload caddy`
+
+An hourly check that falls between this and the switch still asks for the running
+release's block: it fails that one run and says that the block is another release's. So
+write a change to the block such that the page of the release before runs under it too.
+The gateway's copy of the page has a block of its own (`play.caddy`), which the deployer
+does not check: install that one in the same step.
+
+### Orders from the game client
+
+An administrator can start the gateway or its agent anew, and start a backup,
+from the game client. A gateway that brings its own parts does the first two
+by itself. On a server under systemd a small program does it, because the
+gateway faces the internet and starts none: `baylee-orders`
+(`crates/baylee-ops/src/orders.rs`), installed into `/usr/local/sbin` by every
+deploy, as `baylee-reboot` is. It does nothing until its units are there:
+
+```bash
+cd /opt/baylee/src/scripts/server
+sudo install -m644 baylee-orders.path baylee-orders.service \
+  baylee-orders-state.timer baylee-orders-state.service /etc/systemd/system/
+sudo install -m644 baylee-orders.conf /etc/tmpfiles.d/     # put the gateway's user for <user>
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/baylee-orders.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now baylee-orders.path baylee-orders-state.timer
+```
+
+Then `BAYLEE_HOST_ORDERS=/run/baylee-orders` and `BAYLEE_ADMIN_ORDERS=all` in
+`gateway.env`, and the gateway's unit has to let it write to
+`/run/baylee-orders/in`. To take it away again: `systemctl disable --now
+baylee-orders.path baylee-orders-state.timer` and take `BAYLEE_HOST_ORDERS` out;
+the page then says that nobody here does it.
+
+The gateway writes one order into `/run/baylee-orders/in`, where only it can
+write, and reads the answer in `/run/baylee-orders/out`, where only root can. An
+order is one of three words. The helper checks it all again, since the gateway
+may be what was taken over:
+
+- it takes only a small regular file of the user whose directory it lies in,
+  opened without following a link, and removes whatever else lies there;
+- it makes at most six restarts and three backups an hour, counted in
+  `/var/lib/baylee-orders`, which only root reads;
+- it waits for nothing. While a deploy or a backup is at work it says no. It
+  restarts by `baylee-reboot`'s rules: under an admission hold of its own, with
+  no table waiting, and with no game running or every one kept
+  (`BAYLEE_DEPLOY_KEEP_GAMES=1`, `docs/deploy-hooks.md`). To restart a busy
+  gateway, an administrator plans a maintenance first;
+- it stops the gateway before the agent, so that the games are stored before
+  their engines go, and opens admission again when the gateway answers. Where it
+  is cut off, `ExecStopPost=` does that.
+
+A backup is a systemd service of the server's own, started as its timer starts
+it. It is `baylee-backup.service`; another one is named by root in
+`/etc/baylee/orders.env`, a file only root may write to:
+
+```bash
+BAYLEE_ORDERS_BACKUP_UNIT=baylee-backup-<name>.service   # letters a to z
+```
+
+No order can name one, and a name of another form starts nothing. Such a service
+is `Type=oneshot`, runs `pg_dump` (or whatever makes the backup) and ends with an
+error where that failed: how its last run ended is what the page shows. The
+gateway cannot ask systemd, so `baylee-orders-state.timer` has the helper write it
+down once a minute, in `/run/baylee-orders/out/backup.json`: whether there is such
+a service, since when it runs, and when it last ended, ended well and how long it
+took. It is remembered in `/var/lib/baylee-orders`, because systemd forgets it
+when the machine restarts. Without such a service the page says so.
+
+Updates are only shown: a release comes to a server by its
+signed package and `baylee-deploy`.
 
 ### Clients between the gateway and their own update
 

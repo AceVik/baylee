@@ -13,6 +13,7 @@
 
 use super::{HIGHLANDER, list_of, row};
 use crate::Shared;
+use crate::settings::Switch;
 use baylee_banlists::ask::{self, Answer, Believed, Question};
 use baylee_banlists::council::{self, Change, List, Ruling, STEP};
 use baylee_banlists::{fetch, page};
@@ -31,15 +32,14 @@ const TICK: Duration = Duration::from_secs(60);
 const ASSISTANT: &str = "assistant";
 
 /// Puts the compiled list in place where there is none, and reads the page
-/// from then on unless `BAYLEE_BANLIST_UPDATES` is `off`.
+/// from then on while that is switched on ([`Switch::BanLists`]).
 pub(crate) async fn start(state: &Shared) {
     let now = OffsetDateTime::now_utc();
     if let Err(e) = super::seed(&state.db, now.date(), next_reading(now)).await {
         tracing::error!("the European Highlander list was not stored: {e:#}");
     }
-    if std::env::var("BAYLEE_BANLIST_UPDATES").is_ok_and(|word| word.trim() == "off") {
-        tracing::info!("ban lists are not read from their pages (BAYLEE_BANLIST_UPDATES=off)");
-        return;
+    if !state.settings.on(Switch::BanLists) {
+        tracing::info!("ban lists are not read from their pages: that is switched off");
     }
     let state = state.clone();
     tokio::spawn(async move {
@@ -48,6 +48,9 @@ pub(crate) async fn start(state: &Shared) {
         clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             clock.tick().await;
+            if !state.settings.on(Switch::BanLists) {
+                continue;
+            }
             if let Err(e) = tick(&state).await {
                 tracing::warn!("the council's page was not read: {e:#}");
             }

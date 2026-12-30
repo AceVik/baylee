@@ -75,7 +75,7 @@ fn language_tag(lang: String) -> String {
 /// as its session does ([`auth::Lifetime::GUEST`], 29 to 30 days from the
 /// last call made with its token) and goes with it, decks included
 /// ([`store::purge_guests`]). Bounded twice: per address by the gateway's limiter, and in all
-/// by [`AppState::guest_cap`]. The count is read before the write, so a
+/// by [`crate::settings::Limit::Guests`]. The count is read before the write, so a
 /// burst of requests at the edge can pass it by as many as are in flight;
 /// the cap bounds a flood, not a queue.
 ///
@@ -118,7 +118,7 @@ pub(crate) async fn guest(
     if !state.guest_limiter.allow(&ip) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
     }
-    if let Some(cap) = state.guest_cap {
+    if let Some(cap) = state.settings.limit(crate::settings::Limit::Guests).is {
         let guests = store::guest_count(&state.db)
             .await
             .map_err(|e| db_down(&e))?;

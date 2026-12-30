@@ -47,9 +47,9 @@ pub(super) fn keyboard(
     }
     // The sign-in from baylee.app holds the keyboard: `Esc` cancels it, and
     // no key says yes (`Enter` included), so a stray key never signs in.
+    #[cfg(not(target_arch = "wasm32"))]
     if state.pairing_up() {
         keys.clear();
-        #[cfg(not(target_arch = "wasm32"))]
         if codes.just_pressed(KeyCode::Escape) {
             super::central::pairing::cancel(&mut state);
         }
@@ -359,7 +359,6 @@ pub(super) fn keyboard(
     }
     // A public ladder can be reached directly from sign-in. Its hidden
     // account form must never consume text, pasted credentials or Enter.
-    #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked
         && matches!(state.lobby.screen(), Screen::Table | Screen::SignIn { .. })
         && (codes.just_pressed(KeyCode::Escape)
@@ -646,7 +645,6 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
 /// starting-board search only in its open drawer, a locked row's password
 /// only on the list. A field that is not drawn takes no keys.
 pub(super) fn field_drawn(state: &LobbyState) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked && !state.settings.is_open() {
         return state.ranked.show_decks && state.lobby.focus() == Field::DeckSearch;
     }
@@ -706,7 +704,6 @@ pub(super) fn choose_gateway(
         let url = state.gateway.clone();
         state.probes.entry(url.clone()).or_insert(Probe::Asking);
         http::probe_gateway(url, mailbox);
-        #[cfg(not(target_arch = "wasm32"))]
         if state.central_ready() {
             super::central::admit(state, mailbox);
         }

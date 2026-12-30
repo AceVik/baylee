@@ -1166,8 +1166,8 @@ mod tests {
         // The failure arrives from the asset loader's own thread, so frames
         // are no clock: twenty were too few on a loaded runner once (run
         // 39873327757). Update until it shows, within a bound.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while shown(&mut app) != (true, false) && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
+        while shown(&mut app) != (true, false) && web_time::Instant::now() < deadline {
             app.update();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -1243,7 +1243,7 @@ mod tests {
             builder.open_picker(0, Zone::Main);
         }
         app.update();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
         while {
             let world = app.world_mut();
             world
@@ -1251,7 +1251,7 @@ mod tests {
                 .iter(world)
                 .count()
                 > 0
-        } && std::time::Instant::now() < deadline
+        } && web_time::Instant::now() < deadline
         {
             app.update();
             std::thread::sleep(std::time::Duration::from_millis(5));

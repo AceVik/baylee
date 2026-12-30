@@ -22,6 +22,14 @@ pub const MOST_WASM_GZIP: u64 = 49_000_000;
 /// for a season's cards.
 pub const MOST_WASM: u64 = 180_000_000;
 
+/// The most the account's worker may come to unpacked: 5.9 MB on 28.12.2026.
+/// Whoever comes back from the website has a minute, and it loads in that time.
+pub const MOST_ACCOUNT: u64 = 7_500_000;
+
+/// What a developer's worker says of itself (`local.rs` of
+/// `baylee-account-worker`): it asks the Central its address names.
+const DEVELOPERS: &[u8] = b"BAYLEE ACCOUNT WORKER FOR A CENTRAL ON THIS MACHINE";
+
 /// What a build came to.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Size {
@@ -31,6 +39,8 @@ pub struct Size {
     pub wasm: u64,
     /// The same as it travels.
     pub wasm_gzip: u64,
+    /// The account's worker's file.
+    pub account: PathBuf,
 }
 
 /// Checks trunk's `dist` and answers its size.
@@ -51,9 +61,24 @@ pub fn check(dist: &Path) -> Result<Size, String> {
     if !page.contains(" data-integrity=\"sha384-") {
         return Err("the browser client's page does not pin its WebAssembly".into());
     }
+    if !page.contains("boot.js\" integrity=\"sha384-")
+        || !page.contains("wgsl.js\" integrity=\"sha384-")
+        || !page.contains(" data-clock-integrity=\"sha384-")
+        || !page.contains(" data-account-integrity=\"sha384-")
+    {
+        return Err("the browser client's page does not pin the scripts it starts".into());
+    }
     read("boot.js")?;
+    let clock = page
+        .split_once(" data-clock=\"/play/")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(name, _)| name)
+        .ok_or("the browser client's page names no clock")?;
+    read(clock)?;
+    let account = account(dist, &page)?;
     let bytes = read(wasm)?;
     let size = Size {
+        account,
         file: dist.join(wasm),
         wasm: bytes.len() as u64,
         wasm_gzip: gzipped(&bytes).map_err(|error| format!("{wasm}: {error}"))?,
@@ -72,6 +97,53 @@ pub fn check(dist: &Path) -> Result<Size, String> {
     Ok(size)
 }
 
+/// The WebAssembly of the account's worker, whole and pinned: the page names
+/// the script that starts it, and that script names it and its digest.
+fn account(dist: &Path, page: &str) -> Result<PathBuf, String> {
+    let named = |text: &str, before: &str| {
+        text.split_once(before)
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(name, _)| name.to_owned())
+    };
+    let script = named(page, " data-account=\"/play/")
+        .ok_or("the browser client's page names no account's worker")?;
+    let script = fs::read_to_string(dist.join(&script))
+        .map_err(|error| format!("the account's worker's {script}: {error}"))?;
+    if script.matches("integrity: \"sha384-").count() != 2 {
+        return Err("the account's worker does not pin its two files".into());
+    }
+    let wasm = script
+        .rsplit_once("new URL(\"./")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(name, _)| name.to_owned())
+        .ok_or("the account's worker names no WebAssembly")?;
+    let file = dist.join(&wasm);
+    let program = fs::read(&file).map_err(|error| format!("{wasm}: {error}"))?;
+    if program
+        .windows(DEVELOPERS.len())
+        .any(|part| part == DEVELOPERS)
+    {
+        return Err("the account's worker is a developer's: it asks any Central it is told".into());
+    }
+    if program.len() as u64 > MOST_ACCOUNT {
+        return Err(format!(
+            "the account's worker is {} bytes, over its budget of {MOST_ACCOUNT} \
+             (baylee_ops::webclient)",
+            program.len()
+        ));
+    }
+    Ok(file)
+}
+
+/// Packs what a build of the browser client has big ([`pack`]): the game's
+/// WebAssembly, whose size the page then says, and the account's worker's.
+#[must_use]
+pub fn pack_all(size: &Size) -> Vec<String> {
+    let mut packed = pack(&size.file);
+    packed.extend(beside(&size.account).0);
+    packed
+}
+
 /// Packs `file` beside itself as hard as each packer goes, which Caddy then
 /// hands out instead of packing it lightly for every visit (`precompressed` in
 /// `scripts/server/play.caddy`): 32 MB where it made 44. The packers are the
@@ -81,6 +153,17 @@ pub fn check(dist: &Path) -> Result<Size, String> {
 /// image, which has both). With both there, the page names what a first visit then loads: the
 /// larger of the two in place of the gzip figure. Answers what it packed.
 pub fn pack(file: &Path) -> Vec<String> {
+    let (mut packed, sizes) = beside(file);
+    if let [zstd, brotli] = sizes[..]
+        && let Err(error) = say_the_size(&file.with_file_name("index.html"), zstd.max(brotli))
+    {
+        packed.push(format!("the page keeps its gzip figure: {error}"));
+    }
+    packed
+}
+
+/// `file` packed beside itself, by each packer there is, and what it came to.
+fn beside(file: &Path) -> (Vec<String>, Vec<u64>) {
     let mut packed = Vec::new();
     let mut sizes = Vec::new();
     for (packer, args, ending) in [
@@ -109,12 +192,7 @@ pub fn pack(file: &Path) -> Vec<String> {
             packed.push(format!("no {packer}"));
         }
     }
-    if let [zstd, brotli] = sizes[..]
-        && let Err(error) = say_the_size(&file.with_file_name("index.html"), zstd.max(brotli))
-    {
-        packed.push(format!("the page keeps its gzip figure: {error}"));
-    }
-    packed
+    (packed, sizes)
 }
 
 /// Puts `bytes` in whole megabytes where `baylee_dev::web_staging` wrote the
@@ -155,12 +233,17 @@ mod tests {
     fn dist(page: &str, wasm: usize) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("index.html"), page).unwrap();
-        fs::write(dir.path().join("boot.js"), "").unwrap();
+        for script in ["boot.js", "clock-1.js"] {
+            fs::write(dir.path().join(script), "").unwrap();
+        }
         fs::write(dir.path().join("a_bg.wasm"), vec![0; wasm]).unwrap();
+        fs::write(dir.path().join("account-1.js"), START).unwrap();
+        fs::write(dir.path().join("c_bg.wasm"), "wasm").unwrap();
         dir
     }
 
-    const PAGE: &str = r#"<script src="/play/boot.js" data-integrity="sha384-x" data-megabytes="45" data-wasm="/play/a_bg.wasm"></script>"#;
+    const PAGE: &str = r#"<link rel="modulepreload" href="/play/wgsl.js" integrity="sha384-x"><script src="/play/boot.js" integrity="sha384-x" data-clock="/play/clock-1.js" data-clock-integrity="sha384-x" data-integrity="sha384-x" data-megabytes="45" data-account="/play/account-1.js" data-account-integrity="sha384-x" data-wasm="/play/a_bg.wasm"></script>"#;
+    const START: &str = r#"new URL("./c.js"); integrity: "sha384-x"; new URL("./c_bg.wasm"); integrity: "sha384-x""#;
 
     #[test]
     fn a_build_that_is_whole_and_small_is_taken() {
@@ -196,6 +279,43 @@ mod tests {
         for page in ["", "<script data-wasm=\"/play/a_bg.wasm\">"] {
             assert!(check(dist(page, 1).path()).is_err(), "{page}");
         }
+        // Its own scripts, unpinned.
+        for of in [
+            "boot.js\" integrity",
+            "wgsl.js\" integrity",
+            "data-clock=",
+            "data-clock-integrity",
+            "data-account-integrity",
+        ] {
+            let page = PAGE.replace(of, "x");
+            assert!(check(dist(&page, 1).path()).is_err(), "{page}");
+        }
+        // The account's worker, unnamed, unpinned, missing or too large.
+        assert!(check(dist(&PAGE.replace("data-account", "data-x"), 1).path()).is_err());
+        for start in [
+            "",
+            &START.replacen("sha384", "", 1),
+            &START.replace("c_bg", "d_bg"),
+        ] {
+            let dist = dist(PAGE, 1);
+            fs::write(dist.path().join("account-1.js"), start).unwrap();
+            assert!(check(dist.path()).is_err(), "{start}");
+        }
+        let large = dist(PAGE, 1);
+        let most = usize::try_from(MOST_ACCOUNT).unwrap();
+        fs::write(large.path().join("c_bg.wasm"), vec![0; most + 1]).unwrap();
+        assert!(check(large.path()).unwrap_err().contains("over its budget"));
+        let developers = dist(PAGE, 1);
+        fs::write(
+            developers.path().join("c_bg.wasm"),
+            [b"\0asm", DEVELOPERS].concat(),
+        )
+        .unwrap();
+        assert!(
+            check(developers.path())
+                .unwrap_err()
+                .contains("a developer's")
+        );
         let missing = PAGE.replace("a_bg", "b_bg");
         assert!(check(dist(&missing, 1).path()).is_err());
     }

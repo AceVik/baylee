@@ -2054,6 +2054,18 @@ project at the same commit. `NOTICE` and `vendor/README.md` name the change and
 the files, as Apache-2.0 §4(b) asks. No trademark, asset or card data is
 involved.
 
+### A patched copy of winit · 29 December 2026
+
+`vendor/winit` is the published crate `winit` 0.30.13 with one change of our
+own (a controller's axes on Android are handed on and are no touch). It is in
+every client we publish; the changed code is compiled for Android only. The
+crate is under Apache-2.0, which allows a modified copy. The licence text stays
+in the folder; `NOTICE`, `vendor/README.md` and the two files themselves name
+the change, as Apache-2.0 §4(b) asks. The crate's own documentation has three
+drawings of keys under CC BY-SA 4.0 (`docs/res/`), unchanged and with the
+attribution beside them; no build of ours contains them. No trademark, asset or
+card data is involved.
+
 ### Hardware playback of the vista loops · 17 December 2026
 
 The HEVC companions are local transcodes of the December animations

@@ -8,7 +8,6 @@ use bevy::prelude::*;
 use crate::outside::{Behind, ChatNews, OuterKeys, TellTheTable};
 
 /// The pages of the account that hold the keys while they are up.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct AccountPages<'w> {
     profile: Option<Res<'w, super::ranked_profile::Page>>,
@@ -18,7 +17,6 @@ pub(crate) struct AccountPages<'w> {
     manage: Option<Res<'w, super::manage::Page>>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl AccountPages<'_> {
     fn profile(&self) -> bool {
         self.profile
@@ -27,6 +25,13 @@ impl AccountPages<'_> {
     }
 
     fn others(&self) -> bool {
+        if self
+            .manage
+            .as_deref()
+            .is_some_and(super::manage::Page::holds_keys)
+        {
+            return true;
+        }
         self.appearance
             .as_deref()
             .is_some_and(super::deck_appearance::Page::holds_keys)
@@ -38,10 +43,6 @@ impl AccountPages<'_> {
                 .invites
                 .as_deref()
                 .is_some_and(super::invites::Invites::holds_keys)
-            || self
-                .manage
-                .as_deref()
-                .is_some_and(super::manage::Page::holds_keys)
     }
 }
 
@@ -55,16 +56,13 @@ pub(crate) fn tell_the_table(
     questions: Option<Res<crate::log_assistant::dialog::Held>>,
     lobby: Option<Res<super::LobbyState>>,
     entrance: Option<Res<super::entrance::Entrance>>,
-    #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<crate::advent_duel::AdventDuel>>,
-    #[cfg(not(target_arch = "wasm32"))] pages: AccountPages,
+    advent: Option<Res<crate::advent_duel::AdventDuel>>,
+    pages: AccountPages,
     mut keys: ResMut<OuterKeys>,
     mut news: ResMut<ChatNews>,
     mut behind: ResMut<Behind>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
     let (profile, account) = (pages.profile(), pages.others());
-    #[cfg(target_arch = "wasm32")]
-    let (profile, account) = (false, false);
     keys.set_if_neq(OuterKeys {
         chat: chat
             .as_deref()
@@ -96,10 +94,7 @@ pub(crate) fn tell_the_table(
         lobby: lobby.is_some(),
         tower_run: lobby.as_deref().is_some_and(super::echoes::current),
         entrance: entrance.is_some_and(|e| e.active()),
-        #[cfg(not(target_arch = "wasm32"))]
         advent_puzzle: advent.is_some_and(|a| a.is_active()),
-        #[cfg(target_arch = "wasm32")]
-        advent_puzzle: false,
     });
 }
 
@@ -108,7 +103,6 @@ pub(crate) fn tell_the_table(
 /// `Advent` and `Standard` games untouched: the highest confirmed league
 /// among the seated players in the match's format, Unranked gold (11) during
 /// placements.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn ranked_table_theme(
     theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
     socket: Option<Res<super::ranked::native::RankedSocket>>,
@@ -179,7 +173,6 @@ pub(crate) fn ranked_table_theme(
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn ranked_table_standings(
     mut records: ResMut<super::ranked_profile::table::Records>,
     mut stands: ResMut<crate::rank_art::table::Standings>,
@@ -279,7 +272,6 @@ pub(super) fn ranked_table_standings(
 /// Lends the Advent book's fetched pictures to the table's cosmetics
 /// (`event_cosmetics::Art`) when the book changes, and takes them back when no
 /// book stands behind the table.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn lend_the_advent_art(
     book: Option<Res<super::advent::Book>>,
     art: Option<ResMut<crate::event_cosmetics::Art>>,
@@ -299,9 +291,7 @@ pub(crate) fn lend_the_advent_art(
 pub(crate) fn install(app: &mut App) {
     crate::outside::install(app);
     app.add_systems(Update, tell_the_table.in_set(TellTheTable));
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(Update, lend_the_advent_art.in_set(TellTheTable));
-    #[cfg(not(target_arch = "wasm32"))]
     app.init_resource::<crate::rank_art::table::Standings>()
         .init_resource::<super::ranked_profile::table::Records>()
         .add_systems(
@@ -313,7 +303,6 @@ pub(crate) fn install(app: &mut App) {
         )
         .add_systems(Update, ranked_table_standings.in_set(TellTheTable));
     // Before the table draws its theme, as the duel's own systems are.
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         Update,
         ranked_table_theme
@@ -427,12 +416,10 @@ mod tests {
         );
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn ranked_socket() -> super::super::ranked::native::RankedSocket {
         super::super::ranked::native::RankedSocket::for_test()
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn seat_hover_receives_late_titles_for_both_seats_and_clears_on_the_next_game() {
         use super::super::ranked::SeatDeck;
@@ -504,7 +491,6 @@ mod tests {
 
     /// The Ranked theme comes up only with a live Ranked socket, and an
     /// Advent table keeps its own until then.
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn ranked_table_theme_activates_only_when_ranked_socket_is_present() {
         use crate::feltmat::{ActiveTableTheme, TableTheme};

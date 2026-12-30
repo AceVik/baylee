@@ -264,7 +264,7 @@ fn a_prompt_draws_what_is_in_hand() {
 /// and a controller's sign reaches them.
 #[test]
 fn the_system_hears_keys_and_controllers() {
-    use bevy::input::keyboard::Key;
+    use bevy::input::keyboard::{Key, NativeKey, NativeKeyCode};
     use bevy::input::{InputPlugin, InputSystems};
     let mut app = App::new();
     app.add_plugins(InputPlugin)
@@ -288,6 +288,13 @@ fn the_system_hears_keys_and_controllers() {
         press(&mut app, KeyCode::ShiftLeft, Key::Shift),
         Hands::Mouse
     );
+    // A controller's button on Android is a key too, and nobody's keyboard.
+    let button = press(
+        &mut app,
+        KeyCode::Unidentified(NativeKeyCode::Android(96)),
+        Key::Unidentified(NativeKey::Android(96)),
+    );
+    assert_eq!(button, Hands::Mouse);
     assert_eq!(press(&mut app, KeyCode::Tab, Key::Tab), Hands::Keys);
     app.world_mut()
         .write_message(PadSign::Used(PadFamily::Shapes));

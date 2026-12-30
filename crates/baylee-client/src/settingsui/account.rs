@@ -17,22 +17,7 @@ use crate::shellkit::{avatar, tokens};
 
 // PLATFORM(browser): a page has no session at Central; the website does all of
 // this there.
-#[cfg(not(target_arch = "wasm32"))]
 mod central;
-#[cfg(target_arch = "wasm32")]
-mod central {
-    use super::{Out, View};
-    use bevy::prelude::Entity;
-
-    pub(super) fn picture_buttons(_: &mut Out, _: &View) -> Vec<Entity> {
-        Vec::new()
-    }
-    pub(super) fn picture(_: &mut Out, _: &View) {}
-    pub(super) fn name_stands(_: &View) -> bool {
-        false
-    }
-    pub(super) fn rows(_: &mut Out, _: &View) {}
-}
 
 /// The player's own disc on this page, in logical pixels.
 const DISC: f32 = 96.0;
@@ -167,7 +152,7 @@ fn on_website(out: &mut Out) {
 }
 
 // PLATFORM(browser): a page has no session at Central.
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::lobby::LobbyState;
@@ -282,6 +267,7 @@ mod tests {
             graphics: baylee_client_core::graphics::Graphics::default(),
             trial: None,
             builds: super::super::builds(),
+            two_samples: true,
             metrics: crate::lobby::front::faces::field_metrics(kit),
             stands_still: None,
             scroll: 0.0,

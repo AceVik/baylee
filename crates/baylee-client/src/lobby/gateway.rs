@@ -143,17 +143,12 @@ impl LobbyState {
         self.lobby.set_registration(registration);
         self.lobby.set_guests_enabled(guests);
         self.art_cache = art_cache;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if central {
-                super::central::bound(self);
-            }
-            if let Some(account) = &mut self.central {
-                account.no_central_here = !central;
-            }
+        if central {
+            super::central::bound(self);
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = central;
+        if let Some(account) = &mut self.central {
+            account.no_central_here = !central;
+        }
     }
 
     /// Back from the create-account or guest face (`‹ Back`, Esc); `false`
@@ -161,7 +156,6 @@ impl LobbyState {
     /// account's list, so that is what it goes back to.
     pub(super) fn back_a_face(&mut self) -> bool {
         let back = self.lobby.back_to_sign_in();
-        #[cfg(not(target_arch = "wasm32"))]
         if back && self.central_ready() {
             super::central::back_to_list(self);
         }
@@ -184,7 +178,6 @@ impl LobbyState {
             return;
         }
         if self.central_pending() {
-            #[cfg(not(target_arch = "wasm32"))]
             super::central::leave(self);
             return;
         }
@@ -328,11 +321,22 @@ impl LobbyState {
         if normalize(self.lobby.field(Field::Gateway)).as_ref() == Some(&url) {
             self.lobby.set_field(Field::Gateway, "");
         }
-        if self.gateways.contains(&url) {
+        let list = self.list_of_the_player();
+        if list.contains(&url) {
             return false;
         }
-        self.gateways.push(url);
+        list.push(url);
         true
+    }
+
+    /// The list a gateway joins: the one on screen, or this device's while
+    /// Central's sign-in stands open behind offline play and keeps it aside.
+    fn list_of_the_player(&mut self) -> &mut Vec<String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(central) = self.central.as_mut().filter(|c| c.handle.is_none()) {
+            return &mut central.local_gateways;
+        }
+        &mut self.gateways
     }
 
     /// The saved addresses nobody has asked yet, marked as being asked.

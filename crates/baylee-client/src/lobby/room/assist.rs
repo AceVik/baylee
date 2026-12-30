@@ -161,7 +161,6 @@ pub(super) fn send(state: &mut LobbyState, words: &str) -> bool {
 }
 
 /// The answer, held to the ask by the SDK already, becomes lines.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn land(state: &mut LobbyState, steps: &Steps) {
     let Some(asked) = state.room_steps.asked.take() else {
         return;

@@ -1,5 +1,13 @@
 //! What the page adds to its browser's own requests and sockets.
 
+/// Whether a server's pings are told of: a browser answers them by itself and says
+/// nothing, so silence on a socket means nothing there.
+pub const HEARS_PINGS: bool = false;
+
+/// Whether a socket can be dialled with a header of ours. A browser sends its own
+/// and no other, so what lets a page in goes in the socket's first message.
+pub const CARRIES_HEADERS: bool = false;
+
 /// A request whose answer is of no use past `limit` bytes. The browser holds
 /// what it receives and hands it over whole, so a longer one is dropped here
 /// before anything is made of it.
@@ -33,4 +41,35 @@ pub fn drain_socket(receiver: &ewebsock::WsReceiver) -> Vec<ewebsock::WsEvent> {
     std::iter::from_fn(|| receiver.try_recv())
         .take(256)
         .collect()
+}
+
+/// The half of a socket that sends. The browser's own belongs to the thread
+/// that opened it, and what the game keeps must not: this one says so and
+/// checks it, and a page has no other thread.
+pub type WsSender = send_wrapper::SendWrapper<ewebsock::WsSender>;
+
+/// Opens a WebSocket. The browser says which page asks for it (`Origin`), and
+/// sends no other header of ours.
+///
+/// # Errors
+/// Not an address the browser opens a socket at.
+pub fn ws_connect(
+    url: impl Into<String>,
+    options: ewebsock::Options,
+) -> Result<(WsSender, ewebsock::WsReceiver), String> {
+    let (sender, receiver) = ewebsock::connect(url, options)?;
+    Ok((WsSender::new(sender), receiver))
+}
+
+/// As the installed client dials with a bearer, which no page can
+/// ([`CARRIES_HEADERS`]).
+///
+/// # Errors
+/// Always.
+pub fn ws_connect_with_bearer(
+    _: impl Into<String>,
+    _: zeroize::Zeroizing<String>,
+    _: ewebsock::Options,
+) -> Result<(WsSender, ewebsock::WsReceiver), String> {
+    Err("a browser sends no header with a socket".to_owned())
 }

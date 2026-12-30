@@ -1,22 +1,21 @@
 //! Gateway startup; individual transports remain separate modules.
 use super::{
-    AppState, Arc, EnvFilter, GUESTS_A_DAY_PER_ADDRESS, LARGE_BODIES_PER_ADDRESS, Lobby, Mutex,
-    PathBuf, Router, Shared, account, account_routes, admin, admission, announce, archive_replay,
-    art, auth, authmode, banlists, blocks, catalog_search, catalog_text, central, chair,
-    challenges, clock, connect_catalog, cors, cosmetics, create_game, deck_routes, departure,
-    display_name, engine, factsexport, game_cosmetics, game_ws, get, guest_cap, hand_over, health,
-    impressum_url, info, join_game, keep, launch, leave_game, list_games, list_replays, list_seats,
-    listen, lobby_stats, lobby_ws, metrics, namebook, open_database, pool, poolfacts, post,
-    presence, put, record, recordexport, registration, rematch, replay_tape, replays, report, room,
-    routes, seathost, sessions, set_ready, set_seat, share_replay, social, source, source_url,
-    spawn_cleanup, spawn_session_sweep, spawn_ticket_sweep, start_room, switched_on, take_seat,
-    terms, texts, tower, trusted_proxies, validate_the_dev_board, watch_ws, whole_body,
-    write_port_file, ws_ticket, wsticket,
+    AppState, Arc, GUESTS_A_DAY_PER_ADDRESS, LARGE_BODIES_PER_ADDRESS, Lobby, Mutex, PathBuf,
+    Router, Shared, account, account_routes, admin, admission, announce, archive_replay, art, auth,
+    authmode, banlists, blocks, catalog_search, catalog_text, central, chair, challenges,
+    connect_catalog, cors, cosmetics, create_game, deck_routes, departure, display_name, engine,
+    factsexport, game_cosmetics, game_ws, get, hand_over, health, impressum_url, info, join_game,
+    keep, launch, leave_game, list_games, list_replays, list_seats, listen, lobby_stats, lobby_ws,
+    metrics, namebook, open_database, pool, poolfacts, post, presence, put, record, recordexport,
+    registration, rematch, replay_tape, replays, report, room, routes, seathost, sessions,
+    set_ready, set_seat, share_replay, social, source, source_url, spawn_cleanup,
+    spawn_session_sweep, spawn_ticket_sweep, start_room, switched_on, take_seat, terms, texts,
+    tower, trusted_proxies, validate_the_dev_board, watch_ws, whole_body, write_port_file,
+    ws_ticket, wsticket,
 };
 use crate::connection::{PLAYER_SOCKETS_PER_ADDRESS, Places};
-use tracing_subscriber::{
-    Layer as _, filter::filter_fn, layer::SubscriberExt as _, util::SubscriberInitExt as _,
-};
+use tracing_subscriber::filter::{FilterExt as _, LevelFilter, filter_fn};
+use tracing_subscriber::{Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _};
 mod router;
 
 #[allow(clippy::too_many_lines)] // one statement per setting and route, read top to bottom
@@ -58,19 +57,26 @@ pub(super) async fn run() {
     // Transport diagnostics can reproduce malformed MCP requests and entire
     // WebSocket frames, including private table credentials. Use the
     // gateway's own fixed-cardinality diagnostics for these paths.
+    let told = filter_fn(|metadata| {
+        !matches!(
+            metadata.target().split("::").next(),
+            Some("rmcp" | "tungstenite" | "tokio_tungstenite")
+        )
+    });
+    // `RUST_LOG` is for the process' own log, and an administrator may have a part
+    // of it say more for a while. What the administrators read has a filter of its
+    // own, and is there whatever the operator set.
+    let kept = filter_fn(crate::logring::taken).with_max_level_hint(LevelFilter::INFO);
+    let (filter, log) = crate::logdetail::LogDetail::new(std::env::var("RUST_LOG").ok());
+    let told = filter.and(told.with_max_level_hint(LevelFilter::TRACE));
     tracing_subscriber::registry()
-        .with(EnvFilter::from_default_env())
         .with(
             tracing_subscriber::fmt::layer()
                 // As the supervisor's: a closed terminal takes no line.
                 .log_internal_errors(false)
-                .with_filter(filter_fn(|metadata| {
-                    !matches!(
-                        metadata.target().split("::").next(),
-                        Some("rmcp" | "tungstenite" | "tokio_tungstenite")
-                    )
-                })),
+                .with_filter(told),
         )
+        .with(crate::logring::Keeps.with_filter(kept))
         .init();
     // From here on, so that a supervisor that goes while this one starts is
     // noticed.
@@ -88,8 +94,8 @@ pub(super) async fn run() {
         .unwrap_or_else(|why| panic!("BAYLEE_SOURCE_URL: {why}"));
     let impressum_url = impressum_url(std::env::var("BAYLEE_IMPRESSUM_URL").ok().as_deref())
         .unwrap_or_else(|why| panic!("BAYLEE_IMPRESSUM_URL: {why}"));
-    let guest_cap = guest_cap(std::env::var("BAYLEE_GUEST_CAP").ok().as_deref())
-        .unwrap_or_else(|why| panic!("BAYLEE_GUEST_CAP: {why}"));
+    let settings = crate::settings::Given::from_env(|name| std::env::var(name).ok())
+        .map_or_else(|why| panic!("{why}"), crate::settings::Settings::new);
     let registration =
         registration::Registration::from_env(std::env::var("BAYLEE_REGISTRATION").ok().as_deref())
             .unwrap_or_else(|why| panic!("BAYLEE_REGISTRATION: {why}"));
@@ -106,14 +112,6 @@ pub(super) async fn run() {
              Central, then central)"
         );
     }
-    let reconnect_secs =
-        clock::reconnect_from_env(std::env::var("BAYLEE_RECONNECT_SECS").ok().as_deref())
-            .unwrap_or_else(|why| panic!("BAYLEE_RECONNECT_SECS: {why}"));
-    let room_grace = wsticket::lifetime_from_env(
-        std::env::var("BAYLEE_ROOM_GRACE_SECS").ok().as_deref(),
-        departure::ROOM_GRACE_SECS,
-    )
-    .unwrap_or_else(|why| panic!("BAYLEE_ROOM_GRACE_SECS: {why}"));
     let ticket_ttl = wsticket::ttl_from_env(std::env::var("BAYLEE_WS_TICKET_SECS").ok().as_deref())
         .unwrap_or_else(|why| panic!("BAYLEE_WS_TICKET_SECS: {why}"));
     let chair_ticket_ttl = wsticket::lifetime_from_env(
@@ -159,14 +157,17 @@ pub(super) async fn run() {
         .unwrap_or_else(|why| panic!("BAYLEE_REPLAY_JOBS: {why}"));
     let replay_timeout = replays::timeout_from_env(var("BAYLEE_REPLAY_JOB_SECS").as_deref())
         .unwrap_or_else(|why| panic!("BAYLEE_REPLAY_JOB_SECS: {why}"));
-    let social = social::Social::from_env(
-        var("BAYLEE_SOCIAL").as_deref(),
-        var("BAYLEE_SOCIAL_KEEP_DAYS").as_deref(),
-    )
-    .unwrap_or_else(|why| panic!("{why}"));
+    let social = social::Social::from_env(var("BAYLEE_SOCIAL_KEEP_DAYS").as_deref())
+        .unwrap_or_else(|why| panic!("{why}"));
+    let hands =
+        crate::manage::machine::orders::Hands::from_env(var("BAYLEE_HOST_ORDERS").as_deref())
+            .unwrap_or_else(|why| panic!("{why}"));
     let manage = crate::manage::Limits::from_env(
         var("BAYLEE_ADMIN_WATCH").as_deref(),
         var("BAYLEE_ADMIN_WATCH_EVERYTHING").as_deref(),
+        var("BAYLEE_ADMIN_ORDERS").as_deref(),
+        std::env::var_os(baylee_companions::wire::SUPERVISED_VAR).is_some(),
+        hands,
         crate::store_pool(),
     )
     .unwrap_or_else(|why| panic!("{why}"));
@@ -281,7 +282,6 @@ pub(super) async fn run() {
             .unwrap_or_else(|_| launch::engine_url(bind, port)),
         registration,
         auth_mode,
-        guest_cap,
         display_name,
         source_url,
         impressum_url,
@@ -305,8 +305,7 @@ pub(super) async fn run() {
         lab: crate::lab::Lab::from_env(),
         names: namebook::NameBook::default(),
         presence: presence::Presence::with_notifier(lobby_changed),
-        reconnect_secs,
-        room_grace,
+        settings,
         started_at: auth::now_secs(),
         terms: terms::Book::new(terms),
         seathosts: Mutex::new(seathost::Registry::default()),
@@ -316,6 +315,9 @@ pub(super) async fn run() {
             .filter(|url| !url.trim().is_empty())
             .unwrap_or_else(|| format!("http://127.0.0.1:{port}")),
         admission,
+        maintenance: crate::maintenance::Maintenance::default(),
+        upkeep: crate::manage::upkeep::Upkeep::default(),
+        log,
         board: crate::announce::Board::default(),
         blocks: blocks::Blocks::default(),
         replay_jobs: replays::Jobs::new(replay_jobs, replay_timeout),
@@ -332,6 +334,18 @@ pub(super) async fn run() {
         .await
         .unwrap_or_else(|e| panic!("card blocks: {e}"));
     blocks::spawn_refresh(state.clone());
+    // Before serving, and before what they switch is started.
+    state
+        .settings
+        .restore(&state.db)
+        .await
+        .unwrap_or_else(|e| panic!("settings: {e}"));
+    state
+        .social
+        .turn(state.settings.on(crate::settings::Switch::Chat));
+    crate::maintenance::start(&state)
+        .await
+        .unwrap_or_else(|e| panic!("maintenance: {e}"));
     // Before serving: every check of a Highlander deck reads this list.
     crate::bans::update::start(&state).await;
     crate::cardtable::start(&state);
@@ -350,6 +364,8 @@ pub(super) async fn run() {
     spawn_session_sweep(state.clone());
     central::spawn_local_check(state.clone());
     metrics::spawn(state.clone());
+    crate::logring::spawn(state.clone());
+    crate::alerts::spawn(state.clone());
     presence::spawn(state.clone());
     presence::spawn_days(state.clone());
     crate::fill::spawn(state.clone());

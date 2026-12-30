@@ -6,11 +6,12 @@ use baylee_account::{
     clerk::Clerk,
     ranked::{
         Id, QueueState, Request, Response,
+        bar::Bar,
         replica::{ConsentState, Fence, Phase, SeatRequest, SeatResponse, SeatStatus},
     },
 };
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::{sync::Arc, time::Duration};
+use web_time::Instant;
 
 pub(super) struct Route {
     queue: QueueState,
@@ -20,7 +21,7 @@ pub(super) struct Route {
 }
 
 /// Whether a match of two hosts goes on with one of them, as it does when the
-/// other stays away (Central `central:docs/ranked.md` §"When one host stays away").
+/// other stays away (`central:docs/ranked.md` §"When one host stays away").
 /// A seat's status does not say so: it is `Playing` either way. Who hosts is
 /// Central's answer to `Hosts`, so that is asked when play begins or goes on
 /// after a pause, and from time to time while there is one host.
@@ -207,6 +208,16 @@ pub(super) async fn read(
         documents,
         hosting,
     }))
+}
+
+/// Why Central refused a search, where that is because an administrator keeps the
+/// player out of ranked matches. A Central from before that knows no such question,
+/// and the refusal stands without a reason.
+pub(super) async fn barred(account: &mut Clerk) -> Option<Bar> {
+    match account.ranked(Request::Barred).await {
+        Ok(Response::Barred { bar }) => bar,
+        _ => None,
+    }
 }
 
 pub(super) fn observe(worker: &mut Worker, route: Route) -> QueueState {

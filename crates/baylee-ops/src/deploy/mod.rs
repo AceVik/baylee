@@ -79,6 +79,7 @@ pub(crate) mod build;
 mod engine;
 mod keep;
 mod maintenance;
+mod page;
 mod release;
 mod tower;
 mod world;
@@ -178,6 +179,9 @@ struct Paths {
     tower_bin: PathBuf,
     tower_etc: PathBuf,
     tower_health: String,
+    /// Caddy's settings: the site block of Baylee's own page and the line with the
+    /// gateways it may reach (`page.rs`).
+    caddy: PathBuf,
     /// Where the programs come from (`BAYLEE_DEPLOY_FROM` in `deploy.env`).
     from: Programs,
     /// The public keys a release's server package must be signed by.
@@ -270,6 +274,11 @@ impl Paths {
             } else {
                 PathBuf::from("/etc/baylee-tower")
             },
+            caddy: if testing {
+                root.join("caddy")
+            } else {
+                PathBuf::from("/etc/caddy")
+            },
             tower_health: var("BAYLEE_DEPLOY_TOWER_HEALTH")
                 .filter(|_| testing)
                 .unwrap_or_else(|| "http://127.0.0.1:28796/health".into()),
@@ -341,14 +350,21 @@ pub fn main(args: &[String]) -> i32 {
         ["finish", "--force"] => deploy
             .lock()
             .and_then(|_held| deploy.finish(true, From::Hand)),
-        ["watch"] => deploy.lock().and_then(|_held| deploy.watch()),
+        // The page is asked for with the lock given back: a server that does not
+        // answer holds up no deploy. A run that failed says so first.
+        ["watch"] => deploy.lock().and_then(|held| {
+            let watched = deploy.watch();
+            drop(held);
+            watched.and(deploy.page_is_sent())
+        }),
+        ["page-gateways", file] => page::take_gateways(Path::new(file)),
         [] | ["status"] => {
             deploy.status();
             Ok(())
         }
         _ => {
             eprintln!(
-                "usage: baylee-deploy stage <rev> [--force] [--from-source] | finish [--force] | watch | status"
+                "usage: baylee-deploy stage <rev> [--force] [--from-source] | finish [--force] | watch | page-gateways <file> | status"
             );
             Err(Stop(2))
         }
@@ -705,6 +721,10 @@ impl Deploy {
             "baylee-reboot",
         ];
         copy.extend(engine::BINARIES);
+        // Not in a release from before 0.5.5.
+        if release.join(maintenance::ORDERS).is_file() {
+            copy.push(maintenance::ORDERS);
+        }
         if release.join("baylee-seat").is_file() {
             copy.extend(["baylee-seat", "baylee-seathost"]);
         }

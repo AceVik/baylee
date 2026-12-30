@@ -79,5 +79,6 @@
       "ratings": [],
       "runner": {"offers": [], "last_sign_in": null, "read_at": null, "setup": "never", "problem": null}
     }
-  ]
+  ],
+  "most_daily_games": 10000
 }

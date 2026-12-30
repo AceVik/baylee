@@ -54,6 +54,9 @@ baylee-catalog.workspace = true
 # The supervisor that brings the agent and the engines along, and what it
 # and the gateway tell each other.
 baylee-companions.workspace = true
+baylee-worker.workspace = true
+# The version an administrator orders, which is one or the order is none.
+semver.workspace = true
 baylee-core.workspace = true
 baylee-challenges.workspace = true
 baylee-db.workspace = true
@@ -99,6 +102,10 @@ sha2.workspace = true
 subtle.workspace = true
 time = { workspace = true, features = ["parsing"] }
 tokio.workspace = true
+# One handshake a day with this gateway's own address, for its certificate's
+# end (`metrics/certificate.rs`). Both are in the tree with `hyper-rustls`.
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
+webpki-roots.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 ureq.workspace = true
@@ -141,7 +148,6 @@ baylee-seat.workspace = true
 # that plays its bridges in process too.
 baylee-seathost.workspace = true
 tempfile.workspace = true
-semver.workspace = true
 time = { workspace = true, features = ["macros"] }
 # Paused time, so a test of the record writer's retries does not wait them out.
 tokio = { workspace = true, features = ["test-util"] }

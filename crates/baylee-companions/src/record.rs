@@ -6,6 +6,7 @@
 //! different releases. So a field is only ever added, with a default, and one
 //! this build does not know is kept as it was ([`Record::more`]).
 
+use crate::order::Refused;
 use crate::wire::{read_whole, write_lasting};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,19 @@ pub(crate) struct Record {
     /// The new release that still has to show that it runs here. None after
     /// which there is no way back is on trial: nothing could take its place.
     pub(crate) trial: Option<Trial>,
+    /// The releases an administrator holds back, and since when, in Unix
+    /// seconds. Each stands in `bad` too, which is what a program from before
+    /// this field goes by.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) held: BTreeMap<String, u64>,
+    /// The one release an administrator wants although none is installed by
+    /// itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) wish: Option<String>,
+    /// When an administrator's order last started programs anew, in Unix
+    /// seconds.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) turns: Vec<u64>,
     /// What a later release wrote.
     #[serde(flatten)]
     pub(crate) more: Map<String, Value>,
@@ -152,6 +166,10 @@ impl Record {
     pub(crate) fn goes_over(&mut self, version: &Version, before: &Version, back: bool) {
         self.newest = Some(version.to_string());
         self.waits = None;
+        self.wish = None;
+        // Overtaken: nobody has to release them any more.
+        self.held
+            .retain(|held, _| Version::parse(held).is_ok_and(|held| held > *version));
         if back && let Some(trial) = self.trial_of(version) {
             // Its judge did not get it started: no new trial, but the same.
             trial.up = false;
@@ -321,6 +339,78 @@ impl Record {
         }
     }
 
+    /// An administrator does not want `version`, from `now` on.
+    pub(crate) fn hold(&mut self, version: &str, now: u64) {
+        self.held.entry(version.to_owned()).or_insert(now);
+        if !self.is_bad(version) {
+            self.bad.push(version.to_owned());
+        }
+        self.why.insert(
+            version.to_owned(),
+            "is held back by an administrator".into(),
+        );
+        self.wish.take_if(|wish| wish == version);
+    }
+
+    /// An administrator wants `version`, which was held back or not.
+    pub(crate) fn wants(&mut self, version: &str) {
+        if self.held.remove(version).is_some() {
+            self.bad.retain(|bad| bad != version);
+            self.why.remove(version);
+        }
+        self.wish = Some(version.to_owned());
+    }
+
+    /// The newest release that is held back and newer than `running`, and since
+    /// when.
+    pub(crate) fn held_back(&self, running: &Version) -> Option<(Version, u64)> {
+        self.held
+            .iter()
+            .filter_map(|(held, since)| Some((Version::parse(held).ok()?, *since)))
+            .filter(|(held, _)| held > running)
+            .max_by(|(a, _), (b, _)| a.cmp_precedence(b))
+    }
+
+    /// The release to go back to from `running`: the one that ran before it.
+    ///
+    /// # Errors
+    /// Why there is none.
+    pub(crate) fn back(&self, running: &Version) -> Result<Version, Refused> {
+        let before = match &self.trial {
+            Some(trial) if trial.version == running.to_string() => Some(&trial.before),
+            _ => self
+                .previous
+                .as_ref()
+                .filter(|_| self.current == Some(running.to_string())),
+        };
+        let before = before
+            .and_then(|before| Version::parse(before).ok())
+            .filter(|before| before < running)
+            .ok_or(Refused::Unknown)?;
+        let oldest = self.oldest.as_deref().map(Version::parse);
+        if oldest.is_some_and(|oldest| oldest.is_ok_and(|oldest| oldest > before)) {
+            return Err(Refused::Barred);
+        }
+        if self.is_bad(&before.to_string()) {
+            return Err(Refused::Failed);
+        }
+        Ok(before)
+    }
+
+    /// From `running` to [`Self::back`], and `running` is held from `now` on.
+    /// Said before either is touched. A trial of `running` is over without a
+    /// word against it; the one it interrupted goes on.
+    pub(crate) fn goes_back(&mut self, running: &Version, to: &Version, now: u64) {
+        if self.trial_of(running).is_some() {
+            self.leave();
+        } else {
+            self.current = Some(to.to_string());
+            self.previous = None;
+        }
+        self.waits = None;
+        self.hold(&running.to_string(), now);
+    }
+
     /// The trial, and those it interrupted.
     pub(crate) fn trials(&self) -> impl Iterator<Item = &Trial> {
         std::iter::successors(self.trial.as_ref(), |trial| trial.under.as_deref())
@@ -333,6 +423,94 @@ mod tests {
 
     fn v(text: &str) -> Version {
         Version::parse(text).unwrap()
+    }
+
+    /// The record as a program from before [`Record::held`] knows it.
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    #[serde(default)]
+    struct Before {
+        current: Option<String>,
+        previous: Option<String>,
+        bad: Vec<String>,
+        why: BTreeMap<String, String>,
+        newest: Option<String>,
+        oldest: Option<String>,
+        trial: Option<Trial>,
+        #[serde(flatten)]
+        more: Map<String, Value>,
+    }
+
+    /// The program the operator started judges what a newer one wrote: it has
+    /// to go by a release that is held back, and to keep what it does not know.
+    #[test]
+    fn a_program_from_before_it_goes_by_what_is_held_back() {
+        let mut record = on_trial();
+        record.trial = None;
+        record.current = Some("2.0.0".into());
+        record.previous = Some("1.5.0".into());
+        record.turns = vec![5, 6];
+        record.goes_back(&v("2.0.0"), &v("1.5.0"), 7);
+        record.wish = Some("3.0.0".into());
+        let text = serde_json::to_string(&record).unwrap();
+
+        let before: Before = serde_json::from_str(&text).unwrap();
+        assert_eq!(before.current.as_deref(), Some("1.5.0"));
+        assert_eq!(before.bad, ["2.0.0"], "it starts and fetches none of these");
+        assert_eq!(before.why["2.0.0"], "is held back by an administrator");
+        assert_eq!((&before.previous, &before.trial), (&None, &None));
+        let kept = serde_json::to_string(&before).unwrap();
+        assert_eq!(serde_json::from_str::<Record>(&kept).unwrap(), record);
+    }
+
+    /// And the other way round: a file from before is one with nothing held.
+    #[test]
+    fn a_file_from_before_it_is_read_and_written_as_it_was() {
+        let text = r#"{"current":"2.0.0","previous":"1.0.0","bad":["1.9.0"],
+            "why":{"1.9.0":"did not come up here"},"newest":"2.0.0","oldest":null,"trial":null}"#;
+        let record: Record = serde_json::from_str(text).unwrap();
+        assert_eq!((record.held.len(), record.turns.len()), (0, 0));
+        assert_eq!((&record.wish, &record.waits), (&None, &None));
+        assert_eq!(record.back(&v("2.0.0")), Ok(v("1.0.0")));
+        assert_eq!(
+            serde_json::to_value(&record).unwrap(),
+            serde_json::from_str::<Value>(text).unwrap()
+        );
+    }
+
+    #[test]
+    fn there_is_one_way_back_or_a_reason() {
+        let mut record = Record::default();
+        assert_eq!(record.back(&v("2.0.0")), Err(Refused::Unknown));
+        record.current = Some("2.0.0".into());
+        record.previous = Some("1.0.0".into());
+        assert_eq!(record.back(&v("2.0.0")), Ok(v("1.0.0")));
+        // An operator's own program that the record does not speak of.
+        assert_eq!(record.back(&v("2.1.0")), Err(Refused::Unknown));
+        record.oldest = Some("1.0.0".into());
+        assert_eq!(record.back(&v("2.0.0")), Ok(v("1.0.0")));
+        record.oldest = Some("2.0.0".into());
+        assert_eq!(record.back(&v("2.0.0")), Err(Refused::Barred));
+        record.oldest = None;
+        record.bad.push("1.0.0".into());
+        assert_eq!(record.back(&v("2.0.0")), Err(Refused::Failed));
+    }
+
+    /// Whoever holds a release back that had failed does not make it good by
+    /// letting it go only where it was held.
+    #[test]
+    fn a_release_that_failed_is_not_let_go() {
+        let mut record = on_trial();
+        record.give_up("did not come up here".into());
+        record.wants("2.0.0");
+        assert!(record.is_bad("2.0.0"));
+        record.hold("2.1.0", 5);
+        record.hold("2.1.0", 9);
+        assert_eq!(record.held_back(&v("1.0.0")), Some((v("2.1.0"), 5)));
+        record.hold("1.0.0-beta", 9);
+        assert_eq!(record.held_back(&v("2.1.0")), None);
+        record.wants("2.1.0");
+        assert!(!record.is_bad("2.1.0"));
+        assert_eq!(record.wish.as_deref(), Some("2.1.0"));
     }
 
     fn on_trial() -> Record {

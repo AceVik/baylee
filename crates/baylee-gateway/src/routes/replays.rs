@@ -598,8 +598,8 @@ pub(crate) async fn replay_tape(
         ));
     }
     let lens = Lens::of(&seats, &ask, seat)?;
-    if state.admission.held() {
-        return Err(err(StatusCode::SERVICE_UNAVAILABLE, crate::admission::HELD));
+    if let Some(why) = crate::maintenance::refusal(&state) {
+        return Err(err(StatusCode::SERVICE_UNAVAILABLE, why));
     }
     let _slot = replays::admit(&state.replay_jobs, &session.account_id).map_err(|r| match r {
         Refused::TooMany => err(StatusCode::TOO_MANY_REQUESTS, "too many replays asked for"),
@@ -624,12 +624,12 @@ pub(crate) async fn replay_tape(
     .await
     .inspect_err(|e| {
         // An ask no engine took costs the account nothing of its budget.
-        if matches!(e, JobError::Held | JobError::NoCapacity) {
+        if matches!(e, JobError::Held(_) | JobError::NoCapacity) {
             state.replay_jobs.give_back(&session.account_id);
         }
     })
     .map_err(|e| match e {
-        JobError::Held => err(StatusCode::SERVICE_UNAVAILABLE, crate::admission::HELD),
+        JobError::Held(why) => err(StatusCode::SERVICE_UNAVAILABLE, why),
         JobError::NoCapacity => err(StatusCode::SERVICE_UNAVAILABLE, "no engine available"),
         JobError::Timeout => err(
             StatusCode::GATEWAY_TIMEOUT,

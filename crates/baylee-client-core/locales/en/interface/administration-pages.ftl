@@ -17,6 +17,18 @@ ManageSectionReports = Reports
 ManageSectionChallenges = Tasks & Tower
 ManageSectionChat = Chat
 ManageSectionAudit = Audit log
+# What sections are about, over the list: the same six places for a server and for
+# Baylee Central. The first is `ManageToday`.
+ManageGroupPlay = Play
+ManageGroupPeople = People
+ManageGroupMachine = Server
+ManageGroupNetwork = Network
+ManageGroupHistory = History
+ManageSectionServices = Services and updates
+ManageSectionDatabase = Database and backups
+ManageSectionLog = Log and errors
+ManageSectionSettings = Limits and switches
+ManageSectionSeasons = Seasons
 # Days, seen from today, and the weekdays in short.
 ManageToday = Today
 ManageYesterday = Yesterday
@@ -38,6 +50,7 @@ ManageNotNow = Not possible right now.
 ManageMissing = This server does not offer that.
 ManageUnfit = The answer could not be read.
 ManagePasswordFirst = Sign in with your password again first.
+ManageOrdersCapped = The operator of this server does not let that be done from here.
 # How long something holds or stands.
 ManageForOneHour = 1 hour
 ManageForSixHours = 6 hours
@@ -517,6 +530,178 @@ ManageNoEngine = No engine is running.
 ManageCurrentBuild = current
 ManageOlderBuild = older, runs out
 ManageThisMachine = This server
+ManageWeekAgo = A week ago
+# Arguments: value
+ManageNoticeFrom = Notice from { $value }
+ManagePeopleAndGames = People and games
+ManageNetOut = Sent
+ManageNetIn = Received
+# Arguments: day
+ManageMeasuredSince = Measured since { $day }, kept for 90 days.
+# Arguments: load
+ManageLoad = Load { $load }
+# Arguments: degrees
+ManageDegrees = { $degrees } °C
+# Arguments: size
+ManageCached = files { $size }
+ManageSwap = Swap
+ManageContainer = Memory of this container
+ManageContainerCores = Cores of this container
+# Arguments: places
+ManageDiskOf = Disk: { $places }
+ManagePlaceSystem = System
+ManagePlaceState = State
+ManagePlacePackages = Versions
+ManagePlacePictures = Uploaded pictures
+ManagePlaceArt = Card images
+ManagePlace = Place
+ManageSize = Size
+ManageFiles = Files
+ManageFillsDisk = What fills the disks
+# Arguments: moment
+ManageCountedAt = Counted: { $moment }
+# Arguments: amount
+ManageAtLeast = at least { $amount }
+ManageCertificate = Certificate
+ManageCertificateGood = Valid
+ManageCertificateOver = It has expired: nobody can connect.
+ManageCertificateName = It is for another address: nobody can connect.
+ManageCertificateRefused = Clients do not trust it.
+ManageCertificateNobody = Nobody answered at the public address.
+ManageCertificateNone = No https address is set (BAYLEE_PUBLIC_URL).
+ManageCertificateSoon = Not looked at yet
+ManageMachineRestart = Restart of the machine
+ManageRestartDue = Due, for updates of the system
+ManageRestartNotDue = Not needed
+ManageMachineUptime = The machine has run for
+ManageSystem = Operating system
+ManageTemperature = Temperature
+ManageNoSensor = This machine has no sensor.
+# Arguments: time
+ManagePoolWait = Wait for a free connection: { $time }
+# Arguments: open, busy
+ManagePool = Of this gateway: { $open }, in use: { $busy }
+ManageStatementsNow = Queries running
+# Arguments: count
+ManageLeftOpen = Left open and idle: { $count }
+# Arguments: span
+ManageOldest = The longest so far: { $span }
+ManageBackupUntold = As far as this gateway knows, nobody makes backups here. Let pg_dump run every day, have it write a file when it is done, and name that file in BAYLEE_BACKUP_STAMP.
+ManageBackupEnd = Result
+ManageBackupGood = Complete
+ManageBackupFailed = Failed
+ManageBackupLastGood = Last complete one
+ManageBackupTook = Took
+ManageBackupTested = Last test restore
+ManageLargest = Largest tables
+# Arguments: count
+ManageStoredInAll = Tables in all: { $count }
+ManageStored = Table
+ManageStoredMany = Tables
+ManageStoredRows = Rows
+ManageDeadRows = Dead rows
+ManageCleared = Cleaned up
+ManageAnalysed = Analysed
+ManageStatements = What the gateway asks the database
+# Arguments: moment
+ManageStatementsHow = By what is done and in which tables. Timed since { $moment }.
+ManageAllWell = All is well.
+# Arguments: count
+ManageWantYou =
+    { $count ->
+        [one] { $count } thing needs your attention.
+       *[other] { $count } things need your attention.
+    }
+# Arguments: moment
+ManageSinceMoment = since { $moment }
+# Arguments: moment
+ManageSinceHere = Since you were last here ({ $moment })
+# Arguments: moment
+ManageSinceDay = Since { $moment }
+# Arguments: version
+ManageUpdatesExcept = except version { $version }
+ManageCopySetting = Copy setting
+ManageDatabaseSlowest = Slowest database answer
+ManageNotKnownYet = Not known yet
+ManageBackupAwaited = Not known yet. The server's helper says once a minute how its backups stand; if this stays, baylee-orders-state.timer is not running there.
+ManageDoorShut = Players with a Baylee account cannot come in yet
+ManageDoorNotAll = Not everybody with a Baylee account may come in
+ManageNothingNew = Nothing has happened.
+# Arguments: version
+ManageStarted = Started again, version { $version }
+# Arguments: version
+ManageUpdatedTo = Updated to version { $version }
+# Arguments: count
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } order by another administrator
+       *[other] { $count } orders by other administrators
+    }
+# Arguments: what
+ManageNewError = New error: { $what }
+# Arguments: count
+ManageMostPeople = Most people here at once: { $count }
+ManageRoomLeft = Room left
+ManageToldOfNone = The gateway is told of none
+ManageFaultRequest = Failed request
+ManageSameHour = Compared with the same hour yesterday.
+ManageAtHand = At hand
+ManageCpuAndMemory = Processor and memory
+# Arguments: part
+ManageWantPart = Missing: { $part }
+# Arguments: share, place
+ManageWantDisk = A disk is { $share } full ({ $place })
+# Arguments: share
+ManageWantMemory = Memory is { $share } full
+# Arguments: span
+ManageWantBackup = The last good backup is { $span } old
+ManageWantNoBackup = There is no good backup
+# Arguments: span
+ManageWantCertificate = The certificate ends in { $span }
+ManageWantCertificateBad = Clients refuse the certificate: nobody can connect
+ManageWantAddress = Nobody answers at the public address
+ManageWantCentral = Baylee Central cannot be reached
+ManageWantUpdate = The last update did not come off
+# Arguments: version
+ManageWantUpdateProgram = Version { $version } needs a newer gateway program from you
+ManageWantUpdateAsks = An update waits for your yes
+# Arguments: count
+ManageWantErrors = Failed requests in the last hour, more than usual: { $count }
+# Arguments: time
+ManageWantAnswers = Games answer slowly: { $time }
+# Arguments: size
+ManageWantEngine = One game’s engine uses { $size } of memory
+# Arguments: span
+ManageWantCards = The card table is { $span } old
+ManageWantOther = Something that this version does not know needs your attention
+ManageWhatFailed = What went wrong
+ManageWhatFailedHow = Added up by its kind and kept for 90 days. “…” stands for a value.
+ManageNothingFailed = Nothing went wrong.
+ManageFirstTime = First
+ManageLastTime = Last
+ManageOverTime = Over time
+ManageErrorsWord = Errors
+ManageErrorWord = Error
+ManageWarningsWord = Warnings
+ManageNoteWord = Note
+ManageLogAll = Every line
+ManageLogWarnings = Warnings and errors
+ManageLogErrors = Only errors
+ManageLogTitle = Log
+# Arguments: moment
+ManageLogWhole = Every line since { $moment }. Of what is older, warnings and errors are kept for 7 days.
+ManageLogNobody = The log names no account and no address: “[…]” stands where one was.
+ManageNoLine = No such line.
+ManageFindLog = Search the log…
+ManageShowLines = Show its lines
+ManageDoes = Action
+ManageDoesRead = Reads
+ManageDoesAdd = Adds
+ManageDoesChange = Changes
+ManageDoesDelete = Deletes
+ManageTimes = How often
+ManageAltogether = In all
+ManageStatementsFailed = Failed
 # Baylee Central.
 ManageNewAccounts = New accounts
 ManagePending = Waiting for approval
@@ -652,6 +837,60 @@ ManageChatBusy = Too many at once
 ManageChatConflict = Out of order
 ManageChatUnavailable = Server not ready
 ManageChatHow = Messages are encrypted. Only their number is known.
+# What an administrator of Baylee Central does to an account, an AI player and a
+# gateway.
+ManageForOneYear = 1 year
+ManageSignOutAll = Sign out everywhere
+# Arguments: player
+ManageSignOutTitle = Sign { $player } out everywhere?
+ManageSignOutBody = Every session of this account ends, in the client and on the website. The password stays, so they can sign in again at once.
+# Arguments: player
+ManageSignedOut = { $player } is signed out everywhere.
+ManageBar = Exclude from ranked
+# Arguments: player
+ManageBarTitle = Exclude { $player } from ranked matches?
+ManageBarBody = A search that waits ends. A match that runs is played to the end and counts.
+# Arguments: player
+ManageBarred = { $player } is excluded from ranked matches.
+ManageLiftBar = Allow ranked again
+# Arguments: player
+ManageLiftBarTitle = Allow { $player } ranked matches again?
+ManageLiftBarBody = They can search for a match at once.
+# Arguments: player
+ManageBarLifted = { $player } can play ranked matches again.
+ManageBarredState = Not in ranked
+ManageBarredUntil = Excluded from ranked until
+# Arguments: reason
+ManageBarredWhy = The player reads: “{ $reason }”
+ManageAiGames = Games a day
+# Arguments: player
+ManageAiGamesTitle = How many games a day may { $player } play?
+# Arguments: now, most
+ManageAiGamesBody = Now: { $now }. At most { $most }, and 0 for none.
+# Arguments: player
+ManageAiGamesDone = The games a day of { $player } are changed.
+ManageStopHosting = End ranked
+# Arguments: gateway
+ManageStopHostingTitle = Take ranked matches away from “{ $gateway }”?
+# Arguments: count
+ManageStopHostingBody = New matches are played elsewhere. Matches there now: { $count }.
+# Arguments: count
+ManageStopHostingEnds = Without a second host, ended without a rating: { $count }. The others go on at their second host.
+# Arguments: gateway
+ManageStoppedHosting = “{ $gateway }” hosts no more ranked matches.
+ManageRankedThere = Ranked
+ManageNotThereYet = This Baylee Central cannot do it yet.
+# The ladder's seasons and the calendar of the tasks.
+# Arguments: day
+ManageReadyUntil = ready until { $day }
+ManageNoneReady = none for today
+ManageLadderSeasons = Seasons of the ladder
+ManageEndsAt = Ends
+ManageTaskCalendar = Calendar of the tasks
+ManageStandsPublished = Published
+ManageStandsWithdrawn = Withdrawn
+ManageStandsPrepared = Prepared
+ManageSeasonsHow = The operator begins and ends a season. What a task is about is not shown here.
 # The audit log.
 ManageWho = Who
 ManageDidWhat = Did what
@@ -674,14 +913,279 @@ ManageDidDisabled = gateway disabled
 ManageDidRankedVerified = gateway cleared for ranked
 ManageDidRankedRevoked = gateway no longer ranked
 ManageDidTokenRevoked = gateway’s key withdrawn
+ManageDidOrderSigned = gave the gateway an order
+ManageDidSignedOut = signed out everywhere
+ManageDidBarred = excluded from ranked
+ManageDidBarLifted = allowed ranked again
 ManageDidRegistrationOpened = registration opened
 ManageDidRegistrationClosed = registration closed
 ManageDidReportStatus = report’s state changed
 ManageDidReportNote = note added to a report
+# Limits, switches and what else is set at the gateway, and the questions before
+# one is changed.
+ManageLimits = Limits
+ManageLimitTables = Tables at once
+ManageLimitTablesAPlayer = Open rooms per player
+ManageLimitAiSeats = AI players per host
+ManageLimitGuests = Guests at once
+ManageLimitReports = Bug reports per player and hour
+ManageLimitReconnect = Wait for a lost player
+ManageLimitRoomGrace = Keep a lost player’s chair in a room
+ManageValue = Value
+ManageUsual = Usual
+ManageNoBound = No limit
+ManageTheOperator = The operator
+ManageOperatorSetIt = The operator set this on the server. It is not changed from here.
+# Arguments: name
+ManageLimitTitle = Change “{ $name }”?
+# Arguments: value, least, most, usual
+ManageLimitBody = Now: { $value }. Allowed: { $least } to { $most }. Usual: { $usual }.
+ManageLimitFrom = It holds from the next one on. Nobody who is here is sent away.
+ManageNewValue = New value
+ManageNewSeconds = New value, in seconds
+# Arguments: name
+ManageLimitChanged = “{ $name }” is changed.
+ManageSwitches = Switches
+ManageSwitchChat = Friends and chat
+ManageSwitchCardTable = Renew the card table
+ManageSwitchBanLists = Renew the Highlander list
+ManageChatOffBody = Everyone loses the connection to friends and chat until it is switched on again. Nothing is deleted.
+ManageReadingOffBody = The gateway keeps what it has and no longer looks for a newer one.
+ManageSwitchOnBody = It works again at once.
+# Arguments: name
+ManageTurnOnTitle = Switch “{ $name }” on?
+# Arguments: name
+ManageTurnOffTitle = Switch “{ $name }” off?
+# Arguments: name
+ManageTurnedOn = “{ $name }”: on.
+# Arguments: name
+ManageTurnedOff = “{ $name }”: off.
+# The language models seat agents offer here.
+ManageModels = Language models
+ManageSeatAgent = Seat agent
+ManageNoModels = No seat agent is connected.
+ManageModelReady = Ready
+ManageModelBusy = All its seats are taken
+ManageModelProbing = Being tested
+ManageModelExhausted = Quota used up
+ManageModelLogin = Needs a sign-in
+ManageModelFailing = Does not answer
+ManageModelOffBody = Nobody can choose it as an opponent any more. Games it is playing are played to the end.
+ManageModelOnBody = It can be chosen as an opponent again at once.
+# Tidying up the gateway's database.
+ManageUpkeep = Tidy the database
+ManageUpkeepAnalyse = Look at the tables anew
+ManageUpkeepVacuum = Free unused room
+ManageUpkeepTallies = Count the statistics anew
+ManageAnalyseBody = The database looks at what its tables hold, so that it finds things faster. Play goes on.
+ManageVacuumBody = Room that deleted rows took is used again. The database is busier meanwhile. Play goes on.
+ManageTalliesBody = Every finished game is counted anew from its record. Until that is done the statistics show too little.
+# Arguments: span
+ManageTookLast = Last time it took { $span }.
+ManageStart = Start
+# Arguments: name
+ManageStartTitle = Start “{ $name }”?
+# Arguments: name
+ManageUpkeepStarted = “{ $name }” has started.
+ManageTask = Task
+ManageLastRun = Last run
+ManageNotYetRun = Not yet
+ManageRunFailed = Failed
+ManageRunDone = Done
+ManageOneAtATime = Another task is running.
+ManageRecordsGone = Some games can no longer be counted from their record.
+# How much the gateway's own log says, on the page of its limits and switches.
+ManageLogDetail = Detail in the log
+ManageLogPart = Part
+ManageLogGateway = The whole gateway
+ManageLogPlay = Rooms and games
+ManageLogCentral = Baylee Central and ranked games
+ManageLogModels = Seat agents and language models
+ManageLogUsual = as usual
+# Arguments: moment
+ManageLogUntil = more, until { $moment }
+ManageLogRaise = Log more
+# Arguments: part
+ManageLogAsk = Log more: { $part }
+ManageLogBody = For the time you choose, the log on the gateway’s machine also says the small things of this part; the page “Log and errors” here stays as it is. It falls back by itself, and with a restart.
+ManageLogOnlyOne = One part at a time: another that says more now falls back.
+# Arguments: part
+ManageLogRaised = { $part }: the log says more now.
+# What only the operator sets, on the server.
+ManageOperators = Set on the server only
+ManageSetting = Setting
+ManageIsSet = Set
+ManageNotSet = Not set
+# A maintenance: what is planned, and the questions before one begins and ends.
+ManageMaintenancePlan = Plan maintenance
+ManageMaintenanceTitle = Plan a maintenance?
+ManageMaintenanceBody = Everyone sees a countdown. From then on no new game starts, until the time is over or you end it.
+# Arguments: count
+ManageMaintenanceKeeps = Games being played go on. Running now: { $count }.
+# Arguments: count
+ManageMaintenanceEnds = Games in rooms and against the AI are ended, and nobody wins or loses. Now: { $count }.
+# Arguments: count
+ManageMaintenanceStays = Ranked games, challenges, the Tower, drafts and the Adventure always go on. Now: { $count }.
+ManageLasts = Lasts
+ManageGamesThen = Running games
+ManageGamesKept = Go on
+ManageGamesEnd = Are ended
+ManageAtOnce = At once
+ManageMaintenancePlanned = The maintenance is planned.
+ManageMaintenanceEnd = End the maintenance
+ManageMaintenanceEndTitle = End the maintenance?
+ManageMaintenanceEndBody = The announcement disappears, and new games can start at once.
+ManageMaintenanceOver = The maintenance is over. New games can start.
+ManageNonePlanned = None planned
+# Arguments: from, to
+ManageFromTo = { $from } to { $to }
+ManageCanEnd = Games it can end
+ManageCanEndNote = In rooms and against the AI
+ManageAlwaysStay = Games that always go on
+ManageAlwaysStayNote = Ranked, tasks, drafts, Adventure
+# What players read of a maintenance, in the gateway's own words.
+NoticeMaintenanceKeeps = From then on no new game starts. Games that are being played go on.
+NoticeMaintenanceEnds = From then on no new game starts, and games in rooms and against the AI are ended. Ranked games, challenges, the Tower, drafts and the Adventure go on.
+# What was ordered at the gateway, and how it ended.
+ManageDoor = From
+ManageDoorClient = Game client
+ManageDoorConsole = Console
+ManageResult = Result
+ManageNotCarriedOut = Not carried out
+ManageEndNotSaid = Not known
+# Arguments: count
+ManageOrdersKept = Kept for { $count } days. What was typed is not in it, and an account that is deleted leaves it.
+ManageOrderedBan = account banned
+ManageOrderedUnban = ban lifted
+ManageOrderedDelete = account deleted
+ManageOrderedBlock = card blocked
+ManageOrderedUnblock = block on a card lifted
+ManageOrderedAnnounce = announcement made
+ManageOrderedEndNotice = announcement taken back
+ManageOrderedSay = line said to a table
+ManageOrderedRemove = player taken from a room
+ManageOrderedClose = game or table ended
+ManageOrderedMaintenance = maintenance planned
+ManageOrderedMaintenanceEnd = maintenance ended
+ManageOrderedLimit = limit changed
+ManageOrderedSwitch = switch changed
+ManageOrderedThreshold = warning level changed
+ManageOrderedLog = log made more detailed
+ManageOrderedUpkeep = database tidied
+ManageOrderedModelOn = language model switched on
+ManageOrderedModelOff = language model switched off
+ManageOrderedModel = language model changed
+ManageOrderedUpdateLook = looked for an update
+ManageOrderedUpdateInstall = update installed
+ManageOrderedUpdateAgree = update agreed to
+ManageOrderedUpdateHold = update held back
+ManageOrderedUpdateBack = went back a version
+ManageOrderedRestart = part restarted
+ManageOrderedBackup = backup started
+ManageOrderedDoor = changed who comes in
+ManageOrderedTerms = terms published
+ManageOrderedLink = linked to Baylee Central
+ManageOrderedUnlink = link to Baylee Central removed
 # The parts every page is made of: a table, a chart and the frame.
 ManageAsTable = As a table
 ManageAsChart = As a chart
 ManageLoadMore = Load more
+# The page of the gateway's parts, its versions and its updates, and the
+# questions before one is changed.
+ManageUpdateLook = Look for updates
+ManageUpdateLookTitle = Look for updates now?
+ManageUpdateLookBody = The gateway asks GitHub right away. What happens to a newer version stays as it is set.
+ManageUpdateLooking = The gateway is looking for a newer version.
+# Arguments: version
+ManageInstallVersion = Install { $version }
+ManageInstallBody = It is downloaded, checked against Baylee’s signature and installed, whatever is set for updates.
+# Arguments: version
+ManageHoldVersion = Hold { $version } back
+# Arguments: version
+ManageHoldTitle = Hold version { $version } back?
+ManageHoldBody = It is not installed until an administrator installs it or a newer version is out. The overview shows that it is held back.
+ManageHold = Hold back
+# Arguments: version
+ManageHeldBack = Version { $version } is held back.
+# Arguments: version
+ManageStayWith = Stay with { $version }
+# Arguments: version
+ManageStayTitle = Stay with version { $version }?
+# Arguments: version
+ManageStayBody = The gateway no longer goes back to version { $version }.
+ManageStay = Stay
+# Arguments: version
+ManageStays = The gateway stays with version { $version }.
+# Arguments: version
+ManageGoBackTo = Go back to { $version }
+# Arguments: version
+ManageGoBackTitle = Go back to version { $version }?
+# Arguments: from, to
+ManageGoBackBody = The gateway, its agent and its engines go from version { $from } back to { $to }, checked against Baylee’s signature again.
+ManageGoBackKeeps = The database stays as it is: nothing that was played or changed is lost.
+# Arguments: version
+ManageGoBackPasses = Automatic updates then pass over version { $version } until an administrator installs it or a newer one is out. The overview says so as long as it lasts.
+ManageGoBack = Go back
+# Arguments: version
+ManageGoesBack = The gateway goes back to version { $version } once no game holds it up.
+ManageRestart = Restart
+# Arguments: name
+ManageRestartTitle = Restart “{ $name }”?
+ManageRestartAgentBody = The agent, its engines and the gateway around them are stopped and started again.
+ManageRestartGatewayBody = The gateway is stopped and started again. Everybody loses the connection for a moment and comes back by themselves.
+# Arguments: name
+ManageRestarting = “{ $name }” restarts once no game holds it up.
+# Arguments: count
+ManageWaitsADay = It waits for running games: { $count }. After 24 hours it waits no longer, and those still played end.
+# Arguments: count
+ManageWaitsAnHour = It waits for running games: { $count }. If they are still played after an hour, nothing is restarted.
+ManageWaitsForNone = No running game holds it up right now.
+ManageBackupStart = Start a backup
+ManageBackupTitle = Start a backup now?
+ManageBackupBody = The server makes its backup now and not only at its usual time. Playing goes on; the database may answer more slowly meanwhile.
+ManageBackupBegun = The backup has started.
+# Arguments: version
+ManageWantUpdateHeld = Version { $version } is held back by an administrator
+# Arguments: version, time
+ManageBackWaits = The gateway goes back to version { $version } once no game holds it up, at the latest { $time }
+# Arguments: name
+ManageRestartWaits = “{ $name }” restarts once no game holds it up. If that takes more than an hour, nothing is restarted.
+ManageNothingNewer = Nothing newer is out
+ManageLastLook = Last looked
+ManageNeverLooked = not yet
+ManageVersionBefore = Version before
+ManageCanGoBack = You can go back to it
+ManageNoWayBack = Nothing to go back to
+ManageUpdatesSet = Set updates
+# Arguments: count
+ManageRestartAgainst = { $count } of them rule a restart out
+# Arguments: count
+ManageRestartHeldUp = A restart waits for { $count }
+# Arguments: count
+ManageRestartEnds = A restart now would end running games: { $count }.
+ManageNoUpdatesHere = Whoever runs this gateway installs its versions; that cannot be done from here.
+ManageNoRestartsHere = Whoever runs this gateway starts its programs; nothing can be restarted from here.
+ManageBackupRuns = A backup is being made
+ManageBackupNever = This server has a service that makes backups, and no run of it is known yet.
+# A systemd unit; the names stay as they are.
+ManageBackupNoUnit = This server has no service that makes backups. Set one up as baylee-backup.service, or name yours with BAYLEE_ORDERS_BACKUP_UNIT in /etc/baylee/orders.env.
+ManageNoBackupsHere = This server has nobody who takes the order for a backup.
+ManageUpdatesAreOff = Updates are switched off.
+# Arguments: order, time
+ManageHandsRefused = Not carried out ({ $time }): “{ $order }”.
+ManageRefusedUnknown = Nobody here can do that.
+ManageRefusedBusy = Something else is under way that rules this out.
+ManageRefusedOperator = Whoever runs the server decides that.
+ManageRefusedBuilt = This gateway is not a release’s own program.
+ManageRefusedBarred = That version cannot read the database any more.
+ManageRefusedFailed = That version did not run here.
+ManageRefusedWithdrawn = That version is no longer published.
+ManageRefusedGone = That version’s package is no longer on the server.
+ManageRefusedUnreachable = GitHub could not be asked about that version. Try again later.
+ManageRefusedGames = It would have ended running games.
+ManageRefusedOften = That was ordered too often within an hour.
+ManageRefusedDisk = It could not be written to the disk.
+ManageRefusedSilent = Nobody answered on the server.
 # Arguments: time
 ManageUpdated = As of { $time }
 ManageThisGateway = This gateway

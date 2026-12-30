@@ -46,6 +46,20 @@ pub const ANNOUNCEMENTS: &str = include_str!("made_up/announcements.json");
 pub const TABLES: &str = include_str!("made_up/tables.json");
 /// `GET /manage/server?hours=24`.
 pub const SERVER: &str = include_str!("made_up/server.json");
+/// `GET /manage/machine`; its games are those `/seed` stands.
+pub const MACHINE: &str = include_str!("made_up/machine.json");
+/// `GET /manage/database`.
+pub const DATABASE: &str = include_str!("made_up/database.json");
+/// `GET /manage/today`.
+pub const TODAY: &str = include_str!("made_up/today.json");
+/// `GET /manage/log?level=info`.
+pub const LOG: &str = include_str!("made_up/log.json");
+/// `GET /manage/errors?days=7`.
+pub const ERRORS: &str = include_str!("made_up/errors.json");
+/// `GET /manage/settings`.
+pub const SETTINGS: &str = include_str!("made_up/settings.json");
+/// `GET /manage/orders`.
+pub const ORDERS: &str = include_str!("made_up/orders.json");
 
 /// What Baylee Central answers ([`super::central`]).
 pub mod central {
@@ -75,6 +89,8 @@ pub mod central {
     pub const AI_PLAYERS: &str = include_str!("made_up/central/ai_players.json");
     /// `Ask::AiSettings`.
     pub const AI_SETTINGS: &str = include_str!("made_up/central/ai_settings.json");
+    /// `Ask::Seasons`.
+    pub const SEASONS: &str = include_str!("made_up/central/seasons.json");
     /// `Ask::Reports`.
     pub const REPORTS: &str = include_str!("made_up/central/reports.json");
     /// `Ask::Report`.

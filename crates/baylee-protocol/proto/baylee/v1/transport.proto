@@ -375,6 +375,10 @@ message StartEngine {
   string gateway_url = 3;
   // Exact identity selected by the gateway from AgentHello.engines.
   bytes execution = 4;
+  // What the engine is for, one word: the kind of table as an administrator
+  // tells them apart (`room`, `ranked`, …), or `replay`. For the agent's log
+  // and for nothing else. Empty from a gateway before it.
+  string kind = 5;
 }
 
 // Gateway → agent: this game is over and its engine can go.

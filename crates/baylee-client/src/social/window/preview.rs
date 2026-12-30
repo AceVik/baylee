@@ -413,7 +413,6 @@ pub(super) fn sync(
 }
 
 /// Builds the Scryfall URL for a [`rows::ChatCardLink`].
-#[cfg(not(target_arch = "wasm32"))]
 fn scryfall_url(link: &rows::ChatCardLink) -> Option<String> {
     if let Some(print) = link.print.as_ref()
         && !print.scryfall_id.trim().is_empty()
@@ -529,15 +528,11 @@ pub(super) fn scryfall_links(
                 .then_some((click.entity, click.pointer.position));
             continue;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Ok((_, link, _, _)) = spans.get(click.entity)
             && let Some(url) = scryfall_url(link)
-            && let Err(err) = webbrowser::open(&url)
         {
-            warn!("could not open Scryfall {url}: {err}");
+            crate::lobby::source::browse(&url);
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = &spans;
     }
 }
 

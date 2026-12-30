@@ -1567,7 +1567,6 @@ fn the_end_of_a_replay_has_no_consent() {
 /// Leaving an active Tower Mode table must NOT send `POST /lobby/depart` (which
 /// abandons casual tables/challenges) and must note cleanly that the Tower duel
 /// is paused so the player can return from the merchant view.
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn leaving_a_tower_duel_does_not_depart_gateway_and_notes_paused_table() {
     let (base, heard) = listening_gateway();

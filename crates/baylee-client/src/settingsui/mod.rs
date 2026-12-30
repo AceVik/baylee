@@ -66,6 +66,8 @@ pub(crate) struct View<'a> {
     pub(crate) stands_still: Option<crate::vista::Still>,
     /// What this build has.
     pub(crate) builds: Builds,
+    /// The graphics chip can smooth edges with two samples a pixel.
+    pub(crate) two_samples: bool,
     /// The lobby's metrics, for the panels this screen hosts as they are
     /// (the seat panel, the updater).
     pub(crate) metrics: Metrics,

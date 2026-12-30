@@ -5141,11 +5141,19 @@ components:
           - string
           - "null"
           description: "One sentence for the operator, in English: the remedy where something is missing."
+        set:
+          type:
+          - string
+          - "null"
+          description: >-
+            The settings that would do it, a `NAME=value` a line, where one answer is right
+            for everybody. Never a secret.
       required:
       - part
       - state
       - source
       - say
+      - set
       description: One part of the gateway, for whoever runs it.
     MetricsHistory:
       type: object

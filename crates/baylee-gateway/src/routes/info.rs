@@ -416,10 +416,7 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
         kept: games_kept,
         bridged: games_bridged,
         engine_revisions,
-        running: _,
-        alone: _,
-        single: _,
-        waits: _,
+        ..
     } = crate::keep::Restart::now(&state);
 
     let code = if database {
@@ -457,6 +454,7 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
         // Whether a new game may start (`admission.rs`): what a deploy that
         // drains every agent's games checks before it relies on the hold.
         admission: state.admission.admission(),
+        maintenance: state.maintenance.planned().map(Into::into),
         games: Games {
             players_online,
             running: games_running,
@@ -492,6 +490,10 @@ pub(crate) struct Health {
     world: Option<crate::world::WorldHealth>,
     /// @description Whether a new game may start (`BAYLEE_ADMISSION_HOLD`).
     admission: Admission,
+    /// @description The maintenance an administrator ordered, planned or under
+    /// way; `null` for none. No new game starts from its beginning on. It is not
+    /// what `admission` says, which is a deploy's own hold.
+    maintenance: Option<crate::manage::maintenance::MaintenanceNow>,
     /// @description The lobby's games.
     games: Games,
 }
@@ -579,7 +581,7 @@ pub(crate) async fn auth_config(State(state): State<Shared>) -> Json<AuthConfig>
             .map(|preset| ClockOffer {
                 name: preset.name,
                 decide_secs: preset.decision_timeout_secs,
-                reconnect_secs: state.reconnect_secs,
+                reconnect_secs: state.settings.reconnect_secs(),
                 blurb: preset.blurb,
             })
             .collect(),

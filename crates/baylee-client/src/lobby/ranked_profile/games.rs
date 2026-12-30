@@ -197,16 +197,14 @@ pub(super) fn visit(book: &mut Book, handle: Option<&str>, now: f64) {
     }
     let who = handle.to_owned();
     let news = book.visited_games.run(now, |after, tx| {
-        // A thread that cannot start drops the sender, which reads as a
-        // failure.
-        let _thread = std::thread::Builder::new()
-            .name("public-games-read".into())
-            .spawn(move || {
-                let answer = central::endpoint()
-                    .and_then(|ep| baylee_account::player_games(&ep, &who, after))
-                    .map(|player| player.page);
-                let _ = tx.send(answer);
-            });
+        // Nobody who takes it up drops the sender, which reads as a failure.
+        let _ = crate::beside::run("public-games-read", async move || {
+            let answer = match central::errands() {
+                Ok(errands) => errands.player_games(who, after).await,
+                Err(error) => Err(error),
+            };
+            let _ = tx.send(answer.map(|player| player.page));
+        });
         true
     });
     if news {

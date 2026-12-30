@@ -195,7 +195,7 @@ impl Pod {
             return Ok(());
         };
         routes::rooms::may_make_a_game(state, &account)?;
-        let rules = clock::resolve(None, None, None, state.reconnect_secs)
+        let rules = clock::resolve(None, None, None, state.settings.reconnect_secs())
             .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
         let game = self.game(&state.blocks, seat, opponent, rules, now)?;
         let id = game.id.clone();
@@ -207,7 +207,7 @@ impl Pod {
             }
             lobby.games.insert(id.clone(), game);
         }
-        if let Err(reason) = engine::start_engine(state, &id) {
+        if let Err(reason) = engine::start_draft_match(state, &id) {
             state.lobby.lock().games.remove(&id);
             return Err(err(
                 StatusCode::SERVICE_UNAVAILABLE,

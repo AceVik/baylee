@@ -161,11 +161,10 @@ fn start(
     foe: Foe,
 ) -> Result<oneshot::Receiver<()>, &'static str> {
     let seed = auth::new_game_seed();
+    let window = state.settings.reconnect_secs();
     let (preset, mut seats) = match &foe {
-        Foe::House(foes) => {
-            scenario::table(players, foes, seed, state.reconnect_secs, &state.blocks)
-        }
-        Foe::Duel(_) => scenario::practice(players, seed, state.reconnect_secs, &state.blocks),
+        Foe::House(foes) => scenario::table(players, foes, seed, window, &state.blocks),
+        Foe::Duel(_) => scenario::practice(players, seed, window, &state.blocks),
     }?;
     let tickets = bind(
         &state.world,

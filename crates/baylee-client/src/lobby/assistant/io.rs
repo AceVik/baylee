@@ -16,7 +16,7 @@ use crate::DuelPhase;
 use crate::lobby::room::presets;
 use crate::settings::ClientSettings;
 use baylee_account::Error;
-use baylee_account::sdk::assistant::{Polled, Started};
+use baylee_account::{Polled, Started};
 use baylee_client_core::assistant::{self as core, Answer, Offer, Stage};
 use baylee_client_core::i18n::Phrase;
 use bevy::prelude::*;
