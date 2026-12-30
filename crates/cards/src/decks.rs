@@ -8,7 +8,8 @@ use baylee_core::deckrow::PrintChoice;
 use baylee_core::generated::subtypes;
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
-    AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
+    AIProfile, DeckEntry, FormatId, GamePreset, PlanarSet, Planechase, PrintInfo, SeatController,
+    SeatSpec,
 };
 use baylee_core::preset::{Finish, HouseRules};
 use baylee_core::types::{SupertypeSet, TypeSet};
@@ -755,6 +756,12 @@ pub enum DevZone {
     /// what a permanent *is*. It is appended rather than replacing, because
     /// CR 903.3 allows more than one and the field is already a list.
     Command,
+    /// [`HouseRules::planar_deck`](baylee_core::preset::HouseRules::planar_deck),
+    /// replaced as a whole by the planes named, and Planechase switched on
+    /// with it. The deck is the table's, so a seat before a name is refused.
+    /// It is shuffled like any planar deck: one name alone is the plane the
+    /// game starts on, and walks to itself.
+    Plane,
 }
 
 /// Deals a hand-written list of cards into one zone of a preset.
@@ -785,8 +792,14 @@ pub enum DevZone {
 /// because a typo that dealt nothing turns "this card does not work" into a
 /// conclusion about the rules.
 pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<(), String> {
+    let mut planes = Vec::new();
     for wanted in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         let (seat, name) = match wanted.split_once(':') {
+            Some((before, _))
+                if zone == DevZone::Plane && before.trim().parse::<usize>().is_ok() =>
+            {
+                return Err(format!("the planar deck is no seat's: `{wanted}`"));
+            }
             Some((before, after)) if before.trim().parse::<usize>().is_ok() => (
                 before.trim().parse::<usize>().unwrap_or_default(),
                 after.trim(),
@@ -803,6 +816,9 @@ pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<
                 })
             })
             .ok_or_else(|| format!("no card named `{name}`"))?;
+        if zone == DevZone::Plane && !card.faces[0].types.contains(TypeSet::PLANE) {
+            return Err(format!("`{name}` is no plane"));
+        }
         // The card's **own** printing, and not `PrintRef::new(0)`.
         //
         // Print 0 is whatever the first card of the first decklist happened
@@ -843,7 +859,14 @@ pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<
             DevZone::Battlefield => chair.starting_battlefield.push(entry),
             DevZone::Hand => chair.starting_hand.get_or_insert_default().push(entry),
             DevZone::Command => chair.commanders.push(entry),
+            DevZone::Plane => planes.push(entry),
         }
+    }
+    if !planes.is_empty() {
+        preset.house_rules.modes.planechase = Some(Planechase {
+            sets: vec![PlanarSet::First2009],
+        });
+        preset.house_rules.planar_deck = planes;
     }
     crate::print_rules::hydrate_reference(preset)
 }
@@ -856,6 +879,12 @@ pub fn apply_room_setup(
     setup: &baylee_core::preset::RoomSetup,
 ) -> Result<(), String> {
     setup.validate(preset.seats.len())?;
+    // Planechase, lane C: write `setup.modes` into the house rules, with the
+    // planar deck of its sets, and deal the five lands. Until then a table
+    // with a mode is refused rather than started as a plain one.
+    if !setup.modes.is_none() {
+        return Err("this build plays no table modes yet".into());
+    }
     let mut candidate = preset.clone();
     candidate.house_rules.two_headed_giant = setup.two_headed_giant;
     if setup.two_headed_giant {
@@ -1435,5 +1464,34 @@ mod partner_tests {
         assert_eq!(hand.len(), 2);
         assert_eq!(hand[0].card, fire_ice);
         assert_eq!(hand[1].card, fire_ice);
+    }
+
+    /// A room with a mode does not start as a plain table (lane C of
+    /// Planechase turns this into what the mode deals).
+    #[test]
+    fn a_room_with_a_mode_does_not_start_as_a_plain_table() {
+        let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
+        let mut preset = preset_for(1, &deck, &deck);
+        let before = preset.clone();
+        let mut setup = baylee_core::preset::RoomSetup::default();
+        setup.modes.five_lands = true;
+        assert!(apply_room_setup(&mut preset, &setup).is_err());
+        assert_eq!(preset, before);
+        setup.modes.five_lands = false;
+        apply_room_setup(&mut preset, &setup).expect("a plain room starts");
+    }
+
+    /// The planar deck takes planes alone and is no seat's, and a deal that is
+    /// refused leaves the table without the mode.
+    #[test]
+    fn the_planar_deck_is_dealt_of_planes_and_to_no_seat() {
+        let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
+        let mut preset = preset_for(1, &deck, &deck);
+        let refused = |preset: &mut GamePreset, spec: &str| {
+            deal_named(preset, spec, DevZone::Plane).expect_err(spec)
+        };
+        assert_eq!(refused(&mut preset, "Forest"), "`Forest` is no plane");
+        assert!(refused(&mut preset, "0:Forest").contains("no seat's"));
+        assert!(preset.house_rules.modes.is_none() && preset.house_rules.planar_deck.is_empty());
     }
 }

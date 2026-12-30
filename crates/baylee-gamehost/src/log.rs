@@ -1025,6 +1025,24 @@ impl GameLog {
                 },
                 Vec::new(),
             ),
+            GameEvent::PlanarDieRolled { player, face } => self.push(
+                LogEvent::PlanarDieRolled {
+                    player: *player,
+                    face: *face,
+                },
+                Vec::new(),
+            ),
+            GameEvent::Planeswalked { player, from, to } => {
+                let (plane, sees) = self.refer(state, *to);
+                self.push(
+                    LogEvent::Planeswalked {
+                        player: *player,
+                        plane,
+                        first: from.is_none(),
+                    },
+                    vec![sees],
+                );
+            }
             GameEvent::LandPlayed { object, player } => {
                 // A land whose entry is asked about first (it may enter
                 // tapped, or its controller pays life) is recorded played

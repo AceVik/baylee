@@ -763,6 +763,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         // Tyvar the Bellicose, "Whenever a mana ability of this creature
         // resolves".
         T::ManaAbilityResolves(_) => &["mana ability"],
+        T::ChaosEnsues => &["chaos ensues"],
+        T::PlaneswalkedTo => &["planeswalk to"],
+        T::PlaneswalkedAway => &["planeswalk away from"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],
         // Cockatrice, "Whenever this creature blocks or becomes blocked by
         // a non-Wall creature". Its filter is the *other* creature, so it

@@ -977,9 +977,8 @@ menu and Ranked takes its row alone; a yes keeps its connection for the first
 visit. The lane reads the same for a guest and an account, who only has more in
 it: finding or opening a table first, then a season's plaque, Ranked (beside it
 the Tower), the Daily and the Weekly, the Adventure, and last Booster draft as
-a small entry (`play/activities/tests.rs`). The Planechase practice board has
-no way in from the lobby in 0.5.0; it returns with 0.5.1 as a kind of table
-(owner, 23.12.2026), and its code and tests stay (`lobby/planes/`). In a window too narrow for the tables beside the lane they stand over it, and the
+a small entry (`play/activities/tests.rs`). [Planechase](planechase.md) has no
+entry: it is a mode of a table (owner, 23.12.2026). In a window too narrow for the tables beside the lane they stand over it, and the
 row that finds and opens a table is the head of their list. Tab walks the page
 as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,
 `lobby/tests/play_lane.rs`). Offline the start of a game takes the first

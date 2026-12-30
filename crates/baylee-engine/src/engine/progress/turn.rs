@@ -144,6 +144,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     pub(crate) fn begin_turn(&mut self, first_turn: bool) {
         self.select_turn(first_turn);
+        if let Some(planar) = &mut self.state.planar {
+            planar.rolls.fill(0);
+            self.state.hand_plane_to(self.state.turn.active);
+            self.sync_static_effects();
+            self.state.refresh_characteristics();
+        }
         // Summoning sickness uses each controller's most recent turn (CR 302.6).
         let stamp = self.state.timestamp;
         for head in self.active_heads() {
@@ -1084,7 +1090,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 /// What a triggered ability with no source goes by: a designation's or a
 /// rule's own (CR 726.2).
 pub(super) const fn sourceless_trigger_name(effects: &[baylee_cards_dsl::Effect]) -> &'static str {
-    if matches!(effects, [baylee_cards_dsl::Effect::Radiation]) {
+    if matches!(effects, [baylee_cards_dsl::Effect::Planeswalk]) {
+        "Planeswalk"
+    } else if matches!(effects, [baylee_cards_dsl::Effect::Radiation]) {
         "Radiation"
     } else if matches!(effects, [baylee_cards_dsl::Effect::IncreaseSpeed]) {
         "Speed"

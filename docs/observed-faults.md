@@ -4495,3 +4495,14 @@ Zoraline enters or attacks, you may pay …", played as one trigger for each) th
 the first line that names one is taken. The stack shows a wrong sentence, the game
 plays the right one. `whose_targets` found it and names it in `KNOWN`. Whether more
 cards print two attack triggers in that order has not been counted.
+
+## Accepted with Planechase, 2026-12-30
+
+### 99. In Two-Headed Giant a plane's triggered ability speaks of one head — KNOWN
+
+By design of the first set, not played yet. CR 901.12c: "any ability of that plane
+or phenomenon that refers to 'you' applies to both members of the planar
+controller's team." Who may roll the planar die and what a plane's static ability
+says follow that. A plane's triggered ability is controlled by one head, the
+planar controller (CR 901.12b), and its "you" is that head alone. To be mended
+with the second set of planes.

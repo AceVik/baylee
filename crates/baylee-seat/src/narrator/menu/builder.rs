@@ -914,6 +914,7 @@ impl Builder<'_, '_> {
             let deadline = match offer.effect {
                 GrantedActionKind::CancelDelayedLifeLoss { .. } => "Before your next draw step",
                 GrantedActionKind::EndContinuousEffects { .. } => "Any time with priority",
+                GrantedActionKind::RollPlanarDie => "This main phase",
                 _ => "Until end of turn",
             };
             let effect = match offer.effect {
@@ -936,6 +937,9 @@ impl Builder<'_, '_> {
                     let subject = self.table.named_target(target);
                     format!("end effect on {subject}")
                 }
+                // Planechase, lane C: a line of its own, which says what the
+                // faces do and that each roll costs one more.
+                GrantedActionKind::RollPlanarDie => String::from("roll the planar die"),
             };
             self.offer(
                 format!("{deadline} — {cost}: {effect} (one use)"),

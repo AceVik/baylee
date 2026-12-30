@@ -53,6 +53,9 @@ impl Draft {
     }
 }
 
+// Planechase, lane D: `GrantedActionKind::RollPlanarDie` has its button on the
+// plane's plate and is left out of the menu these drafts belong to.
+
 /// Describe cancellation of one obligation, including its strict payment deadline.
 #[must_use]
 pub fn cancellation_label(

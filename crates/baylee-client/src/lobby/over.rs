@@ -341,14 +341,6 @@ pub(super) static OVER: &[Over] = &[
         away: LobbyState::shut_the_book,
     },
     Over {
-        name: "planes",
-        book: Book::Closes(|s| s.planes.is_some()),
-        goes: Goes::InTheLobby,
-        keys: Keys::Leaves,
-        up: |s| s.planes.is_some(),
-        away: |s| s.planes = None,
-    },
-    Over {
         name: "page",
         book: Book::Closes(|s| s.hub != Hub::Play),
         goes: Goes::IsThePage,
@@ -361,7 +353,7 @@ pub(super) static OVER: &[Over] = &[
 /// Whether a sheet lies over the lobby's page: what is on the page is out of
 /// reach meanwhile. A menu only hangs on it.
 pub(super) fn covers_the_page(state: &LobbyState) -> bool {
-    const ON_IT: [&str; 6] = ["header_menu", "languages", "menu", "book", "planes", "page"];
+    const ON_IT: [&str; 5] = ["header_menu", "languages", "menu", "book", "page"];
     OVER.iter()
         .any(|over| !ON_IT.contains(&over.name) && (over.up)(state))
 }

@@ -1543,6 +1543,8 @@ impl Effect {
             | Effect::ReorderTopLibrary { .. }
             | Effect::TopToBottomInAnyOrder { .. }
             | Effect::ShuffleBelowTop { .. }
+            | Effect::Planeswalk
+            | Effect::ChaosOfRevealedPlanes { .. }
             | Effect::ReorderTopLibraryOf { .. }
             | Effect::PayLifeOrEnterTapped { .. }
             | Effect::CreateContinuousEffect { .. }

@@ -142,6 +142,8 @@ pub use house::{
 };
 mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
+mod modes;
+pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableModes};
 mod opening;
 pub use opening::{AdventureStart, AdventureToken, SeatOpening};
 mod scenario;
@@ -269,6 +271,14 @@ pub struct RoomSetup {
     /// [`TableFormat::Host`], as every room was before.
     #[serde(skip_serializing_if = "TableFormat::is_host")]
     pub format: TableFormat,
+    /// @description The modes the table plays beside its game type; left out
+    /// when there is none. A gateway from before a mode leaves it out of its
+    /// answer, and the table is then a plain one.
+    /// @internal
+    /// What the host switched on. Absent on the wire without a mode, as in
+    /// every room before.
+    #[serde(skip_serializing_if = "TableModes::is_none")]
+    pub modes: TableModes,
 }
 
 impl Default for RoomSetup {
@@ -280,6 +290,7 @@ impl Default for RoomSetup {
             free_mulligans: 1,
             seats: Vec::new(),
             format: TableFormat::Host,
+            modes: TableModes::default(),
         }
     }
 }
@@ -361,6 +372,9 @@ impl RoomSetup {
         }
         if !(1..=999).contains(&self.starting_life) || self.free_mulligans > 7 {
             return Err("starting life must be 1–999; free mulligans must be 0–7".into());
+        }
+        if !self.modes.is_valid() {
+            return Err("Planechase needs planar sets this build knows, each named once".into());
         }
         if self.seats.len() > chairs || !(2..=8).contains(&chairs) {
             return Err("a table seats between two and eight".into());
@@ -1170,6 +1184,13 @@ pub enum PresetError {
     /// Idle-guard seats outside a ranked duel, out of order or out of bounds.
     #[error("invalid idle-guard seats")]
     IdleGuard,
+    /// Table modes this build does not know, or a planar deck that does not
+    /// fit them.
+    #[error("invalid table modes or planar deck")]
+    Modes,
+    /// A ranked duel plays no table mode: its rating compares like with like.
+    #[error("a ranked duel plays without table modes")]
+    RankedWithModes,
     /// Fewer than two seats.
     #[error("preset needs at least 2 seats")]
     TooFewSeats,
@@ -1329,6 +1350,14 @@ impl GamePreset {
         }
         if self.prints.len() > MAX_PRINTS {
             return Err(PresetError::PrintTableTooLarge(self.prints.len()));
+        }
+        if !self.house_rules.modes.is_valid()
+            || !self
+                .house_rules
+                .modes
+                .admits_deck(&self.house_rules.planar_deck, self.prints.len())
+        {
+            return Err(PresetError::Modes);
         }
         // A game is decided between sides, and a seat with no team is a side
         // of one — so the only arrangement that has no second side is one

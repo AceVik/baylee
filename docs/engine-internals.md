@@ -2969,10 +2969,59 @@ detection is journalled as `LoopDetected { period, broken }`.
 
 ## Custom modes
 
-Not built. An early plan had a sandboxed script (Rhai) describe a format's
-own rules; no script engine is linked, and none is planned. A format's rules
-are Rust in the engine, and a new mode starts as a design in
-`docs/proposals/` (#176).
+The host can switch on [table modes](protocol.md#table-modes) beside the
+game type. Their rules live in the engine. A game without
+[Planechase](planechase.md) has no planar deck, draws no random numbers for
+it and writes nothing for it to the state hash.
+
+### One planar deck for the table
+
+The preset lists the planes in card order. Setup admits their rules in
+that order and shuffles the deck with the table's stream after all the
+libraries. Only `GameState::planar` holds the shuffled order. It contributes
+to both hashes. A simulation fork sorts the remaining cards and deals
+them again from the policy seed. It keeps the face-up plane and each
+player's roll count.
+
+After the last opening-hand action the starting player turns up the first
+plane. The journal's `Planeswalked` has no `from`, so no arrival ability
+triggers (CR 901.5). The face-up plane is an object in its controller's
+command zone. At the start of a turn it passes to the active player. When
+its controller leaves, it passes to the next surviving player in turn
+order before anything leaves with the departing players. Both transfers
+keep the same object and its counters (CR 311.5, 901.15b).
+
+In their main phase with priority and an empty stack, a player can take
+the granted action `PLANAR_ROLL`. Its generic cost counts the rolls that
+player has paid for this turn, including the free first roll. Abandoning
+payment returns reversible mana activations. A roll an effect calls for
+does not raise the price. Each roll takes one draw from the table's
+stream. The die has four blanks, one chaos face and one planeswalk face.
+The roll has no numerical result (CR 901.9).
+
+Chaos triggers the plane's own ability under the planar controller.
+The planeswalking ability has no source and belongs to the roller. Both
+use the ordinary trigger queue and stack. When the walk resolves, the
+planar controller puts the old plane under the deck and turns up a new
+object, even with just one plane. Effects lasting until a player
+planeswalks end here. The old plane's last abilities hear its departure
+and the new plane's abilities hear its arrival in the same trigger scan.
+
+When an effect reveals planes for their chaos abilities, each gets a
+temporary source object (CR 311.7). It stays out of the command-zone
+list and contributes no static abilities. The deck stays intact during
+the choice. `planar::put_back` checks the chosen group against the top
+cards before putting them underneath in the chosen order. A simulation
+cannot fork during this choice.
+
+In Two-Headed Giant the captain holds the plane. Both heads can roll,
+each at their own price. A plane's static ability applies to both heads.
+Naya's unlimited land plays continue after the turn counter fills.
+The counter stays full, so walking away restores the ordinary limit
+without giving either head a fresh land play. A sum of finite bonuses
+never grants unlimited plays.
+For the limit on triggered abilities and the size of the shared deck see
+[where the table departs from the rules](planechase.md#where-a-table-departs-from-the-rules).
 
 ## Determinism & performance
 Seeded ChaCha8; no HashMap iteration; journal = replay/resume/crash-

@@ -5,7 +5,7 @@
 
 use super::{GameMode, GameSummary, Lobby, LobbyRequest, SeatKind};
 use crate::i18n::{Lang, Phrase};
-use baylee_core::preset::{LoopPolicy, RoomSeatSetup, RoomSetup, TableFormat};
+use baylee_core::preset::{LoopPolicy, RoomSeatSetup, RoomSetup, TableFormat, TableModes};
 use serde::Deserialize;
 
 /// One clock a room may be opened at, as `GET /auth/config` lists them.
@@ -391,6 +391,8 @@ pub(crate) fn format_of<'a>(
     match setup.format {
         TableFormat::Mixed => Some(MIXED),
         TableFormat::Host => host.or_else(|| {
+            // Planechase, lane D: `modes.five_lands` says it, here and in
+            // `room_as_draft`.
             let lands =
                 !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
             (setup.starting_life == 20 && chairs == 2 && !lands).then_some(DUEL)
@@ -745,6 +747,9 @@ impl TableDraft {
             free_mulligans: self.mulligans.min(7),
             seats: Vec::new(),
             format: self.format(),
+            // Planechase, lane D: what the sheet's switches say. The five lands
+            // become one of them, and the permanents below go.
+            modes: TableModes::default(),
         };
         if self.template == Template::FiveLand {
             setup.seats = (0..self.players)

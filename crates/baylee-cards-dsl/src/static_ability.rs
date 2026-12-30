@@ -2716,6 +2716,11 @@ pub enum Modifier {
     // League cards.
     /// Gains toxic N (CR 702.164), beside any toxic it already has.
     GainToxic(u8),
+    // Planechase.
+    /// The affected creature card in its owner's graveyard has unearth with
+    /// an unearth cost equal to its mana cost (CR 702.84a; *Grixis*): the
+    /// sibling of [`Self::GrantsEncoreManaCost`].
+    GrantsUnearthManaCost,
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3474,6 +3479,7 @@ impl Modifier {
             | Self::GrantsEscape(_)
             | Self::GrantsJumpStart
             | Self::GrantsEncoreManaCost
+            | Self::GrantsUnearthManaCost
             | Self::GrantsEmbalmManaCost
             | Self::GrantsUnearth(_)
             | Self::GrantsScavengeManaCost
@@ -3960,6 +3966,10 @@ pub enum Duration {
     /// copy has the printed values. The word is digital-only and stands in
     /// no Comprehensive Rule.
     Perpetual,
+    // Planechase.
+    /// "Until a player planeswalks" (*Agyrem*, *Eloren Wilds*; CR 901.11):
+    /// any player, and at a table without planes for the rest of the game.
+    UntilPlaneswalk,
 }
 
 impl Duration {
@@ -4855,6 +4865,7 @@ mod tests {
             ),
             (Modifier::GrantsJumpStart, Layer::Ability),
             (Modifier::GrantsEncoreManaCost, Layer::Ability),
+            (Modifier::GrantsUnearthManaCost, Layer::Ability),
             (Modifier::GrantsEmbalmManaCost, Layer::Ability),
             (
                 Modifier::GrantsUnearth(baylee_core::mana::ManaCost::ZERO),

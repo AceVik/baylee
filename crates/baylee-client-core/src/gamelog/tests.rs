@@ -990,10 +990,12 @@ fn variant(event: &LogEvent) -> usize {
         LogEvent::VotedOption { .. } => 40,
         LogEvent::TookInitiative { .. } => 41,
         LogEvent::RingTempted { .. } => 42,
+        LogEvent::PlanarDieRolled { .. } => 43,
+        LogEvent::Planeswalked { .. } => 44,
     }
 }
 
-const VARIANTS: usize = 43;
+const VARIANTS: usize = 45;
 
 /// Every kind of line, about `player`, with every answer, cause, zone and
 /// counter a line can carry.
@@ -1158,6 +1160,16 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
         },
         LogEvent::CoinFlipped { player, won: true },
         LogEvent::CoinFlipped { player, won: false },
+        LogEvent::Planeswalked {
+            player,
+            plane: card.clone(),
+            first: true,
+        },
+        LogEvent::Planeswalked {
+            player,
+            plane: card.clone(),
+            first: false,
+        },
         LogEvent::Voted {
             player,
             object: card.clone(),
@@ -1315,6 +1327,7 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
         }
         out.push(LogEvent::GameOver { winners: set });
     }
+    out.extend(PlanarFace::ALL.map(|face| LogEvent::PlanarDieRolled { player, face }));
     out
 }
 
@@ -1407,6 +1420,12 @@ fn about_whom(event: &LogEvent) -> Option<PlayerId> {
         | LogEvent::TookInitiative { player }
         | LogEvent::RingTempted { player, .. }
         | LogEvent::DiceRolled { player, .. }
+        | LogEvent::PlanarDieRolled { player, .. }
+        | LogEvent::Planeswalked {
+            player,
+            first: false,
+            ..
+        }
         | LogEvent::CoinFlipped { player, .. }
         | LogEvent::Lost { player, .. } => Some(*player),
         LogEvent::Countered { .. }
@@ -1427,6 +1446,7 @@ fn about_whom(event: &LogEvent) -> Option<PlayerId> {
         | LogEvent::Transformed { .. }
         | LogEvent::GameOver { .. }
         | LogEvent::LoopDetected { .. }
+        | LogEvent::Planeswalked { first: true, .. }
         | LogEvent::DayNight { .. } => None,
     }
 }

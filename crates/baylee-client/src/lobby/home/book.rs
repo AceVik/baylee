@@ -49,7 +49,6 @@ impl LobbyState {
         if self.play.sheet.is_some() || self.play.password_for.is_some() || self.play.picker {
             super::super::play::close_sheet(self);
         }
-        self.planes = None;
         self.hub = Hub::Play;
         if self.reads(chapter) {
             return;

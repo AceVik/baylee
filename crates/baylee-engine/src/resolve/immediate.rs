@@ -4898,6 +4898,7 @@ pub(super) fn exec_immediate(
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
         | Effect::TopToBottomInAnyOrder { .. }
+        | Effect::ChaosOfRevealedPlanes { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }
@@ -4920,6 +4921,10 @@ pub(super) fn exec_immediate(
         | Effect::AnyPlayerMayPayCost { .. }
         | Effect::PayLifeOrEnterTapped { .. } => {
             unreachable!("choice ops dispatch to exec_choice")
+        }
+        Effect::Planeswalk => {
+            crate::planar::planeswalk(state);
+            None
         }
         Effect::TargetPlayersCreaturesDontUntapNextUntap => {
             for player in players_of(PlayerRel::TargetPlayerOrController, state, you, res) {

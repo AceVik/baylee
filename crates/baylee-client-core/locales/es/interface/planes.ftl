@@ -1,19 +1,16 @@
-PlanePractice = Planechase · Práctica
-PlaneIntro = Dos jugadores en un dispositivo. Cada fase principal empieza con seis manás. Solo se cuenta el número de cartas en mano.
 PlaneRoll = Lanzar el dado
-PlaneNext = Siguiente turno
-PlaneWalk = Caminar por los planos
-PlaneChaos = Caos
-PlaneBlank = En blanco
-PlaneTest = Probar sin tirar
-PlaneChoose = Elige una criatura objetivo.
-PlaneDraw = Roba una carta.
-PlaneKrosa = Todas las criaturas obtienen +2/+2. Con el caos puedes agregar un maná de cada color.
-PlaneHippo = Todas las criaturas obtienen −5/−0. Con el caos puedes destruir la criatura objetivo si su fuerza es 0 o menos.
-PlanePan = Roba una carta al llegar y con el caos. Roba una carta adicional en tu paso de robar.
-PlaneLow = Falta maná. Inicia el siguiente turno.
-PlaneGone = Destruida
 PlaneDice = Cuatro caras en blanco, una de caos y una de viaje. La primera tirada es gratis y cada nueva tirada cuesta un maná más.
-PlaneDestroy = ¿Destruir esta criatura?
-PlaneGrant = ¿Agregar cinco manás?
-PlaneSafe = Fuerza mayor que 0. La criatura sigue en juego.
+PlaneFaceBlank = En blanco
+PlaneFaceChaos = Caos
+PlaneFaceWalk = Caminar por los planos
+
+# Planechase, lane D: translate what follows; it is still English.
+
+PlaneRollFree = Free
+PlaneRollWhy = Only in your main phase, while the stack is empty.
+PlaneController = Controlled by { $player }
+LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
+LogPlanarRoll = { $player } rolled the planar die: { $face }
+LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
+LogPlaneswalked = { $player } planeswalked to { $plane }
+LogPlaneStart = The game starts on { $plane }

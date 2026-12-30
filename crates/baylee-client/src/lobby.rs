@@ -349,7 +349,6 @@ pub struct LobbyState {
     /// A pretended gateway for the draft, in tests and in the harness.
     #[cfg(any(test, feature = "dev-control"))]
     draft_fixture: Option<drafting::fixture::Pod>,
-    planes: Option<planes::Practice>,
     /// The LAN party's sheet (`lan`); the party itself is offline play's.
     pub(crate) lan: lan::Desk,
     /// The Replays tab, and a replay being opened.
@@ -862,7 +861,6 @@ impl LobbyState {
             draft: drafting::Desk::default(),
             #[cfg(any(test, feature = "dev-control"))]
             draft_fixture: None,
-            planes: None,
             lan: lan::Desk::default(),
             replays: replays::ReplaysUi::default(),
             meant: None,
@@ -1383,7 +1381,6 @@ pub(crate) mod entrance;
 mod feed;
 mod field;
 mod focusing;
-mod planes;
 #[cfg(target_arch = "wasm32")]
 mod websign;
 pub(crate) use focusing::Primary;

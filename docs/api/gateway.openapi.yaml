@@ -21332,6 +21332,21 @@ components:
       - files
       - whole
       description: A place files are kept in.
+    PlanarSet:
+      type: string
+      enum:
+      - First2009
+      - Unknown
+      description: "A set of plane cards: `First2009` (Planechase, 2009). A word the gateway does not know reads as `Unknown`, which no table starts with."
+    Planechase:
+      type: object
+      properties:
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanarSet"
+          description: "The sets whose planes are shuffled together: at least one, each once."
+      description: Which planes are in the planar deck.
     Play:
       type: object
     PlayerLookup:
@@ -22800,6 +22815,12 @@ components:
         format:
           $ref: "#/components/schemas/TableFormat"
           description: Which decks the room is for; left out when `host`.
+        modes:
+          $ref: "#/components/schemas/TableModes"
+          description: >-
+            The modes the table plays beside its game type; left out when there is none. A
+            gateway from before a mode leaves it out of its answer, and the table is then a
+            plain one.
       description: "A room's shared rules and each seat's own starting position. Every field may be left out of a request: starting life 40, one free mulligan, no seat of its own, the `host` format."
     RoomUpdate:
       type: object
@@ -23918,6 +23939,24 @@ components:
         The list a table holds decks to. Anyone who can see the table sees that it has
         one, because deciding to sit down means knowing it; only those at the table see
         what an own list is called.
+    TableModes:
+      type: object
+      properties:
+        planechase:
+          anyOf:
+          - $ref: "#/components/schemas/Planechase"
+          - type: "null"
+          description: >-
+            Planechase with one planar deck for the whole table; left out when it is not
+            played.
+        five_lands:
+          type: boolean
+          description: >-
+            Every player starts with one Plains, Island, Swamp, Mountain and Forest on the
+            battlefield, apart from their deck.
+      description: >-
+        Modes a table plays beside its game type. Every one may be left out, and one
+        the gateway does not know is left out of its answer.
     TableNow:
       type: object
       properties:

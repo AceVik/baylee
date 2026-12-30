@@ -49,8 +49,6 @@ pub mod mutate;
 /// The English Oracle text of a card's face (the reader of
 /// [`generated_oracle`]).
 pub mod oracle;
-/// Shared planes and a local, two-seat main phase exercise.
-pub mod planechase;
 /// The registry as deck-builder rows — what a deck may be built from.
 pub mod pool;
 /// Verified physical printing facts and per-copy deck choices.

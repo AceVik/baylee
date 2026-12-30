@@ -377,7 +377,12 @@ pub use turn::{DayNight, Phase, Step};
 /// of 116, the last version released before, opens a sheet for cards revealed.
 /// No such reader takes a table of 118, and the engines of the frozen
 /// version-113 layout never fill the field then.
-pub const VIEW_VERSION: u32 = 118;
+/// Version 119 adds [`LogEvent::PlanarDieRolled`] and [`LogEvent::Planeswalked`]
+/// (CR 901), which only a table with Planechase writes, and the engine's
+/// `GrantedActionKind::RollPlanarDie` among a seat's offers. No field is new:
+/// the plane is an object in its controller's command zone. No worker that
+/// sends the frozen version-113 layout plays such a table.
+pub const VIEW_VERSION: u32 = 119;
 
 // ------------------------------------------------------------------- targets
 

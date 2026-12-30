@@ -92,6 +92,9 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
                     baylee_protocol::RESUMING_LINK
                 }
         {
+            // Planechase, lane C: beside this, an engine whose link is below
+            // `TABLE_MODES_LINK` gets no table whose modes are not `is_none`,
+            // new or resumed.
             // It would read past the record and start the game anew.
             Err("this engine cannot pick a game up from its record".to_owned())
         } else if game

@@ -30,6 +30,9 @@ pub enum GrantedActionKind {
         /// Battlefield incarnation whose continuous effects are ended.
         target: DamageSourceRef,
     },
+    /// Roll the planar die (CR 901.9, CR 116.2i). Its cost is the generic
+    /// mana for the rolls the player already took this turn.
+    RollPlanarDie,
 }
 
 /// One legal special action. Its ID is never reused after expiry.

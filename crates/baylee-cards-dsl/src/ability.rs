@@ -2143,6 +2143,17 @@ pub enum Trigger {
     /// "Whenever a mana ability of [filter] resolves" (*Tyvar the
     /// Bellicose*): `EventAmount` is the mana it produced.
     ManaAbilityResolves(&'static Filter),
+    // Planechase (appended to preserve replay identities).
+    /// "Whenever chaos ensues" (CR 311.7): on the face-up plane, under its
+    /// planar controller whoever rolled the planar die.
+    ChaosEnsues,
+    /// "When you planeswalk to [this plane]" (CR 701.31): this plane was
+    /// turned face up by a planeswalk. The plane a game starts on was not
+    /// (CR 901.5).
+    PlaneswalkedTo,
+    /// "When you planeswalk away from [this plane]" (CR 701.31): heard by
+    /// the plane that is turned face down, as it was while it was face up.
+    PlaneswalkedAway,
 }
 
 /// What [`Trigger::AtOnce`] hears of several objects at one time.

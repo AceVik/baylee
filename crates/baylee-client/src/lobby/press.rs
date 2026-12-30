@@ -40,7 +40,6 @@ pub(crate) enum Press {
     /// The Play screen and its sheets (WP2).
     Play(super::play::PlayPress),
     Draft(super::drafting::Action),
-    Planes(super::planes::Press),
     Lan(super::lan::Act),
     /// The Replays tab.
     Replays(super::replays::ReplaysPress),
@@ -278,7 +277,6 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         }
         Press::Play(press) => press.handle(cx),
         Press::Draft(action) => action.handle(cx),
-        Press::Planes(action) => action.handle(cx),
         Press::Lan(act) => super::lan::press(act, cx.state, cx.mailbox),
         Press::Replays(press) => press.handle(cx),
         Press::Challenges(action) => super::challenges::press(action, cx),

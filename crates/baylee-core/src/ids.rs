@@ -94,6 +94,13 @@ pub enum TargetRef {
     Player(PlayerId),
 }
 
+impl GrantedActionId {
+    /// The roll of the planar die, a special action the rules give and no
+    /// effect granted (CR 116.2i). One reserved identity at the end of the
+    /// range, which the ids the engine counts out from zero never reach.
+    pub const PLANAR_ROLL: Self = Self::new(u64::MAX);
+}
+
 impl PrintRef {
     /// The printing a game's table does not have.
     ///
