@@ -113,6 +113,7 @@ pub fn crash_submission(file: &CrashFile, system: Option<System>) -> Submission 
         game_id: None,
         client: BugReport {
             build: file.build.clone(),
+            source: file.gateway.is_none().then_some("offline"),
             system: system.map(|system| System {
                 runtime: None,
                 ..system
@@ -293,6 +294,24 @@ mod tests {
         assert!(json.contains("ee97ad79"));
         assert!(!json.contains("play.example"), "the gateway stays on disk");
         assert!(!json.contains("\"system\""));
+    }
+
+    #[test]
+    fn a_crash_saved_offline_stays_offline_when_sent_after_sign_in() {
+        let mut file = file();
+        for offline in [false, true] {
+            if offline {
+                file.gateway = None;
+            }
+            let saved = CrashFile::from_text(&file.to_text()).unwrap();
+            let (body, _) = crash_submission(&saved, None).sealed(&[]).unwrap();
+            let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(
+                sent["client"]["source"].as_str(),
+                offline.then_some("offline")
+            );
+            assert!(!body.contains("play.example"));
+        }
     }
 
     /// A backtrace comes with the home directory written `~`, whole when it

@@ -49,6 +49,25 @@ For an eligible manual bug report, keep the same request ID on a retry.
 See [how the gateway asks Central for credit](feedback/gateway.md#retrying-a-submission-for-credit)
 before changing the form or deploying either service.
 
+## Administrator notifications
+
+When a person signed in through Central files a report at the official
+gateway, the gateway sends Central a live session reference and a fresh
+submission ID. This includes reports from the lobby and crashes while
+signed in. A bug submitted for account credit already carries the proof
+Central needs. Each submission with proof has its own reporter alias.
+
+Central checks the session while filing. If it has expired, a report
+with the notification proof still goes through quietly. Administrators
+who enable Telegram notices can receive the kind of report, build
+version and a link to the administration page. Central groups crashes
+with the same signature for an hour. Telegram receives no report text,
+stack trace or reporter identity.
+
+Guests, automated seats, offline reports and imports carry no proof.
+The log assistant never files a report. A person can attach its review
+to a report they send themselves.
+
 ## Running it
 
 `scripts/server/baylee-feedback.service` is the unit, built and installed by

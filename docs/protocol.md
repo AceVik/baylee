@@ -4013,9 +4013,15 @@ bound.
   nowhere) reads none: the only record it files is one the client wrote of
   a game it hosted itself, checked as a record's shape and marked as the
   client's (`docs/feedback.md` §"To Baylee Central instead").
-  A reviewed manual `POST /reports` bug on the official gateway may include
-  `bughunter_request_id` beside `client`. Only the authenticated gateway
-  can add the live session proof for Central. Both values stay outside the
+  For a person signed in through Central, only the official gateway adds
+  `human: {sid, request_id}` to the metadata it posts to Central at
+  `POST /v1/reports`. It takes the session ID from the live login and
+  generates a fresh UUIDv7 for the submission. Both are 16-byte arrays.
+  This applies to every kind, including crashes, without requiring a seat.
+  Central checks the login at filing for [Telegram notices](feedback.md#administrator-notifications).
+  A reviewed manual bug with a valid `bughunter_request_id` beside `client`
+  carries only `bughunter`, which also qualifies for a notice. Each proof
+  travels with a per-submission alias and stays out of the uploads and
   game record. See [account credit and retries](feedback.md#bughunter-account-credit).
 - **It names nobody.** Seats are numbers, and the gateway keeps which account
   sat where beside it (`game_record_seat`), a link that goes with the

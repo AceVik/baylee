@@ -7,6 +7,7 @@
 
 pub mod pictures;
 pub mod ranked;
+pub mod reports;
 pub mod webplay;
 use super::common;
 use baylee_account::wire::{Request, Response};
@@ -45,6 +46,8 @@ pub struct Shared {
     key: SigningKey,
     /// What it answers.
     says: Mutex<Says>,
+    /// Report intake under a live admission.
+    pub reports: Mutex<reports::Desk>,
     ranked: Mutex<Option<ranked::Reservation>>,
     /// The ranked matches that were finished.
     history: Mutex<ranked::History>,
@@ -169,6 +172,7 @@ impl Stub {
             origin: origin_of(port),
             key: SigningKey::from_seed(&seed),
             says: Mutex::new(Says::Good),
+            reports: Mutex::default(),
             ranked: Mutex::default(),
             history: Mutex::default(),
             ranked_capacity: AtomicU64::new(0),
@@ -428,6 +432,13 @@ type Answer = (&'static str, &'static str, Vec<u8>);
 
 /// What one request is answered while the stub says what was asked.
 fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
+    if line.starts_with("POST /v1/reports ") {
+        return shared.reports.lock().unwrap().file(body);
+    }
+    if line.starts_with("PUT /v1/reports/") {
+        shared.reports.lock().unwrap().parts.push(body.to_vec());
+        return ("204 No Content", "text/plain", Vec::new());
+    }
     let json = |response: &Response| {
         let bytes = central_api::encode(response).expect("encoded");
         ("200 OK", "application/json", bytes)

@@ -11,6 +11,8 @@
 
 use crate::common;
 
+mod human;
+
 use std::io::Read as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};

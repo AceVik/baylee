@@ -1500,8 +1500,9 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   the client's build and a crash's message and place read out of its
   `client` object for Central's list, and that object and the record sent
   as gzip Central stores without unpacking. The pseudonym's key stays the
-  gateway's. Ordinary reports carry no account proof. A reported chat
-  message never goes there.
+  gateway's. For administrator notifications, Central checks the live
+  session the official gateway sends when filing a report and stores
+  nothing of that proof. A reported chat message never goes there.
 - **Bughunter submissions** follow the [disclosed account flow](feedback.md#bughunter-account-credit).
   For a manually submitted bug after the notice, the client can send an
   independent retry UUID outside the diagnostic dump. The official gateway

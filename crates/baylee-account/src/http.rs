@@ -164,7 +164,7 @@ impl CentralHttp {
     /// `Rejected` for a credential or a report Central refuses (it answers
     /// both `401`), `Busy` past its budgets, `Unavailable` without an answer.
     pub fn file_report(&self, intake: &ReportIntake, bearer: &Token) -> Result<[u8; 16], Error> {
-        if intake.bughunter.is_some() && !intake.validate() {
+        if intake.attribution.is_some() && !intake.validate() {
             return Err(Error::Rejected);
         }
         let body = Zeroizing::new(serde_json::to_vec(intake).map_err(|_| Error::Rejected)?);
