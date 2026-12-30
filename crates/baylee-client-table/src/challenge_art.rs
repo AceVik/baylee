@@ -73,11 +73,11 @@ pub fn install(app: &mut App) {
     {
         return;
     }
-    let cache = if cfg!(target_arch = "wasm32") {
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::vista::embed_stills(app.world().resource());
+    let cache = if crate::quality::LOADS_LATE {
         Landscapes::default()
     } else {
-        #[cfg(not(target_arch = "wasm32"))]
-        crate::vista::embed_stills(app.world().resource());
         let server = app.world().resource::<AssetServer>();
         Landscapes(PATHS.map(|path| Some(server.load(path))))
     };

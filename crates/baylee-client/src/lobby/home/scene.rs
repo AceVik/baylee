@@ -206,6 +206,9 @@ pub(super) fn install(app: &mut App) {
     embedded_asset!(app, "scene.wesl");
     crate::sizes::install(app);
     app.init_resource::<Pictures>();
+    if crate::quality::MOBILE {
+        rest_at_a_table::<Pictures>(app);
+    }
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
         return;
     }
@@ -232,6 +235,19 @@ pub(super) fn install(app: &mut App) {
                 .before(bevy::asset::AssetEventSystems)
                 .run_if(in_state(crate::lobby::destination::LobbyShown)),
         );
+}
+
+/// A phone has no memory for the lobby's paintings while a game is played:
+/// they are given back once the table stands. The lobby asks for them again
+/// when it is shown, and until they are there the tavern fills the window.
+pub(in crate::lobby) fn rest_at_a_table<T>(app: &mut App)
+where
+    T: Resource<Mutability = bevy::ecs::component::Mutable> + Default,
+{
+    app.add_systems(
+        OnEnter(crate::DuelPhase::Playing),
+        |mut pictures: ResMut<T>| *pictures = T::default(),
+    );
 }
 
 /// Reads the pictures once the front door has its own, the home's first and

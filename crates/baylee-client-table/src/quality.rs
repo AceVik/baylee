@@ -171,7 +171,12 @@ impl Watch {
 
 /// A phone: never `Continuous` (iOS stops asking for frames, see
 /// `standalone::run`), and its own starting preset.
-pub(crate) const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
+/// Whether a painting is loaded only when something shows it.
+// PLATFORM(browser, mobile): each is a transfer of its own in a page, and a phone has no
+// memory for all of them at once. A desktop has them ready before the first frame.
+pub const LOADS_LATE: bool = cfg!(target_arch = "wasm32") || MOBILE;
 
 /// Installs the pacer and the knobs' effects.
 pub struct QualityPlugin;

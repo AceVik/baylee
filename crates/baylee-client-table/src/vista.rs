@@ -373,6 +373,16 @@ pub struct LoadFailed;
 pub struct VistaArt(Vec<Handle<Image>>);
 
 impl VistaArt {
+    fn load(assets: &AssetServer) -> Self {
+        let mut first = vec![interior::WORLD, "brand/baylee-logo.png"];
+        // PLATFORM(browser): each is a transfer of its own there. The lobby asks for the
+        // portrait when it is revealed, and the interior for the tavern at sign-in.
+        if !cfg!(target_arch = "wasm32") {
+            first.extend(["scenes/baylee-cloud.png", interior::TAVERN]);
+        }
+        Self(first.into_iter().map(|path| assets.load(path)).collect())
+    }
+
     /// Whether every picture of the front door is loaded, with its dependencies.
     ///
     /// # Errors
@@ -414,6 +424,20 @@ pub(crate) fn embed_stills(registry: &bevy::asset::io::embedded::EmbeddedAssetRe
     still!("tavern-lobby.png");
 }
 
+/// A phone has no memory for the front door while a game is played: its
+/// paintings are given back once the table stands, and read again as the game
+/// ends, before the way out shows them.
+fn rest_at_a_table(app: &mut App) {
+    app.add_systems(
+        OnEnter(crate::DuelPhase::Playing),
+        |mut art: ResMut<VistaArt>| art.0.clear(),
+    )
+    .add_systems(
+        OnExit(crate::DuelPhase::Playing),
+        |mut art: ResMut<VistaArt>, assets: Res<AssetServer>| *art = VistaArt::load(&assets),
+    );
+}
+
 impl Plugin for VistaPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FrontScene>()
@@ -428,15 +452,11 @@ impl Plugin for VistaPlugin {
         // An offline launch has no dependency on an HTTP server or cache.
         #[cfg(not(target_arch = "wasm32"))]
         embed_stills(app.world().resource());
-        let assets = app.world().resource::<AssetServer>();
-        let mut first = vec![interior::WORLD, "brand/baylee-logo.png"];
-        // PLATFORM(browser): each is a transfer of its own there. The lobby asks for the
-        // portrait when it is revealed, and the interior for the tavern at sign-in.
-        if !cfg!(target_arch = "wasm32") {
-            first.extend(["scenes/baylee-cloud.png", interior::TAVERN]);
-        }
-        let art = VistaArt(first.into_iter().map(|path| assets.load(path)).collect());
+        let art = VistaArt::load(app.world().resource());
         app.insert_resource(art).init_resource::<Moving>();
+        if crate::quality::MOBILE {
+            rest_at_a_table(app);
+        }
         if cfg!(target_arch = "wasm32") {
             app.add_systems(Update, interior::reveal.after(paint));
         }
