@@ -1734,10 +1734,14 @@ mod tests {
                 else {
                     return None;
                 };
-                effects.iter().find_map(|effect| match effect {
-                    baylee_cards_dsl::Effect::ChooseOne { choices } => Some(choices.len()),
-                    _ => None,
-                })
+                // Inspirit asks only for a target, inside `ForEachTarget`.
+                let mut found = None;
+                baylee_cards_dsl::Effect::walk(effects, &mut 0, &mut |effect| {
+                    if let baylee_cards_dsl::Effect::ChooseOne { choices } = effect {
+                        found = found.or(Some(choices.len()));
+                    }
+                });
+                found
             });
             assert_eq!(
                 entry.words.len(),
