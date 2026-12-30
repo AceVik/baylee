@@ -105,7 +105,7 @@ fn switch_gateway(cx: Cx<'_, '_, '_, '_, '_>) {
         mailbox,
         settings,
     } = cx;
-    super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings);
+    super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings, None);
 }
 
 /// Straight to another of the account's gateways, `at` in the list on screen.
@@ -121,14 +121,7 @@ fn to_gateway(at: usize, cx: Cx<'_, '_, '_, '_, '_>) {
     let Some(url) = state.displayed_gateways().get(at).cloned() else {
         return;
     };
-    super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings);
-    // A guest is asked first, and goes to the list then.
-    let at = state.displayed_gateways().iter().position(|g| *g == url);
-    if state.confirmation.is_none()
-        && let Some(at) = at
-    {
-        super::keyboard::choose_gateway(state, prefs, mailbox, at);
-    }
+    super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings, Some(url));
 }
 
 fn open_tower_badges(cx: Cx<'_, '_, '_, '_, '_>) {

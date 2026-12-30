@@ -279,8 +279,10 @@ impl HubPress {
             HubPress::Book(press) => super::home::on_the_book(press, state, mailbox),
             // A guest is asked first: signed out, it is gone (#269).
             HubPress::SignOut if state.lobby.guest() => {
-                state.confirmation =
-                    Some(confirm::Destructive::SignOutGuest { to_gateways: false });
+                state.confirmation = Some(confirm::Destructive::SignOutGuest {
+                    to_gateways: false,
+                    then: None,
+                });
             }
             HubPress::SignOut => {
                 sign_out(state, prefs, scrolled, mailbox, settings);

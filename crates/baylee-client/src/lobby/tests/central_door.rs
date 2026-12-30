@@ -1145,7 +1145,10 @@ fn a_guest_is_asked_before_switching_gateway_ends_it() {
         assert!(
             matches!(
                 state.confirmation,
-                Some(super::super::confirm::Destructive::SignOutGuest { to_gateways: true })
+                Some(super::super::confirm::Destructive::SignOutGuest {
+                    to_gateways: true,
+                    then: None
+                })
             ),
             "the guest is asked"
         );
@@ -1186,6 +1189,71 @@ fn a_guest_is_asked_before_switching_gateway_ends_it() {
     assert!(state.central_ready(), "Central stays signed in");
     assert!(state.showing_gateway_hub());
     assert!(!state.gateway_selected);
+}
+
+/// One of the account's other gateways, chosen in the header, is where the
+/// guest is after saying yes: the question asks about the guest and forgets
+/// nothing. After a no the choice is forgotten.
+#[test]
+fn a_guest_who_says_yes_is_in_the_gateway_it_chose() {
+    let mut app = a_central_player_as_a_guest();
+    let other = "https://other.example".to_owned();
+    let (handle, jobs) = super::super::central::Handle::queued_for_test();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.gateways.push(other.clone());
+        state.central.as_mut().expect("Central on").handle = Some(handle);
+    }
+    let goes = |app: &mut App| {
+        press(app, Press::Header(HeaderPress::Gateway));
+        app.update();
+        press(app, Press::Header(HeaderPress::ToGateway(1)));
+        app.update();
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.lobby.token(), Some("guest-tok"), "asked first");
+    };
+    goes(&mut app);
+    press(&mut app, Press::Shared(SharedPress::CancelDestructive));
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.confirmation.is_none() && state.lobby.guest());
+
+    goes(&mut app);
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.token(), None);
+    assert!(state.guests.is_empty(), "the guest is gone");
+    assert_eq!(state.gateway, other);
+    assert!(state.central_admitting(), "and on its way into the other");
+    assert!(jobs.try_iter().count() > 0);
+}
+
+/// An account in at no gateway reads its decks: the choice of the gateway is
+/// not on the screen then, and the caret stays in the search there.
+#[test]
+fn the_choice_of_the_gateway_leaves_the_decks_their_caret() {
+    let mut app = headless();
+    let _jobs = at_the_picker(&mut app);
+    in_a_window(&mut app);
+    press(&mut app, Press::Header(HeaderPress::Nav(1)));
+    app.update();
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .focus_on(Field::DeckSearch);
+    for _ in 0..3 {
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.lobby.caret_parked());
+    assert_eq!(state.lobby.focus(), Field::DeckSearch);
+    for letter in ['e', 'l', 'f'] {
+        key(&mut app, typed(letter));
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.field(Field::DeckSearch), "elf");
 }
 
 /// What one account's session bought does not survive into the next
