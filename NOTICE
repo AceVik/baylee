@@ -216,6 +216,15 @@ and no printed card. No exclusive rights in them are claimed. Keep them and
 derived data out of AI training under Higgsfield's terms, section 5.2(iv).
 See docs/legal.md, the guardrails, and the README beside each picture.
 
+The heads of the zone dialog (29 December 2026)
+The six pictures behind the head of the zone dialog in
+crates/baylee-client/assets/zones/ were generated for this project on
+Higgsfield from original text prompts only. They show a bookshelf, a cairn, a
+door, a blank seal, a satchel and a window, and no printed card. No exclusive
+rights in them are claimed. Keep them and derived data out of AI training
+under Higgsfield's terms, section 5.2(iv). Prompts and digests are in
+art/baylee/zones/README.md.
+
 The holidays in the lobby (24 December 2026)
 The decorated trees, their masks and the countdown's frame in
 art/baylee/lobby/holiday/ are artificially generated on Higgsfield as edits of
