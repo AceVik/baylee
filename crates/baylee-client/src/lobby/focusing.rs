@@ -67,9 +67,10 @@ pub(super) fn keys_press(
     disabled: Query<(), With<crate::shellkit::controls::Disabled>>,
     focus: Res<InputFocus>,
     stops: Query<&Stop>,
-    (codes, hands): (
+    (codes, hands, ring): (
         Option<Res<ButtonInput<KeyCode>>>,
         Option<Res<crate::shellkit::hands::Hands>>,
+        Option<Res<bevy::input_focus::InputFocusVisible>>,
     ),
     mut was: Local<Option<Stop>>,
     mut kept: ResMut<Kept>,
@@ -124,7 +125,9 @@ pub(super) fn keys_press(
     // The sheet's choices are radio groups: an arrow that moves the ring
     // along one chooses what it lands on (`KEYBOARD.md` W2 steps 3-5). A
     // controller has no `Tab` to leave one by, so it passes through on its way
-    // and chooses with the button that accepts.
+    // and chooses with the button that accepts. A finger or a mouse that goes
+    // down moves the focus too, and hides the ring: it may be about to swipe,
+    // and chooses by its click.
     let now = focus.get().and_then(|f| stops.get(f).ok().map(|s| (f, *s)));
     if let Some((entity, stop)) = now
         && let Some(before) = *was
@@ -133,6 +136,7 @@ pub(super) fn keys_press(
         && before.id == stop.id
         && let Ok(press) = presses.get(entity)
         && !in_pad
+        && ring.is_none_or(|ring| ring.0)
         && radio(&stop, Some(press))
         && !clicked.contains(&entity)
     {

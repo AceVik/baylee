@@ -1127,6 +1127,8 @@ fn the_bell_rings_when_somebody_sits_down() {
 /// Open table.
 #[test]
 fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
+    use baylee_client_core::lobby::play::Kind;
+    use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
     let mut app = headless();
     stocked(&mut app);
     window(&mut app, 1400.0, 900.0);
@@ -1179,6 +1181,25 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
         "{:?}",
         stop(&mut app)
     );
+    // A finger that goes down on another choice takes the focus there and
+    // hides the ring. It may be the start of a swipe, so nothing is chosen.
+    for (at, ring) in [(1, false), (0, false), (0, true)] {
+        let mut stops = app
+            .world_mut()
+            .query::<(Entity, &crate::shellkit::focus::Stop)>();
+        let tile = stops
+            .iter(app.world())
+            .find(|(_, stop)| stop.id == "kinds" && stop.item == at)
+            .map(|(tile, _)| tile)
+            .expect("the tile");
+        let world = app.world_mut();
+        world
+            .resource_mut::<InputFocus>()
+            .set(tile, FocusCause::Pressed);
+        world.resource_mut::<InputFocusVisible>().0 = ring;
+        app.update();
+        assert_eq!(draft(&app).map(|d| d.kind), Some(Kind::FreeForAll), "{at}");
+    }
     app.world_mut()
         .resource_mut::<Messages<KeyboardInput>>()
         .write(pressed(KeyCode::ArrowRight, Key::ArrowRight));
@@ -1186,7 +1207,7 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
     assert_eq!(stop(&mut app), Some(("kinds", 1)));
     assert_eq!(
         draft(&app).map(|d| d.kind),
-        Some(baylee_client_core::lobby::play::Kind::Teams),
+        Some(Kind::Teams),
         "the arrow chose"
     );
     app.world_mut()

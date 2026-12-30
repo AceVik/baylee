@@ -4,7 +4,8 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
-use bevy::picking::events::{PointerDrag, PointerScroll};
+use bevy::picking::events::{PointerPress, PointerScroll};
+use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
 use bevy::ui::UiGlobalTransform;
 
 /// Such a row, by its question.
@@ -15,11 +16,22 @@ pub(in crate::lobby) struct Strip(&'static str);
 #[derive(Component)]
 pub(in crate::lobby) struct Lit;
 
+/// A pointer that went down on a row and has not come up.
+#[derive(Clone, Copy, Debug)]
+struct Hand {
+    pointer: PointerId,
+    row: Strip,
+    x: f32,
+}
+
 /// Where each row stands. The page is rebuilt with every choice, and a row
 /// stays where the finger left it as long as the page is open.
 #[derive(Resource, Default, Debug)]
 pub(in crate::lobby) struct Strips {
     at: Vec<(Strip, f32)>,
+    /// Who holds a row. A page rebuilt under the finger has other tiles, and
+    /// Bevy's drag ends with the tile it began on; the row follows on.
+    hands: Vec<Hand>,
     /// What the ring stood on when a row last went to it.
     ringed: Option<Entity>,
 }
@@ -51,7 +63,23 @@ pub(super) fn strip(commands: &mut Commands, kit: Kit, question: &'static str) -
             ScrollPosition::default(),
             Pickable::default(),
         ))
+        .observe(grab)
         .id()
+}
+
+/// A pointer goes down on a row or a tile of it.
+fn grab(press: On<PointerPress>, rows: Query<&Strip>, mut strips: ResMut<Strips>) {
+    if press.button == PointerButton::Primary
+        && let Ok(row) = rows.get(press.entity)
+    {
+        let pointer = press.pointer.id;
+        strips.hands.retain(|hand| hand.pointer != pointer);
+        strips.hands.push(Hand {
+            pointer,
+            row: *row,
+            x: press.pointer.location().position.x,
+        });
+    }
 }
 
 /// How far a row that shows `view` has to move so that `tile` is in it, with
@@ -84,7 +112,7 @@ pub(in crate::lobby) fn slide(
     lit: Query<(), With<Lit>>,
     tiles: Query<(&ComputedNode, &UiGlobalTransform)>,
     parents: Query<&ChildOf>,
-    drags: Option<MessageReader<PointerDrag>>,
+    inputs: Option<MessageReader<PointerInput>>,
     wheels: Option<MessageReader<PointerScroll>>,
     focus: Option<Res<InputFocus>>,
     (visible, ui): (Option<Res<InputFocusVisible>>, Option<Res<UiScale>>),
@@ -96,10 +124,31 @@ pub(in crate::lobby) fn slide(
         return;
     }
     let ui = ui.map_or(1., |ui| ui.0);
-    let mut pushed: Vec<(Entity, f32)> = Vec::new();
-    if let Some(mut drags) = drags {
-        pushed.extend(drags.read().map(|drag| (drag.entity, -drag.delta.x / ui)));
+    let mut held: Vec<(Strip, f32)> = Vec::new();
+    for input in inputs.into_iter().flat_map(|mut inputs| {
+        let read: Vec<PointerInput> = inputs.read().cloned().collect();
+        read
+    }) {
+        let mine = |hand: &Hand| hand.pointer == input.pointer_id;
+        let Some(at) = strips.hands.iter().position(mine) else {
+            continue;
+        };
+        let to = input.location.position.x;
+        let hand = &mut strips.hands[at];
+        match input.action {
+            // What it did before it went down moves nothing.
+            PointerAction::Press(PointerButton::Primary) => {
+                held.retain(|(row, _)| *row != hand.row)
+            }
+            PointerAction::Release(PointerButton::Primary) | PointerAction::Cancel => {
+                strips.hands.swap_remove(at);
+                continue;
+            }
+            _ => held.push((hand.row, (hand.x - to) / ui)),
+        }
+        hand.x = to;
     }
+    let mut pushed: Vec<(Entity, f32)> = Vec::new();
     if let Some(mut wheels) = wheels {
         pushed.extend(wheels.read().map(|wheel| {
             let by = match wheel.unit {
@@ -127,6 +176,9 @@ pub(in crate::lobby) fn slide(
         let scale = node.inverse_scale_factor();
         let most = ((node.content_size().x - node.size().x) * scale).max(0.);
         let mut to = at.x;
+        for (_, by) in held.iter().filter(|(held, _)| held == strip) {
+            to += by;
+        }
         for (from, by) in &pushed {
             let over = std::iter::once(*from)
                 .chain(parents.iter_ancestors(*from))
@@ -169,5 +221,74 @@ mod tests {
         assert!((towards(view, tile(200.), 20.)).abs() < 0.01);
         assert!((towards(view, tile(450.), 20.) - 90.).abs() < 0.01);
         assert!((towards(view, tile(60.), 20.) + 60.).abs() < 0.01);
+    }
+
+    /// The page is rebuilt while a finger moves the row: the new row goes on
+    /// under it from where the old one stood, and rests when it comes up.
+    #[test]
+    fn a_row_follows_the_finger_over_a_rebuild() {
+        use bevy::camera::{ManualTextureViewHandle, NormalizedRenderTarget};
+        use bevy::picking::pointer::Location;
+
+        const ROW: Strip = Strip("kinds");
+        const FINGER: PointerId = PointerId::Touch(7);
+        let draw = |app: &mut App| {
+            let tile = || Node {
+                width: px_fixed(150.),
+                height: px_fixed(80.),
+                flex_shrink: 0.,
+                ..default()
+            };
+            let row = Node {
+                width: px_fixed(400.),
+                overflow: Overflow::scroll_x(),
+                ..default()
+            };
+            let world = app.world_mut();
+            let row = world.spawn((ROW, row, ScrollPosition::default())).id();
+            for _ in 0..8 {
+                world.spawn((tile(), ChildOf(row)));
+            }
+            row
+        };
+        let (mut app, _) = crate::face::testing::layout_app();
+        app.init_resource::<Strips>()
+            .add_message::<PointerInput>()
+            .add_systems(Update, slide);
+        let row = draw(&mut app);
+        app.update();
+        app.update();
+        let tell = |app: &mut App, x: f32, action: PointerAction| {
+            let location = Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::new(x, 40.),
+            };
+            app.world_mut()
+                .write_message(PointerInput::new(FINGER, location, action));
+            app.update();
+        };
+        let stands = |app: &App, row| app.world().get::<ScrollPosition>(row).unwrap().x;
+        let moves = PointerAction::Move { delta: Vec2::ZERO };
+        app.world_mut().resource_mut::<Strips>().hands.push(Hand {
+            pointer: FINGER,
+            row: ROW,
+            x: 300.,
+        });
+        tell(&mut app, 200., moves);
+        assert!((stands(&app, row) - 100.).abs() < 0.1);
+
+        app.world_mut().despawn(row);
+        let row = draw(&mut app);
+        app.update();
+        app.update();
+        tell(&mut app, 150., moves);
+        assert!((stands(&app, row) - 150.).abs() < 0.1);
+        tell(
+            &mut app,
+            150.,
+            PointerAction::Release(PointerButton::Primary),
+        );
+        tell(&mut app, 50., moves);
+        assert!((stands(&app, row) - 150.).abs() < 0.1, "nobody holds it");
     }
 }
