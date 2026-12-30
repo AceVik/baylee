@@ -79,6 +79,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::TrayCarry>()
         .init_resource::<hud::tray::ZonePictures>()
         .init_resource::<hud::tray::PilesSeen>()
+        .init_resource::<crate::zonehelp::ZoneHelp>()
         .init_resource::<hud::tray::drag::CardDrag>()
         .init_resource::<hud::tray::settle::CardSpots>()
         .add_observer(hud::tray::settle::a_card_leaves)
@@ -446,6 +447,8 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // The bar of a question put aside, and before it what
                     // opens that question again in its last seconds.
                     crate::aside::reopen_in_time.before(hud::sync_tray),
+                    crate::zonehelp::carry.before(hud::sync_tray),
+                    hud::tray::helper::count_the_wait.after(hud::sync_tray),
                     hud::tray::stand::lay_out_the_dialog.before(hud::sync_tray),
                     hud::tray::stand::show_the_dock.after(hud::sync_tray),
                     hud::tray::spot::show_the_spot.after(hud::sync_tray),
@@ -600,6 +603,7 @@ impl Plugin for DuelPlugin {
         sound::install(app);
         crate::outside::install(app);
         hud::tray::presses::install(app);
+        crate::shellkit::entry::install::<Duel>(app);
         face::world_text::install(app);
         add_present_systems(app);
         #[cfg(target_os = "android")]

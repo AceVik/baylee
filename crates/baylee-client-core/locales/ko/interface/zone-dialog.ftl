@@ -98,3 +98,53 @@ OddsKnown = 다음 카드를 알고 있습니다: { $card }.
 OddsNone = 서고에 남아 있지 않습니다.
 
 OddsForeign = 목록에 없는 카드가 들어 있어 확률은 추측이 됩니다.
+
+ZoneHelpFilter = 필터
+
+ZoneHelpCards = 질문
+
+ZoneHelpWand = 내 말로 필터하기
+
+ZoneHelpHint = 이 카드들에 대해 질문…
+
+ZoneHelpTake = 너라면 무엇을 고르고, 이유는?
+
+ZoneHelpAgainst = 상대 전장에 도움이 되는 것은?
+
+ZoneHelpLeast = 무엇을 내주는 게 나을까?
+
+ZoneHelpTop = 무엇을 위에 둘까?
+
+ZoneHelpBack = 되찾을 가치가 있는 것은?
+
+ZoneHelpTogether = 이 두 장은 어떻게 함께 작용해?
+
+ZoneHelpExplain = { $card } 설명해 줘
+
+ZoneHelpAsked = 여기서 무엇을 묻는 거야?
+
+ZoneHelpUntapped = 언탭된 채 들어오는 대지
+
+ZoneHelpFliers = 마나 값 3 이하의 비행 생물
+
+ZoneHelpAnswers = 부여마법을 파괴하는 카드
+
+ZoneHelpNoAdvice = 조언은 다른 사람이 함께하지 않는 게임에서만 합니다.
+
+ZoneHelpShort = 질문하기에는 남은 시간이 너무 적습니다.
+
+ZoneHelpTooMany = 질문 하나에 카드가 너무 많습니다. 먼저 검색으로 목록을 줄이세요.
+
+ZoneHelpClock = 제한 시간은 계속 흐릅니다.
+
+ZoneHelpSendsCards = 함께 전송: 게임이 묻는 내용과 가리킨 카드.
+
+ZoneHelpSendsBoard = 함께 전송: 이 카드들, 손, 전장, 생명점. 이름은 보내지 않습니다.
+
+ZoneHelpErrs = 도우미의 답입니다. 틀릴 수 있습니다.
+
+ZoneHelpClear = 표시 지우기
+
+ZoneHelpSaw = { $all }장 중 { $seen }장을 봤습니다.
+
+ZoneHelpMark = 도우미: { $why }

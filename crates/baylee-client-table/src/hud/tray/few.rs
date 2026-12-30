@@ -137,7 +137,7 @@ pub(super) fn few(
         place.width,
         dock,
         false,
-        (asked.is_some(), shows.browser.figures().is_some()),
+        (asked.is_some(), shows.browser.has_aside()),
     );
     let measure = measure_of(frame);
     let chrome = chrome(asked, dock) + rules;

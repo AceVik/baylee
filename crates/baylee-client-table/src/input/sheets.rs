@@ -38,6 +38,10 @@ pub struct TrayWidgets<'w, 's> {
     /// Its quick filters, its statistics and what they look ahead by.
     pub(super) acts_of_it: Query<'w, 's, &'static crate::hud::tray::TrayAct>,
     pub(super) folds: Query<'w, 's, &'static crate::hud::tray::TrayFold>,
+    /// The assistant beside the list, and the words of its ready questions.
+    pub(super) helps: Query<'w, 's, &'static crate::hud::tray::TrayHelp>,
+    pub(super) ready: Query<'w, 's, &'static crate::hud::tray::helper::ReadyWords>,
+    pub(super) help: Option<ResMut<'w, crate::zonehelp::ZoneHelp>>,
     pub(super) undo: Query<'w, 's, &'static crate::hud::tray::TrayUndo>,
     pub(super) close: Query<'w, 's, &'static TrayMinimise>,
     /// The bar a question leaves while it is put aside.

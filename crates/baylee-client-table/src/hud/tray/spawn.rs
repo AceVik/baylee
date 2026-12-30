@@ -58,6 +58,12 @@ pub(super) struct Drawing<'a> {
     pub facts: Option<&'a PoolFacts>,
     pub lists: Option<&'a ListShelf>,
     pub keys: &'a SaidKeys,
+    /// What the account offers of the assistant.
+    pub help: &'a crate::zonehelp::Offered,
+    /// Why it cannot be asked just now.
+    pub help_held: Option<Phrase>,
+    /// Whether advice may be given at this table.
+    pub advice: bool,
     /// The seat's own list, where the client knows it.
     pub deck: &'a [baylee_core::ids::CardIndex],
     pub look: Look,
@@ -83,7 +89,7 @@ impl<'a> Drawing<'a> {
             self.look.place.width,
             self.look.dock,
             self.compact(),
-            (self.answering().is_some(), self.browser.figures().is_some()),
+            (self.answering().is_some(), self.browser.has_aside()),
         )
     }
 
@@ -199,6 +205,13 @@ pub(super) fn spawn_tray(
         commands
             .entity(if over { column } else { body })
             .add_child(figures);
+    }
+    if let Some(door) = d.browser.helper().filter(|_| !d.compact()) {
+        let helper = super::helper::spawn_helper(commands, d, door);
+        let over = d.frame().beside == Beside::Over;
+        commands
+            .entity(if over { column } else { body })
+            .add_child(helper);
     }
     commands.entity(panel).add_children(&[head, body]);
     let mut stores = Stores {
@@ -389,7 +402,7 @@ fn spawn_column(
             chips::few_at_once(d.frame().list),
         );
         let chips = (!chips.drawn.is_empty()).then(|| spawn_chips(commands, d, &chips));
-        let beside = chips::stand_beside(d.frame().list);
+        let beside = chips::stand_beside(d);
         let controls = spawn_controls(commands, d, chips.filter(|_| beside));
         commands.entity(column).add_child(controls);
         if let Some(chips) = chips.filter(|_| !beside) {
@@ -435,6 +448,7 @@ fn spawn_list(
             ScrollPosition(Vec2::new(0.0, d.look.scroll.0)),
         ))
         .id();
+    let listed = rows.iter().map(|row| row.id).collect();
     if rows.is_empty() {
         let empty = spawn_empty(commands, d, names);
         commands.entity(list).add_child(empty);
@@ -492,6 +506,7 @@ fn spawn_list(
     commands.insert_resource(TrayOrder {
         cards: order,
         across,
+        listed,
     });
     let bar = spawn_bar(commands, d, list);
     commands

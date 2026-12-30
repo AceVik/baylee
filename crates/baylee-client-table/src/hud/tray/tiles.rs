@@ -167,6 +167,17 @@ fn spawn_corners(
         }
         commands.entity(tile).add_child(disc);
     }
+    if let Some(mark) = helper::mark_of(commands, ctx, row.id) {
+        commands
+            .entity(mark)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.position_type = PositionType::Absolute;
+                node.right = px(4);
+                node.top = px(4);
+            });
+        commands.entity(tile).add_child(mark);
+    }
     if line.copies.len() > 1 {
         let many = if ctx.asked && ctx.several && row.standing.selectable && width >= 90.0 {
             spawn_stepper(commands, ctx.fonts, ctx.lang, line)

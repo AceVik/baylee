@@ -98,3 +98,53 @@ OddsKnown = 你知道下一张牌：{ $card }。
 OddsNone = 牌库中已没有。
 
 OddsForeign = 这里有不属于你牌表的牌，几率只能靠猜。
+
+ZoneHelpFilter = 筛选
+
+ZoneHelpCards = 提问
+
+ZoneHelpWand = 用自己的话筛选
+
+ZoneHelpHint = 询问这些牌…
+
+ZoneHelpTake = 你会选哪张，为什么？
+
+ZoneHelpAgainst = 什么能对付对面的战场？
+
+ZoneHelpLeast = 最舍得放弃哪张？
+
+ZoneHelpTop = 哪些该放在上面？
+
+ZoneHelpBack = 哪张值得拿回来？
+
+ZoneHelpTogether = 这两张如何配合？
+
+ZoneHelpExplain = 解释 { $card }
+
+ZoneHelpAsked = 这里在问什么？
+
+ZoneHelpUntapped = 以未横置状态进场的地
+
+ZoneHelpFliers = 法术力值不大于3的飞行生物
+
+ZoneHelpAnswers = 能消灭结界的牌
+
+ZoneHelpNoAdvice = 只有在没有其他真人参与时才给建议。
+
+ZoneHelpShort = 剩余时间太少，无法提问。
+
+ZoneHelpTooMany = 一个问题包含的牌太多。请先用搜索缩小列表。
+
+ZoneHelpClock = 你的时间仍在计时。
+
+ZoneHelpSendsCards = 一并发送：游戏的提问和你指向的牌。
+
+ZoneHelpSendsBoard = 一并发送：这些牌、你的手牌、战场和生命值。不含名字。
+
+ZoneHelpErrs = 来自助手，可能有误。
+
+ZoneHelpClear = 移除标记
+
+ZoneHelpSaw = 已查看 { $all } 张牌中的 { $seen } 张。
+
+ZoneHelpMark = 助手：{ $why }

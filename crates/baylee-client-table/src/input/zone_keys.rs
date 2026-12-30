@@ -14,6 +14,7 @@
 use super::*;
 use crate::filterui::{Chords, gesture};
 use crate::hud::tray::{TrayOrder, answers_now, stand};
+use baylee_client_core::assistant::MAX_PROMPT_CHARS;
 use baylee_client_core::browser::frame::Dock;
 use baylee_client_core::browser::spot::Spot;
 use baylee_client_core::browser::{Browser, SortKey};
@@ -49,6 +50,8 @@ enum For {
     Figures,
     /// The cards the question does not take, and folds them again.
     Others,
+    /// The assistant, and away again.
+    Helper,
     /// Large, and back.
     Grow,
     /// Against that edge, and off it again.
@@ -79,7 +82,7 @@ impl At {
             duel.browser.answers_here(asked) && asked.is_some_and(Interaction::is_ordering);
         Self {
             boxed: !short && !ordering,
-            typing: duel.browser.is_typing(),
+            typing: duel.browser.types_in_the_box(),
             empty: duel.browser.filter().is_empty(),
         }
     }
@@ -116,6 +119,7 @@ fn meant(event: &KeyboardInput, chords: Chords, at: At) -> Option<For> {
             "0" => For::AsTheyLie,
             "i" => For::Figures,
             "e" => For::Others,
+            "j" => For::Helper,
             _ => For::Write(gesture(event, chords)?),
         },
         _ if at.boxed => For::Write(gesture(event, chords)?),
@@ -130,6 +134,8 @@ pub(super) struct Around<'w, 's> {
     glide: Option<ResMut<'w, TrayGlide>>,
     windows: Query<'w, 's, &'static Window>,
     ui: Option<Res<'w, UiScale>>,
+    help: Option<ResMut<'w, crate::zonehelp::ZoneHelp>>,
+    clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
 }
 
 /// The keys of the open dialog. Whether they are taken: then nothing behind
@@ -176,9 +182,17 @@ pub(super) fn zone_keys(
         }
         return true;
     }
+    if duel.browser.writes_to_helper() {
+        write_to_the_helper(fired, &events, codes, duel, around);
+        return true;
+    }
     let letters = |event: &KeyboardInput| matches!(event.logical_key, Key::Character(_));
     if fired.has(Action::Cancel) && !(was_typing && events.iter().any(letters)) {
         duel.browser.stop_typing();
+        if !was_typing && duel.browser.helper().is_some() {
+            duel.browser.close_helper();
+            return true;
+        }
         return was_typing;
     }
     // The system's own keyboard writes into a field of its own, and has told
@@ -204,6 +218,45 @@ pub(super) fn zone_keys(
         }
     }
     true
+}
+
+/// The keys of what is written to the assistant: a line of text, `Enter`
+/// sends it, `Esc` takes the caret out, and the chord that opened it shuts it.
+fn write_to_the_helper(
+    fired: Fired,
+    events: &[KeyboardInput],
+    codes: &ButtonInput<KeyCode>,
+    duel: &mut Duel,
+    around: &mut Around,
+) {
+    if fired.has(Action::Cancel) {
+        duel.browser.stop_typing();
+        return;
+    }
+    for event in events {
+        match &event.logical_key {
+            Key::Character(letter)
+                if Chords::read(codes).command && letter.eq_ignore_ascii_case("j") =>
+            {
+                if !event.repeat {
+                    duel.browser.close_helper();
+                }
+                return;
+            }
+            Key::Enter => duel.browser.send_to_helper(),
+            Key::Tab => duel.browser.stop_typing(),
+            _ => {
+                let Some(help) = around.help.as_deref_mut() else {
+                    return;
+                };
+                let clipboard = around.clipboard.as_deref_mut();
+                duel.browser.edit_helper(|text| {
+                    help.edits
+                        .key(text, event, codes, clipboard, MAX_PROMPT_CHARS);
+                });
+            }
+        }
+    }
 }
 
 /// A controller goes from control to control and presses them as a pointer
@@ -300,6 +353,14 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
         }
         For::Figures => duel.browser.toggle_figures(),
         For::Others => duel.browser.show_others(),
+        For::Helper => {
+            let help = around.help.as_deref();
+            let boxed = At::of(duel).boxed;
+            let door = help.and_then(|help| crate::zonehelp::door(&help.offered, boxed));
+            if let Some(door) = duel.browser.helper().or(door) {
+                duel.browser.toggle_helper(door);
+            }
+        }
         For::Grow => {
             let band = crate::hud::band_of(&around.windows, around.ui.as_deref());
             grow_or_restore(duel, settings, around.glide.as_deref_mut(), band);

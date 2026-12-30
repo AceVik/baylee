@@ -1,7 +1,9 @@
 //! The zone dialog in `/state`: what it stands on, and its controls by name.
 use super::{ComputedNode, UiGlobalTransform};
 use crate::Duel;
-use crate::hud::tray::{TrayAll, TrayNoneBack, TrayPile, TrayTaken, TrayUndo, WaitingBar};
+use crate::hud::tray::{
+    TrayAct, TrayAll, TrayHelp, TrayNoneBack, TrayPile, TrayTaken, TrayUndo, WaitingBar,
+};
 use crate::hud::{TrayMaximise, TrayMinimise, TraySort, TrayTab, TrayView};
 use baylee_client_core::browser::BrowseZone;
 use bevy::prelude::*;
@@ -21,15 +23,27 @@ type Control = AnyOf<(
     &'static WaitingBar,
 )>;
 
+/// What stands beside the list, or narrows it.
+type Aside = AnyOf<(&'static TrayAct, &'static TrayHelp)>;
+
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct Dialog<'w, 's> {
     controls: Query<'w, 's, (Control, &'static ComputedNode, &'static UiGlobalTransform)>,
+    /// The chips and the statistics, and the assistant: each names itself.
+    asides: Query<'w, 's, (Aside, &'static ComputedNode, &'static UiGlobalTransform)>,
 }
 
 impl Dialog<'_, '_> {
     /// `Pile(All)`, `Tick(Graveyard(0))`, `View(Grid)`, `Taken(12)`, …
     pub(super) fn named(&self) -> impl Iterator<Item = (String, &ComputedNode, Vec2)> {
-        self.controls.iter().map(|(control, node, at)| {
+        let asides = self.asides.iter().map(|((act, help), node, at)| {
+            let name = act.map_or_else(
+                || help.map_or_else(String::new, |help| format!("Help({help:?})")),
+                |act| format!("Act({act:?})"),
+            );
+            (name, node, at.translation)
+        });
+        let controls = self.controls.iter().map(|(control, node, at)| {
             let (pile, tick, view, sort, taken, minimise, maximise, all, undo, back, _) = control;
             let zone = |zone: Option<BrowseZone>| {
                 zone.map_or_else(|| "All".to_owned(), |zone| format!("{zone:?}"))
@@ -58,7 +72,8 @@ impl Dialog<'_, '_> {
                 "WaitingBar".to_owned()
             };
             (name, node, at.translation)
-        })
+        });
+        controls.chain(asides)
     }
 }
 

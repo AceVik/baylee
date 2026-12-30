@@ -194,6 +194,9 @@ fn spawn_title(
         let cost = spawn_cost(commands, ctx.fonts, face, size + 1.5);
         commands.entity(title).add_child(cost);
     }
+    if let Some(mark) = helper::mark_of(commands, ctx, line.row.id) {
+        commands.entity(title).add_child(mark);
+    }
     title
 }
 

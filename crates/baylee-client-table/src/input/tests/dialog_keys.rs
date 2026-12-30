@@ -27,7 +27,11 @@ pub(super) fn under_the_keyboard(duel: crate::Duel) -> (App, Entity) {
         .init_resource::<crate::prefs::Prefs>()
         .init_resource::<crate::table::CameraRig>()
         .init_resource::<crate::settings::ClientSettings>()
-        .insert_resource(TrayOrder { cards, across: 1 })
+        .insert_resource(TrayOrder {
+            listed: cards.clone(),
+            cards,
+            across: 1,
+        })
         .add_message::<KeyboardInput>()
         .init_resource::<Keystrokes>()
         .insert_resource(duel)

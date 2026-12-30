@@ -98,3 +98,53 @@ OddsKnown = 次のカードは分かっています：{ $card }。
 OddsNone = ライブラリーには残っていません。
 
 OddsForeign = リストにないカードが含まれているため、確率は推測になります。
+
+ZoneHelpFilter = フィルター
+
+ZoneHelpCards = 質問
+
+ZoneHelpWand = 自分の言葉で絞り込む
+
+ZoneHelpHint = これらのカードについて質問…
+
+ZoneHelpTake = あなたなら何を選ぶ？その理由は？
+
+ZoneHelpAgainst = 相手の盤面に有効なのは？
+
+ZoneHelpLeast = 手放してもよいのは？
+
+ZoneHelpTop = 上に置くべきなのは？
+
+ZoneHelpBack = 取り戻す価値があるのは？
+
+ZoneHelpTogether = この2枚はどう組み合わさる？
+
+ZoneHelpExplain = { $card }を説明して
+
+ZoneHelpAsked = ここで何を聞かれている？
+
+ZoneHelpUntapped = アンタップ状態で出る土地
+
+ZoneHelpFliers = マナ総量3以下の飛行を持つクリーチャー
+
+ZoneHelpAnswers = エンチャントを破壊するカード
+
+ZoneHelpNoAdvice = 助言は、ほかの人が参加していない対戦でのみ行います。
+
+ZoneHelpShort = 質問するには残り時間が足りません。
+
+ZoneHelpTooMany = 1つの質問にはカードが多すぎます。先に検索で一覧を絞ってください。
+
+ZoneHelpClock = 持ち時間は進み続けます。
+
+ZoneHelpSendsCards = 一緒に送るもの：ゲームからの質問と、指しているカード。
+
+ZoneHelpSendsBoard = 一緒に送るもの：これらのカード、手札、盤面、ライフ。名前は送りません。
+
+ZoneHelpErrs = アシスタントの回答です。間違うことがあります。
+
+ZoneHelpClear = 印を消す
+
+ZoneHelpSaw = { $all }枚中{ $seen }枚を確認しました。
+
+ZoneHelpMark = アシスタント：{ $why }

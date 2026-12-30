@@ -188,3 +188,81 @@ OddsNone = None left in your library.
 
 # Shown in place of the chances where counting would mislead.
 OddsForeign = Cards from outside your list are in here. Odds would be a guess.
+
+# One of the two things the assistant beside a list does: words into a filter.
+ZoneHelpFilter = Filter
+
+# The other one: a question about the cards of the list. Also on the button that sends it.
+ZoneHelpCards = Ask
+
+# On the wand in the search box, on hover.
+ZoneHelpWand = Filter in your own words
+
+# In the empty field of a question about the cards.
+ZoneHelpHint = Ask about these cards …
+
+# A ready question to the assistant while the game asks to choose cards.
+ZoneHelpTake = What would you take, and why?
+
+# A ready question to the assistant.
+ZoneHelpAgainst = What helps against the board across?
+
+# A ready question to the assistant while the game asks to discard, sacrifice or pay with cards.
+ZoneHelpLeast = What do I miss least?
+
+# A ready question to the assistant while cards go to the top or the bottom of a library.
+ZoneHelpTop = What belongs on top?
+
+# A ready question to the assistant while the player only looks at a pile.
+ZoneHelpBack = What is worth getting back?
+
+# A ready question to the assistant while two cards are chosen.
+ZoneHelpTogether = How do these two work together?
+
+# A ready question to the assistant about the card pointed at.
+# Arguments: card
+ZoneHelpExplain = Explain { $card }
+
+# A ready question to the assistant about what the game asks.
+ZoneHelpAsked = What is being asked here?
+
+# A ready filter in words.
+ZoneHelpUntapped = Lands that enter untapped
+
+# A ready filter in words.
+ZoneHelpFliers = Creatures with flying, mana value 3 or less
+
+# A ready filter in words.
+ZoneHelpAnswers = Cards that destroy an enchantment
+
+# Beside the questions to the assistant at a table with other people: it explains there and recommends nothing.
+ZoneHelpNoAdvice = It gives advice only where no other person plays.
+
+# Why the assistant cannot be asked: the clock of this decision is nearly out.
+ZoneHelpShort = Too little time left for a question.
+
+# The question to the assistant held too much text.
+ZoneHelpTooMany = Too many cards for one question. Narrow the list with the search first.
+
+# While the assistant works: the player’s time for this decision goes on.
+ZoneHelpClock = Your time keeps running.
+
+# What goes along with a question that explains.
+ZoneHelpSendsCards = Sent along: what the game asks, and the cards you point at.
+
+# What goes along with a question that asks for advice.
+ZoneHelpSendsBoard = Sent along: these cards, your hand, the board and the life totals. No names.
+
+# Under every answer of the assistant.
+ZoneHelpErrs = From the assistant. It can be wrong.
+
+# Takes the assistant’s answer and its marks on the cards away.
+ZoneHelpClear = Remove marks
+
+# The list was longer than one question can be.
+# Arguments: seen, all
+ZoneHelpSaw = It saw { $seen } of { $all } cards.
+
+# On a card the assistant marked, on hover.
+# Arguments: why
+ZoneHelpMark = Assistant: { $why }

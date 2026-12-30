@@ -101,3 +101,53 @@ OddsKnown = Você conhece o próximo card: { $card }.
 OddsNone = Não resta nenhum no seu grimório.
 
 OddsForeign = Há cards aqui que não são da sua lista. As chances seriam um palpite.
+
+ZoneHelpFilter = Filtro
+
+ZoneHelpCards = Perguntar
+
+ZoneHelpWand = Filtrar com suas palavras
+
+ZoneHelpHint = Pergunte algo sobre estes cards …
+
+ZoneHelpTake = O que você pegaria e por quê?
+
+ZoneHelpAgainst = O que ajuda contra a mesa adversária?
+
+ZoneHelpLeast = Do que posso abrir mão?
+
+ZoneHelpTop = O que deve ficar no topo?
+
+ZoneHelpBack = O que vale a pena recuperar?
+
+ZoneHelpTogether = Como estes dois funcionam juntos?
+
+ZoneHelpExplain = Explique { $card }
+
+ZoneHelpAsked = O que está sendo pedido aqui?
+
+ZoneHelpUntapped = Terrenos que entram desvirados
+
+ZoneHelpFliers = Criaturas com voar, valor de mana 3 ou menos
+
+ZoneHelpAnswers = Cards que destroem um encantamento
+
+ZoneHelpNoAdvice = Só dá conselhos onde nenhuma outra pessoa joga.
+
+ZoneHelpShort = Resta pouco tempo para uma pergunta.
+
+ZoneHelpTooMany = Cards demais para uma pergunta. Reduza antes a lista com a busca.
+
+ZoneHelpClock = Seu tempo continua correndo.
+
+ZoneHelpSendsCards = Também é enviado: o que o jogo pede e os cards que você aponta.
+
+ZoneHelpSendsBoard = Também é enviado: estes cards, sua mão, a mesa e os pontos de vida. Nenhum nome.
+
+ZoneHelpErrs = Do assistente. Pode errar.
+
+ZoneHelpClear = Remover as marcas
+
+ZoneHelpSaw = Viu { $seen } de { $all } cards.
+
+ZoneHelpMark = Assistente: { $why }

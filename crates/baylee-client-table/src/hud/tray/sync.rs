@@ -15,6 +15,8 @@ pub struct TrayOrder {
     pub cards: Vec<ObjectId>,
     /// How many stand beside each other in a line.
     pub across: usize,
+    /// Every card the list holds, those behind a stack or a fold too.
+    pub listed: Vec<ObjectId>,
 }
 
 /// What the dialog was last drawn from.
@@ -108,6 +110,10 @@ pub struct TrayRevision {
     /// the sheet left of it): an open stack whose panel the player has not
     /// put elsewhere (`stack::holds_its_column`).
     stack_open: bool,
+    /// What the account offers of the assistant.
+    help: crate::zonehelp::Offered,
+    /// Why it cannot be asked just now.
+    held: Option<Phrase>,
     /// Set by whatever has just finished changing the sheet's **size**.
     ///
     /// The rectangle is deliberately not one of the fields above: a drag
@@ -172,7 +178,7 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, (syntax, input, drag, hands, mut pictures, seen)): (
+    (rows, mut carry, (syntax, input, drag, hands, mut pictures, seen, help)): (
         TrayRows,
         ResMut<TrayCarry>,
         TrayAside,
@@ -212,8 +218,17 @@ pub fn sync_tray(
             .browser
             .figures()
             .map(|turns| (turns, duel.browser.pointed_out())),
+        helper: (
+            duel.browser.helper_seen(),
+            duel.browser
+                .helper()
+                .and_then(|_| duel.browser.pointed_out()),
+        ),
     };
     let clock = duel.clock.shown();
+    let nothing = crate::zonehelp::Offered::default();
+    let offered = help.as_deref().map_or(&nothing, |help| &help.offered);
+    let (advice, held) = helper::told(&duel, offered);
     let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
     let pad = hands.is_some_and(|hands| hands.pad().is_some());
     let raw_syntax = syntax.is_some_and(|s| s.open);
@@ -287,6 +302,8 @@ pub fn sync_tray(
         && revision.window == canvas
         && revision.often == duel.browser.often()
         && revision.syntax == syntax_open
+        && revision.help == *offered
+        && (duel.browser.helper().is_none() || revision.held == held)
         && revision.stack_open == stack_open
         && showing == browser.sheet.open()
         && !revision.stale
@@ -333,6 +350,8 @@ pub fn sync_tray(
     revision.window = canvas;
     revision.syntax = syntax_open;
     revision.stack_open = stack_open;
+    revision.help.clone_from(offered);
+    revision.held = held;
 
     // Sent away rather than despawned, which is `sync_drawer`'s word for the
     // same handover: [`reveal_tray`] flies the sheet into the tray and takes
@@ -473,6 +492,9 @@ pub fn sync_tray(
             facts: duel.pool_facts.as_deref(),
             lists: duel.list_shelf.as_deref(),
             keys: &keys,
+            help: offered,
+            help_held: held,
+            advice,
             deck: &duel.own_deck,
             look: Look {
                 place,

@@ -56,7 +56,8 @@ pub(super) fn spawn_controls(
         );
         commands.entity(row).add_child(hint);
     } else {
-        let field = spawn_box(commands, d);
+        let folded = chips.is_some() && super::chips::folds_to_a_lens(d);
+        let field = spawn_box(commands, d, folded);
         let sorting = spawn_sorting(commands, d);
         commands.entity(row).add_child(field);
         if let Some(chips) = chips {
@@ -65,9 +66,12 @@ pub(super) fn spawn_controls(
         commands.entity(row).add_children(&sorting);
     }
     let figures = spawn_figures_button(commands, d);
+    let helps: Vec<Entity> = super::helper::spawn_help_button(commands, d)
+        .into_iter()
+        .collect();
     if d.look.dock == Some(Dock::Bottom) {
         // Tiles are the one shape there is room for.
-        commands.entity(row).add_child(figures);
+        commands.entity(row).add_children(&helps).add_child(figures);
         return row;
     }
     let views = commands
@@ -88,7 +92,11 @@ pub(super) fn spawn_controls(
         .map(|each| spawn_view(commands, d.fonts, each, each == d.look.mode))
         .collect();
     commands.entity(views).add_children(&segments);
-    commands.entity(row).add_children(&[views, figures]);
+    commands
+        .entity(row)
+        .add_child(views)
+        .add_children(&helps)
+        .add_child(figures);
     row
 }
 
@@ -181,16 +189,18 @@ fn spawn_sorting(commands: &mut Commands, d: &Drawing<'_>) -> [Entity; 2] {
 
 /// The search box: empty it says what it is for, typed into it shows its
 /// caret, and its rim says that the keyboard is in it.
-fn spawn_box(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
+fn spawn_box(commands: &mut Commands, d: &Drawing<'_>, folded: bool) -> Entity {
     let browser = d.browser;
-    let typing = browser.is_typing();
+    let typing = browser.types_in_the_box();
     let empty = browser.filter().trim().is_empty();
     let ink = if typing || !empty {
         palette::DIALOG_INK
     } else {
         palette::DIALOG_SOFT
     };
-    let words = if typing {
+    let words = if folded {
+        Vec::new()
+    } else if typing {
         filter_runs(commands, d.fonts, browser, ink)
     } else if empty {
         let hint = Phrase::BrowseFilter.text(d.lang);
@@ -205,7 +215,7 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
             TextColor(palette::DIALOG_SOFT),
             Node {
                 flex_shrink: 0.0,
-                margin: UiRect::right(px(7)),
+                margin: UiRect::right(px(if folded { 0.0 } else { 7.0 })),
                 ..default()
             },
             Pickable::IGNORE,
@@ -217,12 +227,26 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
             crate::shellkit::pointer::Writable,
             UiButton,
             Node {
-                flex_grow: 1.0,
-                flex_basis: px(0),
+                flex_grow: if folded { 0.0 } else { 1.0 },
+                flex_basis: px(if folded {
+                    crate::shellkit::phone::CONTROL
+                } else {
+                    0.0
+                }),
+                flex_shrink: if folded { 0.0 } else { 1.0 },
                 min_width: px(0),
                 height: percent(100),
                 align_items: AlignItems::Center,
-                padding: UiRect::left(px(9)).with_right(px(3)),
+                justify_content: if folded {
+                    JustifyContent::Center
+                } else {
+                    JustifyContent::Start
+                },
+                padding: if folded {
+                    UiRect::ZERO
+                } else {
+                    UiRect::left(px(9)).with_right(px(3))
+                },
                 border: UiRect::all(px(1)),
                 border_radius: btn_radius(),
                 overflow: Overflow::clip(),
@@ -237,6 +261,10 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
             Feel::new(palette::DIALOG),
         ))
         .id();
+    if folded {
+        commands.entity(field).add_child(lens);
+        return field;
+    }
     // Both stand in the box, because both are about what it holds, and stay
     // lit while what they open is open.
     let help = spawn_in_box(

@@ -479,7 +479,7 @@ pub(super) fn grow_or_restore(
 fn change_the_answer(
     duel: &mut Duel,
     entity: Entity,
-    tray: &TrayWidgets,
+    tray: &mut TrayWidgets,
     parents: &Query<&ChildOf>,
 ) -> bool {
     if let Some(card) = find_in_lineage(entity, &tray.taken, parents) {
@@ -491,6 +491,9 @@ fn change_the_answer(
         duel.browser.show_others();
     } else if let Some(act) = find_in_lineage(entity, &tray.acts_of_it, parents) {
         act.on(&mut duel.browser);
+    } else if let Some(act) = find_in_lineage(entity, &tray.helps, parents) {
+        let words = find_in_lineage(entity, &tray.ready, parents);
+        act.on(&mut duel.browser, words, tray.help.as_deref_mut());
     } else if find_in_lineage(entity, &tray.all, parents).is_some() {
         if let Some(it) = duel.building() {
             it.take_everything();
@@ -679,7 +682,7 @@ fn controls_of_the_list(
     }
     if find_in_lineage(entity, &tray.filter, parents).is_some() {
         duel.browser.close_builder();
-        if duel.browser.is_typing() {
+        if duel.browser.types_in_the_box() {
             duel.browser.stop_typing();
         } else {
             duel.browser.start_typing();

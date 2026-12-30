@@ -16,7 +16,8 @@ pub type TrayRows<'w, 's> = Query<
 
 /// What [`sync_tray`] reads beside its rows: whether the `?` syntax sheet is
 /// open, whether a finger, a mouse or a controller points, what is dragged, the
-/// pictures of the piles and what the player saw of them.
+/// pictures of the piles, what the player saw of them and what the assistant
+/// may be asked.
 pub type TrayAside<'w> = (
     Option<Res<'w, TraySyntax>>,
     Option<Res<'w, crate::shellkit::InputClass>>,
@@ -24,6 +25,7 @@ pub type TrayAside<'w> = (
     Option<Res<'w, crate::shellkit::hands::Hands>>,
     Option<ResMut<'w, ZonePictures>>,
     Option<Res<'w, PilesSeen>>,
+    Option<Res<'w, crate::zonehelp::ZoneHelp>>,
 );
 
 /// What the pointer had made of each row when [`sync_tray`] last tore the

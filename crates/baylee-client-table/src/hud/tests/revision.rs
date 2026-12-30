@@ -128,7 +128,7 @@ fn the_browsers_gate_is_filled_field_by_field() {
                 .then_some(name)
         })
         .collect();
-    assert_eq!(fields.len(), 13, "the fields did not parse: {fields:?}");
+    assert_eq!(fields.len(), 14, "the fields did not parse: {fields:?}");
 
     let built = built_in
         .split_once("let browser = super::BrowserGate {")

@@ -1230,6 +1230,12 @@ fn spawn_as(
     let built = {
         let duel = app.world().resource::<crate::Duel>();
         let asked = super::head::Asked::of(duel, Lang::En, &texts);
+        let offered = app
+            .world()
+            .get_resource::<crate::zonehelp::ZoneHelp>()
+            .map(|help| help.offered.clone())
+            .unwrap_or_default();
+        let (advice, help_held) = super::helper::told(duel, &offered);
         let mut commands = Commands::new(&mut queue, app.world());
         spawn_tray(
             &mut commands,
@@ -1251,6 +1257,9 @@ fn spawn_as(
                 facts: None,
                 lists: None,
                 keys,
+                help: &offered,
+                help_held,
+                advice,
                 look,
             },
             &mut textures,

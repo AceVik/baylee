@@ -15,6 +15,8 @@ use super::{Seen, deck, search, table};
 use crate::DuelPhase;
 use crate::lobby::room::presets;
 use crate::settings::ClientSettings;
+use crate::zone_assistant::Slot;
+use crate::zonehelp::Outcome;
 use baylee_account::Error;
 use baylee_account::{Polled, Started};
 use baylee_client_core::assistant::{self as core, Answer, Offer, Stage};
@@ -254,7 +256,13 @@ fn ask(state: &mut LobbyState, handle: &Handle) {
                 }
                 end(state, core::declined(reason));
             }
-            // Only a zone's ask names cards, and none is asked from here.
+            // Nothing runs and nothing was charged: the zone dialog, which
+            // named the cards, asks again without these.
+            Some(Ok(Started::Unlisted(places))) if asking && state.assist.zone.waits() => {
+                state.assist.core.cancel();
+                state.assist.since = None;
+                state.assist.zone = Slot::Came(Outcome::Lacks(places));
+            }
             Some(Ok(Started::Unlisted(_))) if asking => end(state, Phrase::AssistFailed),
             Some(Ok(Started::Declined(_) | Started::Unlisted(_))) => {}
             Some(Err(_)) | None => {
@@ -396,6 +404,9 @@ pub(in crate::lobby) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Ans
         state.assist.core.said = Some((job.task, Phrase::AssistUnreadable));
         return;
     }
+    let Some(answer) = state.assist.zone.take(answer) else {
+        return;
+    };
     if let Answer::LogExplanation(plan) = answer {
         state.assist.explanation = Some(plan);
         return;

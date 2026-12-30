@@ -101,3 +101,53 @@ OddsKnown = Die nächste Karte kennst du: { $card }.
 OddsNone = Keine mehr in der Bibliothek.
 
 OddsForeign = Hier liegen Karten, die nicht aus deiner Liste sind. Chancen wären geraten.
+
+ZoneHelpFilter = Filter
+
+ZoneHelpCards = Fragen
+
+ZoneHelpWand = In eigenen Worten filtern
+
+ZoneHelpHint = Frag etwas zu diesen Karten …
+
+ZoneHelpTake = Was würdest du nehmen und warum?
+
+ZoneHelpAgainst = Was hilft gegen das Brett gegenüber?
+
+ZoneHelpLeast = Was gebe ich am ehesten ab?
+
+ZoneHelpTop = Was gehört nach oben?
+
+ZoneHelpBack = Was lohnt sich zurückzuholen?
+
+ZoneHelpTogether = Wie wirken diese zwei zusammen?
+
+ZoneHelpExplain = Erkläre { $card }
+
+ZoneHelpAsked = Was wird hier gefragt?
+
+ZoneHelpUntapped = Länder, die ungetappt ins Spiel kommen
+
+ZoneHelpFliers = Kreaturen mit Flugfähigkeit, Manabetrag höchstens 3
+
+ZoneHelpAnswers = Karten, die eine Verzauberung zerstören
+
+ZoneHelpNoAdvice = Rat gibt es nur, wo kein anderer Mensch mitspielt.
+
+ZoneHelpShort = Zu wenig Bedenkzeit für eine Anfrage.
+
+ZoneHelpTooMany = Zu viele Karten für eine Frage. Grenze die Liste erst mit der Suche ein.
+
+ZoneHelpClock = Deine Bedenkzeit läuft weiter.
+
+ZoneHelpSendsCards = Mitgeschickt wird: was das Spiel fragt und die Karten, auf die du zeigst.
+
+ZoneHelpSendsBoard = Mitgeschickt werden: diese Karten, deine Hand, das Brett und die Lebenspunkte. Keine Namen.
+
+ZoneHelpErrs = Vom Assistenten. Er kann sich irren.
+
+ZoneHelpClear = Markierungen entfernen
+
+ZoneHelpSaw = Gesehen: { $seen } von { $all } Karten.
+
+ZoneHelpMark = Assistent: { $why }

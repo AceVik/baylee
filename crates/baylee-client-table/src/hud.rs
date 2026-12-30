@@ -941,6 +941,8 @@ struct BrowserGate {
     /// The statistics: how many own turns they look ahead, and for which
     /// card.
     figures: Option<(u8, Option<ObjectId>)>,
+    /// The assistant, and the card its questions are about.
+    helper: (baylee_client_core::browser::helper::Seen, Option<ObjectId>),
 }
 
 /// Which snapshot the overlay currently shows.

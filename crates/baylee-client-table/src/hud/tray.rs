@@ -35,6 +35,7 @@ mod figures;
 mod footer;
 mod groups;
 mod head;
+pub mod helper;
 mod keys;
 mod light;
 mod looks;
@@ -66,6 +67,7 @@ pub use chips::TrayAct;
 pub use chosen::TrayTaken;
 pub use footer::{TrayAll, TrayNoneBack, TrayUndo, answers_now};
 pub use groups::TrayFold;
+pub use helper::TrayHelp;
 pub use keys::*;
 #[allow(clippy::wildcard_imports)] // the dialog's own parts
 use light::*;
@@ -104,6 +106,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/footer.rs"),
     include_str!("tray/groups.rs"),
     include_str!("tray/head.rs"),
+    include_str!("tray/helper.rs"),
     include_str!("tray/keys.rs"),
     include_str!("tray/light.rs"),
     include_str!("tray/looks.rs"),

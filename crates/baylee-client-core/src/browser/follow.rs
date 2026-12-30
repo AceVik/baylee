@@ -57,6 +57,7 @@ impl Browser {
             self.others_shown = false;
             self.every_chip = false;
             self.figures = None;
+            self.forget_helper();
             // Which tab the question itself asks for, before "every zone at
             // once", which is the answer for a question that spans them. It
             // also settles an ordering this used to lose: a reveal arrives as

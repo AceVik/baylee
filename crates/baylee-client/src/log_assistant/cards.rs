@@ -6,13 +6,13 @@ use crate::{
     hud::UiFonts,
 };
 use baylee_client_core::{
-    assistant::{LogCard, LogFinish},
+    assistant::{LogCard, LogFinish, zone::listed},
     gamelog::LogLine,
     i18n::{Lang, Phrase},
     images::{self, ArtSize, ImageKey},
     layout::CARD_ASPECT,
 };
-use baylee_view::{CardIdentity, Finish, GameStatic};
+use baylee_view::{CardIdentity, GameStatic};
 use bevy::{picking::hover::PickingInteraction, prelude::*};
 
 #[derive(Clone, PartialEq, Eq, Component)]
@@ -23,46 +23,14 @@ pub(super) struct Card {
     permitted: bool,
 }
 
-/// The printing languages Central's card catalog holds.
-const CATALOG_LANGS: [&str; 11] = [
-    "en", "de", "fr", "it", "es", "pt", "ru", "ja", "ko", "zhs", "zht",
-];
-
-fn canonical(value: &str) -> Option<String> {
-    let id = uuid::Uuid::parse_str(value).ok()?;
-    (!id.is_nil() && value.len() == 36).then(|| id.hyphenated().to_string())
-}
-
 impl Card {
     fn from_visible(statics: &GameStatic, identity: CardIdentity) -> Option<Self> {
-        let entry = statics.print(identity.print)?;
-        // Central lists printings in these languages only (its catalog's
-        // `supported_lang`). A print without a code is left to Central.
-        if !entry.lang.is_empty()
-            && !CATALOG_LANGS
-                .iter()
-                .any(|lang| entry.lang.eq_ignore_ascii_case(lang))
-        {
-            return None;
-        }
         let definition = baylee_cards::by_index(identity.index)?;
-        let name = definition.faces.get(usize::from(identity.face))?.name;
-        let finish = match entry.finish {
-            Finish::Normal => LogFinish::Nonfoil,
-            Finish::Foil => LogFinish::Foil,
-            Finish::Etched => LogFinish::Etched,
-            // These have no matching Scryfall finish. Never silently substitute.
-            Finish::Holographic | Finish::Glitter | Finish::Galaxy => return None,
-        };
         Some(Self {
             identity,
-            name,
+            name: definition.faces.get(usize::from(identity.face))?.name,
             permitted: false,
-            link: LogCard {
-                oracle_id: canonical(definition.oracle_id)?,
-                printing_id: canonical(&entry.scryfall_id)?,
-                finish,
-            },
+            link: listed(statics, identity)?,
         })
     }
 
@@ -325,7 +293,7 @@ mod tests {
         test_support::{ViewBuilder, revealed_line, statics},
     };
     use baylee_core::ids::PrintRef;
-    use baylee_view::{LogEvent, LogObject, LogTail};
+    use baylee_view::{Finish, LogEvent, LogObject, LogTail};
 
     fn bolt(print: u16) -> CardIdentity {
         CardIdentity {

@@ -108,6 +108,13 @@ pub fn browser_softkeys(
             keys.serve(crate::softkeys::Place::Chooser, kind, &search.field);
         }
     }
+    if duel.browser.writes_to_helper() {
+        keys.serve(
+            crate::softkeys::Place::Helper,
+            baylee_client_core::lobby::FieldKind::Message,
+            duel.browser.helper_field(),
+        );
+    }
     if let Some(row) = duel.browser.builder().and_then(FilterPanel::typing) {
         keys.serve(
             crate::softkeys::Place::PileRow,
@@ -119,7 +126,7 @@ pub fn browser_softkeys(
         return;
     }
     let mut keys = keys.by(crate::softkeys::Owner::Pile);
-    let typing = duel.browser.is_typing();
+    let typing = duel.browser.types_in_the_box();
     if typing && (*epoch != duel.browser.typing_epoch() || keys.returned()) {
         *epoch = duel.browser.typing_epoch();
         keys.open(

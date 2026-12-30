@@ -70,6 +70,13 @@ impl Browser {
         }
     }
 
+    /// Whether a field of the dialog has the keyboard: the filter box, or
+    /// what is written to the assistant.
+    #[must_use]
+    pub const fn is_typing(&self) -> bool {
+        self.typing || self.writes_to_helper()
+    }
+
     /// Whether the filter box has the keyboard.
     ///
     /// Normally it is handed over as the panel opens and the player takes it
@@ -92,7 +99,7 @@ impl Browser {
     /// panel with this `false` is therefore not a defect by itself; it is one
     /// of those two, or the player pressed `Esc`.
     #[must_use]
-    pub const fn is_typing(&self) -> bool {
+    pub const fn types_in_the_box(&self) -> bool {
         self.typing
     }
 
@@ -118,6 +125,7 @@ impl Browser {
         if self.open == Opening::Shut {
             self.open = Opening::ByHand;
         }
+        self.stop_writing_to_helper();
         if !self.typing {
             self.typing = true;
             self.typing_epoch += 1;
@@ -125,8 +133,9 @@ impl Browser {
     }
 
     /// Takes the keyboard back. The text stays.
-    pub fn stop_typing(&mut self) {
+    pub const fn stop_typing(&mut self) {
         self.typing = false;
+        self.stop_writing_to_helper();
     }
 
     /// The builder, while the gear is open.
@@ -143,7 +152,7 @@ impl Browser {
     /// is what it was before the gear existed.
     pub fn toggle_builder(&mut self) {
         if self.search.panel().is_none() {
-            self.typing = false;
+            self.stop_typing();
         }
         self.search.toggle_panel();
     }

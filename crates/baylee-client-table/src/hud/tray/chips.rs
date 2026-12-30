@@ -44,13 +44,40 @@ pub(super) fn few_at_once(list: f32) -> bool {
     FINGER.get().phone || list < 600.0
 }
 
-/// Whether the chips stand in the row of the search box.
-pub(super) fn stand_beside(list: f32) -> bool {
-    list >= if FINGER.get().phone {
+/// Whether the chips stand in the row of the search box. All of them never
+/// do: they take the lines they need.
+pub(super) fn stand_beside(d: &Drawing<'_>) -> bool {
+    let from = if FINGER.get().phone {
         BESIDE_ON_A_PHONE
     } else {
         BESIDE
-    }
+    };
+    !d.browser.shows_every_chip() && d.frame().list >= from
+}
+
+/// How wide the search box stays beside the chips while something is or can be
+/// typed in it, and what stands after them: the order, the shapes and the
+/// statistics.
+fn taken_beside(d: &Drawing<'_>) -> f32 {
+    let phone = FINGER.get().phone;
+    let the_box = if folds_to_a_lens(d) {
+        crate::shellkit::phone::CONTROL
+    } else if phone {
+        170.0
+    } else {
+        340.0
+    };
+    let order = crate::hud::text_width(d.browser.sort().label().text(d.lang), 11.0, true);
+    the_box + order + if phone { 255.0 } else { 290.0 }
+}
+
+/// Whether the search box is its lens alone: on a phone, beside the chips,
+/// until it is pressed.
+pub(super) fn folds_to_a_lens(d: &Drawing<'_>) -> bool {
+    FINGER.get().phone
+        && stand_beside(d)
+        && !d.browser.types_in_the_box()
+        && d.browser.filter().is_empty()
 }
 
 /// How tall a chip is.
@@ -60,7 +87,7 @@ fn chip_high() -> f32 {
 
 /// The chips in one line, or in several where all of them are asked for.
 pub(super) fn spawn_chips(commands: &mut Commands, d: &Drawing<'_>, chips: &Chips) -> Entity {
-    let beside = stand_beside(d.frame().list);
+    let beside = stand_beside(d);
     let row = commands
         .spawn((
             Node {
@@ -128,10 +155,14 @@ pub(super) fn spawn_chips(commands: &mut Commands, d: &Drawing<'_>, chips: &Chip
 /// stands as long as it filters.
 fn in_one_line(d: &Drawing<'_>, chips: &Chips) -> (Vec<Offer>, usize) {
     let mut drawn = chips.drawn.clone();
-    if d.browser.shows_every_chip() || stand_beside(d.frame().list) {
+    let beside = stand_beside(d);
+    if d.browser.shows_every_chip() {
         return (drawn, chips.more);
     }
-    let room = 2.0f32.mul_add(-air(TRAY_SIDE), d.frame().list);
+    let mut room = 2.0f32.mul_add(-air(TRAY_SIDE), d.frame().list);
+    if beside {
+        room -= taken_beside(d);
+    }
     let wide = |drawn: &[Offer]| {
         let chips: f32 = drawn
             .iter()

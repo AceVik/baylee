@@ -1811,6 +1811,7 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
 pub mod mana_run;
 pub mod phyrexian;
 pub mod triggersheet;
+pub mod zonehelp;
 pub use mana_run::{
     Confirmed, ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
     take_the_chosen_cast_mode,

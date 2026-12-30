@@ -28,6 +28,7 @@ pub(crate) fn install(app: &mut App) {
     know::<TrayStep>(world);
     know::<TrayFold>(world);
     know::<TrayAct>(world);
+    know::<TrayHelp>(world);
     know::<TraySort>(world);
     know::<TrayView>(world);
     know::<TrayFilter>(world);

@@ -180,11 +180,21 @@ impl Browser {
     }
 
     /// Opens the statistics, or shuts them.
-    pub const fn toggle_figures(&mut self) {
+    pub fn toggle_figures(&mut self) {
         self.figures = match self.figures {
             Some(_) => None,
             None => Some(AHEAD),
         };
+        // It and the assistant share one place.
+        if self.figures.is_some() {
+            self.close_helper();
+        }
+    }
+
+    /// Whether something stands beside the list.
+    #[must_use]
+    pub const fn has_aside(&self) -> bool {
+        self.figures.is_some() || self.helper().is_some()
     }
 
     /// Looks one own turn further ahead, or one less far.

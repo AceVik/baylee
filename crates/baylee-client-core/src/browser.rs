@@ -37,6 +37,7 @@ mod follow;
 pub mod frame;
 pub mod group;
 pub mod habit;
+pub mod helper;
 mod hidden;
 mod order;
 mod place;
@@ -167,6 +168,8 @@ pub struct Browser {
     /// How many own turns the statistics look ahead, while they are open
     /// ([`figures`]).
     figures: Option<u8>,
+    /// The assistant beside the list.
+    helper: helper::Helper,
     /// The card whose chances they count beside the lands'.
     pointed: Option<ObjectId>,
     typing: bool,
@@ -508,7 +511,7 @@ impl Browser {
             Opening::Shut | Opening::PutAside => {}
             Opening::ByHand | Opening::Shown => self.close(),
             Opening::ForChoice => {
-                self.typing = false;
+                self.stop_typing();
                 self.peek = None;
                 self.open = Opening::PutAside;
             }
@@ -520,6 +523,7 @@ impl Browser {
         let was_choice = self.for_choice();
         self.open = Opening::Shut;
         self.typing = false;
+        self.forget_helper();
         self.reads_as_before();
         // The lock belongs to the question, and the question is over. Kept
         // any longer it would pin the next sheet the player opened by hand to
