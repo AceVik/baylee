@@ -193,7 +193,8 @@ impl<'a> Situation<'a> {
     fn ally(&self, player: PlayerId) -> bool {
         if let Some(table) = self.view.table {
             return self.me() == player
-                || (table.roles.is_some() && !table.opponents(self.me(), player));
+                || ((table.roles.is_some() || table.emperor.is_some())
+                    && !table.opponents(self.me(), player));
         }
         self.table
             .players

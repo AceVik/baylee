@@ -561,6 +561,7 @@ impl GameState {
     #[must_use]
     pub fn has_left(&self, player: PlayerId) -> bool {
         self.players[usize::from(player.get())].has_lost()
+            || (self.game_end.is_some() && self.emperor_drawn().is_some_and(|s| s.contains(player)))
     }
 
     /// The game becomes day, or day becomes night's opposite (CR 732.1).

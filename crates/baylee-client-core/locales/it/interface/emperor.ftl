@@ -1,0 +1,11 @@
+RoleEmperor = Imperatore
+EmperorUnavailable = Non disponibile in Imperatore: { $card }
+RoleGeneral = Generale
+EmperorRules = Due generali proteggono ogni imperatore. Se il tuo imperatore perde, perde tutta la squadra.
+EmperorDeploy = Schiera · TAPpa questa creatura per darla a un compagno
+EmperorOutOfRange = Fuori portata in questo turno
+EmperorDefend = Scegli un avversario adiacente da attaccare
+EmperorNoPlanes = In Planechase i piani ignorano il raggio d’influenza. La modalità Imperatore non supporta ancora questa eccezione.
+LostEmperorYou = Il tuo imperatore ha perso
+LostEmperorOther = L’imperatore di { $player } ha perso
+LogLostEmperorYou = La sconfitta del tuo imperatore coinvolge anche { $you_object }

@@ -950,6 +950,15 @@ The fork audit refuses a Traitor table before copying the state. Its
 sampler replaces hidden cards but cannot safely replace a private role
 and decisions derived from it.
 
+### Emperor
+
+The six seats form two teams with individual turns. `Influence` freezes
+the living ring before each actual turn and hashes it only at this table.
+The [Emperor inventory](emperor.md) lists the routes that limit an
+instruction to its controller's range and the families refused at setup.
+The combat step chooses one defender before priority. Deployment uses
+the regular grant, cost, stack and control layers.
+
 ### Two-Headed Giant totals
 
 Both player states mirror the same life and poison totals. Apply replacement

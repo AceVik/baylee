@@ -26,7 +26,7 @@ fn encode_target_req(req: Option<&TargetReq>) -> [f32; 8] {
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::Player(_)
         | TargetSpec::PlayerWhoAttackedThisTurn
-        | TargetSpec::ActiveOpponent => {
+        | TargetSpec::ActiveOpponent | TargetSpec::AnyTeammate => {
             player = 1.0;
         }
         TargetSpec::OpponentOrObject(_) | TargetSpec::PlayerOrObject(_) => {

@@ -382,6 +382,14 @@ impl RoomSetup {
     /// # Errors
     /// A human-readable reason when a setting is outside the supported range.
     pub fn validate(&self, chairs: usize) -> Result<(), String> {
+        if matches!(self.game_type, Some(SpecialGameType::Emperor))
+            && self.modes.planechase.is_some()
+        {
+            return Err(
+                "Emperor does not yet support Planechase because planes ignore range of influence."
+                    .to_owned(),
+            );
+        }
         if self.two_headed_giant
             && (!GameType::TwoHeadedGiant.seat_bounds().contains(&chairs)
                 || !matches!(self.starting_life, 30 | 60)

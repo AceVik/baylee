@@ -811,6 +811,34 @@ fn what_the_view_hides_the_message_does_not_say() {
 }
 
 #[test]
+fn emperor_prompt_names_the_protected_chair_and_reachable_seats() {
+    use baylee_core::ids::SeatSet;
+    let (mut view, log) = board();
+    let mut reach = [SeatSet::new(); 6];
+    reach[usize::from(view.seat.get())].insert(view.seat);
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Emperor,
+        roles: None,
+        winners: SeatSet::new(),
+        final_traitor: None,
+        emperor: Some(baylee_view::EmperorTable {
+            reach,
+            adjacent: [SeatSet::new(); 6],
+            defender: None,
+            drawn: SeatSet::new(),
+        }),
+    });
+    let pending = priority(&view);
+    let request = request(view, pending, log);
+    let mut narrator = Narrator::new(&request.context);
+    narrator.hear(&request.log);
+    let text = narrator.wake(&request, &[], None).text;
+    assert!(text.contains("Emperor. Protect"), "{text}");
+    assert!(text.contains("Your range this turn includes"), "{text}");
+    assert!(!text.contains("neighbours are neutral"));
+}
+
+#[test]
 fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() {
     use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
     use baylee_core::preset::{GameType, Role, TraitorTable};
@@ -819,6 +847,7 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
     view.my_role = Some(Role::Traitor);
     view.table = Some(baylee_view::TableFacts {
         final_traitor: None,
+        emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron: PlayerId::new(1),
@@ -870,6 +899,7 @@ fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
     }
     view.table = Some(baylee_view::TableFacts {
         final_traitor: None,
+        emperor: None,
         game_type: baylee_core::preset::GameType::Star,
         roles: None,
         winners: baylee_core::ids::SeatSet::new(),

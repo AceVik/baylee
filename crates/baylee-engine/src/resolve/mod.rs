@@ -2593,7 +2593,7 @@ pub(super) fn players_of(
     you: PlayerId,
     res: &Resolution,
 ) -> Vec<PlayerId> {
-    match rel {
+    let mut recipients = match rel {
         PlayerRel::OwnerOfSource => state
             .damage_source(res.source, source_version(state, res))
             .map(|source| source.owner)
@@ -2819,7 +2819,11 @@ pub(super) fn players_of(
         }
         other => eval::players(other, state, you)
             .expect("the context relations are matched above this arm"),
+    };
+    if let Some(scope) = state.scope(res.controller) {
+        recipients.retain(|&p| scope.contains(p));
     }
+    recipients
 }
 
 fn event_controller_of_resolution(state: &GameState, res: &Resolution) -> Option<PlayerId> {

@@ -9,6 +9,12 @@ everyone sees every role, including in the last frame of a replay. The
 result names the Traitor even if the card stayed down throughout play.
 Star keeps both neighbours on the board as neutral players.
 
+In [Emperor](emperor.md) the seat bar identifies the emperor and both
+generals. The seat hint explains range, including for a distant player
+whose board remains visible. Select a ready creature to find deployment,
+confirm the activation, then choose a teammate. Mouse, touch and controller
+use the same ability and target choices.
+
 The priority row opens the granted-actions sheet. Pick a permanent,
 spell or ability and confirm the reveal in one action. A reveal alone
 never holds up an automatic pass. The same goes for a planar roll at

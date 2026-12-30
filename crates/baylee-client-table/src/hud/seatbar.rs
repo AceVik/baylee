@@ -403,6 +403,40 @@ fn with_role(lang: Lang, display: String, card: Option<baylee_core::preset::Role
     format!("{} · {display}", label.text(lang))
 }
 
+fn emperor_name(view: &PlayerView, lang: Lang, player: PlayerId, display: String) -> String {
+    if view.table.and_then(|table| table.emperor).is_none() {
+        return display;
+    }
+    let label = if player == baylee_view::EmperorTable::emperor(player) {
+        Phrase::RoleEmperor
+    } else {
+        Phrase::RoleGeneral
+    };
+    format!("{} · {display}", label.text(lang))
+}
+
+fn emperor_hint(
+    view: &PlayerView,
+    reader: Option<PlayerId>,
+    lang: Lang,
+    player: PlayerId,
+    display: String,
+) -> String {
+    let Some(ring) = view.table.and_then(|table| table.emperor) else {
+        return display;
+    };
+    let label = if reader.is_some_and(|p| !ring.in_range(p, player)) {
+        Phrase::EmperorOutOfRange
+    } else {
+        Phrase::EmperorRules
+    };
+    format!(
+        "{} · {}",
+        emperor_name(view, lang, player, display),
+        label.text(lang)
+    )
+}
+
 impl SeatStructure {
     fn of(duel: &Duel, player: PlayerId) -> Option<Self> {
         let view = duel.view.as_ref()?;
@@ -897,7 +931,7 @@ fn spawn_bar(
                     node
                 }
                 Cell::Name => name(
-                    commands, lang, reader, statics, seat, roles, ai, fonts, width, height,
+                    commands, lang, reader, view, statics, seat, roles, ai, fonts, width, height,
                 ),
                 Cell::Life => life(commands, seat, fonts, width, height, density),
                 Cell::Count(zone) => count(commands, view, seat, zone, fonts, width, height),
@@ -1241,6 +1275,7 @@ fn name(
     commands: &mut Commands,
     lang: Lang,
     reader: Option<PlayerId>,
+    view: &PlayerView,
     statics: Option<&GameStatic>,
     seat: &SeatView,
     (role, card): (SeatRole, Option<baylee_core::preset::Role>),
@@ -1256,7 +1291,7 @@ fn name(
         .filter(|&kind| kind != AiKind::House || role != SeatRole::House)
         .map(crate::aibadge::glyph);
     let display = glyph::mcp_roster_profile(&display).map_or(display, |(_, name)| name);
-    let display = with_role(lang, display, card);
+    let display = emperor_name(view, lang, player, with_role(lang, display, card));
     let mut node = cell_node(width, height);
     node.justify_content = JustifyContent::FlexStart;
     node.overflow = Overflow::clip_x();

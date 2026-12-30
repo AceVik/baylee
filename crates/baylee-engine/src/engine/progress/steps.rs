@@ -461,6 +461,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         if next_step == Step::CombatBegin {
+            self.state.begin_defender_choice();
             // A combat phase begins with its beginning of combat step
             // (CR 506.1); a skipped one never reaches it.
             let phases = &mut self.state.per_turn.combat_phases;

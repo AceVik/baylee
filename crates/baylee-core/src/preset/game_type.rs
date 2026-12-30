@@ -244,15 +244,14 @@ impl GameType {
         self.rules().seats
     }
 
-    /// Chair assignments for a new table. Only ordinary teams and Giants
-    /// assign public teams in the preset. Never resize an existing room here.
+    /// Chair assignments for a new table. Never resize an existing room here.
     #[must_use]
     pub fn initial_teams(self, chairs: usize) -> Option<Vec<Option<u8>>> {
         if !self.seat_bounds().contains(&chairs) {
             return None;
         }
         let mut teams = vec![None; chairs];
-        if matches!(self, Self::Teams | Self::TwoHeadedGiant) {
+        if matches!(self, Self::Teams | Self::TwoHeadedGiant | Self::Emperor) {
             let (left, right) = teams.split_at_mut(chairs.div_ceil(2));
             left.fill(Some(1));
             right.fill(Some(2));
@@ -280,6 +279,7 @@ impl GameType {
                 | Self::TwoHeadedGiant
                 | Self::Star
                 | Self::Traitor
+                | Self::Emperor
         )
     }
 
@@ -303,7 +303,7 @@ impl GameType {
         if !self.seat_bounds().contains(&chairs) {
             return Err(PresetError::GameTypeSeats(self));
         }
-        if (has_teams && !matches!(self, Self::Teams | Self::TwoHeadedGiant))
+        if (has_teams && !matches!(self, Self::Teams | Self::TwoHeadedGiant | Self::Emperor))
             || giant != (self == Self::TwoHeadedGiant)
         {
             return Err(PresetError::GameTypeConflict);
@@ -329,6 +329,13 @@ impl GameType {
         let giant = setup.two_headed_giant;
         let kind = Self::resolve(chairs, has_teams, giant, setup.game_type.as_ref());
         kind.validate_combination(chairs, has_teams, giant, &setup.modes)?;
+        if kind == Self::Emperor
+            && setup
+                .loop_policy
+                .is_some_and(|p| p != super::LoopPolicy::CompRulesDraw)
+        {
+            return Err(PresetError::GameTypeConflict);
+        }
         if let Some(SpecialGameType::HiddenTeams(settings)) = &setup.game_type
             && (settings.top_cards == 0
                 || !(2..=chairs).contains(&settings.sizes.len())
@@ -367,8 +374,24 @@ impl GameType {
         let giant = house.two_headed_giant;
         let kind = Self::resolve(chairs, teams, giant, house.game_type.as_ref());
         if let Some(special) = &house.game_type {
-            if !matches!(special, SpecialGameType::Star | SpecialGameType::Traitor(_)) {
+            if !matches!(
+                special,
+                SpecialGameType::Star | SpecialGameType::Traitor(_) | SpecialGameType::Emperor
+            ) {
                 return Err(PresetError::UnsupportedGameType);
+            }
+            if kind == Self::Emperor && house.loop_policy != super::LoopPolicy::CompRulesDraw {
+                return Err(PresetError::GameTypeConflict);
+            }
+            if kind == Self::Emperor
+                && teams
+                && preset
+                    .seats
+                    .iter()
+                    .enumerate()
+                    .any(|(i, seat)| seat.team != Some(if i < 3 { 1 } else { 2 }))
+            {
+                return Err(PresetError::GameTypeConflict);
             }
             if let SpecialGameType::Traitor(settings) = special
                 && !settings.valid()

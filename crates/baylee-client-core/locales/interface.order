@@ -7201,3 +7201,14 @@ DiceBeginsYou
 DiceTied
 FlipWon
 FlipLost
+RoleEmperor
+RoleGeneral
+EmperorRules
+EmperorDeploy
+EmperorOutOfRange
+EmperorDefend
+EmperorNoPlanes
+LostEmperorYou
+LostEmperorOther
+LogLostEmperorYou
+EmperorUnavailable

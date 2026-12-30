@@ -1636,6 +1636,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         panic!("opponent chooser requires an activation announcement")
                     }
                 };
+                self.state
+                    .restrict_choices(chooser, &mut options, &mut player_options);
                 let (etb_x, div_total) =
                     match self.trigger_abilities(&t).get(t.ability_index as usize) {
                         Some(AbilityDef::Triggered {

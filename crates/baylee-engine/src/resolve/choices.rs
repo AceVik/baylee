@@ -65,6 +65,7 @@ pub(super) fn counter_choice_recipients(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
+        | TargetSpec::AnyTeammate
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => {
             (Vec::new(), live_players(res.target_players))

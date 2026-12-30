@@ -948,7 +948,7 @@ impl<'a> Table<'a> {
             return true;
         }
         if let Some(table) = self.view.table {
-            return table.roles.is_some() && !table.opponents(a, b);
+            return (table.roles.is_some() || table.emperor.is_some()) && !table.opponents(a, b);
         }
         let side = |p: PlayerId| {
             self.context
@@ -963,7 +963,22 @@ impl<'a> Table<'a> {
     fn game_type(&self, text: &mut String) {
         let Some(table) = self.view.table else { return };
         let me = self.view.seat;
-        if let Some(roles) = table.roles {
+        if let Some(ring) = table.emperor {
+            let emperor = baylee_view::EmperorTable::emperor(me);
+            let seen = self
+                .view
+                .seats
+                .iter()
+                .filter(|s| ring.in_range(me, s.player))
+                .map(|s| Self::player_id(s.player))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(
+                text,
+                "Emperor. Protect {}. If your emperor loses, your team loses. Your range this turn includes {seen}. Only one adjacent enemy may be attacked. At sorcery speed, tap a ready creature to give it to a target teammate in range.",
+                Self::player_id(emperor)
+            );
+        } else if let Some(roles) = table.roles {
             let _ = writeln!(
                 text,
                 "Traitor. Baron {}. Truce rounds left: {}. During the truce neither side may attack or target the other side or its permanents.",

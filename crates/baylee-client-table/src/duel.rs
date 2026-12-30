@@ -21,6 +21,27 @@ impl Duel {
         }
     }
 
+    fn prompt_for_shelf(&self) -> Option<baylee_client_core::interaction::Prompt> {
+        self.cast_menu
+            .as_ref()
+            .map(CastMenu::prompt)
+            .or_else(|| {
+                // Read against the view, which shows whose library a
+                // question is about when it is another player's.
+                self.interaction.as_ref().map(|i| {
+                    self.view
+                        .as_ref()
+                        .map_or_else(|| i.prompt(), |v| i.prompt_in(v))
+                        .with_mulligans(&self.mulligans)
+                })
+            })
+            .or_else(|| {
+                self.view
+                    .as_ref()
+                    .and_then(baylee_client_core::interaction::Prompt::after_keeping)
+            })
+    }
+
     /// The sentence the shelf speaks, if any: the client's own cast chooser
     /// while it stands, else the question being asked, else — with no
     /// question — the opening-hand wait (`Prompt::after_keeping`). Nothing
@@ -48,25 +69,7 @@ impl Duel {
         if self.my_seat_eliminated() {
             return Some(self.after_loss(lang));
         }
-        let prompt = self
-            .cast_menu
-            .as_ref()
-            .map(CastMenu::prompt)
-            .or_else(|| {
-                // Read against the view, which shows whose library a
-                // question is about when it is another player's.
-                self.interaction.as_ref().map(|i| {
-                    self.view
-                        .as_ref()
-                        .map_or_else(|| i.prompt(), |v| i.prompt_in(v))
-                        .with_mulligans(&self.mulligans)
-                })
-            })
-            .or_else(|| {
-                self.view
-                    .as_ref()
-                    .and_then(baylee_client_core::interaction::Prompt::after_keeping)
-            })?;
+        let prompt = self.prompt_for_shelf()?;
         // Whose turn it is, for the one line that changes with it. A seat
         // holds priority on every turn at the table, so the bar has to be
         // told which one this is or it says "Your move" through the whole
@@ -93,6 +96,20 @@ impl Duel {
                 .and_then(|v| v.owed.filter(|_| v.awaiting == Some(v.seat)))
         {
             return Some(baylee_client_core::interaction::payment_line(lang, payment));
+        }
+        if matches!(
+            prompt,
+            baylee_client_core::interaction::Prompt::ChoosePlayer { .. }
+        ) && self
+            .view
+            .as_ref()
+            .is_some_and(|v| v.table.is_some_and(|t| t.emperor.is_some()))
+        {
+            return Some(
+                baylee_client_core::i18n::Phrase::EmperorDefend
+                    .text(lang)
+                    .to_owned(),
+            );
         }
         let mut headline = prompt.headline_naming_targets(
             lang,
@@ -1785,7 +1802,8 @@ impl Duel {
         self.cues
             .note_question(self.interaction.as_ref().is_some_and(Interaction::is_mine));
         if let Some(result) = self.ending() {
-            let outcome = baylee_client_core::interaction::outcome(result, seat, self.my_team());
+            let result = self.result_for(seat, *result);
+            let outcome = baylee_client_core::interaction::outcome(&result, seat, self.my_team());
             self.cues.note_ending(outcome);
         }
         // Decided here and not per frame: a panel that re-decided
@@ -2093,6 +2111,30 @@ impl Duel {
     #[must_use]
     pub fn asking_tap(&self) -> Option<u32> {
         self.ability_menu.and(self.ability_tap)
+    }
+
+    /// CR 104.4e–h. A seat can have drawn even though a team won
+    /// after the drawing seats left. The public result stays intact.
+    #[must_use]
+    pub fn result_for(
+        &self,
+        player: baylee_core::ids::PlayerId,
+        result: baylee_engine::win::GameResult,
+    ) -> baylee_engine::win::GameResult {
+        if !self.watching
+            && self
+                .view
+                .as_ref()
+                .and_then(|v| v.table)
+                .and_then(|t| t.emperor)
+                .is_some_and(|ring| ring.drawn.contains(player))
+        {
+            return baylee_engine::win::GameResult {
+                winner: None,
+                reason: baylee_engine::win::EndReason::Draw,
+            };
+        }
+        result
     }
 
     /// The local seat's side, if the table has sides at all.

@@ -278,6 +278,7 @@ pub fn spawn_finish(
 
     let root = spawn_finish_root(&mut commands);
     let style = result::Style::for_game(&duel, *result);
+    let local = duel.result_for(seat, *result);
 
     let sheet = commands
         .spawn((
@@ -318,7 +319,7 @@ pub fn spawn_finish(
     commands.entity(root).add_child(sheet);
     if duel.closed.is_none()
         && !duel.watching
-        && let Some(won) = baylee_client_core::interaction::outcome(result, seat, team).won()
+        && let Some(won) = baylee_client_core::interaction::outcome(&local, seat, team).won()
         && let Some(mut lights) = lights
     {
         crate::ambience::finale::stage(&mut commands, &mut lights, root, sheet, won);
@@ -333,7 +334,7 @@ pub fn spawn_finish(
         style,
         Said {
             lang,
-            result,
+            result: &local,
             seat,
             team,
             losses: result_lines(lang, duel.view.as_ref(), statics, seat),

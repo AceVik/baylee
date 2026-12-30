@@ -472,6 +472,7 @@ fn options(
         .filter(|o| o.zone == Zone::Stack)?;
     let req = dependent::requirement(obj, retarget, retarget.was[slot].0, None)?;
     let (mut objects, mut players) = eval::stack_retarget_options(state, obj, &req.spec);
+    state.restrict_choices(res.controller, &mut objects, &mut players);
     objects.retain(|id| {
         let Some(reference) = state.source_identity(*id) else {
             return false;

@@ -51,7 +51,9 @@ pub(super) fn requirements(record: &[u8]) -> Option<(Variant, bool, u32)> {
     let variant = crate::engine::execution::standard_variant(header.preset.house_rules.loop_policy);
     let specialized = match header.preset.house_rules.game_type {
         None => false,
-        Some(SpecialGameType::Star | SpecialGameType::Traitor(_)) => true,
+        Some(SpecialGameType::Star | SpecialGameType::Traitor(_) | SpecialGameType::Emperor) => {
+            true
+        }
         Some(_) => return None,
     };
     let modes = &header.preset.house_rules.modes;

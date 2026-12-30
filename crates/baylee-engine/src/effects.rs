@@ -1563,27 +1563,29 @@ fn granted_worded<'a>(
         .may_grant_activated()
         .then(|| state.object(source))
         .flatten();
-    effects.flat_map(move |(fx, text)| {
-        state
-            .effects
-            .grants
-            .for_effect(fx.id)
-            .filter_map(move |mut grant| {
-                let obj = obj?;
-                if grant.origin_donor == Some(source)
-                    || grant
-                        .recipient
-                        .is_some_and(|r| r.object != source || r.version != obj.version)
-                    || !applies_to(state, fx, obj)
-                {
-                    return None;
-                }
-                if grant.provenance.is_none() {
-                    grant.text = text.unwrap_or_else(|| state.effect_text(fx));
-                }
-                Some(grant)
-            })
-    })
+    effects
+        .flat_map(move |(fx, text)| {
+            state
+                .effects
+                .grants
+                .for_effect(fx.id)
+                .filter_map(move |mut grant| {
+                    let obj = obj?;
+                    if grant.origin_donor == Some(source)
+                        || grant
+                            .recipient
+                            .is_some_and(|r| r.object != source || r.version != obj.version)
+                        || !applies_to(state, fx, obj)
+                    {
+                        return None;
+                    }
+                    if grant.provenance.is_none() {
+                        grant.text = text.unwrap_or_else(|| state.effect_text(fx));
+                    }
+                    Some(grant)
+                })
+        })
+        .chain(std::iter::once_with(move || GrantedAbility::deploy(state, source)).flatten())
 }
 
 /// Whether a continuous effect reaches `obj`.
@@ -1737,6 +1739,9 @@ pub(crate) fn applies_to_snapshot(
     fx: &ContinuousEffect,
     obj: &crate::object::GameObject,
 ) -> bool {
+    if !state.object_in_range(fx.controller, obj.id) {
+        return false;
+    }
     if matches!(fx.filter, EffectFilter::ObjectIs(..)) && !fx.filter.names(obj) {
         return false;
     }

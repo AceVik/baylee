@@ -1,6 +1,6 @@
 # The trained AI (`BayleeKI`)
 
-Star and Traitor use the house for every decision, including opening
+Star, Traitor and [Emperor](emperor.md) use the house for every decision, including opening
 choices, passes and draws. The live adapter reports these as house
 answers under `game_type`. The policy has no representation for these
 alliances. Traitor decisions are excluded from the live diagnostic journal.

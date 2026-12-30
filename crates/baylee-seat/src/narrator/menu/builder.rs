@@ -1605,6 +1605,9 @@ impl Builder<'_, '_> {
         use baylee_engine::choice::{
             PLOT_CARD, PREPARED_CAST, TURN_FACE_UP, door_to_unlock, granted_slot,
         };
+        if index == baylee_engine::choice::DEPLOY_CREATURE {
+            return "Deploy — tap to give this creature to a target teammate".into();
+        }
         let table = self.table;
         let named = table.named(source);
         if let Some(slot) = granted_slot(index) {

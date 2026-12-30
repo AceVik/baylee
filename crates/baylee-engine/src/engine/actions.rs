@@ -853,6 +853,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (Pending::ChoosePlayer { player: p, .. }, PlayerAction::ChoosePlayer(chosen))
                 if *p == player =>
             {
+                if self.state.choosing_defender() {
+                    self.state.choose_defender(Some(chosen));
+                    self.awaiting_answer = false;
+                    self.run_until_choice();
+                    return Ok(());
+                }
                 if self
                     .cast_wizard
                     .as_ref()

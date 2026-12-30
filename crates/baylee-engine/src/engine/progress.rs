@@ -574,12 +574,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // which nobody is asked anything, so it is the only place a game can
         // loop without a player being able to stop it (see `crate::loops`).
         let mut watch = D::Segment::default();
+        let mut segment_start = 0;
         loop {
             if let Some(result) = self.state.game_end
                 && self.state.has_variant()
             {
                 self.end_game(result);
                 return;
+            }
+            // CR 506.2a. Choose before beginning-of-combat triggers
+            // reach the stack, including after a concession during the ask.
+            if self.state.choosing_defender() {
+                let player = self.state.turn.active;
+                let enemies = self.state.adjacent_enemies(player);
+                if enemies.len() > 1 {
+                    self.pending = Pending::ChoosePlayer {
+                        player,
+                        options: enemies.iter().collect(),
+                    };
+                    self.awaiting_answer = true;
+                    return;
+                }
+                self.state.choose_defender(enemies.iter().next());
             }
             if self.offer_counter_order() || self.advance_combat_damage() {
                 return;
@@ -617,8 +633,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 continue;
             }
+            if self.state.is_emperor_game() && !watch.confirming() {
+                segment_start = self.state.journal.len();
+            }
             if let Some(period) = watch.observe(|| self.state.loop_signature())
-                && self.on_loop_detected(period)
+                && self.finish_loop(period, segment_start)
             {
                 return;
             }

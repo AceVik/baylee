@@ -1,0 +1,11 @@
+RoleEmperor = 皇帝
+EmperorUnavailable = 皇帝模式下無法使用：{ $card }
+RoleGeneral = 將軍
+EmperorRules = 每位皇帝由兩名將軍保護。皇帝落敗，全隊落敗。
+EmperorDeploy = 調遣 · 橫置此生物，將它交給一名隊友
+EmperorOutOfRange = 本回合超出影響範圍
+EmperorDefend = 選擇一名相鄰的對手進行攻擊
+EmperorNoPlanes = 競逐時空中的時空不受影響範圍限制。皇帝模式暫不支援這項例外。
+LostEmperorYou = 你的皇帝已落敗
+LostEmperorOther = { $player } 所在隊伍的皇帝已落敗
+LogLostEmperorYou = 皇帝落敗，{ $you_object } 也隨之落敗

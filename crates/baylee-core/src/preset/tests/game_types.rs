@@ -177,7 +177,6 @@ fn a_future_type_never_becomes_an_ordinary_table() {
             sizes: vec![2, 3],
             top_cards: 10,
         }),
-        SpecialGameType::Emperor,
         SpecialGameType::Archenemy,
     ] {
         let room = RoomSetup {
@@ -195,6 +194,41 @@ fn a_future_type_never_becomes_an_ordinary_table() {
         game.house_rules.game_type = Some(special);
         assert_eq!(game.validate(), Err(PresetError::UnsupportedGameType));
     }
+}
+
+#[test]
+fn emperor_chairs_determine_the_teams() {
+    let mut room = RoomSetup {
+        game_type: Some(SpecialGameType::Emperor),
+        ..RoomSetup::default()
+    };
+    room.validate_for_host(6).unwrap();
+    room.loop_policy = Some(LoopPolicy::Off);
+    assert!(room.validate_for_host(6).is_err());
+    room.loop_policy = None;
+    room.modes = TableModes::supported();
+    assert_eq!(
+        room.validate_for_host(6).unwrap_err(),
+        "Emperor does not yet support Planechase because planes ignore range of influence."
+    );
+    let mut game = preset(6, 1, 0);
+    game.house_rules.game_type = Some(SpecialGameType::Emperor);
+    game.house_rules.loop_policy = LoopPolicy::CompRulesDraw;
+    assert!(game.validate().is_ok());
+    let teams = GameType::Emperor.initial_teams(6).unwrap();
+    assert_eq!(teams, [1, 1, 1, 2, 2, 2].map(Some));
+    for (seat, team) in game.seats.iter_mut().zip(teams) {
+        seat.team = team;
+    }
+    assert!(game.validate().is_ok());
+    game.seats[0].team = Some(2);
+    assert_eq!(game.validate(), Err(PresetError::GameTypeConflict));
+    game.seats[0].team = Some(1);
+    game.seats.pop();
+    assert_eq!(
+        game.validate(),
+        Err(PresetError::GameTypeSeats(GameType::Emperor))
+    );
 }
 
 #[test]

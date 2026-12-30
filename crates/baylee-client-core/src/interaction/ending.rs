@@ -125,6 +125,7 @@ pub const fn loss_phrases(cause: LossCause) -> (Phrase, Phrase) {
         ),
         LossCause::Conceded => (Phrase::LostConcededYou, Phrase::LostConcededOther),
         LossCause::Effect => (Phrase::LostEffectYou, Phrase::LostEffectOther),
+        LossCause::Emperor => (Phrase::LostEmperorYou, Phrase::LostEmperorOther),
     }
 }
 

@@ -611,6 +611,7 @@ const fn log_loss(cause: LossCause) -> Option<Phrase> {
         LossCause::CommanderDamage => Some(Phrase::LogLostCommanderDamageYou),
         LossCause::Conceded => Some(Phrase::LogLostConcededYou),
         LossCause::Effect => Some(Phrase::LogLostEffectYou),
+        LossCause::Emperor => Some(Phrase::LogLostEmperorYou),
     }
 }
 

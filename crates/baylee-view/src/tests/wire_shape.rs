@@ -550,7 +550,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // The fingerprint reads `log.rs` and `lib.rs` again from here on, which it
     // had missed since `shown_hands.rs` before them has tests.
     // 120: public table facts and final deal, the seat's own role and the reveal offer.
-    const RECORDED: (u32, u64) = (120, 387_878_509_658_036_587);
+    // 121: Emperor's public range, defender and draw masks, and loss cause.
+    const RECORDED: (u32, u64) = (121, 10_497_795_454_110_165_895);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

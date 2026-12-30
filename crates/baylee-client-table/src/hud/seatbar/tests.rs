@@ -3,12 +3,45 @@ use baylee_client_core::test_support::ViewBuilder;
 use baylee_view::SeatIdentity;
 
 #[test]
+fn emperor_labels_follow_reach_and_local_draws() {
+    use baylee_core::ids::SeatSet;
+    let mut view = ViewBuilder::new(6).build();
+    let me = PlayerId::new(0);
+    let far = PlayerId::new(4);
+    let mut reach = [SeatSet::new(); 6];
+    reach[0] = [0, 1, 5].map(PlayerId::new).into_iter().collect();
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Emperor,
+        roles: None,
+        winners: SeatSet::new(),
+        final_traitor: None,
+        emperor: Some(baylee_view::EmperorTable {
+            reach,
+            adjacent: [SeatSet::new(); 6],
+            defender: None,
+            drawn: [me].into_iter().collect(),
+        }),
+    });
+    assert!(emperor_hint(&view, Some(me), Lang::En, far, "B".into()).contains("Out of range"));
+    assert!(emperor_name(&view, Lang::De, far, "B".into()).starts_with("Kaiser"));
+    let mut duel = crate::Duel::default();
+    duel.receive_view(view);
+    let result = baylee_engine::win::GameResult {
+        winner: Some(baylee_engine::win::Victor::Team(2)),
+        reason: baylee_engine::win::EndReason::LastTeamStanding,
+    };
+    assert_eq!(duel.result_for(me, result).winner, None);
+    assert_eq!(duel.result_for(far, result), result);
+}
+
+#[test]
 fn a_role_label_comes_from_the_public_cards_or_the_readers_own_card() {
     use baylee_core::preset::{GameType, Role, TraitorTable};
     let mut view = ViewBuilder::new(5).build();
     let [baron, other] = [1, 2].map(PlayerId::new);
     view.table = Some(baylee_view::TableFacts {
         final_traitor: None,
+        emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron,
@@ -132,6 +165,7 @@ fn draw(mut commands: Commands, asked: Res<Asked>, fonts: Res<UiFonts>) {
         &mut commands,
         asked.lang,
         Some(asked.view.seat),
+        &asked.view,
         Some(&asked.statics),
         seat,
         (asked.role, role_card(&asked.view, seat.player)),

@@ -205,6 +205,7 @@ mod tests {
         let mut view = ViewBuilder::new(5).build();
         view.table = Some(baylee_view::TableFacts {
             final_traitor: None,
+            emperor: None,
             game_type: baylee_core::preset::GameType::Star,
             roles: None,
             winners: baylee_core::ids::SeatSet::new(),

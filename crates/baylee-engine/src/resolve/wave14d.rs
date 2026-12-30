@@ -56,6 +56,7 @@ fn resolve_player_spec(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
+        | TargetSpec::AnyTeammate
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => {
             let mut players: Vec<PlayerId> = res
@@ -533,6 +534,7 @@ fn resolve_shield_recipients(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
+        | TargetSpec::AnyTeammate
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => {
             for p in res.target_players.iter().filter(|p| !state.has_left(*p)) {

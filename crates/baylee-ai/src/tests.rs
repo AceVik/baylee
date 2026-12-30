@@ -439,6 +439,7 @@ fn a_house_traitor_waits_through_the_truce_then_removes_a_peasants_threat_only()
     v.my_role = Some(Role::Traitor);
     v.table = Some(baylee_view::TableFacts {
         final_traitor: None,
+        emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron,

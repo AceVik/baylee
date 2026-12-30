@@ -65,6 +65,10 @@ impl crate::state::GameState {
         {
             return;
         }
+        if self.is_emperor_game() {
+            crate::sba::emperor_effect_win(self, player);
+            return;
+        }
         let winner = self
             .traitor_victor(player)
             .unwrap_or_else(|| match self.side_of(player) {

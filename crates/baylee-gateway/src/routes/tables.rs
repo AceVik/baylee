@@ -388,6 +388,31 @@ fn table_preset(
     preset.house_rules = game.house_rules.clone();
     baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+    if matches!(
+        game.setup.game_type,
+        Some(baylee_core::preset::SpecialGameType::Emperor)
+    ) {
+        // The unassigned house list is public. Do not name a player's
+        // choice, including a deck chosen for a house seat.
+        for (seat, spec) in game.seats.iter().zip(&preset.seats) {
+            if seat.kind == lobby::SeatKind::Ai && !seat.assigned() {
+                super::game_types::check_emperor_cards(
+                    spec.deck
+                        .iter()
+                        .chain(&spec.commanders)
+                        .chain(&spec.sideboard)
+                        .map(|c| c.card),
+                )?;
+            }
+        }
+    }
+    // This request comes from the host, who may not see other lists.
+    if baylee_engine::emperor::unavailable_at_table(&preset, baylee_cards::by_index).is_some() {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "A deck is unavailable in Emperor.",
+        ));
+    }
     if !game.setup.modes.is_none() {
         let cards = preset
             .house_rules
@@ -408,6 +433,32 @@ fn table_preset(
         .validate()
         .map_err(|why| err_saying(StatusCode::CONFLICT, why.to_string()))?;
     Ok(preset)
+}
+
+/// Check the whole pool so starting the table cannot reveal the draw.
+fn hold_emperor_decks(
+    preset: &baylee_core::preset::GamePreset,
+    decks: &lobby::lineup::Decks,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if matches!(
+        preset.house_rules.game_type,
+        Some(baylee_core::preset::SpecialGameType::Emperor)
+    ) {
+        let cards = decks.iter().flatten().flat_map(|d| {
+            d.main
+                .iter()
+                .chain(&d.sideboard)
+                .chain(&d.commanders)
+                .map(|c| c.index)
+        });
+        if baylee_engine::emperor::unavailable(cards, baylee_cards::by_index).is_some() {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "A deck is unavailable in Emperor.",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Holds every deck of a set up to this gateway's blocks, as [`room_preset`]
@@ -559,6 +610,7 @@ pub(crate) async fn try_start(
         return Ok(false);
     };
     hold_the_sets(&state.blocks, &decks)?;
+    hold_emperor_decks(&plan.preset, &decks)?;
     know_the_sets(state, &decks).await?;
     let mut preset = plan.preset.clone();
     hydrate_rules(state, &mut preset).await?;
