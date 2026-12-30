@@ -7119,3 +7119,12 @@ LogPlaneswalkedYou
 LogPlaneswalked
 LogPlaneStart
 EndedStar
+RevealTraitor
+RevealTraitorHint
+RevealDestroy
+RevealCounter
+RoleBaron
+RolePeasant
+RoleTraitor
+TruceRounds
+OtherTurns

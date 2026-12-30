@@ -162,3 +162,5 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
 
 #[cfg(test)]
 mod star;
+#[cfg(test)]
+mod traitor;

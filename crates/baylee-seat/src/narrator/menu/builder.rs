@@ -907,6 +907,18 @@ impl Builder<'_, '_> {
         use baylee_cards_dsl::SpecialActionCost;
         use baylee_engine::choice::GrantedActionKind;
         for offer in &legal.granted_actions {
+            if let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect {
+                let effect = choice.map_or_else(String::new, |object| {
+                    let verb = if counter { "counter" } else { "destroy" };
+                    format!(" and {verb} {}", self.table.named(object.object))
+                });
+                self.offer(
+                    format!("Reveal yourself as the Traitor{effect}. Nobody can respond."),
+                    Act::Now(PlayerAction::TakeGrantedAction { id: offer.id }),
+                    None,
+                );
+                continue;
+            }
             let cost = match offer.cost {
                 SpecialActionCost::Life(amount) => format!("pay {amount} life"),
                 SpecialActionCost::Mana(mana) => format!("pay {mana}"),
@@ -940,6 +952,7 @@ impl Builder<'_, '_> {
                 // Planechase, lane C: a line of its own, which says what the
                 // faces do and that each roll costs one more.
                 GrantedActionKind::RollPlanarDie => String::from("roll the planar die"),
+                GrantedActionKind::RevealTraitor { .. } => unreachable!("handled above"),
             };
             self.offer(
                 format!("{deadline} — {cost}: {effect} (one use)"),

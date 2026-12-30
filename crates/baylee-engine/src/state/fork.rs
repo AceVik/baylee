@@ -193,13 +193,18 @@ impl GameState {
             colorless_pays_generic_first: _,
             rules_revision: _,
             two_headed_giant: _,
-            // Star's circle is public. A new variant must account for its
-            // private state before a simulation may carry it.
-            variant: None | Some(super::variant::VariantState::Star),
+            variant,
             // The snapshot hash's cache of its own bytes; a clone starts
             // without it.
             snapshot_memo: _,
         } = self;
+        // The card sampler cannot replace a role deal or its pending offers.
+        match variant {
+            None | Some(super::variant::VariantState::Star) => {}
+            Some(super::variant::VariantState::Traitor(_)) => {
+                return Err(ForkRefusal::Continuation("role deal"));
+            }
+        }
         let idle = |value: &dyn Fn() -> bool, field: &'static str| {
             if value() {
                 Ok(())

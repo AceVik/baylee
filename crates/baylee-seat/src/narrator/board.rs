@@ -25,6 +25,11 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
             format!("You ({})", Table::player_id(p))
         } else if table.ally(p) {
             format!("{} (teammate)", Table::player_id(p))
+        } else if view
+            .table
+            .is_some_and(|facts| !facts.opponents(table.me(), p))
+        {
+            format!("{} (neutral)", Table::player_id(p))
         } else {
             format!("{} (opponent)", Table::player_id(p))
         };

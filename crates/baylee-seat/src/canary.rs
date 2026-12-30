@@ -81,6 +81,8 @@ fn empty_view(me: PlayerId) -> PlayerView {
         step: Step::Main,
         active: me,
         active_partner: None,
+        table: None,
+        my_role: None,
         awaiting: Some(me),
         deciding: SeatSet::new(),
         decision_remaining_ms: None,

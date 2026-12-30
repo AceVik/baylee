@@ -194,3 +194,5 @@ TheTablesListChanged
 ThisTablesDecksAreFixed
 TheDecksOfThisTableAreTooLong
 UnsupportedGameType
+GameTypeUpdate
+GameTypeIndividualSeats

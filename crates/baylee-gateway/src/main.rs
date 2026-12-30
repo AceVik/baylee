@@ -896,7 +896,7 @@ async fn cors(
     /// What the client is allowed to send. `authorization` is the bearer
     /// token and `content-type` is what makes a JSON body a JSON body — both
     /// are what turns an otherwise simple request into a preflighted one.
-    const ALLOW_HEADERS: &str = "authorization, content-type";
+    const ALLOW_HEADERS: &str = "authorization, content-type, x-baylee-game-types";
     /// Every method this gateway routes.
     const ALLOW_METHODS: &str = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 

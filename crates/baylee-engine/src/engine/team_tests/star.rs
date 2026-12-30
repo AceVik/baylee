@@ -40,7 +40,7 @@ fn game(first: u8, board: &[CardIndex]) -> Game {
     engine
 }
 
-fn rule(game: &mut Game, controller: PlayerId, modifier: Modifier) {
+pub(super) fn rule(game: &mut Game, controller: PlayerId, modifier: Modifier) {
     game.state.effects.register(ContinuousEffect {
         id: EffectId::new(0),
         source: None,
@@ -54,7 +54,7 @@ fn rule(game: &mut Game, controller: PlayerId, modifier: Modifier) {
     });
 }
 
-fn resolve_as(game: &mut Game, controller: PlayerId, effects: Vec<Effect>) {
+pub(super) fn resolve_as(game: &mut Game, controller: PlayerId, effects: Vec<Effect>) {
     let mut resolution = Resolution {
         source: ObjectId::NO_SOURCE,
         on_stack: ObjectId::NO_SOURCE,

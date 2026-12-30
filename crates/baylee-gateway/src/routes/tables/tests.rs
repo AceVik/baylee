@@ -130,14 +130,22 @@ fn a_room_with_one_side_is_no_game() {
 }
 
 #[test]
-fn a_special_game_type_never_reaches_a_table_plan() {
+fn the_game_type_reaches_the_table_plan_and_the_rematch() {
+    use baylee_core::preset::SpecialGameType;
     let mut game = lobby::LobbyGame::blank("table".into(), 1);
     game.seats = (0..5).map(|at| chair(at, SeatKind::Ai, None)).collect();
-    game.setup.game_type = Some(baylee_core::preset::SpecialGameType::Star);
-    assert_eq!(
-        status(table_preset(&Blocks::default(), &game, 4)),
-        Some(StatusCode::BAD_REQUEST)
-    );
+    for kind in [
+        SpecialGameType::Star,
+        SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+    ] {
+        game.setup.game_type = Some(kind);
+        let preset = table_preset(&Blocks::default(), &game, 4)
+            .map_err(|(status, _)| status)
+            .unwrap();
+        assert_eq!(preset.house_rules.game_type, game.setup.game_type);
+        let again = lobby::LobbyGame::rematch_of(&game, "again".into(), 2);
+        assert_eq!(again.setup.game_type, game.setup.game_type);
+    }
 }
 
 #[test]

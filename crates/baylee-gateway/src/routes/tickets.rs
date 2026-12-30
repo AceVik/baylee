@@ -11,6 +11,8 @@ use crate::{
 /// Never logged, and deliberately no `Debug`: both secrets ride here.
 #[derive(Deserialize)]
 pub(crate) struct WsParams {
+    #[serde(default)]
+    pub(crate) game_types: String,
     /// A ticket from `POST /ws-ticket` (#294): what a client dials with.
     #[serde(default)]
     pub(crate) ticket: Option<String>,
@@ -29,6 +31,8 @@ pub(crate) struct WsParams {
 /// Never logged, and deliberately no `Debug`: the ticket rides here.
 #[derive(Deserialize)]
 pub(crate) struct WatchParams {
+    #[serde(default)]
+    pub(crate) game_types: String,
     /// A ticket for watching this game.
     #[serde(default)]
     pub(crate) ticket: Option<String>,

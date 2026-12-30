@@ -415,6 +415,7 @@ pub(crate) async fn join_game(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        super::game_types::admit(&headers, game)?;
         game.refuse_who_saw(&account_id)?;
         // Before anything else is checked: a locked room should not tell a
         // stranger how full it is.
@@ -531,7 +532,14 @@ pub(crate) async fn take_seat(
 ) -> Result<Json<SeatGrant>, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
     let central_session = crate::central::seat_binding(&state, &headers)?;
-    let grant = claim_seat(&state, &account_id, central_session, id.clone(), None)?;
+    let grant = claim_seat(
+        &state,
+        &account_id,
+        central_session,
+        id.clone(),
+        None,
+        &headers,
+    )?;
     // A running game the gateway keeps across a restart (`keep`) is written
     // with the new token before the token is handed out: a restart that
     // brought the old one back would reopen the chair to the copy this
@@ -553,6 +561,7 @@ pub(crate) fn claim_seat(
     central_session: Option<Vec<u8>>,
     id: String,
     ranked: Option<uuid::Uuid>,
+    headers: &HeaderMap,
 ) -> Result<Json<SeatGrant>, (StatusCode, Json<ErrorBody>)> {
     let seat_token = auth::new_token();
     let (seat, challenge) = {
@@ -561,6 +570,7 @@ pub(crate) fn claim_seat(
             .games
             .get_mut(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        super::game_types::admit(headers, game)?;
         if game.ranked.map(|binding| binding.id) != ranked
             || game.ranked.is_some_and(|b| b.replica.is_some())
         {
@@ -739,6 +749,7 @@ pub(crate) async fn set_seat(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        super::game_types::admit(&headers, game)?;
         let is_host = game.host.as_ref() == Some(&account_id);
         let mut chair = game
             .seats
@@ -819,6 +830,12 @@ pub(crate) async fn set_seat(
             chair.ai = Some(profile.clone());
         }
         if let Some(team) = body.team {
+            if team != 0 && game.setup.game_type.is_some() {
+                return Err(err(
+                    StatusCode::BAD_REQUEST,
+                    "this game type requires individual seats",
+                ));
+            }
             if !is_host {
                 return Err(err(StatusCode::FORBIDDEN, "only the host arranges seats"));
             }
@@ -944,6 +961,7 @@ pub(crate) async fn set_ready(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        super::game_types::admit(&headers, game)?;
         let is_rematch = game.parent.is_some();
         let chair = game
             .seats
@@ -1020,6 +1038,7 @@ pub(crate) async fn start_room(
             .games
             .get(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        super::game_types::admit(&headers, game)?;
         if !game.hosted_by(&account_id) {
             return Err(err(StatusCode::FORBIDDEN, "only the host starts the game"));
         }

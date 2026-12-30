@@ -87,6 +87,14 @@ fn start(
             agents.pick_variant(variant, game.challenge_executor.as_deref())
         }
         .ok_or("no compatible engine capacity")?;
+        if preset.house_rules.game_type.is_some()
+            && (!execution.supports_game_types()
+                || game.ranked.is_some()
+                || game.challenge_executor.is_some()
+                || game.lab.is_some())
+        {
+            return Err("this engine does not support that game type");
+        }
         let agent = agents.connected.get_mut(&id).ok_or("the agent went away")?;
         let kind = kind.unwrap_or_else(|| TableKind::of(game));
         let order = Envelope {

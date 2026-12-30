@@ -34,7 +34,9 @@ impl Replica {
         }
         let preset: GamePreset =
             serde_json::from_slice(&setup.preset_json).map_err(|_| "invalid protected preset")?;
-        baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
+        if preset.house_rules.game_type.is_some() {
+            return Err("unsupported protected game type");
+        }
         if !ranked_duel(&preset) || preset.validate().is_err() {
             return Err("unsupported protected rules");
         }

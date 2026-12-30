@@ -880,6 +880,15 @@ pub fn apply_room_setup(
 ) -> Result<(), String> {
     setup.validate_for_host(preset.seats.len())?;
     baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
+    if preset.house_rules.game_type.is_some() && preset.house_rules.game_type != setup.game_type {
+        return Err("the game type does not match the table".into());
+    }
+    baylee_core::preset::GameType::validate_room(
+        setup,
+        preset.seats.len(),
+        preset.seats.iter().any(|s| s.team.is_some()),
+    )
+    .map_err(|why| why.to_string())?;
     // Planechase, lane C: write `setup.modes` into the house rules, with the
     // planar deck of its sets, and deal the five lands. Until then a table
     // with a mode is refused rather than started as a plain one.
@@ -887,6 +896,7 @@ pub fn apply_room_setup(
         return Err("this build plays no table modes yet".into());
     }
     let mut candidate = preset.clone();
+    candidate.house_rules.game_type.clone_from(&setup.game_type);
     candidate.house_rules.two_headed_giant = setup.two_headed_giant;
     if setup.two_headed_giant {
         // A house deck with a commander must not silently turn a 30-life
@@ -904,8 +914,12 @@ pub fn apply_room_setup(
     candidate.house_rules.mulligan_free_first = setup.free_mulligans > 0;
     for at in 0..candidate.seats.len() {
         let settings = setup.seats.get(at);
-        candidate.seats[at].starting_life = (!setup.two_headed_giant)
-            .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
+        candidate.seats[at].starting_life = (!setup.two_headed_giant
+            && !matches!(
+                setup.game_type,
+                Some(baylee_core::preset::SpecialGameType::Traitor(_))
+            ))
+        .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
         if let Some(settings) = settings {
             for (position, line) in settings.permanents.iter().enumerate() {
                 let row = baylee_core::deckrow::parse(&format!("1 {line}"))
@@ -1491,14 +1505,8 @@ mod partner_tests {
             game_type: Some(SpecialGameType::Star),
             ..RoomSetup::default()
         };
-        let before = preset.clone();
-        assert!(
-            apply_room_setup(&mut preset, &setup)
-                .unwrap_err()
-                .contains("game type")
-        );
-        assert_eq!(preset, before);
-        preset.house_rules.game_type = setup.game_type;
+        apply_room_setup(&mut preset, &setup).unwrap();
+        assert_eq!(preset.house_rules.game_type, setup.game_type);
         assert!(apply_room_setup(&mut preset, &RoomSetup::default()).is_err());
     }
 

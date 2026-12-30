@@ -245,7 +245,7 @@ pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
             return Err(JobError::Failed);
         }
     };
-    let variant = execution::variant(&record.data).ok_or(JobError::Failed)?;
+    let (variant, specialized) = execution::requirements(&record.data).ok_or(JobError::Failed)?;
     let job_id = format!("{JOB_PREFIX}{}", auth::new_id());
     let started = Instant::now();
     let token = auth::new_token();
@@ -272,6 +272,9 @@ pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
         let Some((agent_id, execution)) = agents.pick_variant(variant, None) else {
             return Err(JobError::NoCapacity);
         };
+        if specialized && !execution.supports_game_types() {
+            return Err(JobError::NoCapacity);
+        }
         let start = Envelope {
             msg: Some(v1::envelope::Msg::StartEngine(v1::StartEngine {
                 game_id: job_id.clone(),

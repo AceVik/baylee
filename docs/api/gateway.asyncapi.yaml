@@ -6828,6 +6828,11 @@ channels:
               description: >-
                 A single-use ticket bought for this seat with `POST /ws-ticket` and the seat
                 token
+            game_types:
+              type: string
+              description: >-
+                Comma-separated game types this client understands. Required for Star and
+                Traitor.
             protocol:
               type: integer
               format: int64
@@ -6846,6 +6851,7 @@ channels:
               deprecated: true
           required:
           - ticket
+          - game_types
           - protocol
           - token
         bindingVersion: "0.1.0"
@@ -10673,6 +10679,11 @@ channels:
               description: >-
                 A single-use ticket bought for watching this game with `POST /ws-ticket` and
                 the session
+            game_types:
+              type: string
+              description: >-
+                Comma-separated game types this client understands. Required for Star and
+                Traitor.
             protocol:
               type: integer
               format: int64
@@ -10687,6 +10698,7 @@ channels:
               description: "`true` asks for `AdministratorTable` as well. Only with an administrator's ticket; with a spectator's it changes nothing"
           required:
           - ticket
+          - game_types
           - protocol
           - everything
         bindingVersion: "0.1.0"

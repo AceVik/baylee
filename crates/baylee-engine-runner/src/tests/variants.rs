@@ -3,17 +3,32 @@ use baylee_core::preset::LoopPolicy;
 use baylee_engine::engine::NoLoopDetection;
 
 #[test]
-fn a_special_game_type_is_refused_even_in_a_complete_engine_order() {
+fn a_special_game_type_is_preserved_in_a_complete_engine_order() {
     let mut preset = duel(60);
     preset.seats.resize(5, preset.seats[1].clone());
     preset.house_rules.game_type = Some(baylee_core::preset::SpecialGameType::Star);
     preset.validate().unwrap();
     let mut runner = EngineRunner::new();
-    let refused = setup(&mut runner, &preset);
-    assert!(runner.session().is_none());
-    assert!(matches!(refused.as_slice(), [Envelope {
-        msg: Some(v1::envelope::Msg::GameEnded(end))
-    }] if end.reason.contains("game type") && end.winners.is_empty()));
+    setup(&mut runner, &preset);
+    assert!(runner.session().unwrap().state().has_variant());
+}
+
+#[test]
+fn traitor_never_broadcasts_a_seats_private_reasoning() {
+    let mut preset = duel(60);
+    preset.seats.resize(5, preset.seats[1].clone());
+    preset.house_rules.game_type = Some(baylee_core::preset::SpecialGameType::Traitor(
+        baylee_core::preset::TraitorSettings::default(),
+    ));
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &preset);
+    assert!(runner.session().unwrap().state().traitor_table().is_some());
+    runner.attached.push(1);
+    assert!(
+        runner
+            .reasoning(baylee_core::ids::PlayerId::new(0), v1::AiLog::default())
+            .is_empty()
+    );
 }
 
 #[test]

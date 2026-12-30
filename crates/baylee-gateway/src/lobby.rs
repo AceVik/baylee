@@ -721,7 +721,13 @@ impl LobbyGame {
     /// Whether every occupied chair can enter the game.
     #[must_use]
     pub fn all_ready(&self) -> bool {
-        !self.places.offers.iter().any(|o| o.setup)
+        (self.setup.game_type.is_none()
+            || (self.lab.is_none()
+                && self.ranked.is_none()
+                && self.challenge_executor.is_none()
+                && self.setup.validate_for_host(self.seats.len()).is_ok()
+                && self.seats.iter().all(|s| s.team.is_none())))
+            && !self.places.offers.iter().any(|o| o.setup)
             && (!self.setup.two_headed_giant
                 || baylee_core::preset::two_headed_giant_teams(self.seats.iter().map(|s| s.team)))
             && self.seats.iter().all(|seat| {

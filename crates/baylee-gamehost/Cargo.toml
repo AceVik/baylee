@@ -63,7 +63,7 @@ baylee-draft.workspace = true
 # `Session::fork_for` is tested here (`session/tests/simulation.rs`) as the
 # engine tests its own fork: a dev edge, which neither a `--bin` build nor
 # `cargo dev gate shipped-features`'s graph follows.
-baylee-engine = { workspace = true, features = ["fork"] }
+baylee-engine = { workspace = true, features = ["fork", "test-support"] }
 # Its tests, and the AI's that play through it, run the host as the engine
 # server and the client's table ship it: with `foresight`. A `--workspace`
 # build turned it on through those crates; CI's `host` group selects neither

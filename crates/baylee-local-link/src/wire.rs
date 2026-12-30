@@ -207,8 +207,12 @@ fn a_special_game_type_never_selects_an_ordinary_local_engine() {
         execution: None,
     };
     let record = serde_json::to_vec(&header).unwrap();
-    assert!(open.preset().unwrap_err().contains("game type"));
-    assert!(recorded_preset(&record).unwrap_err().contains("game type"));
+    let current = open.preset().unwrap();
+    assert_eq!(current.house_rules.game_type, Some(SpecialGameType::Star));
+    assert_eq!(recorded_preset(&record).unwrap(), current);
+    let mut old = Contract::new(current.house_rules.loop_policy);
+    old.view = 119;
+    assert!(old.matching().is_none());
 }
 
 /// One command for the owned engine.

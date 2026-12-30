@@ -240,6 +240,9 @@ pub fn untargetable_by(state: &GameState, object: ObjectId, you: PlayerId) -> bo
     if obj.zone != crate::zone::Zone::Battlefield {
         return false;
     }
+    if state.truce(you, obj.controller) {
+        return true;
+    }
     let keywords = obj.characteristics().keywords;
     // Shroud stops everyone, its own controller included.
     if keywords.contains(baylee_cards_dsl::KeywordSet::SHROUD) {

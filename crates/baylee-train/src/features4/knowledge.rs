@@ -36,6 +36,18 @@ struct ObservableTargeting<'a> {
     batch_count: u32,
 }
 
+impl<'a> From<&'a baylee_view::TargetingContext> for ObservableTargeting<'a> {
+    fn from(t: &'a baylee_view::TargetingContext) -> Self {
+        Self {
+            source: &t.source,
+            text: &t.text,
+            whole_spell: t.whole_spell,
+            second: t.second,
+            batch_count: t.batch_count,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct ObservableView<'a> {
     decision_player: &'a Option<PlayerId>,
@@ -100,6 +112,8 @@ struct ObservableView<'a> {
 impl<'a> ObservableView<'a> {
     fn from_view(view: &'a PlayerView) -> Self {
         let PlayerView {
+            table: _,
+            my_role: _,
             decision_player,
             controlled_hands,
             damage_sources,
@@ -158,13 +172,7 @@ impl<'a> ObservableView<'a> {
             controlled_hands,
             damage_sources,
             target_objects,
-            targeting: targeting.as_ref().map(|t| ObservableTargeting {
-                source: &t.source,
-                text: &t.text,
-                whole_spell: t.whole_spell,
-                second: t.second,
-                batch_count: t.batch_count,
-            }),
+            targeting: targeting.as_ref().map(ObservableTargeting::from),
             casting,
             seat,
             turn,

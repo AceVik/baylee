@@ -155,6 +155,9 @@ impl GameState {
     /// The side a seat plays for (CR 102.3).
     #[must_use]
     pub fn side_of(&self, player: PlayerId) -> Side {
+        if let Some(table) = self.traitor_table() {
+            return Side::Team(if table.barons_side(player) { 1 } else { 2 });
+        }
         self.players
             .get(player.get() as usize)
             .and_then(|p| p.team)
@@ -249,7 +252,12 @@ impl GameState {
                     return false;
                 }
                 crate::eval::players_for_source(who, self, effect.controller, effect.source)
-                    .is_some_and(|players| self.affected_head(player, &players))
+                    .is_some_and(|players| {
+                        self.affected_head(player, &players)
+                            || self
+                                .shared_baron(player)
+                                .is_some_and(|baron| players.contains(&baron))
+                    })
             })
     }
 

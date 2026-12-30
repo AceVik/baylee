@@ -59,6 +59,7 @@ mod wave14d;
 mod wave14f;
 mod wave18c;
 pub(crate) use wave14f::finish_variable_mana;
+pub(crate) use wave18c::counter_on_reveal;
 mod wave15b;
 mod weakest;
 use copying::{copy_spell, copy_target_ability};

@@ -1,5 +1,12 @@
 # The language-model seat: settings and spend
 
+In Star and Traitor each prompt lists the seat's current opponents.
+Star marks neighbours as neutral. Traitor gives the model its own card,
+the Baron, the truce and any public reveal. At instant speed the menu
+offers the hidden Traitor one answer per eligible play. The chosen answer
+reveals the card and takes its action together. Neither the bridge nor
+the engine shares reasoning at a Traitor table, even in a debug build.
+
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table
 as an ordinary socket player and hands its questions to a mind: the house,
 a script, or a language model behind an API. This page is about the language model: the

@@ -39,6 +39,7 @@ pub(crate) async fn configure(
     Json(body): Json<RoomUpdate>,
 ) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
     let account = authed(&state, &headers).await?;
+    crate::routes::game_types::require(&headers, body.setup.game_type.as_ref())?;
     let facts = state.pool_table().await;
     body.setup
         .validate_for_host(body.chairs)
@@ -76,8 +77,21 @@ pub(crate) async fn configure(
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        if game.lab.is_some() && body.setup.two_headed_giant {
+        crate::routes::game_types::admit(&headers, game)?;
+        if game.lab.is_some() && (body.setup.two_headed_giant || body.setup.game_type.is_some()) {
             return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
+        }
+        if body.setup.game_type.is_some()
+            && game
+                .seats
+                .iter()
+                .take(body.chairs)
+                .any(|s| s.team.is_some())
+        {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "this game type requires individual seats",
+            ));
         }
         if game
             .seats

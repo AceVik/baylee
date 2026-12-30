@@ -119,15 +119,10 @@ fn the_create_sheet_and_presets_use_the_same_combinations() {
 }
 
 #[test]
-fn only_the_engine_accepts_star_and_only_on_its_own_terms() {
+fn hosts_and_engine_accept_star_only_on_its_own_terms() {
     let setup: RoomSetup = serde_json::from_str(r#"{"game_type":"Star"}"#).unwrap();
     assert_eq!(setup.game_type, Some(SpecialGameType::Star));
-    assert!(
-        setup
-            .validate_for_host(5)
-            .unwrap_err()
-            .contains("game type")
-    );
+    setup.validate_for_host(5).unwrap();
     let mut game = preset(5, 1, 0);
     game.house_rules.game_type = setup.game_type;
     game.house_rules.modes.five_lands = true;
@@ -177,11 +172,6 @@ fn a_future_type_never_becomes_an_ordinary_table() {
     json["house_rules"]["game_type"] = "Unknown".into();
     assert!(serde_json::from_value::<GamePreset>(json).is_err());
     for special in [
-        SpecialGameType::Traitor(TraitorSettings {
-            starting_life: Some(40),
-            baron_life: Some(80),
-            truce_rounds: 0,
-        }),
         SpecialGameType::HiddenTeams(HiddenTeamsSettings {
             sizes: vec![2, 3],
             top_cards: 10,

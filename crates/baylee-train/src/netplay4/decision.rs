@@ -104,6 +104,19 @@ impl NetPlayer4 {
             self.last_announced_source.remove(&seat_u8);
         }
         let p_kind = PendingKind4::of(pending);
+        if view.table.is_some() {
+            self.coverage.record(p_kind, SourceKind4::House);
+            return only(Answer4 {
+                action: baylee_ai::HeuristicAgent::new(baylee_ai::AIProfile::STEADY)
+                    .act(view, pending),
+                value: 0.5,
+                provenance: StepProvenance4 {
+                    source: SourceKind4::House,
+                    ..StepProvenance4::default()
+                },
+                target: TeacherTarget4::default(),
+            });
+        }
 
         // `eval4 --menu-payable`, or a cast the search student chose: the
         // planner's next tap, or the spell they pay.

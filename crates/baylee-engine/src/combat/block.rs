@@ -202,7 +202,7 @@ pub fn can_block(
         let Some(player) = historical_defending_player(state, attacker) else {
             return false;
         };
-        if !state.turn_member(player, defending) {
+        if !state.turn_member(player, defending) && !state.defends_partner(defending, player) {
             return false;
         }
         player

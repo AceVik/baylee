@@ -63,6 +63,7 @@ impl HeuristicAgent {
         Self {
             profile,
             teams: std::sync::Arc::clone(&self.teams),
+            table: None,
             seed,
             strategy: crate::intelligence::Strategy::default(),
             fallbacks: std::sync::Arc::default(),

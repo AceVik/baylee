@@ -1193,7 +1193,12 @@ fn bound_to_this_step(view: &PlayerView, legal: &LegalActions) -> bool {
 /// [`reachable_foretell`], [`reachable_suspend`]).
 #[must_use]
 pub fn offering(view: &PlayerView, legal: &LegalActions) -> bool {
-    !reachable(view, legal).is_empty()
+    legal.granted_actions.iter().any(|offer| {
+        matches!(
+            offer.effect,
+            baylee_engine::choice::GrantedActionKind::RevealTraitor { .. }
+        )
+    }) || !reachable(view, legal).is_empty()
         || !reachable_abilities(view, legal).is_empty()
         || !reachable_foretell(view, legal).is_empty()
         || !reachable_suspend(view, legal).is_empty()

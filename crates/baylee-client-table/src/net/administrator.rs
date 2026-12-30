@@ -261,7 +261,11 @@ mod tests {
     /// never a spectator's.
     #[test]
     fn the_socket_is_asked_for_everything_only_where_it_is_offered() {
-        assert!(follower(None).dial_url("t1").ends_with("&everything=true"));
+        assert!(
+            follower(None)
+                .dial_url("t1")
+                .contains("&everything=true&game_types=Star,Traitor")
+        );
         for url in [
             follower(Some(Withheld::SwitchedOff)).dial_url("t1"),
             follower(Some(Withheld::OtherVersion)).dial_url("t1"),

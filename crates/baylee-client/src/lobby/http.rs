@@ -650,6 +650,12 @@ pub(super) fn json_body(
         ("Accept", "application/json"),
         ("Content-Type", "application/json"),
     ]);
+    if url.contains("/lobby/games") {
+        request.headers.insert(
+            baylee_protocol::GAME_TYPES_HEADER,
+            baylee_protocol::GAME_TYPES,
+        );
+    }
     request
 }
 

@@ -905,6 +905,41 @@ it uses no randomness. Checkpoints and forks retain it, and only its
 presence adds bytes to the state and loop hashes. The ordinary game has
 the same hashes at every rules revision as before.
 
+### Traitor
+
+Four to eight individual seats each get a card. Stream 9 of the game
+generator shuffles them, leaving play and each seat's mulligan stream
+alone. Only the Baron starts face up, at twice the format's starting
+life. The other total defaults to the format's. Both and the truce
+belong to `TraitorSettings`.
+
+The people, including the hidden Traitor, play against the Baron. For
+three rounds by default, neither side can attack or target the other or
+its permanents. This follows control and leaves untargeted effects alone.
+Crossing the original starting seat in normal turn order counts a round,
+including skipped turns and excluding extra ones.
+
+The Traitor can turn up at instant speed. One private priority offer per
+choice destroys a nonland permanent or counters a spell or ability. A
+choice is compulsory if there is one. The choice and reveal take effect
+together without targeting or going on the stack. The Traitor joins the
+Baron's side, including for the truce. They take separate turns and can
+block for each other. The Traitor adopts the Baron's life without a
+gain or loss event. A lock on the Baron's life protects both players.
+A lock on the Traitor's life leaves the Baron free to change the total.
+
+If the Baron leaves first, the hidden Traitor turns up without the
+action and continues with their own board and life. Only the Traitor
+can then win for that side. Otherwise the Baron wins with the Traitor,
+even one who left early, when the last loyal Peasant leaves. The loyal
+Peasants win when the Baron leaves after a voluntary reveal or when
+neither the Baron nor the forced Traitor remains. With neither side
+left there is a draw. A batch of simultaneous losses counts once.
+
+The fork audit refuses a Traitor table before copying the state. Its
+sampler replaces hidden cards but cannot safely replace a private role
+and decisions derived from it.
+
 ### Two-Headed Giant totals
 
 Both player states mirror the same life and poison totals. Apply replacement

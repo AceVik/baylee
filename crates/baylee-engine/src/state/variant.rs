@@ -5,11 +5,14 @@ use super::{GameState, SetupError};
 use crate::win::{EndReason, GameResult, Victor};
 use baylee_core::ids::{PlayerId, SeatSet};
 use baylee_core::preset::{PresetError, SpecialGameType, star_enemies};
+mod traitor;
+use traitor::Deal;
 
 /// Star needs only the original positions. Seats are never renumbered.
 #[derive(Clone)]
 pub(super) enum VariantState {
     Star,
+    Traitor(Deal),
 }
 
 // Diagnostics may name the game, never the contents of a secret deal.
@@ -17,16 +20,27 @@ impl std::fmt::Debug for VariantState {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Star => out.write_str("Star"),
+            Self::Traitor(_) => out.write_str("Traitor"),
         }
     }
 }
 
 impl VariantState {
-    pub(super) fn from_type(kind: &SpecialGameType) -> Result<Self, SetupError> {
+    pub(super) fn from_type(
+        kind: &SpecialGameType,
+        seed: u64,
+        seats: u8,
+        first: PlayerId,
+    ) -> Result<Self, SetupError> {
         match kind {
             SpecialGameType::Star => Ok(Self::Star),
-            SpecialGameType::Traitor(_)
-            | SpecialGameType::Emperor
+            SpecialGameType::Traitor(settings) => Ok(Self::Traitor(Deal::new(
+                seed,
+                seats,
+                first,
+                settings.truce_rounds,
+            ))),
+            SpecialGameType::Emperor
             | SpecialGameType::Archenemy
             | SpecialGameType::HiddenTeams(_) => Err(PresetError::UnsupportedGameType.into()),
         }
@@ -36,28 +50,33 @@ impl VariantState {
     pub(super) fn hash_into(&self, hash: &mut crate::hasher::Hasher) {
         match self {
             Self::Star => hash.u16(1400),
+            Self::Traitor(deal) => deal.hash_into(hash),
         }
     }
 
     pub(super) fn is_opponent(&self, other: PlayerId, player: PlayerId) -> bool {
         match self {
             Self::Star => star_enemies(player).contains(other),
+            Self::Traitor(deal) => deal.table.barons_side(player) != deal.table.barons_side(other),
         }
     }
 }
 
 impl GameState {
     /// The variant decides its own winners after each departure event.
-    pub(crate) const fn has_variant(&self) -> bool {
+    #[must_use]
+    pub const fn has_variant(&self) -> bool {
         self.variant.is_some()
     }
 
-    /// Sharing a total need not imply sharing a turn. Only Giant shares
-    /// either at present.
+    /// Sharing a total need not imply sharing a turn.
     pub(super) fn life_partner(&self, player: PlayerId) -> Option<PlayerId> {
         match self.variant {
             None => self.other_head(player),
             Some(VariantState::Star) => None,
+            Some(VariantState::Traitor(ref deal)) => {
+                deal.partner(player).filter(|&p| !self.has_left(p))
+            }
         }
     }
 
@@ -67,7 +86,7 @@ impl GameState {
         if self.game_end.is_some() {
             return;
         }
-        if let Some(variant) = &self.variant {
+        if let Some(variant) = &mut self.variant {
             let remaining = self
                 .players
                 .iter()
@@ -76,6 +95,15 @@ impl GameState {
                 .collect();
             self.game_end = match variant {
                 VariantState::Star => star_result(remaining),
+                VariantState::Traitor(deal) => {
+                    let before = deal.table;
+                    let result =
+                        deal.result(remaining, self.players.iter().map(|p| p.id).collect());
+                    if before != deal.table {
+                        self.invalidate_projections();
+                    }
+                    result
+                }
             };
         }
     }

@@ -869,6 +869,10 @@ impl Lobby {
         let shown = format!("{method} {}", path.split('?').next().unwrap_or(path));
         tokio::task::spawn_blocking(move || -> anyhow::Result<(u16, Vec<u8>)> {
             let mut request = ureq::http::Request::builder().method(method).uri(&url);
+            request = request.header(
+                baylee_protocol::GAME_TYPES_HEADER,
+                baylee_protocol::GAME_TYPES,
+            );
             if let Some(bearer) = bearer {
                 request = request.header("authorization", format!("Bearer {bearer}"));
             }

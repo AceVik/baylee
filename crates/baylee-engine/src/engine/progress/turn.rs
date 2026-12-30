@@ -121,6 +121,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // In shared turns both heads expire goad below. A walk through
             // seat numbers could also expire the other team's goad.
             if extra.is_none() && !self.state.two_headed_giant() {
+                self.state.advance_truce(after, next);
                 crate::combat::goad::expire_between(&mut self.state, after, next);
                 self.end_effects_of_turns_not_begun(after, next);
             }
@@ -441,14 +442,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Cleanup::Ended { after } = self.cleanup else {
             unreachable!("a turn can only be skipped at its boundary")
         };
-        let after = match self.state.extra_turns.pop_front() {
-            Some(_) => {
-                let skipped =
-                    crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
-                self.state.delayed.retain(|d| d.when != skipped);
-                after
-            }
-            None => self.next_normal_turn(after),
+        let after = if self.state.extra_turns.pop_front().is_some() {
+            let skipped = crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+            self.state.delayed.retain(|d| d.when != skipped);
+            after
+        } else {
+            let next = self.next_normal_turn(after);
+            self.state.advance_truce(after, next);
+            next
         };
         self.cleanup = Cleanup::Ended { after };
     }

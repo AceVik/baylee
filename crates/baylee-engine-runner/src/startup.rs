@@ -66,6 +66,12 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         else {
             return vec![ended(&setup.game_id, "invalid engine execution identity")];
         };
+        if preset.house_rules.game_type.is_some() && !identity.supports_game_types() {
+            return vec![ended(
+                &setup.game_id,
+                "this engine does not support that game type",
+            )];
+        }
         let resuming = !setup.resume_record.is_empty();
         let built = if resuming {
             resumed::<D, R>(&setup.resume_record, &identity)

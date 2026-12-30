@@ -182,6 +182,26 @@ fn optional_cards_row(duel: &Duel, lang: Lang) -> Option<Vec<(Says, String)>> {
     Some(row)
 }
 
+fn granted_button(duel: &Duel, lang: Lang) -> Option<(Says, String)> {
+    use baylee_engine::choice::GrantedActionKind;
+    let offers = super::granted_offers(duel);
+    if offers.is_empty() {
+        return None;
+    }
+    let label = if offers
+        .iter()
+        .any(|o| matches!(o.effect, GrantedActionKind::RevealTraitor { .. }))
+    {
+        Phrase::RevealTraitor
+    } else {
+        Phrase::GrantedActions
+    };
+    Some((
+        Says::Command(super::MenuAction::ToggleGrantedActions),
+        label.text(lang).to_owned(),
+    ))
+}
+
 /// The answers the engine's question itself takes.
 fn question_row(duel: &Duel, lang: Lang, elsewhere: bool, known: Known<'_>) -> Vec<(Says, String)> {
     use baylee_engine::choice::Pending;
@@ -263,12 +283,7 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool, known: Known<'_>) -> V
                 ));
             }
             row.push(say(PromptAction::SkipTurn, Phrase::SkipTheTurn));
-            if !super::granted_offers(duel).is_empty() {
-                row.push((
-                    Says::Command(super::MenuAction::ToggleGrantedActions),
-                    Phrase::GrantedActions.text(lang).to_string(),
-                ));
-            }
+            row.extend(granted_button(duel, lang));
             row
         }
         // Combat offers three answers and shows the middle one only once
@@ -414,6 +429,12 @@ pub(super) fn shelf_headline(
     if let Some(player) = duel.deciding_for() {
         let who = baylee_client_core::i18n::seat_name(lang, duel.told_statics(), player);
         return Some(Phrase::ForPlayer.fill(lang, &[&who, &headline]));
+    }
+    if let Some(roles) = duel.view.as_ref().and_then(|v| v.table?.roles)
+        && roles.truce > 0
+    {
+        let truce = Phrase::TruceRounds.fill(lang, &[&roles.truce.to_string()]);
+        return Some(format!("{headline} · {truce}"));
     }
     Some(headline)
 }

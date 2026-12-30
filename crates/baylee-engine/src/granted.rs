@@ -198,7 +198,7 @@ impl GameState {
             }
             // Planechase, lane A: `crate::planar` rolls the die. Nothing
             // offers it yet, and no stored grant ever has this kind.
-            GrantedActionKind::RollPlanarDie => {}
+            GrantedActionKind::RollPlanarDie | GrantedActionKind::RevealTraitor { .. } => {}
         }
         true
     }

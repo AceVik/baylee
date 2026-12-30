@@ -1,5 +1,19 @@
 # House AI
 
+## Star and Traitor
+
+Star seats attack and aim removal at their two opposite seats. Their
+neighbours can benefit from keeping a common opponent in check. In
+Traitor each player follows the public sides. Only the player holding
+the Traitor card plans to help the Baron before the reveal. That player
+waits through the truce unless facing a threat of power or mana value
+four or more, or either future partner is low on life. The choice favours
+countering a play, then the largest opposing threat by power or mana value.
+
+The engine refuses a Traitor simulation before copying state. Sampling
+unknown libraries alone would still leave the search with the real deal.
+The house uses its ordinary view-only decision in that case.
+
 ## Original Tower supplies
 
 The runic catalog freezes Tower policy 23. A visible, typeless command-zone

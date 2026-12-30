@@ -379,6 +379,9 @@ fn table_preset(
     baylee_core::preset::GameType::check_hosted(game.setup.game_type.as_ref())
         .map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
     if let Some(lab) = &game.lab {
+        if game.setup.game_type.is_some() {
+            return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
+        }
         return crate::lab::preset(blocks, game, lab);
     }
     let mut preset = room_preset(blocks, &game.seats, seed)?;

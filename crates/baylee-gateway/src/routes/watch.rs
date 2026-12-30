@@ -79,6 +79,7 @@ pub(crate) fn may_watch(
 /// `AdministratorTable` comes beside the public stream, which no other socket
 /// is ever sent (`docs/protocol.md` §"What the administrator sees").
 /// @ws-query ticket: String required "A single-use ticket bought for watching this game with `POST /ws-ticket` and the session"
+/// @ws-query `game_types`: String "Comma-separated game types this client understands. Required for Star and Traitor."
 /// @ws-query protocol: u32 required "The protocol the client speaks (`PROTOCOL_VERSION`); another than the table's, or none, is answered with a `HelloAck` that is not compatible. The table's is the gateway's (`GET /info`), or an older one for a game an older engine build began"
 /// @ws-query everything: bool "`true` asks for `AdministratorTable` as well. Only with an administrator's ticket; with a spectator's it changes nothing"
 /// parameters:
@@ -123,7 +124,9 @@ pub(crate) async fn watch_ws(
         may_watch(game, world)?;
     }
     let table = table_protocol(&state, &id);
-    if let Some(why) = baylee_protocol::table_refusal("This client", params.protocol, table) {
+    if let Some(why) = baylee_protocol::table_refusal("This client", params.protocol, table)
+        .or_else(|| super::game_types::socket_refusal(&state, &id, &params.game_types))
+    {
         return Ok(ws.on_upgrade(move |socket| refuse_seat(socket, why, params.protocol, table)));
     }
     // Whose socket it is, for the friends list's "watching" (`social/`):

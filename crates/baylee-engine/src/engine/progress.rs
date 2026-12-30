@@ -324,7 +324,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .or_else(|| loc.card.map(|card| AbilityRef::new(card, loc.index)))
                 });
                 let by_hold = match settings.hold {
-                    PriorityHold::PassWhenNothingToDo => legal.nothing_but_passing(),
+                    PriorityHold::PassWhenNothingToDo => {
+                        legal.nothing_but_passing() && !self.state.undisclosed_role(*player)
+                    }
                     // Every other variant either withholds the decision or
                     // does not, and `suppresses` is the one place that says
                     // which — the same answer the view hands the client, so
@@ -967,12 +969,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let n = u8::try_from(self.state.players.len()).unwrap_or(u8::MAX);
         let active = self.state.turn.active.get();
-        let attacked =
-            |seat: PlayerId| {
-                self.state.combat.attackers().iter().any(|a| {
-                    combat::historical_defending_player(&self.state, a.creature) == Some(seat)
-                })
-            };
+        let attacked = |seat: PlayerId| {
+            self.state.combat.attackers().iter().any(|a| {
+                combat::historical_defending_player(&self.state, a.creature)
+                    .is_some_and(|p| seat == p || self.state.defends_partner(seat, p))
+            })
+        };
         let from = after.map_or(1, |seat| (seat.get() + n - active) % n + 1);
         (from..n)
             .map(|offset| PlayerId::new((active + offset) % n))

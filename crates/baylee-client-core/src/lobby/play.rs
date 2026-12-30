@@ -642,6 +642,8 @@ impl Template {
 /// and [`super::Field::RoomPassword`], so they type like every field).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableDraft {
+    /// Settings preserved when the host reopens a Star or Traitor table.
+    pub game_type: Option<baylee_core::preset::SpecialGameType>,
     /// Automatic repetition handling, disabled for a new table.
     pub loop_policy: LoopPolicy,
     /// Chairs, two to eight.
@@ -676,6 +678,7 @@ impl TableDraft {
     #[must_use]
     pub fn of(template: Template, players: usize) -> Self {
         Self {
+            game_type: None,
             players: if template == Template::TwoHeadedGiant {
                 4
             } else {
@@ -750,7 +753,7 @@ impl TableDraft {
             // Planechase, lane D: what the sheet's switches say. The five lands
             // become one of them, and the permanents below go.
             modes: TableModes::default(),
-            game_type: None,
+            game_type: self.game_type.clone(),
         };
         if self.template == Template::FiveLand {
             setup.seats = (0..self.players)
@@ -912,6 +915,7 @@ impl Lobby {
         };
         let game = self.games.iter().find(|game| game.id == draft.id);
         Some(TableDraft {
+            game_type: setup.game_type.clone(),
             rules: game.map_or_default(|game| game.rules.pick()),
             mixed: None,
             loop_policy: setup.loop_policy.unwrap_or(LoopPolicy::Off),
@@ -933,6 +937,7 @@ impl Lobby {
         let update = &mut draft.update;
         update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
         update.setup.starting_life = table.life.clamp(1, 999);
+        update.setup.game_type.clone_from(&table.game_type);
         update.setup.two_headed_giant = table.template == Template::TwoHeadedGiant;
         if update.setup.two_headed_giant {
             for seat in &mut update.setup.seats {

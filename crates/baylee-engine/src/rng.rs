@@ -5,7 +5,7 @@
 //! preset. Same seed + same action sequence ⇒ identical stream, which is
 //! what makes replays and determinism tests possible.
 //!
-//! One exception: a mulligan's shuffle runs on the seat's own stream
+//! A role deal has a stream of its own. A mulligan's shuffle runs on the seat's own stream
 //! ([`GameRng::for_seat`]), because the mulligans are answered in whatever
 //! order they arrive; see `docs/engine-internals.md` §"The replay contract".
 
@@ -52,7 +52,6 @@ impl GameRng {
     /// seed the caller chose and never a game's: its hidden cards are dealt
     /// from one stream and its future randomness drawn from another, so
     /// dealing more or fewer cards cannot move what the fork rolls next.
-    #[cfg(any(test, feature = "fork"))]
     #[must_use]
     pub(crate) fn stream(seed: u64, stream: u64) -> Self {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);

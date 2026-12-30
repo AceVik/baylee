@@ -278,6 +278,9 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             } => {
                 let mut view = if own {
                     let mut view = session.seat_view(seat);
+                    // A replay's permission is for cards and hands. A viewer
+                    // can choose another perspective without owning that role.
+                    view.my_role = None;
                     // What the seat was shown of a seat whose hidden cards
                     // this replay may not show.
                     let may = |owner: PlayerId| owner == seat || others.contains(owner);

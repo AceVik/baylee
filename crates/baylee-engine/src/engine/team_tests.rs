@@ -13,6 +13,7 @@
 mod giant_combat;
 mod giant_life;
 mod star;
+mod traitor;
 
 #[test]
 fn legacy_table_hashes() {

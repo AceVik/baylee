@@ -121,6 +121,18 @@ pub mod tape;
 /// (`e2e_central::ranked::`).
 pub const PROTOCOL_VERSION: u32 = 70;
 
+/// Specialized games the caller can play. An absent acknowledgement
+/// means ordinary rooms only, even when the transport version matches.
+pub const GAME_TYPES: &str = "Star,Traitor";
+/// Acknowledgement on requests that enter or change a room.
+pub const GAME_TYPES_HEADER: &str = "x-baylee-game-types";
+
+/// Append the same acknowledgement to a ticketed seat or watch URL.
+#[must_use]
+pub fn with_game_types(path: &str) -> String {
+    format!("{path}&game_types={GAME_TYPES}")
+}
+
 /// The revision of the engine link this build speaks (`EngineHello.link`):
 /// what an engine and a gateway say to each other, as distinct from
 /// [`PROTOCOL_VERSION`], which is what a table says to its seats.

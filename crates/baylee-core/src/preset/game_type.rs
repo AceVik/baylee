@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
 /// The game the seats play, independent of how each deck was built.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GameType {
     /// Two individual players.
     Duel,
@@ -56,6 +56,63 @@ pub struct TraitorSettings {
     pub baron_life: Option<i32>,
     /// Full rounds of truce. Zero means no truce.
     pub truce_rounds: u16,
+}
+
+/// The one card a seat may see from the deal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Role {
+    /// Public from the deal.
+    Baron,
+    /// Loyal to the people.
+    Peasant,
+    /// Plays as a Peasant until revealed.
+    Traitor,
+}
+
+/// All the information about a Traitor deal that belongs on the table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TraitorTable {
+    /// The one face-up card at the start.
+    pub baron: PlayerId,
+    /// Full or partial rounds of truce remaining.
+    pub truce: u16,
+    /// Once the Traitor turns up, every other card is known too.
+    pub revealed: Option<PlayerId>,
+    /// The Baron and the revealed Traitor share the Baron's total.
+    pub shared: bool,
+}
+
+impl TraitorTable {
+    /// A role anyone may read, including a watcher.
+    #[must_use]
+    pub fn role(self, seat: PlayerId) -> Option<Role> {
+        if seat == self.baron {
+            Some(Role::Baron)
+        } else {
+            self.revealed.map(|t| {
+                if seat == t {
+                    Role::Traitor
+                } else {
+                    Role::Peasant
+                }
+            })
+        }
+    }
+
+    /// Which side controls this seat's permanents for the truce and combat.
+    #[must_use]
+    pub fn barons_side(self, seat: PlayerId) -> bool {
+        seat == self.baron || Some(seat) == self.revealed
+    }
+}
+
+impl TraitorSettings {
+    fn valid(&self) -> bool {
+        [self.starting_life, self.baron_life]
+            .into_iter()
+            .flatten()
+            .all(|life| (1..=999).contains(&life))
+    }
 }
 
 impl Default for TraitorSettings {
@@ -217,7 +274,12 @@ impl GameType {
     pub const fn hosted(self) -> bool {
         matches!(
             self,
-            Self::Duel | Self::FreeForAll | Self::Teams | Self::TwoHeadedGiant
+            Self::Duel
+                | Self::FreeForAll
+                | Self::Teams
+                | Self::TwoHeadedGiant
+                | Self::Star
+                | Self::Traitor
         )
     }
 
@@ -282,10 +344,7 @@ impl GameType {
             return Err(PresetError::GameTypeConflict);
         }
         if let Some(SpecialGameType::Traitor(settings)) = &setup.game_type
-            && [settings.starting_life, settings.baron_life]
-                .into_iter()
-                .flatten()
-                .any(|life| !(1..=999).contains(&life))
+            && !settings.valid()
         {
             return Err(PresetError::GameTypeConflict);
         }
@@ -308,8 +367,13 @@ impl GameType {
         let giant = house.two_headed_giant;
         let kind = Self::resolve(chairs, teams, giant, house.game_type.as_ref());
         if let Some(special) = &house.game_type {
-            if !matches!(special, SpecialGameType::Star) {
+            if !matches!(special, SpecialGameType::Star | SpecialGameType::Traitor(_)) {
                 return Err(PresetError::UnsupportedGameType);
+            }
+            if let SpecialGameType::Traitor(settings) = special
+                && !settings.valid()
+            {
+                return Err(PresetError::GameTypeConflict);
             }
             if house.ranked_duel
                 || house.rule_pack.is_some()

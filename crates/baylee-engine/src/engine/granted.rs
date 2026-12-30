@@ -3,6 +3,7 @@ use super::{CardLookup, Engine, EngineError, PaymentContinuation, PaymentWindow,
 use crate::choice::{GrantedActionOffer, LegalActions};
 use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
 use baylee_core::ids::GrantedActionId;
+mod reveal;
 
 #[cfg(test)]
 thread_local! {
@@ -99,6 +100,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         player: PlayerId,
         id: GrantedActionId,
     ) -> Result<(), EngineError> {
+        if self.take_reveal(player, id) {
+            self.after_action(player);
+            return Ok(());
+        }
         let action = self
             .state
             .granted_actions

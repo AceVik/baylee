@@ -14,6 +14,7 @@ fn declarations() -> String {
         include_str!("../seats.rs"),
         include_str!("../combat.rs"),
         include_str!("../player_view.rs"),
+        include_str!("../table.rs"),
         include_str!("../shown_hands.rs"),
         include_str!("../log.rs"),
         include_str!("../lib.rs"),
@@ -138,6 +139,13 @@ fn core_samples() -> Vec<(&'static str, String)> {
     use baylee_core::ids::SubtypeId;
     use baylee_core::mana::ManaColor;
     use baylee_core::planar::PlanarFace;
+    use baylee_core::preset::{GameType, Role, TraitorTable};
+    let roles = [Role::Baron, Role::Peasant, Role::Traitor];
+    for role in roles {
+        match role {
+            Role::Baron | Role::Peasant | Role::Traitor => {}
+        }
+    }
     let json = |value: serde_json::Value| value.to_string();
     let defenders = [
         Defender::Player(PlayerId::new(1)),
@@ -214,6 +222,17 @@ fn core_samples() -> Vec<(&'static str, String)> {
         ("ManaColor", json(serde_json::json!(ManaColor::ALL))),
         ("ManaCost", json(serde_json::json!(costs))),
         ("ManaPayment", json(serde_json::json!(payment_samples()))),
+        ("GameType", json(serde_json::json!(GameType::ALL))),
+        ("Role", json(serde_json::json!(roles))),
+        (
+            "TraitorTable",
+            json(serde_json::json!(TraitorTable {
+                baron: PlayerId::new(0),
+                truce: 2,
+                revealed: Some(PlayerId::new(1)),
+                shared: true,
+            })),
+        ),
         ("ManaSpending", json(serde_json::json!(spending_samples()))),
         ("ObjectId", json(serde_json::json!(ObjectId::new(12, 3)))),
         ("PlanarFace", json(serde_json::json!(PlanarFace::ALL))),
@@ -530,7 +549,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // of a Planechase table's log (CR 901). No field.
     // The fingerprint reads `log.rs` and `lib.rs` again from here on, which it
     // had missed since `shown_hands.rs` before them has tests.
-    const RECORDED: (u32, u64) = (119, 10_676_409_033_448_295_635);
+    // 120: public table facts, the seat's own role and the reveal offer.
+    const RECORDED: (u32, u64) = (120, 6_832_937_084_985_262_113);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

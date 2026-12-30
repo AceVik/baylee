@@ -2795,7 +2795,10 @@ chose, what it said, tokens and time) and the model's reasoning. It is a
 debugging and sparring tool, and it exists **in debug builds only**
 (`cfg!(debug_assertions)`; the owner's decision of 06.10.2026):
 
-- **Debug builds: open to the table.** The engine-server forwards it to
+- **Traitor tables keep reasoning private in every build.** The bridge
+  sends no reasoning and the engine drops every incoming `AiLog`. A model
+  can name the role it alone was shown.
+- **Other tables in debug builds.** The engine-server forwards it to
   every other attached seat, the other side included. A model reasons over
   its whole view out loud, its hand and what it scried, so a debug engine
   hands every seat hidden information, on purpose: never host a game for
@@ -8465,12 +8468,26 @@ the two opposite seats are opponents. Several survivors can win at once
 ([Star](engine-internals.md#star)). The game result can name an explicit
 set of seats and `GameEnded.winners` already carries that list.
 
-No specialized type is advertised. The gateway, offline and LAN hosts
-refuse a specialized room or preset, including ranked and Tower play.
-An unknown type fails to decode. The ordinary create request cannot
-install a setup. The older protobuf preset remains ordinary-only. No
-specialized table reaches a seat, spectator or older engine, and the
-ordinary wire layout and version numbers stay the same.
+The other hosted value is `{"Traitor":{}}` for four to eight individual
+seats. [Traitor](engine-internals.md#traitor) deals the roles from the
+game seed. The public preset carries only the host's life and truce settings.
+
+View 120 extends the same frames and patches as Planechase. A specialized
+table carries `table` with its type, winners and, for Traitor, the Baron,
+rounds of truce left, the revealed Traitor (if any) and whether life is
+shared. Only the live player's projection has `my_role`. Watching,
+administrator access and replay perspectives never grant it. Ordinary
+frames keep their existing encoding.
+
+`GET /info` lists `game_types`. After creating a casual room, configure
+its setup. Send `X-Baylee-Game-Types: Star,Traitor` on room requests and
+`game_types=Star,Traitor` on seat and watch sockets, naming only the
+types the client can read. A missing list means ordinary games only.
+The gateway refuses an unsupported table before sending a frame. The
+standard engine pack must support the type even on recovery and replay.
+The LAN and offline links check the view version before opening a table.
+Ranked, Tower, challenges, adventure and the older protobuf preset remain
+ordinary-only.
 
 ### Table modes
 

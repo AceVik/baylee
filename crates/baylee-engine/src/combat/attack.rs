@@ -58,7 +58,7 @@ pub fn defender_options(state: &GameState, player: PlayerId) -> Vec<Defender> {
     let opponents: Vec<PlayerId> = state
         .players
         .iter()
-        .filter(|p| state.is_opponent(p.id, player) && !p.has_lost())
+        .filter(|p| state.is_opponent(p.id, player) && !p.has_lost() && !state.truce(player, p.id))
         .map(|p| p.id)
         .collect();
     let mut options: Vec<Defender> = opponents.iter().copied().map(Defender::Player).collect();

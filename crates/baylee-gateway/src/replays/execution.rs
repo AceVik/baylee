@@ -1,5 +1,5 @@
 //! Read only bounded routing metadata; all replay/rules evaluation stays in the engine.
-use baylee_core::preset::LoopPolicy;
+use baylee_core::preset::{LoopPolicy, SpecialGameType};
 use baylee_protocol::execution::{Identity, Variant};
 use serde::Deserialize;
 use std::io::{BufRead as _, Read as _};
@@ -23,10 +23,17 @@ struct Preset {
 #[derive(Default, Deserialize)]
 struct Rules {
     #[serde(default)]
+    game_type: Option<SpecialGameType>,
+    #[serde(default)]
     loop_policy: LoopPolicy,
 }
 
-pub(super) fn variant(record: &[u8]) -> Option<Variant> {
+#[cfg(test)]
+fn variant(record: &[u8]) -> Option<Variant> {
+    requirements(record).map(|(variant, _)| variant)
+}
+
+pub(super) fn requirements(record: &[u8]) -> Option<(Variant, bool)> {
     let reader = flate2::read::MultiGzDecoder::new(record).take((MAX_HEADER_BYTES + 1) as u64);
     let mut bytes = Vec::new();
     std::io::BufReader::new(reader)
@@ -40,6 +47,11 @@ pub(super) fn variant(record: &[u8]) -> Option<Variant> {
         return None;
     }
     let variant = crate::engine::execution::standard_variant(header.preset.house_rules.loop_policy);
+    let specialized = match header.preset.house_rules.game_type {
+        None => false,
+        Some(SpecialGameType::Star | SpecialGameType::Traitor(_)) => true,
+        Some(_) => return None,
+    };
     if let Some(identity) = header.execution {
         // The record's own artifact, not today's: its protocol revision is
         // whatever was current when the game was played.
@@ -47,13 +59,14 @@ pub(super) fn variant(record: &[u8]) -> Option<Variant> {
             return None;
         }
         if identity.variant == Variant::Tower {
-            return (variant == Variant::Standard).then_some(Variant::Tower);
+            return (variant == Variant::Standard && !specialized)
+                .then_some((Variant::Tower, false));
         }
         if identity.variant != variant {
             return None;
         }
     }
-    Some(variant)
+    Some((variant, specialized))
 }
 
 #[cfg(test)]
@@ -91,6 +104,20 @@ mod tests {
             "execution": identity,
         });
         compressed(format!("{header}\n").as_bytes())
+    }
+
+    #[test]
+    fn a_special_game_needs_the_new_standard_pack_even_for_a_replay() {
+        for game_type in [
+            SpecialGameType::Star,
+            SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+        ] {
+            let header = serde_json::json!({"kind":"header","preset":{"house_rules":{"game_type": game_type}}});
+            assert_eq!(
+                requirements(&compressed(format!("{header}\n").as_bytes())),
+                Some((Variant::StandardLoops, true))
+            );
+        }
     }
 
     /// A kept record names the artifact that played it. Its protocol

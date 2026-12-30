@@ -65,10 +65,12 @@ impl crate::state::GameState {
         {
             return;
         }
-        let winner = match self.side_of(player) {
-            crate::state::Side::Team(team) => Victor::Team(team),
-            crate::state::Side::Solo(seat) => Victor::Player(seat),
-        };
+        let winner = self
+            .traitor_victor(player)
+            .unwrap_or_else(|| match self.side_of(player) {
+                crate::state::Side::Team(team) => Victor::Team(team),
+                crate::state::Side::Solo(seat) => Victor::Player(seat),
+            });
         self.game_end = Some(GameResult {
             winner: Some(winner),
             reason: EndReason::EffectWin,

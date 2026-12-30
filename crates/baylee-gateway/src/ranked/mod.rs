@@ -547,6 +547,7 @@ fn grant(
         Some(live.key().to_vec()),
         game,
         Some(id),
+        &axum::http::HeaderMap::new(),
     )
     .map(IntoResponse::into_response)
 }

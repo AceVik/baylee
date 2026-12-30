@@ -2092,6 +2092,12 @@ fn hash_granted_actions(h: &mut Hasher, state: &GameState, position: &impl Fn(Ob
                 h.u8(255);
                 h.u16(1385);
             }
+            crate::choice::GrantedActionKind::RevealTraitor { choice, counter } => {
+                h.u8(255);
+                h.u16(1402);
+                choice.hash(h);
+                counter.hash(h);
+            }
         }
     }
     hash_endable_effect_groups(h, state, position);

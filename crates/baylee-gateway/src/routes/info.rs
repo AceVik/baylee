@@ -196,6 +196,11 @@ pub(crate) async fn info(State(state): State<Shared>) -> Json<Info> {
         name: state.display_name.clone(),
         protocol_version: baylee_protocol::PROTOCOL_VERSION,
         view_version: baylee_view::VIEW_VERSION,
+        game_types: baylee_core::preset::GameType::ALL
+            .into_iter()
+            .filter(|kind| kind.hosted())
+            .map(|kind| format!("{kind:?}"))
+            .collect(),
         source: state.source_url.clone(),
         impressum: state.impressum_url.clone(),
         registration: state.registration,
@@ -226,6 +231,8 @@ pub(crate) struct Info {
     protocol_version: u32,
     /// @description The view shape this build was compiled with.
     view_version: u32,
+    /// @description The game types this host understands.
+    game_types: Vec<String>,
     /// @description Where this build's source is (AGPL §13).
     source: String,
     /// @description The operator's legal notice (Impressum), `null` when it
