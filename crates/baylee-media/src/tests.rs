@@ -251,6 +251,24 @@ fn the_signed_plane_table_is_bounded_and_authenticated() {
 }
 
 #[test]
+fn each_plane_slot_has_an_exact_rectangle_and_byte_limit() {
+    use Rendition::{Av1, Hevc, Poster, SmallAv1, SmallHevc, SmallPoster};
+    let desktop = (1920, 1080);
+    let phone = (1280, 720);
+    assert_eq!(
+        Rendition::ALL.map(|slot| (slot, slot.dimensions(), slot.limit())),
+        [
+            (Poster, desktop, 400_000),
+            (Av1, desktop, 4_000_000),
+            (Hevc, desktop, 5_000_000),
+            (SmallPoster, phone, 150_000),
+            (SmallAv1, phone, 1_000_000),
+            (SmallHevc, phone, 1_500_000),
+        ]
+    );
+}
+
+#[test]
 fn ambiguous_or_oversized_plane_files_are_refused() {
     let mut catalog = sample();
     catalog.planes = vec![world(1), world(2)];

@@ -40,10 +40,9 @@ poster and fallback, an AVIF sequence for AV1 and a video-only HEVC
 [recipe and prompts](../../art/baylee/planes/README.md) and
 [byte counts](../../art/baylee/planes/sizes.md).
 
-| Use | Dimensions | Limits per file |
-| --- | --- | --- |
-| Desktop | 1280 × 720 | 150 KiB still, 4 MiB film |
-| Phone, Low still | 768 × 432 | 80 KiB still, 1,500,000 bytes per film |
+Aim for 2–3 MB of AV1 on desktop and 0.6–1 MB on phones. The
+[client contract](#client-contract-for-the-first-rollout) gives the hard
+limits in bytes.
 
 #### Set up each play site once
 
@@ -99,15 +98,37 @@ floor. A verified newer catalog can replace a painting without a client
 release. Do not use the private `approved` list or a second compiled TSV
 lookup for planes.
 
-Request only the face-up plane. Select `Rendition::Poster`, `Av1` or
-`Hevc`, or the corresponding `SmallPoster`, `SmallAv1` or `SmallHevc`.
-Use the small still on Low. For a phone film require a hardware decoder.
-Use `plane.file(slot)`, `slot.file_name(file)` and `PLANE_PATH`, prefixed
-with `PLANE_ORIGIN` on native. Bound every read by `file.length`, require
-exact length and the full digest on cache hits and downloads
-(`file.matches(bytes)` or the page's asynchronous SHA-256), then enforce
-`slot.dimensions()` when decoding. A failed movie leaves the verified
-poster in place. A failed poster leaves the ordinary table.
+Request only the face-up plane. Use the poster first and at most one
+film at the same size. Low uses only `SmallPoster`, including on a desktop.
+Phones use the small slots. Phones and the browser require hardware
+decoding for motion. Prefer hardware AV1, then hardware HEVC. Native
+desktop can fall back to software AV1.
+
+| `Rendition` in wire order | Exact pixels | Maximum bytes |
+| --- | --- | ---: |
+| `Poster` | 1920 × 1080 | 400,000 |
+| `Av1` | 1920 × 1080 | 4,000,000 |
+| `Hevc` | 1920 × 1080 | 5,000,000 |
+| `SmallPoster` | 1280 × 720 | 150,000 |
+| `SmallAv1` | 1280 × 720 | 1,000,000 |
+| `SmallHevc` | 1280 × 720 | 1,500,000 |
+
+For `file = plane.file(slot)`, fetch `{PLANE_PATH}/{slot.file_name(file)}`
+on the page's own origin. Prefix `PLANE_ORIGIN` on native. Refuse redirects.
+Require `1..=slot.limit()` for `file.length` and bound every read by that
+signed length. Verify exact length and SHA-256 on cache hits and downloads
+before parsing (`file.matches(bytes)` or the page's asynchronous SHA-256).
+
+Use `slot.dimensions()` for the exact decoded width and height. Set
+`Bounds` to the slot byte limit, width for `max_side`, width times height
+for `pixel_limit` and `None` for `exact_side` (square only). Set
+`max_samples` to 144 and `max_duration_ms` to 6,000. Require one opaque
+AVIF image for a poster. A movie has one colour track, no sound or
+alpha, 144 samples of 1/24 second, six seconds total. All six slots use
+limited-range BT.709, 8-bit 4:2:0 and the same uncropped 16∶9 framing.
+Use identical texture coordinates for the poster and frame zero. A failed
+movie leaves the verified poster in place. A failed poster leaves the
+ordinary table.
 
 In `baylee-client-table`, remove the `build.rs` copy of the TSV and the
 column lookup in `media.rs`. Change `CURRENT` and `PRIOR` there and the

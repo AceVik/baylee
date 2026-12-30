@@ -1,61 +1,10 @@
-//! Trim oversized posters, decode every pass and measure the cuts in luma levels.
-use std::{env, fs, path::Path, process::Command};
-
-fn ffmpeg(input: &Path) -> Command {
-    let mut ff = Command::new("ffmpeg");
-    ff.args([
-        "-nostdin",
-        "-v",
-        "error",
-        "-xerror",
-        "-filter_threads",
-        "1",
-        "-threads",
-        "2",
-        "-i",
-    ])
-    .arg(input);
-    ff
-}
-
-fn fit(still: &Path, small: bool) {
-    let limit = if small { 80 * 1024 } else { 150 * 1024 };
-    if fs::metadata(still).unwrap().len() <= limit {
-        return;
-    }
-    let temp = still.with_extension("tmp.avif");
-    for quality in (21..=41).step_by(2) {
-        assert!(
-            ffmpeg(still)
-                .args([
-                    "-c:v",
-                    "libaom-av1",
-                    "-cpu-used",
-                    "5",
-                    "-still-picture",
-                    "1",
-                    "-threads",
-                    "2",
-                    "-crf",
-                    &quality.to_string(),
-                    "-frames:v",
-                    "1"
-                ])
-                .arg(&temp)
-                .status()
-                .unwrap()
-                .success()
-        );
-        if fs::metadata(&temp).unwrap().len() <= limit {
-            fs::rename(&temp, still).unwrap();
-            return;
-        }
-        fs::remove_file(&temp).unwrap();
-    }
-    panic!("cannot fit {}", still.display());
-}
-
-const AREA: usize = 384 * 216;
+//! Check colours, decode all samples and measure both cuts at delivery size.
+use std::{
+    env, fs,
+    io::Read,
+    path::Path,
+    process::{Command, Stdio},
+};
 
 // These single-track fast-start files use ordinary 32-bit box sizes.
 fn atom<'a>(mut data: &'a mut [u8], name: &[u8; 4]) -> &'a mut [u8] {
@@ -96,40 +45,82 @@ fn duration(path: &Path) {
     }
 }
 
-fn decode(input: &Path, track: &str, count: usize) -> Vec<u8> {
-    let out = ffmpeg(input)
-        .args([
-            "-map",
-            track,
-            "-vf",
-            "scale=384:216:flags=area,format=yuv420p,extractplanes=y",
-            "-pix_fmt",
-            "gray",
-            "-fps_mode",
-            "passthrough",
-            "-f",
-            "rawvideo",
-            "-",
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}: {}",
-        input.display(),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert_eq!(out.stdout.len(), AREA * count, "{}", input.display());
-    out.stdout
-}
-
 fn difference(a: &[u8], b: &[u8]) -> f64 {
+    assert_eq!(a.len(), b.len());
     let sum: u32 = a
         .iter()
         .zip(b)
         .map(|(&x, &y)| u32::from(x.abs_diff(y)))
         .sum();
-    f64::from(sum) / f64::from(u32::try_from(AREA).unwrap())
+    f64::from(sum) / f64::from(u32::try_from(a.len()).unwrap())
+}
+
+fn decode(
+    input: &Path,
+    track: &str,
+    count: usize,
+    size: (usize, usize),
+    mut frame: impl FnMut(usize, &[u8]),
+) {
+    let (width, height) = size;
+    let probe = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            track,
+            "-show_entries",
+            "stream=width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(input)
+        .output()
+        .unwrap();
+    assert!(probe.status.success());
+    assert_eq!(
+        String::from_utf8(probe.stdout).unwrap().trim(),
+        format!("{width},{height},yuv420p,tv,bt709,bt709,bt709"),
+        "{}",
+        input.display()
+    );
+    let mut child = Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-filter_threads",
+            "1",
+            "-threads",
+            "2",
+            "-i",
+        ])
+        .arg(input)
+        .args([
+            "-map",
+            &format!("0:{track}"),
+            "-pix_fmt",
+            "yuv420p",
+            "-fps_mode",
+            "passthrough",
+            "-threads",
+            "1",
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let mut pixels = vec![0; width * height * 3 / 2];
+    for i in 0..count {
+        stdout.read_exact(&mut pixels).unwrap();
+        frame(i, &pixels);
+    }
+    assert_eq!(stdout.read(&mut [0]).unwrap(), 0, "{}", input.display());
+    assert!(child.wait().unwrap().success());
 }
 
 fn main() {
@@ -138,27 +129,38 @@ fn main() {
     let first: usize = args[2].parse().unwrap();
     let last: usize = args[3].parse().unwrap();
     for n in first..=last {
-        for suffix in ["", "-mobile"] {
+        for (suffix, size) in [("", (1920, 1080)), ("-mobile", (1280, 720))] {
             let stem = format!("{n:02}{suffix}");
             duration(&dir.join(format!("{stem}.mp4")));
-            let still = dir.join(format!("{stem}-still.avif"));
-            fit(&still, !suffix.is_empty());
-            let poster = decode(&still, "0:v:0", 1);
-            for (ext, track) in [("avif", "0:v:1"), ("mp4", "0:v:0")] {
+            let area = size.0 * size.1;
+            let mut poster = Vec::new();
+            decode(
+                &dir.join(format!("{stem}-still.avif")),
+                "v:0",
+                1,
+                size,
+                |_, pixels| poster.extend_from_slice(pixels),
+            );
+            for (ext, track) in [("avif", "v:1"), ("mp4", "v:0")] {
                 let file = format!("{stem}.{ext}");
-                let frames = decode(&dir.join(&file), track, 144);
-                let first = &frames[..AREA];
-                let end = &frames[143 * AREA..];
-                let peak = frames
-                    .chunks_exact(AREA)
-                    .zip(frames.chunks_exact(AREA).skip(1))
-                    .map(|(a, b)| difference(a, b))
-                    .fold(0.0, f64::max);
-                println!(
-                    "{file}\t{:.4}\t{:.4}\t{peak:.4}",
-                    difference(&poster, first),
-                    difference(first, end)
-                );
+                let mut first = Vec::new();
+                let mut previous = Vec::new();
+                let mut peak = 0.0_f64;
+                decode(&dir.join(&file), track, 144, size, |i, pixels| {
+                    if i == 0 {
+                        first.extend_from_slice(pixels);
+                        previous.extend_from_slice(&pixels[..area]);
+                    } else {
+                        peak = peak.max(difference(&previous, &pixels[..area]));
+                        previous.copy_from_slice(&pixels[..area]);
+                    }
+                });
+                let chroma = area + area / 4;
+                let y = difference(&poster[..area], &first[..area]);
+                let u = difference(&poster[area..chroma], &first[area..chroma]);
+                let v = difference(&poster[chroma..], &first[chroma..]);
+                let seam = difference(&first[..area], &previous);
+                println!("{file}\t{y:.4}\t{u:.4}\t{v:.4}\t{seam:.4}\t{peak:.4}");
             }
         }
     }

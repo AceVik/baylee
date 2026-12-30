@@ -1,7 +1,7 @@
 //! Turn the numbered encodes into a review table and a flat public directory.
 //! Only a reviewed table, compiled into the publisher, can approve the bytes.
 use anyhow::{Context, Result, ensure};
-use baylee_avif::{Bounds, Frame, Hevc, Player};
+use baylee_avif::{Bounds, Frame, Hevc, Matrix, Player};
 use baylee_media::{PLANE_ORIGIN, PLANE_PATH, Plane, Rendition, Scene, digest, hex};
 use std::{
     collections::BTreeMap,
@@ -197,6 +197,31 @@ fn check(planes: &[Plane], mut read: impl FnMut(&str, u32) -> Result<Vec<u8>>) -
     Ok(())
 }
 
+fn compare_poster(still: &Frame, first: &Frame) -> Result<()> {
+    for frame in [still, first] {
+        ensure!(
+            frame.matrix == Matrix::Bt709 && !frame.full_range && frame.alpha.is_none(),
+            "expected opaque, limited-range BT.709"
+        );
+    }
+    for (a, b) in [
+        (&still.y, &first.y),
+        (&still.u, &first.u),
+        (&still.v, &first.v),
+    ] {
+        let error: u64 = a
+            .iter()
+            .zip(b)
+            .map(|(&x, &y)| u64::from(x.abs_diff(y)))
+            .sum();
+        ensure!(
+            !a.is_empty() && a.len() == b.len() && error <= 5 * u64::try_from(a.len())?,
+            "poster differs from the first frame"
+        );
+    }
+    Ok(())
+}
+
 fn inspect(slot: Rendition, bytes: Vec<u8>, poster: &mut Option<Frame>) -> Result<()> {
     use Rendition::{Av1, Hevc as Hvc, Poster, SmallAv1, SmallHevc, SmallPoster};
     let (width, height) = slot.dimensions();
@@ -204,8 +229,8 @@ fn inspect(slot: Rendition, bytes: Vec<u8>, poster: &mut Option<Frame>) -> Resul
         max_bytes: usize::try_from(slot.limit())?,
         max_side: width,
         pixel_limit: width * height,
-        max_samples: 300,
-        max_duration_ms: 10_000,
+        max_samples: 144,
+        max_duration_ms: 6_000,
         exact_side: None,
     };
     let track = match slot {
@@ -223,16 +248,7 @@ fn inspect(slot: Rendition, bytes: Vec<u8>, poster: &mut Option<Frame>) -> Resul
                 (first.width, first.height) == (width, height),
                 "wrong first frame dimensions"
             );
-            let error: u64 = first
-                .y
-                .iter()
-                .zip(&still.y)
-                .map(|(&a, &b)| u64::from(a.abs_diff(b)))
-                .sum();
-            ensure!(
-                error <= 5 * u64::from(width * height),
-                "poster differs from the first frame"
-            );
+            compare_poster(&still, &first)?;
             player.sequence().colour.clone()
         }
         Hvc | SmallHevc => Hevc::read(&bytes, &bounds)?.track,
@@ -240,7 +256,11 @@ fn inspect(slot: Rendition, bytes: Vec<u8>, poster: &mut Option<Frame>) -> Resul
     ensure!(
         (track.width, track.height) == (width, height)
             && track.samples.len() == 144
-            && track.total_ticks == 6 * track.timescale.get(),
+            && track.total_ticks == 6 * track.timescale.get()
+            && track
+                .samples
+                .iter()
+                .all(|sample| sample.duration_ticks * 24 == track.timescale.get()),
         "expected a six-second, 24 fps loop"
     );
     Ok(())
@@ -249,6 +269,30 @@ fn inspect(slot: Rendition, bytes: Vec<u8>, poster: &mut Option<Frame>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_matching_luma_plane_alone_does_not_make_a_matching_poster() {
+        let still = Frame {
+            width: 2,
+            height: 2,
+            y: vec![80; 4],
+            u: vec![100],
+            v: vec![140],
+            matrix: Matrix::Bt709,
+            ..Frame::default()
+        };
+        let mut first = still.clone();
+        compare_poster(&still, &first).unwrap();
+        first.u[0] += 10;
+        assert!(compare_poster(&still, &first).is_err());
+        first = still.clone();
+        first.matrix = Matrix::Bt601;
+        assert!(compare_poster(&still, &first).is_err());
+        first.matrix = Matrix::Bt709;
+        first.full_range = true;
+        assert!(compare_poster(&still, &first).is_err());
+    }
+
     #[test]
     fn the_ledger_and_media_agree_on_ids_and_card_names() {
         let mut planes = baylee_media::baseline().planes.clone();

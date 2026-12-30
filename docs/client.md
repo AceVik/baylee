@@ -179,14 +179,11 @@ The mats fade out and back over two seconds. Reduced motion and a replay
 seek cut straight to the new plane. A still stands in for a missing or
 parked film, and the ordinary table for a missing still.
 
-The client reads `media/planes.tsv` at build time. Each tab-separated row
-starts with the Oracle ID and the full SHA-256 digests of the AVIF still,
-AV1 loop and HEVC loop, in that order. The signed catalog must also approve
-each digest. The public file is named after it, with `.avif` for the first
-two and `.mp4` for the third. The opaque 1280 × 720 still carries one AV1
-sample in `mdat`. The client warms the stills once per table, asks for one
-codec for the face-up plane and keeps up to 200 MiB of plane files. The
-two sky colours in `planeworld/palette.rs` are sampled from each horizon.
+The [signed media catalog](dev/media.md#client-contract-for-the-first-rollout)
+maps each Oracle ID to desktop and phone renditions. The client requests
+the face-up plane's AVIF still and at most one matching film. Low uses
+the phone still alone. The client keeps up to 200 MiB of plane files.
+The two sky colours in `planeworld/palette.rs` are sampled from each horizon.
 
 The plane's plate opens its rules, controller and last three rolls. The
 seat with an offer can roll there or with Shift+J. On a phone the same

@@ -22,64 +22,96 @@ directory `stills/NN.png` is the painting and `loops/NN.mp4` is the matching
 shot. Row NN of `worlds.tsv` names it. Numbers start at 01. The name in
 column two resolves to a permanent Oracle ID in the card ledger.
 
-Run at the repository root with FFmpeg 8.0.1, SVT-AV1 2.3.0, libaom and
-libx265 on the path. Use fresh output directories. `SOURCE` below is the
-source directory.
+Run at the repository root with FFmpeg 8.0.1, FFprobe, SVT-AV1 2.3.0,
+libaom and libx265 on the path. Use fresh output directories. `SOURCE`
+below is the source directory.
 
 ```sh
 mkdir -p target
 rustc --edition 2024 -O art/baylee/planes/encode.rs -o target/encode-planes
 rustc --edition 2024 -O art/baylee/planes/review.rs -o target/review-planes
+rustc --edition 2024 -O art/baylee/planes/compare.rs -o target/compare-planes
 nice -n 10 target/encode-planes SOURCE target/encoded
 nice -n 10 target/review-planes target/encoded 1 40 > target/seams.tsv
+nice -n 10 target/compare-planes SOURCE target/encoded target/crops > target/scores.tsv
 cargo tools planes pack SOURCE/worlds.tsv target/encoded target/planes
 ```
 
-[The encoder](encode.rs) keeps the original 24 fps and 144 frames.
-It drops the repeated endpoint and audio. The first and last quarter
-seconds ease into the original painting with a cosine blend. Both codecs
-use the same Lanczos scale and limited-range BT.709, 8-bit 4:2:0.
+[The encoder](encode.rs) keeps 144 frames at the original 24 fps and
+drops audio and the repeated endpoint. The first and last quarter seconds
+ease into the painting with a cosine blend. The poster comes straight
+from `stills/NN.png` through the same full-frame Lanczos scale as the
+painting at each end. All files use limited-range BT.709, 8-bit 4:2:0.
 The shader mutes Fields of Summer (10). The file retains its colours.
 
-| Output | Desktop | Phone |
-| --- | --- | --- |
-| Frame | 1280 × 720 | 768 × 432 |
-| AVIF sequence | SVT-AV1 preset 7, CRF 30 | preset 7, CRF 34 |
-| HEVC MP4 | x265 medium, CRF 21 | medium, CRF 24 |
-| AVIF poster | up to 150 KiB | up to 80 KiB, also used on Low |
+| Output | Desktop, 1920 × 1080 | Phone, 1280 × 720 |
+| --- | ---: | ---: |
+| AVIF poster, libaom | ≤ 400,000 bytes | ≤ 150,000 bytes |
+| AVIF sequence, SVT-AV1 preset 6 | ≤ 4,000,000 bytes | ≤ 1,000,000 bytes |
+| HEVC MP4, x265 medium | ≤ 5,000,000 bytes | ≤ 1,500,000 bytes |
 
-The encoder raises CRF in steps of two if a film exceeds 4,000,000
-or 1,500,000 bytes. It copies the first AV1 packet into a still.
-[The review pass](review.rs) recodes only oversized stills with libaom,
-starting at CRF 21. It checks the HEVC sample table and movie duration
-before correcting any extra composition delay in the media header.
-It decodes every frame and writes one row per film
-with three mean absolute luma differences at 384 × 216 in levels out of
-255. They compare poster to first frame, last to first, and the largest
-step between neighbours within the film. Inspect outliers before approval.
+[The review pass](review.rs) checks the HEVC sample table and movie
+duration before correcting any extra composition delay in the media
+header. It checks colour tags and size and decodes every frame. Each
+row gives the file, the mean absolute difference between the poster and
+frame zero in Y, U and V, then the luma difference across the seam and
+the largest luma step between successive frames. All are measured at
+delivery size in 8-bit levels.
 
-The forty worlds total 87,086,299 bytes. The Maelstrom is the largest
-movie in each format. The largest poster-to-film step was 1.96 levels
-(Fields of Summer, small HEVC) and the largest seam was 1.29 levels
-(Sokenzan, small HEVC). The measurements cover all 160 films.
+The forty worlds total 325,386,407 bytes. The largest poster-to-film
+difference was 3.10 luma levels (The Hippodrome, phone AV1). The largest
+loop seam was 2.89 levels (Fields of Summer, phone AV1). See the
+[client contract](../../../docs/dev/media.md#client-contract-for-the-first-rollout)
+for the slot order used by the encoder's per-world CRF table.
 
 | Rendition | Mean bytes | Maximum bytes |
 | --- | ---: | ---: |
-| Poster | 91,637 | 151,472 |
-| AV1 | 498,360 | 1,403,781 |
-| HEVC | 1,072,911 | 2,154,394 |
-| Small poster | 47,814 | 80,782 |
-| Small AV1 | 169,177 | 537,925 |
-| Small HEVC | 297,258 | 792,427 |
+| Desktop poster | 215,602 | 394,373 |
+| Desktop AV1 | 2,451,580 | 3,292,265 |
+| Desktop HEVC | 3,588,381 | 4,990,688 |
+| Phone poster | 93,027 | 142,727 |
+| Phone AV1 | 698,282 | 994,456 |
+| Phone HEVC | 1,087,789 | 1,488,735 |
+
+## Detail at full size
+
+[The comparison](compare.rs) covers the five largest source films at
+equal resolution and duration. Murasa adds a close look at
+foam and leaves. Each PNG shows a 480 × 360 crop at three seconds,
+source on the left, AV1 in the middle and HEVC on the right, one image
+pixel per display pixel at 100%. The scores are FFmpeg SSIM (`All`) at
+1920 × 1080 against the first 144 source frames, including the two
+intentional blends. The last column of `scores.tsv` also gives the mean
+over the untouched motion alone, frames 6 through 137.
+
+| World | AV1 | HEVC |
+| --- | ---: | ---: |
+| 23 · The Maelstrom | 0.988453 | 0.988547 |
+| 10 · Fields of Summer | 0.987386 | 0.986548 |
+| 11 · The Fourth Sphere | 0.990490 | 0.988773 |
+| 31 · Raven's Run | 0.990010 | 0.988553 |
+| 26 · Naar Isle | 0.991033 | 0.988975 |
+| 25 · Murasa | 0.992417 | 0.990993 |
+
+Check the fine strands crossing the vortex, the wheat and mill stream,
+the gear teeth, the leaves around the ravens, the sparks above the lava
+and the white edges of the falls. The Maelstrom and Raven's Run use
+finer quantisation in both codecs. For Fields of Summer and The
+Hippodrome, disabling temporal filtering in AV1 keeps the fine grain
+visible at the cut.
 
 ## Prompt and job records
 
 The quoted prompts expand the five phrases of each row in the common
-composition template. The five rows marked `SAMPLE` have only a subject,
-a job ID and that template in the source records. Their descriptions
-below are visual notes. The original PNGs match the five named samples
-byte for byte. The film record gives the image pair and settings above
-and one job per shot. It contains no separate motion text.
+composition template. The five `SAMPLE` rows (08, 14, 19, 26, 32) have
+only a subject, a job ID and that template in the source records. Their
+descriptions below are visual notes. The original PNGs match the five
+named samples byte for byte.
+
+The still and film job lists pair each number with an ID. The design
+notes refer to the sample record for Kling's start and end images,
+duration and resolution. The motion analysis measures changes between
+frames. None of these records gives the wording of a film prompt.
 
 > Straight-down bird's-eye view, camera looking vertically at the ground from very high above, of [place]. Composition is essential: [band] runs as one horizontal band across the exact middle of the picture from the left edge to the right edge, with [centre] in the very centre. The upper third and the lower third are calm [ground] with low contrast, only [small details] at the far left and far right edge. Rich painterly fantasy concept art, highly detailed in the middle band, deep colours. No people, no text, no symbols, no border, no horizon.
 

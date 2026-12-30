@@ -46,10 +46,12 @@ impl Rendition {
     #[must_use]
     pub const fn limit(self) -> u32 {
         match self {
-            Self::Poster => 150 * 1024,
-            Self::SmallPoster => 80 * 1024,
-            Self::Av1 | Self::Hevc => 4 * 1024 * 1024,
-            Self::SmallAv1 | Self::SmallHevc => 1_500_000,
+            Self::Poster => 400_000,
+            Self::Av1 => 4_000_000,
+            Self::Hevc => 5_000_000,
+            Self::SmallPoster => 150_000,
+            Self::SmallAv1 => 1_000_000,
+            Self::SmallHevc => 1_500_000,
         }
     }
 
@@ -57,8 +59,8 @@ impl Rendition {
     #[must_use]
     pub const fn dimensions(self) -> (u32, u32) {
         match self {
-            Self::Poster | Self::Av1 | Self::Hevc => (1280, 720),
-            Self::SmallPoster | Self::SmallAv1 | Self::SmallHevc => (768, 432),
+            Self::Poster | Self::Av1 | Self::Hevc => (1920, 1080),
+            Self::SmallPoster | Self::SmallAv1 | Self::SmallHevc => (1280, 720),
         }
     }
 
