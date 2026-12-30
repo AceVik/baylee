@@ -56,6 +56,13 @@ pub(crate) struct OnSpace(pub Press);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct TileOf(pub usize);
 
+/// The keys that are down, what the player holds, and whether the ring shows.
+type Held<'w> = (
+    Option<Res<'w, ButtonInput<KeyCode>>>,
+    Option<Res<'w, crate::shellkit::hands::Hands>>,
+    Option<Res<'w, bevy::input_focus::InputFocusVisible>>,
+);
+
 /// Enter or Space on a focused control: its [`Primary`], else its press.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn keys_press(
@@ -67,11 +74,7 @@ pub(super) fn keys_press(
     disabled: Query<(), With<crate::shellkit::controls::Disabled>>,
     focus: Res<InputFocus>,
     stops: Query<&Stop>,
-    (codes, hands, ring): (
-        Option<Res<ButtonInput<KeyCode>>>,
-        Option<Res<crate::shellkit::hands::Hands>>,
-        Option<Res<bevy::input_focus::InputFocusVisible>>,
-    ),
+    (codes, hands, ring): Held<'_>,
     mut was: Local<Option<Stop>>,
     mut kept: ResMut<Kept>,
     mut state: ResMut<LobbyState>,

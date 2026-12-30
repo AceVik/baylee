@@ -320,17 +320,15 @@ pub(in crate::lobby) fn draw(
     }
     crate::lobby::orders::stop(commands, back, &crate::lobby::orders::ROOM, "back");
     commands.entity(title).add_children(&[back, heading]);
-    if !phone {
-        if game.locked {
-            let b = crate::lobby::parts::badge_with(
-                commands,
-                kit,
-                crate::lobby::parts::LOCK,
-                Phrase::RoomPasswordSet.text(lang),
-                tokens::GOLD,
-            );
-            commands.entity(title).add_child(b);
-        }
+    if !phone && game.locked {
+        let b = crate::lobby::parts::badge_with(
+            commands,
+            kit,
+            crate::lobby::parts::LOCK,
+            Phrase::RoomPasswordSet.text(lang),
+            tokens::GOLD,
+        );
+        commands.entity(title).add_child(b);
     }
     let reason = start_reason(state, game, lang);
     let gap = parts::grow(commands);

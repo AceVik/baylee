@@ -138,7 +138,7 @@ pub(in crate::lobby) fn slide(
         match input.action {
             // What it did before it went down moves nothing.
             PointerAction::Press(PointerButton::Primary) => {
-                held.retain(|(row, _)| *row != hand.row)
+                held.retain(|(row, _)| *row != hand.row);
             }
             PointerAction::Release(PointerButton::Primary) | PointerAction::Cancel => {
                 strips.hands.swap_remove(at);
@@ -167,7 +167,7 @@ pub(in crate::lobby) fn slide(
         if node.size().x <= 0. {
             // Not laid out yet: it opens where it stood.
             if let Some(kept) = strips.at(*strip)
-                && at.x != kept
+                && (at.x - kept).abs() > f32::EPSILON
             {
                 at.x = kept;
             }

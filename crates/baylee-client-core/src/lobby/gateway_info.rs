@@ -83,7 +83,8 @@ pub struct Hosts {
     /// `None` on a gateway from before a type had a name on the wire, which
     /// opens the ordinary games alone.
     types: Option<Vec<GameType>>,
-    modes: TableModes,
+    /// Boxed, because every answer about a gateway carries it.
+    modes: Box<TableModes>,
 }
 
 impl Hosts {
@@ -92,7 +93,7 @@ impl Hosts {
     pub fn here() -> Self {
         Self {
             types: Some(GameType::ALL.to_vec()),
-            modes: TableModes::supported(),
+            modes: Box::new(TableModes::supported()),
         }
     }
 
@@ -100,7 +101,7 @@ impl Hosts {
     #[must_use]
     pub fn with_modes(modes: TableModes) -> Self {
         Self {
-            modes,
+            modes: Box::new(modes),
             ..Self::here()
         }
     }

@@ -519,8 +519,10 @@ fn all_of(lang: Lang, words: &[&str]) -> Option<String> {
 pub fn against(lang: Lang, sides: &[u8]) -> String {
     let teams = sides.iter().copied().max().unwrap_or(0);
     (1..=teams)
-        .map(|team| sides.iter().filter(|side| **side == team).count())
-        .map(|size| size.to_string())
+        .map(|team| {
+            let one = |n: usize, side: &u8| n + usize::from(*side == team);
+            sides.iter().fold(0, one).to_string()
+        })
         .reduce(|said, size| Phrase::SaidAgainst.fill(lang, &[&said, &size]))
         .unwrap_or_default()
 }

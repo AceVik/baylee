@@ -42,6 +42,7 @@ pub(super) use tables::{Summary, TableWindow, listed, way_in};
 
 /// What the Play screen remembers between rebuilds that the lobby's model
 /// does not. Presses write it; nothing else does.
+#[allow(clippy::struct_excessive_bools)] // each says that one part is open
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PlayUi {
     /// The table list's chips.

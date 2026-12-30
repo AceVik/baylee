@@ -1287,6 +1287,12 @@ mod tests {
                 },
             )]),
             assistant_told: "DeepSeek".to_string(),
+            last_table: Some(baylee_client_core::lobby::play::LastTable::of(
+                &baylee_client_core::lobby::play::TableDraft::of(
+                    baylee_client_core::lobby::play::Kind::Star,
+                ),
+                &[],
+            )),
             new_year_greeted: Some(2_461_407),
             mana_payment: baylee_client_core::tableview::ManaPayment::Heuristic,
             controls: baylee_client_core::controls::Controls {
@@ -1317,6 +1323,7 @@ mod tests {
         assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);
         assert_eq!(read.ranked_last_format, written.ranked_last_format);
         assert_eq!(read.manage_visits, written.manage_visits);
+        assert_eq!(read.last_table, written.last_table);
         assert_eq!(
             read.assistant_told, "DeepSeek",
             "the privacy sentence is said once per provider, not every start"

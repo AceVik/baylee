@@ -827,6 +827,29 @@ fn two_columns(
             // could be (`surfaces::sheet_box_filled`).
             n.overflow = Overflow::clip_y();
         });
+    let asked = scrolling(commands, kit, asked, marker);
+    // What the left column holds, which has no bar.
+    let least = kit.m.px(LEAST);
+    let body = side_by_side(commands, [left, asked], kit.m.px(34.), least);
+    let [cancel, open] = page.actions(commands);
+    let sentence = page.sentence(commands, Justify::Right);
+    let foot = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(20.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[cancel, sentence, open])
+        .id();
+    solid_sheet(commands, kit, header, body, &[foot])
+}
+
+/// The questions with a scrollbar of their own.
+fn scrolling(commands: &mut Commands, kit: Kit, asked: Entity, marker: impl Bundle) -> Entity {
     let scroller = commands
         .spawn((
             Role::Scroll,
@@ -853,17 +876,20 @@ fn two_columns(
             n.min_width = px(0);
             n.margin.right = px_fixed(-kit.m.pad);
         });
-    let body = commands
+    band
+}
+
+/// The table's column and the questions'. They are as tall as the sheet
+/// leaves them, whatever they hold: the questions scroll, not the page.
+fn side_by_side(commands: &mut Commands, columns: [Entity; 2], gap: Val, least: Val) -> Entity {
+    commands
         .spawn((
             Node {
                 width: percent(100),
                 flex_grow: 1.,
                 flex_basis: px(0),
-                // What the left column holds, which has no bar.
-                min_height: kit.m.px(LEAST),
-                column_gap: kit.m.px(34.),
-                // As tall as the sheet leaves it, whatever it holds: the
-                // questions scroll, not the page.
+                min_height: least,
+                column_gap: gap,
                 overflow: Overflow {
                     x: bevy::ui::OverflowAxis::Visible,
                     y: bevy::ui::OverflowAxis::Hidden,
@@ -872,41 +898,35 @@ fn two_columns(
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[left, band])
-        .id();
-    let [cancel, open] = page.actions(commands);
-    let sentence = page.sentence(commands, Justify::Right);
-    let foot = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(20.),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .add_children(&[cancel, sentence, open])
-        .id();
+        .add_children(&columns)
+        .id()
+}
+
+/// The sheet round it. It lies over the panel it was opened from, whose words
+/// must not be read in the air between the questions.
+fn solid_sheet(
+    commands: &mut Commands,
+    kit: Kit,
+    header: surfaces::SheetHeader<'_, Press>,
+    body: Entity,
+    foot: &[Entity],
+) -> Entity {
     let surface = surfaces::sheet_box_filled(
         commands,
         form::table_sheet(kit),
         SheetWidth::Large,
         header,
         &[body],
-        &[foot],
+        foot,
         (),
         TALL,
     );
-    // It lies over the panel it was opened from, whose words would show in
-    // the air between the questions.
     commands
         .entity(surface)
         .insert(baylee_client_kit::glass::ground_of(
             kit.look(),
             baylee_client_kit::glass::Density::Solid,
         ))
-        // What lies behind must not be read between these lines.
         .insert(BackgroundColor(tokens::OPAQUE));
     surface
 }
@@ -1001,68 +1021,9 @@ fn hand_held(
             };
             n.overflow = Overflow::clip_y();
         });
-    let scroller = commands
-        .spawn((
-            Role::Scroll,
-            surfaces::SheetScroller,
-            Pickable::default(),
-            Node {
-                flex_direction: FlexDirection::Column,
-                min_height: px(0),
-                overflow: Overflow::scroll_y(),
-                ..default()
-            },
-            marker,
-        ))
-        .add_child(asked)
-        .id();
-    let band = crate::lobby::scrollbars::band_overlaid(commands, scroller, false, kit.m.pad);
-    commands
-        .entity(band)
-        .entry::<Node>()
-        .and_modify(move |mut n| {
-            n.width = Val::Auto;
-            n.flex_grow = 1.;
-            n.flex_basis = px(0);
-            n.min_width = px(0);
-            n.margin.right = px_fixed(-kit.m.pad);
-        });
-    let body = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_grow: 1.,
-                flex_basis: px(0),
-                column_gap: kit.m.px(18.),
-                overflow: Overflow {
-                    x: bevy::ui::OverflowAxis::Visible,
-                    y: bevy::ui::OverflowAxis::Hidden,
-                },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .add_children(&[left, band])
-        .id();
-    let surface = surfaces::sheet_box_filled(
-        commands,
-        form::table_sheet(kit),
-        SheetWidth::Large,
-        header,
-        &[body],
-        &[],
-        (),
-        TALL,
-    );
-    commands
-        .entity(surface)
-        .insert(baylee_client_kit::glass::ground_of(
-            kit.look(),
-            baylee_client_kit::glass::Density::Solid,
-        ))
-        // What lies behind must not be read between these lines.
-        .insert(BackgroundColor(tokens::OPAQUE));
-    surface
+    let asked = scrolling(commands, kit, asked, marker);
+    let body = side_by_side(commands, [left, asked], kit.m.px(18.), Val::Auto);
+    solid_sheet(commands, kit, header, body, &[])
 }
 
 /// The left column's least height: the table and three fields.
