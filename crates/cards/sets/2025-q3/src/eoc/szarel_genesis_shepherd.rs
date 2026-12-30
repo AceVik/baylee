@@ -10,8 +10,6 @@ use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::And(&[Filter::Another, Filter::Not(&Filter::IsToken)]);
 
-static TARGET2: Filter = Filter::And(&[Filter::CREATURE, Filter::Another, Filter::ControlledByYou]);
-
 card!(
     index = index::SZAREL_GENESIS_SHEPHERD,
     oracle_id = "1f3c3365-7dc8-47e1-b304-2a09aa229292",
@@ -19,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Szarel, Genesis Shepherd",
         mana_cost = mana!("{2}{B}{R}{G}"),
@@ -40,7 +38,9 @@ card!(
                 kind: CounterKind::P1P1,
                 amount: Amount::SourcePower
             }],
-            targets = Some(TargetReq::up_to_one(TargetSpec::Object(&TARGET2))),
+            targets = Some(TargetReq::up_to_one(TargetSpec::Object(
+                &Filter::ANOTHER_CREATURE
+            ))),
             condition = Some(Condition::YourTurn)
         ),
     ],

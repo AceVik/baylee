@@ -10,7 +10,6 @@ use baylee_core::generated::subtypes;
 static TARGET1: Filter = Filter::And(&[
     Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::VAMPIRE),
-    Filter::ControlledByYou,
     Filter::Attacking,
     Filter::Not(&Filter::HasSubtype(subtypes::creature::DEMON)),
 ]);
@@ -34,7 +33,7 @@ card!(
     scryfall_id = "9f55b648-b1ec-407a-a0c7-7647755793d1",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clavileño, First of the Blessed",
         mana_cost = mana!("{1}{W}{B}"),

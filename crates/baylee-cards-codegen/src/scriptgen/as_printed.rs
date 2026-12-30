@@ -1,12 +1,15 @@
-//! Where a script leaves out a word its card prints.
+//! Where a script leaves out a word its card prints, or has one it does not.
 //!
 //! The reference plays some sentences a little wider than they are: "another
 //! target creature" without the "another", "Human Soldier" tokens without the
 //! Soldier. [`correct`] reads such a word off the description of the very line
 //! it is missing from and writes it into the line, before any rule reads the
 //! script; where the sentence leaves a doubt whom the word belongs to, the
-//! script stays as it is.
+//! script stays as it is. A few sentences it plays narrower: "target creature"
+//! as one of the player's own. There the word is taken out.
 
+use super::printed_creature::{line_described, printed};
+use super::targets::strip_atom_from_alt;
 use super::{CardScript, Tx};
 
 /// A token script that lacks a word of the token some card prints: the
@@ -18,7 +21,7 @@ const TOKENS: &[(&str, &str, &str)] = &[(
 )];
 
 /// A line of the script: a rules line by its place, or an `SVar` by its name.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) enum Line {
     Rule(usize),
     SVar(String),
@@ -35,6 +38,7 @@ pub(super) fn correct(script: &mut CardScript) {
         token_words(script, &sentence, &lines);
     }
     haste_ends(script);
+    anybodys_target(script);
 }
 
 pub(super) fn param<'a>(line: &'a str, key: &str) -> Option<&'a str> {
@@ -151,6 +155,121 @@ fn haste_ends(script: &mut CardScript) {
         let said = param(body, "SpellDescription").filter(|said| said.contains("haste"));
         if said.map_or(on_the_card, ends) {
             body.push_str(" | PumpDuration$ EOT");
+        }
+    }
+}
+
+/// Whether a printed line says of its target what `atom` asks for: that the
+/// player controls it, or that an opponent does. True for every other atom.
+fn says_whose(line: &str, atom: &str) -> bool {
+    match atom {
+        // Only behind the "target" of the same sentence: "whenever a creature you
+        // control attacks" says nothing about the target after it.
+        // A spell is somebody's who casts it: "target spell you cast".
+        "YouCtrl" => line.split(['.', ':', ';']).any(|sentence| {
+            sentence.split_once("target ").is_some_and(|(_, of)| {
+                sentence.contains("your graveyard")
+                    || ["control", "you own", "you cast"]
+                        .iter()
+                        .any(|words| of.contains(words))
+            })
+        }),
+        // "Another player controls", "each other player's".
+        "OppCtrl" | "YouDontCtrl" => [
+            "opponent",
+            "other player",
+            "don't control",
+            "nor control",
+            "defending player",
+            "that player",
+            "they control",
+        ]
+        .iter()
+        .any(|words| line.contains(words)),
+        _ => true,
+    }
+}
+
+/// The lines a description is about: each line of the script that has one, and
+/// what it goes on to do up to the next that has its own.
+fn described_lines(script: &CardScript) -> Vec<(String, Vec<Line>)> {
+    let own = |line: &Line| param(text(script, line), "SpellDescription").is_some();
+    let rules = (0..script.rules.len()).filter_map(|at| {
+        let mut lines = lines_of(script, at);
+        let next = lines.iter().skip(1).position(own);
+        lines.truncate(next.map_or(lines.len(), |next| next + 1));
+        Some((sentence(&script.rules[at])?, lines))
+    });
+    // A mode and a chapter have a sentence of their own, and no rules line.
+    let modes = script.svars.iter().filter_map(|(name, body)| {
+        let said = printed(param(body, "SpellDescription")?);
+        let mut lines = vec![Line::SVar(name.clone())];
+        let mut next = param(body, "SubAbility");
+        while let Some((name, body)) = next.and_then(|name| script.svars.get_key_value(name))
+            && !own(&Line::SVar(name.clone()))
+            && lines.len() < 9
+        {
+            lines.push(Line::SVar(name.clone()));
+            next = param(body, "SubAbility");
+        }
+        Some((said, lines))
+    });
+    rules.chain(modes).collect()
+}
+
+/// The printed line a description is about: the one that has it word for word, else
+/// the one that shares most of its words. A script may describe one line in two
+/// halves, and half a line shares too few words with the whole.
+fn printed_line<'a>(card: &'a str, described: &str) -> Option<&'a str> {
+    let mut whole = card.lines().filter(|line| line.contains(described));
+    match (whole.next(), whole.next()) {
+        (Some(line), None) if !described.is_empty() => Some(line),
+        _ => line_described(card, described),
+    }
+}
+
+/// "Target creature" and no word about whose: a line that lets a player choose
+/// only among their own creatures, or only among an opponent's, asks for more
+/// than the card does (CR 115.1). It is held against the printed line that its
+/// description describes. Where there is none, and where one of the descriptions
+/// that lead to it says whose, the script stays as it is.
+fn anybodys_target(script: &mut CardScript) {
+    // A script writes the end of a line as `\n`.
+    let card = printed(&script.oracle).replace("\\n", "\n");
+    let mut said: Vec<(Line, Vec<Option<&str>>)> = Vec::new();
+    for (described, lines) in described_lines(script) {
+        let line_of_the_card =
+            printed_line(&card, described.trim()).filter(|line| line.contains("target "));
+        for line in lines {
+            if param(text(script, &line), "ValidTgts").is_none() {
+                continue;
+            }
+            match said.iter_mut().find(|(other, _)| *other == line) {
+                Some((_, printed)) => printed.push(line_of_the_card),
+                None => said.push((line, vec![line_of_the_card])),
+            }
+        }
+    }
+    for (line, printed) in said {
+        let Some(printed) = printed.into_iter().collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        let valid = param(text(script, &line), "ValidTgts").unwrap_or_default();
+        let mut anybodys = valid.to_string();
+        for atom in ["YouCtrl", "OppCtrl", "YouDontCtrl"] {
+            if !printed.iter().any(|line| says_whose(line, atom)) {
+                anybodys = anybodys
+                    .split(',')
+                    .map(|alternative| {
+                        strip_atom_from_alt(alternative, atom)
+                            .unwrap_or_else(|| alternative.to_string())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+            }
+        }
+        if anybodys != valid {
+            edit(script, &line, "ValidTgts", &anybodys);
         }
     }
 }

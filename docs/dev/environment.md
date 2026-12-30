@@ -528,7 +528,7 @@ and cleanup rules are unchanged (`../tower.md`).
 
 ## Engine, card and harness tests (`baylee-engine`, `baylee-card-tests-*`, `baylee-gamehost`)
 
-- `BAYLEE_TEST_RULES_REVISION` (default 0): the rules revision of every test game whose test names none (`engine/testkit/revision.rs`), and of the games `baylee-gamehost`'s harness plays with the whole pool and the acceptance decks. A new table plays the current revision, so a change behind `COMPAT(rules_revision N)` is tested only where a test names the revision or the suites run a second time with it: `BAYLEE_TEST_RULES_REVISION=6 cargo test --no-fail-fast -p baylee-engine --lib -p 'baylee-card-tests-*'`, and `BAYLEE_TEST_RULES_REVISION=6 cargo test --no-fail-fast -p baylee-gamehost --lib harness`. A value that is no revision fails the tests. A test about an older revision names it (`bench_at`, `Duel::house_rules`).
+- `BAYLEE_TEST_RULES_REVISION` (default 0): the rules revision of every test game whose test names none (`engine/testkit/revision.rs`), and of the games `baylee-gamehost`'s harness plays with the acceptance decks. The sweep over the whole pool (`every_implemented_card_survives_a_game_*`) plays the newest revision and 0 unless this names one. A new table plays the current revision, so a change behind `COMPAT(rules_revision N)` is tested only where a test names the revision or the suites run a second time with it: `BAYLEE_TEST_RULES_REVISION=6 cargo test --no-fail-fast -p baylee-engine --lib -p 'baylee-card-tests-*'`, and `BAYLEE_TEST_RULES_REVISION=6 cargo test --no-fail-fast -p baylee-gamehost --lib harness`. A value that is no revision fails the tests. A test about an older revision names it (`bench_at`, `Duel::house_rules`).
 
 ## House AI tests (`baylee-gamehost`)
 

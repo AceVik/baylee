@@ -6,9 +6,6 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TARGET1: Filter =
-    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou, Filter::Attacking]);
-
 card!(
     index = index::NORI_TELLER_OF_TALES,
     oracle_id = "03253076-9add-4efb-9227-b0a062c86534",
@@ -33,6 +30,8 @@ card!(
             keywords: KeywordSet::FIRST_STRIKE,
             duration: Duration::UntilEndOfTurn
         }],
-        targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1)))
+        targets = Some(TargetReq::one(TargetSpec::Object(
+            &Filter::ATTACKING_CREATURE
+        )))
     ),],
 );

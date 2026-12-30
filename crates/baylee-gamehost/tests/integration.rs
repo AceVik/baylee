@@ -14,6 +14,7 @@ mod ai_activation_payment;
 mod ai_coverage_guards;
 mod ai_decisions;
 mod ai_decks;
+mod ai_discards;
 mod ai_draw_step;
 mod ai_equipment_x;
 mod ai_exact_x;

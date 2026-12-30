@@ -49,8 +49,19 @@ pub(crate) struct Table {
 
 impl Table {
     pub(crate) fn open(library: &str, hand: &[&str], mine: &[&str], theirs: &[&str]) -> Self {
-        let engine = Engine::new(&preset(library, hand, mine, theirs), RegistryLookup)
-            .expect("the duel starts");
+        Self::of(&preset(library, hand, mine, theirs))
+    }
+
+    /// The same table under the newest rules revision, with the cards as they are
+    /// now.
+    pub(crate) fn open_now(library: &str, hand: &[&str], mine: &[&str], theirs: &[&str]) -> Self {
+        let mut preset = preset(library, hand, mine, theirs);
+        preset.house_rules.rules_revision = baylee_core::preset::RULES_REVISION;
+        Self::of(&preset)
+    }
+
+    fn of(preset: &GamePreset) -> Self {
+        let engine = Engine::new(preset, RegistryLookup).expect("the duel starts");
         let mut table = Self { engine };
         table.play_to_my_main(1);
         table

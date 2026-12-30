@@ -2127,3 +2127,53 @@ not, because a hole in a sum of lengths needs a frame built for it:
 
 A second finding came from the payload itself: `ResumeGame { last_seq: 0 }` sent the whole view and not the payload, so
 a reader that had lost printings could never have got them back. It sends both now.
+
+## Grants that ended, kept until the triggers are read (2026-12-29)
+
+From rules revision 8 on a grant that a departure ends is kept until the triggers of that
+departure are collected (`trigger/ended_grants.rs`). `cargo bench -p baylee-engine --bench
+basics`, before and after, on a shared Linux machine of 24 threads under a load of 22 to
+59. For this run `rules_revision: 8` was written into the bench's preset by hand on both
+sides; the bench in the repository plays revision 0, which keeps grants the old way.
+Twelve rounds in changing order, pinned to one core, median of the rounds. "Same" is the
+program from before against a copy of itself: what the machine alone makes of nothing.
+
+| Path | Before | After | Change | Same |
+|---|---|---|---|---|
+| `engine/priority_pass_x4` | 90.8 µs | 92.8 µs | +2.1 % | +1.9 % |
+| `layers/refresh_x8` | 34.8 µs | 34.7 µs | −0.4 % | +0.6 % |
+| `layers/refresh_x32` | 91.1 µs | 90.2 µs | −1.1 % | +2.3 % |
+| `zones/wrath_60_exile_0` | 123.0 µs | 121.1 µs | −1.5 % | −1.3 % |
+| `zones/wrath_60_exile_800` | 453.7 µs | 423.4 µs | −6.7 % | −6.2 % |
+| `combat/attack_to_blocks_100` | 374.8 µs | 368.5 µs | −1.7 % | −0.6 % |
+| `state/clone` | 4.68 µs | 4.43 µs | −5.2 % | −1.5 % |
+| `state/snapshot_hash` | 4.76 µs | 4.52 µs | −5.0 % | −4.0 % |
+
+No path got slower by more than the machine's own spread, and no gain is claimed: a
+difference below about 6 % does not show in this run. No bench in it has a board whose
+grants end, and the `fork` bench was not run.
+
+The fastest round is the wrong number under load. Taken from it, the program differed from
+its own copy by up to 30 %, and a first run without the copy showed the change 36 % faster
+at a layer refresh it does not touch.
+
+### A creature that gives every other a trigger (2026-12-30)
+
+Since then each instruction of a resolution asks which grants have ended.
+`benches/basics/grants.rs` has the board for it: sixty creatures, and in the second row of
+each pair one more that gives all of them "When this creature dies, you gain 1 life". One
+ability with three instructions resolves, or one that destroys all creatures. "Before" is
+the engine without any of this (43036db7ce), "after" the finished change (b3893ec534), both
+at revision 8. Twelve rounds as above, on another shared machine, of 16 threads, under a
+load of 7 to 15.
+
+| Path | Before | After | Change | Same |
+|---|---|---|---|---|
+| `grants/three_instructions/no_lord` | 312.7 µs | 325.1 µs | +4.0 % | −4.6 % |
+| `grants/three_instructions/a_lord` | 366.6 µs | 374.5 µs | +2.2 % | ±0.0 % |
+| `grants/wrath_60/no_lord` | 490.1 µs | 494.3 µs | +0.8 % | +5.8 % |
+| `grants/wrath_60/a_lord` | 1253 µs | 1201 µs | −4.2 % | −5.3 % |
+
+The question costs nothing that shows here. A cost below about 6 % would not show: the
+program differs from its own copy by that much in these rows, and by up to 11 % in the
+other paths of the same run.

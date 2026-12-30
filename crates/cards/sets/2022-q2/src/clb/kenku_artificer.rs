@@ -6,18 +6,14 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TARGET1: Filter = Filter::And(&[
-    Filter::ARTIFACT,
-    Filter::NONCREATURE,
-    Filter::ControlledByYou,
-]);
+static TARGET1: Filter = Filter::And(&[Filter::ARTIFACT, Filter::NONCREATURE]);
 
 card!(
     index = index::KENKU_ARTIFICER,
     oracle_id = "e262b226-9463-40a9-95b2-fe2c3eafc043",
     scryfall_id = "20f30aca-5055-45f1-9121-e7a5675f07e4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kenku Artificer",
         mana_cost = mana!("{2}{U}"),

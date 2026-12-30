@@ -252,6 +252,7 @@ impl PlayerRel {
 
 /// Target specifications (chosen at cast/activation, CR 601.2c).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Target)]
 pub enum TargetSpec {
     /// An object matching the filter (battlefield, or stack for spells).
     Object(&'static Filter),

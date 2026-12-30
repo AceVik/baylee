@@ -262,6 +262,7 @@ mod sunastian_falconer;
 mod supreme_inquisitor;
 mod sylvan_basilisk;
 mod synapse_sliver;
+mod szarel_genesis_shepherd;
 mod tahngarth_talruum_hero;
 mod talas_researcher;
 mod talruum_piper;

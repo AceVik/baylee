@@ -1906,10 +1906,13 @@ pub(crate) fn sync_granted_statics(state: &mut crate::state::GameState) {
     let same = |a: &ContinuousEffect, b: &ContinuousEffect| {
         a.origin == b.origin && a.source == b.source && a.timestamp == b.timestamp
     };
-    state.effects.remove_where(|fx| {
+    let ends = |fx: &ContinuousEffect| {
         matches!(fx.origin, EffectOrigin::GrantedStatic(_))
             && !wanted.iter().any(|candidate| same(fx, candidate))
-    });
+    };
+    if state.effects.iter().any(ends) {
+        state.end_effects(state.last_event_before_a_lapse(), ends);
+    }
     for effect in wanted {
         if !state.effects.iter().any(|existing| same(existing, &effect)) {
             let EffectOrigin::GrantedStatic(grant_id) = effect.origin else {
