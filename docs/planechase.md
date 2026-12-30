@@ -4,8 +4,10 @@ Planechase is a **mode** of a table, a switch beside the game type, and so is
 "five basic lands in play" ([protocol](protocol.md) §"Table modes"). It is played
 with one planar deck for the whole table (CR 901.15).
 
-The two modes work together or separately, including in Two-Headed Giant,
-Star, Traitor and [Hidden Teams](engine-internals.md#hidden-teams).
+Planechase, five lands and Same Deck work together or separately in a
+duel, free-for-all, teams, Two-Headed Giant, Star, Traitor,
+[Hidden Teams](engine-internals.md#hidden-teams) and
+[Emperor](emperor.md) with wide range.
 Each plane uses the current opponents. A face-down team remains opposed
 to every other seat. [Traitor](engine-internals.md#traitor) has its own truce.
 
@@ -16,7 +18,7 @@ to every other seat. [Traitor](engine-internals.md#traitor) has its own truce.
 | The deck, the plane that is up, its controller, the rolls of this turn | `GameState::planar` (`baylee-engine/src/planar.rs`), `None` without the mode |
 | Rolling the die | the offer `GrantedActionKind::RollPlanarDie` under `GrantedActionId::PLANAR_ROLL`, taken with `PlayerAction::TakeGrantedAction` |
 | What planes print | `Trigger::ChaosEnsues`, `Trigger::PlaneswalkedTo`, `Trigger::PlaneswalkedAway`, `Effect::Planeswalk`, `Effect::ChaosOfRevealedPlanes`, `Duration::UntilPlaneswalk`, `Modifier::GrantsUnearthManaCost` |
-| What the table is told | `LogEvent::PlanarDieRolled`, `LogEvent::Planeswalked` (view 119) |
+| What the table is told | `LogEvent::PlanarDieRolled`, `LogEvent::Planeswalked` (view 119), the public count `remaining` (view 121) |
 | The first engine that plays it | `TABLE_MODES_LINK` (engine link 5) |
 
 The plane itself needs no field of its own: it is an object in the command zone
@@ -29,6 +31,26 @@ as it did, so no rules revision is spent.
 
 A development harness deals a planar deck with `decks::deal_named` and
 `DevZone::Plane`: one name alone is the plane the game starts on.
+
+## What the players see
+
+The shared deck contains planes only. The dealer takes every fully
+implemented plane, so the deck can be smaller than the media catalog.
+Ranked duels do not offer table modes. The plane beside the arrangement
+menu names its controller. Open it for the landscape card, rules, number
+of face-down cards left and last three rolls. The die beside it, the
+button in the sheet and Shift+J all use the current seat's offer. Each
+head on a shared turn has its own cost. The colour and name on the throw
+belong to the roller, who can differ from the controller.
+
+A watcher sees the same results. Only a live roll throws the
+[die](client.md#dice-and-coins-on-the-table). A replay seek restores the
+history and cuts to the world at that position. The client requests the
+[signed still](dev/media.md#client-contract-for-the-first-rollout) when
+the plane comes face up. While it loads the table remains playable. A
+planeswalk waits for both the still and the result on the die. A failed
+film leaves the still, a failed still the ordinary glass. The sheet can
+use the still while the card print is missing.
 
 ## Where a table departs from the rules
 

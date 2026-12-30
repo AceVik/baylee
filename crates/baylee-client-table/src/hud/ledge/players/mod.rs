@@ -300,8 +300,9 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32, lang: Lang) -> f32 {
         |text: &str, pt: f32, bold: bool| crate::hud::text_width(text, pt * UI_SCALE * step, bold);
     let marks = usize::from(facts.plate.monarch)
         + usize::from(facts.plate.initiative)
+        + usize::from(facts.attackable)
         + usize::from(facts.name_mark(tier).is_some());
-    #[allow(clippy::cast_precision_loss)] // at most two marks
+    #[allow(clippy::cast_precision_loss)] // at most four marks
     let first =
         marks as f32 * (icon + ICON_GAP + 1.0) + words(&facts.short_name(tier), NAME_PT, true);
     let team = facts
@@ -375,6 +376,8 @@ pub(in crate::hud) struct SeatFacts {
     /// Whose turn it is. The line on top is the glow's; this is the name's
     /// ink, which changes once a turn.
     turn: bool,
+    /// Also visible while the combat sheet covers the board.
+    attackable: bool,
 }
 
 impl SeatFacts {
@@ -406,6 +409,7 @@ impl SeatFacts {
             && self.mark == next.mark
             && self.own == next.own
             && self.turn == next.turn
+            && self.attackable == next.attackable
             && self.plate.life == next.plate.life
             && self.plate.monarch == next.plate.monarch
             && self.plate.initiative == next.plate.initiative
@@ -726,6 +730,7 @@ pub(in crate::hud) fn roster(duel: &Duel, lang: Lang) -> Vec<SeatFacts> {
             let mut facts = facts(duel.reader(), view, statics, seat, role, team(player), lang)?;
             facts.ai = duel.ai_badge(player).cloned();
             facts.mark = duel.ai_mark(player);
+            facts.attackable = crate::hud::seatbar::attackable(duel, player);
             facts.portrait = facts.portrait.filter(|_| facts.mark.is_none());
             Some(facts)
         })
@@ -757,6 +762,7 @@ fn facts(
         mark: None,
         own: seat.player == view.seat,
         turn: view.is_active(seat.player),
+        attackable: false,
     })
 }
 
@@ -1522,6 +1528,16 @@ fn write(
     };
     let first = line(commands, LINE_1);
     let mut parts = Vec::new();
+    if facts.attackable {
+        parts.push(icon(
+            commands,
+            fonts,
+            glyph::BULLSEYE,
+            palette::CANDLE,
+            ICON_GAP,
+            step,
+        ));
+    }
     if let Some(mark) = facts.name_mark(tier) {
         parts.push(icon(commands, fonts, mark, soft, ICON_GAP + 1.0, step));
     }
@@ -1957,7 +1973,9 @@ pub fn glow_the_players(
         let lean = wait_t * if waited { depth } else { 1.0 };
         // On a phone the plate is where a player is chosen, and the way to
         // the board their cards lie on: the question's gold says which.
-        let rim = if crate::boards::answers(&duel, player) {
+        let rim = if crate::boards::answers(&duel, player)
+            || crate::hud::seatbar::attackable(&duel, player)
+        {
             crate::hud::palette::CANDLE
         } else {
             mix(RIM, glow.colour.with_alpha(0.95), lean)

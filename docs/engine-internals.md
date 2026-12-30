@@ -998,8 +998,10 @@ neither cause nor delay a stop.
 
 ### Emperor
 
-The six seats form two teams with individual turns. `Influence` freezes
-the living ring before each actual turn and hashes it only at this table.
+The six seats form two teams with individual turns. `is_emperor_game`
+governs formation, combat, deployment and team loss. `limits_range` selects
+official range. Only then does `Influence` freeze the living ring before
+each turn. Wide range uses the ordinary team result and loop paths.
 The [Emperor inventory](emperor.md) lists the routes that limit an
 instruction to its controller's range and the families refused at setup.
 The combat step chooses one defender before priority. Deployment uses

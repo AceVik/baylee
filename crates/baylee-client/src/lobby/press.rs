@@ -185,7 +185,10 @@ impl SharedPress {
             SharedPress::ConfirmDestructive
                 if matches!(
                     state.confirmation,
-                    Some(confirm::Destructive::SignOutGuest { .. })
+                    Some(
+                        confirm::Destructive::SignOutGuest { .. }
+                            | confirm::Destructive::SignOut { .. }
+                    )
                 ) =>
             {
                 if let Some(confirm::Destructive::SignOutGuest {

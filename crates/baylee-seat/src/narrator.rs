@@ -1006,17 +1006,22 @@ impl<'a> Table<'a> {
             }
         } else if let Some(ring) = table.emperor {
             let emperor = baylee_view::EmperorTable::emperor(me);
-            let seen = self
-                .view
-                .seats
-                .iter()
-                .filter(|s| ring.in_range(me, s.player))
-                .map(|s| Self::player_id(s.player))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let range = if ring.limited {
+                let seen = self
+                    .view
+                    .seats
+                    .iter()
+                    .filter(|s| ring.in_range(me, s.player))
+                    .map(|s| Self::player_id(s.player))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("Official range. Your range this turn includes {seen}.")
+            } else {
+                "Wide range. Spells and abilities reach all seats.".to_owned()
+            };
             let _ = writeln!(
                 text,
-                "Emperor. Protect {}. If your emperor loses, your team loses. Your range this turn includes {seen}. Only one adjacent enemy may be attacked. At sorcery speed, tap a ready creature to give it to a target teammate in range.",
+                "Emperor. Protect {}. If your emperor loses, your team loses. {range} Only one adjacent enemy may be attacked per combat. At sorcery speed, tap a ready creature to give it to a target teammate in range.",
                 Self::player_id(emperor)
             );
         } else if let Some(roles) = table.roles {

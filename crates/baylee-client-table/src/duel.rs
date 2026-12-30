@@ -103,7 +103,8 @@ impl Duel {
         ) && self
             .view
             .as_ref()
-            .is_some_and(|v| v.table.is_some_and(|t| t.emperor.is_some()))
+            .and_then(|v| v.table?.emperor)
+            .is_some_and(|ring| ring.choosing_defender)
         {
             return Some(
                 baylee_client_core::i18n::Phrase::EmperorDefend
@@ -1906,6 +1907,12 @@ impl Duel {
     /// Takes the queued seat settings, as `flush_outbox` does on a frame.
     pub fn take_seat_settings_outbox(&mut self) -> Vec<baylee_view::SeatSetting> {
         std::mem::take(&mut self.seat_settings_outbox)
+    }
+
+    /// The fixed formation is public, including in a replay or a spectator view.
+    #[must_use]
+    pub fn emperor(&self) -> Option<baylee_view::EmperorTable> {
+        self.view.as_ref()?.table?.emperor
     }
 
     /// The local seat, once the static payload has arrived.

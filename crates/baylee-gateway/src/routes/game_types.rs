@@ -11,7 +11,11 @@ pub(crate) fn check_deck(
     setup: &baylee_core::preset::RoomSetup,
     deck: &crate::store::Deck,
 ) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if matches!(setup.game_type, Some(SpecialGameType::Emperor)) {
+    if setup
+        .game_type
+        .as_ref()
+        .is_some_and(SpecialGameType::limits_range)
+    {
         check_emperor_deck(&super::tables::loaded_deck(deck)?)?;
     }
     Ok(())
@@ -48,7 +52,7 @@ fn knows(list: &str, kind: Option<&SpecialGameType>) -> bool {
         Some(SpecialGameType::Star) => "Star",
         Some(SpecialGameType::Traitor(_)) => "Traitor",
         Some(SpecialGameType::HiddenTeams(_)) => "HiddenTeams",
-        Some(SpecialGameType::Emperor) => "Emperor",
+        Some(SpecialGameType::Emperor(_)) => "Emperor",
         Some(SpecialGameType::Archenemy(_)) => "Archenemy",
     };
     list.split(',').any(|entry| entry.trim() == name)
@@ -137,10 +141,8 @@ mod tests {
         assert!(!knows("Star,Traitor,HiddenTeams,Emperor", Some(&boss)));
         assert!(knows(baylee_protocol::GAME_TYPES, Some(&boss)));
         assert!(!knows("Starfish", Some(&star)));
-        assert!(!knows("Star,Traitor", Some(&SpecialGameType::Emperor)));
-        assert!(knows(
-            baylee_protocol::GAME_TYPES,
-            Some(&SpecialGameType::Emperor)
-        ));
+        let emperor = SpecialGameType::Emperor(baylee_core::preset::EmperorSettings::default());
+        assert!(!knows("Star,Traitor", Some(&emperor)));
+        assert!(knows(baylee_protocol::GAME_TYPES, Some(&emperor)));
     }
 }

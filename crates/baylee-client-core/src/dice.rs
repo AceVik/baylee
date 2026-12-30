@@ -13,6 +13,7 @@ pub mod first;
 use std::collections::VecDeque;
 
 use baylee_core::ids::PlayerId;
+pub use baylee_core::planar::PlanarFace;
 use baylee_view::{LogEntry, LogEvent, LogTail, PlayerView};
 
 /// How many throws may wait behind the one on the table. A loop that rolls a
@@ -86,17 +87,6 @@ impl Coins {
     }
 }
 
-/// What the planar die (CR 901.3a) shows.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum PlanarFace {
-    /// One of its four blank faces: nothing happens.
-    Blank,
-    /// The chaos symbol.
-    Chaos,
-    /// The planeswalker symbol.
-    Planeswalk,
-}
-
 /// What was thrown.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum What {
@@ -156,6 +146,7 @@ fn thrown(entry: &LogEntry) -> Option<(PlayerId, What)> {
         LogEvent::CoinFlipped { player, won } => {
             Some((player, What::Coins(Coins::new(won, entry.repeat))))
         }
+        LogEvent::PlanarDieRolled { player, face } => Some((player, What::Planar(face))),
         _ => None,
     }
 }
@@ -164,15 +155,15 @@ impl Throws {
     /// Reads a frame's log: `tail` as it arrived beside `view`, and `new`,
     /// its entries the book did not hold yet. What one player throws of one
     /// kind in one frame is one throw.
-    pub fn heard(&mut self, tail: &LogTail, view: &PlayerView, new: &[LogEntry]) {
+    pub fn heard(&mut self, tail: &LogTail, view: &PlayerView, new: &[LogEntry]) -> bool {
         if tail.entries.is_empty() {
-            return;
+            return false;
         }
         if tail.from == 0 {
             self.retold = Some(view.seq);
         }
         if self.retold == Some(view.seq) {
-            return;
+            return false;
         }
         let mut together: Vec<(PlayerId, What)> = Vec::new();
         for (player, what) in new.iter().filter_map(thrown) {
@@ -186,6 +177,15 @@ impl Throws {
         for (player, what) in together {
             self.throw(player, what);
         }
+        true
+    }
+
+    /// The glass can load while the die is waiting for its turn.
+    #[must_use]
+    pub fn planar_waits(&self) -> bool {
+        self.waiting
+            .iter()
+            .any(|t| matches!(t.what, What::Planar(_)))
     }
 
     /// Puts one throw behind the others, from wherever it is known.

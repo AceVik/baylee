@@ -89,7 +89,10 @@ pub enum ExternalEvent {
         /// Current binding generation.
         generation: u64,
         /// Reconstructed exclusively from this seat's routed frames.
-        #[serde(with = "crate::snapshot")]
+        #[serde(
+            serialize_with = "baylee_view::ViewFrame::serialize_snapshot",
+            deserialize_with = "baylee_view::ViewFrame::deserialize_snapshot"
+        )]
         view: Box<baylee_view::PlayerView>,
         /// Per-seat decision anchor and the engine's offer.
         decision: Option<(u64, Box<Pending>)>,

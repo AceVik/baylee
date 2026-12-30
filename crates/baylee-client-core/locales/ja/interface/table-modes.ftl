@@ -1,7 +1,6 @@
-# Planechase, lane D: translate what follows; it is still English.
-
-ModeRow = Modes
+ModeRow = ゲームモード
 ModePlanechase = Planechase
-ModeFiveLands = Five basic lands in play
-ModePlanes2009 = Planes: 2009
-ModeUnknownHost = This gateway cannot host the chosen modes.
+ModeFiveLands = 基本土地を5枚出して開始
+ModePlanes2009 = 次元カード（2009年）
+ModeUnknownHost = このGatewayでは選んだモードでプレイできません。
+PlaneDeck = 次元デッキ · { $number }

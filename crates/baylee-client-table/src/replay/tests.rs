@@ -25,6 +25,8 @@ use super::{Origin, ReplayAsk, ReplayStatus};
 use crate::host::{DuelHost, HostMessage, LocalHost};
 use crate::{Duel, DuelPhase, DuelReport, InstalledHost};
 
+mod planes;
+
 /// The record file's name the sources carry (the tape header's `game`).
 const FILE: &str = "game-0000000000001-0000000000000003.jsonl.gz";
 
@@ -542,6 +544,10 @@ struct Table {
 
 impl Table {
     fn new(source: ReplaySource) -> Self {
+        Self::with_host(host_of(source))
+    }
+
+    fn with_host(host: impl DuelHost) -> Self {
         let mut app = App::new();
         app.add_plugins(bevy::asset::AssetPlugin::default())
             .add_plugins(bevy::state::app::StatesPlugin)
@@ -555,7 +561,7 @@ impl Table {
             .init_state::<DuelPhase>()
             .add_message::<DuelReport>()
             .add_message::<crate::Sent>()
-            .insert_resource(InstalledHost(Box::new(host_of(source))))
+            .insert_resource(InstalledHost(Box::new(host)))
             .add_systems(Update, (crate::poll_host, crate::flush_outbox).chain());
         // `poll_host` reads nothing in `Closed`, where a phase starts.
         app.world_mut()

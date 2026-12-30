@@ -1,5 +1,22 @@
 # Emperor
 
+Choose how far spells and abilities reach with `range`.
+
+- **Wide** (`wide`, the default) lets spells and abilities reach the whole
+  table. Play any deck the format allows, including Victory. You can add
+  Planechase and choose the table's usual loop policy. Win and draw
+  instructions work as in an ordinary team game.
+- **Official** (`official`) gives a general one living seat in each direction
+  and an emperor two. Count once at the start of each turn, including extra
+  turns. A player leaving during the turn cannot bring another player into
+  reach until the next turn. Use the Comprehensive Rules draw policy.
+  This setting checks decks against the inventory below and excludes
+  Planechase until the command-zone exception in CR 801.18 is covered.
+
+Both settings allow five basic lands in play and a common deck.
+
+## Formation and combat
+
 The ring uses permanent seat numbers. Clockwise it is 0, 1, 2, 3, 4, 5.
 The two rows face one another.
 
@@ -9,20 +26,19 @@ The two rows face one another.
 | General 0 | Emperor 1 | General 2 |
 
 The separate life totals, turns and priority order are ordinary multiplayer
-ones. The game stream picks one of the emperors to start. The influence
-of a general extends one place in either direction and that of an emperor
-two. Count living seats once when a turn starts, including an extra turn.
-A player leaving during the turn cannot bring another player into reach.
-For combat, find today's adjacent enemies, then intersect with that frozen
-reach. When both flanks are open the attacking player chooses one defender
-before priority in the beginning of combat step.
+ones. One of the emperors starts. When an emperor loses, the whole team
+loses. Each general protects the emperor on one flank. Look left and right
+to the next living seat. You can attack only if that neighbour is an enemy.
+With official range, that enemy must also be in reach this turn. When both
+flanks are open, choose one defender for the combat before anyone gets
+priority in the beginning of combat step.
 
-Deployment is a granted activated ability. A ready creature taps to give a
-target teammate control of it. The timing, cost, target and source version
+To deploy a creature, tap it when you could cast a sorcery. A target
+teammate gains control of it. The timing, cost, target and source version
 go through the normal activation and resolution paths. The original owner
 still owns the card. The grant's identity is `DEPLOY_CREATURE`.
 
-## Card inventory
+## Card inventory for official range
 
 [The table](../crates/baylee-engine/src/emperor/inventory.rs) is also the
 code used at admission. Its five columns are `Effect`, `Trigger`,
@@ -64,10 +80,9 @@ to affect whether a table starts. A player choosing a deck sees the first
 refused card. The ordinary house deck goes through the same admission
 check as any submitted list.
 
-## Results and views
+## Results with official range
 
-An emperor's loss removes that side in the same departure batch. A win
-instruction instead attempts to eliminate opponents in reach. A draw
+A win instruction attempts to eliminate opponents in reach. A draw
 instruction affects its controller and everyone in reach. For a mandatory
 loop use the union of the involved controllers' ranges on the confirming
 traversal. An emperor drawing takes the team out as a draw. With this
@@ -75,11 +90,11 @@ formation a live general always reaches their own emperor, so after such
 a draw at most one team remains. Drawn seats have their own public mask
 and no loss reason.
 
-The public snapshot carries directed reach, adjacent opponents, the
-chosen defender and drawn seats. Ordinary tables have no range data.
-The room requires six seats and the Comprehensive Rules draw policy.
-Five basic lands are compatible. Planechase is unavailable pending checks
-of the command-zone exception in CR 801.18.
+## Public view
+
+Both settings show whether range is limited, who each player can reach,
+who can defend, whether the attacker is choosing a defender, the chosen
+defender and the seats that drew. Ordinary tables have no range data.
 
 Rules reference — Comprehensive Rules of 6 November 2026, 104.2c,
 108.4a, 302.6, 506.2a, 508, 800.4, 801, 804 and 809.

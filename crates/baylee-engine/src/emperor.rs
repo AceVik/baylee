@@ -74,10 +74,12 @@ pub fn unavailable_at_table(
     preset: &baylee_core::preset::GamePreset,
     lookup: impl Fn(baylee_core::ids::CardIndex) -> Option<&'static CardDef>,
 ) -> Option<&'static str> {
-    if !matches!(
-        preset.house_rules.game_type,
-        Some(baylee_core::preset::SpecialGameType::Emperor)
-    ) {
+    if !preset
+        .house_rules
+        .game_type
+        .as_ref()
+        .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+    {
         return None;
     }
     unavailable(table_cards(preset), lookup)

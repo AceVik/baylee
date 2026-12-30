@@ -34,6 +34,7 @@ fn table(seats: usize) -> ArrangementFrame {
         flash: 0.0,
         height: 1028.0,
         compact_pill: false,
+        formation: false,
     }
 }
 

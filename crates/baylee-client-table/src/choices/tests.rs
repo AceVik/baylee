@@ -1020,14 +1020,13 @@ fn on_the_battlefield(name: &str) -> (baylee_view::PlayerView, ObjectId) {
 /// The owner's report 01a0e3ec (#319): Inspirit's combat trigger asked
 /// "Modus 1" or "Modus 2".
 ///
-/// Its choice is printed inside one sentence, so neither mode *is* a
-/// sentence and the table of printed lines rightly knows none; the row
-/// fell straight to a number this client had worded. The shape here is
-/// the report's: the trigger's source on the battlefield, a German
-/// interface, and the German printing's text as Scryfall files it — in
-/// English, as it was served for this card.
+/// Its choice is printed inside one sentence and is made as the trigger
+/// resolves (CR 608.2d), so each row says what it does, in the language of
+/// the interface. The shape here is the report's: the trigger's source on
+/// the battlefield, a German interface, and the German printing's text as
+/// Scryfall files it — in English, as it was served for this card.
 #[test]
-fn inspirit_s_two_modes_say_the_card_s_own_words() {
+fn inspirit_s_two_choices_say_what_they_do() {
     let (view, object) = on_the_battlefield("Inspirit, Flagship Vessel");
     let (_, texts, _) = asking_about(
         "554df866-3dbb-4811-8573-6033481591aa",
@@ -1050,8 +1049,8 @@ fn inspirit_s_two_modes_say_the_card_s_own_words() {
             },
             Lang::De,
         );
-        assert_eq!(rows[0].label, "a +1/+1 counter");
-        assert_eq!(rows[1].label, "two charge counters");
+        assert_eq!(rows[0].label, "1 +1/+1-Marke auf das Ziel legen");
+        assert_eq!(rows[1].label, "2 Ladungsmarken auf das Ziel legen");
     }
 }
 

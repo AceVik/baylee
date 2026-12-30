@@ -6,6 +6,51 @@ use crate::table::{
 use baylee_core::ids::PlayerId;
 
 #[test]
+fn emperor_keeps_the_crowns_between_the_generals_from_every_chair() {
+    use baylee_core::ids::SeatSet;
+    for me in 0..6 {
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(6).build();
+        view.seat = PlayerId::new(me);
+        view.table = Some(baylee_view::TableFacts {
+            game_type: baylee_core::preset::GameType::Emperor,
+            roles: None,
+            winners: SeatSet::new(),
+            final_traitor: None,
+            division: None,
+            emperor: Some(baylee_view::EmperorTable {
+                limited: false,
+                choosing_defender: false,
+                reach: [SeatSet::new(); 6],
+                adjacent: [SeatSet::new(); 6],
+                defender: None,
+                drawn: SeatSet::new(),
+            }),
+            archenemy: None,
+        });
+        for (width, height) in [(1920., 1080.), (1366., 768.), (844., 390.)] {
+            let mut duel = Duel {
+                view: Some(view.clone()),
+                canvas_frame: Some(TableFrame::of(width, height)),
+                canvas_aspect: Some(Canvas::hud(Vec2::new(width, height)).aspect()),
+                ..default()
+            };
+            crate::rebuild_board(&mut duel);
+            assert!(!crate::boards::one_at_a_time(&duel));
+            let layout = duel.layout.as_ref().unwrap();
+            assert_eq!(layout.local().unwrap().player, view.seat);
+            for first in [0, 3] {
+                let [left, crown, right] = [first, first + 1, first + 2]
+                    .map(|i| layout.shown(PlayerId::new(i)).unwrap().center);
+                assert!(left.midpoint(right).distance(crown) < 0.001);
+                assert!((left.y - right.y).abs() < 0.001);
+                assert_eq!(crown.y < 0., first / 3 == me / 3);
+                assert_eq!(left.x < right.x, first / 3 == me / 3);
+            }
+        }
+    }
+}
+
+#[test]
 fn neither_selecting_a_whole_pile_nor_splitting_one_moves_any_seat() {
     use baylee_client_core::board::{Openings, Proposal};
     use baylee_client_core::test_support::{ViewBuilder, token};

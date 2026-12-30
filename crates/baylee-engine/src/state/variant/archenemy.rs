@@ -26,7 +26,7 @@ impl Table {
     }
 
     pub(super) fn hash_into(&self, hash: &mut crate::hasher::Hasher) {
-        hash.u16(1404);
+        hash.u16(1405);
         self.boss.hash(hash);
         self.start.hash(hash);
         self.passed.hash(hash);

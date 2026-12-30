@@ -1,1 +1,1 @@
-EmperorDeck = Eines der Decks lässt sich bei Kaiser nicht spielen.
+EmperorDeck = Ein Deck ist mit offizieller Reichweite nicht spielbar.

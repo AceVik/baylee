@@ -249,9 +249,45 @@ fn hidden_teams_allow_every_partition_of_the_seats_and_no_assigned_teams_or_gian
 }
 
 #[test]
+fn emperor_defaults_to_wide_and_accepts_all_modes_and_loop_policies() {
+    let mut room: RoomSetup = serde_json::from_str(r#"{"game_type":{"Emperor":{}}}"#).unwrap();
+    assert_eq!(
+        room.game_type,
+        Some(SpecialGameType::Emperor(EmperorSettings::default()))
+    );
+    assert_eq!(
+        serde_json::to_value(&room).unwrap()["game_type"]["Emperor"]["range"],
+        "wide"
+    );
+    room.modes = TableModes::supported();
+    for policy in [
+        LoopPolicy::Off,
+        LoopPolicy::RunOnceThenBreak,
+        LoopPolicy::CompRulesDraw,
+    ] {
+        room.loop_policy = Some(policy);
+        room.validate_for_host(6).unwrap();
+    }
+    let mut game = preset(6, 1, 0);
+    game.house_rules.game_type = room.game_type;
+    game.house_rules.loop_policy = LoopPolicy::Off;
+    assert!(game.validate().is_ok());
+    let official: RoomSetup =
+        serde_json::from_str(r#"{"game_type":{"Emperor":{"range":"official"}}}"#).unwrap();
+    game.house_rules.game_type = official.game_type;
+    assert_eq!(game.validate(), Err(PresetError::GameTypeConflict));
+    assert!(
+        serde_json::from_str::<RoomSetup>(r#"{"game_type":{"Emperor":{"range":"other"}}}"#)
+            .is_err()
+    );
+}
+
+#[test]
 fn emperor_chairs_determine_the_teams() {
     let mut room = RoomSetup {
-        game_type: Some(SpecialGameType::Emperor),
+        game_type: Some(SpecialGameType::Emperor(EmperorSettings {
+            range: EmperorRange::Official,
+        })),
         ..RoomSetup::default()
     };
     room.validate_for_host(6).unwrap();
@@ -261,10 +297,10 @@ fn emperor_chairs_determine_the_teams() {
     room.modes = TableModes::supported();
     assert_eq!(
         room.validate_for_host(6).unwrap_err(),
-        "Emperor does not yet support Planechase because planes ignore range of influence."
+        "Planechase needs wide range because planes ignore range limits."
     );
     let mut game = preset(6, 1, 0);
-    game.house_rules.game_type = Some(SpecialGameType::Emperor);
+    game.house_rules.game_type = room.game_type;
     game.house_rules.loop_policy = LoopPolicy::CompRulesDraw;
     assert!(game.validate().is_ok());
     let teams = GameType::Emperor.initial_teams(6).unwrap();

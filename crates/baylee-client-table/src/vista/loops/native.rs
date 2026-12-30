@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use baylee_avif::{AlignedPlanes, Matrix, MotionPlayer};
+use baylee_avif::{AlignedPlanes, Backend, Matrix, MotionPlayer};
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
@@ -176,12 +176,23 @@ pub(super) const COVERS: bool = true;
 /// Bevy decodes the paintings here, as every picture.
 pub(super) const fn stills(_: &mut App) {}
 
+/// The size of stills and films on this device.
+pub(super) const fn small() -> bool {
+    // PLATFORM(mobile): native phones use the lower resolution even on a large display.
+    cfg!(any(target_os = "android", target_os = "ios"))
+}
+
+pub(super) async fn plane_decoder(_: (u32, u32)) -> Result<Option<Backend>, Still> {
+    let choice = rendition().await?;
+    Ok((!choice.small || choice.backend != Backend::SoftwareAv1).then_some(choice.backend))
+}
+
 /// The film this device plays. Opens and tries a decoder the first time.
 #[allow(clippy::unused_async)] // a browser has to be asked and waited for
 pub(super) async fn rendition() -> Result<Rendition, Still> {
     Ok(Rendition {
         backend: baylee_avif::preferred_backend(),
-        small: cfg!(any(target_os = "android", target_os = "ios")),
+        small: small(),
     })
 }
 
@@ -365,8 +376,12 @@ fn work(lp: &Weak<Loop>, film: &Film, keep: Duration) {
             continue;
         }
         if player.is_none() {
-            match MotionPlayer::open_shipped(Arc::clone(&film.bytes), film.backend, DECODE_THREADS)
-            {
+            match MotionPlayer::open_shipped_with_policy(
+                Arc::clone(&film.bytes),
+                film.backend,
+                DECODE_THREADS,
+                film.hardware_only,
+            ) {
                 Ok(opened) => {
                     stream_ticks = 0;
                     active_gen = lp.generation.load(Ordering::Acquire);
@@ -619,14 +634,15 @@ pub(super) fn copy(
         return;
     };
     pool.reclaim();
-    let any_live = loops.iter().any(|lp| {
+    let table = loops.table_film();
+    let any_live = loops.iter().chain(&table).any(|lp| {
         lp.active.load(Ordering::Acquire) || lp.warm.load(Ordering::Acquire) || lp.showing()
     });
     if !any_live {
         pool.release_idle();
         return;
     }
-    for lp in loops.iter() {
+    for lp in loops.iter().chain(&table) {
         if lp.paused.load(Ordering::Acquire)
             || (!lp.active.load(Ordering::Acquire) && !lp.warm.load(Ordering::Acquire))
         {

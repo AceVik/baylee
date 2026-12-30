@@ -587,7 +587,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // reach the stack, including after a concession during the ask.
             if self.state.choosing_defender() {
                 let player = self.state.turn.active;
-                let enemies = self.state.adjacent_enemies(player);
+                let enemies = self.state.defender_candidates(player);
                 if enemies.len() > 1 {
                     self.pending = Pending::ChoosePlayer {
                         player,
@@ -634,7 +634,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 continue;
             }
-            if self.state.is_emperor_game() && !watch.confirming() {
+            if self.state.limits_range() && !watch.confirming() {
                 segment_start = self.state.journal.len();
             }
             if let Some(period) = watch.observe(|| self.state.loop_signature())

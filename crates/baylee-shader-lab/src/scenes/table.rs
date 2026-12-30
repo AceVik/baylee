@@ -105,6 +105,11 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
             },
         )
         .picture("noise_tile", noise())
+        .picture("plane_still", Picture::Painting([1280, 720]))
+        .picture("prior_still", Picture::Painting([1280, 720]))
+        .picture("film_y", Picture::Painting([1280, 720]))
+        .picture("film_u", Picture::Painting([640, 360]))
+        .picture("film_v", Picture::Painting([640, 360]))
 }
 
 pub(super) fn scenes() -> Vec<Scene> {
@@ -116,6 +121,9 @@ pub(super) fn scenes() -> Vec<Scene> {
     }
     let mut all = vec![
         felt("felt", DUEL, [0.0; 4]),
+        felt("felt-plane", DUEL, [4.0, 0.0, 0.0, 0.0]).with("params.world", &[1.0, 1.0, 0.0, 1.0]),
+        felt("felt-passage", DUEL, [4.0, 0.0, 0.0, 0.0])
+            .with("params.world", &[0.5, 0.0, 0.0, 0.0]),
         unbaked,
         felt("felt-low", DUEL, [0.0; 4]).with("params.flat", &[1.0]),
         felt("felt-eight", EIGHT, [0.0; 4]),

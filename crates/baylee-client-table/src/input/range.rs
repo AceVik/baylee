@@ -12,7 +12,8 @@ fn reach(duel: &Duel) -> Option<(baylee_view::EmperorTable, PlayerId)> {
     if !choice.is_mine() {
         return None;
     }
-    Some((duel.view.as_ref()?.table?.emperor?, *player))
+    let ring = duel.view.as_ref()?.table?.emperor?;
+    ring.limited.then_some((ring, *player))
 }
 
 pub(super) fn rejected_card(duel: &Duel, object: ObjectId) -> Option<Phrase> {

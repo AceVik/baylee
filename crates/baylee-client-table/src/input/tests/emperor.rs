@@ -87,6 +87,8 @@ fn distant_players_and_cards_explain_the_rejection_locally() {
         final_traitor: None,
         archenemy: None,
         emperor: Some(baylee_view::EmperorTable {
+            limited: true,
+            choosing_defender: false,
             reach,
             adjacent: [SeatSet::new(); 6],
             defender: None,

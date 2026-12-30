@@ -8,6 +8,55 @@ use std::num::NonZeroU64;
 use crate::boxes::{Atom, Cursor, children, full, needed, only};
 use crate::{Bounds, Error};
 
+/// The publisher's single still, before passing it to a native or browser decoder.
+///
+/// # Errors
+/// Rejects a sequence, an out-of-bounds image and missing or repeated boxes.
+pub fn poster_sample<'a>(
+    bytes: &'a [u8],
+    bounds: &Bounds,
+    width: u32,
+    height: u32,
+) -> Result<&'a [u8], Error> {
+    if bytes.len() > bounds.max_bytes
+        || bounds.max_samples == 0
+        || !bounds.contains_frame(width, height)
+        || bounds
+            .exact_side
+            .is_some_and(|side| width != side || height != side)
+    {
+        return Err(Error::OutOfBounds("poster"));
+    }
+    let atoms = children(bytes)?;
+    let brand = needed(&atoms, b"ftyp", "missing poster brand")?;
+    if !brand.body.starts_with(b"avif") || only(&atoms, b"moov")?.is_some() {
+        return Err(Error::Unsupported("expected a single AVIF still"));
+    }
+    let (_, _, metadata) = full(needed(&atoms, b"meta", "missing poster metadata")?.body)?;
+    let items = children(metadata.rest())?;
+    let (version, _, mut info) = full(needed(&items, b"iinf", "missing image list")?.body)?;
+    let count = if version == 0 {
+        u32::from(info.u16("item count")?)
+    } else {
+        info.u32("item count")?
+    };
+    let entries = children(info.rest())?;
+    if count != 1 || entries.len() != 1 || &entries[0].kind != b"infe" {
+        return Err(Error::Unsupported("expected one opaque image"));
+    }
+    let properties = children(needed(&items, b"iprp", "missing item properties")?.body)?;
+    let fields = children(needed(&properties, b"ipco", "missing image properties")?.body)?;
+    let (_, _, mut size) = full(needed(&fields, b"ispe", "missing image size")?.body)?;
+    if (size.u32("width")?, size.u32("height")?) != (width, height)
+        || only(&fields, b"auxC")?.is_some()
+        || needed(&fields, b"pixi", "missing channels")?.body != b"\0\0\0\0\x03\x08\x08\x08"
+        || needed(&fields, b"colr", "missing colour")?.body != b"nclx\0\x01\0\x01\0\x01\0"
+    {
+        return Err(Error::Unsupported("unexpected poster format"));
+    }
+    Ok(needed(&atoms, b"mdat", "missing poster sample")?.body)
+}
+
 /// The shortest a frame is shown, in milliseconds (4 ms = 250 fps ceiling,
 /// keeping 60, 120 and 240 fps tracks exact). A file may state zero; a player
 /// that took it at its word would decode as fast as it could.
@@ -139,6 +188,18 @@ impl Sequence {
     /// The file is too large, cut short, not an `avis` sequence of one or two
     /// AV1 tracks, or states a size, count or duration outside `bounds`.
     pub fn read(bytes: &[u8], bounds: &Bounds) -> Result<Self, Error> {
+        Self::read_tracks(bytes, bounds, 2)
+    }
+
+    /// Read a movie with just one colour track.
+    ///
+    /// # Errors
+    /// As for [`Self::read`], also refusing any second track.
+    pub fn opaque(bytes: &[u8], bounds: &Bounds) -> Result<Track, Error> {
+        Ok(Self::read_tracks(bytes, bounds, 1)?.colour)
+    }
+
+    fn read_tracks(bytes: &[u8], bounds: &Bounds, max_tracks: usize) -> Result<Self, Error> {
         if bytes.len() > bounds.max_bytes {
             return Err(Error::TooLarge(bytes.len()));
         }
@@ -152,7 +213,7 @@ impl Sequence {
             .into_iter()
             .filter(|a| &a.kind == b"trak")
             .collect();
-        if traks.is_empty() || traks.len() > 2 {
+        if traks.is_empty() || traks.len() > max_tracks {
             return Err(Error::Unsupported("one or two tracks expected"));
         }
         let mut read = Vec::with_capacity(traks.len());

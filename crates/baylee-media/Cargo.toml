@@ -20,6 +20,11 @@ operator = ["signing", "dep:zeroize", "dep:getrandom", "dep:libc", "dep:objc2", 
 [build-dependencies]
 sha2.workspace = true
 
+[dev-dependencies]
+baylee-cards.workspace = true
+baylee-cards-pool.workspace = true
+baylee-core.workspace = true
+
 [dependencies]
 libc = { version = "0.2", optional = true }
 ed25519-dalek.workspace = true

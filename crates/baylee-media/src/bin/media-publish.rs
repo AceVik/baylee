@@ -3,7 +3,7 @@
 //! checkout or unsigned manifest. Only the eight prepared movies cross over.
 #![forbid(unsafe_code)]
 
-use baylee_media::{Catalog, MAX_SIGNED_BYTES, baseline, from_hex, sign, verify};
+use baylee_media::{Catalog, MAX_SIGNED_BYTES, PLANE_CATALOG, baseline, from_hex, sign, verify};
 use ed25519_dalek::SigningKey;
 use std::{
     env,
@@ -141,26 +141,28 @@ fn publish(
     load_key: impl FnOnce() -> Result<SigningKey>,
 ) -> Result<()> {
     files::validate(dir, catalog, false)?;
-    let signed = {
+    let (signed, legacy) = {
         // The key exists only while signing the compiled baseline. There
         // is no path for an artifact-supplied list of approved cosmetics.
         let key = load_key()?;
         if key.verifying_key().to_bytes() != public {
             return Err(Error::Key);
         }
-        sign(catalog, &key)?
+        (sign(catalog, &key)?, sign(&catalog.legacy(), &key)?)
     };
-    if verify(&signed, &public)? != *catalog {
+    if verify(&signed, &public)? != *catalog || verify(&legacy, &public)? != catalog.legacy() {
         return Err(Error::Mismatch);
     }
-    files::write_new(&dir.join(MANIFEST), &signed)?;
+    files::write_new(&dir.join(MANIFEST), &legacy)?;
+    files::write_new(&dir.join(PLANE_CATALOG), &signed)?;
     check(dir, catalog, &public)
 }
 
 fn check(dir: &Path, catalog: &Catalog, public: &[u8; 32]) -> Result<()> {
     files::validate(dir, catalog, true)?;
-    let bytes = files::read(&dir.join(MANIFEST), MAX_SIGNED_BYTES)?;
-    if verify(&bytes, public)? != *catalog {
+    let bytes = files::read(&dir.join(PLANE_CATALOG), MAX_SIGNED_BYTES)?;
+    let legacy = files::read(&dir.join(MANIFEST), MAX_SIGNED_BYTES)?;
+    if verify(&bytes, public)? != *catalog || verify(&legacy, public)? != catalog.legacy() {
         return Err(Error::Mismatch);
     }
     Ok(())

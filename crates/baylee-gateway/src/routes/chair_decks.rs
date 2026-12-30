@@ -177,10 +177,11 @@ pub(crate) async fn set(
         // A returned list belongs to the chair's bridge. Only the lists
         // just supplied by this caller can be named on this request.
         if !taken_back
-            && matches!(
-                game.setup.game_type,
-                Some(baylee_core::preset::SpecialGameType::Emperor)
-            )
+            && game
+                .setup
+                .game_type
+                .as_ref()
+                .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
         {
             for deck in decks.iter().filter_map(Pooled::loaded) {
                 super::game_types::check_emperor_deck(deck)?;

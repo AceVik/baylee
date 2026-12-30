@@ -76,9 +76,8 @@ pub(super) fn sheet_digits(typed: &mut MessageReader<KeyboardInput>, duel: &mut 
                 .to_digit(10)
                 .and_then(|n| n.checked_sub(1))
                 .map(|n| n as usize);
-            let id = index
-                .and_then(|index| crate::hud::granted_offers(duel).get(index))
-                .map(|o| o.id);
+            let id =
+                index.and_then(|index| crate::hud::granted_offers(duel).get(index).map(|o| o.id));
             if let Some(id) = id {
                 crate::hud::granted_click(duel, MenuAction::PickGranted(id));
             }

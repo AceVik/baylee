@@ -75,7 +75,10 @@ pub fn sync_spectator_line(
     settings: Res<crate::settings::ClientSettings>,
     banner: Query<(Entity, &SpectatorBanner)>,
     mut line: Query<&mut Text, With<SpectatorLine>>,
-    phase: Option<Res<State<crate::DuelPhase>>>,
+    (phase, frame): (
+        Option<Res<State<crate::DuelPhase>>>,
+        Option<Res<crate::arrangement::ArrangementFrame>>,
+    ),
 ) {
     let lang = Lang::of(&settings.lang);
     // A closed table says nothing: the duel keeps its last state until the
@@ -85,6 +88,19 @@ pub fn sync_spectator_line(
     // it draws (§7.2); it has no spectators to count.
     let words = match &duel.replay {
         _ if closed => None,
+        // The phone's transport already identifies the replay perspective.
+        // Leave the only row between the two side columns to the plane.
+        Some(_)
+            if frame
+                .is_some_and(|f| f.class() == baylee_client_core::tableview::TableFrame::Phone)
+                && duel
+                    .view
+                    .as_ref()
+                    .and_then(baylee_client_core::planeworld::plane)
+                    .is_some() =>
+        {
+            None
+        }
         Some(status) => Some(crate::replay::top_line(status, lang)),
         None if duel.administrator.is_some() => {
             counted(lang, Some(Phrase::AdminView), duel.spectators)

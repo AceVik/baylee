@@ -1557,7 +1557,7 @@ fn visit_zone(
     context: RuleContext,
     mut visit: impl FnMut(ObjectId),
 ) {
-    if state.is_emperor_game() {
+    if state.limits_range() {
         visit_zone_objects(zone, state, you, context, |id| {
             if state.object_in_range(you, id) {
                 visit(id);

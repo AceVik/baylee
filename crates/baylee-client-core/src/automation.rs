@@ -964,6 +964,7 @@ fn nothing_to_do(legal: &LegalActions) -> bool {
         && legal.abilities.is_empty()
         && legal.suspendable.is_empty()
         && legal.foretellable.is_empty()
+        // A roll or a reveal alone would stop every main phase of its table.
         && legal.granted_actions.iter().all(|offer| {
             matches!(
                 offer.effect,
@@ -1097,6 +1098,20 @@ mod tests {
                 granted_actions: vec![],
             }),
         }
+    }
+
+    #[test]
+    fn an_offered_roll_does_not_stop_an_automatic_pass() {
+        let Pending::Priority { mut legal, .. } = nothing_pending() else {
+            unreachable!()
+        };
+        let mut offer = crate::planeworld::tests::offer(0);
+        legal.granted_actions.push(offer.clone());
+        assert!(nothing_to_do(&legal));
+        offer.effect =
+            baylee_engine::choice::GrantedActionKind::CancelDelayedLifeLoss { amount: 2 };
+        legal.granted_actions.push(offer);
+        assert!(!nothing_to_do(&legal));
     }
 
     #[test]

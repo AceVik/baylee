@@ -208,6 +208,10 @@ impl AssetReader for ArtReader {
             let held = scryfall.as_deref().and_then(cached);
             match held {
                 Some(bytes) => Ok(bytes),
+                #[cfg(feature = "dev-control")]
+                None if crate::harness::offline_pictures() => {
+                    Err(AssetReaderError::NotFound(asked))
+                }
                 None => fetch(&url, shown.as_deref(), file.as_deref(), asked, &courier),
             }
         })

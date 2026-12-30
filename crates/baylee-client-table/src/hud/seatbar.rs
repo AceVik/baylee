@@ -343,6 +343,7 @@ pub struct BarRevision {
     roles: Vec<(PlayerId, SeatRole)>,
     /// Whether the game has a day/night designation, which widens the hinge.
     designated: bool,
+    plane: bool,
     /// The interface's language.
     lang: Option<Lang>,
     /// The text step, which the plates are drawn at.
@@ -366,6 +367,8 @@ pub struct BarRevision {
 #[derive(PartialEq)]
 struct SeatStructure {
     player: PlayerId,
+    /// The defender can change without another view arriving.
+    attackable: bool,
     team: Option<u8>,
     card: Option<baylee_core::preset::Role>,
     /// Packed structural bits: viewer | lost | monarch | initiative | unlimited hand.
@@ -444,6 +447,25 @@ fn emperor_name(view: &PlayerView, lang: Lang, player: PlayerId, display: String
     format!("{} · {display}", label.text(lang))
 }
 
+pub(super) fn attackable(duel: &Duel, player: PlayerId) -> bool {
+    use baylee_engine::choice::Pending;
+    let Some(ring) = duel.emperor() else {
+        return false;
+    };
+    let Some(question) = duel.interaction.as_ref().filter(|q| q.is_mine()) else {
+        return false;
+    };
+    match question.pending() {
+        Pending::ChoosePlayer { options, .. } if ring.choosing_defender => {
+            options.contains(&player)
+        }
+        Pending::ChooseAttackers { defenders, .. } => {
+            defenders.contains(&baylee_core::ids::Defender::Player(player))
+        }
+        _ => false,
+    }
+}
+
 fn emperor_hint(
     view: &PlayerView,
     reader: Option<PlayerId>,
@@ -466,14 +488,17 @@ fn emperor_hint(
     let Some(ring) = view.table.and_then(|table| table.emperor) else {
         return display;
     };
-    let label = if reader.is_some_and(|p| !ring.in_range(p, player)) {
+    let label = if ring.limited && reader.is_some_and(|p| !ring.in_range(p, player)) {
         Phrase::EmperorOutOfRange
+    } else if ring.limited {
+        Phrase::EmperorOfficialHelp
     } else {
-        Phrase::EmperorRules
+        Phrase::EmperorWideHelp
     };
     format!(
-        "{} · {}",
+        "{} · {} {}",
         emperor_name(view, lang, player, display),
+        Phrase::EmperorRules.text(lang),
         label.text(lang)
     )
 }
@@ -506,6 +531,7 @@ impl SeatStructure {
             .collect();
         Some(Self {
             player,
+            attackable: attackable(duel, player),
             card: shown_role(duel, player),
             team: view
                 .table
@@ -588,10 +614,13 @@ pub fn place_seat_bars(
         if let Some(panel) = panel {
             // On a phone the chips down the edge say who everybody is and the
             // bar says the step; both are too small to be read out here. The
-            // plate stands only while mana floats beside it.
+            // plate stands only while mana floats beside it or it carries
+            // the Emperor formation and its attack marks.
             let said = match panel {
                 attached::Panel::Phases => true,
-                attached::Panel::Identity => pool.is_none_or(|pool| pool.matches(&[])),
+                attached::Panel::Identity => {
+                    duel.emperor().is_none() && pool.is_none_or(|pool| pool.matches(&[]))
+                }
                 _ => false,
             };
             if phone && said {
@@ -744,6 +773,7 @@ pub fn sync_seat_bars(
             .collect(),
         designated,
         lang: Some(lang),
+        plane: baylee_client_core::planeworld::plane(view).is_some(),
         step: Some(settings.text_size),
         mark_shown: any_mark.then_some(shown).flatten(),
         emblem_textures: if any_emblems {
@@ -820,7 +850,7 @@ pub fn sync_seat_bars(
         let Some(shelf) = shelves.of(seat.player) else {
             continue;
         };
-        if shelf.presentation() != Density::Mark {
+        if shelf.presentation() != Density::Mark || duel.emperor().is_some() {
             let mut emblem_art = attached::EmblemArt {
                 textures: textures.as_deref_mut(),
                 assets: assets.as_deref(),
@@ -836,7 +866,8 @@ pub fn sync_seat_bars(
                 seat,
                 (role_of(&duel, seat.player), shown_role(&duel, seat.player)),
                 duel.ai_sign(seat.player),
-                shelf.presentation() == Density::Pip,
+                matches!(shelf.presentation(), Density::Pip | Density::Mark),
+                attackable(&duel, seat.player),
                 &orders,
                 &fonts,
                 &mut emblem_art,

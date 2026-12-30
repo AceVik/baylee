@@ -842,6 +842,8 @@ fn emperor_prompt_names_the_protected_chair_and_reachable_seats() {
         final_traitor: None,
         archenemy: None,
         emperor: Some(baylee_view::EmperorTable {
+            limited: true,
+            choosing_defender: false,
             reach,
             adjacent: [SeatSet::new(); 6],
             defender: None,
@@ -857,6 +859,32 @@ fn emperor_prompt_names_the_protected_chair_and_reachable_seats() {
     assert!(text.contains("Emperor. Protect"), "{text}");
     assert!(text.contains("Your range this turn includes"), "{text}");
     assert!(!text.contains("neighbours are neutral"));
+    let mut wide = request;
+    let emperor = PlayerId::new(1);
+    let mut view = ViewBuilder::new(6).with_awaiting(Some(1)).build();
+    view.seat = emperor;
+    view.active = emperor;
+    view.table = wide.view.table;
+    let ring = view.table.as_mut().unwrap().emperor.as_mut().unwrap();
+    ring.limited = false;
+    ring.choosing_defender = true;
+    ring.reach = [(0..6).map(PlayerId::new).collect(); 6];
+    wide.view = view;
+    wide.log = LogTail::default();
+    let context = Arc::make_mut(&mut wide.context);
+    context.seats = 6;
+    context.teams = vec![Some(1), Some(1), Some(1), Some(2), Some(2), Some(2)];
+    wide.pending = Pending::ChoosePlayer {
+        player: emperor,
+        options: vec![PlayerId::new(3), PlayerId::new(5)],
+    };
+    let text = Narrator::new(&wide.context).wake(&wide, &[], None).text;
+    assert!(
+        text.contains("Spells and abilities reach all seats"),
+        "{text}"
+    );
+    assert!(text.contains("Choose one adjacent opponent"), "{text}");
+    assert!(!text.contains("Your range this turn includes"));
 }
 
 #[test]

@@ -449,7 +449,18 @@ pub fn sync_sky(
         active_theme,
         windows.single().ok(),
     );
-    let drawn = SkyMaterial::of(shown, manner, &noise);
+    let mut drawn = SkyMaterial::of(shown, manner, &noise);
+    if let Some([high, low]) = crate::planeworld::lights(&duel) {
+        let tint = |part: &mut Vec4, hue: Vec3| {
+            let rgb = part.truncate();
+            *part = rgb.lerp(hue * rgb.max_element(), 0.62).extend(part.w);
+        };
+        tint(&mut drawn.params.zenith, high);
+        tint(&mut drawn.params.shade, high);
+        tint(&mut drawn.params.middle, high.lerp(low, 0.5));
+        tint(&mut drawn.params.horizon, low);
+        tint(&mut drawn.params.lit, low);
+    }
     if materials.get(&handle.0) != Some(&drawn)
         && let Some(mut material) = materials.get_mut(&handle.0)
     {

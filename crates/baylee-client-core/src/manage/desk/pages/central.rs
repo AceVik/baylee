@@ -826,21 +826,15 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
     ])
 }
 
-fn who(cx: &Cx<'_>, who: Option<&Who>) -> Cell {
-    who.map_or_else(
-        || Cell::unknown(cx.lang),
-        |who| {
-            handle(who.display_name.as_deref(), who.tag).map_or_else(
-                || Cell::text(cx.text(Phrase::ManageUnnamed)).meant(Tone::Quiet),
-                Cell::text,
-            )
-        },
+fn who(cx: &Cx<'_>, who: &Who) -> Cell {
+    handle(who.display_name.as_deref(), who.tag).map_or_else(
+        || Cell::text(cx.text(Phrase::ManageUnnamed)).meant(Tone::Quiet),
+        Cell::text,
     )
 }
 
-/// What an event of the audit says, `subject.verb` as it is where this client
-/// does not know it.
-fn deed(lang: Lang, action: &str) -> String {
+/// Keep Central's key for inspection even when the action is newer than the client.
+fn deed(lang: Lang, action: &str) -> Cell {
     let phrase = match action {
         "account.admin_granted" => Phrase::ManageDidAdminGranted,
         "account.admin_removed" => Phrase::ManageDidAdminRemoved,
@@ -858,6 +852,21 @@ fn deed(lang: Lang, action: &str) -> String {
         "ai.removed" => Phrase::ManageDidAiRemoved,
         "ai.settings_changed" => Phrase::ManageDidAiSettings,
         "ai.rating_set" => Phrase::ManageDidAiRating,
+        "ai.deck_added" => Phrase::ManageDidAiDeckAdded,
+        "ai.deck_changed" => Phrase::ManageDidAiDeckChanged,
+        "ai.deck_removed" => Phrase::ManageDidAiDeckRemoved,
+        "ai.prompt_changed" => Phrase::ManageDidAiPrompt,
+        "ai.deck_rules_changed" => Phrase::ManageDidAiDeckRules,
+        "ai.league_changed" => Phrase::ManageDidAiLeague,
+        "ai.runner_token_created" => Phrase::ManageDidRunnerTokenCreated,
+        "ai.runner_token_revoked" => Phrase::ManageDidRunnerTokenRevoked,
+        "assistant.settings_changed" => Phrase::ManageDidAssistantSettings,
+        "picture.kept" => Phrase::ManageDidPictureKept,
+        "picture.removed" => Phrase::ManageDidPictureRemoved,
+        "picture.blocked" => Phrase::ManageDidPictureBlocked,
+        "picture.unblocked" => Phrase::ManageDidPictureUnblocked,
+        "report_token.created" => Phrase::ManageDidReportTokenCreated,
+        "report_token.revoked" => Phrase::ManageDidReportTokenRevoked,
         "gateway.approved" => Phrase::ManageDidApproved,
         "gateway.disabled" => Phrase::ManageDidDisabled,
         "gateway.ranked_verified" => Phrase::ManageDidRankedVerified,
@@ -868,9 +877,13 @@ fn deed(lang: Lang, action: &str) -> String {
         "registration.closed" => Phrase::ManageDidRegistrationClosed,
         "report.status" => Phrase::ManageDidReportStatus,
         "report.note" => Phrase::ManageDidReportNote,
-        other => return other.to_owned(),
+        _ => Phrase::ManageOtherAction,
     };
-    phrase.text(lang).to_owned()
+    Cell {
+        hint: Some(action.to_owned()),
+        caption: (phrase == Phrase::ManageOtherAction).then(|| action.to_owned()),
+        ..Cell::text(phrase.text(lang))
+    }
 }
 
 pub(super) fn audit(cx: &Cx<'_>) -> Page {
@@ -907,7 +920,7 @@ pub(super) fn audit(cx: &Cx<'_>) -> Page {
         .iter()
         .map(|event| {
             let about = match (&event.account, &event.gateway) {
-                (Some(account), _) => who(cx, Some(account)),
+                (Some(account), _) => who(cx, account),
                 (None, Some(gateway)) => Cell::text(gateway.clone()),
                 (None, None) => Cell::unknown(lang),
             };
@@ -915,8 +928,11 @@ pub(super) fn audit(cx: &Cx<'_>) -> Page {
                 crate::manage::central::written(event.id),
                 vec![
                     Cell::ordered(cx.clock.moment(lang, event.at), event.at as f64),
-                    who(cx, event.actor.as_ref()),
-                    Cell::text(deed(lang, &event.action)),
+                    event.actor.as_ref().map_or_else(
+                        || Cell::text(cx.text(Phrase::ManageServerOrTool)).meant(Tone::Quiet),
+                        |actor| who(cx, actor),
+                    ),
+                    deed(lang, &event.action),
                     about,
                 ],
             )
@@ -926,7 +942,7 @@ pub(super) fn audit(cx: &Cx<'_>) -> Page {
         id: "audit",
         columns: vec![
             Column::text(cx.text(Phrase::ManageWhen), 8.0).growing(0.6),
-            Column::text(cx.text(Phrase::ManageWho), 8.0),
+            Column::text(cx.text(Phrase::ManageWho), 10.0).growing(1.5),
             Column::text(cx.text(Phrase::ManageDidWhat), 12.0).growing(1.6),
             Column::text(cx.text(Phrase::ManageAbout), 8.0),
         ],

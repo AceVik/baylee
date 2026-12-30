@@ -77,6 +77,7 @@ struct First {
 
 /// One player's dice on the table.
 struct Cast {
+    planar: bool,
     flight: Flight,
     place: Place,
     /// Where on the felt its caption hangs while they roll, and once they
@@ -100,6 +101,20 @@ struct Cast {
 }
 
 impl Show {
+    /// Keep the front at the horizon until the face has been readable for
+    /// the same interval a busy table gives every other result.
+    pub(crate) fn reading_plane(&self, duel: &Duel) -> bool {
+        duel.throws.planar_waits()
+            || self
+                .next
+                .as_ref()
+                .is_some_and(|t| matches!(t.what, What::Planar(_)))
+            || self
+                .scene
+                .iter()
+                .any(|c| c.planar && c.flight.seconds < c.flight.still + HOLD_BUSY)
+    }
+
     /// Whether anything is thrown or about to be.
     pub(super) fn busy(&self) -> bool {
         !self.scene.is_empty() || self.next.is_some() || self.first.roll.is_some()
@@ -363,15 +378,17 @@ fn cast_one(
     }
     // What it says at the end stands where the most it might have said does.
     let more = throw.rest.wide() > throw.rolling.wide_with("20");
-    let aside = [aside[0], aside[usize::from(more)]].map(|by| Vec2::X * by);
+    let planar = throw.parts[0].marks == baylee_dice::Marks::Planar;
+    let [die, words] = need.parts(at, pixels);
+    let aside = [aside[0], aside[usize::from(more)]];
     let foot = need.foot(at, pixels);
     let feet = [
         seen.under(foot + aside[0], pixels)?.origin,
         seen.under(foot + aside[1], pixels)?.origin,
     ];
-    let [die, words] = need.parts(at, pixels);
     let words = Rect::from_center_size(words.center() + aside[1], words.size());
     Some(Cast {
+        planar,
         flight: Flight::new(number, dice, throw.hold),
         place,
         feet,
@@ -420,8 +437,12 @@ fn came_to(lang: Lang, what: &What, shown: usize) -> (String, String) {
             Phrase::DiceCoinsWon.fill(lang, &[&coins.wins.to_string(), &coins.count.to_string()]),
             left_out(),
         ),
-        // What it means is the format's to say.
-        What::Planar(_) => (String::new(), String::new()),
+        What::Planar(face) => (
+            String::new(),
+            baylee_client_core::planeworld::face_name(*face)
+                .text(lang)
+                .to_owned(),
+        ),
     }
 }
 
@@ -443,7 +464,10 @@ pub(super) fn start(
     }
     // Asked before it is counted: one frame passes however long it takes.
     if show.waited < SETTLED {
-        show.waited += time.delta_secs();
+        let dt = time.delta_secs();
+        #[cfg(feature = "dev-control")]
+        let dt = duel.glass.dice_delta(dt);
+        show.waited += dt;
         return;
     }
     show.waited = 0.0;
@@ -498,7 +522,7 @@ pub(super) fn start(
     let turn = first.turn(&seen);
     let need = |wide: f32| Need::of(count, turn, Vec2::new(wide, caption::HIGH));
     let floor = (things.floor(&duel, &seen), ring::rim(&duel));
-    let (places, size) = lay_out(&throws, &seen, floor, pixels(seen.size, count), need);
+    let (places, size) = lay_out(&mut throws, &seen, floor, pixels(seen.size, count), need);
     for (throw, place) in throws.into_iter().zip(places) {
         show.numbered += 1;
         let number = show.numbered;
@@ -521,7 +545,7 @@ pub(super) fn start(
 /// smaller: the roll for the first turn on its ring round the dial, which
 /// reaches as far as `rim`, everything else near its player.
 fn lay_out(
-    throws: &[Throw],
+    throws: &mut [Throw],
     seen: &Seen,
     (mut floor, rim): (Floor, f32),
     radius: f32,
@@ -541,6 +565,30 @@ fn lay_out(
             return places;
         }
     }
+    if let [throw] = throws
+        && throw.parts[0].marks == baylee_dice::Marks::Planar
+    {
+        let place = |t: &Throw| super::spot::planar(&floor, &need(t.wide()), radius);
+        let landing = place(throw).or_else(|| {
+            // A sliver of glass can fit the two words in succession:
+            // whose die it is in flight, then the face it landed on.
+            throw.rolling.who = caption::shortened(std::mem::take(&mut throw.rolling.who), 80.);
+            throw.rest.who.clear();
+            place(throw)
+        });
+        let Some((at, size, offset)) = landing else {
+            #[cfg(test)]
+            eprintln!("no planar landing {floor:?} for {:?}", need(throw.wide()));
+            return (Vec::new(), radius);
+        };
+        return (
+            vec![ring::Place {
+                at,
+                aside: [offset; 2],
+            }],
+            size,
+        );
+    }
     let need = need(throws.iter().map(Throw::wide).fold(0.0, f32::max));
     let wishes: Vec<Wish> = throws.iter().map(|throw| throw.by.wish).collect();
     let (mut places, mut size) = spots(&floor, &need, &wishes, radius);
@@ -551,7 +599,7 @@ fn lay_out(
     }
     let under = |at| ring::Place {
         at,
-        aside: [0.0; 2],
+        aside: [Vec2::ZERO; 2],
     };
     (places.into_iter().map(under).collect(), size)
 }
@@ -688,13 +736,13 @@ pub(super) fn roll(
         let coin = dice
             .first()
             .is_some_and(|die| die.model.body.solid().shape == baylee_dice::Shape::Coin);
-        cast.flight.step(
-            time.delta_secs() * speed,
-            prefs.reduce_motion,
-            |die, _, contact| {
+        let dt = time.delta_secs();
+        #[cfg(feature = "dev-control")]
+        let dt = duel.glass.dice_delta(dt);
+        cast.flight
+            .step(dt * speed, prefs.reduce_motion, |die, _, contact| {
                 effects.die_contact(contact, coin, (die, count), side);
-            },
-        );
+            });
     }
     // Thrown together, gone together.
     if show.scene.iter().all(|cast| cast.flight.over()) {

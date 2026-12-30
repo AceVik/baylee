@@ -1,7 +1,7 @@
 # The trained AI (`BayleeKI`)
 
-Star, Traitor, Hidden Teams, Archenemy and [Emperor](emperor.md) use
-the house for every decision, including opening
+Star, Traitor, Hidden Teams, Archenemy and both [Emperor](emperor.md)
+range settings use the house for every decision, including opening
 choices, passes and draws. The live adapter reports these as house
 answers under `game_type`. The policy has no representation for these
 alliances. Traitor and Hidden Teams decisions are excluded from the live

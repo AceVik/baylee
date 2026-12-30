@@ -475,15 +475,15 @@ pub(crate) async fn redeem(
             None => open_chair(game, seat, &host).map(drop)?,
         }
         let decide_secs = game.house_rules.decision_timeout_secs;
-        check_brought_deck(game, seat, &deck)?;
         let chair = &mut game.seats[seat];
         // A bridge's own deck comes through this door, and a table's list
         // stands at it as at every other.
-        if !game.setup.modes.same_deck
-            && !chair.assigned()
-            && let Some(guard) = &guard
-        {
-            guard.admit(&deck)?;
+        let use_brought = !game.setup.modes.same_deck && !chair.assigned();
+        if use_brought {
+            crate::routes::game_types::check_deck(&game.setup, &deck)?;
+            if let Some(guard) = &guard {
+                guard.admit(&deck)?;
+            }
         }
         game.places.vacate(seat);
         chair.mcp_offer = None;
@@ -499,7 +499,7 @@ pub(crate) async fn redeem(
         // starting. Its ticket hands over that chair, including that deck;
         // the bridge's acceptance deck is only the fallback.
         chair.brought = Some(Box::new(deck.clone()));
-        if !game.setup.modes.same_deck && !chair.assigned() {
+        if use_brought {
             chair.give_deck(deck.name.clone(), deck);
         }
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
@@ -512,18 +512,6 @@ pub(crate) async fn redeem(
         grant: SeatGrant::ordinary(id, seat, seat_token),
         decide_secs,
     }))
-}
-
-/// The submitted list is only used when the host left the choice open.
-fn check_brought_deck(
-    game: &crate::LobbyGame,
-    seat: usize,
-    deck: &store::Deck,
-) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if !game.seats[seat].assigned() {
-        crate::routes::game_types::check_deck(&game.setup, deck)?;
-    }
-    Ok(())
 }
 
 /// The deck a seat bridge brought, as the chair keeps it: in memory, in

@@ -134,7 +134,7 @@ pub(super) fn choose_player_ex_start(
         res.chosen_player = None;
         return run_nested(state, res, if_none);
     }
-    if random || (candidates.len() == 1 && !state.is_emperor_game()) {
+    if random || (candidates.len() == 1 && !state.limits_range()) {
         let chosen = if candidates.len() == 1 {
             candidates[0]
         } else {
@@ -147,7 +147,7 @@ pub(super) fn choose_player_ex_start(
         }
         return run_nested(state, res, then);
     }
-    let choosers = if state.is_emperor_game()
+    let choosers = if state.limits_range()
         && matches!(chooser, PlayerRel::Opponent | PlayerRel::EachOpponent)
     {
         let mut opponents = state
@@ -165,7 +165,7 @@ pub(super) fn choose_player_ex_start(
         .into_iter()
         .find(|&p| !state.has_left(p))
         .unwrap_or(res.controller);
-    if state.is_emperor_game() {
+    if state.limits_range() {
         candidates.retain(|&p| state.in_range(chooser_seat, p));
     }
     if state.has_left(chooser_seat) || candidates.is_empty() {

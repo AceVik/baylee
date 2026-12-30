@@ -338,7 +338,7 @@ leaves a returning commander in exile. The trained AI's encoder 7 parts a group
 of permanents by them from rules revision 6 on, by goaded and returning from
 revision 7, so a record from before converts as it did.
 
-## The planar die and a planeswalk (view 119)
+## The planar die and a planeswalk (views 119 and 121)
 
 A table that plays [Planechase](planechase.md) tells two lines more, both public:
 `LogEvent::PlanarDieRolled` names the player and the face (blank, chaos or
@@ -347,9 +347,10 @@ the plane that is up now, with `first` for the one a game starts on, where
 nobody planeswalked (CR 901.5). A seat that may roll finds the roll among its
 offers, `GrantedActionKind::RollPlanarDie`, with its price as that offer's cost.
 
-No field is new. The plane is an object of type Plane in the planar controller's
-`command` list, for seats and watchers alike, and no worker that sends the
-version-113 layout plays such a table.
+The plane is an object of type Plane in the planar controller's `command`
+list, for seats and watchers alike. From view 121, `Planeswalked.remaining`
+gives the public count of face-down planes. A late watcher and a replay
+seek read the last such entry. The deck's order stays with the engine.
 
 ## Colorless mana pays generic costs first (view 116)
 
@@ -8651,11 +8652,13 @@ specialized payloads. Its `boss`, `active_members`, `primary` and
 other side's primary declares blocks. The Giant field `active_partner`
 stays empty. Hosting and replay require engine link 6.
 
-Use `"game_type":"Emperor"` for [Emperor](emperor.md). It requires six
-seats and the Comprehensive Rules draw policy. In view 121 the public
-`table.emperor` gives each seat's directed reach and adjacent enemies,
-the current defender and the seats that drew. A choice between two
-defenders uses `ChoosePlayer`. Deployment is a granted activated ability
+Use `"game_type":{"Emperor":{"range":"wide"}}` for [Emperor](emperor.md).
+It requires six seats. Omitting `range` defaults to `wide`. Only `official`
+requires the Comprehensive Rules draw policy and the card inventory.
+In view 121 the public `table.emperor` gives `limited`, each seat's reach
+and eligible neighbours, the current defender and the seats that drew.
+While `choosing_defender` is true the attacker chooses between two neighbours
+with `ChoosePlayer`. Deployment is a granted activated ability
 followed by `ChooseTargets`.
 
 View 120 introduced the same frames and patches for Star and Traitor. A specialized
@@ -8700,9 +8703,8 @@ ordinary-only.
 
 `RoomSetup.modes` is what a host switched on beside the game type.
 The switches can be combined wherever the game type allows them. Every
-hosted type allows five basic lands and a common deck. Emperor refuses
-Planechase pending verification of CR 801.18, every other hosted type,
-including Two-Headed Giant, Star, Traitor and Hidden Teams, allows it.
+hosted type allows five basic lands and a common deck. Only Emperor
+with official range refuses Planechase pending verification of CR 801.18.
 A table without modes omits the field.
 
 | Field | Mode |

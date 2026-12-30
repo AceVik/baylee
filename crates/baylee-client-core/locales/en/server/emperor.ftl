@@ -1,1 +1,1 @@
-EmperorDeck = A deck is unavailable in Emperor.
+EmperorDeck = A deck is unavailable with official range.

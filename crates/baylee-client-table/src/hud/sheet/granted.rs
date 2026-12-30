@@ -16,20 +16,19 @@ pub struct GrantedRevision {
     bare: bool,
 }
 
-// Planechase, lane D: the planar roll (`GrantedActionKind::RollPlanarDie`) has
-// its button on the plane's plate and is left out of this menu's offers.
-
 /// Current offers belong only to this seat's priority, including mana payment.
-pub fn granted_offers(duel: &Duel) -> &[GrantedActionOffer] {
-    duel.interaction
-        .as_ref()
-        .and_then(|i| i.legal_actions())
-        .map_or(&[], |legal| legal.granted_actions.as_slice())
+pub fn granted_offers(duel: &Duel) -> std::borrow::Cow<'_, [GrantedActionOffer]> {
+    granted::menu(
+        duel.interaction
+            .as_ref()
+            .and_then(|i| i.legal_actions())
+            .map_or_default(|legal| legal.granted_actions.as_slice()),
+    )
 }
 
 /// Pointer, touch and keyboard share the same draft and revalidation.
 pub fn granted_click(duel: &mut Duel, action: MenuAction) {
-    let offers = granted_offers(duel).to_vec();
+    let offers = granted_offers(duel).into_owned();
     match action {
         MenuAction::ToggleGrantedActions => {
             if duel.granted_menu.open {
@@ -80,7 +79,7 @@ pub fn granted_keys(fired: crate::keys::Fired, duel: &mut Duel) -> bool {
     if !duel.granted_menu.open {
         return false;
     }
-    let offers = granted_offers(duel).to_vec();
+    let offers = granted_offers(duel).into_owned();
     duel.granted_menu.sync(&offers);
     if !duel.granted_menu.open {
         return false;
@@ -189,7 +188,7 @@ pub fn sync_granted_sheet(
         granted::Draft::default()
     } else {
         let mut menu = duel.granted_menu.clone();
-        menu.sync(granted_offers(&duel));
+        menu.sync(&granted_offers(&duel));
         menu
     };
     if menu != duel.granted_menu {
@@ -204,7 +203,7 @@ pub fn sync_granted_sheet(
     // a `Debug` string formatted on every frame.
     if revision.as_ref().is_some_and(|r| {
         r.menu == duel.granted_menu
-            && r.offers == offers
+            && r.offers == *offers
             && r.lang == lang
             && r.generation == generation
             && r.seq == seq
@@ -297,7 +296,7 @@ pub fn sync_granted_sheet(
         &duel,
         lang,
         sheet,
-        offers,
+        &offers,
         bare,
     );
     spawn_granted_footer(

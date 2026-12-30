@@ -41,7 +41,7 @@
         {"format": "standard", "elo": 1911, "games": 129, "wins": 88, "losses": 41, "draws": 0},
         {"format": "highlander", "elo": 1873, "games": 46, "wins": 29, "losses": 17, "draws": 0}
       ],
-      "runner": {"offers": [], "last_sign_in": 1798112400, "read_at": 1798136280, "setup": "behind", "problem": null}
+      "runner": {"offers": [], "last_sign_in": 1798112400, "read_at": null, "setup": "never", "problem": null}
     },
     {
       "account": [1, 162, 173, 94, 209, 16, 112, 14, 128, 14, 0, 0, 0, 0, 0, 82],

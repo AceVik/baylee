@@ -408,6 +408,10 @@ fn primary_window() -> Window {
 /// is down".
 fn seated_host() -> Result<Option<Box<dyn DuelHost>>, BevyError> {
     #[cfg(feature = "dev-control")]
+    if let Some(host) = crate::host::plane_table().context("Dealing a local plane table")? {
+        return Ok(Some(host));
+    }
+    #[cfg(feature = "dev-control")]
     if let Some(host) =
         crate::host::snapshot::from_env().context("Loading a local test snapshot")?
     {

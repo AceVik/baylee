@@ -17,7 +17,11 @@ pub enum HostMessage {
     /// several frames repeating one view and `seq`, each with the next part
     /// of the log. Every frame's lines count, whatever becomes of its view.
     View(
-        #[serde(with = "crate::snapshot")] Box<PlayerView>,
+        #[serde(
+            serialize_with = "baylee_view::ViewFrame::serialize_snapshot",
+            deserialize_with = "baylee_view::ViewFrame::deserialize_snapshot"
+        )]
+        Box<PlayerView>,
         Option<LogTail>,
     ),
     /// A choice addressed to this seat, and what it is about when the host

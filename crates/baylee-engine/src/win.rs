@@ -65,7 +65,7 @@ impl crate::state::GameState {
         {
             return;
         }
-        if self.is_emperor_game() {
+        if self.limits_range() {
             crate::sba::emperor_effect_win(self, player);
             return;
         }

@@ -30,6 +30,13 @@ const SEEDED_AT_MS: u64 = 1_790_000_000_000;
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct Seed {
+    /// Trial composition (1 to 40, zero restores the dealt world).
+    plane_world: Option<usize>,
+    plane_mats: Option<bool>,
+    plane_layout: Option<String>,
+    plane_open: Option<bool>,
+    /// Advance the passage by one measured interval while the scene is paused.
+    plane_step_ms: Option<u16>,
     friends: usize,
     requests: bool,
     lines: usize,
@@ -347,6 +354,51 @@ pub(super) fn apply_visual_overrides(
     }
 }
 
+fn stage_scene(seed: &Seed, duel: Option<&mut Duel>) -> Result<(), &'static str> {
+    if let Some(spec) = seed.arrival_preview.as_deref()
+        && !matches!(spec, "clear" | "login:reveal")
+        && crate::arrival::DevPreviewMode::parse(spec).is_none()
+    {
+        return Err(
+            "expected login:0..3, login:reveal, ranked_1v1, ffa_N, teams_N, seats:012.. or clear",
+        );
+    }
+    if seed.plane_world.is_none()
+        && seed.plane_mats.is_none()
+        && seed.plane_layout.is_none()
+        && seed.plane_open.is_none()
+        && seed.plane_step_ms.is_none()
+    {
+        return Ok(());
+    }
+    let table = duel.ok_or("no table")?;
+    let layout = seed
+        .plane_layout
+        .as_ref()
+        .map(|tag| {
+            baylee_client_core::tableview::Arrangement::ALL
+                .into_iter()
+                .find(|a| a.tag() == tag)
+                .ok_or("unknown arrangement")
+        })
+        .transpose()?;
+    if !table.glass.preview(seed.plane_world, seed.plane_mats) {
+        return Err("expected offline world 0..40");
+    }
+    if let Some(open) = seed.plane_open {
+        table.planes.open = open;
+    }
+    if let Some(ms) = seed.plane_step_ms {
+        table.glass.step(ms);
+    }
+    if let Some(layout) = layout {
+        table.arrangement_game = Some(layout);
+        table.arrangement_latch = None;
+        table.visiting = None;
+    }
+    Ok(())
+}
+
 /// Answers one `/seed`.
 ///
 /// Friends and chat lines go into the social machine there is. Where the
@@ -363,11 +415,8 @@ pub(super) fn answer(
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
-    if let Some(spec) = seed.arrival_preview.as_deref()
-        && !matches!(spec, "clear" | "login:reveal")
-        && crate::arrival::DevPreviewMode::parse(spec).is_none()
-    {
-        return r#"{"error":"expected login:0..3, login:reveal, ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
+    if let Err(message) = stage_scene(&seed, duel.as_deref_mut()) {
+        return serde_json::json!({"error":message}).to_string();
     }
     tell(lobby.as_deref_mut(), seed.maintenance);
     if let (Some(gateways), Some(lobby)) = (&seed.gateways, lobby.as_deref_mut())

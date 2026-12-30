@@ -4,13 +4,11 @@ PlaneFaceBlank = Пусто
 PlaneFaceChaos = Хаос
 PlaneFaceWalk = Смена мира
 
-# Planechase, lane D: translate what follows; it is still English.
-
-PlaneRollFree = Free
-PlaneRollWhy = Only in your main phase, while the stack is empty.
-PlaneController = Controlled by { $player }
-LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
-LogPlanarRoll = { $player } rolled the planar die: { $face }
-LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
-LogPlaneswalked = { $player } planeswalked to { $plane }
-LogPlaneStart = The game starts on { $plane }
+PlaneRollFree = Бесплатно
+PlaneRollWhy = Только в свою главную фазу, когда у вас есть приоритет и стек пуст.
+PlaneController = Под контролем игрока { $player }
+LogPlanarRollYou = { $you_subject } бросили кубик миров · { $face }
+LogPlanarRoll = { $player } бросает кубик миров · { $face }
+LogPlaneswalkedYou = { $you_subject } перешли в мир { $plane }
+LogPlaneswalked = { $player } переходит в мир { $plane }
+LogPlaneStart = Начальный мир — { $plane }

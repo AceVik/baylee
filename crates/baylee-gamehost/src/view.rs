@@ -711,16 +711,20 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
     let emperor = state
         .emperor_drawn()
         .map(|drawn| baylee_view::EmperorTable {
+            limited: state.limits_range(),
+            choosing_defender: state.choosing_defender(),
             reach: [0, 1, 2, 3, 4, 5].map(|i| {
                 let seat = PlayerId::new(i);
                 state
                     .players
                     .iter()
-                    .filter(|s| !state.has_left(seat) && state.in_range(seat, s.id))
+                    .filter(|s| {
+                        !state.has_left(seat) && !state.has_left(s.id) && state.in_range(seat, s.id)
+                    })
                     .map(|s| s.id)
                     .collect()
             }),
-            adjacent: [0, 1, 2, 3, 4, 5].map(|i| state.adjacent_enemies(PlayerId::new(i))),
+            adjacent: [0, 1, 2, 3, 4, 5].map(|i| state.defender_candidates(PlayerId::new(i))),
             defender: state.selected_defender(),
             drawn,
         });

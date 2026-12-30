@@ -150,6 +150,22 @@ fn a_loop_neither_queues_without_end_nor_keeps_every_die() {
 }
 
 #[test]
+fn a_planar_face_waits_once_even_when_the_retelling_is_split() {
+    let mut throws = attached();
+    let lines = PlanarFace::ALL.map(|face| entry(LogEvent::PlanarDieRolled { player: p(1), face }));
+    hear(&mut throws, 0, 7, &lines[..1]);
+    hear(&mut throws, 1, 7, &lines[1..]);
+    assert!(!throws.waits());
+    hear(&mut throws, 3, 8, &lines);
+    for face in PlanarFace::ALL {
+        assert!(throws.planar_waits());
+        let thrown = throws.take().unwrap();
+        assert_eq!((thrown.player, thrown.what), (p(1), What::Planar(face)));
+    }
+    assert!(!throws.planar_waits());
+}
+
+#[test]
 fn a_throw_can_come_from_somewhere_else() {
     let mut throws = Throws::default();
     throws.throw(p(2), What::Planar(PlanarFace::Chaos));

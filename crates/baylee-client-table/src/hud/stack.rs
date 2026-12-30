@@ -840,6 +840,18 @@ pub fn fold_the_stack(
             )
         },
     );
+    if room.phone
+        && duel
+            .as_ref()
+            .and_then(|d| d.view.as_ref())
+            .and_then(baylee_client_core::planeworld::plane)
+            .is_some()
+        && let Ok(window) = windows.single()
+    {
+        let top = super::planeplate::clearance(crate::hud::scale::space(window, ui.as_deref()));
+        room.max_height = (room.max_height + room.top - top).max(0.);
+        room.top = top;
+    }
     // The game menu opens over the column's foot; a panel the player put
     // elsewhere is not in its way.
     if !room.phone

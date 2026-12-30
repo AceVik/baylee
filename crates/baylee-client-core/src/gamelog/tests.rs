@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_support::{ViewBuilder, printed, statics};
 use baylee_core::ids::{PrintRef, SeatSet};
+use baylee_core::planar::PlanarFace;
 use baylee_view::{LossCause, SeatIdentity};
 
 const ME: PlayerId = PlayerId::new(0);
@@ -1164,11 +1165,13 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
             player,
             plane: card.clone(),
             first: true,
+            remaining: Some(39),
         },
         LogEvent::Planeswalked {
             player,
             plane: card.clone(),
             first: false,
+            remaining: Some(39),
         },
         LogEvent::Voted {
             player,

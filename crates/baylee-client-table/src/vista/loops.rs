@@ -53,6 +53,7 @@ use super::{FrontScene, Vista, VistaClock, VistaMaterial};
 
 mod delivery;
 mod download;
+pub(crate) mod plane;
 // PLATFORM(browser): the reel is the browser's decoder; everything about a film but that is here.
 #[cfg(target_arch = "wasm32")]
 #[path = "loops/browser.rs"]
@@ -80,6 +81,7 @@ pub type Planes = [Handle<Image>; 6];
 
 /// A film whose bytes were approved, with the track read from them.
 struct Film {
+    hardware_only: bool,
     bytes: Arc<[u8]>,
     backend: Backend,
     track: Track,
@@ -92,6 +94,7 @@ impl Film {
             _ => Sequence::read(&bytes, &Bounds::SHIPPED_LOOP).ok()?.colour,
         };
         (!track.samples.is_empty() && track.total_ticks > 0).then_some(Self {
+            hardware_only: false,
             bytes,
             backend,
             track,
@@ -252,6 +255,9 @@ impl Loop {
 pub struct Loops {
     /// Each scene's film, and the smaller one that took its place.
     slots: Arc<[[OnceLock<Arc<Loop>>; 2]; 2]>,
+    /// One replaceable reel for the face-up plane. Only the upload pass
+    /// visits this slot alongside the permanent ones.
+    table: Arc<Mutex<Option<Arc<Loop>>>>,
     waiting: [bool; 2],
     current: Option<bool>,
     /// Why no film was fetched at all.

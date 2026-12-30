@@ -30,9 +30,14 @@ impl GameState {
         let mut rng = GameRng::new(preset.seed);
         let emperor = matches!(
             preset.house_rules.game_type,
-            Some(baylee_core::preset::SpecialGameType::Emperor)
+            Some(baylee_core::preset::SpecialGameType::Emperor(_))
         );
-        if emperor {
+        if preset
+            .house_rules
+            .game_type
+            .as_ref()
+            .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+        {
             let mut seen = std::collections::BTreeSet::new();
             for index in crate::emperor::table_cards(preset).filter(|&id| seen.insert(id)) {
                 let card = lookup.card(index).ok_or(SetupError::UnknownCard(index))?;
@@ -751,7 +756,7 @@ impl GameState {
         lookup: &impl CardLookup,
     ) -> Result<&'static CardDef, SetupError> {
         let def = lookup.card(index).ok_or(SetupError::UnknownCard(index))?;
-        if self.is_emperor_game()
+        if self.limits_range()
             && let Some(family) = crate::emperor::unsupported(def)
         {
             return Err(SetupError::EmperorCard {

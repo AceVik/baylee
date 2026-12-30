@@ -85,10 +85,12 @@ pub(crate) async fn configure(
         let mut probe = baylee_cards::decks::preset_for_all(0, &decks);
         baylee_cards::decks::apply_room_setup(&mut probe, &body.setup)
             .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
-        if matches!(
-            body.setup.game_type,
-            Some(baylee_core::preset::SpecialGameType::Emperor)
-        ) {
+        if body
+            .setup
+            .game_type
+            .as_ref()
+            .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+        {
             crate::routes::game_types::check_emperor_cards(
                 probe
                     .seats

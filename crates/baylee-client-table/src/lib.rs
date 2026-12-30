@@ -138,6 +138,7 @@ pub mod participant_names;
 pub mod passing;
 pub mod pipelines;
 pub mod pixels;
+pub mod planeworld;
 pub mod platemat;
 pub mod prefs;
 pub mod quality;
@@ -1082,6 +1083,10 @@ pub struct Duel {
     /// it lives and dies with [`Self::log`]: a new game starts with none, and
     /// a reconnect's telling of the log from its first line stands none up.
     pub reveals: baylee_client_core::reveals::Reveals,
+    /// The public history on the plane's plate and the current passage.
+    pub planes: baylee_client_core::planeworld::Planes,
+    /// Artwork and delivery for the current face-up plane.
+    pub glass: planeworld::Glass,
     /// The dice and coins of this game that wait to be thrown on the table,
     /// read off the log as [`Self::reveals`] is. Another source hands its
     /// own to `throws.throw`.
@@ -1479,11 +1484,23 @@ fn poll_host(
                 // on a live socket, never in a telling from the first line.
                 if let Some(tail) = &log {
                     let duel = &mut *duel;
+                    let before = duel.log.rewrites();
                     let added = duel.reveals.take(&mut duel.log, tail, &view);
-                    duel.cues.note_plays(tail, added, view.seq);
+                    let replaced = before != duel.log.rewrites();
                     let entries = duel.log.entries();
-                    let new = entries.get(entries.len() - added..).unwrap_or_default();
-                    duel.throws.heard(tail, &view, new);
+                    let start = if replaced {
+                        duel.planes = default();
+                        0
+                    } else {
+                        entries.len() - added
+                    };
+                    let new = &entries[entries.len() - added..];
+                    let live = duel.throws.heard(tail, &view, new);
+                    duel.planes.hear(
+                        &entries[start..],
+                        live && !jumped && !replaced && duel.view.is_some(),
+                    );
+                    duel.cues.note_plays(tail, added, view.seq);
                     duel.impacts.note(tail, added, duel.view.as_ref(), &view);
                 }
                 if let Some(journey) = journey.as_mut() {
@@ -1699,10 +1716,30 @@ fn setting_still_in_flight(duel: &mut ResMut<Duel>, time: Option<&Time<Real>>) -
     still.is_some()
 }
 
+/// Leave the face in sight before passing on its trigger. Other spells
+/// and abilities, manual answers and other seats remain live.
+fn reading_plane_trigger(duel: &Duel, dice: Option<&dice::Show>) -> bool {
+    if !dice.is_some_and(|show| show.reading_plane(duel)) {
+        return false;
+    }
+    let Some(view) = &duel.view else { return false };
+    let Some(baylee_view::StackItem::Ability { source, .. }) =
+        view.stack.last().and_then(|o| o.stack_item.as_ref())
+    else {
+        return false;
+    };
+    baylee_client_core::planeworld::plane(view).is_some_and(|p| p.id == *source)
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|i| matches!(i.pending(), Pending::Priority { .. }))
+}
+
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
 fn run_autopilot(
     mut duel: ResMut<Duel>,
+    dice: Option<Res<dice::Show>>,
     prefs: Res<prefs::Prefs>,
     switches: hud::Resting,
     time: Option<Res<Time<Real>>>,
@@ -1728,6 +1765,9 @@ fn run_autopilot(
         }
     }
     if setting_still_in_flight(&mut duel, time.as_deref()) {
+        return;
+    }
+    if reading_plane_trigger(&duel, dice.as_deref()) {
         return;
     }
     // Each write below is asked for first: this runs every frame, and a

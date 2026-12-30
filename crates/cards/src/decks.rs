@@ -9,7 +9,7 @@ use baylee_core::generated::subtypes;
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
     AIProfile, DeckEntry, FormatId, GamePreset, PlanarSet, Planechase, PrintInfo, SeatController,
-    SeatSpec,
+    SeatSpec, SpecialGameType,
 };
 use baylee_core::preset::{Finish, HouseRules};
 use baylee_core::types::{SupertypeSet, TypeSet};
@@ -915,14 +915,14 @@ pub fn apply_room_setup(
             candidate.format = FormatId::Freeform;
         }
     }
-    if matches!(
-        setup.game_type,
-        Some(baylee_core::preset::SpecialGameType::Emperor)
-    ) {
-        candidate.house_rules.loop_policy = baylee_core::preset::LoopPolicy::CompRulesDraw;
+    let special = setup.game_type.as_ref();
+    if matches!(special, Some(SpecialGameType::Emperor(_))) {
         for (i, seat) in candidate.seats.iter_mut().enumerate() {
             seat.team = Some(if i < 3 { 1 } else { 2 });
         }
+    }
+    if special.is_some_and(SpecialGameType::limits_range) {
+        candidate.house_rules.loop_policy = baylee_core::preset::LoopPolicy::CompRulesDraw;
     } else if let Some(policy) = setup.loop_policy {
         candidate.house_rules.loop_policy = policy;
     }
@@ -932,11 +932,8 @@ pub fn apply_room_setup(
         let settings = setup.seats.get(at);
         candidate.seats[at].starting_life = (!setup.two_headed_giant
             && !matches!(
-                setup.game_type,
-                Some(
-                    baylee_core::preset::SpecialGameType::Traitor(_)
-                        | baylee_core::preset::SpecialGameType::Archenemy(_)
-                )
+                special,
+                Some(SpecialGameType::Traitor(_) | SpecialGameType::Archenemy(_))
             ))
         .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
         if let Some(settings) = settings {

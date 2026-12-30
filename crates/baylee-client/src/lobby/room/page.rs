@@ -543,6 +543,9 @@ pub(in crate::lobby) fn draw(
     if let Some(label) = client_core::lobby::play::hidden_teams_label(lang, setup) {
         lines.insert(0, ('\u{f0c0}', label));
     }
+    if let Some(label) = client_core::lobby::play::emperor_label(lang, setup) {
+        lines.insert(0, (crate::hud::glyph::CROWN, label));
+    }
     if setup.two_headed_giant {
         lines.insert(0, ('\u{f0c0}', Phrase::TemplateGiant.text(lang).to_owned()));
     }

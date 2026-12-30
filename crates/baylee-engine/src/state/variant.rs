@@ -44,7 +44,7 @@ impl VariantState {
             SpecialGameType::HiddenTeams(settings) => {
                 Self::Hidden(Box::new(hidden::Division::deal(seed, settings)))
             }
-            SpecialGameType::Emperor => Self::Emperor(Influence::opening()),
+            SpecialGameType::Emperor(_) => Self::Emperor(Influence::opening(kind.limits_range())),
             SpecialGameType::Archenemy(_) => {
                 Self::Archenemy(Box::new(archenemy::Table::new(first)))
             }

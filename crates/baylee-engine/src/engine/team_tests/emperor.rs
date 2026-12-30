@@ -2,7 +2,7 @@
 use super::{Engine, GamePreset, PlayerAction, PlayerId, RegistryLookup, Side, table_preset};
 use crate::engine::{checkpoint::Checkpoint, testkit::keep_mulligans};
 use baylee_core::ids::{CardIndex, SeatSet};
-use baylee_core::preset::{LoopPolicy, SpecialGameType};
+use baylee_core::preset::{EmperorRange, EmperorSettings, LoopPolicy, SpecialGameType};
 
 type Game = Engine<RegistryLookup>;
 mod choices;
@@ -10,6 +10,7 @@ mod combat;
 mod families;
 mod results;
 mod scope;
+mod wide;
 const fn p(n: u8) -> PlayerId {
     PlayerId::new(n)
 }
@@ -18,7 +19,9 @@ fn preset(seed: u64, board: &[CardIndex]) -> GamePreset {
     let mut preset = table_preset(&[None; 6], &[board; 6], seed);
     preset.house_rules.starting_player = None;
     preset.house_rules.loop_policy = LoopPolicy::CompRulesDraw;
-    preset.house_rules.game_type = Some(SpecialGameType::Emperor);
+    preset.house_rules.game_type = Some(SpecialGameType::Emperor(EmperorSettings {
+        range: EmperorRange::Official,
+    }));
     preset
 }
 
