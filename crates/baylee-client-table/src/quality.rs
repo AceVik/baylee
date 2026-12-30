@@ -651,8 +651,8 @@ fn ask_the_chip(
 /// full size and a warm chip still has time enough. A further step makes their
 /// lines of text run together, so it waits until time is short, and one is
 /// taken back after a minute drawn at the full rate. In a browser it is one
-/// step, the edges' samples: nobody has drawn a smaller scene there yet. A
-/// desktop has none and is not measured ([`pace`]).
+/// step, the edges' samples: a smaller scene looks right there too, but only
+/// who asks for it gets it. A desktop has none and is not measured ([`pace`]).
 const fn table_load() -> LoadWindow {
     if MOBILE {
         LoadWindow::with_steps(SceneSize::RELIEF, 60.).relieved(1)
