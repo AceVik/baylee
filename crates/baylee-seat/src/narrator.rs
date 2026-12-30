@@ -760,6 +760,9 @@ pub fn prefix(context: &GameContext, deck_text: DeckText) -> String {
         let _ = writeln!(out, "The table gives each decision {secs} seconds.");
     }
     let deck = &context.deck;
+    if context.same_deck {
+        out.push_str("Everyone plays the same public list below. Each player shuffles their own copy independently.\n");
+    }
     let cards: u32 = deck
         .main
         .iter()

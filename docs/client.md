@@ -2,10 +2,26 @@
 
 Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
-At a Traitor table the seat bar reads a face-up role or the reader's own
-card. The priority row opens the granted-actions sheet. Pick a permanent,
-spell or ability and confirm the reveal in one action. Passing leaves the
-role hidden. Star keeps both neighbours on the board as neutral players.
+At a Traitor table the seat bar shows your card and the face-up cards.
+An administrator watching with all hands shown sees every role. Switching
+to the spectator view hides the private roles too. When the game ends,
+everyone sees every role, including in the last frame of a replay. The
+result names the Traitor even if the card stayed down throughout play.
+Star keeps both neighbours on the board as neutral players.
+
+The priority row opens the granted-actions sheet. Pick a permanent,
+spell or ability and confirm the reveal in one action. A reveal alone
+never holds up an automatic pass. The same goes for a planar roll at
+any price. Either action stays available while you have priority.
+
+Only the hidden Traitor has the eye switch *Keep the reveal ready* beside
+the pass switches, even while the table waits for someone else. On a
+phone it is with them in the menu. It starts off each game. Turn it on
+to stop whenever the client receives a reveal offer, even while skipping
+ahead or passing the stack. Others can see the table waiting for you.
+Engine holds and yields can still pass before the client gets an offer.
+The switch stays on this device for this game alone. As with the other
+switches, you can bind a key in Settings.
 
 On desktop the lobby also opens [Adventure](adventure.md). The native
 client owns the authenticated world socket. `baylee-world-client-core`
@@ -10688,6 +10704,81 @@ the card glow, the ordering badge — where it sits on its own fill.
 `the_parchment_writes_no_letters_in_brass` holds it, over both parchment
 surfaces.
 
+## Dice and coins on the table
+
+A die a card rolls and a coin a card flips fall on the felt, for everybody
+at the table, for watchers and in replays. The shapes, materials and the
+throw are [`baylee-dice`](../crates/baylee-dice/README.md); the table half is
+`crates/baylee-client-table/src/dice/`, the half without a renderer
+`baylee_client_core::dice`.
+
+**The result is the engine's.** It comes in the log (`DiceRolled`,
+`CoinFlipped`), which every seat already reads, so there is no new view field
+and no other random number. The throw is worked out backwards from it. Only
+lines a live socket hears happen are thrown: a telling from the log's first
+line is history (the rule of `reveals`), and a jump in a replay takes the
+dice with it. What one player throws of one kind in one frame is one throw.
+
+**A throw never holds anything up.** It takes no click, stands under every
+question, sheet and plate, and the game goes on beside it. It lies for 1.7 s
+(0.45 s where the next one waits or a card comes to lie under it), at most three wait, and the log has all of
+them. It looks for bare felt between the dial and its player's board, then on that
+board where no card lies, then on another's, smaller if it has to, and only on a table
+covered from edge to edge where it covers least (`dice/spot.rs`). At most ten
+dice are shown, six on a phone; the caption gives the sum and how many were
+left out.
+
+| Rolled | Shown |
+| --- | --- |
+| d3, d4, d6, d8, d10, d12, d20 | that die |
+| d100 | two d10, tens and units |
+| any other number of sides | a d20 without figures, the number under it |
+| a coin | a sun for won, a broken star for lost |
+
+Under it stands whose throw it is, and the result once it lies: dice that
+roll do not say yet what they will say.
+
+**Whose dice.** A player chooses their own in the graphics settings
+(`DicePrefs`: material, coin, how much of a throw is shown), kept with the
+account. Everybody else's are crystal in the colour of their seat, and their
+coins are gold: what a seat wears is an entitlement the gateway checks, and
+the choice of a die is not worth one, so nobody else is told of it.
+
+**Who goes first.** The engine picks the first player with its own seed and
+says no more than who it is. The table shows it as a roll: each side throws a
+d20, the highest begins, and a tie for the highest is thrown again
+(`dice::first`). The numbers are drawn from the game's public surface seed
+until a set ends as the engine decided, so every client, watcher and replay
+sees the same fair roll and nothing about the engine's seed can be read from
+it. Teams of one size roll once each. It is thrown once, when the
+loading cover has gone and the opening hands are looked at, and the hand can
+be kept meanwhile. Nobody rolls where
+the first player was given: an Advent puzzle, a Tower duel, a Daily or Weekly
+challenge (`outside::Behind::starter_given`), and a game played back from a
+record that says so. Somebody who only watches such a duel over the network
+is not told, and sees a roll that ends with the player who began.
+
+These dice stand on one ring round the turn dial (`dice::ring`), each on the
+line from its middle to the thrower's board: your own below it, the others
+where they sit. The ring is measured on the table, so it is seen as the
+dial's rim is, and it is the closest one outside that rim on which every die
+and every caption keeps clear of name plates, cards and answers. The dice may
+lie over the phase tracks before they are drawn much smaller. The captions
+are of one size, a long name is shortened, and one slides sideways under its
+die where a neighbour needs the room. The room for the longest caption is
+kept at every seat, so the ring does not tell who will begin. Where no such
+ring exists, in a small window with more than four seats or on a phone with
+more than two, everybody's die lies on their own board like any other throw.
+
+**Other sources.** `Duel::throws.throw(player, what)` takes a throw from
+anywhere, and `dice::thrown` is the one place that maps log lines. The planar
+die is ready there: `What::Planar(PlanarFace)`, a d6 with our own two marks
+and four bare faces. Its caption names the player and leaves what it means to
+the format.
+
+With reduced motion the dice lie at once, with one quiet tap. "Short" shows
+the last tumble only, "off" leaves a throw to the log.
+
 ## The end of a game
 
 `elimination::Bursts` observes a previously active seat acquiring a public
@@ -12094,7 +12185,7 @@ only where `skip` is off and left out of a blob that has none: a client from
 before it reads a hard stop as a stop, and drops it when it saves the
 account's preferences, after which it is a stop.
 
-**The shelf's two switches** (owner, 15.12.2026; `docs/keyboard-map.md`
+**The shelf's two pass switches** (owner, 15.12.2026; `docs/keyboard-map.md`
 §"The shelf's two switches"). *Auto-pass turns* (`skip_opponent_turns`, the
 row above on this page) and *Auto-pass stack* (`AutoRules::pass_stack`,
 appended last to the stored blob, so a client from before reads it as off and
@@ -12114,7 +12205,8 @@ press on them leaves an open sheet or cast chooser open.
 `automation::auto_answer` passes for them only
 `Pending::Priority`, above the opposing-stack guard and below the payment
 and run-item ones; every decision is still asked
-(`automation::shelf_switches`).
+(`automation::shelf_switches`). The hidden Traitor's third switch
+overrides both for a window with a reveal. Its state lives in `Duel`.
 
 **A fresh account starts with three red steps** (owner, 09.12.2026, for
 0.3.4): its own two main phases and an opponent's end step
@@ -15801,7 +15893,7 @@ ability and choice rows by index, which is the handle those two carry
 themselves because both are rebuilt from the current `LegalActions` when
 pressed. A pointer harness needs a button's position the way a keyboard one
 needs its action, and reading it back beats measuring it off a screenshot for
-the same reason `cards` does. The shelf's two switches are in it as `kind: "switch"` with
+the same reason `cards` does. The shelf's switches are in it as `kind: "switch"` with
 `on`, and `tooltip` is the bubble that is up, its `lines` and its `rect`, or
 `null`.
 

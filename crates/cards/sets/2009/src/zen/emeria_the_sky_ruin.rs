@@ -3,9 +3,8 @@
 //! Oracle: At the beginning of your upkeep, if you control seven or more Plains, you may return target creature card from your graveyard to the battlefield.
 //! Oracle: {T}: Add {W}.
 //! Set: SOC #368 — Secrets of Strixhaven Commander | Scryfall ID: 90f148e6-1a5e-46fc-9557-40c5c0038069 | Oracle ID: cc999cf2-c99b-4911-8c52-6cc4a99fcc7b
-// IMPLEMENTED — enters tapped, {T}: Add {W}, and the upkeep trigger whose
-// intervening `if` counts Plains; the printed "you may" is a target with a
-// minimum of zero.
+// IMPLEMENTED — the trigger requires a target. Its controller decides
+// whether to act on resolution (CR 603.3d, 603.5).
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes::land;
@@ -28,11 +27,13 @@ card!(
                 step: StepKind::Upkeep,
                 whose: PlayerRel::You,
             },
-            &[Effect::reanimate(TargetSpec::CardInGraveyard(
-                &Filter::CREATURE,
-                PlayerRel::You
-            ))],
-            targets = Some(TargetReq::up_to_one(TargetSpec::CardInGraveyard(
+            &[Effect::MayDo {
+                effects: &[Effect::reanimate(TargetSpec::CardInGraveyard(
+                    &Filter::CREATURE,
+                    PlayerRel::You
+                ))]
+            }],
+            targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
                 &Filter::CREATURE,
                 PlayerRel::You,
             ))),

@@ -12,14 +12,12 @@ static BLOCKER1: Filter = Filter::And(&[
     Filter::HasSubtype(subtypes::creature::GLIMMER),
 ]);
 
-static CHECK2: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
 card!(
     index = index::CYNICAL_LONER,
     oracle_id = "9d5ff568-1c55-4757-94d0-5743ca674bab",
     scryfall_id = "cc93bcb8-778d-491e-877b-e6ad432764cb",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cynical Loner",
         mana_cost = mana!("{1}{B}"),
@@ -45,7 +43,7 @@ card!(
                     optional: false
                 }]
             }],
-            condition = Some(Condition::SourceMatches(&CHECK2))
+            condition = Some(Condition::SourceMatches(&Filter::Tapped))
         ),
     ],
 );

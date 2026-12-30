@@ -577,7 +577,7 @@ impl Tx<'_> {
             };
             costs.push(cost_expr);
 
-            let effs = self.wave18b_lower_pay_unless_base(&c_api, cp, wrap_each_opponent)?;
+            let effs = self.wave18b_lower_pay_unless_base(&c_api, cp, player_rel)?;
             branch_fallbacks.push(effs);
         }
 
@@ -588,7 +588,7 @@ impl Tx<'_> {
             if fp.has("SubAbility") {
                 return None;
             }
-            self.wave18b_lower_pay_unless_base(&fb_api, fp, wrap_each_opponent)?
+            self.wave18b_lower_pay_unless_base(&fb_api, fp, player_rel)?
         } else {
             let first = branch_fallbacks.first()?.clone();
             if !branch_fallbacks.iter().all(|b| b == &first) {
@@ -615,7 +615,7 @@ impl Tx<'_> {
         &mut self,
         api: &str,
         mut p: Params,
-        wrap_each_opponent: bool,
+        chooser: &'static str,
     ) -> Option<Vec<String>> {
         let defined = p.take("Defined");
         match api {
@@ -632,8 +632,7 @@ impl Tx<'_> {
                 Some(vec![format!("Effect::draw({n})")])
             }
             "LoseLife" => {
-                let who =
-                    self.wave18b_player_rel_of_defined(defined.as_deref(), wrap_each_opponent)?;
+                let who = self.wave18b_player_rel_of_defined(defined.as_deref(), chooser)?;
                 let amt_raw = p.take("LifeAmount")?;
                 let amt = self.amount_num(&amt_raw)?;
                 if !p.exhausted() {
@@ -644,8 +643,7 @@ impl Tx<'_> {
                 )])
             }
             "DealDamage" => {
-                let who =
-                    self.wave18b_player_rel_of_defined(defined.as_deref(), wrap_each_opponent)?;
+                let who = self.wave18b_player_rel_of_defined(defined.as_deref(), chooser)?;
                 let amt_raw = p.take("NumDmg")?;
                 let amt = self.amount_num(&amt_raw)?;
                 if !p.exhausted() {
@@ -662,7 +660,7 @@ impl Tx<'_> {
     fn wave18b_player_rel_of_defined(
         &self,
         defined: Option<&str>,
-        wrap_each_opponent: bool,
+        chooser: &'static str,
     ) -> Option<&'static str> {
         Some(match defined? {
             "You" => "PlayerRel::You",
@@ -670,8 +668,10 @@ impl Tx<'_> {
             "TriggeredPlayer" if self.trigger_mode.as_deref() == Some("Phase") => {
                 "PlayerRel::EventPlayer"
             }
-            "Remembered" | "Player.IsRemembered" if wrap_each_opponent => "PlayerRel::EventPlayer",
-            "TargetedController" | "Player.IsRemembered" => "PlayerRel::ControllerOfTarget",
+            // The player the choice remembered need not control a target.
+            // An upkeep trigger can name the enchanted player directly.
+            "Remembered" | "Player.IsRemembered" => chooser,
+            "TargetedController" => "PlayerRel::ControllerOfTarget",
             _ => return None,
         })
     }

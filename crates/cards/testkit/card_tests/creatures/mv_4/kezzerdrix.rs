@@ -36,3 +36,20 @@ fn kezzerdrix_deals_four_damage_at_upkeep_only_when_opponents_control_no_creatur
     reach_main_phase(&mut engine2, P0);
     assert_eq!(engine2.state().players[0].life, 20);
 }
+
+#[test]
+fn kezzerdrix_checks_every_opponent() {
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut engine = Duel::table(SEED, forest(), 3)
+            .at_revision(revision)
+            .battlefield(0, &[kezzerdrix()])
+            .battlefield(2, &[index::GRIZZLY_BEARS])
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, P0);
+        assert_eq!(
+            engine.state().players[0].life,
+            if revision == 8 { 16 } else { 20 }
+        );
+    }
+}

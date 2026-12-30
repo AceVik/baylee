@@ -16,7 +16,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Photon, Lady of Light",
         mana_cost = mana!("{3}{W}"),
@@ -30,7 +30,7 @@ card!(
         Trigger::Attacks(&Filter::This),
         &[Effect::Blink {
             target: TargetSpec::Object(&TARGET1),
-            owner_control: false
+            owner_control: true
         }],
         targets = Some(TargetReq::up_to_one(TargetSpec::Object(&TARGET1)))
     ),],

@@ -34,18 +34,14 @@ card!(
                 step: StepKind::End,
                 whose: PlayerRel::You,
             },
-            &[Effect::blink_to_owner(TargetSpec::Object(
+            &[Effect::MayDo {
+                effects: &[Effect::blink_to_owner(TargetSpec::Object(
+                    &Filter::ANOTHER_CREATURE_YOU_CONTROL
+                ))]
+            }],
+            targets = Some(TargetReq::one(TargetSpec::Object(
                 &Filter::ANOTHER_CREATURE_YOU_CONTROL
-            ))],
-            targets = Some(TargetReq {
-                spec: TargetSpec::Object(&Filter::ANOTHER_CREATURE_YOU_CONTROL),
-                min: 0,
-                max: 1,
-                count_is_x: false,
-                count_is_times_kicked: false,
-                distinct_mana_values: false,
-                chooser: baylee_cards_dsl::TargetChooser::Controller,
-            })
+            )))
         ),
     ],
 );

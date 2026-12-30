@@ -61,6 +61,10 @@ pub enum ProductKind {
     Edition,
     /// A cube.
     Cube,
+    /// Six boosters straight to deck building.
+    Sealed,
+    /// A different set in each of three rounds.
+    Chaos,
     /// A kind this build does not know.
     #[serde(other)]
     Other,
@@ -162,7 +166,7 @@ pub enum DraftRequest {
     Create {
         /// Public table name.
         name: String,
-        /// Two, four, six or eight chairs.
+        /// Two through eight chairs. Passing packs needs an even count.
         seats: usize,
         /// Which cards to deal.
         source: DraftSource,

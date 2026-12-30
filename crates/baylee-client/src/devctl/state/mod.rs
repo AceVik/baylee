@@ -141,6 +141,8 @@ pub(super) struct Believed<'w, 's> {
     /// The free table's frames as last drawn (`free::FramesShown`), in the
     /// HUD's units: where a harness takes a board by its knob or a corner.
     free_frames: Option<Res<'w, crate::free::FramesShown>>,
+    /// The dice and coins on the table (`/state.arrangement.dice`).
+    dice: Option<Res<'w, crate::dice::Show>>,
     /// Bounds of touch-only panels for finger tests. Export only the fixed
     /// control names below, never the contents of an inspected card.
     touch_panels: Query<
@@ -1761,6 +1763,9 @@ fn arrangement_json(believed: &Believed, duel: &Duel) -> String {
         "tear": duel.tear.as_ref().map(|t| t.t),
         "follow_settling": duel.follow_settling,
         "free": free_json(believed, duel),
+        "dice": believed.dice.as_ref().map(|show| {
+            show.diagnostic(believed.ui.as_ref().map_or(1.0, |ui| ui.0))
+        }),
     })
     .to_string()
 }

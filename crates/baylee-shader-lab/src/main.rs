@@ -5,6 +5,7 @@
 //! shader-lab budget
 //! shader-lab time   [--tree ...]... [--scene PART]... [--card NAME] [--screen WxH] [--rounds N]
 //! shader-lab draw   --out FOLDER [the same] [--at SECONDS] [--against FOLDER]
+//! shader-lab dice   --out FOLDER [--tree ...] [--card NAME]
 //! shader-lab sheet  --out FILE --title WORDS --pair WORDS=OLD,NEW...
 //! ```
 //!
@@ -14,8 +15,9 @@
 //! pictures to those an earlier `draw` left in a folder instead, for a change
 //! that gives a shader other uniforms or pictures than its forerunner had.
 //! `--with params.ambient=0.2,0.3,0.6,0.4` gives a uniform of every scene
-//! another value: a night, another seat. `sheet` lays drawn pictures side by
-//! side for people. All three need the feature `card`.
+//! another value: a night, another seat. `dice` draws the gallery of
+//! `baylee-dice`: every shape in every material. `sheet` lays drawn pictures
+//! side by side for people. All four need the feature `card`.
 
 use std::path::PathBuf;
 
@@ -163,9 +165,11 @@ fn main() -> Result<()> {
         #[cfg(feature = "card")]
         "draw" => card::draw(&asked),
         #[cfg(feature = "card")]
+        "dice" => card::dice(&asked),
+        #[cfg(feature = "card")]
         "sheet" => card::lay_out(&asked),
         #[cfg(not(feature = "card"))]
-        "time" | "draw" | "sheet" => bail!("{what} needs a build with `--features card`"),
-        other => bail!("{other}: cost, budget, time, draw or sheet"),
+        "time" | "draw" | "dice" | "sheet" => bail!("{what} needs a build with `--features card`"),
+        other => bail!("{other}: cost, budget, time, draw, dice or sheet"),
     }
 }

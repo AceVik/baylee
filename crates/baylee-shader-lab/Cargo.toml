@@ -15,7 +15,7 @@ workspace = true
 # that no build of the workspace takes a renderer's features from here
 # (`build-client` unifies them over every member) and the gate compiles only
 # what counts.
-card = ["dep:ab_glyph", "dep:baylee-client-core", "dep:half", "dep:image", "dep:pollster", "dep:wgpu"]
+card = ["dep:ab_glyph", "dep:baylee-client-core", "dep:baylee-dice", "dep:glam", "dep:half", "dep:image", "dep:pollster", "dep:wgpu"]
 
 [dependencies]
 anyhow.workspace = true
@@ -28,6 +28,9 @@ bevy_asset = { version = "0.20.1", default-features = false }
 ab_glyph = { workspace = true, optional = true }
 # The felt's number tables, exactly as the client computes them.
 baylee-client-core = { workspace = true, optional = true }
+# Dice as they lie on the table: their bodies, marks and numbers.
+baylee-dice = { workspace = true, optional = true }
+glam = { workspace = true, optional = true }
 half = { workspace = true, optional = true }
 image = { workspace = true, features = ["jpeg", "webp", "png"], optional = true }
 pollster = { version = "1", optional = true }

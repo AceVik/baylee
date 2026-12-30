@@ -170,7 +170,9 @@ fn team_problems(
     let mut beside: Vec<_> = chairs
         .iter()
         .enumerate()
-        .find(|(i, other)| *i != at && team.is_some() && other.team == team)
+        .find(|(i, other)| {
+            !setup.modes.same_deck && *i != at && team.is_some() && other.team == team
+        })
         .into_iter()
         .flat_map(|(_, other)| &other.decks)
         .filter(|other| setup.format.is_host() || other.format == format)

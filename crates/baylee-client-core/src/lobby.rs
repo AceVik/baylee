@@ -632,6 +632,9 @@ impl GameSeat {
 )]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GameSummary {
+    /// Only the people at a Same deck table receive the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_deck: Option<baylee_core::deckrow::SharedDeck>,
     /// Present on capable servers for the room's participants, even when unnamed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team_names: Option<baylee_protocol::seating::TeamNames>,

@@ -19,6 +19,8 @@ pub use sets::{draft_sets, product, rounds};
 #[cfg(test)]
 use baylee_cards_pool as _;
 #[cfg(test)]
+mod limited_tests;
+#[cfg(test)]
 mod tests;
 
 #[derive(Clone, Debug, Default)]
@@ -63,6 +65,8 @@ impl Chair {
 /// An authoritative pod. Never serialize this state or send it to a seat.
 #[derive(Clone, Debug)]
 pub struct Draft {
+    /// Codes drawn for a random Chaos pod, without the seeds.
+    drawn: Option<[String; 3]>,
     chairs: Vec<Chair>,
     packs: Vec<Vec<CardIndex>>,
     sealed: std::vec::IntoIter<Vec<CardIndex>>,
@@ -95,14 +99,68 @@ impl Draft {
         allowed: impl Fn(CardIndex) -> bool,
     ) -> Result<Self, String> {
         let seats = bots.len();
-        if !matches!(seats, 2 | 4 | 6 | 8) {
+        let sealed = matches!(source, DraftSource::Sealed { .. });
+        if !(2..=8).contains(&seats) || (!sealed && !seats.is_multiple_of(2)) {
             return Err("A draft needs two, four, six or eight seats.".into());
         }
         if !BASICS.into_iter().all(&allowed) {
             return Err("A basic land is blocked on this gateway.".into());
         }
+        let resolved;
+        let source = if matches!(source, DraftSource::Chaos { sets: None }) {
+            resolved = DraftSource::Chaos {
+                sets: Some(packs::draw_sets(seeds(), &allowed)?),
+            };
+            &resolved
+        } else {
+            source
+        };
         let deal = packs::deal(source, seats, &mut seeds, allowed)?;
-        Self::open(bots, deal, rounds(source))
+        let mut pod = if sealed {
+            let mut pools = vec![Vec::new(); seats];
+            for (at, pack) in deal.into_iter().enumerate() {
+                pools[at % seats].extend(pack);
+            }
+            Self {
+                drawn: None,
+                chairs: bots
+                    .into_iter()
+                    .zip(pools)
+                    .map(|(bot, pool)| Chair {
+                        main: bot::build(&pool),
+                        pool,
+                        bot,
+                        ready: false,
+                    })
+                    .collect(),
+                packs: vec![Vec::new(); seats],
+                sealed: Vec::new().into_iter(),
+                round: 6,
+                rounds: 6,
+                pick: 0,
+                phase: DraftPhase::Building,
+            }
+        } else {
+            return Self::open(bots, deal, rounds(source)).map(|mut draft| {
+                if let DraftSource::Chaos { sets } = source {
+                    draft.drawn.clone_from(sets);
+                }
+                draft
+            });
+        };
+        pod.advance(false);
+        Ok(pod)
+    }
+
+    /// Public description, including the actual sets for a random Chaos pod.
+    #[must_use]
+    pub fn product(&self, source: &DraftSource) -> baylee_cards::draft::DraftProduct {
+        match &self.drawn {
+            Some(sets) => product(&DraftSource::Chaos {
+                sets: Some(sets.clone()),
+            }),
+            None => product(source),
+        }
     }
 
     fn open(bots: Vec<bool>, deal: Vec<Vec<CardIndex>>, rounds: usize) -> Result<Self, String> {
@@ -118,6 +176,7 @@ impl Draft {
         }
         let mut sealed = deal.into_iter();
         let mut draft = Self {
+            drawn: None,
             chairs: bots
                 .into_iter()
                 .map(|bot| Chair {

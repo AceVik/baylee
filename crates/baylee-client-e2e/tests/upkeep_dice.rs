@@ -79,6 +79,8 @@ fn upkeep_dice_roll_at_the_house_table() {
         .lang("de")
         .viewport(Viewport::FULL_HD)
         .preference("reduce_motion", false.into())
+        // The clock would light the felt by the hour, and two runs are compared.
+        .preference("sky", "day".into())
         .env("BAYLEE_PREVIEW_DICE", "1")
         .env("BAYLEE_DEV_SEED", "4242")
         .env(

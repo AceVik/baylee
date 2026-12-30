@@ -87,6 +87,9 @@ pub(crate) async fn configure(
             .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
         let rules_changed = game.setup != body.setup || game.seats.len() != body.chairs;
         if rules_changed {
+            if body.setup.modes.same_deck || game.setup.modes.same_deck {
+                game.reset_shared_ready();
+            }
             game.places.changed();
             game.places.locked &= u8::MAX >> (8 - body.chairs.min(8));
         }

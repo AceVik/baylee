@@ -18,6 +18,7 @@ use baylee_client_core::audiomix::{AudioMix, Channel};
 use baylee_client_core::cue::{Beat, Cue, Loudness};
 use baylee_client_core::lobby::home::Thing;
 use baylee_client_core::social::ChatCue;
+use baylee_dice::throw::Contact;
 use bevy::audio::{AudioPlayer, AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -159,20 +160,20 @@ impl Effects<'_, '_> {
         true
     }
 
-    /// One physical contact. The throw clock supplies the order and intensity.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    pub(crate) fn die_contact(&mut self, step: usize, right: bool) {
-        let clip = if matches!(step, 0 | 3) {
-            Clip::DieBody
-        } else {
-            Clip::DieTip
-        };
-        let gain = [0.225, 0.145, 0.105, 0.084, 0.042][step];
-        let speed = if right { 1.06 } else { 0.96 } + step as f32 * 0.025;
+    /// A die, or a coin, touches the felt: the `die`th of `of` on the table,
+    /// at `side` from 0 on the left to 1 on the right. The throw says when
+    /// and how hard.
+    pub(crate) fn die_contact(
+        &mut self,
+        contact: Contact,
+        coin: bool,
+        (die, of): (usize, usize),
+        side: f32,
+    ) {
         self.play(
-            clip.at(gain, speed),
+            bank::die(contact, coin, die, of),
             Channel::Battlefield,
-            Pan::at(if right { 0.68 } else { 0.32 }, 1.0),
+            Pan::at(side, 1.0),
         );
     }
 

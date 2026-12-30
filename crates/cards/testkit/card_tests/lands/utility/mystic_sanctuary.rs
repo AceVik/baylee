@@ -14,10 +14,16 @@ use super::*;
 /// and the trigger has to reach the graveyard.
 #[test]
 fn a_mystic_sanctuary_off_three_other_islands_replays_an_instant() {
+    sanctuary_with_three_islands_at(8);
+    sanctuary_with_three_islands_at(baylee_core::preset::RULES_REVISION);
+}
+
+fn sanctuary_with_three_islands_at(revision: u16) {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(962, eerie_interlude())
         .battlefield(0, &[island(), island(), island()])
         .hand(0, &[mystic_sanctuary()])
+        .at_revision(revision)
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -30,6 +36,10 @@ fn a_mystic_sanctuary_off_three_other_islands_replays_an_instant() {
         !entered_tapped(&engine, sanctuary),
         "three other Islands is three or more, so the Sanctuary enters untapped"
     );
+    if revision == 8 {
+        legends_kit::decline_optional_target(&mut engine);
+        return;
+    }
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         panic!(
             "an untapped arrival asks the graveyard question: {:?}",
@@ -49,9 +59,8 @@ fn a_mystic_sanctuary_off_three_other_islands_replays_an_instant() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { .. }) && stack_is_empty(e)
-    });
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p0, true);
     assert!(
         in_graveyard(&engine, p0, eerie_interlude()).is_none(),
         "the card left the graveyard"

@@ -67,12 +67,34 @@ pub enum Heard {
 #[derive(Debug, Default)]
 pub struct TableMemory {
     statics: StaticReader,
+    shared_deck: Option<crate::DeckList>,
     stream: ViewReader,
     log: LogBook,
     handed: usize,
     gaps: u32,
     last_seq: u64,
     curtain: bool,
+}
+
+fn shared_list(list: v1::SharedList) -> crate::DeckList {
+    let zone = |ids: Vec<u32>| {
+        let mut counts = std::collections::BTreeMap::new();
+        for id in ids {
+            *counts
+                .entry(baylee_core::ids::CardIndex::new(id))
+                .or_insert(0_u32) += 1;
+        }
+        counts
+            .into_iter()
+            .map(|(card, count)| crate::mind::DeckCard { card, count })
+            .collect()
+    };
+    crate::DeckList {
+        name: String::new(),
+        main: zone(list.main),
+        sideboard: zone(list.sideboard),
+        commanders: zone(list.commanders),
+    }
 }
 
 impl TableMemory {
@@ -95,7 +117,12 @@ impl TableMemory {
                     ));
                 }
                 match self.statics.read(&msg.statics, &msg.more) {
-                    Ok(_) => Heard::Statics,
+                    Ok(_) => {
+                        if !msg.statics.is_empty() {
+                            self.shared_deck = msg.shared_list.map(shared_list);
+                        }
+                        Heard::Statics
+                    }
                     // Printings it cannot place come again with a whole view.
                     Err(why) if !msg.more.is_empty() => Heard::Lost(why.to_string()),
                     Err(e) => Heard::Unreadable(format!("unreadable game setup: {e}")),
@@ -177,6 +204,12 @@ impl TableMemory {
     #[must_use]
     pub const fn statics(&self) -> Option<&GameStatic> {
         self.statics.statics()
+    }
+
+    /// The public list carried by Same deck, including on reconnect.
+    #[must_use]
+    pub const fn shared_deck(&self) -> Option<&crate::DeckList> {
+        self.shared_deck.as_ref()
     }
 
     /// The newest view.

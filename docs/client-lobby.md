@@ -555,6 +555,13 @@ everybody is back. An update never restarts a client that is at a party.
 
 ## Booster draft
 
+On a complete set with full-size packs the host can choose Sealed or
+Chaos Draft when the gateway offers them. In Sealed each player opens six
+boosters and goes straight to the deck builder. Two to eight can play.
+With an odd number each player sits out once. In Chaos Draft, add three
+different sets in order or leave the choice to the server. Everyone opens
+one pack of the same set each round.
+
 Booster draft on the Play page opens the door: the sets on the left, the
 chosen set and the open pods on the right. On a narrow window or a phone a
 set opens in a sheet. There, and in a window under 800 pixels high, the open
@@ -749,6 +756,11 @@ that table. No rename request goes to the older gateway. The server
 contract and revision checks are in [the protocol](protocol.md).
 
 ## Several decks for an AI
+
+At a Same deck table the host chooses one list for all chairs. Everyone
+at the table can read the cards in the rules panel before getting ready.
+A changed list takes back everyone's ready. Each player keeps their own
+sleeves and playmat and shuffles a separate copy.
 
 Every chair of a room opens the same deck picker (`lobby/deck_picker`,
 filled by `lobby/room/seat/picker.rs`). For the player's own chair a click

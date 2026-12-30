@@ -1,5 +1,7 @@
 //! The single planar deck, played through the same questions as a plain game.
 
+mod types;
+
 use super::mechanics_tests::{
     Bench, add_pool, card, creature_face, offer, settle, to_main, walk_until,
 };

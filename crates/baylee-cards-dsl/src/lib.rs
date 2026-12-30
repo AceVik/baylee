@@ -796,9 +796,8 @@ pub struct FaceDef {
     /// casting pays for {1} — as many cards as the spell's total cost has
     /// generic mana, and no more (CR 702.66a).
     pub delve: bool,
-    /// Convoke (CR 702.51a): each untapped creature tapped while casting
-    /// pays for {1} of the spell's total cost. Creatures only, never an
-    /// artifact; paying a coloured pip with a creature of that colour is #230.
+    /// Convoke (CR 702.51a). Each untapped creature you tap pays one
+    /// generic mana or one mana of one of that creature's colours.
     pub convoke: bool,
     /// Improvise (CR 702.126a): "for each generic mana in this spell's total
     /// cost, you may tap an untapped artifact you control rather than pay
@@ -1030,12 +1029,8 @@ pub enum EnterModifier {
     Tapped,
     /// Enters tapped unless you control a matching permanent (checklands).
     TappedUnless(&'static Filter),
-    /// Enters tapped unless you control at least `at_least` matching
-    /// permanents (the battle lands' "two or more basic lands").
-    ///
-    /// A variant of its own rather than a count on [`Self::TappedUnless`]: a
-    /// checkland asks about *a* permanent, which is what its sentence says,
-    /// and a card never restates a default.
+    /// Enters tapped unless at least this many other permanents match.
+    /// The filter states whose permanents count, including opponents' lands.
     TappedUnlessCount {
         /// What each of them has to be.
         filter: &'static Filter,

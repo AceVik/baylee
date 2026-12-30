@@ -1,0 +1,21 @@
+[package]
+name = "baylee-dice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Dice and coins: any shape in any material with any marks, and one throw that ends on a given result"
+
+[lints]
+workspace = true
+
+[features]
+# The renderer's half: the mesh, the material and its shader for Bevy. The
+# shapes, the marks and the throw are plain numbers and need none of it.
+bevy = ["dep:bevy"]
+
+[dependencies]
+glam.workspace = true
+# A mark is a glyph; its outline becomes a field of distances.
+swash.workspace = true
+bevy = { workspace = true, optional = true }

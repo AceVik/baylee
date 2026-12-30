@@ -311,8 +311,11 @@ fn standings(
             .matches
             .iter()
             .map(|played| {
-                let name = chair(&table.room, played.opponent);
                 let ink = ink_of(played.result);
+                if played.opponent == table.room.seats && played.result == MatchResult::Skipped {
+                    return ("–".into(), ink);
+                }
+                let name = chair(&table.room, played.opponent);
                 let phrase = match played.result {
                     // Two house players do not play each other, and nobody
                     // plays a round that is over: no match that is still to

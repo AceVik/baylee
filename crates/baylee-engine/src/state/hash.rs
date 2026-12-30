@@ -272,7 +272,10 @@ impl GameState {
             src.hash(&mut h);
             remembered.as_ref().hash(&mut h);
         }
-        game_end.hash(&mut h);
+        // COMPAT(driver_draw): an agreement or loop left this field empty.
+        // Its copy for the last Traitor view must not change a record's
+        // final hash. Draws by effect or departure still count.
+        game_end.filter(|_| !self.driver_draw()).hash(&mut h);
         format.hash(&mut h);
         starting_player.hash(&mut h);
         per_turn.hash(&mut h);
@@ -4654,6 +4657,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::HasDealtDamage => {
             h.u8(255);
             h.u16(1102);
+        }
+        F::HasDealtDamageThisTurn => {
+            h.u8(255);
+            h.u16(1600);
         }
         // Lane effects2.
         F::PreparedSpell => {

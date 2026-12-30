@@ -585,6 +585,15 @@ pub(in crate::lobby) fn draw(
         overview::rule(commands, rail, kit, icon, &line);
     }
     rules::draw(commands, rail, state, kit, index, game);
+    if game.setup.modes.same_deck {
+        let label = if game.shared_deck.is_some() {
+            Phrase::RoomSharedList
+        } else {
+            Phrase::RoomSharedWait
+        };
+        let note = parts::line(commands, kit, label.text(lang), kit.m.text, tokens::GOLD);
+        commands.entity(rail).add_child(note);
+    }
     if game.yours {
         let edit = controls::button_with_icon(
             commands,
@@ -711,6 +720,23 @@ pub(in crate::lobby) fn draw(
         commands.entity(rail).add_child(note);
     }
 
+    // Keep the host controls above the list. The rules rail scrolls on its
+    // own and the same list is reachable under options on a phone.
+    if let Some(deck) = &game.shared_deck {
+        for (zone, rows) in [
+            (Phrase::CommanderSection, &deck.commanders),
+            (Phrase::ZoneDeck, &deck.cards),
+            (Phrase::ZoneSideboard, &deck.sideboard),
+        ] {
+            if !rows.is_empty() {
+                let heading =
+                    parts::line(commands, kit, zone.text(lang), kit.m.small, tokens::GOLD);
+                commands.entity(rail).add_child(heading);
+                let list = parts::line(commands, kit, &rows.join("\n"), kit.m.small, tokens::INK);
+                commands.entity(rail).add_child(list);
+            }
+        }
+    }
     let seats = commands
         .spawn((
             Node {

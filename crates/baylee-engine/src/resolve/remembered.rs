@@ -396,14 +396,20 @@ fn harvest_captured(
     let mut departures: Vec<(ObjectId, Departure)> = Vec::new();
 
     for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-        if let GameEvent::ZoneChanged { object, cause, .. } = entry.event
+        if let GameEvent::ZoneChanged { object, .. } = entry.event
             && let Some(dep) = entry.departure.as_deref()
         {
             departures.push((object, dep.clone()));
-            let _ = cause;
         }
     }
 
+    // COMPAT(rules_revision 9): a private find that took nothing used
+    // to count the cards put back on the bottom (Adventure Awaits).
+    // Only the chosen card can count. A longer list may have other moves.
+    let explicit_empty = explicit_empty
+        || (state.rules_revision >= 9
+            && explicit_ids.is_empty()
+            && matches!(first, [Effect::LookAtTopFind { .. }]));
     if explicit_ids.is_empty() && !explicit_empty {
         ids = captured_ids(state, res, since_seq, first);
     } else {
@@ -462,17 +468,12 @@ fn harvest_captured(
         out.push(RememberedObject { reference, lki });
     }
     let mut players: smallvec::SmallVec<[PlayerId; 4]> = smallvec::SmallVec::new();
-    for &p in explicit_players {
-        if !players.contains(&p) {
-            players.push(p);
-        }
-    }
-    for &p in res
+    let added = res
         .subject
         .remembered_players
         .iter()
-        .skip(initial_remembered_players_len)
-    {
+        .skip(initial_remembered_players_len);
+    for &p in explicit_players.iter().chain(added) {
         if !players.contains(&p) {
             players.push(p);
         }

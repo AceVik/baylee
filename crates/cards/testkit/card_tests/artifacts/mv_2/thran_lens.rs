@@ -74,3 +74,43 @@ fn thran_lens_makes_permanents_colorless() {
         ColorSet::from_slice(&[Color::Red])
     );
 }
+
+#[test]
+fn thran_lens_leaves_the_spell_red_until_it_enters() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::color::{Color, ColorSet};
+
+    for (revision, expected) in [(8, ColorSet::EMPTY), (9, ColorSet::of(Color::Red))] {
+        let mut engine = lk::game_at(
+            revision,
+            SEED,
+            &[thran_lens(), mountain(), mountain(), mountain()],
+            &[],
+            &[gray_ogre()],
+            &[],
+        );
+        let ogre = in_hand(&engine, lk::P0, gray_ogre()).unwrap();
+        cast_from_hand(&mut engine, lk::P0, gray_ogre());
+        assert!(!stack_is_empty(&engine));
+        assert_eq!(
+            engine
+                .state()
+                .object(ogre)
+                .unwrap()
+                .characteristics()
+                .colors,
+            expected
+        );
+        pass_until(&mut engine, stack_is_empty);
+        assert_eq!(on_battlefield(&engine, lk::P0, gray_ogre()), Some(ogre));
+        assert_eq!(
+            engine
+                .state()
+                .object(ogre)
+                .unwrap()
+                .characteristics()
+                .colors,
+            ColorSet::EMPTY
+        );
+    }
+}

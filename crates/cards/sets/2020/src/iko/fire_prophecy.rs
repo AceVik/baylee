@@ -10,7 +10,7 @@ card!(
     oracle_id = "b5e51171-2e36-4b09-b43d-e5d437a19305",
     scryfall_id = "e308e3e4-9c14-4359-b510-79a3108de14f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fire Prophecy",
         mana_cost = mana!("{1}{R}"),

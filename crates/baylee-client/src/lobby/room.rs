@@ -94,6 +94,7 @@ fn section(commands: &mut Commands, kit: Kit, accent: Color) -> Entity {
 /// while a person keeps control of their own deck.
 fn can_pick_deck(game: &GameSummary, seat: &client_core::lobby::GameSeat, offline: bool) -> bool {
     game.state == "waiting"
+        && (!game.setup.modes.same_deck || (game.yours && seat.you))
         && (seat.you
             || (game.yours
                 && (offline

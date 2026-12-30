@@ -989,8 +989,17 @@ impl Tx<'_> {
         } else {
             Self::peek_rest_dest(rest, flags.random)?
         };
-        let reveal_all = flags.reveal;
-        let reveal_chosen = !flags.reveal;
+        // "Reveal the top … Put any number … into your hand" shows even
+        // the cards left behind. A private look must never do so.
+        let reveal_all = flags.reveal
+            || (take == Take::Any && first == First::Hand && {
+                let text = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+                text.matches("reveal the top ").count() == 1
+                    && !text.contains("look at the top ")
+                    && !text.contains("looks at the top ")
+                    && text.contains("put any number of")
+            });
+        let reveal_chosen = !reveal_all;
         Some(vec![format!(
             "Effect::PeekAndReveal {{ library: PlayerRel::You, count: {count}, \
              reveal_all: {reveal_all}, reveal_chosen: {reveal_chosen}, filter: &{filter_name}, \

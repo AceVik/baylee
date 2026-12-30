@@ -12,6 +12,10 @@ RolePeasant = 農民
 
 RoleTraitor = 裏切り者
 
+KeepRevealReady = 公開できる時に止める
+
+KeepRevealReadyHint = 正体を明かせるたびに止めます。あなたの応答待ちだと他の人にも分かります。
+
 TruceRounds = 休戦はあと{ $rounds }周
 
 OtherTurns = 他の人のターン

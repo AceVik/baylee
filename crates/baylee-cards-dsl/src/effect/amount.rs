@@ -80,9 +80,9 @@ pub enum Amount {
     DevotionToManaColor,
     /// The mana value of the first target (Reanimate's life loss).
     TargetCmc,
-    /// "That much": the amount of damage the triggering event dealt
-    /// (Questing Beast's redirect). Carried from the event onto the
-    /// triggered ability as it goes on the stack; 0 anywhere else.
+    /// The triggering event's amount, including damage, life gained or lost,
+    /// counters placed, or a group's matching attackers or discarded cards.
+    /// Zero when the event supplies no amount.
     EventAmount,
     /// Last battlefield toughness of the event permanent, captured on its
     /// triggered ability. Negative values count as zero.
@@ -97,7 +97,9 @@ pub enum Amount {
     ///
     /// Read off the stack object, which is where the payment wrote it down:
     /// a spell's `Sacrifice` additional cost in the cast wizard, an
-    /// activation's in `pay_cost`. Nothing sacrificed reads 0.
+    /// activation's in `pay_cost`. A single card exiled as an activation
+    /// cost and a sacrifice on resolution also fill this record.
+    /// Without a recorded payment the amount is zero.
     SacrificedManaValue,
     /// "The sacrificed creature's power" (Kazuul's Fury, Life Chisel's
     /// sibling Miren): as [`Self::SacrificedManaValue`], the power it had
@@ -277,9 +279,9 @@ pub enum Amount {
     /// died this way", Syphon Soul's "the damage dealt this way", Recall's
     /// "for each card discarded this way".
     ///
-    /// Read only where a spell or ability resolves off the stack; anywhere
-    /// else (a static ability, a mana ability, a cost) it is 0. It counts
-    /// every player's part; [`Self::ThisWayBy`] counts one player's.
+    /// A resolving mana ability can also count its own effects (Metalworker).
+    /// Outside a resolution, as in a static ability or a cost, the count is
+    /// zero. [`Self::ThisWayBy`] counts only one player's part.
     ThisWay(ThisWay),
     /// [`Self::ThisWay`], counting only the part of the players `who`
     /// names: whose cards were discarded or put into a library, whose

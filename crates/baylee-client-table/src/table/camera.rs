@@ -1044,7 +1044,7 @@ impl Canvas {
     /// Keep a player's hand space reserved through the last cast and the
     /// next draw. Folded phone, spectator and replay controls really do
     /// change the available viewport, for both layout and camera.
-    fn with_hand(self, duel: &Duel) -> Self {
+    pub(crate) fn with_hand(self, duel: &Duel) -> Self {
         self.with_drawer(duel.hand_drawn_open, duel.hand_keeps)
             .with_spectator(duel.spectator_layout() && !duel.hand_drawn_open)
             .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)

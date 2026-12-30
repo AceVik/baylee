@@ -269,12 +269,13 @@ fn write_data(data: &mut Writer) -> Placed {
         }
     }
 
-    data.section(0x2002, STRINGS.len());
+    // A list of types too, so it belongs before the strings' section begins.
     data.align();
     let interfaces = data.at();
     data.word(1);
     data.half(LISTENER);
 
+    data.section(0x2002, STRINGS.len());
     let mut strings = Vec::new();
     for text in STRINGS {
         strings.push(data.at());
@@ -412,11 +413,16 @@ pub(super) fn classes() -> Vec<u8> {
     for (index, value) in header.into_iter().enumerate() {
         dex.put(32 + 4 * index, value);
     }
-    let digest = Sha1::digest(&dex.bytes[32..]);
-    dex.bytes[12..32].copy_from_slice(&digest);
-    let sum = adler32(&dex.bytes[12..]);
-    dex.put(8, sum);
+    seal(&mut dex.bytes);
     dex.bytes
+}
+
+/// Writes the digest of what follows it into the header, and the checksum.
+fn seal(dex: &mut [u8]) {
+    let digest = Sha1::digest(&dex[32..]);
+    dex[12..32].copy_from_slice(&digest);
+    let sum = adler32(&dex[12..]);
+    dex[8..12].copy_from_slice(&sum.to_le_bytes());
 }
 
 /// The checksum in the header (RFC 1950).
@@ -427,6 +433,9 @@ fn adler32(bytes: &[u8]) -> u32 {
     });
     b << 16 | a
 }
+
+#[cfg(test)]
+mod verifier;
 
 #[cfg(test)]
 mod tests {
@@ -481,6 +490,76 @@ mod tests {
         for aligned in [0x1000, 0x1001, 0x2001] {
             assert!(part(aligned).1.is_multiple_of(4));
         }
+    }
+
+    /// Android refuses a file for less than these tests used to see: a list of
+    /// types behind the beginning of the strings, and no phone started the client.
+    #[test]
+    fn androids_verifier_takes_the_file() {
+        verifier::verify(&classes()).unwrap();
+    }
+
+    /// Each fault is found by itself: the sums are made right again after it.
+    #[test]
+    fn a_file_with_any_fault_is_refused() {
+        let dex = classes();
+        let map = index(&dex, 52);
+        let mapped = |kind: u16| {
+            let at = (0..index(&dex, map)).map(|part| map + 4 + 12 * part);
+            at.into_iter()
+                .find(|at| dex[*at..at + 2] == kind.to_le_bytes())
+                .unwrap()
+        };
+        let strings = mapped(0x2002) + 8;
+        let first = index(&dex, strings);
+        let class = index(&dex, 100);
+        for (what, at, value) in [
+            ("the strings begin in the list before", strings, first - 8),
+            ("the strings begin a letter late", strings, first + 1),
+            (
+                "one string more than there is",
+                strings - 4,
+                STRINGS.len() + 1,
+            ),
+            ("one string less", strings - 4, STRINGS.len() - 1),
+            (
+                "one list less",
+                mapped(0x1001) + 4,
+                index(&dex, mapped(0x1001) + 4) - 1,
+            ),
+            ("one code less", mapped(0x2001) + 4, 2),
+            ("one class less", mapped(6) + 4, 1),
+            ("a string named inside another", index(&dex, 60), first + 1),
+            ("interfaces that are no list", class + 32 + 12, first),
+            (
+                "a class with another's methods",
+                class + 24,
+                index(&dex, class + 32 + 24),
+            ),
+            ("the methods in the header", 88, METHODS.len() - 1),
+            ("the data's size", 104, index(&dex, 104) - 4),
+        ] {
+            let mut broken = dex.clone();
+            broken[at..at + 4].copy_from_slice(&u32::try_from(value).unwrap().to_le_bytes());
+            seal(&mut broken);
+            assert!(verifier::verify(&broken).is_err(), "{what}");
+        }
+        for (what, at) in [
+            ("the checksum", 8),
+            ("the digest", 12),
+            ("a text", first + 1),
+        ] {
+            let mut broken = dex.clone();
+            broken[at] ^= 1;
+            assert!(verifier::verify(&broken).is_err(), "{what}");
+        }
+        let mut longer = dex.clone();
+        longer.extend([0; 4]);
+        seal(&mut longer);
+        assert!(
+            verifier::verify(&longer).is_err(),
+            "something behind the map"
+        );
     }
 
     /// The format wants each table sorted and without a double, and refuses

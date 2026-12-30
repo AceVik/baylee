@@ -12,6 +12,10 @@ RolePeasant = 農民
 
 RoleTraitor = 叛徒
 
+KeepRevealReady = 可亮明身分時暫停
+
+KeepRevealReadyHint = 每當你能亮明身分時暫停。其他人會看到正在等你回應。
+
 TruceRounds = 休戰剩餘輪數：{ $rounds }
 
 OtherTurns = 其他人的回合

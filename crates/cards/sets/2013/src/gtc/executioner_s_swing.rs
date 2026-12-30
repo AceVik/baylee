@@ -5,14 +5,14 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static TARGET1: Filter = Filter::And(&[Filter::CREATURE, Filter::DealtDamageThisTurn]);
+static TARGET1: Filter = Filter::And(&[Filter::CREATURE, Filter::HasDealtDamageThisTurn]);
 
 card!(
     index = index::EXECUTIONER_S_SWING,
     oracle_id = "bd9ab645-d8ed-4cdd-8d8e-53383b5501ba",
     scryfall_id = "2122586d-9b23-47c2-8b00-e673aa0310f0",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Executioner's Swing",
         mana_cost = mana!("{W}{B}"),

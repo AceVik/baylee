@@ -2,7 +2,7 @@
 //! and whether its gateway can deal them as they were sold. The gateway
 //! computes the list (`baylee_draft::draft_sets`).
 
-use super::DraftSource;
+use super::{DraftSource, ProductKind};
 use baylee_core::ids::CardIndex;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,9 @@ pub const FACES: usize = 5;
 /// `GET /lobby/draft/sets`; an older gateway has no such route.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftSets {
+    /// Additional products offered by this host. Missing means neither.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub products: Vec<ProductKind>,
     /// Complete sets and the ones still in work.
     pub sets: Vec<DraftSet>,
     /// How long a pick may take, for the whole length of its timer.
@@ -64,6 +67,12 @@ pub struct DraftSet {
 }
 
 impl DraftSet {
+    /// Sealed and three-set Chaos use only full-size, complete products.
+    #[must_use]
+    pub const fn full_size(&self) -> bool {
+        self.complete() && self.packs == 3 && self.size >= 12
+    }
+
     /// Whether the real boosters can be opened.
     #[must_use]
     pub const fn complete(&self) -> bool {

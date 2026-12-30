@@ -20,6 +20,33 @@ const MAX_CUBE: usize = 1_000;
 
 type Pack = Vec<CardIndex>;
 
+/// Draw without replacement using a seed independent of all pack seeds.
+pub(super) fn draw_sets(
+    seed: u64,
+    allowed: &impl Fn(CardIndex) -> bool,
+) -> Result<[String; 3], String> {
+    let mut codes: Vec<_> = sheets::catalog()
+        .sets
+        .iter()
+        .filter(|(_, product)| {
+            product.kind != "foreign"
+                && product.rounds() == 3
+                && product.unknown.is_empty()
+                && product
+                    .cards()
+                    .into_iter()
+                    .all(|card| playable(card) && allowed(card))
+        })
+        .map(|(&code, _)| code)
+        .collect();
+    codes.sort_unstable();
+    shuffle(&mut codes, &mut Rng::new(seed));
+    let [a, b, c, ..] = codes.as_slice() else {
+        return Err("Chaos needs three complete sets.".into());
+    };
+    Ok([a.to_string(), b.to_string(), c.to_string()])
+}
+
 pub(super) fn deal(
     source: &DraftSource,
     seats: usize,
@@ -38,6 +65,23 @@ pub(super) fn deal(
         }
         DraftSource::Edition { set } => boosters::edition(set, seats, &eligible, seeds),
         DraftSource::Booster { set } => boosters::boosters(set, seats, &eligible, seeds),
+        DraftSource::Sealed { set } => boosters::limited(&[set], seats, &eligible, seeds),
+        DraftSource::Chaos { sets } => {
+            let sets = sets.as_ref().ok_or("Choose three sets before dealing.")?;
+            if sets.iter().enumerate().any(|(i, set)| {
+                sets[..i]
+                    .iter()
+                    .any(|other| set.eq_ignore_ascii_case(other))
+            }) {
+                return Err("Choose three different sets.".into());
+            }
+            boosters::limited(
+                &sets.each_ref().map(String::as_str),
+                seats,
+                &eligible,
+                seeds,
+            )
+        }
         DraftSource::Cube { cards } => {
             let mut left = cube(cards, rounds * seats * SIZE, &eligible)?;
             each_round(rounds, seats, seeds, |_, seat, rng| {

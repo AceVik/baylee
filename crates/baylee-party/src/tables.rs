@@ -65,6 +65,8 @@ pub(crate) struct Table {
     state: TableState,
     chairs: Vec<Chair>,
     setup: RoomSetup,
+    /// Whose chair supplies the list, even after a seat swap.
+    shared_host: Option<u32>,
     places: SeatLayout,
     team_names: TeamNames,
     /// Numbers for the engine's decks, never used twice at one table.
@@ -96,6 +98,9 @@ impl Tables {
             Ask::Deck { table, deck } => {
                 let table = self.find(table)?;
                 table.gathering()?;
+                if table.setup.modes.same_deck && person != lead {
+                    return Err(Refusal::Setup);
+                }
                 let chair = table.chair_of(person).ok_or(Refusal::NotSeated)?;
                 table.read_deck(chair, *deck, Some(asker), out)?;
                 return Ok(Answered::Later);
@@ -148,6 +153,10 @@ impl Tables {
     /// `was` is now `person`, wherever they sat.
     pub fn hand_over(&mut self, was: u32, person: u32) {
         for table in &mut self.0 {
+            if table.shared_host == Some(was) {
+                table.shared_host = Some(person);
+                table.nobody_is_ready();
+            }
             if let Some(at) = table.chair_of(was) {
                 table.chairs[usize::from(at)].seat(person);
             }
@@ -279,11 +288,23 @@ impl Table {
         out.extend(asker.map(|asker| Effect::Answer(asker, Err(Refusal::NotSeated))));
     }
 
+    fn shared_chair(&self) -> Option<&Chair> {
+        let at = self.chair_of(self.shared_host?)?;
+        self.chairs
+            .get(usize::from(at))
+            .filter(|chair| chair.has_deck())
+    }
+
     fn ready(&mut self, person: u32, ready: bool) -> Result<(), Refusal> {
         self.gathering()?;
         let at = self.chair_of(person).ok_or(Refusal::NotSeated)?;
+        let deck = if self.setup.modes.same_deck {
+            self.shared_chair().is_some()
+        } else {
+            self.chairs[usize::from(at)].has_deck()
+        };
         let chair = &mut self.chairs[usize::from(at)];
-        if ready && !chair.has_deck() {
+        if ready && !deck {
             return Err(Refusal::NoDeck);
         }
         chair.ready = ready;
@@ -340,6 +361,9 @@ impl Table {
                 // Nobody waits for it: its chair changed its mind, and said so.
                 if let Some(chair) = self.chairs.iter_mut().find(|chair| chair.waits_for(deck)) {
                     let (before, asker) = chair.read(cards);
+                    if self.setup.modes.same_deck {
+                        self.nobody_is_ready();
+                    }
                     out.extend(before.map(|deck| Effect::Say(self.id, ToTable::Forget { deck })));
                     out.extend(asker.map(|asker| Effect::Answer(asker, Ok(()))));
                     self.judge(lead, out);
@@ -428,7 +452,7 @@ impl Table {
                     .chairs
                     .iter()
                     .map(|chair| Judged {
-                        deck: chair.deck_number(),
+                        deck: self.shared_chair().unwrap_or(chair).deck_number(),
                         team: chair.team,
                     })
                     .collect(),
@@ -441,7 +465,15 @@ impl Table {
     /// Whether everybody is ready and the chairs make a game.
     fn startable(&self) -> bool {
         self.state == TableState::Gathering
-            && self.chairs.iter().all(Chair::settled)
+            && if self.setup.modes.same_deck {
+                self.shared_chair().is_some()
+                    && self
+                        .chairs
+                        .iter()
+                        .all(|chair| !chair.is_free() && (chair.ready || chair.is_house()))
+            } else {
+                self.chairs.iter().all(Chair::settled)
+            }
             && !self.places.offers.iter().any(|offer| offer.setup)
             && (!self.setup.two_headed_giant
                 || two_headed_giant_teams(self.chairs.iter().map(|chair| chair.team)))
@@ -450,9 +482,26 @@ impl Table {
     fn view(&self, person: u32, host: u32) -> TableView {
         TableView {
             id: self.id,
+            shared_deck: self
+                .chair_of(person)
+                .and_then(|_| self.shared_chair()?.shared_list()),
             number: self.number,
             state: self.state,
-            chairs: self.chairs.iter().map(Chair::view).collect(),
+            chairs: self
+                .chairs
+                .iter()
+                .map(|chair| {
+                    let mut row = chair.view();
+                    if self.setup.modes.same_deck {
+                        row.deck = self
+                            .shared_chair()
+                            .map_or(baylee_party_wire::room::DeckState::None, |host| {
+                                host.view().deck
+                            });
+                    }
+                    row
+                })
+                .collect(),
             setup: self.setup.clone(),
             places: self
                 .places

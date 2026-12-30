@@ -13,7 +13,7 @@ card!(
     scryfall_id = "78faba81-01a3-489f-927e-1adaa8fe4436",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::LIFELINK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Salt Vampire",
         mana_cost = mana!("{1}{B}"),
@@ -27,21 +27,24 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::ChooseCardEx {
-            chooser: PlayerRel::You,
-            zone: ChooseZone::Hand(PlayerRel::Chosen),
-            filter: &Filter::NONLAND,
-            min: 0,
-            max: Amount::Fixed(1),
-            reveal_chosen: false,
-            movement: ChooseMove::Exile,
-            not_chosen_movement: ChooseMove::None,
-            then: &[Effect::DrawCardsFor {
-                amount: Amount::Fixed(1),
-                who: PlayerRel::Chosen
-            }],
-            for_unchosen: &[]
-        }],
+        &[
+            Effect::LookAtChosenHand,
+            Effect::ChooseCardEx {
+                chooser: PlayerRel::You,
+                zone: ChooseZone::Hand(PlayerRel::Chosen),
+                filter: &Filter::NONLAND,
+                min: 0,
+                max: Amount::Fixed(1),
+                reveal_chosen: false,
+                movement: ChooseMove::Exile,
+                not_chosen_movement: ChooseMove::None,
+                then: &[Effect::DrawCardsFor {
+                    amount: Amount::Fixed(1),
+                    who: PlayerRel::Chosen
+                }],
+                for_unchosen: &[]
+            }
+        ],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
     ),],
 );

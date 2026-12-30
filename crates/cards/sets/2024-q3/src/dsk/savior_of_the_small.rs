@@ -6,16 +6,14 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
-static TARGET2: Filter = Filter::And(&[Filter::CREATURE, Filter::CmcAtMost(3)]);
+static TARGET1: Filter = Filter::And(&[Filter::CREATURE, Filter::CmcAtMost(3)]);
 
 card!(
     index = index::SAVIOR_OF_THE_SMALL,
     oracle_id = "15f2085f-d5e6-4bc6-870f-00fcaccd981b",
     scryfall_id = "e2ed31ea-c278-4e8c-afa7-6d09af399345",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Savior of the Small",
         mana_cost = mana!("{3}{W}"),
@@ -30,12 +28,12 @@ card!(
             whose: PlayerRel::You
         },
         &[Effect::GraveyardToHand {
-            target: TargetSpec::CardInGraveyard(&TARGET2, PlayerRel::You)
+            target: TargetSpec::CardInGraveyard(&TARGET1, PlayerRel::You)
         }],
         targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
-            &TARGET2,
+            &TARGET1,
             PlayerRel::You
         ))),
-        condition = Some(Condition::SourceMatches(&CHECK1))
+        condition = Some(Condition::SourceMatches(&Filter::Tapped))
     ),],
 );

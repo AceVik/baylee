@@ -285,6 +285,7 @@ const DECK: [&str; 8] = [
 
 pub(crate) fn context() -> GameContext {
     GameContext {
+        same_deck: false,
         game_id: "golden".into(),
         seat: ME,
         seats: 2,
@@ -617,6 +618,7 @@ fn precon() -> GameContext {
         commanders,
     };
     GameContext {
+        same_deck: false,
         game_id: "precon".into(),
         seats: 4,
         teams: vec![None; 4],
@@ -818,6 +820,7 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
     let (mut view, log) = board();
     view.my_role = Some(Role::Traitor);
     view.table = Some(baylee_view::TableFacts {
+        final_traitor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron: PlayerId::new(1),
@@ -868,6 +871,7 @@ fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
         view.seats.push(other);
     }
     view.table = Some(baylee_view::TableFacts {
+        final_traitor: None,
         game_type: baylee_core::preset::GameType::Star,
         roles: None,
         winners: baylee_core::ids::SeatSet::new(),

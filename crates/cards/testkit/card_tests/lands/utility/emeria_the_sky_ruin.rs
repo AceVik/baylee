@@ -15,6 +15,11 @@ use super::*;
 /// Upon entering the main phase, Emeria stands untapped and taps for white mana.
 #[test]
 fn emeria_the_sky_ruin_enters_tapped_and_reanimates_at_upkeep_with_seven_plains() {
+    emeria_the_sky_ruin_enters_at(8);
+    emeria_the_sky_ruin_enters_at(baylee_core::preset::RULES_REVISION);
+}
+
+fn emeria_the_sky_ruin_enters_at(revision: u16) {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, quiet_creature())
         .hand(0, &[emeria_the_sky_ruin()])
@@ -30,6 +35,7 @@ fn emeria_the_sky_ruin_enters_tapped_and_reanimates_at_upkeep_with_seven_plains(
                 plains(),
             ],
         )
+        .at_revision(revision)
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -45,6 +51,10 @@ fn emeria_the_sky_ruin_enters_tapped_and_reanimates_at_upkeep_with_seven_plains(
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });
 
+    if revision == 8 {
+        legends_kit::decline_optional_target(&mut engine);
+        return;
+    }
     let Pending::ChooseTargets {
         player,
         options,
@@ -56,7 +66,7 @@ fn emeria_the_sky_ruin_enters_tapped_and_reanimates_at_upkeep_with_seven_plains(
         panic!("expected ChooseTargets, got {:?}", engine.pending());
     };
     assert_eq!(player, p0);
-    assert_eq!((min, max), (0, 1));
+    assert_eq!((min, max), (1, 1));
     assert!(options.contains(&creature));
 
     engine
@@ -67,7 +77,8 @@ fn emeria_the_sky_ruin_enters_tapped_and_reanimates_at_upkeep_with_seven_plains(
             },
         )
         .unwrap();
-    pass_until(&mut engine, stack_is_empty);
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p0, true);
 
     assert!(
         on_battlefield(&engine, p0, quiet_creature()).is_some(),

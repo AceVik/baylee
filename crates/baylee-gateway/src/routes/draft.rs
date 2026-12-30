@@ -343,8 +343,7 @@ pub(crate) async fn change_draft(
             let lock = door::lock(&password)?;
             super::rooms::may_make_a_game(&state, &account)?;
             check_space(&state.drafts.pods.lock(), &account, guest)?;
-            let product = baylee_draft::product(&source);
-            let draft = deal(&state, source, seats).await?;
+            let (draft, product) = deal(&state, source, seats).await?;
             let host = player(&state, &account).await?;
             let mut pods = state.drafts.pods.lock();
             check_space(&pods, &account, guest)?;
@@ -450,12 +449,13 @@ async fn player(state: &Shared, account: &str) -> Result<Player, Failure> {
 
 /// Validate and shuffle once before advertising the room. Keep neither
 /// untrusted cube text nor the secret used to shuffle it in the lobby.
-async fn deal(state: &Shared, source: DraftSource, seats: usize) -> Result<Draft, Failure> {
-    if !matches!(seats, 2 | 4 | 6 | 8) {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "a draft seats two, four, six or eight",
-        ));
+async fn deal(
+    state: &Shared,
+    source: DraftSource,
+    seats: usize,
+) -> Result<(Draft, baylee_cards::draft::DraftProduct), Failure> {
+    if !(2..=8).contains(&seats) {
+        return Err(err(StatusCode::BAD_REQUEST, "a pod seats two to eight"));
     }
     let slot = DEALS
         .try_acquire()
@@ -466,6 +466,10 @@ async fn deal(state: &Shared, source: DraftSource, seats: usize) -> Result<Draft
         let seats = vec![false; seats];
         Draft::new_filtered(&source, seats, auth::new_game_seed, |card| {
             !blocked.contains(&card.get())
+        })
+        .map(|draft| {
+            let product = draft.product(&source);
+            (draft, product)
         })
     })
     .await

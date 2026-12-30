@@ -3638,10 +3638,11 @@ impl Tx<'_> {
             if seen > 16 {
                 return false;
             }
-            let Some((_, mut p)) = Params::parse(body) else {
+            let Some((api, mut p)) = Params::parse(body) else {
                 return false;
             };
-            if p.has("ValidTgts") {
+            // Earthbend supplies its land target without a ValidTgts field.
+            if api == "Earthbend" || p.has("ValidTgts") {
                 return true;
             }
             next = p.take("SubAbility");
@@ -4539,7 +4540,12 @@ impl Tx<'_> {
                         && p.peek("TargetUnique") == Some("True")
                         && api != "Counter"
                     {
-                        p.take("TargetUnique");
+                        // Reference names the immediately preceding target.
+                        // Leave the third group's uniqueness for the slot
+                        // reader so it also excludes the first group.
+                        if chain.second_target.is_none() {
+                            p.take("TargetUnique");
+                        }
                         let expr = self.filter_expr(valid)?;
                         let another =
                             format!("Filter::And(&[{expr}, Filter::Not(&Filter::Reference)])");

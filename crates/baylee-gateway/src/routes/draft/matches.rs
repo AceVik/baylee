@@ -34,6 +34,11 @@ pub(super) struct Round {
 }
 
 impl Round {
+    /// An odd pod rotates around one empty chair. Each player sits out once.
+    pub fn count(seats: usize) -> usize {
+        seats.next_multiple_of(2) - 1
+    }
+
     pub fn new(number: usize, seats: usize) -> Self {
         Self {
             number,
@@ -47,7 +52,7 @@ impl Round {
     /// Keep chair zero fixed, rotating the remaining odd ring each round.
     /// The chair opposite zero is the axis of reflection for the rest.
     pub fn opponent(&self, seat: usize) -> usize {
-        let ring = self.games.len() - 1;
+        let ring = Self::count(self.games.len());
         if seat == 0 {
             self.number
         } else if seat == self.number {
@@ -59,7 +64,11 @@ impl Round {
 
     fn finished(&self, pod: &Pod, lobby: &Lobby, now: u64) -> bool {
         let Some(first) = self.first_game else {
-            return false;
+            return self.number <= Self::count(self.games.len())
+                && pod.draft.phase() == DraftPhase::Complete
+                && pod.players.iter().enumerate().all(|(seat, player)| {
+                    player.is_none() || self.opponent(seat) == self.games.len()
+                });
         };
         self.games.iter().enumerate().all(|(seat, id)| match id {
             Some(id) => lobby
@@ -68,7 +77,11 @@ impl Round {
                 .is_none_or(|g| g.state == LobbyState::Over),
             // Give an absent opponent two minutes, then another two to
             // claim a game against the house. Never skip a running duel.
-            None => pod.players[seat].is_none() || now >= first + 2 * READY,
+            None => {
+                self.opponent(seat) == self.games.len()
+                    || pod.players[seat].is_none()
+                    || now >= first + 2 * READY
+            }
         })
     }
 
@@ -86,7 +99,7 @@ impl Round {
 impl Pod {
     pub fn advance(&mut self, lobby: &Lobby, now: u64) {
         self.abandon(lobby, now);
-        if self.round.finished(self, lobby, now) {
+        while self.round.finished(self, lobby, now) {
             self.results.close(self.round.number);
             self.round = Round::new(self.round.number + 1, self.players.len());
         }
@@ -159,7 +172,8 @@ impl Pod {
     ) -> Result<Option<Opponent>, Failure> {
         if self.draft.phase() != DraftPhase::Complete
             || round != self.round.number
-            || round >= self.players.len()
+            || round > Round::count(self.players.len())
+            || self.round.opponent(seat) >= self.players.len()
             || self.round.games[seat].is_some()
         {
             return Err(err(

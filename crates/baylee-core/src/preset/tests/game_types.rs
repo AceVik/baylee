@@ -94,10 +94,7 @@ fn the_create_sheet_and_presets_use_the_same_combinations() {
         assert_eq!(kind.compatible_modes(&modes), kind.rules().planechase);
         assert_eq!(kind.rules().commander, kind != GameType::Archenemy);
     }
-    assert_eq!(
-        GameType::TwoHeadedGiant.rules().same_deck,
-        SameDeck::CommanderOnly
-    );
+    assert_eq!(GameType::TwoHeadedGiant.rules().same_deck, SameDeck::Any);
     assert_eq!(GameType::Traitor.seat_bounds(), 4..=8);
     assert_eq!(GameType::Star.initial_teams(5), Some(vec![None; 5]));
     let mut room = RoomSetup {
@@ -115,7 +112,9 @@ fn the_create_sheet_and_presets_use_the_same_combinations() {
     assert!(room.validate(5).is_err());
     room.two_headed_giant = false;
     room.modes = modes;
-    assert!(room.validate(5).is_err());
+    room.validate_for_host(5).unwrap();
+    room.game_type = Some(SpecialGameType::Traitor(TraitorSettings::default()));
+    room.validate_for_host(5).unwrap();
 }
 
 #[test]
@@ -136,7 +135,6 @@ fn hosts_and_engine_accept_star_only_on_its_own_terms() {
         |p| p.house_rules.two_headed_giant = true,
         |p| p.house_rules.starting_player = Some(0),
         |p| p.house_rules.challenge_policy_seed = Some(0),
-        |p| p.house_rules.modes = with_modes(1).house_rules.modes,
         |p| {
             p.house_rules.rule_pack = Some(RulePackSetup {
                 pack: 1,

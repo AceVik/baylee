@@ -186,6 +186,45 @@ fn a_button_with_a_reader_of_its_own_is_pressed() {
     assert_eq!(bench.app.world().resource::<Done>().0, [Deed(7), Deed(7)]);
 }
 
+#[test]
+fn a_controller_toggles_the_reveal_switch_once_per_press() {
+    let mut bench = bench(mulligan());
+    bench
+        .app
+        .init_resource::<crate::prefs::Prefs>()
+        .add_systems(Update, crate::hud::press_switches);
+    let view = ViewBuilder::new(5)
+        .with_hidden_role(baylee_core::preset::Role::Traitor)
+        .build();
+    bench
+        .app
+        .world_mut()
+        .resource_mut::<Duel>()
+        .receive_view(view);
+    let shelf = drawn(&mut bench, (400.0, 300.0), (800.0, 60.0), LedgeShelf);
+    drawn(
+        &mut bench,
+        (300.0, 300.0),
+        (40.0, 40.0),
+        (
+            UiButton,
+            crate::hud::ShelfSwitch::KeepRevealReady,
+            ChildOf(shelf),
+        ),
+    );
+    bench.press(PadButton::TriggerLeft);
+    bench.press(PadButton::BumperRight);
+    bench.wait(8);
+    for on in [true, false] {
+        bench.press(PadButton::South);
+        bench.wait(2);
+        assert_eq!(
+            bench.app.world().resource::<Duel>().reveal_switch(),
+            Some(on)
+        );
+    }
+}
+
 /// The buttons behind go round the parts that have anything to press, and past
 /// the cards. Back leads to the cards at once.
 #[test]

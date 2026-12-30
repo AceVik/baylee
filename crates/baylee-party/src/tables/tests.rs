@@ -28,6 +28,34 @@ struct Room {
     wanted: Vec<Effect>,
 }
 
+#[test]
+fn same_deck_follows_the_host_and_a_new_list_takes_back_every_ready() {
+    let mut room = Room::new(2);
+    room.sit(HOST, 1).unwrap();
+    room.sit(MIRA, 0).unwrap();
+    let mut setup = baylee_core::preset::RoomSetup::default();
+    setup.modes.same_deck = true;
+    room.tables
+        .configure(room.table, 2, setup, HOST, &mut room.wanted)
+        .unwrap();
+    assert!(room.ready(MIRA).is_err());
+    assert!(room.deck(MIRA, "other").is_err());
+    room.deck(HOST, "first").unwrap();
+    room.read_all();
+    assert!(room.tables.view(MIRA, HOST)[0].shared_deck.is_some());
+    assert!(room.tables.view(999, HOST)[0].shared_deck.is_none());
+    room.ready(MIRA).unwrap();
+    room.ready(HOST).unwrap();
+    assert!(room.view().startable);
+    room.deck(HOST, "second").unwrap();
+    room.read_all();
+    assert!(room.view().chairs.iter().all(|c| !c.ready));
+    room.ready(MIRA).unwrap();
+    room.ready(HOST).unwrap();
+    room.start().unwrap();
+    assert!(room.wanted.iter().any(|effect| matches!(effect, Effect::Say(_, ToTable::Start(start)) if start.chairs[0].deck == start.chairs[1].deck)));
+}
+
 impl Room {
     fn new(chairs: u8) -> Self {
         let (mut tables, mut wanted) = (Tables::default(), Vec::new());

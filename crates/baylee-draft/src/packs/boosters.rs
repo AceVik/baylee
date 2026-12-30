@@ -12,6 +12,32 @@ use baylee_core::ids::CardIndex;
 /// draws deals the last of them.
 const BALANCING: usize = 200;
 
+/// Check every sheet before asking for the first pack seed.
+pub(super) fn limited(
+    codes: &[&str],
+    seats: usize,
+    eligible: &impl Fn(CardIndex) -> bool,
+    seeds: &mut impl FnMut() -> u64,
+) -> Result<Vec<Pack>, String> {
+    let products = codes
+        .iter()
+        .map(|code| {
+            if code.len() > 5 || !code.bytes().all(|c| c.is_ascii_alphanumeric()) {
+                return Err("Invalid draft set code.".into());
+            }
+            let product = complete(code, eligible)?;
+            if product.kind == "foreign" || product.rounds() != 3 {
+                return Err("Choose a full-size booster in the list of sets.".into());
+            }
+            Ok(product)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let rounds = if products.len() == 1 { 6 } else { 3 };
+    each_round(rounds, seats, seeds, |round, _, rng| {
+        pack(products[round % products.len()], rng)
+    })
+}
+
 /// Three or six packs for every chair, in round order, then seat order.
 pub(super) fn boosters(
     set: &str,

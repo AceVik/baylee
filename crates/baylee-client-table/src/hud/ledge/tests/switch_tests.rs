@@ -12,6 +12,115 @@ const PHONE: UVec2 = UVec2::new(844, 390);
 const TURNS: AutoRule = AutoRule::SkipOpponentTurns;
 const STACK: AutoRule = AutoRule::PassStack;
 
+fn hidden(role: baylee_core::preset::Role) -> Duel {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(5)
+        .with_hidden_role(role)
+        .build();
+    view.active = PlayerId::new(1);
+    let mut duel = Duel::default();
+    duel.receive_view(view);
+    duel
+}
+
+fn reveal() -> baylee_engine::choice::Pending {
+    use baylee_core::ids::{DamageSourceRef, GrantedActionId, ObjectId};
+    use baylee_engine::choice::{GrantedActionKind, GrantedActionOffer, Pending};
+    let mut window = priority(0);
+    let Pending::Priority { legal, .. } = &mut window else {
+        unreachable!()
+    };
+    legal.granted_actions.push(GrantedActionOffer {
+        id: GrantedActionId::new(1 << 63),
+        source: DamageSourceRef {
+            object: ObjectId::NO_SOURCE,
+            version: 0,
+        },
+        ability: None,
+        timing: baylee_cards_dsl::SpecialActionTiming::Priority,
+        cost: baylee_cards_dsl::SpecialActionCost::Mana(baylee_core::mana::ManaCost::ZERO),
+        effect: GrantedActionKind::RevealTraitor {
+            choice: None,
+            counter: false,
+        },
+    });
+    window
+}
+
+fn eye(shelf: &mut Shelf) -> Option<Entity> {
+    let world = shelf.app.world_mut();
+    world
+        .query::<(Entity, &switches::ShelfSwitch)>()
+        .iter(world)
+        .find(|(_, switch)| **switch == switches::ShelfSwitch::KeepRevealReady)
+        .map(|(entity, _)| entity)
+}
+
+#[test]
+fn only_the_hidden_traitor_can_keep_a_reveal_ready_between_questions() {
+    use baylee_core::preset::Role;
+    let mut loyal = Shelf::new(hidden(Role::Peasant), DESK, InputClass::Pointer);
+    assert_eq!(eye(&mut loyal), None);
+    for (id, size, input) in [
+        (PointerId::Mouse, DESK, InputClass::Pointer),
+        (FINGER, PHONE, InputClass::Touch),
+    ] {
+        let mut shelf = Shelf::new(hidden(Role::Traitor), size, input);
+        shelf.set(AutoRule::PassWhenNothingToDo, true);
+        shelf.set(TURNS, true);
+        shelf.set(STACK, true);
+        let before = shelf.orders();
+        shelf.ask(priority(1));
+        shelf.settle();
+        let switch = eye(&mut shelf).unwrap();
+        let hint = &shelf.app.world().get::<crate::hud::Hint>(switch).unwrap().0;
+        assert!(hint.contains("waiting for you"));
+        let at = shelf.stands(switch).center();
+        assert_eq!(shelf.duel().reveal_switch(), Some(false));
+        shelf.rest_at(id, at);
+        shelf.ask(reveal());
+        shelf.press(id, at);
+        shelf.release(id, at);
+        shelf.settle();
+        assert_eq!(shelf.duel().reveal_switch(), Some(true));
+        assert!(shelf.switch(TURNS).is_some());
+        assert_eq!(eye(&mut shelf), Some(switch));
+        assert_eq!(shelf.sent(), []);
+        assert_eq!(shelf.orders(), before);
+        shelf.ask(priority(0));
+        shelf.frames(1);
+        assert_eq!(
+            shelf.sent(),
+            [PlayerAction::PassPriority],
+            "no reveal offered"
+        );
+        let mut view = shelf.duel().view.clone().unwrap();
+        view.table
+            .as_mut()
+            .unwrap()
+            .roles
+            .as_mut()
+            .unwrap()
+            .revealed = Some(view.seat);
+        view.seq += 1;
+        shelf.duel().receive_view(view);
+        shelf.settle();
+        assert_eq!(eye(&mut shelf), None);
+    }
+}
+
+#[test]
+fn a_fresh_table_passes_a_reveal_alone() {
+    let mut shelf = Shelf::new(
+        hidden(baylee_core::preset::Role::Traitor),
+        DESK,
+        InputClass::Pointer,
+    );
+    shelf.set(AutoRule::PassWhenNothingToDo, true);
+    shelf.ask(reveal());
+    shelf.frames(1);
+    assert_eq!(shelf.sent(), [PlayerAction::PassPriority]);
+}
+
 fn both(shelf: &mut Shelf) -> Vec<Rect> {
     switches::SWITCHES
         .iter()

@@ -273,6 +273,14 @@ message GameStaticMsg {
   // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
   // the payload the reader holds.
   bytes more = 4;
+  // Only for Same deck. Registered copies, never the shuffled order.
+  SharedList shared_list = 5;
+}
+
+message SharedList {
+  repeated uint32 main = 1;
+  repeated uint32 sideboard = 2;
+  repeated uint32 commanders = 3;
 }
 
 // Server → client: a state view after actions (journal seq for resync).

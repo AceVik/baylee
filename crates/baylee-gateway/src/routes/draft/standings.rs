@@ -16,7 +16,7 @@ pub(super) struct Results {
 impl Results {
     pub fn new(seats: usize) -> Self {
         Self {
-            rounds: vec![vec![MatchResult::Open; seats]; seats - 1],
+            rounds: vec![vec![MatchResult::Open; seats]; Round::count(seats)],
             away: Vec::new(),
         }
     }
@@ -90,17 +90,24 @@ impl Results {
     }
 
     pub fn table(&self) -> DraftStandings {
-        let seats = self.rounds.len() + 1;
+        let seats = self.rounds[0].len();
         let mut rows: Vec<_> = (0..seats)
             .map(|seat| {
                 let matches: Vec<_> = self
                     .rounds
                     .iter()
                     .enumerate()
-                    .map(|(round, results)| DraftMatch {
-                        opponent: Round::new(round + 1, seats).opponent(seat),
-                        result: results[seat],
-                        away: self.away.contains(&(round + 1, seat)),
+                    .map(|(round, results)| {
+                        let opponent = Round::new(round + 1, seats).opponent(seat);
+                        DraftMatch {
+                            opponent,
+                            result: if opponent == seats {
+                                MatchResult::Skipped
+                            } else {
+                                results[seat]
+                            },
+                            away: self.away.contains(&(round + 1, seat)),
+                        }
                     })
                     .collect();
                 let count = |result| matches.iter().filter(|m| m.result == result).count() as u8;

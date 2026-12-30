@@ -496,6 +496,51 @@ fn simultaneous_deaths_settle_once_and_nobody_left_draws() {
 }
 
 #[test]
+fn a_draw_shows_the_deal_without_changing_the_last_recorded_hash() {
+    let (mut agreed, [_, traitor, ..]) = game(0);
+    let proposer = agreed.pending().asked().unwrap();
+    agreed.apply(proposer, PlayerAction::OfferDraw).unwrap();
+    while let Pending::YesNo { player, .. } = *agreed.pending() {
+        assert_eq!(agreed.state.final_traitor(), None);
+        agreed.apply(player, PlayerAction::YesNo(true)).unwrap();
+    }
+    assert!(matches!(agreed.pending(), Pending::GameOver(_)));
+    assert_eq!(agreed.state.final_traitor(), Some(traitor));
+    let recorded = agreed.snapshot_hash();
+    agreed.state.game_end = None;
+    assert_eq!(agreed.snapshot_hash(), recorded);
+
+    let (mut effect, [baron, traitor, ..]) = game(0);
+    resolve_as(&mut effect, baron, vec![Effect::DrawGame]);
+    let draw = effect.state.game_end.unwrap();
+    effect.end_game(draw);
+    assert_eq!(effect.state.final_traitor(), Some(traitor));
+    let recorded = effect.snapshot_hash();
+    effect.state.game_end = None;
+    assert_ne!(effect.snapshot_hash(), recorded);
+}
+
+#[test]
+fn a_mandatory_loop_also_shows_the_deal_without_changing_the_hash() {
+    use crate::engine::loop_tests;
+    use baylee_core::preset::LoopPolicy;
+    let mut preset = loop_tests::looping_preset(LoopPolicy::CompRulesDraw);
+    preset.seats.resize(5, preset.seats[1].clone());
+    preset.house_rules.game_type = Some(SpecialGameType::Traitor(TraitorSettings::default()));
+    let mut game = Engine::new(&preset, loop_tests::TestPool).unwrap();
+    for seat in (0..5).map(PlayerId::new) {
+        game.apply(seat, PlayerAction::MulliganKeep).unwrap();
+    }
+    loop_tests::play_passively(&mut game, loop_tests::ENOUGH_TO_CONFIRM);
+    assert!(matches!(game.pending(), Pending::GameOver(end) if end.winner.is_none()));
+    let traitor = game.state.final_traitor().unwrap();
+    assert_eq!(game.state.own_role(traitor), Some(Role::Traitor));
+    let recorded = game.snapshot_hash();
+    game.state.game_end = None;
+    assert_eq!(game.snapshot_hash(), recorded);
+}
+
+#[test]
 fn an_ending_in_the_middle_of_an_instruction_stops_the_rest() {
     let (mut engine, [baron_seat, traitor, peasant, other]) = game(0);
     engine.state.turn_up(traitor);

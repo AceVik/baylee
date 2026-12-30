@@ -4,23 +4,37 @@
 use super::Session;
 use crate::record::{self, Checked, Line, Recorder, Source};
 use baylee_core::ids::{PlayerId, SeatSet};
-use baylee_core::preset::{HouseRules, SpecialGameType};
+use baylee_core::preset::{HouseRules, RoomSetup, SpecialGameType, TableModes};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_engine::win::EndReason;
 
 #[test]
 fn five_house_players_finish_star_and_every_input_replays_exactly() {
-    play(&SpecialGameType::Star);
+    play(&SpecialGameType::Star, TableModes::default());
 }
 
 #[test]
 fn five_house_players_finish_traitor_and_every_input_replays_exactly() {
-    play(&SpecialGameType::Traitor(
-        baylee_core::preset::TraitorSettings::default(),
-    ));
+    play(
+        &SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+        TableModes::default(),
+    );
 }
 
-fn play(kind: &SpecialGameType) {
+#[test]
+fn five_house_players_replay_star_with_planechase_and_five_lands() {
+    play(&SpecialGameType::Star, TableModes::supported());
+}
+
+#[test]
+fn five_house_players_replay_traitor_with_planechase_and_five_lands() {
+    play(
+        &SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+        TableModes::supported(),
+    );
+}
+
+fn play(kind: &SpecialGameType, modes: TableModes) {
     use baylee_cards::decks::{load_acceptance, preset_for_all};
     let text = include_str!("../../../../../data/acceptance-decks.txt");
     let a = load_acceptance(text, "Allytifact").unwrap();
@@ -31,6 +45,22 @@ fn play(kind: &SpecialGameType) {
         rules_revision: baylee_core::preset::RULES_REVISION,
         ..HouseRules::for_a_table()
     };
+    let with_modes = !modes.is_none();
+    if with_modes {
+        let room = RoomSetup {
+            game_type: Some(kind.clone()),
+            modes,
+            ..RoomSetup::default()
+        };
+        baylee_cards::decks::apply_room_setup(&mut preset, &room).unwrap();
+        assert!(
+            preset
+                .seats
+                .iter()
+                .all(|seat| seat.starting_battlefield.len() == 5)
+        );
+        assert!(!preset.house_rules.planar_deck.is_empty());
+    }
     preset.validate().unwrap();
     let mut game = Session::new(&preset).unwrap();
     game.record = Some(Recorder::new(
@@ -57,7 +87,11 @@ fn play(kind: &SpecialGameType) {
         }
     } else {
         assert_eq!(result.reason, EndReason::LastTeamStanding);
-        assert!(game.state().traitor_table().unwrap().revealed.is_some());
+        let table = game.spectator_view().table.unwrap();
+        assert!(table.final_traitor.is_some());
+        if !with_modes {
+            assert!(game.state().traitor_table().unwrap().revealed.is_some());
+        }
     }
     let bytes = game.take_record();
     assert_eq!(
@@ -66,6 +100,7 @@ fn play(kind: &SpecialGameType) {
     );
     let mut answered = SeatSet::new();
     let mut inputs = 0;
+    let mut rolls = 0;
     for line in record::tests::lines(&bytes) {
         if let Line::Input {
             seat, by, action, ..
@@ -73,11 +108,16 @@ fn play(kind: &SpecialGameType) {
         {
             assert_eq!(by, Source::House);
             assert!(!matches!(action, PlayerAction::Concede));
+            if matches!(action, PlayerAction::TakeGrantedAction { id } if id == baylee_core::ids::GrantedActionId::PLANAR_ROLL)
+            {
+                rolls += 1;
+            }
             answered.insert(PlayerId::new(seat));
             inputs += 1;
         }
     }
     assert_eq!(answered.len(), 5);
+    assert_eq!(rolls > 0, with_modes);
     let replayed = record::replay_exact(&bytes).unwrap();
     assert_eq!(replayed.checked, Checked::Exact);
     assert!(replayed.ended);
@@ -85,7 +125,7 @@ fn play(kind: &SpecialGameType) {
     assert_eq!(replayed.engine.snapshot_hash(), game.snapshot_hash());
     assert!(matches!(replayed.engine.pending(), Pending::GameOver(end) if *end == result));
     eprintln!(
-        "{kind:?} finished on turn {} with {winners:?}, {inputs} inputs replayed",
+        "{kind:?} finished on turn {} with {winners:?}, {rolls} rolls, {inputs} inputs replayed",
         game.state().turn.number
     );
 }

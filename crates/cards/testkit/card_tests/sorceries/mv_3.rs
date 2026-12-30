@@ -61,6 +61,7 @@ mod icequake;
 mod infernal_contract;
 mod infest;
 mod inquisition;
+mod into_the_fire;
 mod journey_of_discovery;
 mod jovial_evil;
 mod king_harald_s_revenge;

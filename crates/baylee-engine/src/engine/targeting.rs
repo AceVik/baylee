@@ -802,6 +802,66 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return Ok(Some(opponent));
         }
         let opponents = self.opponents_in_turn_order(controller);
+        self.ask_target_opponent(controller, plan, opponents)
+    }
+
+    /// "Target creature of an opponent's choice they control" (Preacher,
+    /// Arena). Choose a player with a legal creature, then let that player
+    /// choose only among their own. Keep the controller binding for a change
+    /// of targets and for the legality check on resolution (CR 608.2b).
+    pub(super) fn activation_object_chooser(
+        &mut self,
+        req: baylee_cards_dsl::TargetReq,
+        controller: PlayerId,
+        plan: PlanKind,
+        options: &mut Vec<ObjectId>,
+    ) -> Result<Option<PlayerId>, EngineError> {
+        use baylee_cards_dsl::{Filter, TargetReq, TargetSpec};
+
+        // COMPAT(rules_revision 9): the opponent used to choose among all
+        // opponents' creatures. An unrestricted choice (Nova Pentacle) still
+        // uses the activator's entire target pool.
+        if self.state.rules_revision < 9
+            || req
+                != TargetReq::one(TargetSpec::Object(&Filter::OPPONENT_CREATURE))
+                    .chosen_by_opponent()
+        {
+            return self.activation_target_chooser(req, controller, plan);
+        }
+        let chooser = if let Some(player) = self.activation_target_choice.opponent {
+            player
+        } else {
+            let mut opponents = self.opponents_in_turn_order(controller);
+            opponents.retain(|seat| {
+                options
+                    .iter()
+                    .any(|&id| eval::same_controller_group(&self.state, id) == Some(*seat))
+            });
+            let Some(player) = self.ask_target_opponent(controller, plan.clone(), opponents)?
+            else {
+                return Ok(None);
+            };
+            player
+        };
+        options.retain(|&id| eval::same_controller_group(&self.state, id) == Some(chooser));
+        let choice = &mut self.activation_target_choice;
+        let groups = match plan {
+            PlanKind::ActivateAbility { .. } => &mut choice.first_groups,
+            PlanKind::ActivateAbilitySecondTargets { .. } => &mut choice.second_groups,
+            PlanKind::ActivateAbilityThirdTargets { .. } => &mut choice.third_groups,
+            _ => unreachable!("only activated abilities ask for these targets"),
+        };
+        groups.clear();
+        groups.push(chooser);
+        Ok(Some(chooser))
+    }
+
+    fn ask_target_opponent(
+        &mut self,
+        controller: PlayerId,
+        plan: PlanKind,
+        opponents: Vec<PlayerId>,
+    ) -> Result<Option<PlayerId>, EngineError> {
         match opponents.as_slice() {
             [] => Err(EngineError::IllegalAction("no opponent can choose targets")),
             [only] => {

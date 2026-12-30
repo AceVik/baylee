@@ -200,7 +200,8 @@ impl Party {
             return events;
         }
         let seat = mine(inside).map(|(table, chair)| {
-            let bare = table.chairs[usize::from(chair)].deck == DeckState::None;
+            let bare = (!table.setup.modes.same_deck || inside.hosting())
+                && table.chairs[usize::from(chair)].deck == DeckState::None;
             (table.id, table.number, table.state, chair, bare)
         });
         match seat {
@@ -265,6 +266,7 @@ impl Party {
         };
         GameSummary {
             id: name_of(table.number),
+            shared_deck: table.shared_deck.clone(),
             name: party.name.clone(),
             host: party.person(party.host).map(|host| host.name.clone()),
             yours: inside.hosting(),
@@ -300,7 +302,14 @@ fn unready(inside: &Inside, table: &TableView) -> bool {
     let chair = table.chair_of(inside.party.you);
     let chair = chair.and_then(|chair| table.chairs.get(usize::from(chair)));
     table.state == TableState::Gathering
-        && chair.is_some_and(|chair| !chair.ready && matches!(chair.deck, DeckState::Chosen { .. }))
+        && chair.is_some_and(|chair| {
+            !chair.ready
+                && if table.setup.modes.same_deck {
+                    table.shared_deck.is_some()
+                } else {
+                    matches!(chair.deck, DeckState::Chosen { .. })
+                }
+        })
 }
 
 fn seat(inside: &Inside, at: u32, chair: &ChairView, lang: Lang) -> GameSeat {
@@ -495,10 +504,14 @@ impl Offline {
                         .chairs
                         .get(usize::from(chair))
                         .is_some_and(|chair| chair.deck == DeckState::None);
-                    let deck = deck.or_else(|| {
-                        let own = bare.then(|| self.own_deck(usize::from(chair)))??;
-                        self.sent_deck(&own)
-                    });
+                    let deck = if table.setup.modes.same_deck {
+                        None
+                    } else {
+                        deck.or_else(|| {
+                            let own = bare.then(|| self.own_deck(usize::from(chair)))??;
+                            self.sent_deck(&own)
+                        })
+                    };
                     presses.push(house(table, chair, ai.clone(), deck));
                 }
                 presses

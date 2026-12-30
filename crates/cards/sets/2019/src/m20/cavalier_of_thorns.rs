@@ -14,7 +14,7 @@ card!(
     scryfall_id = "ace83f5b-2349-46b8-b27f-bf705912a6df",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cavalier of Thorns",
         mana_cost = mana!("{2}{G}{G}{G}"),

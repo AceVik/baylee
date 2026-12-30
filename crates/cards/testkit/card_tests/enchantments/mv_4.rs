@@ -232,6 +232,7 @@ mod tainted_aether;
 mod test_of_endurance;
 mod the_abyss;
 mod tooth_and_claw;
+mod torment_of_scarabs;
 mod total_war;
 mod treasure_trove;
 mod vance_s_blasting_cannons;

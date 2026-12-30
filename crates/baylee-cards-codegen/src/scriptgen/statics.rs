@@ -680,7 +680,10 @@ impl Tx<'_> {
         let Some(caster) = p.take("Caster") else {
             return CantBeCastHandling::Pass;
         };
-        let filter_ref = if caster == "You" && valid == "Creature" && zone.is_battlefield() {
+        let filter_ref = if valid == "Permanent" {
+            // The candidates here are spells, not battlefield objects (CR 110.4b).
+            "&Filter::Not(&Filter::INSTANT_OR_SORCERY)".to_string()
+        } else if caster == "You" && valid == "Creature" && zone.is_battlefield() {
             "&Filter::CREATURE".to_string()
         } else {
             let Some(expr) = self.filter_expr(&valid) else {

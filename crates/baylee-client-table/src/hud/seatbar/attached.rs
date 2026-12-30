@@ -787,7 +787,7 @@ pub(super) fn spawn(
     view: &PlayerView,
     statics: Option<&GameStatic>,
     seat: &SeatView,
-    role: baylee_client_core::board::SeatRole,
+    roles: (SeatRole, Option<baylee_core::preset::Role>),
     ai: Option<crate::participant_names::AiSign<'_>>,
     compact: bool,
     orders: &PhaseOrders,
@@ -795,7 +795,7 @@ pub(super) fn spawn(
     emblem_art: &mut EmblemArt<'_>,
 ) {
     spawn_identity(
-        commands, root, lang, reader, view, statics, seat, role, ai, fonts, compact,
+        commands, root, lang, reader, view, statics, seat, roles, ai, fonts, compact,
     );
     spawn_emblems(commands, root, lang, view, statics, seat, fonts, emblem_art);
     spawn_phases(commands, root, lang, view, seat, orders, fonts);
@@ -1081,7 +1081,7 @@ fn spawn_identity(
     view: &PlayerView,
     statics: Option<&GameStatic>,
     seat: &SeatView,
-    role: baylee_client_core::board::SeatRole,
+    (role, card): (SeatRole, Option<baylee_core::preset::Role>),
     ai: Option<crate::participant_names::AiSign<'_>>,
     fonts: &UiFonts,
     compact: bool,
@@ -1091,13 +1091,13 @@ fn spawn_identity(
     };
     let size = PLATE_SIZE;
     let called = super::called(lang, reader, statics, seat.player, role);
-    let called = called.as_str();
+    let labelled = super::with_role(lang, called.clone(), card);
     let identity = frame(commands, root, seat.player, Panel::Identity);
     commands.entity(identity).insert((
         PlateTab {
             player: seat.player,
         },
-        crate::hud::Hint(plate_hint(&plate, lang, called, ai)),
+        crate::hud::Hint(plate_hint(&plate, lang, &labelled, ai)),
         crate::hud::HintSeat(seat.player),
         crate::shellkit::pointer::Clickable,
         // The plate is the one thing here the pointer may land on.
@@ -1183,7 +1183,17 @@ fn spawn_identity(
     commands.entity(identity).add_children(&[socket, column]);
     let kind = ai.map(|ai| ai.kind);
     let first = plate_first_line(
-        commands, fonts, &plate, seat, view, called, role, kind, ink, compact,
+        commands,
+        fonts,
+        &plate,
+        seat,
+        view,
+        &called,
+        role,
+        kind,
+        ink,
+        compact,
+        (lang, card),
     );
     let life = plate_life(commands, fonts, &plate, ink, compact);
     crate::rank_art::table::portrait_frame(commands, life, seat.player, SOCKET);
@@ -1225,6 +1235,7 @@ fn plate_first_line(
     ai: Option<baylee_client_core::aiplayers::AiKind>,
     ink: Color,
     compact: bool,
+    (lang, card): (Lang, Option<baylee_core::preset::Role>),
 ) -> Entity {
     let line = commands
         .spawn((
@@ -1315,6 +1326,7 @@ fn plate_first_line(
     };
     let (display_name, _) =
         crate::rank_art::table::name_parts(profile.as_ref().map_or(called, |(_, name)| name));
+    let display_name = super::with_role(lang, display_name, card);
     let name_entity = commands
         .spawn((
             baylee_client_kit::elide::ElideText::new(&display_name),
@@ -1965,6 +1977,7 @@ pub(super) fn update_in_place(
             tab.player,
             role,
         );
+        let called = super::with_role(lang, called, super::shown_role(duel, tab.player));
         let want = plate_hint(&plate, lang, &called, duel.ai_sign(tab.player));
         if hint.0 != want {
             hint.0 = want;

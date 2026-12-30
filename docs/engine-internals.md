@@ -928,6 +928,16 @@ block for each other. The Traitor adopts the Baron's life without a
 gain or loss event. A lock on the Baron's life protects both players.
 A lock on the Traitor's life leaves the Baron free to change the total.
 
+An engine hold for empty windows lets every face-down seat decide
+locally. Otherwise the stop itself could identify the Traitor. Other
+holds and per-ability yields follow the same rules for all seats. A
+reveal alone causes neither an automatic client stop nor a model wake.
+When the game ends the public table names the dealt Traitor, even on a
+draw. This final disclosure has no effect on play. On an agreed draw
+or an endless loop the driver copies its result to `game_end` for that
+view alone. The hash keeps the original empty field in those two cases.
+Draws by effect or simultaneous losses still enter the hash.
+
 If the Baron leaves first, the hidden Traitor turns up without the
 action and continues with their own board and life. Only the Traitor
 can then win for that side. Otherwise the Baron wins with the Traitor,
@@ -3050,6 +3060,15 @@ command zone. At the start of a turn it passes to the active player. When
 its controller leaves, it passes to the next surviving player in turn
 order before anything leaves with the departing players. Both transfers
 keep the same object and its counters (CR 311.5, 901.15b).
+
+Star and Traitor can use that same deck, with or without the five
+starting lands. Each seat has its own turn, plane control and roll
+price. On departure the plane passes in turn order regardless of
+alliances (CR 901.6, 901.15b). In Star an opponent on a plane is one of
+the two opposite seats. In Traitor the public sides apply, including
+to chaos. The truce still bars targets across sides and leaves effects
+on each opponent alone. A roll tells the table only the roller and
+the die face. It never turns up a role.
 
 In their main phase with priority and an empty stack, a player can take
 the granted action `PLANAR_ROLL`. Its generic cost counts the rolls that

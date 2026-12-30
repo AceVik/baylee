@@ -443,7 +443,11 @@ pub(crate) async fn join_game(
         }
         // After the password, for the reason it stands first: a stranger
         // learns nothing of a locked room.
-        if let (Some(guard), Some((_, deck))) = (&guard, &chosen) {
+        // A guest's optional deck still dresses their chair. Only the
+        // host's list will play, so only that list needs admission.
+        if !game.setup.modes.same_deck
+            && let (Some(guard), Some((_, deck))) = (&guard, &chosen)
+        {
             guard.admit(deck)?;
         }
         let seq = game.claim_seq();
@@ -792,7 +796,7 @@ pub(crate) async fn set_seat(
                     chair.deck = deck;
                     chair.pool = set;
                     chair.off_list = false;
-                    chair.deck_name = if chair.assigned() {
+                    chair.deck_name = if chair.assigned() || game.setup.modes.same_deck {
                         deck_name
                     } else {
                         // The house deck is not seated while it holds a
@@ -851,6 +855,12 @@ pub(crate) async fn set_seat(
             }
         }
         if let Some((deck_name, deck)) = chosen {
+            if game.setup.modes.same_deck && !(is_host && is_mine) {
+                return Err(err(
+                    StatusCode::CONFLICT,
+                    "only the host chooses the shared deck",
+                ));
+            }
             // A player sets their own deck. The host chooses for the house,
             // a delegated/hosted model, or an open chair before handover.
             // An account-backed chair (including a reservation) stays its
@@ -863,6 +873,9 @@ pub(crate) async fn set_seat(
                 guard.admit(&deck)?;
             }
             chair.give_deck(deck_name, deck);
+            if game.setup.modes.same_deck {
+                game.reset_shared_ready();
+            }
             chair.mcp_offer = None;
             chair.mcp_upload = None;
             // A deck they have not seen yet is not a deck they said yes to.
@@ -963,16 +976,30 @@ pub(crate) async fn set_ready(
         }
         super::game_types::admit(&headers, game)?;
         let is_rematch = game.parent.is_some();
+        let shared = game.setup.modes.same_deck;
+        if shared && body.ready {
+            let deck = game
+                .shared_seat()
+                .and_then(|seat| seat.deck.as_ref())
+                .ok_or_else(|| err(StatusCode::CONFLICT, "the host must choose one deck"))?;
+            state
+                .blocks
+                .check_stored(deck, time::OffsetDateTime::now_utc())?;
+            if let Some(guard) = &guard {
+                guard.admit(deck)?;
+            }
+        }
         let chair = game
             .seats
             .iter_mut()
             .find(|s| s.account_id.as_ref() == Some(&account_id))
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "you are not at this table"))?;
-        if body.ready && chair.deck.is_none() {
+        if !shared && body.ready && chair.deck.is_none() {
             return Err(err(StatusCode::CONFLICT, "pick a deck first"));
         }
         // A card blocked since the deck was chosen (`blocks.rs`).
-        if body.ready
+        if !shared
+            && body.ready
             && let Some(deck) = &chair.deck
         {
             state
