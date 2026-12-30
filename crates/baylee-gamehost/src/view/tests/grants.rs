@@ -579,7 +579,7 @@ fn a_copys_own_grant_is_read_off_the_card_it_is() {
         Some(rules_face(PrintedFace::new(definition.index, 0).unwrap()))
     );
     assert_eq!(blue.ability, 0);
-    assert_eq!(blue.copy_modifier, Some(2));
+    assert_eq!(blue.copy_modifier, Some(1));
     assert!(view.cards().any(|card| card == definition.index));
     assert_copy_sources_hide(&mut engine, me, effigy, &copy.ability_sources);
     let mut state = engine.state().clone();

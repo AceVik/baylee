@@ -824,7 +824,10 @@ fn a_swapped_model_runs_the_switch() {
         let mut engine = Engine::with(Model::verified(&bytes, &sum_text(&bytes)));
         assert_eq!(engine.model().map(|id| id.width), Ok(32));
         let mut n = 0;
-        for (scene, spell) in paid_scenes().into_iter().chain([(s0(), "Wild Nacatl")]) {
+        for (scene, spell) in paid_scenes()
+            .into_iter()
+            .chain(std::iter::once((s0(), "Wild Nacatl")))
+        {
             let card = scene.card(spell);
             let plan = scene.plan(card).expect("a plan");
             let mut calls = 0;
