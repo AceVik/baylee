@@ -675,6 +675,19 @@ impl GameState {
         cause: Cause,
         departure: Option<crate::damage_history::BattlefieldDeparture>,
     ) -> Result<ObjectId, StateError> {
+        self.move_card(id, to, pos, cause, departure, false)
+    }
+
+    #[allow(clippy::too_many_lines)] // one reset per field CR 400.7 clears
+    fn move_card(
+        &mut self,
+        id: ObjectId,
+        to: ZoneLocation,
+        pos: ZonePosition,
+        cause: Cause,
+        departure: Option<crate::damage_history::BattlefieldDeparture>,
+        drawn: bool,
+    ) -> Result<ObjectId, StateError> {
         let (from_zone, from_player) = {
             let obj = self.object(id).ok_or(StateError::NoSuchObject(id))?;
             (obj.zone, obj.zone_owner.unwrap_or(obj.owner))
@@ -888,6 +901,9 @@ impl GameState {
         let previous_source = self.source_identity(id);
         if from_zone == Zone::Battlefield && to.zone() != Zone::Battlefield {
             crate::artifact_animation::retain_departing_song(self, id);
+        }
+        if from_zone == Zone::Library && from_loc != to {
+            self.leaving_library(from_player, id, to.zone(), drawn);
         }
         self.zones.remove(id, from_loc);
         self.timestamp += 1;
@@ -1973,6 +1989,7 @@ impl GameState {
         let loc = ZoneLocation::Library(player);
         let rng = &mut self.rng;
         rng.shuffle(self.zones.list_mut(loc).as_mut_slice());
+        self.shuffled_team_card(player);
         if self.effects.may_grant_from_linked_exile() {
             self.invalidate_projections();
         }
@@ -1989,6 +2006,7 @@ impl GameState {
         let cards = self.zones.list_mut(ZoneLocation::Library(player));
         let below = cards.len().saturating_sub(keep);
         rng.shuffle(&mut cards.as_mut_slice()[..below]);
+        self.shuffled_team_card(player);
         if self.effects.may_grant_from_linked_exile() {
             self.invalidate_projections();
         }
@@ -2006,6 +2024,7 @@ impl GameState {
                 .list_mut(ZoneLocation::Library(player))
                 .as_mut_slice(),
         );
+        self.shuffled_team_card(player);
         if self.effects.may_grant_from_linked_exile() {
             self.invalidate_projections();
         }
@@ -2127,11 +2146,13 @@ impl GameState {
                 break;
             };
             if self
-                .move_object(
+                .move_card(
                     top,
                     ZoneLocation::Hand(player),
                     ZonePosition::Top,
                     Cause::Effect,
+                    None,
+                    true,
                 )
                 .is_ok()
             {
@@ -2178,6 +2199,7 @@ impl GameState {
             // would make the draw step's first card the turn's second.
             let first_in_draw_step = self.next_draw_is_first_in_draw_step(player);
             if first_in_draw_step {
+                self.mark_draw_step(player);
                 if self.turn.active == player {
                     self.per_turn.drew_in_draw_step = true;
                 } else {
@@ -2244,7 +2266,9 @@ impl GameState {
     /// was drawn leaves the next one the first.
     pub(crate) fn next_draw_is_first_in_draw_step(&self, player: PlayerId) -> bool {
         self.in_own_draw_step(player)
-            && if self.turn.active == player {
+            && if let Some(start) = self.member_start(player) {
+                !start.drew
+            } else if self.turn.active == player {
                 !self.per_turn.drew_in_draw_step
             } else {
                 !self.per_turn.other_head.drew_in_draw_step

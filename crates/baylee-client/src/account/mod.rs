@@ -98,7 +98,8 @@ impl AccountPress {
 /// signed in there has it.
 pub(crate) fn drawn(row: Row, state: &LobbyState) -> bool {
     match row {
-        Row::Picture | Row::PublicProfile | Row::AccountEmail | Row::SignedIn | Row::DataExport => {
+        Row::SignedIn => state.central_ready() || state.can_play_online(),
+        Row::Picture | Row::PublicProfile | Row::AccountEmail | Row::DataExport => {
             state.central_ready()
         }
         Row::DisplayName => state.central_ready() && state.account.chooses_name(),

@@ -171,7 +171,12 @@ impl Watch {
 
 /// A phone: never `Continuous` (iOS stops asking for frames, see
 /// `standalone::run`), and its own starting preset.
-pub(crate) const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
+/// Whether a painting is loaded only when something shows it.
+// PLATFORM(browser, mobile): each is a transfer of its own in a page, and a phone has no
+// memory for all of them at once. A desktop has them ready before the first frame.
+pub const LOADS_LATE: bool = cfg!(target_arch = "wasm32") || MOBILE;
 
 /// Installs the pacer and the knobs' effects.
 pub struct QualityPlugin;
@@ -237,6 +242,9 @@ impl Plugin for QualityPlugin {
         // (`any_thread_may_draw`).
         if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
             let one_thread = MOBILE && any_thread_may_draw(render.world_mut());
+            if MOBILE {
+                render.insert_resource(small_mesh_buffers());
+            }
             if let Some(mut schedules) = render.world_mut().get_resource_mut::<Schedules>() {
                 let extract =
                     bevy::ecs::schedule::ScheduleLabel::intern(&bevy::render::ExtractSchedule);
@@ -248,6 +256,21 @@ impl Plugin for QualityPlugin {
             }
         }
     }
+}
+
+/// Lets the buffers bevy packs meshes into begin small.
+///
+/// There is one for each layout of vertices and of indices, and each begins
+/// at 1 MB for a few meshes of a few kilobytes. They grow by half when full.
+///
+/// The other knob, `large_threshold`, would give a mesh a buffer of its own and
+/// save each shared one's book of 4 MB. It is no use here: bevy 0.20 does not
+/// pad such a buffer, and wgpu refuses one of three 16-bit indices, after which
+/// nothing is drawn any more.
+fn small_mesh_buffers() -> bevy::render::mesh::allocator::MeshAllocatorSettings {
+    let mut settings = bevy::render::mesh::allocator::MeshAllocatorSettings::default();
+    settings.slab_allocator_settings.min_slab_size = 64 << 10;
+    settings
 }
 
 /// Whether the render schedule may run on whichever thread it likes. Bevy says

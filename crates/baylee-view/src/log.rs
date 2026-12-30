@@ -622,6 +622,9 @@ pub enum LogEvent {
         plane: LogObject,
         /// Whether the game starts on it, so that nobody planeswalked.
         first: bool,
+        /// Face-down planes after this one was turned up. Older tapes omit it.
+        #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
+        remaining: Option<u32>,
     },
 }
 

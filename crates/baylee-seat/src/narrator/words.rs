@@ -505,6 +505,7 @@ pub fn choice_prompt(prompt: ChoicePrompt) -> String {
         ChoicePrompt::Waterbend => {
             "Choose untapped artifacts and/or creatures to tap for waterbend".into()
         }
+        ChoicePrompt::OpeningHandAction => "Use one opening-hand action or select nothing to pass".into(),
         ChoicePrompt::Generic => "Choose cards".into(),
     }
 }

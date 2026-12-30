@@ -140,6 +140,9 @@ pub(super) fn icon_button(
         ))
         .id();
     commands.entity(button).add_child(ink);
+    if look == Look::Open {
+        commands.entity(button).insert(crate::hud::hint::MenuOpen);
+    }
     commands.entity(button).insert((
         crate::shellkit::surfaces::elevation_control(),
         UiButton,

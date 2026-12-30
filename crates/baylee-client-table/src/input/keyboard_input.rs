@@ -111,6 +111,16 @@ fn waits_for_the_table(duel: &Duel, fired: Fired) -> bool {
         || ((duel.tear.is_some() || duel.regroup.is_some()) && acts_on_a_card(fired))
 }
 
+/// The main key on the offer to go on watching. It is safe to accept while
+/// mats move.
+fn accepts_to_watch(fired: Fired, duel: &mut Duel) -> bool {
+    let accepted = fired.has(Action::Primary) && !duel.game_menu && duel.offer_to_watch();
+    if accepted {
+        menu_click(duel, MenuAction::KeepWatching, false);
+    }
+    accepted
+}
+
 /// Keyboard handling: every key comes from the account's keymap.
 ///
 /// The handler asks *actions*, never keys. That is what makes rebinding work
@@ -146,7 +156,9 @@ pub fn keyboard(
         *had_keyboard = duel.browser.is_typing();
         return;
     }
-    if tower_keys(fired, &mut typed, &mut duel, claims.focus.as_deref()) {
+    if tower_keys(fired, &mut typed, &mut duel, claims.focus.as_deref())
+        || plane_keys(fired, &mut duel)
+    {
         return;
     }
     // The arrangement menu, while it stands, has every key too (DESIGN-v8
@@ -214,12 +226,10 @@ pub fn keyboard(
     {
         return;
     }
-    if fired.quiet() {
+    if fired.quiet() || (duel.follow_settling && fired.has(Action::Confirm)) {
         return;
     }
-    // The local invitation remains safe to accept while mats move.
-    if fired.has(Action::Primary) && !duel.game_menu && duel.offer_to_watch() {
-        menu_click(&mut duel, MenuAction::KeepWatching, false);
+    if accepts_to_watch(fired, &mut duel) {
         return;
     }
     if waits_for_the_table(&duel, fired) {
@@ -318,6 +328,18 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
     }
 }
 
+fn plane_keys(fired: Fired, duel: &mut Duel) -> bool {
+    if !duel.planes.open {
+        return false;
+    }
+    if fired.has(Action::Cancel) {
+        duel.planes.open = false;
+    } else if fired.has(Action::RollPlanarDie) {
+        crate::planeworld::roll_key(duel);
+    }
+    true
+}
+
 fn tower_keys(
     fired: Fired,
     typed: &mut MessageReader<KeyboardInput>,
@@ -396,6 +418,9 @@ pub(super) fn look_around(
     // question stands, so the key never folds the next one in advance.
     if fired.has(Action::FoldDecision) && crate::hud::sheet_asked(duel) {
         duel.fold_decision();
+    }
+    if fired.has(Action::RollPlanarDie) {
+        crate::planeworld::roll_key(duel);
     }
     // The rail: move the highlight here, toggle it with the primary key.
     if fired.has(Action::RailUp) {

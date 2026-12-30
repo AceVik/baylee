@@ -12,7 +12,7 @@ card!(
     oracle_id = "942f6260-055e-4cc7-bec6-3a46fd4b048e",
     scryfall_id = "52f23f01-67f0-49d3-b907-6203976cdf4d",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Revenant Patriarch",
         mana_cost = mana!("{4}{B}"),

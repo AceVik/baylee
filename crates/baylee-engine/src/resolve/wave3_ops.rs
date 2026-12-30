@@ -178,6 +178,50 @@ pub(super) fn repeat_each(
         if effects.is_empty() {
             return None;
         }
+        // COMPAT(rules_revision 9): earlier games finished the first
+        // player's move before asking the next player (CR 101.4).
+        if state.rules_revision >= 9
+            && matches!(
+                domain,
+                RepeatDomain::EachPlayer | RepeatDomain::EachOpponent
+            )
+        {
+            let who = if matches!(domain, RepeatDomain::EachPlayer) {
+                PlayerRel::EachPlayer
+            } else {
+                PlayerRel::EachOpponent
+            };
+            match effects {
+                [
+                    Effect::SacrificeFilter {
+                        who: PlayerRel::EventPlayer,
+                        filter,
+                    },
+                ] => {
+                    return super::zones::exec(state, res, Effect::SacrificeFilter { who, filter });
+                }
+                [
+                    Effect::ChooseCardEx {
+                        chooser: PlayerRel::EventPlayer,
+                        zone: ChooseZone::Hand(PlayerRel::EventPlayer),
+                        filter: Filter::Any,
+                        min,
+                        max: Amount::Fixed(n),
+                        reveal_chosen: false,
+                        movement: ChooseMove::Exile,
+                        not_chosen_movement: ChooseMove::None,
+                        then: [],
+                        for_unchosen: [],
+                    },
+                ] if *min > 0 && u32::from(*min) == *n => {
+                    let mut seats = players_of(who, state, res.controller, res);
+                    seats.sort_by_key(|p| state.apnap_distance(*p));
+                    seats.reverse();
+                    return super::exile_hands::ask(state, res, *min, seats, Vec::new());
+                }
+                _ => {}
+            }
+        }
         let steps = build_domain_steps(state, res, domain);
         if matches!(&steps, RepeatSteps::Items(v) if v.is_empty())
             || matches!(&steps, RepeatSteps::Ticks(0))
@@ -789,6 +833,23 @@ fn schedule_chosen_then(
     let _ = advance_repeat_frame(state, res, then, sentinel);
 }
 
+/// The next instruction wants the revealed card still in the library,
+/// even if it wasn't eligible to enter the battlefield.
+fn bottom_if_not_permanent(res: &Resolution) -> bool {
+    matches!(
+        res.effects.get(res.pc + 1),
+        Some(Effect::CaptureAffected {
+            first: [Effect::PeekAndReveal { .. }],
+            then: [Effect::ChooseCardEx {
+                zone: ChooseZone::Remembered,
+                filter: Filter::InZone(baylee_cards_dsl::ZoneRef::Library),
+                movement: ChooseMove::BottomOfLibraryChosenOrder,
+                ..
+            }],
+        })
+    )
+}
+
 /// Start [`Effect::PeekAndReveal`].
 #[allow(clippy::too_many_arguments)]
 pub(super) fn peek_and_reveal_start(
@@ -858,6 +919,13 @@ pub(super) fn peek_and_reveal_start(
         });
     }
     if max_pick == 0 || (reveal_all && options.is_empty()) {
+        // COMPAT(rules_revision 9): a revealed nonpermanent used to be
+        // forgotten before "otherwise, you may put it on the bottom".
+        // A follow-up about a card actually picked still sees no card.
+        let otherwise = state.rules_revision >= 9
+            && top.len() == 1
+            && matches!(picked, PeekPickDest::Battlefield { .. })
+            && bottom_if_not_permanent(res);
         return peek_and_reveal_finish_inner(
             state,
             res,
@@ -868,7 +936,7 @@ pub(super) fn peek_and_reveal_start(
             rest,
             if_picked,
             &[],
-            max_pick == 0,
+            max_pick == 0 || otherwise,
         );
     }
     let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);

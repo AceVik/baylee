@@ -36,8 +36,8 @@ AlreadyHarnessed = Déjà maîtrisée : cela ne fait rien
 HudDoesNotUntap = Ne se dégage pas
 OpeningHandBattlefieldAsk = Main de départ : commencer la partie avec cette carte sur le champ de bataille ?
 OpeningHandRevealAsk = Main de départ : révéler cette carte de votre main de départ ?
-HintClickHand = Cliquez sur une carte de votre main
-HintClickBoard = Cliquez sur votre choix
+HintClickHand = Choisissez une carte de votre main
+HintClickBoard = Choisissez directement sur la table
 HintTypeToFilter = Saisissez du texte pour filtrer la liste
 NoAbilities = Aucune capacité
 LevelShort = NIV { $level }
@@ -160,3 +160,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Main de départ : commencer la partie avec { $card } sur le champ de bataille avec un marqueur chance ? Si vous le faites, vous exilez une carte de votre main.
 LuckOfferYes = Sur le champ de bataille, exiler une carte
 LuckOfferNo = La garder en main
+
+ExertAttacker = Surmener cette créature attaquante ? Elle ne se dégagera pas pendant votre prochaine étape de dégagement.
+
+ExertNamedAttacker = Surmener { $card } ? Cette créature ne se dégagera pas pendant votre prochaine étape de dégagement.
+
+SearchAndShuffleAsk = Chercher dans votre bibliothèque puis la mélanger ?

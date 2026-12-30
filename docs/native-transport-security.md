@@ -1,5 +1,16 @@
 # Native client transport security
 
+[Documentation](README.md) › Accounts
+
+**What this is.** How native clients choose which server to contact and
+which credentials to send. **For** developers reviewing a connection.
+
+**In short.** Check the destination before sending a credential. Ranked play
+uses a connection to Central while the home gateway keeps the lobby open.
+The player approves the operators who will receive match data.
+
+## Ranked connections
+
 Ranked players keep their home lobby sessions during the game. The account
 worker sends seat admissions, frozen playable decks and seat renewals through
 its configured Central endpoint. Both players approve the named operators and

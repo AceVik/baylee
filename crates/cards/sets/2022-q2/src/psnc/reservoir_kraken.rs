@@ -16,7 +16,7 @@ card!(
     scryfall_id = "53cf9152-da16-4289-9a2d-331e7b9cb839",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reservoir Kraken",
         mana_cost = mana!("{2}{U}{U}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "e99958bf-458c-403b-aae2-91d60c055ee2",
     scryfall_id = "41b68e85-a381-441d-aa18-491f9e202a10",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Concussive Bolt",
         mana_cost = mana!("{3}{R}{R}"),

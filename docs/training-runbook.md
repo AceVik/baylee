@@ -1,11 +1,11 @@
 # Training operations and agent handover
 
 Operational entry point for BayleeAI training. Read [AGENTS.md](../AGENTS.md),
-[trained-ai](trained-ai.md), the [current research plan](proposals/trained-ai-v5-refactor-training.md)
+[trained-ai](trained-ai.md), the [research notes](history/2026-12-30-proposals/trained-ai-v5-refactor-training.md)
 and the [29 October evidence report](history/trained-ai-v5-rust-refactor-2026-10-29.md)
 before changing a contract. This document explains how to continue work; dated
 measurements and failed attempts belong in the evidence report and run artifacts.
-The historical `tools/trainer/HANDOVER.md` is not a restart recipe.
+The [old handover](history/2026-09-30-trainer-handover.md) is not a restart recipe.
 
 **Opus takeover, 30 October:** start with the
 [session handover](history/training-opus-handover-2026-10-30.md). The owner
@@ -1273,7 +1273,7 @@ Gateway28766/live selection preserved; promotion=false; push/gate status:
 
 Detailed receipts and limitations are in the
 [29 October report](history/trained-ai-v5-rust-refactor-2026-10-29.md) and
-[research plan](proposals/trained-ai-v5-refactor-training.md). Findings below
+[research plan](history/2026-12-30-proposals/trained-ai-v5-refactor-training.md). Findings below
 are evidence, not permission to reinterpret old data.
 
 | Finding | Operational consequence and remaining question |

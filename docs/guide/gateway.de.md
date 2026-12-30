@@ -1,15 +1,18 @@
 # Ein eigenes Gateway betreiben
 
-[English](gateway.md) · **Deutsch** · [zurück zum README](../../README.de.md)
+[Dokumentation](../README.de.md) › Betrieb · [English](gateway.md) · [Projekt](../../README.de.md)
 
-Ein Gateway ist der Server, an dem sich Spieler anmelden. Du kannst eines für
-deine eigene Runde betreiben: alles, was das öffentliche kann, auf deinem
-eigenen Rechner. Für einen Abend in einem Netzwerk brauchst du das alles nicht:
-Eine [LAN-Party](playing.de.md#lan-party) eröffnest du im Spiel selbst.
+**Worum es geht.** Ein eigener Server für Baylee. **Für wen.** Für alle,
+die ein Gateway für ihre Gruppe betreiben möchten.
+
+**Kurz gesagt.** Docker Compose startet das Gateway mit seiner Datenbank.
+Mit HTTPS machst du es für andere erreichbar. Für die Anmeldung mit
+Account verbindest du es mit Central. Für einen Abend im selben Netz
+kannst du direkt im Spiel eine [LAN-Party](playing.de.md#lan-party) eröffnen.
 
 ## 1. Starten
 
-Auf einem Linux-Rechner (x86-64) mit Docker:
+Führe unter Linux (x86-64) mit Docker Compose diese Befehle in einem neuen Ordner aus.
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/AceVik/baylee/main/deploy/gateway/compose.yaml
@@ -17,36 +20,35 @@ docker compose up -d
 docker compose logs -f gateway      # was es tut und was ihm noch fehlt
 ```
 
-Das ist ein ganzes Gateway, unter `http://127.0.0.1:28766`. Den Rest holt es
-sich selbst: die Programme, die die Partien ausführen (etwa 620 MB, einmal), und
-die Tabelle der Karten, die jedes Format erlaubt (etwa 80 MB, danach einmal am
-Tag). Gäste können hereinkommen und spielen. Partien starten, sobald der erste
-Download da ist, meist nach wenigen Minuten.
+Rufe auf diesem Rechner `http://127.0.0.1:28766/info` auf, um das Gateway
+zu prüfen. Compose startet PostgreSQL 18 mit einem privaten Socket.
+Das Gateway lädt den Agenten und die Engines herunter. Daneben füllt es
+die Kartentabelle. Sobald der Agent eine Engine hat, können Gäste spielen.
+Behalte bei Updates die Volumes für Datenbank und Zustand.
 
-Ohne Docker brauchst du ein PostgreSQL 18 und das Programm des Gateways; dann
-macht `DATABASE_URL=postgres://… baylee-gateway` dasselbe
-([siehe unten](#wenn-du-es-selbst-machen-willst)).
+Ohne Docker gibst du dem fertigen Gateway über `DATABASE_URL` eine
+PostgreSQL-18-Datenbank und startest `baylee-gateway`. Zum Bauen aus
+dem Quellcode siehe [die manuelle Einrichtung](#wenn-du-es-selbst-machen-willst).
 
 ## 2. Benennen und erreichbar machen
 
-`BAYLEE_GATEWAY_NAME="Mein Tisch"` (in der Compose-Datei unter `environment`)
-ist der Name, den die Spieler sehen. Erreichbar ist das Gateway nur vom eigenen
-Rechner. Damit andere hereinkommen, setzt du einen
+Trage `BAYLEE_GATEWAY_NAME: "Mein Tisch"` in der Compose-Datei unter
+`services.gateway.environment` ein. Übernimm Änderungen mit
+`docker compose up -d`. Damit andere mitspielen können, schalte einen
 [HTTPS-Proxy](#https-davor) davor.
 
 ## 3. Mit Baylee Central verbinden (optional)
 
-Bis dahin sind deine Spieler Gäste. Mit der Verbindung melden sie sich mit ihrem
-Baylee-Account an, und auf deinem Gateway laufen Ranglistenspiele. Du brauchst
-dafür eine öffentliche HTTPS-Adresse.
+Trage die öffentliche HTTPS-Adresse auf baylee.app unter **Deine Gateways**
+ein. Erstelle einen **Gateway-Token** mit `sso` und füge ihn in der
+[Admin-Konsole](#fehlerberichte-und-admin-konsole-optional) unter
+**Baylee Central** ein. Ohne Konsole kannst du die Datei unten verwenden.
 
-Damit sich Spieler mit ihrem Account von Baylee Central anmelden können, trägst
-du die Adresse deines Gateways auf baylee.app unter **Deine Gateways** ein,
-erstellst dort einen **Gateway-Token** und fügst ihn in der Admin-Konsole unter
-**Baylee Central** ein. Danach können sich Spieler sofort anmelden. In der
-öffentlichen Gateway-Liste steht dein Gateway erst, wenn die Verwaltung von
-Central es freigegeben hat. Der Token wird nur einmal gezeigt, lässt sich auf
-der Website jederzeit widerrufen und läuft nach spätestens einem Jahr ab.
+Standardmäßig lässt das Gateway nach der Verknüpfung nur Central-Accounts
+zu. Mit `mixed` bleiben auch Gäste zugelassen. Für die öffentliche Liste
+braucht dein Gateway die Freigabe von Central. Die Website zeigt den
+Token einmal an. Du kannst ihn dort jederzeit widerrufen. Er läuft
+nach spätestens einem Jahr ab.
 
 Das Gateway bewahrt den Token in seiner Datenbank auf, weil es ihn Central bei
 jeder Anfrage zeigt. **Jede Sicherung dieser Datenbank enthält den Token.**
@@ -62,31 +64,29 @@ erst wieder her, wenn du sie neu schreibst.
 
 ## 4. Was es von selbst tut
 
-- **Es betreibt seine Teile.** Das Startprotokoll zeigt sie als Tabelle: was
-  läuft, woher es kommt und was zu tun ist, wo etwas fehlt. Dieselbe Tabelle
-  sehen Administratoren im Spiel unter *Administration*, *Server*.
-- **Es installiert neuere Versionen.** Alle fünf Minuten fragt es GitHub nach
-  einer, prüft Baylees Signatur und installiert sie, sobald keine laufende
-  Partie daran enden würde. Partien zwischen Menschen, auch
-  Ranglistenspiele, gehen weiter, wo sie waren; die Spieler merken eine kurze
-  Pause. Eine Partie, die enden würde, hält eine neue Version höchstens einen
-  Tag auf. Läuft eine Version auf deinem Rechner nicht gut, nimmt das Gateway
-  sie von selbst zurück und schreibt auf die Seite, warum. Steht dort, dass eine
-  Version ein neueres Programm von dir braucht,
-  [hol das Gateway neu](#ein-neueres-programm-von-dir) und starte das. Was
-  beschädigt, noch nicht vollständig da oder nicht von Baylee signiert ist, wird
-  nicht installiert und verlangt nichts von dir. Ändert eine Version die
-  Datenbank endgültig, fragt es dich vorher. Unter *Administration*, *Server*
-  wählst du zwischen *Von selbst installieren*, *Nur Bescheid sagen* und *Nicht
-  nachsehen*; `BAYLEE_UPDATES` legt es fest.
-- **Es richtet Ranglistenspiele aus**, sobald es verbunden, öffentlich
-  erreichbar und seine Kartentabelle voll ist. `BAYLEE_RANKED_HOST=off` schaltet
-  das ab; deine Spieler kommen trotzdem in die Rangliste, auf anderen Gateways.
+- **Programme.** Im Startprotokoll und im Spiel unter *Administration*,
+  *Server* siehst du, was läuft und was bei einem fehlenden Programm hilft.
+- **Updates.** Das Gateway sucht normalerweise etwa alle fünf Minuten
+  nach neuen Versionen. Es prüft die Signatur und wartet auf Partien,
+  die ein Neustart beenden würde. Nach zwei Stunden lässt es keine
+  neuen Partien dieser Art mehr zu. Nach einem Tag kann es trotzdem
+  neu starten. Gesicherte Partien können nach einer Pause weitergehen.
+  Unter *Administration*, *Server* erfährst du, wenn das Gateway eine
+  Version zurücknimmt, eine Datenbankänderung deine Zustimmung braucht
+  oder du [das Programm erneuern musst](#ein-neueres-programm-von-dir).
+  Mit `BAYLEE_UPDATES` legst du die Wahl fest. Erlaubt sind `install`,
+  `tell` und `off`.
+- **Ranglistenspiele.** Central muss dein Gateway eigens dafür freigeben.
+  Der Token braucht `sso` und `ranked`. Lass neue Central-Accounts zu,
+  halte die Adresse öffentlich erreichbar und prüfe, ob die Kartentabelle
+  vollständig ist und ein Agent die passende Release-Engine hat.
+  Mit `BAYLEE_RANKED_HOST=off` spielen deine Spieler mit Account weiter
+  auf anderen Ranglistenservern.
 
-Hast du den Quellcode geändert, erfährt dein Gateway zwar von neueren Versionen,
-wird aber nie durch eine ersetzt, und es richtet keine Ranglistenspiele aus:
-Beide Seiten müssen nach genau denselben Regeln spielen. Ein Bau des
-unveränderten Release-Tags darf das.
+Eine geänderte Fassung meldet Updates, installiert sie aber nicht und
+richtet keine Ranglistenspiele aus. Ein unverändert vom Release-Tag
+gebautes Gateway kann dafür infrage kommen. Automatische Installation
+setzt zusätzlich das passende Release-Paket voraus.
 
 ## 5. Was deine Sache bleibt
 
@@ -96,67 +96,72 @@ unveränderten Release-Tags darf das.
 - Schlüssel für Sprachmodelle, falls du welche anbieten willst;
 - Fehlerberichte und die Admin-Konsole im Browser, falls du sie willst.
 
-# Wenn du es selbst machen willst
+## Wenn du es selbst machen willst
 
-Was du selbst eingerichtet hast, bleibt deins: Ein Gateway, bei dem
-`BAYLEE_AGENT_TOKEN` oder `BAYLEE_ENGINE_URL` gesetzt ist, startet, lädt und
-installiert nichts. `BAYLEE_COMPANIONS=off` sagt dasselbe in einem Wort. Ein
-Spiel läuft in drei Arten von Prozessen:
+Gibst du für `BAYLEE_AGENT_TOKEN` oder `BAYLEE_ENGINE_URL` einen Wert an,
+kümmerst du dich selbst um den Agenten, die Engines und Updates.
+Auch `BAYLEE_COMPANIONS=off` schaltet die automatische Verwaltung aus.
+Für die [Kartentabelle](#die-kartentabelle) gibt es eine eigene Einstellung.
 
 - **`baylee-gateway`** verwaltet Spieler, Decks, Räume, Freunde, Chat und
-  Replays. Es führt selbst keine Regeln aus und braucht PostgreSQL.
+  Replays. Es braucht PostgreSQL. Im Gateway läuft keine Partie.
+  Es dekodiert keine Spieldaten der einzelnen Sitze. Lösungen für
+  Adventsrätsel prüft es selbst.
 - **`baylee-agent`** startet pro Spiel einen Engine-Prozess, wenn das
   Gateway darum bittet.
 - **`baylee-engine-server`** ist ein Spiel. Es verbindet sich zurück zum
   Gateway.
 
 Unter systemd gilt: Ein Gateway, das seinen Agenten selbst mitbringt, führt die
-Partien in seiner eigenen Unit aus; ein `MemoryMax=` dort zählt sie mit.
+Partien in seiner eigenen Unit aus. Ein `MemoryMax=` dort zählt sie mit.
 
-Programme, die du neben das Gateway legst, startet es nur, wenn sie niemand
-sonst auf dem Rechner dorthin gelegt haben kann: Sie und ihr Ordner gehören dem
-Benutzer des Gateways oder root, sind keine Links, und niemand sonst darf hinein
-schreiben. Das Startprotokoll nennt die Datei, an der es liegt.
+Verwende einen eigenen Installationsordner. Das Gateway prüft Eigentümer,
+Zugriffsrechte und Verknüpfungen, bevor es Programme aus diesem Ordner
+startet. Fehlt ein Programm, helfen das Startprotokoll und die
+[genauen Prüfungen](../dev/environment.md#gateway-what-it-brings-along).
 
-Diese Seite ist eine Anleitung. Maßgeblich sind
-[docs/protocol.md](../protocol.md) und der Abschnitt *Environment* in
-[docs/dev/environment.md](../dev/environment.md).
+Siehe auch [Protokoll](../protocol.md) und [Umgebungsvariablen](../dev/environment.md).
 
 ## Datenbank
 
-```bash
-docker compose up -d          # PostgreSQL 18 aus compose.yaml
-export DATABASE_URL=postgres://baylee:baylee@127.0.0.1:5432/baylee
-```
-
-Ändere das Passwort für alles, was von außen erreichbar ist. Seine Tabellen
-legt das Gateway selbst an und migriert sie.
+Richte eine private PostgreSQL-18-Datenbank ein und setze `DATABASE_URL`
+für das Gateway. Es legt seine Tabellen an und migriert sie. Für lokale
+Tests startet `docker compose up -d` im Stammverzeichnis des Quellcodes
+nur die Datenbank. Die Datei aus Schritt 1 startet beide Dienste.
 
 ## Bauen und starten
 
+Installiere zum Bauen die [Werkzeuge für den Server](../releasing.md#what-the-server-builds-with).
+Baue beide Engines, damit Tische mit und ohne Schleifenerkennung starten.
+
 ```bash
 cargo build --release -p baylee-gateway -p baylee-agent -p baylee-engine-server
-
-export BAYLEE_AGENT_TOKEN=$(openssl rand -hex 32)   # gemeinsam für Gateway und Agent
-RUST_LOG=info BAYLEE_GATEWAY_NAME="Mein Tisch" ./target/release/baylee-gateway   # lauscht auf 127.0.0.1:28766
-RUST_LOG=info ./target/release/baylee-agent        # findet baylee-engine-server neben sich
+cp target/release/baylee-engine-server target/release/baylee-engine-standard-loops
+cargo build --release -p baylee-engine-server --no-default-features
 ```
 
-Ohne `RUST_LOG=info` schreibt das Gateway nur Fehler, der Agent Warnungen, Fehler
-und wann jede Engine begann und endete. Ohne verbundenen Agenten kann das Gateway Räume anzeigen, aber kein Spiel starten (`503`).
+Gib Gateway und Agent denselben geheimen, zufällig erzeugten
+`BAYLEE_AGENT_TOKEN` über die Umgebung. Starte die beiden in getrennten
+Terminals. Nur das Gateway braucht `DATABASE_URL`.
+
+```bash
+RUST_LOG=info BAYLEE_GATEWAY_NAME="Mein Tisch" ./target/release/baylee-gateway
+RUST_LOG=info ./target/release/baylee-agent
+```
+
+Der Agent findet die Engines neben seinem Programm. Ohne verbundenen
+Agenten kann das Gateway Räume anzeigen. Ein Spielstart liefert dann `503`.
 
 Das Gateway lauscht nur auf diesem Rechner (`127.0.0.1`), bis du etwas
 anderes sagst. Hinter einem HTTPS-Proxy genügt das. Sollen
 andere Rechner es direkt erreichen, etwa im LAN, setze `BAYLEE_BIND=0.0.0.0`
-(oder eine Adresse dieses Rechners). Die Server lesen jede Einstellung aus
-der Umgebung: `--help` zeigt, wie man sie startet, und jedes andere Argument
-hält sie vor dem Start an.
+(oder eine Adresse dieses Rechners). Mit `--help` siehst du die Befehle.
 
 Laufen Gateway und Agent auf demselben Rechner, können sie statt über TCP
 über einen **Unix-Socket** sprechen: `BAYLEE_UNIX_SOCKET=/run/baylee/gateway.sock`
 für das Gateway und `BAYLEE_GATEWAY=unix:/run/baylee/gateway.sock` für den
 Agenten. Siehe
-[docs/protocol.md § On the same machine](../protocol.md#on-the-same-machine-the-unix-socket).
+[die Anleitung zum Unix-Socket](../protocol.md#on-the-same-machine-the-unix-socket).
 
 Stelle `baylee-engine-server` nie allein ins Netz: Ohne die Argumente des
 Gateways ist es ein Entwicklungswerkzeug ohne Anmeldung.
@@ -172,32 +177,38 @@ Mit Docker genügen `docker compose pull` und `docker compose up -d` neben deine
 Compose-Datei. Das Abbild heißt `ghcr.io/acevik/baylee-gateway`; das Release
 füllt es aus dem signierten Paket, um das es unten geht.
 
-Ohne Docker nimmst du das Paket dieser Version und prüfst es, bevor du es
-entpackst. Drei Zeilen müssen erscheinen: `der Schlüssel ist von Baylee`,
-`Signature Verified Successfully` und `das Archiv ist das signierte`. Fehlt eine,
-starte nichts davon.
+Ohne Docker lädst du aus den [Baylee-Releases](https://github.com/AceVik/baylee/releases)
+die drei Dateien zu `server/vVERSION` in einen neuen Ordner.
+Sie heißen `baylee-server-VERSION-x86_64-unknown-linux-gnu` mit den
+Endungen `.tar.gz`, `.manifest.json` und `.manifest.json.sig`.
+
+**Prüfe die Signatur vor dem Entpacken.** Mit einer vertrauenswürdigen
+Kopie von `baylee-server-package` brauchst du den Release-Tag, die volle
+Commit-ID und [Baylees öffentliche Schlüssel](../../scripts/server/server-release-keys).
+Ersetze die Platzhalter in Großbuchstaben.
 
 ```bash
-V=0.5.6-beta.o1                     # die Version, die auf der Seite steht
-B=baylee-server-$V-x86_64-unknown-linux-gnu
-for end in tar.gz manifest.json manifest.json.sig; do
-  curl -fLO "https://github.com/AceVik/baylee/releases/download/server/v$V/$B.$end"
-done
-read -r SIGNATURE KEY < "$B.manifest.json.sig"
-KEY=${KEY:-jsX4+DJ38w5pu6PoG4W2oj4FxM56KNj/vANGei/rb1g=}   # der erste Schlüssel signiert ohne seinen Namen
-curl -fsSL https://raw.githubusercontent.com/AceVik/baylee/main/scripts/server/server-release-keys \
-  | grep -qxF -- "$KEY" && echo "der Schlüssel ist von Baylee"
-printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$KEY" > baylee.pem
-echo "$SIGNATURE" | base64 -d > signature
-openssl pkeyutl -verify -pubin -inkey baylee.pem -rawin -in "$B.manifest.json" -sigfile signature
-SUM=$(sha256sum "$B.tar.gz" | cut -d' ' -f1)
-[ "${#SUM}" = 64 ] && grep -qF -- "$SUM" "$B.manifest.json" \
-  && grep -qF -- "\"version\": \"$V\"" "$B.manifest.json" && echo "das Archiv ist das signierte"
+baylee-server-package verify DIRECTORY --tag vVERSION --commit COMMIT --keys KEYFILE
 ```
 
-Dann entpackst du es (`tar -xzf "$B.tar.gz"`), legst sein `baylee-gateway` an
-die Stelle von deinem und startest das. Zustandsordner und Datenbank bleiben, wie
-sie sind.
+Hast du nur OpenSSL zur Verfügung, prüfe das Paket von Hand.
+
+1. Wähle eine Signaturzeile, deren öffentlicher Schlüssel auf der
+   vertrauenswürdigen Liste steht. Fehlt der Schlüssel in der Zeile,
+   gilt der [erste Schlüssel](../../crates/baylee-package/src/lib.rs)
+   namens `UNNAMED`. Dekodiere das erste Feld aus Base64 in die Datei
+   `signature`. Verwende den geprüften öffentlichen Ed25519-Schlüssel
+   im PEM-Format als `baylee.pem`.
+2. Führe `openssl pkeyutl -verify -pubin -inkey baylee.pem -rawin -in MANIFEST -sigfile signature`
+   mit dem unveränderten Manifest aus. Die Ausgabe muss
+   `Signature Verified Successfully` enthalten.
+3. Prüfe Tag, Version, Commit und Zielplattform im signierten Manifest.
+   Vergleiche Dateinamen, Bytezahl und `sha256sum` des Archivs mit
+   dem Eintrag `archive`.
+
+Brich bei jedem Fehler ab. Entpacke das geprüfte Archiv in einen leeren
+Ordner. Stoppe das Gateway, ersetze sein Programm durch `baylee-gateway`
+und starte es mit derselben Datenbank und demselben Zustandsordner.
 
 ## Wichtige Einstellungen
 
@@ -208,7 +219,7 @@ sie sind.
 | `BAYLEE_BIND` | Adresse, auf der es lauscht (Standard `127.0.0.1`, nur dieser Rechner; `0.0.0.0` für alle Schnittstellen). |
 | `BAYLEE_AGENT_TOKEN` | Das Geheimnis eines Agenten, den du selbst betreibst. Gesetzt startet das Gateway keinen. |
 | `BAYLEE_GATEWAY_NAME` | Der Name, den Clients für das Gateway zeigen. |
-| `BAYLEE_REGISTRATION` | Ob ein Baylee-Account, der neu auf diesem Gateway ist, hereinkommt. Nicht gesetzt oder `open`: jeder (die Einstellung der offenen Beta). `off`: niemand Neues. `invite`, die Einstellung der geschlossenen Beta, lässt das Gateway jetzt nicht mehr starten. Accounts gehören Baylee Central, nie dem Gateway. |
+| `BAYLEE_REGISTRATION` | [Wer zum ersten Mal beitreten kann](#wer-neu-hereinkommt). |
 | `BAYLEE_AUTH_MODE` | Wen das Gateway hereinlässt: `guests` (Gäste), `central` (Accounts von Baylee Central) oder `mixed` (beide). Ist sie nicht gesetzt, entscheidet die Admin-Konsole (*Wer hereinkommt*); solange dort niemand gewählt hat, lässt ein mit Central verbundenes Gateway Baylee-Accounts herein und jedes andere Gäste. Gesetzt gilt sie und sperrt diese Wahl. `BAYLEE_GUEST_CAP` begrenzt die gleichzeitigen Gäste (Standard 1000). |
 | `BAYLEE_TRUSTED_PROXIES` | Adresse deines Reverse Proxys, damit die Ratenbegrenzung die echte Client-IP sieht. |
 | `BAYLEE_ART_PATH` / `BAYLEE_DECK_IMAGE_PATH` | Wo Kartenbilder zwischengespeichert und hochgeladene Hüllen/Matten abgelegt werden (`off` schaltet sie ab). |
@@ -220,18 +231,16 @@ sie sind.
 | `BAYLEE_SOURCE_URL` | Wo der Quellcode deines Builds liegt, falls du ihn verändert hast (AGPL §13). |
 | `BAYLEE_FEEDBACK_URL`, `…_TOKEN`, `…_KEY` | Optional: <kbd>F8</kbd>-Berichte an einen Feedback-Dienst weiterleiten. |
 
-Das Gateway beantwortet `GET /source` mit Lizenz, Version und Commit, ohne
-Anmeldung. Die AGPL verlangt, dass du den Nutzern deines Servers den
-Quellcode anbietest, und diese Route erledigt das für dich.
+Lizenz, Version und Commit sind unter `GET /source` ohne Anmeldung
+abrufbar. Wenn du Baylee änderst, veröffentliche den zugehörigen
+Quellcode und prüfe, ob der Link für deine Spieler dorthin führt.
 
 ## Wer neu hereinkommt
 
-`BAYLEE_REGISTRATION=open`, oder die Variable nicht zu setzen, lässt jeden
-Neuen herein; `off` lässt keinen Baylee-Account herein, der neu auf deinem
-Gateway ist, und über Gäste entscheidet allein `BAYLEE_AUTH_MODE`. Die
-Schlüssel der geschlossenen Beta und der Befehl `baylee-gateway invite` sind
-weg: Ein Gateway, das noch auf `BAYLEE_REGISTRATION=invite` steht, startet
-nicht, bis du `open` oder `off` wählst.
+Mit `BAYLEE_REGISTRATION=open` oder ohne diese Einstellung können
+neue Central-Accounts beitreten. Bei `off` kommen bestehende Accounts
+und neue Administratoren weiterhin herein. Mit `invite` startet das
+Gateway nicht. Über Gäste entscheidet `BAYLEE_AUTH_MODE`.
 
 ## Die Kartentabelle
 
@@ -246,8 +255,8 @@ steht, sagen das Startprotokoll und die Admin-Konsole.
 `BAYLEE_CATALOG_UPDATES=off` schaltet das ab; dann füllst du sie mit den
 Befehlen unten selbst. Ein Neustart ist danach nicht nötig.
 
-Für durchsuchbaren Kartentext in 19 Sprachen lädst du einmal alle Sprachen
-(freiwillig):
+Für durchsuchbare Kartentexte in allen verfügbaren Sprachen führst du
+im Quellverzeichnis den ersten Befehl aus, für Englisch allein den zweiten.
 
 ```bash
 RUST_LOG=baylee_catalog=info cargo run --release -p baylee-catalog -- ingest                 # alle Sprachen, ~390 MB Download
@@ -284,8 +293,10 @@ die Gateway-Modelle (welcher Sitz-Agent welches Modell betreibt, ihre Schlüssel
 und welche Spieler welches Modell setzen dürfen). Die Seite des Gateways
 dafür lauscht nur auf dem eigenen Rechner (`BAYLEE_ADMIN_TOKEN`,
 `BAYLEE_ADMIN_BIND`). Die Einrichtung beschreibt
-[docs/feedback.md § Running it](../feedback.md#running-it); ohne den
-Dienst lehnt das Gateway Berichte mit „reports are not configured“ ab.
+[die Anleitung zum Feedback-Dienst](../feedback.md#running-it).
+Standardmäßig gehen Berichte an diesen Dienst. Ein verbundenes Gateway
+kann sie auch [an Central schicken](../feedback/gateway.md#to-baylee-central-instead).
+Für gemeldete Chatnachrichten brauchst du weiterhin den Feedback-Dienst.
 
 ## Gateway-Modelle (optional)
 
@@ -294,5 +305,5 @@ Um deinen Spielern Modelle anzubieten, betreibst du neben dem Gateway einen
 Seiten. Seine Modelle, ihre Schlüssel und ihre Ausgabengrenzen liegen auf
 dem Rechner des Sitz-Agenten; die Admin-Konsole richtet sie ein und
 entscheidet, wer welches Modell setzen darf. Einzelheiten stehen in
-[docs/llm-seat.md § A hosted seat](../llm-seat.md#a-hosted-seat) und in
-[docs/protocol.md](../protocol.md) §„Hosted language-model seats“.
+[Gehostete Modelle](../llm-seat/tables.md#a-hosted-seat) und
+[Protokoll](../protocol.md#hosted-language-model-seats-beta7).

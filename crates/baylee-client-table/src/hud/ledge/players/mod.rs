@@ -300,8 +300,9 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32, lang: Lang) -> f32 {
         |text: &str, pt: f32, bold: bool| crate::hud::text_width(text, pt * UI_SCALE * step, bold);
     let marks = usize::from(facts.plate.monarch)
         + usize::from(facts.plate.initiative)
+        + usize::from(facts.attackable)
         + usize::from(facts.name_mark(tier).is_some());
-    #[allow(clippy::cast_precision_loss)] // at most two marks
+    #[allow(clippy::cast_precision_loss)] // at most four marks
     let first =
         marks as f32 * (icon + ICON_GAP + 1.0) + words(&facts.short_name(tier), NAME_PT, true);
     let team = facts
@@ -359,6 +360,8 @@ pub(in crate::hud) struct SeatFacts {
     colour: Color,
     /// The side it is on, for the gap before it.
     team: Option<u8>,
+    /// A named chair takes the place of the generic team number.
+    side_label: Option<Phrase>,
     /// Everything the seat's plate says.
     plate: SeatPlate,
     /// Who answers for the chair.
@@ -373,12 +376,17 @@ pub(in crate::hud) struct SeatFacts {
     /// Whose turn it is. The line on top is the glow's; this is the name's
     /// ink, which changes once a turn.
     turn: bool,
+    /// Also visible while the combat sheet covers the board.
+    attackable: bool,
 }
 
 impl SeatFacts {
     /// Measure precisely the same words we draw. On a full table the
     /// difference between "team 3" and "squadra 3" adds up eight times.
     fn team_label(&self, tier: Tier, lang: Lang) -> Option<String> {
+        if let Some(label) = self.side_label {
+            return Some(label.text(lang).to_owned());
+        }
         let team = self.team?;
         Some(if tier == Tier::Pip {
             format!("T{team}")
@@ -395,11 +403,13 @@ impl SeatFacts {
             && self.portrait == next.portrait
             && self.colour == next.colour
             && self.team == next.team
+            && self.side_label == next.side_label
             && self.role == next.role
             && self.ai == next.ai
             && self.mark == next.mark
             && self.own == next.own
             && self.turn == next.turn
+            && self.attackable == next.attackable
             && self.plate.life == next.plate.life
             && self.plate.monarch == next.plate.monarch
             && self.plate.initiative == next.plate.initiative
@@ -720,6 +730,7 @@ pub(in crate::hud) fn roster(duel: &Duel, lang: Lang) -> Vec<SeatFacts> {
             let mut facts = facts(duel.reader(), view, statics, seat, role, team(player), lang)?;
             facts.ai = duel.ai_badge(player).cloned();
             facts.mark = duel.ai_mark(player);
+            facts.attackable = crate::hud::seatbar::attackable(duel, player);
             facts.portrait = facts.portrait.filter(|_| facts.mark.is_none());
             Some(facts)
         })
@@ -740,6 +751,9 @@ fn facts(
         player: seat.player,
         name: crate::hud::seatbar::called(lang, reader, statics, seat.player, role),
         portrait: portrait_of(statics, seat.player),
+        side_label: view
+            .archenemy()
+            .map(|t| crate::hud::seatbar::role_label(t, seat.player)),
         colour: crate::hud::seat_colour(view.seat, statics, seat.player),
         team,
         plate: SeatPlate::of(view, seat.player)?,
@@ -748,6 +762,7 @@ fn facts(
         mark: None,
         own: seat.player == view.seat,
         turn: view.is_active(seat.player),
+        attackable: false,
     })
 }
 
@@ -1513,6 +1528,16 @@ fn write(
     };
     let first = line(commands, LINE_1);
     let mut parts = Vec::new();
+    if facts.attackable {
+        parts.push(icon(
+            commands,
+            fonts,
+            glyph::BULLSEYE,
+            palette::CANDLE,
+            ICON_GAP,
+            step,
+        ));
+    }
     if let Some(mark) = facts.name_mark(tier) {
         parts.push(icon(commands, fonts, mark, soft, ICON_GAP + 1.0, step));
     }
@@ -1948,7 +1973,9 @@ pub fn glow_the_players(
         let lean = wait_t * if waited { depth } else { 1.0 };
         // On a phone the plate is where a player is chosen, and the way to
         // the board their cards lie on: the question's gold says which.
-        let rim = if crate::boards::answers(&duel, player) {
+        let rim = if crate::boards::answers(&duel, player)
+            || crate::hud::seatbar::attackable(&duel, player)
+        {
             crate::hud::palette::CANDLE
         } else {
             mix(RIM, glow.colour.with_alpha(0.95), lean)

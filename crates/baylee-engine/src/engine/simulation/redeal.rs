@@ -389,6 +389,7 @@ fn drawn_from_prior(
                 SetupError::Preset(_)
                 | SetupError::UnknownCounter(_)
                 | SetupError::UnsupportedSupply
+                | SetupError::EmperorCard { .. }
                 | SetupError::UnsupportedRulePack => PriorFault::UnknownCard(index),
             })
             .map_err(ForkRefusal::UnusablePrior)?;

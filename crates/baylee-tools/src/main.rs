@@ -9,6 +9,7 @@ mod installers;
 mod package;
 mod perf;
 mod pgo;
+mod planes;
 mod platform;
 mod prints;
 mod recording;
@@ -33,6 +34,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Stage and verify the public Planechase renditions.
+    Planes(planes::Args),
     /// Compare the European Highlander council's current bans with this checkout.
     Highlander,
     /// Compare Wizards' page of banned cards with what a gateway says.
@@ -150,6 +153,7 @@ fn main() -> anyhow::Result<()> {
         });
     let root = root.as_path();
     let result = match cli.command {
+        Command::Planes(args) => planes::run(root, args),
         Command::Highlander => highlander::run(root),
         Command::BanLists(args) => banlists::run(&args),
         Command::Recording { args } => recording::run(root, &args),

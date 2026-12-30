@@ -113,6 +113,46 @@ fn cut_off(app: &mut App) -> Vec<String> {
         .collect()
 }
 
+/// The form stands over whatever leaves the column at its left, and a version is
+/// as long as it is.
+#[test]
+fn a_long_version_leaves_about_beside_the_form() {
+    let mut app = front_door((1048.0, 484.0, InputClass::Touch));
+    settle(&mut app);
+    let version = press_target(&mut app, Press::Front(FrontPress::OpenChangelog));
+    let mut texts = app.world_mut().query::<(&ChildOf, &mut Text)>();
+    let (_, mut said) = texts
+        .iter_mut(app.world_mut())
+        .find(|(of, text)| of.parent() == version && text.0 == baylee_build::VERSION)
+        .expect("the version");
+    // A build out of a checkout has a number of its own beside the version.
+    said.0 = if baylee_build::BUILD_NUMBER.is_empty() {
+        "10.12.14-beta.o12 #123456".into()
+    } else {
+        "10.12.14-beta.o12".into()
+    };
+    settle(&mut app);
+    // The legal line opens the same page, so the button is asked for by its mark.
+    let mut pills = app
+        .world_mut()
+        .query_filtered::<Entity, With<super::super::front::door::InfoPill>>();
+    let about = pills.single(app.world()).expect("About");
+    let submit = press_target(&mut app, Press::Front(FrontPress::Submit));
+    let across = |at: Entity| {
+        let half = app.world().get::<ComputedNode>(at).unwrap().size().x / 2.0;
+        let middle = app.world().get::<UiGlobalTransform>(at).unwrap();
+        (middle.translation.x - half, middle.translation.x + half)
+    };
+    let form = across(submit).0;
+    for (what, at) in [("version", version), ("About", about)] {
+        let (from, to) = across(at);
+        assert!(
+            from >= 0.0 && to <= form,
+            "{what}: {from} to {to}, form at {form}"
+        );
+    }
+}
+
 /// Walks one window through the screens and says where a control is cut off.
 fn walk_the_screens(window: Shape) {
     let mut cut = Vec::new();

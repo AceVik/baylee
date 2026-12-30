@@ -1,11 +1,15 @@
 # Adventure
 
-Adventure is an opt-in mode of the Baylee desktop client. A gateway serves
-one shared development realm. Up to five named characters share an owner.
-Only one of them can be in the world at a time.
-Classic decks, ranked play, Tower accounts and Adventure progress stay
-separate. A player enters from [Play](client-lobby.md#adventure) after
-selecting a gateway and signing in.
+[Documentation](README.md) › Ways to play
+
+**What this is.** A guide to the shared world, its encounters and the
+services that run it. **For** players, world authors and operators.
+
+**In short.** Sign in to a gateway and choose [Adventure](client-lobby.md#adventure)
+under Play on desktop. Keep up to five characters on your roster and
+bring one into the realm at a time.
+Adventure decks and progress stay separate from ordinary games, ranked play
+and the Tower.
 
 ## Walk through Sonnenhain
 
@@ -76,14 +80,28 @@ the southern avenue for the docks. No quest, character level, fee or
 unlock is needed. The main road stays clear of aggressive patrols.
 An opponent off the road may still pursue you if you approach its camp.
 
-```text
-Echo Vault                        Frostwood ------ Sunrift
-    |                                 |               |
-Whisperwood ---- Reedfen -------- Embercrest ----- Moonbloom
-    |               |                 |               |
-Sonnenhain ----- Amberfields ---- High Town ------ Stormcrown
-                                      |
-                                    Docks
+Each road works both ways. Start at Sonnenhain and follow the connections,
+which show [where you can travel](../crates/baylee-world-protocol/src/routes.rs)
+regardless of compass direction.
+
+```mermaid
+flowchart TD
+    accDescr: From Sonnenhain take Whisperwood to Echo Vault or Amberfields to High Town and the Docks. Reedfen joins the two routes. Embercrest and Stormcrown connect High Town to the highlands.
+    T(Sonnenhain) --- F(Whisperwood)
+    T --- M(Amberfields)
+    F --- D(Echo Vault)
+    F --- R(Reedfen)
+    M --- R
+    M --- H(High Town)
+    R --- E(Embercrest)
+    H --- E
+    H --- P(Docks)
+    H --- S(Stormcrown)
+    E --- W(Frostwood)
+    E --- B(Moonbloom)
+    S --- B
+    W --- G(Sunrift)
+    B --- G
 ```
 
 | Region | Levels | Places to look for |
@@ -502,13 +520,17 @@ collect something. Existing drops stay yours when the enemy returns.
 
 ## Who owns what
 
-```text
-desktop client ─────┐                     ┌── existing game host and seats
-                    ├── Baylee gateway ───┤
-zone workers ───────┘                     └── realm coordinator ── PostgreSQL
+```mermaid
+flowchart TD
+    accDescr: The desktop client, zone workers and realm coordinator all connect to the gateway. The coordinator stores progress in PostgreSQL. A game engine connects for a duel.
+    C(Client) --> G(Gateway)
+    W(Zone workers) --> G
+    R(Coordinator) --> G
+    R --> P[(PostgreSQL)]
+    G -.->|Via agent| E{{Duel engine}}
 ```
 
-All three world connections originate at their endpoints and terminate at
+The duel engine connects back to the gateway. All three world connections originate at their endpoints and terminate at
 the gateway. The coordinator and workers need no inbound public port or
 fixed public IP. Only the gateway needs a reachable address and TLS.
 See the [versioned routes](protocol.md#adventure-relay) and

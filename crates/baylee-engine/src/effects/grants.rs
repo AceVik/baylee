@@ -83,6 +83,46 @@ pub struct GrantedAbility {
 }
 
 impl GrantedAbility {
+    /// CR 804.2. This grant comes from the game rules. Capture and pay
+    /// for it like every other grant, including the source incarnation.
+    pub(super) fn deploy(state: &crate::state::GameState, source: ObjectId) -> Option<Self> {
+        use baylee_cards_dsl::{
+            ActivationLimit, ActivationTiming, ActivationX, ActivationZone, PlayerRel, TargetReq,
+            TargetSpec,
+        };
+        if !state.is_emperor_game() {
+            return None;
+        }
+        let object = state.object(source)?;
+        let face = object.characteristics();
+        if object.zone != crate::zone::Zone::Battlefield
+            || !face.types.contains(baylee_core::types::TypeSet::CREATURE)
+            || face.abilities_lost.is_some()
+        {
+            return None;
+        }
+        let mut grant = Self::new(
+            &AbilityDef::Activated {
+                cost: Cost::TAP,
+                effects: &[Effect::ChangeController {
+                    new_controller: PlayerRel::Chosen,
+                }],
+                targets: Some(TargetReq::one(TargetSpec::AnyTeammate)),
+                second_targets: None,
+                third_targets: None,
+                timing: ActivationTiming::SorcerySpeed,
+                mana_ability: false,
+                zone: ActivationZone::Battlefield,
+                limit: ActivationLimit::Unlimited,
+                x_value: ActivationX::Any,
+                cost_reduction: None,
+            },
+            None,
+        )?;
+        grant.id = crate::choice::DEPLOY_CREATURE;
+        Some(grant)
+    }
+
     fn new(definition: &AbilityDef, source: Option<ObjectId>) -> Option<Self> {
         let (cost, effects) = match *definition {
             AbilityDef::Activated { cost, effects, .. }
@@ -144,6 +184,7 @@ impl GrantRegistry {
         let index = self.entries.len();
         ability.id =
             crate::choice::granted_ability(u32::try_from(index).expect("grant identity fits"));
+        assert_ne!(ability.id, crate::choice::DEPLOY_CREATURE);
         self.entries.push(Entry {
             key,
             ability,

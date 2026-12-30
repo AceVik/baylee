@@ -1,7 +1,9 @@
 //! Artwork on a computer and a phone: a cache on disk, filled over HTTPS by the
 //! workers that need it.
 use super::{CURRENT, ORIGIN, PRIOR};
-use baylee_media::{Catalog, MAX_SIGNED_BYTES, Scene, baseline, catalog};
+use baylee_media::{
+    Catalog, MAX_SIGNED_BYTES, PLANE_ORIGIN, PLANE_PATH, Rendition, Scene, baseline, catalog,
+};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -173,6 +175,112 @@ pub(crate) fn publish(file: &Path, bytes: &[u8]) -> io::Result<()> {
     result
 }
 
+fn plane_origin() -> Option<String> {
+    #[cfg(feature = "dev-control")]
+    if let Some(port) = crate::harness::plane_port() {
+        return Some(format!("http://127.0.0.1:{port}"));
+    }
+    network_allowed().then(|| PLANE_ORIGIN.to_owned())
+}
+
+/// Only a digest from a verified plane can choose a public file.
+#[allow(clippy::unused_async)] // Runs on the delivery worker. A page awaits its fetch.
+pub(super) async fn plane_file(file: Scene, slot: Rendition, limit: usize) -> Option<Vec<u8>> {
+    let path = crate::artreader::cache_home()
+        .map(|root| root.join("planes").join(baylee_media::hex(&file.digest)));
+    read_plane(
+        file,
+        slot,
+        limit,
+        path.as_deref(),
+        plane_origin().as_deref(),
+    )
+}
+
+fn read_plane(
+    scene: Scene,
+    slot: Rendition,
+    limit: usize,
+    path: Option<&Path>,
+    origin: Option<&str>,
+) -> Option<Vec<u8>> {
+    if let Some(path) = path
+        && path
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == u64::from(scene.length))
+        && let Ok(file) = fs::File::open(path)
+    {
+        let mut bytes = Vec::new();
+        if file
+            .take(u64::from(scene.length))
+            .read_to_end(&mut bytes)
+            .is_ok()
+            && scene.matches(&bytes)
+        {
+            return Some(bytes);
+        }
+    }
+    let mut request =
+        ehttp::Request::get(format!("{}{PLANE_PATH}/{}", origin?, slot.file_name(scene)));
+    request.timeout = Some(Duration::from_secs(60));
+    let (tx, rx) = mpsc::sync_channel(1);
+    crate::transport::fetch_limited(request, limit, move |result| {
+        let _ = tx.send(result);
+    });
+    let response = rx.recv().ok()?.ok()?;
+    let bytes = response.bytes;
+    if response.status != 200 || !scene.matches(&bytes) {
+        return None;
+    }
+    if let Some(file) = path
+        && publish(file, &bytes).is_ok()
+        && let Some(dir) = file.parent()
+    {
+        trim_planes(dir);
+    }
+    Some(bytes)
+}
+
+fn trim_planes(dir: &Path) {
+    let Ok(files) = fs::read_dir(dir) else { return };
+    let mut kept = files
+        .flatten()
+        .filter_map(|file| {
+            baylee_media::from_hex::<32>(file.file_name().to_str()?).ok()?;
+            let meta = file.metadata().ok()?;
+            meta.is_file()
+                .then_some((meta.modified().ok()?, meta.len(), file.path()))
+        })
+        .collect::<Vec<_>>();
+    kept.sort_unstable();
+    let mut total = kept.iter().map(|(_, n, _)| *n).sum::<u64>();
+    for (_, size, path) in kept {
+        if total <= 200 * 1024 * 1024 {
+            break;
+        }
+        if fs::remove_file(path).is_ok() {
+            total = total.saturating_sub(size);
+        }
+    }
+}
+
+/// The publisher supplies a single opaque AVIF still.
+#[allow(clippy::unused_async)] // A page awaits its decoder.
+pub(crate) async fn plane_still(bytes: Vec<u8>, slot: Rendition) -> Option<bevy::prelude::Image> {
+    let (width, height) = slot.dimensions();
+    let frame = baylee_avif::Player::poster(&bytes, &super::bounds(slot), width, height).ok()?;
+    if frame.alpha.is_some() || frame.full_range || frame.matrix != baylee_avif::Matrix::Bt709 {
+        return None;
+    }
+    let mut rgb = Vec::new();
+    frame.to_rgba(&mut rgb);
+    Some(super::poster(slot, rgb))
+}
+
+#[cfg(test)]
+#[path = "plane_tests.rs"]
+mod plane_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,7 +295,7 @@ mod tests {
         assert!(baylee_media::verify_release(&read(&path).unwrap()).is_err());
         fs::File::create(&path)
             .unwrap()
-            .set_len(MAX_SIGNED_BYTES as u64 + 1)
+            .set_len(u64::try_from(MAX_SIGNED_BYTES).unwrap() + 1)
             .unwrap();
         assert!(read(&path).is_none());
         fs::remove_dir_all(dir).unwrap();

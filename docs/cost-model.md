@@ -1,11 +1,14 @@
-# Cost Model
+# What a cost contains
 
-A cost is a mana part plus non-mana parts:
+[Documentation](README.md) › Rules engine
 
-`Cost` contains a `ManaCost` and a static slice of `CostPart`. The authoritative
-vocabulary lives in `crates/baylee-cards-dsl/src/cost.rs`; `docs/card-dsl.md`
-documents the supported authoring forms. Card files normally use
-`cost!("{1}{G}", TapSelf, SacrificeSelf)`, `Cost::FREE` or `Cost::TAP`.
+**What this is.** How to express a cost and follow its payment. **For** card
+authors and engine developers.
+
+**In short.** A `Cost` pairs a `ManaCost` with a list of other costs. For
+example, `cost!("{1}{G}", TapSelf, SacrificeSelf)` also taps and sacrifices
+the source. See [the parts](../crates/baylee-cards-dsl/src/cost.rs) and
+[how to write a card](card-dsl.md).
 
 The cost families are tap/untap (`TapSelf`, `UntapSelf`, `TapOther`, `TapX`, `TapN`,
 `Crew`, `Saddle`), sacrifice (`SacrificeSelf`, `Sacrifice`, `SacrificeX`,
@@ -95,7 +98,7 @@ taps lands before it casts, when the engine has priced nothing yet, so
 card's own printed reduction, such as affinity). `baylee_ai::spell_price` is
 the one function that applies them — increases, then reductions on the
 generic part only, never below `{0}` (CR 118.7a) — for the house, the LLM
-seat and the client alike (`docs/protocol.md` §"Spell cost reductions").
+seat and the client alike (`docs/protocol.md` §"Spell cost reductions (compatible addition)").
 
 Casting follows CR 601.2a–h as a stepwise `CastPlan` assembled through
 `ChoiceRequest`s: modes → alternative/additional costs → targets → X →

@@ -153271,7 +153271,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         sentences: 1,
         stackable: 1,
         lines: &[Some(0)],
-        modes: &[None, None],
+        modes: &[],
         alternatives: &[],
     }],
     &[],
@@ -210545,7 +210545,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         sentences: 4,
         stackable: 2,
         lines: &[Some(0), None, None, None, None],
-        modes: &[None, None],
+        modes: &[],
         alternatives: &[],
     }],
     // Interceptor Mechan

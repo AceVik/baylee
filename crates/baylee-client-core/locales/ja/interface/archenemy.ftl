@@ -1,0 +1,14 @@
+Archenemy = 魔王戦
+ArchenemySeat = 魔王の席
+ArchenemyLife = 魔王のライフ
+AllyLife = 味方１人のライフ
+ArchenemyRules = 計略は使いません。魔王が先攻で、味方全員を倒すと勝利します。味方は魔王を倒すと勝利します。ターンは共有しますが、ライフとマナは各自で管理します。リーダーが全員の攻撃とブロックを宣言します。
+AllyLeader = リーダー
+ArchenemyAlly = 味方
+DeclaresAttacks = 攻撃を宣言
+DeclaresBlocks = ブロックを宣言
+AlliesTurn = 味方のターン
+ArchenemyTurn = 魔王のターン
+ArchenemySameDeck = 全員同じデッキ
+OpeningAction = 初手のカードを使うか、パスしてください
+OpeningPass = 初手で行える行動はありません。次に進んでください。

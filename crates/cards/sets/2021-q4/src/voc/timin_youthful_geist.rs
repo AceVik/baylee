@@ -18,7 +18,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::RHODA_GEIST_AVENGER),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Timin, Youthful Geist",
         mana_cost = mana!("{4}{U}"),

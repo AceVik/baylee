@@ -1,9 +1,11 @@
 # The trained AI (`BayleeKI`)
 
-Star and Traitor use the house for every decision, including opening
+Star, Traitor, Hidden Teams, Archenemy and both [Emperor](emperor.md)
+range settings use the house for every decision, including opening
 choices, passes and draws. The live adapter reports these as house
 answers under `game_type`. The policy has no representation for these
-alliances. Traitor decisions are excluded from the live diagnostic journal.
+alliances. Traitor and Hidden Teams decisions are excluded from the live
+diagnostic journal.
 
 **Current work (27 October 2026):** BayleeAI v5 adds an explicit relational
 architecture (`model_version = 5`); archived v4 remains a separate loadable

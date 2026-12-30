@@ -132,10 +132,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     pub(crate) fn reasoning(&self, from: PlayerId, mut said: v1::AiLog) -> Vec<Envelope> {
         // Even a debug transcript could give away the player's role.
         if !cfg!(debug_assertions)
-            || self
-                .session
-                .as_ref()
-                .is_none_or(|s| s.state().traitor_table().is_some())
+            || self.session.as_ref().is_none_or(|s| {
+                s.state().traitor_table().is_some() || s.state().hidden_teams().is_some()
+            })
         {
             return Vec::new();
         }

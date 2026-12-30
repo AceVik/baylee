@@ -16,7 +16,7 @@ card!(
     scryfall_id = "31fed516-04e1-4453-b955-dfbd32bab2f3",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "James, Wandering Dad",

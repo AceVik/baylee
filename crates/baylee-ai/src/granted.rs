@@ -11,17 +11,17 @@ use baylee_view::{ManaPoolView, PlayerView};
 /// to stop a spell before it resolves. Never sacrifice our future ally.
 pub(crate) fn reveal(view: &PlayerView, legal: &LegalActions) -> Option<PlayerAction> {
     let roles = view.table?.roles?;
-    if view.my_role != Some(baylee_core::preset::Role::Traitor) || roles.revealed.is_some() {
+    if view.my_role != Some(baylee_core::preset::Role::Traitor) {
         return None;
     }
-    let urgent = view.seat(roles.baron)?.life <= 8 || view.seat(view.seat)?.life <= 5;
+    let urgent = legal.forced_traitor_action()
+        || view.seat(roles.baron)?.life <= 8
+        || view.seat(view.seat)?.life <= 5;
     legal
         .granted_actions
         .iter()
         .filter_map(|offer| {
-            let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect else {
-                return None;
-            };
+            let (choice, counter) = offer.effect.traitor_choice()?;
             let value = if let Some(source) = choice {
                 let object = view.object(source.object)?;
                 if [roles.baron, view.seat].contains(&object.controller) {

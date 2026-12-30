@@ -282,7 +282,7 @@ fn the_name_chooser_says_what_is_chosen_and_a_press_names_it() {
     let i = duel.interaction.as_ref().expect("the question");
     assert_eq!(
         naming_hint(i, Lang::En),
-        "Type a name, then click it or press Enter."
+        "Type a name, then choose it or press Enter."
     );
     let rows =
         options(&i.prompt(), Lang::En, None, "forest", FaceNames::default()).expect("a chooser");
@@ -295,11 +295,11 @@ fn the_name_chooser_says_what_is_chosen_and_a_press_names_it() {
     assert!(pick(&mut chosen, forest));
     assert_eq!(
         naming_hint(&chosen, Lang::En),
-        "“Forest” is chosen: press Enter, or click it, to name it."
+        "“Forest” is chosen: press it or Enter to name it."
     );
     assert_eq!(
         naming_hint(&chosen, Lang::De),
-        "„Forest“ ist gewählt: Enter oder ein Klick darauf nennt ihn."
+        "„Forest“ ist gewählt: Enter oder ein Druck darauf nennt ihn."
     );
 
     duel.naming.search.field.insert("forest");

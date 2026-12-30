@@ -591,18 +591,21 @@ fn surfaces_panel(commands: &mut Commands, kit: Kit, lang: Lang, caps: &Caps) ->
         kit,
         [
             MenuItem {
+                glyph: None,
                 text: Phrase::ShellEdit.text(lang),
                 keys: caps.edit.as_deref(),
                 destructive: false,
                 action: item("menu", 0),
             },
             MenuItem {
+                glyph: None,
                 text: Phrase::ShellCopyHandle.text(lang),
                 keys: None,
                 destructive: false,
                 action: item("menu", 1),
             },
             MenuItem {
+                glyph: None,
                 text: Phrase::Delete.text(lang),
                 keys: Some("Del"),
                 destructive: true,

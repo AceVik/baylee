@@ -19,7 +19,9 @@ impl DamageWork {
             masked_candidates(state, part, &mut out);
             self.batch57_candidates(state, part, &mut out);
             for (id, shield, origin) in state.shields.identified() {
-                if !shield.protects.covers(state, part.view.recipient) {
+                if !shield.protects.covers(state, part.view.recipient)
+                    || !shield.in_range(state, part.controller, part.view.recipient)
+                {
                     continue;
                 }
                 let mut shield_key = EffectKey::Shield(id);
@@ -284,6 +286,13 @@ impl DamageWork {
                 };
                 if matches!(kind, Kind::Redirect { .. } | Kind::RedirectNext { .. })
                     && self.recipient_locked(state, part.view.recipient)
+                {
+                    continue;
+                }
+                if state.limits_range()
+                    && let Kind::Redirect { to } | Kind::RedirectNext { to, .. } = kind
+                    && (!state.can_affect_damage_target(shield.controller, to)
+                        || !state.can_affect_damage_target(part.controller, to))
                 {
                     continue;
                 }

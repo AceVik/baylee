@@ -50,8 +50,10 @@ use baylee_client_core::seatbar::{
 };
 use baylee_view::SeatView;
 
+mod archenemy;
 pub mod attached;
 pub mod plateclock;
+pub(super) use archenemy::role_label;
 
 /// Root of every seat bar. A sibling of [`HudRoot`], not a child.
 #[derive(Component)]
@@ -314,6 +316,8 @@ pub(in crate::hud) fn role_of(duel: &Duel, player: PlayerId) -> SeatRole {
 #[derive(Resource, Default, PartialEq)]
 pub struct BarRevision {
     roster: u64,
+    /// The declaring chairs change on a turn boundary or a departure.
+    archenemy: Option<baylee_view::ArchenemyTable>,
     /// The viewing seat (or `None` for spectators), which changes "You (Name)".
     reader: Option<PlayerId>,
     /// Structural layout of every seat's attached bar; ordinary phase steps,
@@ -339,6 +343,7 @@ pub struct BarRevision {
     roles: Vec<(PlayerId, SeatRole)>,
     /// Whether the game has a day/night designation, which widens the hinge.
     designated: bool,
+    plane: bool,
     /// The interface's language.
     lang: Option<Lang>,
     /// The text step, which the plates are drawn at.
@@ -362,6 +367,9 @@ pub struct BarRevision {
 #[derive(PartialEq)]
 struct SeatStructure {
     player: PlayerId,
+    /// The defender can change without another view arriving.
+    attackable: bool,
+    team: Option<u8>,
     card: Option<baylee_core::preset::Role>,
     /// Packed structural bits: viewer | lost | monarch | initiative | unlimited hand.
     flags: u8,
@@ -392,8 +400,32 @@ fn shown_role(duel: &Duel, player: PlayerId) -> Option<baylee_core::preset::Role
     })
 }
 
-fn with_role(lang: Lang, display: String, card: Option<baylee_core::preset::Role>) -> String {
+fn with_role(
+    lang: Lang,
+    display: String,
+    card: Option<baylee_core::preset::Role>,
+    view: &PlayerView,
+    player: PlayerId,
+) -> String {
     use baylee_core::preset::Role;
+    if let Some(t) = view.archenemy() {
+        let role = role_label(t, player);
+        let job = if t.primary == player {
+            Some(Phrase::DeclaresAttacks)
+        } else if player == t.boss || t.ally_primary == Some(player) {
+            Some(Phrase::DeclaresBlocks)
+        } else {
+            None
+        };
+        let suffix = job.map_or_else(String::new, |job| format!(" · {}", job.text(lang)));
+        return format!("{} · {display}{suffix}", role.text(lang));
+    }
+    if let Some(teams) = view.table.and_then(|table| table.division) {
+        let team = teams
+            .team(player)
+            .map_or_else(|| "?".to_owned(), |id| id.to_string());
+        return format!("{} · {display}", Phrase::ArrivalTeam.fill(lang, &[&team]));
+    }
     let label = match card {
         Some(Role::Baron) => Phrase::RoleBaron,
         Some(Role::Peasant) => Phrase::RolePeasant,
@@ -401,6 +433,74 @@ fn with_role(lang: Lang, display: String, card: Option<baylee_core::preset::Role
         None => return display,
     };
     format!("{} · {display}", label.text(lang))
+}
+
+fn emperor_name(view: &PlayerView, lang: Lang, player: PlayerId, display: String) -> String {
+    if view.table.and_then(|table| table.emperor).is_none() {
+        return display;
+    }
+    let label = if player == baylee_view::EmperorTable::emperor(player) {
+        Phrase::RoleEmperor
+    } else {
+        Phrase::RoleGeneral
+    };
+    format!("{} · {display}", label.text(lang))
+}
+
+pub(super) fn attackable(duel: &Duel, player: PlayerId) -> bool {
+    use baylee_engine::choice::Pending;
+    let Some(ring) = duel.emperor() else {
+        return false;
+    };
+    let Some(question) = duel.interaction.as_ref().filter(|q| q.is_mine()) else {
+        return false;
+    };
+    match question.pending() {
+        Pending::ChoosePlayer { options, .. } if ring.choosing_defender => {
+            options.contains(&player)
+        }
+        Pending::ChooseAttackers { defenders, .. } => {
+            defenders.contains(&baylee_core::ids::Defender::Player(player))
+        }
+        _ => false,
+    }
+}
+
+fn emperor_hint(
+    view: &PlayerView,
+    reader: Option<PlayerId>,
+    lang: Lang,
+    player: PlayerId,
+    display: String,
+) -> String {
+    if let Some(t) = view.archenemy() {
+        let turn = if t.primary == t.boss {
+            Phrase::ArchenemyTurn
+        } else {
+            Phrase::AlliesTurn
+        };
+        return format!(
+            "{display}\n{}\n{}",
+            turn.text(lang),
+            Phrase::ArchenemyRules.text(lang)
+        );
+    }
+    let Some(ring) = view.table.and_then(|table| table.emperor) else {
+        return display;
+    };
+    let label = if ring.limited && reader.is_some_and(|p| !ring.in_range(p, player)) {
+        Phrase::EmperorOutOfRange
+    } else if ring.limited {
+        Phrase::EmperorOfficialHelp
+    } else {
+        Phrase::EmperorWideHelp
+    };
+    format!(
+        "{} · {} {}",
+        emperor_name(view, lang, player, display),
+        Phrase::EmperorRules.text(lang),
+        label.text(lang)
+    )
 }
 
 impl SeatStructure {
@@ -431,7 +531,12 @@ impl SeatStructure {
             .collect();
         Some(Self {
             player,
+            attackable: attackable(duel, player),
             card: shown_role(duel, player),
+            team: view
+                .table
+                .and_then(|t| t.division)
+                .and_then(|d| d.team(player)),
             flags,
             extra_details,
             emblems,
@@ -509,10 +614,13 @@ pub fn place_seat_bars(
         if let Some(panel) = panel {
             // On a phone the chips down the edge say who everybody is and the
             // bar says the step; both are too small to be read out here. The
-            // plate stands only while mana floats beside it.
+            // plate stands only while mana floats beside it or it carries
+            // the Emperor formation and its attack marks.
             let said = match panel {
                 attached::Panel::Phases => true,
-                attached::Panel::Identity => pool.is_none_or(|pool| pool.matches(&[])),
+                attached::Panel::Identity => {
+                    duel.emperor().is_none() && pool.is_none_or(|pool| pool.matches(&[]))
+                }
                 _ => false,
             };
             if phone && said {
@@ -640,6 +748,7 @@ pub fn sync_seat_bars(
     let turn_digits = paced_view.turn.to_string().len();
     let fresh = BarRevision {
         roster: duel.roster_revision(),
+        archenemy: paced_view.archenemy(),
         reader: duel.reader(),
         seats,
         turn_digits,
@@ -664,6 +773,7 @@ pub fn sync_seat_bars(
             .collect(),
         designated,
         lang: Some(lang),
+        plane: baylee_client_core::planeworld::plane(view).is_some(),
         step: Some(settings.text_size),
         mark_shown: any_mark.then_some(shown).flatten(),
         emblem_textures: if any_emblems {
@@ -733,11 +843,14 @@ pub fn sync_seat_bars(
         .id();
 
     attached::spawn_turn(&mut commands, root, view, &fonts);
+    if let Some(table) = paced_view.archenemy() {
+        archenemy::turn(&mut commands, root, &duel, &fonts, lang, table);
+    }
     for (index, seat) in view.seats.iter().enumerate() {
         let Some(shelf) = shelves.of(seat.player) else {
             continue;
         };
-        if shelf.presentation() != Density::Mark {
+        if shelf.presentation() != Density::Mark || duel.emperor().is_some() {
             let mut emblem_art = attached::EmblemArt {
                 textures: textures.as_deref_mut(),
                 assets: assets.as_deref(),
@@ -753,7 +866,8 @@ pub fn sync_seat_bars(
                 seat,
                 (role_of(&duel, seat.player), shown_role(&duel, seat.player)),
                 duel.ai_sign(seat.player),
-                shelf.presentation() == Density::Pip,
+                matches!(shelf.presentation(), Density::Pip | Density::Mark),
+                attackable(&duel, seat.player),
                 &orders,
                 &fonts,
                 &mut emblem_art,
@@ -897,7 +1011,7 @@ fn spawn_bar(
                     node
                 }
                 Cell::Name => name(
-                    commands, lang, reader, statics, seat, roles, ai, fonts, width, height,
+                    commands, lang, reader, statics, view, seat, roles, ai, fonts, width, height,
                 ),
                 Cell::Life => life(commands, seat, fonts, width, height, density),
                 Cell::Count(zone) => count(commands, view, seat, zone, fonts, width, height),
@@ -1242,6 +1356,7 @@ fn name(
     lang: Lang,
     reader: Option<PlayerId>,
     statics: Option<&GameStatic>,
+    view: &PlayerView,
     seat: &SeatView,
     (role, card): (SeatRole, Option<baylee_core::preset::Role>),
     ai: Option<AiKind>,
@@ -1256,7 +1371,12 @@ fn name(
         .filter(|&kind| kind != AiKind::House || role != SeatRole::House)
         .map(crate::aibadge::glyph);
     let display = glyph::mcp_roster_profile(&display).map_or(display, |(_, name)| name);
-    let display = with_role(lang, display, card);
+    let display = emperor_name(
+        view,
+        lang,
+        player,
+        with_role(lang, display, card, view, player),
+    );
     let mut node = cell_node(width, height);
     node.justify_content = JustifyContent::FlexStart;
     node.overflow = Overflow::clip_x();

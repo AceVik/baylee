@@ -527,7 +527,7 @@ fn a_typed_name_is_chosen_and_enter_names_it() {
         baylee_client_core::Lang::En,
     );
     assert!(
-        hint.starts_with('“') && hint.ends_with("is chosen: press Enter, or click it, to name it."),
+        hint.starts_with('“') && hint.ends_with("is chosen: press it or Enter to name it."),
         "the first match is chosen and the line says so: {hint}"
     );
 

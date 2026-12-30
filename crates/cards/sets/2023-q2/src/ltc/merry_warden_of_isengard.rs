@@ -17,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::PIPPIN_WARDEN_OF_ISENGARD),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Merry, Warden of Isengard",
         mana_cost = mana!("{1}{G}{W}"),

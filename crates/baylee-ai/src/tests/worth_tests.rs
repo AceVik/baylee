@@ -1690,8 +1690,7 @@ fn triggered(card: &str, index: u32, source: ObjectId) -> DecisionContext<'stati
     }
 }
 
-/// Up to one of `options`, as Soulherder's "you may exile another target
-/// creature you control" asks it.
+/// Up to one of `options`, as a flicker that may go without a target asks it.
 fn up_to_one_of(options: Vec<ObjectId>) -> Pending {
     Pending::ChooseTargets {
         player: ME,
@@ -1800,6 +1799,41 @@ fn a_soulherder_flickers_a_bare_creature_because_the_exile_grows_the_soulherders
         expert().act_with_context(&v, &up_to_one_of(vec![obj(3)]), &context),
         names(3)
     );
+}
+
+/// Soulherder's target is named as its ability goes on the stack, and "you
+/// may" is asked as it resolves (CR 603.3d, CR 603.5): with only the creature with
+/// counters to name, that one is named and then kept.
+#[test]
+fn a_soulherder_that_must_name_the_one_with_counters_then_keeps_it() {
+    let mut v = soulherder_board();
+    let context = triggered("Soulherder", 1, obj(4));
+    assert_eq!(
+        expert().act_with_context(&v, &one_of(vec![obj(1), obj(2), obj(3)]), &context),
+        names(3)
+    );
+    assert_eq!(
+        expert().act_with_context(&v, &one_of(vec![obj(1)]), &context),
+        names(1)
+    );
+    let may = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::MayDo,
+        source: None,
+    };
+    for (target, taken) in [(1, false), (2, false), (3, true)] {
+        v.battlefield[3].targets = vec![baylee_core::ids::TargetRef::Object(
+            baylee_core::ids::DamageSourceRef {
+                object: obj(target),
+                version: 0,
+            },
+        )];
+        assert_eq!(
+            expert().act_with_context(&v, &may, &context),
+            PlayerAction::YesNo(taken),
+            "the flicker of {target}"
+        );
+    }
 }
 
 /// The `effects` of `card`'s ability `index`, whatever shape it has.

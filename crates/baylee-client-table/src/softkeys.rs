@@ -199,6 +199,14 @@ impl Hold<'_> {
         }
     }
 
+    /// The player put the keyboard away. The caret stays in the field, and with
+    /// it an editor that a real keyboard's keys go through.
+    pub fn put_away(&mut self) {
+        if !self.keys.inner.takes_real_keys() {
+            self.close();
+        }
+    }
+
     /// Whether the field that stood over this one is gone, and the input has to
     /// be opened again.
     pub fn returned(&mut self) -> bool {
@@ -216,6 +224,15 @@ impl Hold<'_> {
             self.keys.inner.drain()
         } else {
             Vec::new()
+        }
+    }
+
+    /// What the field holds, told after what was typed has gone into it. A cross
+    /// or an Escape empties a field without anybody typing, and the platform's
+    /// editor has to forget the words as well.
+    pub fn follow(&mut self, value: &str, typed: bool) {
+        if self.keys.owner == Some(self.owner) {
+            self.keys.inner.follow(value, typed);
         }
     }
 

@@ -642,7 +642,7 @@ fn a_closed_table_shows_its_reason_alone() {
         app.update();
     }
     let state = state(&app);
-    let table = baylee_client_core::lobby::strips::table_name(&own);
+    let table = baylee_client_core::lobby::strips::table_name(&own, state.lobby.lang());
     assert_eq!(
         state.lobby.status(),
         Phrase::TableClosedByAdmin.fill(state.lobby.lang(), &[&table, "maintenance"])
@@ -688,6 +688,27 @@ fn a_chair_the_gateway_no_longer_knows_is_said_to_be_gone() {
             baylee_client_core::lobby::strips::strip(lobby).is_none(),
             "kept {kept}"
         );
+    }
+}
+
+#[test]
+fn signing_out_asks_before_leaving_a_table_or_unsaved_deck() {
+    for building in [false, true] {
+        let mut app = lobby(At::Room, DESKTOP);
+        if building {
+            go(&mut app, Page::Builder);
+            state_mut(&mut app).lobby.builder_mut().set_name("Unsaved");
+        }
+        go(&mut app, Page::Settings);
+        pretend(&mut app, Press::Hub(HubPress::SignOut));
+        assert!(state(&app).confirmation.is_some());
+        pretend(&mut app, Press::Shared(SharedPress::CancelDestructive));
+        assert!(state(&app).can_play_online());
+        assert!(state(&app).settings_open());
+        pretend(&mut app, Press::Hub(HubPress::SignOut));
+        pretend(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+        assert!(!state(&app).can_play_online());
+        assert!(!state(&app).settings_open());
     }
 }
 

@@ -285,6 +285,60 @@ fn demo_duel_builds_and_deals_a_two_seat_acceptance_preset() {
 }
 
 #[test]
+fn emperor_and_private_roles_survive_the_local_worker_pipe() {
+    use baylee_core::{
+        preset::{EmperorRange, EmperorSettings, SpecialGameType},
+        wire,
+    };
+    use baylee_local_link::external::ExternalEvent;
+    for kind in [
+        SpecialGameType::Emperor(EmperorSettings::default()),
+        SpecialGameType::Emperor(EmperorSettings {
+            range: EmperorRange::Official,
+        }),
+        SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+    ] {
+        let mut preset = duel_preset();
+        preset.seats.resize(6, preset.seats[1].clone());
+        preset.house_rules.loop_policy = baylee_core::preset::LoopPolicy::CompRulesDraw;
+        preset.house_rules.game_type = Some(kind.clone());
+        let seat = PlayerId::new(0);
+        let mut host = LocalHost::new(&preset, seat, &["You", "A", "B", "C", "D", "E"]).unwrap();
+        let messages = host.poll();
+        let (message, view) = messages
+            .iter()
+            .find_map(|m| match m {
+                HostMessage::View(view, _) => Some((m, view)),
+                _ => None,
+            })
+            .unwrap();
+        let facts = view.table.unwrap();
+        assert_eq!(facts.game_type, kind.kind());
+        if let Some(ring) = facts.emperor {
+            assert_eq!(ring.limited, kind.limits_range());
+        } else {
+            assert!(view.my_role.is_some());
+        }
+        let HostMessage::View(received, _) = wire::decode(&wire::encode(message)).unwrap() else {
+            panic!()
+        };
+        assert_eq!(&received, view);
+        let external = ExternalEvent::State {
+            seat,
+            generation: 1,
+            view: view.clone(),
+            decision: None,
+        };
+        let ExternalEvent::State { view: paired, .. } =
+            wire::decode(&wire::encode(&external)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(&paired, view);
+    }
+}
+
+#[test]
 fn a_local_host_announces_the_static_payload_before_any_state() {
     let mut host =
         LocalHost::new(&duel_preset(), PlayerId::new(0), &["You", "House AI"]).expect("host");

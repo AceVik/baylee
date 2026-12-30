@@ -1,9 +1,13 @@
 # Touch, mouse and controller
 
-What the client does with the input in use: what counts as being in the
-player's hand, what a prompt shows, what a controller's buttons mean, and how
-the focus moves without a mouse. The keys themselves are in
-`docs/keyboard-map.md`, a telephone's own rules in `docs/mobile.md`.
+[Documentation](README.md) › Client
+
+**What this is.** How the client chooses prompts, moves focus and reads
+controller buttons. **For** designers and developers changing an interaction.
+
+**In short.** Track what the player is using separately from what they can
+use. A button can mean different things at the table and in a menu. See
+[the key map](keyboard-map.md) and [mobile input](mobile.md).
 
 ## Two values, not one
 
@@ -81,7 +85,10 @@ mean and can be tested without a phone:
   device is a controller.
 - An unplugged controller is noticed within two seconds, by asking again.
 
-**Not tried on a device yet** (29.12.2026): no controller was at hand.
+Tried on a Pixel 6 Pro with an imagined one of Microsoft's (`uinput`,
+30.12.2026): it is recognised, shows its maker's letters, goes from the front
+door into a game against the house and answers there, and is missed when it is
+unplugged. A real one in somebody's hands was not tried yet.
 
 A window behind others hears nothing, and a button that was already down as the
 window comes forward counts only once it was let go. Of several controllers only

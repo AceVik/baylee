@@ -421,6 +421,38 @@ pub struct Shield {
     pub controller: PlayerId,
 }
 
+impl Shield {
+    /// CR 801.13b. A shield with no named endpoint needs both in
+    /// range. A named endpoint is checked even after a change of control.
+    pub(crate) fn in_range(&self, state: &GameState, source: PlayerId, to: DamageTarget) -> bool {
+        let Some(scope) = state.scope(self.controller) else {
+            return true;
+        };
+        let names_source = !matches!(
+            self.kind,
+            ShieldKind::AllCombat
+                | ShieldKind::Next(_)
+                | ShieldKind::NextAmountWithThen { .. }
+                | ShieldKind::RedirectNext { .. }
+                | ShieldKind::RedirectNextTo { source: None, .. }
+        );
+        let names_target = self.protects != Shielded::Everything;
+        if (names_source || !names_target) && !scope.contains(source) {
+            return false;
+        }
+        (names_source && !names_target) || state.can_affect_damage_target(self.controller, to)
+    }
+}
+
+impl GameState {
+    pub(crate) fn can_affect_damage_target(&self, player: PlayerId, to: DamageTarget) -> bool {
+        match to {
+            DamageTarget::Player(p) => self.in_range(player, p),
+            DamageTarget::Object(id) => self.object_in_range(player, id),
+        }
+    }
+}
+
 impl Shielded {
     /// Whether damage to `recipient` is damage to what this shields.
     pub(crate) fn covers(self, state: &GameState, recipient: DamageTarget) -> bool {

@@ -41,11 +41,12 @@ pub type Constants = [Set];
 
 /// The shaders built as several pipelines, with what each is called in the
 /// budget. One that is not here has a single pipeline and no constants.
-const PIPELINES: [(&str, &str, &Constants); 8] = [
+const PIPELINES: [(&str, &str, &Constants); 9] = [
     (FELT, "", &[Set::Number("TABLE_THEME", 0)]),
     (FELT, "+advent", &[Set::Number("TABLE_THEME", 1)]),
     (FELT, "+ranked", &[Set::Number("TABLE_THEME", 2)]),
     (FELT, "+adventure", &[Set::Number("TABLE_THEME", 3)]),
+    (FELT, "+plane", &[Set::Number("TABLE_THEME", 4)]),
     (SKY, "", &[]),
     (SKY, "+themed", &[Set::Flag("THEMED")]),
     (SKY, "+simple", &[Set::Flag("SIMPLE")]),

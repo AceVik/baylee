@@ -36,7 +36,7 @@ pub fn players_for_source(
     you: PlayerId,
     source: Option<ObjectId>,
 ) -> Option<Vec<PlayerId>> {
-    match rel {
+    let mut recipients = match rel {
         PlayerRel::EnchantedPlayer => Some(
             source
                 .and_then(|s| enchanted_player(state, s))
@@ -158,8 +158,12 @@ pub fn players_for_source(
                 .into_iter()
                 .collect(),
         ),
-        other => players(other, state, you),
+        other => return players(other, state, you),
+    }?;
+    if let Some(scope) = state.scope(you) {
+        recipients.retain(|&p| scope.contains(p));
     }
+    Some(recipients)
 }
 
 /// Resolves a relative player reference to concrete players — or `None` for
@@ -176,9 +180,36 @@ pub fn players_for_source(
 #[must_use]
 #[allow(clippy::too_many_lines)] // One arm per relation.
 pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<PlayerId>> {
-    Some(match rel {
+    // Extremes must be computed inside the range. Filtering a global
+    // winner afterwards could leave no answer at all.
+    if let Some(scope) = state.scope(you)
+        && matches!(
+            rel,
+            PlayerRel::MostLife | PlayerRel::MostLifeOrTied | PlayerRel::LeastLifeOrTied
+        )
+    {
+        let live = state
+            .players
+            .iter()
+            .filter(|p| !p.has_lost() && scope.contains(p.id));
+        let life = live.clone().map(|p| p.life);
+        let extreme = if rel == PlayerRel::LeastLifeOrTied {
+            life.min()
+        } else {
+            life.max()
+        };
+        let mut selected: Vec<_> = live
+            .filter(|p| Some(p.life) == extreme)
+            .map(|p| p.id)
+            .collect();
+        if rel == PlayerRel::MostLife && selected.len() > 1 {
+            selected.clear();
+        }
+        return Some(selected);
+    }
+    let mut recipients = match rel {
         PlayerRel::You => vec![you],
-        PlayerRel::EachPlayer | PlayerRel::EachOtherPlayer if state.two_headed_giant() => {
+        PlayerRel::EachPlayer | PlayerRel::EachOtherPlayer if state.shared_turns() => {
             let mut players = super::living_players_in_turn_order(state);
             if rel == PlayerRel::EachOtherPlayer {
                 players.retain(|p| *p != you);
@@ -282,7 +313,11 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
                 .into_iter()
                 .collect()
         }
-    })
+    };
+    if let Some(scope) = state.scope(you) {
+        recipients.retain(|&p| scope.contains(p));
+    }
+    Some(recipients)
 }
 
 /// The one player still in the game with more life than each other one
@@ -322,6 +357,11 @@ pub fn defending_player_of(state: &GameState, source: ObjectId, you: PlayerId) -
     }
     if state.turn.phase != crate::turn::Phase::Combat {
         return None;
+    }
+    if state.is_emperor_game() {
+        return state
+            .selected_defender()
+            .filter(|&p| state.in_range(you, p));
     }
     let mut opponents = state
         .players

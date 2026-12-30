@@ -2045,6 +2045,17 @@ pub enum AwaitingOp {
     /// (`GameState::token_offer`), and the answer it was given before, if it
     /// had asked something itself.
     TokenOffer(Option<Box<(AwaitingOp, super::token_offer::Given)>>),
+    /// Cards to exile from hands together once everyone has chosen.
+    ExileHands {
+        /// The seat choosing now.
+        player: PlayerId,
+        /// How many cards each player must exile if able.
+        count: u8,
+        /// Seats yet to choose, last is next.
+        remaining: Vec<PlayerId>,
+        /// Private selections, including their hand incarnations.
+        selected: Vec<(PlayerId, baylee_core::ids::DamageSourceRef)>,
+    },
 }
 
 /// Work to resume after an optional life payment.
@@ -2989,6 +3000,15 @@ impl AwaitingOp {
                     .map(|rest| (rest.0.search_fingerprint(), &rest.1));
                 crate::state::structural_fingerprint(&(255_u8, 1381_u16, rest)).max(1)
             }
+            Self::ExileHands {
+                player,
+                count,
+                remaining,
+                selected,
+            } => crate::state::structural_fingerprint(&(
+                255_u8, 1382_u16, player, count, remaining, selected,
+            ))
+            .max(1),
             _ => 0,
         }
     }

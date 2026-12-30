@@ -8,17 +8,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Copy the actors before applying their turn-based actions. In an
     /// individual-turn game this always yields exactly the active player.
     pub(super) fn active_heads(&self) -> impl Iterator<Item = PlayerId> + use<L, D> {
-        self.state.heads(self.state.turn.active)
+        self.state.turn_members(self.state.turn.active)
     }
 
     fn turn_leader(&self, player: PlayerId) -> PlayerId {
-        self.state
-            .other_head(player)
-            .map_or(player, |partner| player.min(partner))
+        self.state.turn_primary(player)
     }
 
     fn next_normal_turn(&self, after: PlayerId) -> PlayerId {
-        if self.state.two_headed_giant() {
+        if self.state.shared_turns() {
             // Either pair may be seated first or on alternating seats.
             self.state
                 .players
@@ -65,7 +63,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     fn next_extra_turn(&mut self) -> Option<PlayerId> {
         loop {
             let player = self.state.extra_turns.pop_front()?;
-            let mut heads = self.state.heads(player);
+            let mut heads = self.state.turn_members(player);
             if !heads.any(|head| self.state.skips_extra_turns(head)) {
                 return Some(player);
             }
@@ -120,7 +118,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             );
             // In shared turns both heads expire goad below. A walk through
             // seat numbers could also expire the other team's goad.
-            if extra.is_none() && !self.state.two_headed_giant() {
+            if extra.is_none() && !self.state.shared_turns() {
                 self.state.advance_truce(after, next);
                 crate::combat::goad::expire_between(&mut self.state, after, next);
                 self.end_effects_of_turns_not_begun(after, next);
@@ -145,6 +143,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     pub(crate) fn begin_turn(&mut self, first_turn: bool) {
         self.select_turn(first_turn);
+        self.state.freeze_influence();
         if let Some(planar) = &mut self.state.planar {
             planar.rolls.fill(0);
             self.state.hand_plane_to(self.state.turn.active);
@@ -198,6 +197,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // previous turn if an expiry refreshed layers before the reset.
         self.state.invalidate_projections();
         self.state.per_turn.untapped_lands_at_start = untapped_lands;
+        self.state.remember_team_start();
         let hand_size = |head| {
             u32::try_from(self.state.zones.list(ZoneLocation::Hand(head)).len()).unwrap_or(u32::MAX)
         };
@@ -432,7 +432,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Finish replacement selection, consuming one mandatory skip if owed.
     /// Optional replacements already chosen do not consume this obligation.
     pub(crate) fn begin_or_skip_turn(&mut self, player: PlayerId) {
-        for head in self.state.heads(self.turn_leader(player)) {
+        for head in self.state.turn_members(self.turn_leader(player)) {
             let skips = &mut self.state.players[usize::from(head.get())].turns_to_skip;
             if *skips != 0 {
                 *skips -= 1;
@@ -612,8 +612,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(card)
                 .map_or(0, |o| o.counters.get(baylee_cards_dsl::CounterKind::Time));
-            if remaining == 1 {
-                // Last counter removed: cast it without paying (CR 702.62a).
+            // COMPAT(rules_revision 9): the last counter used to disappear
+            // without an event. Now queue_new_triggers sees the removal
+            // and schedules the cast as it does for time travel (CR 702.62).
+            if remaining == 1 && self.state.rules_revision < 9 {
                 if let Some(obj) = self.state.object_mut(card) {
                     obj.counters.set(baylee_cards_dsl::CounterKind::Time, 0);
                 }
@@ -624,7 +626,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         version: self.state.object(card).map_or(0, |o| o.version),
                     },
                 ));
-            } else if remaining > 1 {
+            } else if remaining > 0 {
                 crate::replacement::remove_counters(
                     &mut self.state,
                     card,

@@ -24,7 +24,7 @@ mod log;
 mod machine;
 mod now;
 mod people;
-mod reports;
+pub(super) mod reports;
 mod seasons;
 mod services;
 mod settings;

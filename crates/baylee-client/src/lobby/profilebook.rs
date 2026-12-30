@@ -561,6 +561,9 @@ fn month(lang: Lang, month: time::Month) -> &'static str {
 pub(super) fn install(app: &mut App) {
     paper::install(app);
     crate::sizes::install(app);
+    if crate::quality::MOBILE {
+        super::home::scene::rest_at_a_table::<art::Art>(app);
+    }
     app.init_resource::<Reading>()
         .init_resource::<Told>()
         .init_resource::<StagedFacts>()

@@ -1,10 +1,13 @@
 # Deploy hooks
 
-A server deploy (`baylee-deploy`, crate baylee-ops, §"Server deploys" in
-`docs/releasing.md`) can run an operator's own programs at three fixed points,
-so that another local service is updated in lockstep with Baylee. The hooks
-are optional and generic: without any, a deploy does exactly what it did
-before. Nothing in this repository knows what a hook does.
+[Documentation](README.md) › Releases
+
+**What this is.** How to run a local program during a server deployment.
+**For** operators updating another service alongside Baylee.
+
+**In short.** `baylee-deploy` has three places to attach a command. All
+three are optional. Pick the point where the other service needs to change
+and decide what a failed command should mean for the deployment.
 
 ## The contract
 
@@ -74,7 +77,7 @@ install -o root -g root -m 0755 ./10-example /etc/baylee/deploy-hooks.d/10-examp
 After `after-switch` passes, the hold comes down, the agent starts, every
 `baylee-seathost@*` instance is restarted, and the target is recorded as
 deployed. Each phase may run more than once for one target (see
-§"Retries"), so a hook must be safe to run again.
+§"Retries and recovery"), so a hook must be safe to run again.
 
 A hook says:
 
@@ -163,7 +166,7 @@ once). The hold refuses new jobs as it refuses new games (`503`).
 ## Keeping games across a deploy
 
 Off unless set (`crates/baylee-ops/src/deploy/keep.rs`,
-`docs/proposals/games-survive-restarts.md`). A gateway that stops stores every
+`docs/history/2026-12-30-proposals/games-survive-restarts.md`). A gateway that stops stores every
 running game's record and keeps the game in its database, and started again
 resumes each on the engine build that began it. With `BAYLEE_DEPLOY_KEEP_GAMES=1`
 in `/etc/baylee/deploy.env`, and an agent unit that reads

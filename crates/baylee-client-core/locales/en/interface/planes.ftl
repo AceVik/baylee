@@ -5,10 +5,10 @@ PlaneRoll = Roll
 PlaneRollFree = Free
 
 # On the die while no roll is on offer.
-PlaneRollWhy = Only in your main phase, while the stack is empty.
+PlaneRollWhy = Roll when you have priority in your main phase and the stack is empty.
 
 # How the planar die works, on the plane's sheet.
-PlaneDice = Four blanks, one chaos and one planeswalk. Your first roll is free. Each further roll costs one more mana.
+PlaneDice = Four blanks, one chaos and one planeswalk. Your first roll each turn is free. Each further roll costs one more mana.
 
 # The blank face of the planar die.
 PlaneFaceBlank = Blank

@@ -628,7 +628,9 @@ impl<B: Brain4> LiveSeat4<B> {
             };
             let menu = self.brain.menu();
             if let Some(rows) = &mut self.journal
-                && view.table.is_none_or(|t| t.roles.is_none())
+                && view
+                    .table
+                    .is_none_or(|t| t.roles.is_none() && t.division.is_none())
             {
                 rows.push(serde_json::json!({
                     "decision": decision.decision,

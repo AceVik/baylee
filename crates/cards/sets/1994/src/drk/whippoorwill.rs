@@ -29,8 +29,8 @@ card!(
                 modifier: Modifier::DamageToItCantBePreventedOrRedirected,
                 duration: Duration::UntilEndOfTurn,
             },
-            Effect::ExileIfDiesThisTurn {
-                target: TargetSpec::Object(&Filter::CREATURE),
+            Effect::WhenTargetDiesThisTurn {
+                effects: &[Effect::ExileEventCardFromGraveyard],
             },
         ],
         target = Some(TargetSpec::Object(&Filter::CREATURE))

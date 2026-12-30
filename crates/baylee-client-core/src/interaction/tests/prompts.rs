@@ -1023,11 +1023,11 @@ fn a_payment_window_says_what_it_is_instead_of_your_move() {
     for turn in [Turn::Mine, Turn::Theirs] {
         assert_eq!(
             i.prompt().headline(Lang::En, turn, None, true),
-            "You owe mana. Click a land to swap it in or out; nothing taps until you pay."
+            "You owe mana. Choose a land to swap it in or out; nothing taps until you pay."
         );
         assert_eq!(
             i.prompt().headline(Lang::De, turn, None, true),
-            "Du schuldest Mana. Klicke ein Land, um es zu tauschen; getappt wird erst beim Bezahlen."
+            "Du schuldest Mana. Wähle ein Land, um es zu tauschen; getappt wird erst beim Bezahlen."
         );
     }
 }
@@ -2504,4 +2504,45 @@ fn an_open_x_reads_as_open() {
         i.prompt().headline(Lang::De, Turn::Mine, None, false),
         "Wähle eine Zahl (0 oder mehr)"
     );
+}
+
+#[test]
+fn exert_question_names_the_attacker_and_cannot_use_a_standing_answer() {
+    let attacker = obj(25);
+    let question = YesNoPrompt::Exert { attacker };
+    let prompt = Prompt::YesNo {
+        question,
+        whose: None,
+    };
+    let names = |id| (id == attacker).then(|| "Glorybringer".to_string());
+    for (lang, start) in [
+        (Lang::En, "Exert Glorybringer?"),
+        (Lang::De, "Glorybringer erschöpfen?"),
+    ] {
+        assert!(
+            prompt
+                .headline_naming(lang, Turn::Mine, None, false, &names)
+                .starts_with(start)
+        );
+    }
+    assert!(!question.automatable());
+    assert!(question.declining_does_nothing());
+}
+
+#[test]
+fn optional_search_names_the_shuffle_without_offering_a_graveyard() {
+    let question = YesNoPrompt::SearchAndShuffle;
+    let prompt = Prompt::YesNo {
+        question,
+        whose: None,
+    };
+    for (lang, words) in [(Lang::En, "shuffle"), (Lang::De, "mischen")] {
+        assert!(
+            prompt
+                .headline_naming(lang, Turn::Mine, None, false, &|_| None)
+                .contains(words)
+        );
+    }
+    assert!(!question.automatable());
+    assert!(question.declining_does_nothing());
 }

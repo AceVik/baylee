@@ -190,6 +190,11 @@ fn granted_button(duel: &Duel, lang: Lang) -> Option<(Says, String)> {
     }
     let label = if offers
         .iter()
+        .any(|o| matches!(o.effect, GrantedActionKind::ForcedTraitor { .. }))
+    {
+        Phrase::ForcedTraitor
+    } else if offers
+        .iter()
         .any(|o| matches!(o.effect, GrantedActionKind::RevealTraitor { .. }))
     {
         Phrase::RevealTraitor

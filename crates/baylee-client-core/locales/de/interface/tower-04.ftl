@@ -75,7 +75,7 @@ EchoesRunSortFamilyTip = Nach Gegenstandsfamilie sortieren
 EchoesRunSortRarityTip = Nach Seltenheit sortieren
 EchoesRunGroupsTip = Gegenstände gruppieren
 EchoesFreezeShelfTip = Regal einfrieren — unverkaufte Angebote für den nächsten Besuch behalten
-EchoesThawShelfTip = Regal eingefroren — Klicken zum Auftauen
+EchoesThawShelfTip = Regal eingefroren — Drücken zum Auftauen
 EchoesDeckButtonTip = Deck bearbeiten ({ $count } Karten)
 EchoesRetireTip = Aufgeben — diese Expedition vorzeitig beenden
 EchoesNotEnoughGold = Nicht genug Gold
@@ -89,7 +89,7 @@ EchoesRewardNeedMore = { $count ->
     [one] Wähle noch 1 Karte aus, um fortzufahren
    *[other] Wähle noch { $count } Karten aus, um fortzufahren
     }
-EchoesRewardMaxSelected = Auswahl voll — klicke zuerst eine ausgewählte Karte zum Abwählen
+EchoesRewardMaxSelected = Auswahl voll — wähle zuerst eine Karte ab
 EchoesRewardEarnedGold = +{ $gold } Gold
 EchoesRewardGoldBreakdownTip = Gold-Aufschlüsselung anzeigen
 EchoesRewardSourceDuel = Duell-Abschluss

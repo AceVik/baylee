@@ -85,6 +85,20 @@ pub(crate) async fn configure(
         let mut probe = baylee_cards::decks::preset_for_all(0, &decks);
         baylee_cards::decks::apply_room_setup(&mut probe, &body.setup)
             .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+        if body
+            .setup
+            .game_type
+            .as_ref()
+            .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+        {
+            crate::routes::game_types::check_emperor_cards(
+                probe
+                    .seats
+                    .iter()
+                    .flat_map(|s| &s.starting_battlefield)
+                    .map(|c| c.card),
+            )?;
+        }
         let rules_changed = game.setup != body.setup || game.seats.len() != body.chairs;
         if rules_changed {
             if body.setup.modes.same_deck || game.setup.modes.same_deck {

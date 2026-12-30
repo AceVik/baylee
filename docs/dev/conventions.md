@@ -1,8 +1,13 @@
 # Conventions
 
-How code is written and committed here, for every agent and person. The
-legal guardrails are `docs/legal.md` §"Guardrails for every change"; card
-work adds `docs/cards.md`.
+[Documentation](../README.md) › Working here
+
+**What this is.** How to write, test and land a change. **For** everyone
+working in the repository.
+
+**In short.** Check the [repository map](../../AGENTS.md) before editing.
+Keep tests repeatable and follow the [legal guardrails](../legal.md).
+Card work also follows [the card rules](../cards.md).
 
 - **Agent test cleanup (owner, 19.10.2026):** whenever an agent starts a client
   for testing (including dev-control/passive clients), it must close that
@@ -61,8 +66,7 @@ work adds `docs/cards.md`.
 - Git: commits after every working milestone; `rebase` over merge on feature
   branches. Remote: `git@github.com:AceVik/baylee.git`. How often a branch is
   rebased, pushed and landed is in §"Keeping work on `main`" below.
-- LLM delegation learnings are recorded in `docs/llm-learnings.md` — update
-  it after every card batch.
+- Record each card batch in the [batch notes](../cards/learnings.md#batch-notes).
 
 ## The Rust version
 

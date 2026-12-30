@@ -55,12 +55,18 @@ pub fn can_attack(state: &GameState, player: PlayerId, creature: ObjectId) -> bo
 /// a client needs to render the choice.
 #[must_use]
 pub fn defender_options(state: &GameState, player: PlayerId) -> Vec<Defender> {
-    let opponents: Vec<PlayerId> = state
-        .players
-        .iter()
-        .filter(|p| state.is_opponent(p.id, player) && !p.has_lost() && !state.truce(player, p.id))
-        .map(|p| p.id)
-        .collect();
+    let opponents: Vec<PlayerId> = if let Some(enemies) = state.combat_scope(player) {
+        enemies.iter().collect()
+    } else {
+        state
+            .players
+            .iter()
+            .filter(|p| {
+                state.is_opponent(p.id, player) && !p.has_lost() && !state.truce(player, p.id)
+            })
+            .map(|p| p.id)
+            .collect()
+    };
     let mut options: Vec<Defender> = opponents.iter().copied().map(Defender::Player).collect();
     options.extend(
         state
@@ -750,7 +756,7 @@ impl<'a> AttackRules<'a> {
     pub const fn reaching(self, mana: u64) -> Self {
         self.with_reach(super::ManaReach {
             primary: mana,
-            partner: None,
+            others: [None; 2],
         })
     }
 

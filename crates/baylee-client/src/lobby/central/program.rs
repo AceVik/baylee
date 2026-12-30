@@ -3,9 +3,8 @@
 //! which has the same names).
 pub(in crate::lobby) use super::pairing::follow as pair;
 use super::{
-    Error, Handle, Job, LobbyEvent, LobbyState, Mailbox, Reply, Restored,
+    Error, Handle, Job, LobbyEvent, LobbyState, Mailbox, Reply, Restored, SignInStep, failed_at,
     line::{Line, Push},
-    message,
 };
 use crate::buildui::draft::private::Private;
 use baylee_account::{
@@ -75,10 +74,12 @@ pub(in crate::lobby) fn login(
     let target = mailbox.clone();
     let epoch = state.gateway_epoch;
     let already_signed_in = central.handle.is_some();
+    let lang = state.lobby.lang();
     let password = zeroize::Zeroizing::new(password);
     let launched = std::thread::Builder::new()
         .name("central-login".into())
         .spawn(move || {
+            let mut step = SignInStep::Authenticate;
             let result = (|| {
                 if already_signed_in {
                     return Err(Error::Rejected);
@@ -86,23 +87,33 @@ pub(in crate::lobby) fn login(
                 let username = baylee_protocol::names::username(&username)
                     .map_err(|_| Error::Rejected)?
                     .key;
-                let account =
-                    Account::login(endpoint?, username.clone(), password.to_string(), gateways)?;
+                step = SignInStep::Discover;
+                let account = Account::login_at(
+                    endpoint?,
+                    username.clone(),
+                    password.to_string(),
+                    gateways,
+                    &mut step,
+                )?;
                 drop(password);
+                step = SignInStep::Start;
                 let profile_handle = account.profile_handle().unwrap_or(username);
                 restored(account, profile_handle)
             })();
             if let Ok(mut messages) = target.0.lock() {
-                messages.push(Reply::Remote(
-                    epoch,
-                    Box::new(Reply::Central(result.map(Box::new))),
-                ));
+                let reply = match result {
+                    Ok(account) => Reply::Central(Ok(Box::new(account))),
+                    Err(error) => {
+                        Reply::Event(LobbyEvent::Failed(failed_at(lang, step, error).into()))
+                    }
+                };
+                messages.push(Reply::Remote(epoch, Box::new(reply)));
             }
         });
     if launched.is_err() {
-        state
-            .lobby
-            .apply(LobbyEvent::Failed(message(state.lobby.lang()).into()));
+        state.lobby.apply(LobbyEvent::Failed(
+            failed_at(lang, SignInStep::Start, Error::Unavailable).into(),
+        ));
     }
 }
 

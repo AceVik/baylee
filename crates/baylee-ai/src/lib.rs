@@ -234,6 +234,12 @@ impl HeuristicAgent {
     /// `defenders.first()` meant one player absorbed every attack in the game
     /// purely for sitting in the lowest seat.
     fn pick_defender(&self, view: &PlayerView, defenders: &[PlayerId]) -> PlayerId {
+        if view.archenemy().is_some_and(|t| t.boss == view.seat) {
+            return *defenders
+                .iter()
+                .min_by_key(|&&p| (view.seat(p).map_or(0, |s| s.life), board_pressure(view, p)))
+                .unwrap_or(&defenders[0]);
+        }
         // The monarch, whatever the profile: any creature that connects takes
         // the crown, a card every turn, for this seat (CR 726.2). No policy
         // read it, so at a table of house seats the crown never moved.
@@ -635,6 +641,11 @@ impl HeuristicAgent {
                 total,
                 ..
             } => {
+                if prompt == ChoicePrompt::OpeningHandAction {
+                    return PlayerAction::ChooseObjects {
+                        objects: options.into_iter().take(1).collect(),
+                    };
+                }
                 // A total the question states (crew's power, CR 702.122a) is
                 // a price the seat already chose to pay: the fewest cards
                 // that reach it, by the weights the engine counts.
@@ -1184,6 +1195,9 @@ impl HeuristicAgent {
                     PlayerAction::YesNo(self.proliferate_player(view, recipient) > 0)
                 }
                 YesNoPrompt::Miracle { card } => PlayerAction::YesNo(Self::miracle(view, card)),
+                YesNoPrompt::Exert { attacker } => {
+                    PlayerAction::YesNo(self.exert_attacker(view, attacker))
+                }
                 YesNoPrompt::RevealForMiracle { card } => {
                     PlayerAction::YesNo(Self::reveal_for_miracle(view, card))
                 }
@@ -1238,7 +1252,8 @@ impl HeuristicAgent {
                 YesNoPrompt::OpeningHandBattlefield
                 | YesNoPrompt::OpeningHandReveal
                 | YesNoPrompt::AdditionalVote
-                | YesNoPrompt::SearchLibrary => {
+                | YesNoPrompt::SearchLibrary
+                | YesNoPrompt::SearchAndShuffle => {
                     PlayerAction::YesNo(true)
                 }
                 YesNoPrompt::Endure(_) => {

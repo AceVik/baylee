@@ -123,7 +123,7 @@ pub const PROTOCOL_VERSION: u32 = 70;
 
 /// Specialized games the caller can play. An absent acknowledgement
 /// means ordinary rooms only, even when the transport version matches.
-pub const GAME_TYPES: &str = "Star,Traitor";
+pub const GAME_TYPES: &str = "Star,Traitor,HiddenTeams,Emperor,Archenemy";
 /// Acknowledgement on requests that enter or change a room.
 pub const GAME_TYPES_HEADER: &str = "x-baylee-game-types";
 
@@ -154,7 +154,11 @@ pub fn with_game_types(path: &str) -> String {
 /// - 4: picks a ranked duel of one host up from its record too.
 /// - 5: plays the table modes of its preset (`HouseRules::modes`): one from
 ///   before would not read them and start a plain table.
-pub const ENGINE_LINK: u32 = 5;
+/// - 6: hosts Archenemy with a shared turn for two or three allies.
+pub const ENGINE_LINK: u32 = 6;
+
+/// First engine that understands Archenemy settings and joint combat.
+pub const ARCHENEMY_LINK: u32 = 6;
 
 /// The engine link revision from which an engine resumes a game from its
 /// stored record: one from before would start the game anew instead.

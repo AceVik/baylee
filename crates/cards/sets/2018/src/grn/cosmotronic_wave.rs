@@ -10,7 +10,7 @@ card!(
     oracle_id = "079ac521-9414-46c1-acd9-2ff2ff047d22",
     scryfall_id = "ab898473-5e46-489c-97c7-94058f2f6b5d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cosmotronic Wave",
         mana_cost = mana!("{3}{R}"),

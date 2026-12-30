@@ -214,7 +214,7 @@ pub fn waiting(
         }
         Waiting {
             to: Leads::Table(i),
-            name: strips::table_name(game),
+            name: strips::table_name(game, lang),
             facts: facts.join(" · "),
             locked: game.locked,
         }

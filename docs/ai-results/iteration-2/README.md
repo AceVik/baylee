@@ -1,5 +1,16 @@
 # Second AI iteration
 
+[Documentation](../../README.md) › [House AI measurements](../README.md)
+
+**What this is.** Results from the second round of tests of the house AI.
+**For** readers comparing combat and mana decisions across builds.
+
+**In short.** Read each row as four games per seed. The two profiles
+each get a turn with each deck in each seat. Check the unfinished games
+before comparing win rates.
+
+## What this run measured
+
 The mana-choice fix is `db81ec67`; combat correctness and expanded search are
 `29e6455e`; cached counterattacks and borrowed priority offers are `35011c21`.
 The agent still receives only `PlayerView` and `Pending`. No engine state,

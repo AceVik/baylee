@@ -170,6 +170,7 @@ mod directed_search_tests;
 mod discard_any;
 pub mod dungeon;
 mod event_actions;
+mod exile_hands;
 mod hand_transfer;
 mod immediate;
 pub(crate) mod linked_reanimation;
@@ -200,6 +201,7 @@ pub(crate) mod tap_group;
 mod tapped_mana;
 pub mod time_travel;
 use permissions::grant_play;
+mod active;
 mod each_search;
 mod extra_turns;
 mod graveyard_top;
@@ -946,6 +948,41 @@ fn sacrificed_value(lki: crate::object::SacrificedLki, amount: &Amount) -> u32 {
 
 #[allow(clippy::too_many_lines)] // one arm per resolution-only amount
 pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &Resolution) -> u32 {
+    use baylee_cards_dsl::Filter;
+    // "If this permanent is saddled" and "if it has N counters" are
+    // tests on the source, even when written as a count of one object.
+    // COMPAT(rules_revision 9): only a live permanent could count.
+    if state.rules_revision >= 9
+        && let Amount::CountOf {
+            filter:
+                Filter::And(
+                    [
+                        Filter::This,
+                        property @ (Filter::Saddled | Filter::CountersAtLeast(..)),
+                    ],
+                ),
+            zone: baylee_cards_dsl::ZoneSel::Battlefield,
+        } = amount
+        && let Some(version) = source_version(state, res)
+        && let Some(source) = state.damage_source(res.source, Some(version))
+        && source.zone == crate::zone::Zone::Battlefield
+    {
+        return u32::from(eval::matches_with_context(
+            property,
+            state,
+            source,
+            you,
+            res.rule_context(),
+        ));
+    }
+    if matches!(
+        amount,
+        Amount::CountOf { .. } | Amount::GreatestManaValueAmong(_)
+    ) && let Some(value) =
+        eval::departed_equipment(amount, state, res.source, source_version(state, res))
+    {
+        return value;
+    }
     match amount {
         Amount::CountersOnSource(kind) => state
             .damage_source(res.source, source_version(state, res))
@@ -2209,7 +2246,21 @@ pub(super) fn bound_now_with_context(
     // creature and each creature blocking it"): the reference is gone once
     // the resolution is, so an effect that does not lock its set (CR 611.2c)
     // keeps the object it is about, and one that does is bound now.
-    if !crate::effects::locks_its_set(modifier) && crate::state::filter_reads_reference(filter) {
+    // A restriction on blocking is a rule of combat, even where the
+    // layers record it in the keyword set. It also governs later arrivals
+    // and follows changes of controller (CR 611.2c).
+    // COMPAT(rules_revision 9): earlier mass restrictions locked the set.
+    use baylee_cards_dsl::{Filter, KeywordSet, Modifier};
+    let blocking_rule = state.rules_revision >= 9
+        && matches!(modifier, Modifier::AddKeyword(k) if *k == KeywordSet::CANT_BLOCK || *k == KeywordSet::UNBLOCKABLE)
+        && [
+            Filter::CREATURE,
+            Filter::YOUR_CREATURE,
+            Filter::OPPONENT_CREATURE,
+        ]
+        .contains(filter);
+    let locks = !blocking_rule && crate::effects::locks_its_set(modifier);
+    if !locks && crate::state::filter_reads_reference(filter) {
         debug_assert!(
             only.is_none(),
             "a dynamic effect cannot carry the seat its card named",
@@ -2221,7 +2272,7 @@ pub(super) fn bound_now_with_context(
             .into_iter()
             .collect();
     }
-    if !crate::effects::locks_its_set(modifier) && !filter_reads_resolution_player(filter) {
+    if !locks && !filter_reads_resolution_player(filter) {
         if eval::filter_reads_chosen_subtype(filter)
             && let Some(subtype) = context
                 .resolved_subtype
@@ -2593,7 +2644,7 @@ pub(super) fn players_of(
     you: PlayerId,
     res: &Resolution,
 ) -> Vec<PlayerId> {
-    match rel {
+    let mut recipients = match rel {
         PlayerRel::OwnerOfSource => state
             .damage_source(res.source, source_version(state, res))
             .map(|source| source.owner)
@@ -2819,7 +2870,11 @@ pub(super) fn players_of(
         }
         other => eval::players(other, state, you)
             .expect("the context relations are matched above this arm"),
+    };
+    if let Some(scope) = state.scope(res.controller) {
+        recipients.retain(|&p| scope.contains(p));
     }
+    recipients
 }
 
 fn event_controller_of_resolution(state: &GameState, res: &Resolution) -> Option<PlayerId> {
@@ -2948,7 +3003,8 @@ pub enum Flow {
 pub fn run(state: &mut GameState, res: &mut Resolution) -> Flow {
     let previous_subject = state.per_turn.other_head.step_subject;
     state.per_turn.other_head.step_subject =
-        crate::trigger::shared_step::stack_subject(state, res.on_stack);
+        crate::trigger::shared_step::stack_subject(state, res.on_stack)
+            .or_else(|| active::delayed_player(state, res));
     let prev_color = state.resolution_chosen_color;
     let prev_number = state.resolution_chosen_number;
     let prev_remembered = state.resolution_remembered.take();
@@ -3093,22 +3149,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         if state.numeric_failure.is_some() {
             return Flow::Complete;
         }
-        // The second targeting mode of a spell cast with several begins
-        // here: "target" means what that mode chose from now on.
-        if res.retarget_left == Some(res.effects.len() - res.pc) {
-            res.retarget_left = None;
-            res.target_players = res.subject.second_players();
-            res.chosen_player = (res.target_players.len() == 1)
-                .then(|| res.target_players.iter().next())
-                .flatten();
-            res.targets = std::mem::take(&mut res.second_targets)
-                .into_iter()
-                .collect();
-            let asked = state
-                .object(res.on_stack)
-                .and_then(crate::object::GameObject::second_target_req);
-            res.subject.set_asked(Asked([asked, None, None]));
-        }
+        begin_second_targets(state, res);
         let mut begins_mode = false;
         // Counted with what follows a branch, as a frame is.
         let left = res.effects.len() - res.pc + res.subject.outer_left;
@@ -3117,6 +3158,11 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             begins_mode = true;
         }
         let op = res.effects[res.pc];
+        if state.archenemy().is_some()
+            && let Some(pending) = active::choose(state, res, op)
+        {
+            return Flow::Wait(pending);
+        }
         if begins_mode || res.pc == 0 || !counters::same_placement(&res.effects[res.pc - 1], &op) {
             state.journal.begin_counters();
         }
@@ -3142,6 +3188,24 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
     // The resolving object's own departure is the next event.
     crate::replacement::expire_departed_rules(state);
     Flow::Complete
+}
+
+/// At the second targeting mode, "target" means what that mode chose.
+fn begin_second_targets(state: &GameState, res: &mut Resolution) {
+    if res.retarget_left == Some(res.effects.len() - res.pc) {
+        res.retarget_left = None;
+        res.target_players = res.subject.second_players();
+        res.chosen_player = (res.target_players.len() == 1)
+            .then(|| res.target_players.iter().next())
+            .flatten();
+        res.targets = std::mem::take(&mut res.second_targets)
+            .into_iter()
+            .collect();
+        let asked = state
+            .object(res.on_stack)
+            .and_then(crate::object::GameObject::second_target_req);
+        res.subject.set_asked(Asked([asked, None, None]));
+    }
 }
 
 /// Preserve an instruction's own choice while CR 404.3 is answered. The

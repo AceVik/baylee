@@ -41,6 +41,7 @@ mod cancel_cast;
 mod combat;
 mod dialog_keys;
 mod dungeon;
+mod emperor;
 mod granted_in_a_pile;
 mod guard;
 mod hover;

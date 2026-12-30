@@ -29,6 +29,48 @@ fn duel_with_stack() -> Duel {
 }
 
 #[test]
+fn archenemy_never_skips_an_empty_window_based_on_a_private_hand() {
+    let mut duel = duel_with_stack();
+    let [lead, mate, boss] = [0, 1, 2].map(PlayerId::new);
+    let mut view = ViewBuilder::new(3).build();
+    view.awaiting = Some(lead);
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Archenemy,
+        roles: None,
+        division: None,
+        final_traitor: None,
+        emperor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        archenemy: Some(baylee_view::ArchenemyTable {
+            boss,
+            primary: lead,
+            ally_primary: Some(lead),
+            active_members: [lead, mate].into_iter().collect(),
+        }),
+    });
+    duel.view = Some(view);
+    let mut prefs = prefs::Prefs::default();
+    prefs.edit().auto.pass_when_nothing_to_do = true;
+    let mut app = App::new();
+    app.insert_resource(duel)
+        .insert_resource(prefs)
+        .add_systems(Update, run_autopilot);
+    app.update();
+    assert!(app.world().resource::<Duel>().outbox().is_empty());
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .view
+        .as_mut()
+        .unwrap()
+        .table = None;
+    app.update();
+    assert_eq!(
+        app.world().resource::<Duel>().outbox(),
+        &[PlayerAction::PassPriority]
+    );
+}
+
+#[test]
 fn priority_stop_vetoes_only_a_matching_automatic_pass() {
     use baylee_client_core::automation::stops::Stop;
     let mut duel = duel_with_stack();

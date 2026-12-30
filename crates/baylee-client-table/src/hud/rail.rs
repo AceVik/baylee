@@ -157,6 +157,7 @@ pub fn pace_the_steps(
         turn: view.turn,
         active: view.active,
         active_partner: view.active_partner,
+        archenemy: view.archenemy(),
         phase: view.phase,
         step: view.step,
     };
@@ -237,12 +238,17 @@ pub(super) fn paced(view: &PlayerView, pace: &super::StepPace) -> Option<PlayerV
     let own = shown.turn == view.turn
         && shown.active == view.active
         && shown.active_partner == view.active_partner
+        && shown.archenemy == view.archenemy()
         && shown.phase == view.phase
         && shown.step == view.step;
     (!own).then(|| PlayerView {
         turn: shown.turn,
         active: shown.active,
         active_partner: shown.active_partner,
+        table: view.table.map(|mut t| {
+            t.archenemy = shown.archenemy;
+            t
+        }),
         phase: shown.phase,
         step: shown.step,
         ..view.clone()

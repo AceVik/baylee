@@ -239,6 +239,9 @@ pub(super) fn install(app: &mut App) {
     embedded_asset!(app, "tree.wesl");
     app.add_plugins(UiMaterialPlugin::<TreeMaterial>::default());
     systems(app);
+    if crate::quality::MOBILE {
+        crate::lobby::home::scene::rest_at_a_table::<Pictures>(app);
+    }
 }
 
 /// What needs no renderer.

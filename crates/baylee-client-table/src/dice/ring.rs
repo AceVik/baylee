@@ -80,7 +80,7 @@ pub(super) struct Seat {
 /// words of each of its [`Seat::needs`] stand.
 pub(super) struct Place {
     pub at: Vec2,
-    pub aside: [f32; 2],
+    pub aside: [Vec2; 2],
 }
 
 pub(super) struct Ring<'a> {
@@ -204,7 +204,7 @@ impl Ring<'_> {
                 let others: Vec<Rect> = (0..taken.len()).filter(own).map(|n| taken[n]).collect();
                 Some(Place {
                     at: place.0,
-                    aside: [usual[k], aside(&seat.needs[1], *place, &others)?],
+                    aside: [usual[k], aside(&seat.needs[1], *place, &others)?].map(|x| Vec2::X * x),
                 })
             })
             .collect()

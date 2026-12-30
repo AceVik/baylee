@@ -34,6 +34,7 @@ mod draw_wish;
 mod fork;
 mod hash;
 mod hidden_exile;
+mod influence;
 mod lane_mixed2;
 mod later_sacrifice;
 mod life_gain;
@@ -442,6 +443,14 @@ pub enum SetupError {
     /// A deck entry references a card the lookup cannot resolve.
     #[error("unknown card index {0}")]
     UnknownCard(CardIndex),
+    /// An Emperor deck includes a rule without a verified range implementation.
+    #[error("Emperor: {name} ({family})")]
+    EmperorCard {
+        /// Public card name for the deck's owner.
+        name: &'static str,
+        /// Unsupported part of the definition.
+        family: &'static str,
+    },
     /// A counter name is not in the supported setup vocabulary.
     #[error("unknown starting counter `{0}`")]
     UnknownCounter(String),
@@ -1718,7 +1727,7 @@ impl GameState {
         });
         let active = self.turn.active;
         if new < old && self.is_opponent(active, player) {
-            for head in self.heads(active) {
+            for head in self.turn_members(active) {
                 let index = usize::from(head.get());
                 if (1..4).contains(&self.players[index].speed)
                     && !self.players[index].has_lost()

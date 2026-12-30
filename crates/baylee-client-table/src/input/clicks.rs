@@ -62,6 +62,8 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         MenuAction::ToggleTowerItems | MenuAction::UseTowerItem(_) => {
             crate::hud::tower::click(duel, action);
         }
+        MenuAction::TogglePlane => duel.planes.open = !duel.planes.open,
+        MenuAction::RollPlanarDie(source, cost) => crate::planeworld::roll(duel, source, cost),
         MenuAction::ToggleGrantedActions
         | MenuAction::PickGranted(_)
         | MenuAction::ConfirmGranted => crate::hud::granted_click(duel, action),
@@ -75,6 +77,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // game. The panel it opens keeps its own state in `Duel` for the
         // reason `ability_menu` does: what is open is the client's business,
         // and the renderer reads it rather than owning it.
+        MenuAction::ShareHand(setting) => duel.share_from_menu(setting),
         MenuAction::ToggleGameMenu => show_game_menu(duel, !duel.game_menu, None),
         MenuAction::ToggleLog => {
             duel.log_open = !duel.log_open;

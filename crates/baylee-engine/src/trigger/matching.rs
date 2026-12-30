@@ -60,6 +60,12 @@ pub(super) fn hits_with_context(
     context: RuleContext,
     you: PlayerId,
 ) -> u32 {
+    if let Some(scope) = state.scope(you)
+        && !matches!(trigger, Trigger::AnyOf(_))
+        && !super::influence::observes(state, you, scope, trigger, event, batch)
+    {
+        return 0;
+    }
     match trigger {
         Trigger::TargetedByOpponent {
             filter,
@@ -2116,7 +2122,7 @@ fn matches(
             }
             match whose {
                 PlayerRel::You => state.turn_member(you, *active),
-                PlayerRel::EachOtherPlayer => *active != you || state.two_headed_giant(),
+                PlayerRel::EachOtherPlayer => *active != you || state.shared_turns(),
                 // "Each opponent's upkeep" is the upkeep of whichever
                 // opponent is active, which is what "an opponent's" says.
                 PlayerRel::Opponent | PlayerRel::EachOpponent => state.is_opponent(*active, you),

@@ -197,7 +197,27 @@ pub(crate) fn validate_the_dev_board() {
 #[cfg(not(feature = "dev-table"))]
 pub(crate) fn validate_the_dev_board() {}
 
-/// Preset for a human-vs-AI game (house AI plays Victory).
+/// The house precon is a Commander deck. Other formats play a mirror
+/// match so the house follows the same deck restrictions as its guest.
+fn house_uses_precon(deck: &Deck) -> bool {
+    deck.format == "commander" && !deck.commanders.is_empty()
+}
+
+/// Keep the listing in step with the preset. An unassigned AI chair
+/// advertises the gateway's default Commander deck.
+pub(super) fn house_seat(deck: &Deck, difficulty: &str) -> lobby::LobbySeat {
+    let mut seat = lobby::LobbySeat::open(1);
+    seat.kind = lobby::SeatKind::Ai;
+    seat.ai = Some(difficulty.to_owned());
+    if house_uses_precon(deck) {
+        "Victory".clone_into(&mut seat.deck_name);
+    } else {
+        seat.give_deck(deck.name.clone(), deck.clone());
+    }
+    seat
+}
+
+/// Preset for a human-vs-AI game.
 ///
 /// Neither deck may hold a card blocked on this gateway (`blocks.rs`).
 pub(crate) fn ai_preset(
@@ -206,11 +226,12 @@ pub(crate) fn ai_preset(
     seed: u64,
 ) -> Result<baylee_core::preset::GamePreset, (StatusCode, Json<ErrorBody>)> {
     let now = time::OffsetDateTime::now_utc();
-    let house = house_deck()?;
     let player = loaded_deck(deck)?;
+    let precon = house_uses_precon(deck).then(house_deck).transpose()?;
+    let house = precon.as_ref().unwrap_or(&player);
     blocks.check_loaded(&player, now)?;
-    blocks.check_loaded(&house, now)?;
-    let mut preset = baylee_cards::decks::preset_for(seed, &player, &house);
+    blocks.check_loaded(house, now)?;
+    let mut preset = baylee_cards::decks::preset_for(seed, &player, house);
     deal_the_dev_board(&mut preset)?;
     Ok(preset)
 }
@@ -408,6 +429,33 @@ fn table_preset(
     preset.house_rules = game.house_rules.clone();
     baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+    if game
+        .setup
+        .game_type
+        .as_ref()
+        .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+    {
+        // The unassigned house list is public. Do not name a player's
+        // choice, including a deck chosen for a house seat.
+        for (seat, spec) in game.seats.iter().zip(&preset.seats) {
+            if seat.kind == lobby::SeatKind::Ai && !seat.assigned() {
+                super::game_types::check_emperor_cards(
+                    spec.deck
+                        .iter()
+                        .chain(&spec.commanders)
+                        .chain(&spec.sideboard)
+                        .map(|c| c.card),
+                )?;
+            }
+        }
+    }
+    // This request comes from the host, who may not see other lists.
+    if baylee_engine::emperor::unavailable_at_table(&preset, baylee_cards::by_index).is_some() {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "A deck is unavailable with official range.",
+        ));
+    }
     if !game.setup.modes.is_none() {
         let cards = preset
             .house_rules
@@ -428,6 +476,34 @@ fn table_preset(
         .validate()
         .map_err(|why| err_saying(StatusCode::CONFLICT, why.to_string()))?;
     Ok(preset)
+}
+
+/// Check the whole pool so starting the table cannot reveal the draw.
+fn hold_emperor_decks(
+    preset: &baylee_core::preset::GamePreset,
+    decks: &lobby::lineup::Decks,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if preset
+        .house_rules
+        .game_type
+        .as_ref()
+        .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+    {
+        let cards = decks.iter().flatten().flat_map(|d| {
+            d.main
+                .iter()
+                .chain(&d.sideboard)
+                .chain(&d.commanders)
+                .map(|c| c.index)
+        });
+        if baylee_engine::emperor::unavailable(cards, baylee_cards::by_index).is_some() {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "A deck is unavailable with official range.",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Holds every deck of a set up to this gateway's blocks, as [`room_preset`]
@@ -579,6 +655,7 @@ pub(crate) async fn try_start(
         return Ok(false);
     };
     hold_the_sets(&state.blocks, &decks)?;
+    hold_emperor_decks(&plan.preset, &decks)?;
     know_the_sets(state, &decks).await?;
     let mut preset = plan.preset.clone();
     hydrate_rules(state, &mut preset).await?;

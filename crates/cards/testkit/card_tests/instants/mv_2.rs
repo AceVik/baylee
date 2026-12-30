@@ -61,6 +61,7 @@ mod devour_in_shadow;
 mod diabolic_edict;
 mod disempower;
 mod disenchant;
+mod disorder_in_the_court;
 mod doom_blade;
 mod early_frost;
 mod eladamri_s_call;

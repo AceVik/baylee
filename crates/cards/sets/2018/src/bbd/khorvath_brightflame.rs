@@ -18,7 +18,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::SYLVIA_BRIGHTSPEAR),
     keywords = KeywordSet::FLYING.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Khorvath Brightflame",
         mana_cost = mana!("{5}{R}"),

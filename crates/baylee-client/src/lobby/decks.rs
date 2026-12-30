@@ -497,13 +497,15 @@ impl DecksPress {
                 let request = state.lobby.restore_version();
                 dispatch(state, mailbox, request);
             }
-            DecksPress::Retry => {
-                let request = match state.lobby.library().page.clone() {
-                    Some(Page::History(id)) => state.lobby.browse_deck_history(&id),
-                    _ => state.lobby.browse_house(),
-                };
-                dispatch(state, mailbox, request);
-            }
+            DecksPress::Retry => retry(state, mailbox),
         }
     }
+}
+
+pub(super) fn retry(state: &mut LobbyState, mailbox: &Mailbox) {
+    let request = match state.lobby.library().page.clone() {
+        Some(Page::History(id)) => state.lobby.browse_deck_history(&id),
+        _ => state.lobby.browse_house(),
+    };
+    dispatch(state, mailbox, request);
 }

@@ -15,6 +15,7 @@
 //! `BAYLEE_DEV_CONTROL`.
 
 fn main() {
+    println!("cargo::rerun-if-changed=build.rs");
     let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if target == "android" || target == "ios" {
         println!("cargo::rerun-if-env-changed=BAYLEE_GATEWAY");

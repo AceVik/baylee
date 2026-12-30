@@ -1,15 +1,13 @@
-# What a Card Is Called
+# How Baylee identifies a card
 
-**Status: [Implemented]** for every handle described here; the open questions
-are marked as such where they come up. This file is normative on card
-identity — `docs/card-dsl.md` points here rather than repeating it, and
-`docs/cards.md` summarises it.
+[Documentation](README.md) › Cards
 
-A card has four names in this system and they are not interchangeable. Most of
-the bugs this document exists to prevent are one of them standing in for
-another: a deck saved under a name that later changed, a client asking for a
-card by a number that meant something else last week, a stack entry labelled
-with a handle that dies when the game does.
+**What this is.** The **normative** reference for card identity and who may
+change it. **For** anyone writing a card, saving a deck or displaying a printing.
+
+**In short.** One set of rules can have many printings and more than one
+name. Use `CardIndex` in the engine, the Oracle ID to match a reprint and
+the printing ID to select a particular edition. Show the player the name.
 
 ## The four names
 

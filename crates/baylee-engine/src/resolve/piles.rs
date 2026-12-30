@@ -173,6 +173,7 @@ pub(super) fn finish_split(
     library: PlayerId,
     receiver: PlayerId,
 ) {
+    state.begin_team_search(library);
     for &card in found {
         let Some(owner) = state
             .object(card)
@@ -189,6 +190,7 @@ pub(super) fn finish_split(
         let _ = state.move_object(card, to, ZonePosition::Top, Cause::Effect);
     }
     state.shuffle_library(library);
+    state.finish_team_search(library);
 }
 
 /// Resumes `Effect::ChoosePlayerFrom` with the player its controller chose:

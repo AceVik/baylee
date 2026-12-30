@@ -17,7 +17,7 @@ card!(
     oracle_id = "b401a490-d25f-4029-bb91-8999e140c6a1",
     scryfall_id = "6e75470f-fe57-4b6e-a76b-5daf9d9caf0b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Armed with Proof",
         mana_cost = mana!("{2}{W}"),

@@ -1,13 +1,17 @@
-# Deck Import/Export Format
+# Importing and exporting decks
 
-**Status: [Implemented].** The row grammar below is
-`crates/baylee-core/src/deckrow.rs`, and it is what the gateway stores, what
-the deck builder writes and what an import reads — one parser, so a deck that
-round-trips through a text file is the deck that never left. The documents
-around it — four formats, their detection, and a registry of deck links — are
-`crates/baylee-deckio`, and the deck builder's Import and Export dialogs are
-their one user (`baylee-client-core/src/deckbuilder/transfer.rs`, drawn by
-`baylee-client/src/buildui/transfer.rs`).
+[Documentation](README.md) › Decks
+
+**What this is.** The deck file and link formats Baylee reads and writes.
+**For** developers adding an importer, exporter or deck source.
+
+**In short.** A document contains sections of card rows. The client handles
+the document format. The deck builder and gateway use the same
+[row parser](../crates/baylee-core/src/deckrow.rs).
+
+The client passes documents to [the format library](../crates/baylee-deckio/src/lib.rs)
+through `baylee-client-core/src/deckbuilder/transfer.rs`. The dialogs live
+in `baylee-client/src/buildui/transfer.rs`.
 
 `baylee-deckio` is pure: it links `baylee-core`, `serde`, `serde_json`,
 `serde-saphyr` and `thiserror`, builds for `wasm32-unknown-unknown`, knows no

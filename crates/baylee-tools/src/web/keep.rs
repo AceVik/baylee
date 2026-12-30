@@ -205,7 +205,7 @@ impl Visits {
 
     /// The first visit: a forged catalog is offered, and a game is played.
     fn a_game_is_played(&mut self, forged: Vec<u8>) -> Result<String> {
-        let catalog = address("catalog.bin");
+        let catalog = address(baylee_media::PLANE_CATALOG);
         self.drive.stands_in(HashMap::from([(catalog, forged)]))?;
         self.visit()?;
         self.until("hear of the forged catalog", |drive| {
@@ -269,7 +269,7 @@ impl Visits {
             .iter()
             .map(|(name, film)| (address(name), film.clone()))
             .collect();
-        there.insert(address("catalog.bin"), catalog);
+        there.insert(address(baylee_media::PLANE_CATALOG), catalog);
         self.drive.stands_in(there)?;
         self.visit()?;
         self.until("keep the newer film", |drive| {
@@ -278,7 +278,10 @@ impl Visits {
                 let name = path.strip_prefix("vista/");
                 name.is_some_and(|name| films.contains_key(name))
             };
-            Ok(kept.contains_key("vista/catalog.bin") && kept.keys().any(is_film))
+            Ok(
+                kept.contains_key(&format!("vista/{}", baylee_media::PLANE_CATALOG))
+                    && kept.keys().any(is_film),
+            )
         })?;
         self.tell("a signed catalog and its film are kept");
         self.enter_the_lobby()?;

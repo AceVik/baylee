@@ -23,9 +23,11 @@ mod event_groups;
 mod events;
 pub(crate) mod first_tap;
 mod flanking;
+pub(crate) mod influence;
 mod lane_effects2;
 mod lane_triggers;
 mod matching;
+pub(crate) mod printed_conditions;
 mod provoke;
 mod radiation;
 mod return_keywords;
@@ -390,6 +392,40 @@ pub(crate) const fn intervening_clause(ability: &'static AbilityDef) -> Option<C
     }
 }
 
+/// The reader's optional exert cost and its "when you do" clause
+/// (CR 508.1g, 701.43d). Only this complete ability is an attack cost.
+/// A resolving instruction to exert or an activation cost stays independent.
+/// The empty slice means that only ordinary exertion listeners can fire.
+#[must_use]
+pub fn attack_exertion(ability: &AbilityDef) -> Option<&'static [baylee_cards_dsl::Effect]> {
+    use baylee_cards_dsl::{Effect, Filter, ReflexiveEvent};
+    let AbilityDef::Triggered {
+        trigger: Trigger::Attacks(Filter::This),
+        zone: TriggerZone::Battlefield,
+        condition: None,
+        targets: None,
+        effects:
+            [
+                Effect::MayDo {
+                    effects: [Effect::ExertSource],
+                },
+                tail @ ..,
+            ],
+        ..
+    } = ability
+    else {
+        return None;
+    };
+    matches!(
+        tail,
+        [] | [Effect::Reflexive {
+            when: ReflexiveEvent::ExertedThis,
+            ..
+        }]
+    )
+    .then_some(tail)
+}
+
 /// Matches new journal entries (from `from_seq` onward) against all
 /// triggered abilities on the battlefield.
 #[must_use]
@@ -442,7 +478,7 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
             })
         });
     }
-    if state.two_headed_giant()
+    if state.shared_turns()
         && events
             .iter()
             .any(|entry| matches!(entry.event, GameEvent::StepChanged { .. }))
@@ -2030,6 +2066,11 @@ fn collect_for_objects(
         }
         let uses_counter_links = crate::resolve::linked_counters::uses_links(&list.abilities);
         for (index, ability) in list.abilities.iter().enumerate() {
+            // COMPAT(rules_revision 9): older games stacked the cost as
+            // an attack trigger, even if the player would decline.
+            if state.rules_revision >= 9 && attack_exertion(ability).is_some() {
+                continue;
+            }
             let Some(firing) = shared_step::for_collection(state, ability) else {
                 continue;
             };

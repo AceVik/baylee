@@ -609,7 +609,7 @@ fn a_granted_abilitys_options_are_the_grantors() {
 /// unless the note beside the question tells.
 #[test]
 fn a_bearer_with_modes_of_its_own_is_not_guessed_at() {
-    let bearer = permanent(1, "Inspirit, Flagship Vessel");
+    let bearer = permanent(1, "Charming Prince");
     let id = bearer.id;
     let mut row = ability(9, id, "Hunter's Axe", 0);
     if let Some(StackItem::Ability { ability, .. }) = &mut row.stack_item {

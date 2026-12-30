@@ -92,6 +92,7 @@ mod phyrexian_altar;
 mod phyrexian_lens;
 mod phyrexian_vault;
 mod rejuvenation_chamber;
+mod replicating_ring;
 mod ring_of_gix;
 mod runed_arch;
 mod s_s_botany_bay;

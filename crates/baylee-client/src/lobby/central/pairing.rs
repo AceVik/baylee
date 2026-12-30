@@ -531,7 +531,7 @@ pub(in crate::lobby) fn follow(state: &mut LobbyState, mailbox: &Mailbox, link: 
                     return;
                 }
             }
-            links::propose(state, &url);
+            links::propose(state, mailbox, &url);
             return;
         }
         state.lobby.tell_refusal(Phrase::PairSignedIn, &[]);

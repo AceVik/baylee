@@ -23,7 +23,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::FriendsForever,
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sophina, Spearsage Deserter",
         mana_cost = mana!("{2}{R}{W}"),

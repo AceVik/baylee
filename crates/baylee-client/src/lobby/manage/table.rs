@@ -131,7 +131,13 @@ fn lay_out(room: Room, table: &Table) -> Layout {
             .rows
             .iter()
             .filter_map(|row| row.cells.get(at))
-            .map(|cell| wide(&cell.text, size(kit)))
+            .map(|cell| {
+                let caption = cell
+                    .caption
+                    .as_deref()
+                    .map_or(0.0, |s| wide(s, kit.m.small));
+                wide(&cell.text, size(kit)).max(caption)
+            })
             .fold(0.0_f32, f32::max)
     };
     // What each needs, and what it would have.
@@ -913,6 +919,21 @@ fn draw_cell(commands: &mut Commands, kit: Kit, cell: &Cell, place: Place, first
         .id();
     if let Some(hint) = &cell.hint {
         blocks::hinted(commands, kit, drawn, hint);
+    }
+    if let Some(label) = &cell.caption {
+        commands.entity(drawn).with_child((
+            Text::new(label),
+            tf(kit.fonts, kit.m.small),
+            TextColor(kit.look().muted),
+            TextLayout::no_wrap(),
+            ElideText::new(label),
+            Node {
+                max_width: percent(100),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
     }
     if let Some(share) = cell.bar {
         let bar = commands

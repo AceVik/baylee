@@ -9,13 +9,6 @@ enum Reveal {
     Forced,
 }
 
-impl Reveal {
-    /// A forced reveal changes allegiance but grants no special action.
-    const fn grants_action(self) -> bool {
-        matches!(self, Self::Voluntary)
-    }
-}
-
 #[derive(Clone)]
 pub(in crate::state) struct Deal {
     pub(super) table: TraitorTable,
@@ -78,7 +71,7 @@ impl Deal {
         self.table.revealed = Some(self.traitor);
         self.forced = how == Reveal::Forced;
         self.table.shared = !self.forced;
-        self.action_due = how.grants_action();
+        self.action_due = true;
     }
 
     fn loyal(&self, seat: PlayerId) -> bool {
@@ -243,6 +236,14 @@ impl GameState {
         self.deal().is_some_and(|deal| {
             deal.traitor == seat && (deal.table.revealed.is_none() || deal.action_due)
         })
+    }
+
+    pub(crate) fn pass_reveal_action(&mut self, seat: PlayerId) {
+        if let Some(VariantState::Traitor(deal)) = &mut self.variant
+            && deal.traitor == seat
+        {
+            deal.action_due = false;
+        }
     }
 
     pub(crate) fn turn_up(&mut self, seat: PlayerId) -> bool {

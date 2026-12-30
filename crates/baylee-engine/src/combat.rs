@@ -61,13 +61,15 @@ pub(crate) use damage::{collect_combat_damage, prepare_damage_step, unpreventabl
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ManaReach {
     pub primary: u64,
-    pub partner: Option<(PlayerId, u64)>,
+    pub others: [Option<(PlayerId, u64)>; 2],
 }
 
 impl ManaReach {
     pub(crate) fn of(self, player: PlayerId) -> u64 {
-        self.partner
-            .filter(|&(id, _)| id == player)
+        self.others
+            .into_iter()
+            .flatten()
+            .find(|&(id, _)| id == player)
             .map_or(self.primary, |(_, amount)| amount)
     }
 }

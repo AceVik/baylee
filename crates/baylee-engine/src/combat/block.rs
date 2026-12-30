@@ -454,7 +454,7 @@ pub fn block_options(
         defending,
         super::ManaReach {
             primary: mana_reach,
-            partner: None,
+            others: [None; 2],
         },
     )
 }

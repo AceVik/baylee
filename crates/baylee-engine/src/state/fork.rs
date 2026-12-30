@@ -200,7 +200,15 @@ impl GameState {
         } = self;
         // The card sampler cannot replace a role deal or its pending offers.
         match variant {
-            None | Some(super::variant::VariantState::Star) => {}
+            None
+            | Some(
+                super::variant::VariantState::Star
+                | super::variant::VariantState::Emperor(_)
+                | super::variant::VariantState::Archenemy(_),
+            ) => {}
+            Some(super::variant::VariantState::Hidden(_)) => {
+                return Err(ForkRefusal::Continuation("hidden teams"));
+            }
             Some(super::variant::VariantState::Traitor(_)) => {
                 return Err(ForkRefusal::Continuation("role deal"));
             }

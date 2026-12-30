@@ -11,7 +11,7 @@ card!(
     oracle_id = "b5582be1-6c2f-4052-80da-bf8f1913567b",
     scryfall_id = "24e23a06-4ed3-4948-aca5-fbdda03f4f2a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glory-Bound Initiate",
         mana_cost = mana!("{1}{W}"),

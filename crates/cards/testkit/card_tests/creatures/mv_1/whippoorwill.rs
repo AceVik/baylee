@@ -232,3 +232,31 @@ fn whippoorwill_damage_to_the_creature_cannot_be_prevented() {
     );
     assert!(in_exile(&e, P1, grizzly_bears()), "and it was exiled");
 }
+
+#[test]
+fn whippoorwill_leaves_time_to_respond_after_death() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    let card = card_index("84050a10-e1f1-413e-aa21-5c1f47bb2a64");
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[card],
+            &[grizzly_bears()],
+            &[lightning_bolt()],
+            &[],
+        );
+        let bears = on_battlefield(&e, P1, grizzly_bears()).unwrap();
+        whip(&mut e, bears);
+        fill_pools(&mut e);
+        cast_with_floating(&mut e, P0, lightning_bolt());
+        aim_at(&mut e, P0, bears);
+        pass_until(&mut e, |e| lk::zone_of(e, bears) != Zone::Battlefield);
+        if revision >= 9 {
+            assert_eq!(lk::zone_of(&e, bears), Zone::Graveyard);
+            assert!(!stack_is_empty(&e));
+            pass_until(&mut e, stack_is_empty);
+        }
+        assert_eq!(lk::zone_of(&e, bears), Zone::Exile);
+    }
+}

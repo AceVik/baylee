@@ -1451,23 +1451,19 @@ async fn ready_and_wait(
         ),
     }
     say!("the mind answered its check");
+    let every = Duration::from_secs(1);
+    match by {
+        Standing::Guest(session) => lobby.be_ready(session, &chair.game_id, every).await?,
+        Standing::Delegated(chair) => lobby.be_chair_ready(chair, every).await?,
+    }
+    // A program that started this bridge waits for these words before it
+    // starts the room (`ladder4`).
+    say!("the chair is ready");
     match by {
         Standing::Guest(session) => {
-            lobby
-                .wait_for_start(session, &chair.game_id, Duration::from_secs(1))
-                .await?;
+            lobby.wait_for_start(session, &chair.game_id, every).await?;
         }
-        Standing::Delegated(chair) => {
-            let Some(status) = lobby.chair_status(chair).await? else {
-                anyhow::bail!("chair is gone");
-            };
-            if status.state == "waiting" && !status.mcp_deck_locked {
-                lobby.chair_ready(chair).await?;
-            }
-            lobby
-                .wait_for_chair_start(chair, Duration::from_secs(1))
-                .await?;
-        }
+        Standing::Delegated(chair) => lobby.wait_for_chair_start(chair, every).await?,
     }
     Ok(())
 }

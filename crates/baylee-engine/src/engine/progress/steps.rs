@@ -265,6 +265,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     fn remember_combat_attackers(&mut self) {
         let active = self.state.turn.active;
         let entries = std::mem::take(&mut self.state.combat.declared_against_players);
+        if self.state.archenemy().is_some() {
+            let history = &self.state.per_turn.attacked;
+            for member in self.active_heads() {
+                self.state.players[usize::from(member.get())].last_combat_attacked = entries
+                    .iter()
+                    .filter(|(source, _)| {
+                        history
+                            .iter()
+                            .rev()
+                            .find(|(id, v, _)| *id == source.object && *v == source.version)
+                            .is_some_and(|(_, _, p)| *p == member)
+                    })
+                    .copied()
+                    .collect();
+            }
+            return;
+        }
         let Some(mate) = self.state.other_head(active) else {
             self.state.players[usize::from(active.get())].last_combat_attacked = entries;
             return;
@@ -461,6 +478,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         if next_step == Step::CombatBegin {
+            self.state.begin_defender_choice();
             // A combat phase begins with its beginning of combat step
             // (CR 506.1); a skipped one never reaches it.
             let phases = &mut self.state.per_turn.combat_phases;
@@ -539,6 +557,31 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         player: PlayerId,
         cards: Vec<ObjectId>,
     ) {
+        if self.state.archenemy().is_some() {
+            let mut selected = match self.pending_plan.take() {
+                Some(PlanKind::TeamDiscard(held)) => held,
+                _ => Vec::new(),
+            };
+            selected.push((player, cards));
+            if self
+                .active_heads()
+                .any(|head| head > player && self.ask_cleanup_discard(head))
+            {
+                self.pending_plan = Some(PlanKind::TeamDiscard(selected));
+                return;
+            }
+            let since = self.state.journal.last_seq();
+            for (seat, hand) in selected {
+                if !self.state.has_left(seat) {
+                    for card in hand {
+                        self.state.discard_card(card, seat, Cause::TurnBased, None);
+                    }
+                }
+            }
+            crate::graveyard_order::capture(&mut self.state, since);
+            self.cleanup_ends_the_turns_effects();
+            return;
+        }
         let leader = self.state.turn.active;
         if player == leader
             && let Some(partner) = self.state.other_head(leader)

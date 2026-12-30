@@ -55,19 +55,19 @@ pub(super) fn builder_keys(
 ) {
     // Tower card-sale confirmation stands above the card window (`SHEET + 3`),
     // so Esc dismisses only the confirmation sheet and keys never bleed through.
-    if state.build.confirm_sell.is_some() {
-        if codes.just_pressed(KeyCode::Escape) {
-            state.build.confirm_sell = None;
-        }
+    let picking = state.lobby.builder().picker().is_some();
+    if (state.build.confirm_sell.is_some() || picking) && codes.just_pressed(KeyCode::Escape) {
+        escape_key(state, scrolled);
         keys.clear();
         return;
     }
-    let picking = state.lobby.builder().picker().is_some();
+    if state.build.confirm_sell.is_some() {
+        keys.clear();
+        return;
+    }
     if picking {
         if crate::buildui::reader::room_slot(state).is_some() {
-            if codes.just_pressed(KeyCode::Escape) {
-                state.lobby.room_close_print();
-            } else if codes.just_pressed(KeyCode::KeyF) {
+            if codes.just_pressed(KeyCode::KeyF) {
                 state.build.window_back = !state.build.window_back;
             }
             keys.clear();
@@ -78,15 +78,6 @@ pub(super) fn builder_keys(
             .builder()
             .picker()
             .is_some_and(baylee_client_core::deckbuilder::Picker::set_open);
-        if codes.just_pressed(KeyCode::Escape) {
-            if searching {
-                state.lobby.builder_mut().picker_close_sets();
-            } else {
-                state.lobby.room_close_print();
-            }
-            keys.clear();
-            return;
-        }
         if searching
             && (codes.just_pressed(KeyCode::ArrowDown) || codes.just_pressed(KeyCode::ArrowUp))
         {
@@ -239,6 +230,24 @@ pub(super) fn innermost(state: &LobbyState) -> Option<Open> {
     ]
     .into_iter()
     .find_map(|(open, what)| open.then_some(what))
+}
+
+/// Esc in the builder and in the windows that stand over it, the card sale's
+/// question and the printing picker.
+pub(super) fn escape_key(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled) {
+    if state.build.confirm_sell.is_some() {
+        state.build.confirm_sell = None;
+        return;
+    }
+    let Some(picker) = state.lobby.builder().picker() else {
+        escape(state, scrolled);
+        return;
+    };
+    if picker.set_open() && crate::buildui::reader::room_slot(state).is_none() {
+        state.lobby.builder_mut().picker_close_sets();
+    } else {
+        state.lobby.room_close_print();
+    }
 }
 
 /// Esc in the builder (`KEYBOARD.md` §2.5, §7.7): the innermost thing that

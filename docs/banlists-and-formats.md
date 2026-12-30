@@ -1,13 +1,18 @@
-# Banlists & Formats
+# Deck formats and ban lists
 
-**Status: [Implemented], steps 1 to 3 of the plan below.** The deck *shapes*
-are one pure predicate, `baylee_cards::formats::check` (constructed: at least
-60 cards and 4 copies; Highlander: 100 singletons; Commander: one or two leaders
-that may lead together, 100 singletons with them, every card inside their
-colour identity as the registry records it, back faces included), and the whole
-question is one pure function beside it, `formats::validate` (§"Built: the
-check"). The trained AI's deck generator calls `check`; the deck builder and the
-gateway call `validate`.
+[Documentation](README.md) › Decks
+
+**What this is.** The rules for deciding whether a deck can enter a game.
+**For** deck builder, gateway and training developers.
+
+**In short.** First check the shape of the deck, including its size, copies
+and commanders. Then apply the chosen format and its lists. The deck builder
+and gateway share the [validator](../crates/cards/src/formats/rules.rs).
+
+## Checking the deck
+
+`formats::check` checks the shape alone. `formats::validate` takes the
+rules too. Use the latter for a verdict at a table.
 
 How many copies of a card a deck may hold is `formats::copy_limit(shape, card)`:
 the shape's number, none for a basic land, and for a card that prints its own
@@ -303,7 +308,7 @@ format now keeps the strongest word (`banned`, `restricted`, `legal`,
 printing is out. An ingest forgets the old rows when its first batch is in
 hand, or a lifted ban would win over the new `legal` for ever.
 
-**The table.** `GET /pool/facts` (`docs/protocol.md` §"Pool facts") sends, for
+**The table.** `GET /pool/facts` (`docs/protocol.md` §"Pool facts (GET /pool/facts)") sends, for
 each pool card the catalog knows, its verdicts and its distinct `(set, rarity)`
 pairs, keyed on the registry index. `baylee_cardtext::PoolFacts` is the shape
 both ends read and the seam step 2 stands on: `PoolFacts::of(index)` gives a

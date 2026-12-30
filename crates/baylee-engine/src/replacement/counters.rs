@@ -59,6 +59,7 @@ pub fn counter_multiplier(state: &GameState, target: ObjectId) -> u16 {
             _ => None,
         };
         if let Some((object_filter, factor)) = factor
+            && state.object_in_range(entry.controller, target)
             && eval::matches(
                 object_filter,
                 state,

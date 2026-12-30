@@ -1,9 +1,13 @@
 # Daily and Weekly challenges
 
-Central owns the UTC calendar, attempt reservations, public rankings and
-permanent badges. Every gateway points players at that same authority. Only
-the separately provisioned official bridge may publish, claim or score a task;
-a registered gateway credential is insufficient.
+[Documentation](README.md) › Ways to play
+
+**What this is.** How a task is prepared, played and scored. **For**
+challenge authors and gateway operators.
+
+**In short.** Central keeps one calendar in UTC and records attempts,
+rankings and permanent badges. Only the official bridge can publish, claim
+or score a task. Registering a gateway alone gives it none of those rights.
 
 ## Private packages and certificates
 
@@ -129,7 +133,7 @@ executor also names the builds the connected agents offer. The attached engine i
 again before receiving the private preset. No player selects a binary or path.
 A new ordinary game uses the current build, never a retained one; a running
 game resumed after an update goes on on the build that began it, which an agent
-may keep for that alone (`docs/protocol.md` §"Which side checks the protocol").
+may keep for that alone (`docs/protocol.md` §"Which side checks the protocol (#271)").
 This supports retained executors with the same wire and preset schema; a protocol
 upgrade needs a compatible retained execution host before those tasks can run:
 a challenge's executor is still held to this build's protocol.

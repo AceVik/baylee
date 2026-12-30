@@ -279,6 +279,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.close_mana_window().map(|_| ())
             }
             (Pending::Priority { player: p, .. }, PlayerAction::PassPriority) if *p == player => {
+                self.state.pass_reveal_action(player);
+                self.state.record_team_pass(player, self.passes == 0);
                 self.passes += 1;
                 Ok(())
             }
@@ -853,6 +855,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (Pending::ChoosePlayer { player: p, .. }, PlayerAction::ChoosePlayer(chosen))
                 if *p == player =>
             {
+                if self.state.choosing_defender() {
+                    self.state.choose_defender(Some(chosen));
+                    self.awaiting_answer = false;
+                    self.run_until_choice();
+                    return Ok(());
+                }
                 if self
                     .cast_wizard
                     .as_ref()
@@ -1708,6 +1716,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // anything that could be.
                     PlanKind::UntapChoice(_)
                     | PlanKind::CleanupDiscard(_)
+                    | PlanKind::TeamDiscard(_)
                     | PlanKind::UntapLimit { .. }
                     | PlanKind::UntapReplacements(_)
                     | PlanKind::BlockTapCost(_) => {
@@ -2321,7 +2330,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             (Pending::YesNo { player: p, .. }, PlayerAction::YesNo(answer)) if *p == player => {
                 if self.attack_sacrifice.is_some() {
-                    return self.answer_attack_phyrexian(answer);
+                    return self.answer_attack_yes_no(answer);
                 }
                 if matches!(self.pending_plan, Some(PlanKind::OwedTokens)) {
                     self.pending_plan = None;

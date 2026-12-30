@@ -1678,6 +1678,11 @@ fn yes_no_words(
             "vote an additional time".into(),
             "do not vote an additional time".into(),
         ),
+        YesNoPrompt::SearchAndShuffle => (
+            "Search your library and shuffle it afterward?".into(),
+            "search and then shuffle".into(),
+            "leave the library untouched".into(),
+        ),
         YesNoPrompt::SearchLibrary => (
             "Search your library? If you do, you'll shuffle it afterward.".into(),
             "search the library".into(),
@@ -1755,6 +1760,14 @@ fn yes_no_words(
         YesNoPrompt::ProliferatePlayer { player } => proliferate_words(*player),
         YesNoPrompt::PayLife { amount, permanent } => pay_life_words(table, *amount, *permanent),
         YesNoPrompt::Miracle { card } => miracle_words(table, *card),
+        YesNoPrompt::Exert { attacker } => (
+            format!(
+                "Exert {} as it attacks? It won't untap during your next untap step.",
+                table.named(*attacker)
+            ),
+            "exert the attacker".into(),
+            "attack without exerting".into(),
+        ),
         YesNoPrompt::RevealForMiracle { card } => (
             format!(
                 "Reveal {} for miracle? Revealing it puts a miracle trigger on the stack; \

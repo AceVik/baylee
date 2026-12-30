@@ -356,6 +356,8 @@ pub enum TargetSpec {
     /// opponent of the chooser. Nobody on the chooser's own turn or a
     /// teammate's.
     ActiveOpponent,
+    /// One other member of the controller's team (CR 102.3, 804.2).
+    AnyTeammate,
 }
 
 /// The permanent whose colors an instruction changes.

@@ -312,6 +312,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 None
             }
+            Pending::Priority { legal, .. } if legal.forced_traitor_action() => None,
             Pending::Priority { player, legal } => {
                 let settings = self.automation(*player);
                 let top = self.state.zones.list(ZoneLocation::Stack).last().copied();
@@ -574,12 +575,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // which nobody is asked anything, so it is the only place a game can
         // loop without a player being able to stop it (see `crate::loops`).
         let mut watch = D::Segment::default();
+        let mut segment_start = 0;
         loop {
             if let Some(result) = self.state.game_end
                 && self.state.has_variant()
             {
                 self.end_game(result);
                 return;
+            }
+            // CR 506.2a. Choose before beginning-of-combat triggers
+            // reach the stack, including after a concession during the ask.
+            if self.state.choosing_defender() {
+                let player = self.state.turn.active;
+                let enemies = self.state.defender_candidates(player);
+                if enemies.len() > 1 {
+                    self.pending = Pending::ChoosePlayer {
+                        player,
+                        options: enemies.iter().collect(),
+                    };
+                    self.awaiting_answer = true;
+                    return;
+                }
+                self.state.choose_defender(enemies.iter().next());
             }
             if self.offer_counter_order() || self.advance_combat_damage() {
                 return;
@@ -617,8 +634,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 continue;
             }
+            if self.state.limits_range() && !watch.confirming() {
+                segment_start = self.state.journal.len();
+            }
             if let Some(period) = watch.observe(|| self.state.loop_signature())
-                && self.on_loop_detected(period)
+                && self.finish_loop(period, segment_start)
             {
                 return;
             }
@@ -956,7 +976,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(crate) fn next_defending_player(&self, after: Option<PlayerId>) -> Option<PlayerId> {
         // CR 805.10d: one declaration for the entire defending team.
         // Camouflage replaces it with separate piles for each player.
-        if self.state.two_headed_giant() && !self.state.per_turn.camouflage {
+        if self.state.shared_turns() && !self.state.per_turn.camouflage {
             if after.is_some() {
                 return None;
             }
@@ -1133,7 +1153,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // has no priority to be given back: it passes to the next player
             // in turn order still in the game (CR 800.4a).
             if self.state.players[usize::from(player.get())].has_lost() {
-                player = self.next_alive_after(player);
+                player = if self.state.archenemy().is_some() {
+                    self.state.next_team_priority(player, self.passes)
+                } else {
+                    self.next_alive_after(player)
+                };
                 self.priority_holder = Some(player);
             }
             self.pending = Pending::Priority {
@@ -1199,7 +1223,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // CR 805.5: the team passes only after both heads pass in
             // succession. Any action resets the count and regrants the
             // actor priority, so the partner always gets another chance.
-            let next = if let Some(partner) = self.state.other_head(current) {
+            let next = if self.state.archenemy().is_some() {
+                self.state.next_team_priority(current, self.passes)
+            } else if let Some(partner) = self.state.other_head(current) {
                 if self.passes % 2 == 1 {
                     partner
                 } else if self.state.is_active_player(current) {
@@ -1233,6 +1259,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(crate) fn end_game(&mut self, result: GameResult) {
         if result.reason == EndReason::Draw {
             self.state.announce_traitor_draw(result);
+            if self.state.hidden_teams().is_some() {
+                self.state.game_end = Some(result);
+            }
         }
         self.pending = Pending::GameOver(result);
         self.awaiting_answer = true;
@@ -1246,6 +1275,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// players still in the game just before `holder` in turn order, because
     /// individual turns pass to [`Engine::next_alive_after`] the passer.
     pub(crate) fn passed_before(&self, seat: PlayerId, holder: PlayerId) -> bool {
+        if self.state.archenemy().is_some() {
+            return self.passes != 0 && self.state.team_passes().contains(seat);
+        }
         if self.state.two_headed_giant() {
             return if self.state.is_opponent(seat, holder) {
                 self.passes >= 2

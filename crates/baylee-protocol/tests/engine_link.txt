@@ -1,4 +1,4 @@
-# engine link revision 5
+# engine link revision 6
 #
 # Every field, enum value and reservation of transport.proto, as protoc
 # compiled it (tests/engine_link.rs). Lines are added, never taken out.
@@ -183,6 +183,7 @@ baylee.v1.GameSetup.seat_guests = 4: type_bool repeated
 baylee.v1.GameSetup.seat_names = 3: type_string repeated
 baylee.v1.GameStaticMsg.game_id = 1: type_string
 baylee.v1.GameStaticMsg.more = 4: type_bytes
+baylee.v1.GameStaticMsg.shared_list = 5: baylee.v1.SharedList
 baylee.v1.GameStaticMsg.statics = 3: type_bytes
 baylee.v1.GameStaticMsg.view_version = 2: type_uint32
 baylee.v1.GuardedAction.action = 3: type_bytes
@@ -316,6 +317,9 @@ baylee.v1.SeatSpec.starting_battlefield = 5: baylee.v1.DeckEntry repeated
 baylee.v1.SeatSpec.starting_hand = 4: baylee.v1.DeckEntry repeated
 baylee.v1.SeatSpec.starting_life = 3: type_int32 optional
 baylee.v1.SeatSpec.team = 7: type_uint32 optional
+baylee.v1.SharedList.commanders = 3: type_uint32 repeated
+baylee.v1.SharedList.main = 1: type_uint32 repeated
+baylee.v1.SharedList.sideboard = 2: type_uint32 repeated
 baylee.v1.SpectatorFrame.envelope = 1: type_bytes
 baylee.v1.SpectatorFrame.unseen = 2: type_bool
 baylee.v1.Spectators.count = 1: type_uint32

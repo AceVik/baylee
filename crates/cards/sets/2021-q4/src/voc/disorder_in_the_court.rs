@@ -11,7 +11,7 @@ card!(
     oracle_id = "5e7586dd-d42e-4ac6-adb8-d46b6cdef923",
     scryfall_id = "07277df0-d306-4c3a-baa7-d7a49332c7dd",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Disorder in the Court",
         mana_cost = mana!("{X}{W}{U}"),

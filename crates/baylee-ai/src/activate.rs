@@ -72,6 +72,21 @@ pub(crate) fn choose(
             }
         })
         .or_else(|| best(view, legal, agent, 0))
+        .or_else(|| {
+            // While both generals guard the emperor, send otherwise
+            // idle creatures to the front. Keep them once a flank opens.
+            let ring = view.table?.emperor?;
+            if view.seat != baylee_view::EmperorTable::emperor(view.seat)
+                || !ring.adjacent.get(usize::from(view.seat.get()))?.is_empty()
+            {
+                return None;
+            }
+            legal
+                .abilities
+                .iter()
+                .copied()
+                .find(|&(_, index)| index == baylee_engine::choice::DEPLOY_CREATURE)
+        })
 }
 
 /// A game-saving activation that cannot wait for the ordinary development

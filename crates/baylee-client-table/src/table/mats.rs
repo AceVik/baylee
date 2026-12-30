@@ -67,6 +67,7 @@ pub(super) fn mat_params(
         },
         ledge_outer: if ledge_outer { 1.0 } else { 0.0 },
         phase_offset: 0.0,
+        fade: 0.0,
     }
 }
 
@@ -369,11 +370,17 @@ pub fn sync_table(
                         warp: Vec4::ZERO,
                         trail: Vec4::ZERO,
                         theme: want_theme,
+                        world: Vec4::ZERO,
                     },
                     veins: images.add(veins),
                     warp,
                     cut,
                     noise: Handle::default(),
+                    still: None,
+                    prior: None,
+                    film_y: None,
+                    film_u: None,
+                    film_v: None,
                 })),
                 Transform::from_xyz(0.0, TABLE_Y, 0.0)
                     .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
@@ -579,6 +586,7 @@ pub fn sync_zones(
         );
         params.motion *= speed;
         params.phase_offset = phase_offset;
+        params.fade = duel.planes.passage().1;
         // Two different colours, not one with a dimmer on it. The mat carries
         // the seat's colour in its own rim and nowhere else, so a tint over
         // the whole thing would put the accent on the felt as well; what the

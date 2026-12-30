@@ -22,3 +22,10 @@ postgres = { max-threads = 6 }
 [[profile.default.overrides]]
 filter = '(package(baylee-gateway) & kind(test)) | package(baylee-db) | package(baylee-realm-store)'
 test-group = 'postgres'
+
+# These start the seat bridge and wait for a line it prints. A line that no longer
+# comes held two whole runs open on 30.12.2026 until somebody stopped the bridge;
+# none of them takes a minute.
+[[profile.default.overrides]]
+filter = 'package(baylee-seat) & kind(test)'
+slow-timeout = { period = "60s", terminate-after = 5 }

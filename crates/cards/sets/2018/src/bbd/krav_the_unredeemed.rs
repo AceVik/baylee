@@ -16,7 +16,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::REGNA_THE_REDEEMER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krav, the Unredeemed",
         mana_cost = mana!("{4}{B}"),

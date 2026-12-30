@@ -566,6 +566,8 @@ impl HeuristicAgent {
             | YesNoPrompt::SacrificeToEnter { .. }
             | YesNoPrompt::AdditionalVote
             | YesNoPrompt::SearchLibrary
+            | YesNoPrompt::SearchAndShuffle
+            | YesNoPrompt::Exert { .. }
             // Their drawn card, shown to nobody: it stays hidden.
             | YesNoPrompt::RevealForMiracle { .. }
             | YesNoPrompt::Generic => false,

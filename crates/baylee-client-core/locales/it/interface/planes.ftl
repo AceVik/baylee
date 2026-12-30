@@ -4,13 +4,11 @@ PlaneFaceBlank = Vuoto
 PlaneFaceChaos = Caos
 PlaneFaceWalk = Viaggio planare
 
-# Planechase, lane D: translate what follows; it is still English.
-
-PlaneRollFree = Free
-PlaneRollWhy = Only in your main phase, while the stack is empty.
-PlaneController = Controlled by { $player }
-LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
-LogPlanarRoll = { $player } rolled the planar die: { $face }
-LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
-LogPlaneswalked = { $player } planeswalked to { $plane }
-LogPlaneStart = The game starts on { $plane }
+PlaneRollFree = Gratis
+PlaneRollWhy = Solo con la priorità nella tua fase principale e con la pila vuota.
+PlaneController = Sotto il controllo di { $player }
+LogPlanarRollYou = { $you_subject } hai tirato il dado planare · { $face }
+LogPlanarRoll = { $player } ha tirato il dado planare · { $face }
+LogPlaneswalkedYou = { $you_subject } hai viaggiato verso { $plane }
+LogPlaneswalked = { $player } ha viaggiato verso { $plane }
+LogPlaneStart = La partita inizia su { $plane }

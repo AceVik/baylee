@@ -165,6 +165,12 @@ pub(crate) enum PlayPress {
     Players(usize),
     /// The sheet's stepper (a phone's Players): one more or fewer.
     StepPlayers(bool),
+    /// Cycle through the possible team sizes for this many chairs.
+    HiddenSizes(bool),
+    /// Number of cards in the initial window.
+    HiddenWindow(bool),
+    /// Change the solo chair or the two sides' starting life.
+    Archenemy(client_core::lobby::play::ArchenemyControl, bool),
     /// The sheet: a template.
     Template(Template),
     /// The sheet: starting life up or down.
@@ -241,7 +247,7 @@ fn protected(
     };
     let listed = state.lobby.games().iter().find(|game| game.id == *id);
     let Some(name) = listed
-        .map(strips::table_name)
+        .map(|game| strips::table_name(game, state.lobby.lang()))
         .or_else(|| state.play.password_name.clone())
     else {
         return;
@@ -1035,12 +1041,27 @@ impl PlayPress {
                 if let Some((draft, _)) = state.play.sheet.as_mut()
                     && draft.template != Template::TwoHeadedGiant
                 {
-                    draft.players = n.clamp(2, 8);
+                    draft.set_players(n);
                 }
             }
             PlayPress::StepPlayers(more) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.step_players(more);
+                }
+            }
+            PlayPress::HiddenSizes(more) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.step_division(more);
+                }
+            }
+            PlayPress::Archenemy(field, more) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.change_archenemy(field, more);
+                }
+            }
+            PlayPress::HiddenWindow(more) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.step_window(more);
                 }
             }
             PlayPress::Template(template) => {

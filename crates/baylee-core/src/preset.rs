@@ -144,8 +144,8 @@ mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod game_type;
 pub use game_type::{
-    GameType, GameTypeRules, HiddenTeamsSettings, Role, SameDeck, SpecialGameType, TraitorSettings,
-    TraitorTable, star_enemies,
+    ArchenemySettings, EmperorRange, EmperorSettings, GameType, GameTypeRules, HiddenTeamsSettings,
+    Role, SameDeck, SpecialGameType, TraitorSettings, TraitorTable, star_enemies,
 };
 mod modes;
 pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableModes};
@@ -382,6 +382,16 @@ impl RoomSetup {
     /// # Errors
     /// A human-readable reason when a setting is outside the supported range.
     pub fn validate(&self, chairs: usize) -> Result<(), String> {
+        if self
+            .game_type
+            .as_ref()
+            .is_some_and(SpecialGameType::limits_range)
+            && self.modes.planechase.is_some()
+        {
+            return Err(
+                "Planechase needs wide range because planes ignore range limits.".to_owned(),
+            );
+        }
         if self.two_headed_giant
             && (!GameType::TwoHeadedGiant.seat_bounds().contains(&chairs)
                 || !matches!(self.starting_life, 30 | 60)

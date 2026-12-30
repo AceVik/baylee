@@ -36,8 +36,8 @@ AlreadyHarnessed = Già imbrigliato: non ha effetto
 HudDoesNotUntap = Non STAPpa
 OpeningHandBattlefieldAsk = Mano iniziale: inizi la partita con questa carta sul campo di battaglia?
 OpeningHandRevealAsk = Mano iniziale: riveli questa carta dalla tua mano iniziale?
-HintClickHand = Clicca una carta nella tua mano
-HintClickBoard = Clicca ciò che scegli
+HintClickHand = Scegli una carta nella tua mano
+HintClickBoard = Scegli direttamente sul tavolo
 HintTypeToFilter = Scrivi per filtrare la lista
 NoAbilities = Nessuna abilità
 LevelShort = LIV { $level }
@@ -160,3 +160,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Mano iniziale: inizi la partita con { $card } sul campo di battaglia con un segnalino fortuna? Se lo fai, esili una carta dalla tua mano.
 LuckOfferYes = Sul campo di battaglia, esilia una carta
 LuckOfferNo = Tienila in mano
+
+ExertAttacker = Stremare questa creatura attaccante? Non STAPperà durante la tua prossima sottofase di STAP.
+
+ExertNamedAttacker = Stremare { $card }? Non STAPperà durante la tua prossima sottofase di STAP.
+
+SearchAndShuffleAsk = Vuoi passare in rassegna il tuo grimorio e poi rimescolarlo?

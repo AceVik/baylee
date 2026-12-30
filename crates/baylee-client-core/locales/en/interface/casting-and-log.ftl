@@ -168,7 +168,7 @@ StackRun = Resolve stack
 StackRunTo = Resolve up to selection
 
 # Stack automation control.
-StackStopHint = Stop before the marked ability. Click again to clear.
+StackStopHint = Stop before the marked ability. Press again to clear.
 
 # Stack automation control.
 StackSelectHint = Select an entry to stop before it.

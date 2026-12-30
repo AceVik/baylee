@@ -57,3 +57,11 @@ fn jace_arcane_strategist_second_draw_counter_and_unblockable_ult() {
     });
     assert_eq!(e.state().players[1].life, 17);
 }
+
+#[test]
+fn jace_arcane_strategist_late_blocking_rule() {
+    baylee_card_testkit::card_tests::blocking_rule::later(
+        card_index("4126bab7-6a2a-43b2-ba65-77299f9bb8cf"),
+        baylee_card_testkit::card_tests::blocking_rule::Source::Loyalty,
+    );
+}

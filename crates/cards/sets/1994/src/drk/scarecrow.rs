@@ -23,9 +23,10 @@ card!(
     ),],
     abilities = &[activated!(
         cost!("{6}", TapSelf),
-        &[Effect::ModifySource {
-            modifier: Modifier::PreventDamageToYouFrom(&CREATURE_WITH_FLYING),
-            duration: Duration::UntilEndOfTurn,
-        }],
+        &[Effect::continuous(
+            &Filter::Any,
+            Modifier::PreventDamageToYouFrom(&CREATURE_WITH_FLYING),
+            Duration::UntilEndOfTurn,
+        )],
     )],
 );

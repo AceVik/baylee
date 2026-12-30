@@ -25,6 +25,18 @@ impl GameState {
     /// The same sequence for instructions that start with a particular
     /// player, for example "starting with you, each player votes".
     pub(crate) fn turn_order_player(&self, first: PlayerId, distance: usize) -> PlayerId {
+        if let Some(boss) = self.archenemy() {
+            return std::iter::once(first)
+                .chain(
+                    self.players
+                        .iter()
+                        .map(|p| p.id)
+                        .filter(|&p| p != first && p != boss),
+                )
+                .chain((first != boss).then_some(boss))
+                .nth(distance % self.players.len())
+                .expect("one place per chair");
+        }
         if let Some(partner) = self.other_head(first) {
             return match distance {
                 0 => first,
@@ -45,6 +57,11 @@ impl GameState {
     /// Inverse of [`Self::apnap_player`] for stable sorts.
     pub(crate) fn apnap_distance(&self, player: PlayerId) -> usize {
         let active = self.turn.active;
+        if self.archenemy().is_some() {
+            return (0..self.players.len())
+                .find(|&n| self.apnap_player(n) == player)
+                .unwrap_or(self.players.len());
+        }
         if let Some(partner) = self.other_head(active) {
             if player == active {
                 return 0;
@@ -64,7 +81,7 @@ impl GameState {
 
     /// Both heads' triggers share one ordering decision (CR 805.7).
     pub(crate) fn trigger_order_group(&self, controller: PlayerId) -> usize {
-        if self.two_headed_giant() {
+        if self.shared_turns() {
             usize::from(!self.is_active_player(controller))
         } else {
             self.apnap_distance(controller)
@@ -155,6 +172,9 @@ impl GameState {
     /// The side a seat plays for (CR 102.3).
     #[must_use]
     pub fn side_of(&self, player: PlayerId) -> Side {
+        if let Some(team) = self.revealed_team(player) {
+            return Side::Team(team);
+        }
         if let Some(table) = self.traitor_table() {
             return Side::Team(if table.barons_side(player) { 1 } else { 2 });
         }
@@ -561,6 +581,7 @@ impl GameState {
     #[must_use]
     pub fn has_left(&self, player: PlayerId) -> bool {
         self.players[usize::from(player.get())].has_lost()
+            || (self.game_end.is_some() && self.emperor_drawn().is_some_and(|s| s.contains(player)))
     }
 
     /// The game becomes day, or day becomes night's opposite (CR 732.1).

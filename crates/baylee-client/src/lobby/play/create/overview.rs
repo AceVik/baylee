@@ -115,7 +115,17 @@ pub(super) fn summary(
             Field::TableLife,
             glyph::HEART,
             Phrase::CreateLife,
-            Some(draft.life.to_string()),
+            Some(draft.archenemy().map_or_else(
+                || draft.life.to_string(),
+                |s| {
+                    let base = draft.template.life();
+                    format!(
+                        "{} / {}",
+                        s.boss_life.unwrap_or(2 * base),
+                        s.ally_life.unwrap_or(base)
+                    )
+                },
+            )),
             Color::srgb(1., 0.54, 0.48),
         ),
         (

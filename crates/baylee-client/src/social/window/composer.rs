@@ -299,7 +299,7 @@ fn suggestions(
         let row = commands
             .spawn((
                 UiButton,
-                ChatPress::Suggestion(i),
+                ChatPress::Suggestion((*label).to_owned()),
                 Node {
                     min_height: least(),
                     align_items: AlignItems::Center,

@@ -11,6 +11,10 @@ impl Overlay for Inner {}
 impl Inner {
     pub(super) fn open(&mut self, _kind: FieldKind, _value: &str) {}
     pub(super) fn close(&mut self) {}
+    pub(super) fn takes_real_keys(&self) -> bool {
+        false
+    }
+    pub(super) fn follow(&mut self, _value: &str, _typed: bool) {}
     pub(super) fn drain(&mut self) -> Vec<SoftKey> {
         Vec::new()
     }

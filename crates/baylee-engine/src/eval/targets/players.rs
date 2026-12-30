@@ -119,6 +119,7 @@ pub fn target_player_options_from(
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::ActiveOpponent
+            | TargetSpec::AnyTeammate
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)
@@ -154,6 +155,9 @@ pub fn target_player_options_from(
         .iter()
         .filter(|p| {
             if p.has_lost()
+                || !state.in_range(you, p.id)
+                || (matches!(spec, TargetSpec::AnyTeammate)
+                    && (p.id == you || state.side_of(p.id) != state.side_of(you)))
                 || state.truce(you, p.id)
                 || protection.everything.contains(p.id)
                 || (self_only && p.id != you)
@@ -168,7 +172,7 @@ pub fn target_player_options_from(
             // different kind of choice (CR 115.1) — and the set is the
             // opponents, so a teammate is out of it as surely as you are.
             if opponents_only && !state.is_opponent(p.id, you)
-                || active_only && p.id != state.turn.active
+                || active_only && !state.can_name_active(p.id)
             {
                 return false;
             }
@@ -250,7 +254,10 @@ pub fn target_player_options_from(
 /// opponent".
 #[must_use]
 pub(crate) const fn names_only_players(spec: &TargetSpec) -> bool {
-    matches!(spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent)
+    matches!(
+        spec,
+        TargetSpec::AnyPlayer | TargetSpec::AnyOpponent | TargetSpec::AnyTeammate
+    )
 }
 
 /// Whether a requirement within these bounds is "target player" and one
@@ -306,6 +313,7 @@ pub fn targeted_players(obj: &GameObject, spec: &TargetSpec) -> baylee_core::ids
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::ActiveOpponent
+            | TargetSpec::AnyTeammate
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)

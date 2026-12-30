@@ -49,16 +49,17 @@ pub(super) fn requirements(record: &[u8]) -> Option<(Variant, bool, u32)> {
         return None;
     }
     let variant = crate::engine::execution::standard_variant(header.preset.house_rules.loop_policy);
-    let specialized = match header.preset.house_rules.game_type {
-        None => false,
-        Some(SpecialGameType::Star | SpecialGameType::Traitor(_)) => true,
-        Some(_) => return None,
-    };
+    let specialized = header.preset.house_rules.game_type.is_some();
     let modes = &header.preset.house_rules.modes;
     if !modes.is_valid() {
         return None;
     }
-    let link = if modes.is_none() {
+    let link = if matches!(
+        header.preset.house_rules.game_type,
+        Some(SpecialGameType::Archenemy(_))
+    ) {
+        baylee_protocol::ARCHENEMY_LINK
+    } else if modes.is_none() {
         0
     } else {
         baylee_protocol::TABLE_MODES_LINK
@@ -143,6 +144,10 @@ mod tests {
         for game_type in [
             SpecialGameType::Star,
             SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+            SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+                sizes: vec![2, 3],
+                top_cards: 7,
+            }),
         ] {
             let header = serde_json::json!({"kind":"header","preset":{"house_rules":{"game_type": game_type}}});
             assert_eq!(

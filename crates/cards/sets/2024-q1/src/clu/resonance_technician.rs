@@ -28,7 +28,7 @@ card!(
     scryfall_id = "1e7c9ff3-9db9-41c0-9c8b-067e694973c5",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Resonance Technician",
         mana_cost = mana!("{3}{U/R}{U/R}"),

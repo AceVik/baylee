@@ -59,6 +59,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .copied()
             .chain(legal.abilities.iter().map(|&(source, _)| source))
             .collect();
+        if self.state.archenemy().is_some() {
+            // A joint declaration and its payment stops are public. Any
+            // card in hand might be a Spirit Guide. Only the payer sees
+            // which of them can actually make mana in the window.
+            sources.extend_from_slice(
+                self.state
+                    .zones
+                    .list(crate::zone::ZoneLocation::Hand(player)),
+            );
+        }
         sources.sort_unstable();
         sources.dedup();
         u64::try_from(sources.len() + legal.granted_actions.len()).unwrap_or(u64::MAX)
@@ -173,7 +183,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .map(|cost| AttackSacrificeCost::from(cost).for_payer(player, tax.player)),
             );
         }
-        if !self.state.can_pay_life(player, taxes.life()) {
+        if !taxes.can_pay_life(&self.state) {
             return Err(EngineError::IllegalAction(
                 "cannot pay life required to declare those attackers",
             ));
@@ -222,7 +232,72 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .push(AttackSacrificeCost::enlist(creature).for_payer(player, payer(creature)));
             }
         }
+        // COMPAT(rules_revision 9): formerly the same clause waited for
+        // priority and asked on resolution. Only declared attackers pay.
+        if self.state.rules_revision >= 9 {
+            for &(id, _) in attackers {
+                let Some(obj) = self.state.object(id) else {
+                    continue;
+                };
+                for (i, ability) in obj.abilities(&self.lookup).iter().enumerate() {
+                    if crate::trigger::attack_exertion(ability).is_some()
+                        && let Ok(index) = u32::try_from(i)
+                        && !crate::layers::ability_is_lost(&self.state, obj, index)
+                    {
+                        sacrifices.push(
+                            AttackSacrificeCost::exert(id, index, obj.version)
+                                .for_payer(player, obj.controller),
+                        );
+                    }
+                }
+            }
+        }
         Ok(AttackCosts { sacrifices, taxes })
+    }
+
+    /// CR 701.43d. Only the clause whose cost was paid creates a reflexive
+    /// trigger. Other exertion listeners see the ordinary journal event.
+    fn exert_attacker(&mut self, attacker: ObjectId, index: u32) {
+        let Some(obj) = self.state.object(attacker) else {
+            return;
+        };
+        let controller = obj.controller;
+        let version = obj.version;
+        let timestamp = obj.timestamp;
+        let list = obj.ability_list(&self.lookup);
+        let Ok(i) = usize::try_from(index) else {
+            return;
+        };
+        let Some(tail) = list
+            .abilities
+            .get(i)
+            .and_then(crate::trigger::attack_exertion)
+        else {
+            return;
+        };
+        let text = list.base_text(i).then(self.state.text_changes.get(
+            baylee_core::ids::DamageSourceRef {
+                object: attacker,
+                version,
+            },
+        ));
+        if crate::resolve::wave4_combat::exert_permanent(
+            &mut self.state,
+            attacker,
+            controller,
+            Cause::Cost,
+        ) && let [
+            baylee_cards_dsl::Effect::Reflexive {
+                effects, target, ..
+            },
+        ] = tail
+        {
+            let mut trigger = crate::trigger::PendingTrigger::reflexive(
+                attacker, controller, timestamp, text, effects, *target,
+            );
+            trigger.source_version = Some(version);
+            self.trigger_queue.push_back(trigger);
+        }
     }
 
     /// Pays the already determined costs with the permanents their controller
@@ -246,7 +321,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 "chosen permanents no longer pay the attack sacrifice cost",
             ));
         }
-        if !self.state.can_pay_life(player, taxes.life()) {
+        if !taxes.can_pay_life(&self.state) {
             return Err(EngineError::IllegalAction(
                 "cannot pay life required to declare those attackers",
             ));
@@ -273,6 +348,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return Ok(());
         }
         self.pay_combat_taxes(&taxes);
+        // Lock in all payments before doing anything irreversible. Exert
+        // before a sacrifice or return cost can remove the same attacker.
+        for payment in &sacrifices {
+            if let AttackCostKind::Exert { index, .. } = payment.cost.kind {
+                self.exert_attacker(payment.cost.source, index);
+            }
+        }
         let mut enlists = Vec::new();
         for payment in sacrifices {
             let payer = payment.cost.payer(player);
@@ -317,7 +399,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         enlists.push((payment.cost.source, enlisted, payer));
                     }
                 }
-                AttackCostKind::Phyrexian { .. } => {}
+                AttackCostKind::Phyrexian { .. } | AttackCostKind::Exert { .. } => {}
             }
         }
         // CR 508.1k: only a creature its cost left under this player's control
@@ -851,12 +933,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         opened: &super::WindowStart,
     ) -> bool {
         self.awaiting_answer = false;
-        let ok = if tapped.is_empty() && !self.state.two_headed_giant() {
+        let ok = if tapped.is_empty() && !self.state.shared_turns() {
             self.declare_blockers_paying(defending, blockers, false)
                 .is_ok()
         } else {
             let rules = combat::BlockRules::new(&self.state);
-            let legal = if self.state.two_headed_giant() {
+            let legal = if self.state.shared_turns() {
                 self.validate_blocks(&rules, defending, blockers, false)
                     .is_ok()
             } else {
@@ -864,7 +946,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.state.combat.is_attacking(a) && rules.can_declare(defending, b, a)
                 })
             };
-            let locked = if self.state.two_headed_giant() {
+            let locked = if self.state.shared_turns() {
                 taxes.clone()
             } else {
                 self.block_taxes(&rules, defending, blockers, false)

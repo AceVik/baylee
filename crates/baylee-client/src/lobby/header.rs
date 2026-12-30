@@ -942,6 +942,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     let mut items = Vec::new();
     if state.central_ready() {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::RankedPlayerProfile.text(lang),
             keys: None,
             destructive: false,
@@ -950,6 +951,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     }
     if state.tower_live() {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::EchoesCollection.text(lang),
             keys: None,
             destructive: false,
@@ -958,6 +960,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     }
     if state.settings_offered(baylee_client_core::settings_map::Section::Account) {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::ShellYourAccount.text(lang),
             keys: None,
             destructive: false,
@@ -966,6 +969,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     }
     if super::lan::offered(state) {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::LanTitle.text(lang),
             keys: None,
             destructive: false,
@@ -974,18 +978,21 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     }
     items.extend([
         MenuItem {
+            glyph: None,
             text: Phrase::ShellKeyOverlay.text(lang),
             keys: Some("?"),
             destructive: false,
             action: Press::Header(HeaderPress::Shortcuts),
         },
         MenuItem {
+            glyph: None,
             text: Phrase::ShellReportProblem.text(lang),
             keys: Some("F8"),
             destructive: false,
             action: Press::Header(HeaderPress::Report),
         },
         MenuItem {
+            glyph: None,
             text: Phrase::FrontAbout.text(lang),
             keys: None,
             destructive: false,
@@ -996,6 +1003,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     // has the way to another gateway there, and the beam a way out.
     if state.covered && super::front::donate::available(state) {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::DonateNav.text(lang),
             keys: None,
             destructive: false,
@@ -1004,6 +1012,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     }
     if state.central_ready() && !state.central_without_gateway() && !state.covered {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::ShellSwitchGateway.text(lang),
             keys: None,
             destructive: false,
@@ -1012,6 +1021,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     }
     if state.central_ready() || state.can_play_online() {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::ShellSignOut.text(lang),
             keys: None,
             destructive: true,
@@ -1020,6 +1030,7 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
     }
     if cfg!(not(target_arch = "wasm32")) && !state.covered {
         items.push(MenuItem {
+            glyph: None,
             text: Phrase::ShellQuit.text(lang),
             keys: None,
             destructive: true,
@@ -1054,6 +1065,7 @@ pub(super) fn popover(
             commands,
             kit,
             [MenuItem {
+                glyph: None,
                 text: Phrase::ShellSwitchGateway.text(lang),
                 keys: None,
                 destructive: false,
@@ -1068,6 +1080,7 @@ pub(super) fn popover(
             commands,
             kit,
             [MenuItem {
+                glyph: None,
                 text: Phrase::ChooseGateway.text(lang),
                 keys: None,
                 destructive: false,

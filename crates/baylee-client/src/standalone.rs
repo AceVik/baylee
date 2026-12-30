@@ -162,15 +162,22 @@ fn run_player() {
 }
 
 /// Android's back button arrives as a browser's back key, which no screen
-/// reads. It means here what Escape means: the topmost thing closes.
+/// reads. It means here what Escape means: the topmost thing closes. What no
+/// Escape leaves, it leaves as a controller's button does.
 // PLATFORM(android): as said.
 #[cfg(target_os = "android")]
-fn back_is_escape(mut keys: MessageMutator<bevy::input::keyboard::KeyboardInput>) {
+fn back_is_escape(
+    mut keys: MessageMutator<bevy::input::keyboard::KeyboardInput>,
+    mut went: MessageWriter<crate::pad::WentBack>,
+) {
     use bevy::input::keyboard::Key;
     for key in keys.read() {
         if key.key_code == KeyCode::BrowserBack || key.logical_key == Key::BrowserBack {
             key.key_code = KeyCode::Escape;
             key.logical_key = Key::Escape;
+            if key.state.is_pressed() && !key.repeat {
+                went.write(crate::pad::WentBack);
+            }
         }
     }
 }
@@ -248,6 +255,7 @@ fn client_app(training: bool) -> App {
     };
 
     let mut app = App::new();
+    baylee_client_table::early::install(&mut app);
     errors::install(&mut app);
     #[cfg(baylee_mobile_pgo)]
     if training {
@@ -399,6 +407,10 @@ fn primary_window() -> Window {
 /// sign in somewhere else would be the worst possible answer to "the network
 /// is down".
 fn seated_host() -> Result<Option<Box<dyn DuelHost>>, BevyError> {
+    #[cfg(feature = "dev-control")]
+    if let Some(host) = crate::host::plane_table().context("Dealing a local plane table")? {
+        return Ok(Some(host));
+    }
     #[cfg(feature = "dev-control")]
     if let Some(host) =
         crate::host::snapshot::from_env().context("Loading a local test snapshot")?

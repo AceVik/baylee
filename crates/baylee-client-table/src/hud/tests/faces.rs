@@ -10,7 +10,7 @@
 /// Typed out a second time on purpose. The point is to hold the loader's
 /// strings against the directory, and a list built from the loader could
 /// only ever agree with it.
-const SHIPPED: [&str; 15] = [
+const SHIPPED: [&str; 16] = [
     "AlegreyaSans-Regular.ttf",
     "AlegreyaSans-Medium.ttf",
     "AlegreyaSans-Bold.ttf",
@@ -26,6 +26,7 @@ const SHIPPED: [&str; 15] = [
     "NotoSans-ko.ttf",
     "NotoSans-zh-hans.ttf",
     "NotoSans-zh-hant.ttf",
+    "NotoEmoji.ttf",
 ];
 
 /// The face that holds only signs of our own. A few outlines need little room,

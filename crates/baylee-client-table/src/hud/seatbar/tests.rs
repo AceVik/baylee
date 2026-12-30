@@ -3,12 +3,110 @@ use baylee_client_core::test_support::ViewBuilder;
 use baylee_view::SeatIdentity;
 
 #[test]
+fn hidden_teams_name_only_face_up_players_and_the_game_menu_checks_public_permission_again() {
+    let mut view = ViewBuilder::new(3).build();
+    let mate = PlayerId::new(1);
+    let mut division = baylee_view::TeamTable {
+        sizes: [2, 1, 0, 0, 0, 0, 0, 0],
+        top_cards: 10,
+        ..Default::default()
+    };
+    division.revealed[1] = Some(1);
+    division.revealed[2] = Some(2);
+    division.sharing[0].insert(mate);
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::HiddenTeams,
+        division: Some(division),
+        roles: None,
+        final_traitor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        archenemy: None,
+        emperor: None,
+    });
+    assert!(with_role(Lang::De, "A".into(), None, &view, view.seat).contains('?'));
+    assert!(with_role(Lang::De, "B".into(), None, &view, mate).contains("Team 1"));
+    let setting = baylee_view::SeatSetting::ShareHand(division.sharing[0]);
+    let mut duel = Duel::default();
+    duel.receive_view(view);
+    duel.game_menu = true;
+    duel.share_from_menu(setting);
+    assert_eq!(duel.take_seat_settings_outbox(), vec![setting]);
+    duel.watching = true;
+    duel.share_from_menu(setting);
+    assert!(duel.seat_settings_outbox().is_empty());
+}
+
+#[test]
+fn emperor_labels_follow_reach_and_local_draws() {
+    use baylee_core::ids::SeatSet;
+    let mut view = ViewBuilder::new(6).build();
+    let me = PlayerId::new(0);
+    let far = PlayerId::new(4);
+    let mut reach = [SeatSet::new(); 6];
+    reach[0] = [0, 1, 5].map(PlayerId::new).into_iter().collect();
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Emperor,
+        roles: None,
+        winners: SeatSet::new(),
+        final_traitor: None,
+        archenemy: None,
+        emperor: Some(baylee_view::EmperorTable {
+            limited: true,
+            choosing_defender: false,
+            reach,
+            adjacent: [SeatSet::new(); 6],
+            defender: None,
+            drawn: [me].into_iter().collect(),
+        }),
+        division: None,
+    });
+    assert!(emperor_hint(&view, Some(me), Lang::En, far, "B".into()).contains("Out of range"));
+    assert!(emperor_name(&view, Lang::De, far, "B".into()).starts_with("Kaiser"));
+    let mut wide = view.clone();
+    let ring = wide.table.as_mut().unwrap().emperor.as_mut().unwrap();
+    ring.limited = false;
+    ring.drawn = SeatSet::new();
+    ring.reach = [(0..6).map(PlayerId::new).collect(); 6];
+    let hint = emperor_hint(&wide, Some(me), Lang::En, far, "B".into());
+    assert!(hint.contains("reach everyone") && !hint.contains("Out of range"));
+    let mut duel = crate::Duel::default();
+    duel.receive_view(wide);
+    let near = PlayerId::new(5);
+    duel.receive_choice(baylee_engine::choice::Pending::ChooseAttackers {
+        player: me,
+        attackers: vec![baylee_core::ids::ObjectId::new(7, 0)],
+        defenders: vec![baylee_core::ids::Defender::Player(near)],
+        required: vec![],
+        alone: vec![],
+        minimum_required: None,
+        limits: vec![],
+    });
+    assert!(attackable(&duel, near));
+    assert!(!attackable(&duel, far));
+    duel.receive_choice(baylee_engine::choice::Pending::ChoosePlayer {
+        player: me,
+        options: vec![near, far],
+    });
+    assert!(!attackable(&duel, near));
+    duel.receive_view(view);
+    let result = baylee_engine::win::GameResult {
+        winner: Some(baylee_engine::win::Victor::Team(2)),
+        reason: baylee_engine::win::EndReason::LastTeamStanding,
+    };
+    assert_eq!(duel.result_for(me, result).winner, None);
+    assert_eq!(duel.result_for(far, result), result);
+}
+
+#[test]
 fn a_role_label_comes_from_the_public_cards_or_the_readers_own_card() {
     use baylee_core::preset::{GameType, Role, TraitorTable};
     let mut view = ViewBuilder::new(5).build();
     let [baron, other] = [1, 2].map(PlayerId::new);
     view.table = Some(baylee_view::TableFacts {
+        division: None,
         final_traitor: None,
+        archenemy: None,
+        emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron,
@@ -133,6 +231,7 @@ fn draw(mut commands: Commands, asked: Res<Asked>, fonts: Res<UiFonts>) {
         asked.lang,
         Some(asked.view.seat),
         Some(&asked.statics),
+        &asked.view,
         seat,
         (asked.role, role_card(&asked.view, seat.player)),
         None,
@@ -676,4 +775,29 @@ fn phase_steps_and_turn_handoff_update_seat_bars_in_place() {
         all_texts.iter().any(|t| t == "17"),
         "opponent life updated to 17"
     );
+}
+
+#[test]
+fn archenemy_identifies_the_combat_declarers() {
+    let [lead, boss, mate, last] = [0, 1, 2, 3].map(PlayerId::new);
+    let mut view = ViewBuilder::new(4).build();
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Archenemy,
+        roles: None,
+        division: None,
+        final_traitor: None,
+        emperor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        archenemy: Some(baylee_view::ArchenemyTable {
+            boss,
+            primary: lead,
+            ally_primary: Some(lead),
+            active_members: [lead, mate, last].into_iter().collect(),
+        }),
+    });
+    let name = |p| with_role(Lang::De, "Name".into(), None, &view, p);
+    assert!(name(boss).contains("Erzfeind"));
+    assert!(name(boss).contains(Phrase::DeclaresBlocks.text(Lang::De)));
+    assert!(name(lead).contains(Phrase::DeclaresAttacks.text(Lang::De)));
+    assert!(!name(last).contains(Phrase::DeclaresAttacks.text(Lang::De)));
 }

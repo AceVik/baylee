@@ -144,7 +144,10 @@ fn press_in_a_question(duel: &mut Duel, object: ObjectId) -> Answer {
         duel.put_the_sheet_down();
         return Answer::Took;
     }
-    if let Some(held) = duel.standing().at_rest() {
+    // Why this very card is no answer says more than that one is due.
+    if let Some(reason) = super::range::rejected_card(duel, object) {
+        duel.last_error = Some(baylee_client_core::i18n::Refusal::Said(reason));
+    } else if let Some(held) = duel.standing().at_rest() {
         duel.say_held(held);
     }
     Answer::Refused

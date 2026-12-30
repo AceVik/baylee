@@ -222,3 +222,68 @@ fn escape_in_table_search_clears_text_then_parks_caret() {
     assert!(state.reads(Chapter::Decks));
     assert_eq!(state.lobby.field(Field::Search), "");
 }
+
+/// Android's Back, where the system types and only this is left of the keys.
+fn back(app: &mut App) {
+    use bevy::ecs::system::RunSystemOnce as _;
+    let went = |mut state: ResMut<LobbyState>, mut scrolled: ResMut<Scrolled>| {
+        crate::lobby::keyboard::go_back(&mut state, &mut scrolled);
+    };
+    app.world_mut().run_system_once(went).expect("the lobby");
+    settle(app);
+}
+
+/// A phone's keyboard goes with the first Back and leaves the caret, for a real
+/// keyboard. The next one leaves the page all the same.
+#[test]
+fn back_leaves_a_page_whose_search_has_the_caret() {
+    let mut app = signed_in();
+    key(&mut app, KeyCode::Digit2, "2", &[]);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        assert!(state.reads(Chapter::Decks));
+        state.lobby.focus_on(Field::DeckSearch);
+        state.lobby.set_field(Field::DeckSearch, "vi");
+    }
+    settle(&mut app);
+    assert!(app.world().resource::<LobbyState>().lobby.typing_here());
+    back(&mut app);
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.reads(Chapter::Decks), "still in the decks");
+    assert!(!state.lobby.typing_here());
+    assert_eq!(state.lobby.field(Field::DeckSearch), "vi", "words kept");
+}
+
+/// In the builder Back closes the innermost thing, one a press.
+#[test]
+fn back_closes_what_is_open_in_the_builder() {
+    let mut app = signed_in();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.build = crate::buildui::BuildUi::opened();
+        state.lobby.build_deck();
+        state.lobby.builder_mut().set_text("goblin");
+        state.build.stats_sheet = true;
+        state.build.rail = true;
+    }
+    settle(&mut app);
+    let open = |app: &App| {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.lobby.screen(), &Screen::Build);
+        (
+            state.build.stats_sheet,
+            state.build.rail,
+            state.lobby.builder().text().to_owned(),
+        )
+    };
+    let words = || "goblin".to_owned();
+    for left in [
+        (false, true, words()),
+        (false, false, words()),
+        (false, false, String::new()),
+        (false, false, String::new()),
+    ] {
+        back(&mut app);
+        assert_eq!(open(&app), left);
+    }
+}

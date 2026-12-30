@@ -18,7 +18,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::ALISAIE_LEVEILLEUR),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Alphinaud Leveilleur",
         mana_cost = mana!("{3}{U}"),

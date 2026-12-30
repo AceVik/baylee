@@ -13,7 +13,7 @@ card!(
     oracle_id = "fcde4643-a212-4a9e-94c3-0a0a95841bc6",
     scryfall_id = "d3677f10-b530-4606-b7c8-a72dd2131160",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Devoted Crop-Mate",
         mana_cost = mana!("{2}{W}"),

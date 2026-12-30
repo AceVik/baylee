@@ -77,7 +77,7 @@ use ownership::{Connection, Ownership};
 /// engine holds its place for the reconnect window (`docs/protocol.md`,
 /// Leaving, and losing the connection).
 /// @ws-query ticket: String required "A single-use ticket bought for this seat with `POST /ws-ticket` and the seat token"
-/// @ws-query `game_types`: String "Comma-separated game types this client understands. Required for Star and Traitor."
+/// @ws-query `game_types`: String "Comma-separated game types this client understands. Required for Star, Traitor, Hidden Teams, Emperor and Archenemy."
 /// @ws-query protocol: u32 required "The protocol the client speaks (`PROTOCOL_VERSION`); another than the table's, or none, is answered with a `HelloAck` that is not compatible. The table's is the gateway's (`GET /info`), or an older one for a game an older engine build began"
 /// @ws-query token: String deprecated "Instead of a ticket, the seat token itself, as clients from before tickets send it; accepted until 2026-10-31 (UTC) and then refused with `401`. A ticket wins when both are sent."
 /// parameters:

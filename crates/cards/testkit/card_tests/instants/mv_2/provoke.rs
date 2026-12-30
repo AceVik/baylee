@@ -89,3 +89,34 @@ fn provoke_untaps_opponent_creature_forces_block_and_draws_a_card() {
     lk::through_combat(&mut engine);
     assert_eq!(lk::life(&engine, P1), 20);
 }
+
+#[test]
+fn provoke_one_block_suffices() {
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[gray_ogre(), index::HILL_GIANT],
+            &[index::GRIZZLY_BEARS, index::BRAVE_THE_SANDS],
+            &[provoke()],
+            &[],
+        );
+        let a = on_battlefield(&e, P0, gray_ogre()).unwrap();
+        let b = on_battlefield(&e, P0, index::HILL_GIANT).unwrap();
+        let blocker = on_battlefield(&e, P1, index::GRIZZLY_BEARS).unwrap();
+        lk::float(&mut e, P0, &[(ManaColor::Green, 2)]);
+        lk::cast_at(&mut e, P0, provoke(), &[blocker], &[]);
+        lk::attack(&mut e, &[a, b]);
+        assert!(
+            e.apply(P1, PlayerAction::DeclareBlockers { blockers: vec![] })
+                .is_err()
+        );
+        let answer = e.apply(
+            P1,
+            PlayerAction::DeclareBlockers {
+                blockers: vec![(blocker, b)],
+            },
+        );
+        assert_eq!(answer.is_ok(), revision >= 9, "{answer:?}");
+    }
+}

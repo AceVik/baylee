@@ -4,7 +4,9 @@
 use super::Session;
 use crate::record::{self, Checked, Line, Recorder, Source};
 use baylee_core::ids::{PlayerId, SeatSet};
-use baylee_core::preset::{HouseRules, RoomSetup, SpecialGameType, TableModes};
+use baylee_core::preset::{
+    HouseRules, PlanarSet, Planechase, RoomSetup, SpecialGameType, TableModes,
+};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_engine::win::EndReason;
 
@@ -23,23 +25,61 @@ fn five_house_players_finish_traitor_and_every_input_replays_exactly() {
 
 #[test]
 fn five_house_players_replay_star_with_planechase_and_five_lands() {
-    play(&SpecialGameType::Star, TableModes::supported());
+    play(&SpecialGameType::Star, planechase_and_five_lands());
 }
 
 #[test]
 fn five_house_players_replay_traitor_with_planechase_and_five_lands() {
     play(
         &SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
-        TableModes::supported(),
+        planechase_and_five_lands(),
     );
 }
 
-fn play(kind: &SpecialGameType, modes: TableModes) {
+#[test]
+fn six_house_players_in_three_hidden_teams_of_two_replay_every_input() {
+    play(
+        &SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+            sizes: vec![2, 2, 2],
+            top_cards: 10,
+        }),
+        TableModes::default(),
+    );
+}
+
+#[test]
+fn six_house_players_in_two_hidden_teams_of_three_replay_every_input_with_both_modes() {
+    play(
+        &SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+            sizes: vec![3, 3],
+            top_cards: 10,
+        }),
+        planechase_and_five_lands(),
+    );
+}
+
+// The seats alternate two different lists, so Same Deck stays off.
+fn planechase_and_five_lands() -> TableModes {
+    TableModes {
+        planechase: Some(Planechase {
+            sets: vec![PlanarSet::First2009],
+        }),
+        five_lands: true,
+        ..TableModes::default()
+    }
+}
+
+fn deal(kind: &SpecialGameType, modes: TableModes) -> baylee_core::preset::GamePreset {
     use baylee_cards::decks::{load_acceptance, preset_for_all};
     let text = include_str!("../../../../../data/acceptance-decks.txt");
     let a = load_acceptance(text, "Allytifact").unwrap();
     let b = load_acceptance(text, "Victory").unwrap();
-    let mut preset = preset_for_all(11, &[&a, &b, &a, &b, &a]);
+    let hidden = matches!(kind, SpecialGameType::HiddenTeams(_));
+    let mut decks = vec![&a, &b, &a, &b, &a];
+    if hidden {
+        decks.push(&b);
+    }
+    let mut preset = preset_for_all(11, &decks);
     preset.house_rules = HouseRules {
         game_type: Some(kind.clone()),
         rules_revision: baylee_core::preset::RULES_REVISION,
@@ -62,6 +102,12 @@ fn play(kind: &SpecialGameType, modes: TableModes) {
         assert!(!preset.house_rules.planar_deck.is_empty());
     }
     preset.validate().unwrap();
+    preset
+}
+
+fn play(kind: &SpecialGameType, modes: TableModes) {
+    let with_modes = !modes.is_none();
+    let preset = deal(kind, modes);
     let mut game = Session::new(&preset).unwrap();
     game.record = Some(Recorder::new(
         &preset,
@@ -84,6 +130,13 @@ fn play(kind: &SpecialGameType, modes: TableModes) {
                     .iter()
                     .all(|enemy| game.state().has_left(enemy))
             );
+        }
+    } else if matches!(kind, SpecialGameType::HiddenTeams(_)) {
+        assert_eq!(result.reason, EndReason::LastTeamStanding);
+        let table = game.spectator_view().table.unwrap().division.unwrap();
+        let winner = table.team(winners[0]).unwrap();
+        for seat in (0..6).map(PlayerId::new) {
+            assert_eq!(table.team(seat).unwrap() == winner, winners.contains(&seat));
         }
     } else {
         assert_eq!(result.reason, EndReason::LastTeamStanding);
@@ -116,7 +169,7 @@ fn play(kind: &SpecialGameType, modes: TableModes) {
             inputs += 1;
         }
     }
-    assert_eq!(answered.len(), 5);
+    assert_eq!(answered.len(), preset.seats.len());
     assert_eq!(rolls > 0, with_modes);
     let replayed = record::replay_exact(&bytes).unwrap();
     assert_eq!(replayed.checked, Checked::Exact);

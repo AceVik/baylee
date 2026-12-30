@@ -466,8 +466,20 @@ pub(super) fn draw(
             commands.entity(second).add_child(honours);
         }
     }
-    if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest || state.offline.is_some())
-    {
+    let game = &state.lobby.games()[chair.index];
+    let side = teams::side(game, lang, at, seat.team);
+    let mut under = under.filter(|_| !seat.host || seat.guest || state.offline.is_some());
+    if matches!(
+        game.setup.game_type,
+        Some(baylee_core::preset::SpecialGameType::Archenemy(_))
+    ) {
+        let label = match under {
+            Some((description, _)) if !chair.low => format!("{side} · {description}"),
+            _ => side.clone(),
+        };
+        under = Some((label, tokens::GOLD));
+    }
+    if let Some((said, ink)) = under {
         let l = parts::line(commands, kit, &said, kit.m.small, ink);
         if chair.low {
             commands.entity(l).insert(TextLayout::no_wrap());
@@ -486,21 +498,12 @@ pub(super) fn draw(
     }
     commands.entity(header).add_child(identity);
     commands.entity(card).add_child(header);
-    let game = &state.lobby.games()[chair.index];
-    let side = seat.team.map_or_else(
-        || Phrase::RoomTeamFree.text(lang).to_owned(),
-        |t| teams::label(game, lang, t),
-    );
     let setup = state
         .lobby
         .room_draft()
         .filter(|_| game.yours)
         .map_or(&game.setup, |d| &d.setup);
-    let life = setup
-        .seats
-        .get(usize::from(at))
-        .and_then(|s| s.life)
-        .unwrap_or(setup.starting_life);
+    let life = teams::life(setup, at);
     let deck = if seat.deck.is_empty() {
         Phrase::RoomNoDeck.text(lang)
     } else {
@@ -515,7 +518,7 @@ pub(super) fn draw(
             Phrase::RoomSeatLife
         })
         .fill(lang, &[&life.to_string()]),
-        if game.yours {
+        if game.yours && game.setup.game_type.is_none() {
             Phrase::RoomTeamMoveHint
         } else {
             Phrase::RoomPlayerDetails

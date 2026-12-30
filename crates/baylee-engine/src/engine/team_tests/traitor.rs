@@ -22,6 +22,7 @@ fn preset(n: usize, seed: u64, settings: TraitorSettings) -> GamePreset {
     let board = [GRIZZLY_BEARS, forest(), KARN_THE_GREAT_CREATOR];
     let mut preset = table_preset(&vec![None; n], &vec![&board[..]; n], seed);
     preset.house_rules.starting_player = None;
+    preset.house_rules.rules_revision = baylee_core::preset::RULES_REVISION;
     preset.house_rules.game_type = Some(SpecialGameType::Traitor(settings));
     preset
 }
@@ -58,11 +59,7 @@ fn options(game: &Game, seat: PlayerId) -> Vec<(GrantedActionId, ObjectId)> {
         .granted_actions
         .into_iter()
         .filter_map(|offer| {
-            if let GrantedActionKind::RevealTraitor {
-                choice: Some(choice),
-                ..
-            } = offer.effect
-            {
+            if let Some((Some(choice), _)) = offer.effect.traitor_choice() {
                 Some((offer.id, choice.object))
             } else {
                 None
@@ -429,7 +426,7 @@ fn a_phased_out_baron_protects_the_shared_total_but_a_phased_out_traitor_does_no
 }
 
 #[test]
-fn a_hidden_traitor_is_forced_up_without_the_ability_keeps_life_and_board_and_wins_alone() {
+fn a_forced_traitor_keeps_life_and_board_and_can_destroy_one_nonland_before_passing() {
     let (mut engine, [baron_seat, traitor, peasant, other]) = game(0);
     let bear = theirs(&engine, traitor, GRIZZLY_BEARS);
     engine.state.change_life(traitor, -3, Cause::Effect);
@@ -438,7 +435,15 @@ fn a_hidden_traitor_is_forced_up_without_the_ability_keeps_life_and_board_and_wi
         engine.state.traitor_table().unwrap().revealed,
         Some(traitor)
     );
-    assert!(options(&engine, traitor).is_empty());
+    let target = theirs(&engine, peasant, GRIZZLY_BEARS);
+    reveal(&mut engine, traitor, target);
+    assert!(
+        engine
+            .state
+            .zones
+            .list(ZoneLocation::Graveyard(peasant))
+            .contains(&target)
+    );
     assert_eq!(life(&engine, traitor), 17);
     assert_eq!(theirs(&engine, traitor, GRIZZLY_BEARS), bear);
     assert!(engine.state.is_opponent(traitor, peasant));
@@ -449,6 +454,58 @@ fn a_hidden_traitor_is_forced_up_without_the_ability_keeps_life_and_board_and_wi
         engine.game_result().unwrap().winner,
         Some(Victor::Player(traitor))
     );
+}
+
+#[test]
+fn a_forced_reveal_can_counter_a_spell_or_ability_once_at_the_first_priority() {
+    for kind in [ObjectKind::Spell, ObjectKind::AbilityOnStack] {
+        let (mut game, [baron, traitor, other, _]) = game(0);
+        let name = game.state.names.intern("test");
+        let target = game
+            .state
+            .create_bare(other, kind, name, ZoneLocation::Stack);
+        game.apply(baron, PlayerAction::Concede).unwrap();
+        reveal(&mut game, traitor, target);
+        assert!(game.state.zones.stack_is_empty());
+        assert!(!game.state.has_reveal_action(traitor));
+    }
+}
+
+#[test]
+fn holds_stop_for_a_forced_reveal_and_passing_that_priority_forfeits_the_action() {
+    use crate::choice::PriorityHold;
+    for hold in [
+        PriorityHold::PassWhenNothingToDo,
+        PriorityHold::UntilEndOfTurn { turn: 1 },
+    ] {
+        let (mut game, [baron, traitor, ..]) = game(0);
+        game.apply(traitor, PlayerAction::SetPriorityHold(hold))
+            .unwrap();
+        game.apply(baron, PlayerAction::Concede).unwrap();
+        until_priority(&mut game, traitor);
+        assert!(matches!(game.pending(), Pending::Priority { legal, .. }
+            if legal.granted_actions.iter().any(|g| matches!(g.effect, GrantedActionKind::ForcedTraitor { .. }))));
+        let id = options(&game, traitor)[0].0;
+        game.apply(traitor, PlayerAction::PassPriority).unwrap();
+        assert!(!game.state.has_reveal_action(traitor));
+        assert!(options(&game, traitor).is_empty());
+        assert!(
+            game.apply(traitor, PlayerAction::TakeGrantedAction { id })
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn a_forced_reveal_with_nobody_else_left_wins_at_once() {
+    let (mut engine, [_, traitor, ..]) = game(0);
+    for seat in &mut engine.state.players {
+        if seat.id != traitor {
+            seat.life = 0;
+        }
+    }
+    assert_eq!(play_out(&mut engine).winner, Some(Victor::Player(traitor)));
+    assert!(matches!(engine.pending(), Pending::GameOver(_)));
 }
 
 #[test]

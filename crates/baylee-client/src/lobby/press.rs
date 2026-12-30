@@ -3,6 +3,7 @@
 
 use super::clicks::{on_to, sign_out, to_the_gateways};
 use super::systems::keep_gateways;
+pub(super) mod subject;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
@@ -184,7 +185,10 @@ impl SharedPress {
             SharedPress::ConfirmDestructive
                 if matches!(
                     state.confirmation,
-                    Some(confirm::Destructive::SignOutGuest { .. })
+                    Some(
+                        confirm::Destructive::SignOutGuest { .. }
+                            | confirm::Destructive::SignOut { .. }
+                    )
                 ) =>
             {
                 if let Some(confirm::Destructive::SignOutGuest {
@@ -252,6 +256,11 @@ impl SharedPress {
 /// Carries out a press, whatever made it: a click (`clicks`), a key on a
 /// focused control (`focusing`), a shell key (`shortcuts`).
 pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
+    // The chairs form a single edit. Don't start another command in the
+    // gap between a seat change and its acknowledgement.
+    if cx.state.team_batch.is_some() {
+        return;
+    }
     let Some(press) = cx.state.as_meant(press) else {
         return;
     };

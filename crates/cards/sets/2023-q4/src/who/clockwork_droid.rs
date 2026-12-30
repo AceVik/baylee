@@ -10,7 +10,7 @@ card!(
     index = index::CLOCKWORK_DROID,
     oracle_id = "0aa875dc-89ae-4e7a-b10d-aadde8e2b95c",
     scryfall_id = "9b4fa6d0-dc2d-4903-bbba-6cf83be2b187",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clockwork Droid",
         mana_cost = mana!("{2}"),

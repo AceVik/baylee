@@ -853,12 +853,7 @@ impl Writer<'_> {
                 Phrase::LogPlanarRollYou,
                 Phrase::LogPlanarRoll,
                 vec![Piece::plain(
-                    match face {
-                        PlanarFace::Blank => Phrase::PlaneFaceBlank,
-                        PlanarFace::Chaos => Phrase::PlaneFaceChaos,
-                        PlanarFace::Planeswalk => Phrase::PlaneFaceWalk,
-                    }
-                    .text(self.wording.lang),
+                    crate::planeworld::face_name(*face).text(self.wording.lang),
                 )],
             ),
             LogEvent::Planeswalked {

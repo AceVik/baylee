@@ -11,6 +11,49 @@
 use super::Preferences;
 use serde_json::Value;
 
+/// These three tags have the same strict account envelope. An optional
+/// addition intended for those clients belongs in preferences, whose
+/// unknown keys they already carry through a save.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Account052To054 {
+    version: u32,
+    gateways: Vec<String>,
+    preferences: Value,
+    legacy: Option<baylee_account::data::LegacyData>,
+    #[serde(default)]
+    chat: baylee_account::chat::ChatArchive,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    deck_library: Option<baylee_account::decks::LibraryRef>,
+}
+
+#[test]
+fn clients_052_to_054_and_this_client_can_each_save_after_the_other() {
+    use baylee_account::data::AccountData;
+    let old = Account052To054 {
+        version: 1,
+        gateways: vec!["https://example.org".into()],
+        preferences: serde_json::json!({"reduce_motion":true, "older":[1,2]}),
+        legacy: None,
+        chat: baylee_account::chat::ChatArchive::default(),
+        deck_library: None,
+    };
+    let mut now = AccountData::read(&serde_json::to_vec(&old).unwrap()).unwrap();
+    let mut settings = Preferences::from_account(now.preferences.clone());
+    assert!(settings.reduce_motion);
+    settings
+        .rest
+        .insert("newer".into(), serde_json::json!({"choice":42}));
+    now.preferences = baylee_account::saved_over(&now.preferences, own(&settings)).unwrap();
+    let mut again: Account052To054 = serde_json::from_slice(&now.write().unwrap()).unwrap();
+    assert_eq!(again.preferences["older"], old.preferences["older"]);
+    assert_eq!(again.gateways, old.gateways);
+    again.preferences["reduce_motion"] = false.into();
+    let restored = AccountData::read(&serde_json::to_vec(&again).unwrap()).unwrap();
+    assert_eq!(restored.preferences["newer"]["choice"], 42);
+    assert_eq!(restored.preferences["reduce_motion"], false);
+}
+
 const OLDER: [(&str, &str); 2] = [
     ("0.4.4", include_str!("older_documents/0.4.4.json")),
     ("0.5.0", include_str!("older_documents/0.5.0.json")),

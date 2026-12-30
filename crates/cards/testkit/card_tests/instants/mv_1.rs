@@ -170,6 +170,7 @@ mod scare_tactics;
 mod scent_of_ivy;
 mod sea_kings_blessing;
 mod searing_touch;
+mod secrets_of_the_key;
 mod seedling_charm;
 mod serene_sunset;
 mod shallow_grave;

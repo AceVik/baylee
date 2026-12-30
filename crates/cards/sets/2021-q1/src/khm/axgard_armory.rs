@@ -3,10 +3,7 @@
 //! Oracle: {T}: Add {W}.
 //! Oracle: {1}{R}{R}{W}, {T}, Sacrifice this land: Search your library for an Aura card and/or an Equipment card, reveal them, put them into your hand, then shuffle.
 //! Set: KHM #250 — Kaldheim | Scryfall ID: f9c77d35-8418-48fb-b7d7-7cfa763545c5 | Oracle ID: bce30fd0-ed1e-495d-9149-6a4c81c45c7b
-// IMPLEMENTED — enters tapped (EnterModifier::Tapped), taps for {W}, and the
-// sacrifice activation searches for up to two cards matching the printed
-// "Aura card and/or an Equipment card" filter, into hand (revealed, then
-// shuffled, both derived).
+// IMPLEMENTED
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
@@ -26,13 +23,13 @@ card!(
         mana_ability!(&[Effect::mana(ManaColor::White, 1)]),
         activated!(
             cost!("{1}{R}{R}{W}", TapSelf, SacrificeSelf),
-            &[Effect::SearchLibrary {
-                filter: &Filter::Or(&[
-                    Filter::HasSubtype(subtypes::enchantment::AURA),
-                    Filter::HasSubtype(subtypes::artifact::EQUIPMENT),
-                ]),
-                finds: &[Find::HAND, Find::HAND],
-                optional: true,
+            &[Effect::SearchLibraryEach {
+                filters: &[
+                    &Filter::HasSubtype(subtypes::enchantment::AURA),
+                    &Filter::HasSubtype(subtypes::artifact::EQUIPMENT),
+                ],
+                find: &Find::HAND,
+                optional: false,
             }]
         ),
     ],

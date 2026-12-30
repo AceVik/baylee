@@ -353,6 +353,13 @@ fn choose_cards_line(
         // both are "spend what you have to help pay", and a line saying
         // so is the difference between a question and a puzzle.
         ChoicePrompt::Delve => Phrase::DelveToHelpPay.text(lang).to_string(),
+        ChoicePrompt::OpeningHandAction => if max == 0 {
+            Phrase::OpeningPass
+        } else {
+            Phrase::OpeningAction
+        }
+        .text(lang)
+        .to_string(),
         // Crew is not "choose between one and three": the number that
         // decides is the creatures' total power, and the engine refuses
         // an answer short of it, so the line says the total.
@@ -577,6 +584,7 @@ fn choice_noun(reason: ChoicePrompt) -> Phrase {
         | ChoicePrompt::DrawReplacement
         | ChoicePrompt::LifeGainReplacement
         | ChoicePrompt::Vote
+        | ChoicePrompt::OpeningHandAction
         | ChoicePrompt::Generic => Phrase::NounCards,
     }
 }
@@ -1220,6 +1228,7 @@ fn yes_no_line(
         }
         YesNoPrompt::AdditionalVote => Phrase::AdditionalVoteAsk.text(lang).to_string(),
         YesNoPrompt::SearchLibrary => Phrase::SearchLibraryAsk.text(lang).to_string(),
+        YesNoPrompt::SearchAndShuffle => Phrase::SearchAndShuffleAsk.text(lang).to_string(),
         YesNoPrompt::OpeningHandBattlefield => {
             Phrase::OpeningHandBattlefieldAsk.text(lang).to_string()
         }
@@ -1251,6 +1260,10 @@ fn yes_no_line(
         }
         YesNoPrompt::PayPact { cost } => Phrase::PayPact.fill(lang, &[&cost.to_string()]),
         YesNoPrompt::Miracle { .. } => Phrase::CastForMiracle.text(lang).to_string(),
+        YesNoPrompt::Exert { attacker } => name(attacker).map_or_else(
+            || Phrase::ExertAttacker.text(lang).to_string(),
+            |name| Phrase::ExertNamedAttacker.fill(lang, &[&name]),
+        ),
         YesNoPrompt::RevealForMiracle { card } => name(card).map_or_else(
             || Phrase::RevealForMiracle.text(lang).to_string(),
             |name| Phrase::RevealNamedForMiracle.fill(lang, &[&name]),

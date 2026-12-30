@@ -13,23 +13,22 @@ pub struct GrantedRevision {
     lang: Lang,
     generation: u64,
     seq: Option<u64>,
-    pad: bool,
+    bare: bool,
 }
 
-// Planechase, lane D: the planar roll (`GrantedActionKind::RollPlanarDie`) has
-// its button on the plane's plate and is left out of this menu's offers.
-
 /// Current offers belong only to this seat's priority, including mana payment.
-pub fn granted_offers(duel: &Duel) -> &[GrantedActionOffer] {
-    duel.interaction
-        .as_ref()
-        .and_then(|i| i.legal_actions())
-        .map_or(&[], |legal| legal.granted_actions.as_slice())
+pub fn granted_offers(duel: &Duel) -> std::borrow::Cow<'_, [GrantedActionOffer]> {
+    granted::menu(
+        duel.interaction
+            .as_ref()
+            .and_then(|i| i.legal_actions())
+            .map_or_default(|legal| legal.granted_actions.as_slice()),
+    )
 }
 
 /// Pointer, touch and keyboard share the same draft and revalidation.
 pub fn granted_click(duel: &mut Duel, action: MenuAction) {
-    let offers = granted_offers(duel).to_vec();
+    let offers = granted_offers(duel).into_owned();
     match action {
         MenuAction::ToggleGrantedActions => {
             if duel.granted_menu.open {
@@ -80,7 +79,7 @@ pub fn granted_keys(fired: crate::keys::Fired, duel: &mut Duel) -> bool {
     if !duel.granted_menu.open {
         return false;
     }
-    let offers = granted_offers(duel).to_vec();
+    let offers = granted_offers(duel).into_owned();
     duel.granted_menu.sync(&offers);
     if !duel.granted_menu.open {
         return false;
@@ -123,7 +122,7 @@ fn recipient(
     lang: Lang,
     faces: &crate::cardtext::CardTexts,
 ) -> Option<String> {
-    if let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect {
+    if let Some((choice, counter)) = offer.effect.traitor_choice() {
         let Some(source) = choice else {
             return Some(Phrase::RevealTraitor.text(lang).to_owned());
         };
@@ -189,14 +188,14 @@ pub fn sync_granted_sheet(
         granted::Draft::default()
     } else {
         let mut menu = duel.granted_menu.clone();
-        menu.sync(granted_offers(&duel));
+        menu.sync(&granted_offers(&duel));
         menu
     };
     if menu != duel.granted_menu {
         duel.granted_menu = menu;
     }
     let lang = Lang::of(&settings.lang);
-    let pad = hand.signs().is_some();
+    let bare = hand.marks() != crate::pad::Marks::Keys;
     let generation = faces.generation();
     let seq = duel.view.as_ref().map(|v| v.seq);
     let offers = granted_offers(&duel);
@@ -204,11 +203,11 @@ pub fn sync_granted_sheet(
     // a `Debug` string formatted on every frame.
     if revision.as_ref().is_some_and(|r| {
         r.menu == duel.granted_menu
-            && r.offers == offers
+            && r.offers == *offers
             && r.lang == lang
             && r.generation == generation
             && r.seq == seq
-            && r.pad == pad
+            && r.bare == bare
     }) {
         return;
     }
@@ -218,7 +217,7 @@ pub fn sync_granted_sheet(
         lang,
         generation,
         seq,
-        pad,
+        bare,
     });
     for entity in &existing {
         commands.entity(entity).try_despawn();
@@ -269,6 +268,11 @@ pub fn sync_granted_sheet(
             Text::new(
                 if offers
                     .iter()
+                    .any(|o| matches!(o.effect, GrantedActionKind::ForcedTraitor { .. }))
+                {
+                    Phrase::ForcedTraitorHint.text(lang)
+                } else if offers
+                    .iter()
                     .any(|o| matches!(o.effect, GrantedActionKind::RevealTraitor { .. }))
                 {
                     Phrase::RevealTraitorHint.text(lang)
@@ -292,8 +296,8 @@ pub fn sync_granted_sheet(
         &duel,
         lang,
         sheet,
-        offers,
-        pad,
+        &offers,
+        bare,
     );
     spawn_granted_footer(
         &mut commands,
@@ -311,11 +315,11 @@ fn spawn_granted_rows(
     lang: Lang,
     sheet: Entity,
     offers: &[GrantedActionOffer],
-    pad: bool,
+    bare: bool,
 ) {
     for (index, offer) in offers.iter().enumerate() {
         let digit = digit_of(index).unwrap_or('·').to_string();
-        let digit = if pad { String::new() } else { digit };
+        let digit = if bare { String::new() } else { digit };
         let face = offer.ability.and_then(|a| faces.face(a.card, 0));
         let mut blocks = Vec::new();
         if let Some(face) = face {
@@ -337,7 +341,10 @@ fn spawn_granted_rows(
             answer: index,
             blocks: Some(blocks),
             line: None,
-            cost: (!matches!(offer.effect, GrantedActionKind::RevealTraitor { .. }))
+            cost: offer
+                .effect
+                .traitor_choice()
+                .is_none()
                 .then(|| cost(offer, lang)),
             mark: RowMark::Key,
         };

@@ -1,0 +1,14 @@
+Archenemy = Archenemy
+ArchenemySeat = Posto dell’arcinemico
+ArchenemyLife = Vita dell’arcinemico
+AllyLife = Vita per alleato
+ArchenemyRules = Senza intrighi. L’arcinemico inizia e vince se sconfigge tutti gli alleati. Gli alleati vincono se sconfiggono l’arcinemico. Giocano il turno insieme e ognuno conserva i propri punti vita e il proprio mana. Il capitano dichiara attaccanti e bloccanti per la squadra.
+AllyLeader = Capitano
+ArchenemyAlly = Alleato
+DeclaresAttacks = Dichiara gli attaccanti
+DeclaresBlocks = Dichiara i bloccanti
+AlliesTurn = Turno degli alleati
+ArchenemyTurn = Turno dell’arcinemico
+ArchenemySameDeck = Stesso mazzo per tutti
+OpeningAction = Usa una carta della mano iniziale o passa
+OpeningPass = Nessuna azione iniziale disponibile. Continua.

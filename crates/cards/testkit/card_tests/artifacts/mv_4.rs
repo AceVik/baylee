@@ -31,6 +31,7 @@ mod cumber_stone;
 mod cursed_rack;
 mod cyclopean_tomb;
 mod demonmail_hauberk;
+mod detective_s_satchel;
 mod diamond_kaleidoscope;
 mod dingus_egg;
 mod dingus_staff;

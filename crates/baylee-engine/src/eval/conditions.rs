@@ -587,7 +587,7 @@ pub fn condition_holds_with_context(
         }
         Condition::OpponentControlCount(filter, min) => (0..state.players.len())
             .map(|i| PlayerId::new(i as u8))
-            .filter(|id| state.is_opponent(*id, you))
+            .filter(|id| state.is_opponent(*id, you) && state.in_range(you, *id))
             .any(|them| {
                 state
                     .battlefield_seen()
@@ -617,7 +617,9 @@ pub fn condition_holds_with_context(
             state.zones.list(ZoneLocation::Hand(you)).len() <= max as usize
         }
         Condition::HandSizeAtTurnStartAtMost(max) => {
-            let size = if state.other_head(state.turn.active) == Some(you) {
+            let size = if let Some(start) = state.member_start(you) {
+                start.hand
+            } else if state.other_head(state.turn.active) == Some(you) {
                 state.per_turn.other_head.hand_size_at_start
             } else {
                 state.per_turn.hand_size_at_start

@@ -66,6 +66,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         if !challenge::valid(preset) {
             return None;
         }
+        let engine = Engine::with_detection(preset, R::default()).ok()?;
+        let teams: Vec<_> = engine.state().players.iter().map(|s| s.team).collect();
         let seats: Vec<SeatKind> = preset
             .seats
             .iter()
@@ -82,12 +84,11 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
                             "",
                             seat_byte(i),
                         ))
-                        .with_teams(preset.seats.iter().map(|s| s.team).collect()),
+                        .with_teams(teams.clone()),
                 )),
                 _ => Some(SeatKind::Human),
             })
             .collect::<Option<_>>()?;
-        let engine = Engine::with_detection(preset, R::default()).ok()?;
         let table_seed = table_seed_of(preset, engine.state());
         let log = GameLog::new(engine.state());
         let mut session = Self {
@@ -119,7 +120,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
                 .enumerate()
                 .map(|(seat, spec)| own_prints(preset, seat, spec))
                 .collect(),
-            teams: preset.seats.iter().map(|s| s.team).collect(),
+            teams,
             house_answered: vec![None; preset.seats.len()],
             policy_acts: vec![Vec::new(); preset.seats.len()],
             settings_made: vec![0; preset.seats.len()],
@@ -171,6 +172,12 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     }
 }
 
+#[cfg(test)]
+mod archenemy;
+#[cfg(test)]
+mod emperor;
+#[cfg(test)]
+mod hidden;
 #[cfg(test)]
 mod star;
 #[cfg(test)]

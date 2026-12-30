@@ -305,7 +305,9 @@ pub(super) fn exec_immediate(
         }
         // CR 104.4c.
         Effect::DrawGame => {
-            if state.game_end.is_none() {
+            if state.game_end.is_none() && state.limits_range() {
+                state.game_end = Some(state.emperor_draw([you].into_iter().collect()));
+            } else if state.game_end.is_none() {
                 state.game_end = Some(crate::win::GameResult {
                     winner: None,
                     reason: crate::win::EndReason::Draw,
@@ -1465,6 +1467,10 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::AtNextEndStep { effects } | Effect::AtNextCleanup { effects } => {
+            if state.archenemy().is_some() && matches!(op, Effect::AtNextEndStep { .. })
+                && super::active::remember(state, res, effects) {
+                return None;
+            }
             // A source's own departure trigger may find its exact public-zone
             // successor (CR 400.7e). Remember that incarnation for the delayed
             // action (CR 603.7c), not the former battlefield incarnation.
@@ -2627,7 +2633,8 @@ pub(super) fn exec_immediate(
             {
                 return None;
             }
-            let bound_seats = resolution_bound_seats(state, res, you, &modifier);
+            let bound_seats = super::active::controller(state, res, filter)
+                .or_else(|| resolution_bound_seats(state, res, you, &modifier));
             if matches!(bound_seats.as_deref(), Some([])) {
                 return None;
             }
@@ -3636,12 +3643,10 @@ pub(super) fn exec_immediate(
             // for their team, not two consecutive combats (CR 805.8).
             let mut covered = baylee_core::ids::SeatSet::new();
             for player in players_of(player, state, you, res) {
-                if let Some(partner) = state.other_head(player) {
-                    if covered.contains(player) {
-                        continue;
-                    }
-                    covered.insert(partner);
+                if covered.contains(player) {
+                    continue;
                 }
+                for member in state.turn_members(player) { covered.insert(member); }
                 let skips = &mut state.players[usize::from(player.get())].combats_to_skip;
                 if let Some(next) = skips.checked_add(1) {
                     *skips = next;
@@ -3658,9 +3663,7 @@ pub(super) fn exec_immediate(
                 if covered.contains(player) {
                     continue;
                 }
-                if let Some(partner) = state.other_head(player) {
-                    covered.insert(partner);
-                }
+                for member in state.turn_members(player) { covered.insert(member); }
                 state.pending_skips.push((player, part));
             }
             None
@@ -3741,7 +3744,13 @@ pub(super) fn exec_immediate(
                 None => state.names.intern("emblem"),
             };
             let id = state.create_bare(you, ObjectKind::Emblem, name, ZoneLocation::Command(you));
+            // COMPAT(rules_revision 9): older emblems lost the type chosen
+            // by the ability creating them. The emblem owns the choice.
+            let chosen = (state.rules_revision >= 9)
+                .then_some(res.subject.chosen_subtype)
+                .flatten();
             if let Some(obj) = state.object_mut(id) {
+                obj.chosen_subtype = chosen;
                 // No card prints an emblem's list.
                 obj.take_abilities(crate::object::AbilityList {
                     acquisition: 0,
@@ -5952,6 +5961,20 @@ pub(super) fn resolution_condition(
             res.rule_context(),
             filter,
         ),
+        // COMPAT(rules_revision 9): a bestowed Aura that left in
+        // response used to forget which form its ability came from.
+        Condition::SourceMatches(filter)
+            if state.rules_revision >= 9 && eval::permanent_property(filter) =>
+        {
+            eval::condition_with_event(
+                state,
+                res.controller,
+                res.rule_context(),
+                condition,
+                source_version(state, res),
+                None,
+            )
+        }
         Condition::SourceMatches(Filter::PowerAtLeast(n)) => {
             state
                 .object(res.on_stack)

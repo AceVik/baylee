@@ -83,6 +83,7 @@ pub trait CentralPrefs: Send + Sync {
 /// a recovery copy after a failed account save.
 #[derive(Default)]
 struct DeviceShelf {
+    unreadable: serde_json::Map<String, serde_json::Value>,
     labels: BTreeMap<String, Labels>,
     variants: BTreeMap<String, Vec<DeckFormatVariant>>,
     stats: BTreeMap<String, DeckPlayStats>,
@@ -94,6 +95,7 @@ struct DeviceShelf {
 impl DeviceShelf {
     fn swap(&mut self, prefs: &mut Preferences) {
         use std::mem::swap;
+        swap(&mut self.unreadable, &mut prefs.unreadable);
         swap(&mut self.labels, &mut prefs.deck_labels);
         swap(&mut self.variants, &mut prefs.deck_variants);
         swap(&mut self.stats, &mut prefs.deck_stats);
@@ -546,7 +548,13 @@ mod tests {
             },
         );
         assert!(p.value.to_json().contains("Secret"));
+        p.value.unreadable.insert(
+            "deck_labels".into(),
+            serde_json::json!({"next":"Private account label"}),
+        );
         let device = p.device_json();
+        assert!(!device.contains("Private account label"));
+        assert!(p.value.to_json().contains("Private account label"));
         assert!(!device.contains("Secret"));
         assert!(!device.contains("private"));
         assert!(!device.contains("Forest"));

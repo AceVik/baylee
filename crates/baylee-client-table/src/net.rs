@@ -1419,7 +1419,7 @@ mod tests {
         assert_eq!(
             ticket("http://127.0.0.1:28766").socket_url("t1"),
             format!(
-                "ws://127.0.0.1:28766/games/0199-abc/ws?ticket=t1&protocol={}&game_types=Star,Traitor",
+                "ws://127.0.0.1:28766/games/0199-abc/ws?ticket=t1&protocol={}&game_types=Star,Traitor,HiddenTeams,Emperor,Archenemy",
                 baylee_protocol::PROTOCOL_VERSION
             )
         );
@@ -1433,7 +1433,7 @@ mod tests {
         assert_eq!(
             ticket("https://play.example/").socket_url("t1"),
             format!(
-                "wss://play.example/games/0199-abc/ws?ticket=t1&protocol={}&game_types=Star,Traitor",
+                "wss://play.example/games/0199-abc/ws?ticket=t1&protocol={}&game_types=Star,Traitor,HiddenTeams,Emperor,Archenemy",
                 baylee_protocol::PROTOCOL_VERSION
             )
         );

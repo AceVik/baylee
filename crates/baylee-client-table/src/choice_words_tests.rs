@@ -183,8 +183,8 @@ fn the_note_beside_a_question_reaches_the_rows() {
     use baylee_view::RulesFace;
 
     let card = |name: &str| entry(name).card;
-    let (bearer, axe) = (card("Inspirit, Flagship Vessel"), card("Hunter's Axe"));
-    let mut permanent = printed(1, 0, "Inspirit, Flagship Vessel", 0);
+    let (bearer, axe) = (card("Charming Prince"), card("Hunter's Axe"));
+    let mut permanent = printed(1, 0, "Charming Prince", 0);
     permanent.card.as_mut().expect("a card").index = bearer;
     permanent.rules = Some(RulesFace {
         card: bearer,

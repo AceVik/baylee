@@ -254,6 +254,13 @@ pub(super) fn mask_non_priority_single_choice(
         }
         Pending::YesNo { prompt, source, .. } => {
             let answer = match prompt {
+                // The library stays hidden until the player accepts the search.
+                YesNoPrompt::SearchAndShuffle => Some(true),
+                // The old records only ask after an attack trigger resolves.
+                YesNoPrompt::Exert { attacker } => Some(
+                    baylee_ai::HeuristicAgent::new(baylee_ai::AIProfile::default())
+                        .exert_attacker(view, *attacker),
+                ),
                 // The reveal at the draw (CR 702.94a) exists from rules
                 // revision 1 only, so no game the net learned from asks it.
                 // Revealed, the card is cast or not by its trigger's own
@@ -3599,4 +3606,39 @@ fn counter_kind_demand_score(
             sign * base
         })
         .sum()
+}
+
+#[test]
+fn exert_attacker_keeps_the_house_answer_in_the_encoded_menu() {
+    use crate::features4::{encode_candidates4, encode_state4};
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    let mut dragon = token(1, 0, "Glorybringer", 4, 4);
+    dragon.rules = Some(RulesFace {
+        card: baylee_core::generated::index::GLORYBRINGER,
+        face: 0,
+    });
+    let pending = Pending::YesNo {
+        player: PlayerId::new(0),
+        prompt: YesNoPrompt::Exert {
+            attacker: dragon.id,
+        },
+        source: None,
+    };
+    for victim in [false, true] {
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, [dragon.clone()])
+            .with_battlefield(1, victim.then(|| token(2, 1, "Beast", 4, 4)))
+            .build();
+        let state = encode_state4(&view, Some(&pending), None, &[]);
+        let menu = encode_candidates4(&state, &view, &pending);
+        assert_eq!(menu.candidates.len(), 2);
+        let mut logits = [0.0, 0.0];
+        mask_non_priority_single_choice(&menu, &mut logits, &view, &pending, None);
+        for (choice, logit) in menu.candidates.iter().zip(logits) {
+            assert_eq!(
+                logit.is_finite(),
+                choice.action == Some(PlayerAction::YesNo(victim))
+            );
+        }
+    }
 }

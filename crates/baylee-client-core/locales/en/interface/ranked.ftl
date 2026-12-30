@@ -9,7 +9,7 @@ RankedTitle = Ranked play
 RankedModeEntry = Play a 1v1 match for player and deck Elo.
 RankedBoard = Leaderboards
 RankedStandings = Standings
-RankedStandingOpenProfile = Click to open the full profile
+RankedStandingOpenProfile = Press to open the full profile
 RankedBoardLoading = Updating…
 # Arguments: league
 RankedLeagueSelection = League: { $league }

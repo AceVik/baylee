@@ -22,7 +22,34 @@ pub(super) fn for_collection(
     ability: &'static AbilityDef,
 ) -> Option<Firing<'static>> {
     let mut firing = triggered_parts(ability)?;
-    if state.two_headed_giant() && is_step(firing.trigger) {
+    // "When this creature enters, if [colour] was spent to cast it"
+    // cannot ask for targets when that condition is false (CR 603.4).
+    // The effect itself checks it again on resolution.
+    // COMPAT(rules_revision 9): these entries only checked on resolution.
+    if state.rules_revision >= 9
+        && let AbilityDef::Triggered {
+            trigger: Trigger::ETB,
+            condition: None,
+            targets: Some(_),
+            effects:
+                [
+                    Effect::IfCondition {
+                        condition:
+                            check @ Condition::AmountAtLeast(Amount::ManaColorSpentToCast(_), 1),
+                        otherwise: [],
+                        ..
+                    },
+                ],
+            ..
+        } = ability
+    {
+        firing.condition = Some(*check);
+    }
+    // COMPAT(rules_revision 9): "draw ... if" was checked at damage too.
+    if state.rules_revision >= 9 && super::printed_conditions::draw_if(ability).is_some() {
+        firing.condition = None;
+    }
+    if state.shared_turns() && is_step(firing.trigger) {
         firing.condition = None;
     }
     Some(firing)
@@ -51,6 +78,22 @@ fn active_target_filter(spec: TargetSpec) -> Option<&'static Filter> {
         )) => Some(other),
         _ => None,
     }
+}
+
+/// A reflexive ability has no step trigger of its own. Kitt Kanto's
+/// "that player" still refers to the turn that created the ability.
+pub(crate) fn reflexive_target(
+    state: &GameState,
+    parent: ObjectId,
+    mut req: TargetReq,
+) -> TargetReq {
+    if state.archenemy().is_some()
+        && let Some(filter) = active_target_filter(req.spec)
+        && let Some(player) = stack_subject(state, parent)
+    {
+        req.spec = TargetSpec::ObjectControlledBy(filter, player);
+    }
+    req
 }
 
 fn reads_target(req: TargetReq) -> bool {
@@ -105,7 +148,7 @@ fn reads_condition(condition: &Condition) -> bool {
 
 /// The printed pool uses `ActivePlayer` for "that player" on step triggers,
 /// including inside payment alternatives and conditional instructions.
-fn reads_effects(effects: &'static [Effect]) -> bool {
+fn reads_effects(effects: &'static [Effect], archenemy: bool) -> bool {
     let mut reads = false;
     Effect::walk(effects, &mut 0, &mut |effect| {
         reads |= match effect {
@@ -149,6 +192,9 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
                 controlled_by: Some(who),
                 ..
             } => refers_to_player(*who),
+            Effect::ReflexiveTrigger { targets, .. } if archenemy => {
+                targets.is_some_and(reads_target)
+            }
             Effect::IfCondition { condition, .. } => reads_condition(condition),
             Effect::ToggleTapAll { filter }
             | Effect::ReturnAllToHand { filter, .. }
@@ -162,7 +208,7 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
     reads
 }
 
-fn reads_player(ability: &AbilityDef, condition: Option<Condition>) -> bool {
+fn reads_player(ability: &AbilityDef, condition: Option<Condition>, archenemy: bool) -> bool {
     condition.as_ref().is_some_and(reads_condition)
         || match ability {
             AbilityDef::Triggered {
@@ -172,15 +218,15 @@ fn reads_player(ability: &AbilityDef, condition: Option<Condition>) -> bool {
                 third_targets,
                 ..
             } => {
-                reads_effects(effects)
+                reads_effects(effects, archenemy)
                     || [*targets, *second_targets, *third_targets]
                         .into_iter()
                         .flatten()
                         .any(reads_target)
             }
-            AbilityDef::ModalTriggered { modes, .. } => modes
-                .iter()
-                .any(|mode| reads_effects(mode.effects) || mode.targets.is_some_and(reads_target)),
+            AbilityDef::ModalTriggered { modes, .. } => modes.iter().any(|mode| {
+                reads_effects(mode.effects, archenemy) || mode.targets.is_some_and(reads_target)
+            }),
             _ => false,
         }
 }
@@ -216,14 +262,14 @@ fn matches_player(
 /// A read-only view for the second head's condition. Ordinary games,
 /// unconditional triggers and a captain's own rules need no projection.
 pub(crate) fn for_condition(state: &GameState, player: Option<PlayerId>) -> Option<Box<GameState>> {
-    let player = player.filter(|&p| p != state.turn.active)?;
+    let player = player.filter(|&p| p != state.turn.active || state.archenemy().is_some())?;
     let mut projected = Box::new(state.clone());
     projected.per_turn.other_head.step_subject = Some(player);
     Some(projected)
 }
 
 pub(super) fn bind_players(state: &GameState, triggers: &mut Vec<PendingTrigger>) {
-    let mut second_view = None;
+    let mut other_views = [None, None, None, None];
     let mut additional = Vec::new();
     triggers.retain_mut(|t| {
         let Some(ability) = t
@@ -236,20 +282,21 @@ pub(super) fn bind_players(state: &GameState, triggers: &mut Vec<PendingTrigger>
         let Some(firing) = triggered_parts(ability).filter(|f| is_step(f.trigger)) else {
             return true;
         };
-        let multiple = reads_player(ability, firing.condition);
+        let multiple = reads_player(ability, firing.condition, state.archenemy().is_some());
         let mut keep = false;
-        for player in state.heads(state.turn.active) {
+        for player in state.turn_members(state.turn.active) {
             if !matches_player(state, t, firing.trigger, player) {
                 continue;
             }
             if firing.condition.is_some() {
-                if player != state.turn.active && second_view.is_none() {
-                    second_view = for_condition(state, Some(player));
-                }
-                let view = if player == state.turn.active {
+                let view = if player == state.turn.active && state.archenemy().is_none() {
                     state
                 } else {
-                    second_view.as_deref().unwrap_or(state)
+                    let slot = &mut other_views[usize::from(player.get())];
+                    if slot.is_none() {
+                        *slot = for_condition(state, Some(player));
+                    }
+                    slot.as_deref().unwrap_or(state)
                 };
                 let mut context = crate::eval::live_context(view, t.source);
                 context.text = t.text;
@@ -283,7 +330,7 @@ pub(super) fn bind_players(state: &GameState, triggers: &mut Vec<PendingTrigger>
 
 /// The stack copy keeps this identity even if the source leaves play.
 pub(crate) fn stack_subject(state: &GameState, on_stack: ObjectId) -> Option<PlayerId> {
-    if !state.two_headed_giant() {
+    if !state.shared_turns() {
         return None;
     }
     let object = state.object(on_stack)?;

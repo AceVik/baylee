@@ -244,6 +244,7 @@ fn the_pools_targets_are_a_population_this_client_can_read() {
                     TargetSpec::PlayerWhoAttackedThisTurn
                     | TargetSpec::ActiveOpponent
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
+                    | TargetSpec::AnyTeammate
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => &Filter::Any,
                 };
                 let probe = match &req.spec {

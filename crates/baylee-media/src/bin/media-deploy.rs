@@ -3,7 +3,7 @@
 //! yes/no decision are passed to the later jobs.
 #![forbid(unsafe_code)]
 
-use baylee_media::{Catalog, MAX_SIGNED_BYTES, baseline, hex, verify_release};
+use baylee_media::{Catalog, MAX_SIGNED_BYTES, PLANE_CATALOG, baseline, hex, verify_release};
 use std::{error::Error, process::Command, str};
 
 const BRANCH: &str = "refs/heads/media-v1";
@@ -54,15 +54,37 @@ fn read_previous(parent: &str) -> Result<Catalog> {
     // growing archive of old video blobs or checking out any remote files.
     let filter = format!("--filter=blob:limit={}", MAX_SIGNED_BYTES + 1);
     git(&["fetch", "--depth=1", "--no-tags", &filter, "origin", parent])?;
-    let blob = format!("{parent}:catalog.bin");
+    let tree = git(&["ls-tree", parent])?;
+    let tree = str::from_utf8(&tree)?;
+    let legacy = read_catalog(parent, "catalog.bin")?;
+    let planes = tree
+        .lines()
+        .any(|line| {
+            line.split_once('\t')
+                .is_some_and(|(_, name)| name == PLANE_CATALOG)
+        })
+        .then(|| read_catalog(parent, PLANE_CATALOG))
+        .transpose()?;
+    let catalog = pair(legacy, planes)?;
+    check_tree(tree, &catalog)?;
+    Ok(catalog)
+}
+
+fn read_catalog(parent: &str, name: &str) -> Result<Catalog> {
+    let blob = format!("{parent}:{name}");
     let size = git(&["cat-file", "-s", &blob])?;
     if str::from_utf8(&size)?.trim().parse::<usize>()? > MAX_SIGNED_BYTES {
         return Err("oversized previous media catalog".into());
     }
-    let catalog = verify_release(&git(&["cat-file", "blob", &blob])?)?;
-    let tree = git(&["ls-tree", parent])?;
-    check_tree(str::from_utf8(&tree)?, &catalog)?;
-    Ok(catalog)
+    Ok(verify_release(&git(&["cat-file", "blob", &blob])?)?)
+}
+
+fn pair(legacy: Catalog, planes: Option<Catalog>) -> Result<Catalog> {
+    match planes {
+        Some(full) if !full.planes.is_empty() && full.legacy() == legacy => Ok(full),
+        None if legacy.planes.is_empty() => Ok(legacy),
+        _ => Err("inconsistent signed media catalogs".into()),
+    }
 }
 
 fn check_tree(tree: &str, catalog: &Catalog) -> Result<()> {
@@ -72,7 +94,7 @@ fn check_tree(tree: &str, catalog: &Catalog) -> Result<()> {
         if !mode.starts_with("100644 blob ") || !names.insert(name) {
             return Err("unexpected media branch entry".into());
         }
-        if name != "catalog.bin" {
+        if name != "catalog.bin" && name != PLANE_CATALOG {
             let (digest, ext) = name.split_once('.').ok_or("invalid public file")?;
             if !matches!(ext, "avif" | "mp4")
                 || digest.len() != 64
@@ -84,7 +106,8 @@ fn check_tree(tree: &str, catalog: &Catalog) -> Result<()> {
             }
         }
     }
-    if !names.contains("catalog.bin") {
+    if !names.contains("catalog.bin") || names.contains(PLANE_CATALOG) == catalog.planes.is_empty()
+    {
         return Err("missing previous catalog".into());
     }
     for (i, scene) in catalog.scenes.iter().enumerate() {
@@ -124,6 +147,8 @@ mod tests {
         assert!(build.contains("branches: [main]") && build.contains("paths:"));
         assert!(!build.contains("inputs:") && !build.contains("pull_request"));
         assert!(build.contains("target/tools/media-deploy"));
+        assert!(build.contains("media/planes.tsv") && build.contains("cargo tools planes online"));
+        assert!(deploy.contains("catalog.bin catalog-v2.bin"));
         assert!(sign.contains("environment: media"));
         assert!(sign.contains("secrets.BAYLEE_MEDIA_SIGNING_KEY"));
         assert!(sign.contains("run: tools/media-publish sign prepared"));
@@ -168,6 +193,22 @@ mod tests {
     }
 
     #[test]
+    fn both_signed_catalogs_must_cover_the_same_revision() {
+        let current = baseline().clone();
+        let legacy = current.legacy();
+        assert_eq!(pair(legacy.clone(), None).unwrap(), legacy);
+        assert_eq!(
+            pair(legacy.clone(), Some(current.clone())).unwrap(),
+            current
+        );
+        assert!(pair(current.clone(), None).is_err());
+        assert!(pair(legacy.clone(), Some(legacy.clone())).is_err());
+        let mut changed = current;
+        changed.revision += 1;
+        assert!(pair(legacy, Some(changed)).is_err());
+    }
+
+    #[test]
     fn retain_old_movies_but_never_inherit_links_or_other_files() {
         let catalog = baseline();
         let mut tree = String::new();
@@ -177,6 +218,9 @@ mod tests {
         }
         assert!(check_tree(&tree, catalog).is_err());
         tree.push_str("100644 blob oid\tcatalog.bin\n");
+        check_tree(&tree, &catalog.legacy()).unwrap();
+        assert!(check_tree(&tree, catalog).is_err());
+        writeln!(tree, "100644 blob oid\t{PLANE_CATALOG}").unwrap();
         check_tree(&tree, catalog).unwrap();
         writeln!(tree, "100644 blob oid\t{}.mp4", "0".repeat(64)).unwrap();
         check_tree(&tree, catalog).unwrap();

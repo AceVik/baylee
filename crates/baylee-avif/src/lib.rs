@@ -82,7 +82,7 @@ pub use motion::{MotionPlayer, preferred_backend, probe_backend};
 pub use packets::Packets;
 #[cfg(not(target_arch = "wasm32"))]
 pub use player::Player;
-pub use sequence::{MIN_FRAME_MS, Sample, Sequence, Track};
+pub use sequence::{MIN_FRAME_MS, Sample, Sequence, Track, poster_sample};
 
 /// What a file may ask of the client before it is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

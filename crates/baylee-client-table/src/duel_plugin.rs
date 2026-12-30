@@ -120,7 +120,13 @@ pub(super) fn add_present_systems(app: &mut App) {
             )
                 .chain(),
             sky::hang_sky,
-            sky::sync_sky,
+            (
+                planeworld::show
+                    .after(feltmat::take_the_noise)
+                    .before(table::sync_zones),
+                sky::sync_sky,
+            )
+                .chain(),
             sky::light_the_table.after(sky::sync_sky),
             // One entry and not four: a system tuple holds twenty and this
             // list is at its limit. Chained rather than merely ordered
@@ -869,7 +875,16 @@ impl Plugin for DuelPlugin {
             // covers the way to `Closed` too, so it needs no line in the
             // teardown below.
             .add_systems(OnEnter(DuelPhase::Finished), hud::spawn_finish)
-            .add_systems(OnEnter(DuelPhase::Closed), hud::logpanel::citations::clear)
+            .add_systems(
+                OnEnter(DuelPhase::Closed),
+                (hud::logpanel::citations::clear, planeworld::release),
+            )
+            .add_systems(
+                Update,
+                hud::planeplate::sync
+                    .in_set(DuelSet::Present)
+                    .after(hud::sync_overlay),
+            )
             .add_systems(
                 Update,
                 hud::logpanel::citations::prepare

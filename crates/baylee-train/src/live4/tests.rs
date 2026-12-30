@@ -267,15 +267,42 @@ fn observes_passive_changes_deduplicates_resends_and_never_resets_on_statics() {
 }
 
 #[test]
-fn star_and_traitor_delegate_every_live_decision_to_the_house() {
+fn specialized_tables_delegate_every_live_decision_to_the_house() {
     use baylee_core::preset::{GameType, Role, TraitorTable};
-    for kind in [GameType::Star, GameType::Traitor] {
+    for (kind, limited) in [
+        (GameType::Star, false),
+        (GameType::Traitor, false),
+        (GameType::HiddenTeams, false),
+        (GameType::Emperor, false),
+        (GameType::Emperor, true),
+        (GameType::Archenemy, false),
+    ] {
         let (mut seat, calls) = adapter();
-        calls.borrow_mut().expected_seats = Some(5);
-        seat.hear(&table_of(5)).unwrap();
-        let mut view = ViewBuilder::new(5).build();
+        let count = match kind {
+            GameType::Emperor => 6,
+            GameType::Archenemy => 4,
+            _ => 5,
+        };
+        calls.borrow_mut().expected_seats = Some(count.into());
+        seat.hear(&table_of(count)).unwrap();
+        let mut view = ViewBuilder::new(count).build();
         view.table = Some(baylee_view::TableFacts {
             final_traitor: None,
+            division: (kind == GameType::HiddenTeams).then(baylee_view::TeamTable::default),
+            archenemy: (kind == GameType::Archenemy).then_some(baylee_view::ArchenemyTable {
+                boss: PlayerId::new(0),
+                primary: PlayerId::new(0),
+                ally_primary: Some(PlayerId::new(1)),
+                active_members: [PlayerId::new(0)].into_iter().collect(),
+            }),
+            emperor: (kind == GameType::Emperor).then_some(baylee_view::EmperorTable {
+                limited,
+                choosing_defender: false,
+                reach: [baylee_core::ids::SeatSet::new(); 6],
+                adjacent: [baylee_core::ids::SeatSet::new(); 6],
+                defender: None,
+                drawn: baylee_core::ids::SeatSet::new(),
+            }),
             game_type: kind,
             roles: (kind == GameType::Traitor).then_some(TraitorTable {
                 baron: PlayerId::new(1),

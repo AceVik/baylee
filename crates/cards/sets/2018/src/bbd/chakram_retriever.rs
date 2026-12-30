@@ -15,7 +15,7 @@ card!(
     scryfall_id = "b57d518c-21bb-4451-8248-9ee838460c09",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     partner = PartnerKind::PartnerWith(index::CHAKRAM_SLINGER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chakram Retriever",
         mana_cost = mana!("{4}{U}"),

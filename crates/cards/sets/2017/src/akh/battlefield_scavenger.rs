@@ -12,7 +12,7 @@ card!(
     oracle_id = "f88b0634-144a-4a33-a369-62df8edf05fe",
     scryfall_id = "dd60929e-2f01-4489-a009-44737152404a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Battlefield Scavenger",
         mana_cost = mana!("{1}{R}"),

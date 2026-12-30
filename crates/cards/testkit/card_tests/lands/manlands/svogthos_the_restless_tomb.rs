@@ -61,3 +61,28 @@ fn svogthos_animates_with_pt_equal_to_graveyard_creature_count() {
     assert!(chars.colors.contains(baylee_core::color::Color::Green));
     assert_eq!(pt(&engine, tomb), (3, 3));
 }
+
+#[test]
+fn svogthos_counts_creatures_after_animation() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let card = svogthos_the_restless_tomb();
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[card],
+            &[],
+            &[gray_ogre(), serra_angel()],
+            &[],
+        );
+        let land = on_battlefield(&e, P0, card).unwrap();
+        hand_to_graveyard(&mut e, P0, gray_ogre());
+        lk::float(&mut e, P0, &[(ManaColor::Black, 4), (ManaColor::Green, 1)]);
+        activate(&mut e, P0, card, 1);
+        pass_until(&mut e, stack_is_empty);
+        assert_eq!(pt(&e, land), (1, 1));
+        hand_to_graveyard(&mut e, P0, serra_angel());
+        e.dev_state_mut(P0).unwrap().refresh_characteristics();
+        assert_eq!(pt(&e, land), if revision >= 9 { (2, 2) } else { (1, 1) });
+    }
+}

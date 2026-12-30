@@ -30,7 +30,6 @@ use crate::zone::Zone;
 use baylee_cards_dsl::{Filter, TargetSpec};
 use baylee_core::ids::{ObjectId, PlayerId};
 
-pub(crate) use amounts::amount_with_event_amount;
 pub(crate) use amounts::{
     GreatestMetric, beheld_or_revealed_mana_value, beheld_or_revealed_power,
     cards_discarded_for_seats, colors_among, colors_in_zone, colors_of_mana_spent_on,
@@ -48,6 +47,7 @@ pub(crate) use amounts::{
 pub use amounts::{
     amount, amount_with_context, mana_symbols_of, public_linked_exile_cards, tapped_power,
 };
+pub(crate) use amounts::{amount_with_event_amount, departed_equipment};
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
@@ -61,6 +61,7 @@ pub use conditions::{
     controlled_matching_with_context, intervening_if,
 };
 pub(crate) use defender_is::{defender_fits_effect, player_is, players_who};
+pub(crate) use last_known::permanent_property;
 pub(crate) use names::chosen_name;
 pub use protection::{
     permits_enchantment, player_protected_from, protected_from, untargetable_by,
@@ -482,7 +483,13 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControlledByYou => obj.controller == you,
         Filter::ControlledByYourTeam => state.side_of(obj.controller) == state.side_of(you),
         Filter::ControlledByOpponent => state.is_opponent(obj.controller, you),
-        Filter::ControlledByActivePlayer => obj.controller == state.active_subject(),
+        Filter::ControlledByActivePlayer => {
+            if state.archenemy().is_some() && state.per_turn.other_head.step_subject.is_none() {
+                state.is_active_player(obj.controller)
+            } else {
+                obj.controller == state.active_subject()
+            }
+        }
         // CR 508.5: an attack trigger can belong to the attacker itself or
         // to its Equipment. The latter gets the attacker from the event.
         Filter::ControlledByDefendingPlayer => {

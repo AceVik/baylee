@@ -148,7 +148,7 @@ impl PairedSession {
     /// As the restore after [`Account::login`]; the session ends.
     pub fn accept(mut self) -> Result<Account, Error> {
         let (http, session) = self.live.take().ok_or(Error::Rejected)?;
-        Account::restore(http, session)
+        Account::restore(http, session, &mut crate::data::SignInStep::Restore)
     }
 
     /// The player said no, or left: the session ends at Central.

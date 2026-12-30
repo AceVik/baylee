@@ -109,6 +109,37 @@ fn only_the_hidden_traitor_can_keep_a_reveal_ready_between_questions() {
 }
 
 #[test]
+fn the_forced_action_stops_all_pass_switches_without_the_eye() {
+    use baylee_engine::choice::{GrantedActionKind, Pending};
+    let mut duel = hidden(baylee_core::preset::Role::Traitor);
+    let view = duel.view.as_mut().unwrap();
+    view.table
+        .as_mut()
+        .unwrap()
+        .roles
+        .as_mut()
+        .unwrap()
+        .revealed = Some(view.seat);
+    let mut shelf = Shelf::new(duel, DESK, InputClass::Pointer);
+    for rule in [TURNS, STACK, AutoRule::PassWhenNothingToDo] {
+        shelf.set(rule, true);
+    }
+    let mut window = reveal();
+    let Pending::Priority { legal, .. } = &mut window else {
+        unreachable!()
+    };
+    let grant = &mut legal.granted_actions[0];
+    grant.effect = GrantedActionKind::ForcedTraitor {
+        choice: grant.source,
+        counter: true,
+    };
+    shelf.ask(window);
+    shelf.settle();
+    assert_eq!(eye(&mut shelf), None);
+    assert_eq!(shelf.sent(), []);
+}
+
+#[test]
 fn a_fresh_table_passes_a_reveal_alone() {
     let mut shelf = Shelf::new(
         hidden(baylee_core::preset::Role::Traitor),

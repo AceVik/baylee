@@ -36,8 +36,8 @@ AlreadyHarnessed = Já está dominado: isto não faz nada
 HudDoesNotUntap = Não desvira
 OpeningHandBattlefieldAsk = Mão inicial: começar o jogo com este card no campo de batalha?
 OpeningHandRevealAsk = Mão inicial: revelar este card da sua mão inicial?
-HintClickHand = Clique em um card da sua mão
-HintClickBoard = Clique no que você está escolhendo
+HintClickHand = Escolha um card da sua mão
+HintClickBoard = Escolha diretamente na mesa
 HintTypeToFilter = Digite para filtrar a lista
 NoAbilities = Nenhuma habilidade
 LevelShort = NV { $level }
@@ -160,3 +160,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Mão inicial: começar o jogo com { $card } no campo de batalha com um marcador de sorte? Se fizer isso, você exila um card da sua mão.
 LuckOfferYes = Ao campo de batalha, exilar um card
 LuckOfferNo = Manter na mão
+
+ExertAttacker = Exaurir esta criatura atacante? Ela não será desvirada durante sua próxima etapa de desvirar.
+
+ExertNamedAttacker = Exaurir { $card }? Essa criatura não será desvirada durante sua próxima etapa de desvirar.
+
+SearchAndShuffleAsk = Procurar no grimório e depois embaralhá-lo?

@@ -1,8 +1,13 @@
 # Workstation monitor (Baylee Pulse)
 
-`baylee-monitor` is an independent, read-only Linux workstation service. It loads
-neither the game engine nor a CUDA context. The responsive German dashboard uses
-embedded HTML/CSS/JavaScript: no frontend build, CDN, database or external assets.
+[Documentation](README.md) › Operations
+
+**What this is.** The read-only Linux workstation dashboard. **For** people
+monitoring training or checking the load on a machine.
+
+**In short.** `baylee-monitor` serves its own German dashboard. It reads
+available sensors without loading the game engine or creating a CUDA context.
+The dashboard needs no separate frontend build or database.
 
 One binary serves different machines. It detects at runtime what each one has, never
 by host name: NVIDIA or AMD graphics, an NPU, a battery, which sensors answer. What a

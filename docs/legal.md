@@ -87,6 +87,9 @@ permits bundling “provided that each copy contains the above copyright
 notice and this license”. Both travel in
 `assets/fonts/licenses/OFL-NotoSansCJK.txt`. The subsets retain the Noto
 family names. None uses the [reserved name “Source”](https://github.com/google/fonts/blob/main/ofl/notosansjp/OFL.txt).
+[Noto Emoji](https://github.com/google/fonts/tree/main/ofl/notoemoji), one
+colour and under the same licence (`OFL-NotoEmoji.txt`), draws the emoji players
+write; it is read when the first one is to be drawn.
 The fonts cover client text and add no card imagery, logos or game symbols.
 The [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
 notice, free access and runtime handling of Scryfall images remain unchanged.

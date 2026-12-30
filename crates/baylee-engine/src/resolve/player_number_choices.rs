@@ -32,7 +32,11 @@ fn evaluate_player_filter(
             state
                 .players
                 .iter()
-                .filter(|p| !state.has_left(p.id) && state.is_opponent(p.id, you))
+                .filter(|p| {
+                    !state.has_left(p.id)
+                        && state.is_opponent(p.id, you)
+                        && state.in_range(you, p.id)
+                })
                 .filter(|p| {
                     eval::count_controlled_by(state, p.id, you, obj_filter, context) > my_count
                 })
@@ -43,7 +47,11 @@ fn evaluate_player_filter(
             let max_life = state
                 .players
                 .iter()
-                .filter(|p| !state.has_left(p.id) && state.is_opponent(p.id, you))
+                .filter(|p| {
+                    !state.has_left(p.id)
+                        && state.is_opponent(p.id, you)
+                        && state.in_range(you, p.id)
+                })
                 .map(|p| p.life)
                 .max();
             match max_life {
@@ -99,7 +107,7 @@ fn evaluate_player_filter(
         }
     };
     let mut seats = super::wave12a::apnap_seats_of(state, raw);
-    seats.retain(|p| !state.has_left(*p));
+    seats.retain(|p| !state.has_left(*p) && state.in_range(you, *p));
     let mut deduped = Vec::with_capacity(seats.len());
     for p in seats {
         if !deduped.contains(&p) {
@@ -121,12 +129,12 @@ pub(super) fn choose_player_ex_start(
     if_none: &'static [Effect],
     then: &'static [Effect],
 ) -> Option<Pending> {
-    let candidates = evaluate_player_filter(state, res, filter);
+    let mut candidates = evaluate_player_filter(state, res, filter);
     if candidates.is_empty() {
         res.chosen_player = None;
         return run_nested(state, res, if_none);
     }
-    if random || candidates.len() == 1 {
+    if random || (candidates.len() == 1 && !state.limits_range()) {
         let chosen = if candidates.len() == 1 {
             candidates[0]
         } else {
@@ -139,11 +147,28 @@ pub(super) fn choose_player_ex_start(
         }
         return run_nested(state, res, then);
     }
-    let chooser_seat = players_of(chooser, state, res.controller, res)
+    let choosers = if state.limits_range()
+        && matches!(chooser, PlayerRel::Opponent | PlayerRel::EachOpponent)
+    {
+        let mut opponents = state
+            .players
+            .iter()
+            .filter(|p| state.is_opponent(p.id, res.controller))
+            .map(|p| p.id)
+            .collect();
+        state.restrict_choosers(res.controller, &mut opponents);
+        opponents
+    } else {
+        players_of(chooser, state, res.controller, res)
+    };
+    let chooser_seat = choosers
         .into_iter()
         .find(|&p| !state.has_left(p))
         .unwrap_or(res.controller);
-    if state.has_left(chooser_seat) {
+    if state.limits_range() {
+        candidates.retain(|&p| state.in_range(chooser_seat, p));
+    }
+    if state.has_left(chooser_seat) || candidates.is_empty() {
         res.chosen_player = None;
         return run_nested(state, res, if_none);
     }

@@ -310,3 +310,27 @@ fn a_narrow_canvas_cannot_afford_a_round_table() {
         );
     }
 }
+
+#[test]
+fn archenemy_faces_the_allied_row_from_every_chair() {
+    for count in [3_u8, 4] {
+        for solo in 0..count {
+            let seats: Vec<_> = (0..count)
+                .map(|p| Seat::on(PlayerId::new(p), Some(if solo == p { 1 } else { 2 })))
+                .collect();
+            for aspect in [1920.0 / 1080.0, 1366.0 / 768.0, 844.0 / 390.0] {
+                let layout = TableLayout::seated(&seats, aspect, None);
+                let boss = &layout.slots[usize::from(solo)];
+                for (p, slot) in (0..count).zip(&layout.slots) {
+                    if p != solo {
+                        assert!(
+                            ((slot.facing - boss.facing).abs() - std::f32::consts::PI).abs()
+                                < 0.001
+                        );
+                        assert!(slot.center.y * boss.center.y < 0.);
+                    }
+                }
+            }
+        }
+    }
+}

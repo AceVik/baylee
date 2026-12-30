@@ -109,3 +109,11 @@ fn howling_mine_tapped_denies_the_opponents_extra_card() {
         "p1 draws once: the Mine is tapped"
     );
 }
+
+#[test]
+fn howling_mine_after_departure() {
+    baylee_card_testkit::card_tests::departure::untapped(
+        card_index("d26b27db-a567-4631-b4b6-7294222fbdd1"),
+        baylee_card_testkit::card_tests::departure::When::Draw,
+    );
+}

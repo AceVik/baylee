@@ -273,7 +273,7 @@ fn detail(
         .filter(|_| game.yours)
         .map_or(&game.setup, |d| &d.setup);
     let personal = setup.seats.get(usize::from(at));
-    let life = personal.and_then(|p| p.life).unwrap_or(setup.starting_life);
+    let life = teams::life(setup, at);
     let stats = parts::row(c, kit, true);
     let hp = parts::badge_with(
         c,
@@ -291,10 +291,7 @@ fn detail(
         c,
         kit,
         '\u{f0c0}',
-        &s.team.map_or_else(
-            || Phrase::RoomTeamFree.text(lang).to_owned(),
-            |t| teams::label(game, lang, t),
-        ),
+        &teams::side(game, lang, at, s.team),
         teams::tint(s.team.unwrap_or(0)),
     );
     c.entity(stats).add_children(&[hp, team]);
@@ -316,7 +313,7 @@ fn detail(
         let cards = parts::line(c, kit, &starting_cards(p), kit.m.small, tokens::INK);
         c.entity(body).add_child(cards);
     }
-    if game.yours {
+    if game.yours && game.setup.game_type.is_none() {
         let caption = parts::caption(c, kit, Phrase::RoomTeamSelect.text(lang));
         c.entity(body).add_child(caption);
         teams::selector(c, body, kit, index, s, game);

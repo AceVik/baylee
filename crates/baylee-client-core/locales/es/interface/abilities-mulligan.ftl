@@ -36,8 +36,8 @@ AlreadyHarnessed = Ya está dominado: esto no hace nada
 HudDoesNotUntap = No se endereza
 OpeningHandBattlefieldAsk = Mano inicial: ¿empezar la partida con esta carta en el campo de batalla?
 OpeningHandRevealAsk = Mano inicial: ¿mostrar esta carta de tu mano inicial?
-HintClickHand = Haz clic en una carta de tu mano
-HintClickBoard = Haz clic en lo que eliges
+HintClickHand = Elige una carta de tu mano
+HintClickBoard = Elige directamente en la mesa
 HintTypeToFilter = Escribe para filtrar la lista
 NoAbilities = Sin habilidades
 LevelShort = NV { $level }
@@ -160,3 +160,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Mano inicial: ¿empezar la partida con { $card } en el campo de batalla con un contador de suerte? Si lo haces, exilias una carta de tu mano.
 LuckOfferYes = Al campo de batalla, exiliar una carta
 LuckOfferNo = Quedármela en la mano
+
+ExertAttacker = ¿Espolear a esta criatura atacante? No se enderezará durante tu próximo paso de enderezar.
+
+ExertNamedAttacker = ¿Espolear a { $card }? No se enderezará durante tu próximo paso de enderezar.
+
+SearchAndShuffleAsk = ¿Buscar en tu biblioteca y barajarla después?

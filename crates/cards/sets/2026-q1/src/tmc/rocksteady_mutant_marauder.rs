@@ -25,7 +25,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::BEBOP_SKULL_CROSSBONES),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rocksteady, Mutant Marauder",
         mana_cost = mana!("{2}{G}"),

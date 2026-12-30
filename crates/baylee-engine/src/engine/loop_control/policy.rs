@@ -8,6 +8,10 @@ mod sealed {
 
 /// A statically dispatched segment watch. Only engine-owned implementations exist.
 pub trait LoopSegment: sealed::Segment + Default {
+    /// Whether a possible period is being verified.
+    fn confirming(&self) -> bool {
+        false
+    }
     /// Obtain a signature only when this compiled watch needs one.
     fn observe(&mut self, signature: impl FnOnce() -> u64) -> Option<u64>;
 }
@@ -21,6 +25,10 @@ pub trait LoopDetection:
 {
     /// Fresh watch for a decision-free segment.
     type Segment: LoopSegment;
+    /// Whether the action watch is verifying a possible period.
+    fn confirming_actions(&self) -> bool {
+        false
+    }
     /// Whether this compiled implementation accepts the frozen table policy.
     fn supports(policy: LoopPolicy) -> bool;
     /// Whether a detected loop is currently suppressing triggers.
@@ -57,6 +65,10 @@ impl sealed::Detection for DetectLoops {}
 impl sealed::Segment for crate::loops::LoopWatch {}
 
 impl LoopSegment for crate::loops::LoopWatch {
+    fn confirming(&self) -> bool {
+        Self::confirming(self)
+    }
+
     fn observe(&mut self, signature: impl FnOnce() -> u64) -> Option<u64> {
         let sampled = self.wants_sample().then(signature);
         self.step(sampled)
@@ -64,6 +76,10 @@ impl LoopSegment for crate::loops::LoopWatch {
 }
 
 impl LoopDetection for DetectLoops {
+    fn confirming_actions(&self) -> bool {
+        self.action_loops.confirming()
+    }
+
     type Segment = crate::loops::LoopWatch;
 
     fn supports(policy: LoopPolicy) -> bool {

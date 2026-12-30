@@ -284,7 +284,14 @@ impl HubPress {
                 });
             }
             HubPress::SignOut => {
-                sign_out(state, prefs, scrolled, mailbox, settings);
+                let at_table = super::over::own_table(&state.lobby).is_some();
+                let unsaved =
+                    matches!(state.lobby.screen(), Screen::Build) && state.lobby.builder().dirty();
+                if at_table || unsaved {
+                    state.confirmation = Some(confirm::Destructive::SignOut { at_table, unsaved });
+                } else {
+                    sign_out(state, prefs, scrolled, mailbox, settings);
+                }
             }
             HubPress::Refresh => {
                 if state.hub == Hub::Ranked {

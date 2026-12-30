@@ -139,3 +139,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = 起始手牌：让{ $card }带着一个幸运指示物在战场上开始游戏？若你如此作，则从你手上放逐一张牌。
 LuckOfferYes = 放进战场，放逐一张牌
 LuckOfferNo = 留在手上
+
+ExertAttacker = 要耗竭此攻击生物吗？它于你的下一个重置步骤中不能重置。
+
+ExertNamedAttacker = 要耗竭{ $card }吗？它于你的下一个重置步骤中不能重置。
+
+SearchAndShuffleAsk = 要搜寻你的牌库，然后洗牌吗？

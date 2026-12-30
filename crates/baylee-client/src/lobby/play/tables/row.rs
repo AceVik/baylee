@@ -21,7 +21,7 @@ impl Summary {
     pub(in crate::lobby) fn new(game: &GameSummary, state: &LobbyState, compact: bool) -> Self {
         let lobby = &state.lobby;
         let lang = lobby.lang();
-        let name = strips::table_name(game);
+        let name = strips::table_name(game, lang);
         let (icon, accent, status) = if game.state == "playing" {
             (glyph::EYE, tokens::GOLD, Phrase::DiscoveryPlaying)
         } else if game.locked {
@@ -59,15 +59,17 @@ impl Summary {
             seats.clone()
         };
         let mut details = Vec::new();
+        details.extend(model::hidden_teams_label(lang, &game.setup));
+        details.extend(model::emperor_label(lang, &game.setup));
         if game.setup.two_headed_giant {
             details.push(Phrase::TemplateGiant.text(lang).to_owned());
         }
         details.extend(client_core::lobby::tablerules::table_words(lang, game));
-        details.push(model::life_label(
-            lang,
-            game.setup.starting_life,
-            game.setup.two_headed_giant,
-        ));
+        details.push(
+            model::archenemy_label(lang, &game.setup).unwrap_or_else(|| {
+                model::life_label(lang, game.setup.starting_life, game.setup.two_headed_giant)
+            }),
+        );
         if let Some(clock) = game.clock {
             details.push(model::table_clock_label(lang, &lobby.clocks(), clock));
         }

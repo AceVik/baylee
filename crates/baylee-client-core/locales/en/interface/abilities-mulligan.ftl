@@ -84,10 +84,10 @@ OpeningHandBattlefieldAsk = Opening hand: begin the game with this card on the b
 OpeningHandRevealAsk = Opening hand: reveal this card from your opening hand?
 
 # Click a card in your hand
-HintClickHand = Click a card in your hand
+HintClickHand = Choose a card in your hand
 
 # Click what you are choosing
-HintClickBoard = Click what you are choosing
+HintClickBoard = Choose directly on the table
 
 # Type to narrow the list
 HintTypeToFilter = Type to narrow the list
@@ -458,3 +458,11 @@ LuckOfferYes = Onto the battlefield, exile a card
 
 # The answer that keeps that land in the hand
 LuckOfferNo = Keep it in my hand
+
+# Optional attack cost (CR 701.43).
+ExertAttacker = Exert this attacker? It won’t untap during your next untap step.
+
+# Arguments: card
+ExertNamedAttacker = Exert { $card }? It won’t untap during your next untap step.
+
+SearchAndShuffleAsk = Search your library and shuffle it afterward?
