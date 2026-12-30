@@ -28,6 +28,12 @@ use std::time::SystemTime;
 /// creature type, so it is not one of these.
 #[must_use]
 pub fn current_type_line(line: &str) -> std::borrow::Cow<'_, str> {
+    // CR 311.3: everything after the dash is a single planar type.
+    // No rule in the first set uses planar types. In particular its
+    // words aren't creature or land types, even when a name coincides.
+    if line.trim().starts_with("Plane — ") {
+        return "Plane".into();
+    }
     match line.trim().strip_prefix("Summon ") {
         Some(kind) if kind != "Legend" && !kind.contains('\u{2014}') => {
             format!("Creature \u{2014} {kind}").into()

@@ -3759,6 +3759,19 @@ impl Tx<'_> {
     }
 
     pub(super) fn rule(&mut self, kind: char, spec: &str) -> Option<()> {
+        if self.is_plane()
+            && let Some((mode, args)) = Params::parse(spec)
+        {
+            match (kind, mode.as_str()) {
+                ('R', "Draw") => return self.reveal_each_draw(args),
+                ('T', "Drawn") => return self.revealed_draw_life(args),
+                ('S', "CantBeCast") => return self.library_top_rule(&mode, args),
+                ('S', "Continuous") if args.peek("AffectedZone") == Some("Library") => {
+                    return self.library_top_rule(&mode, args);
+                }
+                _ => {}
+            }
+        }
         if kind == 'A' && spec.contains(" | NonBasicSpell$ ") {
             return self.values_cleave_line(spec);
         }

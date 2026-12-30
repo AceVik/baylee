@@ -4,6 +4,7 @@
 use super::*;
 use crate::object::Status;
 
+mod revealed_draws;
 mod sacrifice;
 
 impl GameState {
@@ -442,7 +443,11 @@ impl GameState {
                     && matches!(fx.modifier, baylee_cards_dsl::Modifier::RevealLibraryTop)))
                     && fx.source.is_none_or(|source| {
                         self.object(source).is_some_and(|o| {
-                            o.zone == Zone::Battlefield && !o.status.contains(Status::PHASED_OUT)
+                            (o.zone == Zone::Battlefield && !o.status.contains(Status::PHASED_OUT))
+                                || (o.zone == Zone::Command
+                                    && o.characteristics()
+                                        .types
+                                        .contains(baylee_core::types::TypeSet::PLANE))
                         })
                     })
             })
@@ -2131,6 +2136,7 @@ impl GameState {
                 .is_ok()
             {
                 drawn.push(top);
+                revealed_draws::reveal(self, player, top);
                 if let Some(version) = self.object(top).map(|o| o.version) {
                     self.per_turn.drawn.push((top, version));
                     self.per_turn.instruction_drawn.push((top, version));

@@ -175,7 +175,7 @@ pub(crate) fn validate(root: &Path) -> anyhow::Result<()> {
     // An unplayable card is never built, so one in the pool is a card that
     // somebody built by mistake.
     let unplayable = unplayable_ids(root)?;
-    for def in baylee_cards::all() {
+    for def in baylee_cards::registered() {
         if let Some(name) = unplayable.get(def.oracle_id) {
             anyhow::bail!("{name} is listed in data/unplayable.tsv and is in the pool");
         }
@@ -218,8 +218,9 @@ pub(crate) fn validate(root: &Path) -> anyhow::Result<()> {
     // The compiled pool beside the files: the scope check reads the filters
     // a card was built from, which no amount of reading its source text
     // gives you.
-    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> =
-        baylee_cards::all().map(|def| (def.name(), def)).collect();
+    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> = baylee_cards::registered()
+        .map(|def| (def.name(), def))
+        .collect();
     for name in &names {
         let slug = front_face_slug(name);
         let Some(content) = files.get(&slug).and_then(|p| fs::read_to_string(p).ok()) else {

@@ -26,6 +26,7 @@ mod intrinsic;
 mod lands;
 mod lane_mixed2;
 mod library_top;
+mod library_types;
 mod modes_instead;
 pub(crate) use additional::{
     additional_card_enters_graveyard, additional_payment_capacity, additional_payment_capacity_for,
@@ -1441,6 +1442,9 @@ pub(crate) fn cast_is_forbidden(
             }
             baylee_cards_dsl::Modifier::MatchingSpellCastLimitPerTurn { who, filter, limit } => {
                 player_locks::matching_limit_reached(state, fx, who, filter, limit, player, obj)
+            }
+            baylee_cards_dsl::Modifier::CantCastSharingLibraryTop => {
+                library_types::forbids(state, obj)
             }
             baylee_cards_dsl::Modifier::PlayersCantCast { who, filter }
             | baylee_cards_dsl::Modifier::PlayerCantCast { who, filter } => {

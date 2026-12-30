@@ -1809,6 +1809,8 @@ fn apply(
         | Modifier::SpendManaOn { .. }
         | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::RevealsFirstDrawEachTurn
+        | Modifier::RevealsEveryDraw
+        | Modifier::CantCastSharingLibraryTop
         | Modifier::SearchTakeover
         // CR 613.11: a rule, so there is no characteristic to write. The
         // untap step reads it (`progress::untap_step`).

@@ -2536,13 +2536,6 @@ fn wave22c_emblem_and_non_paper_command_zone_refusals() {
          A:SP$ Effect | Boon$ True | Name$ Boon | Triggers$ TrigCast | Duration$ Permanent\n\
          SVar:TrigCast:Mode$ SpellCast | ValidCard$ Creature | ValidActivatingPlayer$ You | TriggerZones$ Command | Execute$ TrigDraw\n\
          SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
-        // Planechase PlaneswalkedTo / ChaosEnsues.
-        "Name:TestPlane\nTypes:Plane\n\
-         T:Mode$ PlaneswalkedTo | TriggerZones$ Command | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
-        "Name:TestChaos\nTypes:Plane\n\
-         T:Mode$ ChaosEnsues | TriggerZones$ Command | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
         // Archenemy SetInMotion.
         "Name:TestScheme\nTypes:Scheme\n\
          T:Mode$ SetInMotion | TriggerZones$ Command | Execute$ TrigDraw\n\

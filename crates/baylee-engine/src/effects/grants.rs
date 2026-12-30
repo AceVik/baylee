@@ -378,14 +378,12 @@ pub fn sync_granted_activated(state: &mut GameState, lookup: &impl CardLookup) {
     }
     let mut has_battlefield_grant = false;
     for effect in state.effects.iter() {
-        // Planechase, lane B: `GrantsUnearthManaCost` is listed here with its
-        // siblings and gets an arm below, which is `GrantsUnearth`'s with the
-        // card's own mana cost, for creature cards.
         if matches!(
             effect.modifier,
             Modifier::GrantsEncoreManaCost
                 | Modifier::GrantsEmbalmManaCost
                 | Modifier::GrantsUnearth(_)
+                | Modifier::GrantsUnearthManaCost
                 | Modifier::GrantsScavengeManaCost
         ) {
             for p in &state.players {
@@ -413,7 +411,7 @@ pub fn sync_granted_activated(state: &mut GameState, lookup: &impl CardLookup) {
                                 },
                             )
                         }
-                        Modifier::GrantsScavengeManaCost => {
+                        Modifier::GrantsScavengeManaCost | Modifier::GrantsUnearthManaCost => {
                             if !chars.types.contains(baylee_core::types::TypeSet::CREATURE) {
                                 continue;
                             }
@@ -426,7 +424,16 @@ pub fn sync_granted_activated(state: &mut GameState, lookup: &impl CardLookup) {
                             else {
                                 continue;
                             };
-                            (30_003_u32, AbilityDef::scavenge(mana))
+                            if matches!(effect.modifier, Modifier::GrantsUnearthManaCost) {
+                                (
+                                    30_002_u32,
+                                    AbilityDef::Unearth {
+                                        cost: Cost { mana, parts: &[] },
+                                    },
+                                )
+                            } else {
+                                (30_003_u32, AbilityDef::scavenge(mana))
+                            }
                         }
                         Modifier::GrantsEncoreManaCost | Modifier::GrantsEmbalmManaCost => {
                             let Some(mana) = card_obj

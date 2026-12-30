@@ -417,6 +417,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SpendManaOn { .. }
         | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::RevealsFirstDrawEachTurn
+        | Modifier::RevealsEveryDraw
+        | Modifier::CantCastSharingLibraryTop
         | Modifier::SearchTakeover
         // CR 611.2c locks the set for an effect that changes
         // characteristics or control; this changes a rule, so a permanent
@@ -1047,6 +1049,7 @@ impl EffectTable {
                     | Modifier::MatchingSpellCastLimitPerTurn { .. }
                     | Modifier::OpponentsCantCast(_)
                     | Modifier::PlayersCantCast { .. }
+                    | Modifier::CantCastSharingLibraryTop
                     | Modifier::PlayerCantCast { .. }
                     | Modifier::PlayersCantPlay(_)
                     | Modifier::CantEnterBattlefield(_)
@@ -1071,6 +1074,7 @@ impl EffectTable {
             matches!(
                 fx.modifier,
                 Modifier::RevealAllLibraryTops
+                    | Modifier::RevealsEveryDraw
                     | Modifier::RevealLibraryTop
                     | Modifier::LookAtLibraryTop
                     | Modifier::MayLookAtTopOfLibrary { .. }
@@ -3062,6 +3066,8 @@ mod tests {
             Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
             Modifier::MustAttackSeats(baylee_core::ids::SeatSet::new()),
             Modifier::GrantsUnearthManaCost,
+            Modifier::RevealsEveryDraw,
+            Modifier::CantCastSharingLibraryTop,
         ]
     }
 
@@ -3100,7 +3106,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            369,
+            371,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3253,7 +3259,8 @@ mod tests {
         // CantPhaseIn modifies a rule, as CantPhaseOut does (+1 -> 270).
         // GainToxic gives an ability (+1 locking -> 103).
         // GrantsUnearthManaCost gives one, as GrantsUnearth does (+1 -> 104).
-        assert_eq!((locking, all.len() - locking), (104, 270));
+        // Revealing draws and forbidding casts change rules (+2 -> 272).
+        assert_eq!((locking, all.len() - locking), (104, 272));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

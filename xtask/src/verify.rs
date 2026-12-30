@@ -74,7 +74,7 @@ fn validate_findings(root: &Path) -> anyhow::Result<Findings> {
         .output()
         .context("running `xtask validate`")?;
     let text = String::from_utf8_lossy(&output.stdout);
-    let slugs: BTreeSet<String> = baylee_cards::all()
+    let slugs: BTreeSet<String> = baylee_cards::registered()
         .map(|d| super::front_face_slug(d.name()))
         .collect();
     let mut by_slug: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -183,7 +183,7 @@ pub fn verify(root: &Path, inputs: &Args) -> anyhow::Result<()> {
     };
     let mut levels: BTreeMap<CardIndex, Level> = BTreeMap::new();
     let mut why: BTreeMap<CardIndex, String> = BTreeMap::new();
-    for def in baylee_cards::all() {
+    for def in baylee_cards::registered() {
         let (level, stop) = level_of(def);
         levels.insert(def.index, level);
         why.insert(def.index, stop);

@@ -97,19 +97,37 @@ const fn mutated(def: &'static CardDef) -> &'static CardDef {
     def
 }
 
-/// Number of registered cards.
+/// Number of cards in the ordinary deck pool.
 #[must_use]
 pub fn count() -> usize {
-    generated::ALL.len()
+    static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(|| all().count())
 }
 
-/// Every card in the registry, in index order.
+/// Every card in the ordinary deck pool, in index order.
 ///
 /// The pool is what a deck builder can offer, so something has to be able to
 /// walk it. Index order rather than table order: the order is what a player
 /// sees when nothing else sorts the list, and a `HashMap`'s order is not an
 /// order.
 pub fn all() -> impl Iterator<Item = &'static CardDef> {
+    registered().filter(|def| !is_plane(def))
+}
+
+fn is_plane(def: &CardDef) -> bool {
+    def.faces[0]
+        .types
+        .contains(baylee_core::types::TypeSet::PLANE)
+}
+
+/// The shared planar deck (CR 901.15), in stable index order before shuffling.
+/// A plane with even one untested line stays out.
+pub fn planes() -> impl Iterator<Item = &'static CardDef> {
+    registered().filter(|def| is_plane(def) && def.coverage == dsl::Coverage::Implemented)
+}
+
+/// All definitions, including nontraditional cards, for the rules and codegen.
+pub fn registered() -> impl Iterator<Item = &'static CardDef> {
     generated::BY_INDEX
         .iter()
         .filter_map(|slot| *slot)
