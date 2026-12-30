@@ -1614,8 +1614,64 @@ processor cycles a frame on Bevy's pool, 30.6 and 30.0 on one thread, at 52, 47,
 one thread and 1.50 to 1.58 s on the pool, the sign-in's form after 2.5 to 2.8 s
 on either. A table opened in 7.8 s against 8.5 s, once each.
 
-**Open:** the rate after ten minutes of play, memory (2.2 GB in all at a table,
-1.5 GB of it the graphics chip's), the shipped profile, and any other phone.
+**After ten minutes** (30 December 2026, a full table of 30 permanents, on the
+wireless charger, touched all the time, effects Auto): 59 frames in the first
+two minutes at 36 °C, 46 to 50 from the third on at 38 to 42 °C, 95 % of them
+under 26 ms. The scene went from the full size to 0.75 in the fifth minute and
+to 0.6 in the eighth. Cold, 33 °C, the same table has 60 at the full size.
+
+**The way to a table**: 60 frames while the cover stands, after one of 137 ms.
+**The home page**: 60 with its December parts, 36 °C; snow, tree and paintings
+hidden one by one change nothing that can be seen in the rate. From January to
+November neither snow nor tree is drawn.
+
+**Open:** the shipped profile, and any other phone.
+
+### The phone's memory
+
+Measured on 30 December 2026, `dumpsys meminfo`, the whole process. A third of
+the "code" is pages of the library's file, which Android can drop at any time;
+the measuring package has 80 MB more of them than the shipped profile.
+
+| State | Before | After |
+| --- | ---: | ---: |
+| Front door | 1.87 GB | 1.10 GB |
+| Full table, 30 permanents | 1.95 GB | 1.13 GB |
+| The same after ten minutes | not measured | 1.13 GB |
+| Home page after a table | not measured, 1.53 GB half way | 1.27 to 1.34 GB |
+
+What it was, largest first:
+
+- **Lobby and Tower paintings at the table**, about 400 MB: nothing let go of
+  them. On a phone they are given back once the table stands and read again as
+  the game ends (`quality::LOADS_LATE`, `vista::rest_at_a_table`,
+  `home::scene::rest_at_a_table`). The way back shows a dark ground for about
+  half a second.
+- **The graphics library's blocks.** wgpu asks for blocks of 64 to 128 MB on
+  this chip and gives one back when it is empty. A single card kept a block, and
+  1007 MB were held for 581 in use. Blocks of 4 MB hold 372 for 284 (`gpu.rs`).
+- **Bevy's books of the entities' kinds**, 90 MB of ordinary memory: a list for
+  each kind, as long as the highest bundle number ever inserted into it. Now
+  22 MB (`early.rs`); `/archetypes` counts them.
+- **Stills of 3840 × 2160** before a film of 1280 × 720, 33 MB each. A phone has
+  its own of 1920 × 1080, which also takes 15 MB off the package.
+- **Shadow maps** for lights that do not exist, 43 MB (`unlit.rs`).
+
+Eight tables opened and left one after another: the graphics library's books
+and the heap stay where they are, the driver's own share grows by some 5 to 10 MB
+a table. Whether that ends was not seen yet.
+
+What is left at a full table: about 100 MB of card pictures (the cache's bound),
+90 MB for the window's five images, 40 MB for the two pictures bevy draws the
+interface into, 32 MB for the books of bevy's shared mesh buffers (4 MB for each
+of eight, whatever is in them; it takes a change to the `offset-allocator`
+crate), some 100 to 150 MB the driver keeps for itself, and about 65 MB of the
+library's own tables, which Android has to write to once when it loads it.
+
+To look again: `/images {"allocator":true}` (the graphics library's books, with
+how full each block is), `/images` (every picture by its file), `/allocs
+{"live":true,"from":8192}` (who holds the heap, by call stack) and
+`/archetypes`.
 
 ## One shader at a time
 
