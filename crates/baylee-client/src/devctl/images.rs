@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 
 /// How many images an answer names.
-const LISTED: usize = 16;
+const LISTED: usize = 24;
 
 /// Answers `/images {"allocator":true}`: what the graphics library itself has
 /// taken, by the names of what it was taken for. The images are part of it,
@@ -33,64 +33,66 @@ pub(super) fn allocator(device: Option<&bevy::render::renderer::RenderDevice>) -
             serde_json::json!({ "name": name, "bytes": bytes, "count": count })
         })
         .collect();
+    // Of each block its size and what of it is used: a block is only given
+    // back once it is empty.
+    let filled: Vec<[u64; 2]> = (report.blocks.iter())
+        .map(|block| {
+            let within = &report.allocations[block.allocations.clone()];
+            [block.size, within.iter().map(|one| one.size).sum()]
+        })
+        .collect();
     serde_json::json!({
         "ok": true,
         "allocated": report.total_allocated_bytes,
         "reserved": report.total_reserved_bytes,
         "blocks": report.blocks.len(),
+        "filled": filled,
         "largest": largest,
     })
     .to_string()
 }
 
-/// Answers one `/images`: a count, a sum in bytes and the largest.
-pub(super) fn answer(images: &Assets<Image>) -> String {
-    let mut sizes: Vec<(u64, u32, u32, u32, String)> = images
+/// Answers one `/images`: a count, a sum in bytes, how much of it the main
+/// world holds a second time, and the largest. One without a path the client
+/// has built itself.
+pub(super) fn answer(images: &Assets<Image>, assets: &AssetServer) -> String {
+    let mut sizes: Vec<(u64, serde_json::Value)> = images
         .iter()
-        .map(|(_, image)| {
-            let size = image.texture_descriptor.size;
-            let bytes = image.data.as_ref().map_or(0, Vec::len) as u64;
-            let block = u64::from(
-                image
-                    .texture_descriptor
-                    .format
-                    .block_copy_size(None)
-                    .unwrap_or(4),
-            );
+        .map(|(id, image)| {
+            let what = &image.texture_descriptor;
+            let size = what.size;
+            let block = u64::from(what.format.block_copy_size(None).unwrap_or(4));
             let drawn = u64::from(size.width)
                 * u64::from(size.height)
                 * u64::from(size.depth_or_array_layers)
                 * block;
-            (
-                bytes.max(drawn),
-                size.width,
-                size.height,
-                image.texture_descriptor.mip_level_count,
-                format!("{:?}", image.texture_descriptor.format),
-            )
+            let bytes = drawn.max(copy(image));
+            let named = serde_json::json!({
+                "bytes": bytes,
+                "size": format!("{}x{}", size.width, size.height),
+                "mips": what.mip_level_count,
+                "format": format!("{:?}", what.format),
+                "path": assets.get_path(id).map(|path| path.to_string()),
+            });
+            (bytes, named)
         })
         .collect();
-    let total: u64 = sizes.iter().map(|size| size.0).sum();
-    // What is held a second time, for the main world to read.
-    let copies: u64 = (images.iter())
-        .map(|(_, image)| image.data.as_ref().map_or(0, Vec::len) as u64)
-        .sum();
-    let count = sizes.len();
-    sizes.sort_by_key(|size| std::cmp::Reverse(size.0));
-    let largest: Vec<String> = sizes
-        .iter()
-        .take(LISTED)
-        .map(|(bytes, width, height, mips, format)| {
-            format!(
-                "{{\"bytes\":{bytes},\"size\":\"{width}x{height}\",\"mips\":{mips},\
-                 \"format\":\"{format}\"}}"
-            )
-        })
-        .collect();
-    format!(
-        "{{\"ok\":true,\"images\":{count},\"bytes\":{total},\"copies\":{copies},\"largest\":[{}]}}",
-        largest.join(",")
-    )
+    sizes.sort_by_key(|(bytes, _)| std::cmp::Reverse(*bytes));
+    serde_json::json!({
+        "ok": true,
+        "images": sizes.len(),
+        "bytes": sizes.iter().map(|(bytes, _)| bytes).sum::<u64>(),
+        "copies": images.iter().map(|(_, image)| copy(image)).sum::<u64>(),
+        "largest": (sizes.into_iter().take(LISTED))
+            .map(|(_, named)| named)
+            .collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+/// The bytes of a picture the main world still holds itself.
+fn copy(image: &Image) -> u64 {
+    image.data.as_ref().map_or(0, Vec::len) as u64
 }
 
 /// Answers one `/images {"pictures":true}`: the address of every card

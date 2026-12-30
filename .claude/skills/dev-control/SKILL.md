@@ -211,6 +211,9 @@ POST /pause        {"paused":true}
 POST /step         {"frames":6}
 POST /seed         {"friends":500,"lines":450,"stack":80}
 POST /images       {}                       what the image assets hold; {"allocator":true}: all of the graphics memory, by name
+POST /allocs       {"live":true}            what the heap holds now by size, and who asked for the large pieces
+                   {"live":true,"from":8192}     from now on also who asks for pieces of 8 kB and more (slows the client)
+POST /archetypes   {}                       how many kinds of entity there are, and which bundles make bevy's books of them long
 POST /recording/start {"duration_ms":3000,"fps":15}
 GET  /recording/status
 POST /recording/stop {"cancel":true}

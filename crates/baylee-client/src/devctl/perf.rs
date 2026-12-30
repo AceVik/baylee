@@ -120,9 +120,18 @@ fn sample() {
     let _ = SAMPLING.try_with(|s| s.set(false));
 }
 
+/// Does what may allocate itself from within the allocator: none of it is
+/// counted, sampled or written down, and none of it comes back here.
+pub(super) fn beside_the_count(work: impl FnOnce()) {
+    if SAMPLING.try_with(|s| s.replace(true)) == Ok(false) {
+        work();
+        let _ = SAMPLING.try_with(|s| s.set(false));
+    }
+}
+
 // SAFETY: every method forwards its arguments unchanged to `System`, which
-// upholds `GlobalAlloc`'s contract; the counters and the sampler never touch
-// the allocation being made, and the returned pointer is `System`'s own. The
+// upholds `GlobalAlloc`'s contract; the counters, the sampler and
+// the book of what is held (`heap`) only read its address and size, and the returned pointer is `System`'s own. The
 // sampler allocates itself, which re-enters this allocator: the thread-local
 // `SAMPLING` flag makes that inner call a plain forward to `System`, so it
 // cannot recurse, and `try_with` keeps a thread being torn down out of it.
@@ -131,16 +140,21 @@ unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         count(layout.size());
         // SAFETY: the caller's `layout` obligations pass through unchanged.
-        unsafe { System.alloc(layout) }
+        let at = unsafe { System.alloc(layout) };
+        super::heap::came(at, layout.size());
+        at
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         count(layout.size());
         // SAFETY: as `alloc`.
-        unsafe { System.alloc_zeroed(layout) }
+        let at = unsafe { System.alloc_zeroed(layout) };
+        super::heap::came(at, layout.size());
+        at
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        super::heap::went(ptr, layout.size());
         // SAFETY: `ptr` came from `System` through this allocator with this
         // `layout`, which is the caller's obligation.
         unsafe { System.dealloc(ptr, layout) }
@@ -148,9 +162,19 @@ unsafe impl GlobalAlloc for CountingAlloc {
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         count(new_size);
+        // Off the books before it can move: its old place may be another
+        // thread's a moment later.
+        super::heap::went(ptr, layout.size());
         // SAFETY: as `dealloc` for `ptr` and `layout`; `new_size` is the
         // caller's to keep valid.
-        unsafe { System.realloc(ptr, layout, new_size) }
+        let at = unsafe { System.realloc(ptr, layout, new_size) };
+        // Without room for the new size the old piece stays.
+        if at.is_null() {
+            super::heap::came(ptr, layout.size());
+        } else {
+            super::heap::came(at, new_size);
+        }
+        at
     }
 }
 
@@ -494,6 +518,7 @@ fn our_line(trace: &str) -> Option<String> {
         })
         .find(|at| {
             !at.contains("devctl/perf.rs")
+                && !at.contains("devctl/heap.rs")
                 && !at.contains("standalone.rs")
                 && !at.contains("src/main.rs")
         })
@@ -508,7 +533,7 @@ fn our_line(trace: &str) -> Option<String> {
         })
 }
 
-fn sites_of(trace: &str) -> (String, String) {
+pub(super) fn sites_of(trace: &str) -> (String, String) {
     let frames: Vec<String> = frame_names(trace).collect();
     let plumbing = |name: &str| {
         [
@@ -521,6 +546,7 @@ fn sites_of(trace: &str) -> (String, String) {
             "__rust",
             "baylee_client::devctl::perf",
             "<baylee_client::devctl::perf",
+            "baylee_client::devctl::heap",
             "hashbrown::",
             "<hashbrown::",
             "_malloc",
@@ -539,6 +565,7 @@ fn sites_of(trace: &str) -> (String, String) {
             .find(|name| {
                 (name.starts_with("baylee") || name.starts_with("<baylee"))
                     && !name.contains("devctl::perf")
+                    && !name.contains("devctl::heap")
                     && !name.contains("standalone::run")
                     && !name.starts_with("baylee_client::main")
             })
