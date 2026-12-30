@@ -46,6 +46,12 @@ pub(super) struct BackdropAmbience;
 #[derive(Resource, Clone)]
 pub(super) struct DefaultBackdrop(pub(super) Handle<Image>);
 
+impl DefaultBackdrop {
+    fn load(assets: &AssetServer) -> Self {
+        Self(assets.load("embedded://baylee_client/lobby/advent/winter_sanctum.jpg"))
+    }
+}
+
 pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
     let mut access = accesskit::Node::new(accesskit::Role::Button);
     access.set_label(Phrase::AdventCalendar.text(kit.lang()));
@@ -195,11 +201,21 @@ pub(super) fn install(app: &mut App) {
     embedded_asset!(app, "light.wesl");
     embedded_asset!(app, "door.wesl");
     embedded_asset!(app, "winter_sanctum.jpg");
-    let backdrop = app
-        .world()
-        .resource::<AssetServer>()
-        .load("embedded://baylee_client/lobby/advent/winter_sanctum.jpg");
-    app.insert_resource(DefaultBackdrop(backdrop))
+    let backdrop = DefaultBackdrop::load(app.world().resource());
+    if crate::quality::MOBILE {
+        // A phone has no memory for it while a game is played.
+        app.add_systems(
+            OnEnter(crate::DuelPhase::Playing),
+            |mut art: ResMut<DefaultBackdrop>| art.0 = Handle::default(),
+        )
+        .add_systems(
+            OnExit(crate::DuelPhase::Playing),
+            |mut art: ResMut<DefaultBackdrop>, assets: Res<AssetServer>| {
+                *art = DefaultBackdrop::load(&assets);
+            },
+        );
+    }
+    app.insert_resource(backdrop)
         .add_plugins((
             UiMaterialPlugin::<Light>::default(),
             UiMaterialPlugin::<DoorMaterial>::default(),

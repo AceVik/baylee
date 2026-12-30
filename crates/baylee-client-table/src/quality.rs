@@ -242,6 +242,9 @@ impl Plugin for QualityPlugin {
         // (`any_thread_may_draw`).
         if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
             let one_thread = MOBILE && any_thread_may_draw(render.world_mut());
+            if MOBILE {
+                render.insert_resource(small_mesh_buffers());
+            }
             if let Some(mut schedules) = render.world_mut().get_resource_mut::<Schedules>() {
                 let extract =
                     bevy::ecs::schedule::ScheduleLabel::intern(&bevy::render::ExtractSchedule);
@@ -253,6 +256,21 @@ impl Plugin for QualityPlugin {
             }
         }
     }
+}
+
+/// Lets the buffers bevy packs meshes into begin small.
+///
+/// There is one for each layout of vertices and of indices, and each begins
+/// at 1 MB for a few meshes of a few kilobytes. They grow by half when full.
+///
+/// The other knob, `large_threshold`, would give a mesh a buffer of its own and
+/// save each shared one's book of 4 MB. It is no use here: bevy 0.20 does not
+/// pad such a buffer, and wgpu refuses one of three 16-bit indices, after which
+/// nothing is drawn any more.
+fn small_mesh_buffers() -> bevy::render::mesh::allocator::MeshAllocatorSettings {
+    let mut settings = bevy::render::mesh::allocator::MeshAllocatorSettings::default();
+    settings.slab_allocator_settings.min_slab_size = 64 << 10;
+    settings
 }
 
 /// Whether the render schedule may run on whichever thread it likes. Bevy says

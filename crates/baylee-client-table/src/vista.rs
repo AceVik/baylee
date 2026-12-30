@@ -389,7 +389,8 @@ impl VistaArt {
     ///
     /// Errs with [`LoadFailed`] when any of the pictures failed to load.
     pub fn ready(&self, assets: &AssetServer) -> Result<bool, LoadFailed> {
-        let mut ready = true;
+        // None is held while a phone plays ([`rest_at_a_table`]).
+        let mut ready = !self.0.is_empty();
         for image in &self.0 {
             if matches!(
                 assets.get_load_state(image.id()),
