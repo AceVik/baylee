@@ -44,8 +44,9 @@ pub(crate) fn ability_lines(root: &Path) -> anyhow::Result<()> {
     let rows = acceptance::parse_decks(&decks_text)?;
     let pool_text = fs::read_to_string(root.join("data/card-pool.txt")).unwrap_or_default();
     let names = acceptance::all_names(&rows, &pool_text);
-    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> =
-        baylee_cards::all().map(|def| (def.name(), def)).collect();
+    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> = baylee_cards::registered()
+        .map(|def| (def.name(), def))
+        .collect();
 
     let mut considered = 0usize;
     let mut abilities_seen = 0usize;
@@ -177,7 +178,7 @@ pub(crate) fn ability_lines(root: &Path) -> anyhow::Result<()> {
 pub(crate) fn render_name_table() -> anyhow::Result<String> {
     use anyhow::Context as _;
 
-    let entries: Vec<(&str, u32)> = baylee_cards::all()
+    let entries: Vec<(&str, u32)> = baylee_cards::registered()
         .map(|def| (def.name(), def.index.get()))
         .collect();
 
@@ -189,7 +190,7 @@ pub(crate) fn render_name_table() -> anyhow::Result<String> {
     // still miss. The ledger has every card's whole name whatever this pool
     // did with it, so the ledger is the source.
     let mut whole: Vec<(&str, u32)> = Vec::new();
-    for def in baylee_cards::all() {
+    for def in baylee_cards::registered() {
         let index = def.index.get();
         let row = baylee_cards_index::ROWS
             .get(index as usize)
@@ -253,8 +254,9 @@ pub(crate) fn render_sides_table(root: &Path) -> anyhow::Result<String> {
     // The pool's own spelling, because that is what the printing is cached
     // under — the same key stage 5 reads by.
     let names = acceptance::all_names(&rows, &pool_text);
-    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> =
-        baylee_cards::all().map(|def| (def.name(), def)).collect();
+    let by_name: BTreeMap<&str, &'static baylee_cards::dsl::CardDef> = baylee_cards::registered()
+        .map(|def| (def.name(), def))
+        .collect();
 
     let mut back = Vec::new();
     let mut dfc = Vec::new();
@@ -565,7 +567,7 @@ pub(crate) fn render_token_ledger(
 /// command is the one a person runs to ask whether the pool is sound.
 pub(crate) fn check_no_name_is_claimed_twice(problems: &mut usize) {
     let mut seen: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for def in baylee_cards::all() {
+    for def in baylee_cards::registered() {
         seen.entry(def.name()).or_default().push(def.oracle_id);
     }
     for (name, oracle_ids) in seen.iter().filter(|(_, ids)| ids.len() > 1) {

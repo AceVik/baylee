@@ -79,6 +79,14 @@ fn check_deck(deck: DeckCards<'_>, rules: Rules<'_>, shape: Option<Shape>) -> Re
     });
     report.unchecked.statuses = !free && table.is_none();
     for (&card, &have) in &copies {
+        if crate::by_index(card).is_some_and(crate::is_plane) {
+            // CR 311.1: even freeform can't put a plane in a player's
+            // deck. A known shape has already reported it above.
+            if free || shape.is_none() {
+                report.problems.push(Problem::NotLegal { card: card.get() });
+            }
+            continue;
+        }
         if let Some(list) = rules.list {
             list_problems(card, have, deck.leaders, list, &mut report);
         }

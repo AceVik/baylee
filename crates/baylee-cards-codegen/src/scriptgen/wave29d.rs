@@ -790,9 +790,23 @@ impl Tx<'_> {
         Some((effs, trailing))
     }
 
-    /// `T: Mode$ ChangesZone | ... | OptionalDecider$ TriggeredCardController`
-    /// where the executed line has `TargetingPlayer$ TriggeredCardController`
-    /// (*Death Match*, *Pandemonium*).
+    fn entrant_searches_for_a_basic(mut p: Params) -> Option<()> {
+        p.claim_label("ChangeTypeDesc", "ChangeType");
+        (p.take("DefinedPlayer")? == "TriggeredCardController"
+            && p.take("Origin")? == "Library"
+            && p.take("Destination")? == "Battlefield"
+            && p.take("ChangeType")? == "Land.Basic"
+            && p.take("Tapped")? == "True"
+            && matches!(
+                p.take("ShuffleNonMandatory").as_deref(),
+                None | Some("True")
+            )
+            && p.exhausted())
+        .then_some(())
+    }
+
+    /// The entering permanent's controller may search for a basic land
+    /// (*Murasa*) or choose a target (*Death Match*, *Pandemonium*).
     pub(super) fn wave29d_event_controller_may_trigger(
         &mut self,
         mode: &str,
@@ -808,6 +822,13 @@ impl Tx<'_> {
         let body = self.svars.get(execute)?.clone();
         let (api, mut p) = Params::parse(&body)?;
         p.drop_prose();
+        if api == "ChangeZone" && p.has("DefinedPlayer") {
+            Self::entrant_searches_for_a_basic(p)?;
+            self.body.abilities.push(format!(
+                "triggered!({trigger}, &[Effect::OptionalBasicLandSearchFor {{ player: PlayerRel::ControllerOfEvent }}]{zone}{once_per_turn}{condition})"
+            ));
+            return Some(());
+        }
         if p.take("TargetingPlayer").as_deref() != Some("TriggeredCardController") {
             return None;
         }

@@ -438,6 +438,15 @@ pub(crate) fn is_non_deck_card_type(type_line: &str) -> bool {
     has_dungeon && !has_planeswalker
 }
 
+/// A plane is registered for the shared planar deck only. The ledger,
+/// rather than a reprint's set code, identifies the first release.
+pub(crate) fn admitted_type(set: &str, line: &str) -> bool {
+    if set == "ohop" {
+        return line.split_whitespace().next() == Some("Plane");
+    }
+    !line.trim().is_empty() && !is_non_deck_card_type(line)
+}
+
 /// Digital-only Alchemy rebalances (`A-*` in the append-only ledger) were dropped
 /// from Scryfall feeds and `/cards/named?exact=`, causing `fetch_named` to fall
 /// back to `?fuzzy=` and collide with the paper card's file path.
@@ -474,7 +483,9 @@ pub(crate) fn reach_measure(
     let cats = scryfall::fetch_subtype_catalogs(&agent, &cache)?;
     let paper = scryfall::paper_oracle_ids(&agent, &cache)?;
     let lookup = scriptgen::ScriptLookup::new(dir.clone(), resolve_script_index(root, &dir)?);
-    let have: BTreeSet<&str> = baylee_cards::all().map(|def| def.oracle_id).collect();
+    let have: BTreeSet<&str> = baylee_cards::registered()
+        .map(|def| def.oracle_id)
+        .collect();
     // Never built, so never proposed (data/unplayable.tsv, A-* Alchemy, data/held-back.tsv).
     let unplayable = unplayable_ids(root)?;
     let held_back_list = held_back_set(root)?;
@@ -511,7 +522,7 @@ pub(crate) fn reach_measure(
         };
         let text = fs::read_to_string(dir.join(rel))?;
         let script = lookup.parse(&text);
-        if is_non_deck_card_type(&script.type_line) {
+        if !admitted_type(row.set, &script.type_line) {
             non_deck += 1;
             continue;
         }
@@ -1075,6 +1086,15 @@ Fake By Name\tfixture-gap
         ];
         let added = filter_batch_additions(pool, decks, &proposed).expect("filter additions");
         assert_eq!(added, vec!["Wear // Tear", "Lightning Bolt"]);
+    }
+
+    #[test]
+    fn admit_planes_only_from_the_first_planar_set() {
+        assert!(super::admitted_type("ohop", "Plane — Serra’s Realm"));
+        assert!(super::admitted_type("ohop", "Plane"));
+        assert!(!super::admitted_type("ohop", "Planeswalker"));
+        assert!(!super::admitted_type("ohop", "Phenomenon"));
+        assert!(!super::admitted_type("opca", "Plane — Ravnica"));
     }
 
     #[test]

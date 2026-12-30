@@ -633,8 +633,8 @@ fn targets_dynamic_amount_filters_and_controlled_owned_specs() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn wave26e_strict_refusals_alchemy_unset_planechase_and_soundness() {
-    // Pure Paper-MTG ONLY: Alchemy, Un-Set/Acorn/Sticker, and Planechase MUST refuse.
+fn wave26e_strict_refusals_alchemy_unset_and_soundness() {
+    // Alchemy and stickers.
     for bad in [
         "Name:Alchemy Dig Conjure\nManaCost:1 U\nTypes:Creature Wizard\nPT:1/1\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDig\n\
@@ -646,9 +646,6 @@ fn wave26e_strict_refusals_alchemy_unset_planechase_and_soundness() {
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ -1 | NumDef$ -1 | Perpetual$ True",
         "Name:Unset Sticker\nManaCost:2 R\nTypes:Creature Goblin\nPT:2/2\n\
          K:StickerSheet",
-        "Name:Planechase Trigger\nTypes:Plane\n\
-         T:Mode$ PlaneswalkedTo | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | NumCards$ 1",
         // Cyclic SVar inside dynamic amount filter MUST refuse without stack overflow.
         "Name:Cyclic Filter\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ Creature.cmcLEX | ChangeNum$ 1\n\
