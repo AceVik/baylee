@@ -735,9 +735,11 @@ fn every_card_that_controls_a_player_has_a_departure_rule() {
     // Pool growth must not trip an arbitrary upper bound, and a partial
     // walk must not pass merely because it stayed above a historical floor.
     // Every non-stub face must have been read, including Generated cards.
-    let expected: usize = baylee_cards::all()
-        .filter(|def| !matches!(def.coverage, baylee_cards_dsl::Coverage::Unimplemented))
-        .map(|def| def.faces.len())
+    // The planes are in it too; `baylee_cards::all` leaves them out.
+    let expected: usize = baylee_cards::generated::ALL
+        .iter()
+        .filter(|(_, def)| !matches!(def.coverage, baylee_cards_dsl::Coverage::Unimplemented))
+        .map(|(_, def)| def.faces.len())
         .sum();
     assert!(
         expected > 2_000,
