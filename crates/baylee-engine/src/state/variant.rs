@@ -49,7 +49,9 @@ impl VariantState {
             SpecialGameType::HiddenTeams(settings) => Ok(Self::Hidden(Box::new(
                 hidden::Division::deal(seed, settings),
             ))),
-            SpecialGameType::Emperor => Ok(Self::Emperor(Influence::opening())),
+            SpecialGameType::Emperor(_) => {
+                Ok(Self::Emperor(Influence::opening(kind.limits_range())))
+            }
             SpecialGameType::Archenemy => Err(PresetError::UnsupportedGameType.into()),
         }
     }

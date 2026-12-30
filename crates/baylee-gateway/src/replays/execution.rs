@@ -55,7 +55,7 @@ pub(super) fn requirements(record: &[u8]) -> Option<(Variant, bool, u32)> {
             SpecialGameType::Star
             | SpecialGameType::Traitor(_)
             | SpecialGameType::HiddenTeams(_)
-            | SpecialGameType::Emperor,
+            | SpecialGameType::Emperor(_),
         ) => true,
         Some(_) => return None,
     };

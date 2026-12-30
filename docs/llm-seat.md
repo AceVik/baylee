@@ -19,7 +19,8 @@ A forced reveal is public. Its one action wakes the model even through
 a plan or an `until`. The menu warns that passing priority forfeits it.
 
 At an [Emperor](emperor.md) table the prompt names the emperor to protect
-and the seats in range this turn. Deployment appears on the creature's
+and distinguishes table-wide reach from this turn's official range.
+It lists legal defenders separately. Deployment appears on the creature's
 activation menu. The next question offers its legal teammates.
 
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table

@@ -640,6 +640,25 @@ impl Template {
 mod hidden;
 pub use hidden::hidden_teams_label;
 
+/// Name the reach of spells separately from the deck format.
+#[must_use]
+pub fn emperor_label(lang: Lang, setup: &RoomSetup) -> Option<String> {
+    use baylee_core::preset::{EmperorRange, SpecialGameType};
+    let SpecialGameType::Emperor(settings) = setup.game_type.as_ref()? else {
+        return None;
+    };
+    let value = match settings.range {
+        EmperorRange::Wide => Phrase::EmperorWide,
+        EmperorRange::Official => Phrase::EmperorOfficial,
+    };
+    Some(format!(
+        "{} · {} · {}",
+        Phrase::RoleEmperor.text(lang),
+        Phrase::EmperorRange.text(lang),
+        value.text(lang)
+    ))
+}
+
 /// The Create-table sheet's choices besides the two text fields (the
 /// name and the password are the lobby's own [`super::Field::RoomName`]
 /// and [`super::Field::RoomPassword`], so they type like every field).

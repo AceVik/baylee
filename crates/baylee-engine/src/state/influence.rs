@@ -9,6 +9,7 @@ pub(super) const EMPERORS: [PlayerId; 2] = [PlayerId::new(1), PlayerId::new(4)];
 
 #[derive(Clone, Debug)]
 pub(super) struct Influence {
+    limited: bool,
     at_start: SeatSet,
     reach: [SeatSet; 6],
     defender: Option<PlayerId>,
@@ -20,11 +21,16 @@ pub(super) struct Influence {
 }
 
 impl Influence {
-    pub(super) fn opening() -> Self {
-        Self::new((0..6).map(PlayerId::new).collect())
+    pub(super) fn opening(limited: bool) -> Self {
+        let seats = if limited {
+            (0..6).map(PlayerId::new).collect()
+        } else {
+            SeatSet::new()
+        };
+        Self::new(limited, seats)
     }
 
-    fn new(at_start: SeatSet) -> Self {
+    fn new(limited: bool, at_start: SeatSet) -> Self {
         let mut reach = [SeatSet::new(); 6];
         for player in at_start.iter() {
             let seats = &mut reach[usize::from(player.get())];
@@ -41,6 +47,7 @@ impl Influence {
             }
         }
         Self {
+            limited,
             at_start,
             reach,
             defender: None,
@@ -52,6 +59,7 @@ impl Influence {
 
     pub(super) fn hash_into(&self, hash: &mut crate::hasher::Hasher) {
         hash.u16(1402);
+        hash.boolean(self.limited);
         self.at_start.hash(hash);
         self.defender.hash(hash);
         hash.boolean(self.choosing);
@@ -131,20 +139,23 @@ impl GameState {
         })
     }
 
-    /// Whether the table uses Emperor's limited range and deployment.
+    /// Both formations use deployment, one defender and team losses.
     #[must_use]
     pub const fn is_emperor_game(&self) -> bool {
         matches!(&self.variant, Some(VariantState::Emperor(_)))
     }
 
+    /// Only official range applies CR 801 to effects, choices and results.
+    #[must_use]
+    pub const fn limits_range(&self) -> bool {
+        matches!(&self.variant, Some(VariantState::Emperor(ring)) if ring.limited)
+    }
+
     /// CR 809.3c uses today's neighbours even when the turn began with
-    /// another general between them. CR 801.3 still requires influence.
+    /// another general between them.
     #[must_use]
     pub fn adjacent_enemies(&self, player: PlayerId) -> SeatSet {
-        let Some(seats) = self.scope(player) else {
-            return SeatSet::new();
-        };
-        if self.has_left(player) {
+        if !self.is_emperor_game() || self.has_left(player) {
             return SeatSet::new();
         }
         [1, 5]
@@ -154,7 +165,16 @@ impl GameState {
                     .map(|n| PlayerId::new((player.get() + n * step) % 6))
                     .find(|&p| !self.has_left(p))
             })
-            .filter(|&p| seats.contains(p) && self.is_opponent(p, player))
+            .filter(|&p| self.is_opponent(p, player))
+            .collect()
+    }
+
+    /// CR 801.3 can still exclude a newly exposed neighbour this turn.
+    #[must_use]
+    pub fn defender_candidates(&self, player: PlayerId) -> SeatSet {
+        self.adjacent_enemies(player)
+            .iter()
+            .filter(|&p| self.in_range(player, p))
             .collect()
     }
 
@@ -165,7 +185,9 @@ impl GameState {
         }
     }
 
-    pub(crate) const fn choosing_defender(&self) -> bool {
+    /// Distinguish the combat choice from a spell asking for a player.
+    #[must_use]
+    pub const fn choosing_defender(&self) -> bool {
         matches!(&self.variant, Some(VariantState::Emperor(range)) if range.choosing)
     }
 
@@ -188,8 +210,8 @@ impl GameState {
     }
 
     pub(crate) fn combat_scope(&self, player: PlayerId) -> Option<SeatSet> {
-        self.scope(player).map(|_| {
-            let adjacent = self.adjacent_enemies(player);
+        self.is_emperor_game().then(|| {
+            let adjacent = self.defender_candidates(player);
             if self.turn.phase == crate::turn::Phase::Combat && !self.choosing_defender() {
                 self.selected_defender()
                     .filter(|&p| adjacent.contains(p))
@@ -203,6 +225,9 @@ impl GameState {
 
     /// CR 801.2c. A skipped turn never comes through here.
     pub(crate) fn freeze_influence(&mut self) {
+        if !self.limits_range() {
+            return;
+        }
         let Some(VariantState::Emperor(range)) = &mut self.variant else {
             return;
         };
@@ -213,7 +238,7 @@ impl GameState {
             .map(|p| p.id)
             .collect();
         if range.at_start != alive {
-            *range = Influence::new(alive);
+            *range = Influence::new(range.limited, alive);
             self.invalidate_projections();
         }
     }
@@ -223,7 +248,7 @@ impl GameState {
     #[inline]
     pub(crate) fn scope(&self, player: PlayerId) -> Option<SeatSet> {
         match &self.variant {
-            Some(VariantState::Emperor(range)) => Some(
+            Some(VariantState::Emperor(range)) if self.limits_range() => Some(
                 range
                     .reach
                     .get(usize::from(player.get()))
@@ -247,7 +272,7 @@ impl GameState {
     #[inline]
     #[must_use]
     pub fn object_in_range(&self, player: PlayerId, id: ObjectId) -> bool {
-        !self.is_emperor_game()
+        !self.limits_range()
             || self.object(id).is_some_and(|object| {
                 let controller = if object.zone.is_shared() {
                     object.controller
@@ -267,7 +292,7 @@ impl GameState {
         objects: &mut Vec<ObjectId>,
         players: &mut Vec<PlayerId>,
     ) {
-        if self.is_emperor_game() {
+        if self.limits_range() {
             objects.retain(|&id| self.object_in_range(chooser, id));
             players.retain(|&p| self.in_range(chooser, p));
         }
@@ -276,7 +301,7 @@ impl GameState {
     /// CR 801.5c. Keep the original order where there is an appropriate
     /// chooser nearby. Otherwise use the nearest eligible seat to the left.
     pub(crate) fn restrict_choosers(&self, controller: PlayerId, eligible: &mut Vec<PlayerId>) {
-        if !self.is_emperor_game() {
+        if !self.limits_range() {
             return;
         }
         eligible.retain(|&p| !self.has_left(p));

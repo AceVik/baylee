@@ -33,6 +33,7 @@ ranked loopback harness. It never queues a match.
 
 | Filter for `cargo dev e2e` | What it exercises |
 | --- | --- |
+| `emperor` | Photograph the two rows before and during the local general's attack at 1920 × 1080, 1366 × 768 and 844 × 390. Check the wide range default and the defending seat. |
 | `log_assistant_survives` | Drag and resize the live log, open the assistant, concede with cards on both sides, check the results log and return to the offline lobby. Set `BAYLEE_E2E_VIDEO=1` for two short clips of the transitions. No external AI request. |
 | `keep_watching` | Concede in a three-player free-for-all, see two mats and another live turn without another player's hand, stop watching or leave immediately. `BAYLEE_E2E_VIDEO=1` records the change in seating. |
 | `touch_sizes` | Every place of the shell and a turn at the table under a finger, photographed at 844 × 390, 915 × 412, 1180 × 820 and 1440 × 900. A full table of four and a fight of two and of four players are walked by finger. On the two phones the area that takes a finger is held to 44 points (36 where controls stand close), a control with one line on it is drawn 40 high at most, and each letter is held to 11; what misses this is listed in `too-small.txt` beside the pictures and fails the test, unless `BAYLEE_E2E_SIZES=report` |

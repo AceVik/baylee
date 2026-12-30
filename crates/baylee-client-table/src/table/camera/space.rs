@@ -27,7 +27,12 @@ pub struct TableSpace<'w, 's> {
 }
 
 impl TableSpace<'_, '_> {
-    pub(super) fn available(&self, mut canvas: Canvas, layout: &TableLayout) -> Canvas {
+    pub(super) fn available(
+        &self,
+        mut canvas: Canvas,
+        layout: &TableLayout,
+        formation: bool,
+    ) -> Canvas {
         let Ok((node, place, visibility)) = self.strips.single() else {
             return canvas;
         };
@@ -39,6 +44,13 @@ impl TableSpace<'_, '_> {
         // leaves empty.
         if TableFrame::of(canvas.window.x, canvas.window.y) == TableFrame::Phone {
             canvas.bottom = canvas.bottom.max(crate::hud::PHONE_FLOOR);
+            // Both flanks stay in view. Leave the left general's library
+            // and shield clear of the seat column, even at large text.
+            if formation {
+                let edge = (place.translation.x + node.size().x / 2.) * node.inverse_scale_factor;
+                canvas.left = canvas.left.max(edge.min(canvas.window.x * 0.25));
+                canvas.right = canvas.right.max(crate::hud::PHONE_DOORS);
+            }
             return canvas;
         }
         // How far it stands up over the hand's shelf. Under a finger its
@@ -72,6 +84,25 @@ pub(crate) fn playing_layout(duel: &Duel, seats: &[Seat], board: &BoardModel) ->
     let laid = |player| across.is_none_or(|other| player == other || player == seats[0].player);
     let pods = || board.pods.iter().filter(|pod| laid(pod.player));
     let rows = || pods().flat_map(|pod| &pod.lanes);
+    if duel.emperor().is_some() && seats.len() == 6 {
+        // The ring lays each team in roster order. Start at its first
+        // general, then restore the viewer-first order used by visits,
+        // colours and the hand. A departure leaves the chair in place.
+        let offset = usize::from(seats[0].player.get() % 3);
+        let mut formation = seats.to_vec();
+        formation.rotate_right(offset);
+        let busiest = rows()
+            .map(|lane| stable_cells(duel, lane))
+            .max()
+            .unwrap_or_default();
+        let mut layout = TableLayout::playing_ring(&formation, aspect, busiest);
+        layout.slots.rotate_left(offset);
+        for (index, slot) in layout.slots.iter_mut().enumerate() {
+            slot.ring_index = index;
+            slot.is_local = index == 0;
+        }
+        return layout;
+    }
     if frame == TableFrame::Phone
         && (seats.len() <= 2 || matches!(duel.arrangement, Arrangement::Ring | Arrangement::Free))
     {

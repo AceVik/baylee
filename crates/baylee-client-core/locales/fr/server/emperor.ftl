@@ -1,1 +1,1 @@
-EmperorDeck = Un des decks est incompatible avec le mode Empereur.
+EmperorDeck = Un des decks est incompatible avec la portée officielle.

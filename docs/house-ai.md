@@ -26,7 +26,9 @@ The house uses its ordinary view-only decision in that case.
 
 ## Emperor
 
-The house follows the engine's defender and target offers. While both
+The house follows the engine's defender and target offers. With wide
+range it can target a distant emperor even while both generals guard
+that emperor against attacks. While both
 flanks are closed, the emperor can tap an idle creature and deploy it to
 a general. Once a neighbouring enemy comes into reach the emperor keeps
 creatures for defence. The decision uses the [public ring](emperor.md).

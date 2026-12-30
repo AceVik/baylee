@@ -289,7 +289,7 @@ impl DamageWork {
                 {
                     continue;
                 }
-                if state.is_emperor_game()
+                if state.limits_range()
                     && let Kind::Redirect { to } | Kind::RedirectNext { to, .. } = kind
                     && (!state.can_affect_damage_target(shield.controller, to)
                         || !state.can_affect_damage_target(part.controller, to))

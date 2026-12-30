@@ -15,9 +15,9 @@ everyone sees every role, including in the last frame of a replay. The
 result names the Traitor even if the card stayed down throughout play.
 Star keeps both neighbours on the board as neutral players.
 
-In [Emperor](emperor.md) the seat bar identifies the emperor and both
-generals. The seat hint explains range, including for a distant player
-whose board remains visible. Select a ready creature to find deployment,
+In [Emperor](emperor.md) each row has a crown between two shields. The
+seat bar marks legal defenders while you choose attackers. Seat hints
+explain wide or official range. Select a ready creature to find deployment,
 confirm the activation, then choose a teammate. Mouse, touch and controller
 use the same ability and target choices.
 
@@ -5102,8 +5102,10 @@ Desktop games start `baylee-engine-local` (with the `.exe` suffix on Windows)
 from the renderer's installation or active update generation. The client and
 engine check the build, variant, rules, AI, protocol and view in a bounded
 handshake before transmitting a preset or saved game over their private pipes.
-A missing or incompatible engine interrupts local play. Presets and tapes retain JSON; view messages use
-the existing positional wire codec. Resume input is bounded by the existing
+A missing or incompatible engine interrupts local play. Presets and tapes
+retain JSON. Pipe schema 4 sends a whole `ViewFrame` snapshot to the renderer
+and to each external seat so the table facts and that seat's own role
+survive the positional wire codec. Resume input is bounded by the existing
 256 MiB tape limit plus 1 MiB metadata, ordinary messages by 16 MiB, and record
 prefixes stream in 1 MiB pieces. The renderer's accumulated record shares that
 256 MiB bound, so a productive worker cannot grow the parent's copy without
