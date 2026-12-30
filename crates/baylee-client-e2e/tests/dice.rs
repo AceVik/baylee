@@ -149,7 +149,11 @@ fn use_ability(client: &Client, name: &str, row: Option<&str>) -> Result<Screen>
         client.press("1")?;
     }
     for _ in 0..12 {
-        let screen = client.settled()?;
+        // The throw comes a moment after its ability has resolved. A key
+        // pressed in that moment would end the main phase.
+        let screen = client.wait_until("the ability or its throw", |s| {
+            thrown(s) > before || (s.at_rest() && under_way(s))
+        })?;
         if thrown(&screen) > before {
             return Ok(screen);
         }
@@ -157,6 +161,19 @@ fn use_ability(client: &Client, name: &str, row: Option<&str>) -> Result<Screen>
         std::thread::sleep(Duration::from_millis(350));
     }
     client.wait_until("the throw", |s| thrown(s) > before)
+}
+
+/// An ability is waiting for its price or on the stack, and it is this
+/// seat's turn to say so: an ability that asks for a card while it resolves
+/// is on the stack too, and a key would tick one.
+fn under_way(screen: &Screen) -> bool {
+    !screen.at("/interaction/pending/Priority").is_null()
+        && (!screen.at("/pay").is_null()
+            || !screen.at("/armed").is_null()
+            || screen
+                .at("/view/stack")
+                .as_array()
+                .is_some_and(|stack| !stack.is_empty()))
 }
 
 /// What a frame cost the graphics card since the last call, in the test's
