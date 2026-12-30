@@ -15,7 +15,13 @@ pub async fn provision(gateway: &super::Gateway) -> tokio::task::JoinHandle<()> 
 /// card of every deck version in it legal in its deck's format, so the host
 /// admits the decks a real pilot brings.
 pub async fn seed(gateway: &super::Gateway) {
-    let catalog = Catalog::connect(&gateway.database_url()).await.unwrap();
+    seed_at(&gateway.database_url()).await;
+}
+
+/// [`seed`] for a gateway this harness did not start, by its database.
+#[allow(dead_code)]
+pub async fn seed_at(database: &str) {
+    let catalog = Catalog::connect(database).await.unwrap();
     let forest = baylee_cards::by_index(baylee_cards::decks::by_name("Forest").unwrap()).unwrap();
     let mut cards = vec![scryfall::Card {
         id: Uuid::now_v7().to_string(),

@@ -85,10 +85,19 @@ struct CardParams {
 /// it rather than a table of shiny cards. `METAL_GLOSS` is the arrival
 /// sweep's weight, which is the same kind of light and passes just as fast.
 const LAMP: vec3<f32> = vec3<f32>(-0.32, 0.86, -0.40);
-const METAL_POWER: f32 = 48.0;
 const METAL_SPECULAR: f32 = 0.045;
 const METAL_GLOSS: f32 = 0.20;
 const METAL_TONE: vec3<f32> = vec3<f32>(1.0, 0.975, 0.925);
+
+/// The lamp's falloff, the 48th power of how squarely it is met: the power of
+/// a constant in six products, for every pixel of every card.
+fn glossy(met: f32) -> f32 {
+    let second = met * met;
+    let fourth = second * second;
+    let eighth = fourth * fourth;
+    let sixteenth = eighth * eighth;
+    return sixteenth * sixteenth * sixteenth;
+}
 
 /// What a card's corner is inked with once the scan's white is cut away: the
 /// same near-black as the slab's edge wall, so the corner reads as the card
@@ -103,7 +112,8 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     // character is that it changes as the table moves, so the sheen is a
     // function of the view and not only of time.
     let to_view = normalize(view.world_position - mesh.world_position.xyz);
-    let facing = dot(normalize(mesh.world_normal), to_view);
+    let normal = normalize(mesh.world_normal);
+    let facing = dot(normal, to_view);
 
     // Reduce-motion is one multiplier on the clock, not a second pipeline: a
     // board of three hundred permanents cannot afford a variant, and the two
@@ -127,8 +137,14 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let sampled = textureSample(art, art_sampler, uv);
     // A card with no art stands its text face in the window where it has
     // one (#259).
-    let flat = select(params.tint, vec4<f32>(text_face(uv, params.face), 1.0), (params.face & FACE_ON) != 0u);
-    var color = mix(flat, sampled, params.has_art);
+    var color = sampled;
+    if params.has_art < 1.0 {
+        var flat = params.tint;
+        if (params.face & FACE_ON) != 0u {
+            flat = vec4<f32>(text_face(uv, params.face), 1.0);
+        }
+        color = mix(flat, sampled, params.has_art);
+    }
     color = print_finish(color, uv, facing, t, params.finish, params.strength, params.finish_phase, m);
     if params.ranked_corner.w > 0.0 {
         let trim = deck_inlay(engravings, engraving_sampler, uv, params.ranked_corner, t);
@@ -146,27 +162,33 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     // absolute moment, so it has to be read against the clock it was written
     // from, and a still card is given no sweep at all rather than one on a
     // stopped clock.
-    let lamp = normalize(LAMP);
-    let half_way = normalize(to_view + lamp);
-    let spec = pow(max(dot(normalize(mesh.world_normal), half_way), 0.0), METAL_POWER);
-    let phase = (globals.time - params.sweep_at) * params.sweep_rate;
-    let travel = select(0.0, sweep_amount(uv, phase), params.sweep_rate > 0.0);
+    // Whatever only a few cards wear stands behind a branch on this card's
+    // uniforms, here and below: a `select` works both sides out for all.
+    let half_way = normalize(to_view + normalize(LAMP));
+    color = vec4<f32>(
+        color.rgb + METAL_TONE * (METAL_SPECULAR * glossy(max(dot(normal, half_way), 0.0))),
+        color.a,
+    );
     // A door is the same one-shot on the same clock, drawn as a different
     // figure in a colour of its own, so the plain band is drawn only when the
     // card came through no door — otherwise the two would be laid over each
     // other and read as neither.
-    let door = select(DOOR_NONE, params.sweep_door, params.sweep_rate > 0.0);
-    let plain = select(0.0, travel, door == DOOR_NONE);
-    color = vec4<f32>(
-        color.rgb + METAL_TONE * (METAL_SPECULAR * spec + METAL_GLOSS * plain),
-        color.a,
-    );
-    color = vec4<f32>(color.rgb + door_layer(uv, phase, door), color.a);
+    if params.sweep_rate > 0.0 {
+        let phase = (globals.time - params.sweep_at) * params.sweep_rate;
+        if params.sweep_door == DOOR_NONE {
+            color = vec4<f32>(color.rgb + METAL_TONE * METAL_GLOSS * sweep_amount(uv, phase), color.a);
+        } else {
+            color = vec4<f32>(color.rgb + door_layer(uv, phase, params.sweep_door), color.a);
+        }
+    }
 
     // ---- a passing state: dimmed while a question leaves it out, phased
     // out, asleep (the owner, 13.10.2026: a state that comes and goes may
     // lie on the print while it lasts). Nothing for every other card.
-    color = veiled(color, uv, veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time), t);
+    if params.veil != 0u {
+        let amounts = veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time);
+        color = veiled(color, uv, amounts, t);
+    }
 
     // ---- the card's own corners
     //

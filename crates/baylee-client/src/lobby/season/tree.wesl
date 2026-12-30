@@ -19,6 +19,7 @@
 // quad can cover, darken and add light at once.
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import baylee_client::lobby::home::painting::read_at;
 
 const COLUMNS: f32 = 6.0;
 const ROWS: f32 = 12.0;
@@ -81,31 +82,23 @@ fn inside(uv: vec2<f32>) -> f32 {
 }
 
 // The picture is up to four times as large as it is drawn, and out of focus at
-// the close table: four taps of it
-// do both.
+// the close table: how many of its texels a pixel is to cover.
+fn step_of(picture: texture_2d<f32>) -> f32 {
+    return params.look.z * 2.0 * f32(textureDimensions(picture).x);
+}
+
 fn tree_at(uv: vec2<f32>) -> vec4<f32> {
-    let d = params.look.zw * 0.5;
-    var sum = vec4<f32>(0.0);
-    for (var i = 0; i < 4; i = i + 1) {
-        let corner = vec2<f32>(f32(i & 1), f32(i >> 1u)) * 2.0 - 1.0;
-        let here = textureSampleLevel(tree_picture, picture_sampler, uv + corner * d, 0.0);
-        sum = sum + vec4<f32>(here.rgb * here.a, here.a);
-    }
-    return sum * 0.25;
+    let here = read_at(tree_picture, picture_sampler, uv, step_of(tree_picture));
+    return vec4<f32>(here.rgb * here.a, here.a);
 }
 
 // What shines and what glitters here, likewise. A number is no colour and is
 // not mixed with its neighbour's.
 fn shining_at(uv: vec2<f32>) -> vec4<f32> {
-    let d = params.look.zw * 0.5;
-    var sum = vec4<f32>(0.0);
-    for (var i = 0; i < 4; i = i + 1) {
-        let corner = vec2<f32>(f32(i & 1), f32(i >> 1u)) * 2.0 - 1.0;
-        sum = sum + textureSampleLevel(shining_picture, picture_sampler, uv + corner * d, 0.0);
-    }
+    let here = read_at(shining_picture, picture_sampler, uv, step_of(shining_picture));
     let size = vec2<f32>(textureDimensions(shining_picture));
     let number = textureLoad(shining_picture, vec2<i32>(clamp(uv, vec2<f32>(0.0), vec2<f32>(0.999)) * size), 0).g;
-    return vec4<f32>(sum.r * 0.25, number, sum.b * 0.25, sum.a * 0.25);
+    return vec4<f32>(here.r, number, here.b, here.a);
 }
 
 // A number from 0 to 1 for a count (PCG).

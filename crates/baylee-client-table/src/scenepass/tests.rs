@@ -15,7 +15,6 @@
 
 use super::*;
 use crate::offscreen::{self, apart};
-use wgpu::{AdapterInfo, Backend, DeviceType};
 
 const SIZE: UVec2 = UVec2::new(256, 128);
 
@@ -29,21 +28,19 @@ fn a_smaller_scene_keeps_the_windows_shape() {
 }
 
 #[test]
-fn our_pass_is_for_chips_that_gain_by_it_and_for_a_smaller_scene() {
+fn our_pass_is_for_phones_and_for_a_smaller_scene() {
     let auto = ScenePass::default();
-    assert!(auto.ours(Some(true)));
-    assert!(!auto.ours(Some(false)) && !auto.ours(None));
+    assert!(auto.ours(true) && !auto.ours(false));
     let small = ScenePass { scale: 0.5, ..auto };
-    assert!(small.ours(None));
+    assert!(small.ours(false));
     let bevys = ScenePass {
         own: Some(false),
         ..auto
     };
-    assert!(!bevys.ours(Some(true)));
+    assert!(!bevys.ours(true));
 }
 
-/// The camera's schedule and scene size after a frame, for a driver that says
-/// this of transient targets.
+/// The camera's schedule and scene size after a frame.
 fn chosen(app: &mut App) -> (bool, Option<SceneScale>) {
     app.update();
     let mut cameras = app
@@ -54,8 +51,8 @@ fn chosen(app: &mut App) -> (bool, Option<SceneScale>) {
     (graph.0 == TableScene.intern(), scale.copied())
 }
 
-/// The choice itself, on every machine: Bevy's schedule until a driver says
-/// that ours saves memory or the scene is to be smaller, and back again.
+/// The choice itself: a desktop's table is Bevy's until its scene is to be
+/// smaller, and again afterwards.
 #[test]
 fn the_camera_falls_back_to_bevys_schedule() {
     let mut app = App::new();
@@ -67,7 +64,7 @@ fn the_camera_falls_back_to_bevys_schedule() {
         Camera3d::default(),
         CameraRenderGraph::new(Core3d),
     ));
-    assert_eq!(chosen(&mut app), (false, None), "no driver known");
+    assert_eq!(chosen(&mut app), (false, None), "a desktop");
 
     let smaller = ScenePass {
         own: None,
@@ -77,15 +74,6 @@ fn the_camera_falls_back_to_bevys_schedule() {
     assert_eq!(chosen(&mut app), (true, Some(SceneScale(0.6))));
     app.insert_resource(ScenePass::default());
     assert_eq!(chosen(&mut app), (false, None), "and back");
-
-    for (saves, ours) in [(Some(true), true), (Some(false), false), (None, false)] {
-        let mut info = AdapterInfo::new(DeviceType::Other, Backend::Noop);
-        info.transient_saves_memory = saves;
-        app.insert_resource(RenderAdapterInfo::new(info));
-        app.insert_resource(ScenePass::default());
-        let scale = ours.then_some(SceneScale(1.0));
-        assert_eq!(chosen(&mut app), (ours, scale), "{saves:?}");
-    }
 }
 
 /// Something opaque, something cut out, something seen through and a corner
@@ -135,8 +123,8 @@ fn stage(app: &mut App, samples: Msaa) {
     ));
 }
 
-fn client(samples: Msaa) -> App {
-    let mut app = offscreen::client(ScenePassPlugin);
+fn client(samples: Msaa, waits: bool) -> App {
+    let mut app = offscreen::client_that(ScenePassPlugin, waits);
     stage(&mut app, samples);
     app
 }
@@ -152,7 +140,7 @@ fn picture(app: &mut App, pass: ScenePass) -> Vec<u8> {
 #[ignore = "needs a graphics card"]
 fn one_pass_draws_the_picture_of_two() {
     for samples in [Msaa::Off, Msaa::Sample4] {
-        let mut app = client(samples);
+        let mut app = client(samples, true);
         let bevys = ScenePass {
             own: Some(false),
             scale: 1.0,
@@ -185,4 +173,33 @@ fn one_pass_draws_the_picture_of_two() {
 
         assert_eq!(apart(&two, &picture(&mut app, bevys)), (0, 0.0));
     }
+}
+
+/// The table is in every frame while the client compiles what enlarges it, as
+/// a client does beside its frames.
+#[test]
+#[ignore = "needs a graphics card"]
+fn no_frame_is_without_the_table_when_it_becomes_smaller() {
+    let mut app = client(Msaa::Sample4, false);
+    let whole = |picture: &[u8]| {
+        let ground = &picture[picture.len() - 4..];
+        // What the interface covers says nothing of the table.
+        let table = picture[31 * SIZE.x as usize * 4..].chunks(4);
+        table.filter(|pixel| *pixel != ground).count()
+    };
+    let bevys = ScenePass::default();
+    let before = std::iter::repeat_with(|| whole(&picture(&mut app, bevys)))
+        .take(40)
+        .find(|painted| *painted > 2_000)
+        .expect("a table");
+    app.insert_resource(ScenePass {
+        own: None,
+        scale: 0.5,
+    });
+    let painted: Vec<usize> = (0..60)
+        .map(|_| whole(&offscreen::frame(&mut app)))
+        .collect();
+    println!("{before} pixels before, then {painted:?}");
+    assert!(painted.iter().all(|now| *now > before * 9 / 10));
+    assert!(painted[59] != before, "it did become smaller");
 }

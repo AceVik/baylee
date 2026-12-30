@@ -265,7 +265,12 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `c5a99a1f69105a3c5a1e4c0250a781c0fce1ed1d` (its
+On 30.12.2026 Baylee pins Central `557e577e6e27f4c4bce127d7f08d2a6a1e9384a9` (its
+main branch, #221) for the question the zone dialog asks the assistant
+(`central:docs/assistant.md`): `Ask::ZoneHelp`, its answer, and `Declined::TooLarge`.
+Nothing changed in central-crypto.
+
+On 29.12.2026 Baylee pinned Central `c5a99a1f69105a3c5a1e4c0250a781c0fce1ed1d` (its
 main branch, #220) for ranked matches that go on when one of their two hosts is gone
 (`central:docs/ranked.md` §"When one host stays away"). Nothing changed in the crates
 Baylee links: only the server its tests start is another, with migration 000086.

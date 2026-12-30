@@ -5,6 +5,7 @@
 // same points, so paper laid over paper cannot be seen; a leaf is that paper
 // again, narrowed about the spine.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import baylee_client::lobby::home::painting::{MASTER, read_at};
 
 struct PaperParams {
     // Where the master lies in this node: left, top, width, height, each a
@@ -27,7 +28,6 @@ struct PaperParams {
 @group(1) @binding(1) var plate: texture_2d<f32>;
 @group(1) @binding(2) var plate_sampler: sampler;
 
-const MASTER: vec2<f32> = vec2<f32>(2720.0, 1536.0);
 const BEYOND: vec3<f32> = vec3<f32>(0.004025, 0.002732, 0.002125);
 const EDGE_ENDS: f32 = 163.0;
 
@@ -46,24 +46,10 @@ const FOOT: f32 = 1344.0;
 // So many lines come in one after the other.
 const LINES: f32 = 30.0;
 
-fn sampled(at: vec2<f32>) -> vec3<f32> {
-    let inner = clamp(at, vec2<f32>(0.5), MASTER - vec2<f32>(0.5));
-    return textureSampleLevel(plate, plate_sampler, inner / MASTER, 0.0).rgb;
-}
-
-// The painting at a point of the master, as the home draws it: four samples
-// where it is drawn smaller than it is.
+// The painting at a point of the master, as the home draws it.
 fn painting(at: vec2<f32>) -> vec3<f32> {
-    if params.look.z > 1.25 {
-        let q = params.look.z * 0.25;
-        return 0.25 * (
-            sampled(at + vec2<f32>(-q, -q))
-            + sampled(at + vec2<f32>(q, -q))
-            + sampled(at + vec2<f32>(-q, q))
-            + sampled(at + vec2<f32>(q, q))
-        );
-    }
-    return sampled(at);
+    let inner = clamp(at, vec2<f32>(0.5), MASTER - vec2<f32>(0.5));
+    return read_at(plate, plate_sampler, inner / MASTER, params.look.z).rgb;
 }
 
 fn within(at: vec2<f32>, low: vec2<f32>, high: vec2<f32>) -> bool {

@@ -732,6 +732,19 @@ pub fn login(port: u16, username: &str, name: &str) -> String {
 /// [`login`] for an account whose id the test chose, as one an operator
 /// names in the gateway's environment (`BAYLEE_LAB_ACCOUNTS`).
 pub fn login_with_id(port: u16, id: uuid::Uuid, username: &str, name: &str) -> String {
+    let schema = SCHEMAS
+        .lock()
+        .expect("the schemas' lock")
+        .get(&port)
+        .cloned()
+        .expect("a gateway this harness started");
+    let (token, insert) = session_sql(id, username, name);
+    sql_in(&schema, &insert);
+    token
+}
+
+/// A new session's token, and the statements that make its account.
+pub fn session_sql(id: uuid::Uuid, username: &str, name: &str) -> (String, String) {
     let plain = |text: &str| {
         text.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
@@ -740,12 +753,6 @@ pub fn login_with_id(port: u16, id: uuid::Uuid, username: &str, name: &str) -> S
         plain(username) && plain(name),
         "a fixture name: {username} {name}"
     );
-    let schema = SCHEMAS
-        .lock()
-        .expect("the schemas' lock")
-        .get(&port)
-        .cloned()
-        .expect("a gateway this harness started");
     let hex = |bytes: &[u8]| {
         use std::fmt::Write as _;
         bytes.iter().fold(String::new(), |mut out, b| {
@@ -765,18 +772,15 @@ pub fn login_with_id(port: u16, id: uuid::Uuid, username: &str, name: &str) -> S
     // (`store::Account::created_at` is unix seconds): a fixture a guest made
     // in the same second would otherwise be newer than the guest, and the
     // console's newest-first order would put them the wrong way round.
-    sql_in(
-        &schema,
-        &format!(
-            "INSERT INTO account (id, username, username_key, display_name, created_at, lang,
+    let insert = format!(
+        "INSERT INTO account (id, username, username_key, display_name, created_at, lang,
                  guest)
              VALUES ('{id}', '{username}', '{key}', '{name}',
                  date_trunc('second', clock_timestamp()), 'en', false);
              INSERT INTO session_token (token_hash, account_id, expires_at)
              VALUES (decode('{digest}', 'hex'), '{id}', clock_timestamp() + interval '12 hours');"
-        ),
     );
-    token
+    (token, insert)
 }
 
 /// A live websocket to something on the gateway.

@@ -2,7 +2,7 @@
 use central_api::assistant::{Answer, Cause, Declined};
 
 /// What asking the assistant came to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Started {
     /// A job runs; poll it, at most once a second.
     Job {
@@ -13,6 +13,9 @@ pub enum Started {
     },
     /// None started.
     Declined(Declined),
+    /// None started and nothing counted: Central's catalogue does not have the
+    /// cards at these places of a zone's ask. The same ask without them may.
+    Unlisted(Vec<u8>),
 }
 
 /// Where a job of the assistant's stands.
@@ -42,6 +45,7 @@ impl From<central_client::assistant::Started> for Started {
         match started {
             Theirs::Job { job, within_secs } => Self::Job { job, within_secs },
             Theirs::Declined(why) => Self::Declined(why),
+            Theirs::Unlisted(cards) => Self::Unlisted(cards),
         }
     }
 }

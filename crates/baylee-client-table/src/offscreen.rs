@@ -18,6 +18,12 @@ struct Seen(Vec<u8>);
 /// A client with Bevy's plugins and `more`, up to its first frame. It says
 /// which graphics card it draws with.
 pub(crate) fn client(more: impl Plugin) -> App {
+    client_that(more, true)
+}
+
+/// The same; whether it `waits` for each drawing pipeline, or compiles them
+/// beside its frames as a client that is played with does.
+pub(crate) fn client_that(more: impl Plugin, waits: bool) -> App {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -27,7 +33,7 @@ pub(crate) fn client(more: impl Plugin) -> App {
                 ..default()
             })
             .set(RenderPlugin {
-                synchronous_pipeline_compilation: true,
+                synchronous_pipeline_compilation: waits,
                 ..default()
             })
             .disable::<WinitPlugin>()
@@ -61,9 +67,15 @@ pub(crate) fn canvas(app: &mut App, size: UVec2) -> RenderTarget {
 
 /// The picture some frames later: four bytes a pixel, row by row.
 pub(crate) fn picture(app: &mut App) -> Vec<u8> {
-    for _ in 0..30 {
+    for _ in 0..29 {
         app.update();
     }
+    frame(app)
+}
+
+/// The last picture read back, one frame later.
+pub(crate) fn frame(app: &mut App) -> Vec<u8> {
+    app.update();
     app.world().resource::<Seen>().0.clone()
 }
 

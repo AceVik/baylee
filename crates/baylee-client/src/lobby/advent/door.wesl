@@ -91,6 +91,10 @@ fn magic_mote_layer(
     let iy = i32(fl.y);
     let f = fract(cell_p) - vec2<f32>(0.5);
     let h1 = hash_cell(ix, iy, seed_salt);
+    // About half the cells hold no mote.
+    if h1 < threshold {
+        return 0.0;
+    }
     let h2 = hash_cell(ix, iy, seed_salt + 17u);
     let h3 = hash_cell(ix, iy, seed_salt + 41u);
     let sway = vec2<f32>(sin(time * 2.4 * motion + h3 * 6.283185) * 0.14, 0.0);
@@ -99,7 +103,7 @@ fn magic_mote_layer(
     let twinkle = 0.45 + 0.55 * sin(time * (3.6 + h3 * 3.2) * motion + h2 * 19.0);
     let core = 1.0 - smoothstep(0.025, 0.11, d);
     let halo = exp(-d * 6.5) * 0.45;
-    return (core + halo) * step(threshold, h1) * twinkle;
+    return (core + halo) * twinkle;
 }
 
 @fragment
@@ -217,19 +221,6 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         return vec4<f32>(col, alpha);
     }
 
-    // --- 2. RECESSED HEARTH-LIT DOORWAY & SWIRLING GOLDEN MAGIC OPENING ---
-    let top_depth = smoothstep(0.0, 0.24, v_in);
-    let side_depth = smoothstep(0.0, 0.14, u_in) * smoothstep(0.0, 0.14, 1.0 - u_in);
-    let niche_depth = 0.32 + 0.68 * top_depth * side_depth;
-
-    let light_center = vec2<f32>(0.58, 0.54);
-    let q = (vec2<f32>(u_in, v_in) - light_center) * vec2<f32>(max(aspect, 0.65), 1.0);
-    let rad = length(q);
-    let ang = atan2(q.y, q.x);
-
-    let hearth = exp(-rad * 2.05) * flicker;
-    let floor_glow = exp(-length((vec2<f32>(u_in, v_in) - vec2<f32>(0.58, 0.90)) * vec2<f32>(1.05, 2.15)) * 2.35);
-
     // Swirling golden magic spiral & expanding shockwave during door opening!
     let open_ease = ease_out_cubic(open_p);
     let opening_burst = select(
@@ -237,63 +228,9 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         sin(open_p * 3.1415926) * 0.92 + open_p * 0.78,
         is_open && open_p > 0.001,
     );
-    let swirl_spin = time * 1.4 * motion + open_p * 5.2;
-    let swirl_arms = pow(
-        0.5 + 0.5 * cos(ang * 5.0 - rad * 9.5 - swirl_spin + seed * 2.7),
-        2.6,
-    ) * exp(-rad * 1.9);
-    let warm_rays = pow(
-        0.5 + 0.5 * cos(ang * 6.0 + time * 0.65 * motion + seed * 3.1),
-        3.2,
-    ) * exp(-rad * 2.2);
-    let shock_radius = open_ease * 0.82;
-    let shock_ring = select(
-        0.0,
-        exp(-pow((rad - shock_radius) * 11.5, 2.0)) * sin(open_p * 3.1415926),
-        is_open && open_p > 0.001,
-    );
-
-    // Rising golden embers & swirling spark-burst motes inside the doorway.
-    let motes_slow = magic_mote_layer(
-        vec2<f32>(u_in, v_in),
-        vec2<f32>(6.5, 6.5),
-        vec2<f32>(0.15, 0.65),
-        time,
-        motion,
-        seed_u + 3u,
-        0.58,
-    );
-    let spark_uv = vec2<f32>(u_in, v_in) - (vec2<f32>(u_in, v_in) - light_center) * open_ease * 0.35;
-    let motes_burst = magic_mote_layer(
-        spark_uv,
-        vec2<f32>(11.0, 11.0),
-        vec2<f32>(-0.25, 1.35),
-        time + open_p * 1.8,
-        motion,
-        seed_u + 71u,
-        0.52,
-    );
-
     let solved_boost = select(0.0, 0.28, is_solved);
-    let hover_boost = hover * 0.28 + press * 0.16;
 
-    let interior_deep = vec3<f32>(0.024, 0.013, 0.008);
-    let interior_mid = vec3<f32>(0.125, 0.052, 0.017);
-    var interior_col = mix(interior_deep, interior_mid, niche_depth * 0.76);
-    interior_col += candle_ember * hearth * (0.42 + solved_boost * 0.65 + hover_boost * 0.70 + opening_burst * 0.72);
-    interior_col += candle_amber * hearth * (0.34 + solved_boost + hover_boost + opening_burst * 0.85);
-    interior_col += gold_warm * floor_glow * (0.30 + hover * 0.18 + opening_burst * 0.45);
-    interior_col += gold_bright * warm_rays * (0.14 + solved_boost * 0.32 + hover * 0.22 + opening_burst * 0.78);
-    interior_col += arcane_rune * swirl_arms * (0.08 + hover * 0.18 + opening_burst * 1.25);
-    interior_col += starlight * shock_ring * 1.15;
-    interior_col += starlight * motes_slow * (0.26 + hover * 0.28 + opening_burst * 0.75);
-    interior_col += gold_bright * motes_burst * (0.06 + hover * 0.14 + opening_burst * 1.10);
-
-    // Warm radiant golden threshold flood right before stepping into the 3D puzzle table.
-    let threshold_flood = select(0.0, pow(open_p, 2.3) * 0.56, is_open);
-    interior_col = mix(interior_col, starlight, threshold_flood);
-
-    // --- 3. CARVED DARK-OAK & ANTIQUE WROUGHT-BRASS HINGED SHUTTER LEAF ---
+    // --- 2. WHERE THE HINGED SHUTTER LEAF HANGS ---
     // Hover peeks an Open shutter ajar (~27 deg); clicking swings it wide open (~80 deg).
     // Already-opened (Solved/Claimed) shutters rest folded back along the left jamb (~75 deg).
     let swing = select(
@@ -315,133 +252,211 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         * (1.0 - smoothstep(1.0 - taper - aa_v * 1.8, 1.0 - taper + aa_v * 1.8, v_in));
     let leaf_mask = leaf_x_mask * leaf_y_mask;
 
-    // Cast shadow thrown by the ajar/open shutter onto the recessed interior to its right.
-    let shadow_span = 0.035 + 0.15 * sin_s;
-    let cast_shadow = (1.0 - leaf_mask)
-        * smoothstep(leaf_w + shadow_span, leaf_w, u_in)
-        * step(leaf_w - 0.01, u_in)
-        * sin_s;
-    interior_col *= 1.0 - cast_shadow * 0.62;
+    // The room and the leaf before it are each worked out only where they are
+    // seen: a door at rest is all leaf, and an opened one mostly room.
+    var interior_col = vec3<f32>(0.0);
+    if leaf_mask < 1.0 {
+        // --- 3. RECESSED HEARTH-LIT DOORWAY & SWIRLING GOLDEN MAGIC OPENING ---
+        let top_depth = smoothstep(0.0, 0.24, v_in);
+        let side_depth = smoothstep(0.0, 0.14, u_in) * smoothstep(0.0, 0.14, 1.0 - u_in);
+        let niche_depth = 0.32 + 0.68 * top_depth * side_depth;
 
-    // Organic carved dark-oak plank grain using smooth integer-hashed value noise.
-    let grain_warp = vnoise(vec2<f32>(t_leaf * 5.0 + seed, v_leaf * 3.0), seed_u + 5u);
-    let grain_fine = vnoise(
-        vec2<f32>(t_leaf * 22.0 + grain_warp * 1.9, v_leaf * 4.5 + seed * 2.0),
-        seed_u + 19u,
-    );
-    let grain_ring = 0.5 + 0.5 * sin((t_leaf * 18.0 + grain_warp * 3.4) * 3.1415926);
-    let oak_pattern = clamp(grain_fine * 0.68 + grain_ring * 0.32, 0.0, 1.0);
-    let wood_lo = mix(oak_deep, mahogany_deep, special);
-    let wood_hi = mix(oak_warm, mahogany_warm, special);
-    var leaf_col = mix(wood_lo, wood_hi, oak_pattern);
+        let light_center = vec2<f32>(0.58, 0.54);
+        let q = (vec2<f32>(u_in, v_in) - light_center) * vec2<f32>(max(aspect, 0.65), 1.0);
+        let rad = length(q);
+        let ang = atan2(q.y, q.x);
 
-    // Subtle vertical medieval oak plank joinery grooves.
-    let planks = select(3.0, 2.0, aspect < 0.85);
-    let plank_f = abs(fract(t_leaf * planks) - 0.5);
-    let plank_seam = (1.0 - smoothstep(0.45, 0.50, plank_f)) * step(0.08, t_leaf) * step(t_leaf, 0.92);
-    leaf_col *= 1.0 - plank_seam * 0.34;
+        let hearth = exp(-rad * 2.05) * flicker;
+        let floor_glow = exp(-length((vec2<f32>(u_in, v_in) - vec2<f32>(0.58, 0.90)) * vec2<f32>(1.05, 2.15)) * 2.35);
 
-    // Carved sunken gothic/oak rail-and-stile inner panel bevel with chamfer shading.
-    let leaf_p = (vec2<f32>(t_leaf, v_leaf) - vec2<f32>(0.5)) * inner_size;
-    let bevel_inset = min(min_dim * 0.14, 11.5 * dpr);
-    let panel_half = max(inner_half - vec2<f32>(bevel_inset), vec2<f32>(4.0));
-    let panel_r = max(r_inner - bevel_inset * 0.55, 1.5 * dpr);
-    let panel_d = rounded_box_sdf(leaf_p, panel_half, panel_r);
-    let panel_inside = 1.0 - smoothstep(-aa, aa, panel_d);
-    leaf_col *= mix(1.04, 0.84, panel_inside);
+        let swirl_spin = time * 1.4 * motion + open_p * 5.2;
+        let swirl_arms = pow(
+            0.5 + 0.5 * cos(ang * 5.0 - rad * 9.5 - swirl_spin + seed * 2.7),
+            2.6,
+        ) * exp(-rad * 1.9);
+        let warm_rays = pow(
+            0.5 + 0.5 * cos(ang * 6.0 + time * 0.65 * motion + seed * 3.1),
+            3.2,
+        ) * exp(-rad * 2.2);
+        let shock_radius = open_ease * 0.82;
+        let shock_ring = select(
+            0.0,
+            exp(-pow((rad - shock_radius) * 11.5, 2.0)) * sin(open_p * 3.1415926),
+            is_open && open_p > 0.001,
+        );
 
-    // Chamfer catch-light along the carved molding groove (darker top-left, gilded bottom-right).
-    let bevel_band = 1.0 - smoothstep(0.0, 2.2 * dpr + aa, abs(panel_d));
-    let bevel_light = clamp(0.42 + 0.58 * (t_leaf * 0.45 + v_leaf * 0.55), 0.0, 1.0);
-    let bevel_col = mix(
-        bronze_shadow * 0.85,
-        mix(brass_antique, gold_warm, special * 0.65 + hover * 0.40),
-        bevel_light,
-    );
-    leaf_col = mix(leaf_col, bevel_col, bevel_band * 0.78);
+        // Rising golden embers & swirling spark-burst motes inside the doorway.
+        let motes_slow = magic_mote_layer(
+            vec2<f32>(u_in, v_in),
+            vec2<f32>(6.5, 6.5),
+            vec2<f32>(0.15, 0.65),
+            time,
+            motion,
+            seed_u + 3u,
+            0.58,
+        );
+        let spark_uv = vec2<f32>(u_in, v_in) - (vec2<f32>(u_in, v_in) - light_center) * open_ease * 0.35;
+        let motes_burst = magic_mote_layer(
+            spark_uv,
+            vec2<f32>(11.0, 11.0),
+            vec2<f32>(-0.25, 1.35),
+            time + open_p * 1.8,
+            motion,
+            seed_u + 71u,
+            0.52,
+        );
 
-    // Engraved wrought-brass corner filigree mounted onto the oak shutter face.
-    let leaf_filigree_span = min(min_dim * 0.25, 18.0 * dpr);
-    let leaf_filigree = corner_filigree(leaf_p, inner_half - vec2<f32>(2.0 * dpr), leaf_filigree_span, 1.45 * dpr, aa);
-    let brass_filigree_col = mix(brass_antique, gold_bright, 0.25 + special * 0.35 + hover * 0.40);
-    leaf_col = mix(leaf_col, brass_filigree_col, leaf_filigree * (0.68 + special * 0.22));
+        let hover_boost = hover * 0.28 + press * 0.16;
 
-    // Special doors (6, 13, 20, 24): pixel-crisp engraved Gothic pointed-arch inlay.
-    if special > 0.5 {
-        let arch_x = (t_leaf - 0.5) * 2.0;
-        let arch_rise = min(inner_size.y * 0.20, 26.0 * dpr);
-        let arch_top_px = -inner_half.y + bevel_inset + 4.0 * dpr;
-        let arch_y_px = arch_top_px + arch_rise * abs(arch_x) * abs(arch_x);
-        let arch_d_px = abs(leaf_p.y - arch_y_px);
-        let arch_line = (1.0 - smoothstep(1.1 * dpr, 1.6 * dpr + aa, arch_d_px)) * step(abs(arch_x), 0.66);
-        leaf_col = mix(leaf_col, mix(gold_warm, gold_bright, 0.35 + hover * 0.5), arch_line * 0.78);
+        let interior_deep = vec3<f32>(0.024, 0.013, 0.008);
+        let interior_mid = vec3<f32>(0.125, 0.052, 0.017);
+        interior_col = mix(interior_deep, interior_mid, niche_depth * 0.76);
+        interior_col += candle_ember * hearth * (0.42 + solved_boost * 0.65 + hover_boost * 0.70 + opening_burst * 0.72);
+        interior_col += candle_amber * hearth * (0.34 + solved_boost + hover_boost + opening_burst * 0.85);
+        interior_col += gold_warm * floor_glow * (0.30 + hover * 0.18 + opening_burst * 0.45);
+        interior_col += gold_bright * warm_rays * (0.14 + solved_boost * 0.32 + hover * 0.22 + opening_burst * 0.78);
+        interior_col += arcane_rune * swirl_arms * (0.08 + hover * 0.18 + opening_burst * 1.25);
+        interior_col += starlight * shock_ring * 1.15;
+        interior_col += starlight * motes_slow * (0.26 + hover * 0.28 + opening_burst * 0.75);
+        interior_col += gold_bright * motes_burst * (0.06 + hover * 0.14 + opening_burst * 1.10);
+
+        // Warm radiant golden threshold flood right before stepping into the 3D puzzle table.
+        let threshold_flood = select(0.0, pow(open_p, 2.3) * 0.56, is_open);
+        interior_col = mix(interior_col, starlight, threshold_flood);
+
+        // Cast shadow thrown by the ajar/open shutter onto the recessed interior to its right.
+        let shadow_span = 0.035 + 0.15 * sin_s;
+        let cast_shadow = (1.0 - leaf_mask)
+            * smoothstep(leaf_w + shadow_span, leaf_w, u_in)
+            * step(leaf_w - 0.01, u_in)
+            * sin_s;
+        interior_col *= 1.0 - cast_shadow * 0.62;
     }
 
-    // Enchanted arcane rune-shimmer etched into the carved oak face (glows warmly on Hover!).
-    let rune_r_px = min(inner_size.x, inner_size.y) * 0.33;
-    let rune_p_px = vec2<f32>(leaf_p.x * max(leaf_w, 0.45), leaf_p.y);
-    let rune_mask = arcane_rune_sigil(rune_p_px, rune_r_px, 1.15 * dpr, time, motion, aa);
-    let rune_glow = (0.08 * special + hover * (0.48 + 0.42 * hover_sweep) + open_ease * 0.65) * flicker;
-    leaf_col += arcane_rune * rune_mask * rune_glow;
+    var leaf_col = vec3<f32>(0.0);
+    if leaf_mask > 0.0 {
+        // --- 4. CARVED DARK-OAK & ANTIQUE WROUGHT-BRASS SHUTTER LEAF ---
+        // Organic carved dark-oak plank grain using smooth integer-hashed value noise.
+        let grain_warp = vnoise(vec2<f32>(t_leaf * 5.0 + seed, v_leaf * 3.0), seed_u + 5u);
+        let grain_fine = vnoise(
+            vec2<f32>(t_leaf * 22.0 + grain_warp * 1.9, v_leaf * 4.5 + seed * 2.0),
+            seed_u + 19u,
+        );
+        let grain_ring = 0.5 + 0.5 * sin((t_leaf * 18.0 + grain_warp * 3.4) * 3.1415926);
+        let oak_pattern = clamp(grain_fine * 0.68 + grain_ring * 0.32, 0.0, 1.0);
+        let wood_lo = mix(oak_deep, mahogany_deep, special);
+        let wood_hi = mix(oak_warm, mahogany_warm, special);
+        leaf_col = mix(wood_lo, wood_hi, oak_pattern);
 
-    // Two forged antique-brass strap hinges in pixel space along the left jamb.
-    let hinge_len_px = min(inner_size.x * 0.20, 22.0 * dpr);
-    let hinge_x_px = leaf_p.x + inner_half.x;
-    let hinge_half_h = 3.2 * dpr;
-    let hinge_taper = 1.0 - smoothstep(0.0, hinge_len_px, hinge_x_px) * 0.35;
-    let h1_y = -inner_half.y * 0.54;
-    let h2_y = inner_half.y * 0.54;
-    let h1_dy = abs(leaf_p.y - h1_y) / hinge_taper;
-    let h2_dy = abs(leaf_p.y - h2_y) / hinge_taper;
-    let hinge_band = (1.0 - smoothstep(hinge_half_h * 0.75, hinge_half_h + aa, h1_dy))
-        + (1.0 - smoothstep(hinge_half_h * 0.75, hinge_half_h + aa, h2_dy));
-    let hinge_len_mask = 1.0 - smoothstep(hinge_len_px - 2.0 * dpr, hinge_len_px + aa, hinge_x_px);
-    let hinge_mask = clamp(hinge_band * hinge_len_mask, 0.0, 1.0);
-    let rivet_x = hinge_len_px * 0.66;
-    let rivet_d = min(
-        length(vec2<f32>(hinge_x_px - rivet_x, leaf_p.y - h1_y)),
-        length(vec2<f32>(hinge_x_px - rivet_x, leaf_p.y - h2_y)),
-    );
-    let rivet_dot = 1.0 - smoothstep(1.1 * dpr, 1.7 * dpr + aa, rivet_d);
-    let hinge_col = mix(brass_antique, gold_warm, 0.45 + 0.35 * (1.0 - v_leaf));
-    leaf_col = mix(leaf_col, hinge_col, hinge_mask * 0.90);
-    leaf_col = mix(leaf_col, bronze_shadow * 0.65, rivet_dot * hinge_mask * 0.78);
+        // Subtle vertical medieval oak plank joinery grooves.
+        let planks = select(3.0, 2.0, aspect < 0.85);
+        let plank_f = abs(fract(t_leaf * planks) - 0.5);
+        let plank_seam = (1.0 - smoothstep(0.45, 0.50, plank_f)) * step(0.08, t_leaf) * step(t_leaf, 0.92);
+        leaf_col *= 1.0 - plank_seam * 0.34;
 
-    // Ornate wrought-brass ring-pull handle & diamond escutcheon in pixel space on the right latch side.
-    let pull_center = vec2<f32>(inner_half.x - min(inner_size.x * 0.17, 17.0 * dpr), inner_size.y * 0.02);
-    let pull_p = vec2<f32>((leaf_p.x - pull_center.x) * max(leaf_w, 0.45), leaf_p.y - pull_center.y);
-    let pull_scale = clamp(min(inner_size.x, inner_size.y) / 96.0, 0.85, 1.35) * dpr;
-    let escutcheon_d = abs(pull_p.x) * 1.15 + abs(pull_p.y) * 0.85 - 5.4 * pull_scale;
-    let escutcheon = 1.0 - smoothstep(-aa, aa, escutcheon_d);
-    let ring_d = abs(length(pull_p - vec2<f32>(0.0, 1.1 * pull_scale)) - 3.2 * pull_scale);
-    let ring_mask = 1.0 - smoothstep(0.95 * pull_scale, 1.45 * pull_scale + aa, ring_d);
-    let boss_mask = 1.0 - smoothstep(1.3 * pull_scale, 2.0 * pull_scale + aa, length(pull_p));
-    let pull_vis = 1.0 - step(0.95, sin_s) * 0.45;
-    leaf_col = mix(leaf_col, bronze_shadow * 1.15, escutcheon * 0.72 * pull_vis);
-    leaf_col = mix(
-        leaf_col,
-        mix(gold_warm, gold_bright, 0.45 + hover * 0.55),
-        clamp(max(ring_mask, boss_mask), 0.0, 1.0) * pull_vis,
-    );
+        // Carved sunken gothic/oak rail-and-stile inner panel bevel with chamfer shading.
+        let leaf_p = (vec2<f32>(t_leaf, v_leaf) - vec2<f32>(0.5)) * inner_size;
+        let bevel_inset = min(min_dim * 0.14, 11.5 * dpr);
+        let panel_half = max(inner_half - vec2<f32>(bevel_inset), vec2<f32>(4.0));
+        let panel_r = max(r_inner - bevel_inset * 0.55, 1.5 * dpr);
+        let panel_d = rounded_box_sdf(leaf_p, panel_half, panel_r);
+        let panel_inside = 1.0 - smoothstep(-aa, aa, panel_d);
+        leaf_col *= mix(1.04, 0.84, panel_inside);
 
-    // Perspective shading as the shutter folds open + warm golden edge rim-light!
-    let angle_shade = mix(1.0, 0.48 + 0.52 * t_leaf, sin_s);
-    leaf_col *= angle_shade;
-    let outer_edge_glow = smoothstep(0.83, 1.0, t_leaf) * (0.26 + 0.68 * hover + 1.05 * sin_s);
-    leaf_col += mix(candle_amber, gold_bright, 0.52) * outer_edge_glow;
+        // Chamfer catch-light along the carved molding groove (darker top-left, gilded bottom-right).
+        let bevel_band = 1.0 - smoothstep(0.0, 2.2 * dpr + aa, abs(panel_d));
+        let bevel_light = clamp(0.42 + 0.58 * (t_leaf * 0.45 + v_leaf * 0.55), 0.0, 1.0);
+        let bevel_col = mix(
+            bronze_shadow * 0.85,
+            mix(brass_antique, gold_warm, special * 0.65 + hover * 0.40),
+            bevel_light,
+        );
+        leaf_col = mix(leaf_col, bevel_col, bevel_band * 0.78);
 
-    // Warm candlelight seeping around the closed right/bottom jamb crack on Open doors at rest.
-    let seam_crack = select(
-        0.0,
-        (smoothstep(0.85, 1.0, u_in) * 0.70 + smoothstep(0.87, 1.0, v_in) * 0.34)
-            * (1.0 - open_ease)
-            * flicker,
-        is_open,
-    );
-    leaf_col += candle_amber * seam_crack * (0.48 + hover * 0.70);
+        // Engraved wrought-brass corner filigree mounted onto the oak shutter face.
+        let leaf_filigree_span = min(min_dim * 0.25, 18.0 * dpr);
+        let leaf_filigree = corner_filigree(leaf_p, inner_half - vec2<f32>(2.0 * dpr), leaf_filigree_span, 1.45 * dpr, aa);
+        let brass_filigree_col = mix(brass_antique, gold_bright, 0.25 + special * 0.35 + hover * 0.40);
+        leaf_col = mix(leaf_col, brass_filigree_col, leaf_filigree * (0.68 + special * 0.22));
 
-    // Enchanted warm shimmer wash across the carved wood on hover.
-    leaf_col += arcane_rune * hover * (0.08 + 0.16 * hover_sweep);
+        // Special doors (6, 13, 20, 24): pixel-crisp engraved Gothic pointed-arch inlay.
+        if special > 0.5 {
+            let arch_x = (t_leaf - 0.5) * 2.0;
+            let arch_rise = min(inner_size.y * 0.20, 26.0 * dpr);
+            let arch_top_px = -inner_half.y + bevel_inset + 4.0 * dpr;
+            let arch_y_px = arch_top_px + arch_rise * abs(arch_x) * abs(arch_x);
+            let arch_d_px = abs(leaf_p.y - arch_y_px);
+            let arch_line = (1.0 - smoothstep(1.1 * dpr, 1.6 * dpr + aa, arch_d_px)) * step(abs(arch_x), 0.66);
+            leaf_col = mix(leaf_col, mix(gold_warm, gold_bright, 0.35 + hover * 0.5), arch_line * 0.78);
+        }
+
+        // Enchanted arcane rune-shimmer etched into the carved oak face (glows warmly on Hover!).
+        let rune_r_px = min(inner_size.x, inner_size.y) * 0.33;
+        let rune_p_px = vec2<f32>(leaf_p.x * max(leaf_w, 0.45), leaf_p.y);
+        let rune_glow = (0.08 * special + hover * (0.48 + 0.42 * hover_sweep) + open_ease * 0.65) * flicker;
+        if rune_glow > 0.0 {
+            leaf_col += arcane_rune * rune_glow * arcane_rune_sigil(rune_p_px, rune_r_px, 1.15 * dpr, time, motion, aa);
+        }
+
+        // Two forged antique-brass strap hinges in pixel space along the left jamb.
+        let hinge_len_px = min(inner_size.x * 0.20, 22.0 * dpr);
+        let hinge_x_px = leaf_p.x + inner_half.x;
+        let hinge_half_h = 3.2 * dpr;
+        let hinge_taper = 1.0 - smoothstep(0.0, hinge_len_px, hinge_x_px) * 0.35;
+        let h1_y = -inner_half.y * 0.54;
+        let h2_y = inner_half.y * 0.54;
+        let h1_dy = abs(leaf_p.y - h1_y) / hinge_taper;
+        let h2_dy = abs(leaf_p.y - h2_y) / hinge_taper;
+        let hinge_band = (1.0 - smoothstep(hinge_half_h * 0.75, hinge_half_h + aa, h1_dy))
+            + (1.0 - smoothstep(hinge_half_h * 0.75, hinge_half_h + aa, h2_dy));
+        let hinge_len_mask = 1.0 - smoothstep(hinge_len_px - 2.0 * dpr, hinge_len_px + aa, hinge_x_px);
+        let hinge_mask = clamp(hinge_band * hinge_len_mask, 0.0, 1.0);
+        let rivet_x = hinge_len_px * 0.66;
+        let rivet_d = min(
+            length(vec2<f32>(hinge_x_px - rivet_x, leaf_p.y - h1_y)),
+            length(vec2<f32>(hinge_x_px - rivet_x, leaf_p.y - h2_y)),
+        );
+        let rivet_dot = 1.0 - smoothstep(1.1 * dpr, 1.7 * dpr + aa, rivet_d);
+        let hinge_col = mix(brass_antique, gold_warm, 0.45 + 0.35 * (1.0 - v_leaf));
+        leaf_col = mix(leaf_col, hinge_col, hinge_mask * 0.90);
+        leaf_col = mix(leaf_col, bronze_shadow * 0.65, rivet_dot * hinge_mask * 0.78);
+
+        // Ornate wrought-brass ring-pull handle & diamond escutcheon in pixel space on the right latch side.
+        let pull_center = vec2<f32>(inner_half.x - min(inner_size.x * 0.17, 17.0 * dpr), inner_size.y * 0.02);
+        let pull_p = vec2<f32>((leaf_p.x - pull_center.x) * max(leaf_w, 0.45), leaf_p.y - pull_center.y);
+        let pull_scale = clamp(min(inner_size.x, inner_size.y) / 96.0, 0.85, 1.35) * dpr;
+        let escutcheon_d = abs(pull_p.x) * 1.15 + abs(pull_p.y) * 0.85 - 5.4 * pull_scale;
+        let escutcheon = 1.0 - smoothstep(-aa, aa, escutcheon_d);
+        let ring_d = abs(length(pull_p - vec2<f32>(0.0, 1.1 * pull_scale)) - 3.2 * pull_scale);
+        let ring_mask = 1.0 - smoothstep(0.95 * pull_scale, 1.45 * pull_scale + aa, ring_d);
+        let boss_mask = 1.0 - smoothstep(1.3 * pull_scale, 2.0 * pull_scale + aa, length(pull_p));
+        let pull_vis = 1.0 - step(0.95, sin_s) * 0.45;
+        leaf_col = mix(leaf_col, bronze_shadow * 1.15, escutcheon * 0.72 * pull_vis);
+        leaf_col = mix(
+            leaf_col,
+            mix(gold_warm, gold_bright, 0.45 + hover * 0.55),
+            clamp(max(ring_mask, boss_mask), 0.0, 1.0) * pull_vis,
+        );
+
+        // Perspective shading as the shutter folds open + warm golden edge rim-light!
+        let angle_shade = mix(1.0, 0.48 + 0.52 * t_leaf, sin_s);
+        leaf_col *= angle_shade;
+        let outer_edge_glow = smoothstep(0.83, 1.0, t_leaf) * (0.26 + 0.68 * hover + 1.05 * sin_s);
+        leaf_col += mix(candle_amber, gold_bright, 0.52) * outer_edge_glow;
+
+        // Warm candlelight seeping around the closed right/bottom jamb crack on Open doors at rest.
+        let seam_crack = select(
+            0.0,
+            (smoothstep(0.85, 1.0, u_in) * 0.70 + smoothstep(0.87, 1.0, v_in) * 0.34)
+                * (1.0 - open_ease)
+                * flicker,
+            is_open,
+        );
+        leaf_col += candle_amber * seam_crack * (0.48 + hover * 0.70);
+
+        // Enchanted warm shimmer wash across the carved wood on hover.
+        leaf_col += arcane_rune * hover * (0.08 + 0.16 * hover_sweep);
+    }
 
     // Composite recessed interior & hinged dark-oak shutter leaf.
     let closed_leaf_alpha = mix(0.84, 0.96, clamp(hover * 0.35 + sin_s * 0.65, 0.0, 1.0));
@@ -449,7 +464,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let body_col = mix(interior_col, leaf_col, leaf_mask);
     let body_alpha = mix(opened_interior_alpha, closed_leaf_alpha, leaf_mask);
 
-    // --- 4. SCULPTED ANTIQUE WROUGHT-BRASS FRAME, CORNER RIVETS & ARCANE SHIMMER ---
+    // --- 5. SCULPTED ANTIQUE WROUGHT-BRASS FRAME, CORNER RIVETS & ARCANE SHIMMER ---
     let frame_t = clamp(-outer_d / max(frame_w, 0.001), 0.0, 1.0);
     let ridge = sin(frame_t * 3.1415926);
     let top_light = clamp(0.66 + 0.34 * (1.0 - in.uv.y), 0.0, 1.0);

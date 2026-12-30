@@ -23,12 +23,12 @@ fn a_match_on_one_host_goes_on_when_the_host_comes_back() {
 }
 
 /// Both players at the table, each with what their own socket showed them.
-struct Table {
+pub(in super::super) struct Table {
     sockets: [common::Socket; 2],
 }
 
 impl Table {
-    fn open(rt: &Runtime, served: &Served, tickets: &[RankedPlay; 2]) -> Self {
+    pub(in super::super) fn open(rt: &Runtime, served: &Served, tickets: &[RankedPlay; 2]) -> Self {
         let ready = |i: usize| async move {
             let mut socket = relay::connect(served, &tickets[i], u8::try_from(i).unwrap()).await;
             let msg = Some(Msg::SeatReady(v1::SeatReady {}));
@@ -40,7 +40,7 @@ impl Table {
     }
 
     /// The table as each player sees it on a new socket.
-    fn views(&mut self, rt: &Runtime) -> [PlayerView; 2] {
+    pub(in super::super) fn views(&mut self, rt: &Runtime) -> [PlayerView; 2] {
         async fn view(socket: &mut common::Socket) -> PlayerView {
             let mut reader = ViewReader::default();
             loop {
@@ -72,7 +72,7 @@ impl Table {
         [a, b]
     }
 
-    fn act(&mut self, rt: &Runtime, player: usize, action: &PlayerAction) {
+    pub(in super::super) fn act(&mut self, rt: &Runtime, player: usize, action: &PlayerAction) {
         let msg = Some(Msg::PlayerAction(v1::PlayerActionMsg {
             action: baylee_core::wire::encode(action),
             ..Default::default()
@@ -82,7 +82,12 @@ impl Table {
 
     /// Reads `player`'s socket up to the question `wanted` is about.
     #[track_caller]
-    fn asked(&mut self, rt: &Runtime, player: usize, wanted: impl Fn(&Pending) -> bool) {
+    pub(in super::super) fn asked(
+        &mut self,
+        rt: &Runtime,
+        player: usize,
+        wanted: impl Fn(&Pending) -> bool,
+    ) {
         let socket = &mut self.sockets[player];
         let mut others = Vec::new();
         let asked = rt.block_on(async {
@@ -111,7 +116,7 @@ impl Table {
     }
 
     /// Reads both sockets until either player is asked something.
-    fn anybody_asked(&mut self, rt: &Runtime) {
+    pub(in super::super) fn anybody_asked(&mut self, rt: &Runtime) {
         async fn question(socket: &mut common::Socket) {
             loop {
                 match common::next_msg(socket).await {

@@ -19,6 +19,10 @@ struct View { main_pass_viewport: vec4<f32> }
 @group(0) @binding(11) var<uniform> globals: Globals;",
         ),
         (
+            "baylee_client_table/shaders/colour.wesl",
+            include_str!("../shaders/colour.wesl"),
+        ),
+        (
             "baylee_client_table/shaders/noise.wesl",
             include_str!("../shaders/noise.wesl"),
         ),

@@ -129,6 +129,7 @@ impl UiMaterial for Halo {
 }
 
 #[derive(Component)]
+#[require(crate::quality::OnTheMove)]
 struct Celebrating {
     since: f64,
     step: Step,

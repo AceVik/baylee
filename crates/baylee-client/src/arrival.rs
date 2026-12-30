@@ -12,6 +12,7 @@ use std::time::Duration;
 use baylee_client_core::{
     i18n::{Lang, Phrase},
     lobby::gateway_info::Probe,
+    passage,
 };
 use bevy::{
     asset::embedded_asset,
@@ -121,6 +122,22 @@ struct PassageParams {
     // Login emblem height, progress rail width, error, orbit radius (height units).
     // At the table x is layer opacity, y is the initial light-up.
     login: Vec4,
+    // At the table, where each mote is and which of them each column and row
+    // of the picture may show ([`Self::with_motes`]).
+    motes: [Vec4; passage::MOTES],
+    lanes: [UVec4; passage::LANES],
+}
+
+impl PassageParams {
+    /// With the motes where the dial's clock and the flight have them, which
+    /// is the same for every pixel of the picture.
+    fn with_motes(mut self) -> Self {
+        let [aspect, clock, flight, still] = self.scene.to_array();
+        let fall = passage::fall(aspect, clock, flight, still);
+        self.motes = fall.motes.map(Vec4::from_array);
+        self.lanes = fall.lanes.map(UVec4::from_array);
+        self
+    }
 }
 
 impl UiMaterial for PassageMaterial {
@@ -948,7 +965,7 @@ fn paint(
         } else {
             window_aspect
         };
-        let next_params = PassageParams {
+        let mut next_params = PassageParams {
             scene: Vec4::new(
                 aspect,
                 if still { 0.0 } else { now as f32 },
@@ -966,7 +983,11 @@ fn paint(
             } else {
                 login::geometry(canvas, journey.error.is_some())
             },
+            ..default()
         };
+        if table {
+            next_params = next_params.with_motes();
+        }
         if materials
             .get(&handle.0)
             .is_some_and(|m| m.params != next_params)

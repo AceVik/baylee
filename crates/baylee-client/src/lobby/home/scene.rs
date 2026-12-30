@@ -2,11 +2,11 @@
 //! the home's.
 
 use super::{Home, View};
+use crate::sizes::Sizes;
 use crate::vista::{FrontScene, Inset, Settled, Vista};
 use baylee_client_core::lobby::home::{Area, Ellipse, FILM, Fit, MASTER, Material, Says, Thing};
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::asset::embedded_asset;
-use bevy::image::ImageLoaderSettings;
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
@@ -86,13 +86,14 @@ pub(super) struct HomeParams {
     /// Presence, whether anything may move, the wings, and how many of the
     /// master's pixels one of the screen covers.
     pub(super) look: Vec4,
-    /// Each light's middle and radii, as shares of the master.
+    /// Each light's middle and radii, as shares of the master, those that
+    /// burn first.
     pub(super) shapes: [Vec4; LIGHTS],
     /// Each light's strength: at rest, from the flicker, from the slow
     /// breath, from the invitation.
     pub(super) powers: [Vec4; LIGHTS],
     /// When the wait for the next invitation began, and how much of the words
-    /// is there, and how far the flame leans.
+    /// is there, how far the flame leans, and how many lights burn.
     pub(super) since: Vec4,
     /// Where raised letters stand on brass ([`plates`]).
     pub(super) plates: [Vec4; PLATES],
@@ -203,6 +204,7 @@ pub(super) fn install(app: &mut App) {
     }
     bevy::shader::load_shader_library!(app, "painting.wesl");
     embedded_asset!(app, "scene.wesl");
+    crate::sizes::install(app);
     app.init_resource::<Pictures>();
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
         return;
@@ -232,20 +234,14 @@ pub(super) fn install(app: &mut App) {
         );
 }
 
-/// Reads a picture whose parts are numbers and no colours.
-pub(in crate::lobby) fn numbers(server: &AssetServer, path: &'static str) -> Handle<Image> {
-    server
-        .load_builder()
-        .with_settings(|s: &mut ImageLoaderSettings| s.is_srgb = false)
-        .load(path)
-}
-
 /// Reads the pictures once the front door has its own, the home's first and
 /// then the two behind it at once, and stands each painting's node up under
 /// the film.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn ask(
     mut commands: Commands,
     server: Res<AssetServer>,
+    mut sizes: ResMut<Sizes>,
     front: Option<Res<crate::vista::VistaArt>>,
     mut pictures: ResMut<Pictures>,
     materials: Option<ResMut<Assets<HomeMaterial>>>,
@@ -261,16 +257,17 @@ fn ask(
         settled,
     } = &mut *pictures;
     if *shapes == Handle::default() {
-        *shapes = numbers(&server, "scenes/lobby/things.webp");
+        *shapes = sizes.numbers(&server, "scenes/lobby/things.webp");
     }
-    let cut = server.is_loaded(shapes.id());
+    let cut = sizes.are_there(&server, shapes);
     for view in VIEWS {
         let i = view as usize;
         if i > 0 && settled[View::Home as usize] < SETTLE {
             break;
         }
-        let handles = asked[i].get_or_insert_with(|| PICTURES[i].map(|path| server.load(path)));
-        if settled[i] < SETTLE && cut && handles.iter().all(|h| server.is_loaded(h.id())) {
+        let handles =
+            asked[i].get_or_insert_with(|| PICTURES[i].map(|path| sizes.colours(&server, path)));
+        if settled[i] < SETTLE && cut && handles.iter().all(|h| sizes.are_there(&server, h)) {
             settled[i] += 1;
         }
     }
@@ -389,7 +386,7 @@ pub(super) fn paint(
     };
     let moves = f32::from(!ReduceMotion::on(reduce.as_deref()));
     for (picture, computed, handle) in &picture {
-        let (shapes, powers) = heat.lights(picture.0);
+        let (shapes, powers, burning) = burning_first(heat.lights(picture.0));
         let (plates, turns) = plates(&said.0, picture.0);
         let high = computed.size().y;
         if high <= 0.0 {
@@ -413,7 +410,7 @@ pub(super) fn paint(
                 } else {
                     0.0
                 },
-                0.0,
+                burning,
             ),
             plates,
             turns,
@@ -430,6 +427,22 @@ pub(super) fn paint(
             material.params = params;
         }
     }
+}
+
+/// Lights as the shader goes through them: those that burn, and how many they
+/// are. At rest two of the ten do, and it asks every pixel of the table.
+fn burning_first(
+    (mut shapes, mut powers): ([Vec4; LIGHTS], [Vec4; LIGHTS]),
+) -> ([Vec4; LIGHTS], [Vec4; LIGHTS], f32) {
+    let mut burning = 0;
+    for at in 0..LIGHTS {
+        if powers[at] != Vec4::ZERO && shapes[at].z > 0.0 {
+            shapes.swap(burning, at);
+            powers.swap(burning, at);
+            burning += 1;
+        }
+    }
+    (shapes, powers, burning as f32)
 }
 
 /// The plates of one table whose letters stand on brass, as the shader reads them: where

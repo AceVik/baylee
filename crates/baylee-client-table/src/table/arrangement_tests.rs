@@ -472,6 +472,8 @@ fn the_table_tears_into_pieces_and_is_one_slab_again_when_docked() {
             },
             veins: Handle::default(),
             warp: Handle::default(),
+            cut: Handle::default(),
+            noise: Handle::default(),
         });
     let rest = Transform::from_xyz(0.0, TABLE_Y, 0.0)
         .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
