@@ -1,4 +1,4 @@
-//! What the page's own field heard, as the keys a desktop would have sent.
+//! What the system's own field heard, as the keys a desktop would have sent.
 //!
 //! The fields outside the lobby read [`KeyboardInput`], each with its limits,
 //! its suggestions and its own idea of Enter. They get the same from a phone's
@@ -11,12 +11,12 @@ use std::collections::VecDeque;
 use baylee_client_core::textbuf::{Dir, Step, TextBuffer};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyCode, KeyboardInput, NativeKeyCode};
-use bevy::prelude::{Entity, Rect};
+use bevy::prelude::Entity;
 
 /// The modifiers a key was pressed with.
 #[allow(clippy::struct_excessive_bools)] // four keys, each up or down
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(in crate::softkeys) struct Mods {
+pub(super) struct Mods {
     pub control: bool,
     pub shift: bool,
     pub alt: bool,
@@ -25,7 +25,7 @@ pub(in crate::softkeys) struct Mods {
 
 /// One key for the game, or a text that comes as a paste.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::softkeys) struct Unit {
+pub(super) struct Unit {
     pub mods: Mods,
     pub code: KeyCode,
     pub key: Key,
@@ -35,7 +35,7 @@ pub(in crate::softkeys) struct Unit {
 }
 
 impl Unit {
-    fn plain(code: KeyCode, key: Key) -> Self {
+    pub fn plain(code: KeyCode, key: Key) -> Self {
         Self {
             mods: Mods::default(),
             code,
@@ -56,6 +56,10 @@ impl Unit {
             KeyCode::Unidentified(NativeKeyCode::Unidentified),
             Key::Character(text.into()),
         )
+    }
+
+    pub fn enter() -> Self {
+        Self::plain(KeyCode::Enter, Key::Enter)
     }
 
     /// What came from the clipboard. The fields with `lines` have a way of their
@@ -84,7 +88,13 @@ impl Unit {
 /// They are tried on a copy as they are chosen: what one stroke of a caret or
 /// a backspace takes in is the buffer's business (a flag is one, and four
 /// characters).
-pub(in crate::softkeys) fn strokes(was: &TextBuffer, holds: &TextBuffer, lines: bool) -> Vec<Unit> {
+///
+/// `words` makes keys of what was put in, such as [`Unit::text`].
+pub(super) fn strokes(
+    was: &TextBuffer,
+    holds: &TextBuffer,
+    words: impl Fn(&str) -> Vec<Unit>,
+) -> Vec<Unit> {
     let (now, cursor) = (holds.text(), holds.cursor());
     let mut field = was.clone();
     let mut out = Vec::new();
@@ -116,9 +126,9 @@ pub(in crate::softkeys) fn strokes(was: &TextBuffer, holds: &TextBuffer, lines: 
             .selection()
             .map_or(field.cursor(), |range| range.start);
         let to = now.len() - (field.text().len() - field.selection().map_or(from, |r| r.end));
-        if let Some(words) = now.get(from..to).filter(|words| !words.is_empty()) {
-            field.replace_selection(words);
-            out.push(Unit::text(words, lines));
+        if let Some(put) = now.get(from..to).filter(|put| !put.is_empty()) {
+            field.replace_selection(put);
+            out.extend(words(put));
         } else if field.selection().is_some() {
             field.delete_back();
             out.push(Unit::plain(KeyCode::Backspace, Key::Backspace));
@@ -138,6 +148,24 @@ pub(in crate::softkeys) fn strokes(was: &TextBuffer, holds: &TextBuffer, lines: 
         }
     }
     out
+}
+
+pub(super) fn same(a: &TextBuffer, b: &TextBuffer) -> bool {
+    (a.text(), a.cursor(), a.selection()) == (b.text(), b.cursor(), b.selection())
+}
+
+/// A buffer's selection as the systems count it, in UTF-16 units: where it began
+/// and where the caret is.
+pub(super) fn span(held: &TextBuffer) -> (usize, usize) {
+    let units = |at: usize| held.text()[..at].encode_utf16().count();
+    let cursor = held.cursor();
+    let from = held.selection().map_or(
+        cursor,
+        |it| {
+            if it.start == cursor { it.end } else { it.start }
+        },
+    );
+    (units(from), units(cursor))
 }
 
 /// How many bytes the two agree in, from where they are read.
@@ -176,116 +204,9 @@ fn walk(field: &mut TextBuffer, to: usize, select: bool, out: &mut Vec<Unit>) {
     }
 }
 
-/// Whether a pressed key is the game's and not the element's: `None` leaves it
-/// to the element, which types, deletes, copies and takes pastes better than
-/// this client could.
-///
-/// `composing` and code 229 mean an input method has the key, whichever it is.
-pub(in crate::softkeys) fn for_the_game(
-    key: &str,
-    code: &str,
-    mods: Mods,
-    composing: bool,
-    legacy: u32,
-    repeat: bool,
-) -> Option<Unit> {
-    if composing || legacy == 229 {
-        return None;
-    }
-    let command = mods.meta || (mods.control && !mods.alt);
-    let (code, key) = if let Some(named) = named(key) {
-        // The element edits, and the change is heard.
-        if matches!(named.0, KeyCode::Backspace | KeyCode::Delete) {
-            return None;
-        }
-        named
-    } else if command && key.chars().count() == 1 {
-        // Copying, cutting and pasting are the browser's, which asks nobody.
-        if matches!(key.to_ascii_lowercase().as_str(), "c" | "x" | "v") {
-            return None;
-        }
-        (letter(code)?, Key::Character(key.into()))
-    } else {
-        return None;
-    };
-    Some(Unit {
-        mods,
-        repeat,
-        ..Unit::plain(code, key)
-    })
-}
-
-/// The keys with names. A phone's keyboard gives the name and no code.
-fn named(key: &str) -> Option<(KeyCode, Key)> {
-    Some(match key {
-        "Enter" => (KeyCode::Enter, Key::Enter),
-        "Escape" => (KeyCode::Escape, Key::Escape),
-        "Tab" => (KeyCode::Tab, Key::Tab),
-        "Backspace" => (KeyCode::Backspace, Key::Backspace),
-        "Delete" => (KeyCode::Delete, Key::Delete),
-        "ArrowLeft" => (KeyCode::ArrowLeft, Key::ArrowLeft),
-        "ArrowRight" => (KeyCode::ArrowRight, Key::ArrowRight),
-        "ArrowUp" => (KeyCode::ArrowUp, Key::ArrowUp),
-        "ArrowDown" => (KeyCode::ArrowDown, Key::ArrowDown),
-        "Home" => (KeyCode::Home, Key::Home),
-        "End" => (KeyCode::End, Key::End),
-        "PageUp" => (KeyCode::PageUp, Key::PageUp),
-        "PageDown" => (KeyCode::PageDown, Key::PageDown),
-        "F1" => (KeyCode::F1, Key::F1),
-        "F2" => (KeyCode::F2, Key::F2),
-        "F3" => (KeyCode::F3, Key::F3),
-        "F4" => (KeyCode::F4, Key::F4),
-        "F6" => (KeyCode::F6, Key::F6),
-        "F7" => (KeyCode::F7, Key::F7),
-        "F8" => (KeyCode::F8, Key::F8),
-        "F9" => (KeyCode::F9, Key::F9),
-        "F10" => (KeyCode::F10, Key::F10),
-        _ => return None,
-    })
-}
-
-/// The letter and digit keys, for the shortcuts with Ctrl or Cmd.
-fn letter(code: &str) -> Option<KeyCode> {
-    Some(match code {
-        "KeyA" => KeyCode::KeyA,
-        "KeyB" => KeyCode::KeyB,
-        "KeyD" => KeyCode::KeyD,
-        "KeyE" => KeyCode::KeyE,
-        "KeyF" => KeyCode::KeyF,
-        "KeyG" => KeyCode::KeyG,
-        "KeyH" => KeyCode::KeyH,
-        "KeyI" => KeyCode::KeyI,
-        "KeyJ" => KeyCode::KeyJ,
-        "KeyK" => KeyCode::KeyK,
-        "KeyM" => KeyCode::KeyM,
-        "KeyN" => KeyCode::KeyN,
-        "KeyO" => KeyCode::KeyO,
-        "KeyP" => KeyCode::KeyP,
-        "KeyQ" => KeyCode::KeyQ,
-        "KeyS" => KeyCode::KeyS,
-        "KeyT" => KeyCode::KeyT,
-        "KeyU" => KeyCode::KeyU,
-        "KeyY" => KeyCode::KeyY,
-        "KeyZ" => KeyCode::KeyZ,
-        "Digit0" => KeyCode::Digit0,
-        "Digit1" => KeyCode::Digit1,
-        "Digit2" => KeyCode::Digit2,
-        "Digit3" => KeyCode::Digit3,
-        "Digit4" => KeyCode::Digit4,
-        "Digit5" => KeyCode::Digit5,
-        "Digit6" => KeyCode::Digit6,
-        "Digit7" => KeyCode::Digit7,
-        "Digit8" => KeyCode::Digit8,
-        "Digit9" => KeyCode::Digit9,
-        "Minus" => KeyCode::Minus,
-        "Equal" => KeyCode::Equal,
-        _ => return None,
-    })
-}
-
 /// What waits for the game, frame by frame.
 #[derive(Debug, Default)]
-pub(in crate::softkeys) struct Queue {
+pub(super) struct Queue {
     waiting: VecDeque<Unit>,
     /// Pressed for the last frame, to let go of in this one.
     down: Vec<(KeyCode, Key)>,
@@ -297,7 +218,6 @@ impl Queue {
     }
 
     /// Drops what was meant for a field that is gone.
-    #[cfg_attr(test, allow(dead_code))] // the page's half calls it
     pub fn forget(&mut self) {
         self.waiting.clear();
     }
@@ -354,33 +274,6 @@ impl Queue {
         }
         (out, None)
     }
-}
-
-/// Where the field that was at `was` is now: it may have moved, or grown with its
-/// text. `None` if it is not to be seen.
-pub(in crate::softkeys) fn same_field(was: Rect, fields: &[Rect]) -> Option<Rect> {
-    // Nearly: a finger after a mouse has the form laid out at another scale.
-    let as_wide = |it: &&Rect| {
-        let shared = it.max.x.min(was.max.x) - it.min.x.max(was.min.x);
-        shared > 0.9 * it.width().max(was.width())
-    };
-    let away = |it: &Rect| (it.center().y - was.center().y).abs();
-    (fields.iter().filter(as_wide))
-        .min_by(|a, b| away(a).total_cmp(&away(b)))
-        .or_else(|| fields.iter().find(|it| it.contains(was.center())))
-        .copied()
-}
-
-/// How far up the page has to move, in its own pixels, for the field between
-/// `top` and `bottom` to stand in what the keyboard leaves: `height` pixels
-/// from `offset` down.
-pub(in crate::softkeys) fn lift(top: f64, bottom: f64, offset: f64, height: f64) -> f64 {
-    /// What stays free around the field.
-    const AIR: f64 = 6.0;
-    let needed = bottom + AIR - (offset + height);
-    // A field taller than the room shows its beginning.
-    let most = top - AIR - offset;
-    needed.min(most).max(0.0).round()
 }
 
 #[cfg(test)]

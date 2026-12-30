@@ -18,7 +18,7 @@ card!(
     oracle_id = "aae4dd38-3b35-4c92-a0d4-5d37cfd93df8",
     scryfall_id = "45b3dbb0-0d68-4351-bfc9-a09c50454bf7",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dueling Coach",
         mana_cost = mana!("{3}{W}"),
@@ -34,7 +34,7 @@ card!(
                 kind: CounterKind::P1P1,
                 amount: Amount::Fixed(1)
             }],
-            targets = Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE)))
+            targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
         ),
         activated!(
             cost!("{4}{W}", TapSelf),

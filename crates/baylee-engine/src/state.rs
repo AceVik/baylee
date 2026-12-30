@@ -777,10 +777,13 @@ pub struct GameState {
     /// Mana values immediately before battlefield departures. Captured by
     /// triggers before this bounded look-back store is cleared.
     pub ltb_mana_values: Vec<(ObjectId, u32)>,
-    /// Trigger-granting continuous effects whose source left the battlefield
+    /// Trigger-granting continuous effects that ended, most with their source,
     /// since the last trigger scan (CR 603.10a look-back). Cleared beside
     /// [`Self::ltb_mana_values`] once `trigger::collect` advances past the batch.
-    pub(crate) ltb_trigger_grants: Vec<crate::effects::ContinuousEffect>,
+    pub(crate) ltb_trigger_grants: Vec<crate::trigger::ended_grants::EndedGrant>,
+    /// Where the journal stood when it was last asked which granted triggered
+    /// abilities are still granted: what was in force then stood until there.
+    pub(crate) grants_held_at: u64,
     /// Who controlled a permanent immediately before it left the
     /// battlefield (CR 603.10a) — what `PlayerRel::ControllerOfEvent`
     /// reads for Massacre Wurm's "whenever a creature an opponent controls
@@ -1234,6 +1237,7 @@ impl GameState {
             ltb_abilities,
             ltb_mana_values,
             ltb_trigger_grants,
+            grants_held_at,
             ltb_controllers,
             ltb_powers,
             ltb_attachments,
@@ -1390,6 +1394,7 @@ impl GameState {
                 "state.ltb_trigger_grants",
                 format!("{ltb_trigger_grants:?}"),
             ),
+            ("state.grants_held_at", format!("{grants_held_at:?}")),
             ("state.ltb_controllers", format!("{ltb_controllers:?}")),
             ("state.ltb_powers", format!("{ltb_powers:?}")),
             ("state.ltb_attachments", format!("{ltb_attachments:?}")),

@@ -103,7 +103,7 @@ const fn does(rule: AutoRule) -> Phrase {
 
 /// A switch's tooltip and its accessible name: whether it is on and what a
 /// press does, then what the order is.
-fn words(
+pub(super) fn words(
     lang: Lang,
     rule: AutoRule,
     on: bool,

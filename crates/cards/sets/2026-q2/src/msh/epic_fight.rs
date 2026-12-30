@@ -12,7 +12,7 @@ card!(
     oracle_id = "4bdfc580-de51-445b-b170-8c6832e44704",
     scryfall_id = "d521b80b-4b0b-4d69-bd95-4c83feaf2145",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Epic Fight",
         mana_cost = mana!("{2}{G}"),
@@ -28,7 +28,7 @@ card!(
                     keywords: KeywordSet::EMPTY,
                     duration: Duration::UntilEndOfTurn
                 }],
-                targets = Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE)))
+                targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
             ),
             mode!(
                 &[Effect::Fight {

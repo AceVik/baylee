@@ -81,15 +81,14 @@ impl DrawerRevision {
     }
 
     /// Keep the gesture legend inside the existing title area. Its two marks
-    /// describe the full tile, not separate buttons over a card's print. A
-    /// controller has none of these gestures, and its ring shows its button.
+    /// describe the full tile, not separate buttons over a card's print.
     pub(super) fn gestures(
         &self,
         commands: &mut Commands,
         fonts: &UiFonts,
         lang: Lang,
     ) -> Option<Entity> {
-        if !self.controls.gestures || self.by_pad {
+        if !self.controls.gestures || self.pad {
             return None;
         }
         let choose = !self.faces.is_empty() || !self.previews.is_empty();

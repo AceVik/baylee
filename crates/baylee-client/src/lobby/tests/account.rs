@@ -289,6 +289,7 @@ fn a_phones_section_asks_for_the_sign_in_once() {
     let mut windows = app.world_mut().query::<&mut Window>();
     let mut window = windows.iter_mut(app.world_mut()).next().unwrap();
     window.resolution.set(844.0, 390.0);
+    app.insert_resource(crate::shellkit::InputClass::Touch);
     assert_eq!(count(&mut app, asked), 1);
     assert_eq!(count(&mut app, "\u{f023}"), locks + rows - 1);
 }

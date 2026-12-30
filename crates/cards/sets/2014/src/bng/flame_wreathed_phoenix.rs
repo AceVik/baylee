@@ -21,7 +21,7 @@ card!(
     scryfall_id = "a36bca58-e92f-4496-92d6-5ecba7a0424d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING.union(KeywordSet::TRIBUTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flame-Wreathed Phoenix",
         mana_cost = mana!("{2}{R}{R}"),

@@ -13,7 +13,7 @@ use baylee_client_core::prefs::Action;
 use baylee_client_core::social::{
     ChatPhrase, ChatTab, ChatView, ComposerKey, ComposerOutcome, Intent,
 };
-use baylee_client_core::textbuf::{Dir, Step};
+use baylee_client_core::textbuf::{Dir, Step, TextBuffer};
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
@@ -27,9 +27,11 @@ use crate::{Duel, DuelPhase};
 #[derive(Resource, Default)]
 pub(crate) struct Paste(Option<bevy::clipboard::ClipboardRead>);
 
+/// The longest text of a box that is not the composer.
+const SMALL_BOX: usize = 64;
+
 /// Installs the keys.
 pub(crate) fn install(app: &mut App) {
-    app.init_resource::<SoftKeyboard>();
     app.add_message::<KeyboardInput>()
         .init_resource::<Paste>()
         .add_systems(PreUpdate, unswallow.after(bevy::input::InputSystems))
@@ -41,7 +43,6 @@ pub(crate) fn install(app: &mut App) {
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
                 feed_candidates,
-                super::soft::soft_keys,
                 typing
                     .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
@@ -220,11 +221,6 @@ fn typing(
         typed.clear();
         return;
     }
-    // The system's keyboard writes: a real one's keys reach the text by it.
-    if ui.keyboard.is_some() && SoftKeyboard::owns_typing() {
-        typed.clear();
-        return;
-    }
     let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let alt = codes.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
     let command = crate::shellkit::keys::command_held(&codes);
@@ -333,7 +329,7 @@ pub(super) fn has_the_caret(
     questions: Option<Res<crate::log_assistant::dialog::Held>>,
     soft: Option<ResMut<SoftKeyboard>>,
 ) {
-    let Some(mut soft) = soft.filter(|_| SoftKeyboard::serves_keys()) else {
+    let Some(mut soft) = soft else {
         return;
     };
     if !ui.typing
@@ -477,6 +473,16 @@ fn one_line(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(64).collect()
 }
 
+/// The buffer of a box that is not the composer.
+fn small(ui: &mut ChatUi) -> Option<&mut TextBuffer> {
+    match ui.field {
+        Field::Composer => None,
+        Field::Find => Some(&mut ui.find),
+        Field::History => ui.history_find.as_mut(),
+        Field::Entry => ui.entry.as_mut().map(|(_, buffer)| buffer),
+    }
+}
+
 /// The drawer's search box and the small entry box: one line each; Enter
 /// answers, Esc lets go.
 fn other_box(
@@ -486,7 +492,7 @@ fn other_box(
     command: bool,
     shift: bool,
 ) {
-    let Some(buffer) = super::soft::small(ui) else {
+    let Some(buffer) = small(ui) else {
         if ui.field == Field::Entry {
             ui.typing = false;
         }
@@ -518,7 +524,7 @@ fn other_box(
         _ => {
             if let Some(text) = key.text.as_ref() {
                 let printable: String = text.chars().filter(|c| !c.is_control()).collect();
-                if !printable.is_empty() && buffer.text().chars().count() < super::soft::SMALL_BOX {
+                if !printable.is_empty() && buffer.text().chars().count() < SMALL_BOX {
                     buffer.replace_selection(&printable);
                 }
             }

@@ -30,7 +30,7 @@ use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId};
 use baylee_core::types::{TargetSide, TypeSet};
 use baylee_engine::choice::{Pending, PlayerAction};
-use baylee_engine::target_side::{aura_side, effects_side};
+use baylee_engine::target_side::{aura_side, counted_side};
 use baylee_view::{ObjectStatus, PlayerView, PublicObject};
 
 use crate::carddsl::UNKNOWN_CARD;
@@ -271,7 +271,7 @@ fn asking(abilities: &'static [AbilityDef], ability: &AbilityDef) -> Option<Aski
         });
     }
     Some(Asking {
-        side: effects_side(effects, 0),
+        side: counted_side(effects, 0),
         spec: targets?.spec,
     })
 }

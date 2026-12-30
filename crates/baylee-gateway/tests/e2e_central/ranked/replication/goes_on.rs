@@ -1,6 +1,6 @@
 //! A ranked match across gateways when a host is lost and does not come back
 //! in time (`cargo dev central integration --goes-on`): Central lets the host
-//! that is left confirm by itself (baylee-central `docs/ranked.md` §"When one
+//! that is left confirm by itself (`central:docs/ranked.md` §"When one
 //! host stays away"). Every scenario says what it saw and when, in seconds
 //! from the loss.
 use super::super::super::Scenario;

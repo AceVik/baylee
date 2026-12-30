@@ -845,14 +845,33 @@ mod tests {
         found.into_iter().map(|(_, offence)| offence).collect()
     }
 
+    /// The rules revisions the sweep plays every card at: the newest, as a new
+    /// table does, and 0, as every old record does. At 0 alone it was green while
+    /// the house named one card for "discard two cards", which only revision 1 and
+    /// later ask. `BAYLEE_TEST_RULES_REVISION` names one to play alone.
+    fn revisions() -> Vec<u16> {
+        crate::test_revision::said_rules_revision().map_or_else(
+            || vec![baylee_core::preset::RULES_REVISION, 0],
+            |one| vec![one],
+        )
+    }
+
+    /// Plays one game with `def` at each of [`revisions`] and says how it broke
+    /// the first it broke, if it did.
+    fn probe_card(def: &baylee_cards_dsl::CardDef, cap: usize) -> Option<String> {
+        let mut revisions = revisions().into_iter();
+        revisions.find_map(|revision| probe_card_at(def, cap, revision))
+    }
+
     /// Plays one game with `def` and says how it broke the game, if it did.
     ///
     /// The `catch_unwind` is what makes a thread safe to join: a card that
     /// panics is the finding, so the panic must not travel out of the
     /// thread and take the other cards' results with it.
-    fn probe_card(def: &baylee_cards_dsl::CardDef, cap: usize) -> Option<String> {
+    fn probe_card_at(def: &baylee_cards_dsl::CardDef, cap: usize, revision: u16) -> Option<String> {
         // No basics registered: nothing to pad with.
-        let preset = of_this_run(baylee_cards::decks::probe_preset(9, def.index)?);
+        let mut preset = baylee_cards::decks::probe_preset(9, def.index)?;
+        preset.house_rules.rules_revision = revision;
         let agents = [
             HeuristicAgent::new(AIProfile::default()),
             HeuristicAgent::new(AIProfile::default()),
@@ -861,7 +880,7 @@ mod tests {
             play_report(RegistryLookup, &preset, &agents, cap)
         }));
         let Ok(report) = played else {
-            return Some(def.name().to_string());
+            return Some(format!("{} at rules revision {revision}", def.name()));
         };
         let refitted: usize = report.tally.iter().map(|t| t.fallbacks).sum();
         let refused: usize = report
@@ -871,8 +890,8 @@ mod tests {
             .sum();
         (refitted + refused > 0).then(|| {
             format!(
-                "{}: {refitted} house answers broke their questions and \
-                 {refused} were refused, last {:?}",
+                "{} at rules revision {revision}: {refitted} house answers broke \
+                 their questions and {refused} were refused, last {:?}",
                 def.name(),
                 report.trail.last()
             )

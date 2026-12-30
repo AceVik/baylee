@@ -22,7 +22,7 @@
 //! creatures gains, a spell that helps what it targets with no target on
 //! this seat's side, one that hurts with no target on another's.
 
-use baylee_cards_dsl::{AbilityDef, Effect, TargetReq};
+use baylee_cards_dsl::{AbilityDef, Effect, SpellMode, TargetReq};
 use baylee_core::ids::ObjectId;
 use baylee_core::types::TargetSide;
 use baylee_engine::choice::PlayerAction;
@@ -125,27 +125,57 @@ impl HeuristicAgent {
                 }
                 continue;
             }
-            let side = self.side_of(effects);
-            let Some(aims) = self.aims(view, origin, &req.spec) else {
-                continue;
-            };
-            let ours = |aim: &Aim| match *aim {
-                Aim::Object(object) => view
-                    .object(object)
-                    .map(|o| !self.hostile(o.controller, view.seat)),
-                Aim::Player(player) => Some(!self.hostile(player, view.seat)),
-                Aim::Source | Aim::Nothing => None,
-            };
-            let wrong = match side {
-                Some(TargetSide::Helpful) => aims.iter().all(|aim| ours(aim) == Some(false)),
-                Some(TargetSide::Harmful) => aims.iter().all(|aim| ours(aim) == Some(true)),
-                _ => false,
-            };
-            if wrong && !aims.is_empty() {
+            if self.finds_only_wrong(view, origin, effects, req) {
                 return true;
             }
         }
         false
+    }
+
+    /// Whether `req` can name something for `effects`, and only things on the
+    /// side they are not for.
+    fn finds_only_wrong(
+        &self,
+        view: &PlayerView,
+        origin: Origin<'_>,
+        effects: &[Effect],
+        req: &TargetReq,
+    ) -> bool {
+        let Some(side) = self.side_of(effects) else {
+            return false;
+        };
+        let Some(aims) = self.aims(view, origin, &req.spec) else {
+            return false;
+        };
+        let wrong = side == TargetSide::Harmful;
+        !aims.is_empty()
+            && aims.iter().all(|aim| {
+                let ours = match *aim {
+                    Aim::Object(object) => view
+                        .object(object)
+                        .map(|o| !self.hostile(o.controller, view.seat)),
+                    Aim::Player(player) => Some(!self.hostile(player, view.seat)),
+                    Aim::Source | Aim::Nothing => None,
+                };
+                ours == Some(wrong)
+            })
+    }
+
+    /// Whether `mode` of a spell of `object`'s would name only targets on the
+    /// wrong side ([`AIProfile::MODE_SIDES`]). A mode with a second target is
+    /// not judged, like a spell with one.
+    pub(crate) fn mode_aims_only_wrong(
+        &self,
+        view: &PlayerView,
+        object: ObjectId,
+        mode: &SpellMode,
+    ) -> bool {
+        self.profile.plays(AIProfile::MODE_SIDES)
+            && mode.second_targets.is_none()
+            && mode.targets.is_some_and(|req| {
+                req.min > 0
+                    && self.finds_only_wrong(view, Origin::of(view, object), mode.effects, &req)
+            })
     }
 
     /// Whether every creature an Aura printing `abilities` could enchant
@@ -252,8 +282,9 @@ fn with_second_target_slice(effects: &[Effect]) -> Option<&[Effect]> {
 
 /// The sign of what `effects` do to their second (or forwarded third) target:
 /// `PumpTargetSlot`, `TapTargetSlot`, `UntapTargetSlot`, `DestroyTargetSlots`,
-/// and `AttachSlot`. `None` where no effect names that slot.
-fn second_slot_sign(effects: &[Effect], x: u32) -> Option<i32> {
+/// and `AttachSlot`. `None` where no effect names that slot. With `uncounted`,
+/// a pump whose number nobody can count here has its sign.
+fn second_slot_sign(effects: &[Effect], x: u32, uncounted: bool) -> Option<i32> {
     use baylee_cards_dsl::TargetSlot;
     let mut sign = None;
     let mut add = |own: i32| {
@@ -272,6 +303,8 @@ fn second_slot_sign(effects: &[Effect], x: u32) -> Option<i32> {
                     crate::tactics::amount(*power, x) + crate::tactics::amount(*toughness, x);
                 let own = if points == 0 && keywords.bits() != 0 {
                     1
+                } else if points == 0 && uncounted {
+                    baylee_engine::target_side::uncounted_sign(*power, *toughness, x)
                 } else {
                     points.signum()
                 };
@@ -307,27 +340,45 @@ impl HeuristicAgent {
         if !self.profile.plays(AIProfile::SIDE_READS) {
             return m;
         }
+        let reads_uncounted = self.profile.plays(AIProfile::UNCOUNTED_PUMPS);
+        let uncounted = |effects| {
+            if reads_uncounted {
+                baylee_engine::target_side::uncounted_pumps(effects, context.x)
+            } else {
+                0
+            }
+        };
         if context.second_instance {
             if let Some(inner) = with_second_target_slice(context.effects) {
                 let mut second = crate::tactics::meaning(inner, context.x);
-                second.benefit += inner.iter().map(unread_benefit).sum::<i32>();
+                second.benefit += inner.iter().map(unread_benefit).sum::<i32>() + uncounted(inner);
                 return second;
             }
-            if let Some(sign) = second_slot_sign(context.effects, context.x) {
+            if let Some(sign) = second_slot_sign(context.effects, context.x, reads_uncounted) {
                 let mut second = crate::tactics::Meaning::default();
                 second.benefit = sign;
                 return second;
             }
         }
-        m.benefit += context.effects.iter().map(unread_benefit).sum::<i32>();
+        m.benefit +=
+            context.effects.iter().map(unread_benefit).sum::<i32>() + uncounted(context.effects);
         m
+    }
+
+    /// The shared reader's side of `effects`, as this level's generation has it.
+    pub(crate) fn read_side(&self, effects: &[Effect], x: u32) -> Option<TargetSide> {
+        if self.profile.plays(AIProfile::UNCOUNTED_PUMPS) {
+            baylee_engine::target_side::effects_side(effects, x)
+        } else {
+            baylee_engine::target_side::counted_side(effects, x)
+        }
     }
 
     /// The side `effects` want of what they name: the shared reader's, and
     /// where that has none, the sign of [`unread_benefit`] from
     /// [`AIProfile::SIDE_READS`].
     fn side_of(&self, effects: &[Effect]) -> Option<TargetSide> {
-        let shared = baylee_engine::target_side::effects_side(effects, 0);
+        let shared = self.read_side(effects, 0);
         if shared.is_some() || !self.profile.plays(AIProfile::SIDE_READS) {
             return shared;
         }

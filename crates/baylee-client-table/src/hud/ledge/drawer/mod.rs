@@ -240,9 +240,9 @@ pub struct DrawerRevision {
     /// stands in its middle, and the fight is told there
     /// ([`fight_in_the_bar`]).
     bar: bool,
+    /// A controller is in hand: a finger's gestures are no help then.
+    pad: bool,
     controls: Controls,
-    /// A controller is in hand: no sentence speaks of a finger.
-    by_pad: bool,
     /// The fold control's key cap, which a player may rebind.
     fold_cap: Option<String>,
     /// What the name chooser draws beside its box, while a name is asked.
@@ -519,7 +519,6 @@ pub fn sync_drawer(
             *room = (*room - rise).max(64.);
         }
     }
-    next.by_pad = hand.signs().is_some();
     next.bar = Controls::of(&duel, Some(&input), ui.as_deref()).phone;
     // The bar tells it: a line over the bar lay on the lands.
     if next.bar
@@ -528,7 +527,8 @@ pub fn sync_drawer(
     {
         next.lines.retain(|line| line.text != said);
     }
-    if !next.controls.gestures && hand.signs().is_none() {
+    next.pad = hand.signs().is_some();
+    if !next.controls.gestures && !next.pad {
         next.fold_cap = prefs
             .keymap()
             .chords(baylee_client_core::prefs::Action::FoldDecision)
@@ -1380,7 +1380,6 @@ fn reading(
         if marked { Vec::new() } else { chosen }
     };
     DrawerRevision {
-        by_pad: false,
         decision_id: duel
             .interaction
             .as_ref()
@@ -1404,6 +1403,7 @@ fn reading(
         group,
         phone: false,
         bar: false,
+        pad: false,
         controls: Controls::default(),
         naming,
     }
