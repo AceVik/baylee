@@ -201,6 +201,46 @@ pub fn strict_words(lang: Lang, strict: bool) -> &'static str {
     .text(lang)
 }
 
+/// What a ban list is worth at the table, as part of a sentence.
+#[must_use]
+pub fn strict_said(lang: Lang, strict: bool) -> &'static str {
+    if strict {
+        Phrase::SaidStrict
+    } else {
+        Phrase::SaidLenient
+    }
+    .text(lang)
+}
+
+/// Where bans come from, as part of a sentence.
+fn source_said(lang: Lang, source: (BansFrom, Option<&HeldList>)) -> String {
+    match source.0 {
+        BansFrom::Format => Phrase::SaidOfficial.text(lang).to_string(),
+        BansFrom::None => Phrase::SaidNoBans.text(lang).to_string(),
+        BansFrom::List => source_words(lang, source),
+    }
+}
+
+/// The bans in the details' one line: what they are worth, and whose they are
+/// where they are not the format's own.
+#[must_use]
+pub fn bans_said(lang: Lang, terms: &TableTerms) -> String {
+    let strict = strict_said(lang, terms.strict);
+    let own = |source: (BansFrom, _)| source.0 == BansFrom::Format;
+    let plain = match terms.formats.as_slice() {
+        [] => own((terms.bans, terms.list.as_ref())),
+        formats => formats.iter().all(|one| own(terms.bans_of(&one.format))),
+    };
+    if plain {
+        return Phrase::RoomRulesList.fill(lang, &[strict]);
+    }
+    let said = match terms.formats.as_slice() {
+        [one, ..] => source_said(lang, terms.bans_of(&one.format)),
+        [] => source_said(lang, (terms.bans, terms.list.as_ref())),
+    };
+    Phrase::RoomRulesList.fill(lang, &[&format!("{said}, {strict}")])
+}
+
 /// The table's rules for a deck in one line: "Modern, Commander · Ban list:
 /// Official · Only a warning". Without a format it begins at the ban list,
 /// for the line above says which one the table goes by.
@@ -273,7 +313,7 @@ impl super::play::TableDraft {
         match press {
             RulesPress::ByHost | RulesPress::AnyFormat => {
                 rules.formats.clear();
-                self.mixed = Some(*press == RulesPress::AnyFormat);
+                self.mixed = *press == RulesPress::AnyFormat;
             }
             RulesPress::Format(format) => {
                 let held = |one: &FormatPick| same_format(&one.format, format);
@@ -395,6 +435,41 @@ impl Lobby {
             key != FREEFORM && key != EUROPEAN_HIGHLANDER && !DIGITAL.contains(&key.as_str())
         });
         keys
+    }
+
+    /// What `draft` holds a deck to, as a value: "Commander: official, only
+    /// a warning".
+    #[must_use]
+    pub fn draft_rules_value(&self, draft: &super::play::TableDraft) -> String {
+        let lang = self.lang;
+        let terms = terms_of(&draft.rules, self.builder.lists(), None);
+        let strict = strict_said(lang, terms.strict);
+        let each: Vec<(String, String)> = terms
+            .formats
+            .iter()
+            .map(|one| {
+                let bans = source_said(lang, terms.bans_of(&one.format));
+                (shelf::format_label(lang, &one.format), bans)
+            })
+            .collect();
+        let Some((first, rest)) = each.split_first() else {
+            let decks = if draft.mixed {
+                Phrase::FormatMixed
+            } else {
+                Phrase::RulesByHost
+            };
+            let bans = source_said(lang, (terms.bans, terms.list.as_ref()));
+            return format!("{}: {bans}, {strict}", decks.text(lang));
+        };
+        if rest.iter().all(|one| one.1 == first.1) {
+            let names: Vec<&str> = each.iter().map(|one| one.0.as_str()).collect();
+            return format!("{}: {}, {strict}", names.join(", "), first.1);
+        }
+        let each: Vec<String> = each
+            .iter()
+            .map(|(name, bans)| format!("{name}: {bans}"))
+            .collect();
+        format!("{}, {strict}", each.join(" \u{b7} "))
     }
 
     /// A draft's rules in the line the room will say of them.

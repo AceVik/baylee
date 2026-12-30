@@ -154,6 +154,7 @@ plain!(
     games::GameCursor,
     games::GamePage,
     games::PlayerGames,
+    crate::player_replays::PlayerReplays,
     EmailState,
     crate::funding::Funding,
     Picture,

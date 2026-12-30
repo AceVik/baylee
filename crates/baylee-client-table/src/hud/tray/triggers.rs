@@ -638,7 +638,7 @@ pub(super) fn spawn_sheet(
             } else {
                 Visibility::Hidden
             },
-            TrayScroll,
+            TrayScroll(0),
             ScrollPosition(Vec2::new(0.0, stand.scroll_y)),
         ))
         .id();

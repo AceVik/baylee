@@ -1,7 +1,8 @@
 # Planechase
 
-Planechase is a **mode** of a table, a switch beside the game type, and so is
-"five basic lands in play" ([protocol](protocol.md) §"Table modes"). It is played
+Planechase is a **mode** of a table, a switch beside the game type, and so are
+"five basic lands in play" and "same deck" ([protocol](protocol.md) §"Table
+modes"). It is played
 with one planar deck for the whole table (CR 901.15).
 
 Planechase, five lands and Same Deck work together or separately in a
@@ -20,6 +21,7 @@ to every other seat. [Traitor](engine-internals.md#traitor) has its own truce.
 | What planes print | `Trigger::ChaosEnsues`, `Trigger::PlaneswalkedTo`, `Trigger::PlaneswalkedAway`, `Effect::Planeswalk`, `Effect::ChaosOfRevealedPlanes`, `Duration::UntilPlaneswalk`, `Modifier::GrantsUnearthManaCost` |
 | What the table is told | `LogEvent::PlanarDieRolled`, `LogEvent::Planeswalked` (view 119), the public count `remaining` (view 121) |
 | The first engine that plays it | `TABLE_MODES_LINK` (engine link 5) |
+| Whether a host may switch it on | `TableModes::supported()`: the gateway names it in `GET /info` and the Create-table page offers no other. The mode that plays goes in there, and nowhere else |
 
 The plane itself needs no field of its own: it is an object in the command zone
 of the planar controller, who counts as its owner (CR 311.2, CR 901.15b). The

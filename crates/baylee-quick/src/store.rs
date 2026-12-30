@@ -12,6 +12,41 @@ mod acl;
 
 const SLOTS: [&str; 4] = ["1.quick", "2.quick", "3.quick", "4.quick"];
 
+// PLATFORM(android): Android supplies both the activity and the no-backup directory.
+#[cfg(not(target_os = "android"))]
+mod desktop {
+    use super::{Error, Path, Store};
+
+    impl Store {
+        /// Open a desktop profile under its trusted root.
+        ///
+        /// # Errors
+        /// An unsafe or busy directory.
+        pub fn open(root: &Path) -> Result<Self, Error> {
+            Self::at(root)
+        }
+    }
+
+    impl crate::Native {
+        /// The sealer of this desktop process.
+        ///
+        /// # Errors
+        /// Only a phone needs a live activity.
+        #[allow(clippy::unnecessary_wraps)] // Android can fail to attach to the VM.
+        pub fn current() -> Result<Self, Error> {
+            Ok(Self)
+        }
+
+        /// Open the record directory of this profile.
+        ///
+        /// # Errors
+        /// An unsafe or busy directory.
+        pub fn store(&self, root: &Path) -> Result<Store, Error> {
+            Store::open(root)
+        }
+    }
+}
+
 /// Private record directory. Drop the store to release its exclusive lock.
 pub struct Store {
     dir: PathBuf,
@@ -27,16 +62,19 @@ enum Slot {
 }
 
 impl Store {
+    /// Open an isolated fixture on any platform.
+    ///
+    /// # Errors
+    /// The directory is unsafe or busy.
+    #[cfg(feature = "dev-software")]
+    pub fn fixture(root: &Path) -> Result<Self, Error> {
+        Self::at(root)
+    }
+
     /// Use the trusted profile root. Android uses the activity's no-backup directory.
     ///
     /// # Errors
     /// The directory is unsafe or another process is updating it.
-    // PLATFORM(android): only the system can choose the no-backup folder.
-    #[cfg(not(target_os = "android"))]
-    pub fn open(root: &Path) -> Result<Self, Error> {
-        Self::at(root)
-    }
-
     pub(crate) fn at(root: &Path) -> Result<Self, Error> {
         fs::create_dir_all(root).map_err(|_| Error::Io)?;
         let dir = root.canonicalize().map_err(|_| Error::Io)?.join("quick");
@@ -87,6 +125,31 @@ impl Store {
                 Ok((path, slot))
             })
             .collect()
+    }
+
+    fn offer(&self, account: [u8; 16]) -> PathBuf {
+        self.dir
+            .join(format!("{}.asked", uuid::Uuid::from_bytes(account)))
+    }
+
+    /// Whether this installation already offered the account a device sign-in.
+    ///
+    /// # Errors
+    /// An unsafe file.
+    pub fn offered(&self, account: [u8; 16]) -> Result<bool, Error> {
+        exists(&self.offer(account))
+    }
+
+    /// Remember a shown offer without keeping a name or credential.
+    ///
+    /// # Errors
+    /// Could not write the private marker.
+    pub fn mark_offered(&self, account: [u8; 16]) -> Result<(), Error> {
+        let path = self.offer(account);
+        if !exists(&path)? {
+            self.replace(&path, &[])?;
+        }
+        Ok(())
     }
 
     /// List all enrolled accounts. The names have yet to be authenticated. A

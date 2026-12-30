@@ -83,6 +83,99 @@ pub(super) fn picking() -> (App, Pod) {
     (app, pod)
 }
 
+#[test]
+fn a_drop_confirms_the_given_card_once_and_never_takes_the_next_pack() {
+    use crate::lobby::{
+        carry::Target,
+        tests::{carrying, in_a_window},
+    };
+    use bevy::picking::pointer::PointerId;
+    let (mut app, pod) = picking();
+    in_a_window(&mut app);
+    app.update();
+    let slot = slot(1, 1, 3);
+    let actions = crate::lobby::drafting::pick(lobby(&app), slot).unwrap();
+    assert_eq!(
+        actions,
+        [
+            Press::Draft(Action::Take(slot)),
+            Press::Draft(Action::Confirm)
+        ]
+    );
+    let card = app
+        .world_mut()
+        .query::<(Entity, &Press)>()
+        .iter(app.world())
+        .find_map(|(e, p)| (*p == Press::Draft(Action::Choose(slot))).then_some(e))
+        .unwrap();
+    carrying::start(&mut app, card, PointerId::Mouse);
+    let pool = app
+        .world_mut()
+        .query::<(Entity, &Target)>()
+        .iter(app.world())
+        .find_map(|(e, t)| (*t == Target::Pick).then_some(e))
+        .unwrap();
+    let centre = Vec2::new(340., 300.);
+    app.world_mut()
+        .entity_mut(pool)
+        .insert((
+            ComputedNode {
+                size: Vec2::splat(100.),
+                inverse_scale_factor: 1.,
+                ..default()
+            },
+            bevy::ui::UiGlobalTransform::from_translation(centre),
+        ))
+        .remove::<bevy::ui::CalculatedClip>();
+    carrying::step(&mut app, PointerId::Mouse, centre, false);
+    carrying::step(&mut app, PointerId::Mouse, centre, true);
+    app.update();
+    assert!(matches!(
+        acts(&pod)[..],
+        [DraftAction::Pick {
+            round: 1,
+            pick: 1,
+            index: 3
+        }]
+    ));
+    assert!(crate::lobby::drafting::offered(lobby(&app), slot).is_none());
+}
+
+#[test]
+fn a_drafted_card_returns_to_the_pool_and_comes_back_as_one_copy() {
+    use crate::lobby::{
+        Zone,
+        tests::{carrying, in_a_window, sized},
+    };
+    use bevy::picking::pointer::PointerId;
+    let (mut app, _) = building(300);
+    in_a_window(&mut app);
+    sized(&mut app, 1440.);
+    app.update();
+    let deck = lobby(&app).lobby.builder();
+    let (at, row) = deck
+        .entries(Zone::Main)
+        .iter()
+        .enumerate()
+        .find(|(_, row)| !deck.station(row.slot))
+        .unwrap();
+    let slot = row.slot;
+    let before = deck.count_of(slot, Zone::Main);
+    let target = carrying::middle(&app);
+    for (from, expected) in [
+        (BuildPress::InspectRow(at), before - 1),
+        (BuildPress::Inspect(slot), before),
+    ] {
+        let row = app.world_mut().spawn(Press::Build(from)).id();
+        carrying::start(&mut app, row, PointerId::Mouse);
+        carrying::step(&mut app, PointerId::Mouse, target, false);
+        carrying::step(&mut app, PointerId::Mouse, target, true);
+        let deck = lobby(&app).lobby.builder();
+        assert_eq!(deck.count_of(slot, Zone::Main), expected);
+        assert!(deck.entries(Zone::Side).is_empty());
+    }
+}
+
 /// One click never picks. Escape takes the choice back, and a click on
 /// another card moves it.
 #[test]
@@ -327,4 +420,38 @@ fn a_draft_that_is_gone_says_why_unless_the_player_left() {
     app.update();
     assert!(lobby(&app).draft.data.current.is_none());
     assert!(!said(&mut app).contains(gone), "{}", said(&mut app));
+}
+
+/// The page that opens a table shows a tile for the packs this gateway opens
+/// and for no others, and such a tile opens this desk with them chosen.
+#[test]
+fn the_table_s_page_offers_the_packs_a_gateway_opens() {
+    use crate::lobby::play::PlayPress;
+    use baylee_cards::draft::ProductKind;
+    use baylee_client_core::lobby::play::Kind;
+
+    let mut app = desk();
+    press(&mut app, Press::Draft(Action::Close));
+    let mut list: DraftSets = baylee_draft::draft_sets(|_| true);
+    list.products = vec![ProductKind::Sealed];
+    let bytes = serde_json::to_vec(&list).unwrap();
+    let tiles = |app: &mut App| {
+        let presses = presses(app).into_iter();
+        let kinds = presses.filter_map(|press| match press {
+            Press::Play(PlayPress::Kind(kind)) if kind.row().packs.is_some() => Some(kind),
+            _ => None,
+        });
+        kinds.collect::<Vec<_>>()
+    };
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    assert_eq!(tiles(&mut app), [Kind::Draft], "the list is not here yet");
+    assert!(lobby_mut(&mut app).draft.shelf.answered(&bytes));
+    app.update();
+    assert_eq!(tiles(&mut app), [Kind::Draft, Kind::Sealed]);
+
+    press(&mut app, Press::Play(PlayPress::Kind(Kind::Sealed)));
+    app.update();
+    let state = lobby(&app);
+    assert!(state.draft.opened_page() && state.play.sheet.is_none());
+    assert_eq!(state.draft.door.product, Some(ProductKind::Sealed));
 }

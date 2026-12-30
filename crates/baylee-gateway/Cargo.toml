@@ -126,7 +126,8 @@ baylee-tower-service.workspace = true
 baylee-tower-store.workspace = true
 baylee-package.workspace = true
 baylee-train = { path = "../baylee-train" }
-baylee-account = { workspace = true, features = ["client"] }
+baylee-account = { workspace = true, features = ["client", "dev-software"] }
+baylee-quick = { workspace = true, features = ["dev-software"] }
 central-api.workspace = true
 central-crypto = { workspace = true, features = ["server"] }
 central-http.workspace = true

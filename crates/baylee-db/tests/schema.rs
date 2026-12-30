@@ -3956,6 +3956,60 @@ async fn a_seat_that_never_said_is_shared_from_the_cutoff_on_and_not_before() {
     sandbox.close().await;
 }
 
+#[tokio::test]
+async fn player_replay_cutoff_survives_restarts_and_no_old_game_is_backfilled() {
+    use baylee_db::records::{self, Opening, Seat, SeatFacts, public::Table};
+    let migrations = Migrator::migrations();
+    let index = migrations
+        .iter()
+        .position(|m| m.name() == "m20261230_000049_player_replays")
+        .unwrap();
+    let sandbox = Sandbox::open_at("player_replay", Some(u32::try_from(index).unwrap())).await;
+    let db = &sandbox.db;
+    let seats = [(Seat::default(), SeatFacts::default())];
+    records::open_with(db, "old", &Opening::default(), &seats)
+        .await
+        .unwrap();
+    Migrator::up(db, None).await.unwrap();
+    db.execute_unprepared("CREATE TABLE original AS SELECT at FROM player_replay_cutoff")
+        .await
+        .unwrap();
+    Migrator::up(db, None).await.unwrap();
+    migrations[index]
+        .up(&sea_orm_migration::SchemaManager::new(db))
+        .await
+        .unwrap();
+    assert_eq!(
+        count(
+            db,
+            "SELECT 1 FROM player_replay_cutoff JOIN original USING (at)"
+        )
+        .await,
+        1
+    );
+    let open = Opening {
+        kind: Some("room"),
+        allow_spectators: Some(true),
+        public: Some(Table {
+            game_type: "Duel".into(),
+            modes: vec![],
+        }),
+        ..Opening::default()
+    };
+    for game in ["old", "new"] {
+        records::open_with(db, game, &open, &seats).await.unwrap();
+    }
+    assert_eq!(
+        count(db, "SELECT 1 FROM player_replay WHERE game_id='old'").await,
+        0
+    );
+    assert_eq!(
+        count(db, "SELECT 1 FROM player_replay WHERE game_id='new'").await,
+        1
+    );
+    sandbox.close().await;
+}
+
 /// Replays (13.10.2026): the migration stores the cutoff once, at the moment
 /// it runs, and a game recorded before it reads as not shared where nobody
 /// said.

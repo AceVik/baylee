@@ -14,6 +14,7 @@
 
 use crate::i18n::{Lang, Phrase};
 use crate::updating::Updating;
+use baylee_core::preset::{GameType, TableMode, TableModes};
 use serde::Deserialize;
 
 /// The most characters of a gateway's name this client draws.
@@ -71,6 +72,74 @@ pub struct GatewayInfo {
     /// account plays ranked from here. `false` on a gateway for guests only
     /// and on one from before it said so.
     pub ranked: bool,
+    /// What tables it opens.
+    pub hosts: Hosts,
+}
+
+/// What tables a gateway opens: the game types and the modes it names in
+/// `GET /info`. What it does not name is not offered there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hosts {
+    /// `None` on a gateway from before a type had a name on the wire, which
+    /// opens the ordinary games alone.
+    types: Option<Vec<GameType>>,
+    /// Boxed, because every answer about a gateway carries it.
+    modes: Box<TableModes>,
+}
+
+impl Hosts {
+    /// What this build opens at a table of its own.
+    #[must_use]
+    pub fn here() -> Self {
+        Self {
+            types: Some(GameType::ALL.to_vec()),
+            modes: Box::new(TableModes::supported()),
+        }
+    }
+
+    /// A gateway that plays `modes` with the types this build knows.
+    #[must_use]
+    pub fn with_modes(modes: TableModes) -> Self {
+        Self {
+            modes: Box::new(modes),
+            ..Self::here()
+        }
+    }
+
+    fn read(types: Option<serde_json::Value>, modes: Option<serde_json::Value>) -> Self {
+        let named = |name| serde_json::from_value(name).ok();
+        Self {
+            types: types.map(|types| match types {
+                serde_json::Value::Array(names) => names.into_iter().filter_map(named).collect(),
+                _ => Vec::new(),
+            }),
+            modes: modes
+                .and_then(|modes| serde_json::from_value(modes).ok())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Whether it opens a table of this type, and this build can sit at it.
+    #[must_use]
+    pub fn opens(&self, kind: GameType) -> bool {
+        let ordinary = matches!(
+            kind,
+            GameType::Duel | GameType::FreeForAll | GameType::Teams | GameType::TwoHeadedGiant
+        );
+        kind.hosted()
+            && self
+                .types
+                .as_ref()
+                .map_or(ordinary, |types| types.contains(&kind))
+    }
+
+    /// Whether it plays `mode`, set as a new table has it.
+    #[must_use]
+    pub fn adds(&self, mode: TableMode) -> bool {
+        let mut modes = TableModes::default();
+        modes.switch(mode, true);
+        self.modes.supports(&modes)
+    }
 }
 
 /// Live lobby game counts from `GET /info` or `GET /health`.
@@ -111,6 +180,10 @@ struct Wire {
     games: Option<WireGames>,
     #[serde(default)]
     auth_mode: Option<String>,
+    #[serde(default)]
+    game_types: Option<serde_json::Value>,
+    #[serde(default)]
+    table_modes: Option<serde_json::Value>,
 }
 
 impl GatewayInfo {
@@ -143,6 +216,7 @@ impl GatewayInfo {
             games_running,
             rooms_waiting,
             ranked: matches!(wire.auth_mode.as_deref(), Some("central" | "mixed")),
+            hosts: Hosts::read(wire.game_types, wire.table_modes),
         })
     }
 
@@ -444,6 +518,7 @@ mod tests {
             games_running: None,
             rooms_waiting: None,
             ranked: false,
+            hosts: Hosts::default(),
         })
     }
 

@@ -30,7 +30,7 @@ pub(super) struct Look {
     /// The band's own top and bottom.
     pub edges: (f32, f32),
     /// How far the list and the rail are scrolled.
-    pub scroll: (f32, f32),
+    pub scroll: ([f32; 2], f32),
     /// The seconds left to answer in.
     pub clock: Option<u32>,
 }
@@ -169,8 +169,9 @@ pub(super) fn spawn_tray(
     let taken = answering
         .filter(|it| !it.is_ordering())
         .map_or_default(|it| d.browser.taken(d.view, it, names));
-    let large = d.look.few.is_some_and(|few| few.large.is_some());
-    touch(textures, rows.iter().chain(&taken), large);
+    let compared = d.browser.compared_rows(d.view, d.interaction, names);
+    let large = d.browser.compares() || d.look.few.is_some_and(|few| few.large.is_some());
+    touch(textures, rows.iter().chain(&taken).chain(&compared), large);
 
     let (frame, panel) = spawn_panel(commands, d);
     if let Some(picture) = d.picture {
@@ -180,7 +181,11 @@ pub(super) fn spawn_tray(
         commands.entity(panel).add_child(picture);
     }
     let head = spawn_head(commands, d);
-    let column = spawn_column(commands, d, rows, names, textures, &mut cards);
+    let mut stores = Stores {
+        textures,
+        cards: &mut cards,
+    };
+    let column = spawn_column(commands, d, rows, compared, names, &mut stores);
     let body = commands
         .spawn((
             Node {
@@ -206,10 +211,6 @@ pub(super) fn spawn_tray(
             .add_child(aside);
     }
     commands.entity(panel).add_children(&[head, body]);
-    let mut stores = Stores {
-        textures,
-        cards: &mut cards,
-    };
     spawn_answers(commands, d, &taken, (panel, body, column), &mut stores);
     if let Some(over) = spawn_builder(commands, d, names.surface()) {
         commands.entity(frame).add_children(&over);
@@ -381,9 +382,9 @@ fn spawn_column(
     commands: &mut Commands,
     d: &Drawing<'_>,
     rows: Vec<BrowseRow>,
+    compared: Vec<BrowseRow>,
     names: Names<'_>,
-    textures: &mut CardTextures,
-    cards: &mut Option<&mut UiCards<'_>>,
+    stores: &mut Stores<'_, '_, '_>,
 ) -> Entity {
     let column = commands
         .spawn((
@@ -407,7 +408,10 @@ fn spawn_column(
         );
         let chips = (!chips.drawn.is_empty()).then(|| spawn_chips(commands, d, &chips));
         let beside = chips::stand_beside(d);
-        let controls = spawn_controls(commands, d, chips.filter(|_| beside));
+        let offered =
+            d.browser
+                .offers_compare(d.view, d.interaction, rows.iter().map(|row| row.id));
+        let controls = spawn_controls(commands, d, chips.filter(|_| beside), offered);
         commands.entity(column).add_child(controls);
         if let Some(chips) = chips.filter(|_| !beside) {
             commands.entity(column).add_child(chips);
@@ -417,7 +421,49 @@ fn spawn_column(
             commands.entity(column).add_child(help);
         }
     }
-    let list = spawn_list(commands, d, rows, names, textures, cards);
+    if d.browser.gathers() {
+        let strip = compare::strip(commands, d, &compared);
+        commands.entity(column).add_child(strip);
+    }
+    let mut order = TrayOrder {
+        listed: rows.iter().map(|row| row.id).collect(),
+        ..default()
+    };
+    let list = if d.browser.compares() {
+        spawn_list(commands, d, compared, names, stores, None, &mut order)
+    } else if let Some(piles) = few::columns(d.browser, d.view, d.frame()) {
+        let (left, right) = rows.into_iter().partition(|row| row.zone == piles[0]);
+        let pair = commands
+            .spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_height: px(0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        for (index, pile) in [left, right].into_iter().enumerate() {
+            if index == 1 {
+                order.right = Some(order.cards.len());
+            }
+            let list = spawn_list(
+                commands,
+                d,
+                pile,
+                names,
+                stores,
+                Some((index, piles[index])),
+                &mut order,
+            );
+            commands.entity(pair).add_child(list);
+        }
+        pair
+    } else {
+        spawn_list(commands, d, rows, names, stores, None, &mut order)
+    };
+    commands.insert_resource(order);
     commands.entity(column).add_child(list);
     column
 }
@@ -433,9 +479,11 @@ fn spawn_list(
     d: &Drawing<'_>,
     rows: Vec<BrowseRow>,
     names: Names<'_>,
-    textures: &mut CardTextures,
-    cards: &mut Option<&mut UiCards<'_>>,
+    stores: &mut Stores<'_, '_, '_>,
+    side: Option<(usize, BrowseZone)>,
+    walk: &mut TrayOrder,
 ) -> Entity {
+    let index = side.map_or(0, |(index, _)| index);
     let list = commands
         .spawn((
             Node {
@@ -448,11 +496,10 @@ fn spawn_list(
                 ..default()
             },
             super::super::Scrolls,
-            TrayScroll,
-            ScrollPosition(Vec2::new(0.0, d.look.scroll.0)),
+            TrayScroll(index),
+            ScrollPosition(Vec2::new(0.0, d.look.scroll.0[index])),
         ))
         .id();
-    let listed = rows.iter().map(|row| row.id).collect();
     if rows.is_empty() {
         let empty = spawn_empty(commands, d, names);
         commands.entity(list).add_child(empty);
@@ -464,7 +511,10 @@ fn spawn_list(
         .flatten()
         .and_then(|card| crate::searched::name(card, Some(d.faces.texts)));
     let came = d.log.arrivals();
-    let grid = d.grid(often.as_deref(), &came);
+    let mut grid = d.grid(often.as_deref(), &came);
+    if side.is_some() {
+        grid.measure = few::half_measure(d.frame());
+    }
     let mode = if d.compact() {
         ViewMode::Detailed
     } else {
@@ -473,10 +523,14 @@ fn spawn_list(
     let across = match grid.large {
         _ if mode != ViewMode::Grid => 1,
         Some(large) => large.across,
-        None => tiles::tiles_across(d.measure()).0,
+        None => tiles::tiles_across(grid.measure).0,
     };
-    let mut stores = Stores { textures, cards };
-    let order = if let Some(arrangement) = d.answering().and_then(Interaction::arrangement) {
+    walk.across = across;
+    if d.browser.compares() {
+        walk.across = rows.len();
+        walk.cards.extend(rows.iter().map(|row| row.id));
+        compare::draw(commands, list, rows, &grid, stores);
+    } else if let Some(arrangement) = d.answering().and_then(Interaction::arrangement) {
         // An arrangement is drawn pile by pile, whatever the view: the piles
         // are the answer, and a list that ran them together would number
         // every card twice.
@@ -489,9 +543,9 @@ fn spawn_list(
             &lines,
             (mode, tray),
             &grid,
-            &mut stores,
+            stores,
         );
-        lines.iter().map(|line| line.row.id).collect()
+        walk.cards.extend(lines.iter().map(|line| line.row.id));
     } else {
         let mut groups = d.browser.grouped(rows, d.view, d.interaction);
         if d.compact() {
@@ -503,28 +557,55 @@ fn spawn_list(
                     .filter(|heading| matches!(heading, Heading::Pile(_)));
             }
         }
-        spawn_groups(commands, list, &groups, mode, &grid, &mut stores);
+        spawn_groups(commands, list, &groups, mode, &grid, stores);
         let lines = groups.iter().flat_map(|group: &Group| &group.lines);
-        lines.map(|line| line.row.id).collect()
-    };
-    commands.insert_resource(TrayOrder {
-        cards: order,
-        across,
-        listed,
-    });
+        walk.cards.extend(lines.map(|line| line.row.id));
+    }
+    pane_with_bar(commands, d, list, side, &grid)
+}
+
+fn pane_with_bar(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    list: Entity,
+    side: Option<(usize, BrowseZone)>,
+    grid: &GridCtx<'_>,
+) -> Entity {
     let bar = spawn_bar(commands, d, list);
-    commands
+    let pane = commands
         .spawn((
             Node {
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 min_height: px(0),
+                min_width: px(0),
                 width: percent(100),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .add_children(&[list, bar])
+        .id();
+    let Some((index, zone)) = side else {
+        return pane;
+    };
+    let heading = groups::pile_heading(commands, zone, grid);
+    commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                min_height: px(0),
+                overflow: Overflow::clip(),
+                border: UiRect::left(px(if index == 1 { 1.0 } else { 0.0 })),
+                ..default()
+            },
+            BorderColor::all(palette::DIALOG_LINE),
+            Pickable::IGNORE,
+        ))
+        .add_children(&[heading, pane])
         .id()
 }
 

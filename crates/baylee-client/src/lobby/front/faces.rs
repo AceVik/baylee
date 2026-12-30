@@ -836,7 +836,10 @@ fn submit(commands: &mut Commands, state: &LobbyState, kit: Kit, text: &str) -> 
         glyph,
         text,
         live,
-        Some("Enter"),
+        (!state
+            .quick()
+            .is_some_and(|v| v.selected(lobby.field(Field::Username))))
+        .then_some("Enter"),
         (
             Press::Front(FrontPress::Submit),
             keys::stop(state, "submit"),
@@ -907,6 +910,86 @@ fn without_account_door(commands: &mut Commands, state: &LobbyState, kit: Kit) -
     })
 }
 
+/// The phone canvas may be scaled down to 0.8 points per unit.
+pub(crate) const DEVICE_HIT: f32 = crate::shellkit::phone::units(48.0);
+
+/// Share the existing width with a saved name or its sign-in button.
+fn beside(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+    field: Entity,
+    names: bool,
+) -> Entity {
+    use crate::lobby::quick::Act;
+    let Some(view) = state.quick() else {
+        return field;
+    };
+    let Some(method) = view.method else {
+        return field;
+    };
+    let lang = kit.language;
+    let (glyph, hint, action, id) = if names && view.names.len() > 1 {
+        (
+            '\u{f0ec}',
+            Phrase::QuickNames.text(lang).into(),
+            Act::Next,
+            "quick-name",
+        )
+    } else if !names && view.selected(state.lobby.field(Field::Username)) {
+        (
+            '\u{f577}',
+            Phrase::QuickLogin.fill(lang, &[method.text(lang)]),
+            Act::Login,
+            "quick",
+        )
+    } else {
+        return field;
+    };
+    let icon = glyph_button(
+        commands,
+        kit,
+        glyph,
+        &hint,
+        (action.press(), keys::stop(state, id)),
+    );
+    if !names && let Some(cap) = controls::key_cap(commands, kit, "Enter") {
+        commands.entity(icon).add_child(cap);
+    }
+    let target = if kit.m.frame == Frame::Phone {
+        kit.m.hit.max(DEVICE_HIT)
+    } else {
+        kit.m.hit.max(kit.m.control)
+    };
+    commands
+        .entity(icon)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.min_height = px_fixed(target);
+            n.min_width = px_fixed(target);
+            if names {
+                n.align_self = AlignSelf::FlexEnd;
+            }
+        });
+    commands.entity(field).entry::<Node>().and_modify(|mut n| {
+        n.flex_basis = px_fixed(0.0);
+        n.flex_grow = 1.0;
+        n.min_width = px_fixed(0.0);
+    });
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[field, icon])
+        .id()
+}
+
 /// The sign-in face: the gateway/Central header, username and password,
 /// Sign in; under a rule, Register + Play offline (or Create account +
 /// Play as guest + Play offline), and on Central's form with no `‹` the way
@@ -974,6 +1057,7 @@ pub(super) fn sign_in(
         );
         // A phone sets the two side by side, so the form ends above the
         // keyboard (§2.7); a wider card stacks them, as every sign-in does.
+        let username = beside(commands, state, kit, username, true);
         if kit.m.frame == Frame::Phone {
             let both = pair(commands, kit, username, Some(password));
             commands.entity(card).add_child(both);
@@ -981,6 +1065,7 @@ pub(super) fn sign_in(
             commands.entity(card).add_children(&[username, password]);
         }
         let go = submit(commands, state, kit, Phrase::SignIn.text(lang));
+        let go = beside(commands, state, kit, go, false);
         commands.entity(card).add_child(go);
     }
     #[cfg(target_arch = "wasm32")]

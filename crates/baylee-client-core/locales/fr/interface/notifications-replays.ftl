@@ -70,7 +70,6 @@ CreateLife = PV de départ
 CreateMulligans = Mulligans gratuits
 CreateLoops = Boucles
 TableLifeRange = Saisissez de 1 à 999 points de vie.
-TableMulliganRange = Saisissez de 0 à 7 mulligans gratuits.
 TableTimeFormat = 77 s, 1:17 ou 1 min 17 s · 0 pour une partie sans limite de temps
 TablePerDecision = par décision
 TableTimeRange = Saisissez de 10 secondes à 60 minutes, par ex. 1:17. Saisissez 0 pour une partie sans limite de temps.

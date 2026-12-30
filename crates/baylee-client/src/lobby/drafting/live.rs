@@ -534,10 +534,12 @@ fn heard(side: &mut Side, delta: f32) -> Option<Result<(u16, Vec<u8>), Lost>> {
     Some(answer.ok_or(Lost))
 }
 
-/// The sets to choose from, and the results once the matches run.
+/// The sets to choose from, and the results once the matches run. The page
+/// that opens a table asks for the sets too: they say which packs it offers.
 fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
     let raw = state.bypass_change_detection();
-    if !raw.draft.open || raw.draft.absent {
+    let asked = raw.draft.open || raw.play.sheet.is_some() && raw.draft.offered(raw);
+    if !asked || raw.draft.absent {
         return;
     }
     if let Some(answer) = heard(&mut raw.draft.shelf_side, delta) {

@@ -383,7 +383,7 @@ fn table_sheet_and_templates_keep_the_explicit_loop_policy() {
     let mut draft = lobby.room_as_draft().unwrap();
     assert_eq!(draft.loop_policy, LoopPolicy::Off);
     draft.loop_policy = LoopPolicy::CompRulesDraw;
-    draft.pick(super::super::play::Template::Duel);
+    draft.seat(3);
     let Some(LobbyRequest::ConfigureRoom { update, .. }) = lobby.apply_table(&draft) else {
         panic!("host rules update")
     };

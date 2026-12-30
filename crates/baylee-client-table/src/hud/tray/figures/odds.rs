@@ -48,7 +48,7 @@ fn own_library(d: &Drawing<'_>) -> Option<Result<Library, ()>> {
 /// another player's does not.
 fn own_library_belongs_here(d: &Drawing<'_>) -> bool {
     d.browser
-        .alone()
+        .pointed_pile(d.view)
         .and_then(BrowseZone::seat)
         .is_none_or(|seat| seat == d.view.seat)
 }

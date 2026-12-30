@@ -9,6 +9,14 @@ use baylee_client_core::manapip;
 /// What a press on one of the dialog's quieter buttons does.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayAct {
+    /// Begin gathering, or end the comparison.
+    Compare,
+    /// Gather a further card.
+    MoreCards,
+    /// Leave this card out.
+    Remove(ObjectId),
+    /// Show the two piles separately, or together again.
+    Sides,
     /// Puts a quick filter into the search box, or takes it out.
     Chip(Chip),
     /// Shows every quick filter, or the first of them again.
@@ -23,6 +31,10 @@ impl TrayAct {
     /// Does it.
     pub fn on(self, browser: &mut Browser) {
         match self {
+            Self::Compare => browser.toggle_compare(),
+            Self::MoreCards => browser.compare_further(),
+            Self::Remove(card) => browser.remove_compared(card),
+            Self::Sides => browser.toggle_sides(),
             Self::Chip(chip) => browser.press_chip(chip),
             Self::MoreChips => browser.show_every_chip(),
             Self::Figures => browser.toggle_figures(),
@@ -73,7 +85,15 @@ fn taken_beside(d: &Drawing<'_>) -> f32 {
     } else {
         290.0
     };
-    the_box + order + rest
+    the_box
+        + order
+        + rest
+        + (tall(TRAY_CTRL_H) + air(8.0))
+            * if d.browser.two_piles().is_some() {
+                2.0
+            } else {
+                1.0
+            }
 }
 
 /// Whether the search box is its lens alone: on a phone, beside the chips,

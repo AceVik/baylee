@@ -120,7 +120,7 @@ async fn the_houses_hand_reaches_the_administrator_and_no_other_socket() {
     let _agent = common::attach_agent_seeded(&house.gw, 11).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
     let friend = linked(&house.gw, &house.stub, SPECTATOR);
-    let (game, seat) = house.game(&player, "");
+    let (game, seat) = house.game_of_two_decks(&player);
     let mut seat = common::dial_seat(house.port(), &game, &seat).await;
     let mut public = house.spectator(&friend, &game).await;
     let feed = common::lobby_url(house.port(), &friend, "");

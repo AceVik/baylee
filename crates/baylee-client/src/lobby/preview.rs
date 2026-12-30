@@ -174,8 +174,9 @@ pub(super) fn hovers(
     chat_links: Query<(), With<crate::social::rows::ChatCardLink>>,
     draft_pin: Option<Res<super::drafting::Pinned>>,
     beside: Pack,
+    hand: Option<Res<super::carry::Hand>>,
 ) {
-    if covered(&state) {
+    if covered(&state) || hand.is_some_and(|h| h.active) {
         overs.clear();
         outs.clear();
         hovered.source = None;
@@ -279,7 +280,7 @@ pub(super) fn hovers(
 }
 
 /// Where a node is drawn, in the interface's own pixels.
-fn drawn(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
+pub(super) fn drawn(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     let scale = node.inverse_scale_factor();
     Rect::from_center_size(place.translation * scale, node.size() * scale)
 }

@@ -19,4 +19,4 @@ publish = false
 # The revision the main workspace pins, so that a page of Central's named here
 # is looked up in the Central this Baylee is built against. The two move
 # together; the check says so when they differ.
-central-docs-check = { git = "https://github.com/AceVik/baylee-central.git", rev = "557e577e6e27f4c4bce127d7f08d2a6a1e9384a9" }
+central-docs-check = { git = "https://github.com/AceVik/baylee-central.git", rev = "90f9f9eaf24b599de2c861a0c0c766d4298c1480" }

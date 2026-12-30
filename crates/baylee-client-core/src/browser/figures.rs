@@ -240,6 +240,12 @@ impl Browser {
     ) -> Figures {
         let mut all = self.clone();
         all.search.field.clear();
-        Figures::of(&all.rows(view, interaction, names), view)
+        let mut rows = all.rows(view, interaction, names);
+        if self.sides().is_some()
+            && let Some(pile) = self.pointed_pile(view)
+        {
+            rows.retain(|row| row.zone == pile);
+        }
+        Figures::of(&rows, view)
     }
 }

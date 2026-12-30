@@ -3,8 +3,7 @@
 //! still holds, how a list goes on under it at its edge, and how the others
 //! make room.
 //!
-//! The rows of the trigger sheet ([`super::triggers::drag`]) and the cards of
-//! the dialog ([`super::drag`]) are carried by the same rules. What is carried
+//! The trigger sheet, zone dialog and lobby use the same rules. What is carried
 //! and what letting go of it means is theirs.
 
 use bevy::picking::pointer::{PointerId, PointerLocation};
@@ -12,32 +11,37 @@ use bevy::prelude::*;
 use std::time::Duration;
 
 /// How far a mouse, or a finger on a grip, goes before a press is a carry.
-pub(super) const SLOP: f32 = 6.0;
+const SLOP: f32 = 6.0;
+/// A card lifts before the longer hold that opens a reader.
+pub const HOLD: Duration = Duration::from_millis(180);
 /// How near the list's edge something carried scrolls it.
 const EDGE: f32 = 40.0;
 /// How fast, in pixels a second.
 const SCROLL: f32 = 520.0;
 /// The rate at which what makes room glides: there in about 140 ms.
-pub(super) const GLIDE: f32 = 21.0;
+pub(crate) const GLIDE: f32 = 21.0;
 
 /// A pointer that went down on something, until it is let go of.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Press {
-    pub(super) pointer: PointerId,
-    pub(super) from: Vec2,
-    pub(super) at: Vec2,
+pub struct Press {
+    /// The pointer that went down.
+    pub pointer: PointerId,
+    /// Where it went down.
+    pub from: Vec2,
+    /// Its last position.
+    pub at: Vec2,
     since: Duration,
     /// It carries at once, where a finger elsewhere rests first.
-    pub(super) grip: bool,
+    pub(crate) grip: bool,
     /// The finger rested, and carries from here on.
     rested: bool,
     /// The finger went on before it had rested: it scrolls, until it is up.
-    pub(super) scrolls: bool,
+    pub(crate) scrolls: bool,
 }
 
 /// What a press has become.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Turn {
+pub enum Turn {
     /// Nothing yet: let go of now it is a press.
     Waits,
     /// A finger has rested long enough and has not moved on.
@@ -49,7 +53,9 @@ pub(super) enum Turn {
 }
 
 impl Press {
-    pub(super) const fn new(pointer: PointerId, at: Vec2, grip: bool, now: Duration) -> Self {
+    /// Start tracking one press. Only an explicit grip skips the touch hold.
+    #[must_use]
+    pub const fn new(pointer: PointerId, at: Vec2, grip: bool, now: Duration) -> Self {
         Self {
             pointer,
             from: at,
@@ -62,20 +68,20 @@ impl Press {
     }
 
     /// The pointer is at `to` now. By how much it went.
-    pub(super) fn goes(&mut self, to: Vec2) -> Vec2 {
+    pub fn goes(&mut self, to: Vec2) -> Vec2 {
         let by = to - self.at;
         self.at = to;
         by
     }
 
     /// Whether it is a finger that has been down for `hold`.
-    pub(super) fn is_down_for(&self, hold: Duration, now: Duration) -> bool {
+    pub(crate) fn is_down_for(&self, hold: Duration, now: Duration) -> bool {
         self.pointer.is_touch() && now.saturating_sub(self.since) >= hold
     }
 
     /// What it has become at `now`, where a finger rests for `hold` before it
     /// carries.
-    pub(super) fn turns(&mut self, now: Duration, hold: Duration) -> Turn {
+    pub fn turns(&mut self, now: Duration, hold: Duration) -> Turn {
         let far = self.at.distance(self.from);
         if self.scrolls {
             return Turn::Scrolls;
@@ -112,7 +118,8 @@ pub struct Pointers<'w, 's> {
 
 impl Pointers<'_, '_> {
     /// Whether it is still down.
-    pub(super) fn holds(&self, pointer: PointerId) -> bool {
+    #[must_use]
+    pub fn holds(&self, pointer: PointerId) -> bool {
         match pointer {
             PointerId::Touch(id) => self
                 .touches
@@ -126,7 +133,8 @@ impl Pointers<'_, '_> {
     }
 
     /// Where it is, over whatever it is there; `None` for a finger that is up.
-    pub(super) fn at(&self, pointer: PointerId) -> Option<Vec2> {
+    #[must_use]
+    pub fn at(&self, pointer: PointerId) -> Option<Vec2> {
         self.places
             .iter()
             .find(|(id, _)| **id == pointer)
@@ -135,14 +143,15 @@ impl Pointers<'_, '_> {
     }
 
     /// Whether any finger is down.
-    pub(super) fn any_finger(&self) -> bool {
+    pub(crate) fn any_finger(&self) -> bool {
         self.touches
             .as_ref()
             .is_some_and(|touches| touches.iter().next().is_some())
     }
 
     /// Whether another finger is down beside it, or the system took it away.
-    pub(super) fn disturbs(&self, pointer: PointerId) -> bool {
+    #[must_use]
+    pub fn disturbs(&self, pointer: PointerId) -> bool {
         self.touches.as_ref().is_some_and(|touches| {
             let own = |id: u64| pointer == PointerId::Touch(id);
             touches.iter().any(|touch| !own(touch.id()))
@@ -154,7 +163,8 @@ impl Pointers<'_, '_> {
 /// How far a list `view` high goes on in `delta` seconds while something is
 /// carried at `pointer`, counted from its top: back near the upper edge, on
 /// near the lower, and faster the nearer.
-pub(super) fn edge_scroll(pointer: f32, view: f32, delta: f32) -> f32 {
+#[must_use]
+pub fn edge_scroll(pointer: f32, view: f32, delta: f32) -> f32 {
     let push = if pointer < EDGE {
         (pointer - EDGE).max(-EDGE) / EDGE
     } else if pointer > view - EDGE {
@@ -171,7 +181,7 @@ pub(super) fn edge_scroll(pointer: f32, view: f32, delta: f32) -> f32 {
 /// A row makes room once the carried one covers half of it, from whichever
 /// side it comes. `rows` are all of them as they are laid out, the carried
 /// one among them, each with its top and its height.
-pub(super) fn place_among(
+pub(crate) fn place_among(
     rows: impl Iterator<Item = (f32, f32)>,
     from: usize,
     (at, high): (f32, f32),
@@ -186,7 +196,7 @@ pub(super) fn place_among(
 }
 
 /// One step of what is drawn `off` its place and wants to be `aim` off it.
-pub(super) fn glide(off: f32, aim: f32, step: f32) -> f32 {
+pub(crate) fn glide(off: f32, aim: f32, step: f32) -> f32 {
     let next = off + (aim - off) * step;
     if (next - aim).abs() < 0.3 { aim } else { next }
 }
@@ -194,8 +204,6 @@ pub(super) fn glide(off: f32, aim: f32, step: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const HOLD: Duration = Duration::from_millis(180);
 
     fn press(pointer: PointerId, grip: bool) -> Press {
         Press::new(pointer, Vec2::ZERO, grip, Duration::ZERO)

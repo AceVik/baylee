@@ -317,6 +317,7 @@ fn pin(
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn slide(
     time: Res<Time>,
+    hand: Option<Res<crate::lobby::carry::Hand>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     ui: Option<Res<UiScale>>,
     mut drags: MessageReader<PointerDrag>,
@@ -345,6 +346,13 @@ fn slide(
     let room = (node.content_size().x - node.size().x).max(0.) * scale;
     let mut x = at.x;
     let mut rest = false;
+    if hand.is_some_and(|h| h.active || h.cancelled) {
+        drags.clear();
+        ends.clear();
+        wheels.clear();
+        *target = None;
+        return;
+    }
     for drag in drags.read().filter(|drag| inside(drag.entity)) {
         x -= drag.delta.x / ui.as_deref().map_or(1., |ui| ui.0);
         *target = None;
@@ -521,7 +529,12 @@ pub(super) fn install(app: &mut App) {
         .init_resource::<Pinned>()
         .add_systems(
             Update,
-            (load, put_down, pin, slide)
+            (
+                load,
+                put_down,
+                pin,
+                slide.after(crate::lobby::carry::Carried),
+            )
                 .chain()
                 .before(crate::lobby::shell::ui)
                 .run_if(in_state(crate::DuelPhase::Closed)),

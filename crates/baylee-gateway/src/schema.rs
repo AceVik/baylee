@@ -54,6 +54,10 @@ const ASKED: &[(&str, Old)] = &[
         "m20261229_000048_administration_desk",
         Old::From("0.5.5-beta.o1"),
     ),
+    (
+        "m20261230_000049_player_replays",
+        Old::From("0.5.5-beta.o1"),
+    ),
 ];
 
 fn schema() -> Schema {

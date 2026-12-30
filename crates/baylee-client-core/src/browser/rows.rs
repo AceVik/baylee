@@ -52,7 +52,7 @@ impl Browser {
             out.extend(shown_hands::rows(
                 view,
                 zone,
-                mine.filter(|_| self.peek.is_none()),
+                mine.filter(|_| self.peek != Some(zone)),
                 &query,
                 self.open,
                 names,
@@ -184,16 +184,27 @@ impl Browser {
         names: Names<'_>,
     ) -> Vec<BrowseRow> {
         let picked: Vec<ObjectId> = interaction.selected().collect();
-        if picked.is_empty() {
+        self.rows_of(&picked, view, Some(interaction), names)
+    }
+
+    /// The rows of `cards`, in that order, whatever the list is showing.
+    pub(super) fn rows_of(
+        &self,
+        cards: &[ObjectId],
+        view: &PlayerView,
+        interaction: Option<&Interaction>,
+        names: Names<'_>,
+    ) -> Vec<BrowseRow> {
+        if cards.is_empty() {
             return Vec::new();
         }
         let mut all = self.clone();
         all.search.field.clear();
         all.tabs.clear();
         all.peek = None;
-        let mut rows = all.rows(view, Some(interaction), names);
-        rows.retain(|row| picked.contains(&row.id));
-        rows.sort_by_key(|row| picked.iter().position(|id| *id == row.id));
+        let mut rows = all.rows(view, interaction, names);
+        rows.retain(|row| cards.contains(&row.id));
+        rows.sort_by_key(|row| cards.iter().position(|id| *id == row.id));
         rows.dedup_by_key(|row| row.id);
         rows
     }
@@ -277,7 +288,7 @@ impl Browser {
         view: &PlayerView,
         interaction: Option<&Interaction>,
     ) -> bool {
-        if self.open != Opening::ForChoice || self.peek.is_some() || interaction.is_none() {
+        if self.open != Opening::ForChoice || self.peek == Some(zone) || interaction.is_none() {
             return true;
         }
         let aims = interaction.is_some_and(|it| {

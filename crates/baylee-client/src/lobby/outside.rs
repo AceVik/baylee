@@ -73,7 +73,11 @@ pub(crate) fn tell_the_table(
             .is_some_and(crate::report::ReportDesk::holds_keyboard)
             || questions.is_some_and(|held| held.0),
         profile,
-        account,
+        account: account
+            || lobby
+                .as_ref()
+                .and_then(|state| state.quick())
+                .is_some_and(|view| view.proof_open),
         settings_over_table: super::table_settings::covers_the_table(lobby.as_deref()),
     });
     let machine = social

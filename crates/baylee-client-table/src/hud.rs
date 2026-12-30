@@ -877,6 +877,8 @@ impl SheetOwner {
 #[derive(Default, Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)] // independent revision-gate inputs
 struct BrowserGate {
+    comparison: baylee_client_core::browser::compare::Compare,
+    sides: Option<[baylee_client_core::browser::BrowseZone; 2]>,
     /// Whose the sheet is, which carries whether it stands at all.
     sheet: SheetOwner,
     /// Which zone boxes are ticked, empty being "Alle".
@@ -1862,7 +1864,7 @@ impl OverlayTree<'_, '_> {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct TrayTree<'w, 's> {
     /// The tray's scrolling list, whose position the dialog keeps.
-    pub scroll: Query<'w, 's, &'static ScrollPosition, With<tray::TrayScroll>>,
+    pub scroll: Query<'w, 's, (&'static tray::TrayScroll, &'static ScrollPosition)>,
     /// The rail of piles beside it, which keeps its place the same way.
     pub rail: Query<'w, 's, &'static ScrollPosition, With<tray::TrayRail>>,
     /// The overlay's root, which both nodes are children of.

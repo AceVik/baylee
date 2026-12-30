@@ -49,10 +49,8 @@ impl Drawing<'_> {
                 .text(self.lang)
                 .to_owned(),
             count: Some(browser.tab_count(zone, self.view)),
-            shown: browser.peek().map_or_else(
-                || browser.is_ticked(zone) || browser.locked() == Some(zone),
-                |peek| peek == zone,
-            ),
+            shown: browser.shows(zone)
+                && (!browser.ticked().is_empty() || browser.peek().is_some()),
             rests: self.answering().is_some()
                 && !browser.offers_from(zone, self.view, self.interaction),
         }

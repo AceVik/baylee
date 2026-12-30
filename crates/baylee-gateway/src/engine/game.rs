@@ -163,6 +163,7 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
                 allow_spectators: Some(game.allow_spectators),
                 kind: Some(crate::admin::TableKind::of(game).key()),
                 format: game.format_played(),
+                public: crate::replays::public_table(game, preset),
             };
             Ok((
                 (opening, seats),
@@ -200,6 +201,7 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
     // A draft's decks are of no format, and its matches look like any table.
     if state.drafts.holds(&game_id) {
         opening.kind = Some(crate::admin::TableKind::Draft.key());
+        opening.public = None;
         opening.format = None;
     }
     // Only now: a seat socket that sees this waits no longer, and everything

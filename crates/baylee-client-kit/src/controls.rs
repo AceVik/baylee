@@ -24,7 +24,7 @@ use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGra
 mod compact;
 pub use compact::{
     attach_tooltip, button_compact, button_compact_squared, button_compact_wide,
-    button_compact_with, segmented_compact, segmented_icons_compact, tooltip_sheet,
+    button_compact_with, segmented_compact, segmented_icons_compact, tooltip, tooltip_sheet,
 };
 
 /// Fonts, sizing and the active interface language.
@@ -1750,6 +1750,39 @@ pub fn stepper_room(
     less: impl Bundle,
     more: impl Bundle,
 ) -> Entity {
+    steps(commands, kit, ["\u{2212}", "+"], value, widest, less, more)
+}
+
+/// A [`stepper_room`] for one of many answers that are turned through and are
+/// no more and no less than each other: arrows stand in the signs' places.
+pub fn turner(
+    commands: &mut Commands,
+    kit: Kit,
+    value: &str,
+    widest: &str,
+    back: impl Bundle,
+    on: impl Bundle,
+) -> Entity {
+    steps(
+        commands,
+        kit,
+        ["\u{2039}", "\u{203a}"],
+        value,
+        widest,
+        back,
+        on,
+    )
+}
+
+fn steps(
+    commands: &mut Commands,
+    kit: Kit,
+    signs: [&str; 2],
+    value: &str,
+    widest: &str,
+    less: impl Bundle,
+    more: impl Bundle,
+) -> Entity {
     let group = commands
         .spawn((
             Role::Stepper,
@@ -1764,7 +1797,7 @@ pub fn stepper_room(
     let minus = button(
         commands,
         kit,
-        "\u{2212}",
+        signs[0],
         Weight::Secondary,
         Live::Yes,
         None,
@@ -1794,7 +1827,15 @@ pub fn stepper_room(
         ))
         .id();
     commands.entity(shown).add_child(words);
-    let plus = button(commands, kit, "+", Weight::Secondary, Live::Yes, None, more);
+    let plus = button(
+        commands,
+        kit,
+        signs[1],
+        Weight::Secondary,
+        Live::Yes,
+        None,
+        more,
+    );
     commands.entity(group).add_children(&[minus, shown, plus]);
     group
 }

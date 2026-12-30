@@ -131,7 +131,8 @@ away a sheet that lies over it.
 | What the table has against a deck, in the waiting room: the focus on the gold tab at the deck opens it (`room::seat::reasons`) | `Enter`/`Space` keeps it open or puts it away, `Esc` puts it away before anything under it hears the key | implemented |
 | Chat in the lobby: the bottom-right chat pill opens the window and gives the box the caret; the friends button the drawer; keys in the box as at the table | lobby, deck builder | implemented |
 | The ban lists' page (from the deck check or a table's choice of list): the caret starts in its search; `Tab` walks close → formats → search → the source's link → Close, the arrows walk the formats; `Esc` clears the search, then closes the page and brings back the sheet it was opened from | in the page | implemented |
-| Create or edit a table. Focusing starting life, decision time or free mulligans selects the value. `Enter` confirms just that number and keeps the sheet open. Use the primary button to submit after all values are valid. | `Tab`, `⇧Tab`, `Enter` | implemented |
+| Create or edit a table. `Tab` walks the questions, the arrows walk the answers of one and choose what they land on, `Space` switches a mode, and `Enter` opens the table. Focusing starting life or decision time selects the value: there `Enter` confirms just that number and keeps the page open. A controller steps by place and chooses with its lower button; its bumpers walk the questions and its upper button opens the table | `Tab`, `⇧Tab`, arrows, `Space`, `Enter` | implemented |
+| Carry a card between the catalog, deck, sideboard and commander, a pick to the pool, a deck to a folder or a host's seating assignment to another seat. The buttons and their keyboard and controller actions stay available. | Drag with the primary button or hold a finger still for 180 ms before moving. Move sooner to scroll. `Esc` or release outside to cancel. | implemented |
 | Booster draft, the door: `Tab` walks parts, search, sets, seats, password and Create; the arrows walk the tiles by row and column; `Enter` chooses a set, and in the password box it creates the pod or, asked for a locked pod's password, joins it. On the chosen set's cards the arrows walk and `Enter` shows one large. `/` goes to the search. `Esc` leaves the password box or closes its question, puts the card down, then closes the sheet, then the page | the draft's page before a pod | implemented |
 | Booster draft, the pack: the arrows choose a card by row and column; `Enter` takes it (the first `Enter` chooses, where nothing is chosen); `Space` shows it large and puts it down again; `P` opens and closes the pool where it is a sheet. `Tab` reaches the last pick and the pool, where `Enter` shows a card large and puts it down again; the same in the deck that was handed in. `Esc` puts away the sheet, then the large card, then the choice, then the page; the draft goes on. Digits choose nothing: they stay the lobby's | while packs go round | implemented |
 | Deck builder: import a deck / export this one (`docs/deck-format.md`). In the import dialog `Ctrl`/`Cmd`+`V` pastes and `Enter` imports (asking first where something would be lost: `Enter` again imports, `Esc` goes back; or closes a finished import); with the caret in its search `Enter` takes the first card found (`⇧Enter` to the sideboard) and `Esc` goes back to the list; in the export dialog `←` `→` choose the format, `Ctrl`/`Cmd`+`C` copies, `Ctrl`/`Cmd`+`S` saves; `Esc` closes either | `Ctrl`/`Cmd`+`I` / `Ctrl`/`Cmd`+`E`, or the builder bar's buttons | implemented |
@@ -169,6 +170,18 @@ A number is typed as well as stepped: a digit appends to what stands (`1`
 then `2` reads 12), falls back to the digit alone when appending would leave
 the offered range, and `⌫` takes one off. Twelve presses of `↑` is not a way
 to say "X is my whole hand of lands".
+
+## Sign in with a device
+
+When the name on Central's form has a saved device, the device button
+beside Sign in takes focus. Enter, Space or the controller's confirm
+asks the system to check the player. Focus alone never starts a prompt.
+Tab and Shift+Tab reach the usual password field and Sign in button.
+The device button follows Sign in in this order. With more than one
+saved name, the next-name button follows the username field.
+
+Enter sends the password in the separate proof dialog. Escape cancels
+that operation and leaves the current session alone.
 
 ## Adventure exploration
 
@@ -513,7 +526,7 @@ always armed, in two presses rather than three.
 "choose two", spree; `docs/client.md` §"Which way to cast it is asked before
 anything is tapped"). Its rows are its modes, each with a box, and a last row
 that casts what is ticked and carries the `Enter` cap instead of a digit. The
-keys are the zone dialog's sheet's (§"The sheet a question opened"): a digit
+keys are this sheet's own (in §"The zone dialog" `Enter` takes a card): a digit
 ticks or unticks the mode on its row and casts nothing, so several digits in a
 row tick several modes; `Space` and the activate key tick the row the cursor
 is on, or press it when it is the cast row or another way to cast; `Enter`
@@ -561,12 +574,16 @@ deed here, wherever the keyboard stands.
 | Turn the order round / the order the cards lie in | `Ctrl`/`Cmd` + `R` / `Ctrl`/`Cmd` + `0` |
 | Large, and back | `Ctrl`/`Cmd` + `↑`, or a double press on the head |
 | The statistics beside the list | `Ctrl`/`Cmd` + `I` |
+| Start comparing with the card under the cursor, add it while gathering, or remove it in the comparison | `Ctrl`/`Cmd` + `D` |
+| While gathering, name the card without taking it. With two or more side by side, take the card or show it large as in the list | `Enter` to name or take, `Space` to show |
+| Return to the list for another card, up to four at a desk and two on a phone | `+` |
+| In two lists, cross from the edge of one to the other | `←` / `→` |
 | Unfold the cards the question does not take | `Ctrl`/`Cmd` + `E` |
 | The assistant beside the list, where it can be asked; its field then has the keyboard, and `Enter` in it sends the question to it | `Ctrl`/`Cmd` + `J` |
 | Against the left, right or lower edge, and off it again | `Ctrl`/`Cmd` + `⇧` + `←` `→` `↓` (with words in the box, `←` `→` select there) |
 | Move a card of an order that is taken up; past the end of its pile it goes on into the next | the arrows |
 | A card that is carried back to where it was; until it lies somewhere no other key does anything | `Esc` |
-| Out of the field → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
+| Out of the field → end gathering or comparing → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
 
 ### The sheet a question opened
 
@@ -582,12 +599,12 @@ A question whose keys these are is one `Browser::answers_here` says yes to: the
 dialog was opened for a choice (`Browser::follow` is the only door that does
 it), the choice is this seat's, and it has bounds. A tap on a pile is refused
 while one stands, since it would hand the dialog to the pile. The sheet of the
-triggers draws in the same place and has its own keys (the “Confirm / pass” row above,
-and `docs/client.md` on it).
+triggers draws in the same place and has its own keys (*Confirm / pass* in the
+first table, and `docs/client.md` on it).
 
 A controller's directions go from control to control and *Accept* presses the
 one they stand on; *Send* sends, *Undo* takes the last change back, and *Back*
-puts the question aside and brings it back.
+ends a comparison first, then puts the question aside and brings it back.
 
 ## Mouse
 

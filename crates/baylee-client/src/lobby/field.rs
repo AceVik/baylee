@@ -168,11 +168,10 @@ pub(super) fn lift_form(
         // The last layout already includes the previous translation.
         // Retain the target across text edits that recreate the field.
         // Keep adjacent rows accessible together when the keyboard leaves
-        // room. The player can tap from name to password or life to mulligans
-        // without first dismissing the keyboard.
+        // room. The player can tap from name to password without
+        // first dismissing the keyboard.
         let next = match state.lobby.focus() {
             Field::Username => Some(Field::Password),
-            Field::TableLife => Some(Field::TableMulligans),
             _ => None,
         };
         #[allow(clippy::cast_precision_loss)] // as above
@@ -399,9 +398,7 @@ pub(super) fn text_field_hinted(
                 min_width: px(0),
                 justify_content: if matches!(
                     look.press,
-                    Press::Shared(SharedPress::Focus(
-                        Field::TableLife | Field::TableTime | Field::TableMulligans
-                    ))
+                    Press::Shared(SharedPress::Focus(Field::TableLife | Field::TableTime))
                 ) && look.buffer.text().len() <= 5
                 {
                     JustifyContent::Center

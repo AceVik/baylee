@@ -70,7 +70,6 @@ CreateLife = Vidas iniciales
 CreateMulligans = Mulligans gratuitos
 CreateLoops = Bucles
 TableLifeRange = Introduce de 1 a 999 vidas.
-TableMulliganRange = Introduce de 0 a 7 mulligans gratuitos.
 TableTimeFormat = 77 s, 1:17 o 1 min 17 s · 0 para una partida sin límite
 TablePerDecision = por decisión
 TableTimeRange = Introduce entre 10 segundos y 60 minutos, p. ej., 1:17. Introduce 0 para una partida sin límite.

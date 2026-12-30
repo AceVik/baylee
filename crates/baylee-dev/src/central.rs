@@ -316,6 +316,8 @@ fn integration_publisher() -> Result<Option<PathBuf>> {
 pub enum Only {
     /// Every scenario (or the one a special environment selects).
     Everything,
+    /// Account migration, sign-in, device restore and renewal.
+    SignIn,
     /// Challenge generation, play, recovery and evaluation.
     Challenges,
     /// The cross-gateway ranked queue, game and settlement, the ranked
@@ -344,12 +346,12 @@ impl Only {
             Self::Across => ("e2e_central::ranked::replication::across::", 7, 3000),
             Self::GoesOn => ("e2e_central::ranked::replication::goes_on::", 10, 7200),
             Self::More => ("e2e_central::ranked::replication::more::", 15, 7200),
-            _ if special => (
+            _ if special || self == Self::SignIn => (
                 "e2e_central::central_login_migrates_then_restores_and_admits_without_the_legacy_password",
                 1,
                 300,
             ),
-            Self::Everything | Self::Challenges => ("e2e_central::", 6, 2400),
+            Self::Everything | Self::Challenges | Self::SignIn => ("e2e_central::", 6, 2400),
         }
     }
 }
@@ -383,7 +385,8 @@ pub fn integration(
     );
     let options = cargo_options(config)?;
     let publisher = integration_publisher()?;
-    let special = challenges_only
+    let special = only == Only::SignIn
+        || challenges_only
         || std::env::var("BAYLEE_CENTRAL_ADVENT_UI").as_deref() == Ok("1")
         || publisher.is_some()
         || std::env::var_os("BAYLEE_CENTRAL_UI_READY").is_some()
@@ -572,6 +575,14 @@ use client::loopback_origin;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_in_needs_no_clean_ranked_host() {
+        let (name, count, _) = Only::SignIn.selection(false);
+        assert!(name.starts_with("e2e_central::central_login_"));
+        assert_eq!(count, 1);
+        assert_eq!(Only::Everything.selection(false).1, 6);
+    }
 
     #[test]
     fn the_scenario_names_what_the_client_and_the_fixture_name() {

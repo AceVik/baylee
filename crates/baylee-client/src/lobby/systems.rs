@@ -568,6 +568,7 @@ pub(super) fn poll(
                     {
                         keep_gateways(&state, settings);
                     }
+                    state.follow_hosts();
                 }
             }
         }
@@ -810,6 +811,9 @@ pub(super) fn softkeys(
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
 ) {
+    if state.quick().is_some_and(|view| view.proof_open) {
+        return;
+    }
     // A row of the filter reads keys, on every platform.
     if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
         let panel = state.lobby.builder().panel();
@@ -952,10 +956,7 @@ pub(super) fn softkeys(
         if state.lobby.typing_here() {
             let field = state.lobby.focus();
             #[cfg(any(target_os = "android", target_os = "ios"))]
-            if matches!(
-                field,
-                Field::TableLife | Field::TableMulligans | Field::TableTime
-            ) {
+            if matches!(field, Field::TableLife | Field::TableTime) {
                 keys.open_number(state.lobby.field(field), field == Field::TableTime);
                 return;
             }

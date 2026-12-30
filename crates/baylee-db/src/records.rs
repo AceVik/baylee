@@ -22,6 +22,8 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Statement, TransactionTrait, Value};
 use uuid::Uuid;
 
+pub mod public;
+
 /// Who sat in one seat of a recorded game.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Seat {
@@ -110,6 +112,8 @@ pub struct Opening {
     /// Its format, by Scryfall's key, where it has one. A word that cannot be a
     /// key is left out: a deck says its own, and the record is worth more.
     pub format: Option<String>,
+    /// Only ranked games and open rooms get a public replay entry.
+    pub public: Option<public::Table>,
 }
 
 /// Starts a game's record: its row, and who sat in which seat (nobody, for
@@ -173,6 +177,18 @@ pub async fn open_with(
         ))
         .await?;
     if made.rows_affected() == 1 {
+        if let Some(table) = &opening.public {
+            txn.execute_raw(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO player_replay (game_id, game_type, modes) VALUES ($1, $2, $3)",
+                [
+                    game_id.into(),
+                    table.game_type.clone().into(),
+                    table.modes.clone().into(),
+                ],
+            ))
+            .await?;
+        }
         for (seat, (who, facts)) in seats.iter().enumerate() {
             let seat =
                 i16::try_from(seat).map_err(|_| DbErr::Custom("seat out of range".into()))?;

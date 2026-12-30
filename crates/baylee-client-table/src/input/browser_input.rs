@@ -35,7 +35,7 @@ pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut stood: Local<Optio
     let stands = duel.browser.is_open().then_some(duel.question_number);
     let opening = stands.is_some() && *stood != stands;
     *stood = stands;
-    if stands.is_none() {
+    if stands.is_none() || duel.browser.gathers() || duel.browser.compares() {
         return;
     }
     if !super::zone_keys::At::of(&duel).boxed {

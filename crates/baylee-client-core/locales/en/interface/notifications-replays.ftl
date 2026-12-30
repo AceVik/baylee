@@ -176,9 +176,6 @@ CreateLoops = Loops
 # Validation in the starting life field.
 TableLifeRange = Enter 1 to 999 life points.
 
-# Validation in the free mulligans field.
-TableMulliganRange = Enter 0 to 7 free mulligans.
-
 # Decision time input examples.
 TableTimeFormat = 77 s, 1:17 or 1 min 17 s · 0 for an untimed game
 # Timing unit under the clock caption.

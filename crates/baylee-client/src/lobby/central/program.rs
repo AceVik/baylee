@@ -7,6 +7,7 @@ use super::{
     line::{Line, Push},
 };
 use crate::buildui::draft::private::Private;
+mod security;
 use baylee_account::{
     Account, Endpoint,
     clerk::{
@@ -16,6 +17,9 @@ use baylee_account::{
     },
 };
 use baylee_client_core::lobby::gateway_list;
+#[cfg(feature = "dev-control")]
+pub(crate) use security::device_scene;
+pub(in crate::lobby) use security::install_security;
 use std::{
     sync::{Arc, atomic::Ordering, mpsc},
     time::{Duration, Instant},
@@ -130,6 +134,10 @@ pub(super) fn restored(mut account: Account, handle: String) -> Result<Restored,
     handle.cosmetics = super::Cosmetics::for_account(&account);
     handle.draft_store = Some(Private::new(account.local_vault_key(&Private::scope())?));
     let line = Arc::clone(&handle.line);
+    line.unproven
+        .store(account.unproven_device(), Ordering::Release);
+    let reply = Arc::clone(&line);
+    account.password_dialog(move || security::password(&reply));
     std::thread::Builder::new()
         .name("central-account".into())
         .spawn(move || run(account, &jobs, &line))
@@ -161,7 +169,17 @@ fn run(account: Account, jobs: &mpsc::Receiver<Job>, line: &Line) {
         }
         match jobs.recv_timeout(Duration::from_millis(50)) {
             Ok(job) if line.active.load(Ordering::Acquire) => {
+                let before = clerk.account().map(Account::proof_generation);
                 bevy::tasks::block_on(job(&mut clerk));
+                if let Some(account) = clerk.account()
+                    && before != Some(account.proof_generation())
+                {
+                    line.unproven
+                        .store(account.unproven_device(), Ordering::Release);
+                    line.ws_live.store(false, Ordering::Release);
+                    push = Push::default();
+                    line.refresh.store(true, Ordering::Release);
+                }
             }
             Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,

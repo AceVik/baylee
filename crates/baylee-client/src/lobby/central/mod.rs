@@ -25,7 +25,7 @@ mod line;
 // PLATFORM(browser): a client keeps the account on a thread of its own, and a
 // page in a worker, whose memory the game cannot read.
 #[cfg_attr(target_arch = "wasm32", path = "page.rs")]
-mod program;
+pub(crate) mod program;
 use line::Line;
 pub(crate) use line::Seen;
 pub(super) use program::*;
@@ -290,6 +290,7 @@ impl Handle {
 
 #[allow(clippy::struct_excessive_bools)]
 pub(crate) struct State {
+    pub(crate) quick: super::quick::View,
     /// The program's own part of a sign-in.
     door: program::Door,
     pub(super) local_gateways: Vec<String>,
@@ -340,6 +341,7 @@ pub(super) struct Restored {
 
 pub(super) fn enable(state: &mut LobbyState) {
     state.central = Some(State {
+        quick: super::quick::View::default(),
         door: program::door(),
         local_gateways: std::mem::take(&mut state.gateways),
         handle: None,
@@ -544,6 +546,7 @@ pub(super) fn receive(
                 return;
             };
             central.saved_gateways.clone_from(&restored.gateways);
+            central.quick = super::quick::View::default();
             central.handle = Some(restored.handle.clone());
             state.drafts.bind(
                 restored.handle.library_epoch(),

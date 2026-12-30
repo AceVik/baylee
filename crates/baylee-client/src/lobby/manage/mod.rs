@@ -35,7 +35,7 @@ use bevy::prelude::*;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 mod blocks;
-mod draw;
+pub(super) mod draw;
 mod gauges;
 mod keys;
 mod lines;
@@ -284,6 +284,7 @@ fn followed(game: &str, first: Following, asks: mpsc::SyncSender<Ask>) -> Unseen
 /// gateway it is connected to: asked once for each sign-in and gateway.
 #[derive(Resource, Default)]
 struct Right {
+    open_after_proof: bool,
     whose: Option<(central::Handle, String)>,
     answer: Option<bool>,
     asking: Option<Mutex<mpsc::Receiver<Option<bool>>>>,
@@ -432,9 +433,35 @@ fn follow_the_right(
     }) {
         right.asking = None;
         right.answer = answer;
+        if std::mem::take(&mut right.open_after_proof) && answer == Some(true) {
+            state.administration = true;
+        }
         right.again_at = now + RIGHT_AGAIN;
     }
-    if right.answer.is_none()
+    if state.quick().is_some_and(|view| view.unproven) {
+        right.answer = None;
+        right.again_at = now;
+        if state
+            .quick()
+            .is_some_and(|view| view.intent == Some(super::quick::Act::CheckAdministration))
+        {
+            if let Some(central) = &mut state.central {
+                central.quick.intent = None;
+            }
+            if let Some((handle, gateway)) = &right.whose
+                && right.asking.is_none()
+            {
+                let gateway = gateway.clone();
+                let (send, receive) = mpsc::sync_channel(1);
+                if handle.submit(async move |account| {
+                    let _ = send.send(Some(account.administrator_token(gateway).await.is_ok()));
+                }) {
+                    right.open_after_proof = true;
+                    right.asking = Some(Mutex::new(receive));
+                }
+            }
+        }
+    } else if right.answer.is_none()
         && right.asking.is_none()
         && now >= right.again_at
         && let Some((handle, gateway)) = &right.whose

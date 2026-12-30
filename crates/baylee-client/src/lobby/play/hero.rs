@@ -16,12 +16,9 @@ pub(super) fn hero(
     let lang = lobby.lang();
     let phone = kit.m.frame == ShellFrame::Phone;
     let strip_hero = !phone && !matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
-    // Offline play has no contacts drawer competing for the sidebar's width, so
-    // place artwork and deck details side by side instead of leaving a void.
-    let stack_deck = !phone
-        && !strip_hero
-        && !lobby.offline()
-        && crate::shellkit::Platform::current() == crate::shellkit::Platform::Desktop;
+    // The picture stands left and everything about the deck beside it. Only a
+    // lane the friends drawer has made narrow puts the words under it.
+    let card = !phone && !strip_hero;
     let mut anchors = HeroAnchors::default();
     let panel = commands
         .spawn((
@@ -69,16 +66,13 @@ pub(super) fn hero(
         let line = commands
             .spawn((
                 Node {
-                    // A desktop sidebar can lose a third of its space to
-                    // the friends drawer. Stack artwork and words there;
-                    // their widths must never compete inside a narrow lane.
-                    flex_direction: if stack_deck {
-                        FlexDirection::Column
+                    flex_wrap: if card {
+                        FlexWrap::Wrap
                     } else {
-                        FlexDirection::Row
+                        FlexWrap::NoWrap
                     },
                     row_gap: kit.m.px(8.0),
-                    column_gap: kit.m.px(12.0),
+                    column_gap: kit.m.px(if card { 18.0 } else { 12.0 }),
                     align_items: AlignItems::Start,
                     flex_shrink: 1.0,
                     min_width: px(0),
@@ -87,13 +81,7 @@ pub(super) fn hero(
                 Pickable::IGNORE,
             ))
             .id();
-        let art_width = if phone || strip_hero {
-            78.0
-        } else if stack_deck {
-            164.0
-        } else {
-            136.0
-        };
+        let art_width = if card { 184.0 } else { 78.0 };
         if let Some(art) = deck.art() {
             let picture = parts::art_with_credit(commands, kit, lang, &art, art_width);
             commands.entity(line).add_child(picture);
@@ -120,8 +108,7 @@ pub(super) fn hero(
                     flex_direction: FlexDirection::Column,
                     row_gap: kit.m.px(4.0),
                     flex_grow: 1.0,
-                    width: if stack_deck { percent(100) } else { Val::Auto },
-                    flex_basis: if stack_deck { Val::Auto } else { px(0) },
+                    flex_basis: if card { kit.m.px(200.0) } else { px(0) },
                     flex_shrink: 1.0,
                     min_width: px(0),
                     ..default()
@@ -332,13 +319,18 @@ pub(super) fn hero(
         commands,
         kit,
         crate::hud::glyph::PLUS,
-        Phrase::CreateTableShort.text(lang),
+        if card {
+            Phrase::CreateTable
+        } else {
+            Phrase::CreateTableShort
+        }
+        .text(lang),
         Weight::Secondary,
         create_live,
         Some("c"),
         Press::Play(PlayPress::CreateTable),
     );
-    if matches!(create_live, Live::Yes) {
+    if !card && matches!(create_live, Live::Yes) {
         commands
             .entity(create)
             .insert(super::super::hint::HoverHint(

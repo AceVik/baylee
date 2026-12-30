@@ -73,6 +73,7 @@ impl Secret {
 }
 
 /// Opaque platform ciphertext. Only the matching sealer interprets its contents.
+#[derive(Clone)]
 pub struct Blob(Vec<u8>);
 
 /// Why the system cannot offer an unlock. The caller translates these reasons.

@@ -225,7 +225,7 @@ pub(super) struct Drawn {
 /// The page's measures, and the canvas it stands on: a window too small for the
 /// lobby shows all of it smaller. There the page's numbers are written larger
 /// again, or nobody reads them.
-pub(super) fn metrics_of(
+pub(in crate::lobby) fn metrics_of(
     window: Option<&Window>,
     ui: Option<&UiScale>,
     settings: Option<&crate::settings::ClientSettings>,

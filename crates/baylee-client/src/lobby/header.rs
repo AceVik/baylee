@@ -70,6 +70,8 @@ pub(crate) enum HeaderPress {
     Report,
     /// Switch gateway while staying signed into Central.
     SwitchGateway,
+    /// Ask for proof before learning whether this account may administer.
+    CheckAdministration,
     /// Straight to another saved gateway, by its place in
     /// [`LobbyState::displayed_gateways`].
     ToGateway(usize),
@@ -1412,6 +1414,11 @@ pub(super) fn follow_the_account(
                 &mailbox,
                 Reply::Me,
             );
+        }
+        // What tables it opens is in `/info`; a gateway chosen from the list
+        // has said it, one a saved session leads to has not.
+        if !matches!(state.probes.get(&state.gateway), Some(Probe::Known(_))) {
+            http::probe_gateway(state.gateway.clone(), &mailbox);
         }
         *asked = Asked {
             me_for: Some(session),

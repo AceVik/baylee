@@ -201,6 +201,9 @@ enum Central {
     },
     /// A real gateway and Central against one isolated database.
     Integration {
+        /// Run the account migration and sign-in scenario without ranked hosts.
+        #[arg(long, conflicts_with_all = ["challenges_only", "ranked_only", "ai_players_only", "across", "goes_on", "more", "next"])]
+        sign_in_only: bool,
         /// Exercise only challenge generation, play, recovery and evaluation.
         #[arg(long)]
         challenges_only: bool,
@@ -461,6 +464,7 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
             central::verification::gate(features, exercise_failure),
         ),
         Central::Integration {
+            sign_in_only,
             challenges_only,
             ranked_only,
             ai_players_only,
@@ -477,7 +481,9 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
                 cargo_config.as_deref(),
                 cancel_file.as_deref(),
                 exercise_failure,
-                if challenges_only {
+                if sign_in_only {
+                    central::Only::SignIn
+                } else if challenges_only {
                     central::Only::Challenges
                 } else if ranked_only {
                     central::Only::Ranked

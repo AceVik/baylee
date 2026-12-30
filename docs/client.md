@@ -7172,8 +7172,8 @@ use it."; with one, for a Central without the assistant (it answers the
 question with a refusal), an operator who switched it off, a provider
 without a key or an offer that has not come yet, "Baylee Central doesn't
 offer the assistant right now.". Off, the builder's wand is dimmed and
-opens nothing, and `Ctrl/Cmd+J` does nothing; the Create-table form shows
-"Fill in table" off in place of its prompt; the import dialog keeps "Read with
+opens nothing, and `Ctrl/Cmd+J` does nothing; the Create-table page has no
+"Fill in table" in its head; the import dialog keeps "Read with
 the assistant" off, without tiers or the provider's line. The day's
 requests spent: the entry stays, its button is off, and one sentence says
 why.
@@ -7226,20 +7226,19 @@ Source counts estimate draws, not whether all mana can be spent in that
 turn. The assistant can surface up to two matching cards from the local
 pool after the client checks their availability and format.
 
-**The Create-table form.** Starting life, decision time and free mulligans
-each have shortcuts, step buttons and a text box. The assistant updates the
-same fields. The loop rule is always visible.
-For a new table only, the prompt stands first in
-the form with a send mark at its end. The answer fills only the fields it
-decides (template, chairs, life, free mulligans, the clock by its wire
-name, spectators, loop policy, the name), each marked with the wand after its caption
-until the player changes it; a field the player changed while the job ran
-keeps the player's value. The password field never goes to the model.
-Editing the prompt cancels the request. The client supplies the check
-message beside Undo because a model note can repeat instructions from
-pasted text. A response with no applicable fields leaves the prompt in
-place. Undo restores the previous draft. Opening the table is a separate
-player action. The form sends no levels for the house AI's chairs.
+**The Create-table page.** The assistant fills the answers the page itself
+asks for. For a new table only, "Fill in table" at the right end of its head
+unfolds the prompt above the questions, with a send mark at its end. The
+answer fills only the fields it decides (type, chairs, life, free
+mulligans, the clock by its wire name, spectators, loop policy, the name),
+each marked with the wand after its caption until the player changes it; a
+field the player changed while the job ran keeps the player's value. The
+password field never goes to the model. Editing the prompt cancels the
+request. The client supplies the check message beside Undo because a model
+note can repeat instructions from pasted text. A response with no applicable
+fields leaves the prompt in place. Undo restores the previous draft. Opening
+the table is a separate player action. The form sends no levels for the
+house AI's chairs.
 
 Central advertises `TableLoops` before the client opts in to loop proposals.
 The three policies are off, break after one iteration and draw under the
@@ -11384,6 +11383,30 @@ the first; where that is smaller than an ordinary tile (several piles on a
 phone, the statistics beside them) they are tiles in a list that scrolls. The
 shape of a handful is remembered apart from the shape of a list.
 
+**Two piles side by side.** Tick two piles, or look in another while a
+question holds its own. Each has a heading and scrolls on its own. The
+question stays on the left and can still be answered. The two lists share
+the filter and order. The statistics follow the card pressed or reached
+with the keys, starting on the left. The columns button joins the lists
+again, or returns to the other pile alone while answering. A phone, a
+side dock and an order always have one list. Two lone commanders also
+share a row in the overview where there is room.
+
+**Comparing cards.** Press the scales and then two cards, or start with
+`Ctrl`/`Cmd` + `D` on a card. While the strip asks for cards, pressing one
+names it for comparison and changes nothing in the answer. The second
+replaces the list with the two pictures and their full text in the
+player's language. There the ordinary presses take cards again. The plus
+returns to the list for one more, up to four at a desk or two on a phone.
+Each cross removes its card. With one left the strip asks again.
+`Esc` or the scales end the comparison.
+
+The comparison keeps only object numbers. A new view takes away every
+card no longer visible in a pile, even while the dialog is put aside.
+Changing the filter or the piles keeps the cards. Closing the dialog or
+ending its question lets them go. An order, a short target offer and a
+list with fewer than two visible faces have no scales.
+
 **An order** (`Pending::Arrange`) is answered by moving cards, and
 `client-core::arrange` is its whole model: every card starts in the first pile
 that takes them all, so a player who is content sends at once. A few of them
@@ -11398,8 +11421,17 @@ by its grip; one that moves sooner scrolls the list, and where nothing scrolls
 it carries at once. A card a finger has rested on lifts (of a line its
 picture), so that it is seen to come along. What was pressed is remembered
 before the dialog is drawn anew (`press_the_cards`), which may fall into the
-frame of the press. What is common with the rows of the trigger sheet is one
-module (`tray::grasp`).
+frame of the press. The dialog, the trigger sheet and the lobby share
+`baylee_client_table::grasp` for the grip, touch hold and edge scrolling.
+
+In the lobby (`lobby::carry`) the name follows the pointer without a flight
+on release. The destination lights up in gold or shows a refusal in red
+with its reason. In the builder and the deck book a strip of destinations
+keeps even a hidden pane or folder in reach. Carry to its ends to scroll it.
+The grip remembers the card, pack, seat or deck through a redraw. On release
+it checks the subject and destination again and gives the usual presses to
+`clicks`. Escape, a second finger, a lost window focus or a release outside
+a destination leaves the original in place.
 
 - *An order follows its card.* The draft moves with the pointer
   (`Interaction::carry_to`), so the others make room, the numbers change and
@@ -16157,7 +16189,7 @@ The host can set 2–8 chairs, teams, five AI profiles, room name, optional pass
 permanents per seat. Commander, 20-life duel and five-basic-land starting templates
 populate these settings. These are starting-state templates, not deck legality
 formats. [Planechase](planechase.md) is no template but a mode beside them
-(`docs/protocol.md` §"Table modes"), which the create sheet does not offer yet.
+(`docs/protocol.md` §"Table modes"), a switch on the page that opens a table.
 
 A fourth template, **Mixed** (owner, 10.10.2026), opens a table for decks of
 different formats (`RoomSetup.format = mixed`, `docs/protocol.md` §"A mixed
@@ -16305,22 +16337,14 @@ The roster reserves its scrollbar gutter across rebuilds. Local tables
 refresh on edits and MCP events, without the network fallback timer.
 Legacy gateways omit `places`, so their clients keep the usual roster.
 
-**The Create-table sheet (owner, 12.12.2026).** Two sections share the
-caption column of `lobby::form`. The table section holds name, chairs and
-access. For new online tables a sliding eye switch at the right of the chair
-count allows spectators by default. A password turns it off and taking the
-password out turns it on again, until the host has set the switch in this sheet
-(`TableDraft::watchable`). Offline there is no switch or password.
-The game section holds template, starting life, the new online table's
-decision clock, free mulligans, the loop rule with its explanation, and the
-line on formats and ban list with the button that opens their sheet
-(`docs/client-lobby.md`).
-The four template tiles keep their hover hints. The assistant stands above
-the form and marks the fields it filled. Compact frames stack captions
-above their controls and put two tiles in each row.
+**The Create-table page (30.12.2026).** Four questions, the table they come to
+drawn beside them, and one sentence that says it:
+[client-lobby.md](client-lobby.md) §"Creating a table". For new online tables an
+eye switch in the details allows spectators by default. A password turns it off
+and taking the password out turns it on again, until the host has set the switch
+on this page (`TableDraft::watchable`). Offline there is no switch or password.
 
-On wide desktops the draft also previews the seat count and opening
-rules. The waiting room tracks deck choice and readiness by seat. Its
+The waiting room tracks deck choice and readiness by seat. Its
 grid centres incomplete rows and keeps the seats the same size. A change
 of team, occupancy, deck availability or readiness briefly lights the
 edge. The room clock survives a listing refresh, so changing one slot

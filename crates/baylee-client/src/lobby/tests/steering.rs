@@ -288,19 +288,19 @@ fn a_controller_goes_on_from_the_last_row_of_a_deck() {
 /// button that accepts chooses the one it stands on, and does not open it.
 #[test]
 fn a_controller_passes_over_a_choice_and_accept_takes_it() {
-    use baylee_client_core::lobby::play::Template;
+    use baylee_client_core::lobby::play::Kind;
 
     let mut app = laid_out((1280.0, 720.0, InputClass::Pointer));
     press(&mut app, Press::Play(PlayPress::CreateTable));
     settle(&mut app);
-    let template = |app: &App| {
+    let kind = |app: &App| {
         let state = app.world().resource::<LobbyState>();
-        state.play.sheet.as_ref().map(|(draft, _)| draft.template)
+        state.play.sheet.as_ref().map(|(draft, _)| draft.kind)
     };
-    let first = place(&mut app, "templates", 0).expect("the first template");
+    let first = place(&mut app, "kinds", 0).expect("the first type");
     ring(&mut app, first);
     pad_key(&mut app, KeyCode::ArrowRight, Key::ArrowRight);
-    let second = place(&mut app, "templates", 1);
+    let second = place(&mut app, "kinds", 1);
     assert_eq!(
         app.world()
             .resource::<bevy::input_focus::InputFocus>()
@@ -308,9 +308,9 @@ fn a_controller_passes_over_a_choice_and_accept_takes_it() {
         second,
         "the ring went on"
     );
-    assert_eq!(template(&app), Some(Template::Commander), "nothing chosen");
+    assert_eq!(kind(&app), Some(Kind::FreeForAll), "nothing chosen");
     pad_key(&mut app, KeyCode::Enter, Key::Enter);
-    assert_eq!(template(&app), Some(Template::Duel), "accept chose it");
+    assert_eq!(kind(&app), Some(Kind::Teams), "accept chose it");
 }
 
 /// What has the focus.

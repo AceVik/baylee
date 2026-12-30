@@ -101,6 +101,16 @@ fn w3(d: &Devctl, r: &mut Report) -> Result<()> {
     r.expect(s["screen"] == "Room" || s["table"] == "room", "in the room");
     Ok(())
 }
+/// Tab until the stop `id` has the ring, or a sheet's worth of them went by.
+fn tab_to(d: &Devctl, id: &str) -> Result<()> {
+    for _ in 0..12 {
+        key(d, "Tab", 0.35)?;
+        if d.shell_state()?["focus"]["id"] == id {
+            break;
+        }
+    }
+    Ok(())
+}
 fn w2(d: &Devctl, r: &mut Report) -> Result<()> {
     println!("W2 · Create table → set clocks → room (from step 2)");
     tables(d)?;
@@ -114,19 +124,20 @@ fn w2(d: &Devctl, r: &mut Report) -> Result<()> {
     }
     d.typed("Thursday walk", 0.4)?;
     key(d, "Tab", 0.35)?;
+    where_now(d, "Tab: password")?;
+    key(d, "Tab", 0.35)?;
     where_now(d, "Tab: players")?;
     key(d, "Tab", 0.35)?;
-    where_now(d, "Tab: templates")?;
+    where_now(d, "Tab: kinds")?;
     key(d, "ArrowRight", 0.35)?;
-    where_now(d, "→ Duel")?;
-    for _ in 0..6 {
-        key(d, "Tab", 0.35)?;
-        if d.shell_state()?["focus"]["id"] == "clock" {
-            break;
-        }
-    }
+    where_now(d, "→ Teams")?;
+    tab_to(d, "details")?;
+    key(d, "Space", 0.5)?;
+    where_now(d, "Space: details")?;
+    tab_to(d, "clock-presets")?;
     where_now(d, "Tab… clock")?;
-    r.expect(d.shell_state()?["focus"]["id"] == "clock", "clock");
+    let on = d.shell_state()?["focus"]["id"] == "clock-presets";
+    r.expect(on, "clock");
     key(d, "ArrowRight", 0.35)?;
     where_now(d, "→ standard")?;
     key(d, "Enter", 2.5)?;

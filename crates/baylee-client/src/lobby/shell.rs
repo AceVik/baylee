@@ -939,6 +939,7 @@ pub(super) fn ui(
         commands.entity(root).add_child(dialog);
     }
     super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
+    super::quick::offer(&mut commands, root, &state, kit);
     super::bans::sheet(&mut commands, root, &state, kit, metrics, &scrolled_to);
     super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
     #[cfg(not(target_arch = "wasm32"))]

@@ -12,10 +12,8 @@ pub(super) fn draw(
 ) -> Entity {
     let lang = kit.lang();
     let phone = kit.m.frame == ShellFrame::Phone;
-    let active = Chip::ALL
-        .iter()
-        .filter(|&&c| state.play.filter.on(c))
-        .count();
+    let chips = Chip::offered(state.lobby.games(), state.play.filter);
+    let active = chips.iter().filter(|c| state.play.filter.on(**c)).count();
     let action = Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort));
     let label = Phrase::PlaySortBy.fill(lang, &[state.play.sort.phrase().text(lang)]);
     let sort = if phone {
@@ -61,16 +59,16 @@ pub(super) fn draw(
     if phone && !state.play.filters_open {
         return sort;
     }
-    let chips = parts::row(commands, kit, true);
+    let row = parts::row(commands, kit, true);
     commands
-        .entity(chips)
+        .entity(row)
         .entry::<Node>()
         .and_modify(move |mut n| {
             n.column_gap = kit.m.px(6.);
             n.row_gap = kit.m.px(2.);
             n.flex_shrink = 0.;
         });
-    for chip in Chip::ALL {
+    for (at, chip) in chips.into_iter().enumerate() {
         let button = controls::chip(
             commands,
             kit,
@@ -85,14 +83,14 @@ pub(super) fn draw(
             button,
             &orders::PLAY,
             "chips",
-            chip as usize + usize::from(phone),
+            at + usize::from(phone),
         );
-        commands.entity(chips).add_child(button);
+        commands.entity(row).add_child(button);
     }
     if !phone {
         let gap = parts::grow(commands);
-        commands.entity(chips).add_children(&[gap, sort]);
+        commands.entity(row).add_children(&[gap, sort]);
     }
-    commands.entity(panel).add_child(chips);
+    commands.entity(panel).add_child(row);
     sort
 }

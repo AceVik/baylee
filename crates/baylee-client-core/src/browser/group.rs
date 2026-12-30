@@ -95,12 +95,18 @@ impl Browser {
         if mine.is_some_and(|it| it.arrangement().is_some()) {
             return whole(None, rows.into_iter().map(Line::of).collect());
         }
-        let lines = if self.sort == SortKey::Place {
+        let lines = if self.sort == SortKey::Place || self.gathers() {
             rows.into_iter().map(Line::of).collect()
         } else {
             self.stacked(rows, view)
         };
-        let asked = mine.filter(|_| self.open == Opening::ForChoice && self.peek.is_none());
+        let asked = mine.filter(|_| {
+            self.open == Opening::ForChoice
+                && !self.looks_away()
+                && !self
+                    .peek
+                    .is_some_and(|peek| lines.iter().all(|line| line.row.zone == peek))
+        });
         let Some(asked) = asked else {
             return self.parted(lines, None);
         };
@@ -215,6 +221,9 @@ impl Browser {
         interaction: Option<&Interaction>,
         id: ObjectId,
     ) -> Vec<ObjectId> {
+        if self.compares() && self.compared().contains(&id) {
+            return vec![id];
+        }
         let mut all = self.clone();
         all.search.field.clear();
         all.others_shown = true;
