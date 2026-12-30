@@ -317,7 +317,7 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
         } else if duel.hovered.is_some() && !aimed_by_hand(duel) && !fired.by_pad() {
             duel.hovered = None;
             duel.hovered_at = None;
-        } else if duel.reveals.current().is_some() {
+        } else if crate::hud::revealed::visible(duel) {
             // Under the preview, which goes with the pointer anyway, and over
             // every standing panel: it is the newest thing on the screen and
             // the only one that arrived without the player asking for it.

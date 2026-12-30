@@ -147,6 +147,9 @@ pub struct ClientSettings {
         skip_serializing_if = "std::collections::BTreeMap::is_empty"
     )]
     pub zone_habits: baylee_client_core::browser::habit::Habits,
+    /// How to show another seat's public reveals on this device.
+    #[serde(default)]
+    pub reveals: baylee_client_core::reveals::Preferences,
     /// The lobby chat window's size on this device; `None` keeps its responsive default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_window: Option<ChatWindowSize>,
@@ -379,6 +382,7 @@ impl Default for ClientSettings {
             zone_browser: None,
             zone_view: baylee_client_core::browser::ViewMode::default(),
             zone_habits: baylee_client_core::browser::habit::Habits::default(),
+            reveals: baylee_client_core::reveals::Preferences::default(),
             chat_window: None,
             chat_window_at: None,
             stack_panel_at: None,
@@ -1183,6 +1187,10 @@ mod tests {
             }),
             zone_view: baylee_client_core::browser::ViewMode::Grid,
             zone_habits: baylee_client_core::browser::habit::Habits::default(),
+            reveals: baylee_client_core::reveals::Preferences {
+                others: baylee_client_core::reveals::Display::Small,
+                teammates: baylee_client_core::reveals::Display::Book,
+            },
             chat_window: Some(super::ChatWindowSize {
                 width: 640.0,
                 height: 420.0,
@@ -1338,6 +1346,11 @@ mod tests {
         assert!((read.preview_scale - 1.75).abs() < f32::EPSILON);
         assert_eq!(read.lang, "de");
         assert!(read.prefer_text_view);
+        assert_eq!(read.reveals, written.reveals);
+        assert_eq!(
+            unknown.reveals,
+            baylee_client_core::reveals::Preferences::default()
+        );
         let place = read.zone_browser.expect("the sheet's place survived");
         assert!((place.left - 40.0).abs() < f32::EPSILON);
         assert!((place.width - 520.0).abs() < f32::EPSILON);

@@ -423,6 +423,7 @@ pub fn revealed_line(player: u8, slot: u32, print: u16) -> baylee_view::LogEntry
         repeat: 1,
         at: 0,
         event: baylee_view::LogEvent::Revealed {
+            reveal_context: baylee_view::LogReveal::default(),
             player: PlayerId::new(player),
             cards: vec![baylee_view::LogObject::Known {
                 id: ObjectId::new(slot, 0),

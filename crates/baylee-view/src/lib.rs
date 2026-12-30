@@ -59,7 +59,7 @@ pub use counters::{CounterEntry, CounterKind};
 pub use game_static::{Finish, GameStatic, PrintEntry, SeatIdentity};
 pub use log::{
     ClockAnswer, LOG_TAIL_CAP, LogAbility, LogEntry, LogEvent, LogFrom, LogObject, LogPlace,
-    LogTail, LogTarget, LogZone, PolicyAct, PolicyAnswer,
+    LogReveal, LogTail, LogTarget, LogZone, PolicyAct, PolicyAnswer,
 };
 pub use objects::{
     AbilitySource, BoardMana, CardIdentity, DamageSourceView, GrantSource, GrantedMana, HandObject,

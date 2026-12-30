@@ -342,7 +342,17 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::update_ai_log,
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
-                    hud::revealed::sync.after(hud::sync_ledge),
+                    (
+                        hud::revealed::swipe,
+                        hud::revealed::read_row,
+                        hud::revealed::save_mode,
+                        hud::revealed::sync,
+                        hud::revealed::tick,
+                        hud::revealed::leave,
+                        hud::revealed::peek,
+                    )
+                        .chain()
+                        .after(hud::sync_ledge),
                     // Every hand of a table an administrator follows.
                     (
                         hud::administrator::sync,
@@ -585,9 +595,13 @@ pub(super) fn add_input_systems(app: &mut App) {
             .in_set(DuelSet::Input)
             .run_if(in_state(DuelPhase::Playing)),
     );
-    // The wheel, on its own because it is the one input that outlives the
-    // game: the end sheet's log scrolls (#262), and every other system above
-    // would be answering a question nobody is asking any more.
+    // The log and its notebook remain readable after the last answer.
+    app.add_systems(
+        Update,
+        hud::revealed::finished
+            .in_set(DuelSet::Input)
+            .run_if(in_state(DuelPhase::Finished)),
+    );
     app.add_systems(
         Update,
         hud::scrolls

@@ -1444,6 +1444,7 @@ fn collect_projection(
 /// Drains the host and keeps the client's state current.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn poll_host(
+    settings: Option<Res<crate::settings::ClientSettings>>,
     host: Option<ResMut<InstalledHost>>,
     mut duel: ResMut<Duel>,
     mut textures: ResMut<textures::CardTextures>,
@@ -1496,12 +1497,28 @@ fn poll_host(
                 if let Some(tail) = &log {
                     let duel = &mut *duel;
                     duel.hear_who_answered(tail, view.seat);
+                    duel.reveals.watching = duel.watching;
+                    if let Some(settings) = &settings {
+                        duel.reveals.preferences = settings.reveals;
+                    }
+                    let team = duel
+                        .told_statics()
+                        .and_then(|s| s.seats.iter().find(|p| p.player == view.seat)?.team);
+                    duel.reveals.teammates = duel
+                        .told_statics()
+                        .into_iter()
+                        .flat_map(|s| &s.seats)
+                        .filter(|s| team.is_some() && s.team == team && s.player != view.seat)
+                        .map(|s| s.player)
+                        .collect();
                     let added = duel.reveals.take(&mut duel.log, tail, &view);
                     duel.cues.note_plays(tail, added, view.seq);
                     let entries = duel.log.entries();
                     let new = entries.get(entries.len() - added..).unwrap_or_default();
                     duel.throws.heard(tail, &view, new);
                     duel.impacts.note(tail, added, duel.view.as_ref(), &view);
+                } else {
+                    duel.reveals.observe(&view);
                 }
                 if let Some(journey) = journey.as_mut() {
                     journey.changed_scene();
@@ -1741,11 +1758,8 @@ fn run_autopilot(
             }
         }
         duel.ability_orders_applied = wanted;
-        if !duel.outbox.is_empty() {
-            return;
-        }
     }
-    if setting_still_in_flight(&mut duel, time.as_deref()) {
+    if !duel.outbox.is_empty() || setting_still_in_flight(&mut duel, time.as_deref()) {
         return;
     }
     // Each write below is asked for first: this runs every frame, and a

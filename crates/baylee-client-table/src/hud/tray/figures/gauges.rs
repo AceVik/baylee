@@ -94,7 +94,7 @@ fn asked_of(d: &Drawing<'_>, player: PlayerId) -> Vec<Asked> {
 const MOST_GAUGES: usize = 5;
 
 pub(super) fn spawn_gauges(pen: &mut Pen<'_, '_, '_, '_>) -> Option<Entity> {
-    let d = pen.d;
+    let d = pen.drawing?;
     let player = graveyard_of(d)?;
     let pile = d.view.graveyards.get(player.get() as usize)?;
     let asked = asked_of(d, player);

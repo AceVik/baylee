@@ -1084,6 +1084,7 @@ mod tests {
             turn: 3,
             repeat: 1,
             event: baylee_view::LogEvent::Revealed {
+                reveal_context: baylee_view::LogReveal::default(),
                 player: PlayerId::new(1),
                 cards: objects,
             },

@@ -45,13 +45,22 @@ impl KeyClaims<'_, '_> {
             .for_table(duel)
     }
 
-    fn log_keys(
+    fn reading_keys(
         &mut self,
         keys: &ButtonInput<KeyCode>,
         typed: &mut MessageReader<KeyboardInput>,
         duel: &mut ResMut<Duel>,
         fired: Fired,
     ) -> bool {
+        if crate::hud::revealed::reads_column(keys, duel) {
+            typed.clear();
+            return true;
+        }
+        if let Some(action) = crate::hud::revealed::keys(keys, duel) {
+            super::menu_click(duel, action, false);
+            typed.clear();
+            return true;
+        }
         let Some(search) = self.log_search.as_mut() else {
             return false;
         };
@@ -125,7 +134,7 @@ pub fn keyboard(
         return;
     }
     let fired = claims.fired(&keys, logical.as_deref(), &prefs, &duel);
-    if claims.log_keys(&keys, &mut typed, &mut duel, fired) {
+    if claims.reading_keys(&keys, &mut typed, &mut duel, fired) {
         return;
     }
     // A frame with no key at all is a frame for none of the handlers below,
@@ -286,7 +295,7 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
     } else if duel.hovered.is_some() && !fired.by_pad() {
         duel.hovered = None;
         duel.hovered_at = None;
-    } else if duel.reveals.current().is_some() {
+    } else if crate::hud::revealed::visible(duel) {
         // A reveal stands between two questions as well, and is put away
         // first, as it is in front of one (`answer_the_question`).
         duel.reveals.dismiss();

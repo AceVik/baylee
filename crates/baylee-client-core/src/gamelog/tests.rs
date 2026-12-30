@@ -570,6 +570,7 @@ fn a_name_span_covers_its_name() {
         &book(&[entry(
             1,
             LogEvent::Revealed {
+                reveal_context: baylee_view::LogReveal::default(),
                 player: BO,
                 cards: vec![token(5, "Clue"), bolt(6), token(7, "Food")],
             },
@@ -1137,6 +1138,7 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
             cards: vec![card.clone()],
         },
         LogEvent::Revealed {
+            reveal_context: baylee_view::LogReveal::default(),
             player,
             cards: vec![card.clone()],
         },

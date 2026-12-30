@@ -104,7 +104,18 @@ fn a_tutors_reveal_names_the_found_card_to_every_seat() {
         let shown: Vec<&LogObject> = told
             .iter()
             .filter_map(|event| match event {
-                LogEvent::Revealed { cards, .. } => Some(cards.iter()),
+                LogEvent::Revealed {
+                    cards,
+                    reveal_context,
+                    ..
+                } => {
+                    assert_eq!(reveal_context.origin, Some(baylee_view::LogZone::Library));
+                    assert_eq!(
+                        reveal_context.cause.map(|c| c.index),
+                        Some(entry("Mystical Tutor").card)
+                    );
+                    Some(cards.iter())
+                }
                 _ => None,
             })
             .flatten()

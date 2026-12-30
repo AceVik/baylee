@@ -174,6 +174,44 @@ fn badge(
     commands.entity(parent).add_child(badge);
 }
 
+fn notebook(
+    commands: &mut Commands,
+    parent: Entity,
+    fonts: &UiFonts,
+    event: &baylee_view::LogEvent,
+) {
+    if let baylee_view::LogEvent::Revealed { player, cards, .. } = event
+        && cards
+            .iter()
+            .any(|o| matches!(o, baylee_view::LogObject::Known { card: Some(_), .. }))
+    {
+        let eye = commands
+            .spawn((
+                crate::hud::MenuButton {
+                    action: crate::hud::MenuAction::Reveal(
+                        baylee_client_core::reveals::Action::Book(*player, false),
+                    ),
+                },
+                Node {
+                    width: px(28),
+                    height: px(28),
+                    flex_shrink: 0.,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                children![(
+                    Text::new(glyph::EYE.to_string()),
+                    crate::hud::icon_tf(fonts, 13.),
+                    TextColor(palette::CANDLE),
+                    Pickable::IGNORE
+                )],
+            ))
+            .id();
+        commands.entity(parent).add_child(eye);
+    }
+}
+
 pub(crate) fn draw(
     row: &mut EntityCommands,
     line: &LogLine,
@@ -193,6 +231,7 @@ pub(crate) fn draw(
     let mut commands = row.commands();
     let commands = &mut commands;
     let jump = Jump::ready(duel);
+    notebook(commands, parent, fonts, &entry.event);
     let tile = commands
         .spawn((
             Node {

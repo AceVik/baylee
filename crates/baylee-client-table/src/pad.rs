@@ -617,6 +617,17 @@ fn decide(
         pads.at_table = table.is_some();
     }
     let heard = pads.heard;
+    if table.is_some_and(crate::hud::revealed::can_page) {
+        for (button, way) in [
+            (PadButton::BumperLeft, Way::Left),
+            (PadButton::BumperRight, Way::Right),
+        ] {
+            if heard.pressed.has(button) {
+                keys.press(padmap::ShellKey::Arrow(way));
+                return;
+            }
+        }
+    }
     let side = choice.side(pads.family);
     let mut turned = *wheel;
     let broke = std::mem::take(&mut pads.broke) || table.is_none();

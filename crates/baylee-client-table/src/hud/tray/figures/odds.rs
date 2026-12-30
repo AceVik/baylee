@@ -100,7 +100,9 @@ const fn part_of(chance: Chance) -> f32 {
 }
 
 pub(super) fn library(pen: &mut Pen<'_, '_, '_, '_>) -> Vec<Entity> {
-    let d = pen.d;
+    let Some(d) = pen.drawing else {
+        return Vec::new();
+    };
     if !own_library_belongs_here(d) {
         return Vec::new();
     }
@@ -191,7 +193,9 @@ fn chances(
     wished: &dyn Fn(CardIndex) -> bool,
     title: &str,
 ) -> Entity {
-    let d = pen.d;
+    let d = pen
+        .drawing
+        .expect("library chances belong to the zone dialog");
     let ahead = usize::from(d.browser.figures().unwrap_or(1));
     let turn = turn_after(d.view, ahead).to_string();
     let block = pen.column(6.0);

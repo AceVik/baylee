@@ -187,6 +187,38 @@ fn a_button_with_a_reader_of_its_own_is_pressed() {
 }
 
 #[test]
+fn both_bumpers_page_a_reveal_and_leave_a_question_alone() {
+    use baylee_client_core::reveals::Action as Reading;
+    use baylee_client_core::test_support::{hear_live, revealed_line};
+    let mut bench = bench(mulligan());
+    {
+        let duel = &mut *bench.app.world_mut().resource_mut::<Duel>();
+        duel.interaction = None;
+        hear_live(
+            &mut duel.log,
+            &mut duel.reveals,
+            vec![revealed_line(1, 40, 7), revealed_line(1, 41, 8)],
+        );
+    }
+    bench.wait(3);
+    for (button, next) in [
+        (PadButton::BumperRight, true),
+        (PadButton::BumperLeft, false),
+    ] {
+        assert!(bench.press(button).is_empty());
+        let duel = bench.app.world().resource::<Duel>();
+        assert_eq!(
+            crate::hud::revealed::keys(bench.keys(), duel),
+            Some(crate::hud::MenuAction::Reveal(Reading::Page(next)))
+        );
+        bench.wait(2);
+    }
+    ask(&mut bench, mulligan());
+    bench.press(PadButton::BumperRight);
+    assert!(!bench.keys().just_pressed(KeyCode::ArrowRight));
+}
+
+#[test]
 fn a_controller_toggles_the_reveal_switch_once_per_press() {
     let mut bench = bench(mulligan());
     bench

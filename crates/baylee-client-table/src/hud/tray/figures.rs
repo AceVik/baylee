@@ -23,7 +23,40 @@ const CURVE: f32 = 48.0;
 /// Everything in the statistics is written in one of three ways.
 struct Pen<'c, 'w, 's, 'a> {
     commands: &'c mut Commands<'w, 's>,
-    d: &'c Drawing<'a>,
+    d: Ink<'c>,
+    drawing: Option<&'c Drawing<'a>>,
+}
+
+#[derive(Clone, Copy)]
+struct Ink<'a> {
+    fonts: &'a UiFonts,
+    lang: Lang,
+}
+
+/// The same three charts, without a zone's graveyard or library questions.
+pub(in crate::hud) fn charts(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    figures: &Figures,
+) -> Entity {
+    let mut pen = Pen {
+        commands,
+        d: Ink { fonts, lang },
+        drawing: None,
+    };
+    let root = pen.column(12.);
+    let mut blocks = Vec::new();
+    blocks.extend(kinds(&mut pen, figures));
+    blocks.extend(curve(&mut pen, figures));
+    blocks.extend(shades(&mut pen, figures));
+    let sum = figures.costs.iter().map(|n| u64::from(*n)).sum::<u64>();
+    blocks.push(pen.says(
+        &format!("{}  ∑ {sum}", Phrase::SeenSum.text(lang)),
+        palette::DIALOG_INK,
+    ));
+    pen.put(root, &blocks);
+    root
 }
 
 impl Pen<'_, '_, '_, '_> {
@@ -191,7 +224,14 @@ pub(super) fn spawn_figures(commands: &mut Commands, d: &Drawing<'_>, names: Nam
         ))
         .id();
     let figures = d.browser.counted(d.view, d.interaction, names);
-    let mut pen = Pen { commands, d };
+    let mut pen = Pen {
+        commands,
+        d: Ink {
+            fonts: d.fonts,
+            lang: d.lang,
+        },
+        drawing: Some(d),
+    };
     let head = spawn_title(&mut pen, &figures);
     pen.put(aside, &[head]);
     let mut blocks = Vec::new();
@@ -476,7 +516,7 @@ fn shades(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
 /// How strong the creatures are together and which is the largest.
 fn creatures(pen: &mut Pen<'_, '_, '_, '_>, figures: &Figures) -> Option<Entity> {
     let creatures = figures.creatures?;
-    let d = pen.d;
+    let d = pen.drawing?;
     let object = d.view.object(creatures.largest)?;
     let name = crate::face::name_in(object, d.view, d.faces.texts, d.lang);
     let (power, toughness) = creatures.size;

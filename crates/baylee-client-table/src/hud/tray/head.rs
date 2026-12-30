@@ -10,7 +10,7 @@ use super::rows::zone_label;
 use super::*;
 use crate::hud::LogLink;
 use crate::hud::tray::bar::{WaitingClock, zone_mark};
-use baylee_client_core::browser::frame::{Frame, Rail};
+use baylee_client_core::browser::frame::Rail;
 use baylee_client_core::decisionclock::ClockText;
 use bevy::text::LineBreak;
 
@@ -74,42 +74,8 @@ fn title(d: &Drawing<'_>) -> Option<String> {
 
 pub(super) fn spawn_head(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
     let phone = FINGER.get().phone;
-    let head = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                border: UiRect::bottom(px(1)),
-                border_radius: BorderRadius::top(px(TRAY_HEAD_R)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            // The picture behind it is the head's own ground.
-            BackgroundColor(if d.picture.is_some() {
-                Color::NONE
-            } else {
-                palette::DIALOG_LIT
-            }),
-            BorderColor::all(Color::NONE),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let row = commands
-        .spawn((
-            TrayGrip,
-            Node {
-                width: percent(100),
-                min_height: px(if phone {
-                    crate::shellkit::phone::CONTROL + 2.0
-                } else {
-                    Frame::HEAD - 1.0
-                }),
-                align_items: AlignItems::Center,
-                column_gap: px(air(12.0)),
-                padding: UiRect::horizontal(px(air(TRAY_SIDE))),
-                ..default()
-            },
-        ))
-        .id();
+    let (head, row) = super::paper::head(commands, d.picture.is_some(), phone);
+    commands.entity(row).insert(TrayGrip);
     let mark = spawn_mark(commands, d, phone);
     let words = spawn_words(commands, d, phone);
     let left = spawn_clock(commands, d);

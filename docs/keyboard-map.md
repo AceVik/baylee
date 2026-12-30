@@ -62,7 +62,19 @@ away a sheet that lies over it.
 | Undo the last local change to attacks, blocks, targets, discards or a numeric choice. A whole pile is one change. The current question stays open and nothing is sent. Text fields take precedence. | `Ctrl+Z` (`Cmd+Z` on macOS, using the active layout) | implemented |
 | While a payment is drafted (an armed spell or ability that taps for its mana, or this seat's CR 605.3a window): Pay — the chosen taps and the suggestion's, as one `PayWindow` in a window. A click (or `Enter`/`E` with the keyboard's card cursor on it; the pointer resting on a land is no cursor, so `Enter` after a correction by mouse pays) on a source that taps strikes it, on any other source of the payment chooses it, its colour settled where one answer will do | `Space` / `Enter` | implemented |
 | Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then the last target clicked for a trigger (its card's preview is still up), then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then a card of an arrangement taken up, then the zone dialog (closed, or a question's put aside), then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer on the table, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
-| Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
+| Put away the visible reveal or notebook | `Esc`, Done, the cross or swipe down | implemented |
+| Read the preceding or following reveal, including those dismissed this turn | `←` / `→`, left / right shoulder or swipe sideways | implemented |
+| Put away every waiting reveal | `Alt+A` | implemented |
+| Fold a reveal to the pill or reopen it | `Alt+M` | implemented |
+| Open Seen or switch between hand and deck | `Alt+G` | implemented |
+| Select a seat while reading Seen | `Alt+1` through `Alt+8` in seat order | implemented |
+| Switch between list and pictures | `Alt+L` | implemented |
+| Scroll the reveal or notebook | `Page Up` / `Page Down`, wheel or drag the column | implemented |
+| Pin or release the first card of a reveal | `Alt+P` | implemented |
+| Move through a long reveal or notebook in display order, then pin or release that row | `Alt+↑` / `Alt+↓`, then `Alt+P` | implemented |
+| Show or hide reveal preferences | `Alt+O` | implemented |
+| Cycle the display for other players or teammates with preferences open | `Alt+R` / `Alt+T` | implemented |
+| Pin or release a card from the row | `Alt+1` through `Alt+6` | implemented |
 | Send what is armed (a second tap on the card does the same) | `Enter` / `Space` / `E` | implemented |
 | Move the card cursor (hand → own board → what a press does something with in own graveyard, exile, command zone or library top → opponents). Of a pile only the cards the table draws are stops; where one below them offers something, the cursor stops at the card that opens the browser, and the browser's cards are stops while it lists them | `W A S D` | implemented |
 | Activate the card under the cursor (play / select); on a merged card, one more of it — or one fewer, on a card of ones already chosen | `E` | implemented |

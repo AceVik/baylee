@@ -12772,110 +12772,78 @@ seat's question says the same, and the house takes the graveyard for a creature
 out of reach of its lands that a spell in its hand can return
 (`policy::bury`).
 
-### Another seat's reveal is held up (07.10.2026)
+### Another seat's reveal is held up
 
-A reveal shows a card to every player "for a brief time" (CR 701.20a), and
-the host tells every seat which card: the log names it `Known` to all of them.
-The client showed it only to the seat its question was about, because the
-zone dialog draws `PlayerView::looking_at` and the host fills that for the
-searcher alone. Everyone else got a line in a log they might not have open
-(the owner's report: Mystical Tutor, General Tazri, Vendilion Clique, a wish,
-a reveal-land).
+A reveal shows a card to every player (CR 701.20a). The log names that
+card even if the next view has it face down in a library. A look, a search
+and a private draw do not do that. The client never asks for a card or
+sends an answer to open, read or close this sheet.
 
-`baylee-client-core/src/reveals.rs` decides, without a renderer.
-`Reveals::take` is the one door the log comes in by: `poll_host` hands it
-every frame's tail with that frame's view, it appends to the book
-(`LogBook::append`) and hears the entries that were new. From those it keeps
-each `LogEvent::Revealed` by **another** seat, with only the cards the line
-named `Known` with a card or a token. A `Hidden` card and a `FaceDown` one
-(CR 708.5) are never shown, and a line naming nothing else shows nothing.
-A card the seat's own `looking_at` already shows is left out, because the
-sheet its question opened draws it. The seat's own reveal is not echoed:
-it chose the card and saw it.
+**What comes in.** `poll_host` gives the same tail and view to
+`Reveals::take` and the game log. Only a new `Revealed` line can raise a
+sheet. It must name another seat and a `Known` card or registry token.
+A card already on this seat's question (`looking_at`) needs no second
+picture. A tail from line zero and its continuations at the same view
+sequence rebuild the notebook silently. Seeking in a replay starts again
+from the chosen perspective's log.
 
-**Only news stands up.** The host tells a socket the whole log again on
-every attach, reattach and rebuild, and every such telling starts at line 0;
-a live socket's tails start where the last ended. So a tail from 0 is history,
-and so is every further chunk of the same telling, which repeats its view's
-`seq` (`LOG_TAIL_CAP`). A reveal from before the socket attached, or one it
-missed while it was down, is in the log and never stands up. An empty tail
-from 0 (a question asked again) tells nothing and marks nothing.
+A public hand or library origin can travel on the line. A following move
+of the very object in the same tail gives the route. A public source
+identified by the host for a search or a revealed draw is a preview link.
+Announcing a cast or an ability alone cannot identify the effect resolving
+when a card is shown. Leave a missing fact out.
+The turn and phase are those of the reveal, even if it waits until later.
 
-**A frame's reveals by one seat are one picture**; reveals by different seats
-queue, oldest first, at most `WAITING_CAP` (6) waiting, and the oldest
-waiting one is let go past that (never the one standing). **It has no
-clock** (owner, 10.10.2026: *"must not close by itself: it stays until the
-player reacts"*; it stood 7 to 15 s before): only `Reveals::dismiss`, the
-player's own answer, takes it away. It does **not** go when this seat answers something: the
-autopilot and standing orders answer for it, and an opponent's tutor on their
-own turn would close on the pass that follows it before anybody saw it.
+**What stays.** One seat's cards with the same cause in one frame share
+a page. A repeat
+in that turn counts on the same page when the cause and cards agree.
+Without a named cause the same objects must have been shown. The oldest
+of more than six waiting pages leaves the queue. The page being read
+never times out. Previous and next also reach pages put away this turn.
+Done, the cross, Escape or a downward swipe put away one page. Done with
+all puts away the queue. The minus leaves a pill with a picture. The
+three dots choose large, small or notebook only, separately for teammates
+and other seats. The device saves those preferences.
 
-`hud::revealed` draws `Reveals::current` and nothing else: since 10.10.2026
-the decision sheet's paper in the decision sheet's place, grown out of the
-shelf (`ledge::drawer::root_node`, open at its foot, its shadow upward, like
-the cast's target sheet), with "Bo reveals" (and
-"N more to come" while others wait) over the cards. Each card is drawn the
-way a log link previews it (#300), from the printing the line named
-(`LogLink::art`, `ArtSize::Normal`) and not from an object on the table,
-since a card revealed out of a library or a hand is no object the seat's
-view holds. Every card is drawn, at one size: `reveals::fit` finds the widest
-(at most 240 logical pixels) at which all of them fit the room between the
-report corner and the hand zone, in one row where that costs nothing. Nothing
-is drawn on a print, and the sheet does not move, so `reduce_motion` has
-nothing to hold.
+The paper, header, chips and figures come from the zone dialog. One card
+has its printed name, mana, type, rules and earlier sighting beside it.
+For a fixed cost the public count of lands and untapped lands stands next
+to the printed mana total. Colours, other sources, extra costs and timing
+can change whether the spell is legal. No line predicts a play. Up to six
+cards stand in a row. A shared route is said once. From seven on, type
+groups and a column of figures accompany a list or pictures. The phone
+keeps the controls on the right. A question other than priority or an
+open zone browser takes the space back. The page, its scroll position and
+its folded state survive the interruption. The result suppresses
+reveals and leaves the notebook accessible.
 
-It stands on the log's rung (`Z_LOG`), a sheet only showing the game. While a
-decision sheet of this seat's own is asked (`drawer::sheet_asked`) the reveal
-steps aside, still queued, and stands up again once the question is answered.
-A zone dialog answering a question stands over it, the hover preview over that, and
-the band across the window lets the pointer through. It takes no key but
-`Esc`, which puts it away first among the standing panels, one reveal a
-press (docs/keyboard-map.md), and a press on the sheet does the same
-(`MenuAction::DismissReveal`). Nothing is held up over the end screen, which
-shows the whole log. Tests: `reveals::tests` (the edge, the filter, the
-queue, no clock, the fit), `log_feed_tests::another_seat_s_reveal_…` (the
-join through `poll_host`), `hud::revealed::tests` (the sheet), and
-`input::tests::menu` (`Esc`, and a question in front of a reveal answered
-by its own key).
+**Seen.** The notebook is local to this game and perspective. Open it
+from the sheet, the eye at a plate, a reveal in the log or the finished
+log's caption. Hover over the eye or hold a finger there for small cards.
+The arrow in the notebook changes seats. Each seat has a hand and a list
+of the cards seen from its deck. The total is given when the opening
+hand and library counts establish it. This player's page shows what was
+publicly known about this hand. A rule showing a hand supplies that hand
+directly. A private disclosure does not.
 
-**In the decision sheet's style (08.10.2026).** The owner: *"the card reveal
-… in the same sheet style as discard/target selection … also minimisable,
-and closable by click or Esc."* The sheet is now the decision sheet's paper
-(the drawer's dock ground and edge) built from its own parts
-(`ledge::drawer::sheet`): the head (*"Bo reveals"*, *"N more to come"* under
-it, the fold and a close cross), the cards large, and a foot with *"Close"*
-and `Esc`'s cap (`sheet::footer_button`). Each card carries the log's own
-`LogLink` on a node over its picture, so the pointer on it opens the table's
-large preview of that printing (`hover_log_links`), as a [link] in the log
-does. The fold (`MenuAction::FoldReveal`, `Duel::reveal_fold` keyed on the
-reveal's number) folds it to the sheet's pill at the top centre; the pill
-opens it again, and the next reveal stands up open. Its rules are as
-before: news only, at `Z_LOG` under anything this seat answers, queued, and
-timed — folded or not. The whole paper is no longer a button: the cross,
-the foot's answer and `Esc` put it away, and a press on a card previews it.
-Tests: `a_reveal_is_the_sheet_with_its_fold_its_close_and_a_preview_on_every_card`,
-`a_folded_reveal_is_a_pill_and_the_next_one_opens`.
+Count copies by card identity. Two shown together are two. A public play,
+discard or move accounts for one copy, even under a different handle.
+An unseen departure makes the remaining sightings uncertain. An empty
+hand strikes them all. Public zones in the view settle where the cards
+are now, including resolutions with no separate movement line. A pin
+keeps a small print beside its player until it is released or seen
+elsewhere. Four can stand at once.
 
-**It holds still under the pointer (12.10.2026).** The owner: *"the revealed
-cards view, the hover preview flickers then"*. Measured with dev-control's
-`/reveal` (a reveal by another seat of this seat's first hand cards, the sheet
-only) and `/state.reveal` (the sheet's entity and `hovered_log`): with the
-pointer resting on a card the sheet's entity was a different one on every
-read and `hovered_log` came and went. The overlay's rebuild sweeps every
-child of `HudRoot` it does not name, the reveal sheet was not named, and the
-preview a pointer on a revealed card opens is part of that tree: the rebuild
-took the sheet, `revealed::sync` stood it up again, the card under the
-pointer was a new entity, `hover_log_links` let the hover go, the preview
-closed, the pointer found the new card, and round again. The sheet is now
-named (`OverlayTree::reveal`) and survives the sweep; its own gate redraws it
-for its own pictures only (the count of its cards' arrivals, not the
-textures' epoch, which every picture landing anywhere moved). The card under
-the pointer wears the candle edge (`revealed::light_the_hovered`), its
-preview opens at that card's edge (`LogHover::card`, set for a link that is a
-`CardLens` over a whole picture) rather than wherever the pointer came in,
-the head says *"Point at a card to enlarge it"* while nothing waits, and the
-foot's answer says what it does: *Next* while another reveal waits, *Done*
-for the last.
+**Drawing.** `hud::revealed` keeps its own root through overlay rebuilds.
+A card travels for 260 ms, starting 45 ms after the preceding one until
+the 700 ms limit. A known destination can receive the dismissed card in
+180 ms. Reduced motion uses a fade. The last frame restores the layout's
+transform and retires the motion. There is no veil over the table.
+See [the keyboard map](keyboard-map.md) for the controls.
+`POST /reveal` in a development client stages a local scene. It accepts a
+seat number or name in `player`, visible names in `cards` and `cause`,
+and zone names in `origin` and `destination`. It changes neither the game
+nor the log.
 
 ## Reporting a problem (#309, #310)
 

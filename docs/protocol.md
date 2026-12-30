@@ -2592,6 +2592,14 @@ source. A face-down card's entitlement is the view's own `may_know_card`.
 log is earned as one met in its view: `GameStatic` goes out before the frame
 that names it.
 
+On a public reveal, `reveal_context` can name the hand or library all the
+cards came from. The first move after the reveal in the journal batch gives
+the origin before the move. Mixed or uncertain origins and cards belonging
+to another seat leave it empty. The cause can name an already public card
+when the journal records the resolution, search and reveal in succession,
+or explicitly names the effect revealing that draw. A private look or
+search adds nothing. The version-113 layout omits this field.
+
 ### What gets a line
 
 Turns (a header per turn), lands, spells, abilities put on the stack,

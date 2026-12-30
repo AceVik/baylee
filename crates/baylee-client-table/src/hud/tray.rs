@@ -31,17 +31,18 @@ mod chosen;
 mod controls;
 pub mod drag;
 mod few;
-mod figures;
+pub(super) mod figures;
 mod footer;
 mod groups;
 mod head;
 pub mod helper;
 mod keys;
 mod light;
-mod looks;
+pub(super) mod looks;
 mod marks;
 mod measures;
 mod notes;
+pub(super) mod paper;
 mod place;
 pub mod presses;
 mod rail;
@@ -106,6 +107,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/footer.rs"),
     include_str!("tray/groups.rs"),
     include_str!("tray/head.rs"),
+    include_str!("tray/paper.rs"),
     include_str!("tray/helper.rs"),
     include_str!("tray/keys.rs"),
     include_str!("tray/light.rs"),

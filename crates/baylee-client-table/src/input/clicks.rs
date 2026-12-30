@@ -88,6 +88,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         MenuAction::DismissReveal => {
             duel.reveals.dismiss();
         }
+        MenuAction::Reveal(action) => crate::hud::revealed::act(duel, action),
         MenuAction::AsASpectator | MenuAction::OpenHidden(_) => duel.administrators_click(action),
         MenuAction::FoldReveal => {
             let number = duel.reveals.current().map(|r| r.number);

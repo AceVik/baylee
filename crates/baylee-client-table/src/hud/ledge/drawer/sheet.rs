@@ -39,16 +39,9 @@ use baylee_client_core::images::{ArtSize, ImageKey};
 const THUMB_W: f32 = 46.0;
 const THUMB_H: f32 = THUMB_W * 88.0 / 63.0;
 
-/// The pill's picture.
-const PILL_THUMB_W: f32 = 20.0;
-const PILL_THUMB_H: f32 = PILL_THUMB_W * 88.0 / 63.0;
-
 /// The head's title and the source's sentence under it.
 const TITLE_PT: f32 = 14.0;
 const DETAIL_PT: f32 = 11.5;
-
-/// The pill's words.
-const PILL_PT: f32 = 12.0;
 
 /// The fold control's square.
 const FOLD: f32 = 24.0;
@@ -221,28 +214,6 @@ pub(super) fn head_of(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardText
     })
 }
 
-/// The head: picture, title and the source's words, the fold at the right
-/// (`fold`: its action and key cap) and a close cross after it where the
-/// sheet can be put away (`close`).
-pub(in crate::hud) fn spawn_head(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    head: &Head,
-    picture: Option<Handle<Image>>,
-    (fold, cap): (MenuAction, Option<&str>),
-    close: Option<MenuAction>,
-) -> Entity {
-    spawn_choice_head(
-        commands,
-        fonts,
-        head,
-        picture,
-        (fold, cap),
-        close,
-        (Controls::default(), None),
-    )
-}
-
 pub(super) fn spawn_choice_head(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -375,56 +346,6 @@ fn quiet_legend(commands: &mut Commands, fonts: &UiFonts, cap: &str) -> Entity {
         .id()
 }
 
-/// One answer in a sheet's own foot, with its key cap: what a sheet that
-/// grows out of no shelf (a reveal) stands its answers on.
-pub(in crate::hud) fn footer_button(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    action: MenuAction,
-    label: &str,
-    cap: Option<&str>,
-) -> Entity {
-    let (fill, edge, ink) = PANEL_KEY;
-    let button = commands
-        .spawn((
-            MenuButton { action },
-            Node {
-                height: px(FOOT_H),
-                flex_shrink: 0.0,
-                padding: UiRect::horizontal(px(10)),
-                column_gap: px(6),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
-                ..default()
-            },
-            BackgroundColor(fill),
-            BorderColor::all(edge),
-            crate::shellkit::surfaces::elevation_control(),
-            Feel::new(fill),
-            crate::ambience::FeelShadow,
-        ))
-        .id();
-    if let Some(cap) = cap {
-        let legend = quiet_legend(commands, fonts, cap);
-        commands.entity(button).add_child(legend);
-    }
-    let words = commands
-        .spawn((
-            Text::new(label.to_string()),
-            tf_bold(fonts, 12.5),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(button).add_child(words);
-    button
-}
-
-/// A sheet's foot button's height.
-pub(in crate::hud) const FOOT_H: f32 = 28.0;
-
 /// The sheet's title, for the tests and `/state`.
 #[derive(Component)]
 pub struct SheetTitle;
@@ -521,101 +442,4 @@ pub(in crate::hud) fn fold_button(
         commands.entity(button).add_child(legend);
     }
     button
-}
-
-/// The folded sheet: the source's picture, the question, the restore mark.
-/// The whole pill restores the sheet (`fold`: the action and its cap);
-/// `margin` places it where its sheet's pill stands.
-pub(in crate::hud) fn spawn_pill(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    head: &Head,
-    picture: Option<Handle<Image>>,
-    (fold, cap): (MenuAction, Option<&str>),
-    margin: UiRect,
-) -> Entity {
-    let pill = commands
-        .spawn((
-            SheetPill,
-            MenuButton { action: fold },
-            Node {
-                max_width: px(300),
-                height: px(PILL_THUMB_H + 10.0),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: px(8),
-                padding: UiRect::axes(px(6), px(4)),
-                margin,
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(crate::shellkit::tokens::dusk::RADIUS_PILL)),
-                ..default()
-            },
-            BackgroundColor(crate::shellkit::tokens::dusk::OPAQUE),
-            BorderColor::all(palette::CANDLE.with_alpha(0.75)),
-            crate::shellkit::surfaces::elevation_control(),
-            Feel::new(crate::shellkit::tokens::dusk::OPAQUE),
-            crate::ambience::FeelShadow,
-        ))
-        .id();
-    fill_pill(commands, fonts, head, picture, cap, pill);
-    pill
-}
-
-/// Writes the pill's contents into `pill` (which holds none): the source's
-/// picture, the question, the restore mark and its cap. Its own function so
-/// a pill whose reading changed while it stood is rewritten in place rather
-/// than left empty.
-pub(in crate::hud) fn fill_pill(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    head: &Head,
-    picture: Option<Handle<Image>>,
-    cap: Option<&str>,
-    pill: Entity,
-) {
-    let (_, _, ink) = PANEL_KEY;
-    if let Some(source) = head.source {
-        let thumb = thumbnail(commands, source.object, picture, PILL_THUMB_W, PILL_THUMB_H);
-        // Inside the pill the picture is part of the press: the pill restores.
-        commands
-            .entity(thumb)
-            .remove::<ChoicePreview>()
-            .insert(Pickable::IGNORE);
-        crate::hud::add_child_if_alive(commands, pill, thumb);
-    }
-    let words = commands
-        .spawn((
-            Text::new(head.title.clone()),
-            tf_bold(fonts, PILL_PT),
-            TextColor(ink),
-            TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
-            Node {
-                min_width: px(0),
-                flex_shrink: 1.0,
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let restore = commands
-        .spawn((
-            Text::new(glyph::CHEVRON_UP.to_string()),
-            icon_tf(fonts, 11.0),
-            TextColor(palette::CANDLE),
-            Pickable::IGNORE,
-        ))
-        .id();
-    crate::hud::add_children_if_alive(commands, pill, &[words, restore]);
-    if let Some(cap) = cap {
-        let legend = commands
-            .spawn((
-                Text::new(cap.to_string()),
-                tf(fonts, 10.0),
-                TextColor(crate::shellkit::tokens::dusk::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        crate::hud::add_child_if_alive(commands, pill, legend);
-    }
 }

@@ -307,6 +307,8 @@ pub enum MenuAction {
     DismissReveal,
     /// Fold the reveal's sheet to its pill, or open it again.
     FoldReveal,
+    /// A local action on the reveal sheet or a notebook page.
+    Reveal(baylee_client_core::reveals::Action),
     /// An administrator's switch: the table as a spectator sees it, or back
     /// (`crate::administrator`).
     AsASpectator,

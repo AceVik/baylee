@@ -208,6 +208,12 @@ fn chip_size() -> f32 {
 
 /// The ground of a chip: lit and rimmed while the filter says it.
 fn spawn_plate(commands: &mut Commands, act: TrayAct, on: bool) -> Entity {
+    let plate = chip(commands, on);
+    commands.entity(plate).insert(act);
+    plate
+}
+
+pub(in crate::hud) fn chip(commands: &mut Commands, on: bool) -> Entity {
     let ground = if on {
         palette::CANDLE_WASH
     } else {
@@ -215,7 +221,6 @@ fn spawn_plate(commands: &mut Commands, act: TrayAct, on: bool) -> Entity {
     };
     commands
         .spawn((
-            act,
             UiButton,
             Node {
                 height: px(chip_high()),

@@ -50,6 +50,10 @@ impl LogTail {
                 } => Some(card.print),
                 _ => None,
             })
+            .chain(self.entries.iter().filter_map(|line| match &line.event {
+                LogEvent::Revealed { reveal_context, .. } => reveal_context.cause.map(|c| c.print),
+                _ => None,
+            }))
     }
 }
 
@@ -137,6 +141,15 @@ pub enum LogZone {
     Stack,
     /// The command zone.
     Command,
+}
+
+/// Facts known to everyone at the time of a public reveal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct LogReveal {
+    /// Origin shared by all the cards in the group.
+    pub origin: Option<LogZone>,
+    /// The public card responsible, only when the journal identifies it.
+    pub cause: Option<CardIdentity>,
 }
 
 /// Where a land was played or a spell cast from: a zone, and whose it is,
@@ -452,6 +465,13 @@ pub enum LogEvent {
         player: PlayerId,
         /// The cards.
         cards: Vec<LogObject>,
+        /// Shared facts about this reveal, before any subsequent move.
+        #[serde(
+            default,
+            skip_serializing_if = "crate::seats::omit_legacy",
+            deserialize_with = "crate::seats::read_legacy"
+        )]
+        reveal_context: LogReveal,
     },
     /// Publicly chosen permanents to keep; face-down identities stay hidden.
     CardsKept {

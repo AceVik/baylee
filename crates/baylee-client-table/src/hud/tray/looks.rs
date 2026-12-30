@@ -19,7 +19,7 @@ pub(super) const PLATE_R: f32 = 6.0;
 
 /// The colour a card's edge is drawn in: its own, gold for several, silver
 /// for an artifact without one, and the brown green of earth for a land.
-pub(super) const fn edge_color(edge: Edge) -> Color {
+pub(in crate::hud) const fn edge_color(edge: Edge) -> Color {
     match edge {
         Edge::One(ManaColor::White) => Color::srgb(0.929, 0.894, 0.765),
         Edge::One(ManaColor::Blue) => Color::srgb(0.329, 0.561, 0.843),
@@ -67,7 +67,7 @@ pub struct ZonePictures(BTreeMap<&'static str, Handle<Image>>);
 
 impl ZonePictures {
     /// The picture of `zone` and where to look in it.
-    pub(super) fn of(
+    pub(in crate::hud) fn of(
         &mut self,
         zone: Option<BrowseZone>,
         assets: &AssetServer,
@@ -86,7 +86,7 @@ const WIDEST: f32 = 1360.0;
 /// The picture of the pile behind the head and the row under it, `wide` by
 /// `high`: whole at the right, gone at the left where the words stand, and
 /// fading out downwards into the dialog.
-pub(super) fn spawn_backdrop(
+pub(in crate::hud) fn spawn_backdrop(
     commands: &mut Commands,
     (picture, focus): (Handle<Image>, f32),
     wide: f32,
@@ -252,7 +252,7 @@ pub(super) fn rule(tint: Color) -> BackgroundGradient {
 }
 
 /// The line under the head, in the pile's colour.
-pub(super) fn accent_line(tint: Color) -> BackgroundGradient {
+pub(in crate::hud) fn accent_line(tint: Color) -> BackgroundGradient {
     BackgroundGradient::from(blended(
         LinearGradient::TO_RIGHT,
         vec![
@@ -320,7 +320,7 @@ pub(super) fn aside_light() -> BackgroundGradient {
 }
 
 /// The light of a pile's mark on what lies round it.
-pub(super) fn halo(tint: Color, reach: f32) -> BoxShadow {
+pub(in crate::hud) fn halo(tint: Color, reach: f32) -> BoxShadow {
     BoxShadow::new(tint.with_alpha(0.28), px(0), px(0), px(0), px(reach))
 }
 
