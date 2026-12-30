@@ -38,6 +38,19 @@ release commit in a clean checkout, on the Mac:
    It took 34 minutes on the M1 Max (20.12.2026: 19:30 for the instrumented
    build, 1:12 for the training, 13:34 for the profiled build) and prints
    when each phase began. The last lines are the command for step 2.
+   Before you send it, **start the built package on a real phone**: the same
+   commit under an id of its own, which leaves an installed Baylee alone, signed
+   with this Mac's development key.
+
+   ```text
+   cargo dev android --release --no-dev-control --id local.baylee.trial --run --device <serial>
+   ```
+
+   The front door has to appear, and a game against the house has to reach its
+   first turn. Tests on a computer do not show what Android itself refuses: on
+   30.12.2026 all of them were green and no phone started the client, because
+   Android would not read `classes.dex`. Afterwards take the trial away with
+   `adb -s <serial> uninstall local.baylee.trial`.
 2. **Send it**, from any directory:
 
    ```text
@@ -70,7 +83,9 @@ release commit in a clean checkout, on the Mac:
    failure it goes on where it stopped; it never replaces a file. (Signing
    the same package again on the same image makes the same bytes, so a second
    run meets its own files. If it ever does not, it stops and says that the
-   release has another file.) A package that turns out bad is followed
+   release has another file.) Then install the published file on a real phone,
+   over the version before it, and start it once: this is the first time the
+   very package runs on one. A package that turns out bad is followed
    by the next version.
 
 **The certificate** is public, and its SHA-256 is written down once, in
