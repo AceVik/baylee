@@ -1719,6 +1719,27 @@ fn setting_still_in_flight(duel: &mut ResMut<Duel>, time: Option<&Time<Real>>) -
     still.is_some()
 }
 
+/// Tells the game the standing orders for abilities that were changed.
+/// Whether something is on its way for it.
+fn sends_ability_orders(duel: &mut ResMut<Duel>, prefs: &prefs::Prefs) -> bool {
+    let Some(wanted) = changed_ability_orders(duel, prefs) else {
+        return false;
+    };
+    let old = std::mem::take(&mut duel.ability_orders_applied);
+    for order in &old {
+        if !wanted.iter().any(|new| new.ability == order.ability) {
+            duel.submit_quietly(automation::AbilityOrder::manual(order.ability).action());
+        }
+    }
+    for order in &wanted {
+        if !old.contains(order) {
+            duel.submit_quietly(order.action());
+        }
+    }
+    duel.ability_orders_applied = wanted;
+    !duel.outbox.is_empty()
+}
+
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
 fn run_autopilot(
@@ -1730,22 +1751,8 @@ fn run_autopilot(
     if duel.link_note.is_some() || !duel.outbox.is_empty() {
         return;
     }
-    if let Some(wanted) = changed_ability_orders(&duel, &prefs) {
-        let old = std::mem::take(&mut duel.ability_orders_applied);
-        for order in &old {
-            if !wanted.iter().any(|new| new.ability == order.ability) {
-                duel.submit_quietly(automation::AbilityOrder::manual(order.ability).action());
-            }
-        }
-        for order in &wanted {
-            if !old.contains(order) {
-                duel.submit_quietly(order.action());
-            }
-        }
-        duel.ability_orders_applied = wanted;
-        if !duel.outbox.is_empty() {
-            return;
-        }
+    if sends_ability_orders(&mut duel, &prefs) {
+        return;
     }
     if setting_still_in_flight(&mut duel, time.as_deref()) {
         return;
