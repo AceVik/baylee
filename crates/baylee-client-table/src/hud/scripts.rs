@@ -117,6 +117,9 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
         .push(fonts);
 }
 
+/// The words that were written since the last frame.
+type Written<'w, 's, T> = Query<'w, 's, &'static T, Changed<T>>;
+
 pub(crate) fn register(
     settings: Res<ClientSettings>,
     server: Res<AssetServer>,
@@ -124,10 +127,7 @@ pub(crate) fn register(
     assets: Res<Assets<Font>>,
     mut cx: ResMut<FontCx>,
     mut labels: Query<&mut TextFont>,
-    (texts, spans): (
-        Query<&Text, Changed<Text>>,
-        Query<&TextSpan, Changed<TextSpan>>,
-    ),
+    (texts, spans): (Written<Text>, Written<TextSpan>),
 ) {
     let before = fonts.current.as_ref().map(|(lang, _)| *lang);
     if settings.is_changed() || fonts.picker.is_none() {

@@ -256,7 +256,11 @@ pub(super) fn spawn_sheet(
         commands.entity(sheet).add_child(row);
     }
 
-    spawn_foot(commands, fonts, lang, (armed, ticking), marks, sheet);
+    // The foot names keys and buttons, and a finger has neither: it presses the
+    // row, and the table beside the sheet to be rid of it.
+    if marks != Marks::Bare {
+        spawn_foot(commands, fonts, lang, (armed, ticking), marks, sheet);
+    }
     sheet
 }
 
@@ -495,11 +499,6 @@ fn spawn_foot(
     /// works.
     const FOOT_AIR: f32 = 6.0;
 
-    // It names keys and buttons, and a finger has neither: it presses the row,
-    // and the table beside the sheet to be rid of it.
-    if marks == Marks::Bare {
-        return;
-    }
     let hair = rule(commands, 8.0);
     commands.entity(sheet).add_child(hair);
     let foot = commands
